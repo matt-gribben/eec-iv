@@ -508,9 +508,11 @@ pub struct KeyCycleProfile {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelfTestProfile {
-    /// The STO line (an LSO bit).
+    /// The STO line's signal name.
     pub sto: String,
-    pub sto_bit: u8,
+    /// The STO line: an LSO bit, or an HSO channel whose commands carry the level (bit 4, as
+    /// `Periph::hso_fire` drives the pin). Nothing else: a port write leaves no change record.
+    pub sto_line: Pin,
     /// The STI input (an HSI pin; grounded = level 0).
     pub sti: String,
     pub sti_hsi: u8,
@@ -519,6 +521,27 @@ pub struct SelfTestProfile {
     pub code_table: Option<ScalarEntry>,
     pub stored_codes: Option<RamEntry>,
     pub vip: Option<RamEntry>,
+    /// The order a fast block sends a three-digit code's digits in: position i carries digit
+    /// `fast_digit_order[i]` (1 = hundreds). `[1, 2, 3]` unless the ledger gives it.
+    pub fast_digit_order: [u8; 3],
+}
+
+impl SelfTestProfile {
+    /// The STO line's LSO bit, when the line is an LSO pin.
+    pub fn sto_lso(&self) -> Option<u8> {
+        match self.sto_line {
+            Pin::Lso(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    /// The STO line's HSO channel, when the line is an HSO pin.
+    pub fn sto_hso(&self) -> Option<u8> {
+        match self.sto_line {
+            Pin::Hso(c) => Some(c),
+            _ => None,
+        }
+    }
 }
 
 /// The dashboard roles (§4.13), one RAM entry each.
@@ -3937,7 +3960,7 @@ impl<'t> Walker<'t> {
         let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip"], false);
+        self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -3952,6 +3975,20 @@ impl<'t> Walker<'t> {
         let st_code_table = st_ref(self, "code_table", "scalar");
         let st_stored = st_ref(self, "stored_codes", "ram");
         let st_vip = st_ref(self, "vip", "ram");
+        // The fast block's digit order: a permutation of 1, 2, 3.
+        let st_order: Option<[u8; 3]> = match self.field("self_test", stt, stline, "fast_digit_order", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if a.len() == 3 && (1..=3).all(|d| a.iter().filter(|v| matches!(v, Value::Int(i) if *i == d)).count() == 1) => {
+                    let d = |i: usize| if let Value::Int(v) = a[i] { v as u8 } else { 0 };
+                    Some([d(0), d(1), d(2)])
+                }
+                _ => {
+                    self.add("self_test.fast_digit_order", line_of(stt, "fast_digit_order").unwrap_or(stline), "v is a permutation of [1, 2, 3]");
+                    None
+                }
+            },
+        };
 
         // [bench]
         let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
@@ -4213,24 +4250,29 @@ impl<'t> Walker<'t> {
         };
         // self_test
         let self_test = if has(Capability::SelfTest) {
-            let sto_bit = st_sto.as_deref().and_then(|n| sig_pin(n, "lso"));
+            let sto_pin = st_sto.as_deref().and_then(sig).map(|s| s.pin);
+            if matches!(sto_pin, Some(Pin::PortOut { .. })) {
+                self.add("self_test.sto", line_of(stt, "sto").unwrap_or(stline), "self_test.sto on a port_out pin: no change record to decode from");
+            }
+            let sto_line = sto_pin.filter(|p| matches!(p, Pin::Lso(_) | Pin::Hso(_)));
             let sti_hsi = st_sti.as_deref().and_then(|n| sig_pin(n, "hsi"));
-            need(self, Capability::SelfTest, sto_bit.is_some(), "self_test.sto naming a signal on an lso pin".into());
+            need(self, Capability::SelfTest, sto_line.is_some(), "self_test.sto naming a signal on an lso or hso pin".into());
             need(self, Capability::SelfTest, sti_hsi.is_some(), "self_test.sti naming a signal on an hsi pin".into());
             let mil_bit = st_mil.as_deref().and_then(|n| sig_pin(n, "lso"));
             if st_mil.is_some() && mil_bit.is_none() {
                 self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an lso pin");
             }
-            match (sto_bit, sti_hsi) {
-                (Some(sto_bit), Some(sti_hsi)) => Some(SelfTestProfile {
+            match (sto_line, sti_hsi) {
+                (Some(sto_line), Some(sti_hsi)) => Some(SelfTestProfile {
                     sto: st_sto.clone().unwrap(),
-                    sto_bit,
+                    sto_line,
                     sti: st_sti.clone().unwrap(),
                     sti_hsi,
                     mil_bit,
                     code_table: st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned(),
                     stored_codes: st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
                     vip: st_vip.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
+                    fast_digit_order: st_order.unwrap_or([1, 2, 3]),
                 }),
                 _ => None,
             }

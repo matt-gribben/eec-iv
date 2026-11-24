@@ -1194,7 +1194,7 @@ impl Machine {
     fn sto_bit(&self) -> Option<u8> {
         // Gate: CONSUMERS[self_test] "ui Codes".
         self.gate(Control::Codes).ok()?;
-        self.profile()?.self_test.as_ref().map(|t| t.sto_bit)
+        self.profile()?.self_test.as_ref()?.sto_lso()
     }
 
     /// The LSO bit drawn as the CHECK ENGINE lamp, where the self-test profile names one.

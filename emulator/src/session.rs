@@ -54,7 +54,7 @@ use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice}
 use crate::harness::{A9lBench, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger};
 use crate::library;
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
@@ -979,7 +979,7 @@ pub struct CalEdit {
     pub new: Vec<u8>,
 }
 
-/// The STO line's edges, moved out of the core's LSO log after every run.
+/// The STO line's edges, moved out of the core's LSO or HSO log after every run.
 #[derive(Clone, Debug, Default)]
 struct StoTrack {
     edges: Vec<PortChange>,
@@ -1027,7 +1027,7 @@ impl DclLink {
 struct Stepper<'a> {
     st: &'a mut State,
     profile: Option<&'a PhaseProfile>,
-    sto_bit: Option<u8>,
+    sto_line: Option<Pin>,
     since_harvest: u64,
 }
 
@@ -1054,7 +1054,7 @@ impl dcl::Machine for Stepper<'_> {
             self.since_harvest += 1;
             if self.since_harvest >= HARVEST_EVERY {
                 self.since_harvest = 0;
-                harvest(st, self.sto_bit);
+                harvest(st, self.sto_line);
             }
         }
     }
@@ -1561,9 +1561,9 @@ impl Session {
         self.image.as_ref().and_then(Image::profile).and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
     }
 
-    /// The STO line's LSO bit, when the self-test profile gives it.
-    fn sto_bit(&self) -> Option<u8> {
-        self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
+    /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
+        self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map(|t| t.sto_line)
     }
 
     /// The legacy zero-time key cycle; refused while the key is Off or Acc (build plan D21),
@@ -1706,7 +1706,7 @@ impl Session {
     /// Runs slot by slot ([`power::slot`]: the plant, the key and the module's power, then the
     /// table cursor and the instruction, or unpowered time) until `limit` says stop.
     fn advance(&mut self, limit: RunLimit) -> RunTotals {
-        let sto_bit = self.sto_bit();
+        let sto_line = self.sto_line();
         let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
         let st = self.state.as_mut().expect("checked by execute");
         let start = st.cpu.states;
@@ -1742,7 +1742,7 @@ impl Session {
                 since_harvest += 1;
                 if since_harvest >= HARVEST_EVERY {
                     since_harvest = 0;
-                    harvest(st, sto_bit);
+                    harvest(st, sto_line);
                 }
             }
             match slot.edge {
@@ -1757,7 +1757,7 @@ impl Session {
                 _ => {}
             }
         }
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         t.states = st.cpu.states - start;
         t
     }
@@ -1899,9 +1899,9 @@ impl Session {
     fn outputs(&mut self, last: Option<usize>) -> Response {
         let n = last.unwrap_or(DEFAULT_OUTPUTS);
         check(n <= MAX_OUTPUT_HISTORY, || format!("last must be 0-{MAX_OUTPUT_HISTORY}"))?;
-        let sto_bit = self.sto_bit();
+        let sto_line = self.sto_line();
         let st = self.st_mut();
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         let secs = |s: u64| Value::from(s as f64 / STATES_PER_SECOND as f64);
         let o = &st.outputs;
         let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
@@ -2330,11 +2330,12 @@ impl Session {
     /// Decoded STO blocks; none without a self-test profile.
     // Gate: CONSUMERS[self_test] "session sto_blocks".
     fn sto_blocks(&mut self) -> Vec<StoBlock> {
-        let Some(bit) = self.sto_bit() else { return Vec::new() };
+        let Some(line) = self.sto_line() else { return Vec::new() };
+        let order = self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order);
         let st = self.st_mut();
-        harvest(st, Some(bit));
+        harvest(st, Some(line));
         let now = st.cpu.bus.periph.states;
-        let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, bit, 0, st.sto.gap.unwrap_or(now)));
+        let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now)), order);
         if st.sto.gap.is_some() {
             blocks.pop();
         }
@@ -2756,15 +2757,15 @@ impl Session {
     /// Runs `f` with the link's client over the session's machine ([`Stepper`]), then harvests
     /// the outputs. The caller has checked that the link is attached.
     fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
-        let sto_bit = self.sto_bit();
+        let sto_line = self.sto_line();
         let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
         let st = self.state.as_mut().expect("checked by execute");
         let mut link = st.link.take().expect("checked by the caller");
         let r = {
-            let mut m = Stepper { st: &mut *st, profile, sto_bit, since_harvest: 0 };
+            let mut m = Stepper { st: &mut *st, profile, sto_line, since_harvest: 0 };
             f(&mut link.client, &mut m)
         };
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         st.link = Some(link);
         r
     }
@@ -3409,12 +3410,13 @@ fn apply_inputs(st: &mut State) {
     p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
 }
 
-/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (LSO bit
-/// `sto_bit`, from the self-test profile) into the STO record, then empties both core logs. Runs at least every [`HARVEST_EVERY`]
-/// instructions, so neither core log fills (the LSO log holds 100,000 changes, the HSO log
-/// 10,000 commands).
+/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (from the
+/// self-test profile: an LSO bit, or an HSO channel's commands) into the STO record, then
+/// empties both core logs. Runs at least every [`HARVEST_EVERY`] instructions, so neither core
+/// log fills (the LSO log holds 100,000 changes, the HSO log 10,000 commands). If the HSO log did
+/// fill (`hso_lost` grew), an HSO line's record stops at its last logged command.
 // Gate: CONSUMERS[self_test] "session STO harvest" (no STO record without a self-test profile).
-fn harvest(st: &mut State, sto_bit: Option<u8>) {
+fn harvest(st: &mut State, sto: Option<Pin>) {
     let p = &mut st.cpu.bus.periph;
     let out = &mut st.outputs;
     for ch in &p.lso_log {
@@ -3423,12 +3425,21 @@ fn harvest(st: &mut State, sto_bit: Option<u8>) {
     out.lso_total += p.lso_log.len() as u64;
     out.hso_total += p.hso_log.len() as u64;
     let fired = p.hso_fired.saturating_sub(out.hso_fired_seen);
-    out.hso_lost = out.hso_lost.saturating_add(fired.saturating_sub(p.hso_log.len() as u64));
+    let lost = fired.saturating_sub(p.hso_log.len() as u64);
+    out.hso_lost = out.hso_lost.saturating_add(lost);
     out.hso_fired_seen = p.hso_fired;
+    if let Some(Pin::Hso(ch)) = sto {
+        if st.sto.gap.is_none() {
+            sto::hso_changes(&p.hso_log, ch, &mut st.sto.level, &mut st.sto.edges);
+            if lost > 0 {
+                st.sto.gap = Some(p.hso_log.last().map_or(p.states, |e| e.state));
+            }
+        }
+    }
     for e in p.hso_log.drain(..) {
         push_bounded(&mut out.hso, e);
     }
-    if let Some(bit) = sto_bit {
+    if let Some(Pin::Lso(bit)) = sto {
         let m = 1u8 << bit;
         for ch in &p.lso_log {
             let on = ch.value & m != 0;
@@ -3442,6 +3453,15 @@ fn harvest(st: &mut State, sto_bit: Option<u8>) {
         }
     }
     p.clear_lso_log();
+}
+
+/// The bit of an STO record's edges that carries the line: the LSO bit as logged, bit 0 for an
+/// HSO line ([`sto::hso_changes`]).
+fn sto_edge_bit(line: Pin) -> u8 {
+    match line {
+        Pin::Lso(b) => b,
+        _ => 0,
+    }
 }
 
 /// The ignition as the session reports it: what it is and why, what the module asked for

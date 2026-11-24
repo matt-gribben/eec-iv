@@ -19,7 +19,7 @@
 //! A code is its digits, each digit being a run of pulses.  A one-digit code reads as digit×10,
 //! so the separator (a single pulse) reads as 10.
 
-use crate::periph::{PortChange, STATES_PER_SECOND};
+use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PulseClass {
@@ -125,9 +125,40 @@ pub fn pulses(log: &[PortChange], bit: u8, initial: u8, end_state: u64) -> Vec<P
     out
 }
 
-fn finish_code(digits: &mut Vec<u16>, codes: &mut Vec<u16>) {
+/// Appends to `out` the level changes of HSO channel `ch` in `log`, as `Periph::hso_fire` drives
+/// the pin (channel = cmd & 0x0F, level = cmd & 0x10), each a [`PortChange`] whose bit 0 is the
+/// new level. `level` is the line's level before the first event, and is left at the last one;
+/// commands that repeat the level are not changes. A strategy that reloads the same level on
+/// every pass (ANY1 loads 0x19 or 0x09 every 1 ms) gives one change per real edge.
+pub fn hso_changes(log: &[HsoEvent], ch: u8, level: &mut bool, out: &mut Vec<PortChange>) {
+    for e in log.iter().filter(|e| e.cmd & 0x0F == ch) {
+        let high = e.cmd & 0x10 != 0;
+        if high != *level {
+            out.push(PortChange { state: e.state, value: high as u8 });
+            *level = high;
+        }
+    }
+}
+
+/// ON pulses of HSO channel `ch` from its commands in `log` at machine states `from..=to`, the
+/// line low at `from` (an HSO pin is low after reset); `to` closes a pulse still on.
+pub fn pulses_from_hso(log: &[HsoEvent], ch: u8, from: u64, to: u64) -> Vec<Pulse> {
+    let mut changes = Vec::new();
+    let in_range: Vec<HsoEvent> = log.iter().filter(|e| e.state >= from && e.state <= to).cloned().collect();
+    hso_changes(&in_range, ch, &mut false, &mut changes);
+    pulses(&changes, 0, 0, to)
+}
+
+fn finish_code(digits: &mut Vec<u16>, codes: &mut Vec<u16>, order: [u8; 3]) {
     if digits.is_empty() {
         return;
+    }
+    // A three-digit code sent in another order: position i carried digit order[i].
+    if digits.len() == 3 && order != [1, 2, 3] {
+        let sent = [digits[0], digits[1], digits[2]];
+        for (i, &d) in order.iter().enumerate() {
+            digits[d as usize - 1] = sent[i];
+        }
     }
     // Saturating: a malformed train must not panic (real codes have 2 or 3 digits).
     let code = if digits.len() == 1 {
@@ -141,6 +172,15 @@ fn finish_code(digits: &mut Vec<u16>, codes: &mut Vec<u16>) {
 
 /// Group pulses into blocks of one class and decode Fast/Slow blocks into codes.
 pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
+    decode_ordered(pulses, [1, 2, 3])
+}
+
+/// [`decode`] for a strategy whose fast blocks send a three-digit code's digits in `order`
+/// (position i carries digit `order[i]`, 1 = hundreds; the self-test profile's
+/// `fast_digit_order`): those codes are put back in order. Slow blocks, and codes of other
+/// lengths (the separator is one pulse), are as sent. `decode_ordered(p, [1, 2, 3]) == decode(p)`.
+pub fn decode_ordered(pulses: &[Pulse], order: [u8; 3]) -> Vec<StoBlock> {
+    let fast = |b: &StoBlock| if b.class == PulseClass::Fast { order } else { [1, 2, 3] };
     let mut blocks: Vec<StoBlock> = Vec::new();
     let mut digits: Vec<u16> = Vec::new();
     let mut count: u16 = 0;
@@ -152,7 +192,8 @@ pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
                 if count > 0 {
                     digits.push(count);
                 }
-                finish_code(&mut digits, &mut b.codes);
+                let o = fast(b);
+                finish_code(&mut digits, &mut b.codes, o);
             }
             count = 0;
             blocks.push(StoBlock { class: p.class, start: p.start, end: p.start + p.width, pulses: 0, codes: Vec::new() });
@@ -163,7 +204,8 @@ pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
                 count = 0;
                 if gap >= code_gap {
                     let b = blocks.last_mut().expect("block exists");
-                    finish_code(&mut digits, &mut b.codes);
+                    let o = fast(b);
+                    finish_code(&mut digits, &mut b.codes, o);
                 }
             }
         }
@@ -179,7 +221,8 @@ pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
         if count > 0 {
             digits.push(count);
         }
-        finish_code(&mut digits, &mut b.codes);
+        let o = fast(b);
+        finish_code(&mut digits, &mut b.codes, o);
     }
     for b in &mut blocks {
         if b.class.gap_limits().is_none() {
@@ -266,6 +309,64 @@ mod tests {
         let log = vec![PortChange { state: 0, value: 0x20 }];
         let b = decode(&pulses(&log, 5, 0, 10_000_000));
         assert_eq!(b[0].class, PulseClass::Level);
+    }
+
+    /// ANY1's fast block sends each three-digit code second, third, first (the ROM's digit
+    /// sender, 0x250F-0x251A): run `koeo_default_hso9` decodes 591 211 225 395 262 655 565, the
+    /// separator, 125, which are 159 121 522 539 226 565 556 and 512. The order is undone in
+    /// fast blocks only; a slow block and the one-pulse separator are as sent.
+    #[test]
+    fn fast_block_digit_order_is_undone() {
+        let sent = [591, 211, 225, 395, 262, 655, 565, 10, 125];
+        let mut log = train(4.26, &encode(&sent, 0.005, 12.0));
+        log.extend(train(9.0, &encode(&[159, 121], 0.5, 18.0)));
+        let p = pulses(&log, 5, 0, u64::MAX);
+        let b = decode_ordered(&p, [2, 3, 1]);
+        assert_eq!(b[0].class, PulseClass::Fast);
+        assert_eq!(b[0].codes, [159, 121, 522, 539, 226, 565, 556, 10, 512]);
+        assert_eq!(b[0].split_at_separator(), (vec![159, 121, 522, 539, 226, 565, 556], vec![512]));
+        assert_eq!((b[1].class, b[1].codes.as_slice()), (PulseClass::Slow, &[159, 121][..]));
+        assert_eq!(decode_ordered(&p, [1, 2, 3]), decode(&p));
+        assert_eq!(decode(&p)[0].codes, sent);
+        // Two-digit codes are as sent.
+        let p = pulses(&train(0.0, &encode(&[23, 10, 15], 0.005, 12.0)), 5, 0, u64::MAX);
+        assert_eq!(decode_ordered(&p, [2, 3, 1])[0].codes, [23, 10, 15]);
+    }
+
+    /// Channel-9 commands become STO edges as `Periph` drives the pin: level = cmd & 0x10,
+    /// commands that repeat the level are not edges, other channels are ignored. The same
+    /// commands through a `Periph` give the same edges in its HSO 9 edge ring.
+    #[test]
+    fn hso_commands_become_sto_edges() {
+        use crate::periph::{HsoEdge, Periph};
+        let cmds: [u8; 10] = [0x09, 0x19, 0x16, 0x19, 0x19, 0x09, 0x06, 0x09, 0x19, 0x09];
+        let mut p = Periph::new();
+        p.hso_log_limit = 1_000;
+        for (i, &cmd) in cmds.iter().enumerate() {
+            let t = 100 + 50 * i as u16;
+            p.write_sfr(0x0E, t as u8);
+            p.write_sfr(0x0F, (t >> 8) as u8);
+            p.write_sfr(0x0D, cmd);
+            while p.hso_log.len() <= i {
+                p.tick(12);
+            }
+        }
+        let mut level = false;
+        let mut edges = Vec::new();
+        hso_changes(&p.hso_log, 9, &mut level, &mut edges);
+        assert_eq!(edges.iter().map(|e| e.value).collect::<Vec<_>>(), [1, 0, 1, 0]);
+        assert!(!level);
+        let ring: Vec<HsoEdge> = p.hso_edges[9].iter().collect();
+        assert_eq!(ring.len(), edges.len());
+        for (r, e) in ring.iter().zip(&edges) {
+            assert_eq!((r.state, r.high), (e.state, e.value == 1));
+        }
+        // The pulses: two, each from a rising to a falling change.
+        let ps = pulses_from_hso(&p.hso_log, 9, 0, p.states);
+        assert_eq!(ps.len(), 2);
+        assert_eq!(ps[0].start, edges[0].state as f64 / 5e6);
+        // From a state after the first rise, the line is taken low there: one pulse.
+        assert_eq!(pulses_from_hso(&p.hso_log, 9, edges[1].state, p.states).len(), 1);
     }
 
     #[test]

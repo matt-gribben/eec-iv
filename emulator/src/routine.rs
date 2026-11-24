@@ -1139,19 +1139,28 @@ pub struct BenchHost {
     pub phase: PhaseTracker,
     /// The ledger's phase profile, when it declares one that resolves.
     phase_profile: Option<PhaseProfile>,
+    /// The machine state of the last key-on (the start, a key cycle or a power-on edge): an HSO
+    /// STO line decodes from here, since a reset does not empty the HSO log.
+    key_on: u64,
 }
 
 impl BenchHost {
-    /// The STO log must cover a whole routine (the UI drains it after every run instead). With a
-    /// key-cycle profile the key can power the module off (its Keep-Alive Memory range); without
-    /// one the module never powers off.
+    /// The STO log must cover a whole routine (the UI drains it after every run instead): the
+    /// LSO change log, and for an HSO STO line the HSO command log. With a key-cycle profile the
+    /// key can power the module off (its Keep-Alive Memory range); without one the module never
+    /// powers off.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (the KAM range Off and Acc need).
     pub fn new(mut cpu: Cpu, engine: EngineSim) -> BenchHost {
         cpu.bus.periph.lso_log_limit = 5_000_000;
         let l = engine.cfg.ledger.ledger();
+        // Gate: CONSUMERS[self_test] "RoutineHost::codes" (the log its HSO line decodes from).
+        if l.profile.self_test.as_ref().is_some_and(|t| t.sto_hso().is_some()) {
+            cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(harness::HSO_STO_LOG_LIMIT);
+        }
         let power = ModulePower::new(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()));
         let phase_profile = PhaseProfile::from_ledger(l).ok();
-        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile }
+        let key_on = cpu.states;
+        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile, key_on }
     }
 
     /// Run `routine` to the end (or until `max_s` of emulated time), polling every 20 ms.
@@ -1197,6 +1206,7 @@ impl BenchHost {
     fn powered_up(&mut self) {
         self.engine.power_on(&mut self.cpu);
         self.cpu.bus.periph.clear_lso_log();
+        self.key_on = self.cpu.states;
     }
 }
 
@@ -1238,12 +1248,13 @@ impl RoutineHost for BenchHost {
         self.engine.key_off(&mut self.cpu);
         power::key_cycle(&mut self.cpu, &mut self.power, k.kam.clone())?;
         self.cpu.bus.periph.clear_lso_log();
+        self.key_on = self.cpu.states;
         Ok(())
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::codes".
     fn codes(&mut self) -> Vec<StoBlock> {
         match self.engine.cfg.ledger.ledger().profile.self_test.as_ref() {
-            Some(t) => harness::sto_blocks(&self.cpu, t.sto_bit),
+            Some(t) => harness::sto_blocks_on(&self.cpu, t, self.key_on),
             None => Vec::new(),
         }
     }

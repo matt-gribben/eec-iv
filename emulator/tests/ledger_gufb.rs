@@ -349,7 +349,8 @@ fn pins_and_constants_equal_the_frozen_rust() {
     // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
     // = 0xF7), the lamp is the STO line (ui labels mil_bit).
     let st = l.profile.self_test.as_ref().unwrap();
-    assert_eq!(st.sto_bit, 5);
+    assert_eq!(st.sto_lso(), Some(5));
+    assert_eq!(st.fast_digit_order, [1, 2, 3]);
     assert_eq!(!(1u8 << st.sti_hsi), 0xF7);
     assert_eq!(st.mil_bit, Some(5));
 }

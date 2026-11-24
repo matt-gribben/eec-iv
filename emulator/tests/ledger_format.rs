@@ -607,7 +607,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session.rs", "sto_line", Capability::SelfTest, "the STO line for its callers, \"session sto_blocks\" and \"session STO harvest\""),
         ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
         ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
         ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
@@ -819,6 +819,46 @@ fn hso_tick_us_points_to_the_crystal_key() {
     refused(&t, "plant.ignition.saw_formula", "'saw_formula' is reserved (EDIS E4)");
 }
 
+/// GUFB's STO signal moved to an HSO pin (F10), with no `mil`, which stays on an LSO pin.
+fn sto_on(pin: &str) -> String {
+    let t = edit(text(), "sto      = { pin = \"lso:5\"", &format!("sto      = {{ pin = \"{pin}\""));
+    edit(&t, "mil          = \"signal.sto\"\n", "")
+}
+
+/// F10: `self_test.sto` may name a signal on an HSO pin; the profile's line is that channel,
+/// with no LSO bit, and the lamp is unnamed. `mil` still needs an LSO pin.
+#[test]
+fn sto_on_an_hso_pin_is_accepted() {
+    use eec_emu::ledger::Pin;
+    let l = parse(&sto_on("hso:9")).unwrap_or_else(|r| panic!("{r}"));
+    let st = l.profile.self_test.as_ref().expect("self_test");
+    assert_eq!((st.sto_line, st.sto_hso(), st.sto_lso(), st.mil_bit), (Pin::Hso(9), Some(9), None, None));
+    let t = edit(&sto_on("hso:9"), "vip          = \"ram.vip\"", "vip          = \"ram.vip\"\nmil          = \"signal.sto\"");
+    refused(&t, "self_test.mil", "mil names a signal on an lso pin");
+}
+
+/// F10: a `port_out` STO is refused: nothing records port writes, so there would be nothing to
+/// decode from.
+#[test]
+fn sto_on_a_port_out_pin_is_refused() {
+    refused(&sto_on("port_out:0x092F.5"), "self_test.sto", "self_test.sto on a port_out pin: no change record to decode from");
+    refused(&sto_on("port_out:0x092F.5"), "capability.self_test", "self_test.sto naming a signal on an lso or hso pin");
+}
+
+/// F9: `fast_digit_order` is a field whose `v` is a permutation of 1, 2 and 3; absent, the
+/// order is as sent.
+#[test]
+fn fast_digit_order_is_a_permutation_of_one_to_three() {
+    let line = |v: &str| format!("vip          = \"ram.vip\"\nfast_digit_order = {{ v = {v}, label = \"FACT\", src = \"research/05-hardware-io/edis-native/ANY1.md section 9.4\" }}");
+    let with = |v: &str| edit(text(), "vip          = \"ram.vip\"", &line(v));
+    let l = parse(&with("[2, 3, 1]")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.profile.self_test.as_ref().unwrap().fast_digit_order, [2, 3, 1]);
+    assert_eq!(parse(text()).unwrap().profile.self_test.as_ref().unwrap().fast_digit_order, [1, 2, 3]);
+    for bad in ["[1, 1, 2]", "[1, 2]", "[0, 1, 2]", "[1, 2, 3, 4]", "[2, 3, 4]", "\"231\""] {
+        refused(&with(bad), "self_test.fast_digit_order", "v is a permutation of [1, 2, 3]");
+    }
+}
+
 /// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the
 /// self-test lines are on their pin spaces (STO on an LSO pin, STI on an HSI pin).
 #[test]
@@ -827,7 +867,7 @@ fn inference_needs_a_src_and_self_test_pins_their_space() {
     refused(&remove_key(t, "axis.rpm", "src"), "axis.rpm.src", "INFERENCE needs a src");
     let acc = "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", src = \"emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395\", note";
     refused(&edit(t, acc, "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", note"), "signal.acc_wd.src", "INFERENCE needs a src");
-    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso pin");
+    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso or hso pin");
     refused(&edit(t, "sti          = \"signal.sti\"", "sti          = \"signal.sto\""), "capability.self_test", "self_test.sti naming a signal on an hsi pin");
 }
 

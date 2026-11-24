@@ -220,11 +220,127 @@ pub fn run_seconds_sampled<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M,
 /// (`lso_log_truncated_at`), decoding stops there and the block containing that point is
 /// dropped, because its last code may be incomplete.
 pub fn sto_blocks(cpu: &Cpu, bit: u8) -> Vec<StoBlock> {
+    sto_blocks_ordered(cpu, bit, [1, 2, 3])
+}
+
+fn sto_blocks_ordered(cpu: &Cpu, bit: u8, order: [u8; 3]) -> Vec<StoBlock> {
     let p = &cpu.bus.periph;
     let end = p.lso_log_truncated_at.unwrap_or(p.states);
-    let mut blocks = sto::decode(&sto::pulses(&p.lso_log, bit, 0, end));
+    let mut blocks = sto::decode_ordered(&sto::pulses(&p.lso_log, bit, 0, end), order);
     if p.lso_log_truncated_at.is_some() {
         blocks.pop();
     }
     blocks
+}
+
+/// The HSO log's limit on a host whose STO line is an HSO channel, where the log is decoded
+/// rather than drained: about 325,000 commands in a 130 s KOER at about 2,500 a second fit.
+pub const HSO_STO_LOG_LIMIT: usize = 1_000_000;
+
+/// Decode the self-test profile's STO line, with its fast-block digit order. An LSO line
+/// decodes as [`sto_blocks`] does. An HSO line decodes from its channel's commands in the core's
+/// HSO log at machine states from `from` (the last key-on: the log is not emptied by a reset,
+/// and the pin is low after one). A full HSO log (`hso_log_limit` entries) has dropped the
+/// commands after its last one, so decoding stops there and the block it cut short is dropped,
+/// as for the LSO log.
+pub fn sto_blocks_on(cpu: &Cpu, t: &SelfTestProfile, from: u64) -> Vec<StoBlock> {
+    let p = &cpu.bus.periph;
+    match t.sto_line {
+        Pin::Hso(ch) => {
+            let full = p.hso_log.len() >= p.hso_log_limit;
+            let end = if full { p.hso_log.last().map_or(p.states, |e| e.state) } else { p.states };
+            let mut blocks = sto::decode_ordered(&sto::pulses_from_hso(&p.hso_log, ch, from, end), t.fast_digit_order);
+            if full {
+                blocks.pop();
+            }
+            blocks
+        }
+        line => sto_blocks_ordered(cpu, line.number(), t.fast_digit_order),
+    }
+}
+
+/// Whether the core's log of the STO line filled: the LSO change log, or for an HSO line the
+/// HSO command log. The machine state where it did, for the LSO log; the last logged command's,
+/// for the HSO log.
+pub fn sto_log_full_at(cpu: &Cpu, t: &SelfTestProfile) -> Option<u64> {
+    let p = &cpu.bus.periph;
+    match t.sto_line {
+        Pin::Hso(_) => (p.hso_log.len() >= p.hso_log_limit).then(|| p.hso_log.last().map_or(p.states, |e| e.state)),
+        _ => p.lso_log_truncated_at,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::Bus;
+    use crate::periph::HsoEvent;
+
+    /// A slow code train on HSO channel 9, written straight into the core's HSO log: the
+    /// commands every 1 ms that a strategy like ANY1 sends (0x19 on, 0x09 off).
+    fn hso_train(cpu: &mut Cpu, codes: &[(u32, u32)]) {
+        let ms = STATES_PER_SECOND / 1000;
+        let mut t = 0u64;
+        for &(on_ms, off_ms) in codes {
+            for _ in 0..on_ms {
+                cpu.bus.periph.hso_log.push(HsoEvent { time: 0, cmd: 0x19, state: t });
+                t += ms;
+            }
+            for _ in 0..off_ms {
+                cpu.bus.periph.hso_log.push(HsoEvent { time: 0, cmd: 0x09, state: t });
+                t += ms;
+            }
+        }
+        cpu.bus.periph.states = t;
+    }
+
+    fn profile(line: Pin) -> SelfTestProfile {
+        SelfTestProfile {
+            sto: "sto".into(),
+            sto_line: line,
+            sti: "sti".into(),
+            sti_hsi: 3,
+            mil_bit: None,
+            code_table: None,
+            stored_codes: None,
+            vip: None,
+            fast_digit_order: [1, 2, 3],
+        }
+    }
+
+    /// Slow code 12 (one pulse, a digit gap, two pulses), then code 23 twice; 0.5 s cells.
+    fn slow_cells() -> Vec<(u32, u32)> {
+        let code = |a: u32, b: u32, last_gap: u32| {
+            let mut v: Vec<(u32, u32)> = (0..a).map(|i| (500, if i + 1 == a { 2000 } else { 500 })).collect();
+            v.extend((0..b).map(|i| (500, if i + 1 == b { last_gap } else { 500 })));
+            v
+        };
+        let mut v = code(1, 2, 4000);
+        v.extend(code(2, 3, 4000));
+        v.extend(code(2, 3, 4000));
+        v
+    }
+
+    #[test]
+    fn a_full_hso_log_stops_the_decode() {
+        let mut cpu = Cpu::new(Bus::new());
+        let t = profile(Pin::Hso(9));
+        cpu.bus.periph.hso_log_limit = usize::MAX;
+        hso_train(&mut cpu, &slow_cells());
+        let all = sto_blocks_on(&cpu, &t, 0);
+        assert_eq!((all.len(), all[0].codes.as_slice()), (1, &[12, 23, 23][..]));
+        assert_eq!(sto_log_full_at(&cpu, &t), None);
+        // From a later state only what follows it is decoded.
+        let from = cpu.bus.periph.hso_log.iter().find(|e| e.state >= 7 * STATES_PER_SECOND).unwrap().state;
+        assert_eq!(sto_blocks_on(&cpu, &t, from)[0].codes, [23, 23]);
+        // A log that filled after the first code (before the block ended): the block it cut
+        // short is dropped.
+        let keep = cpu.bus.periph.hso_log.iter().position(|e| e.state >= 6 * STATES_PER_SECOND).unwrap();
+        cpu.bus.periph.hso_log.truncate(keep);
+        cpu.bus.periph.hso_log_limit = keep;
+        assert!(sto_blocks_on(&cpu, &t, 0).is_empty());
+        assert_eq!(sto_log_full_at(&cpu, &t), cpu.bus.periph.hso_log.last().map(|e| e.state));
+        // An LSO line reads the LSO log, not the HSO log.
+        assert!(sto_blocks_on(&cpu, &profile(Pin::Lso(5)), 0).is_empty());
+    }
 }

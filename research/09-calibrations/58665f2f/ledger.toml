@@ -177,7 +177,7 @@ row = 21
 section = "ranger"
 strategy_name = { v = "ANY1 [MS] | RANG [CT] | W2E1 [MC] (GUM0, HAG0 under 'kip0' [MC])", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels and key cycle with KAM 0x0700-0x07FF; no plant, self-test decode or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, and self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first); no plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.",
   "Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].",
@@ -1642,10 +1642,22 @@ fpm      = { pin = "port_in:0x0930.3", label = "FACT", src = "research/05-hardwa
 boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.4: Rea.1 when [0xCBED] = 1 (automatic members), A9L's Biflg code" }
 # Not used by ANY1 (FACT): ad0, ad5, ad13-15 (not converted); LSO 1, 3, 5 (never written); HSO 0, 3.
 
+# ------------------------------------------------------------------------------------ self-test
+
+# No mil: R47.7 reaches both HSO 9 and port 0x092F bit 5, and which of them drives the lamp is
+# harness (INFERENCE, ANY1.md section 9.2).
+[self_test]
+sto              = "signal.sto"
+sti              = "signal.sti"
+code_table       = "scalar.code_table"
+stored_codes     = "ram.stored_codes"
+vip              = "ram.vip"
+fast_digit_order = { v = [2, 3, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: in fast mode (Rd8.0) the digit sender 0x250C first moves the hundreds digit to the end, 0x250F-0x251A (R1a = R33; R33 = 0; shlw R32,4; orb R32,R1a), so 0x0159 is sent 5, 9, 1; runs koeo_default_hso9 and koeo_default_long_hso9 (section 11.8)" }
+
 # -------------------------------------------------------------------------------------- profile
-# Ready with today's format: definition, cal, labels, key_cycle. The others need the changes in
-# ANY1.md section 10; their sections wait in ledger-draft.toml.
+# Ready with today's format: definition, cal, labels, key_cycle and self_test. The others need
+# the changes in ANY1.md section 10; their sections wait in ledger-draft.toml.
 
 [profile]
-capabilities = ["definition", "cal", "labels", "key_cycle"]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test"]
 kam          = { v = ["0x0700..0x07FF"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.1: the reset clears 0x0024-0x06FF (0x2039-0x2046); runs koeo_pass (with key cycle) against koeo_default: CM 512 gone when 0x0700-0x07FF is kept" }

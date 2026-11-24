@@ -807,15 +807,25 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 
 | Key | Form | Required | GUFB |
 |---|---|---|---|
-| `sto` | `signal.<id>` on an `lso` pin | yes | `"signal.sto"` |
+| `sto` | `signal.<id>` on an `lso` or `hso` pin (F10); a `port_out` pin is refused ("self_test.sto on a port_out pin: no change record to decode from"): nothing records port writes | yes | `"signal.sto"` |
 | `sti` | `signal.<id>` on an `hsi` pin; grounded = level 0 | yes | `"signal.sti"` |
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
 | `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the same entry through `[phase] vip` (§4.17) for its KOEO and KOER phases | `"ram.vip"` |
+| `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
 
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
-  FACT for the A9L encoder; INFERENCE that other strategies share it.
+  FACT for the A9L encoder; INFERENCE that other strategies share it. ANY1 (EDIS E4) fits them.
+- An LSO line is decoded from the LSO change log. An HSO line is decoded from its channel's
+  commands in the HSO log, as `Periph::hso_fire` drives the pin (level = command bit 4), with
+  commands that repeat the level collapsed (`sto::hso_changes`), from the last key-on (a reset
+  does not empty the HSO log). Hosts that keep the HSO log for decoding raise its limit to
+  1,000,000 commands (`harness::HSO_STO_LOG_LIMIT`); the session moves the channel's changes out
+  at every harvest; the UI trims the log's oldest half before it fills.
+- `fast_digit_order` applies to three-digit codes in fast blocks only (`sto::decode_ordered`);
+  slow blocks and the one-pulse separator are as sent.
+- Without `mil` the lamp is drawn disabled in the UI ("No lamp output for this strategy").
 - A per-ledger override is not part of 4a. It is added when a strategy is found to differ.
 
 ### 4.15 `[bench]` (Form B fields and mapping lines): the KOEO bench models
@@ -1325,7 +1335,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
 | `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`, and `key` with `off` or `acc`; routine `key cycle` (`RoutineHost::key_cycle`) and `key off`/`key acc` (`RoutineHost::set_key`) in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K, routine key cycle, and the key switch's Off and Acc (toolbar, Run menu, rotary, `[`; site "ui key switch"); `eec-run --prerun` | refused; the key's On and Start need no KAM and stay available | `No key-cycle profile for this strategy` |
-| `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
+| `self_test` | `[self_test] sto` naming a signal on an `lso` or `hso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
@@ -1393,7 +1403,7 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
     asks for a capability's gate (`Capability::…`, a UI `Control::…`) must sit in a function
     whose gate comment names that capability. The exceptions are listed in the test by file,
     function and capability, with the reason: code inside an `EngineSim` (it exists only through
-    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_bit`
+    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_line`
     helper, `info`'s capability report, and the dashboard snapshot's own `engine` field.
 
 ### 6.3 Session gates
