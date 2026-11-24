@@ -427,9 +427,10 @@ mod tests {
         assert_eq!(m.gate(crate::gates::Control::Codes), Ok(()));
         assert_eq!(m.mil_lamp(), MilLamp::NoLamp);
         assert_eq!(crate::gates::NO_LAMP, "No lamp output for this strategy");
-        // Its Routines: KOEO runs; KOER needs the engine profile ANY1 does not declare.
+        // Its Routines: KOEO runs; KOER drives the engine ANY1 declares (EDIS E4 S8), so it waits
+        // only for the Engine vehicle.
         assert_eq!(builtin_gate(&m, "koeo.routine"), Ok(()));
-        assert_eq!(builtin_gate(&m, "koer.routine"), Err(crate::gates::tooltip(eec_emu::ledger::Capability::Engine)));
+        assert_eq!(builtin_gate(&m, "koer.routine"), Err(crate::machine::REQUIRES_ENGINE));
         let mut other = Machine::default();
         other.load(crate::machine::tests::spin_rom()).expect("a synthetic image loads");
         assert_eq!(other.mil_lamp(), MilLamp::Gated("Unknown strategy"));
