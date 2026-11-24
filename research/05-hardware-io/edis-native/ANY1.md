@@ -590,7 +590,7 @@ The table and the lists below are the draft's state before the EDIS E4 build (`e
    never set on an EDIS PIP). **Done** (S5, bd89022); `synced` needed no change (build plan D9).
 8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM. Needed nothing (S4).
 9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L. **Done** (S6, 362dcf6).
-10. A responding engine plant for KOER (412 and 538 with a scripted RPM). **Done** (S9, 8b267b9): on its own engine, the 4.0 OHV (`engine::ENGINES`, linked from `[application.all] engine`), ANY1 idles, closes the loop, and KOER with a goose on the prompt sends ID 3, then fast 111 and slow 111 111, with neither 412 nor 538 (`emulator/tests/engine_any1.rs`).
+10. A responding engine plant for KOER (412 and 538 with a scripted RPM). **Done** (S9, 8b267b9): on its own engine, the 4.0 OHV (`engine::ENGINES`, linked from `[application.all] engine`), ANY1 idles, closes the loop, and KOER with a goose on the prompt sends ID 3, then fast 111 and slow 111 111, with neither 412 nor 538 (`emulator/tests/engine_any1.rs`). The built-in `koer.routine` gives that goose (60 % throttle for 1 s about 66 s after STI is grounded, after the prompt at about 63.75 s; EDIS E4 branch review), so it passes on ANY1 from a stopped or a running engine (`routines_any1_koer`, the UI's KOER tests) and still passes on A9L.
 11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
     (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate. **Done**
     (S10, d47a45f): the chain is ledger data, so the model needed only its optional roles, and one

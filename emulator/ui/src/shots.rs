@@ -1947,9 +1947,9 @@ fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine
 /// - 86: Engine (a click), Hot (a click), Start, 10x to 30 s emulated, paused: idling on its own,
 ///   CLOSED LOOP lit, the readouts' Engine and ECU columns.
 /// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
-///   routine's log with line 12 failed on 538 (the routine gives no goose), as `engine_any1`'s
-///   `routines_any1_koer` pins it, and line 13 (`expect not stalled`) passed: the engine still
-///   running. On this start timing (the engine running 6 s before the routine) ANY1 can send a
+///   routine's log with both checks passed, as `engine_any1`'s `routines_any1_koer` pins it:
+///   the codes a pass (L17, after the routine's dynamic-response goose) and the engine still
+///   running (L18). On this start timing (the engine running 6 s before the routine) ANY1 can send a
 ///   rich injector pulse pair about 62 s after STI is grounded (S9 review run: 5.64 ms, λ 0.49
 ///   for that cycle); the plant burns a rich charge partly once the engine runs (EDIS E4 branch
 ///   review, `engine::mixture_efficiency`), so the engine dips and recovers instead of stalling
@@ -2001,9 +2001,9 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.click(at);
     assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "87: Run KOER runs the self-test");
     let (status, passed, fails) = routine_to_end(&mut s, 300, "87");
-    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![12]), "87: KOER as run, 538, the engine still running");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 2, vec![]), "87: KOER passes, the engine still running");
     assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled)), "87: still running");
-    assert_eq!(fast(&mut s), Some(vec![538]), "87");
+    assert_eq!(fast(&mut s), Some(vec![111]), "87");
     println!("87: {:.1} s emulated", emulated_s(&mut s));
     s.shot_main(out, "87-edis-koer");
     drop(s);

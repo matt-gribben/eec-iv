@@ -402,12 +402,14 @@ fn routines_any1_koeo() {
     routine_on_any1("koeo.routine", 0, &[8]);
 }
 
-/// L12 `expect codes pass`: 538. The routine gives no dynamic-response goose after the prompt;
-/// with one, KOER passes ([`any1_koer_runs_and_reports`]). The idle is raised for the test
-/// (L9 waits for 1350 rpm).
+/// Every check passes: the codes are a pass (L17) and the engine runs (L18). The idle is raised
+/// for the test (L9 waits for 1350 rpm), and the routine gives the dynamic-response goose (L13-L15,
+/// 60 % throttle for 1 s about 66 s after STI is grounded, after ANY1's prompt at about 63.75 s,
+/// [`any1_koer_runs_and_reports`]). Before the EDIS E4 branch review the routine had no goose
+/// and L12 failed on 538 (insufficient RPM change).
 #[test]
 fn routines_any1_koer() {
-    routine_on_any1("koer.routine", 1, &[12]);
+    routine_on_any1("koer.routine", 2, &[]);
 }
 
 /// Every check passes: three take-offs, 25 mph, back to idle at about 790 rpm. (Before the S9

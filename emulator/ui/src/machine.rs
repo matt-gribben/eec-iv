@@ -3194,8 +3194,8 @@ pub(crate) mod tests {
     }
 
     /// U9 (EDIS E4 S9): the built-in KOER routine on ANY1's own engine in the UI, the machine as its
-    /// host. Its result is the one `routines_any1_koer` pins on the core: it finishes with one check
-    /// passed and line 12 (`expect codes pass`) failed on 538, since the routine gives no goose.
+    /// host. Its result is the one `routines_any1_koer` pins on the core: both checks pass (the
+    /// codes a pass after the routine's goose, and the engine running).
     #[test]
     fn the_koer_routine_runs_on_any1_in_the_ui() {
         use eec_emu::routine::{LogKind, RunStatus};
@@ -3203,8 +3203,8 @@ pub(crate) mod tests {
         m.break_on.watchdog = false;
         let run = run_routine(&mut m, "koer.routine");
         let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
-        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 1, vec![12]));
-        assert!(run.log.iter().any(|l| l.line == 12 && l.text.ends_with("538")), "{:#?}", run.log);
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
+        assert!(run.log.iter().any(|l| l.line == 17 && l.text == "codes pass"), "{:#?}", run.log);
         assert!(!m.inputs().sti_grounded, "the routine opened STI again");
     }
 
@@ -3232,8 +3232,8 @@ pub(crate) mod tests {
     }
 
     /// The user's path to KOER on ANY1: Engine, Start (the key held until the engine runs), 6 s of
-    /// running, then the built-in KOER routine. It ends as from a stopped engine (one check passed,
-    /// L12 on 538: the routine gives no goose) and the engine keeps running (L13). On this timing
+    /// running, then the built-in KOER routine. It ends as from a stopped engine: the codes a pass
+    /// (L17) and the engine still running (L18). On this timing
     /// the module sends a rich pulse pair 62 s after STI is grounded (its air charge 0x033A steps
     /// to 2.65 times for one pass, the pulse to 5.67 ms), and the mixture goes below λ 0.5 for
     /// several samples: the plant burns that charge partly rather than not at all
@@ -3265,7 +3265,7 @@ pub(crate) mod tests {
         }
         assert!(richest < 0.5, "the rich pulse came (richest λ {richest:.3})");
         let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
-        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 1, vec![12]), "running through the rich pulse (richest λ {richest:.3})");
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]), "running through the rich pulse (richest λ {richest:.3})");
         assert!(m.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled), "still running");
     }
 

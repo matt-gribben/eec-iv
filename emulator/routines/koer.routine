@@ -8,7 +8,12 @@ wait 30
 sti ground
 wait until rpm >= 1350 timeout 30
 log idle raised for the test
-wait 100
+wait 64
+log dynamic response: a brief wide throttle
+throttle 60
+wait 1
+throttle 0
+wait 35
 expect codes pass
 expect not stalled
 sti open
