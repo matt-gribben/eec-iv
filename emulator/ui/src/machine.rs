@@ -3255,9 +3255,12 @@ pub(crate) mod tests {
             let out = m.run(100_000, u64::MAX, || false);
             assert_eq!(out.stop, None);
             run.poll(&mut m);
+            // Before the goose (L12 on), with fuel (λ 0 is no fuel, not a rich charge).
+            let before_goose = run.log.iter().all(|l| l.line < 12);
             let e = m.engine().expect("the engine");
-            if e.ctl.mode == EngineMode::Run && e.state.mode_s > 1.0 {
-                richest = richest.min(e.state.lambda.mean());
+            let lam = e.state.lambda.mean();
+            if before_goose && e.ctl.mode == EngineMode::Run && e.state.mode_s > 1.0 && lam > 0.0 {
+                richest = richest.min(lam);
             }
         }
         for l in &run.log {

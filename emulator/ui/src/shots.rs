@@ -1949,11 +1949,13 @@ fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine
 /// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
 ///   routine's log with both checks passed, as `engine_any1`'s `routines_any1_koer` pins it:
 ///   the codes a pass (L17, after the routine's dynamic-response goose) and the engine still
-///   running (L18) when the routine ends. The shot is taken up to 10 s later: about 4 s after
-///   the routine opens STI the module's pulse-width reading goes to 23.4 ms and the plant gets
-///   no fuel for about 0.1 s, and the idle dips (to 472 rpm and back in
-///   `the_koer_routine_runs_on_a_running_any1_in_the_ui`'s timing). On this start timing (the
-///   engine running 6 s before the routine) ANY1 can send a
+///   running (L18) when the routine ends. The shot is taken up to 10 s later: 4.15 s after the
+///   routine opens STI the module starts over by itself (no watchdog reset: its phase goes to
+///   Power-up, Prime and Crank, it sends no injector pulse for about 0.05 s, then a 23.5 ms
+///   crank pulse), and the idle dips (to 472 rpm and back in
+///   `the_koer_routine_runs_on_a_running_any1_in_the_ui`'s timing; here the engine stops,
+///   INFERENCE that it is the same event: the status bar's phase is Key-on). On this start
+///   timing (the engine running 6 s before the routine) ANY1 can send a
 ///   rich injector pulse pair about 62 s after STI is grounded (S9 review run: 5.64 ms, λ 0.49
 ///   for that cycle); the plant burns a rich charge partly once the engine runs (EDIS E4 branch
 ///   review, `engine::mixture_efficiency`), so the engine dips and recovers instead of stalling
