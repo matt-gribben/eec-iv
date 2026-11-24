@@ -574,7 +574,8 @@ The table and the lists below are the draft's state before the EDIS E4 build (`e
    the S9 review: S7 counted the pulses that ended in the last cycle, which held one or three in
    place of two whenever the RPM changed, so the plant's λ jumped about 2× or 0.67× for a step and
    the driving routines stalled at take-off; each pulse is now weighted by its age over the last
-   cycle (`PulseLog::cycle_grams`), and the driving routines pass.
+   cycle (`PulseLog::cycle_grams`). The driving routines no longer stall: city drive and highway
+   pass, and the WOT pull stops at ANY1's own limiter (§11.3).
 3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty). **Done** (S7, dee0ff8).
 4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member. **Done** (S7, dee0ff8).
 5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile. **Done** (S4, 31b5347).
