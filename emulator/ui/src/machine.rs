@@ -331,10 +331,11 @@ impl Default for Inputs {
 }
 
 impl Inputs {
-    /// Pin levels as a byte (bit n = HSIn), with the STI pin `sti` forced low when grounded.
-    pub fn levels(&self, sti: u8) -> u8 {
+    /// Pin levels as a byte (bit n = HSIn), with the STI pin `sti` forced low when grounded
+    /// (none when STI is an A/D line).
+    pub fn levels(&self, sti: Option<u8>) -> u8 {
         let mut b = self.pins.iter().enumerate().fold(0u8, |acc, (i, &on)| acc | (on as u8) << i);
-        if self.sti_grounded {
+        if let (true, Some(sti)) = (self.sti_grounded, sti) {
             b &= !(1 << sti);
         }
         b
@@ -1070,12 +1071,29 @@ impl Machine {
     pub fn sti_pin(&self) -> Option<u8> {
         // Gate: CONSUMERS[self_test] "ui STI switch".
         self.gate(Control::StiSwitch).ok()?;
-        self.profile()?.self_test.as_ref().map(|t| t.sti_hsi)
+        self.profile()?.self_test.as_ref().and_then(|t| t.sti_hsi())
     }
 
-    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3.
-    pub fn sti_level_pin(&self) -> u8 {
-        self.sti_pin().unwrap_or(DEFAULT_STI_PIN)
+    /// The STI line's A/D channel and grounded counts, where the self-test profile puts STI on
+    /// an A/D channel.
+    pub fn sti_ad(&self) -> Option<(u8, u16)> {
+        // Gate: CONSUMERS[self_test] "ui STI switch".
+        self.gate(Control::StiSwitch).ok()?;
+        self.profile()?.self_test.as_ref().and_then(|t| t.sti_ad())
+    }
+
+    /// Whether the self-test profile gives an STI line (an HSI pin or an A/D channel).
+    pub fn has_sti(&self) -> bool {
+        self.sti_pin().is_some() || self.sti_ad().is_some()
+    }
+
+    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3; none when the
+    /// profile's STI is an A/D line.
+    pub fn sti_level_pin(&self) -> Option<u8> {
+        match self.sti_ad() {
+            Some(_) => None,
+            None => Some(self.sti_pin().unwrap_or(DEFAULT_STI_PIN)),
+        }
     }
 
     /// The plant in use: the one asked for, where this strategy allows it.
@@ -1286,6 +1304,7 @@ impl Machine {
         let owned_hsi = self.owned_hsi();
         let gen_pins = self.generator_pins();
         let want_levels = self.inputs.levels(self.sti_level_pin());
+        let ad_hold = self.sti_ad().filter(|_| self.inputs.sti_grounded);
         let mut want_half = [0u64; 8];
         want_half[0] = self.pip_half_period(self.pip_generator_rpm());
         if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
@@ -1293,6 +1312,7 @@ impl Machine {
         }
         let Some(cpu) = self.cpu.as_mut() else { return };
         let p = &mut cpu.bus.periph;
+        p.ad_hold = ad_hold;
         for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&self.ad_values).enumerate() {
             if owned & (1 << ch) == 0 {
                 *input = v;
@@ -1752,7 +1772,7 @@ impl RoutineHost for Machine {
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": nothing without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
-        if self.sti_pin().is_some() {
+        if self.has_sti() {
             self.set_inputs(|i| i.sti_grounded = grounded);
         }
     }
@@ -3149,7 +3169,7 @@ pub(crate) mod tests {
         use eec_emu::ledger::Pin;
         let Some(mut m) = any1_edis6_machine() else { return };
         let e = m.profile().and_then(|p| p.engine.as_ref()).expect("ANY1's engine profile");
-        assert_eq!((e.spark_hso, e.isc, e.am1, e.am2), (5, Pin::Hso(8), Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 }));
+        assert_eq!((e.spark_hso, e.isc, e.am1, e.am2), (5, Pin::Hso(8), Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 })));
         assert_eq!((e.inj_hso.as_slice(), e.inj_cylinders.as_deref()), (&[6, 7][..], Some(&[3, 3][..])));
         assert_eq!((e.ad.tar, e.ad.sccs, e.inputs.maf_zero_flow_counts), (None, None, 16));
         assert_eq!(m.gate(Control::VehicleEngine), Ok(()));

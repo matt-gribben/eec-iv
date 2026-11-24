@@ -124,7 +124,7 @@ pub fn kam() -> std::ops::RangeInclusive<u16> {
 
 /// The HSI pin byte with GUFB's STI pin grounded and every other input high.
 pub fn sti_grounded() -> u8 {
-    !(1u8 << gufb().profile.self_test.as_ref().expect("GUFB declares self_test").sti_hsi)
+    !(1u8 << gufb().profile.self_test.as_ref().expect("GUFB declares self_test").sti_hsi().expect("an HSI STI"))
 }
 
 /// GUFB's KOEO inputs ([`eec_emu::harness::koeo_inputs`]).

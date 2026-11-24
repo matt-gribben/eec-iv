@@ -1269,8 +1269,7 @@ impl RoutineHost for BenchHost {
     fn set_sti(&mut self, grounded: bool) {
         let Some(t) = self.engine.cfg.ledger.ledger().profile.self_test.as_ref() else { return };
         let p = &mut self.cpu.bus.periph;
-        let m = 1u8 << t.sti_hsi;
-        let pins = if grounded { p.hsi_pins() & !m } else { p.hsi_pins() | m };
+        let pins = t.apply_sti(p, p.hsi_pins(), grounded);
         p.set_hsi_pins(pins);
     }
     /// The legacy zero-time key cycle; refused while the key is Off or Acc, before anything

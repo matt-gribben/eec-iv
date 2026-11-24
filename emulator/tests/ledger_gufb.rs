@@ -314,9 +314,9 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!([a.tar.unwrap(), a.vcal, a.vpwr, a.sccs.unwrap(), a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
     assert_eq!(e.driven_ad, 0x1FFF);
     // ISC is a pin since EDIS E4 S6 (an LSO bit or an HSO channel); GUFB's is LSO 3.
-    assert_eq!((e.lso_evr, e.isc), (2, eec_emu::ledger::Pin::Lso(3)));
+    assert_eq!((e.evr, e.isc), (eec_emu::ledger::Pin::Lso(2), eec_emu::ledger::Pin::Lso(3)));
     // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4 (pins since EDIS E4 S6).
-    assert_eq!((e.am1, e.am2), (eec_emu::ledger::Pin::Bidi(3), eec_emu::ledger::Pin::Bidi(4)));
+    assert_eq!((e.am1, e.am2), (Some(eec_emu::ledger::Pin::Bidi(3)), Some(eec_emu::ledger::Pin::Bidi(4))));
     assert_eq!(e.inj_cylinders, None);
     // IoMap::a9l(): the V8's fuel banks (EngineGeometry::v8_a9l().bank_of).
     let io = e.io_map();
@@ -348,14 +348,14 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(b.bp_half_period_states, 15_700);
     assert_eq!(b.koeo_ad, [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)]);
     assert_eq!(b.occ_ad, 3);
-    assert_eq!((b.fpm_port, b.fpm_bit), (0x0930, 2));
+    assert_eq!(b.fpm.as_ref().map(|f| (f.port, f.bit)), Some((0x0930, 2)));
     assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
     // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
     // = 0xF7), the lamp is the STO line (ui labels mil_bit).
     let st = l.profile.self_test.as_ref().unwrap();
     assert_eq!(st.sto_lso(), Some(5));
     assert_eq!(st.fast_digit_order, [1, 2, 3]);
-    assert_eq!(!(1u8 << st.sti_hsi), 0xF7);
+    assert_eq!(!(1u8 << st.sti_hsi().unwrap()), 0xF7);
     assert_eq!(st.mil_bit, Some(5));
 }
 

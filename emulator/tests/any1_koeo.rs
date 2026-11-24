@@ -57,7 +57,7 @@ fn assert_fast(blocks: &[StoBlock]) {
 fn any1_koeo_with_sti_only_reports_its_seven_codes() {
     let Some(rom) = common::required(ROM) else { return };
     let t = any1().profile.self_test.as_ref().expect("ANY1 declares self_test");
-    assert_eq!((t.sto_line, t.sti_hsi, t.mil_bit, t.fast_digit_order), (Pin::Hso(9), 3, None, [2, 3, 1]));
+    assert_eq!((t.sto_line, t.sti_hsi(), t.mil_bit, t.fast_digit_order), (Pin::Hso(9), Some(3), None, [2, 3, 1]));
     let mut cpu = machine_with_rom(&rom).unwrap();
     cpu.bus.periph.hso_log_limit = HSO_STO_LOG_LIMIT;
     cpu.bus.periph.set_hsi_pins(STI_GROUNDED);

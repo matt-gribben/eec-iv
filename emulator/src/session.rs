@@ -834,8 +834,8 @@ impl Plant {
     fn owned_ports(&self) -> &'static [u16] {
         match self {
             Plant::None => &[],
-            Plant::Bench(b) => std::slice::from_ref(&b.profile().fpm_port),
-            Plant::Engine(e) => std::slice::from_ref(&e.cfg.ledger.bench().fpm_port),
+            Plant::Bench(b) => b.profile().fpm.as_ref().map_or(&[], |f| std::slice::from_ref(&f.port)),
+            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().map_or(&[], |f| std::slice::from_ref(&f.port)),
         }
     }
 }
@@ -934,12 +934,14 @@ struct Inputs {
     /// `dcl_attach` leaves those inputs as they are.
     ad_set: u16,
     hsi_set: bool,
+    /// An A/D channel held at fixed counts (an STI grounded on an A/D line), over the plant.
+    ad_hold: Option<(u8, u16)>,
 }
 
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None }
     }
 }
 
@@ -3215,8 +3217,8 @@ impl RoutineHost for Session {
     fn set_sti(&mut self, grounded: bool) {
         let Some(t) = self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()) else { return };
         if let Some(st) = self.state.as_mut() {
-            let m = 1u8 << t.sti_hsi;
-            st.inputs.hsi = if grounded { st.inputs.hsi & !m } else { st.inputs.hsi | m };
+            st.inputs.hsi = t.apply_sti(&mut st.cpu.bus.periph, st.inputs.hsi, grounded);
+            st.inputs.ad_hold = st.cpu.bus.periph.ad_hold;
             apply_inputs(st);
         }
     }
@@ -3400,6 +3402,7 @@ fn apply_inputs(st: &mut State) {
         want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
     }
     let p = &mut st.cpu.bus.periph;
+    p.ad_hold = st.inputs.ad_hold;
     for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&st.inputs.ad).enumerate() {
         if owned_ad >> ch & 1 == 0 {
             *input = v;

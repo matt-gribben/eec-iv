@@ -1242,20 +1242,29 @@ impl EngineSim {
         // ISC on an LSO bit: its high time in the step. On an HSO channel (D11): the duty over
         // the whole cycles of the last 50 ms from the channel's edges (the record only grows at a
         // pulse's end, a whole 6.25 ms pulse at 160 Hz), or the pin's level when no cycle lies in
-        // the window (0 % or 100 %).
+        // the window (0 % or 100 %). On a DUCE channel: its registers' duty (the DUCE runs the
+        // waveform itself, so the commanded duty is the output's).
         let isc = match prof.isc {
             Pin::Lso(b) => duty(b, &mut self.lso_high),
             Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
                 ring.rate(now, ISC_HSO_WINDOW).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
             }),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
         };
-        let evr = duty(prof.lso_evr, &mut self.lso_high);
+        let evr = match prof.evr {
+            Pin::Lso(b) => duty(b, &mut self.lso_high),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            _ => 0.0,
+        };
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
-        // Thermactor air: both AM pins on, wherever the profile puts them.
-        self.am_on = prof.am1.output_on(lso, bidi, &cpu.bus) && prof.am2.output_on(lso, bidi, &cpu.bus);
+        // Thermactor air: both AM pins on, wherever the profile puts them; none without the pair.
+        self.am_on = match (prof.am1, prof.am2) {
+            (Some(a), Some(b)) => a.output_on(lso, bidi, &cpu.bus) && b.output_on(lso, bidi, &cpu.bus),
+            _ => false,
+        };
     }
 
     /// Adds the time since the last LSO change to the high-time totals of the bits that were set.
@@ -1992,7 +2001,7 @@ mod tests {
     fn air_management_on_a_port_out_pin() {
         let l = gufb_with(|e| {
             bank_fire(e);
-            (e.am1, e.am2) = (Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 });
+            (e.am1, e.am2) = (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 }));
         });
         let (mut cpu, mut e) = dyno(l);
         let fuel = wave(6, STATES_PER_SECOND * 60 / 1500, 15_000);

@@ -85,6 +85,8 @@ pub struct A9lBench {
     /// The profile's OCC outputs as masks: LSO bits, BIDI bits, and external port bits.
     occ_lso: u8,
     occ_bidi: u8,
+    /// DUCE channels (bit n = channel n), on with a non-zero high time.
+    occ_dco: u8,
     occ_ports: Vec<(u16, u8)>,
     /// The profile's `koeo_hsi_low` lines as a mask (bit n = HSIn).
     rest_low: u8,
@@ -93,11 +95,12 @@ pub struct A9lBench {
 impl A9lBench {
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &'static BenchProfile) -> A9lBench {
-        let (mut occ_lso, mut occ_bidi, mut occ_ports) = (0u8, 0u8, Vec::<(u16, u8)>::new());
+        let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_ports) = (0u8, 0u8, 0u8, Vec::<(u16, u8)>::new());
         for pin in &p.occ_outputs {
             match *pin {
                 Pin::Lso(b) => occ_lso |= 1 << b,
                 Pin::Bidi(b) => occ_bidi |= 1 << b,
+                Pin::Dco(n) => occ_dco |= 1 << n,
                 Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => match occ_ports.iter_mut().find(|(a, _)| *a == addr) {
                     Some((_, m)) => *m |= 1 << bit,
                     None => occ_ports.push((addr, 1 << bit)),
@@ -106,7 +109,7 @@ impl A9lBench {
             }
         }
         let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_ports, rest_low }
+        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_ports, rest_low }
     }
 
     pub fn profile(&self) -> &'static BenchProfile {
@@ -145,14 +148,15 @@ impl InputModel for A9lBench {
             for &(addr, mask) in &self.occ_ports {
                 n += (cpu.bus.peek8(addr) & mask).count_ones();
             }
+            n += (0..8u8).filter(|&ch| self.occ_dco >> ch & 1 == 1 && Pin::duce_duty(&cpu.bus, ch) > 0.0).count() as u32;
             cpu.bus.periph.ad_inputs[p.occ_ad] = p.occ_base_counts + p.occ_step_counts * n as u16;
         }
-        if self.fpm {
+        if let (true, Some(f)) = (self.fpm, &p.fpm) {
             // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. Other
             // bits are held at 0, which is what the validated runs used; their real idle levels
             // are UNKNOWN.
-            let on = p.fpm_follows.output_on(lso, bidi, &cpu.bus);
-            cpu.bus.set_input_port(p.fpm_port, (on as u8) << p.fpm_bit);
+            let on = f.follows.output_on(lso, bidi, &cpu.bus);
+            cpu.bus.set_input_port(f.port, (on as u8) << f.bit);
         }
         let periph = &mut cpu.bus.periph;
         if periph.hsi_pins() & self.rest_low != 0 {
@@ -195,8 +199,9 @@ pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
 /// KOEO A/D counts. Every other HSI input is high.
 pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut Cpu) {
     let p = &mut cpu.bus.periph;
-    let low = bench.koeo_hsi_low.iter().fold(1u8 << self_test.sti_hsi, |m, &pin| m | 1 << pin);
-    p.set_hsi_pins(!low);
+    let low = bench.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
+    let pins = self_test.apply_sti(p, !low, true);
+    p.set_hsi_pins(pins);
     p.set_hsi_square_wave(bench.bp_hsi, bench.bp_half_period_states);
     if let (Some(pin), Some(half)) = (bench.idm_hsi, bench.koeo_idm_half_period_states) {
         p.set_hsi_square_wave(pin, half);
@@ -345,7 +350,8 @@ mod tests {
             sto: "sto".into(),
             sto_line: line,
             sti: "sti".into(),
-            sti_hsi: 3,
+            sti_line: Pin::Hsi(3),
+            sti_counts: None,
             mil_bit: None,
             code_table: None,
             stored_codes: None,
@@ -378,9 +384,7 @@ mod tests {
             occ_outputs: vec![Pin::Lso(7)],
             occ_base_counts: 256,
             occ_step_counts: 48,
-            fpm_port: 0x0930,
-            fpm_bit: 3,
-            fpm_follows: Pin::Lso(7),
+            fpm: Some(crate::ledger::FpmMirror { port: 0x0930, bit: 3, follows: Pin::Lso(7) }),
             koeo_hsi_low: if any1 { vec![4] } else { Vec::new() },
             koeo_idm_half_period_states: any1.then_some(1250),
             idm_hsi: any1.then_some(7),

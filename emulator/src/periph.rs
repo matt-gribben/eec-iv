@@ -246,6 +246,9 @@ pub struct Periph {
     /// Harness input per channel, 10-bit.  Channels 13-15 are not converted: they read analog
     /// ground (SM A/D channel table), so entries 13-15 are ignored.
     pub ad_inputs: [u16; 16],
+    /// A channel held at fixed counts whatever `ad_inputs` says (channel, counts): a switch on an
+    /// analog line, such as a self-test input grounded on an A/D channel the plant also drives.
+    pub ad_hold: Option<(u8, u16)>,
     ad_channel: u8,
     ad_busy: u32,
     ad_result: u16,
@@ -332,6 +335,7 @@ impl Periph {
             io_status: IOS_AD_READY,
             io_status_writes: 0,
             ad_inputs: [0x200; 16],
+            ad_hold: None,
             ad_channel: 0,
             ad_busy: 0,
             ad_result: 0,
@@ -717,7 +721,11 @@ impl Periph {
         if self.ad_busy > 0 {
             if self.ad_busy <= states {
                 self.ad_busy = 0;
-                self.ad_result = if self.ad_channel >= 13 { 0 } else { self.ad_inputs[self.ad_channel as usize] & 0x3FF };
+                self.ad_result = match self.ad_hold {
+                    _ if self.ad_channel >= 13 => 0,
+                    Some((ch, v)) if ch == self.ad_channel => v & 0x3FF,
+                    _ => self.ad_inputs[self.ad_channel as usize] & 0x3FF,
+                };
                 self.int_pending |= 1 << irq::AD_DONE;
                 self.io_status |= IOS_AD_READY;
             } else {

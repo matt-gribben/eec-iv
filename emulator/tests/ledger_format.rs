@@ -232,8 +232,13 @@ fn declared_capability_needs_its_fields() {
     // A reading of the wrong kind or unit.
     cases.push((edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.putmr\""), Capability::Dashboard, "readings.rpm to name a number with unit \"rpm\"".into()));
     cases.push((edit(t, "cranking     = \"ram.cranking\"", "cranking     = \"ram.rpmx4\""), Capability::Dashboard, "readings.cranking to name a bit or flag entry".into()));
-    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"] {
+    // fpm and fpm_follows are optional together (VET1 has no pump-monitor check), so each
+    // alone is the refusal here.
+    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts"] {
         cases.push((remove_key(t, "bench", key), Capability::Bench, format!("bench.{key}")));
+    }
+    for key in ["fpm", "fpm_follows"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, "bench.fpm and bench.fpm_follows together, or neither".into()));
     }
     for key in ["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev"] {
         cases.push((remove_key(t, "plant", key), Capability::Engine, format!("plant.{key}")));
@@ -811,8 +816,8 @@ fn values_the_consumers_cannot_use_are_refused() {
     let thermistor = "reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]";
     let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
     let cases: Vec<(String, &str, &str)> = vec![
-        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi or port pins"),
-        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi or port pin"),
+        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi, dco or port pins"),
+        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin"),
         (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
         (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
         (edit(t, "vcal_counts          = { v = 512,", "vcal_counts          = { v = 0,"), "plant.inputs.vcal_counts", "0 is outside 1-1023"),
@@ -972,16 +977,33 @@ fn the_spark_signal_is_the_one_output_names() {
 
 const ISC_SIGNAL: &str = "isc      = { pin = \"lso:3\"";
 
-/// F4: `isc` may be an LSO bit (GUFB) or an HSO channel's duty (ANY1's HSO 8); no other space.
+/// F4: `isc` may be an LSO bit (GUFB), an HSO channel's duty (ANY1's HSO 8) or a DUCE channel
+/// (VET1's DCO 0); no other space. (The refusal names `dco` since VET1's profile.)
 #[test]
 fn isc_may_be_an_hso_duty() {
     use eec_emu::ledger::Pin;
     assert_eq!(parse(text()).unwrap().profile.engine.unwrap().isc, Pin::Lso(3));
     let hso = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"hso:9\"")).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(hso.profile.engine.unwrap().isc, Pin::Hso(9));
+    let dco = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dco:0\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(dco.profile.engine.unwrap().isc, Pin::Dco(0));
     for pin in ["bidi:7", "ad:13", "port_out:0x092F.6"] {
-        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso or hso pin");
+        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso, hso or dco pin");
     }
+}
+
+/// `evr` may be an LSO bit (GUFB's LSO 2) or a DUCE channel (VET1's DCO 1); `dco` takes 0-7.
+#[test]
+fn evr_may_be_a_duce_channel() {
+    use eec_emu::ledger::Pin;
+    let evr = "evr      = { pin = \"lso:2\"";
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().evr, Pin::Lso(2));
+    // GUFB's OCC outputs name evr: the bench counts a DUCE channel too.
+    let no_occ = text();
+    let dco = parse(&edit(no_occ, evr, "evr      = { pin = \"dco:1\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(dco.profile.engine.unwrap().evr, Pin::Dco(1));
+    refused(&edit(no_occ, evr, "evr      = { pin = \"hso:12\""), "capability.engine", "engine needs signal.evr on an lso or dco pin");
+    refused(&edit(text(), evr, "evr      = { pin = \"dco:8\""), "signal.evr.pin", "dco takes 0-7");
 }
 
 /// F4: `am1` and `am2` may each be an LSO, BIDI or port-out bit (ANY1: LSO 0 and port 0x092F
@@ -991,10 +1013,10 @@ fn air_management_may_be_any_output_pin() {
     use eec_emu::ledger::Pin;
     let (am1, am2) = ("am1      = { pin = \"bidi:3\"", "am2      = { pin = \"bidi:4\"");
     let e = parse(text()).unwrap().profile.engine.unwrap();
-    assert_eq!((e.am1, e.am2), (Pin::Bidi(3), Pin::Bidi(4)));
+    assert_eq!((e.am1, e.am2), (Some(Pin::Bidi(3)), Some(Pin::Bidi(4))));
     let moved = edit(&edit(text(), am1, "am1      = { pin = \"lso:0\""), am2, "am2      = { pin = \"port_out:0x092F.4\"");
     let e = parse(&moved).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
-    assert_eq!((e.am1, e.am2), (Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 }));
+    assert_eq!((e.am1, e.am2), (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 })));
     for (line, n) in [(am1, "am1"), (am2, "am2")] {
         for pin in ["hso:9", "hsi:4", "port_in:0x0930.5"] {
             let t = edit(text(), line, &format!("{n}      = {{ pin = \"{pin}\""));
@@ -1126,6 +1148,41 @@ fn koeo_idm_needs_an_idm_signal_on_an_hsi_pin() {
     refused(&bench_with(&low("[\"fp\"]")), "bench.koeo_hsi_low", "signal.fp is not on an hsi pin");
     refused(&bench_with(&low("[\"nope\"]")), "bench.koeo_hsi_low", "no signal 'nope'");
     refused(&bench_with(&low("[4]")), "bench.koeo_hsi_low", "v names signals");
+}
+
+/// `sti` may be an A/D channel with the counts it reads grounded (`sti_grounded_counts`, VET1's
+/// ad11); an HSI line takes no counts, and an A/D line needs them.
+#[test]
+fn sti_may_be_an_ad_line_with_its_grounded_counts() {
+    use eec_emu::ledger::Pin;
+    let sig = "sti      = { pin = \"hsi:3\"";
+    let counts = "sti          = \"signal.sti\"\nsti_grounded_counts = { v = 480, label = \"FACT\", src = \"vet1-definition/profile-trace.md\" }";
+    let with_counts = |t: &str| edit(t, "sti          = \"signal.sti\"", counts);
+    let ad = edit(text(), sig, "sti      = { pin = \"ad:14\"");
+    let t = parse(&with_counts(&ad)).unwrap_or_else(|r| panic!("{r}")).profile.self_test.unwrap();
+    assert_eq!((t.sti_line, t.sti_hsi(), t.sti_ad()), (Pin::Ad(14), None, Some((14, 480))));
+    let hsi = parse(text()).unwrap().profile.self_test.unwrap();
+    assert_eq!((hsi.sti_hsi(), hsi.sti_ad()), (Some(3), None));
+    refused(&ad, "capability.self_test", "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts");
+    refused(&with_counts(text()), "capability.self_test", "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts");
+    // Grounding holds the channel over whatever drives it; opening lets it go.
+    let mut p = eec_emu::periph::Periph::new();
+    assert_eq!(t.apply_sti(&mut p, 0xFF, true), 0xFF);
+    assert_eq!(p.ad_hold, Some((14, 480)));
+    t.apply_sti(&mut p, 0xFF, false);
+    assert_eq!(p.ad_hold, None);
+    assert_eq!(hsi.apply_sti(&mut p, 0xFF, true), 0xF7);
+}
+
+/// The thermactor pair is optional: with neither `am1` nor `am2` the plant has no air pump;
+/// one without the other is refused.
+#[test]
+fn air_management_is_both_or_neither() {
+    let drop = |t: &str, start: &str| t.lines().filter(|l| !l.starts_with(start)).collect::<Vec<_>>().join("\n");
+    let neither = drop(&drop(text(), "am1      = "), "am2      = ");
+    let e = parse(&neither).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (None, None));
+    refused(&drop(text(), "am2      = "), "capability.engine", "engine needs signal.am1 and signal.am2 together, or neither");
 }
 
 /// F9: `fast_digit_order` is a field whose `v` is a permutation of 1, 2 and 3; absent, the

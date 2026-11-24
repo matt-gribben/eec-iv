@@ -180,7 +180,14 @@ pub enum Pin {
     Bidi(u8),
     PortIn { addr: u16, bit: u8 },
     PortOut { addr: u16, bit: u8 },
+    /// A duty-cycle output of the DUCE (the 81C65's duty-cycle unit): channel `n` takes its
+    /// period at 0x0940 + 4n and its high time at 0x0942 + 4n, words in DUCE cycles (§4.11).
+    Dco(u8),
 }
+
+/// The DUCE's register block: channel `n`'s period word at `DUCE_BASE + 4n` (written as the
+/// period less one) and its high-time word two bytes on.
+pub const DUCE_BASE: u16 = 0x0940;
 
 impl Pin {
     pub fn parse(s: &str) -> Result<Pin, String> {
@@ -208,6 +215,7 @@ impl Pin {
             "hso" => Pin::Hso(num(15)?),
             "lso" => Pin::Lso(num(7)?),
             "bidi" => Pin::Bidi(num(7)?),
+            "dco" => Pin::Dco(num(7)?),
             "port_in" => {
                 let (addr, bit) = port()?;
                 Pin::PortIn { addr, bit }
@@ -217,7 +225,7 @@ impl Pin {
                 Pin::PortOut { addr, bit }
             }
             "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
-            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, port_in, port_out)")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, port_in, port_out)")),
         })
     }
 
@@ -228,6 +236,7 @@ impl Pin {
             Pin::Hso(_) => "hso",
             Pin::Lso(_) => "lso",
             Pin::Bidi(_) => "bidi",
+            Pin::Dco(_) => "dco",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -236,7 +245,7 @@ impl Pin {
     /// The channel or bit number (for a port pin, the bit).
     pub fn number(self) -> u8 {
         match self {
-            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) => n,
+            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) => n,
             Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } => bit,
         }
     }
@@ -247,8 +256,18 @@ impl Pin {
             Pin::Lso(b) => lso >> b & 1 == 1,
             Pin::Bidi(b) => bidi >> b & 1 == 1,
             Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
+            Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
             _ => false,
         }
+    }
+
+    /// DUCE channel `n`'s duty from its registers: the high time over the period (the period
+    /// word holds the period less one; FACT, VET1 run `duce_isc`: Rb2 x 0x0682 / 32768 lands in
+    /// 0x0942 with 0x0681 in 0x0940), 0 with no period, at most 1.
+    pub fn duce_duty(bus: &Bus, n: u8) -> f64 {
+        let base = DUCE_BASE + 4 * u16::from(n);
+        let period = f64::from(bus.peek16(base)) + 1.0;
+        (f64::from(bus.peek16(base + 2)) / period).min(1.0)
     }
 }
 
@@ -513,9 +532,11 @@ pub struct SelfTestProfile {
     /// The STO line: an LSO bit, or an HSO channel whose commands carry the level (bit 4, as
     /// `Periph::hso_fire` drives the pin). Nothing else: a port write leaves no change record.
     pub sto_line: Pin,
-    /// The STI input (an HSI pin; grounded = level 0).
+    /// The STI input's signal name, and its line: an HSI pin (grounded = level 0), or an A/D
+    /// channel that reads `sti_counts` while the line is grounded.
     pub sti: String,
-    pub sti_hsi: u8,
+    pub sti_line: Pin,
+    pub sti_counts: Option<u16>,
     /// The LSO bit drawn as the lamp.
     pub mil_bit: Option<u8>,
     pub code_table: Option<ScalarEntry>,
@@ -540,6 +561,37 @@ impl SelfTestProfile {
         match self.sto_line {
             Pin::Hso(c) => Some(c),
             _ => None,
+        }
+    }
+
+    /// The STI line's HSI pin, when the line is an HSI pin.
+    pub fn sti_hsi(&self) -> Option<u8> {
+        match self.sti_line {
+            Pin::Hsi(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The STI line's A/D channel and the counts it reads grounded, when the line is an A/D
+    /// channel.
+    pub fn sti_ad(&self) -> Option<(u8, u16)> {
+        match (self.sti_line, self.sti_counts) {
+            (Pin::Ad(ch), Some(c)) => Some((ch, c)),
+            _ => None,
+        }
+    }
+
+    /// Grounds or opens STI on `p`: an HSI pin goes low or high in `pins` (returned), an A/D
+    /// line is held at its grounded counts or let go ([`Periph::ad_hold`]).
+    pub fn apply_sti(&self, p: &mut crate::periph::Periph, pins: u8, grounded: bool) -> u8 {
+        if let Some((ch, counts)) = self.sti_ad() {
+            p.ad_hold = grounded.then_some((ch, counts));
+            return pins;
+        }
+        match self.sti_hsi() {
+            Some(pin) if grounded => pins & !(1 << pin),
+            Some(pin) => pins | 1 << pin,
+            None => pins,
         }
     }
 }
@@ -655,10 +707,10 @@ pub struct BenchProfile {
     pub occ_outputs: Vec<Pin>,
     pub occ_base_counts: u16,
     pub occ_step_counts: u16,
-    /// External input port and bit of the fuel-pump monitor, and the output it follows.
-    pub fpm_port: u16,
-    pub fpm_bit: u8,
-    pub fpm_follows: Pin,
+    /// The fuel-pump monitor: its external input port and bit, and the output it follows;
+    /// `None` for a strategy whose KOEO has no pump-monitor check (`fpm` and `fpm_follows`
+    /// absent).
+    pub fpm: Option<FpmMirror>,
     /// HSI lines held low on the bench (`koeo_hsi_low`), under the engine plant too (F12):
     /// ANY1's KOEO posts 539 with A/C requested (HSI 4 high). Empty for GUFB.
     pub koeo_hsi_low: Vec<u8>,
@@ -676,11 +728,18 @@ impl BenchProfile {
         self.occ_base_counts + self.occ_step_counts * n
     }
 
-    /// The fuel-pump-monitor port value for the outputs as they are now.
+    /// The fuel-pump-monitor port value for the outputs as they are now (0 without a monitor).
     pub fn fpm_port_value(&self, cpu: &Cpu) -> u8 {
-        let on = self.fpm_follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus);
-        (on as u8) << self.fpm_bit
+        self.fpm.as_ref().map_or(0, |f| (f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) as u8) << f.bit)
     }
+}
+
+/// The bench's fuel-pump monitor (§4.15): an input port bit that mirrors an output.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FpmMirror {
+    pub port: u16,
+    pub bit: u8,
+    pub follows: Pin,
 }
 
 /// The sensors' A/D channels the plant drives. TAR and SCCS are optional: a strategy that
@@ -797,12 +856,14 @@ pub struct EngineProfile {
     pub driven_hsi: u8,
     pub driven_ad: u16,
     pub ad: PlantAd,
-    pub lso_evr: u8,
-    /// The idle-air valve's drive: an LSO bit or an HSO channel (`signal.isc`).
+    /// The EGR vacuum regulator's drive (`signal.evr`): an LSO bit or a DUCE channel.
+    pub evr: Pin,
+    /// The idle-air valve's drive: an LSO bit, an HSO channel or a DUCE channel (`signal.isc`).
     pub isc: Pin,
-    /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each.
-    pub am1: Pin,
-    pub am2: Pin,
+    /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each;
+    /// `None` for a strategy that names neither (no thermactor air).
+    pub am1: Option<Pin>,
+    pub am2: Option<Pin>,
     /// `[plant] injector_cylinders`: the cylinders each injector signal feeds, in `inj_hso`
     /// order; `None` without the key (one each).
     pub inj_cylinders: Option<Vec<u8>>,
@@ -4035,7 +4096,7 @@ impl<'t> Walker<'t> {
         let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -4050,6 +4111,7 @@ impl<'t> Walker<'t> {
         let st_code_table = st_ref(self, "code_table", "scalar");
         let st_stored = st_ref(self, "stored_codes", "ram");
         let st_vip = st_ref(self, "vip", "ram");
+        let st_sti_counts = if stt.get("sti_grounded_counts").is_some() { self.field_int("self_test", stt, stline, "sti_grounded_counts", 0, 1023) } else { None };
         // The fast block's digit order: a permutation of 1, 2, 3.
         let st_order: Option<[u8; 3]> = match self.field("self_test", stt, stline, "fast_digit_order", false) {
             None => None,
@@ -4363,19 +4425,25 @@ impl<'t> Walker<'t> {
                 self.add("self_test.sto", line_of(stt, "sto").unwrap_or(stline), "self_test.sto on a port_out pin: no change record to decode from");
             }
             let sto_line = sto_pin.filter(|p| matches!(p, Pin::Lso(_) | Pin::Hso(_)));
-            let sti_hsi = st_sti.as_deref().and_then(|n| sig_pin(n, "hsi"));
+            // STI: an HSI pin, or an A/D channel with the counts it reads grounded.
+            let sti_line = st_sti.as_deref().and_then(sig).map(|s| s.pin).filter(|p| match p {
+                Pin::Hsi(_) => st_sti_counts.is_none(),
+                Pin::Ad(_) => st_sti_counts.is_some(),
+                _ => false,
+            });
             need(self, Capability::SelfTest, sto_line.is_some(), "self_test.sto naming a signal on an lso or hso pin".into());
-            need(self, Capability::SelfTest, sti_hsi.is_some(), "self_test.sti naming a signal on an hsi pin".into());
+            need(self, Capability::SelfTest, sti_line.is_some(), "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts".into());
             let mil_bit = st_mil.as_deref().and_then(|n| sig_pin(n, "lso"));
             if st_mil.is_some() && mil_bit.is_none() {
                 self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an lso pin");
             }
-            match (sto_line, sti_hsi) {
-                (Some(sto_line), Some(sti_hsi)) => Some(SelfTestProfile {
+            match (sto_line, sti_line) {
+                (Some(sto_line), Some(sti_line)) => Some(SelfTestProfile {
                     sto: st_sto.clone().unwrap(),
                     sto_line,
                     sti: st_sti.clone().unwrap(),
-                    sti_hsi,
+                    sti_line,
+                    sti_counts: st_sti_counts.map(|c| c as u16),
                     mil_bit,
                     code_table: st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned(),
                     stored_codes: st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
@@ -4462,24 +4530,39 @@ impl<'t> Walker<'t> {
             need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
             let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
             need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
-            // The bench reads these through Pin::output_on, which sees only lso, bidi and port bits.
-            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE and port
+            // bits (a DUCE channel is on with a non-zero high time).
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
             let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(output).collect());
-            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi or port pins".into());
+            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco or port pins".into());
             need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
             need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
-            let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
-                Pin::PortIn { addr, bit } => Some((addr, bit)),
-                _ => None,
-            });
-            need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
-            let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
-            need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi or port pin".into());
+            // The pump monitor is optional, fpm and fpm_follows together.
+            let fpm_mirror: Option<Option<FpmMirror>> = match (b_fpm.is_some(), b_fpm_follows.is_some()) {
+                (false, false) => Some(None),
+                (true, true) => {
+                    let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
+                        Pin::PortIn { addr, bit } => Some((addr, bit)),
+                        _ => None,
+                    });
+                    need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
+                    let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
+                    need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin".into());
+                    match (fpm, follows) {
+                        (Some((port, bit)), Some(follows)) => Some(Some(FpmMirror { port, bit, follows })),
+                        _ => None,
+                    }
+                }
+                _ => {
+                    need(self, c, false, "bench.fpm and bench.fpm_follows together, or neither".into());
+                    None
+                }
+            };
             let hsi_low: Option<Vec<u8>> = b_hsi_low.as_ref().map_or(Some(Vec::new()), |v| v.iter().map(|n| sig_pin(n, "hsi")).collect());
             let idm_hsi = b_idm_half.and_then(|_| sig_pin("idm", "hsi"));
             let idm_ok = b_idm_half.is_none() || idm_hsi.is_some();
-            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows, hsi_low, idm_ok) {
-                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows), Some(koeo_hsi_low), true) => Some(BenchProfile {
+            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm_mirror, hsi_low, idm_ok) {
+                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some(fpm), Some(koeo_hsi_low), true) => Some(BenchProfile {
                     bp_hsi,
                     bp_half_period_states: half as u64,
                     koeo_ad,
@@ -4487,9 +4570,7 @@ impl<'t> Walker<'t> {
                     occ_outputs,
                     occ_base_counts: base as u16,
                     occ_step_counts: step as u16,
-                    fpm_port,
-                    fpm_bit,
-                    fpm_follows,
+                    fpm,
                     koeo_hsi_low,
                     koeo_idm_half_period_states: b_idm_half.map(|h| h as u64),
                     idm_hsi,
@@ -4526,10 +4607,22 @@ impl<'t> Walker<'t> {
                 need(self, c, p.is_some(), format!("signal.{o} on an hso pin"));
                 p
             });
-            let isc = pin_in(self, "isc", &["lso", "hso"], "an lso or hso pin");
-            let evr = pin_of(self, "evr", "lso");
-            let am1 = pin_in(self, "am1", &["lso", "bidi", "port_out"], "an lso, bidi or port_out pin");
-            let am2 = pin_in(self, "am2", &["lso", "bidi", "port_out"], "an lso, bidi or port_out pin");
+            let isc = pin_in(self, "isc", &["lso", "hso", "dco"], "an lso, hso or dco pin");
+            let evr = pin_in(self, "evr", &["lso", "dco"], "an lso or dco pin");
+            // The thermactor pair is optional, both or neither.
+            let (am1, am2) = match (sig("am1").is_some(), sig("am2").is_some()) {
+                (false, false) => (Some(None), Some(None)),
+                (true, true) => {
+                    let spaces = ["lso", "bidi", "port_out"];
+                    let a = pin_in(self, "am1", &spaces, "an lso, bidi or port_out pin");
+                    let b = pin_in(self, "am2", &spaces, "an lso, bidi or port_out pin");
+                    (a.map(Some), b.map(Some))
+                }
+                _ => {
+                    need(self, c, false, "signal.am1 and signal.am2 together, or neither".into());
+                    (None, None)
+                }
+            };
             let ad_names = ["vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
             let ad: Vec<Option<u8>> = ad_names.iter().map(|n| pin_of(self, n, "ad")).collect();
             // TAR and SCCS are optional, each together with its resting count.
@@ -4627,7 +4720,7 @@ impl<'t> Walker<'t> {
                         ego1: a[8] as usize,
                         evp: a[9] as usize,
                     },
-                    lso_evr: evr?,
+                    evr: evr?,
                     isc: isc?,
                     am1: am1?,
                     am2: am2?,

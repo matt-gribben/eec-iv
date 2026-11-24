@@ -203,7 +203,7 @@ pub fn hsi_pin(m: &Machine, i: usize, routine_sti: bool) -> Ctl {
     if i == 0 && m.pip_generated() {
         return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states)), None);
     }
-    if m.sti_level_pin() as usize == i && m.inputs().sti_grounded {
+    if m.sti_level_pin() == Some(i as u8) && m.inputs().sti_grounded {
         let level = p.hsi_pins() >> i & 1 == 1;
         return ctl(id, Kind::Lamp { on: level }, routine_sti.then_some(Driver::Routine));
     }
@@ -481,7 +481,7 @@ wait 1
         let mut changed: HashMap<String, usize> = HashMap::new();
         let mut pulses = 0;
         let mut sti_pin_by_routine = 0;
-        let sti_pin = format!("hsi{}", m.sti_level_pin());
+        let sti_pin = format!("hsi{}", m.sti_level_pin().expect("an HSI STI"));
         run.poll(&mut m);
         for _ in 0..(30 * 60) {
             if !run.is_running() {
