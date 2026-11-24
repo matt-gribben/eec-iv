@@ -729,6 +729,9 @@ impl Machine {
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("Can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
+        // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets, when the bench profile
+        // changes with the image).
+        let bench_profile_was = self.profile().and_then(|p| p.bench.as_ref());
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
         // live table view and only a verified strategy gets its ledger's names and profile.
@@ -766,6 +769,10 @@ impl Machine {
             }
         }
         self.walk = Some((map, id));
+        // The plant goes with the old image: a bench or engine is built from its ledger, so the
+        // next `apply_inputs` builds the selected one from the new ledger. The old CPU goes too,
+        // so nothing of the old plant (its IDM heartbeat, its crank signal) is left to stop.
+        self.model = None;
         self.cpu = Some(cpu);
         self.rom = Some(rom);
         // The key On, powered, as a session's `load` starts it. With a Keep-Alive Memory range
@@ -783,7 +790,11 @@ impl Machine {
         if self.gate(Control::StiSwitch).is_err() {
             self.inputs.sti_grounded = false;
         }
-        if !bench_was && self.plant() == Plant::Bench {
+        // The bench's KOEO presets apply when the bench starts, and when it becomes another
+        // strategy's bench; reopening the same strategy keeps the values the user set.
+        let bench_now = self.profile().and_then(|p| p.bench.as_ref());
+        let same_bench = matches!((bench_profile_was, bench_now), (Some(a), Some(b)) if std::ptr::eq(a, b));
+        if self.plant() == Plant::Bench && (!bench_was || !same_bench) {
             self.bench_presets();
         }
         self.after_swap();
@@ -3141,6 +3152,57 @@ pub(crate) mod tests {
         assert!(run.log.iter().any(|l| l.text == "codes pass"));
         let blocks = m.sto_blocks().to_vec();
         assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// Opening ANY1 over A9L with the Bench still selected (File > Open reuses one machine): the
+    /// bench is ANY1's, not A9L's. It holds A/C low and drives the IDM heartbeat at 2 kHz, its
+    /// KOEO presets are set, and the KOEO routine passes.
+    #[test]
+    fn any1_opened_over_a9l_on_the_bench_gets_its_own_bench() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(mut m) = a9l() else { return };
+        assert_eq!(m.plant(), Plant::Bench);
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        assert_eq!(m.owned_hsi(), 0x90, "ANY1's rest-low A/C and IDM heartbeat");
+        assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "ANY1's KOEO presets");
+        m.break_on.watchdog = false;
+        run_sliced(&mut m, 1.0, 100_000);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
+        run_sliced(&mut m, 2.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// The reverse: A9L opened over ANY1 on the Bench gets A9L's bench. HSI 4 and 7 are the
+    /// user's again, no IDM heartbeat runs, A9L's KOEO presets are set and its KOEO passes.
+    #[test]
+    fn a9l_opened_over_any1_on_the_bench_gets_its_own_bench() {
+        use eec_emu::routine::RunStatus;
+        let Some(any1) = member_rom("58665f2f", "ANY1") else { return };
+        let Some(a9l_rom) = a9l().and_then(|mut m| m.rom.take()) else { return };
+        let mut m = crate::test_library::machine();
+        m.load(any1).unwrap();
+        assert_eq!((m.plant(), m.owned_hsi()), (Plant::Bench, 0x90));
+        m.load(a9l_rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        assert_eq!(m.owned_hsi(), 0, "A9L's bench owns no HSI line");
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (None, None));
+        let want: Vec<_> = m.profile().unwrap().bench.as_ref().unwrap().koeo_ad.clone();
+        for (ch, v) in want {
+            assert_eq!(m.ad_values[ch], v, "A9L's KOEO preset on A/D {ch}");
+        }
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(7), 0, "no IDM heartbeat");
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.failed), (RunStatus::Finished, 0));
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(7), 0, "no IDM heartbeat");
     }
 
     /// T4J1, VET1 and ANTI (EDIS E4 S1b) open through the ledger beside them with their
