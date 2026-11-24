@@ -3042,6 +3042,69 @@ pub(crate) mod tests {
         assert!(ram(&m, 0x0100..=0x01FF).iter().all(|&b| b == 0), "RAM below the KAM cleared");
     }
 
+    /// The draft plant sections of ANY1 (`58665f2f/ledger-draft.toml` at EDIS E4 S6): ISC on
+    /// HSO 8 and AM2 on port 0x092F bit 4 by the ledger's signals, two injector banks of three
+    /// cylinders, no TAR or SCCS.
+    const ANY1_PLANT: &str = r#"
+[plant]
+injector_banks     = { v = [0, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: run ego_pairing: EGO1 (ad11) moves 0x0360 and 0x035C (HSO 6), EGO2 (ad4) moves 0x0362 and 0x035E (HSO 7)" }
+injector_cylinders = { v = [3, 3], label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: two channels, one per bank of the V6, once per revolution" }
+driven_hsi         = { v = ["pip", "vss", "idm"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.4: base mask 0x85 plus VSS; BP inferred, KI and CID off" }
+driven_ad          = { v = ["vcal", "vpwr", "occ", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.2: the scan table 0x4724 and channel 6" }
+pips_per_rev       = { v = 3, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 2: PIPsC 6" }
+
+[plant.inputs]
+vcal_counts          = { v = 512, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: A9L's value; ANY1's runs use 512 (0x200)" }
+vpwr_volts_per_count = { v = 0.02722, unit = "V", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 4: Vbat x 16 = 0xDF (13.94 V) at 512 counts with VCAL 512" }
+nds_neutral_counts   = { v = 256, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: run koeo_pass (no 522)" }
+nds_in_gear_counts   = { v = 512, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: run koeo_ad10_200 (522)" }
+maf_vcal_ratio       = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 5: Vmaf = MAF x 0x2800 / VCAL at 0x5D27" }
+ego_inverted         = { v = true, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: run ego_pairing: 896 counts on EGO1 makes the strategy enrich bank 1 (it reads lean above 855 counts), A9L's direction" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 1: type byte 4 in all 8 images drives the SAW on hso:5" }
+selector       = "scalar.ign_type"
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 1: poke runs: 00-03 no SAW, 04, 05, FF SAW" }
+pips_per_cycle = "scalar.pipsc"
+"#;
+
+    /// U7 (EDIS E4 S6): the format reaches the UI with an EDIS-6 profile before ANY1 declares
+    /// `engine`. ANY1's ledger text with [`ANY1_PLANT`] and `engine` added, parsed with its code
+    /// signature, opens ANY1.bin's bytes (no path, so no ledger beside it stands in): the profile
+    /// has ISC on HSO 8, AM2 on a port-out bit, [3, 3] cylinders per injector and no TAR or SCCS;
+    /// the Engine segment is enabled; the PIP control runs at 3 PIPs per revolution; and under
+    /// the engine the switches are the SAW and three coils, with no Signature PIP.
+    #[test]
+    fn an_edis6_profile_loads_in_the_ui() {
+        use eec_emu::ledger::{Pin, Registry, StrategyLedger};
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let any1 = crate::test_library::library().ledgers.iter().find(|l| Path::new(&l.source).parent().is_some_and(|d| d.ends_with("58665f2f"))).expect("the ANY1 ledger");
+        let src = Path::new(&any1.source);
+        let (text, sig) = (std::fs::read_to_string(src).unwrap(), std::fs::read(src.with_file_name("code.sig")).unwrap());
+        let caps = "\"dashboard\", \"bench\"]";
+        assert_eq!(text.matches(caps).count(), 1, "ANY1's capability list");
+        let text = format!("{}\n{ANY1_PLANT}", text.replacen(caps, "\"dashboard\", \"bench\", \"engine\"]", 1));
+        let l = StrategyLedger::parse(&text, "research/09-calibrations/58665f2f/ledger.toml", &sig).unwrap_or_else(|r| panic!("{r}"));
+        let reg = Registry::from_ledgers(vec![l]);
+        let mut m = Machine::with_registry(reg);
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(Rom::from_bytes(None, rom.image)).unwrap();
+        let e = m.profile().and_then(|p| p.engine.as_ref()).expect("the temporary ledger's engine profile");
+        assert_eq!((e.spark_hso, e.isc, e.am1, e.am2), (5, Pin::Hso(8), Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 }));
+        assert_eq!((e.inj_hso.as_slice(), e.inj_cylinders.as_deref()), (&[6, 7][..], Some(&[3, 3][..])));
+        assert_eq!((e.ad.tar, e.ad.sccs, e.inputs.maf_zero_flow_counts), (None, None, 117));
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        assert_eq!(m.plant(), Plant::Engine);
+        assert_eq!(m.pips_per_rev(), 3.0);
+        m.break_on.watchdog = false;
+        m.run(STATES_PER_SECOND / 5, u64::MAX, || false);
+        let e = m.engine().expect("the engine");
+        let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
+        assert_eq!(got, ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
+        let (_, own) = crate::panels::engine::readouts(Some(e), None);
+        assert_eq!(own.iter().find(|r| r.label == "Ignition").map(|r| r.engine.as_str()), Some("EDIS-6"));
+    }
+
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
     /// definition (their tables read raw), and the card's Definition row is off with "No
     /// definition for this ROM"; GUM0, whose axes are ANY1.bin's, has the definition and a tick.
