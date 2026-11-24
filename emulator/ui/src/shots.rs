@@ -17,7 +17,7 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-82, skipped
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-85, skipped
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
@@ -677,6 +677,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     edis_codes(kind, out);
     edis_bench(kind, out);
     edis_dashboard(kind, out);
+    edis_engine(kind, out);
     definitions(kind, out);
 }
 
@@ -1554,10 +1555,8 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone()).unwrap_or_default();
         assert_eq!((value("Strategy").as_str(), value("Ledger").as_str()), ("ANY1 (58665f2f)", "Beside ROM"), "63: {rows:?}");
         assert_eq!((value("Definition").as_str(), value("Key cycle").as_str(), value("Self-test").as_str()), (crate::gates::HAS, crate::gates::HAS, crate::gates::HAS), "63");
-        assert_eq!(value("Dashboard"), crate::gates::HAS, "63: Dashboard (S5)");
-        for label in ["Engine", "DCL"] {
-            assert_eq!(value(label), crate::theme::NO_VALUE, "63: {label}");
-        }
+        assert_eq!((value("Dashboard").as_str(), value("Engine").as_str()), (crate::gates::HAS, crate::gates::HAS), "63: Dashboard (S5), Engine (S8)");
+        assert_eq!(value("DCL"), crate::theme::NO_VALUE, "63: DCL");
         s.shot_main(out, "63-edis-identity");
         s.app(|a, _, cx| {
             a.show_identity(false);
@@ -1786,6 +1785,67 @@ fn edis_dashboard(kind: ThemeKind, out: &mut Out) {
     let at = s.centre_in(win, "@dash-sequential");
     s.hover_in(win, at);
     s.snap(out, "82-edis-no-sequential", win);
+    drop(s);
+}
+
+/// ANY1 on its own engine (EDIS E4 S8): Engine (a click), Start, 8 s emulated, paused, the Vehicle
+/// tab: the fault switches SAW disconnected and Coil A-C (no Signature PIP), the readouts'
+/// Ignition EDIS-6, Spark output SAW, Coil firings A B C, and the ECU lamps, Synced off (83).
+/// Then the dyno at 2500 rpm, 3 s, State scrolled to the HSO chips: SAW, INJ1, INJ2 and ISC lit
+/// with their rates (84); Instruments on the Dashboard: the spark readout with the commanded and
+/// fired advance (85).
+fn edis_engine(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "83: Engine by a click");
+    s.app(|a, _, _| a.start_engine());
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 8.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (running, switches, own, synced) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("83: the engine");
+        let switches: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, l, _)| l).collect();
+        let (_, own) = crate::panels::engine::readouts(Some(e), a.machine.readings().as_ref());
+        let own: Vec<(String, String)> = own.iter().map(|r| (r.label.to_string(), r.engine.clone())).collect();
+        (e.ctl.mode == EngineMode::Run && e.state.rpm > 500.0, switches, own, a.machine.readings().map(|r| r.synced))
+    });
+    let shown = |label: &str| own.iter().find(|r| r.0 == label).map(|r| r.1.clone()).unwrap_or_default();
+    assert!(running, "83: running");
+    assert_eq!(&switches[1..], ["SAW disconnected", "Coil A open", "Coil B open", "Coil C open"], "83");
+    assert_eq!(shown("Ignition"), "EDIS-6", "83");
+    assert!(shown("Spark output").starts_with("SAW ") && shown("Spark output").contains(" µs"), "83: {}", shown("Spark output"));
+    assert_eq!(shown("Coil firings").split(' ').map(|c| &c[..2]).collect::<Vec<_>>(), ["A:", "B:", "C:"], "83");
+    assert_eq!(synced, Some(false), "83: Synced off (D9)");
+    println!("83: {:.1} s emulated, {}", secs(&mut s), shown("Spark output"));
+    s.shot_main(out, "83-edis-engine");
+    // The dyno at 2500 rpm.
+    s.app(|a, _, cx| {
+        a.engine_ui(EngineSettings { hold: Some(true), rpm: Some(2500.0), ..EngineSettings::default() });
+        a.start_run();
+        cx.notify();
+    });
+    let until = secs(&mut s) + 3.0;
+    while secs(&mut s) < until {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let lit = s.app(|a, _, _| [5, 6, 7, 8].map(|ch| crate::controls::hso_channel(&a.machine, ch).map(|c| matches!(c.kind, crate::controls::Kind::Pulse(p) if p.lit && p.rate.is_some()))));
+    assert_eq!(lit, [Some(true); 4], "84: SAW, INJ1, INJ2 and ISC lit");
+    let rpm = s.app(|a, _, _| a.machine.readings().map(|r| r.rpm));
+    assert!(rpm.is_some_and(|r| (r - 2500.0).abs() <= 25.0), "84: the module reads 2500 rpm: {rpm:?}");
+    s.shot_main(out, "84-edis-dyno-hso");
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    let fired = s.app(|a, _, _| a.machine.engine().and_then(|e| e.ignition_status().fired_adv));
+    assert!(fired.is_some(), "85: a fired advance");
+    s.shot(out, "85-edis-dashboard-spark", win);
     drop(s);
 }
 
