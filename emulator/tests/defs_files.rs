@@ -21,13 +21,14 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 8] = [
+const FILES: [&str; 9] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
     "hardware/mustang-50-sefi-maf-1989.toml",
     "hardware/scorpio-cosworth-boa-ema100-1991.toml",
     "vehicles/mustang-50-t5-1989.toml",
+    "vehicles/ford-explorer-40-auto-1994.toml",
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
 ];
@@ -102,6 +103,21 @@ fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
     let swept = std::f64::consts::PI / 4.0 * num("geometry.bore").powi(2) * num("geometry.stroke") * 6.0;
     assert!((swept / num("geometry.displacement") - 1.0).abs() < 0.01, "{swept} m3");
     assert!((num("geometry.displacement") - 4.0e-3).abs() < 1e-9);
+}
+
+/// The 1994 Explorer 4.0 automatic (VET1's application, research/09-calibrations/50a1cbf8): its
+/// four ratios are the A4LD's, and only the fields no source gives (axle ratio, drag area) are
+/// refused, as UNKNOWN in the file.
+#[test]
+fn the_explorer_vehicle_lacks_only_its_unsourced_fields() {
+    let s = set();
+    let d = s.get(Schema::Vehicle, "ford-explorer-40-auto-1994").unwrap();
+    let r = VehicleDef::from_doc(d).unwrap_err();
+    assert_eq!(r.fields(), ["driveline.final_drive", "body.cda"], "{r}");
+    assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
+    assert_eq!(d.field("driveline.gears").unwrap().v.as_ref().and_then(|v| v.as_f64_vec()), Some(vec![2.474, 1.474, 1.0, 0.75]));
+    assert!((d.field("wheels.radius").unwrap().si().unwrap() - 0.367).abs() < 1e-9);
+    assert!((d.field("body.mass").unwrap().si().unwrap() - 1838.0).abs() < 1e-9);
 }
 
 #[test]

@@ -40,6 +40,9 @@ trace and, where a name was borrowed, the T4J1 or GUFB address.
 | `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel` and `cold` are the census runs. `b1-ab1`, `b1-ab2`, `b2-ab`, `b2-rd`, `b3-ab3` and `b3-vars` are the batch pokes and RAM reads the traces cite. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census from the run outputs; `stubs.py` and the `b*-inl.py` scripts decode the inline lookup arguments; `gated.py` is the static scan behind `gated.tsv`; the other `b*-` scripts write the batch pokes and entry drafts. |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
+| `profile-trace.md` | The engine profile: the static trace (ignition, injectors, pins, A/D, outputs, readings, closed-loop chain and phase, self-test, limits, engine and vehicle) corrected by the runs, and the runs that closed its open items (section 14). The ledger's `[plant]`, `[readings]`, `[self_test]`, `[bench]` and `[phase]` cite it. |
+| `runs/*.log` | The profile's eec-bench runs, requests then responses (`> ` and `< ` lines). |
+| `tools/*.py` | The drivers that wrote them; `vb.py` runs `emulator/target/release/eec-bench` on the library image. |
 
 Paths in the traces that start `vet1/` (for example `vet1/b3/`) name the scratch workspace of
 the runs. Only the files above were kept. The run outputs (`*.out`) were not kept.

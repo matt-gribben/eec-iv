@@ -46,6 +46,7 @@ S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
 S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
 S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-E40 = "4.0 OHV engine notes: research/05-hardware-io/engine-4.0-ohv.md"
 
 [application.all]
 summary = "1994 Ford Explorer 4.0 OHV V6, automatic; native EDIS-6 with sequential injection (module SMD-331, part F47F-12A650-MB)"
@@ -57,6 +58,7 @@ displacement = { v = "4.0", label = "FACT", src = "S-HWC" }
 valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
 aspiration = { label = "UNKNOWN", src = "S-MC" }
 transmission = { v = "automatic", label = "FACT", src = "S-HWC", note = "teal95's list only" }
+engine = { v = "ford-cologne-4.0-ohv-1993", label = "FACT", src = "S-E40", note = "The 4.0 of the 1994 Explorer is the Cologne pushrod V6 (the SOHC 4.0 came in 1997); the engine file's workshop-manual sources are the 1994 Explorer 4.0's. The ROM agrees: six cylinders, firing order 1-4-2-5-3-6 (0xC8B3), cylinders 1-3 and 4-6 on the two banks (0xC8AB) and the Load divisor 7473 (0xC386), ANY1's (vet1-definition/profile-trace.md section 11). The vehicle: emulator/definitions/vehicles/ford-explorer-40-auto-1994.toml" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
@@ -2909,5 +2911,967 @@ reference = 6
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/VET1.md sections 1-2: `ldzbw R52,[Rf6+16]` at 0x66E2 reads it (Rf6 + 0x16; the ignition selector [Rf6+2] is 0xC9FE) and indexes the word table at 0x657A; the launch table 0x6580 at 0x665B is PIPsC-indexed too; runs at 3 PIPs per rev"
 
+# ------------------------------------------------------------------------------ profile scalars
+# The engine profile's scalars (research/05-hardware-io/vet1-definition/profile-trace.md, "PT"
+# below; run logs in research/05-hardware-io/vet1-definition/runs/).
+
+[scalar.ign_type]
+name      = "Ignition type"
+addr      = "0xC9FE"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 2: ldb R53,[Rf6+2] and cmpb R53,4 at 0x6009-0x6012 (SAW path when 4 or more); research/05-hardware-io/edis-native/VET1.md section 1 poke runs: 00-03 no SAW, 04, 05, FF SAW"
+
+[scalar.trans_type]
+name      = "Transmission type"
+addr      = "0xCA0B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md sections 5 and 11: NDS sets Ndsflg Re3.7 only when it is non-zero (0x7F89-0x7F93); above 3, A9L's manual codes, so automatic"
+
+[scalar.code_table]
+name         = "Continuous-memory code table"
+addr         = "0x2A56"
+width        = "word"
+signed       = false
+count        = 79
+scale        = 1
+unit         = ""
+reference    = [274, 275, 279, 280, 289, 290, 291, 292, 293, 294, 343, 344, 369, 370, 371, 372, 373, 374, 375, 376, 377, 385, 386, 387, 388, 389, 390, 391, 392, 393, 401, 402, 404, 405, 529, 530, 532, 533, 534, 535, 536, 546, 547, 548, 551, 552, 553, 561, 562, 563, 564, 565, 566, 567, 568, 569, 577, 579, 789, 790, 806, 807, 818, 822, 823, 824, 825, 836, 837, 1043, 1044, 1045, 1046, 1106, 1320, 1334, 1346, 1347, 1366]
+label        = "FACT"
+src          = "vet1-definition/profile-trace.md section 9: read at 0x2DA5 (ldw R3a,[R30+0x2A56], index = KAM bit number), aligned ANY1 0x268D; BCD words (274 = 0x0112 = code 112)"
+note         = "In the code area below the calibration; the codes are BCD, so 0x0112 reads as code 112."
+
+[scalar.pump_timeout]
+name      = "Fuel-pump run-on after the last PIP"
+addr      = "0x9A9C"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 6: cmpw R14,0x0400 at 0x9A9B with R14 = Tslpip (0x012A), R46.7 cleared when not below (0x9A94-0x9AA5, aligned ANY1 0x827A-0x827D)"
+
+[scalar.pipnum]
+name      = "Pipnum"
+addr      = "0xC407"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: cmpb Raa,[Rf4+0x9F] and jnc at 0x89BD-0x89C2 (aligned ANY1 0x735D-0x7362)"
+
+[scalar.cthigh]
+name      = "CThigh"
+addr      = "0xCA00"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 75
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 8: Check_Timers 0x788D compares the start temperature with it (aligned ANY1 0x6362); unit A9L's thermistor byte"
+
+[scalar.ctlow]
+name      = "CTlow"
+addr      = "0xCA01"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 30
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 8: Check_Timers 0x7897"
+
+[scalar.cl_timers]
+name      = "Closed-loop timers"
+addr      = "0xC396"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [20, 25, 1, 30, 1]
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: Check_Timers' operands (hot Atmr1 20 s; mid Atmr1 25 s and Atmr2 1 s; cold Atmr1 30 s and Atmr2 1 s), the compare structure of ANY1's 0xC4EC"
+
+[scalar.tkyon2]
+name      = "Tkyon2"
+addr      = "0xD556"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: aligned ANY1 0x651C (scalar.tkyon2 there, the same value)"
+
+[scalar.vpiptm]
+name      = "Vpiptm"
+addr      = "0xD8C4"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 875
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 4: Tslpip compare at 0x5297-0x52A2 in the IDM handler (aligned ANY1 0x4561-0x456C)"
+
+[scalar.hl_time_ect]
+name      = "High-load time (ECT window)"
+addr      = "0xC3A6"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 1
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 8: cmpb R38,[Rf4+0x3E] and jc at 0x89A5-0x89A9 (aligned ANY1 0x7345); the timer's unit is ANY1's"
+
+[scalar.hl_time_rpm]
+name      = "High-load time (RPM window)"
+addr      = "0xC3A7"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 64
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 8: 0x89AE-0x89B2 (aligned ANY1 0x734E)"
+
+[scalar.ll_time]
+name      = "Low-load time"
+addr      = "0xC3B0"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 255
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 8: 0x89B7-0x89BB (aligned ANY1 0x7357)"
+
+[scalar.ctntmr_max]
+name      = "Closed-throttle time limit"
+addr      = "0xCA9B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: cmpb R38,[Rf6+0x9F] and jgtu at 0x89CB-0x89D0 (aligned ANY1 0x736B-0x736F)"
+
+[scalar.ct_count_max]
+name      = "Closed-throttle count limit"
+addr      = "0xC3B1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: cmpb R30,[Rf4+0x49] and jleu at 0x89D6-0x89DA"
+
+[scalar.crank_entry]
+name      = "Cranking below"
+addr      = "0xD526"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 720
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: run thresholds 0x78B3-0x793C (A9L 0x3786-0x37D8 aligned)"
+
+[scalar.crank_exit]
+name      = "Run above"
+addr      = "0xD524"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 920
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: crank exit with Ectcnt at 8 or more and Pipcnt at [0xD520] = 2 or more"
+
+[scalar.undsp_exit_add]
+name      = "Underspeed exit above the set point"
+addr      = "0xD522"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1120
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 8: added to fn 0xD74E (the ECT-dependent underspeed set point) for the exit"
+
+[scalar.pip_floor]
+name      = "Shortest PIP period"
+addr      = "0xBE1E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1282
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 10: into 0x037C at 0x8548-0x855D for PIPsC 6 (aligned ANY1 0x6DCA-0x6DDF); 1282 timer ticks of 2.4 us at 3 PIPs per revolution is 6500 rpm (calc)"
+
+[scalar.rev_limit]
+name      = "Rev limiter (cut, half fuel) by index"
+addr      = "0xD776"
+width     = "word"
+signed    = false
+count     = 8
+scale     = 0.25
+unit      = "rpm"
+reference = [28000, 28000, 28000, 28000, 20800, 16000, 21600, 21000]
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 10: pairs (all-fuel cut, half fuel) at Rfc + 0x10 + 4 x index, index 2 in neutral and 3 in drive (0x8781-0x87A8); turned into PIP periods at 0x8832"
+note      = "Index 2 (neutral): cut 5200 rpm, half fuel from 4000 rpm; index 3 (drive): cut 5400 rpm, half fuel from 5250 rpm."
+
+[scalar.idle_neutral]
+name      = "Warm idle target, neutral"
+addr      = "0xCA9E"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 100
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 10: Update_Idle 0xA127-0xA2B2 (aligned ANY1 0x916D-0x9225); rpm/8 as ANY1 (research/05-hardware-io/edis-native/ANY1.md section 11.11)"
+
+[scalar.idle_drive]
+name      = "Warm idle target, drive"
+addr      = "0xCAA0"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 90
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "vet1-definition/profile-trace.md section 10: the base with Ndsflg (in drive) set"
+
+[scalar.egr_on]
+name      = "EGR enable"
+addr      = "0xD512"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 6: bit 0 enables the EGR duty Rce (EGR code 0x9AA9-0x9D13, aligned A9L 0x5264)"
+
+[scalar.hego_count]
+name      = "HEGO sensors"
+addr      = "0xCA14"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 5: the second sensor's code runs only when it is 2 (0x8045-0x804E); runs ego_11_200 and ego_4_344: each sensor moves its own bank"
+
+[scalar.cid_on]
+name      = "CID enable"
+addr      = "0xCA02"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 4: HSI mask bit 6 when non-zero (0x82D9-0x82F7); runs cid_none and cid_wave"
+
+[scalar.fpm_test]
+name      = "Port pump-monitor enable"
+addr      = "0xD55E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "vet1-definition/profile-trace.md section 9: cmpb R0,[Rfa+0x52] at 0x806F; when it is not 0, port 0x0930 bit 3 (Rcb.5, ANY1's pump-monitor bit) sets Re9.2 (0x8075-0x8078). At 0 that port bit is not read as a pump monitor (it is the octane input, 0x2476); the KOEO pump check reads ad4 instead (runs koeo_no_fpm, koeo_ego2_1000, koeo_d55e_1_fpm3)"
+
+# --------------------------------------------------------------------------------- profile RAM
+
+[ram.rpmx4]
+name   = "Rpmx4"
+addr   = "0x00A4"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 7: aligned ANY1 Ra6 at 63 sites; trace-2 runs: 10001 at 2500 rpm"
+
+[ram.cranking]
+name  = "Cranking"
+addr  = "0x00DC"
+bit   = 7
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 7: A9L Cranking aligned 0x78B6-0x78EE"
+
+[ram.underspeed]
+name  = "Underspeed"
+addr  = "0x00DC"
+bit   = 2
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 7: set and cleared at 0x7933-0x7938; the SAW is fixed at 10 degrees while it is set (0x65F4)"
+
+[ram.sigsync]
+name  = "Synflg"
+addr  = "0x002E"
+bit   = 6
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 4: set by the CID handler on sync (0x6539-0x653F); run cid_wave: R2E = 0xD0 with a CID wave, cid_none: 0x00 without"
+
+[ram.fuel_sync]
+name  = "Fuel_in_sync"
+addr  = "0x002E"
+bit   = 7
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 7: set at 0x7022 after Sync_up_fuel R2E.4 (A9L Fuel_in_sync aligned 0x6F91); run cid_wave sets it, cid_none does not"
+
+[ram.ect]
+name   = "ECT"
+addr   = "0x00A7"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 5: ad8 through fn 0xC0E0 (inline at 0x7C01) to Ra7; trace-1 run: ad8 moves 0x00A7"
+
+[ram.act]
+name   = "ACT"
+addr   = "0x00A8"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 5: ad9 through fn 0xC0E0 (inline at 0x7BCC) to Ra8"
+
+[ram.vbat]
+name   = "Battery voltage"
+addr   = "0x0329"
+width  = "byte"
+signed = false
+scale  = 0.0625
+unit   = "V"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 5: Vbat x 16 from ad2 (A9L aligned 0x808E-0x80CD); 223 = 13.94 V at VPWR 512 counts with VCAL 512 (calc from the code and bytes)"
+
+[ram.bp]
+name   = "Bp"
+addr   = "0x0757"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 7: high byte of the filtered 0x0756, inferred at WOT, 224 at power-up from [0xCB0A] (trace-3 section 16)"
+
+[ram.maf]
+name   = "Maf"
+addr   = "0x0310"
+width  = "word"
+signed = false
+scale  = 0.3168
+unit   = "kg/h"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 5: stored at 0x6C19 after the interpolation of curve 0xBE22"
+
+[ram.saftot]
+name   = "Spark word"
+addr   = "0x023C"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 2: stw R50,[R6c+0xBC] at 0x65EB after the clamp [0xCF66] = 0 to [0xCF67] = 200"
+
+[ram.fuelpw1]
+name   = "Fuelpw bank 1"
+addr   = "0x0320"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 3: cylinders 1-3 (bytes 0xC8AB-0xC8B0 = 00 00 00 02 02 02); run pw_1500: HSO 0-2 high 2536 ticks = 2 x 1164 + 208"
+
+[ram.fuelpw2]
+name   = "Fuelpw bank 2"
+addr   = "0x0322"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 3: cylinders 4-6; runs pw_1500, pw_2500"
+
+[ram.pwoff]
+name   = "Pwoff"
+addr   = "0x0302"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 3: added at 0x7531; fn 0xC892(Vbat) x 0x0D06 (trace-2 F2)"
+
+[ram.pw_total]
+name  = "Fuel pulse width, bank 1"
+sum   = [["fuelpw1", 2], ["pwoff", 1]]
+scale = 0.0024
+unit  = "ms"
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 3: (2 x 0x0320 + 0x0302) x 2.4 us equals HSO 0's high time: 2536 ticks at 1500 rpm, 1562 at 2500 (runs pw_1500, pw_2500)"
+
+[ram.lambse1]
+name   = "Lambse1"
+addr   = "0x0324"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 3: [R16+0x324] at 0x8FE9 (A9L Lambse1 aligned 0x8BF4); run ego_11_200: EGO1 (ad11) moves it alone"
+
+[ram.lambse2]
+name   = "Lambse2"
+addr   = "0x0326"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 3: A9L Lambse2 aligned 0x8C00; run ego_4_344: EGO2 (ad4) moves it alone"
+
+[ram.olflg]
+name  = "Open-loop flag"
+addr  = "0x0069"
+bit   = 5
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: cleared at 0x8983 before the closed-loop tests and set at 0x89DC by the first that fails"
+note  = "Set means open loop. Cleared and set again on every pass, so the dashboard's closed_loop reading (\"!ram.olflg\") and the phase's closed loop are this flag clear with every [phase] chain item passing (ledger-format section 4.13)."
+
+[ram.load]
+name   = "Load"
+addr   = "0x0312"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 7: Archg x 32768 / [0xC386] stored at 0x85A5 (A9L Load aligned)"
+
+[ram.lugtmr]
+name   = "Lugtmr"
+addr   = "0x0135"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "vet1-definition/profile-trace.md section 7: ANY1's Lugtmr 0x0153 aligns to 0x0135 at four sites (any1.ram.map)"
+
+[ram.putmr]
+name   = "Putmr"
+addr   = "0x0126"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: A9L Putmr aligned 0x2B68; aligned ANY1 0x0140"
+
+[ram.tslpip]
+name   = "Tslpip"
+addr   = "0x012A"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: aligned ANY1 0xA93A at 0xB93A; read at 0x9A97 ([R6a-0x56]) for the pump"
+
+[ram.pump]
+name  = "Fuel pump"
+addr  = "0x0046"
+bit   = 7
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 6: LSO 7 (R46.7), cleared at 0x9AA1 once Tslpip reaches 0x0400"
+
+[ram.apt]
+name   = "APT"
+addr   = "0x00D0"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: 1 WOT, 0 part throttle, 0xFF closed (0x7963-0x79AC)"
+
+[ram.wot]
+name  = "WOT"
+addr  = "0x0024"
+bit   = 0
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: set with Rd0 = 1 at 0x799C"
+
+[ram.atmr1]
+name   = "Atmr1"
+addr   = "0x00C0"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: Check_Timers operand; also fn 0xC01A's input"
+
+[ram.atmr2]
+name   = "Atmr2"
+addr   = "0x00C1"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 8: Check_Timers operand"
+
+[ram.tcstrt]
+name   = "Tcstrt"
+addr   = "0x00A6"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 8: A9L \"Tcstrt > CtLow\" aligned 0x9B04"
+
+[ram.wrmego]
+name  = "Wrmego"
+addr  = "0x00EB"
+bit   = 2
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: cleared 0x88E5, set 0x88F2 after Check_Timers 0x788D (aligned ANY1 0x6362)"
+
+[ram.chkair]
+name  = "Chkair"
+addr  = "0x0025"
+bit   = 6
+label = "INFERENCE"
+src   = "vet1-definition/profile-trace.md section 8: its place in the closed-loop chain (0x898C) is ANY1's Chkair test; setters 0xA8DC, 0xA8E8, 0xA938"
+
+[ram.vss_limit]
+name  = "Speed limiter"
+addr  = "0x0087"
+bit   = 0
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "vet1-definition/profile-trace.md section 8: set at 0x8827 from the VSS latch R25.4 (aligned ANY1 0x6F28-0x6F5B); limits [0xD51C-0xD51F] = 255 (off)"
+
+[ram.half_fuel]
+name  = "Half fuel"
+addr  = "0x00E1"
+bit   = 1
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: set at 0x60CA with the rev limiter's half-fuel bit R60.0 or R87.6"
+
+[ram.ldflg]
+name  = "Ldflg"
+addr  = "0x00E5"
+bit   = 1
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: aligned ANY1 0x7269/0x728B (set at 0x8934, cleared 0x8912)"
+
+[ram.ppctr]
+name   = "Ppctr"
+addr   = "0x00AA"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: compared with Pipnum at 0x89BD"
+
+[ram.iscflg]
+name   = "Iscflg"
+addr   = "0x015D"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "vet1-definition/profile-trace.md section 8: ANY1's Iscflg 0x0177 aligns to 0x015D at eight sites (any1.ram.map)"
+
+[ram.vip]
+name   = "VIP_flags"
+addr   = "0x002A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: A9L aligned 0x2036/0x2053, 0x2B22, 0x2C2F; runs koeo_sti480 (0x44 in KOEO) and koeo_ad11_600 (0x04)"
+
+[ram.fmem]
+name   = "Fmem flags"
+addr   = "0x00DE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "vet1-definition/profile-trace.md section 8: ANY1's Re0 aligns to Rde at nine sites (any1.map)"
+
+[ram.warm_up]
+name  = "Warm_up"
+addr  = "0x0025"
+bit   = 1
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: tested at 0x3FC8 and set at 0x3FDD, aligned ANY1 0x35F5 and 0x360A (ram.warm_up there)"
+
+[ram.kam_error]
+name  = "Kam_error"
+addr  = "0x0028"
+bit   = 7
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: cleared at 0x554D and set at 0x5579, aligned ANY1 0x47BF and 0x47EB (ram.kam_error there)"
+
+[ram.stored_codes]
+name   = "Continuous Memory codes"
+addr   = "0x0758"
+width  = "byte"
+signed = false
+count  = 10
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 9: one bit per entry of the 79-code table 0x2A56 (bits set at 0x4134-0x4149, aligned ANY1 0x36EA-0x36FF)"
+
+[ram.ectcnt]
+name   = "Ectcnt"
+addr   = "0x041C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 8: A9L Ectcnt aligned 0x78C2; the crank exit needs it at 8"
+
+[ram.hltmr]
+name   = "Load-window timer"
+addr   = "0x013C"
+width  = "byte"
+signed = false
+scale  = "1/8"
+unit   = "s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 8: read at 0x899E for the three load windows, cleared at 0xB0B0 when none is set (aligned ANY1 0xA363)"
+
+[ram.hl_ect]
+name  = "High load (ECT window)"
+addr  = "0x00E4"
+bit   = 7
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: Perload 0x0314 at or above fn 0xC4EC(ECT) (0xB006-0xB025)"
+
+[ram.hl_rpm]
+name  = "High load (RPM window, warm)"
+addr  = "0x00E4"
+bit   = 6
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: Rdd.6 (Perload at or above fn 0xC508(RPM)) with the warm timer R26.2"
+
+[ram.ll_window]
+name  = "Low load at speed, closed throttle"
+addr  = "0x00E4"
+bit   = 5
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: Rdd.5 (Load at or below fn 0xC524 = 0) with R29.0 and [0x0132]"
+
+[ram.count_over]
+name  = "Counter over limit"
+addr  = "0x00AF"
+bit   = 5
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: 0x8334-0x8394 compares counters 0x01A1-0x01A3, 0x01B2 with [0xD9C9-0xD9DA] (the shape of ANY1's Re1.5)"
+
+[ram.high_vss]
+name  = "High vehicle speed"
+addr  = "0x00E8"
+bit   = 5
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: VSS 0x0257 above [0xC409] = 255 sets it (0xB0B4-0xB0CB, aligned ANY1 0xA36A-0xA37D)"
+
+[ram.ctntmr]
+name   = "Ctntmr"
+addr   = "0x0134"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "vet1-definition/profile-trace.md section 8: compared with [0xCA9B] at 0x89CB"
+
+[ram.ctntmr_on]
+name  = "Closed-throttle idle test"
+addr  = "0x00E4"
+bit   = 2
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8: setters 0xAF4D/0xAF65 (aligned ANY1 0xA105/0xA11D)"
+
+[ram.ct_count]
+name   = "Closed-throttle count"
+addr   = "0x0136"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "vet1-definition/profile-trace.md section 8: compared with [0xC3B1] at 0x89D2-0x89DA"
+
+[ram.hego_fault]
+name  = "HEGO fault"
+addr  = "0x00EB"
+bit   = 1
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "vet1-definition/profile-trace.md section 8: cleared at 0x89DF, set at 0x89FA from KAM 0x0744 bit 1 and [0xCA14]; with it set the strategy takes the open-loop path at 0x8A00"
+
+# ------------------------------------------------------------------------------------- signals
+# The pins (research/05-hardware-io/vet1-definition/profile-trace.md sections 4-6; run logs in
+# research/05-hardware-io/vet1-definition/runs/).
+
+[signals]
+vcal     = { pin = "ad:1", display = "VCAL", label = "FACT", src = "vet1-definition/profile-trace.md section 5: divides MAF (divw R4c,[0x010A] at 0x6BC3) and the battery scale (0x8090-0x8099), A9L aligned" }
+vpwr     = { pin = "ad:2", display = "VPWR", label = "FACT", src = "vet1-definition/profile-trace.md section 5: ml2w R34,[0x0106] at 0x80BB to Vbat x 16 at 0x0329" }
+occ      = { pin = "ad:3", display = "OCC", label = "FACT", src = "vet1-definition/profile-trace.md section 5: sb2w R16,[0x0108] at 0x4646 (A9L OCC_Raw aligned); KOEO OCC codes 556, 558, 565, 566 and 629 (run koeo_sti480_long)" }
+ego2     = { pin = "ad:4", display = "EGO2", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0116] filtered into 0x01DE, trip 0xD5C0; run ego_4_344: drives bank 2's lambda (Lambse2) alone" }
+maf      = { pin = "ad:6", display = "MAF", label = "FACT", src = "vet1-definition/profile-trace.md section 5: Vmaf 0x030E = [0x011A] x 0x2800 / VCAL (0x6BBB-0x6BCC), curve 0xBE22" }
+tp       = { pin = "ad:7", display = "TP", aliases = ["tps"], label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0118], A9L TPS_Raw aligned 0x7CA5" }
+ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x010C] through fn 0xC0E0 to Ra7" }
+act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x010E] through fn 0xC0E0 to Ra8" }
+nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0112] at 512 counts or more sets Ndsflg Re3.7 (in drive), 0x7F89-0x7F93" }
+ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0114] filtered into Egobar1 0x01DC (A9L aligned 0x4F67-0x4F76), trip 0x6AC0 (427 counts) while Rdf.1 is clear; run ego_11_200: drives bank 1's lambda (Lambse1) alone" }
+sti      = { pin = "ad:11", display = "STI", label = "FACT", src = "vet1-definition/profile-trace.md section 9: subroutine 0x8135 sorts [0x0114] into bands at 0x6B00, 0x8BC0 and 0xD600 and sets Rea.7 below 0x8BC0 (0x7FE8-0x7FF6); Rea.7 is the self-test request the KOEO and KOER entry tests (0x2B0E, 0x2B25); HSI 3 is never read. Runs koeo_ad11_*: self-test at 500 counts and below, none at 600 and above", note = "The same A/D channel as EGO1. How the harness puts the self-test connector on it is a hardware fact (UNKNOWN); a resting EGO reads above 856 counts, the band with no request." }
+evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0110] filtered into KAM 0x07C0 at low RPM (0x9D72-0x9D8A) and 0x022A beside the EGR code", note = "Name INFERENCE (A9L's EVP zero-learn shape)." }
+pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x6003 (aligned ANY1 0x531F)" }
+bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x6562 stores the edge period at 0x053C; [0xC100] = 0 keeps it out of the HSI mask", note = "unused on VET1: the barometer is inferred (ram.bp)" }
+acc      = { pin = "hsi:4", display = "A/C", label = "FACT", src = "vet1-definition/profile-trace.md section 4: Rca.4 read by the WOT A/C cut-out (0xABE4, 0xAC49) and idle (0x926A); KOEO 539 with the line high (run koeo_sti480_long), none with it low (run koeo_bench)", note = "Name from code 539 (A/C on during self-test)." }
+vss      = { pin = "hsi:5", display = "VSS", label = "FACT", src = "vet1-definition/profile-trace.md section 4: 0x6543 counts edges in Ra9; speed byte 0x0257 = 0.9 x Hz (trace-2 runs)" }
+cid      = { pin = "hsi:6", display = "CID", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x64DF, in the mask with [0xCA02] = 1; run cid_wave: a CID wave sets Synflg and Fuel_in_sync (R2E = 0xD0), run cid_none: fuel is sequential without it", note = "The engine plant drives no CID: the module fuels in firing order without it, unsynced." }
+idm      = { pin = "hsi:7", display = "IDM", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x51F0 with the Vpiptm compare at 0x5297 (aligned ANY1 0x4561)" }
+inj1     = { pin = "hso:0", display = "INJ1", label = "FACT", src = "vet1-definition/profile-trace.md section 3: cylinder n on HSO n-1 (0x719E-0x71A9, entries 0x5496-0x5504); run pw_1500" }
+inj2     = { pin = "hso:1", display = "INJ2", label = "FACT", src = "vet1-definition/profile-trace.md section 3" }
+inj3     = { pin = "hso:2", display = "INJ3", label = "FACT", src = "vet1-definition/profile-trace.md section 3" }
+inj4     = { pin = "hso:3", display = "INJ4", label = "FACT", src = "vet1-definition/profile-trace.md section 3" }
+inj5     = { pin = "hso:4", display = "INJ5", label = "FACT", src = "vet1-definition/profile-trace.md section 3" }
+inj6     = { pin = "hso:5", display = "INJ6", label = "FACT", src = "vet1-definition/profile-trace.md section 3: set order HSO 0, 3, 1, 4, 2, 5 = cylinders 1-4-2-5-3-6 (runs cid_none, cid_wave)" }
+saw      = { pin = "hso:8", display = "SAW", aliases = ["spout"], label = "FACT", src = "vet1-definition/profile-trace.md section 2: entry 0x5486 (command 0x58 set, 0xC8 clear); SAW branch at 0x65EF" }
+ss34     = { pin = "lso:1", display = "SS 3-4", label = "FACT", src = "vet1-definition/profile-trace.md section 6: 0xB7D6-0xB823 aligned ANY1 0x9B40-0x9B79; KOEO OCC 566", note = "Name from code 566 and ANY1's 3-4 shift solenoid." }
+sto      = { pin = "lso:5", display = "STO", aliases = ["mil"], label = "FACT", src = "vet1-definition/profile-trace.md section 6: A9L Sto_state aligned 0x417B/0x4183; run koeo_sti480_long decodes its codes from LSO 5" }
+wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 6: 0xAC0E-0xAC4C aligned ANY1 0x9EF0-0x9F29 (WOT A/C cut-out)" }
+fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "vet1-definition/profile-trace.md section 6: on while Tslpip is below 0x0400 (0x9A94-0x9AA5); KOEO OCC 556" }
+isc      = { pin = "dco:0", display = "ISC", label = "FACT", src = "vet1-definition/profile-trace.md section 6: high time Rb2 x 0x0682 / 32768 to 0x0942 at 0xA8A9 and 0xB919; run duce_isc: 0x0940 = 0x0681, 0x0942 = 1047 at Rb2 = 20608", note = "DUCE channel 0, the idle-air valve by A9L's Iscdty (Rb2)." }
+evr      = { pin = "dco:1", display = "EVR", label = "FACT", src = "vet1-definition/profile-trace.md section 6: the EGR duty Rce to DCO 1 at 0x9F67 (period 0x056C); KOEO OCC 558", note = "Name from code 558." }
+canp     = { pin = "dco:2", display = "CANP", label = "FACT", src = "vet1-definition/profile-trace.md section 6: [0x011E] to DCO 2 at 0xAB17 (period 0x6C80); KOEO OCC 565", note = "Name from code 565 (canister purge)." }
+tcc      = { pin = "dco:4", display = "TCC", label = "FACT", src = "vet1-definition/profile-trace.md section 6: 0 or 0xFFFF from R47.6 when [0xCA0C] = 2 (0xB45B-0xB470); KOEO OCC 629", note = "Name from code 629 (converter clutch)." }
+octane   = { pin = "port_in:0x0930.3", label = "FACT", src = "vet1-definition/profile-trace.md section 9: Rcb.5 = port 0x0930 bit 3 (0x58FF-0x590D) adds [0xCFCE] to the spark limit when [0xCFB9] = 1 (0x2476-0x2483)", note = "Name INFERENCE." }
+fpm      = { pin = "ad:4", label = "FACT", src = "vet1-definition/profile-trace.md section 9: KOEO 543 with ad4 below 559 counts and the pump on (runs koeo_bench_try1, koeo_no_fpm), 542 with it held high (run koeo_ego2_1000), none when it follows the pump (run koeo_bench); port 0x0930 bit 3, ANY1's monitor, is VET1's octane input instead (run koeo_fpm_hi3: 341)", note = "The same A/D channel as EGO2." }
+boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: Rcb.6 to Re6.1 when [0xC9FF] = 1 (0x807B-0x8087, aligned ANY1 0x67E2-0x67EE)" }
+# Not used by VET1 (FACT): ad0, ad5, ad13-15 (not converted); hsi:1 (no knock), hsi:3 (never
+# read); LSO 2 and 3 (never written); HSO 6, 7, 9 and 11-15. LSO 0 (A9L's high fan) and LSO 4
+# are written but their role is not traced; DCO 3 is not driven ([0xCA17] = 0).
+
+# ------------------------------------------------------------------------------------ dashboard
+
+# closed_loop is the inverse of the open-loop flag R69.5 (F11, the "!" form).
+[readings]
+rpm          = "ram.rpmx4"
+cranking     = "ram.cranking"
+underspeed   = "ram.underspeed"
+synced       = "ram.sigsync"
+fuel_in_sync = "ram.fuel_sync"
+ect_f        = "ram.ect"
+act_f        = "ram.act"
+vbat         = "ram.vbat"
+bp_inhg      = "ram.bp"
+maf          = "ram.maf"
+spark_adv    = "ram.saftot"
+pw_ms        = "ram.pw_total"
+lambse1      = "ram.lambse1"
+closed_loop  = "!ram.olflg"
+load         = "ram.load"
+lugtmr       = "ram.lugtmr"
+
+# ------------------------------------------------------------------------------------ self-test
+
+# STI is read on ad11, the EGO1 channel: below 559 counts (0x8BC0) it requests the self-test,
+# and 428-558 counts is the band that also passes the sensor check (0x8135), so grounded reads 480.
+[self_test]
+sto                 = "signal.sto"
+sti                 = "signal.sti"
+sti_grounded_counts = { v = 480, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: the request band 428-558 counts (0x6B00-0x8BC0 / 64) of subroutine 0x8135, which sets Rea.7 without the sensor-fault flag; run koeo_sti480_long enters KOEO; the real line's level is hardware (UNKNOWN)" }
+mil                 = "signal.sto"
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+vip                 = "ram.vip"
+fast_digit_order    = { v = [2, 3, 1], label = "FACT", src = "vet1-definition/profile-trace.md section 9: digit sender 0x2C50; in fast mode (Rd6.0) 0x2C53-0x2C5E moves the hundreds digit to the end, instruction for instruction ANY1's 0x250C-0x251A" }
+
+# ---------------------------------------------------------------------------------------- bench
+# The KOEO bench that passes (111, separator, 111; run koeo_bench): STI grounded on ad11, A/C
+# (HSI 4) held low, the IDM heartbeat on HSI 7, MAF, TP and NDS in range, and OCC following the
+# five outputs the output-circuit test switches. BP is inferred, so its wave is not needed and
+# stays because the format requires it. The pump monitor is not ANY1's port bit ([0xD55E] = 0
+# leaves port 0x0930 bit 3 to the octane input) but ad4, the EGO2 channel, which the KOEO pump
+# check reads (543 low with the pump on, 542 high with it off).
+
+[bench]
+bp                    = "signal.bp"
+bp_half_period_states = { v = 15700, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 4: not needed (BP is inferred, [0xC100] = 0 keeps HSI 2 out of the mask); kept because the format requires it" }
+koeo_ad_counts        = { v = [["maf", 16], ["tp", 176], ["nds", 256], ["evp", 96]], label = "FACT", src = "vet1-definition/profile-trace.md section 9: run koeo_bench passes (111, 10, 111); MAF 159 at 20 counts and above, none at 19 (runs koeo_maf_*); TP 121 at 130 and 250 counts and above, none at 150-220 (runs koeo_tp_*); NDS 522 at 512 (run koeo_nds_512); EVP 335 at 200 and 512, none at 40-150 (runs koeo_evp_*); every other channel passes at the 512 default" }
+koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "vet1-definition/profile-trace.md section 9: 539 with HSI 4 high (run koeo_sti480_long), none with it low (run koeo_bench)" }
+koeo_idm_half_period_states = { v = 1250, label = "FACT", src = "vet1-definition/profile-trace.md section 9: 226 with no heartbeat (run koeo_no_idm) and with 1 kHz (run koeo_idm_1k); 2 kHz passes (run koeo_bench)" }
+occ                   = "signal.occ"
+occ_outputs           = { v = ["fp", "evr", "canp", "ss34", "tcc"], label = "FACT", src = "vet1-definition/profile-trace.md section 9: the output-circuit test posts 556 without fp, 558 without evr, 565 without canp, 566 without ss34 and 629 without tcc among the outputs OCC follows (runs koeo_occ_no_*); all five pass (run koeo_bench)" }
+occ_base_counts       = { v = 256, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: bench model, as ANY1; run koeo_bench" }
+occ_step_counts       = { v = 48, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: bench model, as ANY1; run koeo_bench" }
+fpm                   = "signal.fpm"
+fpm_follows           = { v = "fp", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: the monitor mirrors the pump relay (LSO 7); run koeo_bench" }
+fpm_ad_counts         = { v = [480, 1000], label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: subroutine 0x8135 sets Reb.5 at 559 counts and above on ad4; the KOEO script posts 543 with Reb.5 clear and the pump on (R92.3, 0x4F90-0x4F9C; 0x4C91-0x4C97) and 542 with it set and the pump off (0x4497-0x449E). 480 and 1000 are in the bands with no sensor-fault flag; the real levels are hardware (UNKNOWN)" }
+
+# ---------------------------------------------------------------------------------------- plant
+# The engine plant. The signals it drives are named in [signals]: the SAW on hso:8, six
+# injectors inj1-inj6 on hso:0-5 (one cylinder each, sequential), ISC on DUCE channel 0 and EVR
+# on DUCE channel 1. VET1 has no AM1/AM2 and no TAR or SCCS input (FACT). The engine constants
+# come from the engine [application.all] engine names; the cylinders the module reads come from
+# PIPsC. CID is in the HSI mask but the plant drives none: the module fuels in firing order
+# without it (run cid_none).
+
+[plant]
+injector_banks     = { v = [0, 0, 0, 1, 1, 1], label = "FACT", src = "vet1-definition/profile-trace.md section 3: bytes 0xC8AB-0xC8B0 = 00 00 00 02 02 02 select Fuelpw 0x0320 or 0x0322 per cylinder; runs ego_11_200 and ego_4_344: EGO1 moves Lambse1 alone, EGO2 Lambse2 alone" }
+# injector_cylinders is left out: one cylinder per injector, sequential (FACT, profile-trace.md section 3;
+# run pw_1500). The key is for bank fire, where a pulse feeds several cylinders.
+driven_hsi         = { v = ["pip", "vss", "idm"], label = "FACT", src = "vet1-definition/profile-trace.md section 4: HSI mask 0xE1 (PIP, VSS, CID, IDM); CID is left undriven (run cid_none: sequential fuel without it)" }
+driven_ad          = { v = ["vcal", "vpwr", "occ", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "FACT", src = "vet1-definition/profile-trace.md section 5: the scan table 0x5464 and channel 6" }
+pips_per_rev       = { v = 3, label = "FACT", src = "vet1-definition/profile-trace.md section 2: PIPsC 6" }
+
+[plant.inputs]
+vcal_counts          = { v = 512, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 5: A9L's and ANY1's value" }
+vpwr_volts_per_count = { v = 0.02722, unit = "V", label = "FACT", src = "vet1-definition/profile-trace.md section 5: Vbat x 16 = 223 (13.94 V) at VPWR 512 counts with VCAL 512 (numerator 0x2800 0000, [0xCA04] = 45868)" }
+nds_neutral_counts   = { v = 256, label = "FACT", src = "vet1-definition/profile-trace.md section 5: below 512 counts Ndsflg stays clear (0x7F89-0x7F93); run koeo_bench" }
+nds_in_gear_counts   = { v = 512, label = "FACT", src = "vet1-definition/profile-trace.md section 5: [0x0112] at 0x8000 (512 counts) or more sets Ndsflg" }
+maf_vcal_ratio       = { v = 10240, label = "FACT", src = "vet1-definition/profile-trace.md section 5: Vmaf = MAF x 0x2800 / VCAL at 0x6BBB-0x6BCC" }
+maf_zero_flow_counts = { v = 16, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: no source gives the sensor's resting output (UNKNOWN); the bench's KOEO value, below the KOEO limit of 20 counts (runs koeo_maf_19, koeo_maf_20)" }
+ego_inverted         = { v = true, label = "FACT", src = "vet1-definition/profile-trace.md section 5: runs ego_11_200 and ego_4_344: 200 and 344 counts make the strategy lean its bank (it reads rich below the trip), 1000 counts enrich it" }
+ego_zero_counts      = { v = 1071, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 5: the board's EGO network is hardware (UNKNOWN), bounded by the ROM: the sensor trip is at 856 counts (0xD600 band edge, 0xD5C0 filter trip) and a reading below 559 counts on ad11 is a self-test request (Rea.7). With the plant's own network, 1367 - 1137 x V, a rich sensor reads about 400 counts: Rea.7 is set whenever bank 1 is rich and bank 2 stays at lambda about 0.85, since EGO2 below 559 counts skips its filter (runs eng_ego_default, eng_ego_default_vip). 1071 - 480 x V puts 0.45 V at 855 counts and keeps a rich sensor (to 1.0 V) above 591 counts (calc); with it the engine idles in closed loop (run eng_hot_start)" }
+ego_counts_per_volt  = { v = 480, label = "INFERENCE", src = "vet1-definition/profile-trace.md section 5: the board's EGO network is hardware (UNKNOWN), bounded by the ROM: the sensor trip is at 856 counts (0xD600 band edge, 0xD5C0 filter trip) and a reading below 559 counts on ad11 is a self-test request (Rea.7). With the plant's own network, 1367 - 1137 x V, a rich sensor reads about 400 counts: Rea.7 is set whenever bank 1 is rich and bank 2 stays at lambda about 0.85, since EGO2 below 559 counts skips its filter (runs eng_ego_default, eng_ego_default_vip). 1071 - 480 x V puts 0.45 V at 855 counts and keeps a rich sensor (to 1.0 V) above 591 counts (calc); with it the engine idles in closed loop (run eng_hot_start)" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "vet1-definition/profile-trace.md section 2: type byte 4 drives the SAW on hso:8" }
+selector       = "scalar.ign_type"
+edis_from      = { v = 4, label = "FACT", src = "vet1-definition/profile-trace.md section 2: cmpb R53,4; jnc at 0x6009-0x6012; research/05-hardware-io/edis-native/VET1.md section 1 poke runs: 00-03 no SAW, 04, 05, FF SAW" }
+pips_per_cycle = "scalar.pipsc"
+
+# ---------------------------------------------------------------------------------------- phase
+# The start phase. Every role is A9L's or ANY1's, matched through the alignment
+# (vet1-definition/profile-trace.md section 8). Like ANY1, VET1 has no closed-loop flag (R69.5,
+# the open-loop flag, is the only one) and no EGO switch count (Wrmego straight from the
+# timers), so clflg, egosss and egocl1 are left out. VET1's underspeed set point is a function
+# of ECT (fn 0xD74E), which the phase reads through ram.underspeed, the module's own bit.
+
+[phase]
+cranking      = "ram.cranking"
+underspeed    = "ram.underspeed"
+rpmx4         = "ram.rpmx4"
+putmr         = "ram.putmr"
+tkyon2        = "scalar.tkyon2"
+tslpip        = "ram.tslpip"
+pump_timeout  = "scalar.pump_timeout"
+pump          = "ram.pump"
+vpiptm        = "scalar.vpiptm"
+apt           = "ram.apt"
+wot           = "ram.wot"
+atmr1         = "ram.atmr1"
+atmr2         = "ram.atmr2"
+tcstrt        = "ram.tcstrt"
+olflg         = "ram.olflg"
+wrmego        = "ram.wrmego"
+chkair        = "ram.chkair"
+cthigh        = "scalar.cthigh"
+ctlow         = "scalar.ctlow"
+cl_timers     = "scalar.cl_timers"
+fn018         = "function.se_time_scale"
+startup_table = "table.startup_enrichment"
+iscflg        = "ram.iscflg"
+vip           = "ram.vip"
+fmem          = "ram.fmem"
+warm_up       = "ram.warm_up"
+kam_error     = "ram.kam_error"
+ectcnt        = "ram.ectcnt"
+# The closed-loop tests at 0x8983-0x89DC, in the ROM's order (profile-trace.md section 8): R69.5
+# is cleared at 0x8983 and set at 0x89DC by the first test that fails. The three load windows
+# share the timer 0x013C (jc: open when it reaches the window's limit). The last item is not a
+# test of the chain: after it, with the HEGO fault Reb.1 set (from KAM 0x0744), the strategy takes
+# the open-loop path at 0x8A00 without setting R69.5, so it is read here as one more test.
+chain = [
+  { reason = "throttle",        clear = "ram.wot" },                                                           # 8986
+  { reason = "warm_up",         need = "ram.wrmego" },                                                         # 8989
+  { reason = "air",             need = "ram.chkair" },                                                         # 898c
+  { reason = "limiter",         clear = "ram.vss_limit" },                                                     # 898f
+  { reason = "limiter",         clear = "ram.half_fuel" },                                                     # 8992
+  { reason = "lugging",         clear = "ram.ldflg" },                                                         # 8995
+  { reason = "other",           clear = "ram.count_over" },                                                    # 8998
+  { reason = "other",           clear = "ram.high_vss" },                                                      # 899b
+  { reason = "high_load",       when = "ram.hl_ect", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_ect" },  # 899e-89a9 (jc)
+  { reason = "high_load",       when = "ram.hl_rpm", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_rpm" },  # 89ab-89b2 (jc)
+  { reason = "low_load",        when = "ram.ll_window", a = "ram.hltmr", cmp = "lt", b = "scalar.ll_time" },   # 89b4-89bb (jc)
+  { reason = "pips",            a = "ram.ppctr", cmp = "ge", b = "scalar.pipnum" },                            # 89bd-89c2 (jnc)
+  { reason = "closed_throttle", when = "ram.ctntmr_on", a = "ram.ctntmr", cmp = "le", b = "scalar.ctntmr_max" }, # 89c4-89d0 (jgtu)
+  { reason = "other",           a = "ram.ct_count", cmp = "le", b = "scalar.ct_count_max" },                   # 89d2-89da (jleu)
+  { reason = "other",           clear = "ram.hego_fault" },                                                    # 8a00
+]
+
+# -------------------------------------------------------------------------------------- profile
+
 [profile]
-capabilities = ["definition"]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
+kam          = { v = ["0x0700..0x07FF"], label = "INFERENCE", src = "vet1-definition/profile-trace.md section 1: the reset clears 0x0016-0x0693 and KAM is used at 0x0742-0x07C0; KOEO with a key cycle keeping 0x0700-0x07FF or 0x0742-0x07C0 gives CM 111, keeping 0x0700-0x0701 gives 512 (runs koeo_bench, koeo_kam_*)" }
