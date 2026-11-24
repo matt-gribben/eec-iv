@@ -954,3 +954,70 @@ Runs (`emulator/tests/key_any1.rs`, FACT):
 
 The Dashboard's Target AFR is Lambse1 × this value, and the λ tables offer the AFR view with it.
 
+
+### 11.14 After KOER: the strategy starts over; the air-charge step; routine timing (EDIS E4 leftovers)
+
+Traced on the running-KOER path of the UI (`machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`:
+Engine, Start, 6 s, the built-in `koer.routine`), with breakpoints and the trace ring on the UI's
+machine.
+
+**The restart after STI opens is the strategy's own (FACT, run and listing).**
+
+| Step | ANY1.bin | Evidence |
+|---|---|---|
+| Self-test executive | `scall 246b` loads its state from RAM: the state number from `[R72+0x79]` (0x01F9) and a counter from `[R72+0x62]` (0x01E2, into R18), then dispatches through the word table at 0x26B8 (`push [R3a+26b8]; ret` at 0x244F) | run: R72 = 0x0180 |
+| STI opens | Re7.1 clears 23 ms later and the state goes 23 → 27 (entry 27 = 0x422B); the counter at 0x01E2 starts at 0 and counts at about 8 Hz (0x00 at +0.02 s, 0x21 at +4.14 s) | run, the state and counter sampled every 2000 states |
+| State 27 | `cmpb R18,2; jnc 4238` (below 2: wait), `cmpb R18,20; jgtu 423a` (above 0x20: restart), else `jb B1,Re7,423f` (STI grounded again within the window: back into the test) | listing 0x422B-0x4251 |
+| Restart | 0x423A `an2b Re9,df`, then 0x44A3: `di`, SP = 0x0900 (`ldw R10,900`), `call 3b5a`, `call 2032` (clears 0x0024-0x06FF, the reset's own clear at 0x203D-0x2046), then `jump 21e2` into the key-on path | listing 0x44A3-0x44C6; the trace ring at the breakpoint 0x2032 |
+| Not the harness | no watchdog reset, no power cycle, the module stays powered; KAM (0x0700-0x07FF) is outside the clear | the test's assertions |
+
+So about 4.1 s after STI opens (4.06 s on the grid-polled timing, 4.15 s on the earlier one)
+Putmr goes back to 0 and the phase reads Power-up, Prime, then Crank, with the engine still
+turning at idle. The restarted strategy fuels as at a start (Re2.7 set by the init, no RPM yet):
+the crank pulse is 23.5 ms, and the phase stays Crank for about 0.5 s with the engine above
+600 rpm (the test pins Crank above 600 rpm). The mixture goes to λ 0.1-0.2. Whether a real
+4.0 OHV dies there or catches is INFERENCE: the plant's rich limit (`engine::mixture_efficiency`)
+decides it, and it was not tuned for this. On the grid-polled timing the engine dies about
+0.5 s after the crank fuel; on the earlier timing it dipped to 472 rpm and recovered.
+
+**The air-charge step 62 s after STI is grounded is the strategy's own race (mechanism FACT, run and listing).**
+On the earlier timing Archg (0x033A) stepped from 4661 to 12342 for one pass (Load 5109 to
+13529), with MAF (0x0338 = 59), A/D 6 and the plant's RPM steady. The chain:
+
+1. Archg is the MAF charge 0x0340 (`ldw R38,[R76+c0]` at 0x66B3, `stw R38,[R76+ba]` at
+   0x66CA; every pass took this branch), a lag filter of the raw charge 0x033E
+   (0x5CA6-0x5D17). The raw charge stepped 4696 → 26609, so the filtered one 4661 → 12342.
+2. 0x033E = 0x034E + 0x033C, where 0x034E sums MAF × time since the last stamp 0x034C
+   (`ml2w R50,[R76+d6]` ... `stw R52,[R76+ce]` at 0x5D23-0x5DB0, the time in 0x0356 from
+   `sb3w R50,R52,[R76+cc]` at 0x5C67).
+3. A PIP edge was captured at timer 0x0733 (state 489969235; the HSI0 entry ran 15 µs later).
+   The HSI0 handler (vector 0x201E → 0x48CD) found Rdb.0 set and returned without taking the
+   capture (`jnb B0,Rdb,48e0`, else `ret` to 0x4C97 at 0x48DC-0x48DF). Rdb.0 is set at 0x4A24
+   by the HSO1 handler (vector 0x201A → 0x4970) when it loads an HSO time (`ad3w Re,R92,R50`,
+   `ldb Rd,2a`); Rd8.3, set at 0x4A5E, is the same timed output in progress. Both were set as
+   the self-test state went 20 → 21.
+4. 1.35 ms later the HSO1 handler cleared both (0x49E2, 0x49EC), found no HSI0 interrupt pending
+   (`jnb B7,R9,4b4f`: it had been taken), and summed the air up to its own entry time
+   (`stw R6,[R74+c8]`, then `ldw R52,[R74+c8]; call 5c59`): 0x034C = 0x096E.
+5. The deferred PIP was then handled (0x48E0) with its capture: R80 = 0x0731 (the HSI time less
+   2, 0x48ED-0x48F5), 0x0731 − 0x096E = 64963 as an unsigned word, so 0x034E took 29944 counts
+   (about 12 times one PIP's) and the raw charge stepped.
+
+The emulator's part is only when the edges land: the HSI0 entry, the pending bit and the
+capture behave as `periph.rs` models them (SM 5-12 to 5-15), and the ROM's own interlock decides
+the rest. Whether a real module sees the same step depends on a PIP edge falling inside the
+interlock window, as here (INFERENCE). It is a coincidence of timing: on the grid-polled timing
+the richest λ before the goose is 0.69, no step.
+
+**Routine timing and slice size (FACT, tests).** The emulator itself does not depend on how a
+run is sliced: ANY1 started from the key and run 10 s in 20,000- and 100,000-state runs is the
+same to the state, the PC, RAM 0x0000-0x0FFF and the engine's RPM bits at every 0.5 s. A
+routine's steps act when it is polled, and the UI polled it wherever a run stopped (a frame's
+budget, a 20 ms slice counted from that point), so a step moved by up to a slice and the engine
+and module went on differently (in the UI's frames shot 87's engine stopped where the 20 ms
+test's ran on). The UI now polls a routine on a fixed 20 ms grid from its start
+(`RoutineClock`): a run is cut at the next grid point and the routine is polled at the first
+instruction boundary at or after it. `a_routine_runs_the_same_in_any_slice` runs a routine in
+20,000-, 33,333- and 100,000-state runs and gets the same machine; with the old polling it
+differs. A wait still ends at a grid point, so it can end up to 20 ms after its nominal time
+(`wait 30` from 0.02 s ends at 30.04 s).

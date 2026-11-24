@@ -4,7 +4,7 @@
 use crate::controls::{self, HeldControls, UserEngine};
 use crate::hsi_inputs;
 use crate::key_switch::{self, Let, Press, Starter};
-use crate::machine::{Inputs, RunOutcome};
+use crate::machine::{Inputs, RoutineClock, RunOutcome};
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
@@ -21,7 +21,6 @@ use gpui_kit::*;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 use eec_emu::routine::{self as routine_core, RoutineRun, RunStatus};
-use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::power::{KeyCommand, KeyPosition, Release};
 use eec_emu::session::{DEFAULT_START_MAX_S, EngineSettings};
 
@@ -183,9 +182,6 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
 const MIN_IDLE: Duration = Duration::from_millis(4);
-/// While a routine runs, the emulator runs in slices of at most this many machine states (20 ms
-/// emulated), with the routine polled between them, so waits and ramps stay fine-grained at Max.
-const ROUTINE_SLICE: u64 = STATES_PER_SECOND / 50;
 /// While running with Follow PC, the disassembly re-centres on the PC at most this often.
 const FOLLOW_EVERY: Duration = Duration::from_millis(250);
 /// Least time between two "watchdog reset" toasts while resets keep coming.
@@ -403,6 +399,9 @@ pub struct EecApp {
     pub(crate) right: RightPane,
     /// The routine running or last run (its log stays until the next one starts).
     pub(crate) routine: Option<RoutineRun>,
+    /// When the running routine is next polled (a fixed grid from its start, so frame budgets
+    /// and wall-clock deadlines never move its steps).
+    routine_clock: RoutineClock,
     /// Machine generation the routine last saw: a change it did not make (Reset, Open) ends it.
     routine_gen: u64,
     pub(crate) library: Library,
@@ -589,6 +588,7 @@ impl EecApp {
             tab: BottomTab::Memory,
             right: RightPane::State,
             routine: None,
+            routine_clock: RoutineClock::default(),
             routine_gen: 0,
             library,
             routine_sel: Some(0),
@@ -1019,6 +1019,7 @@ impl EecApp {
         // The routine drives the key from here: a starter the window holds is let go first.
         self.starter_let(Let::Routine);
         self.routine = Some(RoutineRun::new(r));
+        self.routine_clock = RoutineClock::default();
         self.routine_gen = self.machine.generation;
         if !self.running {
             self.start_run();
@@ -1039,14 +1040,15 @@ impl EecApp {
         }
     }
 
-    /// Polls the routine; reports a key cycle it made and its end.
+    /// Polls the routine at its grid points ([`RoutineClock`]); reports a key cycle it made and
+    /// its end.
     fn poll_routine(&mut self) {
         let Some(mut run) = self.routine.take() else { return };
         if run.is_running() {
             if self.machine.generation != self.routine_gen {
                 // Reset or Open outside the routine: its deadlines are on the old clock.
                 run.cancel(&mut self.machine);
-            } else {
+            } else if self.routine_clock.due(self.machine.cpu.as_ref().map_or(0, |c| c.states)) {
                 run.poll(&mut self.machine);
                 if self.machine.generation != self.routine_gen {
                     self.routine_gen = self.machine.generation;
@@ -1312,7 +1314,8 @@ impl EecApp {
             self.poll_routine();
             let mut total = RunOutcome::default();
             while total.states < budget && total.stop.is_none() && clock() < deadline {
-                let out = self.machine.run((budget - total.states).min(ROUTINE_SLICE), u64::MAX, || clock() >= deadline);
+                let now = self.machine.cpu.as_ref().map_or(0, |c| c.states);
+                let out = self.machine.run(self.routine_clock.slice(now, budget - total.states), u64::MAX, || clock() >= deadline);
                 total.states += out.states;
                 total.instructions += out.instructions;
                 total.stop = out.stop;

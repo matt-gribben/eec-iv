@@ -373,6 +373,47 @@ pub struct TraceEntry {
     pub instr: Instr,
 }
 
+/// Machine states between two polls of a running routine (20 ms emulated).
+pub const ROUTINE_POLL_STATES: u64 = STATES_PER_SECOND / 50;
+
+/// When a running routine is polled: on a fixed grid of [`ROUTINE_POLL_STATES`] from its first
+/// poll, whatever runs the machine in between. A routine's steps (STI, the throttle, the key)
+/// act at a poll, so polling wherever a run happened to stop (a frame's budget, a wall-clock
+/// deadline, a test's slice) moved them by up to a slice and changed what the engine and the
+/// module did after. On the grid the slice size changes nothing: a run is cut at the next grid
+/// point ([`RoutineClock::slice`]) and the routine is polled only once it is reached
+/// ([`RoutineClock::due`]), at the first instruction boundary at or after it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoutineClock {
+    next: Option<u64>,
+}
+
+impl RoutineClock {
+    /// States to run from `now` without passing the next grid point, at most `max`.
+    pub fn slice(&self, now: u64, max: u64) -> u64 {
+        match self.next {
+            Some(n) if n > now => max.min(n - now),
+            _ => max.min(ROUTINE_POLL_STATES),
+        }
+    }
+
+    /// Whether the routine is polled at `now`: the first call (the routine's start), or the next
+    /// grid point reached. A clock that went back (a reset) starts the grid again.
+    pub fn due(&mut self, now: u64) -> bool {
+        match self.next {
+            Some(n) if now < n && n - now <= ROUTINE_POLL_STATES => false,
+            Some(n) if now >= n => {
+                self.next = Some(n + ((now - n) / ROUTINE_POLL_STATES + 1) * ROUTINE_POLL_STATES);
+                true
+            }
+            _ => {
+                self.next = Some(now + ROUTINE_POLL_STATES);
+                true
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunOutcome {
     pub instructions: u64,
@@ -2343,20 +2384,31 @@ pub(crate) mod tests {
         assert!(m.engine().is_none());
     }
 
-    /// Runs a built-in routine with the machine as its host, polled between 20 ms runs as the
+    /// One run of at most `slice` states towards the routine's next grid point, then its poll
+    /// if the point is reached, as the Routines tab does ([`RoutineClock`]).
+    fn routine_step(m: &mut Machine, run: &mut eec_emu::routine::RoutineRun, clock: &mut RoutineClock, slice: u64) {
+        let now = m.cpu.as_ref().unwrap().states;
+        let out = m.run(clock.slice(now, slice), u64::MAX, || false);
+        assert_eq!(out.stop, None);
+        if clock.due(m.cpu.as_ref().unwrap().states) {
+            run.poll(m);
+        }
+    }
+
+    /// Runs a built-in routine with the machine as its host, polled on its 20 ms grid as the
     /// Routines tab does.
     fn run_routine(m: &mut Machine, file: &str) -> eec_emu::routine::RoutineRun {
         use eec_emu::routine::{self, BUILTIN, RoutineRun};
         let text = BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        let mut clock = RoutineClock::default();
+        assert!(clock.due(m.cpu.as_ref().unwrap().states));
         run.poll(m);
         for _ in 0..(600 * 50) {
             if !run.is_running() {
                 break;
             }
-            let out = m.run(100_000, u64::MAX, || false);
-            assert_eq!(out.stop, None);
-            run.poll(m);
+            routine_step(m, &mut run, &mut clock, ROUTINE_POLL_STATES);
         }
         for l in &run.log {
             eprintln!("{file} {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -3232,12 +3284,9 @@ pub(crate) mod tests {
     }
 
     /// The user's path to KOER on ANY1: Engine, Start (the key held until the engine runs), 6 s of
-    /// running, then the built-in KOER routine. It ends as from a stopped engine: the codes a pass
-    /// (L17) and the engine still running (L18). On this timing
-    /// the module sends a rich pulse pair 62 s after STI is grounded (its air charge 0x033A steps
-    /// to 2.65 times for one pass, the pulse to 5.67 ms), and the mixture goes below λ 0.5 for
-    /// several samples: the plant burns that charge partly rather than not at all
-    /// (`engine::mixture_efficiency`), so the engine dips and recovers instead of stalling.
+    /// running, then the built-in KOER routine, polled on its grid. It ends as from a stopped
+    /// engine: the codes a pass (L17) and the engine still running (L18). Then the strategy
+    /// starts over by itself about 4.1 s after STI opens (ANY1.md section 11.14).
     #[test]
     fn the_koer_routine_runs_on_a_running_any1_in_the_ui() {
         use eec_emu::engine::EngineMode;
@@ -3249,27 +3298,101 @@ pub(crate) mod tests {
         assert_eq!(m.engine().map(|e| e.ctl.mode), Some(EngineMode::Run), "running before Run KOER");
         let text = BUILTIN.iter().find(|(f, _)| *f == "koer.routine").unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        let mut clock = RoutineClock::default();
+        assert!(clock.due(m.cpu.as_ref().unwrap().states));
         run.poll(&mut m);
-        let mut richest = f64::MAX;
         while run.is_running() {
-            let out = m.run(100_000, u64::MAX, || false);
-            assert_eq!(out.stop, None);
-            run.poll(&mut m);
-            // Before the goose (L12 on), with fuel (λ 0 is no fuel, not a rich charge).
-            let before_goose = run.log.iter().all(|l| l.line < 12);
-            let e = m.engine().expect("the engine");
-            let lam = e.state.lambda.mean();
-            if before_goose && e.ctl.mode == EngineMode::Run && e.state.mode_s > 1.0 && lam > 0.0 {
-                richest = richest.min(lam);
-            }
+            routine_step(&mut m, &mut run, &mut clock, ROUTINE_POLL_STATES);
         }
         for l in &run.log {
             eprintln!("koer.routine {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
         }
-        assert!(richest < 0.5, "the rich pulse came (richest λ {richest:.3})");
         let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
-        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]), "running through the rich pulse (richest λ {richest:.3})");
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
         assert!(m.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled), "still running");
+        // The strategy starts over by itself once STI is open after the test (self-test state
+        // 27, 0x422B: its 8 Hz count at 0x01E2 past 0x20, then 0x44A3 resets the stack, clears
+        // RAM 0x24-0x6FF at 0x2032 and enters the key-on path at 0x21E2): Putmr goes back to 0
+        // about 4.1 s after STI opens, with no watchdog reset and no power cycle.
+        let putmr = |m: &Machine| m.cpu.as_ref().unwrap().bus.peek16(0x0140);
+        let (opened, cycles) = (m.cpu.as_ref().unwrap().states, m.power.power_cycles());
+        let mut last = putmr(&m);
+        let mut restart = None;
+        while restart.is_none() && m.cpu.as_ref().unwrap().states < opened + 6 * STATES_PER_SECOND {
+            assert_eq!(m.run(10_000, u64::MAX, || false).stop, None);
+            let now = putmr(&m);
+            if now < last {
+                restart = Some((m.cpu.as_ref().unwrap().states - opened) as f64 / STATES_PER_SECOND as f64);
+            }
+            last = now;
+        }
+        let after = restart.expect("the strategy starts over after STI opens");
+        assert!((4.0..4.3).contains(&after), "{after:.3} s after STI opened");
+        assert_eq!((m.cpu.as_ref().unwrap().stats.watchdog_resets, m.power.power_cycles()), (0, cycles));
+        assert!(m.power.module_on());
+        // The restarted strategy fuels as at a start while the engine still turns at idle: its
+        // phase goes through Crank with the engine above 600 rpm. Whether the engine then dies
+        // or catches is the plant's rich limit (INFERENCE): on this timing it dies.
+        let mut crank_rpm = 0.0f64;
+        for _ in 0..20 {
+            assert_eq!(m.run(100_000, u64::MAX, || false).stop, None);
+            let e = m.engine().unwrap();
+            if m.phase().unwrap().phase == StartPhase::Crank {
+                crank_rpm = crank_rpm.max(e.state.rpm);
+            }
+        }
+        assert!(crank_rpm > 600.0, "Crank at {crank_rpm:.0} rpm");
+        eprintln!("restart {after:.3} s after STI opened; Crank at up to {crank_rpm:.0} rpm");
+    }
+
+    /// A routine polled on its grid ([`RoutineClock`]) runs the same whatever the runs between
+    /// polls: ANY1 started from the key, then STI grounded, a wait on the module's idle-up, a
+    /// throttle blip and STI open, in runs of 20,000, 33,333 and 100,000 states. Polled where a
+    /// run happened to stop, a step moved by up to a run and the engine and module went on
+    /// differently (the KOER routine's engine stopped in the UI's frames and ran on in 20 ms
+    /// runs).
+    #[test]
+    fn a_routine_runs_the_same_in_any_slice() {
+        use eec_emu::routine::{self, RoutineRun};
+        let text = "start\nwait 2\nsti ground\nwait until rpm >= 1350 timeout 30\nwait 0.37\nthrottle 20\nwait 0.31\nthrottle 0\nwait 1\nsti open\nwait 0.5\n";
+        let end = |slice: u64| {
+            let mut m = any1_edis6_machine()?;
+            m.break_on.watchdog = false;
+            let mut run = RoutineRun::new(routine::parse(text).unwrap());
+            let mut clock = RoutineClock::default();
+            assert!(clock.due(m.cpu.as_ref().unwrap().states));
+            run.poll(&mut m);
+            while run.is_running() {
+                routine_step(&mut m, &mut run, &mut clock, slice);
+            }
+            assert_eq!((run.status.clone(), run.failed), (eec_emu::routine::RunStatus::Finished, 0), "{:#?}", run.log);
+            let c = m.cpu.as_ref().unwrap();
+            let e = m.engine().unwrap();
+            Some((c.states, c.pc, c.bus.mem[..0x1000].to_vec(), e.state.rpm.to_bits(), run.log.iter().map(|l| l.t.to_bits()).collect::<Vec<_>>()))
+        };
+        let Some(a) = end(100_000) else { return };
+        assert_eq!(end(20_000).unwrap(), a, "20,000-state runs");
+        assert_eq!(end(33_333).unwrap(), a, "33,333-state runs");
+    }
+
+    /// The grid: the first poll is due at once, then one every 20 ms of states; a run is cut at
+    /// the next point; a late poll moves to the next point after it; a clock that went back
+    /// starts again.
+    #[test]
+    fn the_routine_clock_keeps_its_grid() {
+        let mut c = RoutineClock::default();
+        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert!(c.due(1000));
+        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.slice(61_000, 1_000_000), 40_000);
+        assert_eq!(c.slice(61_000, 7), 7);
+        assert!(!c.due(100_999));
+        assert!(c.due(101_003));
+        assert_eq!(c.slice(101_003, 1_000_000), 99_997, "the grid, not the late poll");
+        assert!(c.due(450_000), "late: due, and the next point is after it");
+        assert_eq!(c.slice(450_000, 1_000_000), 51_000);
+        assert!(c.due(5), "a reset");
+        assert_eq!(c.slice(5, 1_000_000), ROUTINE_POLL_STATES);
     }
 
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
