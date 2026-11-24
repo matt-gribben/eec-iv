@@ -2032,7 +2032,8 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
 
 /// The native EDIS strategies whose definitions apply from EDIS E4 S1b, T4J1, VET1 and ANTI in
 /// turn (`EEC_SHOTS_DEF_ROMS`, colon-separated, in that order): each one's identity card with
-/// Definition ticked and every other capability off (73-75); then Manual with the census's warm
+/// Definition ticked and every other capability off (73, 75), VET1's with every capability but
+/// DCL since its engine profile (74); then Manual with the census's warm
 /// A/D inputs and the PIP control at 1500 rpm, 5 s, and Instruments on the first defined table it
 /// looked up, with its live cursor (70-72).
 fn definitions(kind: ThemeKind, out: &mut Out) {

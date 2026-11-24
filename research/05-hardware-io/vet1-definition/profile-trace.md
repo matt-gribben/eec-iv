@@ -362,15 +362,18 @@ HSI mask and the plant drives none.
 throttle: 0x0392 = 1602 and 0x0390 = 2083 ticks (5200 and 4000 rpm at 3 PIPs per revolution);
 half fuel (Re1.1, every other injection: with the firing order alternating banks, that is one
 bank's pulses) from about 4060 rpm, the all-fuel cut (Re1.0) at the top, and the engine held at
-5140-5310 rpm. (An earlier run of this log settled at 3790 rpm after 5 s at the limit; it was
-taken before the EGO network and injector fixes and does not repeat.)
+5140-5310 rpm. The logs `revlimit_neutral`, `eng_hot_start`, `koer_engine` and `koeo_engine` were
+taken again on the final build (`tools/rerun.py`): the routine's samples at full throttle read
+5169-5303 rpm. (Before the EGO network and injector fixes the same routine settled at 3790 rpm
+after 5 s at the limit.)
 
 **Idle dip (FACT, run; cause not traced).** About 36 s after the loop closes at idle, the ISC duty
 Rb2 falls from 0x2680 to 0x0C00 for about 0.15 s (stored at 0xA805: the duty table 0xCEC2 is
 read at column 0.31 instead of 1.0, so the routine's air demand fell; airflow, load and the ISC
 integrator 0x0538 were steady before it). The engine dips to about 490 rpm and recovers within
-1.5 s. ANY1's idle dips the same way (to 685-706 rpm at 42-80 s after a hot start). Which term
-of the air demand (0xA5F6-0xA77F) steps is not traced.
+1.5 s. ANY1's hot idle also dips (to 685-706 rpm at 42-80 s after a hot start, run in this work);
+whether through the same routine is not traced. Which term of the air demand (0xA5F6-0xA77F)
+steps is not traced.
 
 Traced further (FACT, listing and run): the duty routine 0xA780-0xA805 reads the table 0xCEC2
 (rows fn 0xCD24 of 0x02DA = load 0x0312 over fn 0xC432 of RPM; columns fn 0xCD44 of the

@@ -147,14 +147,15 @@ fn vet1_koeo_passes_on_the_bench() {
 /// Hot start, then free running: the module holds the engine at its own warm idle (800 rpm in
 /// neutral, [0xCA9E] = 100 x 8 rpm) and closes the loop; over 30 s of closed loop both banks' λ
 /// average within 0.03 of 1 (EGO network 1071 - 480 x V: the trip at 0.45 V) and the idle-air
-/// valve (DUCE 0) sits in its working range; the loop opens only through the dip. Whenever the RPM is steady (it moved less than 1 %
+/// valve (DUCE 0) sits in its working range; the dashboard reads open loop on at most 20 of the
+/// 300 samples (one on the first run, in the dip). Whenever the RPM is steady (it moved less than 1 %
 /// in the last 0.1 s) the module reads it within 2 %.
 ///
 /// About 36 s after the loop closes the module drops its idle-air duty for about 0.15 s (Rb2
 /// 0x2680 to 0x0C00, stored at 0xA805: the duty table 0xCEC2 read at column 0.31 in place of 1,
 /// so the routine's air demand fell; airflow and load were steady before it), and the engine
-/// dips to about 490 rpm and recovers within 1.5 s (profile-trace.md section 10). ANY1's idle
-/// dips the same way (to 685-706 rpm at 42-80 s).
+/// dips to about 490 rpm and recovers within 1.5 s (profile-trace.md section 14). ANY1's hot idle
+/// also dips (to 685-706 rpm at 42-80 s); whether through the same routine is not traced.
 #[test]
 fn vet1_starts_idles_and_closes_the_loop() {
     let Some(mut host) = host() else { return };
@@ -398,8 +399,8 @@ fn routines_vet1_dyno_sweep() {
     routine_on_vet1("dyno-sweep.routine", 3, &[13]);
 }
 
-/// L22 `expect rpm 600..950` 5 s after the restart reads 1093 rpm: the after-start idle, as on
-/// ANY1 (its L22 reads 1241 rpm). The stall itself (L13, L14) passes.
+/// L22 `expect rpm 600..950` 5 s after the restart reads 1093 rpm, above the band (not traced;
+/// ANY1's L22 reads 1241 rpm, its after-start idle). The stall itself (L13, L14) passes.
 #[test]
 fn routines_vet1_stall() {
     routine_on_vet1("stall.routine", 2, &[22]);
