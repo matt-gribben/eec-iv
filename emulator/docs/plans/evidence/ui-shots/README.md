@@ -22,7 +22,7 @@ CARGO_TARGET_DIR=$SCRATCH/target EEC_ROUTINES_DIR=$SCRATCH/shots-routines \
 EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_LEDGER_INDEX=$SCRATCH/shots-ledger-index \
 EEC_LEDGERS_DIR= EEC_SHOTS_LIBRARY=$LIBRARY EEC_SHOTS_DCL_ROM=$DCL_ROM \
 EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
-EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM \
+EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM EEC_SHOTS_DEF_ROMS=$DEF_ROMS \
     cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
 ```
 
@@ -41,8 +41,10 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM \
   `.../d444a58c/roms/A9P.BIN`, `DCL_ROM` (a strategy that declares DCL only, shot 58) to
   `.../b35a6967/roms/X1L.bin`, `EDIS_ROM` (the native EDIS-6 strategy ANY1, shots 63-67) to
   `.../58665f2f/roms/ANY1.bin`, and `DIFFERS_ROM` (a member its ledger withholds the definition
-  from, shots 68-69) to `.../58665f2f/roms/KIP0.bin`. A shot whose variable names no file is
-  skipped.
+  from, shots 68-69) to `.../58665f2f/roms/KIP0.bin`, and `DEF_ROMS` (the native EDIS strategies
+  whose definitions apply, colon-separated in shot order, shots 70-75) to
+  `.../CZAW0-e708e5b1/roms/T4J1.BIN:.../50a1cbf8/roms/VET1.BIN:.../GHAJ0/roms/ANTI.bin`. A shot whose
+  variable names no file is skipped.
 - `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
   `retro` or both (the default). The test reports about 2 minutes for both themes (113 s and
   132 s on 2026-11-21); under heavy machine load the same run took 50 minutes of wall time.
@@ -244,6 +246,12 @@ EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM \
 | 67 | The same, Curves: the first defined curve the run has read, with its live input |
 | 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM") |
 | 69 | Instruments from 68, Tables: the first table read, raw (no definition) |
+| 70 | T4J1 (EDIS-6, beside its ledger) from 73 with the card closed, Manual, the census's warm A/D inputs (VCAL 512, VPWR 700, MAF 130, TP 180, ECT 130, ACT 560, EGO 200 counts), the PIP control at 1500 rpm (3 PIPs per revolution), Vehicle tab, Run 5 s, paused; Instruments, Tables: the first defined table the run looked up with its column count and confirmed (checked), Base spark A, with its live cursor (Load 4915, RPM 1500) |
+| 71 | 70 for VET1 (EDIS-6, 3 PIPs per revolution) |
+| 72 | 70 for ANTI (EDIS-4, 2 PIPs per revolution) |
+| 73 | A fresh launch with T4J1, Run 3 s, paused, the identity card: Ledger Beside ROM, Definition ticked, Dashboard, Self-test, Key cycle, Engine and DCL `--` (checked) |
+| 74 | 73 for VET1 |
+| 75 | 73 for ANTI |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
