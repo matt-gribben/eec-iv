@@ -923,6 +923,10 @@ Runs (`emulator/tests/key_any1.rs`, FACT):
 - **Hot start on ANY1's own engine** (186 °F, key On 2 s, then Start):
   - the phases are PowerUp, Prime 0.115 s after the on edge, KeyOn at 1.006 s, Crank at 2.521 s,
     Underspeed at 2.711 s and WarmUp at 2.953 s;
+  - read every 1 ms against the §11.5 limits in the image (Ra6 320, 1200 and 1200 + 1400; 4 PIPs):
+    Cranking and Underspeed are set with Ra6 0 before the module has an RPM; Cranking clears with
+    Ra6 1964 (491 rpm), Ectcnt 8 and the fourth PIP (Pipcnt Raf 3 on the read before); Underspeed
+    clears with Ra6 2712 (678 rpm), above 2600;
   - ClosedLoop comes at 22.007 s, 19.3 s after the crank ends, when Atmr1 reaches 20 (the hot band);
   - there is no AfterStart (§11.6).
 - **The other members' hot starts** (the same run): GUM0, HAG0 and NAP2 as ANY1 (closed loop at

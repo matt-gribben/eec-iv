@@ -12,6 +12,7 @@ use eec_emu::engine::{EngineMode, EngineSim};
 use eec_emu::ledger::StrategyLedger;
 use eec_emu::machine_with_rom;
 use eec_emu::phase::{OpenLoopReason, PhaseProfile, StartPhase, TempBand};
+use eec_emu::power::{KeyPosition, Release};
 use eec_emu::routine::{self, BenchHost, RoutineHost, RunStatus};
 use eec_emu::session::{Command, PlantKind, RunLength, Session, Value};
 
@@ -40,36 +41,95 @@ fn in_order(got: &[StartPhase], want: &[StartPhase]) -> bool {
 
 /// ANY1 on its own engine (the 4.0 OHV), hot (186 °F, 85.6 °C, the start temperature of run
 /// `closed_loop`), from the key Off: On for 2 s (the prime), then Start until it runs. The phase is
-/// sampled every 1 ms by the host. Runs on to 30 s after the crank, sampling the reading every
+/// sampled every 1 ms by the host. From the Start edge the test reads the module every 1 ms until
+/// the phase is past Underspeed, then runs on to 30 s after the crank, sampling the reading every
 /// 0.25 s. Returns the phase history from the on edge (seconds from it, phase), the crank's end
-/// (seconds from the on edge) and every reading's (seconds, phase, Wrmego, Atmr1, warm-up band).
+/// (seconds from the on edge), the module at each 1 ms change of phase, the §11.5 limits, and
+/// every 0.25 s reading's (seconds, phase, Wrmego, Atmr1, warm-up band).
 struct HotStart {
     phases: Vec<(f64, StartPhase)>,
     crank_end: f64,
+    changes: Vec<Change>,
+    limits: Limits,
     samples: Vec<(f64, StartPhase, bool, f64, Option<TempBand>)>,
 }
 
+/// The §11.5 limits, raw, read from the image in the module's memory at the addresses of the
+/// ledger's scalars.
+#[derive(Clone, Copy, Debug)]
+struct Limits {
+    crank_enter: i64,
+    crank_exit: i64,
+    crank_pips: u8,
+    undsp_on: i64,
+    undsp_hyst: i64,
+}
+
+fn limits(cpu: &eec_emu::Cpu) -> Limits {
+    let addr = |id: &str| any1().scalar(id).unwrap_or_else(|| panic!("scalar.{id}")).addr.expect("an address");
+    let word = |id: &str| cpu.bus.peek16(addr(id)) as i64;
+    Limits { crank_enter: word("crank_enter"), crank_exit: word("crank_exit"), crank_pips: cpu.bus.peek8(addr("crank_pips")), undsp_on: word("undsp_on"), undsp_hyst: word("undsp_hyst") }
+}
+
+/// The module's own values at a reading: Ra6 (Rpmx4, raw), Pipcnt Raf, Ectcnt, Cranking Re2.7
+/// and Underspeed Re2.2, through the ledger's `[phase]` profile (Pipcnt has no ledger entry: Raf,
+/// read by `cmpb Raf,[Rfa + 0x18]` at 0x63AE, ANY1.md §11.5).
+#[derive(Clone, Copy, Debug)]
+struct Module {
+    rpmx4: i64,
+    pipcnt: u8,
+    ectcnt: i64,
+    cranking: bool,
+    underspeed: bool,
+}
+
+/// Pipcnt, the PIPs since the crank began (ANY1.md §11.5).
+const PIPCNT: u16 = 0x00AF;
+
+fn module(p: &PhaseProfile, cpu: &eec_emu::Cpu) -> Module {
+    Module { rpmx4: p.rpmx4.raw(cpu), pipcnt: cpu.bus.peek8(PIPCNT), ectcnt: p.ectcnt.raw(cpu), cranking: p.cranking.read(cpu), underspeed: p.underspeed.read(cpu) }
+}
+
+/// One change of phase seen by the 1 ms reads: the module at the last reading of the old phase
+/// and at the first reading of the new one.
+#[derive(Clone, Copy, Debug)]
+struct Change {
+    t: f64,
+    from: StartPhase,
+    to: StartPhase,
+    before: Module,
+    after: Module,
+}
+
 fn hot_start(rom: &[u8]) -> HotStart {
+    use StartPhase::*;
     let engine = EngineSim::for_ledger(any1()).expect("ANY1 declares engine");
     let mut host = BenchHost::new(machine_with_rom(rom).unwrap(), engine);
-    let text = "ambient 20\nwarmup 1\nengine-temp 85.6\nkey off\nwait 2\nkey on\nwait 2\nkey start\n";
+    let text = "ambient 20\nwarmup 1\nengine-temp 85.6\nkey off\nwait 2\nkey on\nwait 2\n";
     let run = host.run(routine::parse(text).unwrap(), 30.0);
     assert_eq!((run.status, run.failed), (RunStatus::Finished, 0), "{:?}", run.log);
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
-    let wrmego = PhaseProfile::from_ledger(any1()).unwrap().wrmego;
-    let on = host.phase_history().iter().rev().find(|(_, p)| *p == StartPhase::PowerUp).expect("a power-up").0;
-    let mut samples = Vec::new();
-    let crank_end = loop {
-        let h = host.phase_history();
-        if let Some(i) = h.iter().position(|(t, p)| *t >= on && *p == StartPhase::Crank) {
-            if let Some(next) = h.get(i + 1) {
-                break next.0 - on;
-            }
-        }
-        let s = host.run_seconds(0.25);
+    let profile = PhaseProfile::from_ledger(any1()).unwrap();
+    let wrmego = profile.wrmego;
+    let on = host.phase_history().iter().rev().find(|(_, p)| *p == PowerUp).expect("a power-up").0;
+    // Start, released when the plant runs, as the routine's `key start` does.
+    host.set_key(KeyPosition::Start, Release::Running { max_s: 10.0 }).unwrap();
+    let mut changes = Vec::new();
+    let mut last = (host.phase().expect("a reading").phase, module(&profile, &host.cpu));
+    while [KeyOn, Prime, Crank, Underspeed].contains(&last.0) {
+        let s = host.run_seconds(0.001);
         assert_eq!(s.watchdog_resets + s.illegal, 0);
-        assert!(host.now_s() - on < 20.0, "the crank ends");
-    };
+        assert!(host.now_s() - on < 20.0, "the crank and underspeed end: {changes:?}");
+        let now = (host.phase().expect("a reading").phase, module(&profile, &host.cpu));
+        if now.0 != last.0 {
+            changes.push(Change { t: host.now_s() - on, from: last.0, to: now.0, before: last.1, after: now.1 });
+        }
+        last = now;
+    }
+    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    let h = host.phase_history();
+    let i = h.iter().position(|(t, p)| *t >= on && *p == Crank).expect("a crank");
+    let crank_end = h.get(i + 1).expect("the crank ends").0 - on;
+    let mut samples = Vec::new();
     while host.now_s() - on < crank_end + 30.0 {
         let s = host.run_seconds(0.25);
         assert_eq!(s.watchdog_resets + s.illegal, 0);
@@ -78,16 +138,22 @@ fn hot_start(rom: &[u8]) -> HotStart {
         assert!(host.engine.ctl.mode == EngineMode::Run && !host.engine.state.stalled, "running at {:.2} s", host.now_s() - on);
     }
     let phases = host.phase_history().into_iter().filter(|(t, _)| *t >= on).map(|(t, p)| (t - on, p)).collect();
-    HotStart { phases, crank_end, samples }
+    HotStart { phases, crank_end, changes, limits: limits(&host.cpu), samples }
 }
 
 /// S10: a hot start with the key, on ANY1's own engine. The phases are the strategy's own, in
 /// order: PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop. There is no AfterStart: the
 /// whole-row rule finds no all-zero row in ANY1.bin's startup table 0xC908 (ANY1.md §11.6, FACT).
-/// Crank ends at the ROM's thresholds (Cranking cleared above 300 rpm with 4 PIPs and Ectcnt 8,
-/// §11.5). Closed loop comes when Atmr1, the seconds since the crank, reaches 20: the hot band of
-/// Check_Timers (FACT, `scalar.cl_timers`; run `closed_loop`, timed from the run's start: R98.2
-/// clear between 20 and 22.5 s). Atmr1 counts whole seconds on the module's own one-second tick,
+/// Crank and Underspeed follow the ROM's thresholds (ANY1.md §11.5, FACT; read from the image at
+/// the ledger's scalars, 80, 300 and 650 rpm and 4 PIPs): Cranking Re2.7 is set before the module
+/// has an RPM, with Ra6 below `scalar.crank_enter`, and Underspeed Re2.2 is set while cranking.
+/// Crank ends on the 1 ms read where Cranking clears, with Ra6 above `scalar.crank_exit`, Ectcnt at
+/// 8 and Pipcnt at `scalar.crank_pips`, one of which failed on the read before (here the fourth
+/// PIP). Underspeed ends where Re2.2 clears, with Ra6 above `scalar.undsp_on` plus
+/// `scalar.undsp_hyst`, having been at or below it while Underspeed began. Closed loop comes when
+/// Atmr1, the seconds since the crank, reaches 20: the hot band of Check_Timers (FACT,
+/// `scalar.cl_timers`; run `closed_loop`, timed from the run's start: R98.2 clear between 20 and
+/// 22.5 s). Atmr1 counts whole seconds on the module's own one-second tick,
 /// so that is 19-21 s after the crank ends. No reading is Closed loop before Wrmego is set, though
 /// R98.2 is cleared at 0x7323 and set again at 0x7386 on every pass while a test fails.
 #[test]
@@ -95,6 +161,26 @@ fn phase_follows_any1_through_a_hot_start() {
     let Some(rom) = image() else { return };
     let s = hot_start(&rom);
     eprintln!("phases {:?}; crank ended at {:.3} s", s.phases, s.crank_end);
+    for c in &s.changes {
+        eprintln!("{c:?}");
+    }
+    let l = s.limits;
+    eprintln!("{l:?}");
+    assert_eq!((l.crank_enter, l.crank_exit, l.crank_pips, l.undsp_on + l.undsp_hyst), (320, 1200, 4, 2600), "80, 300 and 650 rpm, 4 PIPs (§11.5)");
+    let change = |from: StartPhase, to: StartPhase| *s.changes.iter().find(|c| (c.from, c.to) == (from, to)).unwrap_or_else(|| panic!("{from:?} to {to:?}: {:?}", s.changes));
+    // Into Crank: Cranking and Underspeed already set, with Ra6 below the entry RPM.
+    let c = change(KeyOn, Crank);
+    assert!(c.before.cranking && c.before.underspeed && c.before.rpmx4 < l.crank_enter, "{c:?}");
+    // Crank to Underspeed: Cranking clears with every exit test met, one of them unmet the read before.
+    let c = change(Crank, Underspeed);
+    assert!((c.t - s.crank_end).abs() < 0.002, "{c:?} against the history's {:.3} s", s.crank_end);
+    let met = |m: &Module| m.rpmx4 > l.crank_exit && m.ectcnt >= 8 && m.pipcnt >= l.crank_pips;
+    assert!(c.before.cranking && c.before.underspeed && !met(&c.before), "{c:?}");
+    assert!(!c.after.cranking && c.after.underspeed && met(&c.after), "{c:?}");
+    assert!(c.after.rpmx4 <= l.undsp_on + l.undsp_hyst, "below the underspeed exit as it begins: {c:?}");
+    // Underspeed to WarmUp: Underspeed clears above its exit RPM.
+    let c = change(Underspeed, WarmUp);
+    assert!(c.before.underspeed && !c.after.underspeed && !c.after.cranking && c.after.rpmx4 > l.undsp_on + l.undsp_hyst, "{c:?}");
     use StartPhase::*;
     let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
     assert!(in_order(&phases, &[PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop]), "{:?}", s.phases);
