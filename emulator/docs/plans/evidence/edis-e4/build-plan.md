@@ -538,12 +538,18 @@ S8's shot shows it.
    always fills `Set(clflg)` and `Some(..)`, and the loader requires all 31 roles.
    - S10 adds `PHASE_OPTIONAL_ROLES` (`clflg`, `egosss`, `egocl1`).
    - Without `clflg`, `closed` is `NotOpen(olflg)`. ANY1: R98.2 is the only flag, FACT §9.5.
+     **As built:** `NotOpen` reads closed only with the open-loop flag clear *and* every chain
+     item passing (`PhaseProfile::closed_loop`), since the ROM clears R98.2 at 0x7323 before its
+     tests and sets it again at 0x7386 when one fails, so 1 ms samples read the flag alone clear
+     mid-pass (eight times in a hot warm-up). The branch review made the dashboard's closed loop
+     the same rule (`A9lReadings::read_with` with the phase profile).
    - Without `egosss`/`egocl1`, `ego` is `None`. ANY1 has no EGO switch count; FACT: Wrmego is set
      straight after Check_Timers.
 3. Inversion. A chain item takes `clear` and an `unless` guard (§4.17), so `[phase]` needs no `!`.
    F11 is for `[readings]` only.
 4. ANY1's three windows on 0x015C are three chain items, each with its own guard and limit
-   (`ram.hltmr le scalar.hl_time_ect`, `… hl_time_rpm`, `… ll_time`). No `ChainTest::Windows`.
+   (`ram.hltmr lt scalar.hl_time_ect`, `… hl_time_rpm`, `… ll_time`; as built `lt`, not `le`: the
+   ROM opens the loop on `jc` when the timer reaches the limit). No `ChainTest::Windows`.
 5. Ppctr ≥ Pipnum (0x735D) is a chain item `a = "ram.ppctr", cmp = "ge", b = "scalar.pipnum"`. No
    `CountCmp`.
 6. `after_start_end` comes from `fn018` and `startup_table`. On ANY1.bin's bytes the whole-row rule
@@ -924,6 +930,15 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - `each_new_definition_references_equal_its_image`: the `any1_references_equal_its_image` check,
     moved into `tests/common` as `references_equal_image(ledger, rom)` and called for the three
     and ANY1;
+  - **As built** (`c7ccd72`): the last two are three tests, `t4j1_definition_is_read_in_a_session`,
+    `vet1_definition_is_read_in_a_session` and `anti_definition_is_read_in_a_session`, each
+    opening the reference image by its real path in a session on the library (`ledger_state`
+    "beside", `definition_match.kind` "verified", `capabilities` `["definition"]`) and running the
+    census's part-load condition (warm inputs, 10 s at idle, 15 s at 2500 rpm at the image's own
+    PIPs per revolution, road speed 110 Hz, part-load TP and MAF): a spark table is looked up and
+    confirmed, every defined table looked up is confirmed and equals the reference member's
+    `definition_checked`, and more than ten defined curves are read, every one confirmed. The plan's
+    text for the two follows.
   - `each_new_definition_is_read_by_its_image`: a 10 s run of the reference image on a `Static`
     plant (PIP at 1500 rpm at the image's own PIPs per rev: its `scalar.pipsc` byte / 2, the
     scalar S1b adds, else `[application] cylinders` / 2; 2 for ANTI, 3 for T4J1 and VET1) with
@@ -1624,6 +1639,17 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - Ppctr ≥ Pipnum (0x735D): `cmp = "ge"`, reason `pips`.
   - Re1.5, Ecadq2, Ctntmr with its limit, Mfamul, and 0x0154 with [0xC507]: each takes the reason
     its ROM test matches (`closed_throttle` for Ctntmr, `economy` for Mfamul), else `other`.
+  - **As built** (ANY1.md §11.12, the ledger's `[phase]` comment): the chain is 14 items in ROM
+    order, 0x7326-0x7384 (throttle, warm_up, air, two limiter, lugging, two other flags, the three
+    windows with `lt`, pips `ge`, closed_throttle while Re8.2, other for 0x0154). The Mfamul test
+    at 0x7371-0x737A is **not declared**: while 0x0275 (Mfamul) is non-zero the loop opens if a
+    lookup of table 0xCA48, made at 0x7318-0x7320 into the scratch register R40, is non-zero. A
+    chain item compares stored values, and R40 holds other values between passes. The table is
+    all zero in seven of the eight members (the test cannot fail there), not in KIP0.
+  - **As built:** with no `clflg`, closed loop is R98.2 clear with every chain item passing (D13
+    item 2), and the hot start's closed loop is timed by Atmr1 (20, the hot band; 19-21 s after
+    the crank ends), not the 20-22.5 s below, which run `closed_loop` timed from the run's
+    start.
 - **Files and symbols.**
   - `src/ledger.rs`: a new `PHASE_OPTIONAL_ROLES` beside `PHASE_ROLES` (`:772`), holding `clflg`,
     `egosss` and `egocl1`, which leave `PHASE_ROLES` (28 required roles remain). The phase builder

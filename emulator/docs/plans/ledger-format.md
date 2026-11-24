@@ -902,8 +902,12 @@ but `fuel_in_sync`.
   (EDIS E4 S6). Absent, each feeds one. Present, it has one entry per injector ("engine needs
   plant.injector_cylinders with one entry per injector"), each 1-8 ("v is an array of cylinder
   counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it. With it the plant counts
-  every pulse (bank fire, EDIS E4 S7): fuel per engine cycle on a signal is its cylinders times
-  the grams of each pulse that ended in the last cycle, each less its own dead time. Without it
+  every pulse (bank fire, EDIS E4 S7, smoothed in the S9 review): fuel per engine cycle on a
+  signal is its cylinders times its pulses' grams, each less its own dead time, weighted by a
+  triangle over the last cycle (0 as the pulse ends, 1 half a cycle later, 0 a cycle after it
+  ends) and doubled. With a pulse every half cycle or every quarter the weights add to one
+  cycle's worth at any phase, so the fuel does not jump as a pulse leaves the cycle, and each
+  pulse still counts for one cycle in all (`PulseLog::cycle_grams`). Without it
   the plant takes each injector's latest pulse once per cycle. `EngineSim::fuelled_cylinders` is
   the sum (or the signal count), and the session's `spark_only` compares it with the geometry's
   cylinders.
@@ -1954,7 +1958,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | Site (`ecfc395`) | Change |
 |---|---|
 | `labels.rs` `A9L`/`GENERIC` presets, `for_strategy` (34-60) | `Labels` built from the Verified ledger (`short_name`, signals); `GENERIC` stays for no ledger. `for_strategy(key) -> &'static Labels` keeps its signature, with labels built once per ledger and cached. `kam`, `mil_bit` and `a9l_bench` are replaced by the profile. |
-| `machine.rs:91-96` `pips_per_rev()` | `[plant] pips_per_rev`, else 4 |
+| `machine.rs:91-96` `pips_per_rev()` | `[plant] pips_per_rev`; without an engine profile half the ledger's `[features] cylinders` when it is a single count of 4, 6 or 8 (one PIP per cylinder per cycle); else 4 |
 | `machine.rs:103-104` `STI_PIN = 3` | `[self_test] sti`; STI switch gated |
 | `machine.rs:368-374` labels and definition | `Registry::builtin().match_image` |
 | `machine.rs:396` key cycle | gate `key_cycle` |

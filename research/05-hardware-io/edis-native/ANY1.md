@@ -280,8 +280,8 @@ are electronic.
 
 ## 9. Everything else GUFB's ledger has (branch `any1-e4`)
 
-Same method and run script as §8. The draft ledger that carries these values is
-`research/09-calibrations/58665f2f/ledger-draft.toml` (§10). Code meanings are quoted from
+Same method and run script as §8. The values are in the ledger,
+`research/09-calibrations/58665f2f/ledger.toml` (§10). Code meanings are quoted from
 `research/06-diagnostics/tables.md` §9.
 
 ### 9.1 Key cycle and KAM
@@ -527,10 +527,10 @@ does not have (ledger-format.md: reference data are FACT for one image only).
 
 ## 10. The draft ledger and what E4 needs
 
-`research/09-calibrations/58665f2f/ledger-draft.toml` is a complete draft in the house style,
-every value labelled and sourced. `Registry::load_dir` and `gen.py` read only
-`<folder>/ledger.toml` and `<folder>/group.toml`, so the stub `ledger.toml`
-(`capabilities = []`) is still what loads.
+This section was written against a draft ledger beside the live one, `ledger-draft.toml`,
+while the live `ledger.toml` was a stub (`capabilities = []`). EDIS E4 moved every draft entry
+into `research/09-calibrations/58665f2f/ledger.toml` (the last in S10) and deleted the draft;
+the text below keeps its history.
 
 **Validation** (FACT): `tools/capcheck.py` gives a copy with the `# proposed` lines removed,
 in a folder with a `code.sig` made by `tools/mksig.rs`, to the emulator's own
