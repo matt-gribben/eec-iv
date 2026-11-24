@@ -2940,6 +2940,58 @@ pub(crate) mod tests {
         }
     }
 
+    /// T4J1, VET1 and ANTI (EDIS E4 S1b) open through the ledger beside them with their
+    /// definition and nothing else: every gate follows `[Definition]` (Key cycle, the key's Off
+    /// and Acc, the Dashboard, Codes, STI and the Vehicle selector's Bench and Engine give their
+    /// tooltips), and the card ticks Definition alone. The scene of shots 70-75: Manual with the
+    /// census's warm A/D inputs and the PIP control at 1500 rpm (the image's own PIPs per
+    /// revolution), 5 s; a defined table is looked up with its column count, and a defined curve
+    /// is read.
+    #[test]
+    fn three_definitions_open_in_the_ui() {
+        for (folder, catch, pips) in [("CZAW0-e708e5b1", "T4J1", 3.0), ("50a1cbf8", "VET1", 3.0), ("GHAJ0", "ANTI", 2.0)] {
+            let Some(rom) = member_rom(folder, catch) else { return };
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert_eq!(m.found.state, LedgerState::Beside, "{catch}");
+            assert!(m.definition.is_some() && !m.definition_withheld, "{catch}");
+            let p = m.profile().unwrap();
+            assert_eq!(p.capabilities, [eec_emu::ledger::Capability::Definition], "{catch}");
+            for c in Control::ALL {
+                assert_eq!(m.gate(c).is_ok(), p.has(c.capability()), "{catch} {c:?}");
+            }
+            for (c, why) in [
+                (Control::KeyCycle, "No key-cycle profile for this strategy"),
+                (Control::Dashboard, "No dashboard profile for this strategy"),
+                (Control::Codes, "No self-test profile for this strategy"),
+                (Control::StiSwitch, "No self-test profile for this strategy"),
+                (Control::VehicleBench, "No engine profile for this strategy"),
+                (Control::VehicleEngine, "No engine profile for this strategy"),
+            ] {
+                assert_eq!(m.gate(c), Err(why), "{catch} {c:?}");
+            }
+            let rows = crate::gates::identity_rows(&m);
+            for r in &rows[4..] {
+                let want = if r.label == "Definition" { crate::gates::HAS } else { crate::theme::NO_VALUE };
+                assert_eq!(r.value, want, "{catch}: {}", r.label);
+            }
+            assert_eq!(m.pips_per_rev(), pips, "{catch}");
+            m.break_on.watchdog = false;
+            m.set_inputs(|i| {
+                i.plant = Plant::None;
+                i.pip_rpm = 1500.0;
+            });
+            for (ch, v) in [(1, 512), (2, 700), (6, 130), (7, 180), (8, 130), (9, 560), (11, 200)] {
+                m.set_ad(ch, v);
+            }
+            run_sliced(&mut m, 5.0, 100_000);
+            let d = m.definition.as_ref().unwrap();
+            let looked: Vec<_> = d.tables.iter().filter_map(|t| eec_emu::tables::confirmed(t, &m.cursor).map(|c| (t.name.as_str(), c))).collect();
+            assert!(!looked.is_empty() && looked.iter().all(|l| l.1), "{catch}: {looked:?}");
+            assert!(d.functions.iter().any(|f| m.cursor.get_fn(f.addr).is_some()), "{catch}: a defined curve is read");
+        }
+    }
+
     /// The PIP control's rate: the engine profile's (A9L 4); else half the ledger's cylinders
     /// (ANY1, T4J1 and VET1 3, ANTI 2); else 4 (no ledger). For ANY1 the image's own PIP count
     /// per engine cycle equals its cylinders.

@@ -673,6 +673,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     phases(kind, rom, out);
     identity(kind, rom, other, out);
     edis(kind, out);
+    definitions(kind, out);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -1620,6 +1621,58 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         let (win, ins) = s.instruments();
         s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Default, false);
         s.shot(out, "69-edis-withheld-tables", win);
+        drop(s);
+    }
+}
+
+/// The native EDIS strategies whose definitions apply from EDIS E4 S1b, T4J1, VET1 and ANTI in
+/// turn (`EEC_SHOTS_DEF_ROMS`, colon-separated, in that order): each one's identity card with
+/// Definition ticked and every other capability off (73-75); then Manual with the census's warm
+/// A/D inputs and the PIP control at 1500 rpm, 5 s, and Instruments on the first defined table it
+/// looked up, with its live cursor (70-72).
+fn definitions(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::LedgerState;
+    let Some(list) = std::env::var_os("EEC_SHOTS_DEF_ROMS") else { return };
+    let roms: Vec<PathBuf> = std::env::split_paths(&list).filter(|p| p.is_file()).collect();
+    for (i, rom) in roms.iter().enumerate().take(3) {
+        let mut s = Session::launch(kind, rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let (st, catch, rows) = s.app(|a, _, _| {
+            let catch = a.machine.ledger.and_then(|l| l.reference_member().catch.clone()).unwrap_or_default();
+            (a.machine.found.state, catch, crate::gates::identity_rows(&a.machine))
+        });
+        let n = 73 + i;
+        assert_eq!(st, LedgerState::Beside, "{n}");
+        for r in &rows[4..] {
+            let want = if r.label == "Definition" { crate::gates::HAS } else { crate::theme::NO_VALUE };
+            assert_eq!(r.value, want, "{n}: {}", r.label);
+        }
+        let name = |n: usize, what: &str| format!("{n}-def-{}-{what}", catch.to_lowercase());
+        s.shot_main(out, &name(n, "identity"));
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            // Manual, the census's warm A/D inputs and the PIP control at 1500 rpm.
+            for (ch, v) in [(1, 512), (2, 700), (6, 130), (7, 180), (8, 130), (9, 560), (11, 200)] {
+                a.machine.set_ad(ch, v);
+            }
+            a.set_inputs(|i| {
+                i.plant = Plant::None;
+                i.pip_rpm = 1500.0;
+            });
+            cx.notify();
+        });
+        s.tab(BottomTab::Vehicle);
+        run_paused(&mut s, 5.0);
+        let table = s.app(|a, _, _| {
+            let d = a.machine.definition.as_ref().expect("a definition");
+            d.tables.iter().find(|t| eec_emu::tables::confirmed(t, &a.machine.cursor) == Some(true)).map(|t| t.name.clone())
+        });
+        let n = 70 + i;
+        let table = table.unwrap_or_else(|| panic!("{n}: a defined table looked up and confirmed"));
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::Named(Box::leak(table.into_boxed_str())), Pick::Default, false);
+        s.shot(out, &name(n, "tables"), win);
         drop(s);
     }
 }
