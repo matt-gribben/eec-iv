@@ -13,7 +13,7 @@ use eec_emu::ledger::{Capability, LedgerMatch, Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::session::{Command, RunLength, Session, Value};
-use eec_emu::tables::{self, TableCursor, Width};
+use eec_emu::tables::{self, TableCursor};
 
 /// ANY1's strategy key (`[identity] key`).
 const ANY1: &str = "v3-58665f2f230dd1ef";
@@ -95,57 +95,13 @@ fn any1_ledger_loads_with_its_capabilities() {
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle"].map(|c| Value::Str(c.into())).to_vec())));
 }
 
-/// Every function and scalar `reference` is ANY1.bin's bytes (the check of
-/// `edis-native/tools/check_drafts.py`): a function's pairs up to and including the ROM's X
-/// terminator, as `tables::read_function` reads them; a scalar's `count` values, signed when the
-/// entry is; every table lies inside the image.
+/// Every function and scalar `reference` is ANY1.bin's bytes and every table lies inside the
+/// image (`common::references_equal_image`, shared with `ledger_definitions.rs`).
 #[test]
 fn any1_references_equal_its_image() {
-    let reg = registry();
-    let l = any1(reg);
+    let l = any1(registry());
     let Some(rom) = image("ANY1") else { return };
-    let cpu = machine_with_rom(&rom).unwrap();
-    let raw = |a: u16, w: Width| match w {
-        Width::Byte => cpu.bus.peek8(a) as u16,
-        Width::Word => cpu.bus.peek16(a),
-    };
-    let mut checked = 0;
-    for f in &l.functions {
-        let Some(r) = &f.reference else { continue };
-        let w = f.def.width;
-        let (step, half) = if w == Width::Byte { (2, 1) } else { (4, 2) };
-        let got: Vec<(u16, u16)> = (0..r.len() as u16).map(|i| (raw(f.def.addr + i * step, w), raw(f.def.addr + i * step + half, w))).collect();
-        assert_eq!(&got, r, "function.{}", f.id);
-        let end = match (f.def.x_signed, w) {
-            (false, _) => 0,
-            (true, Width::Byte) => 0x80,
-            (true, Width::Word) => 0x8000,
-        };
-        assert_eq!(r.last().map(|p| p.0), Some(end), "function.{}: the reference ends at the X terminator", f.id);
-        let rf = tables::read_function(&cpu.bus, f.def.addr, w, f.def.x_signed, f.def.y_signed);
-        assert_eq!(rf.len(), r.len(), "function.{}: read_function reads {} pairs", f.id, rf.len());
-        checked += 1;
-    }
-    for s in &l.scalars {
-        let (Some(r), Some(a), Some(w)) = (&s.reference, s.addr, s.width) else { continue };
-        let size = if w == Width::Byte { 1 } else { 2 };
-        let got: Vec<i64> = (0..s.count as u16)
-            .map(|i| {
-                let v = raw(a + i * size, w) as i64;
-                match (s.signed, w) {
-                    (true, Width::Byte) => v as u8 as i8 as i64,
-                    (true, Width::Word) => v as u16 as i16 as i64,
-                    _ => v,
-                }
-            })
-            .collect();
-        assert_eq!(&got, r, "scalar.{}", s.id);
-        checked += 1;
-    }
-    for t in &l.tables {
-        let n = t.def.nrows() * t.def.ncols();
-        assert!(t.def.addr >= 0x2000 && t.def.addr as usize + n <= 0x2000 + rom.len(), "table.{} lies inside the image", t.id);
-    }
+    let checked = common::references_equal_image(l, &rom);
     assert!(checked > 40, "{checked} references checked");
 }
 

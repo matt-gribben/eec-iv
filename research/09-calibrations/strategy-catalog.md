@@ -170,7 +170,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5a2c | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | list note 'PATS' on the ANTI row (the list says it 'can contain some errors'); no PATS routine identified in the ROM | FACT | XA, SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-4 strategy with no plant profile; on the bench no fuel and spark held at 19° above 2500 RPM | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on ANTI under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-4 strategy with no plant profile; on the bench no fuel and spark held at 19° above 2500 RPM | FACT | EMU, ID |
 
 - [PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.
 - [PF1]: sailorbob published a GHAJ0 definition with the ANTI code.
@@ -508,7 +508,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5bb0 | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile; stand-in strategy in emulator/definitions/builds/t4j1-on-boa.toml, which the loader still refuses | FACT | EMU, BLD |
+| Emulator support | verified ledger: definition (its lookups confirmed on T4J1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile; stand-in strategy in emulator/definitions/builds/t4j1-on-boa.toml, which the loader still refuses | FACT | EMU, BLD |
 
 - [IGN] still gives this strategy's vehicle as UNKNOWN; [MS] and [CT] name it.
 - It is the engine-physics stand-in for the Mondeo and the BOA [SOF].
@@ -1523,7 +1523,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5a2e | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile | FACT | EMU, ID |
 
 - Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.
 - Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.

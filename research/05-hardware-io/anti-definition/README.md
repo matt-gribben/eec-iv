@@ -24,11 +24,12 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 
 The gated list is still a lower bound (see Rows with no entry).
 
-The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
-have no effect yet. The GHAJ0 ledger declares no capability, so the session applies no
-definition from it (ledger-format §6.1, §14.7). Declaring `definition` needs `identity.name`,
-a `code.sig` for this strategy (`identity.signature`), and an update to the stub assertions in
-`emulator/tests/ledger_catalogue.rs`.
+The entries apply: the GHAJ0 ledger declares `definition` with `identity.name` and a
+`code.sig` (EDIS E4 step S1b), so a session or the UI that opens the image serves the
+definition (ledger-format §6.1). `emulator/tests/ledger_definitions.rs` checks that the image
+looks up every defined table it reads with the defined column count under the part-load run
+of this census. The names the UI shows are plain words; each entry's `note` keeps the ROM's
+own terms ("In the ROM's terms: ...").
 
 The spark code is VET1's (50a1cbf8) routine for routine, at shifted addresses, and much of the
 fuel and idle-air code follows VET1 too. Many entry names come from the 50a1cbf8 ledger; each

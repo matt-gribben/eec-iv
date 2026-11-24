@@ -18,11 +18,12 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 | Rows with no entry (gated, static scan) | 37, a lower bound |
 | Lookups `undefined` lists after the idle run | 136 |
 
-The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
-have no effect yet. The VET1 ledger declares no capability, so the session applies no
-definition from it (ledger-format §6.1, §14.7). Declaring `definition` needs `identity.name`,
-a `code.sig` for this strategy (`identity.signature`), and an update to the stub assertions in
-`emulator/tests/ledger_catalogue.rs`.
+The entries apply: the VET1 ledger declares `definition` with `identity.name` and a
+`code.sig` (EDIS E4 step S1b), so a session or the UI that opens the image serves the
+definition (ledger-format §6.1). `emulator/tests/ledger_definitions.rs` checks that the image
+looks up every defined table it reads with the defined column count under the part-load run
+of this census. The names the UI shows are plain words; each entry's `note` keeps the ROM's
+own terms ("In the ROM's terms: ...").
 
 The spark, fuel and idle-air code has the same layout as T4J1 (CZAW0) almost routine for
 routine, so many entry names come from the CZAW0-e708e5b1 ledger. Each `src` cites the VET1

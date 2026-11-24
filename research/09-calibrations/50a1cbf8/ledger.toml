@@ -1,15 +1,18 @@
 schema = "ledger/1"
 
 # Strategy ledger for 50a1cbf8: VET1, 1994 Ford Explorer 4.0.
-# A stub ledger (emulator/docs/plans/ledger-format.md section 14.7): identity, members, vehicles and
-# ECU features, and no capability. Imported on 2026-11-21 from the strategy catalogue by
-# tools/strategy-catalog/import.py; edit this file, then regenerate the catalogue with
-# tools/strategy-catalog/gen.py.
+# Identity, members, vehicles and ECU features (emulator/docs/plans/ledger-format.md section 14.7),
+# imported on 2026-11-21 from the strategy catalogue by tools/strategy-catalog/import.py, and a
+# definition that applies to the reference image (capability `definition`, EDIS plan phase E4,
+# checked by emulator/tests/ledger_definitions.rs). Edit this file, then regenerate the catalogue
+# with tools/strategy-catalog/gen.py.
 
 [identity]
 key        = "v3-50a1cbf89b0f2180"
 strategy   = "50a1cbf8"
+name       = "VET1 (50a1cbf8)"
 short_name = "VET1"
+signature  = "code.sig"
 reference  = "eecanalyzer-vet1"
 label      = "FACT"
 src        = "emulator/tests/data/identity-golden.tsv rows 89"
@@ -21,7 +24,7 @@ size               = 57344
 sha256             = "c861dd99ecfa4af7ee2570c4065490fd4b889c3849f78502d5f3a7877b019007"
 calibration        = "c3b5207f2db9a993"
 fingerprint        = "ck@42d4-reset3a1e8602bb579341"
-definition_checked = false
+definition_checked = true
 label              = "FACT"
 field_labels       = { catch = "INFERENCE" }
 src                = "identity-golden.tsv row 89; roms/public/catalog.tsv row 87 (size, sha256); catch code from the file name"
@@ -73,7 +76,7 @@ row = 40
 section = "unk"
 strategy_name = { v = "VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only)')", label = "INFERENCE", src = "S-EA, S-MS" }
 catch_codes = { v = "VET1 (file name)", label = "INFERENCE", src = "S-GOLD" }
-emulator_support = { v = "load and run: health check passes; 2-D and 1-D table discovery; no plant, self-test decode or definition; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.",
   "Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.",
@@ -82,8 +85,8 @@ notes = [
 # Definition entries from the VET1 lookup census (research/05-hardware-io/vet1-definition/).
 # Entries citing `vet1-definition/trace-N.md` come from listing lines and A/B poke runs on the
 # emulator. Many names follow the CZAW0-e708e5b1 (T4J1) ledger where the routine is the same.
-# They take effect only when [profile] declares `definition` (section 6.1), which also needs
-# identity.name and identity.signature; this ledger declares no capability yet.
+# They take effect through [profile] `definition` (section 6.1), with identity.name and
+# identity.signature (code.sig, written by emulator/examples/identity_groups.rs --signatures).
 
 [axis.spk_rpm11]
 name   = "RPM"
@@ -126,7 +129,8 @@ label  = "INFERENCE"
 src    = "vet1-definition/trace-1.md §6 (breakpoints of 0xD11C on byte 0x00A7; column 4 holds from 80 to 115)"
 
 [axis.spk_mod5]
-name   = "Spark modifier 0x0538"
+name   = "Spark modifier"
+note   = "In the ROM's terms: input \"Spark modifier 0x0538\"."
 unit   = "counts"
 values = [100, 114, 128, 141, 154]
 source = "function.spark_mod_row"
@@ -142,7 +146,8 @@ label  = "INFERENCE"
 src    = "vet1-definition/trace-1.md §4 (breakpoints of 0xCD16 on byte 0x00A7)"
 
 [axis.ceil_r13d]
-name   = "Byte 0x013D"
+name   = "Time since crank exit"
+note   = "In the ROM's terms: input \"Byte 0x013D\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0141 there, seconds since crank exit)."
 unit   = "counts"
 values = [0, 5, 10, 35, 60, 255]
 source = "function.ceil_row_013d"
@@ -182,7 +187,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A1 (fnC124 breakpoints / 64)"
 
 [axis.air_col]
-name       = "Air term (0x00B2)"
+name       = "Load term"
+note       = "In the ROM's terms: input \"Air term (0x00B2)\"."
 unit       = ""
 values     = [0, 9830, 11469, 13107, 14746, 16384, 18022, 19661, 21299, 22938, 32768]
 source     = "function.air_col_scale"
@@ -190,7 +196,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A2 (fnC190)"
 
 [axis.air_row]
-name       = "Air term (0x054E)"
+name       = "Air term"
+note       = "In the ROM's terms: input \"Air term (0x054E)\"."
 unit       = ""
 values     = [3277, 6554, 9830, 13107, 16384, 19661, 22938, 26214, 31130]
 source     = "function.air_row_scale"
@@ -206,7 +213,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A3 (fnC724 breakpoints x 0.25)"
 
 [axis.hego_load]
-name       = "Load (0x0312)"
+name       = "Load"
+note       = "In the ROM's terms: input \"Load (0x0312)\"."
 unit       = ""
 values     = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.65]
 source     = "function.hego_load_scale"
@@ -222,7 +230,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A4 (fnC048 breakpoints x 2)"
 
 [axis.ol_load]
-name       = "Load (0x0314)"
+name       = "Second load"
+note       = "In the ROM's terms: input \"Load (0x0314)\"."
 unit       = ""
 values     = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85]
 source     = "function.ol_load_scale"
@@ -230,7 +239,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A4 (fnC08C breakpoints / 32768)"
 
 [axis.se_time]
-name       = "Time since start (0x00C0)"
+name       = "Time since start"
+note       = "In the ROM's terms: input \"Time since start (0x00C0)\"."
 unit       = "s"
 values     = [0, 3, 6, 15, 25, 35, 60, 255]
 source     = "function.se_time_scale"
@@ -238,7 +248,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A4 (fnC01A)"
 
 [axis.as_temp]
-name       = "ECT/ACT blend"
+name       = "ECT (ACT-weighted)"
+note       = "In the ROM's terms: input \"ECT/ACT blend\"."
 unit       = "°F"
 values     = [170, 190, 210, 230, 250]
 source     = "function.as_temp_scale"
@@ -246,7 +257,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A5 (fnC930 breakpoints x 2)"
 
 [axis.as_act]
-name       = "ACT copy (0x041D)"
+name       = "ACT"
+note       = "In the ROM's terms: input \"ACT copy (0x041D)\"."
 unit       = "°F"
 values     = [170, 190, 210, 230, 250]
 source     = "function.as_temp_scale"
@@ -254,7 +266,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A5 (fnC930 breakpoints x 2)"
 
 [axis.as_time]
-name       = "After-start input (0x013D)"
+name       = "Time since crank exit"
+note       = "In the ROM's terms: input \"After-start input (0x013D)\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0141 there, seconds since crank exit)."
 unit       = ""
 values     = [0, 5, 10, 50, 250]
 source     = "function.as_time_scale"
@@ -262,7 +275,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A6 (fnC964)"
 
 [axis.as_load]
-name       = "After-start input (0x0098)"
+name       = "Airflow"
+note       = "In the ROM's terms: input \"After-start input (0x0098)\"."
 unit       = ""
 values     = [1536, 3072, 5120, 7168, 9216]
 source     = "function.as_load_scale"
@@ -270,7 +284,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A6 (fnC94C)"
 
 [axis.cr_col]
-name       = "Crank term (byte 0x030B)"
+name       = "PIPs since crank start"
+note       = "In the ROM's terms: input \"Crank term (byte 0x030B)\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x030F there, PIPs since crank start)."
 unit       = ""
 values     = [0, 12, 208, 210, 240]
 source     = "function.cr_col_scale"
@@ -278,7 +293,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A7 (fnC97C)"
 
 [axis.cr_row]
-name       = "Crank row input (R3E)"
+name       = "ACT"
+note       = "In the ROM's terms: input \"Crank row input (R3E)\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (R3E = ACT there); the X range is ACT-shaped."
 unit       = ""
 values     = [-10, 15, 30, 55, 90]
 source     = "function.cr_row_scale"
@@ -294,7 +310,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A8 (fnCFFA breakpoints / 64)"
 
 [axis.b835_load]
-name       = "Load (0x0420)"
+name       = "Second load"
+note       = "In the ROM's terms: input \"Load (0x0420)\"."
 unit       = ""
 values     = [0, 0.4, 0.8, 0.94, 1.03]
 source     = "function.b835_load_scale"
@@ -302,7 +319,8 @@ label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md A8 (fnD0EE breakpoints / 32768)"
 
 [axis.ect10_c7a4]
-name   = "ECT (0xC7A4 columns)"
+name   = "ECT"
+note   = "In the ROM's terms: input \"ECT (0xC7A4 columns)\"."
 unit   = "°F"
 values = [-20, 10, 40, 70, 90, 110, 130, 160, 190, 220]
 source = "function.ect_col10"
@@ -310,7 +328,8 @@ label  = "INFERENCE"
 src    = "C7A4 breakpoints ECT -10 -> 0, 35 -> 3, 65 -> 6, 110 -> 9 (x16), 2 °F per count; vet1-definition/trace-3.md section 0"
 
 [axis.load8_cb4e]
-name   = "Load (0xCB4E rows)"
+name   = "Load"
+note   = "In the ROM's terms: input \"Load (0xCB4E rows)\"."
 unit   = "Load"
 values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
 source = "function.load_row8_a"
@@ -318,7 +337,8 @@ label  = "INFERENCE"
 src    = "CB4E breakpoints 3277 -> 0, 26214 -> 7 (8.8), Load 1/32768; vet1-definition/trace-3.md section 0"
 
 [axis.rc0_8]
-name   = "Rc0 (0xC01A rows)"
+name   = "Time since start"
+note   = "In the ROM's terms: input \"Rc0 (0xC01A rows)\". Rc0 is RAM 0x00C0, the seconds-since-start count of function.se_time_scale."
 unit   = "counts"
 values = [0, 3, 6, 15, 25, 35, 60, 255]
 source = "function.se_time_scale"
@@ -326,7 +346,8 @@ label  = "INFERENCE"
 src    = "C01A (not in this batch) breakpoints Rc0 0 -> 0, 6 -> 2, 15 -> 3, 35 -> 5, 60 -> 6, 255 -> 7 (x16 at 0x9779); vet1-definition/trace-3.md section 0"
 
 [axis.rpm10_c054]
-name   = "RPM (0xC054 columns)"
+name   = "RPM"
+note   = "In the ROM's terms: input \"RPM (0xC054 columns)\"."
 unit   = "rpm"
 values = [750, 1000, 1250, 1500, 2000, 2500, 3000, 3500, 4000, 4500]
 source = "function.rpm_col10"
@@ -334,7 +355,8 @@ label  = "INFERENCE"
 src    = "C054 breakpoints Ra4 3000 -> 0, 6000 -> 3, 18000 -> 9 (8.8, used as 4.4 after shrw 4); vet1-definition/trace-3.md section 0"
 
 [axis.load8_c818]
-name   = "Load (0xC818 rows)"
+name   = "Load"
+note   = "In the ROM's terms: input \"Load (0xC818 rows)\"."
 unit   = "Load"
 values = [0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
 source = "function.load_row8_44"
@@ -342,7 +364,8 @@ label  = "INFERENCE"
 src    = "C818 breakpoints 3277 -> 0, 6554 -> 2, 22938 -> 7 (4.4); vet1-definition/trace-3.md section 0"
 
 [axis.ect7_cd16]
-name   = "ECT (0xCD16 columns)"
+name   = "ECT"
+note   = "In the ROM's terms: input \"ECT (0xCD16 columns)\"."
 unit   = "°F"
 values = [-20, 16, 26, 63, 100, 135, 170]
 source = "function.ceil_ect_col"
@@ -350,7 +373,8 @@ label  = "INFERENCE"
 src    = "CD16 (not in this batch) breakpoints ECT -10 -> 0, 8 -> 1, 13 -> 2, 50 -> 4, 85 -> 6 (x16 at 0xA2CA); vet1-definition/trace-3.md section 0"
 
 [axis.r13d_6]
-name   = "Byte 0x013D (0xCD02 rows)"
+name   = "Time since crank exit"
+note   = "In the ROM's terms: input \"Byte 0x013D (0xCD02 rows)\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0141 there, seconds since crank exit)."
 unit   = "counts"
 values = [0, 5, 10, 35, 60, 255]
 source = "function.ceil_row_013d"
@@ -358,7 +382,8 @@ label  = "INFERENCE"
 src    = "CD02 (not in this batch) breakpoints 0 -> 0, 10 -> 2, 60 -> 4, 255 -> 5; input [R6a+bd] = 0x013D at 0xA2CD; vet1-definition/trace-3.md section 0"
 
 [axis.isc_flow10]
-name   = "Idle-air demand 0x0316 (0xCD44 columns)"
+name   = "Idle-air demand"
+note   = "In the ROM's terms: input \"Idle-air demand 0x0316 (0xCD44 columns)\"."
 unit   = "counts"
 values = [0, 66, 524, 1147, 1905, 2560, 3359, 6144, 7987, 9830]
 source = "function.isc_col_0316"
@@ -366,7 +391,8 @@ label  = "INFERENCE"
 src    = "CD44 breakpoints, one per column; vet1-definition/trace-3.md section 0"
 
 [axis.w03da_6]
-name   = "Word 0x03DA (0xCD24 rows)"
+name   = "Load over RPM"
+note   = "In the ROM's terms: input \"Word 0x03DA (0xCD24 rows)\". INFERENCE: aligned with ANTI 0x03A8 (load / f(RPM)); 0x03DA is written from the RPM curve 0xC432 at 0xA7B4."
 unit   = "counts"
 values = [6554, 8192, 9830, 13107, 16384, 32768]
 source = "function.isc_row_03da"
@@ -383,8 +409,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. Blended with base spark B by the weight vs 0x0757"
-note      = "Blend at 0x239C: B + (A - B) x weight, cell x 64 into the 1/128 ° word 0x0504 (base spark). Same routine as T4J1 table.spark_base_a."
+used_when = "Running. Blended with base spark B by the blend weight vs BP"
+note      = "Blend at 0x239C: B + (A - B) x weight, cell x 64 into the 1/128 ° word 0x0504 (base spark). Same routine as T4J1 table.spark_base_a. In the ROM's terms: used when Running. Blended with base spark B by the weight vs 0x0757."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §1; call 0x2374 (wrapper 0x2646, signed 8.8); probe ab1 D14A+16: 0x0504 4352 to 5375 (68 x 64 to 84 x 64)"
 
@@ -398,8 +424,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. Weight 1 - blend weight vs 0x0757"
-note      = "Cells equal table A in this calibration; the blend weight 0xD140 is 255 everywhere, so B has no effect."
+used_when = "Running. Weighted by one minus the blend weight vs BP"
+note      = "Cells equal table A in this calibration; the blend weight 0xD140 is 255 everywhere, so B has no effect. In the ROM's terms: used when Running. Weight 1 - blend weight vs 0x0757."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §1; call 0x237F (wrapper 0x2646); probe ab1 D1AD+16: 0x0504 unchanged (weight 255)"
 
@@ -441,8 +467,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. The lower of this sum, 0x0516 and base spark is used"
-note      = "Spark = min(0x0506, 0x0516, base 0x0504) + 0x0514, capped by the ceiling 0x050C (0x24CD-0x250C). That it is a borderline (knock) limit is INFERENCE."
+used_when = "Running. The lowest of this sum, the high-RPM limit and base spark is used"
+note      = "Spark = min(0x0506, 0x0516, base 0x0504) + 0x0514, capped by the ceiling 0x050C (0x24CD-0x250C). That it is a borderline (knock) limit is INFERENCE. In the ROM's terms: used when Running. The lower of this sum, 0x0516 and base spark is used."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §2; call 0x23EE (wrapper 0x2646, signed), cell x 64 into 0x0506; probe ab1 D28A+16: 0x0506 4352 to 5376"
 
@@ -456,7 +482,8 @@ unit      = "°"
 decimals  = 1
 rows      = "spk_load5"
 cols      = "spk_rpm6"
-used_when = "Running. x weight vs 0x0135"
+used_when = "Running. × weight vs time at high load"
+note      = "In the ROM's terms: used when Running. x weight vs 0x0135."
 label     = "INFERENCE"
 src       = "vet1-definition/trace-1.md §2; call 0x23FC (wrapper 0x265E, unsigned), times 0xD260 / 2 at 0x240B; weight 0 everywhere, probe ab1 D347+16 did not move 0x0506"
 
@@ -484,7 +511,8 @@ unit      = "°"
 decimals  = 1
 rows      = "spk_load5"
 cols      = "spk_rpm6"
-used_when = "Running. x ECT weight"
+used_when = "Running. × ECT weight"
+note      = "In the ROM's terms: used when Running. x ECT weight."
 label     = "INFERENCE"
 src       = "vet1-definition/trace-1.md §2; call 0x2430 (wrapper 0x265E), times 0xD26E / 2 at 0x243F; cells all 0 here, ECT hot (0x00A7 = 123, weight -15) did not move 0x0506 (run ab2)"
 
@@ -498,7 +526,8 @@ unit      = "°"
 decimals  = 1
 rows      = "spk_load5"
 cols      = "spk_rpm6"
-used_when = "Running. x ACT weight"
+used_when = "Running. × ACT weight"
+note      = "In the ROM's terms: used when Running. x ACT weight."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §2; call 0x244E (wrapper 0x265E), times 0xD27C / 2 at 0x245D; run ab1 ACT hot (0x00A8 = 90, weight -21): 0x0506 4352 to 3543 = -809 = 77 x -21 / 2"
 
@@ -512,8 +541,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "ceil_r13d"
 cols      = "ceil_ect7"
-used_when = "Running. Summed with 0xD3FA, capped, then caps the final spark"
-note      = "Sum with 0xD3FA capped by byte 0xCF67 (200 = 50 °), or by 0xD3B4 when R26.6 is clear, x 32 to 0x050C. Skipped (cap alone) when byte 0xCFBB = 0 and Rd0 is not 0xFF. On the bench at part load the ceiling sets the final spark (25 °)."
+used_when = "Running. Summed with the ceiling adder, capped, then caps the final spark"
+note      = "Sum with 0xD3FA capped by byte 0xCF67 (200 = 50 °), or by 0xD3B4 when R26.6 is clear, x 32 to 0x050C. Skipped (cap alone) when byte 0xCFBB = 0 and Rd0 is not 0xFF. On the bench at part load the ceiling sets the final spark (25 °). In the ROM's terms: used when Running. Summed with 0xD3FA, capped, then caps the final spark."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §4; call 0x2573 (0x7819, 7 columns, unsigned); probe ab1 D3D0+16: 0x050C and 0x0508 3200 to 3712, Rbc 100 to 116"
 
@@ -564,7 +593,7 @@ src          = "vet1-definition/trace-1.md §3; wrapper 0x268A at 0x25DB, cell x
 
 [table.spark_adder_0328]
 addr      = "0xD470"
-name      = "Spark adder (x weight vs 0x0328)"
+name      = "Spark adder (× weight vs N/V)"
 group     = "spark"
 signed    = true
 scale     = 0.25
@@ -572,7 +601,8 @@ unit      = "°"
 decimals  = 1
 rows      = "spk_load5"
 cols      = "spk_rpm6"
-used_when = "Running. x weight vs 0x0328, added to spark"
+used_when = "Running. × weight vs N/V, added to spark"
+note      = "In the ROM's terms: name \"Spark adder (x weight vs 0x0328)\". In the ROM's terms: used when Running. x weight vs 0x0328, added to spark."
 label     = "INFERENCE"
 src       = "vet1-definition/trace-1.md §5; call 0x260D (wrapper 0x265C, signed), times 0xD45E / 4 at 0x261A into 0x0514; weight 0 here, probe ab1 D470+16 did not move it"
 
@@ -586,8 +616,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load5"
 cols      = "spk_rpm6"
-used_when = "Running, RPM x 4 above byte 0xCFBA x byte 0x0257 x 8 (clamped to 0xFFF8). One of the three terms of min 0x0516"
-note      = "0x0516 = min(byte 0xCF67 x 32, this table x 32 when above the threshold, a torque-limit term). With 0xCFBA = 255 the threshold saturates; cells are all 200 (50 °)."
+used_when = "Running, with RPM above a threshold that rises with road speed. One of the three terms of the spark limit"
+note      = "0x0516 = min(byte 0xCF67 x 32, this table x 32 when above the threshold, a torque-limit term). With 0xCFBA = 255 the threshold saturates; cells are all 200 (50 °). In the ROM's terms: used when Running, RPM x 4 above byte 0xCFBA x byte 0x0257 x 8 (clamped to 0xFFF8). One of the three terms of min 0x0516."
 label     = "INFERENCE"
 src       = "vet1-definition/trace-1.md §5; call 0x290C (wrapper 0x265E) after the RPM compare at 0x2902; cells equal the cap 0xCF67 (200), so a +16 poke cannot show in the min 0x0516 (ab1: 6400); the census reads it every pass at idle, so the gate opens there"
 
@@ -601,7 +631,8 @@ unit       = ""
 decimals   = 0
 rows       = "tpl_row"
 cols       = "tpl_rpm"
-used_when  = "All. Cell<<8 to 0x0544 less the subtractor; row 9 read as the WOT reference (0x054A, 0x03C8)"
+used_when  = "All. Throttle air, less the subtractor; its last row is read as the full-throttle reference"
+note       = "In the ROM's terms: used when All. Cell<<8 to 0x0544 less the subtractor; row 9 read as the WOT reference (0x054A, 0x03C8)."
 label      = "FACT"
 field_labels = { scale = "INFERENCE" }
 src        = "vet1-definition/trace-2.md T1; poke +20 moved 0x0544 61->81 (x256)"
@@ -616,13 +647,14 @@ unit       = ""
 decimals   = 0
 rows       = "tpl_row"
 cols       = "tpl_rpm"
-used_when  = "All. x [R6c+0x94] / 40, subtracted from the 0xC1A4 cell"
+used_when  = "All. × EGR / 40, subtracted from the TP-load cell"
+note       = "In the ROM's terms: used when All. x [R6c+0x94] / 40, subtracted from the 0xC1A4 cell."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T1; poke +20 at part moved nothing"
 
 [table.air_c26c]
 addr       = "0xC26C"
-name       = "Air term table (0x0548)"
+name       = "Air term table"
 group      = "air"
 signed     = false
 scale      = 1
@@ -630,7 +662,8 @@ unit       = ""
 decimals   = 0
 rows       = "air_row"
 cols       = "air_col"
-used_when  = "All. Cell<<8 to 0x0548"
+used_when  = "All. Gives the air term"
+note       = "In the ROM's terms: name \"Air term table (0x0548)\". In the ROM's terms: used when All. Cell<<8 to 0x0548."
 label      = "FACT"
 field_labels = { scale = "INFERENCE" }
 src        = "vet1-definition/trace-2.md T2; poke +20 moved 0x0548 21760->25088"
@@ -645,7 +678,8 @@ unit       = "λ"
 decimals   = 3
 rows       = "ol_load"
 cols       = "ol_ect"
-used_when  = "Open loop. x the ACT multiplier 0xC570"
+used_when  = "Open loop. × the ACT multiplier"
+note       = "In the ROM's terms: used when Open loop. x the ACT multiplier 0xC570."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T3; shape as T4J1 0xE174 / GUFB ol_lambda; poke at part (closed loop) moved nothing"
 
@@ -659,7 +693,8 @@ unit       = "Δλ"
 decimals   = 3
 rows       = "se_time"
 cols       = "ol_ect"
-used_when  = "After start. Subtracted from λ (8AC6), x 0x015A"
+used_when  = "After start. Subtracted from λ, × the startup multiplier"
+note       = "In the ROM's terms: used when After start. Subtracted from λ (8AC6), x 0x015A."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T3; shape as T4J1 0xE124 / GUFB 0x9C40"
 
@@ -673,7 +708,8 @@ unit       = ""
 decimals   = 0
 rows       = "hego_load"
 cols       = "hego_rpm"
-used_when  = "Closed loop (not WOT). x speed multiplier 0xC628 >> 7 -> 0x0304"
+used_when  = "Closed loop, off full throttle. × the speed multiplier"
+note       = "In the ROM's terms: used when Closed loop (not WOT). x speed multiplier 0xC628 >> 7 -> 0x0304."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T4; order of use as T4J1 0xE230"
 
@@ -687,7 +723,8 @@ unit       = ""
 decimals   = 0
 rows       = "hego_load"
 cols       = "hego_rpm"
-used_when  = "Closed loop (not WOT). To 0x0146"
+used_when  = "Closed loop, off full throttle"
+note       = "In the ROM's terms: used when Closed loop (not WOT). To 0x0146."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T4; as T4J1 0xE210"
 
@@ -701,7 +738,8 @@ unit       = ""
 decimals   = 0
 rows       = "hego_load"
 cols       = "hego_rpm"
-used_when  = "Running. Divides the ramp input (8E12); also read by spark-side code at 0x314B"
+used_when  = "Running. Divides the ramp input; also read by the spark code"
+note       = "In the ROM's terms: used when Running. Divides the ramp input (8E12); also read by spark-side code at 0x314B."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T4; as T4J1 0xE1F0"
 
@@ -715,13 +753,14 @@ unit       = ""
 decimals   = 0
 rows       = "as_act"
 cols       = "as_temp"
-used_when  = "All. x 0xC9B0 cell -> 0x0418"
+used_when  = "All. × the after-start weight"
+note       = "In the ROM's terms: used when All. x 0xC9B0 cell -> 0x0418."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T5; as T4J1 0xE6B3"
 
 [table.afterstart_time]
 addr       = "0xC9B0"
-name       = "After-start weight (0x0418)"
+name       = "After-start weight"
 group      = "fuel"
 signed     = false
 scale      = 1
@@ -729,7 +768,8 @@ unit       = ""
 decimals   = 0
 rows       = "as_load"
 cols       = "as_time"
-used_when  = "All. x 0xC9C9 cell -> 0x0418"
+used_when  = "All. × the after-start term"
+note       = "In the ROM's terms: name \"After-start weight (0x0418)\". In the ROM's terms: used when All. x 0xC9C9 cell -> 0x0418."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T5; as T4J1 0xE69A"
 
@@ -743,13 +783,14 @@ unit       = "×"
 decimals   = 3
 rows       = "cr_row"
 cols       = "cr_col"
-used_when  = "Crank. x cranking pulse width 0xC4B2"
+used_when  = "Crank. × the cranking pulse width"
+note       = "In the ROM's terms: used when Crank. x cranking pulse width 0xC4B2."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T6; as T4J1 crank_act 0xE6CC (axes swapped)"
 
 [table.b835_d026]
 addr       = "0xD026"
-name       = "TP-scheduled table 0xD026 (0x0706 set)"
+name       = "TP-scheduled table A"
 group      = "air"
 signed     = false
 scale      = 1
@@ -757,13 +798,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "All; read back by 0x94B8"
+used_when  = "All; read back by the TP-scheduled routine"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xD026 (0x0706 set)\". In the ROM's terms: used when All; read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.b835_d058]
 addr       = "0xD058"
-name       = "TP-scheduled table 0xD058 (0x0706 set)"
+name       = "TP-scheduled table B"
 group      = "air"
 signed     = false
 scale      = 1
@@ -771,13 +813,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "All; read back by 0x94B8"
+used_when  = "All; read back by the TP-scheduled routine"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xD058 (0x0706 set)\". In the ROM's terms: used when All; read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.b835_d0bc]
 addr       = "0xD0BC"
-name       = "TP-scheduled table 0xD0BC (0x0706 set)"
+name       = "TP-scheduled table D"
 group      = "air"
 signed     = false
 scale      = 1
@@ -785,13 +828,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "All; read back by 0x94B8"
+used_when  = "All; read back by the TP-scheduled routine"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xD0BC (0x0706 set)\". In the ROM's terms: used when All; read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.b835_d08a]
 addr       = "0xD08A"
-name       = "TP-scheduled table 0xD08A (0x0706 set)"
+name       = "TP-scheduled table C"
 group      = "air"
 signed     = false
 scale      = 1
@@ -799,13 +843,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "Part load and decel (alternate of 0xD026); read back by 0x94B8"
+used_when  = "Part load and decel, in place of table A; read back by the TP-scheduled routine"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xD08A (0x0706 set)\". In the ROM's terms: used when Part load and decel (alternate of 0xD026); read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.b853_bee0]
 addr       = "0xBEE0"
-name       = "TP-scheduled table 0xBEE0 (0x0706 set)"
+name       = "TP-scheduled table E"
 group      = "air"
 signed     = false
 scale      = 1
@@ -813,13 +858,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "All. Stored to 0x0706 via [R40++]; read back by 0x94B8"
+used_when  = "All. Stored with the TP-scheduled results"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xBEE0 (0x0706 set)\". In the ROM's terms: used when All. Stored to 0x0706 via [R40++]; read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.b853_bf44]
 addr       = "0xBF44"
-name       = "TP-scheduled table 0xBF44 (0x0706 set)"
+name       = "TP-scheduled table F"
 group      = "air"
 signed     = false
 scale      = 1
@@ -827,13 +873,14 @@ unit       = ""
 decimals   = 0
 rows       = "b835_load"
 cols       = "b835_tp"
-used_when  = "All. Stored to 0x0706 via [R40++]; read back by 0x94B8"
+used_when  = "All. Stored with the TP-scheduled results"
+note       = "In the ROM's terms: name \"TP-scheduled table 0xBF44 (0x0706 set)\". In the ROM's terms: used when All. Stored to 0x0706 via [R40++]; read back by 0x94B8."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-2.md T7; 5 rows from the 50-byte spacing; role not traced"
 
 [table.table_03e6]
 addr         = "0xCB96"
-name         = "Load x ECT table (to 0x03E6)"
+name         = "Load × ECT table A"
 group        = "air"
 signed       = false
 scale        = 1
@@ -841,15 +888,15 @@ unit         = "counts"
 decimals     = 0
 rows         = "load8_cb4e"
 cols         = "ect10_c7a4"
-used_when    = "When R16 >= [0x023A] (0x9747); else 0xCBE6"
-note         = "8 x 10 (0x50 to 0xCBE6). Cell x [Rf4+5f] >> 2 to 0x03E6 (0x9766-0x976E), read at 0x6DF0. A/B: all cells 200 moved 0x03E6 142 -> 200. Same place as T4J1 table.table_05ae."
+used_when    = "Above a threshold; else the alternate table"
+note         = "8 x 10 (0x50 to 0xCBE6). Cell x [Rf4+5f] >> 2 to 0x03E6 (0x9766-0x976E), read at 0x6DF0. A/B: all cells 200 moved 0x03E6 142 -> 200. Same place as T4J1 table.table_05ae. In the ROM's terms: name \"Load x ECT table (to 0x03E6)\". In the ROM's terms: used when When R16 >= [0x023A] (0x9747); else 0xCBE6."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x9766"
 
 [table.table_03e6_alt]
 addr         = "0xCBE6"
-name         = "Load x ECT table (to 0x03E6), alternate"
+name         = "Load × ECT table A, alternate"
 group        = "air"
 signed       = false
 scale        = 1
@@ -857,15 +904,15 @@ unit         = "counts"
 decimals     = 0
 rows         = "load8_cb4e"
 cols         = "ect10_c7a4"
-used_when    = "When R16 < [0x023A] (0x9747); read off idle in the census"
-note         = "8 x 10. Same call 0x9763 as 0xCB96."
+used_when    = "Below the threshold of table A; read off idle"
+note         = "8 x 10. Same call 0x9763 as 0xCB96. In the ROM's terms: name \"Load x ECT table (to 0x03E6), alternate\". In the ROM's terms: used when When R16 < [0x023A] (0x9747); read off idle in the census."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x9766"
 
 [table.table_04f6]
 addr         = "0xCC36"
-name         = "Rc0 x ECT table (to 0x04F6)"
+name         = "Time × ECT table"
 group        = "air"
 signed       = false
 scale        = 1
@@ -873,15 +920,15 @@ unit         = "counts"
 decimals     = 0
 rows         = "rc0_8"
 cols         = "ect10_c7a4"
-used_when    = "When R16 >= [0x023A] (0x9747); else 0xCC86"
-note         = "8 x 10. Rows 0xC01A(Rc0) x 16, columns ECT. Cell x the 0xA110 x Rb4 term to 0x04F6 (0x978B-0x97A2), read at 0x6E0E. A/B: all cells 20 moved 0x04F6 273 -> 910. Same place as T4J1 table.isc_multiplier, but cells are 6-9, not 64."
+used_when    = "Above a threshold; else the alternate table"
+note         = "8 x 10. Rows 0xC01A(Rc0) x 16, columns ECT. Cell x the 0xA110 x Rb4 term to 0x04F6 (0x978B-0x97A2), read at 0x6E0E. A/B: all cells 20 moved 0x04F6 273 -> 910. Same place as T4J1 table.isc_multiplier, but cells are 6-9, not 64. In the ROM's terms: name \"Rc0 x ECT table (to 0x04F6)\". In the ROM's terms: used when When R16 >= [0x023A] (0x9747); else 0xCC86."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x978B"
 
 [table.table_04f6_alt]
 addr         = "0xCC86"
-name         = "Rc0 x ECT table (to 0x04F6), alternate"
+name         = "Time × ECT table, alternate"
 group        = "air"
 signed       = false
 scale        = 1
@@ -889,15 +936,15 @@ unit         = "counts"
 decimals     = 0
 rows         = "rc0_8"
 cols         = "ect10_c7a4"
-used_when    = "When R16 < [0x023A] (0x9747); read off idle in the census"
-note         = "8 x 10. Same call 0x9788 as 0xCC36."
+used_when    = "Below the threshold of the time × ECT table; read off idle"
+note         = "8 x 10. Same call 0x9788 as 0xCC36. In the ROM's terms: name \"Rc0 x ECT table (to 0x04F6), alternate\". In the ROM's terms: used when When R16 < [0x023A] (0x9747); read off idle in the census."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x978B"
 
 [table.table_04f0]
 addr         = "0xC7C8"
-name         = "Load x ECT table (to 0x04F0)"
+name         = "Load × ECT table B"
 group        = "air"
 signed       = false
 scale        = 1
@@ -906,14 +953,14 @@ decimals     = 0
 rows         = "load8_cb4e"
 cols         = "ect10_c7a4"
 used_when    = "Running"
-note         = "8 x 10 (to 0xC818). Cell x [Rf4+60] x 0xC7B0 (RPM, flat 0.5), returned in R14:R16 by 0x97A7; R16 stored to 0x04F0 at 0x971A. Same place as T4J1 table.table_05a0. A/B not confirmed (0x04F0 not read)."
+note         = "8 x 10 (to 0xC818). Cell x [Rf4+60] x 0xC7B0 (RPM, flat 0.5), returned in R14:R16 by 0x97A7; R16 stored to 0x04F0 at 0x971A. Same place as T4J1 table.table_05a0. A/B not confirmed (0x04F0 not read). In the ROM's terms: name \"Load x ECT table (to 0x04F0)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x97CC"
 
 [table.table_98be]
 addr      = "0xC830"
-name      = "Load x RPM table at 0x98BE"
+name      = "Load × RPM table"
 group     = "air"
 signed    = false
 scale     = 1
@@ -921,14 +968,14 @@ unit      = "counts"
 decimals  = 0
 rows      = "load8_c818"
 cols      = "rpm10_c054"
-used_when = "Running, when R26.6 is clear and the 0x9886 tests pass"
-note      = "8 x 10 (4.4 lookup). Cell to R3e, then x [Rf4+6e] + [Rf4+6c], clamped 0..0x2D00, << 2, compared with [Rf4+74] (0x98BE-0x98E4). Use not traced yet. Same place as T4J1 table.table_9810. A/B not confirmed (destination not read)."
+used_when = "Running, when its gate tests pass"
+note      = "8 x 10 (4.4 lookup). Cell to R3e, then x [Rf4+6e] + [Rf4+6c], clamped 0..0x2D00, << 2, compared with [Rf4+74] (0x98BE-0x98E4). Use not traced yet. Same place as T4J1 table.table_9810. A/B not confirmed (destination not read). In the ROM's terms: name \"Load x RPM table at 0x98BE\". In the ROM's terms: used when Running, when R26.6 is clear and the 0x9886 tests pass."
 label     = "INFERENCE"
 src       = "vet1-definition/trace-3.md section 3; return 0x98BE"
 
 [table.isc_air_crank]
 addr         = "0xCE6E"
-name         = "Idle-air base vs ECT and byte 0x013D, crank"
+name         = "Idle-air base vs ECT and time since crank exit, crank"
 group        = "air"
 signed       = false
 scale        = 1
@@ -936,15 +983,15 @@ unit         = "counts"
 decimals     = 0
 rows         = "r13d_6"
 cols         = "ect7_cd16"
-used_when    = "When R18.1 (0xA2DE), KOEO/crank/cold"
-note         = "6 x 7 (0xCE6E + 42 = 0xCE98). Cell x 0xCDBC(R1a) >> 2 to R20 (0xA301), the idle-air demand that becomes 0x0316. Same place as T4J1 table.table_a236."
+used_when    = "Key on, crank and cold start"
+note         = "6 x 7 (0xCE6E + 42 = 0xCE98). Cell x 0xCDBC(R1a) >> 2 to R20 (0xA301), the idle-air demand that becomes 0x0316. Same place as T4J1 table.table_a236. In the ROM's terms: name \"Idle-air base vs ECT and byte 0x013D, crank\". In the ROM's terms: used when When R18.1 (0xA2DE), KOEO/crank/cold."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 6; return 0xA2E9"
 
 [table.isc_air_run]
 addr         = "0xCE98"
-name         = "Idle-air base vs ECT and byte 0x013D, run"
+name         = "Idle-air base vs ECT and time since crank exit, run"
 group        = "air"
 signed       = false
 scale        = 1
@@ -952,8 +999,8 @@ unit         = "counts"
 decimals     = 0
 rows         = "r13d_6"
 cols         = "ect7_cd16"
-used_when    = "When R18.1 is clear (0xA2DE), running"
-note         = "6 x 7. Cell x 0xCDAA(R1a) >> 2 to R20 (0xA301). A/B: all cells 200 moved 0x0316 3873 -> 13324 and Rb2 21760 -> 32640."
+used_when    = "Running"
+note         = "6 x 7. Cell x 0xCDAA(R1a) >> 2 to R20 (0xA301). A/B: all cells 200 moved 0x0316 3873 -> 13324 and Rb2 21760 -> 32640. In the ROM's terms: name \"Idle-air base vs ECT and byte 0x013D, run\". In the ROM's terms: used when When R18.1 is clear (0xA2DE), running."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 6; return 0xA2FA"
@@ -981,33 +1028,33 @@ group        = "spark"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Byte 0x0757"
+x_name       = "BP"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/255"
 y_unit       = ""
 y_decimals   = 3
 reference    = [[255, 255], [0, 255]]
-note         = "255 everywhere: table A alone. 0x0757 (224 on the bench) is not traced."
+note         = "255 everywhere: table A alone. 0x0757 (224 on the bench) is not traced. In the ROM's terms: input \"Byte 0x0757\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input."
 label        = "FACT"
 field_labels = { x_name = "INFERENCE" }
 src          = "vet1-definition/trace-1.md §1; inline call 0x2385, input 0x0757, Y duplicated into R36:R37 for the blend 0x77CD; probe ab1 D1AD+16 no effect"
 
 [function.spark_base_load_adder]
 addr       = "0xD136"
-name       = "Base spark adder vs load (x byte 0x0214)"
+name       = "Base spark adder vs load (× EGR)"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Load high byte"
+x_name     = "Load"
 x_scale    = 256
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "° per count of 0x0214"
+y_unit     = "° per count of EGR"
 y_decimals = 3
 reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [0, 40]]
-note       = "0x0214 ([R6c+94]) is not traced; 0 on the bench."
+note       = "0x0214 ([R6c+94]) is not traced; 0 on the bench. In the ROM's terms: input \"Load high byte\". In the ROM's terms: name \"Base spark adder vs load (x byte 0x0214)\". INFERENCE: × EGR follows ANTI, whose aligned byte (0x0216) is the measured EGR share. In the ROM's terms: unit \"° per count of 0x0214\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-1.md §1; inline call 0x23B5, input 0x0313, product with byte 0x0214 at 0x23BC added to R14; 0x0214 = 0 (run ab2)"
 
@@ -1018,7 +1065,8 @@ group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x0538"
+x_name     = "Spark modifier"
+note       = "In the ROM's terms: input \"Byte 0x0538\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/16"
@@ -1030,16 +1078,17 @@ src        = "vet1-definition/trace-1.md §6; inline call 0x23D1, input 0x0538 (
 
 [function.spark_limit_trans_weight]
 addr       = "0xD260"
-name       = "Spark limit transient weight vs 0x0135"
+name       = "Spark limit transient weight vs time at high load"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "Byte 0x0135"
+x_name     = "Time at high load"
+note       = "In the ROM's terms: input \"Byte 0x0135\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0139 there, time at high load). In the ROM's terms: name \"Spark limit transient weight vs 0x0135\". In the ROM's terms: unit \"× 0xD347\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "× 0xD347"
+y_unit     = "× table"
 y_decimals = 3
 reference  = [[255, 0], [0, 0]]
 label      = "INFERENCE"
@@ -1047,16 +1096,17 @@ src        = "vet1-definition/trace-1.md §2; inline call 0x2402, input 0x0135 (
 
 [function.spark_limit_load_adder]
 addr       = "0xD24C"
-name       = "Spark limit adder vs load (x byte 0x0214)"
+name       = "Spark limit adder vs load (× EGR)"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Load high byte"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load high byte\". In the ROM's terms: name \"Spark limit adder vs load (x byte 0x0214)\". INFERENCE: × EGR follows ANTI, whose aligned byte (0x0216) is the measured EGR share. In the ROM's terms: unit \"° per count of 0x0214\"."
 x_scale    = 256
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "° per count of 0x0214"
+y_unit     = "° per count of EGR"
 y_decimals = 3
 reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [38, 40], [0, 40]]
 label      = "INFERENCE"
@@ -1073,7 +1123,8 @@ x_name       = "ECT"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/128"
-y_unit       = "× 0xD2ED"
+y_unit       = "× table"
+note         = "In the ROM's terms: unit \"× 0xD2ED\"."
 y_decimals   = 3
 reference    = [[127, 241], [115, 241], [110, 251], [105, 0], [128, 0]]
 label        = "FACT"
@@ -1091,7 +1142,8 @@ x_name       = "ACT"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/128"
-y_unit       = "× 0xD30B"
+y_unit       = "× table"
+note         = "In the ROM's terms: unit \"× 0xD30B\"."
 y_decimals   = 3
 reference    = [[127, 211], [65, 251], [50, 0], [35, 0], [236, 70], [128, 70]]
 label        = "FACT"
@@ -1100,12 +1152,13 @@ src          = "vet1-definition/trace-1.md §2; inline call 0x2454, input 0x00A8
 
 [function.spark_limit_adder_0757]
 addr       = "0xD258"
-name       = "Spark limit adder vs 0x0757"
+name       = "Spark limit adder vs BP"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "Byte 0x0757"
+x_name     = "BP"
+note       = "In the ROM's terms: input \"Byte 0x0757\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input. In the ROM's terms: name \"Spark limit adder vs 0x0757\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 0.25
@@ -1173,7 +1226,8 @@ group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Load high byte"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load high byte\"."
 x_scale    = 256
 x_unit     = "counts"
 y_scale    = "1/16"
@@ -1185,7 +1239,8 @@ src        = "vet1-definition/trace-1.md §6; inline call 0x24A9, input 0x0313, 
 
 [function.spark_ect_col6]
 addr         = "0xD11C"
-name         = "ECT to column (0xD210, 0xD430)"
+name         = "ECT to column (ECT adder tables)"
+note         = "In the ROM's terms: name \"ECT to column (0xD210, 0xD430)\"."
 group        = "spark"
 width        = "byte"
 x_signed     = true
@@ -1203,25 +1258,25 @@ src          = "vet1-definition/trace-1.md §6; inline call 0x268A (wrapper for 
 
 [function.ceil_cap_0528]
 addr       = "0xD3B4"
-name       = "Spark ceiling cap vs 0x0528 (R26.6 clear)"
+name       = "Spark ceiling cap vs time at idle"
 group      = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Word 0x0528"
+x_name     = "Time at idle"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 0.25
 y_unit     = "°"
 y_decimals = 1
 reference  = [[65535, 72], [400, 72], [120, 96], [0, 96]]
-note       = "Replaces the fixed cap byte 0xCF67 (200 = 50 °) when R26.6 is clear; read only in the cold run. What 0x0528 and R26.6 hold is not traced."
+note       = "Replaces the fixed cap byte 0xCF67 (200 = 50 °) when R26.6 is clear; read only in the cold run. What 0x0528 and R26.6 hold is not traced. In the ROM's terms: input \"Word 0x0528\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0528 there, seconds at idle with low air flow). In the ROM's terms: name \"Spark ceiling cap vs 0x0528 (R26.6 clear)\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-1.md §4; inline call 0x2535 behind jb B6,R26 at 0x2532; cap compare at 0x2589, x 32 to 0x050C"
 
 [function.ceil_ect_col]
 addr         = "0xCD16"
-name         = "ECT to column (spark ceiling 0xD3D0)"
+name         = "ECT to column (spark ceiling)"
 group        = "spark"
 width        = "byte"
 x_signed     = true
@@ -1233,26 +1288,26 @@ y_scale      = "1/16"
 y_unit       = "column"
 y_decimals   = 2
 reference    = [[127, 96], [85, 96], [50, 64], [13, 32], [8, 16], [246, 0], [128, 0]]
-note         = "Also read from 0xA2C7 (not in this batch)."
+note         = "Also read from 0xA2C7 (not in this batch). In the ROM's terms: name \"ECT to column (spark ceiling 0xD3D0)\"."
 label        = "FACT"
 field_labels = { x_name = "INFERENCE" }
 src          = "vet1-definition/trace-1.md §4; inline call 0x2550, input 0x00A7, column for the 0x7819 lookup at 0x2573"
 
 [function.ceil_row_013d]
 addr       = "0xCD02"
-name       = "Byte 0x013D to row (spark ceiling 0xD3D0)"
+name       = "Time since crank exit to row (spark ceiling)"
 group      = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x013D"
+x_name     = "Time since crank exit"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/256"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 1280], [255, 1280], [60, 1024], [10, 512], [0, 0]]
-note       = "Input register R3c = byte 0x013D ([R6a+bd], 0x255A), zero-extended. Y >> 4 to a 4.4 row at 0x2565. Also read from 0xA2D8 (stores 0x0063). What 0x013D holds is not traced (25 at part load: row 2.6). Same role as T4J1 function.ceil_row_0139."
+note       = "Input register R3c = byte 0x013D ([R6a+bd], 0x255A), zero-extended. Y >> 4 to a 4.4 row at 0x2565. Also read from 0xA2D8 (stores 0x0063). What 0x013D holds is not traced (25 at part load: row 2.6). Same role as T4J1 function.ceil_row_0139. In the ROM's terms: input \"Byte 0x013D\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0141 there, seconds since crank exit). In the ROM's terms: name \"Byte 0x013D to row (spark ceiling 0xD3D0)\"."
 label      = "FACT"
 field_labels = { x_name = "INFERENCE" }
 src        = "vet1-definition/trace-1.md §4; inline call 0x255E, input R3c loaded from 0x013D at 0x255A; run ab2: 0x013D = 25; ECT 13 run: 0x050C = 1920 = 60 x 32 (row 2-3, column 2)"
@@ -1293,16 +1348,17 @@ src        = "vet1-definition/trace-1.md §3; inline call 0x25BD, input 0x0312, 
 
 [function.mbt_load_adder]
 addr       = "0xD426"
-name       = "MBT adder vs load (x byte 0x0214)"
+name       = "MBT adder vs load (× EGR)"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Load high byte"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load high byte\". In the ROM's terms: name \"MBT adder vs load (x byte 0x0214)\". INFERENCE: × EGR follows ANTI, whose aligned byte (0x0216) is the measured EGR share. In the ROM's terms: unit \"° per count of 0x0214\"."
 x_scale    = 256
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "° per count of 0x0214"
+y_unit     = "° per count of EGR"
 y_decimals = 3
 reference  = [[255, 28], [77, 28], [64, 24], [51, 29], [0, 40]]
 label      = "INFERENCE"
@@ -1310,12 +1366,13 @@ src        = "vet1-definition/trace-1.md §3; inline call 0x25E6, input 0x0313, 
 
 [function.mbt_mod_adder]
 addr       = "0xD418"
-name       = "MBT adder vs spark modifier 0x0538"
+name       = "MBT adder vs spark modifier"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "Byte 0x0538"
+x_name     = "Spark modifier"
+note       = "In the ROM's terms: input \"Byte 0x0538\". In the ROM's terms: name \"MBT adder vs spark modifier 0x0538\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 0.25
@@ -1364,16 +1421,17 @@ src          = "vet1-definition/trace-1.md §3; inline call 0x26EB (input R30 fr
 
 [function.spark_adder_weight]
 addr       = "0xD45E"
-name       = "Spark adder weight vs 0x0328"
+name       = "Spark adder weight vs N/V"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x0328"
+x_name     = "N/V ratio"
+note       = "In the ROM's terms: input \"Byte 0x0328\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0336 there, RPM over road speed). In the ROM's terms: name \"Spark adder weight vs 0x0328\". In the ROM's terms: unit \"× 0xD470\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "× 0xD470"
+y_unit     = "× table"
 y_decimals = 3
 reference  = [[255, 0], [0, 0]]
 label      = "INFERENCE"
@@ -1381,43 +1439,44 @@ src        = "vet1-definition/trace-1.md §5; inline call 0x2613, input 0x0328 (
 
 [function.spark_adder_split]
 addr       = "0xD44E"
-name       = "Share of 0x0514 vs 0x052F"
+name       = "Spark adder share vs RPM rate"
 group      = "spark"
 width      = "byte"
 x_signed   = true
 y_signed   = true
-x_name     = "Byte 0x052F"
+x_name     = "RPM rate"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/128"
-y_unit     = "× 0x0514"
+y_unit     = "× spark adder"
 y_decimals = 3
 reference  = [[127, 127], [128, 127]]
-note       = "Result 0x0512 is added to the spark in use at 0x22E4; zero while R9a.4 and byte 0xD7E2+0x1B3 = 0."
+note       = "Result 0x0512 is added to the spark in use at 0x22E4; zero while R9a.4 and byte 0xD7E2+0x1B3 = 0. In the ROM's terms: input \"Byte 0x052F\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x052F there, the signed RPM rate). In the ROM's terms: name \"Share of 0x0514 vs 0x052F\". In the ROM's terms: unit \"× 0x0514\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-1.md §5; inline call 0x2625, input 0x052F (0 on the bench), times 0x0514 >> 7, stored 0x0512"
 
 [function.torque_term_weight]
 addr       = "0xD4A6"
-name       = "Torque term 0x051A weight vs 0x0328"
+name       = "Torque term weight vs N/V"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x0328"
+x_name     = "N/V ratio"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
 reference  = [[255, 0], [0, 0]]
-note       = "0x051A = this x 0xD48E x word 0x0268 / 16, added to the 0x0518 accumulator that feeds 0x051E; 0 everywhere here."
+note       = "0x051A = this x 0xD48E x word 0x0268 / 16, added to the 0x0518 accumulator that feeds 0x051E; 0 everywhere here. In the ROM's terms: input \"Byte 0x0328\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0336 there, RPM over road speed). In the ROM's terms: name \"Torque term 0x051A weight vs 0x0328\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-1.md §5; inline call 0x292F, input 0x0328; product at 0x2940-0x2947, stored 0x051A"
 
 [function.torque_term_rpm]
 addr       = "0xD48E"
-name       = "Torque term 0x051A factor vs RPM"
+name       = "Torque term factor vs RPM"
+note       = "In the ROM's terms: name \"Torque term 0x051A factor vs RPM\"."
 group      = "spark"
 width      = "byte"
 x_signed   = false
@@ -1439,7 +1498,8 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/256"
@@ -1456,7 +1516,8 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "TP above closed (0x0090)"
+x_name     = "TP above closed"
+note       = "In the ROM's terms: input \"TP above closed (0x0090)\"."
 x_scale    = "1/64"
 x_unit     = "A/D counts"
 y_scale    = "1/256"
@@ -1467,12 +1528,13 @@ src        = "vet1-definition/trace-2.md A1; 0x0090 = (TP - closed) x 64, FACT r
 
 [function.air_col_scale]
 addr       = "0xC190"
-name       = "0x00B2 to column (0xC26C)"
+name       = "Load term to column (air term table)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "0x00B2"
+x_name     = "Load term"
+note       = "In the ROM's terms: input \"0x00B2\". In the ROM's terms: name \"0x00B2 to column (0xC26C)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1483,12 +1545,13 @@ src        = "vet1-definition/trace-2.md A2; as T4J1 0xDC48"
 
 [function.air_row_scale]
 addr       = "0xC17C"
-name       = "0x054E to row (0xC26C)"
+name       = "Air term to row (air term table)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "0x054E"
+x_name     = "Air term"
+note       = "In the ROM's terms: input \"0x054E\". In the ROM's terms: name \"0x054E to row (0xC26C)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1504,7 +1567,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/256"
@@ -1520,7 +1584,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Load (0x0312)"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load (0x0312)\"."
 x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = "1/256"
@@ -1537,7 +1602,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (byte 0x0030)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (byte 0x0030)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/16"
@@ -1554,7 +1620,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Load (0x0314)"
+x_name     = "Second load"
+note       = "In the ROM's terms: input \"Load (0x0314)\"."
 x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = "1/16"
@@ -1571,7 +1638,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Time since start (0x00C0)"
+x_name     = "Time since start"
+note       = "In the ROM's terms: input \"Time since start (0x00C0)\"."
 x_scale    = 1
 x_unit     = "s"
 y_scale    = "1/16"
@@ -1587,7 +1655,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT/ACT blend (R3E) or ACT copy (0x041D)"
+x_name     = "ECT (ACT-weighted) or ACT"
+note       = "In the ROM's terms: input \"ECT/ACT blend (R3E) or ACT copy (0x041D)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/256"
@@ -1599,12 +1668,13 @@ src        = "vet1-definition/trace-2.md A5; as T4J1 0xE61A"
 
 [function.as_time_scale]
 addr       = "0xC964"
-name       = "0x013D to column (0xC9B0)"
+name       = "Time since crank exit to column (after-start weight)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "byte 0x013D"
+x_name     = "Time since crank exit"
+note       = "In the ROM's terms: input \"byte 0x013D\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0141 there, seconds since crank exit). In the ROM's terms: name \"0x013D to column (0xC9B0)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1615,12 +1685,13 @@ src        = "vet1-definition/trace-2.md A6; T4J1 0xE64E reads time since start 
 
 [function.as_load_scale]
 addr       = "0xC94C"
-name       = "0x0098 to row (0xC9B0)"
+name       = "Airflow to row (after-start weight)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "0x0098"
+x_name     = "Airflow"
+note       = "In the ROM's terms: input \"0x0098\". In the ROM's terms: name \"0x0098 to row (0xC9B0)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1631,12 +1702,13 @@ src        = "vet1-definition/trace-2.md A6; as T4J1 0xE636"
 
 [function.cr_col_scale]
 addr       = "0xC97C"
-name       = "Crank term to column (0xC9E2)"
+name       = "PIPs since crank start to column (cranking multiplier)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "byte 0x030B"
+x_name     = "PIPs since crank start"
+note       = "In the ROM's terms: input \"byte 0x030B\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x030F there, PIPs since crank start). In the ROM's terms: name \"Crank term to column (0xC9E2)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1647,12 +1719,13 @@ src        = "vet1-definition/trace-2.md A7; as T4J1 0xE666 (there a row)"
 
 [function.cr_row_scale]
 addr       = "0xC994"
-name       = "R3E to row (0xC9E2)"
+name       = "ACT to row (cranking multiplier)"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "R3E (not traced)"
+x_name     = "ACT"
+note       = "In the ROM's terms: input \"R3E (not traced)\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (R3E = ACT there); the X range is ACT-shaped. In the ROM's terms: name \"R3E to row (0xC9E2)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1663,12 +1736,13 @@ src        = "vet1-definition/trace-2.md A7; X range -10..90 is ACT-shaped (T4J1
 
 [function.b835_tp_scale]
 addr       = "0xCFFA"
-name       = "TP to column (0xB835 tables)"
+name       = "TP to column (TP-scheduled tables)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "TP above closed (0x0090)"
+x_name     = "TP above closed"
+note       = "In the ROM's terms: input \"TP above closed (0x0090)\". In the ROM's terms: name \"TP to column (0xB835 tables)\"."
 x_scale    = "1/64"
 x_unit     = "A/D counts"
 y_scale    = "1/256"
@@ -1679,12 +1753,13 @@ src        = "vet1-definition/trace-2.md A8"
 
 [function.b835_load_scale]
 addr       = "0xD0EE"
-name       = "0x0420 to row (0xB835 tables)"
+name       = "Second load to row (TP-scheduled tables)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Load (0x0420)"
+x_name     = "Second load"
+note       = "In the ROM's terms: input \"Load (0x0420)\". In the ROM's terms: name \"0x0420 to row (0xB835 tables)\"."
 x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = "1/256"
@@ -1721,7 +1796,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Battery (VPWR 0x0329)"
+x_name     = "VPWR"
+note       = "In the ROM's terms: input \"Battery (VPWR 0x0329)\"."
 x_scale    = "1/16"
 x_unit     = "V"
 y_scale    = 0.03125
@@ -1741,7 +1817,8 @@ group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ACT (0x00A8)"
+x_name     = "ACT"
+note       = "In the ROM's terms: input \"ACT (0x00A8)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/32768"
@@ -1757,7 +1834,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 0.25
@@ -1768,12 +1846,13 @@ src        = "vet1-definition/trace-2.md F4; compared with RPM x 4 at 7916 (FACT
 
 [function.fn_cb36]
 addr       = "0xCB36"
-name       = "Term vs RPM (compared with Rc3)"
+name       = "Full-throttle term vs RPM"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\". In the ROM's terms: name \"Term vs RPM (compared with Rc3)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = 1
@@ -1785,12 +1864,13 @@ src        = "vet1-definition/trace-2.md F5; WOT only; use not traced"
 
 [function.fuel_act_7e87]
 addr       = "0xC48E"
-name       = "Fuel correction vs ACT (0x7E87)"
+name       = "Fuel correction vs ACT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = true
-x_name     = "ACT (0x00A8)"
+x_name     = "ACT"
+note       = "In the ROM's terms: input \"ACT (0x00A8)\". In the ROM's terms: name \"Fuel correction vs ACT (0x7E87)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -1802,12 +1882,13 @@ src        = "vet1-definition/trace-2.md F6; all 0"
 
 [function.fuel_ect_7e91]
 addr       = "0xC49A"
-name       = "Fuel correction vs ECT (0x7E91)"
+name       = "Fuel correction vs ECT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = true
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"Fuel correction vs ECT (0x7E91)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -1819,12 +1900,13 @@ src        = "vet1-definition/trace-2.md F6; all 0"
 
 [function.fn_cb28]
 addr       = "0xCB28"
-name       = "Multiplier vs ECT (0x03C8)"
+name       = "Full-throttle reference multiplier vs ECT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"Multiplier vs ECT (0x03C8)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/128"
@@ -1836,12 +1918,13 @@ src        = "vet1-definition/trace-2.md F7; x R14 >> 7 -> 0x03C8 at 7F4A-7F58"
 
 [function.fn_be9a]
 addr       = "0xBE9A"
-name       = "Threshold vs ECT (Rc4)"
+name       = "Threshold vs ECT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"Threshold vs ECT (Rc4)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -1853,12 +1936,13 @@ src        = "vet1-definition/trace-2.md F8; compared with Rc4 at 7FCE"
 
 [function.fn_d59e]
 addr       = "0xD59E"
-name       = "Multiplier vs 0x0757 (0x031F)"
+name       = "Multiplier vs BP"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "byte 0x0757 (BP estimate?)"
+x_name     = "BP"
+note       = "In the ROM's terms: input \"byte 0x0757 (BP estimate?)\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input. In the ROM's terms: name \"Multiplier vs 0x0757 (0x031F)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -1870,12 +1954,13 @@ src        = "vet1-definition/trace-2.md F9; 0x031F 0 at WOT, 128 otherwise (run
 
 [function.ect_mult_0374]
 addr       = "0xCB0C"
-name       = "ECT multiplier (0x0374, 0x0376)"
+name       = "ECT multiplier on the load terms"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"ECT multiplier (0x0374, 0x0376)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/2048"
@@ -1887,12 +1972,13 @@ src        = "vet1-definition/trace-2.md F10; flat 2048; scale from the flat val
 
 [function.load_term_0374]
 addr       = "0xC46E"
-name       = "Term vs Load (0x0374)"
+name       = "Load term A"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Load (0x0312)"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load (0x0312)\". In the ROM's terms: name \"Term vs Load (0x0374)\"."
 x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = 1
@@ -1904,12 +1990,13 @@ src        = "vet1-definition/trace-2.md F10; scall 8620 then 0x0374"
 
 [function.load_term_0376]
 addr       = "0xC47E"
-name       = "Term vs Load (0x0376)"
+name       = "Load term B"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Load (0x0312)"
+x_name     = "Load"
+note       = "In the ROM's terms: input \"Load (0x0312)\". In the ROM's terms: name \"Term vs Load (0x0376)\"."
 x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = 1
@@ -1921,12 +2008,13 @@ src        = "vet1-definition/trace-2.md F10; scall 8620 then 0x0376"
 
 [function.rpm_term_85d7]
 addr       = "0xC432"
-name       = "Term vs RPM (0x85D7, 0xA7B4)"
+name       = "RPM term (load over RPM)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\". In the ROM's terms: name \"Term vs RPM (0x85D7, 0xA7B4)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = 1
@@ -1943,7 +2031,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ACT (0x00A8)"
+x_name     = "ACT"
+note       = "In the ROM's terms: input \"ACT (0x00A8)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/64"
@@ -1955,12 +2044,13 @@ src        = "vet1-definition/trace-2.md F11; multiplies the 0xC6D4 cell at 8A93
 
 [function.se_mult_ect]
 addr       = "0xC5FA"
-name       = "Startup enrichment multiplier vs ECT (0x015A)"
+name       = "Startup enrichment multiplier vs ECT"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"Startup enrichment multiplier vs ECT (0x015A)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = "1/256"
@@ -1976,7 +2066,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -1987,12 +2078,13 @@ src        = "vet1-definition/trace-2.md F12; compared with 0x0138 at 8963, then
 
 [function.fuel_rpm_c57c]
 addr       = "0xC57C"
-name       = "Fuel multiplier vs RPM (0xC57C)"
+name       = "Fuel multiplier vs RPM"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\". In the ROM's terms: name \"Fuel multiplier vs RPM (0xC57C)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/128"
@@ -2003,12 +2095,13 @@ src        = "vet1-definition/trace-2.md F13; flat 128; as T4J1 0xE01A"
 
 [function.fuel_rpm_c594]
 addr       = "0xC594"
-name       = "Fuel multiplier vs RPM (0xC594)"
+name       = "Fuel multiplier vs RPM, full throttle"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (0x00A4)"
+x_name     = "RPM"
+note       = "In the ROM's terms: input \"RPM (0x00A4)\". In the ROM's terms: name \"Fuel multiplier vs RPM (0xC594)\"."
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/128"
@@ -2024,7 +2117,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Vehicle speed (0x0257)"
+x_name     = "Vehicle speed"
+note       = "In the ROM's terms: input \"Vehicle speed (0x0257)\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -2041,7 +2135,8 @@ group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "R1C = 32 x R1E / amplitude"
+x_name     = "|Bias| ÷ amplitude"
+note       = "In the ROM's terms: input \"R1C = 32 x R1E / amplitude\"."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -2052,12 +2147,13 @@ src        = "vet1-definition/trace-2.md F14; input built at 8E0C-8E22 (FACT); a
 
 [function.crank_ect_c880]
 addr       = "0xC880"
-name       = "Cranking term vs ECT (0xC880)"
+name       = "Cranking term vs ECT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\". In the ROM's terms: name \"Cranking term vs ECT (0xC880)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -2073,7 +2169,8 @@ group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "ECT (0x00A7)"
+x_name     = "ECT"
+note       = "In the ROM's terms: input \"ECT (0x00A7)\"."
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
@@ -2110,13 +2207,13 @@ group        = "fuel"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Load (0x0312)"
+x_name       = "Load"
 x_scale      = "1/32768"
 x_unit       = "Load"
 y_scale      = "1/256"
 y_unit       = "row"
 y_decimals   = 2
-note         = "Inline input 0x0312. Y + 0x80 to byte 0x0237 (0x92FD). As T4J1 function.adapt_row_load (0xDA8C)."
+note         = "Inline input 0x0312. Y + 0x80 to byte 0x0237 (0x92FD). As T4J1 function.adapt_row_load (0xDA8C). In the ROM's terms: input \"Load (0x0312)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 0; return 0x92EF, 0x95BD"
@@ -2128,31 +2225,31 @@ group        = "fuel"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM (Ra4)"
+x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = "1/256"
 y_unit       = "column"
 y_decimals   = 2
-note         = "Inline input Ra4. Y + 0x80 to byte 0x0236 (0x9319), read at 0x9447. As T4J1 function.adapt_col_rpm (0xDAAC)."
+note         = "Inline input Ra4. Y + 0x80 to byte 0x0236 (0x9319), read at 0x9447. As T4J1 function.adapt_col_rpm (0xDAAC). In the ROM's terms: input \"RPM (Ra4)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 0; return 0x930B, 0x95B3"
 
 [function.ect_term_04f8]
 addr         = "0xCB6E"
-name         = "ECT term (to 0x04F8)"
+name         = "ECT term"
 group        = "air"
 width        = "word"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT (Ra7)"
+x_name       = "ECT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Input R1a = ldsbw Ra7 (0x971E). Flat 0. R18 x Y, high word to 0x04F8 (0x9728-0x972B), read at 0x6D9A/0x6DAB."
+note         = "Input R1a = ldsbw Ra7 (0x971E). Flat 0. R18 x Y, high word to 0x04F8 (0x9728-0x972B), read at 0x6D9A/0x6DAB. In the ROM's terms: input \"ECT (Ra7)\". In the ROM's terms: name \"ECT term (to 0x04F8)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x9728"
@@ -2164,13 +2261,13 @@ group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Load (0x0312)"
+x_name       = "Load"
 x_scale      = "1/32768"
 x_unit       = "Load"
 y_scale      = "1/256"
 y_unit       = "row"
 y_decimals   = 2
-note         = "Rows of 0xCB96/0xCBE6/0xCC36 group (0x9741) and of 0xC7C8 (0x97BB). As T4J1 function.load_row8_a."
+note         = "Rows of 0xCB96/0xCBE6/0xCC36 group (0x9741) and of 0xC7C8 (0x97BB). As T4J1 function.load_row8_a. In the ROM's terms: input \"Load (0x0312)\"."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x9741, 0x97BB"
@@ -2182,31 +2279,31 @@ group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT (Ra7)"
+x_name       = "ECT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = "1/16"
 y_unit       = "column"
 y_decimals   = 2
-note         = "Y << 4 to R9e, the column of 0xCB96, 0xCBE6, 0xCC36, 0xCC86 and 0xC7C8. As T4J1 function.ect_col10."
+note         = "Y << 4 to R9e, the column of 0xCB96, 0xCBE6, 0xCC36, 0xCC86 and 0xC7C8. As T4J1 function.ect_col10. In the ROM's terms: input \"ECT (Ra7)\"."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 1; return 0x97AE"
 
 [function.rpm_mult_04f0]
 addr       = "0xC7B0"
-name       = "RPM multiplier on the 0x04F0 term"
+name       = "RPM multiplier on the load × ECT term"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (Ra4)"
+x_name     = "RPM"
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/32768"
 y_unit     = "×"
 y_decimals = 3
-note       = "Flat 16384 (0.5). Multiplies the 0xC7C8 term (0x97DB). As T4J1 function.rpm_mult_05a0."
+note       = "Flat 16384 (0.5). Multiplies the 0xC7C8 term (0x97DB). As T4J1 function.rpm_mult_05a0. In the ROM's terms: input \"RPM (Ra4)\". In the ROM's terms: name \"RPM multiplier on the 0x04F0 term\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-3.md section 1; return 0x97D8"
 
@@ -2217,13 +2314,13 @@ group      = "air"
 width      = "byte"
 x_signed   = true
 y_signed   = true
-x_name     = "ECT (Ra7)"
+x_name     = "ECT"
 x_scale    = 2
 x_unit     = "°F"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "ldsbw to R42 (0x9861). As T4J1 function.cold_ect_step (0xDF0E)."
+note       = "ldsbw to R42 (0x9861). As T4J1 function.cold_ect_step (0xDF0E). In the ROM's terms: input \"ECT (Ra7)\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-3.md section 2; return 0x9861"
 
@@ -2234,209 +2331,209 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (Ra4)"
+x_name     = "RPM"
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/256"
 y_unit     = "column"
 y_decimals = 2
-note       = "Y >> 4 to R30, the 4.4 column of 0xC830. As T4J1 function.rpm_col10."
+note       = "Y >> 4 to R30, the 4.4 column of 0xC830. As T4J1 function.rpm_col10. In the ROM's terms: input \"RPM (Ra4)\"."
 label      = "FACT"
 src        = "vet1-definition/trace-3.md section 3; return 0x98A3"
 
 [function.load_row8_44]
 addr         = "0xC818"
-name         = "Load row normaliser for 0xC830 (8 rows, 4.4)"
+name         = "Load row normaliser (8 rows, load × RPM table)"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Load (0x0312)"
+x_name       = "Load"
 x_scale      = "1/32768"
 x_unit       = "Load"
 y_scale      = "1/16"
 y_unit       = "row"
 y_decimals   = 2
-note         = "Row of 0xC830. As T4J1 function.load_row8_44."
+note         = "Row of 0xC830. As T4J1 function.load_row8_44. In the ROM's terms: input \"Load (0x0312)\". In the ROM's terms: name \"Load row normaliser for 0xC830 (8 rows, 4.4)\"."
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 3; return 0x98B0"
 
 [function.start_ect_022e]
 addr         = "0xBEA8"
-name         = "Start-ECT term (to 0x022E)"
+name         = "Start-ECT term"
 group        = "spark"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT latched at start (Ra6)"
+x_name       = "ECT at start"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Run only when [Rfa+6] bit 0 (0x9AAC). Y to 0x022E (0x9ACC); when Rdc.7, [0x022E] x 4 is compared with word 0x022C (0x9AD9-0x9AE0). Use not traced yet."
+note         = "Run only when [Rfa+6] bit 0 (0x9AAC). Y to 0x022E (0x9ACC); when Rdc.7, [0x022E] x 4 is compared with word 0x022C (0x9AD9-0x9AE0). Use not traced yet. In the ROM's terms: input \"ECT latched at start (Ra6)\". In the ROM's terms: name \"Start-ECT term (to 0x022E)\"."
 label        = "INFERENCE"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 4; return 0x9ACC"
 
 [function.bp_factor]
 addr         = "0xD66A"
-name         = "BP factor vs BP (0x0757)"
+name         = "BP factor"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "BP (0x0757)"
+x_name       = "BP"
 x_scale      = "1/8"
 x_unit       = "inHg"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Y to R41, Y << 7 to R40, the divisor of the 0xD674 term (0x9DE8-0x9E03); the result goes to R40 (0x0040), read in spark code 0x2BBC. 0x0757 held 224 in every run (VET1 has no BP input). As T4J1 function.bp_factor (0xF0AE)."
+note         = "Y to R41, Y << 7 to R40, the divisor of the 0xD674 term (0x9DE8-0x9E03); the result goes to R40 (0x0040), read in spark code 0x2BBC. 0x0757 held 224 in every run (VET1 has no BP input). As T4J1 function.bp_factor (0xF0AE). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"BP factor vs BP (0x0757)\"."
 label        = "INFERENCE"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 5; return 0x9DE8"
 
 [function.air_term_9df7]
 addr         = "0xD674"
-name         = "Airflow term at 0x9DF7"
+name         = "Airflow term (BP ratio)"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Airflow (0x0098)"
+x_name       = "Airflow"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 0. As T4J1 function.air_adder_9d5f."
+note         = "Flat 0. As T4J1 function.air_adder_9d5f. In the ROM's terms: input \"Airflow (0x0098)\". In the ROM's terms: name \"Airflow term at 0x9DF7\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 5; return 0x9DF7"
 
 [function.start_ect_rb2]
 addr         = "0xCDEA"
-name         = "Start-ECT idle-air duty (to Rb2)"
+name         = "Start-ECT idle-air duty"
 group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT latched at start (Ra6)"
+x_name       = "ECT at start"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = "1/128"
 y_unit       = "duty"
 y_decimals   = 2
-note         = "KOEO/crank/cold. Y << 8 to Rb2 (0xA09F-0xA0B0), the ISC duty word that 0xCEC2 writes when running. Flat 127. As T4J1 function.start_ect_rbe."
+note         = "KOEO/crank/cold. Y << 8 to Rb2 (0xA09F-0xA0B0), the ISC duty word that 0xCEC2 writes when running. Flat 127. As T4J1 function.start_ect_rbe. In the ROM's terms: input \"ECT latched at start (Ra6)\". In the ROM's terms: name \"Start-ECT idle-air duty (to Rb2)\"."
 label        = "INFERENCE"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 7; return 0xA09F"
 
 [function.ect_adder_r40]
 addr         = "0xBFE4"
-name         = "ECT adder (R40 sum at 0xA136)"
+name         = "Idle-air ECT adder"
 group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT (Ra7)"
+x_name       = "ECT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "First term of the R40 sum (0xA136); the sum is clamped by [Rfa+5a]. A/B: Y 100 moved 0x0316 3873 -> 4240 and Rb2 21760 -> 22144. As T4J1 function.ect_adder_r40."
+note         = "First term of the R40 sum (0xA136); the sum is clamped by [Rfa+5a]. A/B: Y 100 moved 0x0316 3873 -> 4240 and Rb2 21760 -> 22144. As T4J1 function.ect_adder_r40. In the ROM's terms: input \"ECT (Ra7)\". In the ROM's terms: name \"ECT adder (R40 sum at 0xA136)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 8; return 0xA136"
 
 [function.act_adder_r40]
 addr         = "0xBFF4"
-name         = "ACT adder (R40 sum at 0xA140)"
+name         = "Idle-air ACT adder"
 group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ACT (Ra8)"
+x_name       = "ACT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Added to R40 (0xA140). As T4J1 function.act_adder_r40."
+note         = "Added to R40 (0xA140). As T4J1 function.act_adder_r40. In the ROM's terms: input \"ACT (Ra8)\". In the ROM's terms: name \"ACT adder (R40 sum at 0xA140)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 8; return 0xA140"
 
 [function.adder_041f]
 addr         = "0xD6FC"
-name         = "Adder vs byte 0x041F (R40 sum at 0xA150)"
+name         = "Idle-air adder"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Byte 0x041F"
+x_name       = "Idle-air input"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Added to R40 when Re4.2 (0xA150). 0x041F read 0 in every run. As T4J1 function.adder_0145."
+note         = "Added to R40 when Re4.2 (0xA150). 0x041F read 0 in every run. As T4J1 function.adder_0145. In the ROM's terms: input \"Byte 0x041F\". Not traced: the byte the idle-air sum reads here. In the ROM's terms: name \"Adder vs byte 0x041F (R40 sum at 0xA150)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 8; return 0xA150"
 
 [function.start_ect_adder_r40]
 addr         = "0xCD6C"
-name         = "Start-ECT adder (R40 sum at 0xA189)"
+name         = "Idle-air start-ECT adder"
 group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT latched at start (Ra6)"
+x_name       = "ECT at start"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Added to R40 when Rc0 < [Rf6+b0] (0xA17B). As T4J1 function.start_ect_adder_r40."
+note         = "Added to R40 when Rc0 < [Rf6+b0] (0xA17B). As T4J1 function.start_ect_adder_r40. In the ROM's terms: input \"ECT latched at start (Ra6)\". In the ROM's terms: name \"Start-ECT adder (R40 sum at 0xA189)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 8; return 0xA189"
 
 [function.isc_mult_crank]
 addr       = "0xCDBC"
-name       = "Idle-air table multiplier vs R1a, crank"
+name       = "Idle-air table multiplier, crank"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "R1a (0xA2B2)"
+x_name     = "Idle-air input"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
-note       = "Multiplies the 0xCE6E cell (>> 2 at 0xA305). R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD); its source not traced yet. As T4J1 function.curve_a1fc."
+note       = "Multiplies the 0xCE6E cell (>> 2 at 0xA305). R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD); its source not traced yet. As T4J1 function.curve_a1fc. In the ROM's terms: input \"R1a (0xA2B2)\". Not traced: R1a = R40 >> 1 capped 255, R40 = R3e >> 7 (0xA2A9-0xA2BD). In the ROM's terms: name \"Idle-air table multiplier vs R1a, crank\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-3.md section 6; return 0xA2F0"
 
 [function.isc_mult_run]
 addr       = "0xCDAA"
-name       = "Idle-air table multiplier vs R1a, run"
+name       = "Idle-air table multiplier, run"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "R1a (0xA2B2)"
+x_name     = "Idle-air input"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
-note       = "Multiplies the 0xCE98 cell (>> 2 at 0xA305)."
+note       = "Multiplies the 0xCE98 cell (>> 2 at 0xA305). In the ROM's terms: input \"R1a (0xA2B2)\". Not traced: R1a = R40 >> 1 capped 255, R40 = R3e >> 7 (0xA2A9-0xA2BD). In the ROM's terms: name \"Idle-air table multiplier vs R1a, run\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-3.md section 6; return 0xA301"
 
@@ -2447,13 +2544,13 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "RPM (Ra4)"
+x_name     = "RPM"
 x_scale    = 0.25
 x_unit     = "rpm"
 y_scale    = "1/1024"
 y_unit     = "×"
 y_decimals = 3
-note       = "Y to R30, × the 0xCE0E output >> 7, added to R20 (0xA315-0xA325)."
+note       = "Y to R30, × the 0xCE0E output >> 7, added to R20 (0xA315-0xA325). In the ROM's terms: input \"RPM (Ra4)\"."
 label      = "INFERENCE"
 src        = "vet1-definition/trace-3.md section 6; return 0xA315"
 
@@ -2464,340 +2561,352 @@ group        = "air"
 width        = "byte"
 x_signed     = true
 y_signed     = false
-x_name       = "ACT (Ra8)"
+x_name       = "ACT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "× the 0xCDF6 output >> 7, added to R20 (0xA31F-0xA325)."
+note         = "× the 0xCDF6 output >> 7, added to R20 (0xA31F-0xA325). In the ROM's terms: input \"ACT (Ra8)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 6; return 0xA31F"
 
 [function.decel_0152]
 addr         = "0xCDCE"
-name         = "Decel term vs word 0x0152"
+name         = "Decel air decay"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Word 0x0152"
+x_name       = "Decel air"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Subtracted from word 0x0152 (R6a+d2) into R1c, floored at 0 (0xA45B-0xA46E). As T4J1 function.decel_0152."
+note         = "Subtracted from word 0x0152 (R6a+d2) into R1c, floored at 0 (0xA45B-0xA46E). As T4J1 function.decel_0152. In the ROM's terms: input \"Word 0x0152\". In the ROM's terms: name \"Decel term vs word 0x0152\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 10; return 0xA45B"
 
 [function.rpm_err_term]
 addr         = "0xCEFE"
-name         = "Term vs RPM above R40"
+name         = "Term vs RPM above idle target"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM above R40 (R14)"
+x_name       = "RPM above idle target"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Input R14 = Ra4 - R40 (7118 at 2500 rpm, so R40 = 2880). × 0xCF1A >> 7, clamped to 0x1FD7 (0xA4A3-0xA4AF). As T4J1 function.rpm_err_term."
+note         = "Input R14 = Ra4 - R40 (7118 at 2500 rpm, so R40 = 2880). × 0xCF1A >> 7, clamped to 0x1FD7 (0xA4A3-0xA4AF). As T4J1 function.rpm_err_term. In the ROM's terms: input \"RPM above R40 (R14)\". INFERENCE: R14 = Ra4 - R40, and R40 is the idle-air sum of the ECT, ACT and start-ECT terms. In the ROM's terms: name \"Term vs RPM above R40\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 10; return 0xA499"
 
 [function.vss_mult]
 addr         = "0xCF1A"
-name         = "VSS multiplier on the 0xCEFE term"
+name         = "Road-speed multiplier on the RPM term"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "VSS (0x0257)"
+x_name       = "Vehicle speed"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/128"
 y_unit       = "×"
 y_decimals   = 3
-note         = "0x0257 read 99 at hsi5 110 Hz. As T4J1 function.vss_mult."
+note         = "0x0257 read 99 at hsi5 110 Hz. As T4J1 function.vss_mult. In the ROM's terms: input \"VSS (0x0257)\". In the ROM's terms: name \"VSS multiplier on the 0xCEFE term\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 10; return 0xA4A3"
 
 [function.rpm_err_adder]
 addr         = "0xC8BC"
-name         = "Adder vs RPM above R40 (to R1c)"
+name         = "Adder vs RPM above idle target"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM above R40 (R14)"
+x_name       = "RPM above idle target"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Y + R3e to R1c, capped by the 0xCEFE term (0xA4C3-0xA4CC). As T4J1 function.rpm_err_adder."
+note         = "Y + R3e to R1c, capped by the 0xCEFE term (0xA4C3-0xA4CC). As T4J1 function.rpm_err_adder. In the ROM's terms: input \"RPM above R40 (R14)\". INFERENCE: R14 = Ra4 - R40, and R40 is the idle-air sum of the ECT, ACT and start-ECT terms. In the ROM's terms: name \"Adder vs RPM above R40 (to R1c)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 10; return 0xA4C3"
 
 [function.limit_0152]
 addr         = "0xCE1A"
-name         = "Limit on R1c (to 0x0152)"
+name         = "Decel air limit"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "R3c"
+x_name       = "Idle-air input"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "min(R1c, Y) to word 0x0152 (0xA52C-0xA534); 0x0152 read 3636 at part load. As T4J1 function.limit_0152."
+note         = "min(R1c, Y) to word 0x0152 (0xA52C-0xA534); 0x0152 read 3636 at part load. As T4J1 function.limit_0152. In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Limit on R1c (to 0x0152)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 10; return 0xA52C"
 
 [function.isc_term_0478]
 addr         = "0xCD92"
-name         = "Idle-air term vs word 0x014C (to 0x0478)"
+name         = "Idle-air term vs corrected demand"
 group        = "air"
 width        = "word"
 x_signed     = true
 y_signed     = true
-x_name       = "Word 0x014C"
+x_name       = "Corrected idle-air demand"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 0. Y to 0x0478 and R42, added to R20 (0xA747-0xA764)."
+note         = "Flat 0. Y to 0x0478 and R42, added to R20 (0xA747-0xA764). In the ROM's terms: input \"Word 0x014C\". 0x014C: the BP-corrected idle-air demand (trace-3.md). In the ROM's terms: name \"Idle-air term vs word 0x014C (to 0x0478)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 11; return 0xA747"
 
 [function.isc_term_047a]
 addr         = "0xCD7A"
-name         = "Idle-air term vs 0x0476 - 0x014C (to 0x047A)"
+name         = "Idle-air term vs demand difference"
 group        = "air"
 width        = "word"
 x_signed     = true
 y_signed     = true
-x_name       = "Word 0x0476 - word 0x014C"
+x_name       = "Idle-air demand difference"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 0. Y to 0x047A, added with 0xCD92's to R20, clamped 0..0x7FFF (0xA75D-0xA776)."
+note         = "Flat 0. Y to 0x047A, added with 0xCD92's to R20, clamped 0..0x7FFF (0xA75D-0xA776). In the ROM's terms: input \"Word 0x0476 - word 0x014C\". In the ROM's terms: name \"Idle-air term vs 0x0476 - 0x014C (to 0x047A)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 11; return 0xA75D"
 
 [function.isc_bp_term]
 addr         = "0xCE66"
-name         = "Idle-air term vs BP (0x0757)"
+name         = "Idle-air term vs BP"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "BP (0x0757)"
+x_name       = "BP"
 x_scale      = "1/8"
 x_unit       = "inHg"
 y_scale      = 16
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 0. Y << 4 subtracted from R20 (0xA787-0xA78A); the result, less [Rf6+82], scaled by 0xA809 and capped by [Rf6+84], goes to 0x0316 (0xA7A9)."
+note         = "Flat 0. Y << 4 subtracted from R20 (0xA787-0xA78A); the result, less [Rf6+82], scaled by 0xA809 and capped by [Rf6+84], goes to 0x0316 (0xA7A9). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"Idle-air term vs BP (0x0757)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 11; return 0xA787"
 
 [function.isc_col_0316]
 addr         = "0xCD44"
-name         = "Idle-air demand column normaliser for 0xCEC2"
+name         = "Idle-air demand column normaliser (ISC duty)"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Idle-air demand (0x0316)"
+x_name       = "Idle-air demand"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
 y_unit       = "column"
 y_decimals   = 2
-note         = "Column of 0xCEC2 (0xA7D2). 0x0316 read 3838 at idle and moved with the 0xCE98 and 0xBFE4 pokes."
+note         = "Column of 0xCEC2 (0xA7D2). 0x0316 read 3838 at idle and moved with the 0xCE98 and 0xBFE4 pokes. In the ROM's terms: input \"Idle-air demand (0x0316)\". In the ROM's terms: name \"Idle-air demand column normaliser for 0xCEC2\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 9; return 0xA7D2"
 
 [function.isc_row_03da]
 addr         = "0xCD24"
-name         = "Word 0x03DA row normaliser for 0xCEC2"
+name         = "Load over RPM row normaliser (ISC duty)"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Word 0x03DA"
+x_name       = "Load over RPM"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/256"
 y_unit       = "row"
 y_decimals   = 2
-note         = "Row of 0xCEC2 (0xA7DC). 0x03DA read 5188 at idle MAF 110, 8250 at MAF 160 and 4995 at part load."
+note         = "Row of 0xCEC2 (0xA7DC). 0x03DA read 5188 at idle MAF 110, 8250 at MAF 160 and 4995 at part load. In the ROM's terms: input \"Word 0x03DA\". INFERENCE: aligned with ANTI 0x03A8 (load / f(RPM)); 0x03DA is written from the RPM curve 0xC432 at 0xA7B4. In the ROM's terms: name \"Word 0x03DA row normaliser for 0xCEC2\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 9; return 0xA7DC"
 
 [function.air_term_0410]
 addr         = "0xDA9A"
-name         = "Airflow term (to 0x0410)"
+name         = "Airflow term"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Airflow (0x0098)"
+x_name       = "Airflow"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Y << 5 + airflow is the divisor of airflow / 2; result to 0x0410 (0xA942-0xA958)."
+note         = "Y << 5 + airflow is the divisor of airflow / 2; result to 0x0410 (0xA942-0xA958). In the ROM's terms: input \"Airflow (0x0098)\". In the ROM's terms: name \"Airflow term (to 0x0410)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 12; return 0xA942"
 
 [function.act_d71e]
 addr         = "0xD71E"
-name         = "ACT term at 0xAAAE"
+name         = "ACT term"
 group        = "air"
 width        = "word"
 x_signed     = true
 y_signed     = false
-x_name       = "ACT (Ra8)"
+x_name       = "ACT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Input R42 = ACT (41 recorded). Flat 40960. Compared with words 0x0324/0x0326 (0xAAB6-0xAABF). As T4J1 function.act_f192."
+note         = "Input R42 = ACT (41 recorded). Flat 40960. Compared with words 0x0324/0x0326 (0xAAB6-0xAABF). As T4J1 function.act_f192. In the ROM's terms: input \"ACT (Ra8)\". In the ROM's terms: name \"ACT term at 0xAAAE\"."
 label        = "INFERENCE"
 field_labels = { x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 12; return 0xAAAE"
 
 [function.rpm_thresh_0134]
 addr         = "0xD10E"
-name         = "RPM threshold vs byte 0x0134 (R24.1)"
+name         = "RPM threshold vs time stopped warm"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Byte 0x0134"
+x_name       = "Time stopped warm"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 8
 y_unit       = "rpm"
 y_decimals   = 0
-note         = "Y << 5 + [Rf6+32] is compared with Ra4; R24.1 set when RPM is below it, hysteresis [Rf6+34] (0xAF30-0xAF45)."
+note         = "Y << 5 + [Rf6+32] is compared with Ra4; R24.1 set when RPM is below it, hysteresis [Rf6+34] (0xAF30-0xAF45). In the ROM's terms: input \"Byte 0x0134\". INFERENCE: named after the aligned ANTI (GHAJ0) input, traced there (0x0138 there, seconds stopped while warm). In the ROM's terms: name \"RPM threshold vs byte 0x0134 (R24.1)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 13; return 0xAF30"
 
 [function.load_thresh_e9]
 addr         = "0xCFDA"
-name         = "Load threshold vs RPM (Re9.7)"
+name         = "Load threshold vs RPM"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM (Ra4)"
+x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = "1/32768"
 y_unit       = "Load"
 y_decimals   = 3
-note         = "Flat 0. Compared with Load 0x0312 (0xAFD7); sets Re9.7."
+note         = "Flat 0. Compared with Load 0x0312 (0xAFD7); sets Re9.7. In the ROM's terms: input \"RPM (Ra4)\". In the ROM's terms: name \"Load threshold vs RPM (Re9.7)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 13; return 0xAFD7"
 
 [function.thresh_0314_ect]
 addr         = "0xC4EC"
-name         = "Threshold on word 0x0314 vs ECT (Re4.7)"
+name         = "Second-load threshold vs ECT"
 group        = "air"
 width        = "word"
 x_signed     = true
 y_signed     = false
-x_name       = "ECT (Ra7)"
+x_name       = "ECT"
 x_scale      = 2
 x_unit       = "°F"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Input R3c = ldsbw Ra7 (0xB006). Compared with word 0x0314 (0xB010); Re4.7, hysteresis [Rf4+40]."
+note         = "Input R3c = ldsbw Ra7 (0xB006). Compared with word 0x0314 (0xB010); Re4.7, hysteresis [Rf4+40]. In the ROM's terms: input \"ECT (Ra7)\". In the ROM's terms: name \"Threshold on word 0x0314 vs ECT (Re4.7)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 13; return 0xB010"
 
 [function.thresh_0314_rpm]
 addr         = "0xC508"
-name         = "Threshold on word 0x0314 vs RPM (Rdd.6)"
+name         = "Second-load threshold vs RPM"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM (Ra4)"
+x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Compared with word 0x0314 (0xB02F); Rdd.6, hysteresis [Rf4+40]."
+note         = "Compared with word 0x0314 (0xB02F); Rdd.6, hysteresis [Rf4+40]. In the ROM's terms: input \"RPM (Ra4)\". In the ROM's terms: name \"Threshold on word 0x0314 vs RPM (Rdd.6)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 13; return 0xB02F"
 
 [function.load_thresh_dd5]
 addr         = "0xC524"
-name         = "Load threshold vs RPM (Rdd.5)"
+name         = "Load threshold vs RPM, low load"
 group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "RPM (Ra4)"
+x_name       = "RPM"
 x_scale      = 0.25
 x_unit       = "rpm"
 y_scale      = "1/32768"
 y_unit       = "Load"
 y_decimals   = 3
-note         = "Flat 0. Compared with Load 0x0312 (0xB05A); Rdd.5, hysteresis [Rf4+46]."
+note         = "Flat 0. Compared with Load 0x0312 (0xB05A); Rdd.5, hysteresis [Rf4+46]. In the ROM's terms: input \"RPM (Ra4)\". In the ROM's terms: name \"Load threshold vs RPM (Rdd.5)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 13; return 0xB05A"
 
 [function.curve_b529]
 addr         = "0xD791"
-name         = "Curve at 0xB529 (input R1c)"
+name         = "Curve read after the idle-air limits"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "R1c"
+x_name       = "Input"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 1. Y to R17 (0xB529). Use not traced yet."
+note         = "Flat 1. Y to R17 (0xB529). Use not traced yet. In the ROM's terms: input \"R1c\". Not traced: register R1c at the call. In the ROM's terms: name \"Curve at 0xB529 (input R1c)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
 src          = "vet1-definition/trace-3.md section 14; return 0xB529"
 
+# PIPs per engine cycle, twice the PIPs per revolution.
+[scalar.pipsc]
+name      = "PIPsC"
+addr      = "0xCA12"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "research/05-hardware-io/edis-native/VET1.md sections 1-2: `ldzbw R52,[Rf6+16]` at 0x66E2 reads it (Rf6 + 0x16; the ignition selector [Rf6+2] is 0xC9FE) and indexes the word table at 0x657A; the launch table 0x6580 at 0x665B is PIPsC-indexed too; runs at 3 PIPs per rev"
+
 [profile]
-capabilities = []
+capabilities = ["definition"]
