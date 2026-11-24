@@ -1083,6 +1083,8 @@ pub struct PinNames {
     pub hso: [Option<String>; 16],
     pub lso: [Option<String>; 8],
     pub bidi: [Option<String>; 8],
+    /// DUCE duty-cycle channels 0-7 (`dco:N`).
+    pub dco: [Option<String>; 8],
 }
 
 /// The CART rates (HWREF Table 16-4), the only values a `[dcl]` rate may take.
@@ -4456,6 +4458,7 @@ impl<'t> Walker<'t> {
                     Pin::Hso(i) => &mut n.hso[i as usize],
                     Pin::Lso(i) => &mut n.lso[i as usize],
                     Pin::Bidi(i) => &mut n.bidi[i as usize],
+                    Pin::Dco(i) => &mut n.dco[i as usize],
                     _ => continue,
                 };
                 if slot.is_none() {

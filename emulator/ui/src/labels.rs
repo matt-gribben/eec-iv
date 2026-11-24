@@ -20,6 +20,8 @@ pub struct Labels {
     pub lso: [&'static str; 8],
     /// Bidirectional port (SFR 03) bits 0-7.
     pub bidi: [&'static str; 8],
+    /// DUCE duty-cycle channels 0-7.
+    pub dco: [&'static str; 8],
 }
 
 pub static GENERIC: Labels = Labels {
@@ -29,6 +31,7 @@ pub static GENERIC: Labels = Labels {
     hso: ["HSO0", "HSO1", "HSO2", "HSO3", "HSO4", "HSO5", "HSO6", "HSO7", "HSO8", "HSO9", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"],
     lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
     bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
+    dco: ["DCO0", "DCO1", "DCO2", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"],
 };
 
 /// The ledger's names: its short name, and each pin's signal `display` name (the generic name
@@ -45,6 +48,7 @@ fn from_ledger(l: &'static StrategyLedger) -> Labels {
         hso: pick(&GENERIC.hso, n.map(|n| &n.hso)),
         lso: pick(&GENERIC.lso, n.map(|n| &n.lso)),
         bidi: pick(&GENERIC.bidi, n.map(|n| &n.bidi)),
+        dco: pick(&GENERIC.dco, n.map(|n| &n.dco)),
     }
 }
 

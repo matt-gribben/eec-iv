@@ -234,6 +234,20 @@ impl EecApp {
             }),
         );
 
+        // DUCE channels, where the strategy's labels name one (a module without the chip has
+        // none): each lit while its duty is above zero, with the duty.
+        // Gate: CONSUMERS[labels] "ui Labels".
+        let duce = labels.dco.iter().zip(crate::labels::GENERIC.dco.iter()).any(|(n, g)| n != g).then(|| {
+            v_flex()
+                .gap_1()
+                .pt_1()
+                .child(theme::kv_tip("state-duce", "DUCE", "", glossary::text("state.DUCE")))
+                .child(h_flex().flex_wrap().gap_x_3().gap_y_1().children(labels.dco.iter().enumerate().map(|(n, name)| {
+                    let duty = v.duce[n];
+                    let about = glossary::pin(Port::Dco, n, name);
+                    theme::indicator(format!("{n} {name} {:.0}%", duty * 100.0), duty > 0.0, theme::Role::Ok).id(("dco-ch", n)).tooltip(theme::tip(about))
+                })))
+        });
         let taken: Vec<String> =
             v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect();
 
@@ -262,6 +276,7 @@ impl EecApp {
             .child(lso_lamps)
             .child(theme::kv_tip("state-bidi", "BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), glossary::join(&glossary::sfr(0x03), glossary::text("state.latch"))).pt_1())
             .child(bidi_lamps)
+            .children(duce)
             .child(theme::section_tip("Timer and interrupts", "state-timer-section", glossary::text("state.Timer and interrupts")))
             .child(
                 h_flex()

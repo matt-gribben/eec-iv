@@ -219,6 +219,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.Outputs", "Output ports\nLSO and BIDI, bit by bit."),
     // 02-processors/8061/tables.md §2 (0003 read and write)
     ("state.latch", "Latch: the levels the CPU wrote. Pins: the levels read back."),
+    // 00-index/GLOSSARY.md (DUCE); emulator/src/ledger.rs (Pin::duce_duty: high time / (period + 1))
+    ("state.DUCE", "Duty cycle expander\nEight pulse-width outputs; each shows its duty, the high time over the period."),
     // The State pane's LSO lamps, after the pin's own definition.
     ("state.lso lamp", "Lit while the bit is set, or was set since the last draw,\nso a short pulse shows. LSO (02) shows the latch now."),
     // 02-processors/8061/tables.md §1, §6
@@ -907,10 +909,19 @@ pub const TERMS: &[(&str, &str)] = &[
     // 05-hardware-io/a9l-definition/trace-4.md §3 and GUFB's ledger (KTS on time = PIP time + a
     // calibrated part of the period, for a calibrated window length); ANY1.md §8.3 (HSO 4)
     ("sig.KTS", "Knock window pulse\nOpens the knock circuit's listening window after each PIP."),
-    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 6, bank 1)
-    ("sig.INJ1", "Injector bank 1\nFires the injectors of the first cylinder bank together."),
-    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 7, bank 2)
-    ("sig.INJ2", "Injector bank 2\nFires the injectors of the second cylinder bank together."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 6, bank 1: all of it, bank fire);
+    // 05-hardware-io/vet1-definition/profile-trace.md §3 (HSO 0, cylinder 1, sequential)
+    ("sig.INJ1", "Injector output 1\nOpens injector 1, or on a bank-fire engine every injector of bank 1."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 7, bank 2); vet1-definition/profile-trace.md §3 (HSO 1)
+    ("sig.INJ2", "Injector output 2\nOpens injector 2, or on a bank-fire engine every injector of bank 2."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3 (cylinder n on HSO n-1)
+    ("sig.INJ3", "Injector output 3\nOpens injector 3."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ4", "Injector output 4\nOpens injector 4."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ5", "Injector output 5\nOpens injector 5."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ6", "Injector output 6\nOpens injector 6."),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {
@@ -963,6 +974,8 @@ pub enum Port {
     Ad,
     /// High-speed output channels.
     Hso,
+    /// DUCE duty-cycle channels.
+    Dco,
 }
 
 /// The port and bit of a pin: `LSO bit 5, SFR 02`, `A/D channel C`.
@@ -973,6 +986,7 @@ pub fn identity(port: Port, bit: usize) -> String {
         Port::Hsi => format!("HSI pin {bit}"),
         Port::Ad => format!("A/D channel {bit:X}"),
         Port::Hso => format!("HSO channel {bit}"),
+        Port::Dco => format!("DUCE channel {bit}"),
     }
 }
 
@@ -1139,6 +1153,7 @@ mod tests {
         ("State", "LSO (02)", "sfr.LSO"),
         ("State", "BIDI (03) latch, pins", "sfr.BIDI"),
         ("State", "BIDI latch / pins", "state.latch"),
+        ("State", "DUCE", "state.DUCE"),
         ("State", "TIMER AND INTERRUPTS", "state.Timer and interrupts"),
         ("State", "Timer", "state.Timer"),
         ("State", "In service", "state.In service"),
@@ -1366,7 +1381,8 @@ mod tests {
                 .chain(names.hsi.iter().zip(generic.hsi.iter()))
                 .chain(names.hso.iter().zip(generic.hso.iter()))
                 .chain(names.lso.iter().zip(generic.lso.iter()))
-                .chain(names.bidi.iter().zip(generic.bidi.iter()));
+                .chain(names.bidi.iter().zip(generic.bidi.iter()))
+                .chain(names.dco.iter().zip(generic.dco.iter()));
             for (n, g) in all {
                 if n != g && def(&format!("sig.{n}")).is_none() {
                     missing.push(n.to_string());
