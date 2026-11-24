@@ -28,7 +28,9 @@
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok` (all three put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
-//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect phase NAME`
+//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
+//! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
+//! strategy with three-digit codes), `expect phase NAME`
 //! and `wait until phase NAME [timeout S]`, `expect phases A B C ...` (the phases seen since the
 //! routine started include these, in this order), `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
@@ -270,6 +272,8 @@ pub enum Action {
     WaitUntil { signal: Signal, cmp: Cmp, timeout: f64 },
     Expect { signal: Signal, cmp: Cmp },
     ExpectCodes(Vec<u16>),
+    /// The latest fast block, without its separator, holds only the pass code: all 11 or all 111.
+    ExpectPass,
     /// The phases seen since the routine started include these, in this order.
     ExpectPhases(Vec<StartPhase>),
     Log(String),
@@ -517,6 +521,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                     return Err(err("expect phases needs at least one phase".into()));
                 }
                 Action::ExpectPhases(phases)
+            }
+            "expect" if words.get(1) == Some(&"codes") && words.get(2) == Some(&"pass") => {
+                if words.len() > 3 {
+                    return Err(err(format!("unexpected '{}'", words[3..].join(" "))));
+                }
+                Action::ExpectPass
             }
             "expect" if words.get(1) == Some(&"codes") => {
                 let codes = words[2..]
@@ -996,6 +1006,18 @@ impl RoutineRun {
                     None => self.push(t, line, LogKind::Fail, format!("codes: wanted {want_s}, none sent")),
                 }
             }
+            Action::ExpectPass => {
+                let blocks = host.codes();
+                let got = blocks.iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty());
+                match got {
+                    Some(b) if codes_pass(b) => self.push(t, line, LogKind::Pass, "codes pass".to_string()),
+                    Some(b) => {
+                        let got_s = b.codes.iter().map(u16::to_string).collect::<Vec<_>>().join(" ");
+                        self.push(t, line, LogKind::Fail, format!("codes: wanted pass, got {got_s}"))
+                    }
+                    None => self.push(t, line, LogKind::Fail, "codes: wanted pass, none sent".to_string()),
+                }
+            }
             Action::ExpectPhases(want) => {
                 let names = |ps: &[StartPhase]| ps.iter().map(|p| p.name()).collect::<Vec<_>>().join(" ");
                 let want_s = names(want);
@@ -1027,7 +1049,7 @@ impl Routine {
 
     /// Whether any step grounds or opens STI or expects trouble codes (a self-test profile).
     pub fn uses_self_test(&self) -> bool {
-        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_)))
+        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_) | Action::ExpectPass))
     }
 
     /// Whether any step is a key cycle or turns the key to Off or Acc, which power the module off
@@ -1037,12 +1059,21 @@ impl Routine {
     }
 }
 
+/// Whether a fast block is a pass: its codes without the separator (on-demand and memory) are
+/// not empty and are all the pass code, 11 (A9L's two-digit codes) or 111 (ANY1's three-digit
+/// ones; FACT, run `koeo_pass`). A block of the separator alone is not a pass.
+pub fn codes_pass(b: &StoBlock) -> bool {
+    let (on_demand, memory) = b.split_at_separator();
+    let codes: Vec<u16> = on_demand.into_iter().chain(memory).collect();
+    !codes.is_empty() && (codes.iter().all(|&c| c == 11) || codes.iter().all(|&c| c == 111))
+}
+
 /// Steps that mean nothing without the engine simulator. (`stop` does nothing without one, so a
 /// self-test routine that starts with it also runs on the bench.) The key needs it only for
 /// START (a starter to crank); the start phase is the strategy's.
 fn needs_engine(a: &Action) -> bool {
     match a {
-        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPhases(_) | Action::Log(_) => false,
+        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }
@@ -1594,6 +1625,60 @@ mod tests {
                 [(LogKind::Fail, "fuel-pump clear: not available".to_string()), (LogKind::Fail, "fuel-pump set: not available".to_string())],
                 "{source:?}"
             );
+        }
+    }
+
+    /// `expect codes pass`: the latest fast block, without its separator, is all 11 or all 111;
+    /// the log reads "codes pass" or names what was sent.
+    #[test]
+    fn expect_codes_pass_takes_eleven_or_one_eleven() {
+        assert_eq!(parse("expect codes pass\n").unwrap().steps[0].action, Action::ExpectPass);
+        assert!(parse("expect codes pass 11\n").unwrap_err().message.contains("unexpected '11'"));
+        let block = |codes: &[u16]| StoBlock { class: PulseClass::Fast, start: 0.0, end: 0.0, pulses: 0, codes: codes.to_vec() };
+        for (codes, pass) in [
+            (&[11, 10, 11][..], true),
+            (&[11][..], true),
+            (&[111, 10, 111][..], true),
+            (&[111][..], true),
+            (&[11, 10, 111][..], false),
+            (&[226, 10, 111][..], false),
+            (&[11, 10, 12][..], false),
+            (&[10][..], false),
+        ] {
+            assert_eq!(codes_pass(&block(codes)), pass, "{codes:?}");
+        }
+        // Through a run: the latest fast block decides, and the log says what it saw.
+        struct Codes(Vec<StoBlock>);
+        impl RoutineHost for Codes {
+            fn now_s(&self) -> f64 {
+                0.0
+            }
+            fn engine(&mut self) -> Option<&mut EngineSim> {
+                None
+            }
+            fn readings(&self) -> Option<A9lReadings> {
+                None
+            }
+            fn set_sti(&mut self, _: bool) {}
+            fn key_cycle(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn codes(&mut self) -> Vec<StoBlock> {
+                self.0.clone()
+            }
+        }
+        let mut slow = block(&[226, 226]);
+        slow.class = PulseClass::Slow;
+        for (blocks, text) in [
+            (vec![block(&[10]), block(&[111, 10, 111]), slow], "codes pass"),
+            (vec![block(&[111, 10, 111]), block(&[226, 10, 111])], "codes: wanted pass, got 226 10 111"),
+            (vec![block(&[10])], "codes: wanted pass, got 10"),
+            (vec![], "codes: wanted pass, none sent"),
+        ] {
+            let mut run = RoutineRun::new(parse("expect codes pass\n").unwrap());
+            run.poll(&mut Codes(blocks));
+            let check = run.log.iter().find(|l| matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| (l.kind == LogKind::Pass, l.text.as_str()));
+            assert_eq!(check, Some((text == "codes pass", text)));
         }
     }
 

@@ -5,6 +5,10 @@
 //! the continuous-memory code 512 (FACT: runs `koeo_default_hso9` and `koeo_default_long_hso9`,
 //! `research/05-hardware-io/edis-native/ANY1.md` §11.8). The core, the session and a routine host
 //! decode them from the same line (eec-run: `eec_run_gates.rs`).
+//!
+//! On the bench (EDIS E4 step S4, `[bench]`, F12): A/C (HSI 4) held low, the IDM heartbeat on
+//! HSI 7, MAF 16 and NDS 256 counts, OCC and the fuel-pump monitor following the outputs; after a
+//! key cycle that keeps the KAM, KOEO passes: 111, separator, 111 (FACT, run `koeo_pass`).
 
 mod common;
 
@@ -14,7 +18,7 @@ use eec_emu::ledger::{Pin, Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::periph::{HsoEvent, STATES_PER_SECOND};
 use eec_emu::routine::{BenchHost, RoutineHost};
-use eec_emu::session::{Command, RunLength, Session, Value};
+use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
 use eec_emu::sto::{PulseClass, StoBlock};
 
 /// ANY1.bin, relative to `common::corpus()`.
@@ -70,19 +74,10 @@ fn any1_koeo_with_sti_only_reports_its_seven_codes() {
     assert_eq!(blocks_of(&raw).0.codes, [591, 211, 225, 395, 262, 655, 565, 10, 125]);
 }
 
-/// A session opened by ANY1's real path finds the ledger beside it and returns the same codes
-/// from `codes`; the HSO log never filled between harvests.
-#[test]
-fn any1_codes_through_the_session() {
-    let Some(rom) = common::required(ROM) else { return };
-    let mut s = Session::with_registry(common::library());
-    let info = s.execute(Command::Load { path: real(), image: rom }).unwrap();
-    assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
-    s.execute(Command::SetHsi { pins: STI_GROUNDED }).unwrap();
-    s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
+/// The session's `codes` response as blocks (class and codes).
+fn session_blocks(s: &mut Session) -> Vec<StoBlock> {
     let v = s.execute(Command::Codes).unwrap();
-    let blocks: Vec<StoBlock> = v
-        .get("blocks")
+    v.get("blocks")
         .and_then(Value::as_list)
         .unwrap()
         .iter()
@@ -97,7 +92,20 @@ fn any1_codes_through_the_session() {
             pulses: 0,
             codes: b.get("codes").and_then(Value::as_list).unwrap().iter().map(|c| c.as_f64().unwrap() as u16).collect(),
         })
-        .collect();
+        .collect()
+}
+
+/// A session opened by ANY1's real path finds the ledger beside it and returns the same codes
+/// from `codes`; the HSO log never filled between harvests.
+#[test]
+fn any1_codes_through_the_session() {
+    let Some(rom) = common::required(ROM) else { return };
+    let mut s = Session::with_registry(common::library());
+    let info = s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
+    s.execute(Command::SetHsi { pins: STI_GROUNDED }).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
+    let blocks = session_blocks(&mut s);
     assert_fast(&blocks);
     assert_eq!(&blocks_of(&blocks).1.expect("a slow block").codes[..3], &[159, 121, 522]);
     let out = s.execute(Command::Outputs { last: Some(0) }).unwrap();
@@ -145,4 +153,79 @@ fn bench_host_decodes_an_hso_line_from_key_on() {
     assert_eq!(codes.iter().find(|b| b.class == PulseClass::Slow).map(|b| b.codes.clone()), Some(vec![12]), "{codes:?}");
     host.key_cycle().unwrap();
     assert!(host.codes().iter().all(|b| b.codes.is_empty()), "nothing from before the key-on");
+}
+
+/// KOEO on the bench, as run `koeo_pass` drives it: the image opened by `path` (the ledger beside
+/// it), the bench plant, 5 s to write the KAM, a key cycle (without it the memory code is 512),
+/// STI grounded, 15 s. Returns the last fast block's codes split at the separator.
+fn bench_koeo(path: &str, rom: Vec<u8>) -> (Vec<u16>, Vec<u16>) {
+    let mut s = Session::with_registry(common::library());
+    let info = s.execute(Command::Load { path: path.into(), image: rom }).unwrap();
+    assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{info:?}");
+    s.execute(Command::Plant(PlantKind::Bench)).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(5.0))).unwrap();
+    s.execute(Command::KeyCycle).unwrap();
+    RoutineHost::set_sti(&mut s, true);
+    s.execute(Command::Run(RunLength::Seconds(15.0))).unwrap();
+    let blocks = session_blocks(&mut s);
+    blocks.iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).unwrap_or_else(|| panic!("no fast block: {blocks:?}")).split_at_separator()
+}
+
+/// ANY1 declares `bench`: the bench holds A/C (HSI 4) low and drives the IDM heartbeat on HSI 7
+/// (both its own lines), and KOEO passes, 111 then 111 after the separator (FACT, run
+/// `koeo_pass`).
+#[test]
+fn any1_koeo_on_the_bench_passes() {
+    let Some(rom) = common::required(ROM) else { return };
+    let b = any1().profile.bench.as_ref().expect("ANY1 declares bench");
+    assert_eq!((b.koeo_hsi_low.as_slice(), b.idm_hsi, b.koeo_idm_half_period_states), (&[4u8][..], Some(7), Some(1250)));
+    assert_eq!(b.koeo_ad, [(6, 16), (7, 176), (10, 256)]);
+    let mut s = Session::with_registry(common::library());
+    s.execute(Command::Load { path: real(), image: rom.clone() }).unwrap();
+    let r = s.execute(Command::Plant(PlantKind::Bench)).unwrap();
+    assert_eq!(r.get("owned_hsi").and_then(Value::as_f64), Some(f64::from(1u8 << 4 | 1 << 7)), "{r:?}");
+    assert_eq!(bench_koeo(&real(), rom), (vec![111], vec![111]));
+}
+
+/// The same bench with `koeo_idm_half_period_states` removed, in a temporary copy of ANY1's folder
+/// (ledger, `code.sig` and the image, opened by the copy's path so the edited ledger beside it is
+/// read): no heartbeat, so KOEO reports 226 (FACT, run `koeo_no_idm`).
+#[test]
+fn any1_koeo_without_the_idm_heartbeat_reports_226() {
+    let Some(rom) = common::required(ROM) else { return };
+    let folder = common::corpus().join("58665f2f");
+    // A strategy folder is named after its strategy (ledger-beside-rom.md D10).
+    let top = std::env::temp_dir().join(format!("eec-any1-no-idm-{}", std::process::id()));
+    let dir = top.join("58665f2f");
+    let _ = std::fs::remove_dir_all(&top);
+    std::fs::create_dir_all(dir.join("roms")).unwrap();
+    let text = std::fs::read_to_string(folder.join("ledger.toml")).unwrap();
+    let line = text.lines().find(|l| l.starts_with("koeo_idm_half_period_states")).expect("the key").to_string();
+    std::fs::write(dir.join("ledger.toml"), text.replacen(&format!("{line}\n"), "", 1)).unwrap();
+    std::fs::copy(folder.join("code.sig"), dir.join("code.sig")).unwrap();
+    let file = dir.join("roms/ANY1.bin");
+    std::fs::write(&file, &rom).unwrap();
+    let codes = bench_koeo(file.to_str().unwrap(), rom);
+    std::fs::remove_dir_all(&top).unwrap();
+    assert_eq!(codes, (vec![226], vec![111]));
+}
+
+/// The built-in KOEO routine (`expect codes pass`) through the session's routine command on the
+/// bench, as A9L's runs (`session_a9l::koeo_routine_on_the_bench`). ANY1 declares no engine
+/// profile in this step, so a `BenchHost` (which needs one) cannot hold it.
+#[test]
+fn the_koeo_routine_passes_on_any1() {
+    let Some(rom) = common::required(ROM) else { return };
+    let mut s = Session::with_registry(common::library());
+    s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    s.execute(Command::Plant(PlantKind::Bench)).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Builtin("koeo".into()), max_seconds: None }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    assert_eq!((r.get("passed").and_then(Value::as_f64), r.get("failed").and_then(Value::as_f64)), (Some(1.0), Some(0.0)), "{r:?}");
+    let texts: Vec<&str> = r.get("log").and_then(Value::as_list).unwrap().iter().filter(|l| l.get("kind").and_then(Value::as_str) == Some("pass")).filter_map(|l| l.get("text").and_then(Value::as_str)).collect();
+    assert_eq!(texts, ["codes pass", "Finished: 1 passed"]);
+    let blocks = session_blocks(&mut s);
+    let fast = blocks.iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).unwrap();
+    assert_eq!(fast.codes, [111, 10, 111]);
 }

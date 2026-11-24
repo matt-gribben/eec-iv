@@ -5,5 +5,5 @@ wait 2
 key cycle
 sti ground
 wait 57
-expect codes 11 10 11
+expect codes pass
 sti open

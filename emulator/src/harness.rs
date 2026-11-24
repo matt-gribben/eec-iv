@@ -70,18 +70,24 @@ impl InputModel for Static {
 }
 
 /// A strategy's KOEO bench models, from its ledger's bench profile: OCC follows the outputs the
-/// output-circuit check toggles, and the fuel-pump monitor follows the pump.
+/// output-circuit check toggles, the fuel-pump monitor follows the pump, the profile's rest-low
+/// HSI lines are held low, and the IDM heartbeat runs on its HSI pin.
 #[derive(Clone, Debug)]
 pub struct A9lBench {
     /// OCC follows the tested actuators. Without it A9L's KOEO posts 81/82/84/85/87.
     pub occ: bool,
     /// The fuel-pump monitor follows the pump. Without it A9L's KOEO posts 96 (or 95).
     pub fpm: bool,
+    /// The bench drives the profile's IDM heartbeat (`koeo_idm_half_period_states`). Off inside
+    /// `EngineSim`, whose ignition model owns IDM. Without it ANY1's KOEO posts 226.
+    pub idm: bool,
     profile: &'static BenchProfile,
     /// The profile's OCC outputs as masks: LSO bits, BIDI bits, and external port bits.
     occ_lso: u8,
     occ_bidi: u8,
     occ_ports: Vec<(u16, u8)>,
+    /// The profile's `koeo_hsi_low` lines as a mask (bit n = HSIn).
+    rest_low: u8,
 }
 
 impl A9lBench {
@@ -99,11 +105,31 @@ impl A9lBench {
                 _ => {}
             }
         }
-        A9lBench { occ: true, fpm: true, profile: p, occ_lso, occ_bidi, occ_ports }
+        let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
+        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_ports, rest_low }
     }
 
     pub fn profile(&self) -> &'static BenchProfile {
         self.profile
+    }
+
+    /// HSI lines the bench holds low (bit n = HSIn): 0 for GUFB.
+    pub fn rest_low_hsi(&self) -> u8 {
+        self.rest_low
+    }
+
+    /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states), while `idm`.
+    pub fn idm_wave(&self) -> Option<(u8, u64)> {
+        let p = self.profile;
+        if self.idm { Some((p.idm_hsi?, p.koeo_idm_half_period_states?)) } else { None }
+    }
+
+    /// The bench leaves the module (another plant, or none): its IDM generator stops, since the
+    /// pin's next owner may never retune it (an engine drives IDM by scheduled edges).
+    pub fn leave(&self, cpu: &mut Cpu) {
+        if let Some((pin, _)) = self.idm_wave() {
+            cpu.bus.periph.set_hsi_square_wave(pin, 0);
+        }
     }
 }
 
@@ -128,10 +154,26 @@ impl InputModel for A9lBench {
             let on = p.fpm_follows.output_on(lso, bidi, &cpu.bus);
             cpu.bus.set_input_port(p.fpm_port, (on as u8) << p.fpm_bit);
         }
+        let periph = &mut cpu.bus.periph;
+        if periph.hsi_pins() & self.rest_low != 0 {
+            // FACT (ANY1 run koeo_ac_on): 539 with HSI 4 high; INFERENCE: the bench's A/C is off.
+            periph.set_hsi_pins(periph.hsi_pins() & !self.rest_low);
+        }
+        if let Some((pin, half)) = self.idm_wave() {
+            // FACT (ANY1 runs koeo_pass, koeo_idm_1k): a 2 kHz square wave is inside the
+            // heartbeat window 130 ± 127 µs; the module's real heartbeat is UNKNOWN (hardware).
+            if periph.hsi_square_wave(pin) != half {
+                periph.set_hsi_square_wave(pin, half);
+            }
+        }
     }
 
     fn owned_ad(&self) -> u16 {
         if self.occ { 1 << self.profile.occ_ad } else { 0 }
+    }
+
+    fn owned_hsi(&self) -> u8 {
+        self.rest_low | self.idm_wave().map_or(0, |(pin, _)| 1 << pin)
     }
 }
 
@@ -149,12 +191,16 @@ pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
 }
 
 /// Configure the inputs for a KOEO run with every sensor in range: STI grounded (the self-test
-/// profile's pin), the bench profile's BP wave, and its KOEO A/D counts. Every other HSI input is
-/// high.
+/// profile's pin), the bench profile's rest-low lines low, its BP wave and IDM heartbeat, and its
+/// KOEO A/D counts. Every other HSI input is high.
 pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut Cpu) {
     let p = &mut cpu.bus.periph;
-    p.set_hsi_pins(!(1 << self_test.sti_hsi));
+    let low = bench.koeo_hsi_low.iter().fold(1u8 << self_test.sti_hsi, |m, &pin| m | 1 << pin);
+    p.set_hsi_pins(!low);
     p.set_hsi_square_wave(bench.bp_hsi, bench.bp_half_period_states);
+    if let (Some(pin), Some(half)) = (bench.idm_hsi, bench.koeo_idm_half_period_states) {
+        p.set_hsi_square_wave(pin, half);
+    }
     for &(ch, v) in &bench.koeo_ad {
         p.ad_inputs[ch] = v;
     }
@@ -319,6 +365,68 @@ mod tests {
         v.extend(code(2, 3, 4000));
         v.extend(code(2, 3, 4000));
         v
+    }
+
+    /// A bench profile with ANY1's rest-low line (A/C on HSI 4) and IDM heartbeat (HSI 7, 2 kHz),
+    /// or with neither, as GUFB's.
+    fn bench(any1: bool) -> &'static BenchProfile {
+        Box::leak(Box::new(BenchProfile {
+            bp_hsi: 2,
+            bp_half_period_states: 15_700,
+            koeo_ad: vec![(6, 16), (10, 256)],
+            occ_ad: 3,
+            occ_outputs: vec![Pin::Lso(7)],
+            occ_base_counts: 256,
+            occ_step_counts: 48,
+            fpm_port: 0x0930,
+            fpm_bit: 3,
+            fpm_follows: Pin::Lso(7),
+            koeo_hsi_low: if any1 { vec![4] } else { Vec::new() },
+            koeo_idm_half_period_states: any1.then_some(1250),
+            idm_hsi: any1.then_some(7),
+        }))
+    }
+
+    /// F12 and the IDM heartbeat: the bench holds its rest-low lines low whatever drives them
+    /// high, runs the IDM square wave on its pin (owning both), stops it when it leaves, and
+    /// leaves the IDM pin alone with `idm` off (inside `EngineSim`). `koeo_inputs` sets the same
+    /// lines. A profile with neither key (GUFB) owns no HSI line.
+    #[test]
+    fn bench_holds_its_rest_lines_low_and_drives_idm() {
+        let p = bench(true);
+        let mut cpu = Cpu::new(Bus::new());
+        cpu.bus.periph.set_hsi_pins(0xFF);
+        let mut b = A9lBench::from_profile(p);
+        assert_eq!((b.rest_low_hsi(), b.owned_hsi(), b.idm_wave()), (1 << 4, 1 << 4 | 1 << 7, Some((7, 1250))));
+        let edges = cpu.bus.periph.hsi_edges[7].total();
+        for _ in 0..100 {
+            b.update(&mut cpu);
+            assert_eq!(cpu.bus.periph.hsi_pins() >> 4 & 1, 0, "HSI 4 held low");
+            cpu.bus.periph.tick(125);
+            // Something drives the line high again: the next update pulls it down.
+            cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() | 1 << 4);
+        }
+        assert_eq!(cpu.bus.periph.hsi_square_wave(7), 1250);
+        // 12,500 states at a 1250-state half period: about ten edges.
+        let n = cpu.bus.periph.hsi_edges[7].total() - edges;
+        assert!((9..=10).contains(&n), "{n} IDM edges");
+        b.leave(&mut cpu);
+        assert_eq!(cpu.bus.periph.hsi_square_wave(7), 0, "the heartbeat stops with the bench");
+        // Inside the engine: the rest-low line still, but not IDM.
+        b.idm = false;
+        b.update(&mut cpu);
+        assert_eq!((b.owned_hsi(), b.idm_wave(), cpu.bus.periph.hsi_square_wave(7)), (1 << 4, None, 0));
+        // koeo_inputs: STI and the rest-low line low, the BP wave and the heartbeat on.
+        let mut cpu = Cpu::new(Bus::new());
+        koeo_inputs(p, &profile(Pin::Hso(9)), &mut cpu);
+        let q = &cpu.bus.periph;
+        assert_eq!((q.hsi_pins(), q.hsi_square_wave(2), q.hsi_square_wave(7)), (!(1 << 3 | 1 << 4), 15_700, 1250));
+        // GUFB's: nothing owned, nothing held, no heartbeat.
+        let g = A9lBench::from_profile(bench(false));
+        assert_eq!((g.rest_low_hsi(), g.owned_hsi(), g.idm_wave()), (0, 0, None));
+        let mut cpu = Cpu::new(Bus::new());
+        koeo_inputs(bench(false), &profile(Pin::Lso(5)), &mut cpu);
+        assert_eq!((cpu.bus.periph.hsi_pins(), cpu.bus.periph.hsi_square_wave(7)), (!(1 << 3), 0));
     }
 
     #[test]

@@ -690,7 +690,13 @@ impl EngineSim {
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
-            bench: A9lBench::from_profile(cfg.ledger.bench()),
+            // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
+            // stay low under the engine too (F12).
+            bench: {
+                let mut b = A9lBench::from_profile(cfg.ledger.bench());
+                b.idm = false;
+                b
+            },
             last_state: 0,
             next_step: 0,
             step_state: 0,
@@ -1287,7 +1293,7 @@ impl InputModel for EngineSim {
     }
 
     fn owned_hsi(&self) -> u8 {
-        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
+        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi | self.bench.rest_low_hsi()
     }
 
     /// The key's edges drive the plant (build plan D19): the Start edge engages the starter

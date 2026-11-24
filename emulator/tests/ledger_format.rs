@@ -845,6 +845,38 @@ fn sto_on_a_port_out_pin_is_refused() {
     refused(&sto_on("port_out:0x092F.5"), "capability.self_test", "self_test.sto naming a signal on an lso or hso pin");
 }
 
+/// GUFB's text with `[bench]` given `lines` after its `fpm_follows` line.
+fn bench_with(lines: &str) -> String {
+    let at = text().lines().find(|l| l.starts_with("fpm_follows")).expect("fpm_follows");
+    edit(text(), at, &format!("{at}\n{lines}"))
+}
+
+/// F12 and the IDM heartbeat (§4.15): `koeo_hsi_low` names signals on HSI pins, and
+/// `koeo_idm_half_period_states` is a positive integer that needs the `idm` signal on an HSI pin,
+/// resolved into `BenchProfile.idm_hsi`. GUFB sets neither key: nothing held low, no heartbeat.
+#[test]
+fn koeo_idm_needs_an_idm_signal_on_an_hsi_pin() {
+    let src = "label = \"FACT\", src = \"research/05-hardware-io/edis-native/ANY1.md section 9.4\"";
+    let low = |v: &str| format!("koeo_hsi_low = {{ v = {v}, {src} }}");
+    let idm = |v: &str| format!("koeo_idm_half_period_states = {{ v = {v}, {src} }}");
+    let b = parse(text()).unwrap().profile.bench.unwrap();
+    assert_eq!((b.koeo_hsi_low.len(), b.koeo_idm_half_period_states, b.idm_hsi), (0, None, None), "GUFB");
+    let l = parse(&bench_with(&format!("{}\n{}", low("[\"cid\", \"vss\"]"), idm("1250")))).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.unwrap();
+    assert_eq!((b.koeo_hsi_low, b.koeo_idm_half_period_states, b.idm_hsi), (vec![5, 6], Some(1250), Some(7)));
+    // The heartbeat needs signal.idm on an hsi pin.
+    let off_hsi = edit(&bench_with(&idm("1250")), "idm      = { pin = \"hsi:7\"", "idm      = { pin = \"lso:3\"");
+    let r = refused(&off_hsi, "bench.koeo_idm_half_period_states", "needs signal.idm on an hsi pin");
+    let p = r.problems.iter().find(|p| p.field == "bench.koeo_idm_half_period_states").unwrap();
+    assert!(p.reason.starts_with(&format!("line {}: ", line_of(&off_hsi, "koeo_idm_half_period_states"))), "{r}");
+    refused(&bench_with(&idm("0")), "bench.koeo_idm_half_period_states", "0 is outside 1-");
+    refused(&bench_with(&idm("\"2 kHz\"")), "bench.koeo_idm_half_period_states", "v is an integer");
+    // Every line held low is a signal on an hsi pin.
+    refused(&bench_with(&low("[\"fp\"]")), "bench.koeo_hsi_low", "signal.fp is not on an hsi pin");
+    refused(&bench_with(&low("[\"nope\"]")), "bench.koeo_hsi_low", "no signal 'nope'");
+    refused(&bench_with(&low("[4]")), "bench.koeo_hsi_low", "v names signals");
+}
+
 /// F9: `fast_digit_order` is a field whose `v` is a permutation of 1, 2 and 3; absent, the
 /// order is as sent.
 #[test]

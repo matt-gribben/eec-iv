@@ -944,7 +944,7 @@ of `text` or `builtin`.
 
 Routines with driving steps need the engine plant. Without it the routine stops at once with
 `"status":"aborted"`. Steps that only use the module (`key cycle`, `key off`/`acc`/`on`,
-`sti ground`, `wait`, `expect codes`, `expect phase`, `expect phases`) also run on the bench;
+`sti ground`, `wait`, `expect codes`, `expect codes pass`, `expect phase`, `expect phases`) also run on the bench;
 `key start` needs the engine plant, as `start` does. `key off` and `key acc` need a key-cycle
 profile, as `key cycle` does. `start` with the key Off or Acc stops the routine at once with
 `"reason":"Ignition off"`.
@@ -1208,7 +1208,10 @@ echo '{"cmd":"log"}' >> experiment.jsonl     # at the end of a script
 {"cmd":"codes"}
 ```
 
-The routine key-cycles, grounds STI, waits 57 s, checks for codes 11 10 11, and opens STI again.
+The routine key-cycles, grounds STI, waits 57 s, checks for the pass code (`expect codes pass`:
+the latest fast block, its separator aside, is all 11, or all 111 on a strategy with three-digit
+codes) and opens STI again. A9L sends 11 10 11. ANY1 (58665f2f) passes on its bench the same way,
+with 111 10 111: its bench holds A/C (HSI 4) low and drives the IDM heartbeat on HSI 7.
 
 ### Does a table cell move an output? (a probe)
 

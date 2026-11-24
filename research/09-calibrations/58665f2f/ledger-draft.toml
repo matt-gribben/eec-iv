@@ -8,8 +8,8 @@ schema = "ledger/1"
 # Lines marked "# proposed" use keys the format does not have yet; section 10 of ANY1.md lists
 # every format and emulator change these sections need. The EDIS E4 build moves each section into
 # ledger.toml with the step that makes the format take it, and adds its capability there:
-# bench ([bench]), dashboard ([readings]), engine ([plant], [plant.inputs], [plant.ignition])
-# and phase (the roles listed at the end).
+# dashboard ([readings]), engine ([plant], [plant.inputs], [plant.ignition]) and phase (the
+# roles listed at the end).
 
 [readings]
 rpm          = "ram.rpmx4"
@@ -28,19 +28,6 @@ lambse1      = "ram.lambse1"
 open_loop    = "ram.olflg"  # proposed: the inverse of closed_loop
 load         = "ram.load"
 lugtmr       = "ram.lugtmr"
-
-[bench]
-bp                    = "signal.bp"
-bp_half_period_states = { v = 15700, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: not needed (BP is inferred; run koeo_bp_wave equals koeo_pass); kept because the format requires it" }
-koeo_ad_counts        = { v = [["maf", 16], ["nds", 256]], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: KOEO MAF below 20 counts ([0xD874], 0x389F), else 158/159; NDS 522 at 512 counts, none at 256 (runs koeo_maf_7b, koeo_ad10_200); every other channel passes at the 512 default" }
-koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: 539 with HSI4 high (run koeo_ac_on)" }  # proposed
-koeo_idm_half_period_states = { v = 1250, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: a 2 kHz square wave (250 us edges) is inside the heartbeat window 3-257 us and passes (run koeo_pass); 1 kHz does not (run koeo_idm_1k)" }  # proposed
-occ                   = "signal.occ"
-occ_outputs           = { v = ["fp", "canp", "evr"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: the OCC script 0x3A1B-0x3ABD tests fp (556, needs 25 counts), canp (565, 36 counts) and evr (558, 0) on ANY1.bin" }
-occ_base_counts       = { v = 256, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: bench model; run koeo_pass" }
-occ_step_counts       = { v = 48, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: above the 36-count threshold [0xD8E0]; run koeo_pass" }
-fpm                   = "signal.fpm"
-fpm_follows           = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: 543 when the monitor stays low with the pump on (run koeo_no_fpm)" }
 
 [plant]
 injector_banks     = { v = [0, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: run ego_pairing: EGO1 (ad11) moves 0x0360 and 0x035C (HSO 6), EGO2 (ad4) moves 0x0362 and 0x035E (HSO 7)" }

@@ -355,6 +355,7 @@ the STI/STO tools read) and 0x092F.5 the lamp.
 | STI grounded (HSI 3 low) | no self-test | FACT |
 | HSI 4 (A/C) low | 539 (`koeo_ac_on`) | FACT |
 | MAF (ad6) below 20 counts ([0xD874] = 1280 at 0x389F, R7E = 0xD80F) | 159 (`koeo_maf_7b`) | FACT |
+| TP (ad7) 176 counts (0xB0) | 121 at 512 (`koeo_default`; missing from this list until EDIS E4 S4, whose bench without it still sent 121) | FACT |
 | NDS (ad10) 256 counts | 522 at 512 (`koeo_ad10_200`) | FACT |
 | OCC on ad3: 256 counts plus 48 per output on among LSO 7, LSO 2 and BIDI 1 | 565 and 556 (`koeo_no_occ`) | FACT that the check needs it; the model is INFERENCE |
 | FPM (port 0x0930 bit 3) follows LSO 7 | 543 (`koeo_no_fpm`) | FACT; the mirror is INFERENCE |

@@ -1935,10 +1935,15 @@ impl Session {
         let ledger = self.img().ledger;
         let st = self.st_mut();
         if st.plant.kind() != kind {
-            if let Plant::Engine(e) = &mut st.plant {
-                // The engine leaves: stop its crank signal and road-speed pulses.
-                e.key_off(&mut st.cpu);
-                st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+            match &mut st.plant {
+                Plant::Engine(e) => {
+                    // The engine leaves: stop its crank signal and road-speed pulses.
+                    e.key_off(&mut st.cpu);
+                    st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                }
+                // The bench leaves: its IDM heartbeat stops.
+                Plant::Bench(b) => b.leave(&mut st.cpu),
+                Plant::None => {}
             }
             // The plant's input ports go with it (the next plant sets its own on its first update).
             let ports = st.plant.owned_ports();
@@ -3377,8 +3382,9 @@ fn generator_pins(st: &State) -> u8 {
 
 /// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
 /// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
-/// rate changes), and the pin levels on pins no generator drives. With unchanged inputs it
-/// changes nothing.
+/// rate changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
+/// rest-low lines are its own (`A9lBench::owned_hsi`), so they are left to it. With unchanged
+/// inputs it changes nothing.
 fn apply_inputs(st: &mut State) {
     let owned_ad = st.plant.owned_ad();
     let owned_hsi = st.plant.owned_hsi();

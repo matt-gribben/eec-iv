@@ -611,6 +611,13 @@ pub struct BenchProfile {
     pub fpm_port: u16,
     pub fpm_bit: u8,
     pub fpm_follows: Pin,
+    /// HSI lines held low on the bench (`koeo_hsi_low`), under the engine plant too (F12):
+    /// ANY1's KOEO posts 539 with A/C requested (HSI 4 high). Empty for GUFB.
+    pub koeo_hsi_low: Vec<u8>,
+    /// Half period of the KOEO IDM heartbeat in machine states (`koeo_idm_half_period_states`),
+    /// and the `idm` signal's HSI pin it is driven on; both `None` without the key (GUFB).
+    pub koeo_idm_half_period_states: Option<u64>,
+    pub idm_hsi: Option<u8>,
 }
 
 impl BenchProfile {
@@ -3992,7 +3999,12 @@ impl<'t> Walker<'t> {
 
         // [bench]
         let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("bench", bt, &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"], false);
+        self.keys(
+            "bench",
+            bt,
+            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "koeo_hsi_low", "koeo_idm_half_period_states"],
+            false,
+        );
         let sig_ref = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<String> {
             let r = w.str_(sec, t, line, key, false)?;
             if !(r.starts_with("signal.") && exists(&r)) {
@@ -4045,6 +4057,8 @@ impl<'t> Walker<'t> {
         let b_base = if bt.get("occ_base_counts").is_some() { self.field_int("bench", bt, bline, "occ_base_counts", 0, 1023) } else { None };
         let b_step = if bt.get("occ_step_counts").is_some() { self.field_int("bench", bt, bline, "occ_step_counts", 0, 1023) } else { None };
         let b_fpm_follows = names_field(self, "bench", bt, bline, "fpm_follows");
+        let b_hsi_low = names_field(self, "bench", bt, bline, "koeo_hsi_low");
+        let b_idm_half = if bt.get("koeo_idm_half_period_states").is_some() { self.field_int("bench", bt, bline, "koeo_idm_half_period_states", 1, i64::MAX) } else { None };
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
@@ -4177,6 +4191,9 @@ impl<'t> Walker<'t> {
             let names: Vec<String> = v.iter().map(|p| p.0.clone()).collect();
             check_names(self, "bench.koeo_ad_counts", line_of(bt, "koeo_ad_counts").unwrap_or(bline), &names);
         }
+        if let Some(v) = &b_hsi_low {
+            check_names(self, "bench.koeo_hsi_low", line_of(bt, "koeo_hsi_low").unwrap_or(bline), v);
+        }
         if let Some(v) = &pl_dhsi {
             check_names(self, "plant.driven_hsi", line_of(plt, "driven_hsi").unwrap_or(plline), v);
         }
@@ -4197,6 +4214,17 @@ impl<'t> Walker<'t> {
         };
         let sig = |n: &str| signals.iter().find(|s| s.name == n);
         let sig_pin = |n: &str, space: &str| sig(n).filter(|s| s.pin.space() == space).map(|s| s.pin.number());
+
+        // The KOEO IDM heartbeat is driven on the idm signal's HSI pin (§4.15).
+        if b_idm_half.is_some() && sig_pin("idm", "hsi").is_none() {
+            self.add("bench.koeo_idm_half_period_states", line_of(bt, "koeo_idm_half_period_states").unwrap_or(bline), "needs signal.idm on an hsi pin");
+        }
+        // Every line held low is an HSI line; a name that is no signal is check_names' refusal.
+        if let Some(v) = &b_hsi_low {
+            for n in v.iter().filter(|n| sig(n).is_some_and(|s| s.pin.space() != "hsi")) {
+                self.add("bench.koeo_hsi_low", line_of(bt, "koeo_hsi_low").unwrap_or(bline), format!("signal.{n} is not on an hsi pin"));
+            }
+        }
 
         // definition
         let definition = if has(Capability::Definition) {
@@ -4355,8 +4383,11 @@ impl<'t> Walker<'t> {
             need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
             let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
             need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi or port pin".into());
-            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows) {
-                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows)) => Some(BenchProfile {
+            let hsi_low: Option<Vec<u8>> = b_hsi_low.as_ref().map_or(Some(Vec::new()), |v| v.iter().map(|n| sig_pin(n, "hsi")).collect());
+            let idm_hsi = b_idm_half.and_then(|_| sig_pin("idm", "hsi"));
+            let idm_ok = b_idm_half.is_none() || idm_hsi.is_some();
+            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows, hsi_low, idm_ok) {
+                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows), Some(koeo_hsi_low), true) => Some(BenchProfile {
                     bp_hsi,
                     bp_half_period_states: half as u64,
                     koeo_ad,
@@ -4367,6 +4398,9 @@ impl<'t> Walker<'t> {
                     fpm_port,
                     fpm_bit,
                     fpm_follows,
+                    koeo_hsi_low,
+                    koeo_idm_half_period_states: b_idm_half.map(|h| h as u64),
+                    idm_hsi,
                 }),
                 _ => None,
             }

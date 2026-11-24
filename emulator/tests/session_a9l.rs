@@ -293,7 +293,9 @@ fn identity_and_the_a9l_gate() {
         let mut s = common::session();
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
-        assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains("not GUFB"));
+        // The strategies with a bench profile, in registry order (ANY1 and GUFB since EDIS E4 S4).
+        let bench = common::library().list_with(eec_emu::ledger::Capability::Bench);
+        assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains(&format!("not {bench}")));
         assert_eq!(s.execute(Command::Definition).unwrap().get("name"), Some(&Value::Null));
     }
 }
@@ -321,9 +323,11 @@ fn a_data_word_equal_to_a_table_entry_keeps_the_a9l_features() {
 
 /// The A9L-only commands an image that is not GUFB must refuse.
 fn refuses_a9l_features(s: &mut Session, what: &str) {
-    for kind in [PlantKind::Engine, PlantKind::Bench] {
+    // Each refusal names the strategies with the profile, in registry order (the bench's lists
+    // ANY1 too since EDIS E4 S4).
+    for (kind, c) in [(PlantKind::Engine, eec_emu::ledger::Capability::Engine), (PlantKind::Bench, eec_emu::ledger::Capability::Bench)] {
         let e = s.execute(Command::Plant(kind)).unwrap_err();
-        assert!(e.contains("not GUFB"), "{what}: {e}");
+        assert!(e.contains(&format!("not {}", common::library().list_with(c))), "{what}: {e}");
     }
     assert!(s.execute(Command::KeyCycle).is_err(), "{what}: key_cycle");
     assert!(s.execute(Command::A9lReadings).unwrap_err().contains("not GUFB"), "{what}: a9l_readings");

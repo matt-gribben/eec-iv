@@ -177,7 +177,7 @@ row = 21
 section = "ranger"
 strategy_name = { v = "ANY1 [MS] | RANG [CT] | W2E1 [MC] (GUM0, HAG0 under 'kip0' [MC])", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, and self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first); no plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111); no engine plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.",
   "Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].",
@@ -1654,10 +1654,29 @@ stored_codes     = "ram.stored_codes"
 vip              = "ram.vip"
 fast_digit_order = { v = [2, 3, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: in fast mode (Rd8.0) the digit sender 0x250C first moves the hundreds digit to the end, 0x250F-0x251A (R1a = R33; R33 = 0; shlw R32,4; orb R32,R1a), so 0x0159 is sent 5, 9, 1; runs koeo_default_hso9 and koeo_default_long_hso9 (section 11.8)" }
 
+# ---------------------------------------------------------------------------------------- bench
+# The KOEO bench that passes (111, separator, 111; run koeo_pass): STI grounded by the routine, A/C
+# (HSI 4) held low, MAF below 20 counts, TP at 176, NDS at 256, OCC and the fuel-pump monitor following the
+# outputs, the IDM heartbeat on HSI 7. BP is inferred on ANY1, so its wave is not needed (run
+# koeo_bp_wave equals koeo_pass) and stays because the format requires it.
+
+[bench]
+bp                    = "signal.bp"
+bp_half_period_states = { v = 15700, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: not needed (BP is inferred; run koeo_bp_wave equals koeo_pass); kept because the format requires it" }
+koeo_ad_counts        = { v = [["maf", 16], ["tp", 176], ["nds", 256]], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: KOEO MAF below 20 counts ([0xD874], 0x389F), else 158/159; TP 121 at 512 counts, none at 176 (runs koeo_default, koeo_pass: ad 7 = 0xB0); NDS 522 at 512 counts, none at 256 (runs koeo_maf_7b, koeo_ad10_200); every other channel passes at the 512 default" }
+koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: 539 with HSI4 high (run koeo_ac_on)" }
+koeo_idm_half_period_states = { v = 1250, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: a 2 kHz square wave (250 us edges) is inside the heartbeat window 3-257 us and passes (run koeo_pass); 1 kHz does not (run koeo_idm_1k)" }
+occ                   = "signal.occ"
+occ_outputs           = { v = ["fp", "canp", "evr"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: the OCC script 0x3A1B-0x3ABD tests fp (556, needs 25 counts), canp (565, 36 counts) and evr (558, 0) on ANY1.bin" }
+occ_base_counts       = { v = 256, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: bench model; run koeo_pass" }
+occ_step_counts       = { v = 48, label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: above the 36-count threshold [0xD8E0]; run koeo_pass" }
+fpm                   = "signal.fpm"
+fpm_follows           = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: 543 when the monitor stays low with the pump on (run koeo_no_fpm)" }
+
 # -------------------------------------------------------------------------------------- profile
-# Ready with today's format: definition, cal, labels, key_cycle and self_test. The others need
+# Ready with today's format: definition, cal, labels, key_cycle, self_test and bench. The others need
 # the changes in ANY1.md section 10; their sections wait in ledger-draft.toml.
 
 [profile]
-capabilities = ["definition", "cal", "labels", "key_cycle", "self_test"]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "bench"]
 kam          = { v = ["0x0700..0x07FF"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.1: the reset clears 0x0024-0x06FF (0x2039-0x2046); runs koeo_pass (with key cycle) against koeo_default: CM 512 gone when 0x0700-0x07FF is kept" }
