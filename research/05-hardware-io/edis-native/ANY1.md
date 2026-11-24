@@ -538,6 +538,8 @@ are its output for the draft as committed. With the draft in the worktree, `carg
 ledger_format` passes (3 and 19 tests) and `gen.py . --check` reports the catalogue unchanged, so
 nothing picks the draft up.
 
+The table and the lists below are the draft's state before the EDIS E4 build (`emulator/docs/plans/evidence/edis-e4/build-plan.md`). The build has since made each change, marked **Done** with its commit on branch `edis-e4`; `58665f2f/ledger.toml` is now the live ledger and declares definition, cal, labels, key_cycle, self_test, bench, dashboard and engine. Only phase (step S10) is left.
+
 | Capability | Loader | Status |
 |---|---|---|
 | definition, cal, labels, key_cycle | accepted | ready |
@@ -549,38 +551,38 @@ nothing picks the draft up.
 
 **Format changes** (each marked `# proposed` in the draft):
 
-1. `[plant.ignition] edis_from` and the selector rule `byte ≥ edis_from` (the E4 proposal).
-2. `self_test.sto` (and a `mil`) on an `hso` or `port_out` pin.
+1. `[plant.ignition] edis_from` and the selector rule `byte ≥ edis_from` (the E4 proposal). **Done** (S2, 0d0b190).
+2. `self_test.sto` (and a `mil`) on an `hso` or `port_out` pin. **Done** for `hso` (S3, f1ffbf3); a `port_out` STO is refused (build plan D4) and `mil` stays LSO-only, ANY1 names none.
 3. `readings.fuel_in_sync` optional; `readings.open_loop`, or an `invert` on a flag reading, for
-   closed_loop.
+   closed_loop. **Done** (S5, bd89022): `fuel_in_sync` optional and the `!` form, `closed_loop = "!ram.olflg"`.
 4. `engine` row: `isc` on an `hso` pin (a duty on HSO 8), `am1`/`am2` on any output pin (LSO 0 and
-   port 0x092F.4 here), `tar` and `sccs` optional with their `plant.inputs` counts.
-5. `[plant] injector_cylinders` (cylinders per injector channel: [3, 3]).
+   port 0x092F.4 here), `tar` and `sccs` optional with their `plant.inputs` counts. **Done** (S6, 362dcf6).
+5. `[plant] injector_cylinders` (cylinders per injector channel: [3, 3]). **Done** (S6, 362dcf6).
 6. `[bench] koeo_hsi_low` (HSI lines held low on the bench) and `koeo_idm_half_period_states`
-   (the KOEO IDM heartbeat).
-7. Per-member axes, or a per-member definition, for the four automatic images (§9.7).
+   (the KOEO IDM heartbeat). **Done** (S4, 31b5347).
+7. Per-member axes, or a per-member definition, for the four automatic images (§9.7). Deferred: the build withholds the definition from those four instead (`definition_differs`, F14; S1, c70cdb9).
 8. `[phase]`: clflg, egosss, egocl1, qclol and qtpclol optional; hltmr_off as an inverted flag
    (ANY1's Re5.7); roles for ANY1's two other load windows on the same timer (Re5.6 with its
-   warm flag, Re5.5) and its other chain items (§9.5).
+   warm flag, Re5.5) and its other chain items (§9.5). Step S10, not yet built.
 
 **Emulator changes for E4 with ANY1** (the build list):
 
-1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal).
+1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal). **Done** (S2, 0d0b190; the spark signal named by `output`, S6, 362dcf6).
 2. Bank-fire fuel accounting: each pulse on a channel fuels `injector_cylinders` cylinders, and
    every pulse counts (ANY1 fires each channel once per revolution; `engine.rs` takes the latest
-   pulse of each channel as one cylinder's fuel per cycle).
-3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty).
-4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member.
-5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile.
+   pulse of each channel as one cylinder's fuel per cycle). **Done** (S7, dee0ff8).
+3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty). **Done** (S7, dee0ff8).
+4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member. **Done** (S7, dee0ff8).
+5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile. **Done** (S4, 31b5347).
 6. STO decode from HSO 9 (or port 0x092F.5) and the second-third-first fast-block order, which
-   the ROM's digit sender makes on purpose (0x250F-0x251A, §9.4).
+   the ROM's digit sender makes on purpose (0x250F-0x251A, §9.4). **Done** for HSO 9 (S3, f1ffbf3).
 7. Dashboard: open-loop flag inverted; no fuel_in_sync; `synced` is not meaningful (R2E.6 is
-   never set on an EDIS PIP).
-8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM.
-9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L.
-10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
+   never set on an EDIS PIP). **Done** (S5, bd89022); `synced` needed no change (build plan D9).
+8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM. Needed nothing (S4).
+9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L. **Done** (S6, 362dcf6).
+10. A responding engine plant for KOER (412 and 538 with a scripted RPM). **Done** (S9, 8b267b9): on its own engine, the 4.0 OHV (`engine::ENGINES`, linked from `[application.all] engine`), ANY1 idles, closes the loop, and KOER with a goose on the prompt sends ID 3, then fast 111 and slow 111 111, with neither 412 nor 538 (`emulator/tests/engine_any1.rs`).
 11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
-    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate.
+    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate. Step S10, not yet built.
 
 ## 11. What ANY1 holds about its engine, and the E4 proof's runs (EDIS E4 step R1, 2026-11-22)
 

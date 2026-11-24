@@ -2,6 +2,12 @@
 
 **Status:** survey of 2026-11-21 from main `5287289`, static reading of walked listings plus
 headless emulator runs. Labels as in the rest of the corpus: FACT, INFERENCE, UNKNOWN, CONFLICT.
+Since then the EDIS E4 build (branch `edis-e4`, plan
+`emulator/docs/plans/evidence/edis-e4/build-plan.md`) has made ANY1's ledger live and done to
+step S9: ANY1 declares definition, cal, labels, key cycle, self-test, bench, dashboard and
+engine, and runs on its own engine, the 4.0 OHV, in the emulator and the desktop UI (ANY1.md
+§10 marks each change with its commit). T4J1, VET1 and ANTI have definitions; their plant
+profiles are not built.
 The question: what must a native EDIS strategy's ledger give so that it can declare the
 `engine` capability ([ledger-format.md](../../../emulator/docs/plans/ledger-format.md) §4.16 and
 §6.1)? The proposed format change is in
@@ -16,7 +22,7 @@ with a dormant EDIS path, enabled by one calibration byte, which sends no SAW wh
 
 | Group | Representative image | Notes |
 |---|---|---|
-| ANY1 (8 members), EDIS-6 | `eecanalyzer/ANY1/ANY1.bin` | [ANY1.md](./ANY1.md); against the Cosworth BOA and BOB: [ANY1-vs-BOA.md](./ANY1-vs-BOA.md); draft ledger `../../09-calibrations/58665f2f/ledger-draft.toml` |
+| ANY1 (8 members), EDIS-6 | `eecanalyzer/ANY1/ANY1.bin` | [ANY1.md](./ANY1.md); against the Cosworth BOA and BOB: [ANY1-vs-BOA.md](./ANY1-vs-BOA.md); the live ledger `../../09-calibrations/58665f2f/ledger.toml` (the draft beside it now holds notes only) |
 | GHAJ0/ANTI, EDIS-4 | `eecanalyzer/GHAJ0/ANTI.bin` | [GHAJ0-ANTI.md](./GHAJ0-ANTI.md) |
 | VET1, EDIS-6 | `eecanalyzer/VET1/VET1.BIN` | [VET1.md](./VET1.md) |
 | CZAW0 T4J1 and W4D2, EDIS-6 | `eecanalyzer/CZAW0/T4J1.BIN` (W4D2 where it differs) | [CZAW0.md](./CZAW0.md) |
