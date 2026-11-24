@@ -502,8 +502,6 @@ pub struct DclHost {
     pub log: Option<Vec<WireEvent>>,
     /// The rate to change to at the first garbled event (set by a baud-change command).
     pub expect_baud: Option<u32>,
-    /// On garbled traffic with no expected rate, try the next of [`CART_BAUDS`].
-    pub hunt_baud: bool,
 }
 
 impl Default for DclHost {
@@ -533,7 +531,6 @@ impl DclHost {
             last_id: None,
             log: None,
             expect_baud: None,
-            hunt_baud: false,
         }
     }
 
@@ -629,9 +626,6 @@ impl DclHost {
                 self.garbled += 1;
                 if let Some(b) = self.expect_baud.take() {
                     cart.host_set_baud(b);
-                } else if self.hunt_baud {
-                    let i = CART_BAUDS.iter().position(|&b| b == cart.host.baud).map_or(0, |i| (i + 1) % 4);
-                    cart.host_set_baud(CART_BAUDS[i]);
                 }
             }
             WireEvent::HostByteLost { .. } => {}

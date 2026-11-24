@@ -24,7 +24,7 @@ Labels, as in the other plans:
 | X4 | `src/ignition.rs` `EdisModel` | sync and LOS/SAW timing in 10 loose fields; `lose_sync` copies 8 counters across a rebuild | `Sync` and `Timing` enums, `EdisStats` | M | Medium |
 | X5 | `src/power.rs` `ModulePower` | `key` + `hold: Option<Hold>` kept in step by hand | private `Key::Start(Hold)` | S | Low-medium |
 | X6 | `src/cart.rs` | `uart_mode` duplicates `Phase::Stopped`; slot-direction fields loose; dead `Frame.collided` | `Mode { Uart, Cart }`; `SlotIo { Tx, Rx }` | M | Low-medium |
-| X7 | `src/dcl.rs` `DclHost` | `current` + `active` replaced together; `expect_baud` + never-set `hunt_baud` | `Receiver { Preamble, Block{..} }`; `BaudFollow` | S | Low |
+| X7 | `src/dcl.rs` `DclHost` | `current` + `active` replaced together | `Receiver { Preamble, Block{..} }` | S | Low |
 | X8 | `src/periph.rs`, `ui/src/machine.rs` | `hsi_hold` + `hsi_hold_valid`; `resume_pc` + `skip_bp_at` | `Option<HsiEvent>`; optional `Resume` enum | XS | Low |
 
 Order: X1 (proves the pattern on a small, well-tested piece), X2, X3, X4, then X5-X8 as cleanups. Each item is its own
@@ -413,9 +413,6 @@ Verification:
 - FACT: `current: Option<BlockRec>` (`None` = preamble) and `active: Option<(u64, Plan)>` are replaced together in
   `frame_number` (643-654); `BlockRec::plan` repeats `active`'s sequence number. Target:
   `enum Receiver { Preamble, Block { rec: BlockRec, plan: Option<(u64, Plan)> } }`.
-- FACT: `hunt_baud` is never set `true` in the repository (`grep`, 2026-11-24), so the hunt branch (632-634) cannot run.
-  Target: `enum BaudFollow { Stay, Expect(u32), Hunt }` replacing `expect_baud` + `hunt_baud`. D-X7a: keep `Hunt` (it
-  is `pub` API an outside caller could set) or delete it. Owner's decision.
 
 **X8, two value-plus-flag pairs.**
 - `periph.rs`: `hsi_hold: HsiEvent` + `hsi_hold_valid: bool` (264-265) → `Option<HsiEvent>`, as `hso_hold_cmd` already
@@ -434,5 +431,4 @@ Verification:
 | D-X2c | An entry to Crank clears `stalled` at once, not at the next step | accepted (§3.6) |
 | D-X2d | A host's Crank → Run keeps the crank time (less starter help than an `auto_start` catch) | kept as is; owner: intended? |
 | D-X2e | A host's Off → Run after a stall is stopped again at the next step | kept as is; owner: intended? |
-| D-X3a | Does `Machine::cpu` join the loaded group | open: decide at X3 |
-| D-X7a | Keep or delete `BaudFollow::Hunt` | owner |
+| D-X3a | Does `Machine::cpu` join the loaded group | joins (§4.4) |
