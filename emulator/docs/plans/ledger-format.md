@@ -868,24 +868,36 @@ roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
 
 **`[plant.ignition]`**
 
-| Key | Form | GUFB | Label |
-|---|---|---|---|
-| `output` | field, `"spout"`, `"saw"` or `"coil"` | `"spout"` | FACT |
-| `selector` | `scalar.<id>` (mapping) | `"scalar.hphidres"`: non-zero selects EDIS (SAW on the same HSO) | FACT |
-| `pips_per_cycle` | `scalar.<id>` (mapping) | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
+| Key | Form | Required | GUFB | Label |
+|---|---|---|---|---|
+| `output` | field, `"spout"` or `"saw"` | yes | `"spout"` | FACT |
+| `selector` | `scalar.<id>` (mapping), a byte scalar with an address and a `reference` | no | `"scalar.hphidres"` | FACT |
+| `edis_from` | field, integer 1-255 | with `selector` only | 1 (A9L listing 0x2AE6: `cmpb R0,[Rf8+19]; je 2b4e`, any non-zero Hphidres takes the SAW path) | FACT |
+| `pips_per_cycle` | `scalar.<id>` (mapping) | yes | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
 
-**Reserved for EDIS E4**, not accepted in 4a: `expected_cylinders`, `hso_tick_us`, `saw_formula`.
+- **The kind.** `output` is what the reference member's calibration drives. With a `selector`,
+  the simulator takes EDIS when the selector byte, read unsigned, is at least `edis_from` (A9L's
+  "non-zero" is `edis_from = 1`; the native EDIS type bytes are 4), and TFI below it. With no
+  `selector`, `output` is the only kind: `"saw"` is EDIS-N, with N from `pips_per_cycle`, and
+  `"spout"` is TFI.
+- **Checks, whatever the capabilities.**
+  - `selector` and `edis_from` come together: "edis_from needs a selector" at
+    `plant.ignition.edis_from`, "a selector needs edis_from" at `plant.ignition.selector`.
+  - The selector scalar must carry a `reference` (§4.7 makes it optional on scalars in general):
+    "scalar.<id> has no reference".
+  - That reference, as an unsigned byte, is at least `edis_from` exactly when `output` is
+    `"saw"`; a mismatch is refused naming both, which catches a wrong predicate or a wrong byte.
+  - `"coil"` is refused: no surveyed strategy fires coils from the EEC (FACT for the six families
+    of ignition-edis.md, GUFB included), so there is no kind for it to select.
+- **Reserved.** `hso_tick_us` is refused with "'hso_tick_us' is reserved: the crystal is [machine]
+  states_per_second (EEC-V V4)": the HSO tick is 12 states, so a 2.0 µs tick is an 18 MHz
+  crystal, a machine-wide quantity (§4.18). `expected_cylinders` and `saw_formula` stay reserved
+  ("(EDIS E4)"); PIPsC is the cylinder count and the SAW arithmetic is the same in every family
+  surveyed, so neither is needed.
 
-The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires each
-to name a byte scalar with an address (§6.1).
-
-`selector` describes A9L's switch between TFI and EDIS. INFERENCE (ignition-edis.md, phase E4,
-which lists ANY1 EDIS-6 and ANTI EDIS-4 as native EDIS strategies; their calibrations were not
-searched for a selector): a strategy that only drives EDIS has no such switch, and in 4a it
-cannot declare `engine` without naming a selector scalar. Open point for E4: whether `selector`
-becomes optional when `output` is `"saw"`, with the ignition kind read from `output`. FACT
-(grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
-output.
+The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires
+`pips_per_cycle`, and `selector` when either `selector` or `edis_from` is present, to name a byte
+scalar with an address (§6.1).
 
 ### 4.17 `[phase]`: ignition-switch phase flags (mapping lines and the closed-loop chain)
 
@@ -1316,7 +1328,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
 | `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
 | `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
@@ -1762,8 +1774,8 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `THERMISTOR`, `MAF_CURVE`, `INJ_OFFSET` (202-270) | the functions' `reference`; constants generated |
 | `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117 and 977 count fallbacks and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's zero output and the stage model). |
 | `a9l_cal::{HPHIDRES, PIPSC}` (314-317) | `scalar.hphidres`, `scalar.pipsc`; consts generated |
-| `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars |
-| `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | Stay (test-pinned keys) |
+| `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars; EDIS when the selector byte is at least `edis_from`, or with no selector from `output` (EDIS E4 S2) |
+| `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | `pipsc` and `pipsc_ignored` stay (test-pinned keys). The field `hphidres` is `selector` (EDIS E4 S2); the JSON gains `selector` (absent with no selector) and keeps `hphidres`, with the same value, when the selector scalar is `hphidres` |
 | `EngineConfig::default()` (479-522): `io` | ledger `[plant]` and signals |
 | `EngineConfig::default()`: `maf_kgh_per_unit` 0.3168 | `function.maf.y_scale` |
 | `EngineConfig::default()`: `ego_inverted` | `[plant.inputs] ego_inverted` |

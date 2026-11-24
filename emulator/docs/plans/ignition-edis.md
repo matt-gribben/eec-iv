@@ -273,14 +273,18 @@ FACT unless marked (listings, ROM bytes, headless runs):
 - Its ledger gains one line, so its behaviour is unchanged:
   `edis_from = { v = 1, label = "FACT", src = "A9L listing 0x2AE6: cmpb R0,[Rf8+19]; je 2b4e: any non-zero Hphidres takes the SAW path" }`.
 
-**`[plant] hso_tick_us`.**
-- **Status.** It leaves the reserved list as an optional field in `[plant]`, not
-  `[plant.ignition]`, because it scales RPM and injector widths as well as the SAW.
-- **Values.** 2.4 (the default) or 2.0.
-- **Gate.** Until the machine runs a 2.0 µs tick, the `engine` gate refuses 2.0 with "2.0 µs
-  timer tick not supported". W4D2 and DZA1 can then write true ledgers that stay closed, instead
-  of running 1.2 × fast as they do now (FACT).
-- **Reserved names.** `saw_formula` and `expected_cylinders` stay reserved but are not needed.
+**`hso_tick_us`: not a plant key (E4 build, D6).**
+- **What it is.** The HSO tick is 12 machine states, so the 2.4 µs and 2.0 µs ticks are the 15 MHz
+  and 18 MHz crystals (io-timing). The crystal is machine-wide (RPM, injector widths, STO timing,
+  CART as well as the SAW), not a plant value, and EEC-V V4 has reserved its name,
+  `[machine] states_per_second` (ledger-format.md §4.18).
+- **Refusal.** `[plant.ignition] hso_tick_us` is refused with "'hso_tick_us' is reserved: the
+  crystal is [machine] states_per_second (EEC-V V4)". The drafts give W4D2's and DZA1's 18 MHz
+  crystal as a comment naming that key.
+- **Not in E4.** W4D2 and DZA1 still run 1.2 × fast on today's machine (FACT); they need the
+  per-image states per second of eec-v.md P4, a separate build.
+- **Reserved names.** `saw_formula` and `expected_cylinders` stay reserved ("(EDIS E4)") but are
+  not needed.
 
 ### Why this form
 
@@ -313,7 +317,7 @@ These are E4 plant work, not part of the ignition change. Each is FACT for the s
 | (d) Two injector channels for six cylinders, each pulsing once per revolution (FACT); three cylinders each (INFERENCE: bank fire) | ANY1 | `[plant] injector_cylinders` (cylinders per injector signal, default 1), and fuel from every pulse in the cycle, not the latest pulse once |
 | (e) The input ANTI needs | ANTI | Edges on HSI2 (INFERENCE: BP). Without them it sends no fuel. The plant drives `bp` already; only the ledger has to name it |
 | (f) Cranking SAW | all | Each sends a 1284 µs (10°) SAW while cranking, and DZA1 sends the bare 2048 µs multi-spark code. A9L sends none. The E2 model handles both. E4's DZA1 proof needs (g) first |
-| (g) 2.0 µs tick | W4D2, DZA1 | `hso_tick_us` above, then a machine that runs it |
+| (g) 2.0 µs tick | W4D2, DZA1 | The 18 MHz crystal: `[machine] states_per_second` (EEC-V V4), then a machine that runs it; not a plant key (`hso_tick_us` above) |
 | (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 **0x0258**, ANTI **0x0238**, VET1 **0x023C**, CZAW0 **0x0554**, DZA1 **0x0468**; all five were first written with the short-indexed offset added unsigned (0x0358, 0x0338, 0x033C, 0x0654, 0x0568) and are corrected by runs: `research/05-hardware-io/edis-native/ANY1.md` §8.8). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
 
 ### Draft blocks per strategy
@@ -371,7 +375,7 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:5" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: decode 0x25E3-0x2613; SAW branch 0x58CC; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: decode 0x25E3-0x2613; SAW branch 0x58CC; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
@@ -414,7 +418,7 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
@@ -458,7 +462,7 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
@@ -551,7 +555,8 @@ injector_banks = { v = [0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: HSI mask (FACT); line roles from handler shapes" }
 driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT" }
 pips_per_rev   = { v = 3, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: section 2: PIPsC 6" }
-hso_tick_us    = { v = 2.0, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: x0x8000 at 0x680F and x0x0FA0 at 0x7C17 where T4J1 has x0x6AAB and x0x0D06; every other difference from T4J1 is a timing constant x 1.2" }  # proposed
+# Crystal: 18 MHz, a 2.0 us HSO tick (FACT, research/05-hardware-io/edis-native/CZAW0.md: x0x8000 at 0x680F and x0x0FA0 at 0x7C17 where T4J1 has x0x6AAB and x0x0D06; every other difference from T4J1 is a timing constant x 1.2). Not a key here:
+# the crystal is [machine] states_per_second (EEC-V V4); [plant.ignition] hso_tick_us is refused.
 
 [plant.inputs]
 maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: Vmaf = MAF x 0x2800 / VCAL, as A9L" }
@@ -604,7 +609,8 @@ injector_banks = { v = [0, 0, 0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "res
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: HSI mask (FACT); line roles from handler shapes" }
 driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT" }
 pips_per_rev   = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: section 2: PIPsC 8" }
-hso_tick_us    = { v = 2.0, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: x0x8000 at 0x5FC4 and x0x0FA0 at 0x7170" }  # proposed
+# Crystal: 18 MHz, a 2.0 us HSO tick (FACT, research/05-hardware-io/edis-native/CZAJL-DZA1.md: x0x8000 at 0x5FC4 and x0x0FA0 at 0x7170). Not a key here:
+# the crystal is [machine] states_per_second (EEC-V V4); [plant.ignition] hso_tick_us is refused.
 
 [plant.inputs]
 maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: Vmaf = MAF x 0x2800 / VCAL, as A9L" }

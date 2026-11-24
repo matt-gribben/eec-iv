@@ -124,7 +124,8 @@ log: rerun the log to reproduce it (see "Command log and replay").
     feedback and every sensor, and it answers the module's spark, fuel and idle air. It is
     controlled with the `engine` command. Where the module is wired and how it reads its sensors
     come from the ledger's engine profile. Its ignition is a TFI, or an EDIS when the calibration
-    asks for one through the profile's ignition selector (A9L: Hphidres 0x9449 set; PIPsC 0x9E61
+    asks for one through the profile's ignition selector (the selector byte at least the profile's
+    `edis_from`; A9L: Hphidres 0x9449 non-zero; with no selector, the profile's output; PIPsC 0x9E61
     = 4, 6 or 8 picks EDIS-4, -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
     side stays the V8's (eight injectors on two banks of four).
 
@@ -565,7 +566,8 @@ The `ignition` object:
 | Field | Meaning |
 |---|---|
 | `kind`, `choice`, `from_calibration` | the module (`tfi`, `edis-4`, `edis-6`, `edis-8`), the `ignition` setting, and whether the kind came from the calibration |
-| `hphidres`, `pipsc`, `pipsc_ignored` | the A9L calibration bytes as read; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
+| `selector`, `pipsc`, `pipsc_ignored` | the calibration bytes as read: the ignition selector (absent when the strategy's engine profile has none) and PIPs per cycle; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
+| `hphidres` | the selector again, under GUFB's name for it: present only when the selector is A9L's Hphidres |
 | `cylinders`, `pips_per_rev`, `firing_order` | the engine geometry the ignition runs |
 | `spark_only` | the geometry has fewer cylinders than the fuel side has injectors (a synthetic EDIS-4 or EDIS-6 on A9L) |
 | `synced`, `los` | EDIS crank sync; limp-home timing |
@@ -585,7 +587,7 @@ A hot start on the dyno at 1500 RPM:
 {"cmd":"engine","hold":true,"temperature":85,"rpm":1500}
 {"cmd":"run","seconds":1}
 {"cmd":"engine","mode":"crank"}
-{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002,"ignition":{"kind":"tfi","choice":"auto","from_calibration":true,"hphidres":0,"pipsc":8,...}}
+{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002,"ignition":{"kind":"tfi","choice":"auto","from_calibration":true,"selector":0,"hphidres":0,"pipsc":8,...}}
 {"cmd":"run","seconds":4}
 ```
 

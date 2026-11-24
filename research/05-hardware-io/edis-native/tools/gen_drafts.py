@@ -129,7 +129,10 @@ for name, d in S.items():
     L.append("pips_per_rev   = { v = %d, label = %s, src = %s }" % (d["ppr"], q("FACT"), src("section 2: PIPsC %d" % d["pipsc"][1])))
     if d["tick"]:
         t, why = d["tick"]
-        L.append("hso_tick_us    = { v = %s, label = %s, src = %s }  # proposed" % (t, q("FACT"), src(why)))
+        # The HSO tick is 12 states, so a 2.0 us tick is an 18 MHz crystal: a machine-wide quantity,
+        # reserved as [machine] states_per_second (EEC-V V4), not a plant key.
+        L.append("# Crystal: 18 MHz, a %s us HSO tick (FACT, research/05-hardware-io/edis-native/%s: %s). Not a key here:" % (t, n, why))
+        L.append("# the crystal is [machine] states_per_second (EEC-V V4); [plant.ignition] hso_tick_us is refused.")
     L.append("")
     L.append("[plant.inputs]")
     L.append("maf_vcal_ratio = { v = 10240, label = %s, src = %s }" % (q("FACT"), src("Vmaf = MAF x 0x2800 / VCAL, as A9L")))
@@ -141,7 +144,7 @@ for name, d in S.items():
         a, v, why = d["sel"]
         L.append("output         = { v = %s, label = %s, src = %s }" % (q("saw"), q("FACT"), src("section 1: the reference image's ignition-type byte is %d, so it drives the SAW on %s" % (v, d["saw"]))))
         L.append('selector       = "scalar.ign_type"')
-        L.append("edis_from      = { v = %d, label = %s, src = %s }  # proposed" % (v, q("FACT"), src("section 1: " + why)))
+        L.append("edis_from      = { v = %d, label = %s, src = %s }" % (v, q("FACT"), src("section 1: " + why)))
     else:
         L.append("output         = { v = %s, label = %s, src = %s }" % (q("saw"), q("FACT"), src("section 1: no selector; the SAW table is loaded unconditionally before every call of the spark routine")))
     L.append('pips_per_cycle = "scalar.pipsc"')
