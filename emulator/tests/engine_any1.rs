@@ -424,9 +424,9 @@ fn routines_any1_highway() {
 
 /// The pull reaches 5203 rpm and goes no further: ANY1 stops bank 2's pulses above 5202 rpm and
 /// cuts all fuel above 5400 rpm (R2f.0 and R2f.3, ANY1.md §11.3, FACT), so the engine hunts
-/// just under 5202 rpm and L16 `wait until rpm >= 5500` times out (5206 rpm). L17 `expect airflow
-/// > 400` reads 379.5 kg/h: the 4.0 at 5206 rpm. L19 `expect lambda 0.75..0.98` reads 0.70: both
-/// banks have been at 0.70-0.71 since about 4400 rpm, where the module's Lambse steps from 0.91
+/// just under 5202 rpm and L16 `wait until rpm >= 5500` times out (5206 rpm). L17
+/// `expect airflow > 400` reads 379.5 kg/h: the 4.0 at 5206 rpm. L19 `expect lambda 0.75..0.98`
+/// reads 0.70: both banks have been at 0.70-0.71 since about 4400 rpm, where the module's Lambse steps from 0.91
 /// to 0.781. Through the whole pull λ is what the module asks within 1 %: Lambse with its hot-air
 /// slope trim, Lambse × 4096 / (4096 + [0x0310]) (ANY1.md §11.1; run in the S9 review: 0x0310
 /// 825 at 1675 rpm, 418-456 above 4400 rpm, asking 0.703-0.709 there), the ROM's own full-load
