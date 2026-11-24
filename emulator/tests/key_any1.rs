@@ -104,7 +104,7 @@ fn phase_follows_any1_through_a_hot_start() {
     let closed = at(ClosedLoop) - s.crank_end;
     assert!((19.0..=21.0).contains(&closed), "closed loop {closed:.2} s after the crank");
     let first = s.samples.iter().find(|c| c.1 == ClosedLoop).unwrap();
-    let last_warm = s.samples.iter().filter(|c| c.1 == WarmUp).last().unwrap();
+    let last_warm = s.samples.iter().rfind(|c| c.1 == WarmUp).unwrap();
     eprintln!("last warm-up reading {last_warm:?}, first closed-loop reading {first:?}");
     assert_eq!(first.4, Some(TempBand::Hot));
     assert!((20.0..=21.0).contains(&first.3) && last_warm.3 <= 20.0, "Atmr1 {} at closed loop, {} before", first.3, last_warm.3);
