@@ -3068,16 +3068,12 @@ edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-na
 pips_per_cycle = "scalar.pipsc"
 "#;
 
-    /// U7 (EDIS E4 S6): the format reaches the UI with an EDIS-6 profile before ANY1 declares
-    /// `engine`. ANY1's ledger text with [`ANY1_PLANT`] and `engine` added, parsed with its code
-    /// signature, opens ANY1.bin's bytes (no path, so no ledger beside it stands in): the profile
-    /// has ISC on HSO 8, AM2 on a port-out bit, [3, 3] cylinders per injector and no TAR or SCCS;
-    /// the Engine segment is enabled; the PIP control runs at 3 PIPs per revolution; and under
-    /// the engine the switches are the SAW and three coils, with no Signature PIP.
-    #[test]
-    fn an_edis6_profile_loads_in_the_ui() {
-        use eec_emu::ledger::{Pin, Registry, StrategyLedger};
-        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+    /// ANY1's ledger text with [`ANY1_PLANT`] and `engine` added, parsed with its code signature,
+    /// in a machine of its own with Engine as the vehicle and ANY1.bin's bytes loaded (no path, so
+    /// no ledger beside it stands in). `None` without the image.
+    fn any1_edis6_machine() -> Option<Machine> {
+        use eec_emu::ledger::{Registry, StrategyLedger};
+        let rom = member_rom("58665f2f", "ANY1")?;
         let any1 = crate::test_library::library().ledgers.iter().find(|l| Path::new(&l.source).parent().is_some_and(|d| d.ends_with("58665f2f"))).expect("the ANY1 ledger");
         let src = Path::new(&any1.source);
         let (text, sig) = (std::fs::read_to_string(src).unwrap(), std::fs::read(src.with_file_name("code.sig")).unwrap());
@@ -3089,6 +3085,18 @@ pips_per_cycle = "scalar.pipsc"
         let mut m = Machine::with_registry(reg);
         m.set_inputs(|i| i.plant = Plant::Engine);
         m.load(Rom::from_bytes(None, rom.image)).unwrap();
+        Some(m)
+    }
+
+    /// U7 (EDIS E4 S6): the format reaches the UI with an EDIS-6 profile before ANY1 declares
+    /// `engine` ([`any1_edis6_machine`]): the profile has ISC on HSO 8, AM2 on a port-out bit,
+    /// [3, 3] cylinders per injector and no TAR or SCCS; the Engine segment is enabled; the PIP
+    /// control runs at 3 PIPs per revolution; and under the engine the switches are the SAW and
+    /// three coils, with no Signature PIP.
+    #[test]
+    fn an_edis6_profile_loads_in_the_ui() {
+        use eec_emu::ledger::Pin;
+        let Some(mut m) = any1_edis6_machine() else { return };
         let e = m.profile().and_then(|p| p.engine.as_ref()).expect("the temporary ledger's engine profile");
         assert_eq!((e.spark_hso, e.isc, e.am1, e.am2), (5, Pin::Hso(8), Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 }));
         assert_eq!((e.inj_hso.as_slice(), e.inj_cylinders.as_deref()), (&[6, 7][..], Some(&[3, 3][..])));
@@ -3103,6 +3111,44 @@ pips_per_cycle = "scalar.pipsc"
         assert_eq!(got, ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
         let (_, own) = crate::panels::engine::readouts(Some(e), None);
         assert_eq!(own.iter().find(|r| r.label == "Ignition").map(|r| r.engine.as_str()), Some("EDIS-6"));
+    }
+
+    /// U7 (EDIS E4 S7): the plant follows the EDIS-6 profile in the Vehicle tab
+    /// ([`any1_edis6_machine`]). Hot, Start (the key to Start until the engine runs), 10 s: the
+    /// engine runs; the ISC duty readout follows HSO 8's duty, strictly between 0 and 100 %;
+    /// Fuel is above 0 with both banks fuelling three cylinders each (each bank's λ is near 1,
+    /// where one cylinder per pulse would read about three times leaner); Coil firings show A, B
+    /// and C; EGO shows two values.
+    #[test]
+    fn an_edis6_profile_runs_in_the_vehicle_tab() {
+        use eec_emu::engine::EngineMode;
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 10.0, 100_000);
+        let e = m.engine().expect("the engine");
+        assert_eq!(m.power.key(), KeyPosition::On, "the key came back from Start");
+        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled && e.state.rpm > 500.0, "running: {:?} at {:.0} rpm", e.ctl.mode, e.state.rpm);
+        let (_, own) = crate::panels::engine::readouts(Some(e), m.readings().as_ref());
+        let shown = |label: &str| own.iter().find(|r| r.label == label).map(|r| r.engine.clone()).unwrap_or_else(|| panic!("no {label} readout"));
+        // ISC: the readout is the plant's duty, and that follows HSO 8 over its whole cycles.
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let (hz, hso8) = p.hso_edges[8].rate(p.states, STATES_PER_SECOND / 20).expect("HSO 8 is pulsing");
+        assert!((hz * STATES_PER_SECOND as f64 - 160.0).abs() < 1.0, "ISC at 160 Hz: {}", hz * STATES_PER_SECOND as f64);
+        let isc: f64 = shown("ISC duty").trim_end_matches(" %").parse().unwrap();
+        assert!(isc > 0.0 && isc < 100.0 && (e.out.isc_duty - hso8).abs() < 0.03, "ISC {isc} %, plant {}, HSO 8 {hso8}", e.out.isc_duty);
+        // Fuel: both banks, three cylinders per pulse.
+        assert_eq!(e.fuelled_cylinders(), 6);
+        assert!(e.state.fuel_gps > 0.0 && !shown("Fuel").starts_with("0.00"), "{}", shown("Fuel"));
+        assert_eq!(e.state.lambda.len(), 2);
+        assert!(e.state.lambda.iter().all(|&l| (0.7..1.1).contains(&l)), "λ {:?}", e.state.lambda);
+        let coils = shown("Coil firings");
+        let names: Vec<&str> = coils.split(' ').map(|c| &c[..2]).collect();
+        assert_eq!(names, ["A:", "B:", "C:"], "{coils}");
+        assert!(e.ignition_status().coil_fires.iter().all(|&n| n > 0), "{coils}");
+        assert_eq!(shown("EGO").split(" / ").count(), 2, "{}", shown("EGO"));
     }
 
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no

@@ -484,7 +484,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
 }
 
 /// The Hot button: a hot restart, coolant at 90 °C and intake air 15 °C above ambient.
-fn hot_settings(e: &EngineSim) -> EngineSettings {
+pub(crate) fn hot_settings(e: &EngineSim) -> EngineSettings {
     EngineSettings { coolant: Some(90.0), intake_air: Some(e.ctl.ambient_c + 15.0), ..EngineSettings::default() }
 }
 
