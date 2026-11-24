@@ -2088,9 +2088,10 @@ fn definitions(kind: ThemeKind, out: &mut Out) {
 
 /// VET1 (`EEC_SHOTS_VET1_ROM`), the 1994 Explorer's sequential EDIS-6 strategy, on its own
 /// engine profile.
-/// - 92: Engine (a click), Hot (a click), Start, 10x until the module closes the loop, paused:
-///   CLOSED LOOP lit, the readouts' Engine and ECU columns, the State pane with the six injector
-///   channels and the SAW pulsing and the DUCE row (ISC, EVR, CANP, TCC) with ISC's duty.
+/// - 92: Engine (a click), Hot (a click), Start, 10x until the module closes the loop and 40 s
+///   past it, paused: CLOSED LOOP lit, synced on the camshaft signal, the MIL off, the readouts'
+///   Engine and ECU columns, the State pane with the six injector channels and the SAW pulsing
+///   and the DUCE row (ISC, EVR, CANP, TCC) with ISC's duty.
 /// - 93: a fresh launch on the Bench, Codes (a click), a click on Run KOEO, 10x until the routine
 ///   ends: passed, 111, separator, 111 (STI on its A/D line, ad11, held by the switch).
 fn vet1_profile(kind: ThemeKind, out: &mut Out) {
@@ -2111,11 +2112,21 @@ fn vet1_profile(kind: ThemeKind, out: &mut Out) {
         a.rebase_clock();
     });
     run_until(&mut s, 30.0, "92: closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
-    let (running, rpm, isc) = s.app(|a, _, _| {
-        let e = a.machine.engine().expect("92: the engine");
-        (e.ctl.mode == EngineMode::Run && !e.state.stalled, e.state.rpm, e.out.isc_duty)
+    let closed = emulated_s(&mut s);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
     });
-    assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "92: idling: {rpm:.0} rpm, ISC {isc:.2}");
+    let past = move |a: &EecApp| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    run_until(&mut s, 30.0, "92: 40 s past the loop closing", past);
+    let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("92: the engine");
+        let r = a.machine.readings().expect("92: the dashboard");
+        let mil = a.machine.cpu.as_ref().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.ctl.mode == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "92: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
+    assert!(synced && mil == 0, "92: synced on CID, the MIL off");
     let b = s.draw(s.main);
     assert!(b.contains_key("state-duce"), "92: the DUCE row");
     println!("92: {:.1} s emulated, {rpm:.0} rpm, ISC {isc:.2}", emulated_s(&mut s));

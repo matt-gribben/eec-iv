@@ -3649,7 +3649,7 @@ pub(crate) mod tests {
         assert_eq!(l.name, "VET1");
         assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
         assert_eq!(l.hsi, ["PIP", "HSI1", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
-        assert_eq!(l.lso, ["LSO0", "SS 3-4", "LSO2", "LSO3", "LSO4", "STO", "WAC", "FP"]);
+        assert_eq!(l.lso, ["TAD", "SS 3-4", "LSO2", "LSO3", "TAB", "STO", "WAC", "FP"]);
         assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "HSO6", "HSO7", "SAW"]);
         assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "TCC", "DCO5", "DCO6", "DCO7"]);
         assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
@@ -3665,11 +3665,11 @@ pub(crate) mod tests {
     }
 
     /// VET1 on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs,
-    /// then on until the module closes the loop (about 20 s): it runs on an EDIS-6 at 3 PIPs per
-    /// revolution with all six injectors pulsing on HSO 0-5 and the SAW on HSO 8, the module's RPM
-    /// within 2 % of the engine's, the ISC readout the DUCE channel 0 duty and the State pane's
-    /// DUCE row showing it. (About 2 s after the loop closes on this start the module drops its
-    /// idle-air duty and the engine stops: `engine_vet1::vet1_hot_key_start_stalls_on_the_isc_drop`.)
+    /// then on until the module closes the loop (about 20 s) and 40 s past it, never below
+    /// 650 rpm: it runs on an EDIS-6 at 3 PIPs per revolution with all six injectors pulsing on
+    /// HSO 0-5 and the SAW on HSO 8, synced on the camshaft signal, the module's RPM within 2 % of
+    /// the engine's, the ISC readout the DUCE channel 0 duty and the State pane's DUCE row
+    /// showing it (`engine_vet1::vet1_hot_key_start_idles` runs the same start for 60 s).
     #[test]
     fn vet1_runs_on_its_engine_in_the_ui() {
         use eec_emu::engine::EngineMode;
@@ -3690,8 +3690,13 @@ pub(crate) mod tests {
             t += 0.25;
             assert!(t <= 30.0, "the loop closes within 30 s");
         }
+        for i in 0..160 {
+            run_sliced(&mut m, 0.25, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled && e.state.rpm > 650.0, "running {:.2} s past the loop closing: {:?} at {:.0} rpm", i as f64 * 0.25, e.ctl.mode, e.state.rpm);
+        }
         let e = m.engine().expect("the engine");
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled && e.state.rpm > 600.0, "running: {:?} at {:.0} rpm", e.ctl.mode, e.state.rpm);
+        assert!(m.readings().is_some_and(|r| r.closed_loop && r.synced), "closed loop, synced");
         assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
         assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (3.0, 6));
         for ch in [0, 1, 2, 3, 4, 5, 8] {

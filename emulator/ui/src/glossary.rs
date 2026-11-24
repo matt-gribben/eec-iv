@@ -880,6 +880,10 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.AM1", "Air management 1\nThermactor air bypass solenoid: off dumps the air, on sends it on."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (AM2)
     ("sig.AM2", "Air management 2\nThermactor air diverter solenoid: upstream or downstream, with AM1 on."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (TAB - Thermactor Air Bypass (AM1))
+    ("sig.TAB", "Thermactor air bypass\nSolenoid that dumps the air pump's air or sends it on to the diverter."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (TAD - Thermactor Air Divert (AM2))
+    ("sig.TAD", "Thermactor air diverter\nSolenoid that sends the air pump's air upstream or downstream."),
     // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Fan); 10-sources/pdfs/GUFB-strategy-book.txt (EDF)
     ("sig.FAN", "Cooling fan\nEngine cooling fan output."),
     // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Hi_fan); 10-sources/pdfs/GUFB-strategy-book.txt (HEDF)
