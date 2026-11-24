@@ -895,6 +895,7 @@ but `fuel_in_sync`.
 |---|---|---|---|
 | `injector_banks` | field, `v` = array, one per `injN` signal | `[0, 0, 0, 0, 1, 1, 1, 1]` | FACT (fuel-side banks feeding the EGO sensors; `IoMap::a9l`) |
 | `injector_cylinders` (optional) | field, `v` = array of 1-8, one per `injN` signal | absent (one cylinder each) | ANY1: `[3, 3]`, INFERENCE (bank fire: two channels for six cylinders) |
+| `isc_flow` (optional) | field, `v` = array of `[duty, flow]` pairs | absent (flow in proportion to the duty) | VET1: the inverse of its transfer table 0xCEC2, INFERENCE |
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
@@ -913,6 +914,15 @@ but `fuel_in_sync`.
   the plant takes each injector's latest pulse once per cycle. `EngineSim::fuelled_cylinders` is
   the sum (or the signal count), and the session's `spark_only` compares it with the geometry's
   cylinders.
+- `isc_flow` is the idle-air valve's flow against its duty (VET1 profile review): at least two
+  `[duty, flow]` pairs, both within 0-1, duty rising strictly and flow not falling ("v is an
+  array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling"). Flow
+  is the share of the valve's full-open flow; the plant interpolates it and holds its ends
+  (`EngineProfile::isc_flow_share`). Absent, the flow is the duty itself (GUFB, ANY1).
+- `driven_hsi` may name `cid` (VET1 profile review): the plant then drives the camshaft signal
+  on its HSI pin, high for one crank revolution and low for the next, rising 20° after
+  cylinder 1's compression TDC (`EngineProfile.cid_hsi`, `engine.rs` `cid_edges`; the position
+  is INFERENCE, the cam sensor's place being hardware). Without it no CID is driven.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
   Images with no engine profile keep 4 (§10.4).
 

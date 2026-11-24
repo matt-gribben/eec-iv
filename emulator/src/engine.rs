@@ -28,7 +28,7 @@
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel};
 use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
-use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
+use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
 use crate::periph::{HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord, STATES_PER_SECOND};
 use crate::power::Supply;
 use std::collections::VecDeque;
@@ -52,6 +52,13 @@ const EXH_RING: usize = 1024;
 
 /// Firings the torque model keeps (it uses a quarter of the cylinder count of them).
 const RECENT_SPARKS: usize = 4;
+/// The camshaft signal (`signal.cid`, when `[plant] driven_hsi` names it): high for one crank
+/// revolution and low for the next, rising this many degrees after cylinder 1's compression
+/// TDC. INFERENCE: where the cam sensor sits is hardware; the shape (both edges, one crank
+/// revolution apart) is what VET1's handler 0x64DF checks (the rise at Synctr = PIPsC x 32, the
+/// fall at PIPsC x 16), and 20 degrees keeps the edges between the PIP edges (rise 10 BTDC,
+/// fall at least 35 ATDC).
+const CID_RISE_ATDC: f64 = 20.0;
 
 /// Most banks an engine has.
 pub const MAX_BANKS: usize = 2;
@@ -193,6 +200,26 @@ fn f_from_c(c: f64) -> f64 {
 /// Where a spark at machine state `state` on cylinder `cyl` landed, degrees BTDC: the crank
 /// angle at `state` against the nearest TDC of that cylinder. `None` if the cylinder is not in
 /// the firing order.
+/// The camshaft signal's edges in window `w`, each once: high from cylinder 1's TDC +
+/// [`CID_RISE_ATDC`] for 360 degrees, low for the next 360 (cylinder 1's TDC is at crank angle 0
+/// mod 720, `EngineGeometry::tdc`). The first window, or one after the crank angle moved on by
+/// more than half a cam turn, starts at the next edge ahead.
+fn cid_edges(next: &mut Option<(f64, bool)>, w: &Window, out: &mut Vec<(u64, bool)>) {
+    let (mut angle, mut level) = match *next {
+        Some((a, l)) if a >= w.theta_now - 360.0 => (a, l),
+        _ => {
+            let n = ((w.theta_now - CID_RISE_ATDC) / 360.0).ceil();
+            (CID_RISE_ATDC + 360.0 * n, (n as i64).rem_euclid(2) == 0)
+        }
+    };
+    while angle < w.theta_end {
+        out.push((w.time_of(angle), level));
+        angle += 360.0;
+        level = !level;
+    }
+    *next = Some((angle, level));
+}
+
 fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Option<f64> {
     let p = g.firing_order.iter().position(|&c| c == cyl)? as f64;
     let theta = crank.angle_at(state);
@@ -807,6 +834,9 @@ pub struct EngineSim {
     crank: Crank,
     /// The ignition's latest output (reused buffer).
     ign_out: IgnOut,
+    /// The next camshaft-signal edge (crank angle, level), once the crank has turned with a
+    /// profile that drives CID.
+    cid_next: Option<(f64, bool)>,
     /// Latest firing of each cylinder (machine state, advance), for the torque.
     cyl_spark: Vec<Option<(u64, f64)>>,
     /// The latest firings (machine state, advance), oldest first.
@@ -878,6 +908,7 @@ impl EngineSim {
             ign_source: IgnitionSource::default(),
             crank: Crank::new(),
             ign_out: IgnOut::default(),
+            cid_next: None,
             cyl_spark: vec![None; cylinders],
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             ctl: EngineControls::default(),
@@ -959,6 +990,7 @@ impl EngineSim {
         self.state.mode_s = 0.0;
         self.state.prev_mode = EngineMode::Off;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
+        self.cid_next = None;
         self.attached = false;
     }
 
@@ -1144,14 +1176,26 @@ impl EngineSim {
         let g = &self.cfg.geometry;
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
+        let mut cid = Vec::new();
         match self.crank.begin(now, end, self.state.rpm, g, &shape) {
-            Some(w) => self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out),
+            Some(w) => {
+                self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
+                if self.profile().cid_hsi.is_some() {
+                    cid_edges(&mut self.cid_next, &w, &mut cid);
+                }
+            }
             None => self.ignition.idle(now, end, &mut self.ign_out),
         }
         self.apply_ignition(cpu);
+        if let Some(pin) = self.profile().cid_hsi {
+            for (at, level) in cid {
+                cpu.bus.periph.schedule_hsi_edge(at, pin, level);
+            }
+        }
     }
 
     /// Puts the ignition's output into the machine (PIP and IDM edges) and the engine (firings).
+    /// The camshaft signal is scheduled beside it ([`cid_edges`]).
     fn apply_ignition(&mut self, cpu: &mut Cpu) {
         let p = &mut cpu.bus.periph;
         for &(at, line, level) in &self.ign_out.edges {
@@ -1195,7 +1239,9 @@ impl EngineSim {
         let p = &mut cpu.bus.periph;
         // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
         // each injector's latest pulse (open time less the dead time, at the injector's static
-        // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
+        // flow), with any pulse that ended less than half a cycle before it (a top-up for the
+        // same intake event), or nothing if it has had no pulse for one and a half cycles (fuel
+        // cut).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
         //
@@ -1232,10 +1278,20 @@ impl EngineSim {
                 self.fuel_step[bank] += cylinders[cyl] as f64 * log.cycle_grams(now, cycle); // per engine cycle
                 continue;
             }
+            // A pulse that ended less than half a cycle before the latest one fed the same intake
+            // event: a second, shorter pulse right after the main one (VET1 in sequential sync
+            // tops a cylinder up so on a tip-in) adds to it rather than replacing it.
+            let cfg = &self.cfg;
+            let log = &mut self.pulse_logs[cyl];
+            if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / SPS - dead).max(0.0))) {
+                self.pulse_overruns += 1;
+            }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
-                self.fuel_step[bank] += grams; // per engine cycle
+                let same_event = log.ended.iter().filter(|&&(clear, _)| clear < r.last_clear && ((r.last_clear - clear) as f64) < 0.5 * cycle);
+                let topped_up: f64 = same_event.map(|&(_, g)| g).sum();
+                self.fuel_step[bank] += grams + topped_up; // per engine cycle
             }
         }
         self.out.inj_open_states = open;
@@ -1290,6 +1346,9 @@ impl EngineSim {
     }
 
     fn physics(&mut self, dt: f64) {
+        // The idle-air valve's opening: its flow at the duty, as a share of full open (the
+        // profile's `[plant] isc_flow`; in proportion to the duty without it).
+        let valve = self.profile().isc_flow_share(self.out.isc_duty);
         let cfg = &self.cfg;
         let ctl = &self.ctl;
         let s = &mut self.state;
@@ -1304,7 +1363,7 @@ impl EngineSim {
         // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
         // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
         // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
-        let area = 0.01 + 0.10 * self.out.isc_duty + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
+        let area = 0.01 + 0.10 * valve + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
         let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
         let map_was = s.map_ratio;
         if running {

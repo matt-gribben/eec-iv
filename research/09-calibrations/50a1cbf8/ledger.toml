@@ -78,7 +78,7 @@ row = 40
 section = "unk"
 strategy_name = { v = "VET1 (eecanalyzer folder; EEC Editor 'VET1.DEF (edit only)')", label = "INFERENCE", src = "S-EA, S-MS" }
 catch_codes = { v = "VET1 (file name)", label = "INFERENCE", src = "S-GOLD" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO1 channel), the KOEO bench (passes 111 with A/C low, the IDM heartbeat, OCC following FP, EVR, CANP, the 3-4 shift solenoid and TCC, and the pump monitor on ad4) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-6 (type byte 4, SAW on HSO 8, 3 PIPs per revolution), six sequential injectors on HSO 0-5 in two banks, ISC and EVR on DUCE channels 0 and 1; on its own engine, the 4.0 OHV, the fuel it commands open loop is delivered within 2 %, it starts with the dyno's help, idles at about 810 rpm, closes the loop with lambda within 3 % of 1, holds its neutral rev limit at 5200 rpm and enters KOER with its engine ID; from the key alone with a hot engine it stalls about 2 s after the loop closes, when it drops its idle-air duty; KOEO under the engine plant sends 226 and 542; and the start phase from its own flags and 15-item closed-loop chain, with no after-start phase", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on VET1 under the census's part-load run), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO1 channel), the KOEO bench (passes 111 with A/C low, the IDM heartbeat, OCC following FP, EVR, CANP, the 3-4 shift solenoid and TCC, and the pump monitor on ad4) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-6 (type byte 4, SAW on HSO 8, 3 PIPs per revolution), six sequential injectors on HSO 0-5 in two banks, ISC and EVR on DUCE channels 0 and 1, the idle-air valve flowing by the inverse of its transfer table 0xCEC2, CID driven on HSI 6; on its own engine, the 4.0 OHV, the fuel it commands open loop is delivered within 3 %, it starts from the key alone or on the dyno, syncs on CID with no stored code, idles hot at about 795 rpm, closes the loop with lambda within 3 % of 1, holds its neutral rev limit at 5200 rpm and runs KOER to the end with its engine ID (codes 172, 129 and 536, each traced to its ROM test); KOEO under the engine plant sends 226 and 542; and the start phase from its own flags and 15-item closed-loop chain, with no after-start phase", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "Engine (INFERENCE): the Explorer 4.0 is the Cologne OHV V6, the same engine as ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0, bank-fire). VET1 is its sequential-injection (six channels, HSO 0-5) counterpart, so the E4 4.0 OHV engine definition (research/05-hardware-io/engine-4.0-ohv.md) should fit it.",
   "Engine-size clues from the definition census (INFERENCE, research/05-hardware-io/vet1-definition/): no lookup holds a displacement or injector-size constant. Load x RPM / airflow is about 0.96 of T4J1's at idle and part load, which bounds displacement only if the two airflow units match (not traced). The MAF curve tops at 2983 counts (T4J1 3556, A9L 2637), about 945 kg/h at T4J1's scale. No BP input: byte 0x0757 holds 224 (28.0 inHg at 1/8) in most runs and 210 at WOT, so it is probably a default or inferred BP.",
@@ -3246,14 +3246,14 @@ name  = "Synflg"
 addr  = "0x002E"
 bit   = 6
 label = "FACT"
-src   = "vet1-definition/profile-trace.md section 4: set by the CID handler on sync (0x6539-0x653F); run cid_wave: R2E = 0xD0 with a CID wave, cid_none: 0x00 without"
+src   = "vet1-definition/profile-trace.md section 4: set by the CID handler on sync (0x6539-0x653F); run cid_wave: R2E = 0xD0 with a CID wave, cid_none: 0x00 without (the signature-PIP path at 0x63D5 does not set it on VET1); run cid_engine: 0xD0 with the plant's CID"
 
 [ram.fuel_sync]
 name  = "Fuel_in_sync"
 addr  = "0x002E"
 bit   = 7
 label = "FACT"
-src   = "vet1-definition/profile-trace.md section 7: set at 0x7022 after Sync_up_fuel R2E.4 (A9L Fuel_in_sync aligned 0x6F91); run cid_wave sets it, cid_none does not"
+src   = "vet1-definition/profile-trace.md section 7: set at 0x7022 after Sync_up_fuel R2E.4 (A9L Fuel_in_sync aligned 0x6F91); runs cid_wave and cid_engine set it, cid_none does not"
 
 [ram.ect]
 name   = "ECT"
@@ -3697,7 +3697,7 @@ pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "vet1-definit
 bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x6562 stores the edge period at 0x053C; [0xC100] = 0 keeps it out of the HSI mask", note = "unused on VET1: the barometer is inferred (ram.bp)" }
 acc      = { pin = "hsi:4", display = "A/C", label = "FACT", src = "vet1-definition/profile-trace.md section 4: Rca.4 read by the WOT A/C cut-out (0xABE4, 0xAC49) and idle (0x926A); KOEO 539 with the line high (run koeo_sti480_long), none with it low (run koeo_bench)", note = "Name from code 539 (A/C on during self-test)." }
 vss      = { pin = "hsi:5", display = "VSS", label = "FACT", src = "vet1-definition/profile-trace.md section 4: 0x6543 counts edges in Ra9; speed byte 0x0257 = 0.9 x Hz (trace-2 runs)" }
-cid      = { pin = "hsi:6", display = "CID", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x64DF, in the mask with [0xCA02] = 1; run cid_wave: a CID wave sets Synflg and Fuel_in_sync (R2E = 0xD0), run cid_none: fuel is sequential without it", note = "The engine plant drives no CID: the module fuels in firing order without it, unsynced." }
+cid      = { pin = "hsi:6", display = "CID", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x64DF, in the mask with [0xCA02] = 1; run cid_wave: a CID wave sets Synflg and Fuel_in_sync (R2E = 0xD0), run cid_none: fuel is sequential without it but unsynced, and code 214 is stored; run cid_engine: the plant's CID syncs the module (R2E = 0xD0) with no stored code", note = "The engine plant drives it ([plant] driven_hsi): high for one crank revolution, rising 20 degrees after cylinder 1's TDC (INFERENCE: the sensor's place is hardware)." }
 idm      = { pin = "hsi:7", display = "IDM", label = "FACT", src = "vet1-definition/profile-trace.md section 4: handler 0x51F0 with the Vpiptm compare at 0x5297 (aligned ANY1 0x4561)" }
 inj1     = { pin = "hso:0", display = "INJ1", label = "FACT", src = "vet1-definition/profile-trace.md section 3: cylinder n on HSO n-1 (0x719E-0x71A9, entries 0x5496-0x5504); run pw_1500" }
 inj2     = { pin = "hso:1", display = "INJ2", label = "FACT", src = "vet1-definition/profile-trace.md section 3" }
@@ -3707,6 +3707,8 @@ inj5     = { pin = "hso:4", display = "INJ5", label = "FACT", src = "vet1-defini
 inj6     = { pin = "hso:5", display = "INJ6", label = "FACT", src = "vet1-definition/profile-trace.md section 3: set order HSO 0, 3, 1, 4, 2, 5 = cylinders 1-4-2-5-3-6 (runs cid_none, cid_wave)" }
 saw      = { pin = "hso:8", display = "SAW", aliases = ["spout"], label = "FACT", src = "vet1-definition/profile-trace.md section 2: entry 0x5486 (command 0x58 set, 0xC8 clear); SAW branch at 0x65EF" }
 ss34     = { pin = "lso:1", display = "SS 3-4", label = "FACT", src = "vet1-definition/profile-trace.md section 6: 0xB7D6-0xB823 aligned ANY1 0x9B40-0x9B79; KOEO OCC 566", note = "Name from code 566 and ANY1's 3-4 shift solenoid." }
+tad      = { pin = "lso:0", display = "TAD", label = "FACT", src = "vet1-definition/profile-trace.md section 6: R46.0 is set only at 0x2A47, in the routine 0x29C7, which returns at once while [0xD7D4] = 0 (0x29C7-0x29CD), and written at 0xAD48, 0xAD66 and 0xAD84 in the routine 0xAD32, which returns at once while [0xCA15] = 0 (0xAD32-0xAD38); VET1 has [0xD7D4] = [0xCA15] = 0 (bytes), so LSO 0 is never on while the engine runs; the KOEO output test toggles it once Re2.4 is set (0x4786-0x4789, Re2.4 set at 0x4739)", note = "Name INFERENCE: 0x29CE reads [0xD7DE] where A9L's Upd_Air_mgmnt reads Niac (0x29CE aligned with A9L 0x65AA), the routine that drives A9L's AM2; research/10-sources/pdfs/GUFB-strategy-book.txt: TAD - Thermactor Air Divert (AM2). The calibration fits no thermactor." }
+tab      = { pin = "lso:4", display = "TAB", label = "FACT", src = "vet1-definition/profile-trace.md section 6: R46.4 is cleared at 0xAD96 on every pass while [0xC0FA] is not 1 (0xAD8D-0xAD99; the ECT-band set at 0xAE0B lies behind it), and the routine 0xB880 (set 0xB89C, clear 0xB8A1) returns at once while [0xCAEA] = 0 (0xB880-0xB885); VET1 has [0xC0FA] = [0xCAEA] = 0 (bytes), so LSO 4 is never on while the engine runs; the KOEO output test toggles it with LSO 5 and 6 (xrw R46,0x70 at 0x476C); the status word built at 0x9228-0x9292 reads it at 0x9277 only when [0xCAEA] is not 0", note = "Name INFERENCE: 0xB880 is A9L's Upd_Thermactor (aligned with A9L 0x6ADD; [0xCAEA] is A9L's Hpacl, the thermactor-present byte), and 0xAD9B-0xADD8 switch on ECT bands ([0xC11C]-[0xC11F]); research/10-sources/pdfs/GUFB-strategy-book.txt: TAB - Thermactor Air Bypass (AM1), the other line of the pair. The calibration fits no thermactor." }
 sto      = { pin = "lso:5", display = "STO", aliases = ["mil"], label = "FACT", src = "vet1-definition/profile-trace.md section 6: A9L Sto_state aligned 0x417B/0x4183; run koeo_sti480_long decodes its codes from LSO 5" }
 wac      = { pin = "lso:6", display = "WAC", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 6: 0xAC0E-0xAC4C aligned ANY1 0x9EF0-0x9F29 (WOT A/C cut-out)" }
 fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "vet1-definition/profile-trace.md section 6: on while Tslpip is below 0x0400 (0x9A94-0x9AA5); KOEO OCC 556" }
@@ -3718,8 +3720,9 @@ octane   = { pin = "port_in:0x0930.3", label = "FACT", src = "vet1-definition/pr
 fpm      = { pin = "ad:4", label = "FACT", src = "vet1-definition/profile-trace.md section 9: KOEO 543 with ad4 below 559 counts and the pump on (runs koeo_bench_try1, koeo_no_fpm), 542 with it held high (run koeo_ego2_1000), none when it follows the pump (run koeo_bench); port 0x0930 bit 3, ANY1's monitor, is VET1's octane input instead (run koeo_fpm_hi3: 341)", note = "The same A/D channel as EGO2." }
 boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 9: Rcb.6 to Re6.1 when [0xC9FF] = 1 (0x807B-0x8087, aligned ANY1 0x67E2-0x67EE)" }
 # Not used by VET1 (FACT): ad0, ad5, ad13-15 (not converted); hsi:1 (no knock), hsi:3 (never
-# read); LSO 2 and 3 (never written); HSO 6, 7, 9 and 11-15. LSO 0 (A9L's high fan) and LSO 4
-# are written but their role is not traced; DCO 3 is not driven ([0xCA17] = 0).
+# read); LSO 2 and 3 (never written); HSO 6, 7, 9 and 11-15. DCO 3 is not driven ([0xCA17] = 0).
+# TAD (LSO 0) and TAB (LSO 4) are the thermactor pair's lines: the calibration turns both
+# routines off, so only the KOEO output test switches them (FACT, above).
 
 # ------------------------------------------------------------------------------------ dashboard
 
@@ -3781,16 +3784,20 @@ fpm_ad_counts         = { v = [480, 1000], label = "INFERENCE", src = "vet1-defi
 # ---------------------------------------------------------------------------------------- plant
 # The engine plant. The signals it drives are named in [signals]: the SAW on hso:8, six
 # injectors inj1-inj6 on hso:0-5 (one cylinder each, sequential), ISC on DUCE channel 0 and EVR
-# on DUCE channel 1. VET1 has no AM1/AM2 and no TAR or SCCS input (FACT). The engine constants
-# come from the engine [application.all] engine names; the cylinders the module reads come from
-# PIPsC. CID is in the HSI mask but the plant drives none: the module fuels in firing order
-# without it (run cid_none).
+# on DUCE channel 1. VET1 has no AM1/AM2 pair for the plant (its thermactor lines TAD and TAB
+# are calibrated off) and no TAR or SCCS input (FACT). The engine constants come from the engine
+# [application.all] engine names; the cylinders the module reads come from PIPsC. The plant
+# drives CID on HSI 6, one camshaft cycle per engine cycle (run cid_engine).
 
 [plant]
 injector_banks     = { v = [0, 0, 0, 1, 1, 1], label = "FACT", src = "vet1-definition/profile-trace.md section 3: bytes 0xC8AB-0xC8B0 = 00 00 00 02 02 02 select Fuelpw 0x0320 or 0x0322 per cylinder; runs ego_11_200 and ego_4_344: EGO1 moves Lambse1 alone, EGO2 Lambse2 alone" }
 # injector_cylinders is left out: one cylinder per injector, sequential (FACT, profile-trace.md section 3;
 # run pw_1500). The key is for bank fire, where a pulse feeds several cylinders.
-driven_hsi         = { v = ["pip", "vss", "idm"], label = "FACT", src = "vet1-definition/profile-trace.md section 4: HSI mask 0xE1 (PIP, VSS, CID, IDM); CID is left undriven (run cid_none: sequential fuel without it)" }
+# The idle-air valve's flow against its duty is the inverse of the module's own transfer: the
+# table 0xCEC2 (row 0, the rows 0-3 that idle reads) gives the duty for each column, and the
+# normaliser 0xCD44 the idle-air demand 0x0316 at that column (9830 at full duty).
+isc_flow           = { v = [[0.0, 0.0], [0.3008, 0.0067], [0.3984, 0.0533], [0.4766, 0.1167], [0.5508, 0.1938], [0.6016, 0.2604], [0.6484, 0.3417], [0.7305, 0.625], [0.8203, 0.8125], [0.9961, 1.0]], label = "INFERENCE", src = "ROM bytes (FACT): table 0xCEC2 row 0 = 0, 77, 102, 122, 141, 154, 166, 187, 210, 255 (duty x 256: Rb2 = cell x 128, 0xA7EA-0xA805); function 0xCD44 = (0, 0), (66, 256), (524, 512), (1147, 768), (1905, 1024), (2560, 1280), (3359, 1536), (6144, 1792), (9830, 2304): the demand at columns 0-9 is 0, 66, 524, 1147, 1905, 2560, 3359, 6144, 7987, 9830. INFERENCE: the demand 0x0316 is air through the valve (Rdes 0x014E less the closed-throttle air [0xCA7E] = 2058, 0xA780-0xA7A9), so the flow share is demand / 9830 at each column's duty; full open is the plant's own valve. vet1-definition/profile-trace.md section 14 (hot key start): with a valve in proportion to its duty the module trimmed its idle air to the floor of 0x0316 and the engine stalled (run hot_start_linear); with this curve it idles hot from the key alone (run hot_start_valve)" }
+driven_hsi         = { v = ["pip", "vss", "cid", "idm"], label = "FACT", src = "vet1-definition/profile-trace.md section 4: HSI mask 0xE1 (PIP, VSS, CID, IDM) with [0xCA02] = 1; CID's handler 0x64DF wants both edges one crank revolution apart (the rise at Synctr Rd1 = PIPsC x 32, the fall at PIPsC x 16) and sets Synflg and Sync_up_fuel at 0x653C only from a CID rise; run cid_engine: synced (R2E = 0xD0) with no stored code. The cam sensor's position against cylinder 1 is hardware (INFERENCE in the plant: the rise 20 degrees after cylinder 1's TDC)" }
 driven_ad          = { v = ["vcal", "vpwr", "occ", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "FACT", src = "vet1-definition/profile-trace.md section 5: the scan table 0x5464 and channel 6" }
 pips_per_rev       = { v = 3, label = "FACT", src = "vet1-definition/profile-trace.md section 2: PIPsC 6" }
 

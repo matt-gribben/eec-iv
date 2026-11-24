@@ -1069,6 +1069,31 @@ fn injector_cylinders_has_one_entry_per_injector() {
     }
 }
 
+/// GUFB's text with `[plant] isc_flow = <v>`.
+fn with_isc_flow(v: &str) -> String {
+    let at = text().find(BANKS_LINE).expect("GUFB's injector_banks");
+    let end = at + text()[at..].find('\n').unwrap();
+    insert_after(text(), &text()[at..end], &format!("isc_flow = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
+}
+
+/// `[plant] isc_flow` (VET1 profile review) is optional: GUFB has none and its valve flows in
+/// proportion to the duty; present, it is at least two [duty, flow] pairs within 0-1, duty rising
+/// strictly and flow not falling, interpolated and held at its ends.
+#[test]
+fn isc_flow_is_a_rising_curve() {
+    let g = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((g.isc_flow.clone(), g.isc_flow_share(0.37), g.cid_hsi), (None, 0.37, None));
+    let l = parse(&with_isc_flow("[[0.2, 0], [0.6, 0.5], [1, 1]]")).unwrap_or_else(|r| panic!("{r}"));
+    let e = l.profile.engine.unwrap();
+    assert_eq!(e.isc_flow, Some(vec![(0.2, 0.0), (0.6, 0.5), (1.0, 1.0)]));
+    for (d, q) in [(0.1, 0.0), (0.2, 0.0), (0.4, 0.25), (0.8, 0.75), (1.0, 1.0)] {
+        assert!((e.isc_flow_share(d) - q).abs() < 1e-12, "{d}: {}", e.isc_flow_share(d));
+    }
+    for v in ["[[0.5, 0.5]]", "[[0.5, 0], [0.5, 1]]", "[[0, 0.5], [1, 0.4]]", "[[0, 0], [1.5, 1]]", "[[0, -0.1], [1, 1]]", "[0, 1]", "[[0, 0, 0], [1, 1, 1]]", "0.5"] {
+        refused(&with_isc_flow(v), "plant.isc_flow", "v is an array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling");
+    }
+}
+
 const VCAL_LINE: &str = "vcal_counts          = { v = 512,";
 
 /// F13: `[plant.inputs] maf_zero_flow_counts` is optional; without it the MAF sensor's no-flow

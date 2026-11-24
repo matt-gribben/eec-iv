@@ -66,7 +66,7 @@ reasoned, reason given; **UNKNOWN** = a hardware fact the ROM does not decide.
 | Pulse width | high time = (**2 × [0x0320 or 0x0322] + Pwoff [0x0302]**) × 2.4 µs | FACT: `shldw R50,1` (0x75E4) then `ad2w R7c,R50`; Pwoff added at 0x7531 (A9L `HSO_time += Pwoff` aligned); Pwoff = fn **0xC892**(Vbat 0x0329) × 0x0D06 (trace-2 F2). Crank: width from 0x0372 × 0xCB73 >> 13 (0x75EA-0x75F3). The 2.4 µs tick is ANY1's/A9L's (INFERENCE, same CPU) |
 | Per-cylinder PW copy | 0x04E0 + 2 × seq (0x75DD) | FACT |
 | Injector slopes | **[0xC3EA] = 12017** (above the breakpoint) and **[0xC3E8] = 11471** (below it); in use: 0x0176 = [0xC3EA] trimmed by 0x0418 (0x9093-0x90B5), 0x0174 = 0x0176 × [0xC3E8] / [0xC3EA] (0x90D4-0x90E3); breakpoint **[0xC382] = 363** (high word of the fuel) | FACT (code, bytes). A9L's unit 0.00171662 lb/h per count gives **20.63 lb/h above, 19.69 lb/h below** (INFERENCE, unit as ANY1 §11.1) |
-| Slope rule (differs from ANY1/A9L) | above bp: PW = fuel / 0x0176; below bp: PW = fuel / 0x0174 − [0x017A], with [0x017A] = bp/0x0174 − bp/0x0176 (0x90E7-0x90F8; used 0x6EC8-0x6EE9). So PW is continuous at bp and **has no "low slope for the first part, high slope for the rest" split**: it is ANY1's model minus a constant bp·(1/low − 1/high) | FACT (code). **The plant's compiled-in injector model for `ford-cologne-4.0-ohv-1993` (engine.rs ENGINES, ANY1's 2.599/2.468 g/s, 4.877 mg) is ANY1's split; for VET1 the fuel it delivers per pulse will differ.** Resolved by run (section 14, item 6): no VET1 row is needed; open loop the plant's λ is what VET1 commands within 2 %, pulses below the breakpoint included. The fuel word's unit in grams is not needed for that and is not traced |
+| Slope rule (differs from ANY1/A9L) | above bp: PW = fuel / 0x0176; below bp: PW = fuel / 0x0174 − [0x017A], with [0x017A] = bp/0x0174 − bp/0x0176 (0x90E7-0x90F8; used 0x6EC8-0x6EE9). So PW is continuous at bp and **has no "low slope for the first part, high slope for the rest" split**: it is ANY1's model minus a constant bp·(1/low − 1/high) | FACT (code). **The plant's compiled-in injector model for `ford-cologne-4.0-ohv-1993` (engine.rs ENGINES, ANY1's 2.599/2.468 g/s, 4.877 mg) is ANY1's split; for VET1 the fuel it delivers per pulse will differ.** Resolved by run (section 14, item 6) as far as a band: open loop the plant's λ is what VET1 commands within 1.1 % at 20 °C, and the small hot pulses come out 2.2-2.7 % rich (section 11). The fuel word's unit in grams is not needed for that and is not traced |
 | Stoichiometry | **14.64**: immediate **0xEA3D** = 14.64 × 4096 at 0x8FE5, × Lambse[bank] (`ml2w R34,[R16+324]` 0x8FE9) as the base-fuel divisor | FACT |
 | Load divisor (displacement) | **[0xC386] = 7473**, Load 0x0312 = Archg 0x03D2 × 32768 / [0xC386] (0x8578-0x85A5, aligned ANY1 0x6E2A-0x6E5B) | FACT: the **same constant as ANY1's Engdisp [0xC4D2] = 7473** (3958 cm³ at A9L's scale, INFERENCE). VET1 shifts by 1, ANY1 by 3, so Archg's unit is ANY1's / 4 (INFERENCE) |
 
@@ -82,15 +82,18 @@ HSI mask built at 0x82D9-0x82F7: base 0x81 (hsi 0, 7) | 0x40 if [0xCA02] ≠ 0 |
 | hsi:2 | **bp** (unused): handler 0x6562 stores the edge period at 0x053C; [0xC100] = 0 keeps it out of the mask | FACT. Keep `signal.bp = hsi:2` for the format (ANY1 does the same) |
 | hsi:4 | **A/C request** (Rca.4, debounced level; read in the WOT-A/C code 0xABE4/0xAC49 and idle 0x926A) | FACT that it is read; name INFERENCE (ANY1's hsi:4 A/C, code 539) |
 | hsi:5 | **vss**: 0x6543 counts edges in Ra9 and time-stamps them at 0x025A/0x025E (A9L's VSS shape); speed byte **0x0257** = 0.9 × Hz (99 at 110 Hz, 135 at 150 Hz, trace-2 run) | FACT |
-| hsi:6 | **cid**, **enabled** ([0xCA02] = 1): 0x64DF syncs counter Rd1 to PIPsC × 32 (A9L Synctr), clears R2E bits 4/6/7 on a mismatch and sets R2E.6/R2E.4 (Synflg, Sync_up_fuel) and R93.0 on sync (0x6539-0x653F); [0xCA03] = 0, [0xD7E5] = 0 | FACT (code). **Unlike ANY1, VET1 has CID on.** The plant has no CID generator (no `cid` in engine.rs/ignition.rs). Runs `cid_none`, `cid_wave`: it fuels in firing order without CID (section 4 below, section 14 item 2) |
+| hsi:6 | **cid**, **enabled** ([0xCA02] = 1): 0x64DF sets R4c = PIPsC × 32 = 192 and R4e = PIPsC × 16 = 96 ([0xCA03] = 0, [0xD7E5] = 0). On a rise (R83.6 set, 0x650A) it compares Synctr Rd1 with 192: equal sets R2E.6/R2E.4 (Synflg, Sync_up_fuel) and R93.0 (0x6539-0x653F), else Rd1 = 192 and R2E bits 4/6/7 clear. On a fall it compares Rd1 with 96 and on a mismatch sets Rd1 = 96 and clears them (0x650D-0x6515). So the line is a cam signal with both edges used, one crank revolution apart | FACT (code). **Unlike ANY1, VET1 has CID on.** The plant drives it (`[plant] driven_hsi` names `cid`; engine.rs `cid_edges`): high for one crank revolution, rising 20° after cylinder 1's TDC (INFERENCE: the sensor's place is hardware; any phase syncs, since the handler accepts the rise at whichever PIP). Runs `cid_none` (no CID: sequential fuel but R2E = 0x00, code 214 stored), `cid_wave` (a 12.5 Hz wave: R2E = 0xD0), `cid_engine` (the plant's CID: R2E = 0xD0, no stored code, MIL off) |
 | hsi:7 | **idm**: handler 0x51F0; Tslpip compare with **Vpiptm [0xD8C4] = 875** at 0x5297-0x52A2 (aligned ANY1 0x4561-0x456C) | FACT (aligned); bench IDM 2 kHz (1250 states) by runs `koeo_no_idm`, `koeo_idm_1k`, `koeo_bench` (section 9) |
 | hsi:1 | no KI line (no KI enable in the mask code) | FACT |
 | hsi:3 | **not read**: the HSI level sample Rb is debounced into Rca (0x5910-0x592E) **without** ANY1's `xrw ...,8` STI inversion (VET1 `xrw R4c,0` at 0x5913, ANY1 `xrw R50,8` at 0x4C50), and no code tests Rca.3 or Rb bit 3 | FACT (linear listing; runs `koeo_hsi*_low`: grounding any HSI line gives no self-test). **STI is on ad11** (§9, corrected by run) |
 
-`driven_hsi` = **["pip", "vss", "idm"]**: CID is in the mask, but the plant drives none (corrected
-by runs `cid_none`, `cid_wave`: with no CID the module fuels sequentially in firing order, HSO
-set order 0, 3, 1, 4, 2, 5, with Synflg and Fuel_in_sync clear; a 12.5 Hz CID wave on HSI 6 sets
-them, R2E = 0xD0). Which CID phase marks cylinder 1 is a hardware fact the plant does not model.
+`driven_hsi` = **["pip", "vss", "cid", "idm"]** (VET1 profile review; before it CID was left
+undriven). With no CID the module fuels sequentially in firing order, HSO set order 0, 3, 1, 4,
+2, 5, but Synflg and Fuel_in_sync stay clear (the signature-PIP path at 0x63D5 does not set
+Synflg on VET1: run `cid_none`, R2E = 0x00 after 20 s at 1500 rpm) and it stores code 214 with
+the MIL on. The plant's CID syncs it (run `cid_engine`). Where the cam sensor sits against
+cylinder 1 is hardware; the plant's fuel is per bank per cycle, so the phase does not change
+what the engine gets.
 
 ## 5. A/D channels (`signals`, `driven_ad`, `plant.inputs`)
 
@@ -135,8 +138,8 @@ Tick 0x576E-0x578B: `ldw R58,R46; ldb R2,R58; ldb R3,R59` (LSO = R46, BIDI SFR =
 | **lso:7** | R46.7 | **fuel pump relay**: on while Tslpip [0x012A] < **0x0400** (1 s) unless Rd9.0 (0x9A94-0x9AA5, aligned ANY1 0x827A-0x827D); forced on in the KOEO pump test 0x4481 (A9L 0x79BE aligned) | FACT |
 | lso:6 | R46.6 | **WOT A/C cut-out**: 0xAC0E-0xAC4C aligned ANY1 0x9EF0-0x9F29 | FACT (code); name INFERENCE (as ANY1) |
 | lso:1 | R46.1 | **3-4 shift solenoid** (automatic): 0xB7D6-0xB823 aligned ANY1 0x9B40-0x9B79 (ANY1's LSO 4 3-4 shift); toggled in the KOEO output test only when [0xCA0C] = 2 (0x4776-0x477C) | FACT (code, byte 0xCA0C = 2); name INFERENCE |
-| lso:0 | R46.0 | high-speed fan (A9L Hi_fan aligned 0x4789): ECT/ACT test 0x2A21-0x2A4D vs [0xD7D6] = 127, [0xD7D5] = 236; output-test toggle only when Re2.4 | FACT (code); likely never on (127 = max signed ECT; INFERENCE) |
-| lso:4 | R46.4 | toggled in the output test (0x476C `xrw R46,70`), written 0xAD96-0xAE16 and 0xB89C/0xB8A1 | FACT that it is driven; role **UNKNOWN** (A9L's LSO 4 is SCVNT) |
+| lso:0 | R46.0 | **TAD**: set only at 0x2A47 in the routine 0x29C7, which returns at once while **[0xD7D4] = 0** (0x29C7-0x29CD); written at 0xAD48, 0xAD66, 0xAD84 in the routine 0xAD32, which returns at once while **[0xCA15] = 0** (0xAD32-0xAD38; the writes also need [0xCA16] = 1); cleared with every LSO at KOEO entry (0x467B, 0x4680); toggled by the KOEO output test once Re2.4 is set (0x4786-0x4789, Re2.4 set at 0x4739); read into the status word at 0x9240 only when [0xCA15] ≠ 0 | FACT (code, bytes): **never on while the engine runs** on this calibration. Name INFERENCE: 0x29CE reads [0xD7DE] where A9L's Upd_Air_mgmnt reads Niac (aligned A9L 0x65AA), the routine that drives A9L's AM2; GUFB-strategy-book.txt: "TAD - Thermactor Air Divert (AM2)". (The output test's toggle sits where A9L toggles Hi_fan, 0x4789 ↔ A9L 0x7B85: an earlier reading named it the high-speed fan.) |
+| lso:4 | R46.4 | **TAB**: cleared at 0xAD96 on every pass while **[0xC0FA] ≠ 1** (0xAD8D-0xAD99; the ECT-band set at 0xAE0B, against [0xC11C]-[0xC11F] at 0xAD9B-0xADD8, lies behind it); the routine 0xB880 (set 0xB89C when Archg 0x03D2 ≥ [0xCAEC] or, cranking, R90 < [0xCAEE]; clear 0xB8A1) returns at once while **[0xCAEA] = 0**; toggled with LSO 5 and 6 in the KOEO output test (0x476C `xrw R46,70`); read into the status word at 0x9277 only when [0xCAEA] ≠ 0 | FACT (code, bytes): **never on while the engine runs** on this calibration. Name INFERENCE: 0xB880 is A9L's Upd_Thermactor (aligned A9L 0x6ADD; [0xCAEA] is A9L's Hpacl, the thermactor-present byte); GUFB-strategy-book.txt: "TAB - Thermactor Air Bypass (AM1)", the other line of the pair |
 | lso:2, lso:3 | | no write site | FACT: **no EVR on an LSO** |
 | **DCO0** (DUCE 0x0940/0x0942) | Rb2 | **ISC duty**: width = Rb2 × period / 32768 (0xA8A9 → 0xB919: `ml2w R34,[R32+b8a6]; shldw 1`, `stw R36,[R32+942]`), period table **0xB8A6** word 0 = **0x0682** (1666 DUCE cycles) | FACT (code); Rb2 = ISC duty, 0x8000 = 100 % (trace-3 §9); DCO0 = ISC valve INFERENCE (HWREF pin name, as ANTI) |
 | DCO1 (0x0944/0x0946) | Rce | **EGR duty (EVR)**: 0x9F67 → 0xB919 with period 0x056C; Rce is A9L's EGR duty (EGR code 0x9AA9-0x9D13 aligned A9L 0x5264 Egren/Tsegre), enabled by **[0xD512] bit 0 = 1** (EGR on) | FACT (code, byte); pin name INFERENCE |
@@ -163,7 +166,7 @@ from the KOEO output-circuit codes 565 and 629, runs `koeo_occ_no_*`), no AM pai
 | rpm | **Ra4 (0x00A4)** word × 0.25 | FACT (aligned ANY1 Ra6, 63 sites; runs in trace-2: 10001 at 2500 rpm) |
 | cranking | **Rdc.7** | FACT (A9L Cranking aligned 0x78B6-0x78EE) |
 | underspeed | **Rdc.2** | FACT (0x7933-0x7938; SAW fixed at 0x65F4) |
-| synced | **R2E.6** (Synflg: set by the signature-PIP path 0x63D5 and by CID 0x653C) | FACT. On VET1 it can be set (CID on), unlike ANY1 |
+| synced | **R2E.6** (Synflg: set by CID at 0x653C) | FACT. On VET1 it is set (CID on), unlike ANY1; the signature-PIP path at 0x63D5 also writes it, but with no CID it stays clear (run `cid_none`), so only CID sets it in practice |
 | fuel_in_sync | **R2E.7** (set at 0x7022 after Sync_up_fuel R2E.4; A9L Fuel_in_sync aligned 0x6F91) | FACT: VET1 has a setter (ANY1 has none) |
 | ect_f / act_f | **Ra7 / Ra8**, signed × 2 °F | FACT (code); 2 °F INFERENCE (A9L's thermistor bytes) |
 | tcstrt | Ra6 (start ECT; A9L "Tcstrt > CtLow" aligned 0x9B04) | FACT |
@@ -257,7 +260,7 @@ Run thresholds (FACT, 0x78B3-0x793C, A9L 0x3786-0x37D8 aligned; Rfa = 0xD50C):
 | occ_outputs | **fp (LSO 7), evr (DCO 1), canp (DCO 2), ss34 (LSO 1), tcc (DCO 4)**: the output-circuit test posts 556, 558, 565, 566 and 629 for each one OCC does not follow | FACT (runs `koeo_occ_no_*`, `koeo_bench`) |
 | KOEO bench values | MAF 16 counts (159 at 20 and above, none at 19: `koeo_maf_*`); TP 176 (121 at 130 and 250 and above, none at 150-220: `koeo_tp_*`); NDS 256 (522 at 512: `koeo_nds_512`); EVP 96 (335 at 200 and 512, none at 40-150: `koeo_evp_*`); A/C on HSI 4 low (539 high: `koeo_ac_on`); IDM 2 kHz (226 with none or 1 kHz: `koeo_no_idm`, `koeo_idm_1k`); with them the bench passes 111, 10, 111 (`koeo_bench`) | FACT |
 | KOEO under the engine plant | 226, 542, 10, 111: the EDIS key-on heartbeat is not IDM (as ANY1), and ad4 reads the plant's EGO2 (high with the pump off), so the pump monitor stands down there | FACT (run `koeo_engine`) |
-| KOER | STI grounded on ad11 with the engine idling warm: R2A.5 set, the idle raised, engine ID 30 sent (`koer_trace`, `koer_engine`). The built-in KOER routine ends with codes 172, 411, 538, 536 and the engine stalled (`koer_engine`); the dynamic-response goose and the plant's idle response are not tuned for VET1 | FACT (codes); causes not traced |
+| KOER | STI grounded on ad11 with the engine idling warm: R2A.5 set, the idle raised, engine ID 30 sent (`koer_trace`, `koer_engine`). The built-in KOER routine runs to the end with the engine running and posts **172, 129, 536** (`koer_engine`, `koer_goose_late`). Each is a ROM test (runs `koer_*`, driver `tools/koer_trace.rs`): **129** (MAF change too small): VET1 arms the dynamic-response test (Rd7 bits 4 and 6 at 70.5 s after STI) and sends its one-pulse prompt at 70.75 s; 0x4BD9 then stores the baselines (RPM to 0x03A0, MAF A/D [0x011A] to 0x03A2) and 0x4C17 wants the MAF up by [0xD84E] = 6400 (100 counts), the RPM by [0xD848] = 1600 (400 rpm, else 538). The routine's goose, timed for ANY1's prompt, starts at 70.3 s, before the baselines; a goose 0.75 s after the prompt posts neither 129 nor 538 (`koer_goose_prompt`). **536** (brake not cycled): [0xC9FF] = 1 enables the brake input (port 0x0930 bit 4, Rcb.6) and its KOER check (R2B bits 4 and 5 at 0x4C65-0x4C75); the routine presses no brake, and the plant drives no brake switch; the bit high for 2 s, 10 s into KOER, clears it (`koer_brake`). **172** (bank 1 EGO not switching): STI is read on ad11, EGO1's channel; releasing STI ends KOER (R2A.5 clears, `koer_sti_release`), so EGO1 is held at the STI level for the whole test. How the real harness shares the line is hardware (UNKNOWN) | FACT (code, runs) |
 
 ## 10. Rev limits, idle target, other limits
 
@@ -277,7 +280,7 @@ Run thresholds (FACT, 0x78B3-0x793C, A9L 0x3786-0x37D8 aligned; Rfa = 0xD50C):
 | Item | Value | Label |
 |---|---|---|
 | Engine | **ford-cologne-4.0-ohv-1993** fits: 6 cylinders, firing order 1-4-2-5-3-6, banks 1-3/4-6 (ROM bytes 0xC8B3, 0xC8AB, FACT), the same Engdisp 7473 (FACT bytes, 3958 cm³ INFERENCE), same Vpiptm, tkyon2, warm-timer, crank-limit structure as ANY1 | INFERENCE that it is the same engine (the ROM cannot name it); the application facts (1994 Explorer 4.0) say it is the 4.0 OHV. The 4.0 SOHC came in 1997 (outside the target year) |
-| Engine file change | reused for VET1 (same engine); its name now says "strategies ANY1 and VET1" and its note gives VET1's ROM facts. No VET1 injector row: the injectors are the engine's hardware, VET1's high slope [0xC3EA] = 12017 is ANY1's (2.599 g/s), and open loop the plant's λ is what VET1 commands within 2 % at 20 °C and 88 °C, 1000-3500 rpm, 3.4-11 ms pulses (test `vet1_fuel_asked_is_fuel_delivered`) | resolved |
+| Engine file change | reused for VET1 (same engine); its name now says "strategies ANY1 and VET1" and its note gives VET1's ROM facts. No VET1 injector row: the injectors are the engine's hardware, VET1's high slope [0xC3EA] = 12017 is ANY1's (2.599 g/s), and open loop the plant's λ is what VET1 commands within 1.1 % at 20 °C, 1000-3500 rpm; the small hot pulses (2.3-3.6 ms at 88 °C, 1000-2000 rpm) come out 2.2-2.7 % rich, the gap between VET1's rule below the breakpoint and the engine's two-slope split (test `vet1_fuel_asked_is_fuel_delivered`, band 3 %) | resolved for the band; a VET1 injector rule in the plant is open |
 | Injectors | 19.69 / 20.63 lb/h (A9L unit) below/above the breakpoint | INFERENCE (unit) |
 | Transmission | automatic: trans type **[0xCA0B] = 4** (> 3, A9L's manual codes are ≤ 3); [0xCA0C] = 2 enables the 3-4 shift solenoid (lso:1) and the converter clutch (DCO4) and the TP × speed tables 0xD026-0xD0BC, 0xBEE0, 0xBF44 (shift schedule, INFERENCE) | FACT (bytes, code); A4LD is INFERENCE (1994 Explorer automatic) |
 | Vehicle file | `emulator/definitions/vehicles/ford-explorer-40-auto-1994.toml`: the A4LD's ratios 2.474/1.474/1.000/0.750 (FACT, sources in the file), tyre 235/75R15 (radius 0.367 m, INFERENCE), mass 1838 kg (INFERENCE, Limited trim's curb weight); final drive and drag area UNKNOWN (no source fetched). The engine plant does not read vehicle files | resolved as far as sources go |
@@ -291,13 +294,13 @@ vcal = ad:1   vpwr = ad:2   occ = ad:3   ego2 = ad:4   maf = ad:6   tp = ad:7
 ect  = ad:8   act  = ad:9   nds = ad:10  ego1 = ad:11  evp = ad:12
 pip = hsi:0   bp = hsi:2 (unused)   acc = hsi:4   vss = hsi:5   cid = hsi:6   idm = hsi:7
 inj1..inj6 = hso:0..hso:5   saw = hso:8 (alias spout)
-ss34 = lso:1   sto = lso:5 (alias mil)   wac = lso:6   fp = lso:7   hifan = lso:0 (INFERENCE)
+ss34 = lso:1   sto = lso:5 (alias mil)   wac = lso:6   fp = lso:7   tad = lso:0   tab = lso:4
 octane = port_in:0x0930.3   boo = port_in:0x0930.4
 # isc = DCO0, evr = DCO1, canp = DCO2 (INFERENCE), tcc = DCO4 (INFERENCE): no pin space yet
 
 [plant]
 injector_banks = [0, 0, 0, 1, 1, 1]      injector_cylinders = [1, 1, 1, 1, 1, 1]
-driven_hsi = ["pip", "vss", "idm", "cid"]
+driven_hsi = ["pip", "vss", "cid", "idm"]
 driven_ad  = ["vcal","vpwr","occ","ego2","maf","tp","ect","act","nds","ego1","evp"]
 pips_per_rev = 3
 [plant.inputs]  vcal_counts 512, vpwr_volts_per_count 0.02722, nds_neutral_counts 256,
@@ -342,7 +345,7 @@ Each item of section 13, with what the runs found (logs in `runs/`).
 | # | Item | Result | Runs |
 |---|---|---|---|
 | 1 | DUCE outputs | `dco:N` pins (section 6); isc dco:0, evr dco:1; no AM pair | `duce_isc`, `koeo_occ_no_*` |
-| 2 | CID | the plant drives none; VET1 fuels sequentially in firing order without it and closes the loop (test `vet1_starts_idles_and_closes_the_loop`) | `cid_none`, `cid_wave` |
+| 2 | CID | the plant drives it (VET1 profile review): synced, no stored code (test `vet1_syncs_on_cid_with_no_codes`). Without it VET1 fuels sequentially in firing order but unsynced and stores 214 | `cid_none`, `cid_wave`, `cid_engine` |
 | 3 | STI | ad11 below 559 counts (section 9); HSI 3 is never read | `koeo_hsi*_low`, `koeo_ad11_*`, `koeo_sti0`, `koeo_sti300`, `koeo_sti480*` |
 | 4 | KOEO values | section 9; bench pass 111, 10, 111 | `koeo_*` |
 | 5a | Pulse width | HSO 0's high time is 2 x 0x0320 + 0x0302 ticks: 2536 at 1500 rpm (2 x 1164 + 208), 1562 at 2500 | `pw_1500`, `pw_2500` |
@@ -351,39 +354,59 @@ Each item of section 13, with what the runs found (logs in `runs/`).
 | 6 | Injector model | no VET1 row (section 11). One more fix came out of this run: `[plant] injector_cylinders = [1, 1, 1, 1, 1, 1]` put the plant on its bank-fire path (each pulse weighted by its age over the last cycle), which gave each bank a λ ripple of about 10 % at the cylinder-event rate (0.71-0.85 at 2000 rpm, banks in antiphase). VET1's ledger leaves the key out (one cylinder per injector, the sequential path) | test `vet1_fuel_asked_is_fuel_delivered` |
 | 7 | KAM keep range | 0x0700-0x07FF (and 0x0742-0x07C0) kept over a key cycle: KOEO 111; 0x0700-0x0701 kept: 512 (keep-alive memory lost). `0x0700..0x07FF` stays (INFERENCE above 0x07C0, FACT that it covers what VET1 uses) | `koeo_bench`, `koeo_kam_*` |
 | 8 | Phase | the underspeed set point is fn 0xD74E of ECT; the phase reads the module's own Rdc.2, so no scalar is needed. Reb.1 (HEGO fault) is the chain's last item (`clear = "ram.hego_fault"`). iscflg 0x015D and fmem Rde by alignment (INFERENCE), warm_up R25.1 and kam_error R28.7 by alignment at the instruction (FACT). Wrmego (Reb.2) is cleared at 0x88E5 and set again at 0x88F2 on every pass; the phase tracker takes one sample out of closed loop as no change | test `vet1_phase_follows_a_hot_start` |
-| 9 | Idle target | free and warm in neutral the engine idles at 813 rpm (median over 30 s), the module's target 800 | test `vet1_starts_idles_and_closes_the_loop` |
+| 9 | Idle target | free and warm in neutral the engine idles at 795 rpm (median over 30 s), the module's target 800 | test `vet1_starts_idles_and_closes_the_loop` |
 | 10 | Vehicle | file written (section 11) | |
 
-**Code 214 and the MIL (FACT, test `vet1_stores_214_with_no_cid`).** Running on the plant, VET1
-stores one continuous-memory code, 214 (CID circuit), and lights the MIL on LSO 5: CID is in its
-HSI mask and the plant drives none.
+**Code 214 and the MIL (FACT).** With no CID driven, VET1 stored one continuous-memory code,
+214 (CID circuit), and lit the MIL on LSO 5. With the plant's CID it stores none and the MIL stays
+off (test `vet1_syncs_on_cid_with_no_codes`, run `cid_engine`).
 
 **Rev limit (run `revlimit_neutral`, test `vet1_rev_limit_in_neutral`).** Warm, in neutral, at full
 throttle: 0x0392 = 1602 and 0x0390 = 2083 ticks (5200 and 4000 rpm at 3 PIPs per revolution);
 half fuel (Re1.1, every other injection: with the firing order alternating banks, that is one
 bank's pulses) from about 4060 rpm, the all-fuel cut (Re1.0) at the top, and the engine held at
-5140-5310 rpm. The logs `revlimit_neutral`, `eng_hot_start`, `koer_engine` and `koeo_engine` were
-taken again on the final build (`tools/rerun.py`): the routine's samples at full throttle read
-5169-5303 rpm. (Before the EGO network and injector fixes the same routine settled at 3790 rpm
+5140-5350 rpm. The logs `revlimit_neutral`, `eng_hot_start`, `koer_engine` and `koeo_engine` were
+taken again on the build of the VET1 profile review (`tools/rerun.py`): the routine's samples at
+full throttle read 5170-5313 rpm. (Before the EGO network and injector fixes the same routine settled at 3790 rpm
 after 5 s at the limit.)
 
-**Idle dip (FACT, run; cause not traced).** About 36 s after the loop closes at idle, the ISC duty
-Rb2 falls from 0x2680 to 0x0C00 for about 0.15 s (stored at 0xA805: the duty table 0xCEC2 is
-read at column 0.31 instead of 1.0, so the routine's air demand fell; airflow, load and the ISC
-integrator 0x0538 were steady before it). The engine dips to about 490 rpm and recovers within
-1.5 s. ANY1's hot idle also dips (to 685-706 rpm at 42-80 s after a hot start, run in this work);
-whether through the same routine is not traced. Which term of the air demand (0xA5F6-0xA77F)
-steps is not traced.
+**Idle air (FACT, listing and runs; VET1 profile review).** The idle-air demand chain:
 
-Traced further (FACT, listing and run): the duty routine 0xA780-0xA805 reads the table 0xCEC2
-(rows fn 0xCD24 of 0x02DA = load 0x0312 over fn 0xC432 of RPM; columns fn 0xCD44 of the
-idle-air demand 0x0316). The demand is Rdes 0x014E (the sum the routine 0xA5F6-0xA77F stores at
-0xA77B) less fn 0xCE66 of BP 0x0757 times 16 and less [0xCA7E] (0xA780-0xA7A9): a small
-difference of two large numbers. At the drop Rdes fell from 0x0848 to 0x0800 and the column from
-1.0 to 0.31. Which term of Rdes steps is not traced.
+- 0xA5F6-0xA77F sums Rdes into 0x014E (stored at 0xA77B, × 2): the base (0xA2C0-0xA34A, tables
+  0xCE98/0xCE6E), the part-throttle term 0x0152 / 2, the KAM cell 0x07B6 + 2 × byte 0x015E, / 2 (0x07BA
+  at idle in neutral, 0x015E = 2) and the integrator **0x0438** / 2. 0x0438 is `[R70+b8]` with R70 = 0x0480
+  (`ldw R70,480` at 0x82A2); it accumulates the RPM error 0x0148 (`[R6a+c8]`, the offset sign-extended) × gain at 0xA69C-0xA6C4 and is
+  clipped to [0xCA7C] = -2048 .. [0xCA7A] = 2048 (0xA6AC-0xA6BE). (An earlier reading named
+  0x0538 as the integrator; 0x0538 is a spark-block input, trace-1.)
+- 0xA780-0xA7A9: demand 0x0316 = (Rdes - fn 0xCE66(BP) × 16 - [0xCA7E] = 2058) × 239 / BP
+  0x0757, with a floor of [0xCA80] = 20 (`jc` keeps values at or above it).
+- 0xA7CB-0xA805: Rb2 = table 0xCEC2 (row fn 0xCD24 of 0x03DA, column fn 0xCD44 of 0x0316) × 128.
+  Row 0 (the rows 0-3 idle reads, all equal) gives duty 0, 30.1, 39.8, 47.7, 55.1, 60.2, 64.8,
+  73.0, 82.0, 99.6 % at demand 0, 66, 524, 1147, 1905, 2560, 3359, 6144, 7987, 9830: the
+  calibration's inverse of its valve (no flow below 30 % duty, steep near the top).
+- The KAM cell learns from the integrator at 0xA81A-0xA8A8 (one count per pass toward it).
 
-**Hot key start stalls (FACT, test `vet1_hot_key_start_stalls_on_the_isc_drop`).** From the key
-alone with the UI's Hot settings (coolant 90 °C, intake air 35 °C, no dyno), VET1 starts, closes
-the loop at about 20 s and about 2 s later the same drop (Rb2 0x2680 to 0x0B80) stops the engine
-at about 23.5 s. With the dyno holding 700 rpm through the crank (the engine tests' start) the
-engine idles through the drop.
+With the plant's valve in proportion to its duty, every duty passed more air than the transfer
+expects, so the module trimmed down (run `hot_start_linear`, coolant 90 °C, intake air 35 °C,
+from the key alone): 0x0438 ran to about -1170 while Rdes fell from 4022 to 2118 and the demand
+from 2095 to its floor (57-83); the first column then gives Rb2 2944-8832. Before CID was driven
+this stopped the engine about 3.75 s after the loop closed (the reviewer's run: Rdes sliding from
+4118 to 2112 over 20 s, not one step); with the plant's CID and top-up pulses it now holds about
+800 rpm on the floor. The 36 s "idle dip" of the dyno start was, by the same trend, the floor reached later (INFERENCE: the
+dip is gone with the curve below).
+
+The fix is the plant's valve: `[plant] isc_flow` is the inverse of row 0 above (flow share =
+demand / 9830 at each column's duty; full open stays the plant's valve; INFERENCE that the demand
+counts air through the valve). With it (run `hot_start_valve`) the loop closes at about 20 s,
+0x0438 trims up to about +1250 (within its clip) and moves into KAM 0x07BA (350 counts by 80 s),
+the demand sits near 2400-2600 (Rb2 about 60 %) and the engine idles at 790-796 rpm; the dyno
+start idles at 795 rpm with no dip (tests `vet1_hot_key_start_idles`,
+`vet1_starts_idles_and_closes_the_loop`). The residual trim says the plant still needs about a
+third more valve air at 800 rpm hot than the base expects; the module's own adaptation covers it.
+
+**Top-up pulses (FACT, run).** Synced on CID, VET1 adds a short second pulse to a cylinder whose
+fuel rose after its main pulse (a tip-in: 6.1 ms then 1.3 ms on HSO 4 about 20 ms apart at
+850 rpm). The plant took only each injector's latest pulse, so on a throttle ramp from idle it
+saw the top-ups alone, λ ran to 4 and the engine stalled. It now adds the pulses that ended less
+than half a cycle before the latest one (engine.rs `measure`); GUFB's and ANY1's tests are
+unchanged.

@@ -906,6 +906,13 @@ pub struct EngineProfile {
     /// `[plant] injector_cylinders`: the cylinders each injector signal feeds, in `inj_hso`
     /// order; `None` without the key (one each).
     pub inj_cylinders: Option<Vec<u8>>,
+    /// `[plant] isc_flow`: the idle-air valve's flow against its duty, as (duty, share of the
+    /// full-open flow) pairs with the duty rising; `None` without the key (flow in proportion
+    /// to the duty).
+    pub isc_flow: Option<Vec<(f64, f64)>>,
+    /// The HSI pin of `signal.cid` when `[plant] driven_hsi` names it: the plant then drives
+    /// the camshaft signal there; `None` otherwise.
+    pub cid_hsi: Option<u8>,
     pub pips_per_rev: u8,
     pub inputs: PlantInputs,
     pub ignition: IgnitionProfile,
@@ -915,6 +922,23 @@ pub struct EngineProfile {
 }
 
 impl EngineProfile {
+    /// The idle-air valve's flow at `duty`, as a share of its full-open flow: `[plant] isc_flow`
+    /// interpolated (held at its ends), or the duty itself without the key.
+    pub fn isc_flow_share(&self, duty: f64) -> f64 {
+        let Some(c) = &self.isc_flow else { return duty };
+        let (first, last) = (c[0], c[c.len() - 1]);
+        if duty <= first.0 {
+            return first.1;
+        }
+        for w in c.windows(2) {
+            let ((d0, f0), (d1, f1)) = (w[0], w[1]);
+            if duty <= d1 {
+                return f0 + (duty - d0) * (f1 - f0) / (d1 - d0);
+            }
+        }
+        last.1
+    }
+
     /// Where the ignition and injectors are wired.
     pub fn io_map(&self) -> IoMap {
         IoMap::from_profile(self)
@@ -4247,7 +4271,7 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
         let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
             None => None,
             Some(f) => match &f.v {
@@ -4268,6 +4292,32 @@ impl<'t> Walker<'t> {
                     None
                 }
             },
+        };
+        // Optional: the idle-air valve's flow curve, (duty, share of full flow) pairs, duty rising
+        // strictly and flow not falling, both within 0..=1.
+        let pl_isc_flow: Option<Vec<(f64, f64)>> = match self.field("plant", plt, plline, "isc_flow", false) {
+            None => None,
+            Some(f) => {
+                let pairs: Option<Vec<(f64, f64)>> = match &f.v {
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|p| match p {
+                            Value::Array(xy) if xy.len() == 2 => Some((xy[0].as_f64()?, xy[1].as_f64()?)),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => None,
+                };
+                let ok = pairs.as_ref().is_some_and(|v| {
+                    v.len() >= 2
+                        && v.iter().all(|&(d, q)| (0.0..=1.0).contains(&d) && (0.0..=1.0).contains(&q))
+                        && v.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
+                });
+                if !ok {
+                    self.add("plant.isc_flow", line_of(plt, "isc_flow").unwrap_or(plline), "v is an array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling");
+                }
+                pairs.filter(|_| ok)
+            }
         };
         let pl_dhsi = names_field(self, "plant", plt, plline, "driven_hsi");
         let pl_dad = names_field(self, "plant", plt, plline, "driven_ad");
@@ -4793,6 +4843,8 @@ impl<'t> Walker<'t> {
                     am1: am1?,
                     am2: am2?,
                     inj_cylinders: pl_cyls.clone(),
+                    isc_flow: pl_isc_flow.clone(),
+                    cid_hsi: pl_dhsi.as_ref().filter(|v| v.iter().any(|n| n == "cid")).and_then(|_| sig_pin("cid", "hsi")),
                     pips_per_rev: pl_ppr? as u8,
                     inputs: PlantInputs {
                         tar_counts: tar.map(|t| t.1),
