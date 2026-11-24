@@ -25,7 +25,9 @@ Addresses are `bank:address`.
 | Entries whose note says the role is not traced | 345 of 581 (batch 1: 62, batch 2: 246, batch 3: 37) |
 | Rows with no entry | 0 |
 
-All 581 entries have a FACT layout. All their names are INFERENCE. The batch 1 report also lists
+All 581 entries have a FACT layout, except the row counts of nine tables, which come from the spacing to the next
+structure or the reachable range and are INFERENCE (`field_labels` rows). All their names are INFERENCE, except
+four index axes (`ax2_idx6`, `ax2_idx8`, `ax2_idx10`, `ax_2be4_c`), whose names state only the index read by the code. The batch 1 report also lists
 about 50 more entries whose roles are only partly traced: their neutral names come from input and
 output, or their gates are off. So 236 traced roles is an upper bound.
 
@@ -51,11 +53,11 @@ INFERENCE, because it is the only six-cylinder engine in the Mondeo Mk2 range.
 | The cylinders form two groups of three: group bytes 00 00 00 02 02 02, group count 2. That these are the two banks is INFERENCE. | FACT | 1:2BBF, 1:3717 |
 | Sequential injectors on HSO0-5, channel = cylinder - 1 | FACT | open 0:3D0B, close 0:3D3A |
 | One spark-angle pulse on HSO8. This rules out the 1.8 TD. | FACT (constants); EDIS-6 is strong INFERENCE | 0:3079-31C0 |
-| Fault-code tests for both banks: upstream O2 P1131/P1132 and P1151/P1152, catalysts P0420/P0430 | FACT (call sites) | 0:5F5E-5FAC, 0:94E8, 0:9500 |
+| Upstream O2 tests for both banks, P1131/P1132 and P1151/P1152. The bank-2 tests run because the group count 1:3717 = 02 gates them, so this reads the group byte again and is not separate evidence. | FACT | 0:5F5E-5FAC; gates 0:5D42-5D57, 0:5E08-5E12 |
 | Intake-runner (IMRC) monitor P1512, P1513, P1516-P1520, P1537, P1538. The manual lists an electric IMRC on the V6. | FACT (call sites) | 8:EC77-EFE0 |
 | MAF codes P0102/P0103 and P1100/P1101 are present, with no MAP codes. This agrees with the manual's MAF. | FACT (table), MAF is strong INFERENCE | P1101 set at 0:6938, 8:322A |
 | The 7000 rpm fuel cut is close to the manual's 6925 rpm speed limit | path FACT, unit INFERENCE | 1:6450 = 1:6452 = 0x1B58; cut 0:3AD0-3AF1 |
-| 97BB-12A650-MF is listed as a "Mondeo 2.5 V6" with catch code RARE. ME shares design level M, and RUTH shares the initial R. | INFERENCE (medium) | web, `[A24]` in the group file |
+| 97BB-12A650-MF is listed as a "Mondeo 2.5 V6" with the word RARE in its title and part-number field, read as its catch code (INFERENCE from the listing template). ME shares design level M, and RUTH shares the initial R. | INFERENCE (medium) | web, `[A24]` and `[WECU]` in the group file |
 | RUTH has the four-letter shape of a Ford of Europe catch code, like the Mondeo and Cougar 2.5 codes | INFERENCE | CoreTuning list analysis |
 
 ### Evidence against, and limits
@@ -88,9 +90,9 @@ Manual, most likely the Ford MTX-75 five-speed. Label: **INFERENCE (moderate)**.
   P0741, shift solenoids (8:A16B, 8:A1D1), the gear-to-solenoid tables 1:2102 and 1:2132.
 - Task 81 (8:914E), the gear-indexed block, runs on every pass whatever the gearbox (FACT). What
   its outputs do on a manual car is not traced.
-- Weak support: the points at 1:78D6 (190/120/80/57/42) have the spacing of the MTX-75 gear set A
-  ratios. What those points are was not traced. Whether set A or the sports set B1 is fitted is
-  UNKNOWN.
+- Gear set A, INFERENCE (weak): the points at 1:78D6 (190/120/80/57/42) divided by the set A
+  ratios give 55.6/56.2/55.2/55.4/54.8; by the sports set B1, 55.6/56.2/53.9/51.2/49.2. What those
+  points are was not traced. The vehicle file takes set A.
 - The scout first read the byte backwards, as automatic. It then checked the branch direction
   (`cmp x,n; jc` jumps when x >= n, at 0:3B51, 0:3095 and 0:39EB) and corrected it.
 
@@ -147,7 +149,8 @@ Manual, most likely the Ford MTX-75 five-speed. Label: **INFERENCE (moderate)**.
 
 | Point | Sides | Label |
 |---|---|---|
-| Oxygen sensors | The ROM has downstream monitors as well, P1137/P1138 and P1157/P1158, which suggests four sensors (INFERENCE). The workshop manual says one HO2S per bank. The monitors may be shared family code. | CONFLICT |
+| Oxygen sensors | Cal byte 1:273A = 00 forces the downstream lack-of-switch tests P1137, P1138, P1157 and P1158 to their clear path (states 5 and 6 at 0:5D5A-5D89 and 0:5E3D-5E72, verdict 0:5FBA-601D), so this calibration runs no downstream test (FACT). So no downstream sensor is fitted: two HO2S, one per bank, as the workshop manual gives (INFERENCE). The value meanings of 1:273A (0 none, 1 or 2 downstream sensors, 3 another mode) are INFERENCE from about 25 compare sites. | FACT (tests off), INFERENCE (two sensors); no conflict |
+| Catalyst monitors | P0420 (0:94E8) and P0430 (0:9500) have call sites. Their enable, R89 bit 0 (0:94DF, set at 8:769C) and the 1:273A compares at 0:951E and 0:95BB, is not traced yet. | FACT (sites) |
 | Temperature unit of the thermistor curve 1:20C6 | Batches 1 and 3 read ECT and ACT as °C, 1 per count after / 16. This is strong INFERENCE from the -63..127 clamp. Batch 2's entry for the same curve reads its output as 1/8 °F. | CONFLICT (both INFERENCE) |
 | 1:25CC = 02 | In RUTH it selects one of three clock tables (1:857E, 85DA, 8636, scaled 18 : 21 : 24), so 18 MHz (INFERENCE). The RZASA notes read the same byte as a cylinder count. | CONFLICT |
 | 1:3F04 = 00 | It gates three paths: HSI1 in the HSI mask (8:2458-246E), the HSO9 routine (0:2C38) and knock advance stepping (8:E134-E13B). The draft names it only for the last. | FACT (gates), name INFERENCE |
@@ -173,6 +176,8 @@ Manual, most likely the Ford MTX-75 five-speed. Label: **INFERENCE (moderate)**.
 - **Missed lookups are possible:** sites reached only through indirect control flow (8:24F8,
   8:2503, jump tables, interrupt code), the untraced index ranges of 23 arrays, and calibration
   used through filters or compare arrays. 1:3896 is reached by no background task.
+- **Enables not traced:** the catalyst monitors P0420/P0430 (R89 bit 0, the 1:273A compares at 0:951E
+  and 0:95BB), and what the HSO8 receiver does with the 0x0800 words of the low-speed block (0:30B7-30DB).
 - **Not traced at all:** the A/D channel map (ECT, ACT, TP, MAF, HEGO through the external
   converter on serial ports 0x15/0x17/0x19), idle rpm targets, injector flow, displacement
   scaling, the IMRC switch rpm, what the four duty-cycle outputs drive, and the vehicle-speed input.

@@ -696,6 +696,7 @@ scale     = 1
 unit      = ""
 reference = 1
 label     = "FACT"
+field_labels = { name = "INFERENCE" }
 src       = "trace-3.md §7 (0:8CAB cmpb R0,[Rf2+2]: zero leaves 0x1656/0x1658/0x165A at 0)"
 
 [scalar.s_3785]
@@ -755,7 +756,7 @@ scale     = "1/4"
 unit      = "°"
 reference = 0
 label     = "FACT"
-field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
 src       = "trace-3.md §2 (8:5F45 adcw R36,[Rf8+3C] (added to R81); 8:6101 for [Rd2+16])"
 
 [scalar.s_3f28]
@@ -767,6 +768,7 @@ scale     = "1/2048"
 unit      = "×"
 reference = 2048
 label     = "FACT"
+field_labels = { name = "INFERENCE" }
 src       = "trace-3.md §2 (8:5F3C sml2w R34,[Rf8+44]: R81 = (spark x value + 0x8000) / 65536 + 1:3F20; 8:60FC uses it for [Rd2+16] (>> 11))"
 
 [scalar.s_4d32]
@@ -778,6 +780,7 @@ scale     = 1
 unit      = ""
 reference = 0
 label     = "FACT"
+field_labels = { name = "INFERENCE" }
 src       = "trace-3.md §8 (0:8D36, 8:E4FE, 8:E78B, 8:E7C8, 8:E436: zero skips the whole feature)"
 
 [scalar.s_64eb]
@@ -4405,7 +4408,7 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[32767, 32768], [1024, 32768], [800, 0], [32768, 0]]
 label  = "FACT"
-field_labels = { group = "INFERENCE" }
+field_labels = { group = "INFERENCE", name = "INFERENCE" }
 src    = "trace-3.md §12 (call sites 8:5d57); census.tsv row 1:4986"
 note   = "Role not traced yet: not part of task 61: the census reached it through a misdecoded scall at 8:5F51 (inline bytes of 0:43CB); its routine is the Rfa block around 8:5C0E."
 
@@ -9635,8 +9638,8 @@ rows      = "ax2_idx8"
 cols      = "ax2_idx6"
 used_when = "Automatic transmission control, every pass"
 label     = "FACT"
-field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
-src       = "trace-2.md section 9; census row 1:2102; looked up at 8:a07e"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
+src       = "trace-2.md section 9; census row 1:2102; looked up at 8:a07e; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note      = "8:A07E (task 81 via 8:9F51), chosen by R56 bit 4 set (8:A069): column = gear code [0x12CB] / 2 (shlb R34,3 into 4.4), row = byte [Rd6+7D] / 2 (shlb R36,3); cell bits 0-2 go to [Re2+7C] logic and on to [Re2+51]/[Re2+1C] (8:A081-A0AC). Cells are 3-bit patterns, nonzero only in columns 1-4 (gears 1-4). INFERENCE: [Rd6+7D] is the range-selector code and the cell is the shift-solenoid pattern (the scout read these as gear-to-solenoid tables). Index type 4.4; 8 x 6 cells, first row [0, 0, 0, 0, 0, 0]."
 
 [table.sol_pattern_b]
@@ -9651,8 +9654,8 @@ rows      = "ax2_idx8"
 cols      = "ax2_idx6"
 used_when = "Automatic transmission control, every pass"
 label     = "FACT"
-field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
-src       = "trace-2.md section 9; census row 1:2132; looked up at 8:a07e"
+field_labels = { name = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
+src       = "trace-2.md section 9; census row 1:2132; looked up at 8:a07e; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note      = "8:A07E (task 81 via 8:9F51), chosen by R56 bit 4 clear (8:A069): column = gear code [0x12CB] / 2 (shlb R34,3 into 4.4), row = byte [Rd6+7D] / 2 (shlb R36,3); cell bits 0-2 go to [Re2+7C] logic and on to [Re2+51]/[Re2+1C] (8:A081-A0AC). Cells are 3-bit patterns, nonzero only in columns 1-4 (gears 1-4). INFERENCE: [Rd6+7D] is the range-selector code and the cell is the shift-solenoid pattern (the scout read these as gear-to-solenoid tables). Index type 4.4; 8 x 6 cells, first row [0, 0, 0, 0, 0, 0]."
 
 [table.tp_air]
@@ -9905,11 +9908,11 @@ unit      = ""
 decimals  = 0
 rows      = "ax_2bcc_16"
 cols      = "ax_2be4_c"
-used_when = "Only with the alternate calibration switch, which is off here"
+used_when = "Only with the alternate calibration switch"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
 src          = "trace-1.md C4; listing 9:80AB-9:8121; call site 9:810a (census.tsv row 1:2be4: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells)"
-note         = "4.4 indexes: column = 0x1344 >> 4, row = low byte of 1:2BCC(load) (9:80EF-9:810A); cell -> R42 -> 9:81F7. The path needs 1:2602 = 0; it is 01, so 9:80D9-9:80ED runs instead. Role not traced."
+note         = "4.4 indexes: column = 0x1344 >> 4, row = low byte of 1:2BCC(load) (9:80EF-9:810A); cell -> R42 -> 9:81F7. The path needs 1:2602 = 0; the switch is off in this calibration (1:2602 = 01), so 9:80D9-9:80ED runs instead. Role not traced."
 
 [table.egr_alt_adder]
 addr      = "1:0x2C5B"
@@ -10067,7 +10070,7 @@ rows      = "ax_30d8_r"
 cols      = "ax_3006"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
 src          = "trace-1.md A7; listing 8:2CCC-8:2CEF; rows: 6 by spacing (0x30D8 + 48 = 0x3108, the next table), INFERENCE; call site 8:2cda (census.tsv row 1:30d8: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
 note         = "Cell x Y(1:305C) >> 5 -> 0x0340 (8:2CCC-8:2CEB). Row normaliser 1:302E is flat 0 here, so only row 0 is read. Consumer of 0x0340 not traced."
 
@@ -10083,7 +10086,7 @@ rows      = "ax_3108_r"
 cols      = "ax_3006"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
 src          = "trace-1.md A7; listing 8:2CA0-8:2CC9; rows: 6 by spacing (0x3108 + 48 = 0x3138, the next structure 1:3138), INFERENCE; call site 8:2cc2 (census.tsv row 1:3108: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
 note         = "Cell -> 0x1513 and R24 (8:2CC2-8:2CC9). Row normaliser 1:302E is flat 0 here, so only row 0 is read. Consumers of 0x1513 not traced."
 
@@ -10115,8 +10118,8 @@ rows      = "ax_31f6"
 cols      = "ax_323e"
 used_when = "When its routine runs"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md E1; listing 9:6829-9:687A; call site 9:6850 (census.tsv row 1:3277: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells)"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
+src          = "trace-1.md E1; listing 9:6829-9:687A; call site 9:6850 (census.tsv row 1:3277: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells); rows: at most 5 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note         = "Product x cell >> 6 -> 0x1220 (9:6850-9:6866); 0x1220 > 1:31C0 keeps the start temperatures 0x0898/0x0899. Role not traced."
 
 [table.t_3290]
@@ -10387,8 +10390,8 @@ rows     = "b3_load8k"
 cols     = "b3_rpm10k"
 used_when = "Only when its enable byte is set"
 label  = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e193); census.tsv row 1:408c"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", rows = "INFERENCE" }
+src    = "trace-3.md §9 (call sites 8:e193); census.tsv row 1:408c; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note   = "Raf bit 6 needs 1:3F04 = 1 (8:E134-E13B) and is cleared otherwise; 1:3F04 = 0 in RUTH, so the stepping is off and 0x1110 = 0 (8:E179). 0:2F98-2FB6 adds the signed byte 0x1110 to R81 (0.25 deg) when it is negative, and when positive only if the borderline sum won ([Rd2+37] = 2): a knock adder that recovers upwards, one count per period, to this limit (INFERENCE). All 0 in RUTH."
 
 [table.t_40dc]
@@ -10403,8 +10406,8 @@ rows     = "b3_load8k"
 cols     = "b3_rpm10k"
 used_when = "Always while running"
 label  = "FACT"
-field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e22d); census.tsv row 1:40dc"
+field_labels = { name = "INFERENCE", rows = "INFERENCE" }
+src    = "trace-3.md §9 (call sites 8:e22d); census.tsv row 1:40dc; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note   = "Role not traced yet: 0x1120 consumer not traced; rises with RPM (20..102, 254 at 7000 rpm), same in every row."
 
 [table.t_412c]
@@ -10861,7 +10864,7 @@ rows      = "ax2_idx8"
 cols      = "ax2_idx8"
 used_when = "Every pass of the purge and air-charge routine"
 label     = "FACT"
-field_labels = { name = "INFERENCE", used_when = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+field_labels = { name = "INFERENCE", used_when = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", rows = "INFERENCE" }
 src       = "trace-2.md section 4; census row 1:4cce; looked up at 9:8848,9:8acf"
 note      = "9:8848: cell to [0x02D8]; 9:8ACF: cell into 8:5B68 with the 0x1296/0x1298 long. Rows 1-8 by spacing (rows reached: 1, since the row normaliser is flat 0). Cells read 128. Role: not traced yet. Index type 8.8; 8 x 8 cells, first row [128, 128, 128, 128, 128, 128, 128, 128]."
 
@@ -11085,8 +11088,8 @@ rows     = "b3_load8m"
 cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
-field_labels = { name = "INFERENCE", group = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:37bc); census.tsv row 1:6ada"
+field_labels = { name = "INFERENCE", group = "INFERENCE", rows = "INFERENCE" }
+src    = "trace-3.md §11 (call sites 9:37bc); census.tsv row 1:6ada; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
 note   = "Name INFERENCE: its rows repeat 1:6DAC on a finer grid (13 13 15 ..., 22 25 26 ..., 32 35 37 ...); with 1:64EB = 0 the code reads 1:6DAC instead."
 
 [table.t_6b2a]

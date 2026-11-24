@@ -46,8 +46,8 @@ Speed units. 8:4C38-8:4C88 sets R77 = K / R67 (R67 = PIP period, written at 0:29
 | HSI6 is a cam-identification (CID) signal, one level per crank revolution | — | INFERENCE | as above |
 | HSI7 handler: time between edges into [Rea+AE], edge count [Rea+A0], flag R7E bit 3; the flag is checked against [Rfe+471] (02) x 6 / 2 at 0:2BAC-0:2BCA | — | FACT | 0:2879-0:289F, 0:2BAC |
 | HSI7 is an ignition-module feedback (IDM-type) input | — | INFERENCE |  |
-| Spark output: one HSO8 pulse per event, set 0x28 (slot 0x11) and cleared 0x08 (slot 0x13). Width R52 = R4C x [Ree+6], R4C = 0x604 + ([Re2+9E] x 0xF999 >> 8), clipped 0x044 / 0x104 to 0x704, +0x800 when R6C bit 6; 0x504 in crank mode (R5F bit 2) | — | FACT (constants and path) | 0:3079-0:30DB, 0:3118-0:31C0 |
-| That pulse is an EDIS-style spark-angle word: 1540 us - 6.4 us per count (25.6 us per degree at 1/4-degree counts), +2048 us to switch off multi-strike, a fixed 10-degree word (0x504) while cranking | — | INFERENCE (strong): it is the EDIS SAW coding; no per-coil HSO, LSO or expander coil-driver code was found. Whether the EDIS function is a separate module or on the PCM board: UNKNOWN (hardware) | as above |
+| Spark output: one HSO8 pulse per event, set 0x28 (slot 0x11) and cleared 0x08 (slot 0x13). Width R52 = R4C x [Ree+6], R4C = 0x604 + ([Re2+9E] x 0xF999 >> 8), clipped 0x044 (0x104 when R6C bit 6) to 0x704; 0x504 instead when R5F bit 2 (the underspeed flag, set below 1:2AF4, trace-2.md) is set. Then, with the block switch 1:3EF0 = 01 (0:30B7): when R5F bit 7 (the crank flag, set below 1:4838 = 0x04B0, trace-1.md) is set, or R6C bit 6 is clear and R77 < 1:3EEC = 0x0898, the word is cleared, R6C bit 6 set and 0x800 added, so it is exactly 0x0800; while R6C bit 6 is set and R77 < 1:3EEE = 0x1388, 0x800 is added to the word (0x504 gives 0x0D04); otherwise R6C bit 6 is cleared (0:30D1) and the word goes out as computed. So R6C bit 6 is a hysteresis: set below 0x0898, cleared at 0x1388 (550 and 1250 rpm, INFERENCE from R77 = rpm x 4) | — | FACT (constants and path) | 0:3079-0:30DB, 0:3118-0:31C0 |
+| That pulse is an EDIS-style spark-angle word: 1540 us - 6.4 us per count (25.6 us per degree at 1/4-degree counts), 0x504 (10 degrees on that coding) when underspeed, and 0x800 (2048 us) added or set alone at low rpm by the block above. What the receiver does with the 0x0800 words is not traced yet | — | INFERENCE (strong): it is the EDIS SAW coding; no per-coil HSO, LSO or expander coil-driver code was found. Whether the EDIS function is a separate module or on the PCM board: UNKNOWN (hardware) | as above |
 | Coil count | three coils (EDIS-6 wasted spark) for six cylinders would be usual | UNKNOWN (hardware): the coils are driven by the ignition module, so the ROM cannot show them; it shows only the six-cylinder PIP/SAW scheme. No code site sets P0351-P0356 or P1351 through the two DTC helpers (dtc-sites-all.txt), though the table lists them |
 | HSO9 pulse (0x29/0x09, T form 0x89) | disabled: routine 0:2C73 runs only when 1:3F04 [Rf8+20] != 0 (00) | FACT | 0:2C38-0:2C3E, 0:2CC7, 0:2D31, 0:2D57 |
 | HSO6 pulse (0x26 then 0x06) from the tick, width [Ree+4] >> 3, every 10th pass when [Rd4+4B] bit 0 | channel free because there are only six injectors | FACT (path); purpose INFERENCE (a periodic output, not an injector) | 0:2296-0:22B1 |
@@ -60,8 +60,8 @@ Speed units. 8:4C38-8:4C88 sets R77 = K / R67 (R67 = PIP period, written at 0:29
 | Air metering | MAF | INFERENCE (strong): MAF DTCs P0102/P0103 (1:79E4/79E6) and P1100/P1101 are in the table, P1101 is set at 0:6938 and 8:322A; no MAP code (P0105-P0108) is in the table; air per cylinder is formed as flow / (rpm x [Rf6+38]) at 9:8B0B-9:8B1D | FACT for the bytes and sites |
 | A/D path | analogue inputs go through an external converter on LSSO A/B/C (0x15/0x17/0x19), since [Rf4+1B6] (1:277E) = 00 selects that branch at 0:2ECB; a fast two-slot scan alternates channels 02 and 03 (1:7C88) into a 16-entry history at 0x10A8 / 0x10C8 | FACT | 0:2EC1-0:2F51 |
 | Full A/D channel map (ECT, ACT, TP, MAF, HEGO) | — | not traced (leads: 0:2EC1 fast scan; 9:32D3, 9:5014, 9:5554 LSSO A sequences) |
-| HEGO count | two upstream and two downstream: the HEGO tests are set for both banks (P1131/P1132 and P1151/P1152 at 0:5F5E-0:5FAC, P1137/P1138 and P1157/P1158 at 0:5FC6-0:6014) and fuel runs per bank (two groups, section 1) | FACT (sites) / INFERENCE (four sensors fitted; the monitors are shared code) |
-| Catalyst monitors | P0420 (bank 1) at 0:94E8 and P0430 (bank 2) at 0:9500 | FACT (sites) |
+| HEGO count | two, one upstream per bank. Upstream tests run for both banks (P1131/P1132 and P1151/P1152 at 0:5F5E-0:5FAC; bank 2 gated by the group count 1:3717 = 02 at 0:5D42-0:5D57 and 0:5E08-0:5E12, so this repeats the group byte). The downstream lack-of-switch tests P1137/P1138 and P1157/P1158 (verdict 0:5FBA-0:601D, bits of 0x15AE) always take their clear path: cal byte 1:273A = 00 sets their pass bits in states 5 and 6 (0:5D5A-0:5D89, 0:5E3D-0:5E72) on every pass | FACT (paths and bytes) / INFERENCE (no downstream sensor fitted, as the manual's one HO2S per bank; the value meanings of 1:273A, 0 none, 1 or 2 sensors, 3 another mode, come from about 25 compare sites) |
+| Catalyst monitors | P0420 (bank 1) at 0:94E8 and P0430 (bank 2) at 0:9500; their enable (R89 bit 0 at 0:94DF, set at 8:769C; 1:273A compares at 0:951E and 0:95BB) is not traced yet | FACT (sites) |
 | Idle air control | P0505 set at 0:6A4B | FACT (site) |
 | EGR | P0400 at 0:7E36 | FACT (site); hardware fitted: INFERENCE |
 | Canister purge | P0443 at 9:82B1 | FACT (site) |
@@ -99,7 +99,7 @@ Speed units. 8:4C38-8:4C88 sets R77 = K / R67 (R67 = PIP period, written at 0:29
 - CDAN4's V6 builds have cylinder count 6 and firing order 1,4,2,5,3,6 (v2-groundwork CDAN4.md, CDAN4-75), and CCAQA A4X2 (3.8 V6) has a 6 at 1:30AF and
   HSO0-5 injectors. RUTH has the same firing order and six injector channels.
 - RUTH's I/O shape matches CDAN4: HSI mask 0xC1, a single spark pulse on HSO8 in slots 0x11/0x13, no per-coil HSO (CDAN4.md section HSO; open question 6
-  there asks whether HSO8 drives an external module). RUTH's SAW constants (1536 us base, 25.6 us per degree, +2048 us) show the EDIS SAW coding; whether the receiver is a
+  there asks whether HSO8 drives an external module). RUTH's SAW constants (0x604 = 1540 us base, 25.6 us per degree, +0x800 = 2048 us) match the EDIS SAW coding, whose nominal base is 1536 us (general knowledge); whether the receiver is a
   separate module is a hardware fact (UNKNOWN).
 - RZASA tests the same byte [Rf4+4] against 6 and 8; the v2 notes read it as RZASA's cylinder byte. In RUTH it is compared with 2, 4 and 6 and selects
   clock-rate tables, so it is not a cylinder count here (CONFLICT with reading that byte the same way across families).
@@ -109,7 +109,7 @@ Speed units. 8:4C38-8:4C88 sets R77 = K / R67 (R67 = PIP period, written at 0:29
 
 **Supported** for "six-cylinder V engine with Ford V6 numbering": three separate cylinder selectors = 6 (1:4834, 1:3716, 1:482A), firing order
 1-4-2-5-3-6 twice in calibration (1:2BB0, 1:2C3D), the 0x023F HSO mask in code (8:2482: six injector interrupts), per-bank grouping 1-3 / 4-6 (1:2BBF), the
-6-cylinder rpm numerator, and both-bank HEGO and catalyst tests. The Mondeo Mk2 Zetec 1.8/2.0 are four-cylinder (firing 1-3-4-2) and the 1.8 TD has no
+6-cylinder rpm numerator, and upstream HEGO tests for both banks (live through the group count 1:3717 = 02, so not separate evidence; the catalyst monitors' enable is not traced yet). The Mondeo Mk2 Zetec 1.8/2.0 are four-cylinder (firing 1-3-4-2) and the 1.8 TD has no
 spark: all three are contradicted. The only six in the Mondeo Mk2 range was the Duratec 25 2.5 V6 (general knowledge), so the hypothesis holds.
 
 Evidence against, or limits: every six-cylinder fact except the 0x023F mask is calibration read by generic 4/6/8 code, so the code alone would also

@@ -194,7 +194,7 @@ Alternate mode (bit 7 of 0x1577): delay from 1:2FAC (fn 1:2F9C RPM, fn 1:2F8C lo
 
 ### B6
 
-Task 27 (8:4F02): 0x149C/0x149E filter RA7/RAF (0x01A6/0x01AE) with 1:4914; 0:6099-0:60F5 sets RA7 = RAF = 0 when 1:273A = 0 (it is 00). In the RPM/load/ECT/speed window (1:48FC.., 1:48F8.., 1:48ED..), 0x149C - cell(1:2F3C) >> 6 -> fn 1:2E58 -> 0x14AE, or -> fn 1:2E3C at 8:5260. Purpose not traced.
+Task 27 (8:4F02): 0x149C/0x149E filter RA7/RAF (0x01A6/0x01AE) with 1:4914; 0:60B5-0:60CF sets RA7 = 0 when 1:273A = 0 (it is 00); RAF is still converted from RAD at 0:60D4-0:60F2, which needs 1:273A != 3 and bit 1 of the group count 1:3717 = 02, so RAF is live here. 1:273A = 00 also forces the downstream HO2S tests P1137/P1138/P1157/P1158 clear (README, Conflicts and open points). In the RPM/load/ECT/speed window (1:48FC.., 1:48F8.., 1:48ED..), 0x149C - cell(1:2F3C) >> 6 -> fn 1:2E58 -> 0x14AE, or -> fn 1:2E3C at 8:5260. Purpose not traced.
 
 | Addr | Entry | Call sites | Input | Use (FACT unless marked) |
 |---|---|---|---|---|

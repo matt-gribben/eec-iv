@@ -12,8 +12,9 @@ traced code path with addresses; INFERENCE = a reason is given.
   (1 base, 2 borderline, 3 torque limit). 8:61AD-61C5: [Rd2+18] = min([Rd2+E] + [Rd2+24], [Rd2+1C]). 8:5F19-5F75
   (task head 8:5F00, run mode set): spark = [Rd2+18], or [Rd2+1A] (idle-spark path of 8:63E4) when [Rd2+3A] != 0,
   capped at [Rd2+E]; R81 (0x180) = (spark x 1:3F28 + 0x8000) / 65536 + 1:3F20 = spark / 32 (1:3F28 = 2048, 1:3F20 = 0),
-  passed through the inline-argument hook 0:43CB (7 inline bytes, resumes at 8:5F58). In crank (R76 bit 4 clear and
-  R5F bit 2) R81 = 0x28 (INFERENCE: crank). 0:2F56-2FB6 adds the signed bytes 0x110F/0x1110 to R81 into R4C; 0:2FD0-3022
+  passed through the inline-argument hook 0:43CB (7 inline bytes, resumes at 8:5F58). With R76 bit 4 clear and
+  R5F bit 2 (the underspeed flag of trace-2.md, set below 1:2AF4; the crank flag is R5F bit 7, trace-1.md) R81 = 0x28
+  (INFERENCE: cranking or underspeed). 0:2F56-2FB6 adds the signed bytes 0x110F/0x1110 to R81 into R4C; 0:2FD0-3022
   takes [Rd2+16] >> 5, clips it to +-0xDC into 0x1356 and caps R4C there.
 - **Units (INFERENCE for degrees, FACT relative).** Spark sums are 1/128 deg, R81 is 0.25 deg: crank R81 = 0x28 = 10 deg
   (the usual Ford crank spark), the 0:3002-3014 clip 0xDC = 55 deg, the [Rd2+16] clip at 8:6108-6118 F600..2300 =
