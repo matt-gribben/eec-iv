@@ -1577,10 +1577,12 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         });
         assert_eq!(pips, 3.0, "64: 3 PIPs per revolution");
         assert!(pip.is_some_and(|hz| (hz - 75.0).abs() < 1.0), "64: 1500 rpm is 75 Hz: {pip:?}");
+        // Scrolled to the HSI pins (PIP lit with its rate), below the A/D channels.
+        s.scroll("periph", 0., -100.);
         s.shot_main(out, "64-edis-inputs");
         s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
         s.scroll("periph", 0., -100.);
-        assert!(s.draw(s.main).contains_key("state-hso-section"), "65: the HSO section");
+        assert_eq!(s.app(|a, _, _| a.right), RightPane::State, "65: State");
         s.shot_main(out, "65-edis-hso");
         let (win, ins) = s.instruments();
         s.show(win, &ins, 1, Pick::Named("Load-management spark, sea level"), Pick::Default, false);

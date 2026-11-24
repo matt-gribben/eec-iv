@@ -22,6 +22,7 @@ CARGO_TARGET_DIR=$SCRATCH/target EEC_ROUTINES_DIR=$SCRATCH/shots-routines \
 EEC_UI_SETTINGS=$SCRATCH/shots-ui-settings EEC_LEDGER_INDEX=$SCRATCH/shots-ledger-index \
 EEC_LEDGERS_DIR= EEC_SHOTS_LIBRARY=$LIBRARY EEC_SHOTS_DCL_ROM=$DCL_ROM \
 EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
+EEC_SHOTS_EDIS_ROM=$EDIS_ROM EEC_SHOTS_DIFFERS_ROM=$DIFFERS_ROM \
     cargo test --release -p eec-ui --features shots shots -- --ignored --nocapture
 ```
 
@@ -38,7 +39,10 @@ EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
 - `ROM` defaults to `research/09-calibrations/GUFB/roms/A9L.BIN`,
   `OTHER_ROM` (a strategy whose ledger declares no capability, shots 27-29 and 57) to
   `.../d444a58c/roms/A9P.BIN`, `DCL_ROM` (a strategy that declares DCL only, shot 58) to
-  `.../b35a6967/roms/X1L.bin`.
+  `.../b35a6967/roms/X1L.bin`, `EDIS_ROM` (the native EDIS-6 strategy ANY1, shots 63-67) to
+  `.../58665f2f/roms/ANY1.bin`, and `DIFFERS_ROM` (a member its ledger withholds the definition
+  from, shots 68-69) to `.../58665f2f/roms/KIP0.bin`. A shot whose variable names no file is
+  skipped.
 - `SHOTS` keeps only those numbers (the views are still driven in order). `THEMES` is `modern`,
   `retro` or both (the default). The test reports about 2 minutes for both themes (113 s and
   132 s on 2026-11-21); under heavy machine load the same run took 50 minutes of wall time.
@@ -233,6 +237,13 @@ EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
 | 60 | A9L copied to `shots-beside/copy/`, launched with the library: an extends ledger is written; Vehicle tab (Engine enabled), the card reads A9L (GUFB), Ledger Written, GUFB's capabilities |
 | 61 | A9L copied to `shots-beside/mismatch/` beside a copy of A9P's `ledger.toml`: the chip's mark, with the mouse on it ("Ledger does not match this ROM" and the file) |
 | 62 | A9L copied to `shots-beside/read-only/`, a folder made read-only (0555), launched with the library: the "Ledger kept for this session" toast |
+| 63 | A fresh launch with ANY1 (EDIS-6, beside its ledger), Run 3 s, paused, the identity card open: Strategy ANY1 (58665f2f), Ledger Beside ROM, Definition and Key cycle ticked, Dashboard, Self-test, Engine and DCL `--` |
+| 64 | 63 with the card closed, Manual, the A/D inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), the PIP control at 1500 rpm (75 Hz at 3 PIPs per revolution), Inputs (a click), Vehicle tab, Run 10 s, paused, Inputs scrolled to its end: the last A/D channels and the HSI pins under ANY1's names (PIP lit at 75.0 Hz, KI, BP, STI, A/C, VSS, CID, IDM) |
+| 65 | 64 with State (a click) scrolled to its HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the switching ones lit with their rates |
+| 66 | Instruments from 65, Tables: "Load-management spark, sea level" (0xD0EE) with its live cursor and its confirmed badge (checked) |
+| 67 | The same, Curves: the first defined curve the run has read, with its live input |
+| 68 | A fresh launch with KIP0 (a member ANY1's ledger withholds the definition from), Run 3 s, paused, the identity card with the mouse on the Definition row (`--`, "No definition for this ROM") |
+| 69 | Instruments from 68, Tables: the first table read, raw (no definition) |
 
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
