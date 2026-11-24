@@ -3045,7 +3045,7 @@ pub(crate) mod tests {
 
     /// ANY1 by its real path, so the ledger beside it (with `engine`, EDIS E4 S8) is found, with
     /// Engine as the vehicle. `None` without the image.
-    fn any1_edis6_machine() -> Option<Machine> {
+    pub(crate) fn any1_edis6_machine() -> Option<Machine> {
         let rom = member_rom("58665f2f", "ANY1")?;
         let mut m = crate::test_library::machine();
         m.set_inputs(|i| i.plant = Plant::Engine);

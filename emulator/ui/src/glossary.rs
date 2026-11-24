@@ -611,7 +611,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Hltmr against Ol_time)
     ("reason.High load", "High load\nTime at high load against the open-loop time."),
     // emulator/src/phase.rs (OpenLoopReason::Other)
-    ("reason.Other", "Other\nThe open-loop flag is set before the ECU's next closed-loop pass."),
+    ("reason.Other", "Other\nAnother closed-loop test holds the loop open, or the flag waits for the ECU's next pass."),
     // emulator/ui/src/panels/engine.rs
     ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)

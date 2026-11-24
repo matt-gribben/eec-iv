@@ -17,7 +17,7 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-88, skipped
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-91, skipped
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
@@ -679,6 +679,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     edis_dashboard(kind, out);
     edis_engine(kind, out);
     edis_own_engine(kind, out);
+    edis_phases(kind, out);
     definitions(kind, out);
 }
 
@@ -1847,6 +1848,71 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
     let fired = s.app(|a, _, _| a.machine.engine().and_then(|e| e.ignition_status().fired_adv));
     assert!(fired.is_some(), "85: a fired advance");
     s.shot(out, "85-edis-dashboard-spark", win);
+    drop(s);
+}
+
+/// ANY1's start phase from its own flags (EDIS E4 S10), on its own engine, hot.
+/// - 89: Engine (a click), Hot (a click), Instruments on the Dashboard, Start, a frame at a time
+///   to Warm-up: the key row's strip (Crank and Underspeed passed, no After-start) and its
+///   warm-up detail, the EGO item disabled (ANY1 has no EGO switch count).
+/// - 90: on at 10x to Closed loop (Atmr1 20, the hot band): the same window.
+/// - 91: the dyno at 2500 rpm and the throttle at 60 % (the step of run `hltmr_step`, which the
+///   RPM window Re5.6 takes as high load once its warm flag is set), 10x until the loop opens,
+///   paused: the main window's Vehicle tab, its strip Open loop with the reason High load and the
+///   timer against its limit (11 s, [0xC4FD] = 88 eighths), and the status bar's phase.
+fn edis_phases(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::phase::{OpenLoopReason, StartPhase};
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let phase = |a: &EecApp| a.machine.phase().map(|r| r.phase);
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "89: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    let (win, ins) = s.instruments();
+    let view = ins.clone();
+    s.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(0, Pick::Default, Pick::Default, false, cx))).expect("Instruments");
+    s.app(|a, _, _| a.start_engine());
+    run_until(&mut s, 20.0, "warm-up", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::WarmUp && r.atmr1.is_some_and(|t| t >= 3.0)));
+    let strip = s.app(|a, _, _| crate::phase_strip::of(&a.machine)).expect("89: the strip");
+    assert!(!strip.estimated, "89: the strategy's own phase");
+    let ego = strip.detail.iter().find(|d| d.label == "EGO").expect("89: the EGO item");
+    assert_eq!(ego.disabled, Some(crate::gates::NO_FLAG), "89");
+    let seen: Vec<StartPhase> = s.app(|a, _, _| a.machine.phase_since_power_on().into_iter().map(|(_, p)| p).collect());
+    assert!(!seen.contains(&StartPhase::AfterStart), "89: no after-start on ANY1: {seen:?}");
+    let b = s.draw(win);
+    assert!(b.contains_key("dash-key-row") && b.contains_key("@dash-key"), "89: the dashboard's key row");
+    println!("89: {:.1} s emulated, {seen:?}", emulated_s(&mut s));
+    s.shot(out, "89-edis-dash-warm-up", win);
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+    });
+    run_until(&mut s, 10.0, "closed loop", |a| phase(a) == Some(StartPhase::ClosedLoop));
+    let atmr1 = s.app(|a, _, _| a.machine.phase().and_then(|r| r.atmr1));
+    assert!(atmr1.is_some_and(|t| (20.0..=21.0).contains(&t)), "90: closed loop at Atmr1 {atmr1:?}");
+    println!("90: {:.1} s emulated, Atmr1 {atmr1:?}", emulated_s(&mut s));
+    s.shot(out, "90-edis-dash-closed-loop", win);
+    // The throttle step on the dyno at 2500 rpm.
+    s.app(|a, _, cx| {
+        a.engine_ui(EngineSettings { hold: Some(true), rpm: Some(2500.0), throttle: Some(60.0), ..EngineSettings::default() });
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+        cx.notify();
+    });
+    run_until(&mut s, 20.0, "open loop", |a| phase(a) == Some(StartPhase::OpenLoop));
+    let r = s.app(|a, _, _| a.machine.phase()).expect("91: a reading");
+    assert_eq!(r.open_reason, Some(OpenLoopReason::HighLoad), "91");
+    let (t, limit) = r.open_operands.expect("91: the timer and its limit");
+    assert!(limit == 11.0 && (11.0..=11.5).contains(&t), "91: the RPM window's timer at its limit: {t} against {limit}");
+    s.tab(BottomTab::Vehicle);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "91: the Vehicle tab's strip and the status bar's phase");
+    println!("91: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "91-edis-open-loop-high-load");
     drop(s);
 }
 

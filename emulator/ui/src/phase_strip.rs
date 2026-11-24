@@ -7,7 +7,8 @@
 //!   self-test) takes the nearest chip's place, its text in WARN.
 //! - A region chip (`Idle`, `Part`, `WOT`) once the engine runs.
 //! - A detail line, data only: the prime or after-start time left, the warm-up checklist, the
-//!   open-loop reason and its values, the idle speed control mode.
+//!   open-loop reason and its values, the idle speed control mode. A checklist item the strategy
+//!   has no flag for (EGO on a strategy with no EGO switch count) is drawn disabled.
 //! - Badges: FMEM, KAM error, Warm-up cycle, Starter overrun.
 //! - Without a phase profile the phase is estimated: the chips are MUTED and `Estimated` shows.
 //!
@@ -128,12 +129,14 @@ pub struct Chip {
     pub secs: Option<f64>,
 }
 
-/// One item of the detail line: its label (with its definition under `key`) and its value.
+/// One item of the detail line: its label (with its definition under `key`) and its value, or,
+/// for an item the strategy has no flag for, the note it is drawn disabled with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Detail {
     pub key: String,
     pub label: &'static str,
     pub value: Option<String>,
+    pub disabled: Option<&'static str>,
 }
 
 /// What the strip shows.
@@ -197,7 +200,7 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
         }
     });
     let mut detail = Vec::new();
-    let item = |key: &str, label: &'static str, value: Option<String>| Detail { key: key.to_string(), label, value };
+    let item = |key: &str, label: &'static str, value: Option<String>| Detail { key: key.to_string(), label, value, disabled: None };
     match r.phase {
         StartPhase::Prime => {
             if let Some(left) = r.prime_left_s {
@@ -219,8 +222,11 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
                 if let Some(need) = g.atmr2_need {
                     detail.push(item("detail.Atmr2", "Atmr2", Some(format!("{:.0}/{need:.0}", g.atmr2))));
                 }
-                if let Some(need) = g.ego_need {
-                    detail.push(item("detail.EGO", "EGO", Some(format!("{}/{need}", g.ego_switches))));
+                match g.ego_need {
+                    Some(need) => detail.push(item("detail.EGO", "EGO", Some(format!("{}/{need}", g.ego_switches)))),
+                    // No EGO switch count in this strategy's warm-up (its phase profile maps
+                    // none): the item is drawn disabled, not hidden.
+                    None => detail.push(Detail { disabled: Some(crate::gates::NO_FLAG), ..item("detail.EGO", "EGO", None) }),
                 }
             }
             if let Some(c) = r.chkair {
@@ -238,7 +244,7 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
     }
     if powered && let Some(n) = r.isc_mode {
         let key = if ISC_MODES.contains(&n) { format!("isc.{n}") } else { "detail.Iscflg".to_string() };
-        detail.push(Detail { key, label: "Iscflg", value: Some(n.to_string()) });
+        detail.push(Detail { key, label: "Iscflg", value: Some(n.to_string()), disabled: None });
     }
     let mut badges = Vec::new();
     if powered {
@@ -407,13 +413,14 @@ pub fn detail(m: &StripModel, prefix: &'static str) -> Div {
         .text_size(px(t.t_note))
         .whitespace_nowrap()
         .children(m.detail.iter().enumerate().map(|(i, d)| {
-            h_flex()
-                .id((prefix, i))
-                .flex_none()
-                .gap_1()
-                .child(div().text_color(t.c.muted).child(d.label))
-                .when_some(d.value.clone(), |e, v| e.child(div().font_family(t.mono).child(v)))
-                .tooltip(theme::gloss(&d.key))
+            let row = h_flex().id((prefix, i)).flex_none().gap_1();
+            match d.disabled {
+                Some(note) => row.child(div().text_color(t.c.disabled).child(d.label)).tooltip(theme::tip(glossary::with(&d.key, note))),
+                None => row
+                    .child(div().text_color(t.c.muted).child(d.label))
+                    .when_some(d.value.clone(), |e, v| e.child(div().font_family(t.mono).child(v)))
+                    .tooltip(theme::gloss(&d.key)),
+            }
         }))
         .when(m.estimated, |d| d.child(div().id((prefix, 99usize)).flex_none().text_color(t.c.muted).child("Estimated").tooltip(theme::gloss("phase.Estimated"))))
 }
@@ -629,6 +636,55 @@ mod tests {
         let ran = super::of(&m).expect("a ROM");
         assert_eq!(ran.chips[2].role, Role::Passed, "{:?}", ran.chips);
         assert!(ran.region.is_some());
+    }
+
+    /// EDIS E4 S10: on ANY1's own engine (hot, the Hot button's settings), from the key Off: On
+    /// for 2 s, then Start until it runs. The strip is the strategy's (not estimated), and its
+    /// phases since power-up are `key_any1`'s hot start: Power-up, Prime, Key-on, Crank,
+    /// Underspeed, Warm-up, Closed loop, with no After-start. In warm-up the detail line's EGO item
+    /// is drawn disabled with "No such flag in this strategy" (ANY1 has no EGO switch count), and
+    /// the hot band's Atmr1 target is 20 s.
+    #[test]
+    fn any1_phase_strip_follows_a_hot_start() {
+        use crate::machine::Origin;
+        use eec_emu::periph::STATES_PER_SECOND;
+        use eec_emu::power::{KeyCommand, Release};
+        let Some(mut m) = crate::machine::tests::any1_edis6_machine() else { return };
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        let run = |m: &mut crate::machine::Machine, s: f64| {
+            for _ in 0..(s / 0.05).round() as usize {
+                m.run((0.05 * STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
+            }
+        };
+        let key = |m: &mut crate::machine::Machine, position, release| m.key_command(KeyCommand { position, release }, Origin::Ui).unwrap();
+        key(&mut m, KeyPosition::Off, Release::None);
+        run(&mut m, 0.5);
+        key(&mut m, KeyPosition::On, Release::None);
+        run(&mut m, 2.0);
+        key(&mut m, KeyPosition::Start, Release::Running { max_s: 10.0 });
+        let mut warm = None;
+        for _ in 0..160 {
+            run(&mut m, 0.25);
+            let strip = super::of(&m).expect("a ROM");
+            assert!(!strip.estimated, "the strategy's own phase");
+            if strip.phase == WarmUp && warm.is_none() {
+                warm = Some(strip.detail.clone());
+            }
+            if strip.phase == ClosedLoop {
+                break;
+            }
+        }
+        let phases: Vec<StartPhase> = m.phase_since_power_on().into_iter().map(|(_, p)| p).collect();
+        assert_eq!(phases, [PowerUp, Prime, KeyOn, Crank, Underspeed, WarmUp, ClosedLoop]);
+        let warm = warm.expect("a warm-up reading");
+        let ego = warm.iter().find(|d| d.label == "EGO").expect("the EGO item");
+        assert_eq!((ego.disabled, ego.value.as_deref(), ego.key.as_str()), (Some(crate::gates::NO_FLAG), None, "detail.EGO"));
+        let atmr1 = warm.iter().find(|d| d.label == "Atmr1").and_then(|d| d.value.clone()).expect("Atmr1");
+        assert!(atmr1.ends_with("/20"), "the hot band: {atmr1}");
+        let strip = super::of(&m).unwrap();
+        assert_eq!(strip.chips.map(|c| c.role), [Role::Passed, Role::Passed, Role::Passed, Role::Idle, Role::Passed, Role::Current], "{:?}", strip.chips);
     }
 
     /// Each chip is wide enough for its own label and a time, and for every phase that can take

@@ -539,7 +539,7 @@ are its output for the draft as committed. With the draft in the worktree, `carg
 ledger_format` passes (3 and 19 tests) and `gen.py . --check` reports the catalogue unchanged, so
 nothing picks the draft up.
 
-The table and the lists below are the draft's state before the EDIS E4 build (`emulator/docs/plans/evidence/edis-e4/build-plan.md`). The build has since made each change, marked **Done** with its commit on branch `edis-e4`; `58665f2f/ledger.toml` is now the live ledger and declares definition, cal, labels, key_cycle, self_test, bench, dashboard and engine. Only phase (step S10) is left.
+The table and the lists below are the draft's state before the EDIS E4 build (`emulator/docs/plans/evidence/edis-e4/build-plan.md`). The build has since made each change, marked **Done** with its commit on branch `edis-e4`; `58665f2f/ledger.toml` is now the live ledger and declares definition, cal, labels, key_cycle, self_test, bench, dashboard, engine and phase (S10).
 
 | Capability | Loader | Status |
 |---|---|---|
@@ -564,7 +564,11 @@ The table and the lists below are the draft's state before the EDIS E4 build (`e
 7. Per-member axes, or a per-member definition, for the four automatic images (§9.7). Deferred: the build withholds the definition from those four instead (`definition_differs`, F14; S1, c70cdb9).
 8. `[phase]`: clflg, egosss, egocl1, qclol and qtpclol optional; hltmr_off as an inverted flag
    (ANY1's Re5.7); roles for ANY1's two other load windows on the same timer (Re5.6 with its
-   warm flag, Re5.5) and its other chain items (§9.5). Step S10, not yet built.
+   warm flag, Re5.5) and its other chain items (§9.5). **Done** (S10, 1c85a3c and d47a45f), with less
+   format than proposed: only clflg, egosss and egocl1 became optional roles (qclol and qtpclol were
+   never roles, but chain items); the chain's `clear` and `unless` cover the inversion; the three
+   windows and the other tests are chain items, a new reason `other` naming those with no role
+   (§11.12).
 
 **Emulator changes for E4 with ANY1** (the build list):
 
@@ -588,7 +592,9 @@ The table and the lists below are the draft's state before the EDIS E4 build (`e
 9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L. **Done** (S6, 362dcf6).
 10. A responding engine plant for KOER (412 and 538 with a scripted RPM). **Done** (S9, 8b267b9): on its own engine, the 4.0 OHV (`engine::ENGINES`, linked from `[application.all] engine`), ANY1 idles, closes the loop, and KOER with a goose on the prompt sends ID 3, then fast 111 and slow 111 111, with neither 412 nor 538 (`emulator/tests/engine_any1.rs`).
 11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
-    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate. Step S10, not yet built.
+    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate. **Done**
+    (S10, d47a45f): the chain is ledger data, so the model needed only its optional roles, and one
+    change, closed loop without a closed-loop flag needs every chain item passing (§11.12).
 
 ## 11. What ANY1 holds about its engine, and the E4 proof's runs (EDIS E4 step R1, 2026-11-22)
 

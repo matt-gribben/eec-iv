@@ -831,6 +831,7 @@ As specified:
 - **The chip an off-line phase takes.** Key-on, Clear flood, Underspeed and KOEO take Crank's (the engine is not yet running). Open loop, KOER and the estimate's Running take Closed loop's. Stalling takes the place of the last chip phase before it (After-start if none). Unpowered lights no chip and shows no times.
 - **Passed times.** Prime reads about 0.89 s after a full prime from key-on, not 1.00 s: the pump's 1 s counts from power-up, and its first 0.11 s is Power-up.
 - **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). The status-bar segment takes only the room the counters leave, so it gives way before any counter. At the default 1280 px window it shows with the Engine vehicle and the MIL, but not with the MIL alone or while a routine runs.
+- **A checklist item with no flag** (EDIS E4 S10, shots 89-91). A strategy whose phase profile has no EGO switch count (ANY1: `ego` None) still lists `EGO` in the warm-up detail, drawn in DISABLED with no value. Its tooltip is the item's definition, then the gate note `NO_FLAG` ("No such flag in this strategy"), the note the dashboard's lamps use for a missing reading role. A chain item whose ROM test has no named reason shows the reason chip `Other` (`reason.Other`).
 
 As specified:
 - **Home:** below the Vehicle tab header, full width, and in the dashboard's top row. The current phase also appears as a status-bar segment after the vehicle strip.

@@ -3,10 +3,10 @@
 **Status:** survey of 2026-11-21 from main `5287289`, static reading of walked listings plus
 headless emulator runs. Labels as in the rest of the corpus: FACT, INFERENCE, UNKNOWN, CONFLICT.
 Since then the EDIS E4 build (branch `edis-e4`, plan
-`emulator/docs/plans/evidence/edis-e4/build-plan.md`) has made ANY1's ledger live and done to
-step S9: ANY1 declares definition, cal, labels, key cycle, self-test, bench, dashboard and
-engine, and runs on its own engine, the 4.0 OHV, in the emulator and the desktop UI (ANY1.md
-§10 marks each change with its commit). T4J1, VET1 and ANTI have definitions; their plant
+`emulator/docs/plans/evidence/edis-e4/build-plan.md`) has made ANY1's ledger live, steps S1-S10:
+ANY1 declares definition, cal, labels, key cycle, self-test, bench, dashboard, engine and phase,
+and runs on its own engine, the 4.0 OHV, in the emulator and the desktop UI (ANY1.md §10 marks
+each change with its commit). T4J1, VET1 and ANTI have definitions; their plant
 profiles are not built.
 The question: what must a native EDIS strategy's ledger give so that it can declare the
 `engine` capability ([ledger-format.md](../../../emulator/docs/plans/ledger-format.md) §4.16 and
