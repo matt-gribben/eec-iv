@@ -237,3 +237,22 @@ EEC_SHOTS_ROM=$ROM EEC_SHOTS_OTHER_ROM=$OTHER_ROM \
 The `ui-before-5287289/` set predates this harness: it was taken by driving the app on the
 desktop (`screencapture` of the window, 1280x852 with the title bar), so its shots are 32 points
 taller than the harness's and its timings are wall-clock.
+
+## On Linux
+
+`ui/shoot-linux.sh ROM OUT_DIR STEPS` drives the real app with no desktop:
+- Xvfb gives it a display, and Mesa's software Vulkan (lavapipe) renders.
+- xdotool clicks, hovers and types, and ImageMagick's `import` captures a window by its title.
+
+It is for seeing a change on any Linux machine. The evidence shots stay with `shoot.sh`.
+
+`EEC_UI_OPEN` (default `instruments`) opens windows at start. It stands in for the menu bar, which GPUI draws only on macOS. The script spreads the windows because there is no window manager.
+
+Nothing of the user's or the repository's is written:
+- The routines, the settings and the ledger index go to `OUT_DIR`.
+- The library (`LIBRARY`, default the repository's) is given for that run only.
+- The app opens a copy of the ROM in `OUT_DIR/rom/`, so a ledger written beside it lands there.
+
+The step language (`wait`, `shot`, `screen`, `names`, `click`, `hover`, `type`, `key`) is in the script's header.
+
+Off macOS the mono faces are DejaVu Sans Mono (Modern) and Liberation Mono (Retro). Without them GPUI fell back to a proportional face, and every column the UI lines up broke.
