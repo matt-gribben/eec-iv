@@ -1,9 +1,9 @@
-@bidi-3 1114 -279 50 18
+@bidi-3 1114 -261 50 18
 @break-on 722 37 69 20
 @engine-hot 292 740 29 20
 @follow 602 39 72 15
 @key-start 35 503 9 24
-@mask-08 929 -177 331 24
+@mask-08 929 -159 331 24
 @readout-ect 518 610 72 20
 @rom-name 1133 6 139 20
 @status-mil 920 801 33 18

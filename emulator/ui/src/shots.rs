@@ -1941,7 +1941,7 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.click_segment("vehicle-select", 2, PLANT_SEG_W);
     s.app(|a, _, _| a.start_run());
     s.run(1.0);
-    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Off) && a.machine.power.module_on()), "88: key on, engine stopped");
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Off) && a.machine.power().module_on()), "88: key on, engine stopped");
     s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
     let at = s.centre("@run-koeo");
     s.click(at);

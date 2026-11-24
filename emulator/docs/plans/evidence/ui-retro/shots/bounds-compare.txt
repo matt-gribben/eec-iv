@@ -83,3 +83,6 @@
 83-edis-engine: same (21 panels)
 84-edis-dyno-hso: same (21 panels)
 85-edis-dashboard-spark: same (5 panels)
+86-edis-own-engine: same (21 panels)
+87-edis-koer: same (15 panels)
+88-edis-koeo-engine: same (15 panels)
