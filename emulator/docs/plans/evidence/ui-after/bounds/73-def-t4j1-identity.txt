@@ -3,7 +3,7 @@
 @follow 601 39 76 15
 @identity-card 1013 42 247 231
 @mask-08 929 292 331 24
-@rom-name 1124 6 148 20
+@rom-name 1132 6 140 20
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
 @tb-open 8 6 72 20

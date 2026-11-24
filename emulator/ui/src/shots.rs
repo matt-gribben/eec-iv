@@ -1949,17 +1949,14 @@ fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine
 /// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
 ///   routine's log with both checks passed, as `engine_any1`'s `routines_any1_koer` pins it:
 ///   the codes a pass (L17, after the routine's dynamic-response goose) and the engine still
-///   running (L18) when the routine ends. The shot is taken up to 10 s later: 4.15 s after the
-///   routine opens STI the module starts over by itself (no watchdog reset: its phase goes to
-///   Power-up, Prime and Crank, it sends no injector pulse for about 0.05 s, then a 23.5 ms
-///   crank pulse), and the idle dips (to 472 rpm and back in
-///   `the_koer_routine_runs_on_a_running_any1_in_the_ui`'s timing; here the engine stops,
-///   INFERENCE that it is the same event: the status bar's phase is Key-on). On this start
-///   timing (the engine running 6 s before the routine) ANY1 can send a
-///   rich injector pulse pair about 62 s after STI is grounded (S9 review run: 5.64 ms, λ 0.49
-///   for that cycle); the plant burns a rich charge partly once the engine runs (EDIS E4 branch
-///   review, `engine::mixture_efficiency`), so the engine dips and recovers instead of stalling
-///   (`machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`).
+///   running (L18) when the routine ends. The shot is taken up to 10 s later: about 4.1 s after
+///   the routine opens STI the strategy starts over by itself (self-test state 27 at 0x422B,
+///   then 0x44A3: no watchdog reset or power cycle; ANY1.md section 11.14) and fuels as at a
+///   start while the engine still turns; the engine dies there (the plant's rich limit,
+///   INFERENCE), so the status bar reads 0 rpm, Key-on. The routine is polled on its 20 ms grid
+///   (`machine::RoutineClock`), so its steps land where
+///   `machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`'s do, and that test
+///   pins the restart and the Crank phase above 600 rpm.
 /// - 88: a fresh launch, Engine with the engine stopped and the key on, Codes, a click on Run
 ///   KOEO, 10x until it ends: 226, separator, 111, as `any1_koeo_with_the_engine_plant` pins it.
 fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
