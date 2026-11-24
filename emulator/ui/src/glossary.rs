@@ -1309,9 +1309,13 @@ mod tests {
                 add("group", &mut d.tables.iter().map(|t| t.group.name().to_string()).chain(d.functions.iter().map(|f| f.group.name().to_string())));
             }
         }
-        // Every engine switch, with either ignition.
-        let e = crate::test_library::library().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
-        keys.extend(crate::controls::engine_switches(&e).into_iter().map(|(_, l, _)| switch_key(&l)));
+        // Every engine switch, on every library ledger's engine (GUFB's TFI, ANY1's EDIS-6), with
+        // either ignition.
+        let engines: Vec<_> = crate::test_library::library().ledgers.iter().filter_map(eec_emu::engine::EngineSim::for_ledger).collect();
+        assert!(!engines.is_empty(), "an engine");
+        for e in &engines {
+            keys.extend(crate::controls::engine_switches(e).into_iter().map(|(_, l, _)| switch_key(&l)));
+        }
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
         keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));

@@ -371,19 +371,22 @@ impl RoutineHost for StubHost {
     }
 }
 
-/// An engine of the first repository ledger that declares one.
-fn any_engine() -> EngineSim {
-    crate::test_library::library().ledgers.iter().find_map(EngineSim::for_ledger).expect("a ledger with an engine")
+/// The engine of every repository ledger that declares one (GUFB's TFI and ANY1's EDIS-6 among
+/// them), so each one's strings are checked.
+fn every_engine() -> Vec<EngineSim> {
+    let engines: Vec<EngineSim> = crate::test_library::library().ledgers.iter().filter_map(EngineSim::for_ledger).collect();
+    assert!(!engines.is_empty(), "a ledger with an engine");
+    engines
 }
 
-/// Every log line and end status of the built-in routines, run against the stub host with and
-/// without an engine, and stopped by the user.
+/// Every log line and end status of the built-in routines, run against the stub host with each
+/// engine and without one, and stopped by the user.
 fn routine_strings() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (file, text) in routine::BUILTIN {
         let r = routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
-        for with_engine in [true, false] {
-            let mut host = StubHost::new(with_engine.then(any_engine));
+        for engine in every_engine().into_iter().map(Some).chain([None]) {
+            let mut host = StubHost::new(engine);
             let mut run = RoutineRun::new(r.clone());
             while run.is_running() && host.t < 5000.0 {
                 run.poll(&mut host);
@@ -397,13 +400,15 @@ fn routine_strings() -> BTreeSet<String> {
                 out.insert(why.clone());
             }
         }
-        let mut host = StubHost::new(Some(any_engine()));
-        let mut run = RoutineRun::new(r.clone());
-        run.poll(&mut host);
-        run.cancel(&mut host);
-        out.extend(run.log.iter().map(|l| l.text.clone()));
-        if let routine::RunStatus::Aborted(why) = &run.status {
-            out.insert(why.clone());
+        for engine in every_engine() {
+            let mut host = StubHost::new(Some(engine));
+            let mut run = RoutineRun::new(r.clone());
+            run.poll(&mut host);
+            run.cancel(&mut host);
+            out.extend(run.log.iter().map(|l| l.text.clone()));
+            if let routine::RunStatus::Aborted(why) = &run.status {
+                out.insert(why.clone());
+            }
         }
     }
     out
