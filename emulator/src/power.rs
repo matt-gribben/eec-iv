@@ -121,6 +121,34 @@ pub enum Hold {
     UntilRunning { deadline: u64 },
 }
 
+/// The key as [`ModulePower`] keeps it: START carries its hold, so there is a hold exactly while
+/// the key is in START.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    Off,
+    Acc,
+    On,
+    Start(Hold),
+}
+
+impl Key {
+    fn position(self) -> KeyPosition {
+        match self {
+            Key::Off => KeyPosition::Off,
+            Key::Acc => KeyPosition::Acc,
+            Key::On => KeyPosition::On,
+            Key::Start(_) => KeyPosition::Start,
+        }
+    }
+
+    fn hold(self) -> Option<Hold> {
+        match self {
+            Key::Start(h) => Some(h),
+            _ => None,
+        }
+    }
+}
+
 /// Why the module lost power.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OffCause {
@@ -182,8 +210,8 @@ pub enum Gate {
 /// snapshot carries it.
 #[derive(Clone, Debug)]
 pub struct ModulePower {
-    key: KeyPosition,
-    hold: Option<Hold>,
+    /// The key position, with START's hold.
+    key: Key,
     kam: Option<RangeInclusive<u16>>,
     brownout_v: f64,
     on: bool,
@@ -200,7 +228,7 @@ impl ModulePower {
     /// range the strategy's key-cycle profile gives. With `None` the module never powers off:
     /// nothing says which RAM would survive, so no path may clear it all.
     pub fn new(kam: Option<RangeInclusive<u16>>) -> ModulePower {
-        ModulePower { key: KeyPosition::On, hold: None, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, last_run: None }
+        ModulePower { key: Key::On, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, last_run: None }
     }
 
     /// The VPWR below which the module resets ([`BROWNOUT_V`] unless set).
@@ -213,11 +241,11 @@ impl ModulePower {
     }
 
     pub fn key(&self) -> KeyPosition {
-        self.key
+        self.key.position()
     }
 
     pub fn hold(&self) -> Option<Hold> {
-        self.hold
+        self.key.hold()
     }
 
     pub fn kam(&self) -> Option<&RangeInclusive<u16>> {
@@ -229,7 +257,7 @@ impl ModulePower {
     }
 
     pub fn supply(&self) -> Supply {
-        Supply { key: self.key, module_on: self.on }
+        Supply { key: self.key(), module_on: self.on }
     }
 
     /// The latest power history, oldest first, at most [`EVENT_LIMIT`] entries.
@@ -270,10 +298,9 @@ impl ModulePower {
     /// the future on the new one. The key position, the module's power and the power-cycle count
     /// stay (build plan D21).
     pub fn rebuilt(&mut self) {
-        if self.key == KeyPosition::Start {
-            self.key = KeyPosition::On;
+        if let Key::Start(_) = self.key {
+            self.key = Key::On;
         }
-        self.hold = None;
         self.edge = None;
         self.last_run = None;
         self.events.clear();
@@ -283,21 +310,24 @@ impl ModulePower {
     /// machine states; leaving START drops the hold. The supply changes at the next
     /// [`ModulePower::gate`].
     pub fn set_key(&mut self, to: KeyPosition, release: Release, now: u64) -> Result<(), String> {
-        self.hold = if to == KeyPosition::Start {
-            Some(match release {
+        let key = match to {
+            KeyPosition::Off => Key::Off,
+            KeyPosition::Acc => Key::Acc,
+            KeyPosition::On => Key::On,
+            KeyPosition::Start => Key::Start(match release {
                 Release::None => return Err(START_NEEDS_RELEASE.into()),
                 Release::Held => Hold::Held,
                 Release::For(s) if s.is_finite() && s >= 0.0 => Hold::Until(now + states(s)),
                 Release::Running { max_s } if max_s.is_finite() && max_s > 0.0 => Hold::UntilRunning { deadline: now + states(max_s) },
                 Release::For(s) | Release::Running { max_s: s } => return Err(format!("START hold {s} s is not a time")),
-            })
-        } else {
-            None
+            }),
         };
-        if to != self.key {
-            self.push(PowerEvent::Key { state: now, from: self.key, to });
-            self.key = to;
+        let from = self.key();
+        if to != from {
+            self.push(PowerEvent::Key { state: now, from, to });
         }
+        // Also START again: the new release replaces the hold.
+        self.key = key;
         Ok(())
     }
 
@@ -318,11 +348,11 @@ impl ModulePower {
     /// The edge, if any, waits in [`ModulePower::take_edge`] for the host's housekeeping.
     #[inline]
     pub fn gate(&mut self, cpu: &mut Cpu, view: PlantView) -> Gate {
-        if self.key == KeyPosition::Start {
-            self.spring_return(cpu.states, view);
+        if let Key::Start(hold) = self.key {
+            self.spring_return(hold, cpu.states, view);
         }
         let low = view.vpwr.filter(|&v| v < self.brownout_v);
-        let want = self.kam.is_none() || self.key.vpwr() && low.is_none();
+        let want = self.kam.is_none() || self.key().vpwr() && low.is_none();
         if want != self.on {
             if want {
                 self.power_up(cpu);
@@ -330,7 +360,7 @@ impl ModulePower {
                 // The key decides first: with the key off the plant reports 0 V, but the cause is
                 // the key.
                 let cause = match low {
-                    Some(volts) if self.key.vpwr() => OffCause::Brownout { volts },
+                    Some(volts) if self.key().vpwr() => OffCause::Brownout { volts },
                     _ => OffCause::Key,
                 };
                 self.power_down(cpu, cause);
@@ -348,16 +378,15 @@ impl ModulePower {
         self.edge.take()
     }
 
-    fn spring_return(&mut self, now: u64, view: PlantView) {
-        let back = match self.hold {
-            None | Some(Hold::Held) => false,
-            Some(Hold::Until(t)) => now >= t,
-            Some(Hold::UntilRunning { deadline }) => view.running || now >= deadline,
+    fn spring_return(&mut self, hold: Hold, now: u64, view: PlantView) {
+        let back = match hold {
+            Hold::Held => false,
+            Hold::Until(t) => now >= t,
+            Hold::UntilRunning { deadline } => view.running || now >= deadline,
         };
         if back {
-            self.hold = None;
             self.push(PowerEvent::Key { state: now, from: KeyPosition::Start, to: KeyPosition::On });
-            self.key = KeyPosition::On;
+            self.key = Key::On;
         }
     }
 
@@ -460,7 +489,7 @@ pub const IGNITION_OFF: &str = "Ignition off";
 /// legacy housekeeping (and calls `EngineSim::key_off` before or after). Refused while the key
 /// is Off or Acc: a key cycle from there has no meaning.
 pub fn key_cycle(cpu: &mut Cpu, power: &mut ModulePower, kam: RangeInclusive<u16>) -> Result<(), String> {
-    if !power.key.vpwr() {
+    if !power.key().vpwr() {
         return Err(IGNITION_OFF.into());
     }
     crate::harness::key_cycle(cpu, kam);
