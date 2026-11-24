@@ -191,7 +191,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (Closed loop, Open loop)
     ("status.loop", "Fuel loop: CL closed, OL open\nClosed loop trims fuel by the exhaust oxygen sensors; open loop does not."),
     // 00-index/GLOSSARY.md (MIL); 06-diagnostics/technical-notes.md
-    ("status.MIL", "Malfunction indicator lamp (check engine)\nDriven with the self-test output."),
+    ("status.MIL", "Malfunction indicator lamp (check engine)\nThe dashboard lamp the ECU lights to report a fault."),
     // emulator/ui/src/panels/routines.rs
     ("status.routine", "Running routine\nIts name and step; a click shows the Routines tab."),
     // emulator/src/phase.rs (StartPhase)
@@ -502,7 +502,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (Function (cal))
     ("ins.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
     // 00-index/GLOSSARY.md (MIL)
-    ("lamp.CHECK ENGINE", "Check engine\nThe malfunction indicator lamp, driven with the self-test output."),
+    ("lamp.CHECK ENGINE", "Check engine\nThe malfunction indicator lamp: the dashboard lamp the ECU lights to report a fault."),
     // 00-index/GLOSSARY.md (Closed loop)
     ("lamp.CLOSED LOOP", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
     // 00-index/GLOSSARY.md (SEFI / SFI)
@@ -1301,7 +1301,7 @@ mod tests {
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
-        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None };
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
         for l in &crate::test_library::library().ledgers {

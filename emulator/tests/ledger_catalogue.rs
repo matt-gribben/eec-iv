@@ -184,7 +184,7 @@ fn catalogue_ledgers_load() {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }
-    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (CZAW0), GHAJ0 (GHAJ0) or GUFB (A9L)");
+    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");

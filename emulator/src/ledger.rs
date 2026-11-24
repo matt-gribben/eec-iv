@@ -108,7 +108,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
     (
         Capability::Engine,
-        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
+        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone"],
     ),
     (Capability::Phase, &["PhaseProfile::from_ledger", "session phase", "RoutineHost::phase", "ui phase strip"]),
     (

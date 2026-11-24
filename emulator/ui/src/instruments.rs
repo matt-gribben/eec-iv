@@ -79,6 +79,8 @@ struct Snap {
     module_maf: Option<(f64, String)>,
     /// The strategy's stoichiometric A/F (`scalar.stoich`), when its ledger gives one.
     stoich: Option<f64>,
+    /// Where the strategy's rev limiter starts ([`crate::machine::Machine::rev_limit_rpm`]).
+    rev_limit: Option<f64>,
     /// The Dashboard tab's gate.
     dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
@@ -258,6 +260,7 @@ impl Instruments {
             module,
             module_maf,
             stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
+            rev_limit: m.rev_limit_rpm(),
             dash_gate: m.gate(Control::Dashboard),
             engine,
             blend,
@@ -497,7 +500,12 @@ pub(crate) struct DashValues {
     pub spark_readout: String,
     pub load: Option<f64>,
     pub isc: Option<f64>,
+    /// Where the tachometer's red zone starts: the strategy's rev limit, else [`TACH_RED`].
+    pub red_rpm: Option<f64>,
 }
+
+/// The tachometer's red zone, rpm, where the strategy gives no rev limit.
+pub(crate) const TACH_RED: f64 = 6000.0;
 
 /// The dashboard body's padding, the centre column's width, the lamp row's height and the gaps
 /// between the rows and the dials, px.
@@ -567,7 +575,7 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         size: small,
         large: false,
     };
-    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
     // Speed and ECT in the user's units (View > Units); the scales follow.
     let (sc, tc) = (units::speed_mph(), units::temp_f());
     let metric_speed = sc.unit != "mph";
@@ -610,6 +618,7 @@ impl Instruments {
             spark_readout: spark_readout(r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)),
             load: r.map(|r| r.load * 100.0),
             isc: e.map(|e| e.isc * 100.0),
+            red_rpm: s.rev_limit,
         };
         let vp = window.viewport_size();
         let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
@@ -1488,6 +1497,7 @@ mod tests {
             spark_readout: "34.5 / 30.1".into(),
             load: Some(100.0),
             isc: Some(100.0),
+            red_rpm: None,
         }
     }
 

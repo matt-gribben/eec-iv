@@ -951,6 +951,23 @@ impl Machine {
         self.ledger.map(|l| &l.profile)
     }
 
+    /// The engine speed where the strategy's rev limiter starts, rpm, for the tachometer's red
+    /// zone: the PIP period of its first fuel cut (`scalar.rev_half_period`, else
+    /// `scalar.rev_cut_period`; a word in ms per count), read from the loaded image, at the
+    /// engine profile's PIPs per revolution. `None` without an engine profile or either scalar.
+    // Gate: CONSUMERS[engine] "ui tachometer red zone" (pips_per_rev).
+    pub fn rev_limit_rpm(&self) -> Option<f64> {
+        let cpu = self.cpu.as_ref()?;
+        let ppr = self.profile()?.engine.as_ref()?.pips_per_rev as f64;
+        let l = self.ledger?;
+        let s = l.scalar("rev_half_period").or_else(|| l.scalar("rev_cut_period"))?;
+        if s.width != Some(eec_emu::tables::Width::Word) || s.unit.as_deref() != Some("ms") {
+            return None;
+        }
+        let period_ms = cpu.bus.peek16(s.addr?) as f64 * s.scale?;
+        (period_ms > 0.0 && ppr > 0.0).then(|| 60_000.0 / (period_ms * ppr))
+    }
+
     /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the
     /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
     /// (not the display units of [`Machine::definition`]), without its table and curve entries
@@ -3373,6 +3390,22 @@ pub(crate) mod tests {
         let Some(a) = end(100_000) else { return };
         assert_eq!(end(20_000).unwrap(), a, "20,000-state runs");
         assert_eq!(end(33_333).unwrap(), a, "33,333-state runs");
+    }
+
+    /// The tachometer's red zone is the strategy's rev limit where its ledger gives one: ANY1's
+    /// half-fuel PIP period (0xC316 = 1602 counts of 2.4 µs, 3.845 ms) at its 3 PIPs per
+    /// revolution, 5202 rpm (FACT, ANY1.md section 11.3). A9L's ledger gives none: 6000.
+    #[test]
+    fn the_tachometer_red_zone_is_the_strategys_rev_limit() {
+        use crate::instruments::{DashValues, TACH_RED, dash_gauges};
+        let Some(m) = any1_edis6_machine() else { return };
+        let r = m.rev_limit_rpm().expect("ANY1's rev limit");
+        assert!((r - 5202.0).abs() < 1.0, "{r:.1}");
+        let v = |red_rpm| DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None, red_rpm };
+        assert_eq!(dash_gauges(&v(Some(r)), 300.0, 150.0).0.red_from, Some(r));
+        assert_eq!(dash_gauges(&v(None), 300.0, 150.0).0.red_from, Some(TACH_RED));
+        let Some(a) = a9l() else { return };
+        assert_eq!(a.rev_limit_rpm(), None);
     }
 
     /// The grid: the first poll is due at once, then one every 20 ms of states; a run is cut at
