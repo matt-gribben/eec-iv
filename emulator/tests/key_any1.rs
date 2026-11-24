@@ -1,0 +1,186 @@
+//! The start phase on ANY1 (58665f2f, the native EDIS-6 strategy), read from its own RAM through
+//! its ledger's `[phase]` profile (EDIS E4 S10; build plan `docs/plans/evidence/edis-e4/
+//! build-plan.md`, research `research/05-hardware-io/edis-native/ANY1.md` §9.5, §11.5, §11.6 and
+//! §11.12). ANY1 has no closed-loop flag (closed loop is its open-loop flag R98.2 clear) and no
+//! EGO switch count, and its closed-loop chain has three load windows on one timer.
+//!
+//! Every image is ANY1.bin from the library (`58665f2f/roms/`); a session opens it by its real
+//! path, so the ledger beside it is found. Skips without the research tree.
+mod common;
+
+use eec_emu::engine::{EngineMode, EngineSim};
+use eec_emu::ledger::StrategyLedger;
+use eec_emu::machine_with_rom;
+use eec_emu::phase::{OpenLoopReason, PhaseProfile, StartPhase, TempBand};
+use eec_emu::routine::{self, BenchHost, RoutineHost, RunStatus};
+use eec_emu::session::{Command, PlantKind, RunLength, Session, Value};
+
+/// ANY1's strategy key.
+const ANY1: &str = "v3-58665f2f230dd1ef";
+
+fn any1() -> &'static StrategyLedger {
+    common::library().by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
+}
+
+fn rel() -> String {
+    let l = any1();
+    common::member_path(&l.source, &l.reference_member().image)
+}
+
+/// ANY1.bin from the library.
+fn image() -> Option<Vec<u8>> {
+    common::required(&rel())
+}
+
+/// `want` appears in `got` in order (other entries may come between).
+fn in_order(got: &[StartPhase], want: &[StartPhase]) -> bool {
+    let mut it = got.iter();
+    want.iter().all(|w| it.any(|g| g == w))
+}
+
+/// ANY1 on its own engine (the 4.0 OHV), hot (186 °F, 85.6 °C, the start temperature of run
+/// `closed_loop`), from the key Off: On for 2 s (the prime), then Start until it runs. The phase is
+/// sampled every 1 ms by the host. Runs on to 30 s after the crank, sampling the reading every
+/// 0.25 s. Returns the phase history from the on edge (seconds from it, phase), the crank's end
+/// (seconds from the on edge) and every reading's (seconds, phase, Wrmego, Atmr1, warm-up band).
+struct HotStart {
+    phases: Vec<(f64, StartPhase)>,
+    crank_end: f64,
+    samples: Vec<(f64, StartPhase, bool, f64, Option<TempBand>)>,
+}
+
+fn hot_start(rom: &[u8]) -> HotStart {
+    let engine = EngineSim::for_ledger(any1()).expect("ANY1 declares engine");
+    let mut host = BenchHost::new(machine_with_rom(rom).unwrap(), engine);
+    let text = "ambient 20\nwarmup 1\nengine-temp 85.6\nkey off\nwait 2\nkey on\nwait 2\nkey start\n";
+    let run = host.run(routine::parse(text).unwrap(), 30.0);
+    assert_eq!((run.status, run.failed), (RunStatus::Finished, 0), "{:?}", run.log);
+    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    let wrmego = PhaseProfile::from_ledger(any1()).unwrap().wrmego;
+    let on = host.phase_history().iter().rev().find(|(_, p)| *p == StartPhase::PowerUp).expect("a power-up").0;
+    let mut samples = Vec::new();
+    let crank_end = loop {
+        let h = host.phase_history();
+        if let Some(i) = h.iter().position(|(t, p)| *t >= on && *p == StartPhase::Crank) {
+            if let Some(next) = h.get(i + 1) {
+                break next.0 - on;
+            }
+        }
+        let s = host.run_seconds(0.25);
+        assert_eq!(s.watchdog_resets + s.illegal, 0);
+        assert!(host.now_s() - on < 20.0, "the crank ends");
+    };
+    while host.now_s() - on < crank_end + 30.0 {
+        let s = host.run_seconds(0.25);
+        assert_eq!(s.watchdog_resets + s.illegal, 0);
+        let r = host.phase().expect("a reading");
+        samples.push((host.now_s() - on, r.phase, wrmego.read(&host.cpu), r.atmr1.unwrap_or(-1.0), r.closed_loop.as_ref().map(|g| g.band)));
+        assert!(host.engine.ctl.mode == EngineMode::Run && !host.engine.state.stalled, "running at {:.2} s", host.now_s() - on);
+    }
+    let phases = host.phase_history().into_iter().filter(|(t, _)| *t >= on).map(|(t, p)| (t - on, p)).collect();
+    HotStart { phases, crank_end, samples }
+}
+
+/// S10: a hot start with the key, on ANY1's own engine. The phases are the strategy's own, in
+/// order: PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop. There is no AfterStart: the
+/// whole-row rule finds no all-zero row in ANY1.bin's startup table 0xC908 (ANY1.md §11.6, FACT).
+/// Crank ends at the ROM's thresholds (Cranking cleared above 300 rpm with 4 PIPs and Ectcnt 8,
+/// §11.5). Closed loop comes when Atmr1, the seconds since the crank, reaches 20: the hot band of
+/// Check_Timers (FACT, `scalar.cl_timers`; run `closed_loop`, timed from the run's start: R98.2
+/// clear between 20 and 22.5 s). Atmr1 counts whole seconds on the module's own one-second tick,
+/// so that is 19-21 s after the crank ends. No reading is Closed loop before Wrmego is set, though
+/// R98.2 is cleared at 0x7323 and set again at 0x7386 on every pass while a test fails.
+#[test]
+fn phase_follows_any1_through_a_hot_start() {
+    let Some(rom) = image() else { return };
+    let s = hot_start(&rom);
+    eprintln!("phases {:?}; crank ended at {:.3} s", s.phases, s.crank_end);
+    use StartPhase::*;
+    let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
+    assert!(in_order(&phases, &[PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop]), "{:?}", s.phases);
+    assert!(!phases.contains(&AfterStart), "no after-start on ANY1: {:?}", s.phases);
+    assert!(phases.iter().all(|p| [PowerUp, Prime, KeyOn, Crank, Underspeed, WarmUp, ClosedLoop].contains(p)), "{:?}", s.phases);
+    let at = |p: StartPhase| s.phases.iter().find(|c| c.1 == p).unwrap().0;
+    let closed = at(ClosedLoop) - s.crank_end;
+    assert!((19.0..=21.0).contains(&closed), "closed loop {closed:.2} s after the crank");
+    let first = s.samples.iter().find(|c| c.1 == ClosedLoop).unwrap();
+    let last_warm = s.samples.iter().filter(|c| c.1 == WarmUp).last().unwrap();
+    eprintln!("last warm-up reading {last_warm:?}, first closed-loop reading {first:?}");
+    assert_eq!(first.4, Some(TempBand::Hot));
+    assert!((20.0..=21.0).contains(&first.3) && last_warm.3 <= 20.0, "Atmr1 {} at closed loop, {} before", first.3, last_warm.3);
+    assert_eq!(s.phases.iter().filter(|c| c.1 == ClosedLoop).count(), 1, "closed loop once, and it stays: {:?}", s.phases);
+    assert!(at(WarmUp) < at(ClosedLoop));
+    for (t, p, wrmego, ..) in &s.samples {
+        assert!(*p != ClosedLoop || *wrmego, "closed loop at {t:.2} s before Wrmego");
+        assert!(*p != WarmUp || !*wrmego, "warm-up at {t:.2} s with Wrmego set");
+    }
+}
+
+/// S10: run `hltmr_step` in a session with no plant (ANY1.md §9.5: the A/D of run `closed_loop`,
+/// HSI 0xEF, IDM at 300 Hz, the PIP at 200 rpm from 0.3 s and 2500 rpm from 1.5 s, then at 30 s
+/// MAF 0x300 and TP 0x280). The loop closes at about 22 s. After the step the RPM window Re5.6 is
+/// set from about 38 s (its warm flag R26.2 waits for 0x015E to pass [0xC4F3] = 35) and the
+/// load-window timer 0x015C counts 8 a second, so the loop opens 11 s later, when 0x015C reaches
+/// [0xC4FD] = 88 (`jc` at 0x7352; FACT, run `hltmr_step`: Re5 0x40 at 38 s, R98 0x05 at 48 s with
+/// 0x015C at 88). The phase is then OpenLoop with the reason HighLoad, 11 s against 11 s.
+#[test]
+fn any1_high_load_window_opens_the_loop() {
+    let Some(rom) = image() else { return };
+    let mut s = Session::with_registry(common::library());
+    s.execute(Command::Load { path: common::corpus().join(rel()).to_string_lossy().into_owned(), image: rom }).unwrap();
+    s.execute(Command::Plant(PlantKind::None)).unwrap();
+    for (ch, v) in [(1, 0x200), (2, 0x200), (3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+        s.execute(Command::SetAd { channel: ch, counts: v }).unwrap();
+    }
+    s.execute(Command::SetHsi { pins: 0xEF }).unwrap();
+    s.execute(Command::SetHsiWave { pin: 7, hz: 300.0 }).unwrap();
+    let run = |s: &mut Session, secs: f64| {
+        s.execute(Command::Run(RunLength::Seconds(secs))).unwrap();
+    };
+    run(&mut s, 0.3);
+    s.execute(Command::SetPipRpm { rpm: 200.0, pips_per_rev: Some(3) }).unwrap();
+    run(&mut s, 1.2);
+    s.execute(Command::SetPipRpm { rpm: 2500.0, pips_per_rev: Some(3) }).unwrap();
+    let phase = |s: &mut Session| s.execute(Command::Phase { history: true }).unwrap();
+    let name = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let num = |v: Option<&Value>| match v {
+        Some(Value::Num(x)) => *x,
+        Some(Value::Int(x)) => *x as f64,
+        o => panic!("{o:?}"),
+    };
+    // Re5, the high byte of the word at 0x00E4.
+    let re5 = |s: &mut Session| num(s.execute(Command::ReadWord { addr: 0x00E4 }).unwrap().get("value")) as i64 >> 8;
+    run(&mut s, 28.5);
+    let before = phase(&mut s);
+    assert_eq!(name(&before, "phase").as_deref(), Some("closed-loop"), "{before:?}");
+    for (ch, v) in [(6, 0x300), (7, 0x280)] {
+        s.execute(Command::SetAd { channel: ch, counts: v }).unwrap();
+    }
+    // 10 ms steps from 30 s: when Re5.6 sets, and the first open-loop reading.
+    let (mut window, mut open) = (None, None);
+    let mut t: f64 = 30.0;
+    while t < 50.0 && open.is_none() {
+        run(&mut s, 0.01);
+        t += 0.01;
+        if window.is_none() && re5(&mut s) & 0x40 != 0 {
+            window = Some(t);
+        }
+        let r = phase(&mut s);
+        if name(&r, "phase").as_deref() == Some("open-loop") {
+            open = Some((t, r));
+        }
+    }
+    let window = window.expect("Re5.6 set");
+    let (opened, r) = open.expect("open loop");
+    eprintln!("Re5.6 at {window:.2} s, open loop at {opened:.2} s: {:?} {:?}", r.get("open_reason"), r.get("open_operands"));
+    assert!((37.0..=38.5).contains(&window), "Re5.6 at {window:.2} s (run hltmr_step: set by 38 s)");
+    assert!((opened - window - 11.0).abs() <= 0.25, "open loop {:.2} s after Re5.6: 88 counts at 8 a second", opened - window);
+    assert!((47.0..=48.5).contains(&opened), "open loop at {opened:.2} s (run hltmr_step: by 48 s)");
+    assert_eq!(name(&r, "open_reason").as_deref(), Some(OpenLoopReason::HighLoad.name()));
+    let ops = r.get("open_operands").unwrap();
+    assert_eq!((num(ops.get("a")), num(ops.get("b"))), (11.0, 11.0), "0x015C at 88 against [0xC4FD] = 88, in 1/8 s");
+    let list = r.get("transitions").and_then(Value::as_list).unwrap();
+    let phases: Vec<String> = list.iter().map(|e| e.get("phase").and_then(Value::as_str).unwrap().to_string()).collect();
+    assert_eq!(phases.iter().filter(|p| *p == "closed-loop").count(), 1, "{phases:?}");
+    assert_eq!(phases.last().map(String::as_str), Some("open-loop"), "{phases:?}");
+}

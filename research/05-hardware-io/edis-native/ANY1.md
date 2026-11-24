@@ -95,8 +95,9 @@ the same scale constant and the same shape). Each list has X falling strictly, a
 - `bench` and `dashboard` prerequisites (readings RAM, OCC/FPM bench model): not traced, except
   RPM × 4 in Ra6 and the spark word at 0x0258.
 
-Section 8 closes these points; the draft ledger is
-[`../../09-calibrations/58665f2f/ledger-draft.toml`](../../09-calibrations/58665f2f/ledger-draft.toml).
+Section 8 closes these points; the draft ledger was `ledger-draft.toml`, whose entries are all in
+[`../../09-calibrations/58665f2f/ledger.toml`](../../09-calibrations/58665f2f/ledger.toml) since
+EDIS E4 S10.
 
 ## 7. Reproduce
 
@@ -596,8 +597,9 @@ that no later step writes an UNKNOWN the ROM can answer (build plan D5, ROM-held
 as in §8: the walked listing, its alignment with the annotated A9L listing (`tools/align.py`, 2831
 of 9826 instructions aligned, as before) and headless runs with `tools/any1run.rs`. Every run named
 here is in the "EDIS E4 step R1" block of `tools/any1_runs.sh`, and every number below is read from
-those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries are in `research/09-calibrations/58665f2f/ledger-draft.toml`, and
-`tools/check_drafts.py` checks each of them against the bytes (0 mismatches). §11.11 (the
+those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries were in `research/09-calibrations/58665f2f/ledger-draft.toml`; they are all in
+`ledger.toml` since EDIS E4 S10, and `tools/check_drafts.py` checks that file against the bytes
+(0 mismatches). §11.11 (the
 desired idle, EDIS E4 S9 review) is the exception: its runs are the emulator's own tests in
 `emulator/tests/engine_any1.rs`, which read the module's RAM on ANY1's own engine.
 
@@ -863,3 +865,62 @@ So:
   How fast the 4.0 idles cold on a given idle-air duty is the plant's model (its idle air and cold
   friction, INFERENCE), not a ROM fact.
 - Warm, the engine settles on the ROM's 752 rpm (Dsdrpm 47).
+
+### 11.12 The closed-loop chain as the ledger declares it (EDIS E4 S10)
+
+The ledger's `[phase] chain` is the chain of §9.5 read instruction by instruction (linear
+disassembly of ANY1.bin, `eec-dis ANY1.bin 7318 40`, FACT). 0x7318-0x7320 look up table 0xCA48
+(`ad3w R38,Rf4,0x582`; `call 62fa`) into R40; 0x7323 clears R98.2; each test below that fails
+jumps to 0x7386, which sets R98.2 again. Compares are byte compares; `jc` after `cmpb a,b` is
+taken when a ≥ b (carry = no borrow).
+
+| Address | Test (loop stays closed when) | Chain item |
+|---|---|---|
+| 0x7326 | `jb B0,R24`: WOT R24.0 clear | `throttle`, clear `ram.wot` |
+| 0x7329 | `jnb B2,Ref`: Wrmego set | `warm_up`, need `ram.wrmego` |
+| 0x732C | `jnb B6,R25`: Chkair set | `air`, need `ram.chkair` |
+| 0x732F | `jb B2,Re7`: Hspflg clear | `limiter`, clear `ram.hspflg` |
+| 0x7332 | `jb B0,Re7`: Fofflg clear (the vehicle-speed limiter, §11.3) | `limiter`, clear `ram.fofflg` |
+| 0x7335 | `jb B1,Re9`: Ldflg clear | `lugging`, clear `ram.ldflg` |
+| 0x7338 | `jb B5,Re1`: Re1.5 clear. 0x89A7-0x89DE: when [0xD700] is non-zero, Re1.5 is set if one of the counters 0x0262-0x0265 (two, three or four of them as the byte [Rfe+0xF] asks: 4, 6, 8) is above [0xD6FF] = 180, else cleared | `other`, clear `ram.count_over` |
+| 0x733B | `jb B7,Rdd`: Rdd.7 clear. 0xA367-0xA37D: set when Ra9 (vehicle speed, 0.9 per Hz) is above [0xC56D], cleared when it is below [0xC56C]; both 255 in ANY1.bin, so it is never set there | `other`, clear `ram.high_vss` |
+| 0x733E-0x7349 | while Re5.7: 0x015C < [0xC4FC] (`jc`) | `high_load`, `ram.hltmr` lt `scalar.hl_time_ect` |
+| 0x734B-0x7352 | while Re5.6: 0x015C < [0xC4FD] (`jc`) | `high_load`, `ram.hltmr` lt `scalar.hl_time_rpm` |
+| 0x7354-0x735B | while Re5.5: 0x015C < [0xC506] (`jc`) | `low_load`, `ram.hltmr` lt `scalar.ll_time` |
+| 0x735D-0x7362 | Rae ≥ [0xC56B] (`jnc`) | `pips`, `ram.ppctr` ge `scalar.pipnum` |
+| 0x7364-0x736F | while Re8.2: 0x0152 ≤ [0xCC59] (`jgtu`) | `closed_throttle`, `ram.ctntmr` le `scalar.ctntmr_max` |
+| 0x7371-0x737A | when 0x0275 is non-zero, R40 = 0 | not declared (below) |
+| 0x737C-0x7384 | 0x0154 ≤ [0xC507] (`jleu` to 0x7389) | `other`, `ram.ct_count` le `scalar.ct_count_max` |
+
+The operands the ledger adds (FACT from the code; 0xA0BA-0xA140 and 0x728E-0x72B1 by the same
+linear disassembly):
+
+- Re8.2 (`ram.ctntmr_on`) is cleared at 0xA105 on every pass and set at 0xA11D when ECT Rab is
+  above [Rfe+3], APT is negative (Rd0.7: closed throttle), Re7.7 is clear and R24.1 is set. The
+  same pass clamps 0x0152 (`ram.ctntmr`, A9L's Ctntmr by its place in the chain: INFERENCE for
+  the name) to [0xCC59] + [0xCC5A] (0xA126-0xA139). [0xCC59] is 255 in all 8 members.
+- 0x0154 (`ram.ct_count`) is cleared at 0xA0DD unless R26.6, Rd0.7 (closed throttle) and Re2.1
+  (Ra6 below its threshold, 0xA0BA-0xA0BF) are all set. [0xC507] is 255 in all 8 members, so the
+  byte never exceeds it.
+- 0x0275 is ramped at 0x728E-0x72B1: up by [0xC51D] to 0x80 while Rec.0 (A9L's Mfa_on, the same
+  bit) is set, down by [0xC51C] to 0 while it is clear: A9L's Mfamul role (INFERENCE).
+
+The 0x7371 test is left out of the chain. Its second operand, R40, is a scratch register the
+ROM loads from a lookup of table 0xCA48 just before the chain; between passes R40 holds other
+values, and a chain item compares stored values. Table 0xCA48 is all zero in ANY1, GUM0, HAG0,
+LAG0, M3Y, NAP2 and RAT1, so there the test never opens the loop; KIP0's is not.
+
+Runs (`emulator/tests/key_any1.rs`, FACT):
+
+- **Hot start on ANY1's own engine** (186 °F, key On 2 s, then Start):
+  - the phases are PowerUp, Prime 0.115 s after the on edge, KeyOn at 1.006 s, Crank at 2.521 s,
+    Underspeed at 2.711 s and WarmUp at 2.953 s;
+  - ClosedLoop comes at 22.007 s, 19.3 s after the crank ends, when Atmr1 reaches 20 (the hot band);
+  - there is no AfterStart (§11.6).
+- **Run `hltmr_step` in a session** (no plant, the run's inputs): Re5.6 is set at 37.06 s and the
+  loop opens at 47.88 s, with 0x015C at 88 against [0xC4FD] = 88. In the run itself the 2 s
+  samples show R98 0x05 at 48 s.
+- **The mid-pass clear.** R98.2 is clear between 0x7323 and 0x7386 on every pass. Sampled every
+  1 ms, the flag alone read closed loop for one sample eight times in the 19 s of warm-up, and
+  twice in the high-load open loop's first 0.5 s. The phase model therefore reads closed loop only when R98.2 is clear
+  and every declared chain item passes.

@@ -410,7 +410,8 @@ impl ChainItem {
 pub enum ClosedTest {
     /// A closed-loop flag that is set (Clflg ≠ 0).
     Set(Bit),
-    /// No closed-loop flag: the open-loop flag is clear.
+    /// No closed-loop flag: the open-loop flag is clear ([`read`] also needs every chain item to
+    /// pass, since the strategy clears the flag before its tests).
     NotOpen(Flag),
 }
 
@@ -826,8 +827,12 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     r.warm_up_cycle_counted = p.warm_up.read(cpu);
     r.kam_error = p.kam_error.read(cpu);
     let gate = p.gate(cpu);
-    let closed = p.closed.holds(cpu);
     let failing = p.chain.iter().find(|c| !c.passes(cpu));
+    // Without a closed-loop flag the decision is the open-loop flag alone, which the strategy
+    // clears before its tests and sets again when one fails (ANY1: 0x7323 and 0x7386, EDIS E4
+    // S10): a sample between the two reads it clear. So closed loop is that flag clear with
+    // every chain item passing.
+    let closed = p.closed.holds(cpu) && (matches!(p.closed, ClosedTest::Set(_)) || failing.is_none());
     r.open_reason = match failing {
         Some(c) => Some(c.reason),
         None if closed => None,
@@ -1170,6 +1175,11 @@ mod tests {
         assert_eq!((r.open_reason, r.open_operands), (Some(OpenLoopReason::HighLoad), Some((500.0, 200.0))));
         let gate = r.closed_loop.unwrap();
         assert_eq!(gate.chain.iter().map(|c| c.1).collect::<Vec<_>>(), [true, true, false, true, true, true]);
+        // The open-loop flag clear while an item fails (a sample inside the strategy's pass,
+        // between its clear and its set): still open loop, with that item's reason.
+        cpu.bus.mem[0x0312] = 0;
+        assert_eq!(read(&cpu).phase, StartPhase::OpenLoop);
+        cpu.bus.mem[0x0312] = 1 << 2;
         cpu.bus.mem[0x0320] = 0;
 
         // `ge`: 5 PIPs pass, 3 fail.

@@ -13,7 +13,7 @@ and `edisscan::load`): put them under that crate's `src/bin/` with
 | `range.sh` | Prints the lines of a listing between two addresses (`range.sh X.lst 58b0 5990`) |
 | `gen_drafts.py` | Writes `../drafts/*.toml` from the values in the strategy notes (`python3 gen_drafts.py ../drafts`) |
 | `tomlcheck.rs` | Parses files with the emulator's `toml.rs` (`tomlcheck ../drafts/*.toml`) |
-| `check_drafts.py` | Compares every draft `reference` with its image's bytes, a function's whole list up to the ROM's X = 0 pair, and checks the selector's `reference` against `output` and `edis_from`; also parses `09-calibrations/58665f2f/ledger-draft.toml` and compares its scalars (word, signed, arrays, code constants) and functions with ANY1.bin, checks its tables lie in the image, and prints which members differ from the reference for each; exits 1 on any mismatch (run from `research/`) |
+| `check_drafts.py` | Compares every draft `reference` with its image's bytes, a function's whole list up to the ROM's X = 0 pair, and checks the selector's `reference` against `output` and `edis_from`; also parses `09-calibrations/58665f2f/ledger.toml` (the ANY1 ledger; its draft file was removed when EDIS E4 S10 moved the last draft entries in) and compares its scalars (word, signed, arrays, code constants) and functions with ANY1.bin, checks its tables lie in the image, and prints which members differ from the reference for each; exits 1 on any mismatch (run from `research/`) |
 
 Added for the ANY1 profile (branch `any1-e4`, [`../ANY1.md`](../ANY1.md) §8-§9):
 

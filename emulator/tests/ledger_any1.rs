@@ -66,7 +66,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     assert_eq!(l.strategy, "58665f2f");
     assert_eq!(l.short_name, "ANY1");
     // Named change per step: the list grows as each step declares a capability.
-    assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine]);
+    assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
     assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
     assert!(l.definition.is_some());
     let sig = l.signature.as_ref().expect("code.sig");
@@ -93,7 +93,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     let info = s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())));
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
-    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine"].map(|c| Value::Str(c.into())).to_vec())));
+    assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
 }
 
 /// Every function and scalar `reference` is ANY1.bin's bytes and every table lies inside the
@@ -209,7 +209,7 @@ fn a_member_whose_definition_differs_gets_no_definition() {
         .map(|m| m.get("catch").and_then(Value::as_str).unwrap().to_string())
         .collect();
     assert_eq!(marked, DIFFERS);
-    let all = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine"].map(|c| Value::Str(c.into())).to_vec();
+    let all = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec();
     for catch in MEMBERS {
         let Some(rom) = image(catch) else { return };
         let mut s = Session::with_registry(reg);

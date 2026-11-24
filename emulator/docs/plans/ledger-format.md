@@ -968,10 +968,24 @@ scalar with an address (§6.1).
 
 ### 4.17 `[phase]`: ignition-switch phase flags (mapping lines and the closed-loop chain)
 
-`[phase]` holds 31 mapping lines (the roles, `ledger::PHASE_ROLES`) and one `chain`, the
-closed-loop tests in the strategy's own order. `PhaseProfile::from_ledger` resolves both. The
-roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from the
-`ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
+`[phase]` holds the mapping lines of the roles and one `chain`, the closed-loop tests in the
+strategy's own order. `PhaseProfile::from_ledger` resolves both. The roles are the fields of
+`ignition-switch.md` §3.2 `PhaseProfile`: 28 required (`ledger::PHASE_ROLES`) and 3 optional
+(`ledger::PHASE_OPTIONAL_ROLES`, EDIS E4 S10):
+
+- `clflg`, a closed-loop flag. Without it, closed loop is `olflg` clear with every chain item
+  passing (`ClosedTest::NotOpen`). The second condition is there because a strategy clears its
+  open-loop flag before its tests and sets it again when one fails, so a sample taken during
+  the pass can read it clear. ANY1 does this at 0x7323 and 0x7386.
+- `egosss` and `egocl1`, the EGO switch count the warm-up latch needs and its limit. They come
+  together; either one alone is refused ("phase needs phase.egosss and phase.egocl1 together").
+  Without them `PhaseProfile.ego` is `None`: the warm-up latch counts no switches, and the UI's
+  warm-up checklist draws its EGO item disabled.
+
+GUFB has all 31. ANY1 (58665f2f) has the 28: R98.2 is its only closed-loop flag, and Wrmego is
+set straight after Check_Timers with no switch count (`research/05-hardware-io/edis-native/
+ANY1.md` §9.5). The GUFB targets come from the `ignition-switch.md` table (FACT, listing plus
+probe; widths from the same plan):
 
 | Role | Target | GUFB entry |
 |---|---|---|
@@ -987,10 +1001,10 @@ roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targ
 | `wot` | ram | 0x0024 b0 |
 | `atmr1`, `atmr2` | ram | 0x00C8, 0x00C9, byte |
 | `tcstrt` | ram | 0x00AD, byte signed, × 2 °F |
-| `clflg` | ram | 0x0210 (shared) |
+| `clflg` (optional) | ram | 0x0210 (shared) |
 | `olflg`, `wrmego` | ram | 0x00EE b2, 0x00EF b2 |
-| `egosss` | ram | 0x02A4 |
-| `egocl1` | scalar | 0x9A98 |
+| `egosss` (optional, with `egocl1`) | ram | 0x02A4 |
+| `egocl1` (optional, with `egosss`) | scalar | 0x9A98 |
 | `chkair` | ram | 0x0025 b6 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
@@ -1014,7 +1028,7 @@ strategy's own listing, not a choice. Keys of an item:
 
 | Key | Value | Meaning |
 |---|---|---|
-| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load` | the open-loop reason when the item fails |
+| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load`, `other` | the open-loop reason when the item fails; `other` (EDIS E4 S10) for a test whose role is none of the rest |
 | `need` | `"ram.<id>"` | passes while the bit is set (a value entry counts as set when non-zero) |
 | `clear` | `"ram.<id>"` | passes while the bit is clear |
 | `a`, `cmp`, `b` | `a` and `b`: `"ram.<id>"`, `"scalar.<id>"` or an integer; `cmp`: `eq`, `ne`, `lt`, `le`, `gt`, `ge` | passes while `a cmp b` holds (the condition that keeps the loop closed). Each side is read raw, with its entry's width and sign |
@@ -1045,6 +1059,14 @@ strategy's own listing, not a choice. Keys of an item:
 
 - `ram.apt_b0`, `scalar.niold` and `scalar.mfasw` were added for the chain (FACT, listing 427f,
   12508 and 12414). The ROM tests APT's bit 0 at 427f, so the guard names that bit, not APT.
+- ANY1's chain (0x7323-0x7386, `ANY1.md` §11.12) has 14 items: WOT (`throttle`), Wrmego, Chkair,
+  Hspflg and Fofflg (both `limiter`), Ldflg, two flags with reason `other`, then three load
+  windows on one timer. The windows are Re5.7 and Re5.6 (`high_load`) and Re5.5 (`low_load`),
+  each guarded by its flag and compared `lt` its own limit (`jc`: the loop opens when the timer
+  reaches the limit). After them come Ppctr `ge` Pipnum, Ctntmr (`closed_throttle`) and 0x0154
+  (`other`). The ROM's test at 0x7371 compares a scratch register loaded from a table lookup
+  just before the chain. A chain item compares stored values, so that test is not declared; it
+  cannot fail on seven of ANY1's eight members.
 - The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
   Where that plan gives none, label the entry INFERENCE and say so in `src`.
 

@@ -436,26 +436,32 @@ fn routines_any1_wot_pull() {
     routine_on_any1("wot-pull.routine", 2, &[16, 17, 19]);
 }
 
-/// The phase checks fail: ANY1 declares no phase profile, so the phases are the ones estimated
-/// from the engine (unpowered, key-on, crank, running), and it has no fuel-pump reading (L11).
-/// The engine starts by the key (L13, L14 pass).
+/// The prime, crank and warm-up phases are ANY1's own (EDIS E4 S10): L10 `expect phases power-up
+/// prime key-on` and L11 `expect not fuel-pump` pass, and the engine starts by the key (L13, L14).
+/// L15 `wait until phase after-start` times out and L16 `expect phases crank after-start` fails:
+/// ANY1 has no after-start phase, since no row of its startup table is all zero (ANY1.md §11.6,
+/// FACT); the crank goes to Underspeed, then Warm-up (`key_any1`'s hot start).
 #[test]
 fn routines_any1_key_start() {
-    routine_on_any1("key-start.routine", 2, &[10, 11, 15, 16]);
+    routine_on_any1("key-start.routine", 4, &[15, 16]);
 }
 
-/// As [`routines_any1_key_start`]: the phase waits time out; the engine starts at −7 °C by the
-/// key and the loop closes (L11, L15 pass).
+/// The engine starts at −7 °C by the key, the phase waits pass (warm-up, then closed loop), and
+/// only L16 `expect phases crank after-start warm-up closed-loop` fails, for the missing
+/// after-start phase (as [`routines_any1_key_start`]). The phases seen: crank, underspeed, warm-up,
+/// open loop, closed loop. The open loop is a moment between the two: Wrmego is set (0x7215)
+/// before the chain's next pass clears R98.2 (0x7323), and a sample there reads open loop
+/// with every chain item passing (reason other).
 #[test]
 fn routines_any1_cold_start_key() {
-    routine_on_any1("cold-start-key.routine", 2, &[12, 13, 14, 16]);
+    routine_on_any1("cold-start-key.routine", 3, &[16]);
 }
 
-/// L12 `expect phases clear-flood` fails, as for [`routines_any1_key_start`]; at wide-open
-/// throttle the engine does not start (L13 passes).
+/// Every check passes: cranked at wide-open throttle, ANY1 shows Clear flood (its WOT flag set
+/// while cranking, EDIS E4 S10) and the engine does not start.
 #[test]
 fn routines_any1_flood_clear() {
-    routine_on_any1("flood-clear.routine", 1, &[12]);
+    routine_on_any1("flood-clear.routine", 2, &[]);
 }
 
 /// Every built-in routine has a test above.
