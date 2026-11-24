@@ -597,6 +597,13 @@ pub trait RoutineHost {
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
         Vec::new()
     }
+    /// How far before a deadline a poll still counts it reached, seconds: 0 for a host whose
+    /// polls land where its runs happen to end. A host that polls on a fixed grid and reports the
+    /// grid's times gives a little more than the rounding of `now + wait`, so a wait that is a
+    /// whole number of grid steps ends on its own grid point rather than the next one.
+    fn poll_slack_s(&self) -> f64 {
+        0.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -746,6 +753,7 @@ impl RoutineRun {
             return;
         }
         let now = host.now_s();
+        let slack = host.poll_slack_s();
         let t0 = *self.t0.get_or_insert(now);
         let t = now - t0;
         if host.engine().is_none() && self.routine.needs_engine() {
@@ -757,7 +765,7 @@ impl RoutineRun {
         match self.pending.clone() {
             Pending::None => {}
             Pending::Until(end) => {
-                if now < end {
+                if now + slack < end {
                     return;
                 }
             }
@@ -775,7 +783,7 @@ impl RoutineRun {
                     }
                 }
                 if !matches!(self.pending, Pending::None) {
-                    if now < deadline {
+                    if now + slack < deadline {
                         return;
                     }
                     let shown = value(host, signal).map_or(NO_VALUE.into(), |v| if signal == Signal::Phase { shown(signal, v) } else { format!("{v:.1}") });

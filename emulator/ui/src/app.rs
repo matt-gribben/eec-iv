@@ -1048,7 +1048,8 @@ impl EecApp {
             if self.machine.generation != self.routine_gen {
                 // Reset or Open outside the routine: its deadlines are on the old clock.
                 run.cancel(&mut self.machine);
-            } else if self.routine_clock.due(self.machine.cpu.as_ref().map_or(0, |c| c.states)) {
+            } else if let Some(point) = self.routine_clock.due(self.machine.cpu.as_ref().map_or(0, |c| c.bus.periph.states)) {
+                self.machine.routine_now = Some(point);
                 run.poll(&mut self.machine);
                 if self.machine.generation != self.routine_gen {
                     self.routine_gen = self.machine.generation;
@@ -1314,7 +1315,7 @@ impl EecApp {
             self.poll_routine();
             let mut total = RunOutcome::default();
             while total.states < budget && total.stop.is_none() && clock() < deadline {
-                let now = self.machine.cpu.as_ref().map_or(0, |c| c.states);
+                let now = self.machine.cpu.as_ref().map_or(0, |c| c.bus.periph.states);
                 let out = self.machine.run(self.routine_clock.slice(now, budget - total.states), u64::MAX, || clock() >= deadline);
                 total.states += out.states;
                 total.instructions += out.instructions;

@@ -971,11 +971,12 @@ machine.
 | Restart | 0x423A `an2b Re9,df`, then 0x44A3: `di`, SP = 0x0900 (`ldw R10,900`), `call 3b5a`, `call 2032` (clears 0x0024-0x06FF, the reset's own clear at 0x203D-0x2046), then `jump 21e2` into the key-on path | listing 0x44A3-0x44C6; the trace ring at the breakpoint 0x2032 |
 | Not the harness | no watchdog reset, no power cycle, the module stays powered; KAM (0x0700-0x07FF) is outside the clear | the test's assertions |
 
-So about 4.1 s after STI opens (4.06 s on the grid-polled timing, 4.15 s on the earlier one)
+So about 4.1 s after STI opens (4.04 s on the grid-polled timing, 4.15 s on the earlier one)
 Putmr goes back to 0 and the phase reads Power-up, Prime, then Crank, with the engine still
 turning at idle. The restarted strategy fuels as at a start (Re2.7 set by the init, no RPM yet):
 the crank pulse is 23.5 ms, and the phase stays Crank for about 0.5 s with the engine above
-600 rpm (the test pins Crank above 600 rpm). The mixture goes to λ 0.1-0.2. Whether a real
+600 rpm (the test pins Crank above 600 rpm; up to 789 rpm on the grid-polled timing). The
+mixture goes to λ 0.1-0.2. Whether a real
 4.0 OHV dies there or catches is INFERENCE: the plant's rich limit (`engine::mixture_efficiency`)
 decides it, and it was not tuned for this. On the grid-polled timing the engine dies about
 0.5 s after the crank fuel; on the earlier timing it dipped to 472 rpm and recovered.
@@ -1006,8 +1007,10 @@ On the earlier timing Archg (0x033A) stepped from 4661 to 12342 for one pass (Lo
 The emulator's part is only when the edges land: the HSI0 entry, the pending bit and the
 capture behave as `periph.rs` models them (SM 5-12 to 5-15), and the ROM's own interlock decides
 the rest. Whether a real module sees the same step depends on a PIP edge falling inside the
-interlock window, as here (INFERENCE). It is a coincidence of timing: on the grid-polled timing
-the richest λ before the goose is 0.69, no step.
+interlock window, as here (INFERENCE). Whether it happens in a run depends on where the PIP
+edges fall: the richest fuelled λ before the goose was 0.49 on the branch review's timing, 0.69
+on one grid-polled timing during this work and 0.32 on the final one (the test prints it and
+does not pin it).
 
 **Routine timing and slice size (FACT, tests).** The emulator itself does not depend on how a
 run is sliced: ANY1 started from the key and run 10 s in 20,000- and 100,000-state runs is the
@@ -1019,5 +1022,7 @@ test's ran on). The UI now polls a routine on a fixed 20 ms grid from its start
 (`RoutineClock`): a run is cut at the next grid point and the routine is polled at the first
 instruction boundary at or after it. `a_routine_runs_the_same_in_any_slice` runs a routine in
 20,000-, 33,333- and 100,000-state runs and gets the same machine; with the old polling it
-differs. A wait still ends at a grid point, so it can end up to 20 ms after its nominal time
-(`wait 30` from 0.02 s ends at 30.04 s).
+differs. The routine is told the grid point's time, not the instant the run stopped after it,
+with a slack of 1 ns on its deadlines (`RoutineHost::poll_slack_s`, 0 on every other host), so
+a wait of whole grid steps ends on its own point (`wait 30` from 0.02 s ends at 30.02 s), and
+other waits at the first point after them.

@@ -376,13 +376,18 @@ pub struct TraceEntry {
 /// Machine states between two polls of a running routine (20 ms emulated).
 pub const ROUTINE_POLL_STATES: u64 = STATES_PER_SECOND / 50;
 
+/// A grid-polled routine's slack on its deadlines ([`RoutineHost::poll_slack_s`]), seconds: far
+/// more than the rounding of a time near an hour (1e-12 s), far less than a machine state.
+const ROUTINE_POLL_SLACK_S: f64 = 1e-9;
+
 /// When a running routine is polled: on a fixed grid of [`ROUTINE_POLL_STATES`] from its first
 /// poll, whatever runs the machine in between. A routine's steps (STI, the throttle, the key)
 /// act at a poll, so polling wherever a run happened to stop (a frame's budget, a wall-clock
 /// deadline, a test's slice) moved them by up to a slice and changed what the engine and the
 /// module did after. On the grid the slice size changes nothing: a run is cut at the next grid
 /// point ([`RoutineClock::slice`]) and the routine is polled only once it is reached
-/// ([`RoutineClock::due`]), at the first instruction boundary at or after it.
+/// ([`RoutineClock::due`]), at the first instruction boundary at or after it, and told the grid
+/// point's time ([`Machine::routine_now`]), so a wait of whole grid steps ends on its own point.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RoutineClock {
     next: Option<u64>,
@@ -397,18 +402,20 @@ impl RoutineClock {
         }
     }
 
-    /// Whether the routine is polled at `now`: the first call (the routine's start), or the next
-    /// grid point reached. A clock that went back (a reset) starts the grid again.
-    pub fn due(&mut self, now: u64) -> bool {
+    /// The grid point the routine is polled at, if it is due at `now`: the first call (the
+    /// routine's start, `now` itself), or the latest grid point reached. A clock that went back
+    /// (a reset) starts the grid again.
+    pub fn due(&mut self, now: u64) -> Option<u64> {
         match self.next {
-            Some(n) if now < n && n - now <= ROUTINE_POLL_STATES => false,
+            Some(n) if now < n && n - now <= ROUTINE_POLL_STATES => None,
             Some(n) if now >= n => {
-                self.next = Some(n + ((now - n) / ROUTINE_POLL_STATES + 1) * ROUTINE_POLL_STATES);
-                true
+                let point = n + (now - n) / ROUTINE_POLL_STATES * ROUTINE_POLL_STATES;
+                self.next = Some(point + ROUTINE_POLL_STATES);
+                Some(point)
             }
             _ => {
                 self.next = Some(now + ROUTINE_POLL_STATES);
-                true
+                Some(now)
             }
         }
     }
@@ -539,6 +546,9 @@ pub struct Machine {
     pub rom: Option<Rom>,
     pub breakpoints: Breakpoints,
     pub break_on: BreakOn,
+    /// The grid point a routine is being polled at ([`RoutineClock::due`]), machine states: the
+    /// routine's clock ([`RoutineHost::now_s`]) while one runs.
+    pub routine_now: Option<u64>,
     pub trace_on: bool,
     pub trace: VecDeque<TraceEntry>,
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
@@ -635,6 +645,7 @@ impl Default for Machine {
             rom: None,
             breakpoints: Breakpoints::default(),
             break_on: BreakOn::default(),
+            routine_now: None,
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
@@ -1726,7 +1737,11 @@ fn key_log_command(k: &KeyCommand) -> SessionCommand {
 /// the key through the key command's apply point (unlogged, as routine engine writes are).
 impl RoutineHost for Machine {
     fn now_s(&self) -> f64 {
-        self.cpu.as_ref().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+        let states = self.routine_now.or(self.cpu.as_ref().map(|c| c.bus.periph.states));
+        states.map_or(0.0, |s| s as f64 / STATES_PER_SECOND as f64)
+    }
+    fn poll_slack_s(&self) -> f64 {
+        ROUTINE_POLL_SLACK_S
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         self.engine_mut()
@@ -2404,10 +2419,11 @@ pub(crate) mod tests {
     /// One run of at most `slice` states towards the routine's next grid point, then its poll
     /// if the point is reached, as the Routines tab does ([`RoutineClock`]).
     fn routine_step(m: &mut Machine, run: &mut eec_emu::routine::RoutineRun, clock: &mut RoutineClock, slice: u64) {
-        let now = m.cpu.as_ref().unwrap().states;
+        let now = m.cpu.as_ref().unwrap().bus.periph.states;
         let out = m.run(clock.slice(now, slice), u64::MAX, || false);
         assert_eq!(out.stop, None);
-        if clock.due(m.cpu.as_ref().unwrap().states) {
+        if let Some(point) = clock.due(m.cpu.as_ref().unwrap().bus.periph.states) {
+            m.routine_now = Some(point);
             run.poll(m);
         }
     }
@@ -2419,7 +2435,7 @@ pub(crate) mod tests {
         let text = BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
         let mut clock = RoutineClock::default();
-        assert!(clock.due(m.cpu.as_ref().unwrap().states));
+        m.routine_now = clock.due(m.cpu.as_ref().unwrap().bus.periph.states);
         run.poll(m);
         for _ in 0..(600 * 50) {
             if !run.is_running() {
@@ -3316,14 +3332,22 @@ pub(crate) mod tests {
         let text = BUILTIN.iter().find(|(f, _)| *f == "koer.routine").unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
         let mut clock = RoutineClock::default();
-        assert!(clock.due(m.cpu.as_ref().unwrap().states));
+        m.routine_now = clock.due(m.cpu.as_ref().unwrap().bus.periph.states);
         run.poll(&mut m);
+        // The richest fuelled mixture before the goose, for the log (ANY1.md section 11.14: a
+        // rich pass there is a timing coincidence, not pinned).
+        let mut richest = f64::MAX;
         while run.is_running() {
             routine_step(&mut m, &mut run, &mut clock, ROUTINE_POLL_STATES);
+            let e = m.engine().expect("the engine");
+            if run.log.iter().all(|l| l.line < 12) && e.ctl.mode == EngineMode::Run && e.state.mode_s > 1.0 && e.state.lambda.mean() > 0.0 {
+                richest = richest.min(e.state.lambda.mean());
+            }
         }
         for l in &run.log {
             eprintln!("koer.routine {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
         }
+        eprintln!("richest λ before the goose {richest:.3}");
         let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
         assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
         assert!(m.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run && !e.state.stalled), "still running");
@@ -3377,7 +3401,7 @@ pub(crate) mod tests {
             m.break_on.watchdog = false;
             let mut run = RoutineRun::new(routine::parse(text).unwrap());
             let mut clock = RoutineClock::default();
-            assert!(clock.due(m.cpu.as_ref().unwrap().states));
+            m.routine_now = clock.due(m.cpu.as_ref().unwrap().bus.periph.states);
             run.poll(&mut m);
             while run.is_running() {
                 routine_step(&mut m, &mut run, &mut clock, slice);
@@ -3415,16 +3439,16 @@ pub(crate) mod tests {
     fn the_routine_clock_keeps_its_grid() {
         let mut c = RoutineClock::default();
         assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
-        assert!(c.due(1000));
+        assert_eq!(c.due(1000), Some(1000));
         assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
         assert_eq!(c.slice(61_000, 1_000_000), 40_000);
         assert_eq!(c.slice(61_000, 7), 7);
-        assert!(!c.due(100_999));
-        assert!(c.due(101_003));
+        assert_eq!(c.due(100_999), None);
+        assert_eq!(c.due(101_003), Some(101_000), "the grid point, not the instant");
         assert_eq!(c.slice(101_003, 1_000_000), 99_997, "the grid, not the late poll");
-        assert!(c.due(450_000), "late: due, and the next point is after it");
+        assert_eq!(c.due(450_000), Some(401_000), "late: the last point reached, and the next is after it");
         assert_eq!(c.slice(450_000, 1_000_000), 51_000);
-        assert!(c.due(5), "a reset");
+        assert_eq!(c.due(5), Some(5), "a reset");
         assert_eq!(c.slice(5, 1_000_000), ROUTINE_POLL_STATES);
     }
 
