@@ -117,7 +117,8 @@ pub enum OpenLoopReason {
     ClosedThrottle,
     Economy,
     HighLoad,
-    /// The open-loop flag is set while every item passes: the sample came before the strategy's
+    /// A chain item the ledger gives `reason = "other"` (a test whose role is none of the rest),
+    /// or the open-loop flag set while every item passes: the sample came before the strategy's
     /// next pass through its closed-loop tests.
     Other,
 }
@@ -137,7 +138,7 @@ impl OpenLoopReason {
         OpenLoopReason::Other,
     ];
 
-    /// The ledger's name (`ledger::CHAIN_REASONS`), or `other`.
+    /// The ledger's name (`ledger::CHAIN_REASONS`).
     pub fn name(self) -> &'static str {
         match self {
             OpenLoopReason::LowLoad => "low_load",
@@ -154,9 +155,9 @@ impl OpenLoopReason {
         }
     }
 
-    /// A reason a chain item may give (not `other`).
+    /// A reason a chain item may give (`other` included).
     pub fn parse(s: &str) -> Option<OpenLoopReason> {
-        OpenLoopReason::ALL.into_iter().filter(|r| *r != OpenLoopReason::Other).find(|r| r.name() == s)
+        OpenLoopReason::ALL.into_iter().find(|r| r.name() == s)
     }
 }
 
@@ -568,7 +569,18 @@ impl PhaseProfile {
             };
             chain.push(ChainItem { reason, guard, test });
         }
-        let (cw, clflg) = t("clflg")?;
+        // The optional roles (EDIS E4 S10): without a closed-loop flag, closed loop is the
+        // open-loop flag clear; without the EGO switch count, the warm-up latch needs none.
+        let olflg = flag("olflg")?;
+        let closed = match map.get("clflg") {
+            Some(x) => ClosedTest::Set(r.bit("phase.clflg", x)?),
+            None => ClosedTest::NotOpen(olflg),
+        };
+        let ego = match (map.get("egosss"), map.get("egocl1")) {
+            (Some(_), Some(_)) => Some(EgoGate { switches: value("egosss")?, need: rom("egocl1")? }),
+            (None, None) => None,
+            _ => return Err("phase.egosss and phase.egocl1 come together".into()),
+        };
         Ok(PhaseProfile {
             cranking: flag("cranking")?,
             underspeed: flag("underspeed")?,
@@ -590,9 +602,9 @@ impl PhaseProfile {
             cl_timers: rom("cl_timers")?,
             wrmego: flag("wrmego")?,
             chkair: flag("chkair")?,
-            olflg: flag("olflg")?,
-            closed: ClosedTest::Set(r.bit(&cw, clflg)?),
-            ego: Some(EgoGate { switches: value("egosss")?, need: rom("egocl1")? }),
+            olflg,
+            closed,
+            ego,
             after_start,
             chain,
             iscflg: value("iscflg")?,
@@ -1041,7 +1053,7 @@ mod tests {
         for n in crate::ledger::CHAIN_REASONS {
             assert_eq!(OpenLoopReason::parse(n).map(OpenLoopReason::name), Some(n));
         }
-        assert_eq!(OpenLoopReason::parse("other"), None);
+        assert_eq!(OpenLoopReason::parse("other"), Some(OpenLoopReason::Other));
         for ph in StartPhase::ALL {
             assert_eq!(StartPhase::parse(ph.name()), Some(ph));
         }

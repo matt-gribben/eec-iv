@@ -881,9 +881,10 @@ impl EngineProfile {
     }
 }
 
-/// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes.
-/// The closed-loop tests are not roles: they are `[phase] chain`, in the strategy's own order.
-pub const PHASE_ROLES: [(&str, &str); 31] = [
+/// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes,
+/// every one required with the `phase` capability. The closed-loop tests are not roles: they are
+/// `[phase] chain`, in the strategy's own order.
+pub const PHASE_ROLES: [(&str, &str); 28] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
@@ -898,11 +899,8 @@ pub const PHASE_ROLES: [(&str, &str); 31] = [
     ("atmr1", "ram"),
     ("atmr2", "ram"),
     ("tcstrt", "ram"),
-    ("clflg", "ram"),
     ("olflg", "ram"),
     ("wrmego", "ram"),
-    ("egosss", "ram"),
-    ("egocl1", "scalar"),
     ("chkair", "ram"),
     ("cthigh", "scalar"),
     ("ctlow", "scalar"),
@@ -917,8 +915,15 @@ pub const PHASE_ROLES: [(&str, &str); 31] = [
     ("ectcnt", "ram"),
 ];
 
+/// The phase roles a strategy may lack (`ledger-format.md` §4.17, EDIS E4 S10): `clflg`, a
+/// closed-loop flag (without it closed loop is the open-loop flag clear), and `egosss` with
+/// `egocl1`, the EGO switch count the warm-up latch needs and its limit (the two together or
+/// neither).
+pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 3] = [("clflg", "ram"), ("egosss", "ram"), ("egocl1", "scalar")];
+
 /// The open-loop reasons a `[phase] chain` item may give (`ledger-format.md` §4.17).
-pub const CHAIN_REASONS: [&str; 10] = ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load"];
+/// `other` is for a test whose role is none of the rest.
+pub const CHAIN_REASONS: [&str; 11] = ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load", "other"];
 
 /// The comparisons a `[phase] chain` item may make (`a cmp b`, the condition that keeps the loop
 /// closed).
@@ -955,8 +960,9 @@ pub struct ChainSpec {
     pub test: ChainSpecTest,
 }
 
-/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, in [`PHASE_ROLES`] order,
-/// and the closed-loop chain in the strategy's own test order.
+/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, the required roles in
+/// [`PHASE_ROLES`] order, then the optional ones present in [`PHASE_OPTIONAL_ROLES`] order, and
+/// the closed-loop chain in the strategy's own test order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseMap {
     pub roles: Vec<(&'static str, String)>,
@@ -4024,7 +4030,8 @@ impl<'t> Walker<'t> {
         // Mapping sections: check every line names an entry of the right kind.
         let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
         let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &reading_flags, &exists);
-        let phase_map = self.mapping("phase", &PHASE_ROLES, &["chain"], &[], &exists);
+        let phase_roles: Vec<(&'static str, &str)> = PHASE_ROLES.iter().chain(PHASE_OPTIONAL_ROLES.iter()).copied().collect();
+        let phase_map = self.mapping("phase", &phase_roles, &["chain"], &[], &exists);
         let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
@@ -4649,16 +4656,32 @@ impl<'t> Walker<'t> {
         // phase
         let phase = if has(Capability::Phase) {
             let mut roles = Vec::new();
+            let mut whole = true;
             for (role, kind) in PHASE_ROLES {
                 match phase_map.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)) {
                     Some((_, t)) if t.starts_with(&format!("{kind}.")) => roles.push((role, t.clone())),
-                    _ => need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry")),
+                    _ => {
+                        whole = false;
+                        need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry"));
+                    }
                 }
+            }
+            // The optional roles: each one present names its kind (mapping refused it otherwise);
+            // egosss and egocl1 come together.
+            for (role, _) in PHASE_OPTIONAL_ROLES {
+                if let Some((_, t)) = phase_map.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)) {
+                    roles.push((role, t.clone()));
+                }
+            }
+            let has_role = |r: &str| roles.iter().any(|(q, _)| *q == r);
+            if has_role("egosss") != has_role("egocl1") {
+                whole = false;
+                need(self, Capability::Phase, false, "phase.egosss and phase.egocl1 together (the EGO switch count and its limit), or neither".into());
             }
             let chain = phase_chain.filter(|c| !c.is_empty());
             need(self, Capability::Phase, chain.is_some(), "a phase.chain of the closed-loop tests in ROM order".into());
             match chain {
-                Some(chain) if roles.len() == PHASE_ROLES.len() => Some(PhaseMap { roles, chain }),
+                Some(chain) if whole => Some(PhaseMap { roles, chain }),
                 _ => None,
             }
         } else {

@@ -380,6 +380,52 @@ fn phase_chain_items_are_checked() {
     assert!(l.profile.phase.is_none());
 }
 
+/// EDIS E4 S10 (§4.17): `clflg`, `egosss` and `egocl1` are optional phase roles. Without
+/// `clflg` closed loop is the open-loop flag clear; without `egosss` and `egocl1` the warm-up
+/// latch needs no EGO switch count. The two EGO roles come together: either one alone is refused.
+#[test]
+fn optional_phase_roles_may_be_absent() {
+    use eec_emu::ledger::PHASE_OPTIONAL_ROLES;
+    use eec_emu::phase::{ClosedTest, PhaseProfile};
+    assert_eq!(PHASE_OPTIONAL_ROLES.map(|r| r.0), ["clflg", "egosss", "egocl1"]);
+    assert!(PHASE_ROLES.iter().all(|r| !PHASE_OPTIONAL_ROLES.contains(r)), "an optional role is not also required");
+    let t = text();
+    let without = |roles: &[&str]| roles.iter().fold(t.to_string(), |acc, r| remove_key(&acc, "phase", r));
+    // All three absent: loads, and the profile follows the open-loop flag with no EGO gate.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg", "egosss", "egocl1"])).unwrap_or_else(|r| panic!("{r}"))));
+    let ph = leaked.profile.phase.as_ref().expect("a phase profile");
+    assert_eq!(ph.roles.len(), PHASE_ROLES.len());
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert_eq!(p.closed, ClosedTest::NotOpen(p.olflg));
+    assert!(p.ego.is_none());
+    // clflg alone may go; the EGO pair stays.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg"])).unwrap_or_else(|r| panic!("{r}"))));
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert!(matches!(p.closed, ClosedTest::NotOpen(_)) && p.ego.is_some());
+    // GUFB with all three: Set(clflg) and an EGO gate.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(t).unwrap()));
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert!(matches!(p.closed, ClosedTest::Set(_)) && p.ego.is_some());
+    // One of the EGO pair without the other is refused.
+    refused(&without(&["egocl1"]), "capability.phase", "phase.egosss and phase.egocl1 together");
+    refused(&without(&["egosss"]), "capability.phase", "phase.egosss and phase.egocl1 together");
+    // An optional role naming the wrong kind is still refused at its line.
+    refused(&edit(t, "egocl1        = \"scalar.egocl1\"", "egocl1        = \"ram.egosss\""), "phase.egocl1", "is not a scalar entry");
+}
+
+/// EDIS E4 S10 (§4.17): a chain item may give `reason = "other"`, a test whose role is none of
+/// the rest; the profile reads it as `OpenLoopReason::Other`.
+#[test]
+fn chain_reason_other_is_accepted() {
+    use eec_emu::phase::{OpenLoopReason, PhaseProfile};
+    let t = edit(text(), "{ reason = \"lugging\",", "{ reason = \"other\",  ");
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&t).unwrap_or_else(|r| panic!("{r}"))));
+    assert_eq!(leaked.profile.phase.as_ref().unwrap().chain[6].reason, "other");
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert_eq!(p.chain[6].reason, OpenLoopReason::Other);
+    refused(&edit(text(), "{ reason = \"lugging\",", "{ reason = \"others\", "), "phase.chain[6].reason", "unknown reason \"others\"");
+}
+
 /// §5.2: the member an image file is. A file whose sha256 a member gives is that member; else the
 /// one member with its calibration id, narrowed by size; a tie the ledger cannot break is none.
 #[test]
