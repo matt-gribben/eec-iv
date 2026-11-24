@@ -1,6 +1,6 @@
 # Plan: make the implicit state machines explicit
 
-**Status:** planned 2026-11-24. X1 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5); X2-X8 not started.
+**Status:** planned 2026-11-24. X1 and X2 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6); X3-X8 not started.
 
 Scope: places where a component's state is spread across several `bool` / `Option` fields (or across call sites), so that
 impossible combinations can be represented and the transition rules are not written down in one place. Each item turns
@@ -206,6 +206,54 @@ possible: a write of Crank then Off then Crank between two steps. Today `prev_mo
 `cargo test` (root and `-p eec-ui`) green with no expected value changed; `grep 'ctl.mode'` finds nothing;
 `prev_mode` gone.
 
+### 3.6 Built (2026-11-24)
+
+What differs from §3.2, and why:
+- **The mode lives in `EngineState`** as a private field (`EngineSim::mode()` reads it). `EngineState` is the record the
+  session's refusal tests print whole (`tests/session_a9l.rs`, "nothing changed"), so a refused command that touched the
+  mode would still show there. D-X2a: `stalled` stays a field, written only by `enter`, the stall rule in `physics`, and
+  `set_supply` (below).
+- **`enter(to, cause)` keys its side work on the cause as well as (from, to)**, because two of today's rules depend on
+  who made the change (FACT, read from the code before the change):
+  - Crank → Run zeroes `mode_s` only when the engine catches (`auto_start`). A host's Crank → Run (`engine` command,
+    `set_mode`) keeps the crank time, so the starter's help after the catch (`mode_s < 0.8`) is shorter. Kept: D-X2d.
+  - Off → Run keeps `stalled`, so after a stall a host's `mode: run` is stopped again at the next step by the stall rule.
+    Kept: D-X2e.
+
+  The causes are `Host`, `Key`, `Caught`, `Stall` and `PowerLost`; the table is on `EngineSim::enter`.
+- **The crank's fuel and spark counts are not reset by `enter`.** They count from the last step that was not cranking,
+  and that window includes the firings `apply_ignition` adds after that step's `run_mode` (FACT, `step`: `measure`,
+  `run_mode`, then the ignition). Resetting them at the entry to Crank would drop firings the 0.5 s gate counts today.
+  They stay as they were, reset in `run_mode`.
+- **Losing the ignition forgets a stall at the call** (`set_supply`), not in `enter`: today it does so even when the
+  engine is already Off, which is no mode change.
+- `key_off` and a rebuilt CPU keep their own work at the call (`rpm = 0`; `key_off` also zeroes `mode_s`).
+- Callers: the routine's `start` and the stub host call `crank()` (the "Crank unless Run" guard, once), the routine's
+  `stop` calls `stop()`, and the session's `engine` command and every other write call `set_mode()`. 36 writes and 62
+  reads moved mechanically; no expected value changed.
+- One test change beyond the mechanical: `engine_crank_refused_with_ignition_off` printed `ctl` alone to show nothing
+  was applied, and now prints the mode beside it.
+- New unit test `engine::tests::mode_changes_follow_the_transition_table` pins the table without a ROM, including D-X2d
+  and D-X2e, so changing either is a visible test edit.
+
+Differences from before, all INFERENCE, none seen in a test:
+- D-X2b: Crank, then another mode, then Crank again between two steps now restarts `mode_s`. Before, `prev_mode` saw
+  Crank at both ends and kept it.
+- D-X2c: an entry to Crank clears `stalled` at once; before, it was cleared at the next step. Between the two, the
+  plant-only phase fallback (`phase::read` with no profile) could report Stalling for up to one step (1 ms) after a
+  host cranked a stalled engine.
+
+Verification:
+- `cargo test --workspace --exclude eec-ui --no-fail-fast`: 568 passed, 3 ignored, 0 failed in 40 binaries, before and
+  after, with the same outcome for every test by name. `cargo test --lib`: 138 passed (the new table test added).
+- `cargo test -p eec-ui`: 169 passed, 1 failed, as before X1 (the read-only folder test fails when run as root, §2.5).
+  `shots.rs`'s one changed read was checked by reading only: the `shots` feature still needs macOS. `ui/shoot-linux.sh`
+  is a separate tool that drives the release app.
+- Screenshots on Linux (`ui/shoot-linux.sh`), A9L, Vehicle tab, Engine: Off → Start → running → Stall → off → Start
+  again. The same sequence of mode texts and phases before and after. The strategy's crank time (the Crank chip) varied
+  from run to run by as much with the old binary as between old and new (0.60 / 0.63 s, then 1.20 / 1.30 s; new
+  0.63 / 1.34 s), because the harness clicks on the wall clock while the app runs at about half real time.
+
 ---
 
 ## 4. X3: "a ROM is loaded" (`src/session.rs`, `ui/src/machine.rs`)
@@ -303,7 +351,10 @@ assignments. Public readers get accessors (`synced()`, `los()`, `msd()`).
 
 | ID | Question | Status |
 |---|---|---|
-| D-X2a | `stalled` as a field set only by `enter`, or `Off { stalled }` | open: decide at X2 step 1 |
-| D-X2b | Crank → Off → Crank between two steps now restarts `mode_s` | accepted unless a test disagrees |
+| D-X2a | `stalled` as a field set only by `enter`, or `Off { stalled }` | field (§3.6) |
+| D-X2b | Crank → Off → Crank between two steps now restarts `mode_s` | accepted (§3.6) |
+| D-X2c | An entry to Crank clears `stalled` at once, not at the next step | accepted (§3.6) |
+| D-X2d | A host's Crank → Run keeps the crank time (less starter help than an `auto_start` catch) | kept as is; owner: intended? |
+| D-X2e | A host's Off → Run after a stall is stopped again at the next step | kept as is; owner: intended? |
 | D-X3a | Does `Machine::cpu` join the loaded group | open: decide at X3 |
 | D-X7a | Keep or delete `BaudFollow::Hunt` | owner |

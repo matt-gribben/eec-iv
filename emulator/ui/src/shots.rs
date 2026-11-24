@@ -811,7 +811,7 @@ fn key_switch(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.run(1.0);
     s.app(|a, _, _| a.start_engine());
     s.run(6.0);
-    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.ctl.mode));
+    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.mode()));
     assert_eq!((key(&mut s), running), ((On, true), Some(eec_emu::engine::EngineMode::Run)), "running, the key back at On");
     s.app(|a, _, _| a.pause());
     s.shot_main(out, "47-vehicle-key");

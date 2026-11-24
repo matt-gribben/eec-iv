@@ -3522,7 +3522,7 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
         check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
     }
     if let Some(m) = s.mode {
-        e.ctl.mode = m;
+        e.set_mode(m);
     }
     if let Some(r) = s.rpm {
         e.ctl.rpm = r;
@@ -3575,7 +3575,7 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
 fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let s = &e.state;
     map([
-        ("mode", mode_name(e.ctl.mode).into()),
+        ("mode", mode_name(e.mode()).into()),
         ("hold", e.ctl.hold_rpm.into()),
         ("target_rpm", e.ctl.rpm.into()),
         ("throttle", (e.ctl.throttle * 100.0).into()),

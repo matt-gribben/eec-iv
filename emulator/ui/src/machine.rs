@@ -2126,9 +2126,9 @@ pub(crate) mod tests {
         let e = m.engine_mut().unwrap();
         e.set_temperature(85.0);
         e.ctl.hold_rpm = true;
-        e.ctl.mode = EngineMode::Crank;
+        e.set_mode(EngineMode::Crank);
         run_sliced(&mut m, 4.0, 800_000);
-        assert_eq!(m.engine().unwrap().ctl.mode, EngineMode::Run);
+        assert_eq!(m.engine().unwrap().mode(), EngineMode::Run);
         // Clicks on PIP / IDM switches and the PIP slider change nothing the engine drives.
         m.set_inputs(|i| {
             i.pins[0] = false;
@@ -2142,7 +2142,7 @@ pub(crate) mod tests {
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();
         let e = m.engine().unwrap();
-        assert_eq!((e.ctl.mode, e.state.rpm), (EngineMode::Off, 0.0));
+        assert_eq!((e.mode(), e.state.rpm), (EngineMode::Off, 0.0));
         assert!(e.state.ect_c > 80.0);
         // Back to the bench: the engine's PIP stops.
         m.set_inputs(|i| i.plant = Plant::Bench);
@@ -2498,7 +2498,7 @@ pub(crate) mod tests {
         m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
         m.key_command(key(KeyPosition::Start, Release::Held), Origin::Ui).unwrap();
         assert!(m.power.module_on() && m.power.key() == KeyPosition::Start);
-        assert_eq!(m.engine().unwrap().ctl.mode, eec_emu::engine::EngineMode::Crank, "the starter turns");
+        assert_eq!(m.engine().unwrap().mode(), eec_emu::engine::EngineMode::Crank, "the starter turns");
         assert_eq!(m.power.power_cycles(), cycles + 1, "one power-on edge");
         m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();

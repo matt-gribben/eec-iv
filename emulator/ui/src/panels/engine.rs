@@ -146,8 +146,8 @@ impl EecApp {
         // Gate: CONSUMERS[engine] "ui Start".
         let start_gate = self.machine.gate(Control::Start);
         let engine = self.machine.engine().filter(|_| plant == Plant::Engine);
-        let mode = engine.map(|e| e.ctl.mode);
-        let mode_text = engine.map_or(String::new(), |e| match e.ctl.mode {
+        let mode = engine.map(|e| e.mode());
+        let mode_text = engine.map_or(String::new(), |e| match e.mode() {
             EngineMode::Off if e.state.stalled => "Stalled".to_string(),
             EngineMode::Off => "Off".to_string(),
             EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
@@ -733,7 +733,7 @@ mod tests {
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         m.set_inputs(|i| i.plant = Plant::Engine);
         // Running, so spark and λ have values.
-        m.engine_mut().expect("the engine").ctl.mode = eec_emu::engine::EngineMode::Crank;
+        m.engine_mut().expect("the engine").set_mode(eec_emu::engine::EngineMode::Crank);
         m.run(4 * eec_emu::periph::STATES_PER_SECOND, u64::MAX, || false);
         m
     }

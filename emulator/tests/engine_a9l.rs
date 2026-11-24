@@ -35,10 +35,10 @@ fn started(rom: &[u8], rpm: f64) -> (Cpu, EngineSim) {
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = rpm;
     run(&mut cpu, &mut e, 3.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started by itself once fuel and spark arrived");
+    assert_eq!(e.mode(), EngineMode::Run, "started by itself once fuel and spark arrived");
     run(&mut cpu, &mut e, 5.0);
     (cpu, e)
 }
@@ -80,11 +80,11 @@ fn without_a_signature_pip_fuel_never_syncs() {
     e.set_temperature(85.0);
     e.ctl.signature_pip = false;
     run(&mut cpu, &mut e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, 3.0);
     let r = run(&mut cpu, &mut e, 5.0);
     show(&e, &r);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "it still starts and runs (unsynced sequential)");
+    assert_eq!(e.mode(), EngineMode::Run, "it still starts and runs (unsynced sequential)");
     assert!(!r.cranking && (r.rpm - 700.0).abs() < 10.0);
     assert!(!r.synced && !r.fuel_in_sync);
 }
@@ -112,7 +112,7 @@ fn warm_up_reaches_and_holds_the_thermostat() {
     e.set_temperature(20.0);
     e.ctl.warmup_rate = 20.0;
     run(&mut cpu, &mut e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     let mut minutes_to_80c = None;
     for second in 0..75 {
         let r = run(&mut cpu, &mut e, 1.0);
@@ -147,7 +147,7 @@ fn koeo_after_a_drive_reports_no_codes() {
     e.ctl.mph = 0.0;
     run(&mut cpu, &mut e, 10.0);
     // Switch the engine off; it spins down with the module still powered, then key off and on.
-    e.ctl.mode = EngineMode::Off;
+    e.set_mode(EngineMode::Off);
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
     harness::key_cycle(&mut cpu, common::kam());
@@ -204,7 +204,7 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
     // Throttle closed and stopped (an open throttle would correctly give KOEO code 23).
     e.ctl.throttle = 0.0;
     e.ctl.mph = 0.0;
-    e.ctl.mode = EngineMode::Off;
+    e.set_mode(EngineMode::Off);
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
     harness::key_cycle(&mut cpu, common::kam());
@@ -273,9 +273,9 @@ fn started_free(rom: &[u8]) -> (Cpu, EngineSim) {
     let mut e = common::engine();
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, 3.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started");
+    assert_eq!(e.mode(), EngineMode::Run, "started");
     (cpu, e)
 }
 
@@ -347,7 +347,7 @@ fn lugging_in_top_gear_stalls() {
     e.ctl.throttle = 0.0;
     e.ctl.gear = 5; // straight into fifth at about 10 mph
     run(&mut cpu, &mut e, 6.0);
-    assert!(e.state.stalled && e.ctl.mode == EngineMode::Off, "stalled at {:.0} RPM, {:.1} mph", e.state.rpm, e.state.mph);
+    assert!(e.state.stalled && e.mode() == EngineMode::Off, "stalled at {:.0} RPM, {:.1} mph", e.state.rpm, e.state.mph);
 }
 
 /// KOER: warm engine idling in neutral, STI grounded. The module runs its engine-running tests
@@ -413,7 +413,7 @@ fn open_loop_lambda_matches_lambse() {
         e.ctl.ambient_c = temp;
         e.set_temperature(temp);
         run(&mut cpu, &mut e, 1.0);
-        e.ctl.mode = EngineMode::Crank;
+        e.set_mode(EngineMode::Crank);
         run(&mut cpu, &mut e, 10.0);
         for (rpm, throttle) in [(1000.0, 0.0), (2500.0, 0.3), (3000.0, 1.0), (5000.0, 1.0)] {
             e.ctl.rpm = rpm;
@@ -444,7 +444,7 @@ fn pulling_spout_gives_ten_degrees_and_the_engine_keeps_running() {
     let st = e.ignition_status();
     assert!(st.los && st.los_fires > before + 200, "on LOS timing: {st:?}");
     assert_eq!(e.out.spark_adv, Some(10.0));
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     assert!(!e.state.stalled && e.state.rpm > 500.0, "still running at {:.0} RPM", e.state.rpm);
     e.ctl.faults.spark_out_open = false;
     let r = run(&mut cpu, &mut e, 3.0);
@@ -453,7 +453,7 @@ fn pulling_spout_gives_ten_degrees_and_the_engine_keeps_running() {
 }
 
 /// T8 (regression for the crank gate, build plan D3): after 2.5 s powered with the engine
-/// stopped, a legacy crank (`ctl.mode = Crank`) takes at least half a second to become Run. The
+/// stopped, a legacy crank (`set_mode(Crank)`) takes at least half a second to become Run. The
 /// gate counts from the crank, not from when the machine was built.
 #[test]
 fn crank_needs_half_a_second_of_firing() {
@@ -462,14 +462,14 @@ fn crank_needs_half_a_second_of_firing() {
     let mut e = common::engine();
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.5);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     let mut t = 0.0;
-    while e.ctl.mode == EngineMode::Crank && t < 3.0 {
+    while e.mode() == EngineMode::Crank && t < 3.0 {
         run(&mut cpu, &mut e, 0.01);
         t += 0.01;
     }
     eprintln!("Crank to Run in {t:.2} s");
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started within 3 s");
+    assert_eq!(e.mode(), EngineMode::Run, "started within 3 s");
     assert!(t >= 0.5, "Crank to Run in {t:.2} s, before the 0.5 s gate");
 }
 
@@ -482,13 +482,13 @@ fn off_to_run_direct_does_not_self_start() {
     let mut e = common::engine();
     e.set_temperature(85.0);
     run(&mut cpu, &mut e, 2.0);
-    e.ctl.mode = EngineMode::Run;
+    e.set_mode(EngineMode::Run);
     let mut top = 0.0f64;
     for _ in 0..100 {
         run(&mut cpu, &mut e, 0.01);
         top = top.max(e.state.rpm);
     }
     assert_eq!(top, 0.0, "no starter help on Off to Run");
-    assert_eq!(e.ctl.mode, EngineMode::Off, "it stalls back to Off");
+    assert_eq!(e.mode(), EngineMode::Off, "it stalls back to Off");
     assert!(e.state.stalled);
 }
