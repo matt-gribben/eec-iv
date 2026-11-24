@@ -241,7 +241,7 @@ impl EecApp {
             v_flex()
                 .gap_1()
                 .pt_1()
-                .child(theme::kv_tip("state-duce", "DUCE", "", glossary::text("state.DUCE")))
+                .child(theme::probe(theme::kv_tip("state-duce", "DUCE", "", glossary::text("state.DUCE")), "state-duce"))
                 .child(h_flex().flex_wrap().gap_x_3().gap_y_1().children(labels.dco.iter().enumerate().map(|(n, name)| {
                     let duty = v.duce[n];
                     let about = glossary::pin(Port::Dco, n, name);

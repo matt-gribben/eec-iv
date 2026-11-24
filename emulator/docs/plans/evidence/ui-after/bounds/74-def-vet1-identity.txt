@@ -2,7 +2,7 @@
 @break-on 712 37 72 20
 @follow 601 39 76 15
 @identity-card 883 42 377 231
-@mask-08 929 292 331 24
+@mask-08 929 363 331 24
 @rom-name 1130 6 142 20
 @tb-key 338 7 160 18
 @tb-key-cycle 265 6 64 20
@@ -18,6 +18,7 @@ pc-gutter 372 259 20 18
 periph 921 33 359 441
 right-select 929 37 194 20
 run-chip 8 801 232 18
+state-duce 929 238 331 20
 status 0 799 1280 21
 status-counters 619 801 653 18
 toolbar 0 0 1280 32
