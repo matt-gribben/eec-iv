@@ -468,6 +468,16 @@ pub enum Numberless {
     Silent,
 }
 
+/// Where the host is in the module's blocks.
+#[derive(Clone, Debug)]
+enum Receiver {
+    /// Before the first frame 0 the host saw: frames go to [`DclHost::preamble`].
+    Preamble,
+    /// Inside a block, from its frame 0: its record so far, and the plan the host sends in it (its
+    /// sequence number and words), if one was queued.
+    Block { rec: BlockRec, plan: Option<(u64, Plan)> },
+}
+
 /// The host's state. Serviced with [`DclHost::service`] after CPU steps.
 #[derive(Clone, Debug)]
 pub struct DclHost {
@@ -477,11 +487,10 @@ pub struct DclHost {
     pub blocks: VecDeque<BlockRec>,
     /// Frames seen before the first frame 0.
     pub preamble: Vec<FrameRec>,
-    /// The block being received.
-    pub current: Option<BlockRec>,
+    /// Before the first block, or inside one ([`DclHost::current`]).
+    receiver: Receiver,
     frame: Option<FrameRec>,
     plans: VecDeque<(u64, Plan)>,
-    active: Option<(u64, Plan)>,
     next_plan: u64,
     next_block: u64,
     /// Events at a rate other than the host's.
@@ -516,10 +525,9 @@ impl DclHost {
             uart_rx: Vec::new(),
             blocks: VecDeque::new(),
             preamble: Vec::new(),
-            current: None,
+            receiver: Receiver::Preamble,
             frame: None,
             plans: VecDeque::new(),
-            active: None,
             next_plan: 0,
             next_block: 0,
             garbled: 0,
@@ -546,6 +554,14 @@ impl DclHost {
     /// Plans not yet started.
     pub fn queued(&self) -> usize {
         self.plans.len()
+    }
+
+    /// The block being received, from its frame 0; `None` before the first.
+    pub fn current(&self) -> Option<&BlockRec> {
+        match &self.receiver {
+            Receiver::Block { rec, .. } => Some(rec),
+            Receiver::Preamble => None,
+        }
     }
 
     /// The completed block that carried plan `n`.
@@ -606,7 +622,7 @@ impl DclHost {
                 let baud = cart.host.baud;
                 self.frame.get_or_insert_with(|| FrameRec::new(at, baud)).set(slot, Slot::Silent);
                 // A frame with no frame number inside a block: see [`Numberless`].
-                if slot == 0 && self.current.is_some() && self.numberless == Numberless::Hold {
+                if slot == 0 && self.current().is_some() && self.numberless == Numberless::Hold {
                     if let Some(n) = self.last_id {
                         let p = (n + 1) & 0xF;
                         if p != 0 {
@@ -636,11 +652,12 @@ impl DclHost {
     /// host's words for this frame.
     fn frame_number(&mut self, cart: &mut Cart, id: u8) {
         if id == 0 {
-            if let Some(b) = self.current.take() {
-                self.push_block(b);
+            if let Receiver::Block { rec, .. } = std::mem::replace(&mut self.receiver, Receiver::Preamble) {
+                self.push_block(rec);
             }
-            self.active = self.plans.pop_front();
-            self.current = Some(BlockRec { index: self.next_block, plan: self.active.as_ref().map(|p| p.0), frames: Vec::new() });
+            let plan = self.plans.pop_front();
+            let rec = BlockRec { index: self.next_block, plan: plan.as_ref().map(|p| p.0), frames: Vec::new() };
+            self.receiver = Receiver::Block { rec, plan };
             self.next_block += 1;
         }
         self.last_id = Some(id);
@@ -649,10 +666,8 @@ impl DclHost {
 
     /// Arm the host's words of frame `id` of the active plan (IW1 of frames 0-3, the data rows).
     fn arm(&mut self, cart: &mut Cart, id: u8) {
-        let Some((_, plan)) = &self.active else { return };
-        if self.current.is_none() {
-            return;
-        }
+        // Only inside a block that carries a plan.
+        let Receiver::Block { plan: Some((_, plan)), .. } = &self.receiver else { return };
         if (id as usize) < 4 {
             if let Some(w) = plan.iw1[id as usize] {
                 cart.host_arm(1, w);
@@ -679,24 +694,24 @@ impl DclHost {
 
     /// The frame completed last.
     pub fn last_frame(&self) -> Option<&FrameRec> {
-        match &self.current {
-            Some(b) if !b.frames.is_empty() => b.frames.last(),
-            Some(_) => self.blocks.back().and_then(|b| b.frames.last()),
-            None => self.preamble.last(),
+        match &self.receiver {
+            Receiver::Block { rec, .. } if !rec.frames.is_empty() => rec.frames.last(),
+            Receiver::Block { .. } => self.blocks.back().and_then(|b| b.frames.last()),
+            Receiver::Preamble => self.preamble.last(),
         }
     }
 
     fn close_frame(&mut self) {
         let Some(f) = self.frame.take() else { return };
         self.frames_closed += 1;
-        match &mut self.current {
-            Some(b) => {
+        match &mut self.receiver {
+            Receiver::Block { rec, .. } => {
                 if f.id.is_none() {
                     self.numberless_frames += 1;
                 }
-                b.frames.push(f)
+                rec.frames.push(f)
             }
-            None => {
+            Receiver::Preamble => {
                 if self.preamble.len() < KEEP {
                     self.preamble.push(f)
                 }
