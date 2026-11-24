@@ -478,9 +478,20 @@ pub struct LoggedCommand {
 /// first are kept as one entry, the last.
 pub const PAD_COALESCE_S: f64 = 0.1;
 
+/// What a load makes: the image, the machine built from it, and the image's reached code and
+/// identity (one walk at load, for lookup details). They exist together or not at all; a reset
+/// rebuilds the machine from the same image.
+struct Loaded {
+    rom: Rom,
+    cpu: Cpu,
+    code: CodeMap,
+    identity: Identity,
+}
+
 pub struct Machine {
-    pub cpu: Option<Cpu>,
-    pub rom: Option<Rom>,
+    /// The ROM, the machine built from it and the image's walk, from the first load that
+    /// succeeds ([`Machine::cpu`], [`Machine::rom`]).
+    loaded: Option<Loaded>,
     pub breakpoints: Breakpoints,
     pub break_on: BreakOn,
     pub trace_on: bool,
@@ -519,8 +530,6 @@ pub struct Machine {
     pub cursor: TableCursor,
     /// Named tables for the loaded image, if a built-in definition matches its code.
     pub definition: Option<Definition>,
-    /// The loaded image's reached code and identity (one walk at load), for lookup details.
-    walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -564,8 +573,7 @@ pub struct Machine {
 impl Default for Machine {
     fn default() -> Self {
         Machine {
-            cpu: None,
-            rom: None,
+            loaded: None,
             breakpoints: Breakpoints::default(),
             break_on: BreakOn::default(),
             trace_on: false,
@@ -586,7 +594,6 @@ impl Default for Machine {
             sto_cache: None,
             cursor: TableCursor::default(),
             definition: None,
-            walk: None,
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -734,9 +741,7 @@ impl Machine {
                 f.y_unit = display_unit(&f.y_unit);
             }
         }
-        self.walk = Some((map, id));
-        self.cpu = Some(cpu);
-        self.rom = Some(rom);
+        self.loaded = Some(Loaded { rom, cpu, code: map, identity: id });
         // The key On, powered, as a session's `load` starts it. With a Keep-Alive Memory range
         // the key can power the module off; without one it never powers off.
         self.power = ModulePower::new(self.kam());
@@ -764,8 +769,8 @@ impl Machine {
     /// unpowered. The machine's states restart, so a START hold and the run anchor go, and the
     /// power and phase histories start again (build plan D21).
     pub fn reset(&mut self) -> Result<(), String> {
-        let Some(rom) = &self.rom else { return Err("no ROM loaded".into()) };
-        self.cpu = Some(machine_with_rom(&rom.image)?);
+        let Some(l) = self.loaded.as_mut() else { return Err("no ROM loaded".into()) };
+        l.cpu = machine_with_rom(&l.rom.image)?;
         self.power.rebuilt();
         self.phase = PhaseTracker::default();
         self.after_swap();
@@ -779,7 +784,7 @@ impl Machine {
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle".
         self.gate(Control::KeyCycle)?;
         let kam = self.profile().and_then(|p| p.key_cycle.as_ref()).expect("gated").kam.clone();
-        let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
+        let cpu = self.loaded.as_mut().map(|l| &mut l.cpu).ok_or("no ROM loaded")?;
         power::key_cycle(cpu, &mut self.power, kam)?;
         self.after_swap();
         Ok(())
@@ -798,7 +803,7 @@ impl Machine {
         self.resume_pc = None;
         self.skip_bp_at = None;
         // Load, reset and key cycle all leave LSO at 0, which is where decoding starts.
-        if let Some(cpu) = self.cpu.as_mut() {
+        if let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) {
             cpu.bus.periph.clear_lso_log();
             // The module lost power: the engine stops with it (temperatures are kept).
             if let Some(Model::Engine(e)) = self.model.as_mut() {
@@ -831,7 +836,7 @@ impl Machine {
         self.trace.clear();
         self.resume_pc = None;
         self.skip_bp_at = None;
-        if let Some(cpu) = self.cpu.as_mut() {
+        if let Some(cpu) = self.cpu_mut() {
             cpu.bus.periph.clear_lso_log();
         }
         self.sto_edges.clear();
@@ -842,7 +847,7 @@ impl Machine {
         self.sto_cache = None;
         self.cursor.clear();
         self.apply_inputs();
-        if let (Some(m), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
+        if let (Some(m), Some(cpu)) = (self.model.as_mut(), self.loaded.as_mut().map(|l| &mut l.cpu)) {
             m.power_on(cpu);
         }
         self.mark_baseline();
@@ -850,6 +855,30 @@ impl Machine {
 
     pub fn inputs(&self) -> &Inputs {
         &self.inputs
+    }
+
+    /// The machine, once a ROM is loaded.
+    pub fn cpu(&self) -> Option<&Cpu> {
+        self.loaded.as_ref().map(|l| &l.cpu)
+    }
+
+    pub fn cpu_mut(&mut self) -> Option<&mut Cpu> {
+        self.loaded.as_mut().map(|l| &mut l.cpu)
+    }
+
+    /// The loaded ROM.
+    pub fn rom(&self) -> Option<&Rom> {
+        self.loaded.as_ref().map(|l| &l.rom)
+    }
+
+    pub fn has_rom(&self) -> bool {
+        self.loaded.is_some()
+    }
+
+    /// The loaded ROM, given up with the machine (a test that loads it into another).
+    #[cfg(test)]
+    pub(crate) fn into_rom(self) -> Option<Rom> {
+        self.loaded.map(|l| l.rom)
     }
 
     /// The verified ledger's profile.
@@ -861,7 +890,7 @@ impl Machine {
     /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
     /// (not the display units of [`Machine::definition`]).
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
-        let (Some(cpu), Some(rom), Some((code, identity))) = (self.cpu.as_ref(), self.rom.as_ref(), self.walk.as_ref()) else { return Err("No ROM".into()) };
+        let Some(Loaded { rom, cpu, code, identity }) = self.loaded.as_ref() else { return Err("No ROM".into()) };
         let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
@@ -990,7 +1019,7 @@ impl Machine {
         if s == EngineSettings::default() {
             return Ok(());
         }
-        let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_ref()) else {
+        let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.loaded.as_ref().map(|l| &l.cpu)) else {
             return Err("the vehicle is not the engine".into());
         };
         // Nothing cranks or runs the engine with the ignition off (build plan D19).
@@ -1024,7 +1053,7 @@ impl Machine {
         if !k.position.vpwr() {
             self.gate(Control::KeySwitch)?;
         }
-        let cpu = self.cpu.as_mut().ok_or("no ROM loaded")?;
+        let cpu = self.loaded.as_mut().map(|l| &mut l.cpu).ok_or("no ROM loaded")?;
         let model = self.model.as_mut().map(|m| m as &mut dyn InputModel);
         let applied = power::apply_key(&mut self.power, model, cpu, &k)?;
         if applied.edge == Some(PowerEdge::On) {
@@ -1036,7 +1065,7 @@ impl Machine {
     /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
     /// engine plant's mode, else the module's power alone. `None` with no ROM.
     pub fn phase(&self) -> Option<PhaseReadout> {
-        let cpu = self.cpu.as_ref()?;
+        let cpu = self.cpu()?;
         Some(phase::read(self.phase_profile.as_ref(), cpu, &self.power, self.engine()))
     }
 
@@ -1126,7 +1155,7 @@ impl Machine {
     fn apply_inputs(&mut self) {
         let plant = self.plant();
         if self.model.as_ref().map(Model::plant) != Some(plant).filter(|&p| p != Plant::None) {
-            if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
+            if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.loaded.as_mut().map(|l| &mut l.cpu)) {
                 // The engine leaves: stop its crank signal and road-speed pulses.
                 e.key_off(cpu);
                 cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
@@ -1152,7 +1181,7 @@ impl Machine {
         if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
             want_half[b.bp_hsi as usize] = b.bp_half_period_states;
         }
-        let Some(cpu) = self.cpu.as_mut() else { return };
+        let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
         let p = &mut cpu.bus.periph;
         for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&self.ad_values).enumerate() {
             if owned & (1 << ch) == 0 {
@@ -1192,7 +1221,7 @@ impl Machine {
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.cpu.as_ref().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, c))
+        self.cpu().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, c))
     }
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
@@ -1201,7 +1230,7 @@ impl Machine {
     pub fn blend_line(&self, addr: u16) -> Option<String> {
         // Gate: CONSUMERS[dashboard] "ui relation lines".
         self.gate(Control::Dashboard).ok()?;
-        let (l, cpu) = (self.ledger?, self.cpu.as_ref()?);
+        let (l, cpu) = (self.ledger?, self.cpu()?);
         let in_rel = |id: &String| l.table(id).is_some_and(|t| t.def.addr == addr);
         let r = l.relations.iter().find(|r| r.kind == "blend" && r.tables.iter().any(in_rel))?;
         let (a, b) = (l.table(&r.a)?, l.table(&r.b)?);
@@ -1217,14 +1246,14 @@ impl Machine {
     pub fn enabled(&self, cmd: Command) -> bool {
         match cmd {
             Command::KeyCycle => self.can_key_cycle(),
-            Command::RunPause | Command::Step | Command::Reset | Command::Instruments => self.cpu.is_some(),
+            Command::RunPause | Command::Step | Command::Reset | Command::Instruments => self.has_rom(),
         }
     }
 
     /// Whether Key cycle does anything now: a ROM is loaded, the strategy has a key-cycle
     /// profile and the key gives VPWR. Cmd-K is a no-op otherwise.
     pub fn can_key_cycle(&self) -> bool {
-        self.cpu.is_some() && self.key_cycle_gate().is_ok()
+        self.has_rom() && self.key_cycle_gate().is_ok()
     }
 
     /// Whether Key cycle may run, else the tooltip of the disabled control: the strategy's
@@ -1241,7 +1270,7 @@ impl Machine {
     /// with no STO bit.
     fn harvest_sto(&mut self) {
         let bit = self.sto_bit();
-        let Some(cpu) = self.cpu.as_mut() else { return };
+        let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
         let p = &mut cpu.bus.periph;
         // A bit high before a change was high until it.
         let stamp = |high_at: &mut [u64; 8], value: u8, state: u64| (0..8).filter(|b| value >> b & 1 == 1).for_each(|b| high_at[b] = high_at[b].max(state));
@@ -1272,20 +1301,20 @@ impl Machine {
     /// `since` (a window's [`LampAnchor`]), so a pulse shorter than a frame still shows on the
     /// MIL. The LSO register readout stays the latch.
     pub fn lso_lit(&self, since: u64) -> u8 {
-        let Some(cpu) = self.cpu.as_ref() else { return 0 };
+        let Some(cpu) = self.cpu() else { return 0 };
         (0..8).filter(|&b| self.lso_high_at[b] > since).fold(cpu.bus.periph.lso, |v, b| v | 1 << b)
     }
 
     /// The machine state lamps count from (see [`Machine::lso_lit`]): now.
     pub fn lamp_clock(&self) -> u64 {
-        self.cpu.as_ref().map_or(0, |c| c.bus.periph.states)
+        self.cpu().map_or(0, |c| c.bus.periph.states)
     }
 
     /// Trouble-code blocks decoded from the STO line (the self-test profile's) since the last load,
     /// reset or key cycle. Re-decoded when a new STO edge arrives, and every 0.1 s of emulated
     /// time so a code completes once enough quiet has followed it.
     pub fn sto_blocks(&mut self) -> &[StoBlock] {
-        let (Some(cpu), Some(bit)) = (self.cpu.as_ref(), self.sto_bit()) else { return &[] };
+        let (Some(cpu), Some(bit)) = (self.cpu(), self.sto_bit()) else { return &[] };
         let now = cpu.bus.periph.states;
         let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
         if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
@@ -1313,14 +1342,14 @@ impl Machine {
         if ch < 16 && self.owned_ad() & (1 << ch) != 0 {
             return; // the model drives this channel; the value is used once it stops
         }
-        if let Some(input) = self.cpu.as_mut().and_then(|c| c.bus.periph.ad_inputs.get_mut(ch)) {
+        if let Some(input) = self.cpu_mut().and_then(|c| c.bus.periph.ad_inputs.get_mut(ch)) {
             *input = v;
         }
     }
 
     pub fn regs(&self) -> [u8; 256] {
         let mut r = [0u8; 256];
-        if let Some(cpu) = &self.cpu {
+        if let Some(cpu) = self.cpu() {
             for (i, b) in r.iter_mut().enumerate() {
                 *b = cpu.bus.peek8(i as u16);
             }
@@ -1343,14 +1372,14 @@ impl Machine {
     /// Executes exactly one instruction (ignoring a breakpoint at PC). While the module is
     /// unpowered there is none to execute: it returns at once with [`StopReason::Unpowered`].
     pub fn step(&mut self) -> RunOutcome {
-        if self.cpu.is_some() && !self.power.module_on() {
+        if self.has_rom() && !self.power.module_on() {
             return RunOutcome { stop: Some(StopReason::Unpowered), ..RunOutcome::default() };
         }
         self.mark_baseline();
-        self.skip_bp_at = self.cpu.as_ref().map(|c| c.pc);
+        self.skip_bp_at = self.cpu().map(|c| c.pc);
         let out = self.run(u64::MAX, 1, || false);
         if out.stop.is_none() {
-            self.resume_pc = self.cpu.as_ref().map(|c| c.pc);
+            self.resume_pc = self.cpu().map(|c| c.pc);
         }
         out
     }
@@ -1366,7 +1395,7 @@ impl Machine {
     /// run loop's frames) lets unpowered time pass. A power-on edge inside the run gets its
     /// housekeeping at once ([`Machine::powered_up`]).
     pub fn run(&mut self, max_states: u64, max_instructions: u64, mut out_of_time: impl FnMut() -> bool) -> RunOutcome {
-        let Some(start_states) = self.cpu.as_ref().map(|c| c.states) else { return RunOutcome::default() };
+        let Some(start_states) = self.cpu().map(|c| c.states) else { return RunOutcome::default() };
         let by_instructions = max_instructions != u64::MAX;
         let mut n = 0u64;
         let mut stop = None;
@@ -1378,7 +1407,7 @@ impl Machine {
             // power-on edge (its housekeeping needs the whole machine) or at the end.
             let mut powered_up = false;
             {
-                let cpu = self.cpu.as_mut().expect("checked above");
+                let cpu = self.loaded.as_mut().map(|l| &mut l.cpu).expect("checked above");
                 let mut sampler = Sampler { tracker: &mut self.phase, profile: self.phase_profile.as_ref() };
                 while n < max_instructions && cpu.states.saturating_sub(start_states) < max_states {
                     let on = self.power.module_on();
@@ -1452,14 +1481,14 @@ impl Machine {
         if let Some(StopReason::Breakpoint(pc)) = stop {
             self.resume_pc = Some(pc);
         }
-        let states = self.cpu.as_ref().map_or(0, |c| c.states.saturating_sub(start_states));
+        let states = self.cpu().map_or(0, |c| c.states.saturating_sub(start_states));
         self.run_states += states;
         self.harvest_sto();
         RunOutcome { instructions: n, states, stop }
     }
 
     pub fn periph_view(&self) -> Option<PeriphView> {
-        let cpu = self.cpu.as_ref()?;
+        let cpu = self.cpu()?;
         let bus = &cpu.bus;
         let p = &bus.periph;
         let (ad_lo, ad_hi) = (bus.peek8(0x04), bus.peek8(0x05));
@@ -1488,12 +1517,12 @@ impl Machine {
 
     /// One HSO log entry: (HSO time, command, machine state when it fired).
     pub fn hso_event(&self, i: usize) -> Option<(u16, u8, u64)> {
-        let e = self.cpu.as_ref()?.bus.periph.hso_log.get(i)?;
+        let e = self.cpu()?.bus.periph.hso_log.get(i)?;
         Some((e.time, e.cmd, e.state))
     }
 
     pub fn hso_len(&self) -> usize {
-        self.cpu.as_ref().map_or(0, |c| c.bus.periph.hso_log.len())
+        self.cpu().map_or(0, |c| c.bus.periph.hso_log.len())
     }
 }
 
@@ -1521,7 +1550,7 @@ fn key_log_command(k: &KeyCommand) -> SessionCommand {
 /// the key through the key command's apply point (unlogged, as routine engine writes are).
 impl RoutineHost for Machine {
     fn now_s(&self) -> f64 {
-        self.cpu.as_ref().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+        self.cpu().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         self.engine_mut()
@@ -1630,7 +1659,7 @@ pub(crate) mod tests {
     #[test]
     fn test_rom_encodings_are_what_the_tests_assume() {
         let m = machine(rom(&[0xFF, 0x27, 0xFE, 0xC1]));
-        let cpu = m.cpu.as_ref().unwrap();
+        let cpu = m.cpu().unwrap();
         assert_eq!(cpu.decode_at(0x2000).len, 1);
         assert_eq!(cpu.decode_at(0x2001).to_string().split_whitespace().next(), Some("sjmp"));
         assert_eq!(cpu.decode_at(0x2001).len, 2);
@@ -1648,14 +1677,14 @@ pub(crate) mod tests {
         m.run(10_000, u64::MAX, || false);
         let since = m.lamp_clock();
         {
-            let p = &mut m.cpu.as_mut().unwrap().bus.periph;
+            let p = &mut m.cpu_mut().unwrap().bus.periph;
             let s = p.states;
             // MIL (bit 5) on for 1 ms and off again, inside the next run.
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
         }
         m.run(20_000, u64::MAX, || false);
-        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.lso & 0x20, 0, "the latch is off again");
         assert!(p.lso_log.is_empty(), "the log is drained with no STO bit");
         assert_eq!(m.lso_lit(since) & 0x20, 0x20, "lit for the frame the pulse was in");
@@ -1676,7 +1705,7 @@ pub(crate) mod tests {
         assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock(), true)), 0, "nothing high yet");
         // Frame 1: MIL (bit 5) on for 1 ms and off again. Frame 2: nothing. No draw between.
         {
-            let p = &mut m.cpu.as_mut().unwrap().bus.periph;
+            let p = &mut m.cpu_mut().unwrap().bus.periph;
             let s = p.states;
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
@@ -1706,7 +1735,7 @@ pub(crate) mod tests {
         let out = m.run(u64::MAX, 100, || false);
         assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2001)));
         assert_eq!(out.instructions, 1);
-        assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2001);
+        assert_eq!(m.cpu().unwrap().pc, 0x2001);
     }
 
     #[test]
@@ -1755,7 +1784,7 @@ pub(crate) mod tests {
         let mut m = machine(spin_rom());
         m.breakpoints.toggle(0x2001);
         assert_eq!(m.step().stop, None);
-        assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2001);
+        assert_eq!(m.cpu().unwrap().pc, 0x2001);
         m.begin_run();
         let out = m.run(u64::MAX, 3, || false);
         assert_eq!(out.stop, None);
@@ -1792,7 +1821,7 @@ pub(crate) mod tests {
         let out = m.step();
         assert_eq!(out.instructions, 1);
         assert_eq!(out.stop, None);
-        assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2001);
+        assert_eq!(m.cpu().unwrap().pc, 0x2001);
     }
 
     #[test]
@@ -1821,7 +1850,7 @@ pub(crate) mod tests {
         let out = m.run(u64::MAX, 10, || false);
         assert_eq!(out.stop, None);
         assert_eq!(out.instructions, 10);
-        assert_eq!(m.cpu.as_ref().unwrap().stats.illegal, 1);
+        assert_eq!(m.cpu().unwrap().stats.illegal, 1);
     }
 
     #[test]
@@ -1833,13 +1862,13 @@ pub(crate) mod tests {
             other => panic!("expected a watchdog stop, got {other:?}"),
         }
         assert!(out.states > eec_emu::periph::WATCHDOG_STATES);
-        assert_eq!(m.cpu.as_ref().unwrap().pc, 0x2000);
+        assert_eq!(m.cpu().unwrap().pc, 0x2000);
 
         let mut m = machine(spin_rom());
         m.break_on.watchdog = false;
         let out = m.run(u64::MAX, 20_000, || false);
         assert_eq!(out.stop, None);
-        assert!(m.cpu.as_ref().unwrap().stats.watchdog_resets >= 1);
+        assert!(m.cpu().unwrap().stats.watchdog_resets >= 1);
     }
 
     #[test]
@@ -1879,7 +1908,7 @@ pub(crate) mod tests {
         m.break_on.watchdog = false;
         m.run(u64::MAX, 100, || false);
         m.reset().unwrap();
-        let cpu = m.cpu.as_ref().unwrap();
+        let cpu = m.cpu().unwrap();
         assert_eq!(cpu.bus.periph.ad_inputs[6], 777);
         assert_eq!(cpu.states, 0);
         assert_eq!(m.generation, g + 1);
@@ -1890,7 +1919,7 @@ pub(crate) mod tests {
         let mut m = machine(spin_rom());
         let err = m.load(Rom::from_bytes(None, vec![0; 0x20000]));
         assert!(err.is_err());
-        assert!(m.cpu.is_some());
+        assert!(m.has_rom());
     }
 
     /// The openEEC A9L image from the research corpus (tests skip only if the corpus is absent).
@@ -1987,9 +2016,9 @@ pub(crate) mod tests {
 
     /// Runs `secs` of emulated time in `slice`-state runs, as the UI's ticks do.
     fn run_sliced(m: &mut Machine, secs: f64, slice: u64) {
-        let end = m.cpu.as_ref().unwrap().states + (secs * 5e6) as u64;
+        let end = m.cpu().unwrap().states + (secs * 5e6) as u64;
         loop {
-            let now = m.cpu.as_ref().unwrap().states;
+            let now = m.cpu().unwrap().states;
             if now >= end {
                 break;
             }
@@ -2038,7 +2067,7 @@ pub(crate) mod tests {
         m.set_inputs(|i| i.sti_grounded = true);
         run_sliced(&mut m, 57.0, slice);
         assert_eq!(m.sto_log_full_at(), None);
-        assert!(m.cpu.as_ref().unwrap().bus.periph.lso_log.is_empty(), "core log drained after each run");
+        assert!(m.cpu().unwrap().bus.periph.lso_log.is_empty(), "core log drained after each run");
         let blocks = m.sto_blocks().to_vec();
         assert_eq!(codes(&blocks, PulseClass::Fast), vec![vec![11, 10, 11]]);
         assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
@@ -2126,27 +2155,27 @@ pub(crate) mod tests {
         let e = m.engine_mut().unwrap();
         e.set_temperature(85.0);
         e.ctl.hold_rpm = true;
-        e.ctl.mode = EngineMode::Crank;
+        e.set_mode(EngineMode::Crank);
         run_sliced(&mut m, 4.0, 800_000);
-        assert_eq!(m.engine().unwrap().ctl.mode, EngineMode::Run);
+        assert_eq!(m.engine().unwrap().mode(), EngineMode::Run);
         // Clicks on PIP / IDM switches and the PIP slider change nothing the engine drives.
         m.set_inputs(|i| {
             i.pins[0] = false;
             i.pins[7] = false;
             i.pip_rpm = 3000.0;
         });
-        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(0), 0);
         run_sliced(&mut m, 3.0, 800_000);
-        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), m.cpu.as_ref().unwrap());
+        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), m.cpu().unwrap());
         assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();
         let e = m.engine().unwrap();
-        assert_eq!((e.ctl.mode, e.state.rpm), (EngineMode::Off, 0.0));
+        assert_eq!((e.mode(), e.state.rpm), (EngineMode::Off, 0.0));
         assert!(e.state.ect_c > 80.0);
         // Back to the bench: the engine's PIP stops.
         m.set_inputs(|i| i.plant = Plant::Bench);
-        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.hsi_scheduled(), 0);
         assert_eq!(p.hsi_square_wave(profile.vss_hsi), 0);
         assert!(m.engine().is_none());
@@ -2231,18 +2260,18 @@ pub(crate) mod tests {
         let bp = bench.bp_hsi;
         assert_eq!(m.generator_pins(), 1 << bp);
         m.run(100_000, u64::MAX, || false);
-        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let p = &m.cpu().unwrap().bus.periph;
         let (level, captures) = (p.hsi_pins() >> bp & 1, p.hsi_captures);
         // A switch for the BP pin, and repeated applies, must not touch the generator's pin.
         m.set_inputs(|i| i.pins[bp as usize] = level == 0);
         m.set_inputs(|_| {});
-        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.hsi_pins() >> bp & 1, level);
         assert_eq!(p.hsi_captures, captures, "no extra edges");
         assert_eq!(p.hsi_square_wave(bp), bench.bp_half_period_states);
         // Grounding STI reaches the pin.
         m.set_inputs(|i| i.sti_grounded = true);
-        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_pins() & 0x08, 0);
     }
 
     /// The PIP control's generator runs in Manual only: a rate left set stops driving HSI0 on
@@ -2254,7 +2283,7 @@ pub(crate) mod tests {
             i.plant = Plant::None;
             i.pip_rpm = 1500.0;
         });
-        let wave = |m: &Machine| m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0);
+        let wave = |m: &Machine| m.cpu().unwrap().bus.periph.hsi_square_wave(0);
         assert!(wave(&m) > 0 && m.pip_generated() && m.generator_pins() & 1 == 1);
         assert_eq!(m.hsi_driver(0), None, "the user's own PIP control drives it");
         m.set_inputs(|i| i.plant = Plant::Bench);
@@ -2278,12 +2307,12 @@ pub(crate) mod tests {
         assert!(!m.bench_active());
         assert!(m.key_cycle().is_err());
         m.reset().unwrap();
-        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.hsi_pins() & 0x08, 0, "STI still grounded after reset");
         // 1500 RPM, 4 PIPs per rev: 100 PIP/s, half period 5 ms = 25,000 states.
         assert_eq!(p.hsi_square_wave(0), 25_000);
         m.set_inputs(|i| i.pip_rpm = 0.0);
-        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_square_wave(0), 0);
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(0), 0);
         assert_eq!(pip_half_period(0.5), 0);
     }
 
@@ -2292,7 +2321,7 @@ pub(crate) mod tests {
         // Drive the A/D directly through the bus rather than with a program.
         let mut m = machine(spin_rom());
         m.set_ad(5, 0x2AB);
-        let cpu = m.cpu.as_mut().unwrap();
+        let cpu = m.cpu_mut().unwrap();
         cpu.bus.write8(0x04, 0x05); // start a conversion on channel 5
         cpu.bus.periph.tick(eec_emu::periph::AD_STATES);
         let v = m.periph_view().unwrap();
@@ -2369,7 +2398,7 @@ pub(crate) mod tests {
         use eec_emu::ledger::Capability;
         let (gufb_text, gufb_sig) = crate::test_library::gufb_files();
         let Some(full) = a9l() else { return };
-        let image = full.rom.as_ref().unwrap().image.clone();
+        let image = full.rom().unwrap().image.clone();
         let spark_base = full.ledger.unwrap().table("spark_base").unwrap().def.addr;
         let list = "\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"";
         let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
@@ -2441,10 +2470,10 @@ pub(crate) mod tests {
     fn a_grounded_sti_does_not_carry_over_to_a_strategy_without_one() {
         let Some(mut m) = a9l() else { return };
         m.set_inputs(|i| i.sti_grounded = true);
-        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0);
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_pins() & 0x08, 0);
         m.load(spin_rom()).unwrap();
         assert!(!m.inputs().sti_grounded);
-        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.hsi_pins() & 0x08, 0x08, "HSI3 is high again");
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_pins() & 0x08, 0x08, "HSI3 is high again");
     }
 
     fn key(position: KeyPosition, release: Release) -> KeyCommand {
@@ -2454,7 +2483,7 @@ pub(crate) mod tests {
     /// The A9L image with Engine as the vehicle from the start (no bench presets in the A/D
     /// values), as a session that loads it and sends `plant engine` has it.
     pub(crate) fn a9l_engine() -> Option<Machine> {
-        let rom = a9l()?.rom.take()?;
+        let rom = a9l()?.into_rom()?;
         let mut m = crate::test_library::machine();
         m.set_inputs(|i| i.plant = Plant::Engine);
         m.load(rom).expect("A9L loads");
@@ -2463,7 +2492,7 @@ pub(crate) mod tests {
     }
 
     fn states(m: &Machine) -> u64 {
-        m.cpu.as_ref().unwrap().states
+        m.cpu().unwrap().states
     }
 
     /// Key cycle is enabled only while the key gives VPWR: with the key Off or Acc its button,
@@ -2498,7 +2527,7 @@ pub(crate) mod tests {
         m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
         m.key_command(key(KeyPosition::Start, Release::Held), Origin::Ui).unwrap();
         assert!(m.power.module_on() && m.power.key() == KeyPosition::Start);
-        assert_eq!(m.engine().unwrap().ctl.mode, eec_emu::engine::EngineMode::Crank, "the starter turns");
+        assert_eq!(m.engine().unwrap().mode(), eec_emu::engine::EngineMode::Crank, "the starter turns");
         assert_eq!(m.power.power_cycles(), cycles + 1, "one power-on edge");
         m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
@@ -2525,13 +2554,13 @@ pub(crate) mod tests {
         let Some(mut m) = a9l_engine() else { return };
         m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
-        let ran = m.cpu.as_ref().unwrap().stats.instructions;
+        let ran = m.cpu().unwrap().stats.instructions;
         let (s0, t0) = (states(&m), m.run_states);
         let out = m.step();
         assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
         let out = m.run(u64::MAX, 100, || false);
         assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
-        m.breakpoints.toggle(m.cpu.as_ref().unwrap().pc);
+        m.breakpoints.toggle(m.cpu().unwrap().pc);
         m.begin_run();
         let out = m.run(1000, u64::MAX, || false);
         assert_eq!((out.instructions, out.stop), (0, None));
@@ -2554,7 +2583,7 @@ pub(crate) mod tests {
             run.poll(&mut m);
         }
         assert_eq!(run.status, RunStatus::Finished, "{:?}", run.log);
-        assert_eq!(m.cpu.as_ref().unwrap().stats.instructions, ran, "nothing executed");
+        assert_eq!(m.cpu().unwrap().stats.instructions, ran, "nothing executed");
         assert!(!m.power.module_on());
     }
 
@@ -2634,7 +2663,7 @@ pub(crate) mod tests {
     fn ui_key_log_replays_through_the_session() {
         use eec_emu::session::{PlantKind, RunLength, Session};
         let Some(mut m) = a9l_engine() else { return };
-        let image = m.rom.as_ref().unwrap().image.clone();
+        let image = m.rom().unwrap().image.clone();
         let mut slice = 0u64;
         let mut run_for = |m: &mut Machine, secs: f64| {
             let end = states(m) + (secs * STATES_PER_SECOND as f64) as u64;
@@ -2681,7 +2710,7 @@ pub(crate) mod tests {
         }
         to(&mut s, states(&m));
 
-        let (sc, mc) = (s.cpu().unwrap(), m.cpu.as_ref().unwrap());
+        let (sc, mc) = (s.cpu().unwrap(), m.cpu().unwrap());
         assert_eq!((sc.states, sc.pc, sc.stats.instructions), (mc.states, mc.pc, mc.stats.instructions));
         let ram = |c: &Cpu| c.bus.mem[..c.bus.rom_start as usize].to_vec();
         assert!(ram(sc) == ram(mc), "RAM identical");

@@ -1,6 +1,6 @@
 //! The ignition key and the start phase on A9L (ignition-switch build plan S2, S3): the module is
 //! driven by `ModulePower` from Off, the phase is read from the strategy's RAM through the GUFB
-//! ledger's `[phase]` profile, and the engine starts with the legacy crank (`ctl.mode = Crank`)
+//! ledger's `[phase]` profile, and the engine starts with the legacy crank (`set_mode(Crank)`)
 //! or with the key's START, which the plant obeys. Skips only when the research corpus is absent.
 mod common;
 
@@ -152,7 +152,7 @@ fn mil_bulb_check_at_key_on() {
     assert!(mil(&g), "bulb check at key-on");
     g.run(&mut e, 1.9);
     assert!(mil(&g), "still lit with the engine stopped");
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     g.run(&mut e, 0.5);
     assert!(!mil(&g), "out once the PIPs come");
     for _ in 0..100 {
@@ -171,10 +171,10 @@ fn region_from_apt() {
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     g.run(&mut e, 2.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = 1500.0;
     g.run(&mut e, 3.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     for (throttle, region, apt) in [(0.0, Region::ClosedThrottle, -1), (0.05, Region::Part, 0), (0.30, Region::Part, 0), (1.0, Region::Wot, 1)] {
         e.ctl.throttle = throttle;
         g.run(&mut e, 2.0);
@@ -227,11 +227,11 @@ fn without_the_phase_capability_the_plant_decides() {
     g.run(&mut e, 1.0);
     let r = g.read(Some(&e));
     assert_eq!((r.phase, r.source, r.region), (StartPhase::KeyOn, PhaseSource::Plant, Some(Region::ClosedThrottle)));
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     g.run(&mut e, 0.05);
     assert_eq!(g.read(Some(&e)).phase, StartPhase::Crank);
     g.run(&mut e, 3.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     let r = g.read(Some(&e));
     assert_eq!((r.phase, r.source, r.open_reason, r.closed_loop), (StartPhase::Running, PhaseSource::Plant, None, None));
     let phases: Vec<StartPhase> = g.changes(0).iter().map(|c| c.1).collect();
@@ -278,13 +278,13 @@ fn start_cranks_only_while_held() {
     let rest = e.state.vbat;
     let t0 = g.cpu.states;
     g.turn(&mut e, KeyPosition::Start, Release::For(0.15));
-    assert_eq!(e.ctl.mode, EngineMode::Crank, "the Start edge cranks");
+    assert_eq!(e.mode(), EngineMode::Crank, "the Start edge cranks");
     let mut low = f64::MAX;
     while g.power.key() == KeyPosition::Start {
         g.run(&mut e, 0.001);
         low = low.min(e.state.vbat);
         if g.power.key() == KeyPosition::Start {
-            assert_eq!(e.ctl.mode, EngineMode::Crank);
+            assert_eq!(e.mode(), EngineMode::Crank);
             assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
         }
         assert!(g.since(t0) < 0.2, "START springs back");
@@ -292,13 +292,13 @@ fn start_cranks_only_while_held() {
     let held = g.since(t0);
     assert!((0.15..0.152).contains(&held), "held {held:.4} s");
     assert_eq!(g.power.key(), KeyPosition::On);
-    assert_eq!(e.ctl.mode, EngineMode::Off, "released before it fired");
+    assert_eq!(e.mode(), EngineMode::Off, "released before it fired");
     eprintln!("vbat {rest:.2} V at rest, {low:.2} V lowest while START was held; phases {:?}", g.changes(t0));
     assert!(low < rest - 0.5, "the battery sags while cranking: {low:.2} V from {rest:.2} V");
     let mut stopped = None;
     for i in 1..=200 {
         g.run(&mut e, 0.01);
-        assert_ne!(e.ctl.mode, EngineMode::Run, "it never fires");
+        assert_ne!(e.mode(), EngineMode::Run, "it never fires");
         if stopped.is_none() && e.state.rpm == 0.0 {
             stopped = Some(i as f64 * 0.01);
         }
@@ -322,7 +322,7 @@ fn start_until_running_hands_back_to_on() {
     while g.since(t0) < 3.0 && (ran.is_none() || cleared.is_none()) {
         g.run(&mut e, 0.005);
         if ran.is_none() && g.power.key() == KeyPosition::On {
-            assert_eq!(e.ctl.mode, EngineMode::Run, "handed back as it runs");
+            assert_eq!(e.mode(), EngineMode::Run, "handed back as it runs");
             ran = Some(g.since(t0));
         }
         if cleared.is_none() && !cranking.read(&g.cpu) {
@@ -353,7 +353,7 @@ fn key_off_stops_the_plant_and_keeps_kam() {
     e.set_temperature(85.0);
     key_on_then_start(&mut g, &mut e, 2.0);
     g.run(&mut e, 8.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     assert!(e.state.rpm > 500.0);
     assert_ne!(g.cpu.bus.mem[0x00A1], 0, "something to lose in RAM");
 
@@ -361,12 +361,12 @@ fn key_off_stops_the_plant_and_keeps_kam() {
     let (mut cpu2, mut e2, mut p2) = (g.cpu.clone(), e.clone(), g.power.clone());
     e2.key_off(&mut cpu2);
     power::key_cycle(&mut cpu2, &mut p2, kam.clone()).unwrap();
-    assert_eq!((e2.ctl.mode, e2.state.rpm), (EngineMode::Off, 0.0));
+    assert_eq!((e2.mode(), e2.state.rpm), (EngineMode::Off, 0.0));
 
     let saved: Vec<u8> = kam.clone().map(|a| g.cpu.bus.mem[a as usize]).collect();
     assert_eq!(g.turn(&mut e, KeyPosition::Off, Release::None), Some(PowerEdge::Off(power::OffCause::Key)));
     let off = g.cpu.states;
-    assert_eq!(e.ctl.mode, EngineMode::Off, "the plant follows the key at the edge");
+    assert_eq!(e.mode(), EngineMode::Off, "the plant follows the key at the edge");
     assert!(e.state.rpm > 500.0, "no instant stop");
     assert_eq!((g.cpu.bus.mem[0x0210], g.cpu.bus.mem[0x00A1]), (0, 0), "RAM outside KAM is lost at the edge");
     g.run(&mut e, 0.1);
@@ -381,11 +381,11 @@ fn key_off_stops_the_plant_and_keeps_kam() {
     g.run(&mut e, 0.05);
     let p = putmr.value(&g.cpu);
     assert!(p < 0.06, "Putmr restarted: {p} s");
-    assert_eq!(e.ctl.mode, EngineMode::Off);
+    assert_eq!(e.mode(), EngineMode::Off);
 }
 
 /// T31: on the dyno (RPM held), key Off still stops the engine: the plant's mode goes to Off, so
-/// the dyno's target is 0, and a legacy `ctl.mode = Run` set while the ignition is off is put
+/// the dyno's target is 0, and a legacy `set_mode(Run)` set while the ignition is off is put
 /// back to Off.
 #[test]
 fn key_off_on_the_dyno_holds_no_rpm() {
@@ -397,15 +397,15 @@ fn key_off_on_the_dyno_holds_no_rpm() {
     e.set_temperature(85.0);
     key_on_then_start(&mut g, &mut e, 1.0);
     g.run(&mut e, 3.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     assert!((e.state.rpm - 1500.0).abs() < 1.0);
     g.turn(&mut e, KeyPosition::Off, Release::None);
-    assert_eq!(e.ctl.mode, EngineMode::Off);
+    assert_eq!(e.mode(), EngineMode::Off);
     g.run(&mut e, 1.0);
     assert_eq!(e.state.rpm, 0.0, "the dyno holds no RPM with the key off");
-    e.ctl.mode = EngineMode::Run;
+    e.set_mode(EngineMode::Run);
     g.run(&mut e, 0.5);
-    assert_eq!((e.ctl.mode, e.state.rpm), (EngineMode::Off, 0.0), "no running with the ignition off");
+    assert_eq!((e.mode(), e.state.rpm), (EngineMode::Off, 0.0), "no running with the ignition off");
 }
 
 /// One start, polled every 0.25 s from key On: (the phase history from the on edge, Atmr1 when
@@ -529,7 +529,7 @@ fn clear_flood_at_wot_cranking() {
     assert!(g.changes(t0).iter().any(|c| c.1 == StartPhase::ClearFlood));
     assert_eq!(g.cpu.bus.peek16(fpw1), 0, "no fuel at WOT while cranking");
     assert_eq!(e.out.inj_pulses, pulses, "no injector pulse");
-    assert_eq!(e.ctl.mode, EngineMode::Crank, "cranking, not fired");
+    assert_eq!(e.mode(), EngineMode::Crank, "cranking, not fired");
     e.ctl.throttle = 0.0;
     let t1 = g.cpu.states;
     g.run(&mut e, 0.1);
@@ -561,7 +561,7 @@ fn stall_with_key_on_returns_to_key_on_and_stops_pump() {
     }
     g.run(&mut e, 2.0);
     // The stall.
-    e.ctl.mode = EngineMode::Off;
+    e.set_mode(EngineMode::Off);
     let stop = g.cpu.states;
     let tslpip = g.profile.as_ref().unwrap().tslpip;
     let (mut pump_off, mut since_pip) = (None, 0.0);
@@ -621,9 +621,9 @@ fn a_plant_swap_keeps_the_key() {
     let mut fresh = common::engine();
     fresh.set_supply(g.power.supply());
     assert_eq!(fresh.ctl.supply, g.power.supply());
-    fresh.ctl.mode = EngineMode::Crank;
+    fresh.set_mode(EngineMode::Crank);
     g.run(&mut fresh, 0.5);
-    assert_eq!((fresh.ctl.mode, fresh.state.rpm), (EngineMode::Off, 0.0), "no crank with the ignition off");
+    assert_eq!((fresh.mode(), fresh.state.rpm), (EngineMode::Off, 0.0), "no crank with the ignition off");
     assert!(fresh.vpwr() == Some(0.0) && !fresh.running());
 
     g.turn(&mut fresh, KeyPosition::On, Release::None);
@@ -632,17 +632,17 @@ fn a_plant_swap_keeps_the_key() {
     let mut swapped = common::engine();
     swapped.set_temperature(85.0);
     swapped.set_supply(g.power.supply());
-    assert_eq!(swapped.ctl.mode, EngineMode::Crank, "START held cranks the new plant");
+    assert_eq!(swapped.mode(), EngineMode::Crank, "START held cranks the new plant");
     g.run(&mut swapped, 0.2);
     assert!(swapped.state.rpm >= swapped.cfg.crank_rpm);
     g.run(&mut swapped, 0.6);
-    assert_eq!(swapped.ctl.mode, EngineMode::Run);
+    assert_eq!(swapped.mode(), EngineMode::Run);
     assert!(!swapped.state.starter_overrun, "not yet 1 s after Run");
     g.run(&mut swapped, 1.5);
     assert!(swapped.state.starter_overrun, "START held more than 1 s after Run");
     g.turn(&mut swapped, KeyPosition::On, Release::None);
     g.run(&mut swapped, 0.01);
-    assert_eq!(swapped.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
+    assert_eq!(swapped.mode(), EngineMode::Run, "released after it ran: it keeps running");
     assert!(!swapped.state.starter_overrun);
 }
 
@@ -661,21 +661,21 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     g.run(&mut e, 2.0);
     g.turn(&mut e, KeyPosition::Start, Release::Held);
     let t0 = g.cpu.states;
-    while e.ctl.mode != EngineMode::Run {
+    while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert!(g.since(t0) < 3.0, "started with START held");
     }
     g.run(&mut e, 0.2);
-    e.ctl.mode = EngineMode::Off;
+    e.set_mode(EngineMode::Off);
     let stop = g.cpu.states;
     g.run(&mut e, 0.01);
     assert_eq!(g.power.key(), KeyPosition::Start);
-    assert_eq!(e.ctl.mode, EngineMode::Crank, "START held cranks the stopped engine");
+    assert_eq!(e.mode(), EngineMode::Crank, "START held cranks the stopped engine");
     assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
-    while e.ctl.mode != EngineMode::Run {
+    while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert_eq!(g.power.key(), KeyPosition::Start);
-        assert!(g.since(stop) < 3.0, "restarted with START held: {:?} at {} RPM", e.ctl.mode, e.state.rpm);
+        assert!(g.since(stop) < 3.0, "restarted with START held: {:?} at {} RPM", e.mode(), e.state.rpm);
     }
     let again = g.since(stop);
     eprintln!("Run again {again:.3} s after the stop");
@@ -684,7 +684,7 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     assert!(again >= 0.5 - secs(eec_emu::engine::STEP_STATES), "the crank gate: {again:.6} s");
     g.turn(&mut e, KeyPosition::On, Release::None);
     g.run(&mut e, 0.5);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "released after it ran: it keeps running");
+    assert_eq!(e.mode(), EngineMode::Run, "released after it ran: it keeps running");
 }
 
 /// START held through a natural stall: the engine runs past its first second, its speed falls
@@ -702,28 +702,28 @@ fn start_held_cranks_an_engine_that_stalls() {
     g.run(&mut e, 2.0);
     g.turn(&mut e, KeyPosition::Start, Release::Held);
     let t0 = g.cpu.states;
-    while e.ctl.mode != EngineMode::Run {
+    while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert!(g.since(t0) < 3.0, "started with START held");
     }
     g.run(&mut e, 1.2);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "running with START held");
+    assert_eq!(e.mode(), EngineMode::Run, "running with START held");
     e.state.rpm = 0.0;
     let stall = g.cpu.states;
     let mut stalled = false;
-    while e.ctl.mode == EngineMode::Run {
+    while e.mode() == EngineMode::Run {
         g.run(&mut e, 0.001);
         stalled |= e.state.stalled;
         assert!(g.since(stall) < 0.05, "the stall rule stops it: {} RPM", e.state.rpm);
     }
     g.run(&mut e, 0.01);
     assert_eq!(g.power.key(), KeyPosition::Start);
-    assert_eq!(e.ctl.mode, EngineMode::Crank, "START held cranks the stalled engine (stall flag seen: {stalled})");
+    assert_eq!(e.mode(), EngineMode::Crank, "START held cranks the stalled engine (stall flag seen: {stalled})");
     assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
-    while e.ctl.mode != EngineMode::Run {
+    while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert_eq!(g.power.key(), KeyPosition::Start);
-        assert!(g.since(stall) < 3.0, "restarted with START held: {:?} at {} RPM", e.ctl.mode, e.state.rpm);
+        assert!(g.since(stall) < 3.0, "restarted with START held: {:?} at {} RPM", e.mode(), e.state.rpm);
     }
     let again = g.since(stall);
     eprintln!("Run again {again:.3} s after the stall");
@@ -757,7 +757,7 @@ fn brownout_resets_the_module() {
         if off_at.is_none() && !g.power.module_on() {
             off_at = Some(g.since(t0));
             assert_eq!(g.power.key(), KeyPosition::Start);
-            assert_eq!(e.ctl.mode, EngineMode::Crank, "the starter keeps turning");
+            assert_eq!(e.mode(), EngineMode::Crank, "the starter keeps turning");
         }
     }
     let events: Vec<PowerEvent> = g.power.events().iter().copied().filter(|ev| ev_state(ev) >= t0).collect();

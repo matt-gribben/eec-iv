@@ -419,6 +419,24 @@ pub enum EngineMode {
     Run,
 }
 
+/// What changed the mode. Every change goes through [`EngineSim::enter`], whose table says what
+/// each change does besides setting the mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Cause {
+    /// A host, a routine or a test: [`EngineSim::set_mode`], [`EngineSim::crank`],
+    /// [`EngineSim::stop`].
+    Host,
+    /// The key: Start engages the starter (and keeps cranking a stopped engine while held),
+    /// leaving Start before the engine runs stops it, and losing the ignition stops combustion.
+    Key,
+    /// The engine caught: Crank to Run once fuel and spark arrived (`auto_start`).
+    Caught,
+    /// Run to Off below the stall speed.
+    Stall,
+    /// The module lost its power with the engine ([`EngineSim::key_off`]), or the CPU was rebuilt.
+    PowerLost,
+}
+
 /// An engine control a command or a routine step sets, with the range it accepts. The session's
 /// `engine` command and the routine parser both check values here, so a routine cannot set what
 /// the command refuses.
@@ -479,7 +497,6 @@ impl Control {
 /// What the user sets.
 #[derive(Clone, Debug)]
 pub struct EngineControls {
-    pub mode: EngineMode,
     /// Hold RPM at `rpm` whatever the module does (a dyno). Off: the engine answers the module's
     /// idle air, spark and fuel, and drives the vehicle.
     pub hold_rpm: bool,
@@ -514,7 +531,6 @@ pub struct EngineControls {
 impl Default for EngineControls {
     fn default() -> Self {
         EngineControls {
-            mode: EngineMode::Off,
             rpm: 700.0,
             throttle: 0.0,
             ambient_c: 20.0,
@@ -546,11 +562,13 @@ pub struct EngineState {
     /// Air into the cylinders, kg/h.
     pub cyl_air_kgh: f64,
     pub vbat: f64,
-    /// Seconds in the current Crank or Run mode. Zeroed on entry to Crank from any other mode
-    /// (whoever set it) and at Crank to Run.
+    /// Off, cranking or running: read with [`EngineSim::mode`], changed only by
+    /// [`EngineSim::enter`].
+    mode: EngineMode,
+    /// Seconds in the current mode. Zeroed on any entry to Crank and when the engine catches
+    /// (Crank to Run by `auto_start`), and by [`EngineSim::key_off`]; other changes keep it, so a
+    /// direct Off to Run gets no starter help.
     pub mode_s: f64,
-    /// The mode at the end of the previous step, to see an entry to Crank made from outside.
-    pub prev_mode: EngineMode,
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
@@ -572,7 +590,8 @@ pub struct EngineState {
     pub torque_nm: f64,
     /// Clutch engagement, 0-1.
     pub clutch: f64,
-    /// The engine stalled (fell below the stall speed while running).
+    /// The engine stalled (fell below the stall speed while running): the reason it is Off. An
+    /// entry to Crank and losing the ignition forget it.
     pub stalled: bool,
     /// The key has been held in Start for more than 1 s after the engine ran.
     pub starter_overrun: bool,
@@ -666,8 +685,8 @@ impl EngineSim {
                 airflow_kgh: 0.0,
                 cyl_air_kgh: 0.0,
                 vbat: cfg.vbat_rest,
+                mode: EngineMode::Off,
                 mode_s: 0.0,
-                prev_mode: EngineMode::Off,
                 thermostat: 0.0,
                 lambda: PerBank::new(banks),
                 lambda_exh: PerBank::new(banks),
@@ -731,16 +750,71 @@ impl EngineSim {
 
     /// Key off: the engine stops at once and the module loses power at the same moment, so call
     /// this together with a key cycle or reset (temperatures are kept; the next `update` takes
-    /// the pins over again). To stop or stall the engine with the module still powered, set
-    /// `ctl.mode = EngineMode::Off`: the engine spins down, as a real one does. Stopping PIP
-    /// dead at speed with the module powered is what A9L logs as code 14 (PIP erratic).
+    /// the pins over again). To stop or stall the engine with the module still powered, call
+    /// [`EngineSim::stop`]: the engine spins down, as a real one does. Stopping PIP dead at speed
+    /// with the module powered is what A9L logs as code 14 (PIP erratic).
     pub fn key_off(&mut self, cpu: &mut Cpu) {
-        self.ctl.mode = EngineMode::Off;
+        self.enter(EngineMode::Off, Cause::PowerLost);
         self.state.rpm = 0.0;
         self.state.mode_s = 0.0;
-        self.state.prev_mode = EngineMode::Off;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
         self.attached = false;
+    }
+
+    /// Off, cranking or running.
+    pub fn mode(&self) -> EngineMode {
+        self.state.mode
+    }
+
+    /// A host sets the mode (the session's `engine` command, a test). It changes as any other
+    /// change does ([`EngineSim::enter`]); with the ignition off the next update stops the
+    /// engine again.
+    pub fn set_mode(&mut self, to: EngineMode) {
+        self.enter(to, Cause::Host);
+    }
+
+    /// Engage the starter: Crank, unless the engine already runs.
+    pub fn crank(&mut self) {
+        self.crank_by(Cause::Host);
+    }
+
+    /// Stop the engine with the module still powered: it spins down, as a real one does.
+    pub fn stop(&mut self) {
+        self.enter(EngineMode::Off, Cause::Host);
+    }
+
+    fn crank_by(&mut self, cause: Cause) {
+        if self.state.mode != EngineMode::Run {
+            self.enter(EngineMode::Crank, cause);
+        }
+    }
+
+    /// The one place the mode changes. Besides the mode:
+    ///
+    /// | Change | Cause | Also |
+    /// |---|---|---|
+    /// | any → Crank | any | `mode_s` = 0 (the crank gate counts from the crank); `stalled` cleared (the starter turns) |
+    /// | Crank → Run | `Caught` | `mode_s` = 0 (the run time, and the starter's help after the catch, count from here) |
+    /// | Crank → Run | `Host` | nothing: the crank time carries on |
+    /// | Off → Run | any | nothing: `mode_s` carries on, so no starter help; a `stalled` engine stalls again at the next step |
+    /// | → Off | any | nothing (`key_off`, a rebuilt CPU and losing the ignition do their own work at the call) |
+    ///
+    /// The crank's fuel and spark counts are not reset here: they count from the last step that
+    /// was not cranking ([`EngineSim::run_mode`]), which includes the firings after that step.
+    fn enter(&mut self, to: EngineMode, cause: Cause) {
+        let s = &mut self.state;
+        if s.mode == to {
+            return;
+        }
+        match (s.mode, to, cause) {
+            (_, EngineMode::Crank, _) => {
+                s.mode_s = 0.0;
+                s.stalled = false;
+            }
+            (EngineMode::Crank, EngineMode::Run, Cause::Caught) => s.mode_s = 0.0,
+            _ => {}
+        }
+        s.mode = to;
     }
 
     /// Take over the pins: stop any generator on PIP and IDM, start BP, and line the
@@ -867,39 +941,32 @@ impl EngineSim {
         self.drive_inputs(cpu);
     }
 
+    /// The mode's part of a step: the key cranks a stopped engine, the mode time advances, a
+    /// crank that has fired catches, and RPM follows the starter or the dyno.
     fn run_mode(&mut self, dt: f64) {
         // The key held in Start cranks a stopped engine, whatever stopped it (a stall, or a host
         // setting Off): the starter is turning, so the plant is cranking (build plan D19).
-        if self.ctl.supply.key.starter() && self.ctl.mode == EngineMode::Off {
-            self.ctl.mode = EngineMode::Crank;
+        if self.ctl.supply.key.starter() && self.state.mode == EngineMode::Off {
+            self.enter(EngineMode::Crank, Cause::Key);
         }
-        let s = &mut self.state;
-        // The crank gate counts from the crank: an entry to Crank from any other mode, whoever
-        // made it (the key, a routine, a test setting `ctl.mode`), starts the mode time again.
-        // Zeroing before the add keeps a crank set before the first step at `dt`, as before.
-        // Other mode changes keep their time, so a direct Off to Run gets no starter help.
-        if self.ctl.mode == EngineMode::Crank && s.prev_mode != EngineMode::Crank {
-            s.mode_s = 0.0;
-        }
-        s.mode_s += dt;
-        if self.ctl.mode == EngineMode::Crank {
+        // An entry to Crank zeroed the mode time, so a crank set before this step counts `dt`.
+        self.state.mode_s += dt;
+        if self.state.mode == EngineMode::Crank {
             let fired = self.fuel_since_crank > 0 && self.sparks_since_crank > 0;
-            s.stalled = false;
-            if self.ctl.auto_start && fired && s.mode_s >= 0.5 {
-                self.ctl.mode = EngineMode::Run;
-                s.mode_s = 0.0;
-                s.stalled = false;
+            if self.ctl.auto_start && fired && self.state.mode_s >= 0.5 {
+                self.enter(EngineMode::Run, Cause::Caught);
             }
         } else {
             self.fuel_since_crank = 0;
             self.sparks_since_crank = 0;
         }
-        if self.ctl.mode == EngineMode::Crank {
+        let s = &mut self.state;
+        if s.mode == EngineMode::Crank {
             // The starter turns the engine at its own speed.
             s.rpm = s.rpm.max(self.cfg.crank_rpm);
         } else if self.ctl.hold_rpm {
             // Dyno: RPM follows the target at about 3,000 RPM/s; Off spins down the same way.
-            let target = if self.ctl.mode == EngineMode::Run { self.ctl.rpm.clamp(0.0, self.cfg.max_rpm) } else { 0.0 };
+            let target = if s.mode == EngineMode::Run { self.ctl.rpm.clamp(0.0, self.cfg.max_rpm) } else { 0.0 };
             let rate = 3_000.0 * dt;
             s.rpm += (target - s.rpm).clamp(-rate, rate);
             if s.rpm < 1.0 {
@@ -907,7 +974,6 @@ impl EngineSim {
             }
         }
         // Otherwise `physics` integrates the torque balance.
-        s.prev_mode = self.ctl.mode;
     }
 
     /// The ignition's PIP edges and firings for the window to `end`. Each edge is scheduled
@@ -1132,12 +1198,12 @@ impl EngineSim {
         // Mixture: best near λ 0.9, misfire beyond 1.6 or below 0.5 (and nothing with no fuel).
         let f_lambda = if (0.5..1.6).contains(&lam) { (1.0 - 1.2 * (lam - 0.9).powi(2)).max(0.0) } else { 0.0 };
         // Combustion needs the ignition and injector supply the key gives.
-        let firing = ctl.mode == EngineMode::Run && ctl.supply.key.ignition();
+        let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
         let loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
         s.torque_nm = combustion - loss;
-        let free = ctl.mode != EngineMode::Crank && !ctl.hold_rpm;
+        let free = s.mode != EngineMode::Crank && !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
         let gear = ctl.gear.min(5) as usize;
         let ratio = if gear > 0 { cfg.gears[gear - 1] * cfg.final_drive } else { 0.0 };
@@ -1199,18 +1265,18 @@ impl EngineSim {
         let act_target = amb + (s.ect_c - amb).max(0.0) * soak;
         s.act_c += (act_target - s.act_c) * (tdt / 60.0).min(1.0);
 
-        s.starter_overrun = ctl.supply.key.starter() && ctl.mode == EngineMode::Run && s.mode_s > 1.0;
+        s.starter_overrun = ctl.supply.key.starter() && s.mode == EngineMode::Run && s.mode_s > 1.0;
 
         // Battery. The alternator's field is fed through the ignition switch, so it charges only
         // with the key On or in Start.
-        let v = match ctl.mode {
+        let v = match s.mode {
             EngineMode::Crank => cfg.vbat_crank,
             _ if s.rpm > 500.0 && ctl.supply.key.ignition() => cfg.vbat_charging,
             _ => cfg.vbat_rest,
         };
         s.vbat += (v - s.vbat) * (dt / 0.3).min(1.0);
-        if s.stalled && self.ctl.mode == EngineMode::Run {
-            self.ctl.mode = EngineMode::Off;
+        if s.stalled && s.mode == EngineMode::Run {
+            self.enter(EngineMode::Off, Cause::Stall);
         }
     }
 
@@ -1256,14 +1322,14 @@ impl InputModel for EngineSim {
         if !self.attached || now < self.last_state {
             if now < self.last_state {
                 // The CPU was rebuilt (power-on reset or a new ROM): the engine stopped.
-                self.ctl.mode = EngineMode::Off;
+                self.enter(EngineMode::Off, Cause::PowerLost);
                 self.state.rpm = 0.0;
             }
             self.attach(cpu);
         }
         // With the ignition off nothing may crank or run the engine, whoever set the mode.
-        if !self.ctl.supply.key.ignition() && self.ctl.mode != EngineMode::Off {
-            self.ctl.mode = EngineMode::Off;
+        if !self.ctl.supply.key.ignition() {
+            self.enter(EngineMode::Off, Cause::Key);
         }
         self.last_state = now;
         self.bench.update(cpu);
@@ -1295,14 +1361,13 @@ impl InputModel for EngineSim {
         self.ctl.supply = supply;
         let key = supply.key;
         if !key.ignition() {
-            self.ctl.mode = EngineMode::Off;
+            self.enter(EngineMode::Off, Cause::Key);
+            // A stall is forgotten even when the engine was already Off.
             self.state.stalled = false;
         } else if key.starter() && !was.starter() {
-            if self.ctl.mode != EngineMode::Run {
-                self.ctl.mode = EngineMode::Crank;
-            }
-        } else if was.starter() && !key.starter() && self.ctl.mode == EngineMode::Crank {
-            self.ctl.mode = EngineMode::Off;
+            self.crank_by(Cause::Key);
+        } else if was.starter() && !key.starter() && self.state.mode == EngineMode::Crank {
+            self.enter(EngineMode::Off, Cause::Key);
         }
     }
 
@@ -1313,7 +1378,7 @@ impl InputModel for EngineSim {
     }
 
     fn running(&self) -> bool {
-        self.ctl.mode == EngineMode::Run
+        self.state.mode == EngineMode::Run
     }
 
     fn can_crank(&self) -> bool {
@@ -1409,7 +1474,7 @@ mod tests {
         e.ctl.ignition = ignition;
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1500.0;
-        e.ctl.mode = EngineMode::Run;
+        e.set_mode(EngineMode::Run);
         e.state.rpm = 1500.0;
         let ch = e.cfg.io.inj_hso[inj] as usize;
         // Each pulse below set 16,000 states back: start past that, so the first does not
@@ -1426,6 +1491,54 @@ mod tests {
             e.update(&mut cpu);
         }
         (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
+    }
+
+    /// The mode's changes do what [`EngineSim::enter`]'s table says, whoever makes them. Pins the
+    /// two that look like oversights but are today's behaviour (`docs/plans/explicit-state.md`
+    /// D-X2d, D-X2e): a host's Crank to Run keeps the crank time, and Off to Run keeps a stall.
+    #[test]
+    fn mode_changes_follow_the_transition_table() {
+        use EngineMode::{Crank, Off, Run};
+        let gufb = LedgerRef::new(crate::library::tests::gufb()).unwrap();
+        let mut e = EngineSim::new(EngineConfig::for_ledger(gufb));
+        let at = |e: &EngineSim| (e.mode(), e.state.mode_s, e.state.stalled);
+        assert_eq!(at(&e), (Off, 0.0, false), "a new engine is off");
+
+        // Any entry to Crank starts the mode time and ends a stall.
+        (e.state.mode_s, e.state.stalled) = (7.0, true);
+        e.crank();
+        assert_eq!(at(&e), (Crank, 0.0, false));
+        // The same mode again changes nothing.
+        e.state.mode_s = 0.3;
+        e.set_mode(Crank);
+        assert_eq!(at(&e), (Crank, 0.3, false));
+        // A host's Crank to Run keeps the crank time (D-X2d); the catch starts the run time.
+        e.set_mode(Run);
+        assert_eq!(at(&e), (Run, 0.3, false));
+        e.set_mode(Crank);
+        e.state.mode_s = 0.6;
+        e.enter(Run, Cause::Caught);
+        assert_eq!(at(&e), (Run, 0.0, false));
+        // Crank leaves a running engine alone.
+        e.crank();
+        assert_eq!(e.mode(), Run);
+
+        // A stall stops the engine and stays its reason; Off to Run keeps both the time and the
+        // stall (D-X2e), so the next step's stall rule stops it again.
+        (e.state.mode_s, e.state.stalled) = (2.0, true);
+        e.enter(Off, Cause::Stall);
+        assert_eq!(at(&e), (Off, 2.0, true));
+        e.set_mode(Run);
+        assert_eq!(at(&e), (Run, 2.0, true));
+        // Losing the ignition stops the engine and forgets a stall, even one already Off.
+        e.enter(Off, Cause::Stall);
+        e.set_supply(Supply { key: crate::power::KeyPosition::Off, module_on: false });
+        assert_eq!(at(&e), (Off, 2.0, false));
+        // The Start edge cranks, and leaving Start before the engine runs stops it.
+        e.set_supply(Supply { key: crate::power::KeyPosition::Start, module_on: true });
+        assert_eq!(at(&e), (Crank, 0.0, false));
+        e.set_supply(Supply { key: crate::power::KeyPosition::On, module_on: true });
+        assert_eq!(e.mode(), Off);
     }
 
     /// The fuel side keeps A9L's V8 banks (injectors 1-4 on bank 1, 5-8 on bank 2) under any

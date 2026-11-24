@@ -18,7 +18,7 @@ fn warm_running(rom: &[u8]) -> (Cpu, EngineSim) {
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     harness::run_seconds(&mut cpu, &mut e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     harness::run_seconds(&mut cpu, &mut e, 3.0);
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.15;

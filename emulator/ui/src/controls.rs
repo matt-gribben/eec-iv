@@ -194,7 +194,7 @@ fn frac(v: f64, min: f64, max: f64) -> f32 {
 /// routine.
 pub fn hsi_pin(m: &Machine, i: usize, routine_sti: bool) -> Ctl {
     let id = format!("hsi{i}");
-    let Some(p) = m.cpu.as_ref().map(|c| &c.bus.periph) else {
+    let Some(p) = m.cpu().map(|c| &c.bus.periph) else {
         return ctl(id, Kind::Switch { on: m.inputs().pins[i], enabled: false }, None);
     };
     if let Some(by) = m.hsi_driver(i) {
@@ -218,7 +218,7 @@ pub fn sti(m: &Machine, routine_sti: bool) -> Ctl {
     }
     // Gate: CONSUMERS[self_test] "ui STI switch".
     let gate = m.gate(Control::StiSwitch);
-    ctl("sti", Kind::Switch { on: grounded && gate.is_ok(), enabled: m.cpu.is_some() && gate.is_ok() }, None)
+    ctl("sti", Kind::Switch { on: grounded && gate.is_ok(), enabled: m.has_rom() && gate.is_ok() }, None)
 }
 
 /// Top of the PIP control's range, rpm.
@@ -228,7 +228,7 @@ pub const PIP_MAX_RPM: f64 = 8000.0;
 /// speed measured from the PIP pin's edges.
 pub fn pip(m: &Machine) -> Ctl {
     let engine_pip = m.owned_hsi() & 1 != 0;
-    match m.cpu.as_ref().map(|c| &c.bus.periph) {
+    match m.cpu().map(|c| &c.bus.periph) {
         Some(p) if engine_pip => {
             let rpm = Activity::of(&p.hsi_edges[0], p.states).rate.map_or(0.0, |(hz, _)| hz * 60.0 / m.pips_per_rev());
             ctl("pip", Kind::Meter { value: rpm, frac: frac(rpm, 0.0, PIP_MAX_RPM) }, Some(Driver::Engine))
@@ -241,7 +241,7 @@ pub fn pip(m: &Machine) -> Ctl {
 pub fn ad(m: &Machine, ch: usize) -> Ctl {
     let id = format!("ad{ch}");
     let owned = m.owned_ad() >> ch & 1 == 1;
-    match m.cpu.as_ref() {
+    match m.cpu() {
         Some(c) if owned => {
             let raw = c.bus.periph.ad_inputs[ch] as f64;
             let by = if m.engine().is_some() { Driver::Engine } else { Driver::Bench };
@@ -253,7 +253,7 @@ pub fn ad(m: &Machine, ch: usize) -> Ctl {
 
 /// HSO channel `ch`: an output the strategy drives, always activity.
 pub fn hso_channel(m: &Machine, ch: usize) -> Option<Ctl> {
-    let p = &m.cpu.as_ref()?.bus.periph;
+    let p = &m.cpu()?.bus.periph;
     Some(ctl(format!("hso{ch}"), Kind::Pulse(Activity::of(&p.hso_edges[ch], p.states)), None))
 }
 

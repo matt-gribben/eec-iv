@@ -185,7 +185,7 @@ fn an_engine_run_by_commands_matches_the_harness() {
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 2.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.1;
     harness::run_seconds_powered(&mut cpu, &mut e, &mut power, 3.0);
@@ -228,7 +228,7 @@ fn an_engine_run_by_commands_matches_the_harness() {
     assert_eq!(num(&outs, "lso"), cpu.bus.periph.lso as f64);
     let se = s.engine().unwrap();
     assert_eq!(se.state.rpm.to_bits(), e.state.rpm.to_bits());
-    assert_eq!(se.ctl.mode, EngineMode::Run);
+    assert_eq!(se.mode(), EngineMode::Run);
     let r = s.execute(Command::A9lReadings).unwrap();
     assert!((num(&r, "rpm") - 2000.0).abs() < 20.0, "{r:?}");
 }
@@ -592,7 +592,7 @@ fn reset_stops_the_engine_and_clears_lookups() {
     s.execute(secs(1.0)).unwrap();
     s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
     s.execute(secs(3.0)).unwrap();
-    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Run);
+    assert_eq!(s.engine().unwrap().mode(), EngineMode::Run);
     assert!(!list(&s.execute(Command::Lookups).unwrap(), "tables").is_empty());
     s.execute(Command::Reset).unwrap();
     let st = s.execute(engine(|_| {})).unwrap();
@@ -916,7 +916,7 @@ fn key_and_phase_commands() {
     assert!((0.499..3.0).contains(&crank_s), "crank {crank_s} s");
     let phases: Vec<&str> = r.get("transitions").and_then(Value::as_list).unwrap().iter().map(|t| text(t, "phase")).collect();
     assert!(phases.contains(&"crank"), "{phases:?}");
-    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Run);
+    assert_eq!(s.engine().unwrap().mode(), EngineMode::Run);
     let ph = s.execute(Command::Phase { history: true }).unwrap();
     assert_eq!((text(&ph, "source"), flag(&ph, "estimated"), text(&ph, "key")), ("strategy", false, "on"));
     let history: Vec<&str> = ph.get("transitions").and_then(Value::as_list).unwrap().iter().map(|t| text(t, "phase")).collect();
@@ -1022,12 +1022,13 @@ fn engine_crank_refused_with_ignition_off() {
     for position in [KeyPosition::Off, KeyPosition::Acc] {
         s.execute(key(position)).unwrap();
         for mode in [EngineMode::Crank, EngineMode::Run] {
-            let before = format!("{:?}", s.engine().unwrap().ctl);
+            // The mode is the engine's own, not a control: compare it as well.
+            let before = format!("{:?} {:?}", s.engine().unwrap().ctl, s.engine().unwrap().mode());
             assert_eq!(s.execute(engine(|e| { e.mode = Some(mode); e.throttle = Some(30.0); })).unwrap_err(), "Ignition off");
-            assert_eq!(format!("{:?}", s.engine().unwrap().ctl), before, "nothing applied");
+            assert_eq!(format!("{:?} {:?}", s.engine().unwrap().ctl, s.engine().unwrap().mode()), before, "nothing applied");
         }
         s.execute(engine(|e| { e.mode = Some(EngineMode::Off); e.throttle = Some(30.0); })).unwrap();
-        assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Off);
+        assert_eq!(s.engine().unwrap().mode(), EngineMode::Off);
     }
     s.execute(key(KeyPosition::On)).unwrap();
     s.execute(engine(|e| e.mode = Some(EngineMode::Crank))).unwrap();
@@ -1067,7 +1068,7 @@ fn reset_and_key_cycle_with_the_key_off() {
     s.execute(secs(0.2)).unwrap();
     s.execute(Command::Reset).unwrap();
     assert_eq!((s.power().unwrap().key(), s.power().unwrap().module_on()), (KeyPosition::Off, false));
-    assert_eq!(s.engine().unwrap().ctl.mode, EngineMode::Off);
+    assert_eq!(s.engine().unwrap().mode(), EngineMode::Off);
     let r = s.execute(secs(0.3)).unwrap();
     assert_eq!(num(&r, "instructions"), 0.0, "the rebuilt machine stays unpowered");
     assert!(s.phase_history().iter().all(|(_, p)| *p == StartPhase::Unpowered), "{:?}", s.phase_history());
