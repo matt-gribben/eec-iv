@@ -103,7 +103,10 @@ empty state.**
   primary Open ROM (Q2). `theme::empty` takes a list of actions; `.primary()` stays on Open ROM
   only.
 - **No toolbar button:** shot 54's one-row check forbids one.
-- **Single window:** a second Cmd-Shift-O brings the open window to the front. Closing the main
+- **Single window:** Cmd-Shift-O or File > Library, from the main, Instruments or Library window,
+  brings the open window to the front. There is never a second Library window. `OpenShelf` is
+  therefore not forwarded (D6): a forwarded action runs while the Library window is mid-update,
+  so its handle's `update` fails and `open_shelf` would open a second window. Closing the main
   window closes it too (main.rs quits the app).
 
 **D2. Layout: a strategy list on the left, the selected strategy's card and ROMs on the right.**
@@ -133,9 +136,11 @@ front.**
   A click on the loaded ROM's row reloads it, as Open ROM on the same file does.
 - **Window order (Q1):** the main window is activated (`EecApp.main`, a new
   `AnyWindowHandle` stored in `new`). The Library window stays open behind it.
-- **Opening a strategy:** a double-click on a strategy row, or Enter in the strategy list or in
-  the filter, opens that strategy's first present ROM (its reference member first, then file
-  order). A strategy with no present ROM does nothing on Enter.
+- **Opening a strategy:** a double-click on a strategy row, Enter in the strategy list, or Enter
+  in the filter (the filter's `InputEvent::PressEnter`, D6) opens the selected strategy's first
+  present ROM (its reference member first, then file order). While a filter is typed, the
+  selected strategy is the first visible one unless the user moved it (D5). A strategy with no
+  present ROM does nothing on Enter.
 - **The card stays closed.** The chip shows the result, with its mark for Mismatch or Orphan.
 
 **D4. What is listed, grouped and sorted.**
@@ -143,7 +148,17 @@ front.**
   - one per library root in `Machine::library_roots()` order (settings order, then
     `EEC_LEDGERS_DIR`). The heading is the folder's name, with the path in its tooltip;
   - then **Other folders**: strategies known only from the index's beside lines.
-  - A section with no rows after filtering is not drawn.
+- **Library roots that hold nothing** are never silently dropped. With an empty filter, every
+  root gets its heading, and under it:
+  - a root that can't be listed (missing, unmounted, unreadable: `read_dir` fails) gets one
+    disabled status row "Can't read folder", with the system's reason and the path in its
+    tooltip;
+  - a root that yields no strategy (empty, loose images only, or every strategy file refused)
+    gets one muted status row "No strategies", with the path in its tooltip.
+  - Status rows are not selectable, and Up, Down, Home and End skip them like section rows.
+  - A root whose canonical path can't be found is matched on the path as given; it then holds no
+    registry entry.
+- **With a filter typed,** a section with no matching rows is not drawn, status rows included.
 - **Library section entries:** every strategy of the registry whose source lies under that root
   (`Path::starts_with` on canonical paths). Ledgers and EEC-V groups are listed alike.
 - **Beside lines** (`library::beside_strategies`, L1), each read once and cached by stamp:
@@ -153,7 +168,14 @@ front.**
     folders" in the ROM table: an extends ledger written beside a copy of A9L, or a base ledger
     whose key a library folder added later holds;
   - any other (a base ledger, an orphan, a beside group, an extends ledger of a beside parent)
-    is an entry of the Other folders section. Entries with one key are merged.
+    is an entry of the Other folders section.
+  - **Entries with one key are merged into one.** The base (non-extends) file, when there is
+    one, is the entry's strategy and source: it gives the card's Ledger path, Vehicle and
+    capabilities. Otherwise the first recorded file does. Only the `own` images of each extends
+    file are added, so two copies of one image list two ROMs, not three.
+- **After Remove Library Folder,** strategies already opened from that folder stay listed under
+  Other folders. Their beside lines persist (`Index::record_library` replaces library lines
+  only), and an extends copy whose parent was there reads "Parent not found" (Q4).
 - **Sort:** within a section, by `strategy_text` without regard to case, then by key. Family is
   a column and a filter word, not a sort key.
 - **ROM order:** in a strategy's ROM table, its own members in file order, then unlisted files
@@ -167,14 +189,23 @@ front.**
   - its key and family;
   - every application summary;
   - its ROMs' catch codes and file names.
-- **Selection:** the selected strategy is kept while it is visible, otherwise the first visible
-  one is selected.
-- **Empty states:** no rows gives `theme::empty("No match", None)` in the list. No sections at all
-  gives `theme::empty("No library folders", Add Library Folder button)`. The button runs the
-  existing `add_library_dialog`.
+- **Selection** (`Shelf::select`, pure, L2): the selected strategy is kept while it is visible;
+  otherwise the loaded ROM's strategy when visible; otherwise the first visible one. On window
+  open nothing is kept, so the loaded ROM's strategy is selected (D8).
+  - Selecting a strategy selects its first present ROM (the loaded one when it is listed).
+  - In the ROM table, Up, Down, Home and End skip Missing rows, as Enter does (D8).
+- **Empty states,** chosen so that none claims something false:
+  - a filter is typed and no row matches: `theme::empty("No match", None)` in the list, with the
+    probe `@shelf-empty`;
+  - no library root and no Other folders entry: `theme::empty("No library folders", [Add Library
+    Folder])`. The button runs the existing `add_library_dialog`;
+  - no library root but some Other folders entries: the list starts with a "No library folders"
+    status row holding the Add Library Folder button, then the Other folders section, so a
+    folder can still be added from the window;
+  - roots set but empty or unreadable: their headings and status rows (D4), never "No match".
 
 **D6. Keyboard.**
-- **Cmd-Shift-O:** opens or raises the window.
+- **Cmd-Shift-O:** opens or raises the window, from the main, Instruments or Library window (D1).
 - **Cmd-F:** focuses the filter (window-only action `ShelfFind`, bound in `SHELF_ROOT`, the
   window root's own context).
 - **Strategy list and ROM table:** each is a focusable pane with `key_context(LIST_CONTEXT)`,
@@ -186,15 +217,30 @@ front.**
 - **Moving between panes:**
   - `ShelfToRoms`, bound to `right` and `tab` in `SHELF_CONTEXT`, moves focus to the ROM table;
   - `ShelfToList`, bound to `left` and `shift-tab` in `SHELF_CONTEXT`, moves focus to the strategy
-    list;
-  - `ShelfToList` is also bound to `down` in `SHELF_FILTER` (the filter's wrapper context), so
-    Down in the filter moves to the list.
+    list.
+- **The filter's own keys.** Key bindings cannot reach these, because the filter's `Input`
+  context is deeper than any wrapper and handles both keys itself (gpui-component 0.8.1, through
+  gpui-base 0.8.1):
+  - **Enter in the filter** opens (D3). gpui-base binds `enter` in `Input`, and for a single-line
+    input emits `InputEvent::PressEnter` without propagating (`gpui-base-0.8.1/src/input/base/
+    state.rs:2292-2306`). `ShelfWindow::new` subscribes to it (`cx.subscribe_in`, as the Go to
+    inputs do at `app.rs:515-516`) and runs the `ShelfOpen` path.
+  - **Down in the filter** moves focus to the strategy list. gpui-base binds `down` to `MoveDown`
+    in `Input` (`state.rs:191`); its handler returns early for a single-line input and never
+    propagates (`movement.rs:251-252, :353-358`), so a `down` binding on a wrapper never fires.
+    The filter's wrapper div registers `capture_action::<MoveDown>` (the capture phase runs
+    before the Input's handler); the listener focuses the list and stops propagation. If
+    `MoveDown` is not public, `capture_key_down` on the same wrapper matches a bare `down`.
 - **Escape:** the existing `Blur` binding. The Library root handles it by focusing the strategy
   list.
 - **Cmd-W** closes the Library window (the forwarded `CloseWindow`).
 - **App keys:** the window's root is `EecUi` with `forward_app_actions`, like Instruments. Space
   and the other app keys therefore act on the loaded ROM from here too, and are blocked while the
   filter has focus (`!Input`).
+- **The exception is `OpenShelf`,** which follows the `OpenInstruments` pattern
+  (`instruments.rs:398-402`). It is not in `forward_app_actions`. The main root (beside
+  `app.rs:1540`) and the Instruments root hook it to `open_shelf`. The Library root has its own
+  handler, which calls `window.activate_window()` and focuses the strategy list.
 
 **D7. The card rows are shared with the identity card; no new profile read.**
 - **New in `gates.rs`:** `pub fn strategy_rows(s: Option<StrategyRef>, image_sha: &str,
@@ -213,7 +259,8 @@ front.**
   m.verdict_ok, (m.found.state, m.found.path))` and inserts its Library row after Ledger. Its
   output is the same as today, pinned by the existing gates tests: the ten rows, the
   no-strategy case and the group case.
-- **The Library window:** it adds Key and Family through `shelf_rows(s)`, also in `gates.rs`. It
+- **The Library window:** it adds Key and Family through `shelf_rows(s)`, also in `gates.rs`
+  (added in L3 with its first caller). It
   passes `verdict_ok = true`, because no image has been walked. A group therefore shows every
   capability as `--` with its per-capability tooltip (the EEC-V case of `gates.rs:308-326`).
   `ledger_text` maps the source to "Library", "Beside ROM" or "Parent not found", with the file
@@ -237,24 +284,39 @@ front.**
 
 **D9. Images in no strategy stay with Open ROM; only a strategy's own `roms/` folder is
 scanned.**
-- **What is listed:** for each library entry, the `.bin` files (case-insensitive) in
+- **What is listed:** for each library entry, the `.bin` files (extension case-insensitive) in
   `<strategy folder>/roms/` that no member names, as Unlisted rows (Q3).
-- **What is not:** loose images elsewhere (`roms/public/unknown-layout/`, `test-programs/`). No
-  recursive walk of a library folder is made.
-- **After an open:** once such an image is opened, its written ledger is in the index and it
-  appears under Other folders.
-- **Never in the index:** a ROM opened from a read-only folder (`Memory`: `beside_file()` is
-  `None`), and one whose identity verdict fails (nothing written). The window does not show them.
-  That is the open flow's own rule, unchanged here.
+- **Named means named without regard to case.** A `read_dir` entry is compared with the file
+  names of the members' resolved paths in that folder, ignoring case. On a case-insensitive
+  volume, a member whose `image` line differs in case from the file is then Present once, never
+  also Unlisted.
+- **Not Unlisted:** a file in `roms/` that has its own `<stem>.ledger.toml` or
+  `<stem>.group.toml` beside it, or whose canonical path is a ROM of a beside entry. It is a ROM
+  of that file's strategy and is listed there, once.
+- **What is not listed:** loose images elsewhere (`roms/public/unknown-layout/`,
+  `test-programs/`). No recursive walk of a library folder is made (Q3 states the trade-off).
+- **After an open:**
+  - an Unlisted copy of the same strategy resolves through `../ledger.toml` (`Located::Beside`),
+    writes nothing and stays Unlisted;
+  - a ROM of another strategy in a writable `roms/` folder: `locate_probe` gives
+    `Located::Mismatch { then: in_library(..) }`, so the open writes `<stem>.ledger.toml` beside
+    it (an extends or base ledger) and records it. The chip keeps its Mismatch mark. On the
+    rebuild the file leaves Unlisted and is listed under its own strategy's key: that entry's
+    Other folders ROMs, or an Other folders entry;
+  - a loose image outside any strategy folder gets its written ledger and appears under Other
+    folders.
+- **Never in the index:** a ROM of another strategy, or a loose image, opened from a read-only
+  folder (`Memory`: `beside_file()` is `None`), and one whose identity verdict fails (nothing
+  written). The window does not show them. That is the open flow's own rule, unchanged here.
 
 **D10. The model is built from what the app holds; nothing is rescanned or hashed for the
 view.**
 - **Pure model:** `Shelf::build(registry, index, roots, loaded)` in `ui/src/shelf.rs` reads the
-  registry already scanned and the index already loaded. It costs one stat per ROM, one
-  `read_dir` per library strategy, and the beside files (cached by stamp; a beside group file's
+  registry already scanned and the index already loaded. It costs one `read_dir` per library
+  root (D4), one stat per ROM, one `read_dir` per library strategy, and the beside files (cached by stamp; a beside group file's
   shared-bank hash is paid once per stamp).
 - **New getters:** `Machine::registry() -> &'static Registry` and `Machine::index() ->
-  Option<&Index>`.
+  Option<&Index>`, added in L3 with their first caller.
 - **Rebuilt when:**
   - the window opens;
   - `read_library` runs (a folder added or removed);
@@ -267,14 +329,18 @@ view.**
   - It rebuilds and notifies itself only when `shelf_gen` differs from the generation it last
     built. A running ROM notifies the app each frame, but the comparison is all it costs, so the
     list is not redrawn per frame.
-- **Kept across rebuilds:** the filter text and the selection (by key, and by path in the ROM
-  table).
+- **Kept across rebuilds:** the filter text and the selection (by key through `Shelf::select`,
+  and by path in the ROM table).
 - **Refused files are not listed.** The `LEDGERS_REFUSED` toast stays as it is. Listing them
-  needs a path field on `Refusal`, which this build does not add.
+  needs a path field on `Refusal`, which this build does not add. A root whose files were all
+  refused shows "No strategies" (D4), so the folder is not invisible.
 
-**D11. Read-only folders need nothing new.** The window never writes. Opening a library member
-writes nothing (item 4). Opening an unlisted file from a read-only folder takes the existing
-`Memory` path and toast.
+**D11. The window never writes; what an open writes is the open flow's.**
+- Opening a library member, or an Unlisted copy of its own strategy, resolves Beside through
+  `../ledger.toml` and writes nothing, in any folder (item 4).
+- Opening an Unlisted ROM of another strategy writes `<stem>.ledger.toml` beside it in `roms/`
+  when the folder is writable (D9). When the folder is read-only it takes the existing `Memory`
+  path and toast.
 
 **D12. Text.**
 - **Every visible label:**
@@ -284,8 +350,13 @@ writes nothing (item 4). Opening an unlisted file from a read-only folder takes 
   - column headers Strategy, Vehicle, Family, ROMs, ROM, Catch and Size;
   - section "Other folders";
   - the card labels (Key and Family new, the rest as on the identity card);
-  - "No match", "No library folders", and the buttons Add Library Folder and Library.
+  - "No match", "No library folders", the status rows "No strategies" and "Can't read folder",
+    and the buttons Add Library Folder (`shelf.Add Library Folder`) and Library (`tb.Library`).
 - **Values:** strategy and short names, catch codes, file names and folder names are data.
+- **The label Family.** `ui-polish.md` §3.1 maps the code or calibration sense of "family" to
+  Strategy. This column means the ECU generation, EEC-IV or EEC-V, the word the catalogue's
+  `family` field uses, so the label stays; §3.1 is not contradicted, and L4 adds this sense to
+  its terminology row.
 - **New glossary keys** (prefix `shelf.`, plus `menu.Library` and `tb.Library`). No entry names
   a strategy or uses a banned word:
 
@@ -294,19 +365,22 @@ writes nothing (item 4). Opening an unlisted file from a read-only folder takes 
 | `menu.Library` | "Library\nEvery strategy in the library folders and other folders, with its ROMs; a click opens one." |
 | `tb.Library` | same text as `menu.Library` |
 | `shelf.Filter` | "Filter\nShows the strategies whose names, key, family, vehicle or ROMs hold every word typed." |
-| `shelf.Family` | "Family\nEEC-IV for an 8061 ROM, EEC-V for an 8065 ROM." |
+| `shelf.Family` | "Family\nThe ECU generation the strategy belongs to: EEC-IV or EEC-V." |
 | `shelf.Key` | "Strategy key\nThe identifier the app matches a ROM's strategy by." |
 | `shelf.ROMs` | "ROMs\nHow many of this strategy's ROM files are there." |
 | `shelf.ROM` | "ROM\nThe file name; a click opens it in the main window." |
 | `shelf.Catch` | "Catch code\nThe code on the ECU label for this calibration." |
 | `shelf.Size` | "Size\nThe ROM file's size." |
 | `shelf.Folder` | "Library folder\nA folder of strategy files the app reads when it starts." (the path is the note) |
-| `shelf.Other folders` | "Other folders\nROMs outside the library folders with a strategy file beside them." |
+| `shelf.Other folders` | "Other folders\nROMs with a strategy file beside them that no library folder lists." |
 | `shelf.Missing` | "Missing\nThe strategy file lists this ROM, and the file is not there." (the path is the note) |
 | `shelf.Unlisted` | "Unlisted\nA ROM in this strategy's folder that its strategy file does not list." |
 | `shelf.Loaded` | "Loaded\nThe ROM open in the main window." |
 | `shelf.No match` | "No match\nNo strategy holds every word of the filter." |
 | `shelf.No library folders` | "No library folders\nFolders of strategy files the app reads; none is set." |
+| `shelf.Add Library Folder` | "Add Library Folder\nChooses a folder of strategy files for the app to read." (no ellipsis, so no allow-list line) |
+| `shelf.No strategies` | "No strategies\nThis folder holds no strategy folder the app can read." (the path is the note) |
+| `shelf.Can't read folder` | "Can't read folder\nThe app can't list this folder: it may be missing, unmounted or not readable." (the system's reason and the path are the note) |
 
 - **Reused keys:** the card rows keep their `id.*` keys, and the Strategy and Vehicle column
   headers use `id.Strategy` and `id.Vehicle`.
@@ -315,7 +389,8 @@ writes nothing (item 4). Opening an unlisted file from a read-only folder takes 
 - **Every strategy usable from the UI:** every strategy the app holds is listed and opens with a
   click. Before this build, a strategy was reachable only by browsing to its file.
 - **Gating:** nothing is gated by name. The only gated content is the capability rows, by
-  profile, and missing ones are shown as `--` with their reason, not hidden.
+  profile, and missing ones are shown as `--` with their reason, not hidden. A library folder
+  that yields nothing is shown with its reason, not hidden (D4).
 - **Indicators:** the missing, unlisted and loaded states are indicators, not controls.
 
 ---
@@ -345,15 +420,25 @@ Order: L1 → L2 → L3 → L4. Each step leaves the workspace green.
     `own_members` resolve against the child's folder. The rest resolve against the folder of
     `ParentState::Found(parent_source)` and have `own = false`. Without `extends`, every member
     is own and resolves against `source`'s folder.
+  - Groups are handled alike: `StrategyGroup::with_parent` (`ledger.rs:1572-1583`) also holds the
+    child's members followed by the parent's, through the same `child.extension(...)`, so
+    `own_members` is set for a group's extension too.
   - `shared_banks` (`:676-677`) uses it.
   - `pub fn beside_strategies(index: &Index, registry: &'static Registry) -> Vec<(PathBuf,
     StrategyRef<'static>)>`. It walks every `Scope::Beside` line in order and reads it with
-    `read_beside` (`Where` from the file name, as `IndexLibrary::read` does), using an
-    `IndexLibrary { registry, index: index.clone() }` so a beside parent is found. It keeps
-    extends files. It skips:
-    - errors (the file vanished or no longer parses);
-    - results with `origin() == Origin::Library` (the registry holds the file);
-    - repeated canonical paths.
+    `read_beside`, using an `IndexLibrary { registry, index: index.clone() }` so a beside parent
+    is found. It keeps extends files.
+    - **`Where`:** `Where::Library` only for a strategy folder's own file, a `ledger.toml` or
+      `group.toml` whose folder holds a `roms/` folder (the `../` case of `beside_candidates`).
+      Every other file is read at `Where::Beside`, as the open reads it (`library.rs:839`).
+      `IndexLibrary::read`'s rule (`Where::Library` for any file of that name, `library.rs:1216`)
+      would make `folder_check` (`ledger.rs:3274-3281`) refuse a user's shared `ledger.toml`
+      beside ROMs in a folder not named after the strategy, and those ROMs would vanish from the
+      window.
+    - It skips:
+      - errors (the file vanished or no longer parses);
+      - results with `origin() == Origin::Library` (the registry holds the file);
+      - repeated canonical paths.
 - `ui/src/machine.rs` `repo_images` (test) and `tests/common/mod.rs::member_path` move to
   `member_images` where it reads more simply; not required.
 
@@ -369,18 +454,26 @@ Order: L1 → L2 → L3 → L4. Each step leaves the workspace green.
   - the first image is the copy (own), and the rest are under the library's `GUFB/roms` (not
     own);
   - an orphan of the same file has only the copy.
+- `member_images_split_a_merged_extends_group`: the same for an EEC-V group, built after the
+  pattern of `extends_group_child_adds_a_member` (`tests/ledger_format.rs:1189`): a temp copy of
+  CVAF1 as a library and an extends group file beside a copied member elsewhere. The child's
+  images resolve against the child's folder (own), the parent's under the library's
+  `CVAF1/roms` (not own).
 - `beside_strategies_skip_library_files_and_vanished_files`:
   - an index with a beside line for the library's GUFB `ledger.toml` (skipped), a written extends
     ledger (kept, key GUFB's) and a written base ledger whose file is then deleted (skipped, no
     panic);
   - order as recorded.
+- `beside_strategies_read_a_shared_ledger_beside_roms`: a copy of GUFB's `ledger.toml` and one of
+  its images in a temp folder named `mine/` (no `roms/` folder), opened and recorded. The line is
+  kept, read at `Where::Beside`.
 
 **Tests changed.** None. `Extension` is built in one place.
 
 **Acceptance.** `cargo test --release -j 8 --workspace` and clippy pass; every golden is
 byte-identical.
 
-**Size.** About 90 lines of code and 140 lines of tests. S.
+**Size.** About 100 lines of code and 200 lines of tests. S.
 
 ### L2. UI model: getters, shared card rows, `shelf.rs`
 
@@ -389,17 +482,34 @@ byte-identical.
 **Goal.** Build the whole Library model as pure functions, with no gpui, and test it against
 the repo corpus and temp folders.
 
+**No dead code in L2.** eec-ui is a binary crate (no `lib.rs`; `main.rs` declares every module
+privately), and no `[lints]` table or crate-level allow exists. A `pub` item that nothing
+reachable from `main` calls is a `dead_code` warning, and R-pace's `clippy --all-targets -- -D
+warnings` fails on it. So:
+- `main.rs` declares `#[cfg(test)] mod shelf;` in L2. L3 drops the `cfg` when `shelf_window.rs`
+  becomes its first caller.
+- `Machine::registry()`, `Machine::index()` and `gates::shelf_rows` are added in L3, with their
+  first caller.
+- `profile_of` and `strategy_rows` stay in L2: `identity_rows` calls them, and
+  `panels/toolbar.rs:72` calls `identity_rows`.
+- Every `pub` item of `shelf.rs` has an L2 test caller, and every field and variant is read or
+  built by an L2 test: the test build is linted too, and `dead_code` also fires on a field never
+  read or a variant never built. The fields only the window draws are asserted in the tests:
+  `ShelfEntry.vehicle`, `.ledger`, `.source`, `ShelfRom.size`, `.catch` and the `Unreadable`
+  reason string.
+
 **Files and symbols.**
-- `ui/src/machine.rs`: `pub fn registry(&self) -> &'static Registry` and `pub fn index(&self) ->
-  Option<&Index>`.
 - `ui/src/gates.rs` (D7):
-  - `profile_of`, `strategy_rows` and `shelf_rows`;
+  - `profile_of` and `strategy_rows`;
   - `identity_rows` rebuilt on `strategy_rows`;
   - the card's gate comment moves with the capability loop. Nothing new reads a profile outside
     `gates.rs`.
-- `ui/src/shelf.rs` (new; `mod shelf` in `main.rs`):
-  - `pub enum Family { EecIv, EecV }`, from `StrategyRef` form (Ledger is EEC-IV, Group is
-    EEC-V). The `catalogue` table is optional and absent on written base ledgers.
+- `ui/src/shelf.rs` (new; `#[cfg(test)] mod shelf` in `main.rs` until L3):
+  - `pub enum Family { EecIv, EecV }`, from `[catalogue] family` when the strategy has one, else
+    from the `StrategyRef` form (Ledger is EEC-IV, Group is EEC-V). The `catalogue` table is
+    optional and absent on written base ledgers. P3MA (8065 code in a plain ledger) carries
+    `family = "EEC-IV"`, so it shows EEC-IV; a merged extends file takes its parent's
+    catalogue.
   - `pub enum RomState { Present, Missing, Unlisted }`.
   - `pub struct ShelfRom { name: String, catch: Option<String>, size: u64, path: PathBuf, state:
     RomState, other_folder: bool, loaded: bool }`.
@@ -407,12 +517,20 @@ the repo corpus and temp folders.
     String, vehicle: String, family: Family, ledger: LedgerState, source: PathBuf, roms:
     Vec<ShelfRom>, haystack: String }`. `name` and `vehicle` come from `strategy_text` and
     `vehicle_text`.
-  - `pub enum Section { Folder(PathBuf), Other }`.
+  - `pub enum FolderState { Read, Empty, Unreadable(String) }` (D4; the string is the system's
+    reason).
+  - `pub enum Section { Folder(PathBuf, FolderState), Other }`. There is one `Folder` per root,
+    always, whatever it holds.
   - `pub struct Shelf { sections: Vec<Section>, entries: Vec<ShelfEntry> }`.
   - `pub fn build(registry: &'static Registry, index: Option<&Index>, roots: &[PathBuf], loaded:
     Option<&Path>) -> Shelf`, by D4, D8, D9 and D10.
-  - `pub enum ShelfRow { Section(usize), Entry(usize) }` and `pub fn rows(&self, filter: &str)
-    -> Vec<ShelfRow>`, in D4 order with D5 filtering.
+  - `pub enum ShelfRow { NoFolders, Section(usize), Status(usize), Entry(usize) }` and `pub fn
+    rows(&self, filter: &str) -> Vec<ShelfRow>`, in D4 order with D5 filtering. `Status(section)`
+    is a root's "No strategies" or "Can't read folder" row (D4). `NoFolders` is the "No library
+    folders" row (D5), first when no root is set. Both are given only with an empty filter. When
+    `NoFolders` is the only row, the window draws the full `theme::empty("No library folders",
+    ..)` state instead of a list.
+  - `pub fn select(&self, rows: &[ShelfRow], keep: Option<&str>) -> Option<usize>` (D5).
   - `pub fn first_present(&self, entry: usize) -> Option<&Path>`.
   - `pub fn entry_of(&self, rom: &Path) -> Option<usize>`.
 
@@ -423,41 +541,65 @@ the repo corpus and temp folders.
   - The existing `identity_rows_*` tests pass unchanged.
 - `shelf.rs`:
   - `every_repo_strategy_is_listed_once`: the repo folder as the only root and no index.
-    - There is 1 section.
-    - There is one entry per `reg.strategies()` item. The EEC-IV count equals `reg.ledgers.len()`
-      and the EEC-V count equals `reg.groups.len()`.
+    - There is 1 section, in state `Read`.
+    - There is one entry per `reg.strategies()` item. Each entry's family is its catalogue
+      `family` when present, else its form's.
     - The ROMs equal the sum of member counts (at least 160), all Present, none Unlisted.
     - The counts are compared with the registry's own, so the next ledger added does not break
       the test.
+  - `family_follows_the_catalogue`: P3MA is EEC-IV (8065 code, catalogue EEC-IV), every group is
+    EEC-V, and a written base ledger with no catalogue takes its form's family.
+  - `roots_that_hold_nothing_keep_their_heading`: a root that does not exist (`Unreadable`, its
+    `Status` row drawn, its reason string not empty), an empty temp root and a root holding only
+    loose `.bin` files (both `Empty`, a `Status` row each). With a filter typed, none of their
+    rows is drawn. With no root and no index, `rows("")` is exactly `[NoFolders]`; with no root
+    and one beside entry, `NoFolders` comes first, then the Other folders section.
   - `entries_sort_by_name_in_folder_order`: two roots (temp copies of three strategy folders
     each); sections in root order, entries by name.
   - `filter_needs_every_word`. Each case asserts the exact entries:
     - "a9l" matches by catch code and file name;
-    - "eec-v" matches every group;
+    - "eec-v" matches every group and not P3MA;
     - a key prefix matches;
     - a vehicle word matches;
     - "a9l eec-v" gives none.
   - `missing_and_unlisted_roms`: a temp library with the stub `d444a58c` copied, one image
     deleted and a copy of a member dropped in under a new name. Missing is not counted; Unlisted
-    comes after the members.
+    comes after the members. A member's file renamed to differ in case from its `image` line is
+    Present once and not Unlisted (on a case-insensitive volume; the test checks the volume
+    first and skips that case on a case-sensitive one).
+  - `a_rom_of_another_strategy_in_roms_is_listed_once`: X1L (`b35a6967`) dropped into a scratch
+    `GUFB/roms/`. Before an open it is Unlisted under GUFB. After an open (the ledger written
+    beside it is recorded) it is no longer Unlisted, is listed once under its own key, and
+    exactly one row is loaded.
+  - `rebuild_sees_a_deleted_file`: build, delete a present image, build again; the row is
+    Missing and the ROMs count drops by one.
+  - `selection_is_kept_or_falls_back`: a kept key stays while visible; a filter that hides it
+    gives the first visible entry; with nothing kept, the loaded ROM's entry; when the loaded ROM
+    is in no entry, the first visible one.
+  - `first_present_skips_missing`: on the `d444a58c` copy with its first member deleted.
   - `beside_roms_join_their_strategy_or_other_folders`, with an index in temp and a temp library
     holding a copy of GUFB only:
     - an extends copy of A9L lists under GUFB with `other_folder`;
     - a copy of X1L (`b35a6967`, not in that library), opened first with no library, gets a base
       ledger and becomes an Other folders entry;
-    - a beside line for the library's own file adds nothing.
+    - a beside line for the library's own file adds nothing;
+    - two copies of X1L opened in turn (a base ledger, then an extends ledger of it) merge into
+      one entry whose source is the base file, with two ROMs, not three.
     - An A9L base ledger would carry GUFB's key and merge under GUFB, so it cannot show the Other
       folders case.
-  - `the_loaded_rom_is_marked`.
+  - `remove_keeps_opened_strategies_under_other_folders` (Q4): build with a root and the beside
+    lines its opens recorded, then build without that root; the opened strategies are Other
+    folders entries.
+  - `the_loaded_rom_is_marked`, which also checks `entry_of` for the loaded path.
 - `copy_lint.rs` `value_strings` gains, for every repo strategy:
   - every member's catch code and image file name;
   - `rom_size(size)`;
   - the two family texts.
 
 **Acceptance.** The ui tests pass, including `copy_lint` and the glossary tests (no new text is
-drawn yet). The full suite and clippy pass.
+drawn yet). The full suite and clippy pass, with no `dead_code` warning and no new `allow`.
 
-**Size.** About 320 lines of code and 260 lines of tests. M.
+**Size.** About 360 lines of code and 400 lines of tests. M.
 
 ### L3. The Library window
 
@@ -469,38 +611,62 @@ refresh hooks, with every text in the glossary.
 **Files and symbols.**
 - `ui/src/app.rs`:
   - `actions!(eec_ui, [OpenShelf, ShelfOpen, ShelfFind, ShelfToRoms, ShelfToList])`.
-  - Constants `SHELF_ROOT`, `SHELF_CONTEXT` and `SHELF_FILTER`.
+  - Constants `SHELF_ROOT` and `SHELF_CONTEXT`. The filter needs no context of its own (D6).
   - Key bindings (D6):
     - `cmd-shift-o` to `OpenShelf` in `EecUi`;
     - `enter` to `ShelfOpen` in `SHELF_CONTEXT`;
     - `cmd-f` to `ShelfFind` in `SHELF_ROOT`;
     - `right` and `tab` to `ShelfToRoms` in `SHELF_CONTEXT`;
-    - `left` and `shift-tab` to `ShelfToList` in `SHELF_CONTEXT`;
-    - `down` to `ShelfToList` in `SHELF_FILTER`.
-  - `forward_app_actions` hooks `OpenShelf`.
+    - `left` and `shift-tab` to `ShelfToList` in `SHELF_CONTEXT`.
+  - `OpenShelf` is not added to `forward_app_actions` (D1, D6). The main root hooks it beside
+    `OpenInstruments` (`app.rs:1540`), and the Instruments root hooks it too; both call
+    `open_shelf`.
   - `EecApp` gains:
-    - `shelf: Option<WindowHandle<ShelfWindow>>`;
+    - `shelf: Option<AnyWindowHandle>`, as `instruments` is (`app.rs:418`): `gpui_kit::open_window`
+      returns an `AnyWindowHandle` whose root view is `base::Root`, not `ShelfWindow`
+      (`gpui-kit-0.8.1/src/lib.rs:181-195`);
     - `main: AnyWindowHandle` (from `window.window_handle()` in `new`);
     - `shelf_gen: u64` (D10).
   - New methods:
     - `open_shelf`, modelled on `open_instruments` but never gated on a ROM;
     - `open_path`, used by `open_rom_dialog` (D3).
   - `read_library` and `load_rom` bump `shelf_gen`; their signatures do not change.
+- `ui/src/machine.rs`: `pub fn registry(&self) -> &'static Registry` and `pub fn index(&self) ->
+  Option<&Index>` (D10).
+- `ui/src/gates.rs`: `shelf_rows` (D7), with a gates test for Key and Family.
+- `ui/src/main.rs`: `mod shelf;` loses its `#[cfg(test)]`; `mod shelf_window;` is added.
 - `ui/src/shelf_window.rs` (new):
   - the `ShelfWindow` view (D2, D5, D6, D8);
-  - the root is `key_context("EecUi")` plus `SHELF_ROOT`, wrapped by `forward_app_actions`;
-  - the strategy list is a `uniform_list` of `ShelfRow`s;
+  - the root is `key_context("EecUi")` plus `SHELF_ROOT`, wrapped by `forward_app_actions`, with
+    its own `OpenShelf` handler that activates its window and focuses the strategy list;
+  - the filter: `cx.subscribe_in` on its `InputEvent::PressEnter` runs the `ShelfOpen` path, and
+    its wrapper div's `capture_action::<MoveDown>` focuses the strategy list (D6);
+  - the strategy list is a `uniform_list` of `ShelfRow`s, with `Status` rows drawn muted or
+    disabled and never selectable;
   - the ROM table uses `theme::table`;
-  - each strategy row and each ROM row is a `theme::probe` (`@shelf-row`, `@shelf-rom`);
+  - **probes.** `theme::probe` keeps one bounds entry per `&'static str` name, so only one
+    distinguished element gets each name, as `@list-sel` does (`instruments.rs:683`):
+    - `@shelf-sel`: the selected strategy row;
+    - `@shelf-rom-sel`: the selected ROM row;
+    - `@shelf-missing`: the first Missing ROM row;
+    - `@shelf-card-engine`: the card's Engine row;
+    - `@shelf-filter`: the filter field;
+    - `@shelf-empty`: the "No match" empty state;
   - `observe_window_activation` calls `rebuild`.
+- `ui/src/instruments.rs`: the Instruments root hooks `OpenShelf` to `open_shelf`, beside its
+  `OpenInstruments` handler.
 - `ui/src/menus.rs`: File gains `item("Library", OpenShelf)` after Open ROM….
 - `ui/src/theme.rs`: `empty` takes `impl IntoIterator<Item = AnyElement>`; its one call site
   (`panels/disasm.rs:84`) and the shelf window's two use it.
-- `ui/src/panels/disasm.rs`: the empty state adds a `Library` button (`tb.Library`), not primary.
+- `ui/src/panels/disasm.rs`: the empty state adds a `Library` button (`tb.Library`, probe
+  `@empty-library`), not primary.
 - `ui/src/glossary.rs`:
   - the D12 entries, each with a source comment (`ui/src/shelf_window.rs`, `ledger-format.md`
     §1.6);
-  - `INVENTORY` rows for every label in D12;
+  - `INVENTORY` rows for every `shelf.` and `tb.` label in D12. `menu.Library` gets a definition
+    but no `INVENTORY` row, like every other `menu.` key: those are read only through `format!`
+    in tests, `every_inventoried_key_is_wired` needs a production literal, and `menu` is not a
+    `FORMED` prefix (`glossary.rs:1385-1405`);
   - `drawn_keys` reads the column arrays (`SHELF_COLUMNS`, `ROM_COLUMNS`) and the card's
     `shelf_rows` labels.
 - `ui/src/main.rs`: header comment (`Cmd-Shift-O Library window: shelf_window.rs`).
@@ -508,11 +674,15 @@ refresh hooks, with every text in the glossary.
 **Tests added or changed.**
 - `menus.rs::every_menu_item_shows_its_binding`: add `("File > Library", Some("cmd-shift-o"))`
   after `File > Open ROM…`.
-- `menus.rs::key_items_have_definitions` covers `menu.Library` through the list.
+- `menus.rs::library_items_name_their_folders`: "Library" joins its name list (`menus.rs:210`),
+  so `menu.Library` must have a definition. `key_items_have_definitions` covers only the Run
+  menu's Key and Crank items and is unchanged.
 - `glossary.rs` tests (`every_inventoried_item_has_a_definition`, `every_drawn_item_has_a_definition`,
   `every_inventoried_key_is_wired`, `no_strategy_names`, `entries_are_unique_and_short`) pass
   with the new entries.
-- `copy_lint` passes with no new allow-list line.
+- `copy_lint` passes with no new allow-list line: the window's Add Library Folder button uses
+  `shelf.Add Library Folder` (no ellipsis), never the `menu.Add Library Folder…` literal, whose
+  allow line is scoped to `glossary.rs` (`copy_lint_allow.txt:11`).
 - `theme.rs` colour, dot and `.primary()` tests pass: the loaded mark uses `lamp_dot`, and
   `.primary()` stays on Open ROM through `main_action`.
 - Window behaviour is asserted in the L4 harness: the unit tests build no window.
@@ -520,7 +690,7 @@ refresh hooks, with every text in the glossary.
 **Acceptance.** `cargo test -p eec-ui` passes, including `copy_lint` and the glossary tests.
 The full suite and clippy pass.
 
-**Size.** About 520 lines of code and 60 lines of tests. L.
+**Size.** About 580 lines of code and 70 lines of tests. L.
 
 ### L4. Shots and docs
 
@@ -531,13 +701,21 @@ the docs.
 
 **Harness.**
 - `Session::shelf()` opens the window as Cmd-Shift-O does (`s.key(main, "cmd-shift-o")`) and
-  returns `(AnyWindowHandle, Entity<ShelfWindow>)`, as `Session::instruments` does.
-- `EecApp::shelf_window()` is a hook under `cfg(all(test, feature = "shots"))`.
+  returns `(AnyWindowHandle, Entity<ShelfWindow>)`, as `Session::instruments` does: the view is
+  reached through `Root::read(w, cx).view().clone().downcast::<ShelfWindow>()` (`shots.rs:371`).
+- `EecApp::shelf_window() -> Option<AnyWindowHandle>` is a hook under `cfg(all(test, feature =
+  "shots"))`, as `instruments_window()` is.
+- `ShelfWindow::select_key(&str)` and `ShelfWindow::select_rom(&Path)` are hooks under the same
+  `cfg`, added here with their first caller. They set the selection as a click would.
+- Rows are located only through the L3 probes. A shot selects its row first (by keyboard or
+  through `select_key` / `select_rom`), then hovers or clicks `@shelf-sel` or `@shelf-rom-sel`.
 - A new section `shelf(kind, rom, out)` runs last in `shoot_all`. In each theme it starts from
   the same state:
-  - it removes `$EEC_LEDGER_INDEX`, `$SCRATCH/shots-shelf/` and `$SCRATCH/shots-beside/shelf-*`;
+  - it deletes the index file `$EEC_LEDGER_INDEX`, `$SCRATCH/shots-shelf/` and
+    `$SCRATCH/shots-beside/shelf-*`;
   - it builds `$SCRATCH/shots-shelf/lib/`, holding full copies of three repo strategy folders
-    (`GUFB`, `d444a58c` and `CVAF1`, whose folder names equal their `[identity] strategy`);
+    (`GUFB`, `d444a58c` and `CVAF1`, whose folder names equal their `[identity] strategy`), and
+    an empty folder `$SCRATCH/shots-shelf/empty/` for the Add assertion;
   - it deletes the member image `C3W1.BIN` of `d444a58c` (Missing; A9P stays);
   - it copies that folder's `A9P.BIN` to `d444a58c/roms/A9P-copy.bin` (Unlisted: the same
     strategy key, so an open finds the folder's ledger and matches);
@@ -562,27 +740,53 @@ the docs.
 |---|---|---|
 | 24, 26 (changed) | The no-ROM empty state with Open ROM (primary) and Library | the second action (D1). 26 still hovers Open ROM |
 | 63 (new) | A9L loaded, Cmd-Shift-O: the window over the scratch library; GUFB selected (the loaded ROM's strategy); card ✓ except DCL; ROM table with the loaded mark and the Other folders sub-heading | the window, selection on open, the loaded mark, an extends copy listed under its strategy |
-| 64 (new) | CVAF1 selected: Family EEC-V, every capability `--`; the mouse on Engine (its tooltip) | an EEC-V group, with missing capabilities shown disabled |
-| 65 (new) | `d444a58c` selected, the mouse on the Missing row (tooltip with the path); the Unlisted row below | missing and unlisted states |
+| 64 (new) | CVAF1 selected: Family EEC-V, every capability `--`; the mouse on `@shelf-card-engine` (its tooltip) | an EEC-V group, with missing capabilities shown disabled |
+| 65 (new) | `d444a58c` selected, the mouse on `@shelf-missing` (tooltip with the path); the Unlisted row below | missing and unlisted states |
 | 66 (new) | Filter "eec-v": only CVAF1 in the library section, Other folders gone | filtering, empty sections not drawn |
 | 67 (new) | The Other folders section: the X1L base-ledger entry selected (Strategy `b35a6967`, Vehicle `--`, Ledger Beside ROM) | strategies known only from the index |
-| 68 (new) | The main window after a click on A9P's row: the chip reads "A9P"; the main window is in front | one-click open through the existing flow |
-| 69 (new) | A launch with no library folder and an empty index, Cmd-Shift-O: "No library folders" with Add Library Folder | the window's empty state |
+| 68 (new) | The filter cleared, `select_key("d444a58c")`, `select_rom` with the scratch `d444a58c/roms/A9P.BIN` path, then a click on `@shelf-rom-sel`: the main window with the chip reading "A9P", in front | one-click open through the existing flow |
+| 69 (new) | The index file deleted, then `Session::launch_with(kind, Path::new("/nonexistent/rom.bin"), None, MAIN_SIZE)` (no ROM opens, so no beside line or ledger is written), then Cmd-Shift-O: "No library folders" with Add Library Folder | the window's empty state |
 
 **Assertions in the harness.**
-- 63: `entries` counts per section, the selected key equals the loaded strategy's, and exactly
-  one row is loaded.
+- 63:
+  - `entries` counts per section, the selected key equals the loaded strategy's, and exactly
+    one row is loaded;
+  - single window: Cmd-Shift-O again in the main window, then File > Library and Cmd-Shift-O
+    inside the Library window, then Cmd-Shift-O in the Instruments window. Each time there is
+    exactly one Library window, `shelf_window()` is unchanged, and the Library window is active.
 - 64: every capability row value is `NO_VALUE`.
-- 65: the Missing row is not clickable. A click leaves `machine.generation` unchanged.
+- 65: the Missing row is not clickable. A click on `@shelf-missing` leaves `machine.generation`
+  unchanged.
 - 66: the row counts after the filter. Then the filter "zzz" gives no rows, and the "No match"
-  empty state is drawn (its probe). This is an assertion, not a shot.
+  empty state is drawn (`@shelf-empty`). This is an assertion, not a shot.
+- Keyboard, before 68 (assertions, not shots):
+  - Cmd-F focuses the filter; typing "gufb" and Down moves focus to the strategy list;
+  - Tab and Right move focus to the ROM table, Shift-Tab and Left back to the list; Escape in the
+    ROM table focuses the list;
+  - Down, Up, Home and End move the selection, skipping section and status rows, and in the ROM
+    table skipping Missing rows;
+  - Enter in the filter, with "gufb" typed, opens GUFB's first present ROM;
+  - a double-click on `@shelf-sel` opens that strategy's first present ROM.
 - 68:
-  - a click on a ROM row changes the main window's ROM (`machine.generation` moves, and the
-    ROM's path is the row's), and `found.state` is `Beside`;
-  - Enter in the strategy list opens the first present ROM;
-  - Down, Up, Home and End move the selection, and section rows are skipped.
-- After 68: Add Library Folder from the File menu (`add_library_folder`) rebuilds the open
-  window. The section count grows by one.
+  - the click on `@shelf-rom-sel` changes the main window's ROM (`machine.generation` moves, and
+    the ROM's path is the row's), and `found.state` is `Beside`;
+  - the active window is `EecApp.main` (`cx.active_window()`);
+  - the open Library window rebuilt on its own: the loaded mark is on A9P's row and on no other;
+  - Enter in the strategy list opens the first present ROM.
+- After 68:
+  - **kept across a rebuild:** with the filter "d444" typed and A9P selected, a `load_rom` of the
+    same file rebuilds the window; the filter text and both selections are unchanged;
+  - **vanished file:** `A9P-copy.bin` is deleted after the window built; selecting and clicking
+    it gives the "Can't open" banner and leaves `machine.generation` unchanged. Activating the
+    Library window then rebuilds it, and the row is gone. If the headless platform delivers no
+    activation event, the builder records that half under unresolved;
+    `rebuild_sees_a_deleted_file` covers the model;
+  - **Add:** Add Library Folder from the File menu (`add_library_folder`) with
+    `$SCRATCH/shots-shelf/empty/` rebuilds the open window. The section count grows by one, and
+    the new section's only row is the "No strategies" status;
+  - **Remove:** Remove Library Folder on that folder rebuilds the window, and the section count
+    drops by one.
+- 24's state (no ROM): a click on `@empty-library` opens exactly one Library window.
 - After 69: Cmd-W in the Library window closes it and leaves the main window open.
 
 **Every other shot** is retaken and compared byte for byte with the current set. Only 24 and 26
@@ -597,15 +801,17 @@ may change. Any other difference is a bug to fix before commit.
 - `ledger-format.md`:
   - §6.6: the Library window reads the registry and the index;
   - :1977: the strategy browser is built as the Library window.
-- `ui-polish.md`: the "Recent files" row (`:699`) notes that the empty state now has the Library
-  action.
+- `ui-polish.md`:
+  - the "Recent files" row (`:699`) notes that the empty state now has the Library action;
+  - the §3.1 terminology row for "family" (`:292`) adds the ECU-generation sense used by the
+    Library window's Family column (D12).
 
 **Acceptance.**
 - Shots 63-69 exist in both themes, and 24 and 26 are re-captioned.
 - Every other shot is byte-identical.
 - The ui tests, the full suite and clippy pass.
 
-**Size.** About 260 lines of harness and 40 lines of docs. M.
+**Size.** About 380 lines of harness and 45 lines of docs. M.
 
 ---
 
@@ -634,12 +840,15 @@ may change. Any other difference is a bug to fix before commit.
 | Scan time on a large library | Add Library Folder stalls the UI: `scan_dirs` hashes every EEC-V member's banks (51 images in the repo) on the UI thread | unchanged by this build: the view never rescans (D10). L4 reports the time of one `Shelf::build`. If a large user library makes the scan slow, moving `library_registry` to the background executor is its own change |
 | Many beside lines | the first `Shelf::build` parses every beside file the index lists (a beside group hashes its images) | `read_beside` caches by stamp, so later rebuilds parse nothing unchanged. Library files in the index are skipped before any merge |
 | Missing or moved files | a row points at nothing | existence is checked on each rebuild, and rebuilds happen on activation (D10). A file gone between rebuild and click gives the existing "Can't open" banner (D3) |
+| A library folder that is missing, unmounted, unreadable, empty or all refused | the folder vanishes from the window, or the window claims "No match" or "No library folders" | every root keeps its heading with a "Can't read folder" or "No strategies" status row (D4); "No match" needs a typed filter (D5); `roots_that_hold_nothing_keep_their_heading` and the Add assertion pin it |
 | Index lines for deleted ledger files | the view lists a strategy that is gone | `beside_strategies` skips any file that no longer reads. `Index::load` drops the line at the next start |
 | EEC-V groups | a group shows no capability and its shared-bank matches are not visible | by design: a group declares no profile (D7). An image that matches only by shared banks shows as Unlisted in its group's `roms/` folder and is matched by the open flow |
-| Merged extends paths | the parent's members are resolved against the child's folder and show as Missing | `member_images` splits by `own_members` (L1), with a test |
+| Merged extends paths | the parent's members are resolved against the child's folder and show as Missing | `member_images` splits by `own_members` (L1), for ledgers and groups, with a test for each |
 | Harness determinism | the index carries over between shots and themes, so lists differ and the bounds compare fails | the shelf section wipes the index and its scratch folders first, in each theme (L4) |
 | The repo corpus changes | shots 63-67 change when a ledger is added | the shots use a scratch library of three copied folders, not the repo folder |
-| An unlisted file of another strategy dropped in a `roms/` folder | opening it gives a mismatch | that is the open flow's existing answer (`MismatchStop`, the chip's mark). The shots use a copy of the same strategy's member, which matches |
+| An unlisted file of another strategy dropped in a `roms/` folder | the open does not stop: `locate_probe` gives `Mismatch { then: in_library(..) }` (`MismatchStop` needs `own`), so a ledger is written beside the file inside the library's `<strategy>/roms/` folder, and the file could be listed twice with two loaded marks | the chip keeps its Mismatch mark (the open flow's answer, unchanged). D9 drops from Unlisted any `roms/` file with its own `<stem>.ledger.toml` or `<stem>.group.toml`, or that a beside entry lists, so it is listed once under its own strategy; `a_rom_of_another_strategy_in_roms_is_listed_once` pins it. In a read-only folder the open takes the `Memory` path (D11) |
+| Keys the filter's Input handles itself | Down and Enter in the filter do nothing | Enter through `InputEvent::PressEnter`, Down through a capture-phase listener on the wrapper (D6), both asserted in L4 |
+| A second Library window | a forwarded `OpenShelf` runs while the Library window is mid-update, its handle's `update` fails and a second window opens | `OpenShelf` is not forwarded; the Library root activates itself (D1, D6); the L4 single-window assertion covers the main, Instruments and Library windows |
 | Space in the Library window runs or pauses the loaded ROM | surprise for a user who expects a list key | the same rule as Instruments (D6). Typing in the filter is not affected (`!Input`) |
 
 ## 6. For the owner (defaults apply if no answer)
@@ -651,3 +860,48 @@ may change. Any other difference is a bug to fix before commit.
 - **Q3.** Unlisted `.bin` files in a strategy's own `roms/` folder are listed. Images in other
   folders (`unknown-layout`, `test-programs`) stay with Open ROM until an open writes a ledger
   beside them (D9). Default: yes.
+  - The trade-off: a library folder pointed at loose dumps (no strategy folders) shows only "No
+    strategies" until each dump has been opened once with File > Open ROM…. A dump in a
+    read-only folder, or one whose identity verdict fails, is never recorded, so it is browsed
+    to on every use.
+  - The alternative: a shallow scan (for example two levels) of each library root for `.bin`
+    files no strategy names, listed under their own section with its own glossary entry, each
+    opening through `open_path`. It costs one `read_dir` per folder visited on every rebuild,
+    and adds a section, a key and a test. Not in this build unless the owner asks.
+- **Q4.** After Remove Library Folder, strategies already opened from that folder stay listed
+  under Other folders (their beside lines persist), and an extends copy whose parent was there
+  reads "Parent not found" (D4). The alternative is to skip beside lines whose file is a strategy
+  folder's own `ledger.toml` or `group.toml` that no root holds, so they leave with their folder.
+  Default: they stay.
+
+## 7. Review dispositions
+
+Confirmed findings (C) and minor findings (m), as given to this revision; all were verified
+before it.
+
+| # | Finding | Done |
+|---|---|---|
+| C1 | A forwarded `OpenShelf` opens a second Library window from inside the Library window | Fixed: `OpenShelf` leaves `forward_app_actions`; the main and Instruments roots call `open_shelf`, the Library root activates itself (D1, D6, L3); a single-window assertion over all three windows (L4 63) and a risk row |
+| C2 | L2's new `pub` items are dead code in a binary crate, so clippy `-D warnings` fails | Fixed: `#[cfg(test)] mod shelf` in L2, dropped in L3; `Machine::registry`/`index` and `shelf_rows` move to L3 with their first caller; every `shelf.rs` item, field and variant has an L2 test caller; the harness hooks move to L4 (L2 "No dead code") |
+| C3 | One probe name per row type cannot locate a particular row | Fixed: fixed probes `@shelf-sel`, `@shelf-rom-sel`, `@shelf-missing`, `@shelf-card-engine`, `@shelf-filter`, `@shelf-empty`, `@empty-library`, plus `select_key` / `select_rom` harness hooks; shots 64, 65 and 68 rewritten on them (L3, L4) |
+| C4 | Family from the file form, with a processor tooltip, is false for P3MA | Fixed: Family from `[catalogue] family`, else form (L2); tooltip reworded to the ECU generation (D12); `family_follows_the_catalogue` pins P3MA; the count test uses the same rule; the label is kept and the §3.1 sense recorded (D12, L4 docs) |
+| C5 | Down from the filter is swallowed by the Input; Enter in the filter has no binding | Fixed: Enter through `InputEvent::PressEnter`, Down through `capture_action::<MoveDown>` (or `capture_key_down`) on the filter wrapper, with the gpui-base source cited; the `down` binding and `SHELF_FILTER` removed (D6, L3); L4 keyboard assertions |
+| C6 | A library root that yields nothing vanishes or gets false empty-state text | Fixed: one heading per root always, with "Can't read folder" or "No strategies" status rows (D4); `FolderState` and `ShelfRow::Status` and `ShelfRow::NoFolders` (L2); empty states chosen by filter text (D5); new glossary keys (D12); a model test, the Add assertion and a risk row |
+| C7 | An Unlisted ROM of another strategy writes a ledger in `roms/`, is listed twice, and D11 is wrong | Fixed: risk row corrected; D11 rewritten; D9 "After an open" corrected for both cases; files with their own beside ledger or listed by a beside entry are not Unlisted (D9); `a_rom_of_another_strategy_in_roms_is_listed_once` (L2) |
+| C8 | Enter in the filter has no handler, and the Input's key handling is uncited | Same as C5 |
+| C9 | Many decided behaviours have no test or assertion | Fixed: L1 group-extends test; L2 tests for rebuild after deletion, selection fallback and keep, `first_present`, Remove, merged copies; L4 assertions for keyboard, double-click, window raise, main activation, live rebuild, kept filter and selection, vanished file, Add, Remove and the empty-state button. Activation in the headless harness may be undeliverable; if so the builder records it under unresolved |
+| m1 | Enter in the filter does nothing as specified | Same as C5 |
+| m2 | `Option<WindowHandle<ShelfWindow>>` cannot hold `gpui_kit::open_window`'s handle | Fixed: `shelf: Option<AnyWindowHandle>`, `shelf_window()` returns it, the view reached through `Root` (L3, L4) |
+| m3 | A `menu.Library` INVENTORY row fails `every_inventoried_key_is_wired`; `key_items_have_definitions` does not cover it | Fixed: no INVENTORY row for `menu.Library`; "Library" joins `library_items_name_their_folders` (L3) |
+| m4 | The empty state's Add Library Folder button has no key, and the `menu.` key's ellipsis needs an allow line | Fixed: `shelf.Add Library Folder` with an INVENTORY row (D12, L3) |
+| m5 | Shot 69 opens a ROM, which creates an Other folders section | Fixed: shot 69 deletes the index and launches on `/nonexistent/rom.bin` with no library (L4) |
+| m6 | `shelf.Family` is false for P3MA | Same as C4 |
+| m7 | The window's Add Library Folder button has no glossary key | Same as m4 |
+| m8 | "No match" with no filter typed; no in-window way to add a folder when only Other folders exist | Fixed: "No match" needs a typed filter; a "No library folders" status row with the button heads the list when only Other folders exist (D5) |
+| m9 | Loose images in a library folder are never listed | Deferred to the owner: the trade-off and the shallow-scan alternative are in Q3; default unchanged |
+| m10 | Remove Library Folder's effect on opened strategies is undecided | Decided with a default and put to the owner as Q4 (they stay under Other folders); pinned by `remove_keeps_opened_strategies_under_other_folders` and the Remove assertion |
+| m11 | Other folders merge rules unspecified; a ROM can be listed twice | Fixed: only `own` images of each extends file; the base file is the entry's strategy and source (D4); a two-copies case in `beside_roms_join_*` (L2) |
+| m12 | Family depends on how the file was written | Same as C4 (a merged extends file takes its parent's catalogue; a written base ledger with no catalogue keeps the form rule) |
+| m13 | `beside_strategies` reads any `ledger.toml` at `Where::Library`, so a shared one beside ROMs is refused | Fixed: `Where::Library` only for a strategy folder's own file (L1); `beside_strategies_read_a_shared_ledger_beside_roms` |
+| m14 | The Other folders tooltip is false for beside ledgers under a library root; the button has no key | Fixed: tooltip reworded (D12); the button as m4 |
+| m15 | Unlisted compare unspecified on case | Fixed: compared against members' resolved file names without regard to case (D9); a case-mismatch case in `missing_and_unlisted_roms` |
