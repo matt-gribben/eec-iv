@@ -377,7 +377,7 @@ Failures inside the module: capacitors, the regulator, drivers, input conditioni
 | Cloud LOS text (eec-iv/families.md row B, :98) | A mother/daughter SD module, probably DA1 (INFERENCE) | LOS behaviour (FACT for that module) |
 | S4 capacitor posts | Truck EFI-SD42 (1994) and EFI-SD47B (1992) | Capacitor values, not positions or rails |
 | A9L ROM and listing | Runs on SFI-MA12 (families.md row D), which has **no traced schematic** | Everything the ROM decides (FACT) |
-| Owner's module | 96BP-12A650-AA "P001", MLE-126, 104-pin EEC-V (8065) | Settles that board's own facts; only a proxy for an SFI-MA (A9L) board |
+| A 104-pin EEC-V (8065) module, if one is obtained (none is held) | Any of the MLE family; part 96BP-12A650-AA is one reported number | Settles that board's own facts; only a proxy for an SFI-MA (A9L) board |
 
 Board facts used below (FACT unless marked):
 
@@ -430,7 +430,7 @@ Board facts used below (FACT unless marked):
 
 #### 1.6.4 Catalogue
 
-Phase keys are in §5 (F1, F2, F3, M3, M4, M5). "Owner" means the owner's EEC-V 104-pin module; a measurement there settles that board, and an SFI-MA board is needed for the A9L figure. Every "A9L response" is INFERENCE unless marked FACT or measured.
+Phase keys are in §5 (F1, F2, F3, M3, M4, M5). A measurement on an EEC-V 104-pin module settles that board, and an SFI-MA board is needed for the A9L figure. Every "A9L response" is INFERENCE unless marked FACT or measured.
 
 **Supply and passives.**
 
@@ -1324,7 +1324,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | 12 Timing with E1 | **Overtaken** | The profile landed as ledger data; the ignition reads `SparkOut{record, edges}` and its own `Faults`. The seam to agree on now is E4 S7's `measure` (§2.3) |
 | 13 Wall-clock stamps | **Answered (C2)** | `t_s` from `run_states`; pad fault commands are not coalesced (§2.8) |
 
-**Hardware UNKNOWNs, each with the measurement that settles it.** The owner's modules (blank 96BP-12A650-AA "P001", MLE-126, 104-pin EEC-V) are the same MLE family as A9L's board, so they bound A9L only by analogy; an SFI-MA12/13 board gives the A9L figure. Ask the owner before opening a module.
+**Hardware UNKNOWNs, each with the measurement that settles it.** No module is held, so each stays UNKNOWN until a source or a module settles it. A 104-pin MLE-family EEC-V module (such as the reported part 96BP-12A650-AA, MLE-126) bounds A9L only by analogy; an SFI-MA12/13 board gives the A9L figure.
 
 | Q | Question | Measurement |
 |---|---|---|
@@ -1341,10 +1341,10 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | 20 | External watchdog timeout; J3-4 LOS line direction | Time from holding J3-8 PAUSE low to the J3-4 change; scope J3-4 while holding RESET (J3-10) low |
 | 21 | Engine hardware: real ISC valve flow and dead zone against fn9256; 302 cam sprocket tooth count; regulator reference and pressure; pump flow curve; injector dead time against volts | Vehicle or bench parts, not modules: a flow bench for the valve and injectors, a fuel-pressure gauge, the sprocket itself |
 | 22 | Physical pin neighbours on the A9L 60-pin connector (`Crosstalk` defaults) | Photo of the connector; megger adjacent pins on a corroded module |
-| 23 | Owner's module: is there an 81C65 (DUCE/HLOS), and what crystal? | Read the chip and can markings; feed a PIP and scope the injector, ISC and J3-4 pins (a blank flash should leave a DUCE board in HLOS) |
+| 23 | A 104-pin MLE-family EEC-V module (such as the reported part 96BP-12A650-AA): is there an 81C65 (DUCE/HLOS), and what crystal? | Read the chip and can markings; feed a PIP and scope the injector, ISC and J3-4 pins (a blank flash should leave a DUCE board in HLOS) |
 | 24 | Real power-up contents of R2a (a garbage R2a with bit 5 or 6 set keeps `Disable_nostart`) | Bench power-up with a logic analyser on the bus; low priority |
 
-**Ignition coil UNKNOWNs (§1.7).** These are outside the ROM. Each can be settled on the owner's EDIS-6 engine, pack and module (EDIS-4 items need an EDIS-4 pack and module); the TFI items need a TFI distributor and module.
+**Ignition coil UNKNOWNs (§1.7).** These are outside the ROM. Each can be settled on an EDIS-6 engine, pack and module (EDIS-4 items need an EDIS-4 pack and module); the TFI items need a TFI distributor and module.
 
 | Q | Question | Measurement |
 |---|---|---|
@@ -1359,7 +1359,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 | 33 | TFI and EDIS module temperature against ECT and ambient (`HeatSource::UnderHood` k and τ) | Thermocouple on the module body through warm-up, idle heat soak and a drive |
 | 34 | IDM diagnostic width codes (P676) and what triggers the 768 µs width | Scope IDM under each fault above |
 | 35 | EGO response to a misfire (O₂ weight w) | Pull one lead at warm idle; log EGO and Lambse (DCL or scope) |
-| 36 | EDIS-6 drive order A,C,B (single source [MM]) and which pack tower fires which pair (edis.md §8); both decide which cylinders a coil fault kills | Inductive pickup on each lead against coil feed A, B and C on the owner's EDIS-6 |
+| 36 | EDIS-6 drive order A,C,B (single source [MM]) and which pack tower fires which pair (edis.md §8); both decide which cylinders a coil fault kills | Inductive pickup on each lead against coil feed A, B and C on an EDIS-6 |
 
 **ROM-decided items to trace or run** (not UNKNOWN; each is a listing read or a run):
 

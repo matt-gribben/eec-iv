@@ -2,7 +2,7 @@
 
 **Status:** research only, 2026-11-21. Mined from the CDAN2 strategy book (source **O06**,
 OpenEEC-Project/Strategy-Documents; local PDF `~/Downloads/CDAN2.pdf`, 2239 pp.). Nothing
-in the module or the emulator was changed. Technical claims were cross-checked by a second
+in the emulator was changed. Technical claims were cross-checked by a second
 model (Codex `gpt-6.2-sol`) against the source text and the corpus images; its corrections
 (flash-writer location is UNKNOWN not "resident loader"; DMR scope caveats; §6 recast as a
 hypothesis) are folded in, and the FF00h/checksum cross-connection was verified empirically.

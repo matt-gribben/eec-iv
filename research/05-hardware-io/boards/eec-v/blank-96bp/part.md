@@ -1,5 +1,7 @@
 # 96BP-12A650-AA / "P001": what is known
 
+**Note (2026-11-24):** this is research on a part number. No module of this part number is held here; "this module", "this box", "this blank" and "this unit" below mean a module of this part number.
+
 Labels:
 - **FACT**: a page I read states it. The URL or corpus file and a short quote are given.
 - **INFERENCE**: reasoned. The basis is given. A search-engine summary of a page I could not open counts as INFERENCE, never FACT.
@@ -16,7 +18,7 @@ Labels:
 2. **What the number most likely means (INFERENCE).** A Ford of Europe engine control module (12A650), with design-release year 96 and the "B" letter that the corpus uses for Sierra/Mondeo-line modules.
    - The fourth letter "P" is unexplained. No 12A650 row in the corpus has it.
    - Being a blank that a dealer tool programs points to a flash-based EEC-V-class module of the Mk2 Mondeo era (08/1996 on).
-3. **What would settle most of this.** These can all be read off the unit:
+3. **What would settle most of this.** These can all be read off a module of this part number, if one is obtained:
    - the box/hardware code on the label (e.g. LPE-3xx, MLP-4xx, MLF-4xx, SMD-586);
    - the connector pin count (60 or 104);
    - where "P001" sits on the label (catch-code position or not);
@@ -57,7 +59,7 @@ Labels:
 | EEC-IV 87F66 flash needs bench conditions | VPP and ERS at +12.75 V, a ≥10 ms erase pulse and a security unlock first; the J3 ERASE (J3-14) and PROGRAM (J3-20) pins are board-dependent | FACT (corpus `11-j3-interface/procedures.md` l.144-145; `j3-connector-and-electrical.md` l.54, l.57) |
 | One forum says EEC-V needs FDS-2000 to program | A TalkFord thread ("EEC IV, EFI ECU") reportedly says the EEC-V needs Ford's FDS-2000 to program | INFERENCE (search summary only; the page returns 307 to a paywall and is not archived) |
 | Out-of-vehicle reflash cable | An ALLDATA-style bulletin lists the 1996-99 Escort (US) among EEC-V vehicles reflashed out of the car with a "15- to 104-Pin Flash Cable" and NGS | INFERENCE (search summary; manuals.plus returned 403). It shows that EEC-V 104-pin modules were reflashed through the connector |
-| Does any source show FDS2000 programming a PCM? | No page I read does. The Mondeo manual lists only FDS2000 *test* manuals. The "wiped and reprogrammed" sentence is in fordscorpio's WDS section. The claim that this box is FDS2000-programmable rests on the owner's description and one unread TalkFord summary | UNKNOWN. Settled by an FDS2000 engine-management test manual or a Ford service-part note for the module |
+| Does any source show FDS2000 programming a PCM? | No page I read does. The Mondeo manual lists only FDS2000 *test* manuals. The "wiped and reprogrammed" sentence is in fordscorpio's WDS section. The claim that this part is FDS2000-programmable rests on the reported description (origin not known) and one unread TalkFord summary | UNKNOWN. Settled by an FDS2000 engine-management test manual or a Ford service-part note for the module |
 | So what is this box? | A dealer tool that programs over the diagnostic link fits an EEC-V-class module with network flashing better than an EEC-IV 87F66 board, which needs 12.75 V on J3 pins | INFERENCE from the rows above |
 
 ## 4. Likely hardware
@@ -65,11 +67,11 @@ Labels:
 | Item | Finding | Label |
 |---|---|---|
 | Era and car | A 1996 design year with the Mondeo-line "B" fits the Mk2 Mondeo. The European workshop manual is titled "Mondeo 1997 (08.1996-09.2000)" | FACT for the manual title (<https://workshop-manuals.com/ford/Mondeo_1997_08.1996-09.2000/fullindex/>). The fit is INFERENCE |
-| Candidate box codes | FoCOM's European EEC-V rows:<br>• "1.6 Zetec-E … EEC-V LPE-311/LPE-301/LPE-307 1995-1998";<br>• "2.0 Zetec EEC-V LPE-301 1997";<br>• "2.5 Duratec-VE EEC-V MLF-427 1997" and "MLP-427 1997";<br>• "1.8 Zetec (EEC-V,MLP-417) 1998".<br>xanthe instead gives SMD-586 for the 96BB Mondeo rows (ELBA, PLOT, LIFE).<br>US Contour 96BB: ML2-312 (FS1) | FACT as rows (corpus `boards/eec-v/data/focom-eecv-hw-codes.tsv`, `xanthe-eu-modules.tsv`; FS1 URL above). Which one this unit is: UNKNOWN (box code on the label settles it). CONFLICT in the corpus already: SMD-586 [XA] vs MLF-427/4G7 [FOC] for the Mondeo V6 |
-| Connector | A '97 Mondeo 2.0 (ICAM) is "the 104pin version with PATS". The SME-101 Mondeo boxes are 60-pin. "Early pats looms still had 60 pin connectors" | FACT (corpus `boards/eec-v/families.md` l.29, l.105). For this unit: INFERENCE 104-pin if it is an LPE/MLP/MLF box; UNKNOWN if SMD-586. Counting the pins settles it |
-| Processor | The corpus has no processor fact for any European LPE/MLP/MLF box ("the rest UNKNOWN"). The US ML1/ML2 boxes are 8065, 2 banks (FACT). The corpus also warns that "'EEC-IV' and 'EEC-V' on a label or in a scan tool do not fix the processor" | FACT for the corpus statements (`boards/eec-v/README.md` §1-2). For this unit: INFERENCE 8065-class with flash, if it is an ML*/LP* box; an SMD-586 box would be 8061 by the corpus's family INFERENCE. The 68-lead CPU marking settles it |
+| Candidate box codes | FoCOM's European EEC-V rows:<br>• "1.6 Zetec-E … EEC-V LPE-311/LPE-301/LPE-307 1995-1998";<br>• "2.0 Zetec EEC-V LPE-301 1997";<br>• "2.5 Duratec-VE EEC-V MLF-427 1997" and "MLP-427 1997";<br>• "1.8 Zetec (EEC-V,MLP-417) 1998".<br>xanthe instead gives SMD-586 for the 96BB Mondeo rows (ELBA, PLOT, LIFE).<br>US Contour 96BB: ML2-312 (FS1) | FACT as rows (corpus `boards/eec-v/data/focom-eecv-hw-codes.tsv`, `xanthe-eu-modules.tsv`; FS1 URL above). Which one this part is: UNKNOWN (box code on the label settles it). CONFLICT in the corpus already: SMD-586 [XA] vs MLF-427/4G7 [FOC] for the Mondeo V6 |
+| Connector | A '97 Mondeo 2.0 (ICAM) is "the 104pin version with PATS". The SME-101 Mondeo boxes are 60-pin. "Early pats looms still had 60 pin connectors" | FACT (corpus `boards/eec-v/families.md` l.29, l.105). For this part: INFERENCE 104-pin if it is an LPE/MLP/MLF box; UNKNOWN if SMD-586. Counting the pins settles it |
+| Processor | The corpus has no processor fact for any European LPE/MLP/MLF box ("the rest UNKNOWN"). The US ML1/ML2 boxes are 8065, 2 banks (FACT). The corpus also warns that "'EEC-IV' and 'EEC-V' on a label or in a scan tool do not fix the processor" | FACT for the corpus statements (`boards/eec-v/README.md` §1-2). For this part: INFERENCE 8065-class with flash, if it is an ML*/LP* box; an SMD-586 box would be 8061 by the corpus's family INFERENCE. The 68-lead CPU marking settles it |
 | Memory | Program-store part on European EEC-V boards: UNKNOWN in the corpus. A search summary mentions an AB28F400 flash on one batch of 512 KB units | INFERENCE (corpus `chipset.md` l.23). The chip marking settles it |
-| PATS | The 1996 Mondeo rows in xanthe carry the note "PATS": ELBA 96BB-12A650-MA, PLOT 96BB-12A650-PA, LIFE 96BB-12A650-SA | FACT (corpus `xanthe-eu-modules.tsv`). For this unit: UNKNOWN |
+| PATS | The 1996 Mondeo rows in xanthe carry the note "PATS": ELBA 96BB-12A650-MA, PLOT 96BB-12A650-PA, LIFE 96BB-12A650-SA | FACT (corpus `xanthe-eu-modules.tsv`). For this part: UNKNOWN |
 
 ## 5. What it could be programmed for
 
@@ -86,7 +88,7 @@ Labels:
   - PATS.
 - **Settled by** the box code and a Ford ETIS/Microcat (or FDS2000/WDS) application lookup. The corpus has one example of a European EEC-V being reflashed in service: a Scorpio BOB PCM (ABAR0AC, part 95GBHD) "reflashed to file ABAT0VX, part 95GB-12A650-HG" (FACT, corpus `strategy-catalog.md`). It shows the part number can change on reflash. So "96BP-12A650-AA" may be the hardware/blank identity, and the programmed part number would differ (INFERENCE).
 
-## 6. Bench checks that would settle the open points
+## 6. Bench checks that would settle the open points, on a module of this part number if one is obtained
 
 1. **Label photo.** Read the box code, any "EEC-V" text, the barcode and where "P001" sits.
 2. **Connector pin count.** 60 or 104.

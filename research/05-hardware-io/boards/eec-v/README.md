@@ -14,7 +14,7 @@ Source ids are defined in [sources.md](./sources.md). Anything a ROM decides is 
 |---|---|
 | [families.md](./families.md) | One table per module family, including the single-bank 8065 image P3M, keyed on Ford's hardware (box) code: vehicles, processor, companions, connector, injector and ignition outputs, KAM, J3, PATS and cylinder-count variants |
 | [connector-104.md](./connector-104.md) | The 104-pin connector: Ford/TE part numbers, and one pin map compared across a 4-cylinder, a V6, three V8s and the European BOB (with its PATS remap) |
-| [blank-96bp/](./blank-96bp/) | The owner's blank module 96BP-12A650-AA / P001, box MLE-126, 104-pin: part number, FDS2000/WDS programming, what the module could settle |
+| [blank-96bp/](./blank-96bp/) | The part number 96BP-12A650-AA / P001, reported as a blank box MLE-126, 104-pin: part number, FDS2000/WDS programming, what a module of it could settle |
 | [chipset.md](./chipset.md) | 8065, program store, the 81C6x companions (CART, DUCE, EBC), the later parts outside the Hardware Reference (AICE, DARC, UPOD, SSPOD, SCCD, IMP), power drivers, KAM and immobiliser storage |
 | [rom-evidence.md](./rom-evidence.md) | ROM traces: the cylinder count is compiled into CDAN4's code; CCAQA shares one build; hardware codes split by cylinders and gearbox; untraced ROM questions |
 | [sources.md](./sources.md) | Every source with URL and what it gives; searches that found nothing |
