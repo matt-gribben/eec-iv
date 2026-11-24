@@ -20,10 +20,13 @@ const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 /// definition, whose capabilities grow step by step (its exact list is pinned in
 /// `ledger_any1.rs`).
 const ANY1_KEY: &str = "v3-58665f2f230dd1ef";
-/// The native EDIS ledgers whose definitions apply from EDIS E4 step S1b: CZAW0-e708e5b1 (T4J1),
-/// 50a1cbf8 (VET1) and GHAJ0 (ANTI). Each declares `definition` and nothing else, with a signature
-/// (pinned in `ledger_definitions.rs`).
-const DEF_KEYS: [&str; 3] = ["v3-e708e5b1cf7b8d36", "v3-50a1cbf89b0f2180", "v3-39262206ff495d80"];
+/// The native EDIS ledgers whose definitions apply from EDIS E4 step S1b and that declare
+/// `definition` and nothing else, with a signature (pinned in `ledger_definitions.rs`):
+/// CZAW0-e708e5b1 (T4J1) and GHAJ0 (ANTI).
+const DEF_KEYS: [&str; 2] = ["v3-e708e5b1cf7b8d36", "v3-39262206ff495d80"];
+/// VET1 (50a1cbf8): its definition from S1b and, since its engine profile, every capability ANY1
+/// has (its exact list is pinned in `engine_vet1.rs`).
+const VET1_KEY: &str = "v3-50a1cbf89b0f2180";
 /// The capabilities EDIS E4 may give ANY1.
 const E4_CAPS: [Capability; 9] = [
     Capability::Definition,
@@ -141,9 +144,27 @@ fn catalogue_ledgers_load() {
         assert_eq!(has, p.has(c), "ANY1 {c}");
     }
 
-    // Every other ledger is a stub, but X1L and CBAZA declare dcl and nothing else, and T4J1, VET1
-    // and ANTI declare definition and nothing else, with a signature.
-    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key() && l.key != any1.key) {
+    // VET1: likewise a verified ledger whose profile parts follow its list.
+    let vet1 = reg.by_key(VET1_KEY.parse().unwrap()).expect("the VET1 ledger");
+    let p = &vet1.profile;
+    assert!(!p.capabilities.is_empty() && p.capabilities.iter().all(|c| E4_CAPS.contains(c)), "VET1 declares {:?}", p.capabilities);
+    assert!(vet1.signature.is_some() && vet1.definition.is_some());
+    for (has, c) in [
+        (p.labels.is_some(), Capability::Labels),
+        (p.key_cycle.is_some(), Capability::KeyCycle),
+        (p.self_test.is_some(), Capability::SelfTest),
+        (p.bench.is_some(), Capability::Bench),
+        (p.dashboard.is_some(), Capability::Dashboard),
+        (p.engine.is_some(), Capability::Engine),
+        (p.phase.is_some(), Capability::Phase),
+        (p.dcl.is_some(), Capability::Dcl),
+    ] {
+        assert_eq!(has, p.has(c), "VET1 {c}");
+    }
+
+    // Every other ledger is a stub, but X1L and CBAZA declare dcl and nothing else, and T4J1 and
+    // ANTI declare definition and nothing else, with a signature.
+    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key() && l.key != any1.key && l.key != vet1.key) {
         let p = &l.profile;
         let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
         let def = DEF_KEYS.contains(&l.key.to_string().as_str());
@@ -165,13 +186,13 @@ fn catalogue_ledgers_load() {
         assert!(l.description.catalogue.is_some() && !l.description.applications.is_empty(), "{}", l.source);
     }
     // Each capability's list: the ledgers that declare it, in registry order (folder byte order,
-    // so 50a1cbf8 and 58665f2f before CZAW0-e708e5b1, GHAJ0 and GUFB): ANY1 where it declares the
-    // capability, the three definition ledgers for definition, and GUFB. The stubs add none.
+    // so 50a1cbf8 and 58665f2f before CZAW0-e708e5b1, GHAJ0 and GUFB): VET1 and ANY1 where they declare the
+    // capability, T4J1 and ANTI for definition, and GUFB. The stubs add none.
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
         let titles: Vec<String> = reg
             .ledgers
             .iter()
-            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || DEF_KEYS.contains(&l.key.to_string().as_str())))
+            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || l.key == vet1.key || DEF_KEYS.contains(&l.key.to_string().as_str())))
             .map(|l| l.title())
             .collect();
         let want = match titles.split_last() {
@@ -188,7 +209,7 @@ fn catalogue_ledgers_load() {
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");
-    assert_eq!(reg.cal_ledgers().len(), 2, "GUFB and ANY1");
+    assert_eq!(reg.cal_ledgers().len(), 3, "GUFB, ANY1 and VET1");
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
     // and sha256 checked against the image when the corpus is present.
@@ -280,7 +301,8 @@ fn stubs_change_no_gate() {
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
     assert!(dir.execute(Command::KeyCycle).unwrap_err().contains(&format!("not {} (nearest verified: GUFB", reg.list_with(Capability::KeyCycle))));
-    // The library's own refusals name ANY1 for exactly the capabilities it declares.
+    // The library's own refusals name VET1 and ANY1 for exactly the capabilities they declare
+    // (the same list).
     let any1 = reg.by_key(ANY1_KEY.parse().unwrap()).unwrap();
     for (c, cmd) in [
         (Capability::KeyCycle, Command::KeyCycle),
@@ -290,7 +312,7 @@ fn stubs_change_no_gate() {
         (Capability::Bench, Command::Plant(PlantKind::Bench)),
     ] {
         let why = dir.execute(cmd).unwrap_err();
-        assert_eq!(why.contains("not 58665f2f (ANY1) or GUFB (A9L) ("), any1.profile.has(c), "{c}: {why}");
+        assert_eq!(why.contains("not 50a1cbf8 (VET1), 58665f2f (ANY1) or GUFB (A9L) ("), any1.profile.has(c), "{c}: {why}");
     }
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();
