@@ -1279,7 +1279,10 @@ the related search) is what the UI and the definition helpers below still call. 
   names the same sha256. Such an image is treated as a stub's image on the definition side: its
   match is the related search, which skips its own key, so it is related to another ledger or
   none. `info.definition` is `null`, `info.capabilities` leaves `definition` out, and `lookups`,
-  `definition`, `lookup_details` and `undefined` answer without a definition; the `ledger`
+  `definition` and `undefined` answer without a definition. `lookup_details` is built from the
+  verified ledger, not the definition, so it still names the ledger's entry for an address the
+  ledger defines (its `table.<id>`, name and entry template, with the reference image's axes);
+  the `ledger`
   response's `capabilities` keeps the ledger's own list, since it describes the ledger. The other
   capabilities still apply. `definition_checked = false` alone does not withhold.
   `tables::definition_for` and `definition_for_identity` are key-level (no file to pick a member

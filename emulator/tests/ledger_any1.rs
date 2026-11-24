@@ -230,8 +230,9 @@ fn any1_key_cycle_keeps_kam() {
 
 /// F14: KIP0, LAG0, M3Y and RAT1 are verified to the ANY1 ledger (their member is named), but the
 /// definition side is the related search, which skips their own key, so they get no definition:
-/// `definition` gives its no-definition answer, `lookups` names no table, and `undefined` and
-/// `lookup_details` answer without one; `info.capabilities` leaves `definition` out while the
+/// `definition` gives its no-definition answer, `lookups` names no table, and `undefined` answers
+/// without one (`lookup_details` still reads the verified ledger's entry: it is given the ledger,
+/// not the definition); `info.capabilities` leaves `definition` out while the
 /// `ledger` response keeps the ledger's own list. ANY1.bin and the other three get the verified
 /// definition. The `strategy` response marks exactly the four members.
 #[test]

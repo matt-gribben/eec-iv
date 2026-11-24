@@ -862,8 +862,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.A/C", "A/C request\nHigh while the driver asks for air conditioning."),
     // 05-hardware-io/edis-native/ANY1.md §8.3 (LSO 4, OCC 566)
     ("sig.SS 3-4", "3-4 shift solenoid\nShifts the automatic transmission between third and fourth gear."),
-    // 05-hardware-io/edis-native/ANY1.md §8.3 (HSO 4, A9L's knock charging pulse)
-    ("sig.KTS", "Knock sensor test pulse\nA pulse the knock circuit is charged and checked with."),
+    // 05-hardware-io/a9l-definition/trace-4.md §3 and GUFB's ledger (KTS on time = PIP time + a
+    // calibrated part of the period, for a calibrated window length); ANY1.md §8.3 (HSO 4)
+    ("sig.KTS", "Knock window pulse\nOpens the knock circuit's listening window after each PIP."),
     // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 6, bank 1)
     ("sig.INJ1", "Injector bank 1\nFires the injectors of the first cylinder bank together."),
     // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 7, bank 2)
