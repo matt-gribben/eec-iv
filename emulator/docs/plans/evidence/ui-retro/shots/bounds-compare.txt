@@ -78,3 +78,5 @@
 78-edis-hso-log: same (14 panels)
 79-edis-koeo-bench: same (14 panels)
 80-edis-bench-inputs: same (14 panels)
+81-edis-dashboard: same (5 panels)
+82-edis-no-sequential: same (5 panels)
