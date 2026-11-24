@@ -874,7 +874,7 @@ src       = "t4j1-definition/trace-3.md section 7; return 0x9810"
 
 [table.egr_sea]
 addr      = "0xF00E"
-name      = "EGR rate, sea level (INFERENCE)"
+name      = "EGR rate, sea level"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -883,13 +883,13 @@ decimals  = 0
 rows      = "load8"
 cols      = "rpm10"
 used_when = "Part load"
-note      = "8 x 10 (0x50 to 0xF05E). Weighted by [0x032B] through 0x9EB9, summed with 0xF05E, × 0xEFEC and 0xF004 (0x9A9D-0x9ADF). As GUFB table.egr_sea."
+note      = "8 x 10 (0x50 to 0xF05E). Weighted by [0x032B] through 0x9EB9, summed with 0xF05E, × 0xEFEC and 0xF004 (0x9A9D-0x9ADF). As GUFB table.egr_sea. The name is INFERENCE."
 label     = "INFERENCE"
 src       = "t4j1-definition/trace-3.md section 8; return 0x9A9D"
 
 [table.egr_alt]
 addr      = "0xF05E"
-name      = "EGR rate, altitude (INFERENCE)"
+name      = "EGR rate, altitude"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -898,7 +898,7 @@ decimals  = 0
 rows      = "load8"
 cols      = "rpm10"
 used_when = "Part load"
-note      = "Weighted by 0xEFF8 (BP). As GUFB table.egr_alt."
+note      = "Weighted by 0xEFF8 (BP). As GUFB table.egr_alt. The name is INFERENCE."
 label     = "INFERENCE"
 src       = "t4j1-definition/trace-3.md section 8; return 0x9ABB"
 
@@ -919,7 +919,7 @@ src       = "t4j1-definition/trace-3.md section 12; return 0xA236"
 
 [table.inj_timing]
 addr      = "0xEB22"
-name      = "Injection timing vs Load and RPM (INFERENCE)"
+name      = "Injection timing vs Load and RPM"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -1426,8 +1426,8 @@ src        = "t4j1-definition/trace-1.md §8; inline call 0xD25F, compared with 
 
 [function.gate_0320_ect]
 addr         = "0xDF8A"
-name         = "Idle-air threshold vs ECT"
-note         = "In the ROM's terms: name \"Threshold on 0x0320 vs ECT (Rec.6)\"."
+name         = "Second-load threshold vs ECT"
+note         = "In the ROM's terms: name \"Threshold on 0x0320 vs ECT (Rec.6)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314); 0x0320 is not traced on T4J1."
 group        = "spark"
 width        = "word"
 x_signed     = true
@@ -1445,8 +1445,8 @@ src          = "t4j1-definition/trace-1.md §8; inline call 0xD298, input word 0
 
 [function.gate_0320_rpm]
 addr       = "0xDFA6"
-name       = "Idle-air threshold vs RPM"
-note       = "In the ROM's terms: name \"Threshold on 0x0320 vs RPM (Reb.2)\"."
+name       = "Second-load threshold vs RPM"
+note       = "In the ROM's terms: name \"Threshold on 0x0320 vs RPM (Reb.2)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314); 0x0320 is not traced on T4J1."
 group      = "spark"
 width      = "word"
 x_signed   = false
@@ -1557,7 +1557,7 @@ src        = "t4j1-definition/trace-2.md F4"
 
 [function.fn_da1e]
 addr       = "0xDA1E"
-name       = "Fuel curve, input not traced"
+name       = "Curve vs input"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -2592,12 +2592,12 @@ src        = "t4j1-definition/trace-3.md section 12; return 0xA248"
 
 [function.term_05b2]
 addr       = "0xE8D0"
-name       = "Idle-air term"
+name       = "Term vs input"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
+x_name     = "Input"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 1

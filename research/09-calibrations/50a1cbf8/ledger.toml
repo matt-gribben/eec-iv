@@ -2880,7 +2880,7 @@ src          = "vet1-definition/trace-3.md section 13; return 0xB05A"
 
 [function.curve_b529]
 addr         = "0xD791"
-name         = "Curve read after the idle-air limits"
+name         = "Curve vs input"
 group        = "air"
 width        = "byte"
 x_signed     = false

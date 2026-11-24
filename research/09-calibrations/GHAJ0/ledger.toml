@@ -3259,7 +3259,7 @@ src        = "anti-definition/trace-7.md §6, §9; listing 0x9556-0x9571, 0x9051
 
 [function.ol_mult_rpm_re3]
 addr         = "0xC9F2"
-name         = "Open-loop multiplier vs RPM, high load"
+name         = "Open-loop multiplier vs RPM, ECT window"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -3277,7 +3277,7 @@ src          = "anti-definition/trace-7.md §6, §7; trace-6.md §4 (0x0139); li
 
 [function.ol_mult_rpm_re3b]
 addr         = "0xCA0E"
-name         = "Open-loop multiplier vs RPM, high load, second term"
+name         = "Open-loop multiplier vs RPM, ECT window, second term"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -3295,7 +3295,7 @@ src          = "anti-definition/trace-7.md §6; listing 0x958D"
 
 [function.ol_mult_bp_re3b]
 addr       = "0xD396"
-name       = "BP factor, high load"
+name       = "BP factor, ECT window"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
@@ -3519,7 +3519,7 @@ src        = "anti-definition/trace-7.md §6; listing 0xAD5F-0xAD73"
 
 [function.da92_flow]
 addr         = "0xDA92"
-name         = "Idle-air term vs airflow"
+name         = "Gated term vs airflow"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -3537,12 +3537,12 @@ src          = "anti-definition/trace-7.md §6, §9; runs g4-cf43_4d, g4v-cf43"
 
 [function.da62_013d]
 addr       = "0xDA62"
-name       = "Idle-air term factor A"
+name       = "Gated term factor A"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
+x_name     = "Input"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 1
@@ -3554,12 +3554,12 @@ src        = "anti-definition/trace-7.md §6; return 0xB28C"
 
 [function.da6e_013e]
 addr       = "0xDA6E"
-name       = "Idle-air term factor B"
+name       = "Gated term factor B"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
+x_name     = "Input"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 1
