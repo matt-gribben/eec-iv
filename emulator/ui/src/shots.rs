@@ -17,7 +17,7 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-78, skipped
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-80, skipped
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
@@ -675,6 +675,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     identity(kind, rom, other, out);
     edis(kind, out);
     edis_codes(kind, out);
+    edis_bench(kind, out);
     definitions(kind, out);
 }
 
@@ -1560,9 +1561,10 @@ fn edis(kind: ThemeKind, out: &mut Out) {
             a.show_identity(false);
             cx.notify();
         });
-        // Manual, the A/D inputs of run lookups_1500 and the PIP control at 1500 rpm.
+        // Manual, the A/D inputs of run lookups_1500 and the PIP control at 1500 rpm. ANY1 opened
+        // on its bench (S4), whose KOEO presets moved TP and NDS: back to the run's 0x200.
         s.app(|a, _, cx| {
-            for (ch, v) in [(6, 0x180), (8, 0x100), (9, 0x180)] {
+            for (ch, v) in [(6, 0x180), (7, 0x200), (8, 0x100), (9, 0x180), (10, 0x200)] {
                 a.machine.set_ad(ch, v);
             }
             a.set_inputs(|i| {
@@ -1640,6 +1642,14 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
     s.tab(BottomTab::Vehicle);
     s.click_segment("vehicle-select", 0, PLANT_SEG_W);
     assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "76: Manual");
+    // ANY1 opened on its bench (S4): its KOEO presets (MAF, TP, NDS) back to 0x200, so nothing
+    // but STI is driven.
+    s.app(|a, _, cx| {
+        for ch in [6, 7, 10] {
+            a.machine.set_ad(ch, 0x200);
+        }
+        cx.notify();
+    });
     s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
     s.scroll("periph", 0., -100.);
     let at = s.centre("@sti");
@@ -1683,6 +1693,52 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
     let v = s.app(|a, _, _| a.machine.periph_view()).expect("a ROM");
     assert!(!v.hso_log_full && v.hso_fired > 10_000, "78: the log raised, not full: {} fired", v.hso_fired);
     s.shot_main(out, "78-edis-hso-log");
+    drop(s);
+}
+
+/// ANY1's KOEO on its bench (EDIS E4 S4): Bench (a click), 3 s, Codes, a click on Run KOEO, 10x
+/// until the routine ends, paused: 111, separator, 111 and the routine's pass (79); then Inputs,
+/// scrolled to the HSI pins: IDM (HSI 7) lit at 2 kHz and A/C (HSI 4) held low, both driven by the
+/// bench (80).
+fn edis_bench(kind: ThemeKind, out: &mut Out) {
+    use crate::controls::Driver;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "79: Bench");
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "79: Run KOEO runs the self-test");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..30 {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    s.app(|a, _, _| a.pause());
+    let (status, passed, failed) = s.app(|a, _, _| a.routine.as_ref().map(|r| (r.status.clone(), r.passed, r.failed)).expect("the KOEO run"));
+    assert_eq!((status, passed, failed), (eec_emu::routine::RunStatus::Finished, 1, 0), "79: KOEO passed");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "79");
+    s.shot_main(out, "79-edis-koeo-bench");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let (drivers, ac, idm) = s.app(|a, _, _| {
+        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        ((a.machine.hsi_driver(4), a.machine.hsi_driver(7)), p.hsi_pins() >> 4 & 1, crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.map(|r| r.0))
+    });
+    assert_eq!((drivers, ac), ((Some(Driver::Bench), Some(Driver::Bench)), 0), "80: A/C held low by the bench");
+    assert!(idm.is_some_and(|hz| (hz - 2000.0).abs() < 20.0), "80: IDM at 2 kHz: {idm:?}");
+    s.shot_main(out, "80-edis-bench-inputs");
     drop(s);
 }
 

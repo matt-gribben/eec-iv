@@ -1142,7 +1142,9 @@ impl Machine {
         }
     }
 
-    /// HSI pins driven by a generator or by the plant (their switches have no effect).
+    /// HSI pins driven by a generator or by the plant (their switches have no effect): the
+    /// plant's own pins (on the bench its rest-low lines and IDM heartbeat, `A9lBench::owned_hsi`),
+    /// the PIP control's generator and the bench's BP wave.
     // Gate: CONSUMERS[bench] "ui bench plant" (the BP wave's pin).
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
@@ -1178,10 +1180,15 @@ impl Machine {
     fn apply_inputs(&mut self) {
         let plant = self.plant();
         if self.model.as_ref().map(Model::plant) != Some(plant).filter(|&p| p != Plant::None) {
-            if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.cpu.as_mut()) {
-                // The engine leaves: stop its crank signal and road-speed pulses.
-                e.key_off(cpu);
-                cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+            match (self.model.as_mut(), self.cpu.as_mut()) {
+                (Some(Model::Engine(e)), Some(cpu)) => {
+                    // The engine leaves: stop its crank signal and road-speed pulses.
+                    e.key_off(cpu);
+                    cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                }
+                // The bench leaves: its IDM heartbeat stops.
+                (Some(Model::Bench(b)), Some(cpu)) => b.leave(cpu),
+                _ => {}
             }
             let profile = self.profile();
             self.model = match plant {
@@ -2165,6 +2172,8 @@ pub(crate) mod tests {
         let seven = (vec![159, 121, 522, 539, 226, 565, 556], vec![512]);
         let slice = 800_000; // one 16 ms tick at 10x
         let mut m = crate::test_library::machine();
+        // Manual before the load: ANY1 has a bench (S4) and would open on it, with its presets.
+        m.set_inputs(|i| i.plant = Plant::None);
         m.load(Rom::from_path(path.clone()).expect("ANY1 is in the repository")).expect("ANY1 loads");
         assert_eq!(m.found.state, LedgerState::Beside);
         assert_eq!((m.sto_line(), m.mil_lamp()), (Some(Pin::Hso(9)), MilLamp::NoLamp));
@@ -2978,7 +2987,8 @@ pub(crate) mod tests {
     /// U1: ANY1 opens through the ledger beside it with its definition, its pin names (A/D, HSI,
     /// LSO, BIDI and HSO) and its key cycle: the key Off then On keeps the KAM 0x0700-0x07FF and
     /// clears the RAM below it. Key cycle, Codes and the STI switch are enabled (S3: ANY1
-    /// declares self_test); the Dashboard, Bench and Engine give their capability tooltips.
+    /// declares self_test), and so is the Vehicle selector's Bench (S4: ANY1 declares bench); the
+    /// Dashboard and Engine give their capability tooltips.
     #[test]
     fn any1_opens_with_its_definition_labels_and_key_cycle() {
         let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
@@ -2997,12 +3007,8 @@ pub(crate) mod tests {
         // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
         assert!(m.enabled(Command::KeyCycle));
         assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
-        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch)), (Ok(()), Ok(())));
-        for (c, why) in [
-            (Control::Dashboard, "No dashboard profile for this strategy"),
-            (Control::VehicleBench, "No engine profile for this strategy"),
-            (Control::VehicleEngine, "No engine profile for this strategy"),
-        ] {
+        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench)), (Ok(()), Ok(()), Ok(())));
+        for (c, why) in [(Control::Dashboard, "No dashboard profile for this strategy"), (Control::VehicleEngine, "No engine profile for this strategy")] {
             assert_eq!(m.gate(c), Err(why), "{c:?}");
         }
         m.break_on.watchdog = false;
@@ -3058,6 +3064,8 @@ pub(crate) mod tests {
     fn any1_manual_pip_drives_its_tables_and_hso_channels() {
         let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
         let mut m = crate::test_library::machine();
+        // Manual before the load, so the bench's KOEO presets (S4) never apply.
+        m.set_inputs(|i| i.plant = Plant::None);
         m.load(rom).unwrap();
         m.break_on.watchdog = false;
         m.set_inputs(|i| {
@@ -3082,6 +3090,57 @@ pub(crate) mod tests {
             let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states);
             assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
         }
+    }
+
+    /// U5 (EDIS E4 S4): ANY1 declares `bench`, so it opens on the Bench like A9L. The bench holds
+    /// A/C (HSI 4) low and drives the IDM heartbeat on HSI 7 at 2 kHz; both are the bench's lines,
+    /// shown as driven by it (indicators, not switches), and a switch the user sets on either
+    /// changes nothing. Manual gives both back, the heartbeat stopped.
+    #[test]
+    fn any1_bench_drives_idm_and_holds_ac_low() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!((m.gate(Control::VehicleBench), m.plant()), (Ok(()), Plant::Bench));
+        assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "the bench's KOEO presets");
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| {
+            i.pins[4] = true;
+            i.pins[7] = true;
+        });
+        run_sliced(&mut m, 1.0, 100_000);
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (Some(Driver::Bench), Some(Driver::Bench)));
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
+        for i in [4, 7] {
+            let c = crate::controls::hsi_pin(&m, i, false);
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(_)), "HSI {i}: an indicator, {:?}", c.kind);
+        }
+        // Manual: the user's switches again, and no heartbeat.
+        m.set_inputs(|i| i.plant = Plant::None);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7), p.hsi_square_wave(7)), (None, None, 0));
+        assert_eq!(p.hsi_pins() >> 4 & 1, 1, "the user's A/C switch");
+    }
+
+    /// U5: the built-in KOEO routine (`expect codes pass`) on ANY1 with the Bench, the machine as
+    /// its host at test speed: it passes, 111 then 111 after the separator, from HSO 9.
+    #[test]
+    fn the_koeo_routine_passes_on_any1_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        assert!(run.log.iter().any(|l| l.text == "codes pass"));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
     }
 
     /// T4J1, VET1 and ANTI (EDIS E4 S1b) open through the ledger beside them with their
