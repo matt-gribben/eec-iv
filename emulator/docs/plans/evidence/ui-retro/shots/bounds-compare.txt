@@ -80,3 +80,6 @@
 80-edis-bench-inputs: same (14 panels)
 81-edis-dashboard: same (5 panels)
 82-edis-no-sequential: same (5 panels)
+83-edis-engine: same (21 panels)
+84-edis-dyno-hso: same (21 panels)
+85-edis-dashboard-spark: same (5 panels)
