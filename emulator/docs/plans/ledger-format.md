@@ -890,7 +890,12 @@ but `fuel_in_sync`.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
   (EDIS E4 S6). Absent, each feeds one. Present, it has one entry per injector ("engine needs
   plant.injector_cylinders with one entry per injector"), each 1-8 ("v is an array of cylinder
-  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it.
+  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it. With it the plant counts
+  every pulse (bank fire, EDIS E4 S7): fuel per engine cycle on a signal is its cylinders times
+  the grams of each pulse that ended in the last cycle, each less its own dead time. Without it
+  the plant takes each injector's latest pulse once per cycle. `EngineSim::fuelled_cylinders` is
+  the sum (or the signal count), and the session's `spark_only` compares it with the geometry's
+  cylinders.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
   Images with no engine profile keep 4 (§10.4).
 
@@ -1848,8 +1853,8 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `EngineSim::a9l()` (818) | wrapper (§7.3) |
 | `attach`: BP wave always (845-869) | the `[bench] bp` signal and `bp_half_period_states` |
 | `select_ignition` (874-904): fuel side keeps the profile's injectors | Stays (M), with injectors from the profile |
-| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr`. `isc` is a `Pin` (EDIS E4 S6): an LSO bit is read as today; an HSO channel reads 0 duty until the plant reads HSO duty (E4 S7) |
-| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1). Each is a `Pin` (EDIS E4 S6): a BIDI bit is read as today; an LSO or port-out bit reads off until the plant samples it (E4 S7) |
+| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr`. `isc` is a `Pin` (EDIS E4 S6): an LSO bit is read as today; an HSO channel's duty is read over the whole cycles of the last 50 ms from its edge ring, or its level when no cycle lies in the window (EDIS E4 S7, D11) |
+| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1). Each is a `Pin` (EDIS E4 S6): the plant samples both at each step wherever they are (`Pin::output_on`; a BIDI bit as before), and thermactor air is on when both are (EDIS E4 S7) |
 | `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]`; TAR and SCCS are written only when the profile has the channel and its count (EDIS E4 S6) |
 | `drive_inputs`: EVP formula `96 + 400·…` | Stays (PM) |
 | `drive_inputs`: VSS wave pin | signal `vss` |

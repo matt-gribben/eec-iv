@@ -28,11 +28,20 @@ use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel};
 use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
-use crate::periph::STATES_PER_SECOND;
+use crate::periph::{HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord, STATES_PER_SECOND};
 use crate::power::Supply;
+use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
 
 const SPS: f64 = STATES_PER_SECOND as f64;
+
+/// The window an idle-air valve on an HSO channel is measured over: 50 ms, whole cycles from the
+/// channel's edge ring (8 cycles at ANY1's 160 Hz).
+const ISC_HSO_WINDOW: u64 = STATES_PER_SECOND / 20;
+
+/// Ended pulses kept per injector signal for bank-fire fuel (more than one engine cycle's worth
+/// at any speed the strategies run: two scheduled pulses per cycle and their extra ones).
+const PULSES_KEPT: usize = 32;
 
 /// Physics step: 1 ms of emulated time.
 pub const STEP_STATES: u64 = 5_000;
@@ -599,9 +608,64 @@ pub struct EngineOutputs {
     pub inj_pulses: u64,
     /// Injector open time, all cylinders, in the latest step's window (states).
     pub inj_open_states: u64,
-    /// Idle-air (LSO 3) and EGR vacuum regulator (LSO 2) duty, averaged over ~0.1 s.
+    /// Idle-air valve (the profile's `isc`: an LSO bit, or an HSO channel's duty over whole
+    /// cycles) and EGR vacuum regulator (LSO 2 on A9L) duty, averaged over ~0.1 s.
     pub isc_duty: f64,
     pub evr_duty: f64,
+}
+
+/// One injector signal's pulses for bank-fire fuel (D12): a cursor on its HSO edge ring, the
+/// rising edge of the pulse in progress, and the pulses that ended, (clear state, grams), oldest
+/// first, at most [`PULSES_KEPT`].
+#[derive(Clone, Default)]
+struct PulseLog {
+    seen: u64,
+    rise: Option<u64>,
+    ended: VecDeque<(u64, f64)>,
+}
+
+impl PulseLog {
+    /// A log that reads `ring` from now on; a pulse in progress keeps its rising edge.
+    fn at(ring: &HsoEdgeRing) -> PulseLog {
+        PulseLog { seen: ring.total(), rise: ring.iter().last().filter(|e| e.high).map(|e| e.state), ended: VecDeque::new() }
+    }
+
+    /// Reads the edges pushed since the last read, pairing each falling edge with the rising edge
+    /// before it, and logs each pulse's `grams` of its width in states. If the ring overwrote
+    /// edges not yet read, the step's `pulses` (the record's new clears) share its `high` states
+    /// evenly instead, ending at the record's latest clear, and this returns false.
+    fn read(&mut self, ring: &HsoEdgeRing, rec: &HsoPinRecord, pulses: u64, high: u64, grams: impl Fn(u64) -> f64) -> bool {
+        let new = ring.total().saturating_sub(self.seen);
+        self.seen = ring.total();
+        if new > HSO_EDGE_RING as u64 {
+            for _ in 0..pulses {
+                self.push(rec.last_clear, grams(high / pulses));
+            }
+            self.rise = ring.iter().last().filter(|e| e.high).map(|e| e.state);
+            return false;
+        }
+        let held = ring.total().min(HSO_EDGE_RING as u64);
+        for e in ring.iter().skip((held - new) as usize) {
+            if e.high {
+                self.rise = Some(e.state);
+            } else if let Some(r) = self.rise.take() {
+                self.push(e.state, grams(e.state.saturating_sub(r)));
+            }
+        }
+        true
+    }
+
+    fn push(&mut self, clear: u64, grams: f64) {
+        if self.ended.len() == PULSES_KEPT {
+            self.ended.pop_front();
+        }
+        self.ended.push_back((clear, grams));
+    }
+
+    /// Grams of the pulses that ended after state `from`.
+    fn grams_since(&self, from: f64) -> f64 {
+        self.ended.iter().filter(|&&(t, _)| t as f64 > from).map(|&(_, g)| g).sum()
+    }
 }
 
 /// The engine simulator. Includes the profile's bench models (OCC and the fuel-pump monitor).
@@ -640,10 +704,16 @@ pub struct EngineSim {
     lso_high: [u64; 8],
     vss_half: u64,
     attached: bool,
-    /// Fuel per engine cycle per bank (g), from each injector's latest pulse.
+    /// Fuel per engine cycle per bank (g), from each injector's latest pulse, or with
+    /// `[plant] injector_cylinders` from every pulse in the last cycle.
     fuel_step: PerBank,
-    /// BIDI output latch at the last step (the profile's `am1` and `am2` bits).
-    bidi: u8,
+    /// Bank-fire bookkeeping, one per injector signal (in `IoMap::inj_hso` order).
+    pulse_logs: Vec<PulseLog>,
+    /// Steps at which an injector signal's edge ring had overwritten edges not yet read, so its
+    /// pulses were split evenly from the record's totals instead (D12; not expected at 1 ms).
+    pulse_overruns: u64,
+    /// Thermactor air on at the last step: the profile's `am1` and `am2` pins both on.
+    am_on: bool,
     /// Vehicle speed, m/s.
     speed_ms: f64,
     /// Smoothed fuel mass flow per bank, g/s.
@@ -710,7 +780,9 @@ impl EngineSim {
             vss_half: 0,
             attached: false,
             fuel_step: PerBank::new(banks),
-            bidi: 0,
+            pulse_logs: vec![PulseLog::default(); injectors],
+            pulse_overruns: 0,
+            am_on: false,
             speed_ms: 0.0,
             fuel_bank_gps: PerBank::new(banks),
             exh_ring: vec![PerBank::new(banks); EXH_RING],
@@ -728,6 +800,13 @@ impl EngineSim {
     /// The engine profile it runs on.
     fn profile(&self) -> &'static EngineProfile {
         self.cfg.ledger.engine()
+    }
+
+    /// The cylinders the injector signals fuel: the sum of `[plant] injector_cylinders`, or one
+    /// per injector signal without the key.
+    pub fn fuelled_cylinders(&self) -> usize {
+        let prof = self.profile();
+        prof.inj_cylinders.as_ref().map_or(prof.inj_hso.len(), |c| c.iter().map(|&n| n as usize).sum())
     }
 
     /// Set the engine and its sensors to `c` everywhere (a cold start at a given temperature, or
@@ -782,6 +861,9 @@ impl EngineSim {
         for ch in 0..10 {
             self.seen_clears[ch] = p.hso_records[ch].clears;
             self.seen_high[ch] = p.hso_records[ch].high_states;
+        }
+        for (log, &ch) in self.pulse_logs.iter_mut().zip(&self.cfg.io.inj_hso) {
+            *log = PulseLog::at(&p.hso_edges[ch as usize]);
         }
         self.lso_last = p.lso;
         self.lso_since = p.states;
@@ -984,7 +1066,12 @@ impl EngineSim {
         // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
-        let dead = self.profile().injector_dead_time(self.state.vbat);
+        //
+        // With `[plant] injector_cylinders` (bank fire, D12) every pulse counts instead: fuel per
+        // engine cycle on a signal is its cylinders times the grams of each pulse that ended in
+        // the last cycle, each pulse less its own dead time.
+        let prof = self.profile();
+        let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
@@ -993,13 +1080,24 @@ impl EngineSim {
             let r = p.hso_records[ch as usize];
             let ch = ch as usize;
             let pulses = r.clears - self.seen_clears[ch];
+            let high = r.high_states - self.seen_high[ch];
             if pulses != 0 {
                 self.out.inj_pulses += pulses;
                 self.seen_clears[ch] = r.clears;
                 self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / SPS * 1e3;
             }
-            open += r.high_states - self.seen_high[ch];
+            open += high;
             self.seen_high[ch] = r.high_states;
+            if let Some(cylinders) = &prof.inj_cylinders {
+                let cfg = &self.cfg;
+                let grams = |width: u64| cfg.injector_grams((width as f64 / SPS - dead).max(0.0));
+                let log = &mut self.pulse_logs[cyl];
+                if !log.read(&p.hso_edges[ch], &r, pulses, high, grams) {
+                    self.pulse_overruns += 1;
+                }
+                self.fuel_step[bank] += cylinders[cyl] as f64 * log.grams_since(now as f64 - cycle); // per engine cycle
+                continue;
+            }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
@@ -1008,25 +1106,32 @@ impl EngineSim {
         }
         self.out.inj_open_states = open;
         self.fuel_since_crank += open;
-        self.bidi = p.bidir_out;
+        let (lso, bidi) = (p.lso, p.bidir_out);
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
-        self.lso_account(now, p.lso);
+        self.lso_account(now, lso);
         let k = (dt / 0.1).min(1.0);
         let duty = |bit: u8, high: &mut [u64; 8]| {
             let d = high[bit as usize] as f64 / STEP_STATES as f64;
             high[bit as usize] = 0;
             d.min(1.0)
         };
-        let prof = self.profile();
-        // ISC on an LSO bit; an HSO channel reads 0 here.
+        // ISC on an LSO bit: its high time in the step. On an HSO channel (D11): the duty over
+        // the whole cycles of the last 50 ms from the channel's edges (the record only grows at a
+        // pulse's end, a whole 6.25 ms pulse at 160 Hz), or the pin's level when no cycle lies in
+        // the window (0 % or 100 %).
         let isc = match prof.isc {
             Pin::Lso(b) => duty(b, &mut self.lso_high),
+            Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
+                ring.rate(now, ISC_HSO_WINDOW).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
+            }),
             _ => 0.0,
         };
         let evr = duty(prof.lso_evr, &mut self.lso_high);
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
+        // Thermactor air: both AM pins on, wherever the profile puts them.
+        self.am_on = prof.am1.output_on(lso, bidi, &cpu.bus) && prof.am2.output_on(lso, bidi, &cpu.bus);
     }
 
     /// Adds the time since the last LSO change to the high-time totals of the bits that were set.
@@ -1103,10 +1208,8 @@ impl EngineSim {
         self.exh_ring[self.exh_head] = s.lambda;
         let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
         let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
-        let prof = self.cfg.ledger.engine();
-        // AM on a BIDI bit, as sampled in `measure`; any other pin reads off here.
-        let am_on = |p: Pin| matches!(p, Pin::Bidi(b) if self.bidi >> b & 1 == 1);
-        let upstream_air = am_on(prof.am1) && am_on(prof.am2);
+        // AM1 and AM2 as sampled in `measure`.
+        let upstream_air = self.am_on;
         for b in 0..banks {
             let l = seen.bank_or_last(b);
             s.lambda_exh[b] = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
@@ -1490,6 +1593,239 @@ mod tests {
                 assert_eq!(banks, 2, "{ignition:?}");
                 assert!(fuel[bank] > 0.0 && fuel[1 - bank] == 0.0, "{ignition:?}: injector {} fuels {fuel:?}", inj + 1);
             }
+        }
+    }
+
+    // ------------------------------------------------- the plant follows the profile (EDIS E4 S7)
+
+    /// A copy of GUFB's ledger with `edit` applied to its engine profile: a synthetic profile for
+    /// the plant's profile-driven paths.
+    fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> &'static StrategyLedger {
+        let mut l = crate::library::tests::gufb().clone();
+        edit(l.profile.engine.as_mut().unwrap());
+        Box::leak(Box::new(l))
+    }
+
+    /// GUFB's profile with two injector signals, HSO 6 and 7, one per bank, each fuelling three
+    /// cylinders (ANY1's bank fire).
+    fn bank_fire(e: &mut EngineProfile) {
+        (e.inj_hso, e.inj_bank, e.inj_cylinders) = (vec![6, 7], vec![0, 1], Some(vec![3, 3]));
+    }
+
+    /// The engine on `l` alone (a blank ROM that never runs), on the dyno at 1500 RPM with the
+    /// calibration not read, the battery held at its charging volts (so the dead time is one
+    /// value), attached at state 0.
+    fn dyno(l: &'static StrategyLedger) -> (Cpu, EngineSim) {
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) };
+        let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
+        let mut e = EngineSim::new(cfg);
+        (e.ctl.hold_rpm, e.ctl.rpm, e.ctl.mode, e.state.rpm) = (true, 1500.0, EngineMode::Run, 1500.0);
+        e.update(&mut cpu);
+        (cpu, e)
+    }
+
+    /// Sets HSO channel `ch` high or low at `state`, as the peripheral's own pin does: its bit,
+    /// its record and its edge ring.
+    fn hso_edge(p: &mut crate::periph::Periph, ch: usize, state: u64, high: bool) {
+        let m = 1u16 << ch;
+        if (p.hso_pins & m != 0) == high {
+            return;
+        }
+        let r = &mut p.hso_records[ch];
+        if high {
+            p.hso_pins |= m;
+            (r.last_set, r.sets) = (state, r.sets + 1);
+        } else {
+            p.hso_pins &= !m;
+            (r.last_clear, r.clears, r.high_states) = (state, r.clears + 1, r.high_states + (state - r.last_set));
+        }
+        p.hso_edges[ch].push(crate::periph::HsoEdge { state, high });
+    }
+
+    /// Runs `secs` of 1 ms steps, giving each step the HSO edges `pulses(from, to)` returns as
+    /// (channel, state, high) in (from, to], in time order, before the engine's update.
+    fn run_with(cpu: &mut Cpu, e: &mut EngineSim, secs: f64, pulses: &dyn Fn(u64, u64) -> Vec<(usize, u64, bool)>) {
+        for _ in 0..(secs * 1000.0).round() as usize {
+            let from = cpu.bus.periph.states;
+            let to = from + STEP_STATES;
+            for (ch, at, high) in pulses(from, to) {
+                hso_edge(&mut cpu.bus.periph, ch, at, high);
+            }
+            cpu.bus.periph.states = to;
+            e.update(cpu);
+        }
+    }
+
+    /// A square wave on `ch`: a rise every `period` states from state `period`, high for `width`.
+    fn wave(ch: usize, period: u64, width: u64) -> impl Fn(u64, u64) -> Vec<(usize, u64, bool)> {
+        move |from, to| {
+            let mut out = Vec::new();
+            for k in (from / period).max(1)..=to / period + 1 {
+                let rise = k * period;
+                for (at, high) in [(rise, true), (rise + width, false)] {
+                    if at > from && at <= to {
+                        out.push((ch, at, high));
+                    }
+                }
+            }
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        }
+    }
+
+    /// D11: an idle-air valve on an HSO channel reads its duty over whole cycles from the edge
+    /// ring, at 160 Hz (ANY1's ISC, period 6.25 ms) where one 1 ms step can hold a whole pulse's
+    /// end and the next ones none; with no cycle in the window, the pin's level. 99 % is ANY1's
+    /// cranking duty (FACT, ANY1.md section 8.7).
+    #[test]
+    fn isc_duty_from_an_hso_channel() {
+        let (mut cpu, mut e) = dyno(gufb_with(|e| e.isc = Pin::Hso(9)));
+        let period = STATES_PER_SECOND / 160;
+        run_with(&mut cpu, &mut e, 0.6, &|_, _| Vec::new());
+        assert_eq!(e.out.isc_duty, 0.0, "0 %: the pin low, no edges");
+        for duty in [0.40, 0.99] {
+            let w = wave(9, period, (duty * period as f64).round() as u64);
+            run_with(&mut cpu, &mut e, 0.8, &w);
+            assert!((e.out.isc_duty - duty).abs() < 0.005, "{duty}: {}", e.out.isc_duty);
+        }
+        // 100 %: the pin stays high with no edge; once the window holds no cycle, its level.
+        let now = cpu.bus.periph.states;
+        hso_edge(&mut cpu.bus.periph, 9, now + 1, true);
+        run_with(&mut cpu, &mut e, 0.8, &|_, _| Vec::new());
+        assert!((e.out.isc_duty - 1.0).abs() < 0.005, "100 %: {}", e.out.isc_duty);
+        // GUFB's own ISC (LSO 3) still reads its LSO bit: HSO 9 driven there reads nothing.
+        let (mut cpu, mut g) = dyno(crate::library::tests::gufb());
+        run_with(&mut cpu, &mut g, 0.6, &wave(9, period, period / 2));
+        assert_eq!(g.out.isc_duty, 0.0);
+    }
+
+    /// The grams one pulse of `states` delivers on `e`, less one dead time at its battery.
+    fn pulse_grams(e: &EngineSim, states: u64) -> f64 {
+        e.cfg.injector_grams((states as f64 / SPS - e.profile().injector_dead_time(e.state.vbat)).max(0.0))
+    }
+
+    /// D12: with `[plant] injector_cylinders`, every pulse counts: a signal pulsing twice per
+    /// engine cycle (once per revolution) and feeding three cylinders gives its bank six times
+    /// one pulse's grams per cycle; the other bank, with no pulse, none.
+    #[test]
+    fn bank_fire_pulses_each_fuel_their_cylinders() {
+        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        assert_eq!(e.fuelled_cylinders(), 6);
+        // 1500 RPM: one revolution is 40 ms, 200,000 states; a 3 ms pulse.
+        let (rev, width) = (STATES_PER_SECOND * 60 / 1500, 15_000);
+        run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
+        let want = 6.0 * pulse_grams(&e, width);
+        assert!(want > 0.0);
+        assert!((e.fuel_step[0] - want).abs() < 1e-12 * want, "{} against {want}", e.fuel_step[0]);
+        assert_eq!(e.fuel_step[1], 0.0);
+        assert_eq!(e.pulse_overruns, 0);
+        // Without the key the same pulses give the latest pulse once per cycle, one cylinder.
+        let (mut cpu, mut a) = dyno(gufb_with(|p| (p.inj_hso, p.inj_bank) = (vec![6, 7], vec![0, 1])));
+        assert_eq!(a.fuelled_cylinders(), 2);
+        run_with(&mut cpu, &mut a, 0.5, &wave(6, rev, width));
+        assert!((a.fuel_step[0] - want / 6.0).abs() < 1e-12 * want);
+    }
+
+    /// D12: an asynchronous short pulse that ends in the same step as a scheduled one adds its
+    /// own grams times the signal's cylinders, each pulse less its own dead time, and every
+    /// edge is read from the ring (no overrun). Two pulses of one pin can end in one 1 ms step
+    /// only if the second is shorter than the step, and GUFB's dead time at 14.2 V is 0.91 ms,
+    /// so the synthetic profile's dead-time curve is scaled to a quarter (0.23 ms).
+    #[test]
+    fn an_extra_pulse_adds_only_its_own_fuel() {
+        let (mut cpu, mut e) = dyno(gufb_with(|e| {
+            bank_fire(e);
+            e.dead_time.y_scale /= 4.0;
+        }));
+        // A 2.2 ms scheduled pulse, which ends 1,000 states into a step, and a 0.6 ms one that
+        // starts 200 states after it and ends in the same step.
+        let (rev, width, extra) = (STATES_PER_SECOND * 60 / 1500, 11_000, 3_000);
+        run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
+        let steady = e.fuel_step[0];
+        let next = (cpu.bus.periph.states / rev + 1) * rev;
+        let (fall, x_rise) = (next + width, next + width + 200);
+        assert_eq!((fall - 1) / STEP_STATES, (x_rise + extra - 1) / STEP_STATES, "both end in one step");
+        let pulses = move |from: u64, to: u64| {
+            let mut out = wave(6, rev, width)(from, to);
+            out.extend([(6, x_rise, true), (6, x_rise + extra, false)].into_iter().filter(|&(_, at, _)| at > from && at <= to));
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        };
+        let steps = (x_rise + extra).div_ceil(STEP_STATES) - cpu.bus.periph.states / STEP_STATES;
+        run_with(&mut cpu, &mut e, steps as f64 / 1000.0, &pulses);
+        let (one, short) = (pulse_grams(&e, width), pulse_grams(&e, extra));
+        assert!(short > 0.0, "the short pulse is longer than its dead time");
+        let want = 3.0 * (2.0 * one + short);
+        assert!((e.fuel_step[0] - want).abs() < 1e-12 * want, "{} against {want} (steady {steady})", e.fuel_step[0]);
+        // One dead time less than the scheduled pulse stretched by the short one's width.
+        let stretched = 3.0 * (pulse_grams(&e, width + extra) - one);
+        assert!(e.fuel_step[0] - steady < stretched, "{} against {stretched}", e.fuel_step[0] - steady);
+        assert_eq!(e.pulse_overruns, 0);
+        // A cycle later the extra pulse has left the window.
+        run_with(&mut cpu, &mut e, 0.1, &wave(6, rev, width));
+        assert!((e.fuel_step[0] - steady).abs() < 1e-12 * steady);
+    }
+
+    /// E4: thermactor air from the profile's AM pins wherever they are: ANY1's AM1 on LSO 0 and
+    /// AM2 on port 0x092F bit 4. Both on lean what the EGO sensors see; with the port bit off
+    /// the BIDI latch (GUFB's AM pins) changes nothing.
+    #[test]
+    fn air_management_on_a_port_out_pin() {
+        let l = gufb_with(|e| {
+            bank_fire(e);
+            (e.am1, e.am2) = (Pin::Lso(0), Pin::PortOut { addr: 0x092F, bit: 4 });
+        });
+        let (mut cpu, mut e) = dyno(l);
+        let fuel = wave(6, STATES_PER_SECOND * 60 / 1500, 15_000);
+        let fuel = move |from, to| {
+            let mut out = fuel(from, to);
+            out.extend(out.clone().into_iter().map(|(_, at, high)| (7, at, high)));
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        };
+        let ratio = |e: &EngineSim| e.state.lambda_exh[0] / e.state.lambda[0];
+        cpu.bus.periph.lso = 0x01;
+        cpu.bus.mem[0x092F] = 0x10;
+        run_with(&mut cpu, &mut e, 1.0, &fuel);
+        assert!(e.am_on && e.state.lambda[0] > 0.0);
+        assert!((ratio(&e) - (1.0 + e.cfg.air_injection)).abs() < 1e-3, "{}", ratio(&e));
+        cpu.bus.mem[0x092F] = 0x00;
+        cpu.bus.periph.bidir_out = 0xFF;
+        run_with(&mut cpu, &mut e, 0.5, &fuel);
+        assert!(!e.am_on && (ratio(&e) - 1.0).abs() < 1e-3, "{}", ratio(&e));
+    }
+
+    /// E9: a profile with no TAR or SCCS signal leaves those A/D channels to the inputs: the
+    /// plant neither writes nor owns them. GUFB's plant writes its 700 and 690 counts there.
+    #[test]
+    fn no_tar_or_sccs_channel_is_left_to_the_inputs() {
+        let g = gufb_engine();
+        let (tar, sccs) = (g.ad.tar.unwrap(), g.ad.sccs.unwrap());
+        let l = gufb_with(|e| {
+            (e.ad.tar, e.ad.sccs, e.inputs.tar_counts, e.inputs.sccs_counts) = (None, None, None, None);
+            e.driven_ad &= !(1 << tar | 1 << sccs);
+        });
+        for (l, want) in [(l, (333, 444)), (crate::library::tests::gufb(), (700, 690))] {
+            let (mut cpu, mut e) = dyno(l);
+            (cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]) = (333, 444);
+            run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
+            assert_eq!((cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]), want);
+            assert_eq!(e.owned_ad() >> tar & 1 == 1 && e.owned_ad() >> sccs & 1 == 1, want != (333, 444));
+        }
+    }
+
+    /// F13: below the MAF curve (no flow) the plant writes the profile's zero-flow counts; GUFB,
+    /// which does not write the key, still gets 117.
+    #[test]
+    fn maf_zero_flow_from_the_profile() {
+        let maf = gufb_engine().ad.maf;
+        for (l, want) in [(gufb_with(|e| e.inputs.maf_zero_flow_counts = 16), 16), (crate::library::tests::gufb(), 117)] {
+            let (mut cpu, mut e) = dyno(l);
+            (e.ctl.hold_rpm, e.ctl.mode, e.state.rpm, e.state.airflow_kgh) = (false, EngineMode::Off, 0.0, 0.0);
+            run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
+            assert_eq!(e.state.airflow_kgh, 0.0);
+            assert_eq!(cpu.bus.periph.ad_inputs[maf], want);
         }
     }
 

@@ -569,7 +569,7 @@ The `ignition` object:
 | `selector`, `pipsc`, `pipsc_ignored` | the calibration bytes as read: the ignition selector (absent when the strategy's engine profile has none) and PIPs per cycle; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
 | `hphidres` | the selector again, under GUFB's name for it: present only when the selector is A9L's Hphidres |
 | `cylinders`, `pips_per_rev`, `firing_order` | the engine geometry the ignition runs |
-| `spark_only` | the geometry has fewer cylinders than the fuel side has injectors (a synthetic EDIS-4 or EDIS-6 on A9L) |
+| `spark_only` | the geometry's cylinders differ from the cylinders the injectors fuel (the sum of `[plant] injector_cylinders`, or one per injector signal without it): a synthetic EDIS-4 or EDIS-6 on A9L checks spark only; an EDIS-6 on two bank-fire signals of three cylinders each is fuelled |
 | `synced`, `los` | EDIS crank sync; limp-home timing |
 | `saw_us` | EDIS: SAW high time in the latest read window, µs |
 | `commanded_adv`, `decoded_adv`, `fired_adv` | the module's advance (A9L Saftot), the advance decoded from its output, and the advance the ignition decided to fire the latest firing at |

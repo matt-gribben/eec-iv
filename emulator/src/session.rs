@@ -3503,7 +3503,7 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("cylinders", g.cylinders().into()),
         ("pips_per_rev", g.pips_per_rev().into()),
         ("firing_order", g.firing_order.clone().into()),
-        ("spark_only", (g.cylinders() as usize != e.cfg.io.inj_hso.len()).into()),
+        ("spark_only", (g.cylinders() as usize != e.fuelled_cylinders()).into()),
         ("synced", st.synced.into()),
         ("los", st.los.into()),
         ("saw_us", st.saw_us.into()),

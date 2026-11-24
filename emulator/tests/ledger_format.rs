@@ -678,7 +678,6 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "new", Capability::Bench, SIM),
         ("src/engine.rs", "profile", Capability::Engine, SIM),
         ("src/engine.rs", "attach", Capability::Bench, SIM),
-        ("src/engine.rs", "physics", Capability::Engine, SIM),
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),

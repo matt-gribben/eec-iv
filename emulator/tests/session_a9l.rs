@@ -822,6 +822,34 @@ fn engine_ignition_settings_and_status() {
     assert!((num(&ign, "landed_adv") - num(&ign, "fired_adv")).abs() < 0.05, "the spark landed where it was decided: {ign:?}");
 }
 
+/// E13 (EDIS E4 S7): `spark_only` compares the geometry's cylinders with the cylinders the
+/// injectors fuel, Σ `[plant] injector_cylinders` or one per injector signal. GUFB's own profile:
+/// the TFI's 8 against 8 injectors, then a forced EDIS-6's 6 (spark only). A GUFB copy with two
+/// bank-fire signals of three cylinders each: the EDIS-6 is fuelled (6 = 3 + 3, where the
+/// signal count, 2, would say spark only) and the TFI's 8 is not.
+#[test]
+fn spark_only_counts_cylinders_per_injector() {
+    use eec_emu::engine::IgnitionChoice;
+    use eec_emu::ledger::Registry;
+    let Some(rom) = common::a9l_image() else { return };
+    let mut l = common::gufb().clone();
+    let e = l.profile.engine.as_mut().unwrap();
+    (e.inj_hso, e.inj_bank, e.inj_cylinders) = (vec![6, 7], vec![0, 1], Some(vec![3, 3]));
+    let bank_fire = Registry::from_ledgers(vec![l]);
+    for (registry, tfi, edis6) in [(common::library(), false, true), (bank_fire, true, false)] {
+        let mut s = Session::with_registry(registry);
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        s.execute(secs(0.05)).unwrap();
+        let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
+        assert_eq!((num(&ign, "cylinders"), ign.get("spark_only").and_then(Value::as_bool)), (8.0, Some(tfi)), "{ign:?}");
+        s.execute(engine(|e| e.ignition = Some(IgnitionChoice::Edis6))).unwrap();
+        s.execute(secs(0.05)).unwrap();
+        let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
+        assert_eq!((num(&ign, "cylinders"), ign.get("spark_only").and_then(Value::as_bool)), (6.0, Some(edis6)), "{ign:?}");
+    }
+}
+
 // ------------------------------------------------------------------- the key and the phase (S4)
 
 /// A `key` command with no release.
