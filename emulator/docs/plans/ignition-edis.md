@@ -307,7 +307,7 @@ FACT unless marked (listings, ROM bytes, headless runs):
 
 ### What else `engine` needs from these strategies (beyond ignition)
 
-These are E4 plant work, not part of the ignition change. Each is FACT for the strategies named.
+These are E4 plant work, not part of the ignition change. Each is FACT for the strategies named, as the survey found them. For ANY1 the E4 build settled them (its ledger traces `isc`, `evr`, `fp`, `am1` and `am2`, `[plant] injector_cylinders` is (d), and it declares `engine`); the rows stand for ANTI, VET1 and the others.
 
 | Need | Strategies | Suggested change |
 |---|---|---|
@@ -329,8 +329,8 @@ Every `reference` there was compared with the reference image's bytes, each func
 up to the ROM's X = 0 pair, and each selector's `reference` agrees with `output` and `edis_from`
 as the loader check above would require (FACT, `tools/check_drafts.py`, 0 mismatches).
 Keys marked `# proposed` need the change above. The `[signals]` blocks leave out `isc`, `evr`,
-`fp`, `am1` and `am2` (UNKNOWN), so none of these strategies can declare `engine` until (a)-(c)
-are settled.
+`fp`, `am1` and `am2` (UNKNOWN as surveyed), so none of these strategies could declare `engine`
+until (a)-(c) were settled; ANY1 now does, from its ledger rather than these drafts.
 
 #### ANY1 (`v3-58665f2f`, ANY1.bin), EDIS-6
 

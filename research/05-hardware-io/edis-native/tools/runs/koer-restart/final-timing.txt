@@ -1,0 +1,42 @@
+koer.routine    0.00s L3   Step ambient 20 °C
+koer.routine    0.00s L4   Step warm-up rate 1x
+koer.routine    0.00s L5   Step engine at 88 °C
+koer.routine    0.00s L6   Step start: cranking
+koer.routine    0.02s L7   Step wait 30 s
+koer.routine   30.02s L8   Step STI grounded
+koer.routine   30.02s L9   Step wait until rpm >= 1350
+koer.routine   31.86s L10  Info idle raised for the test
+koer.routine   31.86s L11  Step wait 64 s
+koer.routine   95.86s L12  Info dynamic response: a brief wide throttle
+koer.routine   95.86s L13  Step throttle 60 %
+koer.routine   95.86s L14  Step wait 1 s
+koer.routine   96.86s L15  Step throttle 0 %
+koer.routine   96.86s L16  Step wait 35 s
+koer.routine  131.86s L17  Pass codes pass
+koer.routine  131.86s L18  Pass stalled clear: clear
+koer.routine  131.86s L19  Step STI open
+koer.routine  131.86s L0   Pass Finished: 2 passed
+richest λ before the goose 0.320
+after restart 4.06 s PowerUp Run 894 rpm λ 0.888
+after restart 4.08 s PowerUp Run 893 rpm λ 1.112
+after restart 4.10 s PowerUp Run 869 rpm λ 1.249
+after restart 4.12 s PowerUp Run 834 rpm λ 0.239
+after restart 4.14 s Crank Run 789 rpm λ 0.146
+after restart 4.16 s Crank Run 744 rpm λ 0.114
+after restart 4.18 s Crank Run 699 rpm λ 0.097
+after restart 4.20 s Crank Run 655 rpm λ 0.110
+after restart 4.22 s Underspeed Run 612 rpm λ 0.136
+after restart 4.24 s WarmUp Run 569 rpm λ 0.163
+after restart 4.26 s WarmUp Run 526 rpm λ 0.167
+after restart 4.28 s WarmUp Run 484 rpm λ 0.169
+after restart 4.30 s WarmUp Run 443 rpm λ 0.168
+after restart 4.32 s WarmUp Run 402 rpm λ 0.165
+after restart 4.34 s WarmUp Off 362 rpm λ 0.158
+after restart 4.36 s WarmUp Off 321 rpm λ 0.146
+after restart 4.38 s WarmUp Off 282 rpm λ 0.132
+after restart 4.40 s WarmUp Off 242 rpm λ 0.120
+after restart 4.42 s WarmUp Off 203 rpm λ 0.108
+after restart 4.44 s WarmUp Off 165 rpm λ 0.104
+restart 4.040 s after STI opened; Crank at up to 789 rpm
+test machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 196 filtered out; finished in 10.60s

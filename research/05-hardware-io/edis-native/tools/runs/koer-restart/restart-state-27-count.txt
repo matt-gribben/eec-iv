@@ -1,0 +1,216 @@
+   6.020 phase WarmUp rpm 1781
+   6.020 archg 0 -> 4811
+  37.021 phase SelfTestKoer rpm 830
+  98.004 archg 4661 -> 12342
+  98.024 archg 12342 -> 9656
+ 101.904 archg 5154 -> 7179
+ 101.944 archg 7179 -> 9443
+ 102.904 archg 11139 -> 7685
+ 102.924 archg 7685 -> 2964
+routine    0.00s L3   Step ambient 20 °C
+routine    0.00s L4   Step warm-up rate 1x
+routine    0.00s L5   Step engine at 88 °C
+routine    0.00s L6   Step start: cranking
+routine    0.02s L7   Step wait 30 s
+routine   30.02s L8   Step STI grounded
+routine   30.02s L9   Step wait until rpm >= 1350
+routine   31.86s L10  Info idle raised for the test
+routine   31.86s L11  Step wait 64 s
+routine   95.86s L12  Info dynamic response: a brief wide throttle
+routine   95.86s L13  Step throttle 60 %
+routine   95.86s L14  Step wait 1 s
+routine   96.86s L15  Step throttle 0 %
+routine   96.86s L16  Step wait 35 s
+routine  131.87s L17  Pass codes pass
+routine  131.87s L18  Pass stalled clear: clear
+routine  131.87s L19  Step STI open
+ended  137.866 wd 0 pc 0
+ 137.866 r72 0180 r74 0280 st 23 r18 AB r2a 24 re7 02 re9 20 rd8 00 r2b 00
+ 137.882 r72 0180 r74 0280 st 23 r18 AC r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 137.889 r72 0180 r74 0280 st 27 r18 00 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.010 r72 0180 r74 0280 st 27 r18 01 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.139 r72 0180 r74 0280 st 27 r18 02 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.256 r72 0180 r74 0280 st 27 r18 03 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.385 r72 0180 r74 0280 st 27 r18 04 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.513 r72 0180 r74 0280 st 27 r18 05 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.642 r72 0180 r74 0280 st 27 r18 06 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.759 r72 0180 r74 0280 st 27 r18 07 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 138.887 r72 0180 r74 0280 st 27 r18 08 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.016 r72 0180 r74 0280 st 27 r18 09 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.133 r72 0180 r74 0280 st 27 r18 0A r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.262 r72 0180 r74 0280 st 27 r18 0B r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.389 r72 0180 r74 0280 st 27 r18 0C r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.507 r72 0180 r74 0280 st 27 r18 0D r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.634 r72 0180 r74 0280 st 27 r18 0E r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.763 r72 0180 r74 0280 st 27 r18 0F r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 139.891 r72 0180 r74 0280 st 27 r18 10 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.008 r72 0180 r74 0280 st 27 r18 11 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.137 r72 0180 r74 0280 st 27 r18 12 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.266 r72 0180 r74 0280 st 27 r18 13 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.382 r72 0180 r74 0280 st 27 r18 14 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.511 r72 0180 r74 0280 st 27 r18 15 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.639 r72 0180 r74 0280 st 27 r18 16 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.756 r72 0180 r74 0280 st 27 r18 17 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 140.885 r72 0180 r74 0280 st 27 r18 18 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.013 r72 0180 r74 0280 st 27 r18 19 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.130 r72 0180 r74 0280 st 27 r18 1A r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.259 r72 0180 r74 0280 st 27 r18 1B r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.388 r72 0180 r74 0280 st 27 r18 1C r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.516 r72 0180 r74 0280 st 27 r18 1D r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.633 r72 0180 r74 0280 st 27 r18 1E r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.761 r72 0180 r74 0280 st 27 r18 1F r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 141.889 r72 0180 r74 0280 st 27 r18 20 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 142.007 r72 0180 r74 0280 st 27 r18 21 r2a 24 re7 00 re9 20 rd8 00 r2b 00
+ 142.015 STOP Breakpoint(16954) wd 0 cycles 0
+   710071481 sp 08FE psw FF55 call  25c6
+   710071494 sp 08FC psw FF55 ad3w  R7e,Rfe,ff
+   710071500 sp 08FC psw FF55 ldb   R42,[Rfa+66]
+   710071507 sp 08FC psw FF55 an2b  Rdc,bf
+   710071512 sp 08FC psw FF55 cmpb  R42,2
+   710071517 sp 08FC psw FF9D jne   25da
+   710071521 sp 08FC psw FF9D orb   Rdc,40
+   710071526 sp 08FC psw FF55 an2b  Re6,bf
+   710071531 sp 08FC psw FF11 djnz  R42,25e3
+   710071540 sp 08FC psw FF11 ad3b  R42,R0,[Rfe+2]
+   710071548 sp 08FC psw FF11 jne   25f2
+   710071556 sp 08FC psw FF11 djnz  R42,25fd
+   710071565 sp 08FC psw FF11 djnz  R42,2608
+   710071574 sp 08FC psw FF11 djnz  R42,2610
+   710071583 sp 08FC psw FF11 orb   R4f,10
+   710071588 sp 08FC psw FF11 an2b  R4f,1f
+   710071593 sp 08FC psw FF11 ret   
+   710071605 sp 08FE psw FF11 ldw   R32,[R72+68]
+   710071612 sp 08FE psw FF11 ldw   R34,[R72+98]
+   710071619 sp 08FE psw FF11 ldw   R36,[R7e+81]
+   710071626 sp 08FE psw FF11 call  6299
+   710071639 sp 08FC psw FF11 scall 62cb
+   710071652 sp 08FA psw FF11 jb    B0,Re3,62d2
+   710071657 sp 08FA psw FF11 ldw   R3e,[R72+c4]
+   710071664 sp 08FA psw FF11 an2b  Re3,fe
+   710071669 sp 08FA psw FF11 clrw  R3c
+   710071673 sp 08FA psw FF95 ad2w  R36,R3e
+   710071677 sp 08FA psw FF11 jnc   62df
+   710071685 sp 08FA psw FF11 divw  R3c,R36
+   710071710 sp 08FA psw FF11 jnv   62e7
+   710071718 sp 08FA psw FF11 ldw   R36,R3c
+   710071722 sp 08FA psw FF11 ret   
+   710071734 sp 08FC psw FF11 ldb   R42,2
+   710071739 sp 08FC psw FF11 sjmp  62a4
+   710071747 sp 08FC psw FF11 sb3w  R3c,R34,R32
+   710071752 sp 08FC psw FF9D jnb   B1,R42,62af
+   710071757 sp 08FC psw FF9D jc    62b5
+   710071765 sp 08FC psw FF9D ml2w  R3c,R36
+   710071790 sp 08FC psw FF9D negw  R3e
+   710071794 sp 08FC psw FF9D jne   62c2
+   710071798 sp 08FC psw FF9D negw  R3c
+   710071802 sp 08FC psw FF9D je    62c7
+   710071810 sp 08FC psw FF9D ad2w  R3e,R32
+   710071814 sp 08FC psw FF11 ret   
+   710071826 sp 08FE psw FF11 stw   R3e,[R72+68]
+   710071833 sp 08FE psw FF11 an2b  R2b,7f
+   710071838 sp 08FE psw FF95 cmpw  R3e,d5c0
+   710071843 sp 08FE psw FF31 jleu  41e7
+   710071851 sp 08FE psw FF31 ldw   R32,[R72+6a]
+   710071858 sp 08FE psw FF31 ldw   R34,[R72+9a]
+   710071865 sp 08FE psw FF31 call  629b
+   710071878 sp 08FC psw FF31 ldb   R42,2
+   710071883 sp 08FC psw FF31 sjmp  62a4
+   710071891 sp 08FC psw FF31 sb3w  R3c,R34,R32
+   710071896 sp 08FC psw FF9D jnb   B1,R42,62af
+   710071901 sp 08FC psw FF9D jc    62b5
+   710071909 sp 08FC psw FF9D ml2w  R3c,R36
+   710071934 sp 08FC psw FF9D negw  R3e
+   710071938 sp 08FC psw FF9D jne   62c2
+   710071942 sp 08FC psw FF9D negw  R3c
+   710071946 sp 08FC psw FF9D je    62c7
+   710071954 sp 08FC psw FF9D ad2w  R3e,R32
+   710071958 sp 08FC psw FF11 ret   
+   710071970 sp 08FE psw FF11 stw   R3e,[R72+6a]
+   710071977 sp 08FE psw FF11 an2b  R2b,bf
+   710071982 sp 08FE psw FF95 cmpw  R3e,d5c0
+   710071987 sp 08FE psw FF31 jleu  4202
+   710071995 sp 08FE psw FF31 ret   
+   710072007 sp 0900 psw FF31 cmpb  R99,b6
+   710072012 sp 0900 psw FF55 jc    21f7
+   710072016 sp 0900 psw FF55 ldzbw R30,R99
+   710072020 sp 0900 psw FF55 ad2w  R30,2264
+   710072025 sp 0900 psw FF11 push  21e2
+   710072034 sp 08FE psw FF11 push  [R30]
+   710072044 sp 08FC psw FF11 ad2b  R99,2
+   710072049 sp 08FC psw FF55 ret   
+   710072061 sp 08FE psw FF55 jnb   B1,Rea,41b6
+   710072070 sp 08FE psw FF55 an2b  Red,fe
+   710072075 sp 08FE psw FF11 jnb   B4,R27,41c1
+   710072080 sp 08FE psw FF11 orb   Re6,8
+   710072085 sp 08FE psw FF11 sjmp  41c4
+   710072093 sp 08FE psw FF11 ret   
+   710072105 sp 0900 psw FF11 cmpb  R99,b6
+   710072110 sp 0900 psw FF55 jc    21f7
+   710072114 sp 0900 psw FF55 ldzbw R30,R99
+   710072118 sp 0900 psw FF55 ad2w  R30,2264
+   710072123 sp 0900 psw FF11 push  21e2
+   710072132 sp 08FE psw FF11 push  [R30]
+   710072142 sp 08FC psw FF11 ad2b  R99,2
+   710072147 sp 08FC psw FF55 ret   
+   710072159 sp 08FE psw FF55 an2b  Rdc,fe
+   710072164 sp 08FE psw FF55 scall 25c6
+   710072177 sp 08FC psw FF55 ad3w  R7e,Rfe,ff
+   710072183 sp 08FC psw FF55 ldb   R42,[Rfa+66]
+   710072190 sp 08FC psw FF55 an2b  Rdc,bf
+   710072195 sp 08FC psw FF55 cmpb  R42,2
+   710072200 sp 08FC psw FF9D jne   25da
+   710072204 sp 08FC psw FF9D orb   Rdc,40
+   710072209 sp 08FC psw FF55 an2b  Re6,bf
+   710072214 sp 08FC psw FF11 djnz  R42,25e3
+   710072223 sp 08FC psw FF11 ad3b  R42,R0,[Rfe+2]
+   710072231 sp 08FC psw FF11 jne   25f2
+   710072239 sp 08FC psw FF11 djnz  R42,25fd
+   710072248 sp 08FC psw FF11 djnz  R42,2608
+   710072257 sp 08FC psw FF11 djnz  R42,2610
+   710072266 sp 08FC psw FF11 orb   R4f,10
+   710072271 sp 08FC psw FF11 an2b  R4f,1f
+   710072276 sp 08FC psw FF11 ret   
+   710072288 sp 08FE psw FF11 an2b  R2c,f7
+   710072293 sp 08FE psw FF11 jb    B2,R2a,23c7
+   710072302 sp 08FE psw FF11 jnb   B6,R2a,23de
+   710072311 sp 08FE psw FF11 jnb   B5,R2a,240c
+   710072316 sp 08FE psw FF11 jb    B5,Re9,23e7
+   710072325 sp 08FE psw FF11 ldb   R42,[Rfe+d]
+   710072332 sp 08FE psw FF11 cmpb  R42,3
+   710072337 sp 08FE psw FF9D jnc   23f3
+   710072341 sp 08FE psw FF9D jb    B7,Re7,23db
+   710072346 sp 08FE psw FF9D cmpb  R0,[Rf2+2]
+   710072353 sp 08FE psw FF55 je    2402
+   710072357 sp 08FE psw FF55 ldb   R42,Ra9
+   710072361 sp 08FE psw FF55 cmpb  R42,[Rf6+62]
+   710072368 sp 08FE psw FF11 jgtu  23db
+   710072372 sp 08FE psw FF11 jnb   B6,Re6,240a
+   710072381 sp 08FE psw FF11 sjmp  244d
+   710072389 sp 08FE psw FF11 scall 246b
+   710072402 sp 08FC psw FF11 scall 2580
+   710072415 sp 08FA psw FF11 ldw   R30,[R72+70]
+   710072422 sp 08FA psw FF11 ldw   R32,[R74+86]
+   710072429 sp 08FA psw FF11 ldw   R34,[R74+82]
+   710072436 sp 08FA psw FF11 ldw   R36,[R74+84]
+   710072443 sp 08FA psw FF11 ldb   R38,[R72+79]
+   710072450 sp 08FA psw FF11 ldw   R40,[R72+6c]
+   710072457 sp 08FA psw FF11 ldw   R14,[R72+6e]
+   710072464 sp 08FA psw FF11 ldb   R18,[R72+62]
+   710072471 sp 08FA psw FF11 ldb   R19,[R74+88]
+   710072478 sp 08FA psw FF11 ret   
+   710072490 sp 08FC psw FF11 ldzbw R3a,R38
+   710072494 sp 08FC psw FF11 shlw  R3a,1
+   710072501 sp 08FC psw FF11 pop   R42
+   710072513 sp 08FE psw FF11 push  2465
+   710072522 sp 08FC psw FF11 cmpw  R40,R0
+   710072526 sp 08FC psw FF9D je    247f
+   710072534 sp 08FC psw FF9D push  R42
+   710072542 sp 08FA psw FF9D ret   
+   710072554 sp 08FC psw FF9D push  [R3a+26b8]
+   710072566 sp 08FA psw FF9D ret   
+   710072578 sp 08FC psw FF9D cmpb  R18,2
+   710072583 sp 08FC psw FF1B jnc   4238
+   710072587 sp 08FC psw FF1B cmpb  R18,20
+   710072592 sp 08FC psw FF1B jgtu  423a
+stack: 2465 21E2 0000 0000
+test machine::tests::zz_scratch_koer_restart ... ok

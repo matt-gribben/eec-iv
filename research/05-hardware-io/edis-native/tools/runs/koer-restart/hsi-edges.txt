@@ -1,0 +1,9 @@
+AC W 97.99067 34C F3DD R80 00C5 st 20 by 48F5 sb3w  R80,R92,R8a timer 0207 sp 0070
+AC W 97.99071 34C F3DD R80 019A st 20 by 48F5 sb3w  R80,R92,R8a timer 0217 sp 0070
+AC W 97.99529 34C 096E R80 019A st 20 by 5C87 stw   R52,[R76+cc] timer 0989 sp 0070
+AC W 97.99541 34C 096E R80 0731 st 20 by 48F5 sb3w  R80,R92,R8a timer 09BA sp 0070
+AC W 97.99556 34C 0731 R80 0731 st 20 by 5C87 stw   R52,[R76+cc] timer 09FB sp 006A
+AC HSI mask A5 rising_only false now 489978501 timer 0A35
+AC EDGE pin 0 state 489969235 high true ago 9266
+AC EDGE pin 7 state 489949501 high true ago 29000
+AC EDGE pin 7 state 489952061 high false ago 26440

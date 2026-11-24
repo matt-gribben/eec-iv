@@ -949,7 +949,8 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
 - **Tests changed (why).**
   - `catalogue_ledgers_load`: the three join the exception table with exactly `[Definition]` and a
     signature; the `list_with(Definition)` expectation adds them in registry order: "50a1cbf8
-    (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (CZAW0), GHAJ0 (GHAJ0) or GUFB (A9L)".
+    (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (CZAW0), GHAJ0 (GHAJ0) or GUFB (A9L)" (since the EDIS
+    E4 leftovers, whose short names are the catch codes: "… CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) …").
   - `stubs_change_no_gate`: unchanged if S1's normalisation holds. Record any image (of the four it
     checks, or elsewhere) whose `definition_match` turns related to one of the three, with its
     similarity.
