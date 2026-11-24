@@ -75,7 +75,7 @@ impl EecApp {
         );
         let panel = v_flex().id("cpu-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2();
         // With no ROM the pane is empty.
-        let Some(cpu) = self.machine.cpu.as_ref() else {
+        let Some(cpu) = self.machine.cpu() else {
             return column.into_any_element();
         };
 

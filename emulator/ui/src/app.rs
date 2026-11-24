@@ -633,7 +633,7 @@ impl EecApp {
             let rom = Rom::from_path(path.clone());
             app.opened(&path, rom);
         }
-        if args.run && app.machine.cpu.is_some() {
+        if args.run && app.machine.has_rom() {
             app.start_run();
         }
         // Windows to open at start (`EEC_UI_OPEN=instruments`): for the Linux screenshot harness
@@ -649,7 +649,7 @@ impl EecApp {
     }
 
     pub(crate) fn has_rom(&self) -> bool {
-        self.machine.cpu.is_some()
+        self.machine.has_rom()
     }
 
     pub(crate) fn set_banner(&mut self, kind: BannerKind, text: impl Into<SharedString>) {
@@ -741,7 +741,7 @@ impl EecApp {
     }
 
     fn rebuild_listing(&mut self) {
-        if let Some(cpu) = self.machine.cpu.as_ref() {
+        if let Some(cpu) = self.machine.cpu() {
             let base = if self.listing.rows.is_empty() { cpu.bus.rom_start } else { self.listing.base };
             self.listing.build(base, |a| cpu.decode_at(a).len);
         }
@@ -907,7 +907,7 @@ impl EecApp {
     }
 
     fn after_key_cycle(&mut self) {
-        self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
+        self.seen_wd_resets = self.machine.cpu().map_or(0, |c| c.stats.watchdog_resets);
         self.clear_stop();
         // Inside a frame (a routine's key cycle) `last_tick` is that frame's start, and from Cmd-K
         // under one tick old: only the pacer and meter restart, so no catch-up burst follows.
@@ -1168,7 +1168,7 @@ impl EecApp {
         if !self.follow_pc {
             return;
         }
-        let Some(cpu) = self.machine.cpu.as_ref() else { return };
+        let Some(cpu) = self.machine.cpu() else { return };
         let pc = cpu.pc;
         let row = if exact {
             Some(self.listing.ensure(pc, |a| cpu.decode_at(a).len))
@@ -1217,12 +1217,12 @@ impl EecApp {
 
     /// F9: a breakpoint on or off at the selected row, or at the PC with no row selected.
     pub(crate) fn toggle_breakpoint(&mut self) {
-        let Some(pc) = self.machine.cpu.as_ref().map(|c| c.pc) else { return };
+        let Some(pc) = self.machine.cpu().map(|c| c.pc) else { return };
         self.machine.breakpoints.toggle(self.disasm_sel.unwrap_or(pc));
     }
 
     pub(crate) fn goto_disasm(&mut self, addr: u16) {
-        let Some(cpu) = self.machine.cpu.as_ref() else { return };
+        let Some(cpu) = self.machine.cpu() else { return };
         let row = self.listing.ensure(addr, |a| cpu.decode_at(a).len);
         self.follow_pc = false;
         self.disasm_scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
@@ -1374,7 +1374,7 @@ impl EecApp {
         };
         self.pacer.consume(self.speed, out.states);
         let end = clock();
-        if let Some(cpu) = self.machine.cpu.as_ref() {
+        if let Some(cpu) = self.machine.cpu() {
             self.meter.record(end, cpu.states);
         }
         if self.has_rom() {
@@ -1385,7 +1385,7 @@ impl EecApp {
             // At most FOLLOW_EVERY apart, so the listing does not jump every frame.
             None if self.last_follow.is_none_or(|t| now.duration_since(t) >= FOLLOW_EVERY) => {
                 self.last_follow = Some(now);
-                self.pc_mark = self.machine.cpu.as_ref().map(|c| c.pc);
+                self.pc_mark = self.machine.cpu().map(|c| c.pc);
                 self.show_pc(false);
             }
             None => {}
@@ -1411,7 +1411,7 @@ impl EecApp {
     /// Toasts watchdog resets that did not stop the run, at most once per [`WD_TOAST_EVERY`].
     /// Resets in between are counted into the next toast (the status line shows the running total).
     fn toast_new_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
+        let resets = self.machine.cpu().map_or(0, |c| c.stats.watchdog_resets);
         if self.machine.break_on.watchdog {
             self.seen_wd_resets = resets; // the run chip already says so
         } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| self.now().duration_since(t) >= WD_TOAST_EVERY) {
@@ -1522,7 +1522,7 @@ impl Render for EecApp {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
         self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running());
-        let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
+        let title = window_title(self.machine.rom().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);
             self.title = title;

@@ -325,7 +325,7 @@ impl EecApp {
                     .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
                         let on = *on;
                         let free = !this.routine_drives_engine();
-                        let s = match (this.machine.engine(), this.machine.cpu.as_ref()) {
+                        let s = match (this.machine.engine(), this.machine.cpu()) {
                             (Some(e), Some(cpu)) if free => Some(switch_settings(e, cpu, &id, on)),
                             _ => None,
                         };
@@ -699,13 +699,13 @@ mod tests {
     fn switches_and_hot_send_engine_commands() {
         let mut m = a9l_engine();
         m.engine_mut().expect("the engine").ctl.faults.coil_open = 0x80; // coil H, from an EDIS-8
-        let (e, cpu) = (m.engine().expect("the engine"), m.cpu.as_ref().unwrap());
+        let (e, cpu) = (m.engine().expect("the engine"), m.cpu().unwrap());
         let s = switch_settings(e, cpu, "coil-open-0", true);
         assert_eq!(s.coil_open, Some(1));
         m.engine_command(s, Origin::Ui).expect("accepted on a TFI");
-        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "sig-pip", false);
+        let s = switch_settings(m.engine().unwrap(), m.cpu().unwrap(), "sig-pip", false);
         m.engine_command(s, Origin::Ui).unwrap();
-        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "hold-rpm", true);
+        let s = switch_settings(m.engine().unwrap(), m.cpu().unwrap(), "hold-rpm", true);
         m.engine_command(s, Origin::Ui).unwrap();
         let s = hot_settings(m.engine().unwrap());
         m.engine_command(s, Origin::Ui).unwrap();

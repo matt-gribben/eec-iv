@@ -1,6 +1,6 @@
 # Plan: make the implicit state machines explicit
 
-**Status:** planned 2026-11-24. X1 and X2 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6); X3-X8 not started.
+**Status:** planned 2026-11-24. X1-X3 built on branch `claude/admiring-ramanujan-9f8a6c` (§2.5, §3.6, §4.4); X4-X8 not started.
 
 Scope: places where a component's state is spread across several `bool` / `Option` fields (or across call sites), so that
 impossible combinations can be represented and the transition rules are not written down in one place. Each item turns
@@ -279,6 +279,43 @@ Verification:
 ### 4.3 Acceptance
 
 `cargo test` green; no `expect` left that encodes "image iff state".
+
+### 4.4 Built (2026-11-24)
+
+**Session.** `loaded: Option<Loaded>`, `Loaded { image, state }`:
+- `load` builds the `Image`, then the `State` from it, and assigns them together once. The KAM range and the default PIPs
+  per revolution, which `load` used to read through `self` after replacing only the image, now come from the new `Image`
+  directly (`Session::kam_of`, `Session::need_of`, `Image::pips_per_rev`, `Image::sto_bit`).
+- `st()`, `st_mut()` and `img()` go through one `loaded()` / `loaded_mut()`, whose `expect("checked by execute")` is the
+  same check as before: `dispatch` refuses every command but `load` with `NO_IMAGE` until an image is loaded. Passing
+  `&mut Loaded` into the command handlers instead would remove that `expect` too, but the handlers also use the log,
+  the snapshots and the registry on `self`; not done (no invariant is lost: the check and the `expect` are one test of
+  one field now).
+- Accessors that work before a load (`cpu`, `engine`, `power`, `phase`, `readings`, `set_sti`, `ledger_value`,
+  `write_ledger`) read `Option<&Image>` / `Option<&State>` from the one field.
+- The `Gate: CONSUMERS[engine] "session set_pip_rpm default"` comment moved with the fallback to `Image::pips_per_rev`
+  (`tests/ledger_format.rs` checks the set of gate comments).
+
+**Machine.** D-X3a: `cpu` joins. `loaded: Option<Loaded>`, `Loaded { rom, cpu, code, identity }`:
+- These four are the only fields that exist exactly when a ROM is loaded. `load` sets them together; `reset` rebuilds
+  `cpu` from `rom` in place.
+- The ledger-side fields (`ledger`, `strategy`, `found`, `definition`, `phase_profile`, `labels`, `verdict_ok`) stay
+  outside. With no ROM they hold values (`None`, `Found::default()`, the default labels, `false`) that are also valid
+  for a loaded ROM with no ledger, so grouping them would move fields without removing an impossible combination.
+- `pub cpu` and `pub rom` became `cpu()`, `cpu_mut()`, `rom()` and `has_rom()` (the same types as `cpu.as_ref()` and
+  so on), a mechanical change at 99 sites. Inside `Machine`, where a method holds other fields mutably at the same
+  time (the run loop, the key cycle, the plant swap), the code borrows the field
+  (`self.loaded.as_mut().map(|l| &mut l.cpu)`) instead of calling the accessor.
+- The `walk: Option<(CodeMap, Identity)>` field is gone: `lookup_details` no longer checks three `Option`s for one fact.
+- Test helper `a9l_engine` moved the ROM out of a machine (`rom.take()`); it uses the new test-only `into_rom()`.
+
+Verification:
+- `cargo test --workspace --exclude eec-ui --no-fail-fast`: 569 passed, 3 ignored, 0 failed. That is the X2 run's
+  outcome for every test by name, plus X2's table test.
+- `cargo test -p eec-ui`: 169 passed, 1 failed, as before (the read-only folder test under root, §2.5). `shots.rs`'s
+  nine changed lines are all `machine.cpu.as_ref()` to `machine.cpu()` (the same type), checked by reading only.
+- Screenshots on Linux, X2 build against X3 build: the app opened A9L, the identity card showed the same rows, and Reset
+  restarted the machine's time in both.
 
 ---
 

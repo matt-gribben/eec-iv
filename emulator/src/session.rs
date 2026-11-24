@@ -1105,9 +1105,27 @@ impl Image {
         self.profile().is_some_and(|p| p.has(c))
     }
 
+    /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
+    // Gate: CONSUMERS[engine] "session set_pip_rpm default" (4 without an engine profile).
+    fn pips_per_rev(&self) -> u8 {
+        self.profile().and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
+    }
+
+    /// The STO line's LSO bit, when the self-test profile gives it.
+    fn sto_bit(&self) -> Option<u8> {
+        self.profile().and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
+    }
+
     fn contains(&self, addr: u16, len: usize) -> bool {
         len > 0 && addr >= self.first && addr as usize + len - 1 <= self.last as usize
     }
+}
+
+/// What a `load` makes: the image as given and the machine built from it. They exist together
+/// or not at all.
+struct Loaded {
+    image: Image,
+    state: State,
 }
 
 /// What a stretch of running did.
@@ -1137,8 +1155,10 @@ struct RunLimit {
 /// A machine, its plant and its history, driven by [`Command`]s.
 #[derive(Default)]
 pub struct Session {
-    image: Option<Image>,
-    state: Option<State>,
+    /// The image and its machine, from the first `load` that succeeds. `execute` refuses every
+    /// other command before then ([`NO_IMAGE`]), so the commands reach it through
+    /// [`Session::loaded`], [`Session::img`] and [`Session::st`].
+    loaded: Option<Loaded>,
     snapshots: Vec<(String, State)>,
     /// State-changing commands since the load, as [`Command::to_value`] gives them. Not part of
     /// a snapshot: a restore is itself a logged command.
@@ -1188,7 +1208,7 @@ impl Session {
     /// another folder drops it), so a replay loads the same set. Responds with the
     /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
-        check(self.image.is_none(), || "load ledgers before the image".into())?;
+        check(self.loaded.is_none(), || "load ledgers before the image".into())?;
         let registry = match dir {
             None => Registry::empty(),
             Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
@@ -1227,7 +1247,7 @@ impl Session {
     /// conflicts and the whole file as a tree. With no verified ledger every field is null except
     /// `match` (and `related`, the key of a related ledger), and `capabilities` is empty.
     pub fn ledger_value(&self) -> Response {
-        let img = self.image.as_ref().ok_or(NO_IMAGE)?;
+        let img = self.image().ok_or(NO_IMAGE)?;
         let related = match &img.ledger_match {
             LedgerMatch::Related { ledger, .. } => Value::Str(ledger.key.to_string()),
             _ => Value::Null,
@@ -1279,7 +1299,7 @@ impl Session {
     /// not there or no longer holds the loaded bytes, and when a ledger is already beside it.
     /// Not logged: it changes no session state.
     pub fn write_ledger(&self, force_base: bool, base: &Path) -> Response {
-        let img = self.image.as_ref().ok_or(NO_IMAGE)?;
+        let img = self.image().ok_or(NO_IMAGE)?;
         let rom = base.join(&img.path);
         let on_disk = std::fs::read(&rom).map_err(|e| format!("ledger_write needs the loaded image's file: {}: {e}", rom.display()))?;
         check(on_disk == img.bytes, || format!("ledger_write: {} no longer holds the loaded image", rom.display()))?;
@@ -1305,7 +1325,11 @@ impl Session {
     /// The verified ledger's profile when it declares `c`; otherwise the refusal (§6.4) for
     /// `what`, ending with `hint`.
     fn need(&self, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
-        let img = self.img();
+        self.need_of(self.img(), c, what, hint)
+    }
+
+    /// [`Session::need`] for `img`, which `load` asks of before the session holds it.
+    fn need_of(&self, img: &Image, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
         match img.profile() {
             Some(p) if p.has(c) => Ok(p),
             _ => Err(self.registry().refusal(c, what, &img.matched.describe(), hint)),
@@ -1337,7 +1361,7 @@ impl Session {
         if let Command::Load { path, image } = cmd {
             return self.load(path, image);
         }
-        if self.state.is_none() {
+        if self.loaded.is_none() {
             return Err(NO_IMAGE.into());
         }
         match cmd {
@@ -1403,26 +1427,45 @@ impl Session {
         map([("count", self.log.len().into()), ("truncated", self.log_truncated.into()), ("commands", Value::List(self.log.clone()))])
     }
 
+    /// The image and its machine, for a command: `execute` has refused it without them.
+    fn loaded(&self) -> &Loaded {
+        self.loaded.as_ref().expect("checked by execute")
+    }
+
+    fn loaded_mut(&mut self) -> &mut Loaded {
+        self.loaded.as_mut().expect("checked by execute")
+    }
+
     fn st(&self) -> &State {
-        self.state.as_ref().expect("checked by execute")
+        &self.loaded().state
     }
 
     fn st_mut(&mut self) -> &mut State {
-        self.state.as_mut().expect("checked by execute")
+        &mut self.loaded_mut().state
     }
 
     fn img(&self) -> &Image {
-        self.image.as_ref().expect("an image is loaded whenever there is a state")
+        &self.loaded().image
+    }
+
+    /// The loaded image, if there is one (for what may be asked before a `load`).
+    fn image(&self) -> Option<&Image> {
+        self.loaded.as_ref().map(|l| &l.image)
+    }
+
+    /// The machine and its history, if an image is loaded.
+    fn state(&self) -> Option<&State> {
+        self.loaded.as_ref().map(|l| &l.state)
     }
 
     /// The machine, for front ends and tests that need more than the commands give.
     pub fn cpu(&self) -> Option<&Cpu> {
-        self.state.as_ref().map(|s| &s.cpu)
+        self.state().map(|s| &s.cpu)
     }
 
     /// The engine simulator, while it is the plant.
     pub fn engine(&self) -> Option<&EngineSim> {
-        match &self.state.as_ref()?.plant {
+        match &self.state()?.plant {
             Plant::Engine(e) => Some(e),
             _ => None,
         }
@@ -1431,7 +1474,7 @@ impl Session {
     /// The image as loaded with the current edits applied, in the loaded file's layout. With no
     /// edits it is byte-identical to the file.
     pub fn current_image(&self) -> Option<Vec<u8>> {
-        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
+        let Loaded { image: img, state: st } = self.loaded.as_ref()?;
         let mut out = img.bytes.clone();
         for a in img.first..=img.last {
             out[img.offset + (a - img.first) as usize] = st.cpu.bus.mem[a as usize];
@@ -1441,7 +1484,7 @@ impl Session {
 
     /// Emulated seconds since the machine was built (load or reset).
     pub fn now_s(&self) -> f64 {
-        self.state.as_ref().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+        self.state().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64)
     }
 
     // -------------------------------------------------------------------------- load, reset
@@ -1486,7 +1529,7 @@ impl Session {
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
         let cursor = TableCursor::for_image(&cpu.bus);
-        self.image = Some(Image {
+        let image = Image {
             name,
             path,
             bytes,
@@ -1501,22 +1544,23 @@ impl Session {
             ledger,
             located,
             phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
-        });
+        };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
-        let inputs = Inputs { pips_per_rev: self.pips_per_rev_default(), ..Inputs::default() };
+        let inputs = Inputs { pips_per_rev: image.pips_per_rev(), ..Inputs::default() };
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
-        let power = ModulePower::new(self.kam().ok());
+        let power = ModulePower::new(self.kam_of(&image).ok());
         let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default() };
         after_power(&mut st);
-        self.state = Some(st);
+        // The image and its machine replace the old ones together.
+        self.loaded = Some(Loaded { image, state: st });
         self.snapshots.clear();
         Ok(self.info())
     }
 
     fn reset(&mut self) -> Response {
         let mut cpu = machine_with_rom(&self.img().bytes)?;
-        let st = self.state.as_mut().ok_or(NO_IMAGE)?;
+        let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
         }
@@ -1540,20 +1584,24 @@ impl Session {
 
     /// The Keep-Alive Memory range, where the key-cycle profile gives it.
     fn kam(&self) -> Result<RangeInclusive<u16>, String> {
+        self.kam_of(self.img())
+    }
+
+    /// [`Session::kam`] for `img`, which `load` asks of before the session holds it.
+    fn kam_of(&self, img: &Image) -> Result<RangeInclusive<u16>, String> {
         // Gate: CONSUMERS[key_cycle] "session key_cycle".
-        let p = self.need(Capability::KeyCycle, "key_cycle", "; use reset")?;
+        let p = self.need_of(img, Capability::KeyCycle, "key_cycle", "; use reset")?;
         Ok(p.key_cycle.as_ref().expect("declared").kam.clone())
     }
 
-    /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
-    // Gate: CONSUMERS[engine] "session set_pip_rpm default" (4 without an engine profile).
+    /// PIP pulses per revolution for `set_pip_rpm`: the loaded image's ([`Image::pips_per_rev`]).
     fn pips_per_rev_default(&self) -> u8 {
-        self.image.as_ref().and_then(Image::profile).and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
+        self.image().map_or_else(default_pips_per_rev, Image::pips_per_rev)
     }
 
     /// The STO line's LSO bit, when the self-test profile gives it.
     fn sto_bit(&self) -> Option<u8> {
-        self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
+        self.image().and_then(Image::sto_bit)
     }
 
     /// The legacy zero-time key cycle; refused while the key is Off or Acc (build plan D21),
@@ -1613,12 +1661,12 @@ impl Session {
 
     /// The ignition key and the module's power.
     pub fn power(&self) -> Option<&ModulePower> {
-        self.state.as_ref().map(|s| &s.power)
+        self.state().map(|s| &s.power)
     }
 
     /// The same, to change what no command sets (a test's brown-out threshold).
     pub fn power_mut(&mut self) -> Option<&mut ModulePower> {
-        self.state.as_mut().map(|s| &mut s.power)
+        self.loaded.as_mut().map(|l| &mut l.state.power)
     }
 
     /// The `key` command: its fields as a release, the key turned, and for `until` the machine
@@ -1683,7 +1731,7 @@ impl Session {
         let mut v = phase_value(&r);
         if history {
             if let Value::Map(m) = &mut v {
-                let st = self.state.as_ref().expect("a state");
+                let st = self.st();
                 let list = st.phase.since_power_on(&st.power).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
                 m.push(("transitions".into(), Value::List(list)));
             }
@@ -1696,9 +1744,9 @@ impl Session {
     /// Runs slot by slot ([`power::slot`]: the plant, the key and the module's power, then the
     /// table cursor and the instruction, or unpowered time) until `limit` says stop.
     fn advance(&mut self, limit: RunLimit) -> RunTotals {
-        let sto_bit = self.sto_bit();
-        let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
-        let st = self.state.as_mut().expect("checked by execute");
+        let Loaded { image, state: st } = self.loaded_mut();
+        let sto_bit = image.sto_bit();
+        let profile = image.phase_profile.as_ref().ok();
         let start = st.cpu.states;
         let mut t = RunTotals::default();
         let mut since_harvest = 0u64;
@@ -2066,7 +2114,7 @@ impl Session {
 
     fn restore(&mut self, name: &str) -> Response {
         let s = self.find_snapshot(name)?.clone();
-        self.state = Some(s);
+        self.loaded_mut().state = s;
         Ok(map([("name", name.into()), ("time_s", self.now_s().into()), ("edits", self.st().edits.len().into())]))
     }
 
@@ -2745,9 +2793,9 @@ impl Session {
     /// Runs `f` with the link's client over the session's machine ([`Stepper`]), then harvests
     /// the outputs. The caller has checked that the link is attached.
     fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
-        let sto_bit = self.sto_bit();
-        let profile = self.image.as_ref().and_then(|i| i.phase_profile.as_ref().ok());
-        let st = self.state.as_mut().expect("checked by execute");
+        let Loaded { image, state: st } = self.loaded_mut();
+        let sto_bit = image.sto_bit();
+        let profile = image.phase_profile.as_ref().ok();
         let mut link = st.link.take().expect("checked by the caller");
         let r = {
             let mut m = Stepper { st: &mut *st, profile, sto_bit, since_harvest: 0 };
@@ -3179,36 +3227,36 @@ impl RoutineHost for Session {
         Session::now_s(self)
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
-        match &mut self.state.as_mut()?.plant {
+        match &mut self.loaded.as_mut()?.state.plant {
             Plant::Engine(e) => Some(e),
             _ => None,
         }
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
-        let d = self.image.as_ref()?.profile()?.dashboard.as_ref()?;
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        let d = image.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.state.as_ref().filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, &s.cpu))
+        Some(state).filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, &s.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
-        let Some(t) = self.image.as_ref().and_then(Image::profile).and_then(|p| p.self_test.as_ref()) else { return };
-        if let Some(st) = self.state.as_mut() {
-            let m = 1u8 << t.sti_hsi;
-            st.inputs.hsi = if grounded { st.inputs.hsi & !m } else { st.inputs.hsi | m };
-            apply_inputs(st);
-        }
+        let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return };
+        let Some(t) = image.profile().and_then(|p| p.self_test.as_ref()) else { return };
+        let m = 1u8 << t.sti_hsi;
+        st.inputs.hsi = if grounded { st.inputs.hsi & !m } else { st.inputs.hsi | m };
+        apply_inputs(st);
     }
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle" (through the session key_cycle gate).
     fn key_cycle(&mut self) -> Result<(), String> {
-        if self.state.is_none() {
+        if self.loaded.is_none() {
             return Err(NO_IMAGE.into());
         }
         Session::key_cycle(self)
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::codes" (through sto_blocks).
     fn codes(&mut self) -> Vec<StoBlock> {
-        if self.state.is_none() {
+        if self.loaded.is_none() {
             return Vec::new();
         }
         self.sto_blocks()
@@ -3220,7 +3268,7 @@ impl RoutineHost for Session {
     /// command and routines both come here.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
     fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
-        if self.state.is_none() {
+        if self.loaded.is_none() {
             return Err(NO_IMAGE.into());
         }
         if !position.vpwr() {
@@ -3238,12 +3286,12 @@ impl RoutineHost for Session {
     /// engine plant's mode, else the module's power alone.
     // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
     fn phase(&self) -> Option<PhaseReadout> {
-        let (img, st) = (self.image.as_ref()?, self.state.as_ref()?);
+        let Loaded { image: img, state: st } = self.loaded.as_ref()?;
         Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
     }
     /// The phase changes the session keeps, across power cycles, as (emulated seconds, phase).
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.state.as_ref().map_or_else(Vec::new, |st| st.phase.all())
+        self.state().map_or_else(Vec::new, |st| st.phase.all())
     }
 }
 

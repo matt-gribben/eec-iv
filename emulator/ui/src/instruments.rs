@@ -185,7 +185,7 @@ impl Instruments {
         let app = self.app.upgrade()?;
         let app = app.read(cx);
         let m = &app.machine;
-        let cpu = m.cpu.as_ref();
+        let cpu = m.cpu();
         let definition = m.definition.clone();
         let mut cells = Vec::new();
         let mut points = Vec::new();

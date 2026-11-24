@@ -119,7 +119,7 @@ impl EecApp {
     }
 
     fn disasm_rows(&mut self, range: Range<usize>, _: &mut Window, cx: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
+        let Some(cpu) = self.machine.cpu() else { return Vec::new() };
         let muted = theme::muted();
         let c = theme::tok().c;
         // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
@@ -201,7 +201,7 @@ impl EecApp {
 
     /// Scrolls PC into view at once (used when Follow PC is switched back on).
     fn follow_now(&mut self) {
-        let Some(cpu) = self.machine.cpu.as_ref() else { return };
+        let Some(cpu) = self.machine.cpu() else { return };
         let pc = cpu.pc;
         let row = if self.running() {
             self.listing.nearest_row(pc)

@@ -67,14 +67,14 @@ impl EecApp {
         let muted = theme::muted();
         // The ROM chip: name, size and strategy (when known), the full path in its tooltip; a
         // click opens the identity card.
-        let rom = self.machine.rom.as_ref().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name).or(self.machine.strategy.map(|s| s.short_name()))));
+        let rom = self.machine.rom().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name).or(self.machine.strategy.map(|s| s.short_name()))));
         let mark = crate::gates::chip_mark(self.machine.found.state).map(|t| (t, self.machine.found.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
         let card = crate::gates::identity_rows(&self.machine);
         let card_open = self.identity_open;
         // Gate: CONSUMERS[key_cycle] "ui toolbar Key cycle" (and the key, which must give VPWR).
         let key_gate = self.machine.key_cycle_gate();
         let rom_path: Option<SharedString> =
-            self.machine.rom.as_ref().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
+            self.machine.rom().and_then(|r| r.path.as_ref()).map(|p| p.display().to_string().into());
         // gpui-component buttons and checkboxes prevent the root's focus-on-mouse-down, so each
         // control hands focus back itself (otherwise Space / S could land in a go-to box).
         let refocus = |this: &mut EecApp, window: &mut Window, cx: &mut Context<EecApp>| {
@@ -331,7 +331,7 @@ impl EecApp {
             .border_color(theme::border())
             .text_size(px(t.t_note))
             .child(self.render_run_chip());
-        let Some(cpu) = self.machine.cpu.as_ref() else {
+        let Some(cpu) = self.machine.cpu() else {
             return theme::probe(bar, "status");
         };
 
