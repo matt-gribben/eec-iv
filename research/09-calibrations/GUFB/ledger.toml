@@ -4584,6 +4584,7 @@ ego_inverted         = { v = true, label = "INFERENCE", src = "engine.rs:284-288
 [plant.ignition]
 output         = { v = "spout", label = "FACT", src = "engine-sim-a9l.md section 5.5 (SPOUT on HSO 5); section 5.6 (SAW on the same HSO)" }
 selector       = "scalar.hphidres"
+edis_from      = { v = 1, label = "FACT", src = "A9L listing 0x2AE6: cmpb R0,[Rf8+19]; je 2b4e: any non-zero Hphidres takes the SAW path" }
 pips_per_cycle = "scalar.pipsc"
 
 [phase]

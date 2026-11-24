@@ -194,7 +194,8 @@ fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Opt
 /// Which ignition module the engine has: as the calibration says (`Auto`), or forced.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IgnitionChoice {
-    /// From the calibration: EDIS-N when the profile's ignition selector is set, with N from its
+    /// From the calibration: EDIS-N when the profile's ignition selector byte is at least its
+    /// `edis_from` (with no selector, when the profile's output is the SAW), with N from its
     /// PIPs-per-cycle scalar, else TFI.
     #[default]
     Auto,
@@ -244,8 +245,9 @@ impl IgnitionChoice {
 pub struct IgnitionSource {
     /// The kind came from the calibration (`IgnitionChoice::Auto`), not an override.
     pub from_calibration: bool,
-    /// Hphidres and PIPsC as read, when the calibration is read.
-    pub hphidres: Option<u8>,
+    /// The selector byte (A9L: Hphidres) and PIPsC as read, when the calibration is read; no
+    /// selector byte when the profile has no selector.
+    pub selector: Option<u8>,
     pub pipsc: Option<u8>,
     /// PIPsC was not 4, 6 or 8, so 8 was used.
     pub pipsc_ignored: bool,
@@ -785,7 +787,7 @@ impl EngineSim {
     /// injectors: a synthetic EDIS-4 or EDIS-6 on a V8 strategy checks spark only).
     fn select_ignition(&mut self, cpu: &mut Cpu) {
         let current = self.cfg.geometry.cylinders();
-        let (hph, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
+        let (selector, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
         let kind = self.ctl.ignition.kind().unwrap_or(cal_kind);
         let cylinders = match kind {
             IgnitionKind::Edis(v) => v.cylinders(),
@@ -793,7 +795,7 @@ impl EngineSim {
         };
         self.ign_source = IgnitionSource {
             from_calibration: self.ctl.ignition == IgnitionChoice::Auto,
-            hphidres: hph,
+            selector,
             pipsc,
             pipsc_ignored: pipsc.is_some_and(|n| !matches!(n, 4 | 6 | 8)),
             calibration: Some(cal_kind),
@@ -816,25 +818,24 @@ impl EngineSim {
     }
 
     /// The ignition selector and PIPs per cycle (when the calibration is read; on A9L Hphidres
-    /// and PIPsC), the cylinder count the second gives, and the ignition kind they ask for.
+    /// and PIPsC; no selector byte when the profile has none), the cylinder count the second
+    /// gives, and the ignition kind they ask for: EDIS when the selector byte, unsigned, is at
+    /// least `edis_from`, or with no selector when the profile's output is the SAW.
     fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
         let ign = &self.profile().ignition;
-        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
-            let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
-            (Some(at(ign.selector.addr)), Some(at(ign.pips_per_cycle.addr)))
-        } else {
-            (None, None)
-        };
+        let read = self.cfg.ignition_from_a9l_calibration;
+        let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
+        let (selector, pipsc) = if read { (ign.selector.as_ref().map(|s| at(s.addr)), Some(at(ign.pips_per_cycle.addr))) } else { (None, None) };
         let cal_cyl = match pipsc {
             Some(n @ (4 | 6 | 8)) => n,
             Some(_) => 8,
             None => self.cfg.geometry.cylinders(),
         };
-        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
-            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
+        let cal_kind = match EdisVariant::from_cylinders(cal_cyl) {
+            Some(v) if read && ign.edis(selector) => IgnitionKind::Edis(v),
             _ => IgnitionKind::Tfi,
         };
-        (hph, pipsc, cal_cyl, cal_kind)
+        (selector, pipsc, cal_cyl, cal_kind)
     }
 
     /// The ignition `choice` gives on `cpu`'s calibration now: the forced kind, or under `Auto`
@@ -846,6 +847,11 @@ impl EngineSim {
     /// How the ignition was chosen.
     pub fn ignition_source(&self) -> IgnitionSource {
         self.ign_source
+    }
+
+    /// The id of the profile's ignition selector scalar (A9L: `hphidres`), if it has one.
+    pub fn ignition_selector_id(&self) -> Option<&'static str> {
+        self.profile().ignition.selector.as_ref().map(|s| s.id.as_str())
     }
 
     /// The ignition `choice` gives: the forced kind, or under `Auto` the calibration's as read at
@@ -1426,6 +1432,33 @@ mod tests {
             e.update(&mut cpu);
         }
         (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
+    }
+
+    /// F1: the selector byte is read unsigned and takes EDIS from `edis_from` up, on A9L's
+    /// "non-zero" (1) and the native type bytes' 4 alike; with no selector, `output` decides.
+    #[test]
+    fn selector_predicate_is_unsigned_at_least_edis_from() {
+        use crate::ledger::edis_from_rule;
+        for (from, byte, edis) in [(1, 0, false), (1, 1, true), (1, 0x80, true), (1, 0xFF, true), (4, 3, false), (4, 4, true), (4, 5, true), (4, 0xFF, true), (255, 254, false), (255, 255, true)] {
+            assert_eq!(edis_from_rule(Some(byte), from), edis, "{byte:#04x} from {from}");
+        }
+        assert!(!edis_from_rule(None, 1), "no byte read, no EDIS");
+        // Through the engine: GUFB with edis_from 4, on a blank calibration with PIPsC 6.
+        let mut l = crate::library::tests::gufb().clone();
+        let ign = &mut l.profile.engine.as_mut().unwrap().ignition;
+        ign.edis_from = Some(4);
+        let (hph, pipsc) = (ign.selector.as_ref().unwrap().addr.unwrap() as usize, ign.pips_per_cycle.addr.unwrap() as usize);
+        let l: &'static crate::ledger::StrategyLedger = Box::leak(Box::new(l));
+        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l).unwrap()));
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        cpu.bus.mem[pipsc] = 6;
+        for (byte, want) in [(0u8, IgnitionKind::Tfi), (3, IgnitionKind::Tfi), (4, IgnitionKind::Edis(EdisVariant::Edis6)), (0xFF, IgnitionKind::Edis(EdisVariant::Edis6))] {
+            cpu.bus.mem[hph] = byte;
+            assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "selector {byte:#04x}");
+        }
+        // The calibration not read: TFI whatever the bytes.
+        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) });
+        assert_eq!(off.ignition_kind_on(IgnitionChoice::Auto, &cpu), IgnitionKind::Tfi);
     }
 
     /// The fuel side keeps A9L's V8 banks (injectors 1-4 on bank 1, 5-8 on bank 2) under any

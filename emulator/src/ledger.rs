@@ -638,12 +638,33 @@ pub struct PlantInputs {
 /// `[plant.ignition]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IgnitionProfile {
-    /// `spout`, `saw` or `coil`.
+    /// `spout` or `saw`: what the reference member's calibration drives, and with no selector
+    /// the only ignition kind (`saw` is EDIS-N, `spout` TFI).
     pub output: String,
-    /// Non-zero selects EDIS.
-    pub selector: ScalarEntry,
+    /// The calibration byte that switches the output between TFI and EDIS, if the strategy has
+    /// one; it always carries a `reference` that agrees with `output`.
+    pub selector: Option<ScalarEntry>,
+    /// With a selector: EDIS when its byte, unsigned, is at least this (1-255).
+    pub edis_from: Option<u8>,
     /// 4, 6 or 8 give EDIS-4/6/8; any other value gives 8.
     pub pips_per_cycle: ScalarEntry,
+}
+
+impl IgnitionProfile {
+    /// Whether the calibration asks for EDIS: with a selector, when `selector` (its byte as
+    /// read) is at least `edis_from`, compared unsigned; with none, when `output` is `saw`.
+    pub fn edis(&self, selector: Option<u8>) -> bool {
+        match self.edis_from {
+            Some(from) => edis_from_rule(selector, from),
+            None => self.output == "saw",
+        }
+    }
+}
+
+/// The selector rule: EDIS when the byte, unsigned, is at least `from` (A9L's "non-zero" is
+/// `from` = 1; the native EDIS type bytes are `from` = 4). No byte read, no EDIS.
+pub fn edis_from_rule(byte: Option<u8>, from: u8) -> bool {
+    byte.is_some_and(|b| b >= from)
 }
 
 /// A plant curve: the reference pairs and how to read them.
@@ -4045,22 +4066,28 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.ignition", pgt, &["output", "selector", "pips_per_cycle"], false);
-        for r in ["expected_cylinders", "hso_tick_us", "saw_formula"] {
+        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle"], false);
+        for r in ["expected_cylinders", "saw_formula"] {
             if let Some(l) = line_of(pgt, r) {
                 self.add(format!("plant.ignition.{r}"), l, format!("'{r}' is reserved (EDIS E4)"));
             }
         }
+        // The quantity behind an HSO tick is the crystal, which is machine-wide (io-timing).
+        if let Some(l) = line_of(pgt, "hso_tick_us") {
+            self.add("plant.ignition.hso_tick_us", l, "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+        }
+        // No surveyed strategy fires coils from the EEC, so "coil" has no kind to select.
         let g_output = match self.field("plant.ignition", pgt, pgline, "output", false) {
             None => None,
             Some(f) => match f.v.as_ref().and_then(Value::as_str) {
-                Some(s @ ("spout" | "saw" | "coil")) => Some(s.to_string()),
+                Some(s @ ("spout" | "saw")) => Some(s.to_string()),
                 _ => {
-                    self.add("plant.ignition.output", line_of(pgt, "output").unwrap_or(pgline), "v is \"spout\", \"saw\" or \"coil\"");
+                    self.add("plant.ignition.output", line_of(pgt, "output").unwrap_or(pgline), "v is \"spout\" or \"saw\"");
                     None
                 }
             },
         };
+        let g_edis_from = if pgt.get("edis_from").is_some() { self.field_int("plant.ignition", pgt, pgline, "edis_from", 1, 255).map(|v| v as u8) } else { None };
         let scalar_ref = |w: &mut Walker, key: &str| -> Option<String> {
             let r = w.str_("plant.ignition", pgt, pgline, key, false)?;
             if !(r.starts_with("scalar.") && exists(&r)) {
@@ -4071,6 +4098,29 @@ impl<'t> Walker<'t> {
         };
         let g_selector = scalar_ref(self, "selector");
         let g_ppc = scalar_ref(self, "pips_per_cycle");
+        // A selector and edis_from come together. The selector carries its reference member's
+        // byte, which must give the kind `output` names: at least edis_from exactly when "saw".
+        match (pgt.get("selector").is_some(), pgt.get("edis_from").is_some()) {
+            (false, true) => self.add("plant.ignition.edis_from", line_of(pgt, "edis_from").unwrap_or(pgline), "edis_from needs a selector"),
+            (true, false) => self.add("plant.ignition.selector", line_of(pgt, "selector").unwrap_or(pgline), "a selector needs edis_from"),
+            _ => {}
+        }
+        if let Some(sel) = g_selector.as_deref().and_then(|id| scalars.iter().find(|s| s.id == id)) {
+            let l = line_of(pgt, "selector").unwrap_or(pgline);
+            match sel.reference.as_deref().and_then(<[i64]>::first) {
+                None => self.add("plant.ignition.selector", l, format!("scalar.{} has no reference", sel.id)),
+                Some(&r) => {
+                    if let (Some(from), Some(out)) = (g_edis_from, g_output.as_deref()) {
+                        // The byte as the simulator reads it: unsigned.
+                        let edis = edis_from_rule(Some(r as u8), from);
+                        if edis != (out == "saw") {
+                            let side = if edis { "at least" } else { "below" };
+                            self.add("plant.ignition.selector", l, format!("scalar.{}'s reference {} is {side} edis_from {from}, but output is {out:?}", sel.id, r as u8));
+                        }
+                    }
+                }
+            }
+        }
 
         // Every signal named by a bench or plant field exists.
         let check_names = |w: &mut Walker, path: &str, line: usize, names: &[String]| {
@@ -4321,7 +4371,11 @@ impl<'t> Walker<'t> {
             let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
             let selector = byte_scalar(&g_selector);
             let ppc = byte_scalar(&g_ppc);
-            need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+            // Optional: with none, output alone gives the kind.
+            if pgt.get("selector").is_some() || pgt.get("edis_from").is_some() {
+                need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+                need(self, c, g_edis_from.is_some(), "plant.ignition.edis_from".into());
+            }
             need(self, c, ppc.is_some(), "plant.ignition.pips_per_cycle naming a byte scalar with an address".into());
             let curve = |w: &mut Walker, role: &str| -> Option<PlantCurve> {
                 let f = functions.iter().find(|f| f.role.as_deref() == Some(role) && f.reference.is_some());
@@ -4389,7 +4443,7 @@ impl<'t> Walker<'t> {
                         maf_vcal_ratio: i_ratio?,
                         ego_inverted: i_ego?,
                     },
-                    ignition: IgnitionProfile { output: g_output.clone()?, selector: selector?, pips_per_cycle: ppc? },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc? },
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,

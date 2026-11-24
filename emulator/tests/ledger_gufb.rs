@@ -331,9 +331,11 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), 0.3168f64.to_bits());
     // Ignition: engine::a9l_cal.
     assert_eq!(e.ignition.output, "spout");
-    assert_eq!((e.ignition.selector.addr, e.ignition.pips_per_cycle.addr), (Some(0x9449), Some(0x9E61)));
-    assert_eq!((e.ignition.selector.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
-    assert_eq!((e.ignition.selector.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
+    // The selector is optional in the format (S2), so it is an Option; GUFB's takes EDIS from 1.
+    let sel = e.ignition.selector.as_ref().unwrap();
+    assert_eq!((sel.addr, e.ignition.pips_per_cycle.addr, e.ignition.edis_from), (Some(0x9449), Some(0x9E61), Some(1)));
+    assert_eq!((sel.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
+    assert_eq!((sel.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
     // KAM: harness::A9L_KAM.
     assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
     // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, A9lBench ports.

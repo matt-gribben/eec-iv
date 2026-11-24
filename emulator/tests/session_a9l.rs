@@ -793,7 +793,8 @@ fn engine_ignition_settings_and_status() {
     let st = s.execute(engine(|e| e.temperature = Some(88.0))).unwrap();
     let ign = st.get("ignition").unwrap();
     assert_eq!(ign.get("kind").and_then(Value::as_str), Some("edis-8"), "{ign:?}");
-    assert_eq!(num(ign, "hphidres"), 1.0);
+    // `selector` is the byte as read; `hphidres` stays as GUFB's name for it.
+    assert_eq!((num(ign, "hphidres"), num(ign, "selector")), (1.0, 1.0));
     let defaults: Vec<&str> = ign.get("defaults").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
     assert!(defaults.contains(&"los_after") && defaults.contains(&"pip_rise_btdc") && !defaults.contains(&"clock_us"), "{defaults:?}");
     let unscoped: Vec<&str> = ign.get("unscoped").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();

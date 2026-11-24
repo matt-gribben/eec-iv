@@ -240,7 +240,9 @@ fn declared_capability_needs_its_fields() {
     for key in ["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
         cases.push((remove_key(t, "plant.inputs", key), Capability::Engine, format!("plant.inputs.{key}")));
     }
-    for key in ["output", "selector", "pips_per_cycle"] {
+    // The selector is optional (S2); without it GUFB's edis_from is left alone, which
+    // edis_from_needs_a_selector covers.
+    for key in ["output", "pips_per_cycle"] {
         cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
     }
     for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
@@ -709,6 +711,112 @@ fn values_the_consumers_cannot_use_are_refused() {
     for (text, field, reason) in &cases {
         refused(text, field, reason);
     }
+}
+
+const OUTPUT_SPOUT: &str = "output         = { v = \"spout\",";
+const OUTPUT_SAW: &str = "output         = { v = \"saw\",";
+const EDIS_FROM_1: &str = "edis_from      = { v = 1,";
+
+/// GUFB's text with Hphidres's reference set to `r` (and `signed` to `signed`).
+fn hphidres_reference(t: &str, r: i64, signed: bool) -> String {
+    edit(
+        t,
+        "width     = \"byte\"\nsigned    = false\nscale     = 1\nunit      = \"\"\nreference = 0\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md",
+        &format!("width     = \"byte\"\nsigned    = {signed}\nscale     = 1\nunit      = \"\"\nreference = {r}\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md"),
+    )
+}
+
+/// F1 (ignition-edis.md "Proposal for E4"): `edis_from` is refused without a selector, a
+/// selector is refused without `edis_from`, and `edis_from` is 1-255.
+#[test]
+fn edis_from_needs_a_selector() {
+    let t = text();
+    refused(&remove_key(t, "plant.ignition", "selector"), "plant.ignition.edis_from", "edis_from needs a selector");
+    refused(&remove_key(t, "plant.ignition", "edis_from"), "plant.ignition.selector", "a selector needs edis_from");
+    refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = 0,"), "plant.ignition.edis_from", "0 is outside 1-255");
+    refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = 256,"), "plant.ignition.edis_from", "256 is outside 1-255");
+    let r = refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = \"4\","), "plant.ignition.edis_from", "v is an integer");
+    assert!(r.problems.iter().all(|p| p.field != "plant.ignition.selector"), "{r}");
+}
+
+/// The selector scalar must carry its reference member's byte (§4.7 makes `reference` optional
+/// on scalars in general).
+#[test]
+fn a_selector_needs_a_reference() {
+    let t = text();
+    let no_ref = edit(t, "unit      = \"\"\nreference = 0\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md", "unit      = \"\"\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md");
+    let r = refused(&no_ref, "plant.ignition.selector", "scalar.hphidres has no reference");
+    let p = r.problems.iter().find(|p| p.reason.contains("has no reference")).unwrap();
+    assert!(p.reason.starts_with(&format!("line {}: ", line_of(&no_ref, "selector       = \"scalar.hphidres\""))), "{r}");
+}
+
+/// The selector's reference byte, unsigned, is at least `edis_from` exactly when `output` is
+/// `"saw"`; a mismatch names both.
+#[test]
+fn the_selector_reference_must_agree_with_output() {
+    let t = text();
+    // GUFB: reference 0, edis_from 1, "spout" (loads); "saw" with 0 is refused.
+    refused(&edit(t, OUTPUT_SPOUT, OUTPUT_SAW), "plant.ignition.selector", "scalar.hphidres's reference 0 is below edis_from 1, but output is \"saw\"");
+    // Reference 4 from 4: EDIS, so "spout" is refused and "saw" loads; 3 from 4 is TFI.
+    let four = edit(&hphidres_reference(t, 4, false), EDIS_FROM_1, "edis_from      = { v = 4,");
+    refused(&four, "plant.ignition.selector", "scalar.hphidres's reference 4 is at least edis_from 4, but output is \"spout\"");
+    parse(&edit(&four, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+    let three = edit(&hphidres_reference(t, 3, false), EDIS_FROM_1, "edis_from      = { v = 4,");
+    parse(&three).unwrap_or_else(|r| panic!("{r}"));
+    refused(&edit(&three, OUTPUT_SPOUT, OUTPUT_SAW), "plant.ignition.selector", "reference 3 is below edis_from 4");
+    // Unsigned: a signed reference of -1 is the byte 255, at least 128.
+    let minus = edit(&hphidres_reference(t, -1, true), EDIS_FROM_1, "edis_from      = { v = 128,");
+    refused(&minus, "plant.ignition.selector", "scalar.hphidres's reference 255 is at least edis_from 128, but output is \"spout\"");
+    parse(&edit(&minus, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+}
+
+/// `"coil"` is refused with or without a selector: no surveyed strategy fires coils from the
+/// EEC, so there is no kind to select.
+#[test]
+fn coil_output_is_refused() {
+    let t = text();
+    let coil = edit(t, OUTPUT_SPOUT, "output         = { v = \"coil\",");
+    refused(&coil, "plant.ignition.output", "v is \"spout\" or \"saw\"");
+    let bare = remove_key(&remove_key(&coil, "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    refused(&bare, "plant.ignition.output", "v is \"spout\" or \"saw\"");
+}
+
+/// With no selector (and no `edis_from`), `engine` still loads and the kind comes from
+/// `output`: "spout" is TFI and "saw" EDIS-N, N from PIPs per cycle, on any calibration.
+#[test]
+fn no_selector_takes_the_kind_from_output() {
+    use eec_emu::engine::{EngineSim, IgnitionChoice};
+    use eec_emu::ignition::{EdisVariant, IgnitionKind};
+    use eec_emu::ledger::Registry;
+    let bare = remove_key(&remove_key(text(), "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    let mut cpu = eec_emu::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+    let pipsc = common::gufb_ref().engine().ignition.pips_per_cycle.addr.unwrap() as usize;
+    for (out, want) in [(OUTPUT_SPOUT, IgnitionKind::Tfi), (OUTPUT_SAW, IgnitionKind::Edis(EdisVariant::Edis6))] {
+        let l = parse(&edit(&bare, OUTPUT_SPOUT, out)).unwrap_or_else(|r| panic!("{r}"));
+        let ign = &l.profile.engine.as_ref().expect("engine with no selector").ignition;
+        assert_eq!((ign.selector.is_none(), ign.edis_from), (true, None));
+        let reg = Registry::from_ledgers(vec![l]);
+        let e = EngineSim::for_ledger(&reg.ledgers[0]).unwrap();
+        // Any selector-like byte is ignored; PIPsC 6 gives EDIS-6.
+        for hph in [0u8, 1, 4, 0xFF] {
+            cpu.bus.mem[0x9449] = hph;
+            cpu.bus.mem[pipsc] = 6;
+            assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "{out} Hphidres {hph}");
+        }
+        assert_eq!(e.ignition_selector_id(), None);
+    }
+}
+
+/// D6: the HSO tick is the crystal's, machine-wide, so `hso_tick_us` points to the name V4
+/// reserved for it.
+#[test]
+fn hso_tick_us_points_to_the_crystal_key() {
+    let t = edit(text(), EDIS_FROM_1, &format!("hso_tick_us    = {{ v = 2.0, label = \"FACT\", src = \"x\" }}\n{EDIS_FROM_1}"));
+    let r = refused(&t, "plant.ignition.hso_tick_us", "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+    assert!(r.problems.iter().all(|p| !p.reason.contains("(EDIS E4)")), "{r}");
+    // The other two stay reserved for this plan.
+    let t = edit(text(), EDIS_FROM_1, &format!("saw_formula    = 1\n{EDIS_FROM_1}"));
+    refused(&t, "plant.ignition.saw_formula", "'saw_formula' is reserved (EDIS E4)");
 }
 
 /// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the

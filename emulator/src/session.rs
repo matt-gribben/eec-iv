@@ -3459,11 +3459,17 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         .collect();
     let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
     let unscoped: Vec<Value> = st.params.iter().filter(|p| p.label == crate::ignition::UNSCOPED).map(|p| p.name.into()).collect();
-    map([
-        ("kind", st.kind.name().into()),
-        ("choice", e.ctl.ignition.name().into()),
-        ("from_calibration", src.from_calibration.into()),
-        ("hphidres", src.hphidres.into()),
+    // `selector` is the selector byte as read, absent when the profile has no selector;
+    // `hphidres` is GUFB's name for it, kept for readers of that key.
+    let selector_id = e.ignition_selector_id();
+    let mut v: Vec<(&str, Value)> = vec![("kind", st.kind.name().into()), ("choice", e.ctl.ignition.name().into()), ("from_calibration", src.from_calibration.into())];
+    if selector_id.is_some() {
+        v.push(("selector", src.selector.into()));
+    }
+    if selector_id == Some("hphidres") {
+        v.push(("hphidres", src.selector.into()));
+    }
+    v.extend([
         ("pipsc", src.pipsc.into()),
         ("pipsc_ignored", src.pipsc_ignored.into()),
         ("cylinders", g.cylinders().into()),
@@ -3493,7 +3499,8 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("defaults", Value::List(defaults)),
         ("unscoped", Value::List(unscoped)),
         ("params", Value::List(params)),
-    ])
+    ]);
+    map_vec(v)
 }
 
 /// Checks `s` and applies it to the engine: the one place an engine command takes effect, for
