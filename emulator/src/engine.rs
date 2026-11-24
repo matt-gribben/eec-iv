@@ -745,9 +745,23 @@ impl PulseLog {
         self.ended.push_back((clear, grams));
     }
 
-    /// Grams of the pulses that ended after state `from`.
-    fn grams_since(&self, from: f64) -> f64 {
-        self.ended.iter().filter(|&&(t, _)| t as f64 > from).map(|&(_, g)| g).sum()
+    /// Grams per engine cycle of `cycle` states at state `now`: the signal's fuel rate, each
+    /// pulse's grams weighted by a triangle over the last cycle (0 as it ends, 1 half a cycle
+    /// later, 0 again a cycle after it ends), times two. A pulse's weight changes smoothly as it
+    /// ages, so the result does not jump when the cycle's edge passes a pulse; with a pulse every
+    /// half cycle (bank fire, once per revolution) or every quarter, the weights add to exactly
+    /// two per cycle's worth at any phase. Each pulse counts for one cycle in all, so fuel is
+    /// kept over time, and a signal with no pulse for a cycle gives none (fuel cut).
+    fn cycle_grams(&self, now: u64, cycle: f64) -> f64 {
+        if !cycle.is_finite() || cycle <= 0.0 {
+            return 0.0;
+        }
+        let half = cycle / 2.0;
+        let weight = |clear: u64| {
+            let age = now.saturating_sub(clear) as f64;
+            (1.0 - (age - half).abs() / half).max(0.0)
+        };
+        2.0 * self.ended.iter().map(|&(t, g)| g * weight(t)).sum::<f64>()
     }
 }
 
@@ -788,7 +802,7 @@ pub struct EngineSim {
     vss_half: u64,
     attached: bool,
     /// Fuel per engine cycle per bank (g), from each injector's latest pulse, or with
-    /// `[plant] injector_cylinders` from every pulse in the last cycle.
+    /// `[plant] injector_cylinders` from every pulse of the last cycle, weighted by its age.
     fuel_step: PerBank,
     /// Bank-fire bookkeeping, one per injector signal (in `IoMap::inj_hso` order).
     pulse_logs: Vec<PulseLog>,
@@ -1151,8 +1165,10 @@ impl EngineSim {
         // geometry is fitted.
         //
         // With `[plant] injector_cylinders` (bank fire, D12) every pulse counts instead: fuel per
-        // engine cycle on a signal is its cylinders times the grams of each pulse that ended in
-        // the last cycle, each pulse less its own dead time.
+        // engine cycle on a signal is its cylinders times the grams its pulses deliver per cycle,
+        // each pulse less its own dead time, averaged over the last cycle with weights that rise
+        // and fall with a pulse's age ([`PulseLog::cycle_grams`]), so a change of RPM does not
+        // make the count of pulses in the cycle jump between one, two and three.
         let prof = self.profile();
         let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
@@ -1178,7 +1194,7 @@ impl EngineSim {
                 if !log.read(&p.hso_edges[ch], &r, pulses, high, grams) {
                     self.pulse_overruns += 1;
                 }
-                self.fuel_step[bank] += cylinders[cyl] as f64 * log.grams_since(now as f64 - cycle); // per engine cycle
+                self.fuel_step[bank] += cylinders[cyl] as f64 * log.cycle_grams(now, cycle); // per engine cycle
                 continue;
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
@@ -1811,10 +1827,13 @@ mod tests {
     }
 
     /// D12: an asynchronous short pulse that ends in the same step as a scheduled one adds its
-    /// own grams times the signal's cylinders, each pulse less its own dead time, and every
-    /// edge is read from the ring (no overrun). Two pulses of one pin can end in one 1 ms step
-    /// only if the second is shorter than the step, and GUFB's dead time at 14.2 V is 0.91 ms,
-    /// so the synthetic profile's dead-time curve is scaled to a quarter (0.23 ms).
+    /// own grams times the signal's cylinders over time, each pulse less its own dead time, and
+    /// every edge is read from the ring (no overrun). Fuel per cycle times the cycles each step
+    /// spans, added over the steps from the extra pulse until it has aged out, is the steady
+    /// fuel plus three times the short pulse's grams; then the fuel is back at its steady value.
+    /// Two pulses of one pin can end in one 1 ms step only if the second is shorter than the
+    /// step, and GUFB's dead time at 14.2 V is 0.91 ms, so the synthetic profile's dead-time
+    /// curve is scaled to a quarter (0.23 ms).
     #[test]
     fn an_extra_pulse_adds_only_its_own_fuel() {
         let (mut cpu, mut e) = dyno(gufb_with(|e| {
@@ -1826,6 +1845,8 @@ mod tests {
         let (rev, width, extra) = (STATES_PER_SECOND * 60 / 1500, 11_000, 3_000);
         run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
         let steady = e.fuel_step[0];
+        let (one, short) = (pulse_grams(&e, width), pulse_grams(&e, extra));
+        assert!((steady - 6.0 * one).abs() < 1e-12 * steady, "{steady} against {}", 6.0 * one);
         let next = (cpu.bus.periph.states / rev + 1) * rev;
         let (fall, x_rise) = (next + width, next + width + 200);
         assert_eq!((fall - 1) / STEP_STATES, (x_rise + extra - 1) / STEP_STATES, "both end in one step");
@@ -1835,19 +1856,84 @@ mod tests {
             out.sort_by_key(|&(_, at, _)| at);
             out
         };
-        let steps = (x_rise + extra).div_ceil(STEP_STATES) - cpu.bus.periph.states / STEP_STATES;
-        run_with(&mut cpu, &mut e, steps as f64 / 1000.0, &pulses);
-        let (one, short) = (pulse_grams(&e, width), pulse_grams(&e, extra));
+        let cycle = 2 * rev;
+        let mut added = 0.0;
+        for _ in 0..(x_rise + extra + cycle).div_ceil(STEP_STATES) + 2 - cpu.bus.periph.states / STEP_STATES {
+            run_with(&mut cpu, &mut e, 0.001, &pulses);
+            added += (e.fuel_step[0] - steady) * STEP_STATES as f64 / cycle as f64;
+        }
         assert!(short > 0.0, "the short pulse is longer than its dead time");
-        let want = 3.0 * (2.0 * one + short);
-        assert!((e.fuel_step[0] - want).abs() < 1e-12 * want, "{} against {want} (steady {steady})", e.fuel_step[0]);
+        let want = 3.0 * short;
+        assert!((added - want).abs() < 1e-9 * want, "{added} against {want}");
         // One dead time less than the scheduled pulse stretched by the short one's width.
-        let stretched = 3.0 * (pulse_grams(&e, width + extra) - one);
-        assert!(e.fuel_step[0] - steady < stretched, "{} against {stretched}", e.fuel_step[0] - steady);
+        assert!(want < 3.0 * (pulse_grams(&e, width + extra) - one));
         assert_eq!(e.pulse_overruns, 0);
-        // A cycle later the extra pulse has left the window.
-        run_with(&mut cpu, &mut e, 0.1, &wave(6, rev, width));
-        assert!((e.fuel_step[0] - steady).abs() < 1e-12 * steady);
+        assert!((e.fuel_step[0] - steady).abs() < 1e-12 * steady, "back to steady: {}", e.fuel_step[0]);
+    }
+
+    /// D12: bank-fire fuel per cycle does not depend on where the cycle's edge falls among the
+    /// pulses. On the dyno the RPM rises from 1000 to 3000 and falls back at 1000 RPM/s, with one
+    /// 3 ms pulse per revolution, rising at each revolution of the crank. At every 1 ms step the
+    /// fuel per cycle is within 5 % of the signal's cylinders times one pulse's grams times the
+    /// revolutions the crank turned in the last cycle (the pulses a cycle holds, not rounded to
+    /// whole pulses; about 4 % apart at most, at 1000 RPM on the ramp, where the pulses come
+    /// further apart than half a cycle at the engine's RPM), and λ moves less than 3 % from one
+    /// step to the next. Counting the pulses that ended in the last cycle gave one or three in
+    /// place of two whenever the RPM changed (0.52 and 1.46 of the revolutions turned here).
+    #[test]
+    fn bank_fire_fuel_is_smooth_through_rpm_changes() {
+        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        let width = 15_000;
+        let g = 3.0 * pulse_grams(&e, width);
+        // (state, crank revolutions) at each step's start; edges not yet applied.
+        let mut turned: Vec<(u64, f64)> = Vec::new();
+        let mut pending: Vec<(u64, bool)> = Vec::new();
+        let (mut revs, mut lambda_was, mut checked) = (0.0f64, 0.0f64, 0);
+        let ramp = |t: f64| 1000.0 + 1000.0 * (t - 0.5).clamp(0.0, 2.0) - 1000.0 * (t - 3.0).clamp(0.0, 2.0);
+        e.ctl.rpm = 1000.0;
+        for k in 0..5500u64 {
+            let t = k as f64 / 1000.0;
+            e.ctl.rpm = ramp(t);
+            let from = cpu.bus.periph.states;
+            let to = from + STEP_STATES;
+            turned.push((from, revs));
+            let per_state = e.state.rpm / 60.0 / SPS;
+            let next = revs + per_state * STEP_STATES as f64;
+            for n in (revs.floor() as u64 + 1)..=(next.floor() as u64) {
+                let rise = from + ((n as f64 - revs) / per_state).ceil() as u64;
+                pending.extend([(rise.max(from + 1), true), (rise.max(from + 1) + width, false)]);
+            }
+            revs = next;
+            pending.sort_by_key(|&(at, _)| at);
+            for &(at, high) in pending.iter().filter(|&&(at, _)| at <= to) {
+                hso_edge(&mut cpu.bus.periph, 6, at, high);
+            }
+            pending.retain(|&(at, _)| at > to);
+            cpu.bus.periph.states = to;
+            e.update(&mut cpu);
+            if t < 0.3 {
+                continue;
+            }
+            // Revolutions turned in the last cycle at the engine's RPM, ending at the latest clear.
+            let cycle = 120.0 / e.state.rpm * SPS;
+            let at = |s: f64| {
+                let i = turned.partition_point(|&(st, _)| (st as f64) <= s).max(1) - 1;
+                let (s0, r0) = turned[i];
+                let (s1, r1) = turned.get(i + 1).copied().unwrap_or((to, revs));
+                r0 + (r1 - r0) * (s - s0 as f64) / (s1 - s0) as f64
+            };
+            let now = to as f64;
+            let want = g * (at(now) - at(now - cycle));
+            let ratio = e.fuel_step[0] / want;
+            assert!((ratio - 1.0).abs() < 0.05, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
+            let lambda = e.state.lambda[0];
+            if lambda_was > 0.0 {
+                assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
+            }
+            lambda_was = lambda;
+            checked += 1;
+        }
+        assert!(checked > 5000 && e.pulse_overruns == 0);
     }
 
     /// E4: thermactor air from the profile's AM pins wherever they are: ANY1's AM1 on LSO 0 and

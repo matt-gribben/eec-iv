@@ -99,9 +99,11 @@ fn started_hot(host: &mut BenchHost) {
 /// Hot start on the dyno, then free running for 60 s: the module holds the engine at idle on its
 /// own (idle-air valve, spark and fuel against the 4.0's torque) and reads the engine's RPM
 /// within 2 %. Over the last 20 s the idle stays between the ROM's underspeed exit (650 rpm,
-/// ANY1.md §11.5, FACT) and 1500 rpm, within 100 rpm. On the first run (e5f7d48) the module
-/// brought the idle down from about 1320 rpm at 1 s to 890 at 25 s and 750 from 45 s, the
-/// idle-air duty falling with it from 0.59 to 0.29: the ROM's own idle-up after a start, decaying.
+/// ANY1.md §11.5, FACT) and 1500 rpm, within 100 rpm. Run with the S9 review's fuel accounting:
+/// the module brought the idle down from about 1350 rpm at 1 s to 890 at 25 s and 750 from 45 s,
+/// the idle-air duty falling with it from 0.59 to 0.30. That is the ROM's desired idle
+/// ([`any1_desired_idle_is_the_roms`], ANY1.md §11.11): 1232 rpm at the start, the after-start
+/// adders falling away at 5 s and 35 s, then its base, 752 rpm.
 #[test]
 fn any1_starts_and_idles_on_its_own_engine() {
     let Some(mut host) = host() else { return };
@@ -119,6 +121,65 @@ fn any1_starts_and_idles_on_its_own_engine() {
     eprintln!("idle {lo:.0}-{hi:.0} rpm over the last 20 s, ISC {:.2}", host.engine.out.isc_duty);
     assert!(lo > 650.0 && hi < 1500.0 && hi - lo < 100.0, "a steady idle between 650 and 1500 rpm: {lo:.0}-{hi:.0}");
     assert!((0.05..0.95).contains(&host.engine.out.isc_duty), "the idle-air valve in its working range");
+}
+
+/// A Ford byte function at `addr` of `rom` (from 0x2000): (X, Y) pairs, X falling, signed X;
+/// `x` interpolated between the pairs around it, the end values beyond them.
+fn byte_fn(rom: &[u8], addr: usize, x: i32) -> f64 {
+    let pair = |i: usize| (rom[addr - 0x2000 + 2 * i] as i8 as i32, rom[addr - 0x2000 + 2 * i + 1] as f64);
+    let mut i = 0;
+    while pair(i).0 > x && pair(i).0 != -128 {
+        i += 1;
+    }
+    if i == 0 {
+        return pair(0).1;
+    }
+    let ((x1, y1), (x0, y0)) = (pair(i - 1), pair(i));
+    y0 + (y1 - y0) * f64::from(x - x0) / f64::from(x1 - x0)
+}
+
+/// ANY1's desired idle (Dsdrpm, RAM 0x0176, rpm / 16), the routine at 0x916D-0x938C that is A9L's
+/// Update_Idle desired-RPM part (aligned 0x9179 ↔ A9L 0x592D, 0x9388 ↔ 0x5B2D), traced
+/// (ANY1.md §11.11). In rpm / 8: fn 0xC0CE of ECT (Rab, °F / 2) + fn 0xC0DE of ACT (Rac) +
+/// Bzzrpm [0xCC60] = 25 while Atmr1 (Rc0) < [0xCC71] = 5 s + fn 0xCD38 of the start ECT (Raa,
+/// 16 everywhere) while Atmr1 < [0xCC70] = 35 s; halved, rising at once and falling through the
+/// filter 0x6299 (Desnlo, 0x0172); plus Nubase [0xCC5C] = 94 (752 rpm; TRLOAD [0xD71D] = 3
+/// takes the neutral branch); halved again. The other adders are 0 on ANY1.bin.
+/// - While cranking (Atmr1 0) the byte is that sum, from the ROM's own bytes and readings, within
+///   one count: 102 (1632 rpm) at −7 °C (ECT +552, the after-start +328) and 77 (1232 rpm) hot at
+///   88 °C (ECT 0, ACT about +152, after-start +328).
+/// - Hot and free running, from 60 s it is Nubase alone, 47 (752 rpm), and the engine idles
+///   within 3 % of it: the plant follows the ROM's target once warm.
+#[test]
+fn any1_desired_idle_is_the_roms() {
+    let Some(rom) = image() else { return };
+    let w = |a: usize| u16::from_le_bytes([rom[a - 0x2000], rom[a - 0x2000 + 1]]) as i32;
+    let b = |a: usize| rom[a - 0x2000] as i32;
+    assert_eq!((w(0xCC5C), w(0xCC60), b(0xCC71), b(0xCC70), b(0xD71D)), (94, 25, 5, 35, 3), "Nubase, Bzzrpm, Bzztm, Tkdtm, TRLOAD");
+    for (temp, ambient, want) in [(-7.0, -7.0, 102), (88.0, 20.0, 77)] {
+        let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
+        let r = run_text(&mut host, &format!("ambient {ambient}\nengine-temp {temp}\nwarmup 1\n"), 10.0);
+        assert_eq!(r.failed, 0);
+        host.engine.ctl.mode = EngineMode::Crank;
+        run(&mut host, 0.3);
+        let m = &host.cpu.bus;
+        let (raa, rab, rac) = (m.peek8(0xAA) as i8 as i32, m.peek8(0xAB) as i8 as i32, m.peek8(0xAC) as i8 as i32);
+        assert_eq!((host.engine.ctl.mode, m.peek8(0xC0)), (EngineMode::Crank, 0), "cranking, Atmr1 0");
+        let adders = byte_fn(&rom, 0xC0CE, rab) + byte_fn(&rom, 0xC0DE, rac) + f64::from(w(0xCC60)) + byte_fn(&rom, 0xCD38, raa);
+        let sum = (f64::from(w(0xCC5C)) + 2.0 * (adders / 2.0).floor()) / 2.0;
+        let got = m.peek8(0x0176);
+        eprintln!("{temp} °C: Raa {raa} Rab {rab} Rac {rac}, adders {adders:.2} (rpm / 8), Dsdrpm {got} ({} rpm), sum {sum:.2}", got as u32 * 16);
+        assert!((f64::from(got) - sum).abs() <= 1.0, "{temp} °C: Dsdrpm {got} against {sum:.2}");
+        assert_eq!(got, want, "{temp} °C");
+    }
+    let Some(mut host) = host() else { return };
+    started_hot(&mut host);
+    run(&mut host, 60.0);
+    let got = host.cpu.bus.peek8(0x0176);
+    let rpm = host.engine.state.rpm;
+    eprintln!("hot idle: Dsdrpm {got} ({} rpm), engine {rpm:.0} rpm", got as u32 * 16);
+    assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
+    assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
 }
 
 /// The fuel ANY1 asks for is the fuel the 4.0 gets, and its closed loop holds λ at 1.
@@ -264,8 +325,9 @@ fn any1_koeo_with_the_engine_plant() {
 // ------------------------------------------------------------------------------- routines_any1
 
 /// Runs built-in `file` on ANY1's own engine headlessly, as `routines_a9l` does on A9L, and checks
-/// its outcome as it came on the first run (EDIS E4 S9, on e5f7d48 with these tests): it
-/// finishes, with `passed` checks passing and the checks on `failed_lines` failing, in order.
+/// its outcome as it came on the first run (EDIS E4 S9, on e5f7d48 with these tests; re-run with
+/// the S9 review's bank-fire fuel accounting): it finishes, with `passed` checks passing and the
+/// checks on `failed_lines` failing, in order.
 fn routine_on_any1(file: &str, passed: usize, failed_lines: &[usize]) {
     let Some(mut host) = host() else { return };
     let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
@@ -290,13 +352,15 @@ fn routines_any1_edis_los() {
     routine_on_any1("edis-los.routine", 10, &[]);
 }
 
-/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads about 2150 rpm: ANY1's cold fast
-/// idle, which the module brings down with its idle-air duty (0.66 at 5 s, 0.52 at 60 s) to about
-/// 1550 rpm by 60 s (run on e5f7d48). L15 `expect lambda 0.95..1.05` reads 0.90 at the moment
-/// the loop closes, before the closed loop has moved the mixture.
+/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 2126 rpm. The ROM's desired idle
+/// then is 1584 rpm (Dsdrpm 99, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
+/// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11), inside the band: the engine runs
+/// about 540 rpm above the ROM's target at the idle-air duty the ROM commands (0.64), so the miss
+/// is the plant's (its idle air and friction when cold), not the ROM's. L15 and L16 pass (λ 1.0
+/// and 712 rpm when the loop closes). Run with the S9 review's fuel accounting.
 #[test]
 fn routines_any1_cold_start() {
-    routine_on_any1("cold-start.routine", 3, &[11, 15]);
+    routine_on_any1("cold-start.routine", 4, &[11]);
 }
 
 /// L13 `expect synced` fails: R2E.6 is never set on an EDIS PIP (D9, FACT); the module reads
@@ -306,8 +370,11 @@ fn routines_any1_dyno_sweep() {
     routine_on_any1("dyno-sweep.routine", 3, &[13]);
 }
 
-/// L22 `expect rpm 600..950` 5 s after the restart reads about 1270 rpm: ANY1's idle-up after a
-/// start, which falls to 890 rpm by 27 s and 750 by 45 s ([`any1_starts_and_idles_on_its_own_engine`]).
+/// L22 `expect rpm 600..950` 5 s after the restart reads 1266 rpm. The ROM's desired idle then is
+/// 1136 rpm (Dsdrpm 71): Nubase 752 plus the after-start adders, still falling through Desnlo's
+/// filter ([`any1_desired_idle_is_the_roms`], ANY1.md §11.11), so the ROM's own target is above
+/// the band, and the engine runs 130 rpm above it. It falls to 752 rpm by 55 s
+/// ([`any1_starts_and_idles_on_its_own_engine`]).
 #[test]
 fn routines_any1_stall() {
     routine_on_any1("stall.routine", 2, &[22]);
@@ -328,25 +395,31 @@ fn routines_any1_koer() {
     routine_on_any1("koer.routine", 1, &[12]);
 }
 
-/// Every driving routine stalls the engine as the clutch takes up in first: on the throttle
-/// tip-in the plant's λ falls to 0.43-0.57 and its torque goes negative (on e5f7d48: fuel 1.88 g/s
-/// at 739 rpm against 1.45 g/s at 892 rpm the step before, with the pulse width up only 5 %), so
-/// no road speed is reached. The vehicle (gearbox, mass) is the 5.0 Mustang's stand-in.
+/// Every check passes: three take-offs, 25 mph, back to idle at about 790 rpm. (Before the S9
+/// review the plant counted the bank-fire pulses that ended in the last cycle, which held one or
+/// three in place of two whenever the RPM changed; λ jumped about 2× or 0.67× for a step, and every
+/// driving routine stalled at take-off. `engine::tests::bank_fire_fuel_is_smooth_through_rpm_changes`.)
 #[test]
 fn routines_any1_city_drive() {
-    routine_on_any1("city-drive.routine", 0, &[11, 14, 18, 25, 26, 11, 14, 18, 25, 26, 11, 14, 18, 25, 26]);
+    routine_on_any1("city-drive.routine", 9, &[]);
 }
 
-/// As [`routines_any1_city_drive`].
+/// Every check passes: 57 mph in fifth, λ 1.0, idle at 752 rpm after.
 #[test]
 fn routines_any1_highway() {
-    routine_on_any1("highway.routine", 0, &[10, 12, 14, 16, 18, 21, 22, 23, 32]);
+    routine_on_any1("highway.routine", 4, &[]);
 }
 
-/// As [`routines_any1_city_drive`].
+/// The pull reaches 5203 rpm and goes no further: ANY1 stops bank 2's pulses above 5202 rpm and
+/// cuts all fuel above 5400 rpm (R2f.0 and R2f.3, ANY1.md §11.3, FACT), so the engine hunts
+/// just under 5202 rpm and L16 `wait until rpm >= 5500` times out (5206 rpm). L17 `expect airflow
+/// > 400` reads 379.5 kg/h: the 4.0 at 5206 rpm. L19 `expect lambda 0.75..0.98` reads 0.70: both
+/// banks have been at 0.70-0.71 since about 4400 rpm, where the module's Lambse steps from 0.91
+/// to 0.781. Through the whole pull λ is 0.90 of Lambse (0.727 against 0.898 at 1580 rpm), the
+/// ratio of the hot-air slope trim (0x0310, ANY1.md §11.1): the ROM's own full-load mixture.
 #[test]
 fn routines_any1_wot_pull() {
-    routine_on_any1("wot-pull.routine", 0, &[10, 13, 16, 17, 18, 19, 26]);
+    routine_on_any1("wot-pull.routine", 2, &[16, 17, 19]);
 }
 
 /// The phase checks fail: ANY1 declares no phase profile, so the phases are the ones estimated

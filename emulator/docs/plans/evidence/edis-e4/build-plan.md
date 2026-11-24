@@ -504,7 +504,13 @@ S8's shot shows it.
 **D12. Bank-fire fuel.**
 - With `[plant] injector_cylinders`, every pulse counts. `EngineSim` keeps, per channel, a small
   ring of (clear state, grams) for the pulses that ended. Fuel per cycle on a channel = its
-  cylinders × Σ grams of the pulses whose clear lies in (now − one cycle, now].
+  cylinders × 2 × Σ grams × w(age), w a triangle over the last cycle (0 as a pulse ends, 1 half a
+  cycle later, 0 a cycle after it ends). Changed in the S9 review: as first built, the sum was of
+  the pulses whose clear lies in (now − one cycle, now], which holds one or three pulses in place
+  of two whenever the RPM changes, so the plant's λ jumped about 2× or 0.67× for a step. The
+  weights add to exactly two pulses per cycle at a steady pulse every half cycle (or quarter), at
+  any phase; each pulse counts for one cycle in all, so fuel is kept over time; a channel with no
+  pulse for a cycle gives none.
 - Each pulse's width comes from the channel's edge ring `p.hso_edges[ch]` (`periph.rs:110-170`):
   a per-channel cursor on `total()` gives the edges pushed since the last step, and each falling
   edge is paired with the rising edge before it. Grams = `injector_grams(width − dead time)`. A
@@ -513,7 +519,8 @@ S8's shot shows it.
 - If more than 32 edges arrived since the cursor (the ring overwrote some; not expected at 1 ms
   steps), the step's `high_states` delta is split evenly over `clears − seen_clears` pulses
   instead, and a counter on `EngineSim` records it. The unit test asserts that counter stays 0.
-- No rounding or clamping is needed, and an asynchronous accel pulse adds only its own grams.
+- No rounding or clamping is needed, and an asynchronous accel pulse adds only its own grams
+  (over the cycle after it).
 - Without the key the model stays as today: the latest pulse, once per cycle.
 - A9L's own cranking fuel count is not revisited (unresolved note, risk 5.11).
 
@@ -1398,8 +1405,12 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - `bank_fire_pulses_each_fuel_their_cylinders`: a channel at 2 pulses per cycle × 3 cylinders =
       6 × one pulse's grams;
     - `an_extra_pulse_adds_only_its_own_fuel`: an asynchronous short pulse that ends in the same
-      step as a scheduled one adds its own grams × 3, each pulse less its own dead time, and the
-      ring-overrun counter stays 0 (D12);
+      step as a scheduled one adds its own grams × 3 over time, each pulse less its own dead time,
+      and the ring-overrun counter stays 0 (D12; restated in the S9 review as fuel added over the
+      cycle after the pulse);
+    - `bank_fire_fuel_is_smooth_through_rpm_changes` (S9 review): with one pulse per revolution on
+      a 1000-3000-1000 rpm ramp, fuel per cycle stays within 5 % of the revolutions turned in the
+      last cycle and λ moves less than 3 % per step;
     - `air_management_on_a_port_out_pin`;
     - `no_tar_or_sccs_channel_is_left_to_the_inputs`;
     - `maf_zero_flow_from_the_profile`: below the curve the plant writes the profile's count; GUFB

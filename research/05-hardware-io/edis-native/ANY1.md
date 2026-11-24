@@ -570,7 +570,11 @@ The table and the lists below are the draft's state before the EDIS E4 build (`e
 1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal). **Done** (S2, 0d0b190; the spark signal named by `output`, S6, 362dcf6).
 2. Bank-fire fuel accounting: each pulse on a channel fuels `injector_cylinders` cylinders, and
    every pulse counts (ANY1 fires each channel once per revolution; `engine.rs` takes the latest
-   pulse of each channel as one cylinder's fuel per cycle). **Done** (S7, dee0ff8).
+   pulse of each channel as one cylinder's fuel per cycle). **Done** (S7, dee0ff8). Changed in
+   the S9 review: S7 counted the pulses that ended in the last cycle, which held one or three in
+   place of two whenever the RPM changed, so the plant's λ jumped about 2× or 0.67× for a step and
+   the driving routines stalled at take-off; each pulse is now weighted by its age over the last
+   cycle (`PulseLog::cycle_grams`), and the driving routines pass.
 3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty). **Done** (S7, dee0ff8).
 4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member. **Done** (S7, dee0ff8).
 5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile. **Done** (S4, 31b5347).
@@ -800,3 +804,59 @@ From `tools/check_drafts.py` (FACT, bytes):
 | inj_slope_trim (renamed) | every member but NAP2 |
 
 `tools/capcheck.py` gives the same verdicts as §10 for the draft with these entries.
+
+### 11.11 The desired idle (EDIS E4 S9 review)
+
+The S9 routines on ANY1's own engine miss two `expect rpm` bands at idle: the cold start's
+700-1600 rpm 5 s after a −7 °C start, and the stall routine's 600-950 rpm 5 s after the restart.
+This section traces the idle target the ROM sets, so each miss is put down to the ROM or to the
+plant.
+
+The routine is 0x916D-0x938C, A9L's Update_Idle desired-RPM part (`tools/align.py`: 0x9179 ↔ A9L
+0x592D, 0x9265 ↔ 0x5A09, 0x9388 ↔ 0x5B2D Dsdrpm). Rf6 = 0xCBEA. Sums are in rpm / 8 (R40).
+
+```
+R40 = fn 0xC0CE(Rab ECT) + fn 0xC0DE(Rac ACT)                            918B, 9195
+    + fn 0xD056(0x0152)                         [if Re8.2]               91A2
+    + Bzzrpm [0xCC60] = 25 (200 rpm)            [if Atmr1 Rc0 < [0xCC71] = 5 s]
+    + fn 0xCD38(Raa start ECT)                  [if Atmr1 < [0xCC70] = 35 s, R2f.4 clear]
+R40 = R40 / 2 into the high byte of a word: rises at once into Desnlo (0x0172), falls through the
+      first-order filter 0x6299 with [0xD4D8] = 4096 (A9L's Calc_FFact)
+    + Nubase [0xCC5C] = 94 (752 rpm)            [TRLOAD [0xD71D] = 3: the neutral branch]
+Dsdrpm (0x0176, byte) = R40 / 2 = desired rpm / 16
+```
+
+Inputs are °F / 2, signed (Rab 10 at −7 °C, 95 at 88 °C, in the runs below). FACT (bytes):
+
+| Item | ANY1.bin |
+|---|---|
+| fn 0xC0CE (ECT) | (127, 41), (108, 0), (85, 0), (60, 44), (45, 50), (10, 69), (−20, 75): +328 rpm at 254 °F, 0 from 170 to 216 °F, +352 at 120 °F, +400 at 90 °F, +552 at 20 °F, +600 at −40 °F and below |
+| fn 0xC0DE (ACT) | (127, 27), (100, 27), (83, 0), (3, 0), (−10, 4): +216 rpm at 200 °F and above, 0 from 6 to 166 °F, +32 at −20 °F and below |
+| fn 0xD056 (0x0152) | 0 everywhere |
+| fn 0xCD38 (start ECT) | 16 everywhere: +128 rpm for the first 35 s at any start temperature |
+| Bzzrpm, Bzztm, Tkdtm | 25 (+200 rpm), 5 s, 35 s |
+| Nubase, Neu_rpm | 94, 94 (752 rpm) |
+| Other adders in the routine | [0xCC62], [0xCC64], [0xCC6E], [0xCC3A] are 0, or gated off by [0xCBEF] = [0xCCAE] = 0; the drive clip Isclpd [0xCC68] = 188 (1504 rpm) is skipped in neutral |
+| Exits before the sum | 0x9107: with Re0.3 and Re0.2 both set (the failure-mode flags, aligned names), ISC duty [0xCCBC] = 13763 and Dsdrpm [0xCCBE] = 50 (800 rpm); 0x9172: with Re4.3 set, the target is Rviprpm (0x0214) less Nubase (A9L 0x5929). Re0 and Re4 were 0x00 through the first 8 s of the −7 °C and 88 °C starts |
+
+Runs (`emulator/tests/engine_any1.rs`, ANY1.bin on its own engine, the 4.0 OHV; RAM read from the
+emulated module, FACT):
+
+| Moment | Dsdrpm | Desired | Engine | Reading |
+|---|---|---|---|---|
+| Cranking, −7 °C (Rab 10, Rac 10) | 102 | 1632 rpm (752 + 552 + 200 + 128) | 200 rpm | `any1_desired_idle_is_the_roms`: the byte is the sum from these bytes, within one count |
+| Cranking, hot 88 °C (Rab 95, Rac 95) | 77 | 1232 rpm (752 + 0 + about 152 + 200 + 128) | 200 rpm | as above |
+| Hot, free running, from about 55 s | 47 | 752 rpm (Nubase alone) | 753 rpm | as above: the engine follows the ROM's target once warm |
+| `cold-start.routine` L11, 5.6 s after a −7 °C start | 99 | 1584 rpm, falling from 1632 as Bzzrpm ends at 5 s | 2126 rpm, ISC duty 0.64 | `routines_any1_cold_start` |
+| `stall.routine` L22, 5 s after the restart (Raa 95, Rac 86) | 71 | 1136 rpm, still falling through Desnlo | 1266 rpm | `routines_any1_stall` |
+
+So:
+
+- **The stall routine's miss is the ROM's.** 5 s after a hot restart ANY1 itself asks for
+  1136 rpm (its after-start adders, +200 rpm to 5 s and +128 rpm to 35 s, falling through
+  Desnlo's filter), above the band's 950 rpm. The engine runs 130 rpm above that target.
+- **The cold start's miss is the plant's.** The ROM's target 5 s after a −7 °C start is 1584 rpm,
+  inside the band; the engine runs about 540 rpm above it at the idle-air duty the ROM commands.
+  How fast the 4.0 idles cold on a given idle-air duty is the plant's model (its idle air and cold
+  friction, INFERENCE), not a ROM fact.
+- Warm, the engine settles on the ROM's 752 rpm (Dsdrpm 47).
