@@ -163,25 +163,39 @@ front.**
   - then **Other folders**: strategies known only from the index's beside lines.
 - **Library roots that hold nothing** are never silently dropped. With an empty filter, every
   root gets its heading. The root's state comes from its last scan (D10), so `Shelf::build`
-  reads no root itself. Under the heading:
+  never lists a root's own folder (D10 says what a rebuild still reads). Under the heading:
   - a root that can't be listed (missing, unmounted, unreadable: the scan's `read_dir` of the
     root fails) gets one disabled status row "Can't read folder", with the system's reason and
     the path in its tooltip;
-  - a root whose scan found no ROM file and that yields no strategy (empty, or holding no ROM
-    file the rule of D9 takes) gets one muted status row "No ROMs", with the path in its
-    tooltip;
+  - a root gets one muted status row "No ROMs", with the path in its tooltip, only when it yields
+    no strategy and its raw scan found no ROM file (`LooseRoot.files` is empty: no file passed
+    `is_rom_file`), was not cut and skipped no folder of the skip list (`LooseRoot.skipped` is
+    false: no held strategy's `roms/` and no inner library root). A root that is itself a
+    strategy folder, listed under an outer root, skips its own `roms/` and so never reads "No
+    ROMs"; a refused strategy's `roms/` is not on the skip list, so the D10 refused case holds.
+    The test is on the raw scan, before the no-duplicate rule (D9) drops anything. An empty
+    folder, or one holding no ROM file the rule of D9 takes, reads "No ROMs";
   - a root that holds ROM files and no strategy (a folder of dumps) gets its Loose ROMs row and
     no status row. A root whose strategy files were all refused lists their `roms/` files there
     too (D9);
+  - a root whose ROM files are all listed elsewhere is `Read` and shows its heading and its own
+    entries only, with no status row. That is a folder of dumps once every dump has been opened
+    and recorded: each is then a ROM of an Other folders entry (D9 "After an open"), and "No
+    ROMs" would be false. An outer root whose only content is an inner library root is `Read`
+    too, heading only; the inner root has its own section;
   - until the root's first scan result lands, the root shows its heading and its strategies
     only. No status row claims anything before the scan has read the folder. The scan starts at
     start-up (D10), so this lasts a moment on a local folder.
   - Status rows are not selectable, and Up, Down, Home and End skip them like section rows.
-  - A root whose canonical path can't be found is matched on the path as given; it then holds no
-    registry entry.
 - **With a filter typed,** a section with no matching rows is not drawn, status rows included.
-- **Library section entries:** every strategy of the registry whose source lies under that root
-  (`Path::starts_with` on canonical paths). Ledgers and EEC-V groups are listed alike.
+- **Library section entries:** every strategy of the registry whose source's grandparent is that
+  root. `Registry::read_folder` reads only `<root>/*/ledger.toml` and `<root>/*/group.toml` and
+  builds each source from the root as given (`ledger.rs:1920-1928`), and `library_roots()` holds
+  the same paths `scan_dirs` was given (`app.rs:250-261`). So the comparison is
+  `Path::new(source).parent().and_then(Path::parent) == Some(root)` on paths as given, with no
+  I/O. Each strategy is in exactly one section, the root that read it, also when roots nest
+  (roots `A` and `A/B`: a strategy at `A/B/S` is under `A/B` only, and when `A/B` is itself a
+  strategy folder it is under `A` only). Ledgers and EEC-V groups are listed alike.
 - **Beside lines** (`library::beside_strategies`, L1), each read once and cached by stamp:
   - a file the registry holds is skipped (item 4);
   - a file that no longer reads is skipped (the line stays until `Index::load` drops it);
@@ -326,9 +340,13 @@ front.**
 lists.** This is the owner's answer to Q3 (2026-11-24).
 - **What counts as a ROM file.** `shelf::is_rom_file(name, len)` is one rule for both the scan
   and Unlisted:
-  - **Extension `bin`, without regard to case.** The open flow has no extension list (item 20).
-    `.bin` is the corpus's only image extension (88 `.bin` and 84 `.BIN` files). A file with any
-    other extension still opens with Open ROM.
+  - **Extension `bin`, without regard to case.** The owner's words were ".bin/.BIN, and whatever
+    other image extensions the open flow accepts". The open flow has no extension list: its
+    prompt has no filter and `Rom::from_path` reads any file (item 20), so taken literally that
+    is every file. The plan takes `.bin` in any case only: it is the corpus's only image
+    extension (88 `.bin` and 84 `.BIN` files), and a size-only rule would list unrelated files
+    of a usual size. A file with any other extension still opens with Open ROM. Q5 puts this to
+    the owner; further extensions go in `is_rom_file`'s list.
   - **A size the app can open, and at least 8 KB.** The size must pass `image::supported_size`
     (L1), the size test `classify` applies, and be at least 0x2000, the smallest usual size.
     That allows 8 KB up to 0xE0FF bytes (a 56 KB image with a short trailer included), 64 KB,
@@ -347,7 +365,8 @@ lists.** This is the owner's answer to Q3 (2026-11-24).
     never also Unlisted.
   - **Not Unlisted:** a file in `roms/` whose canonical path is a ROM of a beside entry. It is a
     ROM of that entry's strategy and is listed there, once. A file with its own
-    `<stem>.ledger.toml` beside it that the index does not record stays Unlisted. This revision
+    `<stem>.ledger.toml` or `<stem>.group.toml` beside it that the index does not record stays
+    Unlisted. This revision
     drops the earlier "has its own beside file" test: that file was in no row, because the
     scan skips a held strategy's `roms/`. One click opens it and records it.
 - **The scan** (`shelf::scan_loose`, run off the UI thread, D10):
@@ -373,7 +392,11 @@ lists.** This is the owner's answer to Q3 (2026-11-24).
       holds every root, and a walk's own start root is exempt from it;
     - a folder whose name starts with `.`;
     - a symbolic link to a folder, which is never followed, so the walk cannot loop. A symbolic
-      link to a file is listed when its target passes the rule;
+      link to a file is listed when its target passes the rule. Each file keeps its listing path
+      (under the root as given: the Folder cell, the filter's folder words, the sort and the
+      open use it) and its canonical path (matching and the loaded mark use it). Within one
+      root, a canonical path the walk has already given is dropped, so a link and its target
+      in the same root give one file, the first in walk order;
     - a sub-folder that can't be read. The walk goes on, and only the root's own failure is
       shown (D4).
   - **Order and limits.**
@@ -384,43 +407,65 @@ lists.** This is the owner's answer to Q3 (2026-11-24).
       exactly 1,000 ROM files is listed whole and is not cut. The "Not all listed" status row
       says so (D4). The sort keeps the listed part the same on every run.
     - There is no time budget, because it would make the list differ from run to run and
-      between the two themes' shots. A slow folder's result arrives later, and the windows stay
-      responsive meanwhile (D10).
+      between the two themes' shots. A slow folder's result arrives later; the walk itself does
+      not block the windows meanwhile (D10 says what a rebuild still reads on the UI thread).
 - **Listed once (the no-duplicate rule).** `Shelf::build` takes the scan's result as data.
-  - It lists every strategy entry first: members, Unlisted files and beside ROMs.
+  - It lists every strategy entry first: members, Unlisted files and beside ROMs. It
+    canonicalizes every present ROM-row path, and the loaded path, before comparing. Member
+    paths join the source's folder as given and are not canonical otherwise (on macOS a temp
+    root under `/var` is `/private/var` once canonical). Each row keeps its resolved path to
+    open and its canonical path to match; a Missing row has no canonical path.
   - It then drops from the scan's files every canonical path that a ROM row already holds, and
-    every path that an earlier root already gave.
+    every canonical path that an earlier root already gave.
   - What is left is that root's Loose ROMs, so a file is never listed twice.
   - A ROM file within the scan's levels is also never in no row. In a held strategy's `roms/`
     it is a member, Unlisted, or a beside entry's ROM. Anywhere else it is a beside entry's ROM
     or Loose.
+- **What an open writes** is the open flow's rule, unchanged: when `ledger_to_write`
+  (`library.rs:620`) gives a text and the folder is writable, the open writes it beside the ROM
+  (`LedgerText::file_name`: `<stem>.ledger.toml` for an 8061 image or a ledger parent,
+  `<stem>.group.toml` for an 8065 image or a group parent) and records it. An extends ledger
+  has no verdict check. Nothing is written for an image that does not load, for an 8061 image
+  whose base ledger is refused because its identity verdict is not ok (`base_ledger`,
+  `library.rs:468-471`), or in a read-only folder (`Memory`: `beside_file()` is `None`).
 - **After an open:**
   - an Unlisted copy of the same strategy resolves through `../ledger.toml` (`Located::Beside`),
     writes nothing and stays Unlisted;
   - a ROM of another strategy in a writable `roms/` folder: `locate_probe` gives
-    `Located::Mismatch { then: in_library(..) }`, so the open writes `<stem>.ledger.toml` beside
-    it (an extends or base ledger) and records it. The chip keeps its Mismatch mark. On the
+    `Located::Mismatch { then: in_library(..) }`, so the open writes and records its file as
+    above (an extends or base ledger or group file). The chip keeps its Mismatch mark. On the
     rebuild the file leaves Unlisted and is listed under its own strategy's key: that entry's
     Other folders ROMs, or an Other folders entry;
-  - a loose ROM in a writable folder whose identity verdict holds: the open writes
-    `<stem>.ledger.toml` beside it (an extends ledger when its strategy is held, else a base
-    ledger) and records it. On the rebuild it is a ROM of a beside entry, so by the no-duplicate
-    rule it leaves Loose ROMs. It is then listed under its strategy's Other folders ROMs, or as
-    an Other folders entry. No rescan is needed;
-  - a loose ROM in a read-only folder (`Memory`: `beside_file()` is `None`), or one whose
-    identity verdict fails, is not recorded. It stays in Loose ROMs and is one click away on
-    every use.
-- **Outside the library folders,** a ROM is listed only once an open records a ledger beside it
-  (Other folders). A ROM opened from a read-only folder there, or one whose verdict fails, is
-  not shown. That is the open flow's own rule, unchanged here.
+  - a loose ROM whose open writes and records a file (an extends file when its strategy is
+    held, else a base one; a 256 KB dump such as `NGIC9A5.bin` gets `NGIC9A5.group.toml`): on
+    the rebuild it is a ROM of a beside entry, so by the no-duplicate rule it leaves Loose ROMs.
+    It is then listed under its strategy's Other folders ROMs, or as an Other folders entry. No
+    rescan is needed;
+  - a loose ROM whose open writes nothing (a read-only folder, an image that does not load, or
+    an 8061 image with a refused base ledger) is not recorded. It stays in Loose ROMs and is one
+    click away on every use.
+- **Outside the library folders,** a ROM is listed only once an open records a file beside it
+  (Other folders). A ROM whose open writes nothing there is not shown. That is the open flow's
+  own rule, unchanged here.
 
 **D10. The model is built from what the app holds and from one shallow scan run off the UI
-thread; nothing is hashed for the view.**
+thread; no ROM is read for the view, and only a beside group's shared banks are hashed, once per
+stamp.**
 - **Pure model:** `Shelf::build(registry, index, roots, loaded, loose)` in `ui/src/shelf.rs`
   reads the registry already scanned, the index already loaded and the last loose scan
-  (`Option<&LooseScan>`). It costs one stat per member ROM, one `read_dir` per library
-  strategy's `roms/` and the beside files (cached by stamp; a beside group file's shared-bank
-  hash is paid once per stamp). It reads no library root: each root's state is its scan's (D4).
+  (`Option<&LooseScan>`). It never lists a root's own folder: each root's state is its scan's
+  (D4).
+- **What a rebuild still reads, on the UI thread.** Most of it lies under the library roots:
+  - one `is_file` per member ROM (D8);
+  - one `read_dir` per held strategy's `roms/`, with each entry's size;
+  - one stat per beside file the index lists, for its stamp; the file is parsed only when the
+    stamp changes (a beside group file's shared-bank hash is paid then);
+  - one `canonicalize` per present ROM-row path and for the loaded path (D9).
+
+  On a mount that hangs after start-up, a rebuild blocks on these, as the registry read already
+  does at start-up and on Add. Only the root's own listing and the loose walk are off the UI
+  thread. Moving the whole build to the background executor is its own change, like moving
+  `library_registry` (§5).
 - **New getters:** `Machine::registry() -> &'static Registry` and `Machine::index() ->
   Option<&Index>`, added in L3 with their first caller.
 - **The loose scan** (`shelf::scan_loose`, D9) runs on the background executor, one scan at a
@@ -430,7 +475,9 @@ thread; nothing is hashed for the view.**
     `loose_stale`; an open Library window then starts the scan, and a closed one scans when it
     opens;
   - when the Library window opens or comes to the front (`observe_window_activation`), since
-    dumps may have been added or moved.
+    dumps may have been added or moved. The observer acts only when `window.is_window_active()`,
+    as the app's two observers do (`app.rs:526-531`, `instruments.rs:137-143`): the callback
+    also runs on deactivation, which every ROM click causes (D3).
   - A request while a scan runs sets `loose_stale`, and one more scan follows when it ends.
     Starting a scan clears `loose_stale`. The window's app observer fires on every app notify,
     so a flag that stayed set would rescan without end.
@@ -438,13 +485,16 @@ thread; nothing is hashed for the view.**
     to the one held changes nothing. A different one is stored and bumps `shelf_gen`.
   - `load_rom` starts no scan. The no-duplicate rule (D9) moves an opened file at the rebuild.
   - The skip list (`shelf::scan_skip`: each held strategy's `roms/` folder and every root) is
-    computed on the UI thread from the registry, which is cheap, and sent with the roots.
+    computed on the UI thread from the registry, one `canonicalize` per held `roms/` folder and
+    per root, and sent with the roots. Those calls read under the roots too, like the rebuild's
+    reads above.
 - **Rebuilt when:**
   - the window opens;
   - `read_library` runs (a folder added or removed);
   - `load_rom` finishes (the index may have gained a line);
   - a loose scan result is stored;
-  - the Library window is activated (`observe_window_activation`: files may have moved).
+  - the Library window is activated (`observe_window_activation` with `is_window_active()`:
+    files may have moved).
 - **How the rebuild is triggered:** `EecApp` gains `pub(crate) shelf_gen: u64`, bumped at the
   end of `read_library` and `load_rom`, and when a scan result is stored. `read_library` and
   `load_rom` take no context, and their callers already notify. The scan's completion notifies
@@ -464,12 +514,12 @@ thread; nothing is hashed for the view.**
 **D11. The window never writes; what an open writes is the open flow's.**
 - Opening a library member, or an Unlisted copy of its own strategy, resolves Beside through
   `../ledger.toml` and writes nothing, in any folder (item 4).
-- Opening an Unlisted ROM of another strategy writes `<stem>.ledger.toml` beside it in `roms/`
-  when the folder is writable (D9). When the folder is read-only it takes the existing `Memory`
-  path and toast.
+- Opening an Unlisted ROM of another strategy writes its `<stem>.ledger.toml` or
+  `<stem>.group.toml` beside it in `roms/` when the folder is writable (D9). When the folder is
+  read-only it takes the existing `Memory` path and toast.
 - The scan lists folders and stats files; it opens no file. Opening a loose ROM writes what the
-  open flow writes for any ROM: `<stem>.ledger.toml` beside it when its folder is writable and
-  its verdict holds (D9).
+  open flow writes for any ROM: the file `ledger_to_write` gives, beside it, when its folder is
+  writable (D9 "What an open writes").
 
 **D12. Text.**
 - **Every visible label:**
@@ -499,7 +549,7 @@ thread; nothing is hashed for the view.**
 |---|---|
 | `menu.Library` | "Library\nThe strategies and ROMs of the library folders and other folders; a click opens one." |
 | `tb.Library` | same text as `menu.Library` |
-| `shelf.Filter` | "Filter\nShows the strategies and ROMs whose names, key, family, vehicle or folder hold every word typed." |
+| `shelf.Filter` | "Filter\nShows strategies and ROMs whose names, key, family, vehicle, catch codes or folder hold every word." (99 characters, under `entries_are_unique_and_short`'s 100) |
 | `shelf.Family` | "Family\nThe ECU generation the strategy belongs to: EEC-IV or EEC-V." |
 | `shelf.Key` | "Strategy key\nThe identifier the app matches a ROM's strategy by." |
 | `shelf.ROMs` | "ROMs\nHow many of this row's ROMs are there." |
@@ -528,8 +578,9 @@ thread; nothing is hashed for the view.**
   click. Before this build, a strategy was reachable only by browsing to its file.
 - **Every ROM in a library folder,** down to two folders below it, is listed and opens with a
   click. That includes a ROM no strategy lists yet, and one the open could not record (a
-  read-only folder or a failed verdict, D9). Deeper files, other extensions and sizes the app
-  can't open stay with Open ROM, by stated rules that name no folder or strategy.
+  read-only folder or a refused base ledger, D9). Deeper files, other extensions and files under
+  8 KB stay with Open ROM; sizes the app can't open are not listed. These are stated rules that
+  name no folder or strategy.
 - **Gating:** nothing is gated by name. The only gated content is the capability rows, by
   profile, and missing ones are shown as `--` with their reason, not hidden. A Loose ROMs row
   has no strategy, so it shows no card and no capability row. A library folder that yields
@@ -649,7 +700,8 @@ warnings` fails on it. So:
   built by an L2 test: the test build is linted too, and `dead_code` also fires on a field never
   read or a variant never built. The fields only the window draws are asserted in the tests:
   `ShelfEntry.vehicle`, `.ledger`, `.source`, `ShelfRom.size`, `.catch`, the `Unreadable`
-  reason string, `LooseRom.folder`, `.size`, `LooseSet.cut` and `LooseRoot.read`.
+  reason string, `LooseRom.folder`, `.size`, `LooseSet.cut`, `LooseRoot.read` and
+  `LooseRoot.skipped`.
 
 **Files and symbols.**
 - `ui/src/gates.rs` (D7):
@@ -665,7 +717,10 @@ warnings` fails on it. So:
     catalogue.
   - `pub enum RomState { Present, Missing, Unlisted }`.
   - `pub struct ShelfRom { name: String, catch: Option<String>, size: u64, path: PathBuf, state:
-    RomState, other_folder: bool, loaded: bool }`.
+    RomState, other_folder: bool, loaded: bool, canonical: Option<PathBuf> }`. `path` is the
+    resolved path, which a click opens (so `beside_candidates` still sees the `roms` folder
+    when `roms/` is a link); `canonical` is for matching and the loaded mark, `None` for a
+    Missing row (D9), as `LooseRom` keeps both.
   - `pub struct ShelfEntry { section: usize, strategy: StrategyRef<'static>, key: String, name:
     String, vehicle: String, family: Family, ledger: LedgerState, source: PathBuf, roms:
     Vec<ShelfRom>, haystack: String }`. `name` and `vehicle` come from `strategy_text` and
@@ -675,25 +730,34 @@ warnings` fails on it. So:
       case, `image::supported_size`, at least 0x2000, no leading `.`. Unlisted uses it too.
     - `pub struct ScanLimits { pub depth: usize, pub entries: usize, pub files: usize }` and `pub
       const SCAN_LIMITS: ScanLimits = ScanLimits { depth: 2, entries: 20_000, files: 1_000 }`.
-    - `pub struct LooseFile { pub path: PathBuf, pub size: u64 }`. The path is canonical.
+    - `pub struct LooseFile { pub path: PathBuf, pub canonical: PathBuf, pub size: u64 }`.
+      `path` is the listing path under the root as given (Folder cell, filter, sort, open);
+      `canonical` is for matching (D9).
     - `pub struct LooseRoot { pub root: PathBuf, pub read: Result<(), String>, pub files:
-      Vec<LooseFile>, pub cut: bool }`. `read` is the root's own `read_dir`, with the system's
-      reason on failure.
+      Vec<LooseFile>, pub cut: bool, pub skipped: bool }`. `read` is the root's own `read_dir`,
+      with the system's reason on failure. `skipped` is set when the walk skipped a folder of
+      the skip list (a held strategy's `roms/`, or another library root inside this one).
     - `pub struct LooseScan { pub roots: Vec<LooseRoot> }`, one per root in the order given.
     - `pub fn scan_skip(registry: &Registry, roots: &[PathBuf]) -> Vec<PathBuf>`: the canonical
-      `roms/` folder of every strategy the registry holds under a root, and every root.
+      `roms/` folder of every strategy the registry holds (its source's grandparent is a root,
+      D4), and every root.
     - `pub fn scan_loose(roots: &[PathBuf], skip: &[PathBuf], limits: &ScanLimits) ->
       LooseScan`: breadth-first, each folder's entries sorted by name, symbolic links to folders
-      not followed, and a sub-folder that fails to read skipped.
+      not followed, a sub-folder that fails to read skipped, and a canonical path already given
+      within the root dropped.
   - `pub enum FolderState { Pending, Read, Empty, Unreadable(String) }` (D4), taken from the
     root's `LooseRoot`. It is `Pending` while the scan holds no result for the root, and
     `Unreadable` with the scan's reason when the root's own read failed. It is `Empty` when the
-    root yields no strategy and no loose ROM and its scan was not cut, and `Read` otherwise. A
-    cut scan never gives "No ROMs", since part of the folder was not read.
+    root yields no strategy and its raw scan has no file (`LooseRoot.files` is empty, before the
+    no-duplicate rule), was not cut and is not `skipped`; `Read` otherwise. A cut scan never gives
+    "No ROMs", since part of the folder was not read, and neither does a root whose ROM files
+    are all listed elsewhere.
   - `pub enum Section { Folder(PathBuf, FolderState), Other }`. There is one `Folder` per root,
     always, whatever it holds.
-  - `pub struct LooseRom { name: String, folder: String, size: u64, path: PathBuf, loaded: bool
-    }`. `folder` is the name of the folder holding the file.
+  - `pub struct LooseRom { name: String, folder: String, size: u64, path: PathBuf, canonical:
+    PathBuf, loaded: bool }`. `folder` is the name of the folder holding the file, from the
+    listing path; `path` is the listing path and `canonical` matches `row_of` and the loaded
+    mark.
   - `pub struct LooseSet { section: usize, roms: Vec<LooseRom>, cut: bool }`. There is at most
     one per root, made only when the root has a loose ROM or its scan was cut.
   - `pub struct Shelf { sections: Vec<Section>, entries: Vec<ShelfEntry>, loose: Vec<LooseSet>
@@ -744,12 +808,25 @@ warnings` fails on it. So:
     - an empty temp root, and one holding only `notes.txt` and a 4 KB `short.bin`, are `Empty`,
       with a "No ROMs" `Status` row each;
     - a root holding only ROM files is `Read`, with a `Loose` row and no `Status` row;
+    - a writable root holding one copy of X1L (`b35a6967`), opened and recorded (a base ledger
+      written beside it), then built with the same scan: `Read`, no `Status` row and no `Loose`
+      row; the ROM is listed once, as an Other folders entry;
+    - an outer root whose only content is an inner library root holding ROM files: the outer
+      scan is `skipped` and the outer root is `Read`, heading only; the inner root has its
+      `Loose` row;
+    - a root that is itself a strategy folder (a copy of GUFB given as a root beside its parent
+      root): its scan is `skipped` (its own `roms/`), its section is `Read` with no `Status`
+      row, and GUFB is listed under the parent root only;
     - with `loose = None`, each of those roots is `Pending` and draws its heading only;
     - with a filter typed, no `Status` row is drawn.
     - With no root and no index, `rows("")` is exactly `[NoFolders]`. With no root and one
       beside entry, `NoFolders` comes first, then the Other folders section.
   - `entries_sort_by_name_in_folder_order`: two roots (temp copies of three strategy folders
     each); sections in root order, entries by name.
+    - Nested roots: roots `A` and `A/B`, with a strategy folder copied into each, and a third
+      root `C` holding a strategy folder `S` and given with `C/S` as a further root. Each
+      strategy is the entry of exactly one section (`A/B`'s strategy under `A/B`, `S` under
+      `C`), and every ROM path is in exactly one row of the whole shelf.
   - `filter_needs_every_word`. Each case asserts the exact entries:
     - "a9l" matches by catch code and file name;
     - "eec-v" matches every group and not P3MA;
@@ -777,7 +854,9 @@ warnings` fails on it. So:
     - Levels 0 to 2 are listed, in breadth-first name order; level 3 is not.
     - A file in `.cache/` is not listed.
     - A symbolic link `a/loop` pointing at the root is not followed, and the scan ends. A
-      symbolic link to a ROM file is listed, by its canonical path.
+      symbolic link to a ROM file outside the root is listed, with its listing path under the
+      root and its target's `canonical`. A level-0 link to a level-1 file of the same root gives
+      one file, the link (first in walk order).
     - A sub-folder with mode 000 is skipped and the walk goes on. That case is skipped when the
       test runs as root, where the folder is still readable.
   - `loose_scan_skips_held_roms_folders_only`: a temp root with three folders:
@@ -847,7 +926,7 @@ warnings` fails on it. So:
 **Acceptance.** The ui tests pass, including `copy_lint` and the glossary tests (no new text is
 drawn yet). The full suite and clippy pass, with no `dead_code` warning and no new `allow`.
 
-**Size.** About 560 lines of code and 650 lines of tests. L.
+**Size.** About 570 lines of code and 690 lines of tests. L.
 
 ### L3. The Library window
 
@@ -879,11 +958,12 @@ refresh hooks, with every text in the glossary.
   - New methods:
     - `open_shelf`, modelled on `open_instruments` but never gated on a ROM;
     - `open_path`, used by `open_rom_dialog` (D3);
-    - `scan_loose(&mut self, cx)` (D10). When a scan is running, it sets `loose_stale` and
-      returns. Otherwise it clears `loose_stale`, sets `loose_running` and takes the roots and `shelf::scan_skip` on the UI thread and runs
-      `shelf::scan_loose(.., &SCAN_LIMITS)` through `cx.background_executor().spawn`. On
-      completion it applies D10's drop, keep and store rules, notifies, and runs again when
-      `loose_stale` is set. `new` calls it once.
+    - `start_loose_scan(&mut self, cx)` (D10; not named `scan_loose`, so §4's grep finds only
+      the pure function). When a scan is running, it sets `loose_stale` and returns. Otherwise
+      it clears `loose_stale`, sets `loose_running`, takes the roots and `shelf::scan_skip` on
+      the UI thread and runs `shelf::scan_loose(.., &SCAN_LIMITS)` through
+      `cx.background_executor().spawn`. On completion it applies D10's drop, keep and store
+      rules, notifies, and runs again when `loose_stale` is set. `new` calls it once.
   - `read_library` and `load_rom` bump `shelf_gen`; `read_library` also sets `loose_stale`.
     Their signatures do not change.
 - `ui/src/machine.rs`: `pub fn registry(&self) -> &'static Registry` and `pub fn index(&self) ->
@@ -901,9 +981,8 @@ refresh hooks, with every text in the glossary.
     with `shelf.Loose ROMs`, empty Vehicle and Family cells, and its count;
   - the ROM table uses `theme::table`. A Loose ROMs table is a `uniform_list` with
     `LOOSE_COLUMNS` (ROM, Folder, Size) and the state column, and no card above it (D2);
-  - the window calls `scan_loose` on the app when it opens and from `observe_window_activation`.
-    Its app observer calls it when it sees `loose_stale` set (a folder added or removed while
-    the window is open);
+  - the window calls `start_loose_scan` on the app when it opens. Its app observer calls it
+    when it sees `loose_stale` set (a folder added or removed while the window is open);
   - **probes.** `theme::probe` keeps one bounds entry per `&'static str` name, so only one
     distinguished element gets each name, as `@list-sel` does (`instruments.rs:683`):
     - `@shelf-sel`: the selected strategy row;
@@ -914,7 +993,9 @@ refresh hooks, with every text in the glossary.
     - `@shelf-empty`: the "No match" empty state;
     - `@shelf-loose`: the first Loose ROMs row;
     - `@shelf-cut`: the first "Not all listed" row;
-  - `observe_window_activation` calls `rebuild`.
+  - `observe_window_activation` is guarded as the app's two observers are (`app.rs:526-531`):
+    `if window.is_window_active() { app.start_loose_scan(cx); self.rebuild() }`, so the
+    deactivation every ROM click causes (D3) starts no scan and no rebuild.
 - `ui/src/instruments.rs`: the Instruments root hooks `OpenShelf` to `open_shelf`, beside its
   `OpenInstruments` handler.
 - `ui/src/menus.rs`: File gains `item("Library", OpenShelf)` after Open ROM….
@@ -1025,7 +1106,7 @@ the docs.
 | 69 (new) | The index file deleted, then `Session::launch_with(kind, Path::new("/nonexistent/rom.bin"), None, MAIN_SIZE)` (no ROM opens, so no beside line or ledger is written), then Cmd-Shift-O: "No library folders" with Add Library Folder | the window's empty state |
 | 70 (new) | After 69, `launch_with` on the scratch `GUFB/roms/A9L.bin` with the scratch library, then `add_library_folder` with `dumps/`, then Cmd-Shift-O and `select_loose(dumps)`. The `dumps` section's Loose ROMs row is selected, with no card. Its table holds X1L-dump.bin (Folder `dumps`), A9L-mine.bin (`Falcon`) and NGIC9A5.bin (`AU`). The mouse is on `@shelf-loose`, showing its tooltip | a folder of dumps listed at once, two levels deep, cheap facts only |
 | 71 (new) | `select_rom` on X1L-dump.bin, a click on `@shelf-rom-sel`, Cmd-Shift-O, then `select_key("b35a6967")`. The Other folders entry `b35a6967` holds X1L-dump.bin with the loaded mark, and the Loose ROMs row counts 2 | an opened dump moves to its strategy and is listed once |
-| 72 (new) | `set_scan_limits` with `files: 2`, then a rescan (`EecApp::scan_loose`, as an activation starts one; the headless platform may deliver no activation event). The `dumps` section shows its Loose ROMs row with A9L-mine.bin only, then "Not all listed". The mouse is on `@shelf-cut`, showing its tooltip | a scan stopped at its limit says so |
+| 72 (new) | `set_scan_limits` with `files: 2`, then a rescan (`EecApp::start_loose_scan`, as an activation starts one; the headless platform may deliver no activation event). The `dumps` section shows its Loose ROMs row with A9L-mine.bin only, then "Not all listed". The mouse is on `@shelf-cut`, showing its tooltip | a scan stopped at its limit says so |
 
 **Assertions in the harness.**
 - 63:
@@ -1076,11 +1157,13 @@ the docs.
     no strategy row of the scratch library;
   - keyboard: Down onto the Loose ROMs row selects it, and Right moves focus to its table. Down
     and Up move through its rows.
-- 71:
+- 71, checked after the click and `run_until_parked`, before Cmd-Shift-O (whose activation
+  starts a scan):
   - the click changes the main window's ROM, and `X1L-dump.ledger.toml` exists in `dumps/`;
-  - X1L-dump.bin's path is in exactly one row of the whole shelf (the `b35a6967` entry). Exactly
-    one row is loaded;
-  - no scan ran for the open: the held scan is the same value as before it.
+  - the held scan (`EecApp.loose`) still lists X1L-dump.bin, while the rebuilt shelf lists it
+    only in the `b35a6967` entry, not in the Loose ROMs table: the no-duplicate rule moved it,
+    not a rescan;
+  - X1L-dump.bin's path is in exactly one row of the whole shelf. Exactly one row is loaded.
 - 72: one Loose ROM, one `Cut` row, and the section is `Read`. `set_scan_limits(SCAN_LIMITS)`
   then restores the limits.
 - `dumps/` does not carry into the next theme. `launch_with` deletes the settings file and saves
@@ -1094,8 +1177,8 @@ may change. Any other difference is a bug to fix before commit.
 - `docs/plans/evidence/ui-shots/README.md`: rows 63-72 and the new 24 and 26 captions.
 - `emulator/README.md` "The UI and ledgers":
   - File > Library (Cmd-Shift-O) lists the library folders' strategies, the ROMs the index
-    knows, and each library folder's loose ROMs (`.bin` files of a size the app opens, at most
-    two folders down, that no strategy lists);
+    knows, and each library folder's loose ROMs (`.bin` files of at least 8 KB and of a size
+    the app opens, at most two folders down, that no strategy lists);
   - a click opens one.
 - `ledger-format.md`:
   - §6.6: the Library window reads the registry and the index;
@@ -1125,14 +1208,15 @@ may change. Any other difference is a bug to fix before commit.
    - `git grep -n 'fn open_rom_dialog' -A 20`: it calls `open_path`;
    - `git grep -n '\.profile' -- ui/src ':!ui/src/gates.rs' ':!ui/src/machine.rs'`: no new
      profile read;
-   - `git grep -n 'scan_loose(' -- ui/src`: called only by `shelf.rs` tests and by
-     `EecApp::scan_loose` inside `background_executor().spawn` (never on the UI thread);
+   - `git grep -n 'scan_loose(' -- ui/src`: only `fn scan_loose(` in `shelf.rs`, its `shelf.rs`
+     tests, and one call inside `EecApp::start_loose_scan`'s `background_executor().spawn`
+     (never on the UI thread);
    - `git grep -n 'read_dir' -- ui/src/shelf_window.rs`: none (the window reads no folder);
    - the banned phrase of R-words.
 3. Check that nothing moved where nothing should: `git diff f5d7b00 -- emulator/testdata
    emulator/tests/data` is empty.
 4. Check the docs L4 lists are done: `emulator/README.md` "The UI and ledgers",
-   `ledger-format.md` §6.6 and :1977, the `ui-polish.md` row, `ui-shots/README.md` rows 63-69
+   `ledger-format.md` §6.6 and :1977, the `ui-polish.md` row, `ui-shots/README.md` rows 63-72
    with 24 and 26 re-captioned, and the `ui/src/main.rs` header.
 5. Report the commits, the shots changed (24, 26) and why, the scan and rebuild cost seen in the
    harness run (the time `Shelf::build` and `scan_loose` each take over the repo folder, printed
@@ -1144,14 +1228,14 @@ may change. Any other difference is a bug to fix before commit.
 |---|---|---|
 | Scan time on a large library | Add Library Folder stalls the UI: `scan_dirs` hashes every EEC-V member's banks (51 images in the repo) on the UI thread | unchanged by this build: the view never rescans the registry (D10). L4 reports the time of one `Shelf::build`. If a large user library makes the scan slow, moving `library_registry` to the background executor is its own change |
 | Loose scan of a huge folder | a dumps folder with thousands of files makes a long walk and a list too long to use | depth 2; the scan stops at 20,000 entries or 1,000 ROM files per root, in sorted order, so the listed part is stable; the "Not all listed" row says so (D9). The walk is off the UI thread and one at a time (D10), and the Loose ROMs table is virtualised (D2). Pinned by `loose_scan_stops_at_its_limits` and shot 72; L4 reports the time over the repo folder |
-| Network or unmounted folders | a `read_dir` on a slow or hung mount blocks for seconds or longer | the scan runs on the background executor, so both windows stay responsive. Only one scan runs at a time, so a hung mount does not pile up threads, and the last result stays shown. The cost: while one root hangs, a change in another root waits for that scan to end. A dumps folder on a hung mount is rare enough that one scan at a time is kept. Each root's state comes from the scan, so `Shelf::build` reads no root on the UI thread (D4, D10). Until a root's first result lands it shows only its heading, never a false status. An unmounted root gives "Can't read folder". The registry read at start-up and on Add (row above) still blocks on such a folder, as before this build |
+| Network or unmounted folders | a `read_dir` on a slow or hung mount blocks for seconds or longer | the root's own listing and the loose walk run on the background executor, so a dumps folder on a hung mount does not stall the windows. Only one scan runs at a time, so a hung mount does not pile up threads, and the last result stays shown. The cost: while one root hangs, a change in another root waits for that scan to end. A dumps folder on a hung mount is rare enough that one scan at a time is kept. Until a root's first result lands it shows only its heading, never a false status. An unmounted root gives "Can't read folder". Not mitigated: a rebuild still stats member ROMs, lists each held strategy's `roms/`, stamps beside files and canonicalizes paths on the UI thread, and `scan_skip` canonicalizes there too (D10). On a mount holding strategy folders that hangs after start-up, each rebuild (window open, activation, `load_rom`, a scan result) blocks the UI thread, as the registry read at start-up and on Add (row above) already does. Moving the build off the UI thread is its own change |
 | Permissions | an unreadable sub-folder, or a system prompt for a protected folder | an unreadable sub-folder is skipped and the walk goes on. An unreadable root shows "Can't read folder" with the system's reason. The registry already reads each root at start-up, so the scan adds no new first-access prompt; it only reads further down inside the same roots |
 | A `.bin` that is not an ECU ROM | a resource fork, or firmware for something else, is listed | `is_rom_file` (D9): no leading `.`, a size `classify` accepts and at least 8 KB. A wrong file that passes opens through the open flow, which reports it as Open ROM would |
 | Loose files that moved since the scan | a row points at nothing, or a new dump is missing | rescans on window open and activation (D10). A click on a vanished file gives the "Can't open" banner (D3) |
-| Images below level 2 | the corpus's test programs and unknown-layout files, and deeply sorted dumps, are not listed | by the stated depth rule (D9), which names no folder; they open with Open ROM. A dumps folder sorted more than twice can be added as a library folder at a lower level |
+| Images below level 2 | the corpus's test programs and unknown-layout files, and deeply sorted dumps, are not listed | by the stated depth rule (D9), which names no folder; they open with Open ROM. A dumps folder sorted more than twice can be added as a library folder at a lower level: the outer walk skips it, each strategy is in the section of the root that read it (D4), and each file is listed once (D9) |
 | Many beside lines | the first `Shelf::build` parses every beside file the index lists (a beside group hashes its images) | `read_beside` caches by stamp, so later rebuilds parse nothing unchanged. Library files in the index are skipped before any merge |
 | Missing or moved files | a row points at nothing | existence is checked on each rebuild, and rebuilds happen on activation (D10). A file gone between rebuild and click gives the existing "Can't open" banner (D3) |
-| A library folder that is missing, unmounted, unreadable, empty, all refused or only dumps | the folder vanishes from the window, or the window claims "No match", "No library folders" or "No ROMs" falsely | every root keeps its heading with a "Can't read folder" or "No ROMs" status row (D4). A folder of dumps gets its Loose ROMs row and no status, and no status is shown before the root's scan has landed. "No match" needs a typed filter (D5). `roots_that_hold_nothing_keep_their_heading` and the Add assertion pin it |
+| A library folder that is missing, unmounted, unreadable, empty, all refused or only dumps | the folder vanishes from the window, or the window claims "No match", "No library folders" or "No ROMs" falsely | every root keeps its heading with a "Can't read folder" or "No ROMs" status row (D4). "No ROMs" is taken from the raw scan, so a folder of dumps gets its Loose ROMs row and no status, and once every dump has been opened and recorded it shows its heading only, never "No ROMs". No status is shown before the root's scan has landed. "No match" needs a typed filter (D5). `roots_that_hold_nothing_keep_their_heading` and the Add assertion pin it |
 | Index lines for deleted ledger files | the view lists a strategy that is gone | `beside_strategies` skips any file that no longer reads. `Index::load` drops the line at the next start |
 | EEC-V groups | a group shows no capability and its shared-bank matches are not visible | by design: a group declares no profile (D7). An image that matches only by shared banks shows as Unlisted in its group's `roms/` folder and is matched by the open flow |
 | Merged extends paths | the parent's members are resolved against the child's folder and show as Missing | `member_images` splits by `own_members` (L1), for ledgers and groups, with a test for each |
@@ -1170,17 +1254,26 @@ may change. Any other difference is a bug to fix before commit.
   and 26 (D1). Default: yes.
 - **Q3.** Answered by the owner on 2026-11-24: "go with a shallow scan that lists them". Loose
   ROMs down to two folders below each library folder are listed and open with a click (D9).
+  The owner named ".bin/.BIN, and whatever other image extensions the open flow accepts"; the
+  open flow accepts any extension, so Q5 asks about the narrowing.
 - **Q4.** After Remove Library Folder, strategies already opened from that folder stay listed
   under Other folders (their beside lines persist), and an extends copy whose parent was there
   reads "Parent not found" (D4). The alternative is to skip beside lines whose file is a strategy
   folder's own `ledger.toml` or `group.toml` that no root holds, so they leave with their folder.
   Default: they stay.
+- **Q5.** The open flow has no extension list: Open ROM reads a file of any extension. Listing
+  every extension would list unrelated files of a usual size, and the corpus uses no image
+  extension but `.bin`. So the scan and Unlisted take `.bin` in any case only (D9); a file of
+  another extension still opens with Open ROM. Name any other extension your dumps use (for
+  example `.rom` or `.img`) and it joins `is_rom_file`'s list. Default: `.bin` in any case
+  only.
 
 ## 7. Review dispositions
 
 Confirmed findings (C) and minor findings (m) of the plan review, as given to the first
 revision; all were verified before it. Rows O1-O6 are the 2026-11-24 revision for the owner's
-answer to Q3.
+answer to Q3. Rows P1-P13 are the review of that revision (confirmed and minor findings, all
+verified before it).
 
 | # | Finding | Done |
 |---|---|---|
@@ -1210,7 +1303,20 @@ answer to Q3.
 | m15 | Unlisted compare unspecified on case | Fixed: compared against members' resolved file names without regard to case (D9); a case-mismatch case in `missing_and_unlisted_roms` |
 | O1 | Owner, Q3: "go with a shallow scan that lists them" | Done: D9 rewritten with the ROM file rule, depth 2, the skipped folders, the limits and the no-duplicate rule. D2-D6, D8 and D10-D13 updated. `image::supported_size` added (L1). The scan and the model are in `shelf.rs`, with a test for each rule (L2). The scan runs off the UI thread (L3). Shots 70-72 added (L4), with risk rows. Q3 answered |
 | O2 | A dumps-only root would read "No strategies", and any root could claim it before its scan had read the folder | Fixed: the status is "No ROMs", shown only when the scan found no ROM file, no strategy is held and the scan was not cut. Before the first result, the heading only (D4, D12, L2 `FolderState::Pending`) |
-| O3 | `Shelf::build` read each root on the UI thread, which blocks on a hung network mount | Fixed: each root's state comes from the background scan, and `build` reads no root (D4, D10) |
+| O3 | `Shelf::build` read each root on the UI thread, which blocks on a hung network mount | Fixed for the root's own listing: each root's state comes from the background scan (D4, D10). Narrowed by P2: a rebuild still reads inside the roots on the UI thread |
 | O4 | Unlisted took any `.bin`, including `._` resource forks and sizes the app can't open. A `roms/` file with its own beside ledger and no index line was in no row | Fixed: one rule, `is_rom_file`, for Unlisted and Loose ROMs. Only a file a beside entry lists leaves Unlisted (D9). Cases in `missing_and_unlisted_roms` |
 | O5 | The Folder column needs `shelf.Folder`, which the section heading's tooltip used | Fixed: the heading's key is `shelf.Library folder`, and the column's is `shelf.Folder` (D12, L3) |
 | O6 | A time budget would make the list differ run to run and between the two themes' shots | Decided: count limits only, over a walk sorted by name (D9). A slow folder's result arrives later, off the UI thread (D10) |
+| P1 | (Confirmed, two reports) L2's `Empty` counted loose ROMs after the no-duplicate drop, so a dumps folder whose dumps were all opened and recorded read a false "No ROMs"; D4 and O2 used the raw scan | Fixed: `Empty` from the raw scan (`LooseRoot.files` empty, not cut, not `skipped`, no strategy) in D4 and L2; `skipped` covers any skip-list folder, so a root that is itself a strategy folder under an outer root does not read "No ROMs" either; a root whose ROMs are all listed elsewhere is `Read`, heading only; three cases added to `roots_that_hold_nothing_keep_their_heading` (a recorded dump, an outer root holding only an inner root, a root that is a strategy folder); risk row updated |
+| P2 | (Confirmed, and minor) The risk row and O3 claimed the windows stay responsive on a hung mount, but `Shelf::build` and `scan_skip` still read inside the roots on the UI thread on every rebuild | Fixed by narrowing the claims, not by moving the reads: D10 lists what a rebuild still reads on the UI thread; D4, the risk row and O3 say only the root's own listing and the loose walk are off it; moving the build to the background is its own change. Moving only the stats would still leave beside-file stamps and canonicalizing on the UI thread and leave member rows undefined before the first scan |
+| P3 | (Confirmed, and minor) Nested library roots listed a strategy, and its ROMs, in two sections | Fixed: a strategy is in the section of the root equal to its source's grandparent, compared on paths as given with no I/O, which is the one shape `read_folder` reads (D4); `scan_skip` uses the same rule; a nested-roots case in `entries_sort_by_name_in_folder_order`; the "canonical path can't be found" sentence removed |
+| P4 | §4.4 named shot rows 63-69 | Fixed: rows 63-72 |
+| P5 | The §4.2 grep for `scan_loose(` also matched the app method of the same name | Fixed: the app method is `start_loose_scan` (L3, shot 72); the grep lists what it should match |
+| P6 | Shot 71's "no scan ran" could not be checked, and its Cmd-Shift-O starts a scan | Fixed: checked before Cmd-Shift-O, as "the held scan still lists the file while the shelf lists it only under `b35a6967`" |
+| P7 | The owner's extension words were narrowed to `.bin` without saying so | Recorded in D9 and Q3, and put to the owner as Q5 (default `.bin` in any case only) |
+| P8 | D13 and the README text misstated what the listing leaves out | Fixed: files under 8 KB stay with Open ROM, sizes the app can't open are not listed (D13); README text says at least 8 KB |
+| P9 | The Filter tooltip dropped catch codes | Fixed: catch codes added, 99 characters (D12) |
+| P10 | D10's heading said nothing is hashed | Fixed: no ROM is read, and only a beside group's shared banks are hashed, once per stamp |
+| P11 | `observe_window_activation` had no `is_window_active` guard, so every ROM click's deactivation started a scan and a rebuild | Fixed: guarded as the app's two observers are (D10, L3) |
+| P12 | The no-duplicate rule compared canonical paths against ROM-row paths that are not canonical, and a link could list one file twice in a root | Fixed: `build` canonicalizes present ROM-row paths and the loaded path; `ShelfRom`, `LooseFile` and `LooseRom` keep the path a click opens and the canonical path to match; the scan drops a repeated canonical path within a root (D9, L2); a same-root link case in `loose_scan_reads_levels_0_to_2` |
+| P13 | D9 and D11 said an open writes `<stem>.ledger.toml` only when the verdict holds; an 8065 dump gets `<stem>.group.toml`, and an extends ledger has no verdict check | Fixed: D9 "What an open writes" states the open flow's rule (`ledger_to_write`, `LedgerText::file_name`); D9 "After an open", "Outside the library folders", D11 and D13 follow it |
