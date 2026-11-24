@@ -7,8 +7,8 @@ Sources: `emulator/docs/plans/ignition-edis.md` (Phases E4 row, "Proposal for E4
 `ui-polish.md`, `evidence/ui-shots/README.md`, `research/05-hardware-io/engine-4.0-ohv.md`, and the
 code. Main is `f5d7b00` (ledger beside the ROM merged). Branch `edis-e4` is f5d7b00 plus `5ef6b77`,
 the S1 work in progress ported from `adc9a27` (backup branch `e4-wip-adc9a27`, which stays). Line
-numbers in §1 and §3 are on that tree; in D2-D12 and the review dispositions they are the 24e454d
-lines, and the symbol named beside each is the pointer. Re-baselined for the owner's decision that
+numbers in §1, §3, D4, D6, D10, D11 and D13 are on that tree; elsewhere in D2-D12 and in the review
+dispositions they are the 24e454d lines, and the symbol named beside each is the pointer. Re-baselined for the owner's decision that
 the UI is in every step (D1). This is a read-only plan: no cargo was run.
 
 ## Standing rules (every step below repeats the ones that apply to it)
@@ -651,7 +651,7 @@ views", and commits the PNGs, `bounds/` files and `bounds-compare.txt`.
 | Shot | Step | How |
 |---|---|---|
 | 63 | S1 | ANY1, Run 3 s, paused, the identity card: Strategy "ANY1 (58665f2f)", Vehicle "'93-94 Explorer/Ranger 4.0", Ledger "Beside ROM", Definition and Key cycle ticked, Dashboard, Self-test, Engine and DCL `--` |
-| 64 | S1 | ANY1, Manual, Inputs: the HSI pins and A/D channels under ANY1's names (PIP, KI, BP, STI, A/C, VSS, CID, IDM; VCAL to EVP); the PIP generator at 1125 rpm (75 Hz, which ANY1 reads as 1500 rpm until S8), Run 10 s |
+| 64 | S1 | ANY1, Manual, Inputs: the HSI pins and A/D channels under ANY1's names (PIP, KI, BP, STI, A/C, VSS, CID, IDM; VCAL to EVP); A/D as run `lookups_1500` (ad6 0x180, ad8 0x100, ad9 0x180); the PIP generator set so the module reads 1500 rpm (75 Hz: the control's value is 1500 × 3 / `pips_per_rev()`, 1125 until S8), Run 10 s |
 | 65 | S1 | 64 with State scrolled to the HSO chips under ANY1's names (TCC, DOL, KTS, SAW, INJ1, INJ2, ISC, STO), the driven ones lit with their rates |
 | 66 | S1 | Instruments from 65, Tables: "Load-management spark, sea level" (0xD0EE) with its live cursor and confirmed badge |
 | 67 | S1 | The same, Curves: the first defined curve with a live input |
@@ -664,7 +664,7 @@ views", and commits the PNGs, `bounds/` files and `bounds-compare.txt`.
 | 78 | S3 | 76, HSO log tab (HSO 9 commands; the log not full) |
 | 79 | S4 | ANY1, Bench (a click), Codes, a click on Run KOEO, 10x until the routine passes, paused: 111, separator, 111 and the routine's pass |
 | 80 | S4 | 79 with Inputs: IDM (HSI 7) lit at 2 kHz and A/C (HSI 4) held low, both shown as driven by the bench |
-| 81 | S5 | ANY1, Manual, PIP generator at 1500 rpm on the control (2000 rpm at ANY1's 3 PIPs per rev until S8), A/D as run `closed_loop`, 25 s, Instruments, Dashboard: the module's RPM, CLOSED LOOP lit, SEQUENTIAL disabled |
+| 81 | S5 | ANY1, Manual, the PIP generator set so the module reads 2000 rpm (the control's value 2000 × 3 / `pips_per_rev()`), A/D as run `closed_loop`, 25 s, Instruments, Dashboard: the module's RPM, CLOSED LOOP lit, SEQUENTIAL disabled |
 | 82 | S5 | 81 with the mouse on SEQUENTIAL (its definition, then "No such flag in this strategy") |
 | 83 | S8 | ANY1, Engine (a click), Start, 8 s, running, paused: the Vehicle tab with SAW disconnected and Coil A-C (no Signature PIP), the readouts Ignition EDIS-6, Spark output SAW, Coil firings A B C, the ECU lamps (Synced off, D9) |
 | 84 | S8 | 83 with the dyno on at 2500 rpm, State scrolled to the HSO chips: SAW, INJ1, INJ2 and ISC lit with their rates |
@@ -1066,10 +1066,15 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - `harvest_sto` (`:1242`): the LSO path is unchanged. For an HSO line the HSO path reads
       `hso_log[self.hso_seen..]` for the channel, with a cursor `hso_seen` cleared where `sto_edges`
       clears (`:812-814`, `:837-839`). It stores the level changes as `sto_edges` (level in bit 0)
-      through the core's HSO decode, and does not drain the log, because the HSO log tab reads it.
-      A full log (`hso_log.len() >= hso_log_limit`) sets `sto_gap` to its last event's state.
+      through the core's HSO decode, and does not drain the log on each slice, because the HSO log
+      tab reads it.
     - `load`, `reset` and `key_cycle` raise `hso_log_limit` to 1,000,000 for an HSO line, as
-      `BenchHost` does.
+      `BenchHost` does. When the log reaches the limit after a harvest, the machine drops its oldest
+      half (`hso_log.drain(..limit / 2)`) and moves `hso_seen` back by as much, so the decode never
+      stops: a long warm-up followed by Run KOER still gets its codes. The HSO log tab then shows
+      the latest events. The State's fired count reads `Periph::hso_fired` (`periph.rs:288`)
+      instead of the log's length for such a line. A9L (LSO STO) keeps today's behaviour, and shot
+      02 does not move.
     - `sto_blocks` (`:1287`) decodes with `decode_ordered` and the profile's order for both lines.
   - **The lamp of a profile with no `mil`.** ANY1 names no `mil`, because which sink drives the
     lamp is harness (INFERENCE, ANY1.md §9.2). Today the `(None, Ok(()))` arm draws nothing; it now
@@ -1084,7 +1089,9 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - **ui tests.**
     - `machine.rs` `any1_codes_from_hso9_in_the_ui`: ANY1 by real path, STI grounded, 70 s emulated.
       `sto_blocks()`' fast block is the seven codes, `sto_log_full_at()` is None, and `hso_len()` is
-      above 10,000 (the log was raised, not drained). Debug, so it takes minutes.
+      above 10,000 (the log was raised, not drained). A second case sets the limit to 20,000, runs
+      30 s, and checks that the log was trimmed and the codes still decode. Debug, so it takes
+      minutes.
     - `a_self_test_without_a_lamp_shows_it_disabled` (`panels/toolbar.rs` or `periph.rs` tests, on
       the helper that picks the arm).
     - The existing `the_mil_bit_lights_as_the_mil` and A9L KOEO tests pass unchanged.
@@ -1228,8 +1235,9 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
   - **Glossary:** none new beyond the constant (copy lint).
   - **ui tests.**
     - `instruments.rs` `a_missing_reading_role_shows_its_lamp_disabled`, on the lamp-state helper.
-    - `machine.rs` `any1_readings_in_the_ui`: Manual, PIP generator at 1500 rpm (2000 rpm at 3 PIPs
-      per rev), A/D as run `closed_loop`, 25 s. `readings()` has `closed_loop` true and `rpm`
+    - `machine.rs` `any1_readings_in_the_ui`: Manual, the PIP generator at 2000 × 3 /
+      `pips_per_rev()` on the control (so the module reads 2000 rpm before and after S8), A/D as
+      run `closed_loop`, 25 s. `readings()` has `closed_loop` true and `rpm`
       1998 ± 4, and `reading_role("fuel_in_sync")` is false.
   - **Shots** 81-82.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test ledger_format
@@ -1419,7 +1427,9 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     `pips_per_rev = 3`, and the replayed log reproduces the machine.
 - **Tests changed (why).** `ledger_any1.rs::any1_ledger_loads_with_its_capabilities` adds `engine`.
   `catalogue_ledgers_load` and `stubs_change_no_gate` need no edit (S1 made them follow ANY1's
-  profile). The ui `any_engine`/`drawn_keys` change is above.
+  profile). The ui `any_engine`/`drawn_keys` change is above. S1's and S5's ui tests compute the
+  PIP control from `pips_per_rev()`, so they pass unchanged; if one was written with a fixed control
+  value, it is the named change here (the reason: 3 PIPs per rev).
 - **UI.**
   - **Panels.** On ANY1:
     - the Vehicle selector's Engine and the Vehicle tab: sliders, Start, gear, warm-up, the
@@ -1433,8 +1443,10 @@ are in `58665f2f/ledger.toml` since 5ef6b77. R2 is
     - the State HSO chips (SAW, INJ1, INJ2, ISC);
     - the Routines tab's engine routines (Run enabled).
   - **Code.** `Machine::pips_per_rev` (`machine.rs:878`) now reads 3 from ANY1's engine profile, so
-    the Manual PIP control converts at 3. Shots 64 and 81 state the old conversion and are not
-    retaken; their rows say "until S8". `EngineSim::for_ledger` runs in the UI with no other edit.
+    the Manual PIP control converts at 3. The tests and shots of S1 and S5 set the control from
+    `pips_per_rev()`, so the module's readings do not move, but the control's value does: S8
+    retakes shots 64-67 and 81-82 (both themes) and updates their README rows. `EngineSim::for_ledger`
+    runs in the UI with no other edit.
   - **Glossary.** Any switch or readout key the drawn-keys test reports once it sees ANY1's engine;
     `switch.SAW disconnected` and `switch.Coil open` exist.
   - **ui tests.** `machine.rs` `any1_runs_on_its_engine_in_the_ui`: ANY1 by real path, Engine,
@@ -1648,7 +1660,8 @@ withholds a known-wrong definition until then (D10).
    - Check: `cargo test -p eec-ui` passes in the full suite with no new `copy_lint_allow.txt` entry.
    - Check: `git diff main -- ui/src/copy_lint_allow.txt` is empty.
    - Shots 63-91 are all in `ui-after/` and `ui-retro/shots/`, with their rows in `ui-shots/README.md`,
-     and `bounds-compare.txt` passes. Shot 36 is retaken (S4); no other existing shot is.
+     and `bounds-compare.txt` passes. Shot 36 is retaken (S4), and 64-67 and 81-82 again in S8; no
+     other existing shot is.
    - Every shot came from `shoot.sh`; the desktop app was never launched or driven.
 4. **Docs.** Each step updates the docs it makes untrue:
    - S1: ledger-format §4.2, §4.21, §5.2, §6.6;
@@ -1697,9 +1710,11 @@ withholds a known-wrong definition until then (D10).
      a second (HSO 9 and HSO 10 every 1 ms, ISC at 160 Hz, injectors, SAW). In the session that is
      about 1,000 per drain (safe).
    - Outside the session, S3 raises the limit when STO is on HSO and stops the decode at a full log.
-     The UI does not drain the log, because the HSO log tab reads it; it raises the limit to
-     1,000,000, about 400 s of ANY1, and marks the gap after that.
-   - Every STO test asserts `hso_lost == 0` or no full log.
+     The UI does not drain the log on each slice, because the HSO log tab reads it; it raises the
+     limit to 1,000,000 (about 400 s of ANY1) and, when full, drops the oldest half, so its decode
+     never stops.
+   - Every STO test asserts the session's `hso_lost == 0` (`session.rs:958`, fired minus logged
+     at each drain, `:3418`) or no full log.
 5. **The EDIS key-on heartbeat** may fail ANY1's KOEO window under the engine plant (D7). The
    module's real heartbeat is a hardware fact; the test pins what the run gives.
 6. **Per-member definitions.** F14 withholds ANY1's definition from KIP0, LAG0, M3Y and RAT1 until
@@ -1713,8 +1728,9 @@ withholds a known-wrong definition until then (D10).
    for the release stream. Debug runs, in the core and in the ui tests of S3-S5 and S9, take
    minutes.
 9. **The PIP control before S8.** Until ANY1 declares `engine`, the Manual PIP control converts at
-   4 PIPs per rev, as for every strategy without an engine profile. ANY1 reads 4/3 of the
-   control's RPM, and shots 64 and 81 state it. S8 makes the profile's 3 apply. The same
+   4 PIPs per rev, as for every strategy without an engine profile. S1's and S5's tests and shots
+   set the control from `pips_per_rev()`, so the module reads the target either way. S8 makes the
+   profile's 3 apply and retakes shots 64-67 and 81-82. The same
    conversion for the other stubs with 6 or 4 cylinders is a pre-existing gap, outside E4.
 10. **Built-in routines on ANY1.** `expect codes pass` (S4) makes KOEO and KOER strategy-neutral.
     The drive routines' `expect rpm` bands are A9L's, so S9 pins their results on ANY1 as run and
