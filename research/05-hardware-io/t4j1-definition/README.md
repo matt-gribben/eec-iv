@@ -85,13 +85,14 @@ Each census script ends with `undefined`. Send `{"cmd":"ledger"}` to see the ent
 
 - **Capability.** The entries apply only once the ledger declares `definition` (Status above).
 - **Input variables not traced:** 0x0130, 0x0131, 0x0139, 0x0320, 0x032D, 0x054F,
-  0x058A / 0x02D9, the multiplier byte 0x041C, 0x00BE, 0x034E, 0x00A0, byte 0x030D, 0x0118, Rc7,
-  word 0x0322, word 0x0332 and byte 0x0145.
+  0x058A / 0x02D9, the multiplier byte 0x041C, 0x00BE, 0x034E, 0x00A0, byte 0x030D and Rc7.
+  Traced in trace-3 §17: R40 (the desired idle speed), byte 0x0145 (low-battery time), word
+  0x0332 (idle-air kick time), word 0x0118 (A/D channel 0), word 0x0322 (the idle-air demand),
+  R3c at 0xA449 (RPM above the idle target) and the inputs of 0xE9CC.
 - **Consumers not traced:** 0x056A; flags R24.1, Red.7, Rec.6, Reb.2 and R29.0; 0x05A0, 0x05A6,
   0x05A8, 0x05AE, R3e, 0x0524, 0x0299, 0x0316, 0x02EA, 0x03BC, 0x05B2 and Rbe; the outputs of
   0xDF6E, 0xDA1E, 0xDF52, 0xE01A, 0xE032, 0xDEB2, 0xDEE6/0xDEDA, 0xDEC2 and 0xDAC8.
-- **Not traced:** R40 (the 0xA019-0xA06D sum); the purpose of the idle-air and decel cluster at
-  0xA389-0xA488; the inputs of 0xE9CC; the 0x83xx block; the ECT/ACT blend routine 0x75A2; the
+- **Not traced:** the purpose of each term of the decel cluster at 0xA389-0xA488; the 0x83xx block; the ECT/ACT blend routine 0x75A2; the
   writer of 0x056E (0x2A03); 0xEE06 (input 0x0570, called at 0x2660 when R26.6 is clear).
 - **Scales (INFERENCE):** ECT and ACT 2 °F per count, Load 1/32768, BP 1/8 inHg; most fuel and
   HEGO table output scales; 0xDF1A cranking pulse width; VSS units. Load axes are raw counts.

@@ -119,12 +119,12 @@ Not poked: every other entry.
 | 0xE8F0 | Rac (when Rc7 < [Rf6+80]) |
 
 - Each output is added to R40. The sum is clamped by [Rfa+82]/[Rfa+83].
-- What R40 means is not traced yet.
+- R40 is the desired idle speed (section 17).
 
 ## 12. 0xEA08, 0xE9CC, 0xE93E, 0xE8D0
 
 - 0xEA08: input R40 >> 1, clamped to 255.
-- 0xE9CC: 7 columns. It is chosen by R3E.1 at 0xA22B over 0xE9A2. It is 6 rows, because 0xE9A2 + 42 = 0xE9CC. Its inputs are not traced yet.
+- 0xE9CC: 7 columns. It is chosen by R3E.1 at 0xA22B over 0xE9A2. It is 6 rows, because 0xE9A2 + 42 = 0xE9CC. Its inputs are traced in section 17.
 - 0xE93E: input Raa, flat 307. The output goes to 0x03BC when R25.0.
 - 0xE8D0: input word 0x0332. The output is clamped to 0xC00 and goes to 0x05B2.
 
@@ -156,3 +156,52 @@ Not poked: every other entry.
 - 0xEB22: cell + [Rf8+28] goes to 0x0310, and is added to R86 at 0xD613. INFERENCE: injection timing (GUFB `table.inj_timing` shape).
 - 0xEB0C: input Raa >> 7. The output goes to 0x0299.
 - 0xE572: input Raa, flat. The output goes to 0x0316, which is read at 0x56CD.
+
+## 17. Idle-air inputs (S1b review)
+
+From the listing (FACT unless marked). Tools: `eec-dis` with a resync after inline-argument calls
+(0x74AF/0x74BA/0x7530 take 4 inline bytes), the timer table walker below, and `eec-bench` runs.
+
+- **Base pointers at run time:** R72 0x0180, R74 0x0280, R76 0x0380, R78 0x0480, R7A 0x0580;
+  Rf0 0xD992, Rf2 0xDBBA, Rf4 0xDD88, Rf6 0xE6E6, Rf8 0xEA42, Rfa 0xEF44, Rfc 0xF1DA, Rfe 0xFD2C.
+  Short index offsets are signed: [R72+b9] is 0x0139.
+- **Timer table 0xD38A** (loaded at 0xD087, walker 0xD0B2-0xD160, the same entry format as ANTI's
+  0xBA73: ctrl, address, then mask and register when ctrl.0; "set" means any mask bit set).
+  Entries used here: 0xD3DC/0xD3E1 byte 0x0145, 1 s, up while Rbd.7, down while Rbd.6;
+  0xD441 word 0x0332, 1/1024 s, while Re8 & 0x84; 0xD3A7 byte 0x0139, 1 s, while Re1.2 is clear.
+- **R40 is the desired idle speed.** The 0xA019-0xA06D sum (ECT, ACT and start-ECT adders) is
+  halved and clamped, filtered at 0x0158 (0xA0B9-0xA0E9), takes the drive/neutral and other adders
+  (0xA14F-0xA1CC), and at 0xA2B1-0xA2C8 is halved, clamped to 255, stored to 0x015C and shifted
+  left 6. 0xA2CC then stores R40 - Raa (RPM x 4) to 0x014C, and 0xA3DD forms Raa - R40. So the
+  byte is RPM / 16 and the sum counts 8 rpm. Run: 0x015C = 66 warm (1056 rpm), 82 with ECT 700
+  counts (1312 rpm).
+- **0xEA08 / 0xE9F6** (ret 0xA1FC): input R30 = R40 >> 1 clamped (0xA1E4-0xA1EF), the same byte
+  as 0x015C. 0xEA08 when R3E.1, else 0xE9F6. Y to R20 (0xA205).
+- **0xE9CC / 0xE9A2** (ret 0xA236): rows from byte 0x0139 through 0xE872 (0xA215, 0xA219),
+  columns from ECT through 0xE886 (0xA208, x 16 at 0xA212), the same calls and inline bytes as the
+  spark ceiling adder 0xEE22 at 0x267B-0x2690. 0x75EE widens a 4.4 byte and falls into 0x75FD,
+  so the breakpoints are those of `axis.ceil_r139` and `axis.ceil_ect7`. 0xE9CC when R3E.1, else
+  0xE9A2. Cell x R20 >> 2 (0xA236-0xA239): R20 is the idle-air demand, which after the RPM, decel
+  and kick terms is stored to 0x014E and goes on to 0x0322 (less [Rf6+4e], x 0xEF / byte
+  0x07E3, capped; 0xA6CB-0xA6EE), the input of 0xE894.
+- **R3E.1** is cleared at 0xA14F and set at 0xA161 when R26.6 is clear or the type byte 0xE6F1
+  is 3 or less. 0xE6F1 = 3, so 0xEA08 and 0xE9CC are always used here.
+- **0xF170** (ret 0xA056): R40 = max(R40, Y), a floor. Input byte 0x0145, the timer above,
+  capped by byte 0xF3DF (0xA116-0xA121). Rbd.7 (0xA10A-0xA113): Re1.7 clear, Rb9.5 (battery
+  0x032E below 0xEFCA = 176, cleared at 200, 0xA0EC-0xA101) and Rd6.7 (Rd6 = 0xFF: TP at or below
+  [Rfa+8], 0x7706-0x774E). Rbd.6 (0xA127-0xA139): timer 0x0431 at least 0xEFC8 and the battery at
+  200 or more. Run: VPWR 300 counts and TP 60 counts at idle: Rbd = 0x84, 0x0145 = 19 after 20 s.
+- **0xE8D0** (ret 0xA293): input word 0x0332, the timer above, cleared at 0x6206 when Re8.2 and
+  Re8.7 are both clear. Re8.2 is set at 0x6245 when ECT is above 0xE7BB (220 °F; R48.2,
+  0x6212-0x6225), or on R9E.7, R91.0 or the Rea.2 / VSS test (0x622B-0x6242). The term is added
+  to R20 only when byte 0xE7AC is not 0, Re8.2 is set and word 0x0334 is at least [Rf4+c8]
+  (0xA277-0xA28A). Y 410 at 0 falls to 0 at 4096 (4 s): a kick that fades.
+- **0xE956** (ret 0xA480): input R3c = word 0x0366 - R40, floored at 0 (0xA449-0xA452). 0x0366
+  is stored from Raa at 0x9FBE on every pass except at closed throttle (Rd6.7), where it follows
+  RPM down and takes a rise only under the type-byte tests (0x9F92-0x9FBE). So the input is RPM
+  above the idle target, x 4.
+- **0xDA1E** (ret 0x7C91): input word 0x0118. The A/D scan stores channel results through table
+  0x5422 (channel, address): its first entry `00 18 01` sends channel 0 to 0x0118 (store at
+  0x5419, the 10-bit result left-justified). Single-stepping from reset shows the 0x5419 store
+  and the RAM test at 0x5117-0x5127 as its only writers. 32768 in every run is the bench's 512
+  counts on channel 0. Which sensor drives channel 0 is a vehicle fact.

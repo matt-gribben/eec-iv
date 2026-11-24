@@ -409,7 +409,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. Blended with base spark B by the blend weight vs BP"
+used_when = "Running. Blended with base spark B by the blend weight vs inferred BP"
 note      = "Blend at 0x239C: B + (A - B) x weight, cell x 64 into the 1/128 ° word 0x0504 (base spark). Same routine as T4J1 table.spark_base_a. In the ROM's terms: used when Running. Blended with base spark B by the weight vs 0x0757."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §1; call 0x2374 (wrapper 0x2646, signed 8.8); probe ab1 D14A+16: 0x0504 4352 to 5375 (68 x 64 to 84 x 64)"
@@ -424,7 +424,7 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "spk_load9"
 cols      = "spk_rpm11"
-used_when = "Running. Weighted by one minus the blend weight vs BP"
+used_when = "Running. Weighted by one minus the blend weight vs inferred BP"
 note      = "Cells equal table A in this calibration; the blend weight 0xD140 is 255 everywhere, so B has no effect. In the ROM's terms: used when Running. Weight 1 - blend weight vs 0x0757."
 label     = "FACT"
 src       = "vet1-definition/trace-1.md §1; call 0x237F (wrapper 0x2646); probe ab1 D1AD+16: 0x0504 unchanged (weight 255)"
@@ -1028,17 +1028,17 @@ group        = "spark"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "BP"
+x_name       = "Inferred BP"
 x_scale      = 1
 x_unit       = "counts"
 y_scale      = "1/255"
 y_unit       = ""
 y_decimals   = 3
 reference    = [[255, 255], [0, 255]]
-note         = "255 everywhere: table A alone. 0x0757 (224 on the bench) is not traced. In the ROM's terms: input \"Byte 0x0757\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input."
+note         = "255 everywhere: table A alone. In the ROM's terms: input \"Byte 0x0757\". 0x0757 is the high byte of word 0x0756, a filter of byte 0x0554 (0x7B8C-0x7BB1). The BP sensor's period path (0x7B06-0x7B88) runs only with Rc.2, and the HSI2 BP input is not enabled (byte 0xC100 = 0, edis-native/VET1.md §4). At full throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB) 0x0554 = load 0x0312 x 0x77AE / the expected load (0xC144 of ACT x 0x054A, 0x7AE2-0x7B00); at power-up and when out of range it is byte 0xCB0A (224, 0x2113, 0x559A). INFERENCE: BP inferred from the load at full throttle; its scale (224 = 28.0 inHg at 1/8) is not checked."
 label        = "FACT"
 field_labels = { x_name = "INFERENCE" }
-src          = "vet1-definition/trace-1.md §1; inline call 0x2385, input 0x0757, Y duplicated into R36:R37 for the blend 0x77CD; probe ab1 D1AD+16 no effect"
+src          = "vet1-definition/trace-1.md §1; inline call 0x2385, input 0x0757, Y duplicated into R36:R37 for the blend 0x77CD; probe ab1 D1AD+16 no effect; vet1-definition/trace-3.md section 16"
 
 [function.spark_base_load_adder]
 addr       = "0xD136"
@@ -1152,13 +1152,13 @@ src          = "vet1-definition/trace-1.md §2; inline call 0x2454, input 0x00A8
 
 [function.spark_limit_adder_0757]
 addr       = "0xD258"
-name       = "Spark limit adder vs BP"
+name       = "Spark limit adder vs inferred BP"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "BP"
-note       = "In the ROM's terms: input \"Byte 0x0757\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input. In the ROM's terms: name \"Spark limit adder vs 0x0757\"."
+x_name     = "Inferred BP"
+note       = "In the ROM's terms: input \"Byte 0x0757\". In the ROM's terms: name \"Spark limit adder vs 0x0757\". 0x0757 is the high byte of word 0x0756, a filter of byte 0x0554 (0x7B8C-0x7BB1). The BP sensor's period path (0x7B06-0x7B88) runs only with Rc.2, and the HSI2 BP input is not enabled (byte 0xC100 = 0, edis-native/VET1.md §4). At full throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB) 0x0554 = load 0x0312 x 0x77AE / the expected load (0xC144 of ACT x 0x054A, 0x7AE2-0x7B00); at power-up and when out of range it is byte 0xCB0A (224, 0x2113, 0x559A). INFERENCE: BP inferred from the load at full throttle; its scale (224 = 28.0 inHg at 1/8) is not checked."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 0.25
@@ -1166,7 +1166,8 @@ y_unit     = "°"
 y_decimals = 2
 reference  = [[255, 0], [196, 0], [136, 250], [0, 250]]
 label      = "FACT"
-src        = "vet1-definition/trace-1.md §2; inline call 0x2467, Y sign-extended x 32 at 0x2470 into 0x0506; 0x0757 = 224 on the bench (0)"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src        = "vet1-definition/trace-1.md §2; inline call 0x2467, Y sign-extended x 32 at 0x2470 into 0x0506; 0x0757 = 224 on the bench (0); vet1-definition/trace-3.md section 16"
 
 [function.spark_rpm_col11]
 addr       = "0xD38A"
@@ -1936,21 +1937,21 @@ src        = "vet1-definition/trace-2.md F8; compared with Rc4 at 7FCE"
 
 [function.fn_d59e]
 addr       = "0xD59E"
-name       = "Multiplier vs BP"
+name       = "Multiplier vs inferred BP"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "BP"
-note       = "In the ROM's terms: input \"byte 0x0757 (BP estimate?)\". INFERENCE: byte 0x0757 holds 224 (28.0 inHg at 1/8) on the bench; VET1 has no BP input. In the ROM's terms: name \"Multiplier vs 0x0757 (0x031F)\"."
+x_name     = "Inferred BP"
+note       = "In the ROM's terms: input \"byte 0x0757 (BP estimate?)\". In the ROM's terms: name \"Multiplier vs 0x0757 (0x031F)\". 0x0757 is the high byte of word 0x0756, a filter of byte 0x0554 (0x7B8C-0x7BB1). The BP sensor's period path (0x7B06-0x7B88) runs only with Rc.2, and the HSI2 BP input is not enabled (byte 0xC100 = 0, edis-native/VET1.md §4). At full throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB) 0x0554 = load 0x0312 x 0x77AE / the expected load (0xC144 of ACT x 0x054A, 0x7AE2-0x7B00); at power-up and when out of range it is byte 0xCB0A (224, 0x2113, 0x559A). INFERENCE: BP inferred from the load at full throttle; its scale (224 = 28.0 inHg at 1/8) is not checked."
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 label      = "FACT"
-field_labels = { x_name = "INFERENCE" }
-src        = "vet1-definition/trace-2.md F9; 0x031F 0 at WOT, 128 otherwise (run); same shape as T4J1 fn_efe2"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src        = "vet1-definition/trace-2.md F9; 0x031F 0 at WOT, 128 otherwise (run); same shape as T4J1 fn_efe2; vet1-definition/trace-3.md section 16"
 
 [function.ect_mult_0374]
 addr       = "0xCB0C"
@@ -2379,21 +2380,21 @@ src          = "vet1-definition/trace-3.md section 4; return 0x9ACC"
 
 [function.bp_factor]
 addr         = "0xD66A"
-name         = "BP factor"
+name         = "Inferred BP factor"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "BP"
+x_name       = "Inferred BP"
 x_scale      = "1/8"
 x_unit       = "inHg"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Y to R41, Y << 7 to R40, the divisor of the 0xD674 term (0x9DE8-0x9E03); the result goes to R40 (0x0040), read in spark code 0x2BBC. 0x0757 held 224 in every run (VET1 has no BP input). As T4J1 function.bp_factor (0xF0AE). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"BP factor vs BP (0x0757)\"."
+note         = "Y to R41, Y << 7 to R40, the divisor of the 0xD674 term (0x9DE8-0x9E03); the result goes to R40 (0x0040), read in spark code 0x2BBC. As T4J1 function.bp_factor (0xF0AE). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"BP factor vs BP (0x0757)\". 0x0757 is the high byte of word 0x0756, a filter of byte 0x0554 (0x7B8C-0x7BB1). The BP sensor's period path (0x7B06-0x7B88) runs only with Rc.2, and the HSI2 BP input is not enabled (byte 0xC100 = 0, edis-native/VET1.md §4). At full throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB) 0x0554 = load 0x0312 x 0x77AE / the expected load (0xC144 of ACT x 0x054A, 0x7AE2-0x7B00); at power-up and when out of range it is byte 0xCB0A (224, 0x2113, 0x559A). INFERENCE: BP inferred from the load at full throttle; its scale (224 = 28.0 inHg at 1/8) is not checked."
 label        = "INFERENCE"
 field_labels = { x_scale = "INFERENCE" }
-src          = "vet1-definition/trace-3.md section 5; return 0x9DE8"
+src          = "vet1-definition/trace-3.md section 5; return 0x9DE8; vet1-definition/trace-3.md section 16"
 
 [function.air_term_9df7]
 addr         = "0xD674"
@@ -2469,21 +2470,21 @@ src          = "vet1-definition/trace-3.md section 8; return 0xA140"
 
 [function.adder_041f]
 addr         = "0xD6FC"
-name         = "Idle-air adder"
+name         = "Idle speed adder vs low-battery time"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Idle-air input"
+x_name       = "Low-battery time"
 x_scale      = 1
-x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
+x_unit       = "s"
+y_scale      = 8
+y_unit       = "rpm"
 y_decimals   = 0
-note         = "Added to R40 when Re4.2 (0xA150). 0x041F read 0 in every run. As T4J1 function.adder_0145. In the ROM's terms: input \"Byte 0x041F\". Not traced: the byte the idle-air sum reads here. In the ROM's terms: name \"Adder vs byte 0x041F (R40 sum at 0xA150)\"."
+note         = "Added to R40, the desired idle speed (8 rpm a count: R40 >> 1, x 64 at 0xA36C-0xA383, is compared with RPM x 4 at 0xA387), on every pass that reaches it (0xA149-0xA15D; the 0x0134 term after it only when Re4.2), unless the ECT and ACT sum is already at [Rfa+5a] (0xA143). Input byte 0x041F: a 1 s timer (table 0xB2F4, entries 0xB376 up while Re1.2 and 0xB37B down while Re1.3), capped by byte 0xD790 at 0xB1CF-0xB1D9. Re1.2 is set (0xB1C3-0xB1DF) when Rdc.7 is clear, Re3.0 (battery 0x0329 below [Rfa+5d], cleared at [Rfa+5c], 0xB1AB-0xB1C0) and Rd0.7 (closed throttle); Re1.3 (0xB1E4-0xB1F3) when the battery is back and Rc5 has reached [Rfa+5b]. The code and table entries are T4J1's (function.adder_0145, a floor there). 0x041F read 0 in every run (battery normal). In the ROM's terms: input \"Byte 0x041F\". In the ROM's terms: name \"Adder vs byte 0x041F (R40 sum at 0xA150)\"."
 label        = "FACT"
-field_labels = { name = "INFERENCE" }
-src          = "vet1-definition/trace-3.md section 8; return 0xA150"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 8, section 16; return 0xA150"
 
 [function.start_ect_adder_r40]
 addr         = "0xCD6C"
@@ -2510,15 +2511,15 @@ group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
-note       = "Multiplies the 0xCE6E cell (>> 2 at 0xA305). R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD); its source not traced yet. As T4J1 function.curve_a1fc. In the ROM's terms: input \"R1a (0xA2B2)\". Not traced: R1a = R40 >> 1 capped 255, R40 = R3e >> 7 (0xA2A9-0xA2BD). In the ROM's terms: name \"Idle-air table multiplier vs R1a, crank\"."
+note       = "Multiplies the 0xCE6E cell (>> 2 at 0xA305) into R20, the idle-air demand. Input R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD): the desired idle speed byte, stored to 0x015C and x 64 compared with RPM x 4 (0xA36C-0xA387, 0xA48A), filtered at 0x0158; when R92.5 or R9A.4 it is filtered toward word 0x020A instead of the temperature sum (0xA280-0xA2AF). As T4J1 function.curve_a1fc. In the ROM's terms: input \"R1a (0xA2B2)\". In the ROM's terms: name \"Idle-air table multiplier vs R1a, crank\"."
 label      = "INFERENCE"
-src        = "vet1-definition/trace-3.md section 6; return 0xA2F0"
+src        = "vet1-definition/trace-3.md section 6; return 0xA2F0; vet1-definition/trace-3.md section 16"
 
 [function.isc_mult_run]
 addr       = "0xCDAA"
@@ -2527,15 +2528,15 @@ group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
-note       = "Multiplies the 0xCE98 cell (>> 2 at 0xA305). In the ROM's terms: input \"R1a (0xA2B2)\". Not traced: R1a = R40 >> 1 capped 255, R40 = R3e >> 7 (0xA2A9-0xA2BD). In the ROM's terms: name \"Idle-air table multiplier vs R1a, run\"."
+note       = "Multiplies the 0xCE98 cell (>> 2 at 0xA305) into R20, the idle-air demand. Input R1a = R40 >> 1, clamped to 255 (0xA2B2-0xA2BD): the desired idle speed byte, stored to 0x015C and x 64 compared with RPM x 4 (0xA36C-0xA387, 0xA48A), filtered at 0x0158; when R92.5 or R9A.4 it is filtered toward word 0x020A instead of the temperature sum (0xA280-0xA2AF). As T4J1 function.curve_a1fc. In the ROM's terms: input \"R1a (0xA2B2)\". In the ROM's terms: name \"Idle-air table multiplier vs R1a, run\"."
 label      = "INFERENCE"
-src        = "vet1-definition/trace-3.md section 6; return 0xA301"
+src        = "vet1-definition/trace-3.md section 6; return 0xA301; vet1-definition/trace-3.md section 16"
 
 [function.rpm_act_isc]
 addr       = "0xCDF6"
@@ -2651,16 +2652,16 @@ group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Idle-air input"
-x_scale      = 1
-x_unit       = "counts"
+x_name       = "RPM above idle target"
+x_scale      = 0.25
+x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "min(R1c, Y) to word 0x0152 (0xA52C-0xA534); 0x0152 read 3636 at part load. As T4J1 function.limit_0152. In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Limit on R1c (to 0x0152)\"."
+note         = "min(R1c, Y) to word 0x0152 (0xA52C-0xA534); 0x0152 read 3636 at part load. Input R3c = word 0x037A - R40, floored at 0 (0xA4F5-0xA4FE): R40 is the desired idle speed x 4 (0xA383), and 0x037A is RPM x 4 (Ra4), copied every pass, except that at closed throttle (Rd0.7) it follows RPM down and takes a rise only under the type-byte tests (0xA0F0-0xA110). As T4J1 function.limit_0152. In the ROM's terms: input \"R3c\". In the ROM's terms: name \"Limit on R1c (to 0x0152)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "vet1-definition/trace-3.md section 10; return 0xA52C"
+src          = "vet1-definition/trace-3.md section 10, section 16; return 0xA52C"
 
 [function.isc_term_0478]
 addr         = "0xCD92"
@@ -2700,21 +2701,21 @@ src          = "vet1-definition/trace-3.md section 11; return 0xA75D"
 
 [function.isc_bp_term]
 addr         = "0xCE66"
-name         = "Idle-air term vs BP"
+name         = "Idle-air term vs inferred BP"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "BP"
+x_name       = "Inferred BP"
 x_scale      = "1/8"
 x_unit       = "inHg"
 y_scale      = 16
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Flat 0. Y << 4 subtracted from R20 (0xA787-0xA78A); the result, less [Rf6+82], scaled by 0xA809 and capped by [Rf6+84], goes to 0x0316 (0xA7A9). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"Idle-air term vs BP (0x0757)\"."
+note         = "Flat 0. Y << 4 subtracted from R20 (0xA787-0xA78A); the result, less [Rf6+82], scaled by 0xA809 and capped by [Rf6+84], goes to 0x0316 (0xA7A9). In the ROM's terms: input \"BP (0x0757)\". In the ROM's terms: name \"Idle-air term vs BP (0x0757)\". 0x0757 is the high byte of word 0x0756, a filter of byte 0x0554 (0x7B8C-0x7BB1). The BP sensor's period path (0x7B06-0x7B88) runs only with Rc.2, and the HSI2 BP input is not enabled (byte 0xC100 = 0, edis-native/VET1.md §4). At full throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB) 0x0554 = load 0x0312 x 0x77AE / the expected load (0xC144 of ACT x 0x054A, 0x7AE2-0x7B00); at power-up and when out of range it is byte 0xCB0A (224, 0x2113, 0x559A). INFERENCE: BP inferred from the load at full throttle; its scale (224 = 28.0 inHg at 1/8) is not checked."
 label        = "FACT"
-field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
-src          = "vet1-definition/trace-3.md section 11; return 0xA787"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE" }
+src          = "vet1-definition/trace-3.md section 11; return 0xA787; vet1-definition/trace-3.md section 16"
 
 [function.isc_col_0316]
 addr         = "0xCD44"
@@ -2880,21 +2881,21 @@ src          = "vet1-definition/trace-3.md section 13; return 0xB05A"
 
 [function.curve_b529]
 addr         = "0xD791"
-name         = "Curve vs input"
+name         = "Delay vs vehicle speed"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Input"
+x_name       = "Vehicle speed"
 x_scale      = 1
 x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
-y_decimals   = 0
-note         = "Flat 1. Y to R17 (0xB529). Use not traced yet. In the ROM's terms: input \"R1c\". Not traced: register R1c at the call. In the ROM's terms: name \"Curve at 0xB529 (input R1c)\"."
+y_scale      = "1/8"
+y_unit       = "s"
+y_decimals   = 3
+note         = "Flat 1 (0.125 s). Input R1c = byte 0x0257, vehicle speed (0xB4B2; trace-2.md). Run only when byte 0xCA0C is 2 (0xB4A8), and only below the TP threshold [Rf8+46] (0xB516-0xB520). Y to R17 (0xB529), stored at 0xB5A8 to 0x0429, a timer counting down in 1/8 s (table 0xB2F4, entry 0xB354); 0x0429 is tested against 0 (0xB770, 0xB78A) where the code sets and clears R47.6, the output written to 0x046C/0x0952 at 0xB45B-0xB470. In the ROM's terms: input \"R1c\". In the ROM's terms: name \"Curve at 0xB529 (input R1c)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "vet1-definition/trace-3.md section 14; return 0xB529"
+src          = "vet1-definition/trace-3.md section 14, section 16; return 0xB529"
 
 # PIPs per engine cycle, twice the PIPs per revolution.
 [scalar.pipsc]

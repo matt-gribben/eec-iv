@@ -201,6 +201,7 @@ What is left, and why:
   ledger takes trace-5's reading, labels it INFERENCE and records the conflict.
 - **Bench oddity:** [0x041C] is not monotonic below 110 Hz (90 Hz reads 15296 against 2570 at
   100-110 Hz). Below the BP sample range, so it does not change BP.
-- **Outputs not traced to an actuator:** 0x0224, 0x033A, 0x03C8/0x03DA, R2E.0, Re6.7, Re9.6.
+- **Outputs not traced to an actuator:** 0x0224, 0x03C8/0x03DA, R2E.0, Re6.7. The Re9.6 term
+  (0x033A) drives DUCE duty output 2 (trace-7 §10); what that pin drives is a vehicle fact.
 - **Hardware (UNKNOWN by rule):** what HSO 4, HSO 9, DCO0, port 0x0930 bit 3 (Rc9.7), the
   input behind Rc9.4 and A/D 10 connect to; the MAP sensor part.

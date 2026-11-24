@@ -177,10 +177,45 @@ Not poked: every other entry.
 
 ## 14. 0xD791 (ret 0xB529)
 
-- Input: R1c. Flat 1. Y → R17. Its use is not traced yet.
+- Input: R1c. Flat 1. Y → R17. Traced in section 16: R1c is vehicle speed, R17 a delay.
 
 ## 15. Engine-size clue (INFERENCE)
 
 - Load × RPM / airflow: VET1 gives 3643 × 3600 / 547 ≈ 23,980 at idle and 3652 × 9998 / 1524 ≈ 23,960 at part load.
 - T4J1 gives 4255 × 3200 / 545 ≈ 24,980, from its trace-3 section 0.
 - So the load scaling constant is about 0.96 of T4J1's. That bounds displacement relative to T4J1 only if the airflow units match, which is not traced.
+
+## 16. Idle-air inputs, 0x0757 and 0xD791 (S1b review)
+
+From the listing (FACT unless marked). Base pointers at run time: R6A 0x0180, R6C 0x0280,
+R6E 0x0380, R70 0x0480, R72 0x0580, R74 0x07C2; Rf0 0xBE00, Rf2 0xC0F4, Rf4 0xC368, Rf6 0xC9FC,
+Rf8 0xCF62, Rfa 0xD50C, Rfc 0xD766, Rfe 0xD7E2. Timer table 0xB2F4 (loaded at 0xB210, walker
+0xB219-), in ANTI's format.
+
+- **R40 is the desired idle speed**, as on T4J1: at 0xA36C-0xA383 it is halved, clamped, stored to
+  0x015C and shifted left 6; 0xA387 stores R40 - Ra4 (RPM x 4) and 0xA48A forms Ra4 - R40. The sum
+  counts 8 rpm. It is filtered at 0x0158, toward word 0x020A instead when R92.5 or R9A.4
+  (0xA280-0xA2AF).
+- **0xCDBC / 0xCDAA** (rets 0xA2F0, 0xA301): input R1a = R40 >> 1 clamped (0xA2B2-0xA2BD), the
+  desired idle speed byte. Y x the 0xCE6E / 0xCE98 cell >> 2 to R20.
+- **0xD6FC** (ret 0xA150): always added to R40 when reached (0xA149-0xA15D; the 0x0134 term after
+  it only when Re4.2). Input byte 0x041F: timer entries 0xB376 (1 s, up while Re1.2) and 0xB37B
+  (down while Re1.3), capped by byte 0xD790 (0xB1CF-0xB1D9). Re1.2 (0xB1C3-0xB1DF): Rdc.7 clear,
+  Re3.0 (VPWR 0x0329 below [Rfa+5d], cleared at [Rfa+5c]) and Rd0.7 (closed throttle). Re1.3
+  (0xB1E4-0xB1F3): Rc5 at least [Rfa+5b] and VPWR at least [Rfa+5c]. The same code as T4J1's
+  0x0145.
+- **0xCE1A** (ret 0xA52C): input R3c = word 0x037A - R40, floored (0xA4F5-0xA4FE). 0x037A is stored
+  from Ra4 at 0xA110 on every pass except at closed throttle (Rd0.7), where it follows RPM down
+  and takes a rise only under the type-byte tests (0xA0F0-0xA110).
+- **0xD791** (ret 0xB529): input R1c = byte 0x0257, vehicle speed (0xB4B2). The routine runs only
+  when byte 0xCA0C = 2 (0xB4A8), and the curve is read only below the TP threshold [Rf8+46]
+  (0xB516-0xB520). Y to R17, stored at 0xB5A8 to 0x0429, which timer entry 0xB354 counts down in
+  1/8 s. 0x0429 is tested against 0 at 0xB770 and 0xB78A, where R47.6 is set and cleared; R47.6
+  drives 0x046C/0x0952 at 0xB45B-0xB470. So Y is a delay in 1/8 s.
+- **Byte 0x0757** is the high byte of word 0x0756, a filter (0x7B8C-0x7BB1, rate [Rfa+66], clamped
+  to [Rf2+8]/[Rf2+a]) of byte 0x0554. The BP sensor's period path (0x7B06-0x7B88) needs Rc.2,
+  and the HSI2 BP input is not enabled (0xC100 = 0, edis-native/VET1.md §4). Otherwise, at full
+  throttle (RPM, TP, load and time windows [Rf2+e]-[Rf2+1e], 0x7AA1-0x7ADB), 0x0554 = load 0x0312
+  x 0x77AE / (0xC144 of ACT x 0x054A) (0x7AE2-0x7B00). At power-up (0x2113, 0x559A) and out of
+  range it is byte 0xCB0A = 224. INFERENCE: a BP inferred from the load at full throttle (the
+  census's 210 after WOT); the 1/8 inHg scale is not checked.

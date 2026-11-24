@@ -136,8 +136,8 @@ label  = "INFERENCE"
 src    = "anti-definition/trace-1.md §6 (breakpoints of 0xD44A on byte 0x00A7: -25 -> 0, 127 -> 5, linear)"
 
 [axis.spk_mod5]
-name   = "Spark modifier"
-note   = "In the ROM's terms: input \"Spark modifier 0x0538\"."
+name   = "Commanded lambda"
+note   = "Byte 0x0538: the commanded λ in open loop (128 = 1.0), 128 in closed loop (function.spark_mod_row; anti-definition/trace-5.md §1). INFERENCE: the λ naming. In the ROM's terms: input \"Spark modifier 0x0538\"."
 unit   = "counts"
 values = [97, 108, 115, 128, 141]
 source = "function.spark_mod_row"
@@ -481,21 +481,22 @@ src        = "anti-definition/trace-1.md §1; inline call 0x23A5, input 0x031D, 
 
 [function.spark_mod_row]
 addr       = "0xD458"
-name       = "Spark modifier to row (5-row modifier tables)"
+name       = "Commanded lambda to row (5-row modifier tables)"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Spark modifier"
+x_name     = "Commanded lambda"
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = "1/16"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[255, 64], [141, 64], [115, 32], [108, 16], [97, 0], [0, 0]]
-note       = "On the bench Rdb.4 is set and 0x0538 follows 0x032F: 125 warm, 114 at ACT 90, 80 cold, 101 at boost. What 0x032F holds is not traced. In the ROM's terms: input \"Byte 0x0538\"."
+note       = "0x0538 = 0x80 or, when Rdb.4 (open-loop fuel), byte 0x032F (0x23B3-0x23BD); 0x032F is the high byte of word 0x032E, the commanded equivalence ratio (32768 = 1.0), written at 0x9494/0x9498 (open loop), 0x94E2-0x94F5 (ramp) and 0x47EF (start) (trace-5.md §1). So the input is the commanded λ in open loop and 1.0 in closed loop. On the bench Rdb.4 is set and 0x0538 follows 0x032F: 125 warm, 114 at ACT 90, 80 cold, 101 at boost. In the ROM's terms: input \"Byte 0x0538\". In the ROM's terms: name \"Spark modifier to row (5-row modifier tables)\"."
 label      = "FACT"
-src        = "anti-definition/trace-1.md §6; inline call 0x23C1, input 0x0538 (0x80, or byte 0x032F when Rdb.4, 0x23B3-0x23BD), stored 0x0536; run ab1: 0x0538 = 125, 0x0536 = 44. As VET1 (50a1cbf8) function.spark_mod_row"
+field_labels = { x_name = "INFERENCE" }
+src        = "anti-definition/trace-1.md §6; inline call 0x23C1, input 0x0538 (0x80, or byte 0x032F when Rdb.4, 0x23B3-0x23BD), stored 0x0536; run ab1: 0x0538 = 125, 0x0536 = 44. As VET1 (50a1cbf8) function.spark_mod_row; anti-definition/trace-5.md §1 (0x032F and Rdb.4)"
 
 [function.spark_limit_trans_weight]
 addr       = "0xD58E"
@@ -788,13 +789,13 @@ src        = "anti-definition/trace-1.md §3; inline call 0x25DC, input 0x031D, 
 
 [function.mbt_mod_adder]
 addr       = "0xD75A"
-name       = "MBT adder vs spark modifier"
+name       = "MBT adder vs commanded lambda"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "Spark modifier"
-note       = "In the ROM's terms: input \"Byte 0x0538\". In the ROM's terms: name \"MBT adder vs spark modifier 0x0538\"."
+x_name     = "Commanded lambda"
+note       = "Byte 0x0538: the commanded λ in open loop (128 = 1.0), 128 in closed loop (function.spark_mod_row; anti-definition/trace-5.md §1). In the ROM's terms: input \"Byte 0x0538\". In the ROM's terms: name \"MBT adder vs spark modifier 0x0538\"."
 x_scale    = 1
 x_unit     = "counts"
 y_scale    = 0.25
@@ -802,6 +803,7 @@ y_unit     = "°"
 y_decimals = 2
 reference  = [[255, 22], [166, 22], [141, 6], [115, 250], [102, 248], [90, 252], [0, 252]]
 label      = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
 src        = "anti-definition/trace-1.md §3; inline call 0x25EA, Y sign-extended x 32 at 0x25F1-0x25F6, sum stored 0x0510 at 0x25F9. As VET1 (50a1cbf8) function.mbt_mod_adder"
 
 [function.torque_ratio_retard]
@@ -2408,20 +2410,21 @@ src          = "anti-definition/trace-3.md section 3; return 0xA901"
 
 [function.isc_03ec_adder]
 addr         = "0xDA58"
-name         = "Idle-air adder"
+name         = "Idle speed adder vs low-battery time"
 group        = "air"
 width        = "byte"
 x_signed     = false
 y_signed     = false
-x_name       = "Idle-air input"
+x_name       = "Low-battery time"
 x_scale      = 1
-x_unit       = "counts"
-y_scale      = 1
-y_unit       = "counts"
+x_unit       = "s"
+y_scale      = 8
+y_unit       = "rpm"
 y_decimals   = 0
-note         = "x [Rf4+87] >> 7 unless R26.6 with type byte > 3, then + R40 (0xA911-0xA925). Flat 0. Like VET1 'Adder vs byte 0x041F (R40 sum at 0xA150)'. In the ROM's terms: input \"Byte 0x03EC\". Not traced: the byte the idle-air sum reads here. In the ROM's terms: name \"Idle-air adder vs byte 0x03EC (R40 sum at 0xA911)\"."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 3; return 0xA911"
+note         = "x [Rf4+87] >> 7 unless R26.6 with type byte > 3, then + R40 (0xA911-0xA925), the desired idle speed (8 rpm a count: R40 >> 1, x 64 at 0xABBF-0xABD6, is compared with RPM x 4 at 0xABDA). Flat 0. Input byte 0x03EC: a 1 s timer (table 0xBA73, entries 0xBAF2 up while Rc1.7 and 0xBAF7 down while Rc1.2), capped by byte 0xD8CF at 0xB963-0xB96D. Rc1.7 is set (0xB957-0xB973) when Rda.7 (cranking) is clear, Rae.7 (battery 0x0337 below [Rfa+5c], cleared at [Rfa+5b], 0xB93F-0xB954) and Rce.7 (closed throttle); Rc1.2 (0xB978-0xB987) when the battery is back and Rc2 has reached [Rfa+5a]. Like VET1 'Adder vs byte 0x041F (R40 sum at 0xA150)'. In the ROM's terms: input \"Byte 0x03EC\". In the ROM's terms: name \"Idle-air adder vs byte 0x03EC (R40 sum at 0xA911)\"."
+label        = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 3; return 0xA911; anti-definition/trace-7.md §10"
 
 [function.isc_start_ect_adder]
 addr         = "0xD0FC"
@@ -2461,20 +2464,21 @@ src          = "anti-definition/trace-3.md section 4; trace-6.md §1 (R24.1); ru
 
 [function.isc_base_mult]
 addr       = "0xD14C"
-name       = "Idle-air base multiplier vs filtered idle air"
+name       = "Idle-air base multiplier vs desired RPM"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Filtered idle air"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "Y to R20, then x the 0xD20A cell >> 2 (0xAB0F). Used whenever R18.1 is set, which is always here: R18.1 is clear only when R26.6 is set and byte 0xCF43 > 3 (0xA9D0-0xA9DE); then 0xD13A. Like VET1 'Idle-air table multiplier vs R1a'. In the ROM's terms: input \"R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)\". In the ROM's terms: name \"Idle-air base multiplier vs R30 (R18.1 set)\"."
-label      = "INFERENCE"
-src        = "anti-definition/trace-3.md section 4; trace-7.md §4; return 0xAAD3"
+note       = "Y to R20, then x the 0xD20A cell >> 2 (0xAB0F). Used whenever R18.1 is set, which is always here: R18.1 is clear only when R26.6 is set and byte 0xCF43 > 3 (0xA9D0-0xA9DE); then 0xD13A. Like VET1 'Idle-air table multiplier vs R1a'. The input R30 = R40 >> 1, capped 0xFF (0xAABB-0xAAC6), is the desired idle speed byte: the same R40, halved and capped, is stored to 0x015A and x 64 compared with RPM x 4 (0xABBF-0xABDA); it is filtered at 0x0156, toward word 0x020A when R92.5 or R9A.4 (0xAA89-0xAAB5). In the ROM's terms: input \"R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)\". In the ROM's terms: name \"Idle-air base multiplier vs R30 (R18.1 set)\"."
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "anti-definition/trace-3.md section 4; trace-7.md §4; return 0xAAD3; anti-definition/trace-7.md §10"
 
 [function.isc_rpm_adder]
 addr         = "0xD186"
@@ -2603,15 +2607,16 @@ group        = "air"
 width        = "word"
 x_signed     = false
 y_signed     = false
-x_name       = "Idle-air input"
-x_scale      = 1
-x_unit       = "counts"
+x_name       = "RPM above idle target"
+x_scale      = 0.25
+x_unit       = "rpm"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "R1c capped by Y, stored to 0x0150 (0xAD83-0xAD8B). As VET1 'Limit on R1c (to 0x0152)'. In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Limit on R1c (to 0x0150)\"."
-label        = "INFERENCE"
-src          = "anti-definition/trace-3.md section 4; return 0xAD83"
+note         = "R1c capped by Y, stored to 0x0150 (0xAD83-0xAD8B). As VET1 'Limit on R1c (to 0x0152)'. Input R3c = word 0x038A - R40, floored at 0 (0xAD4C-0xAD55): R40 is the desired idle speed x 4 (0xABD6), and 0x038A is RPM x 4 (Ra4), copied every pass, except that at closed throttle (Rce.7) it follows RPM down and takes a rise only under the type-byte tests (0xA8B1-0xA8D1). In the ROM's terms: input \"R3c\". In the ROM's terms: name \"Limit on R1c (to 0x0150)\"."
+label        = "FACT"
+field_labels = { name = "INFERENCE" }
+src          = "anti-definition/trace-3.md section 4; return 0xAD83; anti-definition/trace-7.md §10"
 
 [function.isc_term_014a]
 addr         = "0xD122"
@@ -3399,20 +3404,21 @@ src        = "anti-definition/trace-7.md §4; return 0x9EF9; run g4-decel"
 
 [function.isc_base_mult_b]
 addr       = "0xD13A"
-name       = "Idle-air base multiplier vs filtered idle air, alternate"
+name       = "Idle-air base multiplier vs desired RPM, alternate"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Filtered idle air"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "Alternative to 0xD14C when R18.1 is clear: R26.6 set and byte 0xCF43 > 3 (0xA9D0-0xA9DE), never as calibrated (0xCF43 = 0). Y -> R20, x 0xD234 cell >> 2 (0xAB07-0xAB12). Read with 0xCF43 poked to 4 or 5. In the ROM's terms: input \"R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)\". In the ROM's terms: name \"Idle-air base multiplier vs R30 (R18.1 clear)\"."
+note       = "Alternative to 0xD14C when R18.1 is clear: R26.6 set and byte 0xCF43 > 3 (0xA9D0-0xA9DE), never as calibrated (0xCF43 = 0). Y -> R20, x 0xD234 cell >> 2 (0xAB07-0xAB12). Read with 0xCF43 poked to 4 or 5. The input R30 = R40 >> 1, capped 0xFF (0xAABB-0xAAC6), is the desired idle speed byte: the same R40, halved and capped, is stored to 0x015A and x 64 compared with RPM x 4 (0xABBF-0xABDA); it is filtered at 0x0156, toward word 0x020A when R92.5 or R9A.4 (0xAA89-0xAAB5). In the ROM's terms: input \"R30 = filtered idle-air word [0x0156] >> 8, capped 0xFF (0xAAB2-0xAAC6)\". In the ROM's terms: name \"Idle-air base multiplier vs R30 (R18.1 clear)\"."
 label      = "FACT"
-src        = "anti-definition/trace-7.md §4; runs g4-cf43_4, g4-cf43_5"
+field_labels = { name = "INFERENCE" }
+src        = "anti-definition/trace-7.md §4; runs g4-cf43_4, g4-cf43_5; anti-definition/trace-7.md §10"
 
 [function.ol_step_ect_b]
 addr       = "0xC91C"
@@ -3490,15 +3496,15 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "RPM above idle target"
+x_scale    = 0.25
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "Used when R9A.0, byte 0xCF43 > 3 and 0x03E2 < [0xCFE4] (0xAD57-0xAD68); never as calibrated. Alternative to 0xD1B6 (and 0xD1E6); min with R1c -> 0x0150 (0xAD83-0xAD8B). Flat 0. Read with 0xCF43 poked to 4. In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Decel idle-air cap (0xCF43 > 3, 0x03E2 below [0xCFE4])\"."
+note       = "Used when R9A.0, byte 0xCF43 > 3 and 0x03E2 < [0xCFE4] (0xAD57-0xAD68); never as calibrated. Alternative to 0xD1B6 (and 0xD1E6); min with R1c -> 0x0150 (0xAD83-0xAD8B). Flat 0. Read with 0xCF43 poked to 4. Input R3c = word 0x038A - R40, floored at 0 (0xAD4C-0xAD55): R40 is the desired idle speed x 4 (0xABD6), and 0x038A is RPM x 4 (Ra4), copied every pass, except that at closed throttle (Rce.7) it follows RPM down and takes a rise only under the type-byte tests (0xA8B1-0xA8D1). In the ROM's terms: input \"R3c\". In the ROM's terms: name \"Decel idle-air cap (0xCF43 > 3, 0x03E2 below [0xCFE4])\"."
 label      = "FACT"
-src        = "anti-definition/trace-7.md §6; run g4-cf43_4d"
+src        = "anti-definition/trace-7.md §6; run g4-cf43_4d; anti-definition/trace-7.md §10"
 
 [function.isc_decel_cap_c]
 addr       = "0xD1E6"
@@ -3507,19 +3513,19 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "RPM above idle target"
+x_scale    = 0.25
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "As function.isc_decel_cap_b with 0x03E2 >= [0xCFE4]. Not read. In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Decel idle-air cap (0xCF43 > 3, 0x03E2 at or above [0xCFE4])\"."
+note       = "As function.isc_decel_cap_b with 0x03E2 >= [0xCFE4]. Not read. Input R3c = word 0x038A - R40, floored at 0 (0xAD4C-0xAD55): R40 is the desired idle speed x 4 (0xABD6), and 0x038A is RPM x 4 (Ra4), copied every pass, except that at closed throttle (Rce.7) it follows RPM down and takes a rise only under the type-byte tests (0xA8B1-0xA8D1). In the ROM's terms: input \"R3c\". In the ROM's terms: name \"Decel idle-air cap (0xCF43 > 3, 0x03E2 at or above [0xCFE4])\"."
 label      = "FACT"
-src        = "anti-definition/trace-7.md §6; listing 0xAD5F-0xAD73"
+src        = "anti-definition/trace-7.md §6; listing 0xAD5F-0xAD73; anti-definition/trace-7.md §10"
 
 [function.da92_flow]
 addr         = "0xDA92"
-name         = "Gated term vs airflow"
+name         = "Duty output 2 vs airflow"
 group        = "fuel"
 width        = "word"
 x_signed     = false
@@ -3530,44 +3536,46 @@ x_unit       = "counts"
 y_scale      = 1
 y_unit       = "counts"
 y_decimals   = 0
-note         = "Used when Re7.3, Rc2 >= [0xCF98] and (Rdb.4 clear or [0xCF97] != 0) (0xB261-0xB274), enabled by byte 0xCF43 >= 3; never as calibrated. 0 below 1229, 128 from 2765. Product 0xDA92 x 0xDA62 x 0xDA6E -> R34, sets Re9.6 (0xB27D-0xB2A0), filtered into 0x033A. Read with 0xCF43 poked to 3-5 in the trace-7 drive; a drive with VSS from the start did not read it. In the ROM's terms: input \"R98 (airflow)\". In the ROM's terms: name \"Re9.6 term vs airflow R98 (0xCF43 >= 3)\"."
+note         = "Used when Re7.3, Rc2 >= [0xCF98] and (Rdb.4 clear or [0xCF97] != 0) (0xB261-0xB274), enabled by byte 0xCF43 >= 3; never as calibrated. 0 below 1229, 128 from 2765. Product 0xDA92 x 0xDA62 x 0xDA6E -> R34, sets Re9.6 (0xB27D-0xB2A0), filtered into 0x033A and, ramped (0xB2C9-0xB31F), to word 0x011E, which 0xBC6B (R32 = 4, 0xB336-0xB33D) writes as the width of DUCE duty output 2 (0x094A; trace-4.md §5: 0x011E -> DCO2). Read with 0xCF43 poked to 3-5 in the trace-7 drive; a drive with VSS from the start did not read it. In the ROM's terms: input \"R98 (airflow)\". In the ROM's terms: name \"Re9.6 term vs airflow R98 (0xCF43 >= 3)\"."
 label        = "FACT"
 field_labels = { name = "INFERENCE" }
-src          = "anti-definition/trace-7.md §6, §9; runs g4-cf43_4d, g4v-cf43"
+src          = "anti-definition/trace-7.md §6, §9; runs g4-cf43_4d, g4v-cf43; anti-definition/trace-7.md §10"
 
 [function.da62_013d]
 addr       = "0xDA62"
-name       = "Gated term factor A"
+name       = "Duty output 2 factor vs on time"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Input"
+x_name     = "Output 2 on time"
 x_scale    = 1
-x_unit     = "counts"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "As function.da92_flow. 0 at 0, 128 from 60. In the ROM's terms: input \"Byte 0x013D\". Not traced: byte 0x013D. In the ROM's terms: name \"Re9.6 term factor vs byte 0x013D\"."
+note       = "As function.da92_flow. 0 at 0, 128 from 60. Input byte 0x013D: a 1 s timer (table 0xBA73, entry 0xBB27) that runs while Re9.6 is set, which 0xB2A0 sets while the term is computed and 0xB2AB clears; nothing else writes it, so it is the total time on since power-up. In the ROM's terms: input \"Byte 0x013D\". In the ROM's terms: name \"Re9.6 term factor vs byte 0x013D\"."
 label      = "FACT"
-src        = "anti-definition/trace-7.md §6; return 0xB28C"
+field_labels = { name = "INFERENCE" }
+src        = "anti-definition/trace-7.md §6; return 0xB28C; anti-definition/trace-7.md §10"
 
 [function.da6e_013e]
 addr       = "0xDA6E"
-name       = "Gated term factor B"
+name       = "Duty output 2 factor vs time since on"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Time since output 2 on"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
-note       = "As function.da92_flow. 0 at 0, 128 from 32. In the ROM's terms: input \"Byte 0x013E\". Not traced: byte 0x013E. In the ROM's terms: name \"Re9.6 term factor vs byte 0x013E\"."
+note       = "As function.da92_flow. 0 at 0, 128 from 32 (4 s). Input byte 0x013E: a 1/8 s timer (table 0xBA73, entry 0xBB2C) that runs while Re9.6 is set and is cleared when the term is off (0xB2AE): time since the term last came on. In the ROM's terms: input \"Byte 0x013E\". In the ROM's terms: name \"Re9.6 term factor vs byte 0x013E\"."
 label      = "FACT"
-src        = "anti-definition/trace-7.md §6; return 0xB299"
+field_labels = { name = "INFERENCE" }
+src        = "anti-definition/trace-7.md §6; return 0xB299; anti-definition/trace-7.md §10"
 
 [scalar.pipsc]
 name      = "PIPsC"

@@ -389,22 +389,6 @@ source = "function.load_row7"
 label  = "INFERENCE"
 src    = "EAF0 breakpoints 16384 -> 0, 29491 -> 2, 42598 -> 6; t4j1-definition/trace-3.md (normalisers)"
 
-[axis.e9cc_row]
-name   = "Row index"
-note   = "In the ROM's terms: input \"0xE9CC row index\"."
-unit   = ""
-values = [0, 1, 2, 3, 4, 5]
-label  = "INFERENCE"
-src    = "index axis: row input not traced yet; t4j1-definition/trace-3.md (normalisers)"
-
-[axis.e9cc_col]
-name   = "Column index"
-note   = "In the ROM's terms: input \"0xE9CC column index\"."
-unit   = ""
-values = [0, 1, 2, 3, 4, 5, 6]
-label  = "INFERENCE"
-src    = "index axis: column input not traced yet; t4j1-definition/trace-3.md (normalisers)"
-
 [table.spark_base_a]
 addr      = "0xEB9D"
 name      = "Base spark A"
@@ -904,18 +888,19 @@ src       = "t4j1-definition/trace-3.md section 8; return 0x9ABB"
 
 [table.table_a236]
 addr      = "0xE9CC"
-name      = "Spark ceiling, alternate"
+name      = "Idle-air base vs time since crank exit and ECT"
 group     = "air"
 signed    = false
 scale     = "1/4"
 unit      = "counts"
 decimals  = 2
-rows      = "e9cc_row"
-cols      = "e9cc_col"
-used_when = "On a flag; else the spark ceiling table"
-note      = "6 x 7 (0xE9A2 + 42). Cell × R3b >> 2 to R20 (0xA236-0xA239). A/B: no effect on spark. In the ROM's terms: name \"Table at 0xA236 (alternate of 0xE9A2)\". In the ROM's terms: used when When R3E.1 (0xA22B); else 0xE9A2."
-label     = "INFERENCE"
-src       = "t4j1-definition/trace-3.md section 12; return 0xA236"
+rows      = "ceil_r139"
+cols      = "ceil_ect7"
+used_when = "Idle-air control; a calibration byte above 3 can select its sibling table instead"
+note      = "6 x 7 (0xE9A2 + 42). Rows: byte 0x0139 through 0xE872 (ldzbw R3c,[R72+b9] at 0xA215, inline call 0xA219); columns: ECT through 0xE886 (inline call 0xA208, x 16 at 0xA212). These are the spark ceiling adder's normalisers and inputs (0x267B-0x2690); 0x75FD takes the row word whole where 0x75EE takes its >> 4 byte, so the breakpoints are the same. Cell x the 0xEA08 output (R20, 0xA205) >> 2 to R20 (0xA236-0xA239), the idle-air demand: R20 then takes the RPM, decel and 0x05B2 terms (0xA248-0xA2A6, 0xA673-0xA6C6), is stored to 0x014E and goes on to word 0x0322 (less [Rf6+4e], x 0xEF / byte 0x07E3, capped; 0xA6CB-0xA6EE), the input of the idle-air valve flow 0xE894. Chosen over 0xE9A2 when R3E.1 is set (0xA22B); R3E.1 is set at 0xA161 when R26.6 is clear or the type byte 0xE6F1 is 3 or less, and 0xE6F1 = 3 here, so 0xE9CC is always used. A/B: no effect on spark. In the ROM's terms: name \"Table at 0xA236 (alternate of 0xE9A2)\". In the ROM's terms: used when When R3E.1 (0xA22B); else 0xE9A2."
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "t4j1-definition/trace-3.md section 12, section 17; listing 0xA14F-0xA239; return 0xA236"
 
 [table.inj_timing]
 addr      = "0xEB22"
@@ -1557,21 +1542,21 @@ src        = "t4j1-definition/trace-2.md F4"
 
 [function.fn_da1e]
 addr       = "0xDA1E"
-name       = "Curve vs input"
+name       = "Curve vs analog input 0"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = true
-x_name     = "Input"
-note       = "In the ROM's terms: input \"0x0118\". Not traced: word 0x0118 holds 32768 in every run. In the ROM's terms: name \"Curve vs 0x0118\"."
-x_scale    = 1
-x_unit     = ""
+x_name     = "Analog input 0"
+note       = "Input word 0x0118: A/D channel 0, stored left-justified by the A/D scan (table 0x5422, entry 00 18 01; store 0x5419). It holds 32768 (512 counts) in every run because the bench leaves channel 0 at 512. Read at 0x7C8A when 0x0118 is between [Rfc+22] and [Rfc+20]. Which sensor drives channel 0 depends on the vehicle (the A9L layout calls it TAR). In the ROM's terms: input \"0x0118\". In the ROM's terms: name \"Curve vs 0x0118\"."
+x_scale    = "1/64"
+x_unit     = "counts"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
-label      = "INFERENCE"
-field_labels = { y_scale = "INFERENCE" }
-src        = "t4j1-definition/trace-2.md F5"
+label      = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src        = "t4j1-definition/trace-2.md F5; trace-3.md section 17"
 
 [function.tpl_rpm_scale]
 addr       = "0xDC18"
@@ -2520,21 +2505,22 @@ src        = "t4j1-definition/trace-3.md section 11; return 0xA03F"
 
 [function.adder_0145]
 addr       = "0xF170"
-name       = "Idle-air adder"
+name       = "Idle speed floor vs low-battery time"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
+x_name     = "Low-battery time"
 x_scale    = 1
-x_unit     = "counts"
-y_scale    = 1
-y_unit     = "counts"
+x_unit     = "s"
+y_scale    = 8
+y_unit     = "rpm"
 y_decimals = 0
 reference  = [[255, 0], [0, 0]]
-note       = "Flat 0. cmpw R40,R38 at 0xA056. In the ROM's terms: input \"Byte 0x0145\". Not traced: the byte the idle-air sum reads here. In the ROM's terms: name \"Adder vs byte 0x0145 (R40 sum at 0xA056)\"."
-label      = "INFERENCE"
-src        = "t4j1-definition/trace-3.md section 11; return 0xA056"
+note       = "Flat 0. R40 = max(R40, Y) at 0xA056-0xA05B: a floor on the desired idle speed (R40 counts 8 rpm: R40 >> 1, x 64 at 0xA2B1-0xA2C8, is compared with RPM x 4 at 0xA2CC). Input byte 0x0145: a 1 s timer (table 0xD38A, entries 0xD3DC up while Rbd.7 and 0xD3E1 down while Rbd.6), capped by byte 0xF3DF at 0xA116-0xA121. Rbd.7 is set (0xA10A-0xA113) when Re1.7 is clear, Rb9.5 (battery 0x032E below byte 0xEFCA = 176, cleared at 0xEFC9 = 200, 0xA0EC-0xA101) and Rd6.7 (Rd6 = 0xFF, TP at or below [Rfa+8], 0x7706-0x774E); Rbd.6 (0xA127-0xA139) when the battery is back above 200 and timer 0x0431 has reached byte 0xEFC8. Run: VPWR 300 counts with TP 60 counts at idle took 0x0145 to 19 in 20 s, Rbd = 0x84. In the ROM's terms: input \"Byte 0x0145\". In the ROM's terms: name \"Adder vs byte 0x0145 (R40 sum at 0xA056)\"."
+label      = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src        = "t4j1-definition/trace-3.md section 11, section 17; return 0xA056"
 
 [function.start_ect_adder_r40]
 addr       = "0xE8F0"
@@ -2556,21 +2542,22 @@ src        = "t4j1-definition/trace-3.md section 11; return 0xA090"
 
 [function.curve_a1fc]
 addr       = "0xEA08"
-name       = "Idle-air curve"
+name       = "Idle-air base multiplier vs desired RPM"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Desired RPM"
+x_scale    = 16
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
 reference  = [[255, 255], [78, 132], [63, 105], [50, 87], [47, 82], [44, 78], [41, 73], [38, 67], [0, 0]]
-note       = "Input R30 = R40 >> 1, clamped to 255 (0xA1E4-0xA1EF). Output use not traced yet. In the ROM's terms: input \"R40 / 2\". Not traced: R40 >> 1, clamped to 255. In the ROM's terms: name \"Curve at 0xA1FC (input R40 / 2)\"."
-label      = "INFERENCE"
-src        = "t4j1-definition/trace-3.md section 12; return 0xA1FC"
+note       = "Input R30 = R40 >> 1, clamped to 255 (0xA1E4-0xA1EF): the desired idle speed byte, also stored to 0x015C and x 64 compared with RPM x 4 (0xA2B1-0xA2CC, 0xA3DD); 66 warm and 82 cold on the bench (1056 and 1312 rpm). Y to R20 (0xA205), x the 0xE9CC cell >> 2 (0xA236): the idle-air demand. Used when R3E.1 is set (always here, 0xA1F2; else 0xE9F6). In the ROM's terms: input \"R40 / 2\". In the ROM's terms: name \"Curve at 0xA1FC (input R40 / 2)\"."
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "t4j1-definition/trace-3.md section 12, section 17; return 0xA1FC"
 
 [function.rpm_term_03bc]
 addr       = "0xE93E"
@@ -2592,21 +2579,22 @@ src        = "t4j1-definition/trace-3.md section 12; return 0xA248"
 
 [function.term_05b2]
 addr       = "0xE8D0"
-name       = "Term vs input"
+name       = "Idle-air kick vs time"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Time since idle-air kick"
+x_scale    = "1/1024"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
 reference  = [[65535, 0], [4096, 0], [2048, 61], [0, 410]]
-note       = "Clamped to 0xC00, added to R20 and stored to [R7a+32] = 0x05B2 (0xA298-0xA2A9). In the ROM's terms: input \"Word 0x0332\". Not traced: word 0x0332. In the ROM's terms: name \"Term vs word 0x0332 (to 0x05B2)\"."
-label      = "INFERENCE"
-src        = "t4j1-definition/trace-3.md section 12; return 0xA293"
+note       = "Clamped to 0xC00, added to R20 (the idle-air demand) and stored to [R7a+32] = 0x05B2 (0xA298-0xA2A9), when byte 0xE7AC is not 0, Re8.2 is set and word 0x0334 is at least [Rf4+c8] (0xA277-0xA28A). Input word 0x0332: a 1/1024 s timer (table 0xD38A, entry 0xD441) that runs while Re8.2 or Re8.7 is set and is cleared when both are clear (0x6200-0x6206). Re8.2 is set at 0x6245 when ECT is above 220 °F (R48.2, 0x6212-0x6225) or on R9E.7, R91.0 or the Rea.2 test (0x622B-0x6242); Re8.7 follows at 0x61BE. Y falls from 410 at 0 to 0 at 4 s: a kick that fades. In the ROM's terms: input \"Word 0x0332\". In the ROM's terms: name \"Term vs word 0x0332 (to 0x05B2)\"."
+label      = "FACT"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src        = "t4j1-definition/trace-3.md section 12, section 17; return 0xA293"
 
 [function.decel_0152]
 addr       = "0xE916"
@@ -2687,16 +2675,17 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Idle-air input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "RPM above idle target"
+x_scale    = 0.25
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "counts"
 y_decimals = 0
 reference  = [[65535, 7782], [20000, 7782], [8800, 983], [4800, 860], [0, 655]]
-note       = "R1c = min(R1c, Y), stored to [R72+d2] = 0x0152 (0xA480-0xA488). In the ROM's terms: input \"R3c\". Not traced: register R3c at the call. In the ROM's terms: name \"Limit on R1c (to 0x0152)\"."
-label      = "INFERENCE"
-src        = "t4j1-definition/trace-3.md section 13; return 0xA480"
+note       = "R1c = min(R1c, Y), stored to [R72+d2] = 0x0152 (0xA480-0xA488); R1c is added to the idle-air demand at 0xA673. Input R3c = word 0x0366 - R40, floored at 0 (0xA449-0xA452): R40 is the desired idle speed x 4 (0xA2C8), and 0x0366 is RPM x 4, copied from Raa every pass, except that at closed throttle (Rd6.7) it follows RPM down and takes a rise only under the type-byte tests (0x9F92-0x9FBE). In the ROM's terms: input \"R3c\". In the ROM's terms: name \"Limit on R1c (to 0x0152)\"."
+label      = "FACT"
+field_labels = { name = "INFERENCE" }
+src        = "t4j1-definition/trace-3.md section 13, section 17; return 0xA480"
 
 [function.isc_flow]
 addr       = "0xE894"
