@@ -1273,6 +1273,14 @@ impl Machine {
         }
     }
 
+    /// Whether the dashboard profile maps reading `role` (§4.13): false without the dashboard
+    /// gate, and for an optional role the profile leaves out (`fuel_in_sync` on ANY1). A lamp
+    /// whose role is missing is drawn disabled with [`crate::gates::NO_FLAG`].
+    pub fn reading_role(&self, role: &str) -> bool {
+        // Gate: CONSUMERS[dashboard] "ui Dashboard".
+        self.gate(Control::Dashboard).is_ok() && self.profile().and_then(|p| p.dashboard.as_ref()).is_some_and(|d| d.entry(role).is_some())
+    }
+
     /// The module's own readings, where the dashboard profile gives them.
     pub fn readings(&self) -> Option<A9lReadings> {
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
@@ -3098,6 +3106,54 @@ pub(crate) mod tests {
         for ch in [5, 6, 7] {
             let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states);
             assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
+        }
+    }
+
+    /// The scene of shots 81-82: ANY1 in Manual with the PIP control at 2000 rpm (it converts at
+    /// `pips_per_rev()`, 3) and the A/D inputs of run `closed_loop` (ECT 0x8C counts, a hot start;
+    /// A/C low as in the run). Manual drives no IDM wave; ANY1 closes the loop without one (FACT,
+    /// a session run with and without IDM at 300 Hz: open at 20 s, closed at 20.5 s in both).
+    /// Every A/D channel is set, since the bench's KOEO presets stay on the sliders.
+    fn any1_closed_loop_scene(m: &mut Machine) {
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 2000.0;
+            i.pins[4] = false;
+        });
+        for ch in 0..16 {
+            m.set_ad(ch, 0x200);
+        }
+        for (ch, v) in [(3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+            m.set_ad(ch, v);
+        }
+    }
+
+    /// U6 (EDIS E4 S5): ANY1's dashboard in the UI. After 20 s in the closed-loop scene the
+    /// module is still in open loop (its open-loop flag R98.2 set), and by 25 s it is closed: the
+    /// readings follow the inverted flag. RPM is the module's Ra6 / 4 (1998 ± 4). The profile maps
+    /// no `fuel_in_sync`, so `reading_role` is false for it (the Sequential lamps draw disabled)
+    /// and true for every other lamp's role.
+    #[test]
+    fn any1_readings_in_the_ui() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::None);
+        m.load(rom).unwrap();
+        m.break_on.watchdog = false;
+        any1_closed_loop_scene(&mut m);
+        assert_eq!(m.pips_per_rev(), 3.0);
+        run_sliced(&mut m, 20.0, 100_000);
+        let r98 = |m: &Machine| m.cpu.as_ref().unwrap().bus.peek8(0x0098);
+        let open = m.readings().expect("the dashboard");
+        assert_eq!((r98(&m) & 4, open.closed_loop), (4, false), "20 s");
+        run_sliced(&mut m, 5.0, 100_000);
+        let r = m.readings().expect("the dashboard");
+        assert_eq!((r98(&m) & 4, r.closed_loop), (0, true), "25 s");
+        assert!((r.rpm - 1998.0).abs() <= 4.0, "{} rpm", r.rpm);
+        assert!(!r.fuel_in_sync);
+        assert!(!m.reading_role("fuel_in_sync"));
+        for (label, role, ..) in crate::panels::engine::ECU_LAMPS {
+            assert_eq!(m.reading_role(role), role != "fuel_in_sync", "{label}");
         }
     }
 

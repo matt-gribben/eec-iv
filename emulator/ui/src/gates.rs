@@ -72,6 +72,10 @@ pub const NO_DEFINITION_FOR_ROM: &str = "No definition for this ROM";
 /// strategy has a self-test, but no pin of its own is the lamp.
 pub const NO_LAMP: &str = "No lamp output for this strategy";
 
+/// The note of a dashboard lamp whose reading role the strategy's dashboard profile leaves out
+/// (the Sequential lamps where no flag says sequential fuel is in sync): drawn disabled.
+pub const NO_FLAG: &str = "No such flag in this strategy";
+
 /// The tooltip of a control whose capability the profile lacks. The bench is grouped under the
 /// engine profile.
 pub fn tooltip(c: Capability) -> &'static str {

@@ -83,8 +83,8 @@ struct Snap {
     dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
     mil: Option<bool>,
-    /// The self-test profile names no lamp output: CHECK ENGINE is drawn disabled.
-    no_lamp: bool,
+    /// Each dashboard lamp's disabled note ([`lamp_disabled`]), in `DASH_LAMPS` order.
+    lamp_off: [Option<&'static str>; DASH_LAMPS.len()],
     /// The ledger's blend over the selected table, as a line of text.
     blend: Option<String>,
     sti: bool,
@@ -263,7 +263,13 @@ impl Instruments {
             blend,
             // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
             mil: m.mil_bit().filter(|_| cpu.is_some()).map(|b| m.lso_lit(self.lamp_since) >> b & 1 == 1),
-            no_lamp: m.mil_lamp() == crate::machine::MilLamp::NoLamp,
+            lamp_off: {
+                let no_lamp = m.mil_lamp() == crate::machine::MilLamp::NoLamp;
+                // Gate: CONSUMERS[dashboard] "ui Dashboard": a role is missing only where the
+                // dashboard is on (the gate's own reason covers the rest).
+                let dash_on = m.gate(Control::Dashboard).is_ok();
+                DASH_LAMPS.map(|l| lamp_disabled(l, no_lamp, |r| dash_on && !m.reading_role(r)))
+            },
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -436,6 +442,19 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
 /// The dashboard's lamps, left to right.
 pub(crate) const DASH_LAMPS: [&str; 10] = ["CHECK ENGINE", "CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED", "RUN", "STALLED", "IGN LOS", "SELF-TEST", "DYNO"];
 
+/// The dashboard lamps lit by one reading role of the dashboard profile (§4.13).
+const DASH_LAMP_ROLES: [(&str, &str); 4] = [("CLOSED LOOP", "closed_loop"), ("SEQUENTIAL", "fuel_in_sync"), ("CRANKING", "cranking"), ("UNDERSPEED", "underspeed")];
+
+/// Why the dashboard lamp `label` is drawn disabled, if it is: CHECK ENGINE where the self-test
+/// profile names no lamp output ([`crate::gates::NO_LAMP`]); a lamp whose reading role is
+/// `missing` from the dashboard profile ([`crate::gates::NO_FLAG`]; SEQUENTIAL on ANY1).
+pub(crate) fn lamp_disabled(label: &str, no_lamp: bool, missing: impl Fn(&str) -> bool) -> Option<&'static str> {
+    if label == "CHECK ENGINE" && no_lamp {
+        return Some(crate::gates::NO_LAMP);
+    }
+    DASH_LAMP_ROLES.iter().find(|(l, _)| *l == label).filter(|(_, role)| missing(role)).map(|_| crate::gates::NO_FLAG)
+}
+
 /// A dial with its definition in the tooltip; `i` keeps the dials apart.
 fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
     let about = glossary::text(&format!("dial.{}", g.label));
@@ -586,14 +605,18 @@ impl Instruments {
             (e.is_some_and(|e| e.hold), theme::Role::Info),
         ];
         let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
-            // CHECK ENGINE with no lamp output: disabled, the reason in its tooltip.
-            let pill = if i == 0 && s.no_lamp {
-                theme::indicator_pill(label, false, role).opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), crate::gates::NO_LAMP)))
-            } else {
-                theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}"))))
+            // A lamp with no source (CHECK ENGINE with no lamp output, a role the profile leaves
+            // out): disabled, the reason in its tooltip.
+            let pill = match s.lamp_off[i] {
+                Some(why) => theme::indicator_pill(label, false, role).opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), why))),
+                None => theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}")))),
             };
-            // The first lamp is the one the tooltip shots rest on.
-            if i == 0 { theme::probe(pill, "@dash-lamp").into_any_element() } else { pill.into_any_element() }
+            // The tooltip shots rest on the first lamp and on SEQUENTIAL.
+            match label {
+                "CHECK ENGINE" => theme::probe(pill, "@dash-lamp").into_any_element(),
+                "SEQUENTIAL" => theme::probe(pill, "@dash-sequential").into_any_element(),
+                _ => pill.into_any_element(),
+            }
         }));
         let centre = v_flex()
             .w(px(DASH_CENTRE_W))
@@ -1336,7 +1359,7 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{EcuMode, ecu_mode, fmt_num, spark_readout, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, fmt_num, lamp_disabled, spark_readout, DASH_CENTRE_W, DASH_LAMPS, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -1344,6 +1367,27 @@ mod tests {
 
     /// The dashboard's mode lamps follow the strategy's flags: exactly one of Crank, Underspeed
     /// and Run, or none with no readings or a stopped engine.
+    /// U6 (EDIS E4 S5): a lamp whose reading role the dashboard profile leaves out is drawn
+    /// disabled with "No such flag in this strategy"; ANY1 has no `fuel_in_sync`, so SEQUENTIAL is
+    /// the one lamp. CHECK ENGINE keeps its own note, and lamps the profile does not feed (RUN,
+    /// STALLED, ...) are never disabled by a role.
+    #[test]
+    fn a_missing_reading_role_shows_its_lamp_disabled() {
+        let any1 = |r: &str| r == "fuel_in_sync";
+        let off: Vec<_> = DASH_LAMPS.iter().map(|l| lamp_disabled(l, false, any1)).collect();
+        let want: Vec<Option<&str>> = DASH_LAMPS.iter().map(|l| (*l == "SEQUENTIAL").then_some(crate::gates::NO_FLAG)).collect();
+        assert_eq!(off, want);
+        // GUFB maps every role and names its lamp: nothing is disabled. With GUFB's own profile
+        // as the source this also checks every role a lamp reads is a dashboard role.
+        let gufb = crate::test_library::gufb().profile.dashboard.as_ref().unwrap();
+        assert!(DASH_LAMPS.iter().all(|l| lamp_disabled(l, false, |r| gufb.entry(r).is_none()).is_none()));
+        // A profile with no lamp output: CHECK ENGINE has its own note.
+        assert_eq!(lamp_disabled("CHECK ENGINE", true, any1), Some(crate::gates::NO_LAMP));
+        // Four lamps read a role: CLOSED LOOP, SEQUENTIAL, CRANKING and UNDERSPEED.
+        let fed: Vec<&str> = DASH_LAMPS.iter().copied().filter(|l| lamp_disabled(l, false, |_| true).is_some()).collect();
+        assert_eq!(fed, ["CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED"]);
+    }
+
     #[test]
     fn ecu_mode_follows_the_strategy_flags() {
         use eec_emu::engine::A9lReadings;

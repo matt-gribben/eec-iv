@@ -17,7 +17,7 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
-//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-80, skipped
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-82, skipped
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without).
@@ -676,6 +676,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     edis(kind, out);
     edis_codes(kind, out);
     edis_bench(kind, out);
+    edis_dashboard(kind, out);
     definitions(kind, out);
 }
 
@@ -1553,7 +1554,8 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone()).unwrap_or_default();
         assert_eq!((value("Strategy").as_str(), value("Ledger").as_str()), ("ANY1 (58665f2f)", "Beside ROM"), "63: {rows:?}");
         assert_eq!((value("Definition").as_str(), value("Key cycle").as_str(), value("Self-test").as_str()), (crate::gates::HAS, crate::gates::HAS, crate::gates::HAS), "63");
-        for label in ["Dashboard", "Engine", "DCL"] {
+        assert_eq!(value("Dashboard"), crate::gates::HAS, "63: Dashboard (S5)");
+        for label in ["Engine", "DCL"] {
             assert_eq!(value(label), crate::theme::NO_VALUE, "63: {label}");
         }
         s.shot_main(out, "63-edis-identity");
@@ -1739,6 +1741,51 @@ fn edis_bench(kind: ThemeKind, out: &mut Out) {
     assert_eq!((drivers, ac), ((Some(Driver::Bench), Some(Driver::Bench)), 0), "80: A/C held low by the bench");
     assert!(idm.is_some_and(|hz| (hz - 2000.0).abs() < 20.0), "80: IDM at 2 kHz: {idm:?}");
     s.shot_main(out, "80-edis-bench-inputs");
+    drop(s);
+}
+
+/// ANY1's dashboard (EDIS E4 S5): Manual, the PIP control at 2000 rpm and the A/D inputs of run
+/// `closed_loop` (ECT 0x8C counts, a hot start; A/C low as in the run), 10x to 25 s emulated,
+/// paused, Instruments on the Dashboard: the module's RPM, CLOSED LOOP lit through the inverted
+/// open-loop flag, SEQUENTIAL disabled (81); the mouse on SEQUENTIAL (82).
+fn edis_dashboard(kind: ThemeKind, out: &mut Out) {
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "81: Manual");
+    // Every A/D channel set (the bench's KOEO presets stay on the sliders), then the run's values.
+    s.app(|a, _, cx| {
+        for ch in 0..16 {
+            a.machine.set_ad(ch, 0x200);
+        }
+        for (ch, v) in [(3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+            a.machine.set_ad(ch, v);
+        }
+        a.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 2000.0;
+            i.pins[4] = false;
+        });
+        a.start_run();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        cx.notify();
+    });
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 25.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (r, seq) = s.app(|a, _, _| (a.machine.readings().expect("81: the dashboard"), a.machine.reading_role("fuel_in_sync")));
+    assert!(r.closed_loop && (r.rpm - 1998.0).abs() <= 4.0 && !seq, "81: {r:?}");
+    println!("81: {:.1} s emulated, {} rpm", secs(&mut s), r.rpm);
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    s.shot(out, "81-edis-dashboard", win);
+    let at = s.centre_in(win, "@dash-sequential");
+    s.hover_in(win, at);
+    s.snap(out, "82-edis-no-sequential", win);
     drop(s);
 }
 

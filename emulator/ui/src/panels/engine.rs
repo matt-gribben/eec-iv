@@ -215,16 +215,17 @@ impl EecApp {
         );
         // The ECU's own state bits, driven by the strategy: lamps. Without a dashboard profile
         // they are disabled, with the profile's reason under each one's definition (no state is
-        // claimed).
+        // claimed); so is a lamp whose reading role the profile leaves out (Sequential on ANY1).
         // Gate: CONSUMERS[dashboard] "ui Dashboard" (the ECU column and lamps).
         let dash = self.machine.gate(Control::Dashboard);
         let off = dash.err().filter(|_| has_rom).unwrap_or("");
         let r = self.machine.readings();
-        let lamps = h_flex().id("ecu-lamps").flex_none().gap_3().children(ECU_LAMPS.iter().enumerate().map(|(i, &(label, on, role))| {
-            let about = glossary::with(&format!("ecu.{label}"), off);
-            match dash {
-                Ok(()) => theme::indicator(label, r.as_ref().is_some_and(on), role),
-                Err(_) => theme::indicator_disabled(label),
+        let lamps = h_flex().id("ecu-lamps").flex_none().gap_3().children(ECU_LAMPS.iter().enumerate().map(|(i, &(label, reading, on, role))| {
+            let missing = dash.is_ok() && !self.machine.reading_role(reading);
+            let about = glossary::with(&format!("ecu.{label}"), if missing { crate::gates::NO_FLAG } else { off });
+            match (dash, missing) {
+                (Ok(()), false) => theme::indicator(label, r.as_ref().is_some_and(on), role),
+                _ => theme::indicator_disabled(label),
             }
             .id(("ecu-lamp", i))
             .tooltip(theme::tip(about))
@@ -443,16 +444,17 @@ impl EecApp {
     }
 }
 
-/// One ECU state lamp: its label, the reading that lights it, and its role.
-pub type EcuLamp = (&'static str, fn(&A9lReadings) -> bool, theme::Role);
+/// One ECU state lamp: its label, its reading role (§4.13), the reading that lights it, and its
+/// role.
+pub type EcuLamp = (&'static str, &'static str, fn(&A9lReadings) -> bool, theme::Role);
 
 /// The ECU's state lamps in the Vehicle header.
 pub const ECU_LAMPS: [EcuLamp; 5] = [
-    ("Cranking", |r| r.cranking, theme::Role::Warn),
-    ("Underspeed", |r| r.underspeed, theme::Role::Warn),
-    ("Synced", |r| r.synced, theme::Role::Ok),
-    ("Sequential", |r| r.fuel_in_sync, theme::Role::Ok),
-    ("Closed loop", |r| r.closed_loop, theme::Role::Ok),
+    ("Cranking", "cranking", |r| r.cranking, theme::Role::Warn),
+    ("Underspeed", "underspeed", |r| r.underspeed, theme::Role::Warn),
+    ("Synced", "synced", |r| r.synced, theme::Role::Ok),
+    ("Sequential", "fuel_in_sync", |r| r.fuel_in_sync, theme::Role::Ok),
+    ("Closed loop", "closed_loop", |r| r.closed_loop, theme::Role::Ok),
 ];
 
 /// The glossary key of the engine switch labelled `label` (one entry for every coil).
