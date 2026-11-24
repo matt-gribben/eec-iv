@@ -395,6 +395,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
 | `fingerprint` | string | yes | `Identity.fingerprint` as displayed. Per image: S0Z and kvitek are `ck@none-…`. |
 | `definition_checked` | bool | yes | True when a test has seen this image look up the definition's tables at their addresses with their column counts. |
+| `definition_differs` | bool | no (default false) | True when the ledger's definition is known wrong for this image (its axes' normalisers differ from the reference image's: ANY1's KIP0, LAG0, M3Y and RAT1). Refused on the reference member and together with `definition_checked = true`. The session and the UI serve no definition to an image it marks (§5.2). |
 | `label`, `src` | | yes | |
 
 GUFB members (FACT, `tests/data/identity-golden.tsv`; sizes and hashes are for the builder to
@@ -1130,6 +1131,8 @@ src                = "computed from the image by eec-emu"
 - **Members.** At least one. Under a strategy key they take the §4.2 form, so `calibration`,
   `fingerprint` and `definition_checked` are required. Under a group id they take the §14.8
   form, where those three are refused. `image` is relative to the extends file's own folder.
+  `definition_differs` (§4.2) is accepted on an extends member and means the same: the parent's
+  definition is withheld from that image (§5.2).
 - **Sources and `src`.** Every `S-…` token in a `src` names an entry of this file's own
   `[sources]`. The parent is not read when the file is checked.
 - **Applications.** An application's `members` may name this file's members only.
@@ -1268,6 +1271,19 @@ the related search) is what the UI and the definition helpers below still call. 
   rule 1 finds the child's member for an image both list. The child member carries the image's
   own `calibration`, and the parent's definition applies by key, as for every member.
   `definition_checked = false` says no test has seen that image look the tables up.
+- **Withholding the definition** (`definition_differs`, F14, EDIS E4). A ledger with a definition
+  withholds it from an image when a member marked `definition_differs = true` is that image: by
+  its `sha256`, or as `member_for` picks it (`StrategyLedger::withholds_definition`). The sha256
+  clause covers an extends ledger written beside a copy: its own member repeats the image's
+  sha256 without the mark and is found first by rule 1, while the parent's marked member still
+  names the same sha256. Such an image is treated as a stub's image on the definition side: its
+  match is the related search, which skips its own key, so it is related to another ledger or
+  none. `info.definition` is `null`, `info.capabilities` leaves `definition` out, and `lookups`,
+  `definition`, `lookup_details` and `undefined` answer without a definition; the `ledger`
+  response's `capabilities` keeps the ledger's own list, since it describes the ledger. The other
+  capabilities still apply. `definition_checked = false` alone does not withhold.
+  `tables::definition_for` and `definition_for_identity` are key-level (no file to pick a member
+  by) and do not apply it. The UI decides its definition with the same call (§6.6).
 
 ### 5.3 `Definition` from a ledger
 
@@ -1493,7 +1509,9 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   session", "Does not match", "Parent not found"; the file in the tooltip), Library (the folder
   count; the paths in the tooltip), then Definition, Dashboard, Self-test, Key cycle, Engine and
   DCL: a tick when declared, else `--` with the capability's tooltip (`gates::lacks`). The rows
-  are text, never controls. The chip carries a mark only when the file beside the ROM does not
+  are text, never controls. For an image its ledger withholds the definition from (§5.2), the
+  Definition row is `--` with "No definition for this ROM" (`gates::NO_DEFINITION_FOR_ROM`), and
+  the Instruments window reads its tables raw, as for a stub. The chip carries a mark only when the file beside the ROM does not
   match it ("Ledger does not match this ROM") or extends a strategy the app does not hold
   ("Parent ledger not found").
 
@@ -2302,7 +2320,7 @@ registry order, then the groups. Each item:
 | `name` | `identity.name`, or `null` |
 | `identity` | `{ "label", "src" }` |
 | `reference` | the reference member's id, or `null` for a group |
-| `members` | `[{ "id", "catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "label", "src", "field_labels" }]`, file order; absent keys `null` |
+| `members` | `[{ "id", "catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "label", "src", "field_labels" }]`, file order; absent keys `null`; `"definition_differs": true` follows `definition_checked` only on a member that sets it (§4.2) |
 | `applications` | `[{ "id", "members", "summary", "note", "facts": { "<key>": fact, … } }]`, file order. `members` is the list as written, or every member id when the key is absent. `facts` holds the keys of §14.3 present in the file, in file order, `engine` included. |
 | `features` | `{ "<key>": fact }`, file order |
 | `catalogue` | `{ "family", "row", "section", "strategy_name", "catch_codes", "emulator_support", "census", "notes", "per_catch" }` (facts as fact JSON, absent keys `null`) |

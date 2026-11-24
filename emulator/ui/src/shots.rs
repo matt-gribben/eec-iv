@@ -17,6 +17,9 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67, skipped without);
+//!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
+//!   68-69, skipped without).
 //! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy whose ledger
 //!   declares no capability (shots 27-29 and 57, skipped without it).
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
@@ -669,6 +672,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     key_switch(kind, rom, out);
     phases(kind, rom, out);
     identity(kind, rom, other, out);
+    edis(kind, out);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -1510,6 +1514,111 @@ fn identity(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         s.shot_main(out, "62-ledger-in-memory");
         drop(s);
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("writable again");
+    }
+}
+
+/// The ROM file a shot variable names, when it names one.
+fn env_rom(name: &str) -> Option<PathBuf> {
+    env_path(name).filter(|p| p.is_file())
+}
+
+/// Runs the loaded ROM for `secs` and pauses it.
+fn run_paused(s: &mut Session, secs: f64) {
+    s.app(|a, _, _| a.start_run());
+    s.run(secs);
+    s.app(|a, _, _| a.pause());
+}
+
+/// The native EDIS-6 strategy ANY1 opened beside its ledger: its identity card (63); Manual with
+/// the PIP control at 1500 rpm and the A/D inputs of run `lookups_1500`, its pins under its own
+/// names (64, 65); its tables and curves live (66, 67). Then KIP0, which the same ledger withholds
+/// its definition from: the card's Definition row (68) and its tables read raw (69).
+fn edis(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::LedgerState;
+    let row_at = |s: &mut Session, i: usize| {
+        let b = s.draw(s.main);
+        let [x, y, w, h] = b["@identity-card"];
+        (x as f32 + w as f32 / 4., y as f32 + h as f32 * (i as f32 + 0.5) / 10.)
+    };
+    if let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") {
+        let mut s = Session::launch(kind, &rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let (st, rows) = s.app(|a, _, _| (a.machine.found.state, crate::gates::identity_rows(&a.machine)));
+        assert_eq!(st, LedgerState::Beside, "63");
+        let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone()).unwrap_or_default();
+        assert_eq!((value("Strategy").as_str(), value("Ledger").as_str()), ("ANY1 (58665f2f)", "Beside ROM"), "63: {rows:?}");
+        assert_eq!((value("Definition").as_str(), value("Key cycle").as_str()), (crate::gates::HAS, crate::gates::HAS), "63");
+        for label in ["Dashboard", "Self-test", "Engine", "DCL"] {
+            assert_eq!(value(label), crate::theme::NO_VALUE, "63: {label}");
+        }
+        s.shot_main(out, "63-edis-identity");
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            cx.notify();
+        });
+        // Manual, the A/D inputs of run lookups_1500 and the PIP control at 1500 rpm.
+        s.app(|a, _, cx| {
+            for (ch, v) in [(6, 0x180), (8, 0x100), (9, 0x180)] {
+                a.machine.set_ad(ch, v);
+            }
+            a.set_inputs(|i| {
+                i.plant = Plant::None;
+                i.pip_rpm = 1500.0;
+            });
+            cx.notify();
+        });
+        s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+        s.tab(BottomTab::Vehicle);
+        run_paused(&mut s, 10.0);
+        let (pips, pip) = s.app(|a, _, _| {
+            let p = &a.machine.cpu.as_ref().unwrap().bus.periph;
+            (a.machine.pips_per_rev(), crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.map(|r| r.0))
+        });
+        assert_eq!(pips, 3.0, "64: 3 PIPs per revolution");
+        assert!(pip.is_some_and(|hz| (hz - 75.0).abs() < 1.0), "64: 1500 rpm is 75 Hz: {pip:?}");
+        s.shot_main(out, "64-edis-inputs");
+        s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+        s.scroll("periph", 0., -100.);
+        assert!(s.draw(s.main).contains_key("state-hso-section"), "65: the HSO section");
+        s.shot_main(out, "65-edis-hso");
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::Named("Load-management spark, sea level"), Pick::Default, false);
+        let confirmed = s.app(|a, _, _| {
+            let t = a.machine.definition.as_ref().and_then(|d| d.table_at(0xD0EE)).cloned();
+            t.and_then(|t| eec_emu::tables::confirmed(&t, &a.machine.cursor))
+        });
+        assert_eq!(confirmed, Some(true), "66: 0xD0EE confirmed by its lookup");
+        s.shot(out, "66-edis-tables", win);
+        // The first defined curve the run has read.
+        let curve = s.app(|a, _, _| {
+            let d = a.machine.definition.as_ref().unwrap();
+            d.functions.iter().find(|f| a.machine.cursor.get_fn(f.addr).is_some()).map(|f| f.name.clone()).expect("67: a defined curve read")
+        });
+        s.show(win, &ins, 2, Pick::Default, Pick::Named(Box::leak(curve.into_boxed_str())), false);
+        s.shot(out, "67-edis-curves", win);
+        drop(s);
+    }
+    if let Some(rom) = env_rom("EEC_SHOTS_DIFFERS_ROM") {
+        let mut s = Session::launch(kind, &rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let rows = s.app(|a, _, _| crate::gates::identity_rows(&a.machine));
+        assert_eq!(rows[4].label, "Definition");
+        assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "68");
+        assert!(s.app(|a, _, _| a.machine.definition.is_none()), "68: no definition");
+        let at = row_at(&mut s, 4);
+        s.hover(at);
+        let main = s.main;
+        s.snap(out, "68-edis-withheld", main);
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            cx.notify();
+        });
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Default, false);
+        s.shot(out, "69-edis-withheld-tables", win);
+        drop(s);
     }
 }
 

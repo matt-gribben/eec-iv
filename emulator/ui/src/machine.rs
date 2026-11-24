@@ -2898,6 +2898,41 @@ pub(crate) mod tests {
         }
     }
 
+    /// The scene of shots 64-67: ANY1 in Manual with the PIP control at 1500 rpm and the A/D
+    /// inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), 10 s. The PIP generator
+    /// runs at 3 PIPs per revolution (75 Hz); the load-management spark table at sea level is
+    /// looked up with its 10 columns and confirmed; a defined curve has a live input; SAW, INJ1
+    /// and INJ2 switch on their HSO channels.
+    #[test]
+    fn any1_manual_pip_drives_its_tables_and_hso_channels() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 1500.0;
+        });
+        for (ch, v) in [(6, 0x180), (8, 0x100), (9, 0x180)] {
+            m.set_ad(ch, v);
+        }
+        run_sliced(&mut m, 10.0, 100_000);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        let pip = crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.expect("the PIP generator").0;
+        assert!((pip - 75.0).abs() < 1.0, "{pip} Hz");
+        let d = m.definition.as_ref().unwrap();
+        let t = d.table_at(0xD0EE).expect("table 0xD0EE");
+        assert_eq!(t.name, "Load-management spark, sea level");
+        let hit = m.cursor.get(0xD0EE).expect("0xD0EE looked up");
+        assert_eq!(hit.ncols, 10);
+        assert_eq!(eec_emu::tables::confirmed(t, &m.cursor), Some(true), "{hit:?}");
+        assert!(d.functions.iter().any(|f| m.cursor.get_fn(f.addr).is_some()), "a defined curve is read");
+        for ch in [5, 6, 7] {
+            let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states);
+            assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
+        }
+    }
+
     /// The PIP control's rate: the engine profile's (A9L 4); else half the ledger's cylinders
     /// (ANY1, T4J1 and VET1 3, ANTI 2); else 4 (no ledger). For ANY1 the image's own PIP count
     /// per engine cycle equals its cylinders.
