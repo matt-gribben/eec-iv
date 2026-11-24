@@ -177,7 +177,7 @@ row = 21
 section = "ranger"
 strategy_name = { v = "ANY1 [MS] | RANG [CT] | W2E1 [MC] (GUM0, HAG0 under 'kip0' [MC])", label = "CONFLICT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111); no engine plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow); no engine plant or dashboard; native EDIS-6 with no plant profile", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.",
   "Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].",

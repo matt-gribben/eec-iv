@@ -1210,8 +1210,10 @@ echo '{"cmd":"log"}' >> experiment.jsonl     # at the end of a script
 
 The routine key-cycles, grounds STI, waits 57 s, checks for the pass code (`expect codes pass`:
 the latest fast block, its separator aside, is all 11, or all 111 on a strategy with three-digit
-codes) and opens STI again. A9L sends 11 10 11. ANY1 (58665f2f) passes on its bench the same way,
-with 111 10 111: its bench holds A/C (HSI 4) low and drives the IDM heartbeat on HSI 7.
+codes) and opens STI again. A9L sends 11 10 11. ANY1.bin (58665f2f) passes on its bench the same
+way, with 111 10 111: its bench holds A/C (HSI 4) low and drives the IDM heartbeat on HSI 7. GUM0,
+HAG0 and NAP2 pass too; the four automatic members (KIP0, LAG0, M3Y, RAT1) send 629 and 566,
+because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the bench does not follow.
 
 ### Does a table cell move an output? (a probe)
 

@@ -955,7 +955,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 19200 group: DCL on; Go CART CCR 0x93 at 4d86 | FACT | DCL |
 | DUCE | none | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111); no engine plant or dashboard; native EDIS-6 with no plant profile | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on ANY1, GUM0, HAG0 and NAP2; withheld from KIP0, LAG0, M3Y and RAT1, whose axes differ), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), and the KOEO bench (A/C held low, the IDM heartbeat on HSI 7; KOEO passes 111 on ANY1, GUM0, HAG0 and NAP2, while the four automatic members send 629 and 566, outputs the bench does not follow); no engine plant or dashboard; native EDIS-6 with no plant profile | FACT | EMU, ID |
 
 - [IGN] still gives this strategy's vehicle as UNKNOWN; [MS], [MC] and [CT] name it.
 - Engine family: Cologne OHV V6 (INFERENCE, general knowledge) [GK].
