@@ -2202,6 +2202,11 @@ Facts only (Form D). Every key is optional.
   (`ford-302-ho-1989`, `ford-cosworth-boa-2.9-24v`). It does not check that the file exists: the
   core does not read `definitions/` when it loads ledgers. Engine-physics will resolve the id when
   it builds from it.
+- **The engine plant reads it (EDIS E4 S9).** `EngineConfig::for_ledger` takes the geometry,
+  displacement and injector model from the first link it has constants for, in the compiled-in
+  table `engine::ENGINES` (not ledger data; it stands in while `EngineDef::from_doc` refuses
+  definition files with UNKNOWN fields, and the test `engine_constants_match_their_definition_files`
+  keeps it equal to the files). A ledger with no such link runs on the first row, the 5.0 HO.
 - **Per application, not per strategy,** because one strategy runs several engines (CDAN4).
 - **Not `[engine]`.** That name stays reserved (§4.18) for engine-physics EP1, where it holds what
   the strategy's calibration believes about its engine. The link names the physical engine the
@@ -2210,6 +2215,8 @@ Facts only (Form D). Every key is optional.
   `engine = { v = "ford-302-ho-1989", label = "INFERENCE", src = "S-BLD" }`. The build file
   `a9l-stock.toml` pairs GUFB/A9L with that engine. No source names the engine code (the
   catalogue's `engine_code` cell for GUFB is UNKNOWN), so the link is INFERENCE.
+- ANY1 (58665f2f) links `ford-cologne-4.0-ohv-1993` (FACT: the 4.0 of the 1993-94 Explorer and
+  Ranger is the pushrod Cologne V6, `research/05-hardware-io/engine-4.0-ohv.md` §1).
 
 ### 14.6 `[catalogue]`: the strategy's place on the catalogue page
 

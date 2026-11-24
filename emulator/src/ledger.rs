@@ -1343,8 +1343,10 @@ pub struct Catalogue {
     pub per_catch: Vec<String>,
 }
 
-/// What a ledger or a group file says about the strategy and its vehicles (§14). No consumer of
-/// a capability reads it.
+/// What a ledger or a group file says about the strategy and its vehicles (§14). Two readers act
+/// on it: the UI's PIP pulses per revolution (`[features] cylinders`) and the engine plant, which
+/// takes its engine constants from an application's `engine` link
+/// ([`EngineConstants::for_ledger`](crate::engine::EngineConstants::for_ledger)).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Description {
     pub applications: Vec<Application>,

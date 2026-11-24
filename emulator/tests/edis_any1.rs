@@ -14,8 +14,8 @@
 //!
 //! Every image is ANY1.bin from the library (`58665f2f/roms/`), edited before the machine is built
 //! where a test changes a calibration byte. The engine plant is ANY1's own (`EngineSim::for_ledger`)
-//! with the stand-in engine constants; the dyno holds the RPM, so the proof does not depend on
-//! them. Skips without the research tree.
+//! on its own engine, the 4.0 OHV; the dyno holds the RPM, so the proof does not depend on the
+//! engine constants (only the test point's throttle does). Skips without the research tree.
 mod common;
 
 use eec_emu::cpu::{Cpu, Event};
@@ -319,9 +319,10 @@ fn any1_fires_at_its_spark_word() {
 
 /// The spark test point of ANY1.md §11.7 (runs `spark_ref_lookups`, `spark_poke_D0EE_cell`) on
 /// the dyno: 2500 RPM, hot, the plant's temperatures held (no warm-up, so the airflow and the
-/// Load stay put), throttle 0.163. On ANY1's plant with the stand-in engine constants that
-/// throttle gives the run's Load exactly, 8835 (0.2696), so the module reads 0xD0EE at the run's
-/// row 2.1953 (2 + 50/256); the column is the run's 5.0898 or one step of Ra6 above it.
+/// Load stay put), throttle 0.222. On ANY1's plant with its own engine's constants (the 4.0 l
+/// OHV, EDIS E4 S9; 0.163 on the stand-in 4.94 l before it) that throttle gives the run's Load
+/// exactly, 8835 (0.2696), so the module reads 0xD0EE at the run's row 2.1953 (2 + 50/256); the
+/// column is the run's 5.0898 or one step of Ra6 above it.
 struct Point {
     word: i32,
     landed: f64,
@@ -336,7 +337,7 @@ fn test_point(mut cpu: Cpu) -> Point {
     let mut cursor = TableCursor::for_image(&cpu.bus);
     e.ctl.warmup_rate = 0.0;
     start_on_dyno(&mut cpu, &mut e, &mut cursor, 2500.0);
-    e.ctl.throttle = 0.163;
+    e.ctl.throttle = 0.222;
     run(&mut cpu, &mut e, &mut cursor, 8.0);
     // The blend weight is 1 and the part-throttle tables are in use (D2): Lugtmr at its limit
     // [0xCE87] = 1, R24.0 (WOT) clear, the barometer factor [0x02FB] 1 (128).
@@ -479,3 +480,4 @@ fn any1_spark_lookups_come_from_one_call_site() {
         }
     }
 }
+

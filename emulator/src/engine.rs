@@ -13,7 +13,8 @@
 //! captured with exact timer tags. An RPM change applies from the next step.
 //!
 //! The engine's geometry (cylinders, firing order, banks, displacement) is in
-//! [`EngineConfig::geometry`]; the PIP rate follows from it. The defaults are a V8.
+//! [`EngineConfig::geometry`]; the PIP rate follows from it. It comes from the engine the
+//! ledger's application links to ([`EngineConstants`]).
 //!
 //! What the strategy is wired to and how it reads its sensors comes from the engine profile of
 //! its ledger ([`crate::ledger::EngineProfile`], held as [`EngineConfig::ledger`]): the PIP, IDM,
@@ -264,8 +265,8 @@ pub struct IgnitionSource {
     pub calibration: Option<IgnitionKind>,
 }
 
-/// Vehicle and engine constants: a ledger's engine profile in a 1989-93 Mustang 5.0
-/// ([`EngineConfig::for_ledger`]).
+/// Vehicle and engine constants: a ledger's engine profile on the engine its application links to,
+/// in a 1989-93 Mustang 5.0's vehicle ([`EngineConfig::for_ledger`]).
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
     /// The strategy's ledger: its engine profile says where the module is wired and how it reads
@@ -367,15 +368,97 @@ impl EngineConfig {
     }
 }
 
+/// The physical engine an `[application.<id>] engine` link names (ledger-format §14.5), as far
+/// as the plant uses it: geometry, displacement and the injectors' two-slope flow model.
+///
+/// These constants are compiled in, not ledger data, and exist only while
+/// [`EngineDef::from_doc`](crate::defs::EngineDef::from_doc) refuses engine definition files with
+/// UNKNOWN fields (the 4.0 OHV's cam timing, manifold volume, friction and inertia). The
+/// geometry here repeats `definitions/engines/<id>.toml`; the test
+/// `engine_constants_match_their_definition_files` keeps the two copies equal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EngineConstants {
+    /// Firing order, cylinder numbers from 1.
+    pub firing_order: &'static [u8],
+    /// Bank of each cylinder (index = cylinder number − 1), from 0.
+    pub bank_of: &'static [u8],
+    /// Swept volume, litres.
+    pub displacement_l: f64,
+    /// [`EngineConfig::injector_low_gps`], [`EngineConfig::injector_gps`] and
+    /// [`EngineConfig::injector_breakpoint_g`].
+    pub injector_low_gps: f64,
+    pub injector_gps: f64,
+    pub injector_breakpoint_g: f64,
+}
+
+impl EngineConstants {
+    pub fn geometry(&self) -> EngineGeometry {
+        EngineGeometry { firing_order: self.firing_order.to_vec(), bank_of: self.bank_of.to_vec(), displacement_l: self.displacement_l }
+    }
+
+    /// The constants of the first `[application.*] engine` link of `l` that [`ENGINES`] holds.
+    /// A ledger with no such link gets the first row, the 5.0 HO, as a stand-in (the engine is a
+    /// host fact the ledger does not state).
+    pub fn for_ledger(l: &StrategyLedger) -> &'static EngineConstants {
+        let linked = l.description.applications.iter().filter_map(|a| a.engine()).find_map(|id| ENGINES.iter().find(|(e, _)| *e == id));
+        &linked.unwrap_or(&ENGINES[0]).1
+    }
+}
+
+/// The engines the plant has constants for, by engine definition id.
+pub const ENGINES: &[(&str, EngineConstants)] = &[
+    (
+        // The A9L's engine (research `engine-sim-a9l.md`, `a9l-tables-and-idle.md` §4.2): Ford 5.0
+        // HO V8, firing order 1-3-7-2-6-5-4-8, cylinders 1-4 on bank 1 and 5-8 on bank 2, 4.94 l
+        // (the file's 4942 cm³). The injectors are the module's own two-slope model, FACT from
+        // Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 (× 2⁻²¹ lb/s: 26.10 and 19.64 lb/h)
+        // and the 8160 × 2⁻³⁰ lb (3.447 mg) breakpoint; the high slope matches the stock 19 lb/h
+        // injectors.
+        "ford-302-ho-1989",
+        EngineConstants {
+            firing_order: &[1, 3, 7, 2, 6, 5, 4, 8],
+            bank_of: &[0, 0, 0, 0, 1, 1, 1, 1],
+            displacement_l: 4.94,
+            injector_low_gps: 3.289,
+            injector_gps: 2.475,
+            injector_breakpoint_g: 3.447e-3,
+        },
+    ),
+    (
+        // ANY1's engine (R2: `definitions/engines/ford-cologne-4.0-ohv-1993.toml`, research
+        // `engine-4.0-ohv.md`): Ford 4.0 OHV Cologne V6, 100.33 × 84.33 mm, 4000 cm³, firing order
+        // 1-4-2-5-3-6, cylinders 1-3 on bank 1 and 4-6 on bank 2 (FACT). No source gives the
+        // injector flow (UNKNOWN), so the module's own model stands in, as for the A9L (ANY1.md
+        // §11.1): the slopes [0xC54E] = 12017 and [0xC54C] = 11409 (FACT) in A9L's unit, 2⁻²¹ lb/s
+        // (INFERENCE; 20.63 and 19.59 lb/h, which ANY1's own run `inj_ref` agrees with to 0.3 %).
+        // The breakpoint: run `inj_ref` puts 393 counts of 0x035C (4.8 µs each) on the low slope,
+        // 4.903 mg, at Vbat × 16 = 223, where fn 0xCB58 gives 17376; above 14.0 V (the charging
+        // voltage) it gives 17282, so 4.877 mg (calc, INFERENCE: the breakpoint is in proportion
+        // to fn 0xCB58, as the code at 0x7A2C-0x7A68 divides it by the low slope).
+        "ford-cologne-4.0-ohv-1993",
+        EngineConstants {
+            firing_order: &[1, 4, 2, 5, 3, 6],
+            bank_of: &[0, 0, 0, 1, 1, 1],
+            displacement_l: 4.0,
+            injector_low_gps: 2.599,
+            injector_gps: 2.468,
+            injector_breakpoint_g: 4.877e-3,
+        },
+    ),
+];
+
 impl EngineConfig {
-    /// `l`'s profile on the default engine and vehicle: the I/O map, the MAF unit (the MAF
-    /// curve's Y scale) and the EGO input polarity from the profile; the engine, hardware and
-    /// vehicle values are a 1989-93 Mustang 5.0's.
+    /// `l`'s profile on its engine and the default vehicle: the I/O map, the MAF unit (the MAF
+    /// curve's Y scale) and the EGO input polarity from the profile; the geometry, displacement
+    /// and injectors from the engine its `[application.*] engine` link names
+    /// ([`EngineConstants::for_ledger`]); the remaining engine, hardware and vehicle values are
+    /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
     pub fn for_ledger(l: LedgerRef) -> EngineConfig {
         let p = l.engine();
+        let k = EngineConstants::for_ledger(l.ledger());
         EngineConfig {
             ledger: l,
-            geometry: EngineGeometry::v8_a9l(),
+            geometry: k.geometry(),
             io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
             ignition_from_a9l_calibration: true,
@@ -394,9 +477,9 @@ impl EngineConfig {
             vbat_charging: 14.2,
             tp_closed: 176,
             tp_wot: 900,
-            injector_low_gps: 3.289,
-            injector_gps: 2.475,
-            injector_breakpoint_g: 3.447e-3,
+            injector_low_gps: k.injector_low_gps,
+            injector_gps: k.injector_gps,
+            injector_breakpoint_g: k.injector_breakpoint_g,
             stoich: 14.64,
             ego_inverted: p.inputs.ego_inverted,
             air_injection: 0.35,

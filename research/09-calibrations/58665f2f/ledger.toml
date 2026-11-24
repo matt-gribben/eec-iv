@@ -145,6 +145,7 @@ S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-cat
 S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
 S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
+S-E40 = "4.0 OHV engine notes: research/05-hardware-io/engine-4.0-ohv.md"
 
 [application.all]
 summary = "'93-94 Explorer/Ranger 4.0"
@@ -156,6 +157,7 @@ displacement = { v = "4.0", label = "FACT", src = "S-MS, S-MC, S-CT" }
 valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "4 images with no gearbox control (0xD71E = 0: ANY1, GUM0, HAG0, NAP2) and 4 that drive a converter clutch and a 3-4 shift solenoid (0xD71E = 2: KIP0, LAG0, M3Y, RAT1)", label = "INFERENCE", src = "S-CT, S-MC", note = "From the calibration switch, research/05-hardware-io/edis-native/ANY1.md section 8.1 and 8.5 (FACT for the switch); manual against A4LD is the inference" }
+engine = { v = "ford-cologne-4.0-ohv-1993", label = "FACT", src = "S-E40", note = "The 4.0 of the 1993-94 Explorer and Ranger is the Cologne pushrod V6; the SOHC 4.0 came later" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
@@ -1698,8 +1700,9 @@ fpm_follows           = { v = "fp", label = "INFERENCE", src = "research/05-hard
 # The engine plant (EDIS E4 S8). The signals it drives are named in [signals]: the SAW on hso:5,
 # the injector banks inj1 and inj2 on hso:6 and hso:7, ISC on hso:8 (a duty), AM1 on lso:0 and
 # AM2 on port_out:0x092F.4. ANY1 has no TAR or SCCS input (FACT), so plant.inputs has neither.
-# The engine constants (geometry, displacement, injectors) are the plant's stand-ins; the
-# cylinders come from PIPsC.
+# The engine constants (geometry, displacement, injectors) come from the engine that
+# [application.all] engine names, ford-cologne-4.0-ohv-1993 (EDIS E4 S9); the cylinders the
+# module reads come from PIPsC.
 
 [plant]
 injector_banks     = { v = [0, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: run ego_pairing: EGO1 (ad11) moves 0x0360 and 0x035C (HSO 6), EGO2 (ad4) moves 0x0362 and 0x035E (HSO 7)" }
