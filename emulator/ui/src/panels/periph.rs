@@ -280,8 +280,14 @@ impl EecApp {
             .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
-                let about = format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch));
-                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row, &about))
+                // Gate: CONSUMERS[labels] "ui Labels" (the channel's signal name, generic without one).
+                let name = labels.hso[ch];
+                let about = if name == crate::labels::GENERIC.hso[ch] {
+                    format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch))
+                } else {
+                    glossary::pin(Port::Hso, ch, name)
+                };
+                Some(theme::pulse(("hso-ch", ch), name.to_string(), a, None, theme::tok().row, &about))
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
             .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))

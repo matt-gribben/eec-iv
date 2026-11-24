@@ -512,6 +512,45 @@ fn used_when_lines_have_no_strategy_identifiers() {
     assert!(bad.is_empty(), "used_when lines with the strategy's own identifiers:\n{}", bad.join("\n"));
 }
 
+/// Every library definition's table, curve and function names and their axis and input names
+/// are plain words: no address, bracket, ledger id, flag bit or `fnXXXX`
+/// (`raw_identifiers` with no mnemonics: a mnemonic such as Load or Atmr1 passes here, since a
+/// definition name shows its own glossary tooltip), and no word that is a library ledger's
+/// `strategy` key or a member's catch code of three or more characters, unless that word is
+/// itself a glossary term.
+#[test]
+fn definition_names_have_no_strategy_identifiers() {
+    let reg = crate::test_library::library();
+    let mut codes = BTreeSet::new();
+    for l in &reg.ledgers {
+        codes.insert(l.strategy.clone());
+        codes.extend(l.members.iter().filter_map(|m| m.catch.clone()));
+    }
+    codes.retain(|c| c.chars().count() >= 3);
+    assert!(codes.contains("GUFB") && codes.contains("58665f2f") && codes.contains("ANY1"), "{codes:?}");
+    let mut bad = Vec::new();
+    let mut seen = 0;
+    for l in &reg.ledgers {
+        let Some(d) = &l.definition else { continue };
+        let names = d.tables.iter().flat_map(|t| [&t.name, &t.rows.name, &t.cols.name]).chain(d.functions.iter().flat_map(|f| [&f.name, &f.x_name]));
+        for n in names {
+            seen += 1;
+            let mut ids = raw_identifiers(n, &BTreeSet::new());
+            for word in n.split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '_')).filter(|w| !w.is_empty()) {
+                let word = word.trim_end_matches('.');
+                if codes.contains(word) && crate::glossary::term(word).is_none() {
+                    ids.push(word.to_string());
+                }
+            }
+            if !ids.is_empty() {
+                bad.push(format!("{}: {:?} in {:?}", l.strategy, ids, n));
+            }
+        }
+    }
+    assert!(seen > 100, "{seen} names");
+    assert!(bad.is_empty(), "definition names with a strategy's identifiers:\n{}", bad.join("\n"));
+}
+
 /// The detector finds each kind of identifier and passes plain words, numbers and the glossary's
 /// abbreviations.
 #[test]

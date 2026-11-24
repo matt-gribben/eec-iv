@@ -517,8 +517,13 @@ pub struct Machine {
     sto_cache: Option<StoCache>,
     /// The latest lookup of each calibration table (A9L's lookup routine), for the tuning view.
     pub cursor: TableCursor,
-    /// Named tables for the loaded image, if a built-in definition matches its code.
+    /// Named tables for the loaded image: the verified ledger's definition, unless the ledger
+    /// withholds it from this image.
     pub definition: Option<Definition>,
+    /// The verified ledger withholds its definition from the loaded image (F14,
+    /// `StrategyLedger::withholds_definition`): the tables read raw and the identity card's
+    /// Definition row is off.
+    pub definition_withheld: bool,
     /// The loaded image's reached code and identity (one walk at load), for lookup details.
     walk: Option<(CodeMap, Identity)>,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
@@ -586,6 +591,7 @@ impl Default for Machine {
             sto_cache: None,
             cursor: TableCursor::default(),
             definition: None,
+            definition_withheld: false,
             walk: None,
             baseline: [0; 256],
             generation: 0,
@@ -716,9 +722,11 @@ impl Machine {
         // Gate: CONSUMERS[labels] "ui Labels".
         self.labels = labels::for_ledger(self.ledger);
         self.cursor = TableCursor::for_image(&cpu.bus);
-        // Gate: CONSUMERS[definition] "ui instruments tables and curves".
+        // Gate: CONSUMERS[definition] "ui instruments tables and curves". Not for an image the
+        // ledger withholds its definition from (F14), as the session decides it.
+        self.definition_withheld = self.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
         self.definition = match self.ledger {
-            Some(l) if l.definition.is_some() => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
+            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
             _ => None,
         };
         // Units as the UI writes them ("°BTDC").
@@ -872,11 +880,20 @@ impl Machine {
         gates::gate(c, self.verdict_ok, self.strategy.is_some(), self.profile())
     }
 
-    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's, else
-    /// [`DEFAULT_PIPS_PER_REV`].
-    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (4 without an engine profile).
+    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's; else
+    /// half the ledger's `[features] cylinders` when it is a single count of 4, 6 or 8 (one PIP
+    /// per cylinder per engine cycle, what the ROM's PIP count per cycle holds); else
+    /// [`DEFAULT_PIPS_PER_REV`] (no ledger, or no single count).
+    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (the ledger's cylinders / 2, else 4, without an engine profile).
     pub fn pips_per_rev(&self) -> f64 {
-        self.profile().and_then(|p| p.engine.as_ref()).map_or(DEFAULT_PIPS_PER_REV, |e| e.pips_per_rev as f64)
+        if let Some(e) = self.profile().and_then(|p| p.engine.as_ref()) {
+            return e.pips_per_rev as f64;
+        }
+        let cylinders = self.ledger.and_then(|l| l.description.feature("cylinders")).and_then(|f| f.v.as_deref()).and_then(|v| v.trim().parse::<u32>().ok());
+        match cylinders {
+            Some(c @ (4 | 6 | 8)) => c as f64 / 2.0,
+            _ => DEFAULT_PIPS_PER_REV,
+        }
     }
 
     /// Whether the strategy allows routine `r` to run: the engine for a routine that drives it,
@@ -2789,7 +2806,117 @@ pub(crate) mod tests {
             assert_eq!(rows.len(), 10, "{name}");
             assert_ne!(rows[0].value, crate::theme::NO_VALUE, "{name}: the strategy");
             assert!(m.found.path.as_ref().is_some_and(|p| p.is_file()), "{name}");
+            // An image its ledger withholds the definition from (F14) has none, and its card says so.
+            let rom = m.rom.as_ref().unwrap();
+            let id = &m.walk.as_ref().unwrap().1;
+            let withheld = m.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
+            assert_eq!(m.definition_withheld, withheld, "{name}");
+            if withheld {
+                assert!(m.definition.is_none(), "{name}");
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{name}");
+            } else {
+                assert_eq!(m.definition.is_some(), m.ledger.is_some_and(|l| l.definition.is_some()), "{name}");
+            }
         }
+    }
+
+    /// A member image of the library ledger in folder `folder` whose catch code is `catch`, by
+    /// its real path (so the ledger beside it is found); `None` without the research tree.
+    fn member_rom(folder: &str, catch: &str) -> Option<Rom> {
+        let l = crate::test_library::library().ledgers.iter().find(|l| Path::new(&l.source).parent().is_some_and(|d| d.ends_with(folder))).unwrap_or_else(|| panic!("no ledger in {folder}"));
+        let m = l.members.iter().find(|m| m.catch.as_deref() == Some(catch)).unwrap_or_else(|| panic!("no member {catch} in {folder}"));
+        let path = Path::new(&l.source).parent().unwrap().join(&m.image);
+        path.parent()?.is_dir().then(|| Rom::from_path(path).expect("the member image is in the repository"))
+    }
+
+    /// U1: ANY1 opens through the ledger beside it with its definition, its pin names (A/D, HSI,
+    /// LSO, BIDI and HSO) and its key cycle: the key Off then On keeps the KAM 0x0700-0x07FF and
+    /// clears the RAM below it. Key cycle is enabled; the Dashboard, Codes, Bench and Engine give
+    /// their capability tooltips.
+    #[test]
+    fn any1_opens_with_its_definition_labels_and_key_cycle() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        assert_eq!(m.strategy.map(|s| s.short_name().to_string()).as_deref(), Some("ANY1"));
+        assert!(m.definition.is_some() && !m.definition_withheld);
+        let l = m.labels;
+        assert_eq!(l.name, "ANY1");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["AM1", "LSO1", "EVR", "LSO3", "SS 3-4", "LSO5", "WAC", "FP"]);
+        assert_eq!(l.bidi, ["BIDI0", "CANP", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"]);
+        assert_eq!(&l.hso[..10], ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO"]);
+        // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
+        assert!(m.enabled(Command::KeyCycle));
+        assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
+        for (c, why) in [
+            (Control::Dashboard, "No dashboard profile for this strategy"),
+            (Control::Codes, "No self-test profile for this strategy"),
+            (Control::StiSwitch, "No self-test profile for this strategy"),
+            (Control::VehicleBench, "No engine profile for this strategy"),
+            (Control::VehicleEngine, "No engine profile for this strategy"),
+        ] {
+            assert_eq!(m.gate(c), Err(why), "{c:?}");
+        }
+        m.break_on.watchdog = false;
+        m.run(u64::MAX, 2 * STATES_PER_SECOND, || false);
+        let ram = |m: &Machine, r: std::ops::RangeInclusive<u16>| r.map(|a| m.cpu.as_ref().unwrap().bus.peek8(a)).collect::<Vec<u8>>();
+        let kam = ram(&m, 0x0700..=0x07FF);
+        assert!(kam.iter().any(|&b| b != 0), "the module has written its KAM");
+        assert!(ram(&m, 0x0100..=0x01FF).iter().any(|&b| b != 0), "and its RAM");
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        assert!(!m.power.module_on());
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        assert!(m.power.module_on());
+        assert_eq!(ram(&m, 0x0700..=0x07FF), kam, "KAM kept");
+        assert!(ram(&m, 0x0100..=0x01FF).iter().all(|&b| b == 0), "RAM below the KAM cleared");
+    }
+
+    /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
+    /// definition (their tables read raw), and the card's Definition row is off with "No
+    /// definition for this ROM"; GUM0, whose axes are ANY1.bin's, has the definition and a tick.
+    #[test]
+    fn a_differing_member_shows_no_definition() {
+        for catch in ["KIP0", "LAG0", "M3Y", "RAT1", "GUM0"] {
+            let Some(rom) = member_rom("58665f2f", catch) else { return };
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert_eq!(m.found.state, LedgerState::Beside, "{catch}");
+            let rows = crate::gates::identity_rows(&m);
+            assert_eq!(rows[4].label, "Definition");
+            if catch == "GUM0" {
+                assert!(m.definition.is_some() && !m.definition_withheld);
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::gates::HAS, ""));
+            } else {
+                assert!(m.definition.is_none() && m.definition_withheld, "{catch}");
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{catch}");
+            }
+            // The other capabilities are the ledger's: Key cycle ticked.
+            assert_eq!((rows[7].label, rows[7].value.as_str()), ("Key cycle", crate::gates::HAS), "{catch}");
+        }
+    }
+
+    /// The PIP control's rate: the engine profile's (A9L 4); else half the ledger's cylinders
+    /// (ANY1, T4J1 and VET1 3, ANTI 2); else 4 (no ledger). For ANY1 the image's own PIP count
+    /// per engine cycle equals its cylinders.
+    #[test]
+    fn pips_per_rev_follows_the_ledger() {
+        for (folder, catch, want) in [("58665f2f", "ANY1", 3.0), ("CZAW0-e708e5b1", "T4J1", 3.0), ("50a1cbf8", "VET1", 3.0), ("GHAJ0", "ANTI", 2.0), ("GUFB", "A9L", 4.0)] {
+            let Some(rom) = member_rom(folder, catch) else { return };
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert_eq!(m.pips_per_rev(), want, "{catch}");
+            if catch == "ANY1" {
+                let l = m.ledger.unwrap();
+                let pipsc = l.scalar("pipsc").and_then(|s| s.addr).expect("scalar.pipsc");
+                let cylinders: u8 = l.description.feature("cylinders").and_then(|f| f.v.as_deref()).unwrap().parse().unwrap();
+                assert_eq!(m.cpu.as_ref().unwrap().bus.peek8(pipsc), cylinders);
+                assert_eq!(cylinders as f64 / 2.0, want);
+            }
+        }
+        assert_eq!(machine(spin_rom()).pips_per_rev(), DEFAULT_PIPS_PER_REV);
     }
 
     /// With the library and an index, a copy of A9L in a folder of its own gets an extends

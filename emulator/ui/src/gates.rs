@@ -64,6 +64,10 @@ impl Control {
 /// The tooltip when no strategy matched and the identity verdict is not ok.
 pub const UNKNOWN_STRATEGY: &str = "Unknown strategy";
 
+/// The identity card's Definition note for an image its strategy's ledger withholds the
+/// definition from (F14): the strategy has one, and it is wrong for this ROM.
+pub const NO_DEFINITION_FOR_ROM: &str = "No definition for this ROM";
+
 /// The tooltip of a control whose capability the profile lacks. The bench is grouped under the
 /// engine profile.
 pub fn tooltip(c: Capability) -> &'static str {
@@ -182,7 +186,11 @@ pub fn identity_rows(m: &Machine) -> Vec<IdRow> {
     ];
     for (label, key, cap) in CARD_CAPABILITIES {
         // Gate: the card's capability rows read every declared capability, dcl included (D19).
-        let (value, note) = match lacks(cap, m.verdict_ok, m.strategy.is_some(), m.profile()) {
+        let why = match lacks(cap, m.verdict_ok, m.strategy.is_some(), m.profile()) {
+            None if cap == Capability::Definition && m.definition_withheld => Some(NO_DEFINITION_FOR_ROM),
+            why => why,
+        };
+        let (value, note) = match why {
             None => (HAS.to_string(), String::new()),
             Some(why) => (NO_VALUE.to_string(), why.to_string()),
         };

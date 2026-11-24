@@ -228,7 +228,7 @@ label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.6: fn 0xC1F4 (Atmr1 to row x 16): 6 -> 2, 15 -> 3, 35 -> 5, 60 -> 6, 120 -> 7"
 
 [axis.am_trim]
-name   = "Air mass (AM)"
+name   = "AM"
 unit   = ""
 values = [1024, 4096, 7168, 8704, 10240]
 source = "function.am_trim_norm"
@@ -257,7 +257,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "While Lugtmr is below scalar.lug_full: Lugtmr is cleared while Load is at or below function.lug_load and not WOT, and counts up to the limit above it. function.lug_load is 0 in ANY1, GUM0, HAG0 and NAP2, so there this table is never used once the engine runs."
+used_when = "Only while the load-management timer is below its limit. The timer is cleared at or below a load limit, off full throttle, and counts up above it; with that load limit at zero, as here, the table is out of use once the engine runs."
+note      = "In the ROM's terms: while Lugtmr is below scalar.lug_full. Lugtmr is cleared while Load is at or below function.lug_load and not WOT, and counts up to the limit above it. function.lug_load is 0 in ANY1, GUM0, HAG0 and NAP2, so there this table is never used once the engine runs."
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8C8F, unsigned (ldzbw) and added unscaled to the quarter-degree sum at 0x8C94-0x8CAC; with Lugtmr >= [0xCE87] = 1 its weight is zero (poke runs spark_poke_D09E and any1_spark_D09E_maf0c0: +4 counts leave the spark unchanged at Load 0.07 and above); LAG0 at Load 2512 (below its function.lug_load) uses it (lag0_spark_D09E_maf0c0: +4 counts give +4 quarter-degrees, Lugtmr 0) and above it does not (lag0_spark_D09E_maf180, Lugtmr 6)"
 
@@ -271,10 +272,10 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle once Lugtmr has counted up; scaled by the barometer factor 0x02FB / 128."
+used_when = "Part throttle, once the load-management timer has counted up; scaled by the barometric correction."
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8C5F, sexb and x2 (0x8C61-0x8C63), times [0x02FB] / 128 (0x8C66-0x8C6A); poke run: +4 counts move the spark word by +8 (2.0 deg) at 2500 rpm part throttle"
-note      = "Role named after A9L's 0x95C4, whose code has the same shape (A9L 0x56F5-0x5706)."
+note      = "Role named after A9L's 0x95C4, whose code has the same shape (A9L 0x56F5-0x5706). In the ROM's terms: once Lugtmr has counted up; scaled by the barometer factor 0x02FB / 128."
 
 [table.spark_lom_alt]
 addr      = "0xD13E"
@@ -286,7 +287,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle once Lugtmr has counted up; weighted by the barometer function 0xCF8C."
+used_when = "Part throttle, once the load-management timer has counted up; weighted by the altitude curve."
+note      = "In the ROM's terms: once Lugtmr has counted up; weighted by the barometer function 0xCF8C (function.bp_alt_mult)."
 label     = "FACT"
 field_labels = { name = "INFERENCE" }
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8C77, sexb and x2, times fn 0xCF8C of Bp (0x070F) / 128 (0x8C7E-0x8C87); fn 0xCF8C is 0 everywhere in ANY1.bin, so this table has no effect there"
@@ -301,7 +303,8 @@ unit      = "° BTDC"
 decimals  = 1
 rows      = "load"
 cols      = "rpm"
-used_when = "Part throttle, times the EGR quantity 0x0228 / 64. EGR is calibrated off in all 8 members (scalar.egr_type = 2 clears 0x0228), so this table has no effect."
+used_when = "Part throttle, times the EGR quantity. EGR is calibrated off, so this table has no effect."
+note      = "In the ROM's terms: times the EGR quantity 0x0228 / 64. EGR is calibrated off in all 8 members (scalar.egr_type = 2 clears 0x0228)."
 label     = "FACT"
 field_labels = { scale = "INFERENCE", name = "INFERENCE" }
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: lookup at 0x8CB5, unsigned, times [0x0228] / 64 (0x8CB7-0x8CBE), A9L's 0x9664 code (Egract); the per-percent unit is INFERENCE"
@@ -331,13 +334,14 @@ unit      = "Δλ"
 decimals  = 3
 rows      = "atmr1"
 cols      = "ect_fuel"
-used_when = "Open loop; subtracted from the open-loop λ (0x748C), fading with the time since the start."
+used_when = "Open loop; subtracted from the open-loop λ, fading with the time since the start."
+note      = "Subtracted at 0x748C."
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x7489 (Rf4 + 0x442), row fn 0xC1F4 of Atmr1 (Rc0); run fuel_poke_C908: +8 counts on every cell lower Lambse1 by 2048"
 
 [table.tf_ect_1]
 addr         = "0xCAE8"
-name         = "Transient fuel vs ECT and load (A9L ECT_fuel)"
+name         = "Transient fuel vs ECT and load, after start"
 group        = "fuel"
 signed       = false
 scale        = 1
@@ -345,14 +349,15 @@ unit         = ""
 decimals     = 0
 rows         = "load"
 cols         = "ect_fuel"
-used_when    = "Running, after the time [0xC545] since the start: times the byte from fn 0xCB38 (0x801B)."
+used_when    = "Running, once a calibrated time since the start has passed; times a second calibrated factor."
+note         = "In the ROM's terms: running, after the time [0xC545] since the start; times the byte from fn 0xCB38 (0x801B)."
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
 src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x8018 (Rf4 + 0x622), aligned with A9L 0x4FD9 (table 0x9D38 ECT_fuel); column fn 0xC22C (0x7FF3), row fn 0xC268 of Load / 16 (0x7FFD-0x8004); raw units, not traced"
 
 [table.tf_ect_2]
 addr         = "0xCA98"
-name         = "Transient fuel vs ECT and load (A9L 0x9CE8)"
+name         = "Transient fuel vs ECT and load, half weight"
 group        = "fuel"
 signed       = false
 scale        = 1
@@ -360,7 +365,8 @@ unit         = ""
 decimals     = 0
 rows         = "load"
 cols         = "ect_fuel"
-used_when    = "Running: times [0xC543], halved, into Aisf (0x0250)."
+used_when    = "Running: times a calibrated factor, halved, into the transient fuel."
+note         = "In the ROM's terms: times [0xC543], halved, into Aisf (0x0250)."
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
 src          = "research/05-hardware-io/edis-native/ANY1.md section 9.6: UTabLu16 at 0x8034 (Rf4 + 0x5D2), aligned with A9L 0x4FEF (table 0x9CE8) and A9L's Aisf store (0x8063); raw units, not traced"
@@ -375,7 +381,8 @@ unit         = ""
 decimals     = 0
 rows         = "am_trim"
 cols         = "atmr3_trim"
-used_when    = "Multiplies the byte from table 0xC70B (0x7125); the product (register R14, also stored to 0x0310 at 0x7128) divides both injector slopes by (4096 + product) / 4096 (0x712C-0x714E). The fuel part of each pulse (2 x [0x035C]) grows by that factor; the offset [0x030E] does not. Nothing reads 0x0310 back; the slopes in use are also read at 0x702D-0x706E and 0x71E9."
+used_when    = "Times a second table's value; the product divides both injector slopes, so the fuel part of each pulse grows by that factor and its fixed offset does not."
+note         = "In the ROM's terms: multiplies the byte from table 0xC70B (0x7125); the product (register R14, also stored to 0x0310 at 0x7128) divides both injector slopes by (4096 + product) / 4096 (0x712C-0x714E). The fuel part of each pulse (2 x [0x035C]) grows by that factor; the offset [0x030E] does not. Nothing reads 0x0310 back; the slopes in use are also read at 0x702D-0x706E and 0x71E9."
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE" }
 conflict     = "research/05-hardware-io/edis-native/ANY1.md section 11.1: drafted first as an idle-air multiplier from its alignment with A9L's ECT_AM_Mult call (0x5AA5); in ANY1 the product feeds only the injector slopes. Run inj_slope_trim_act_8c: ACT 186 deg F at 800 rpm, 0xC70B at row and column 1.90, this table at (0, 0) = 64, 0x0310 = 1024, slopes 9613 and 9127; inj_slope_trim_act_268: 0xC70B at (0, 0) = 0, 0x0310 = 0"
@@ -500,12 +507,12 @@ src          = "research/05-hardware-io/edis-native/ANY1.md sections 5 and 8.2: 
 
 [function.bp_alt_mult]
 addr       = "0xCF8C"
-name       = "Altitude spark weight vs Bp"
+name       = "Altitude spark weight vs BP"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Bp"
+x_name     = "BP"
 x_scale    = 0.125
 x_unit     = "inHg"
 y_scale    = "1/128"
@@ -1617,11 +1624,11 @@ idm      = { pin = "hsi:7", display = "IDM", label = "FACT", src = "research/05-
 tcc      = { pin = "hso:1", display = "TCC", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 0x4B56-0x4B6F; run hso_loaders_lag0", note = "Driven only when [0xD71E] = 2 (KIP0, LAG0, M3Y, RAT1). Name from KOEO code 629." }
 dol      = { pin = "hso:2", display = "DOL", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 0x4AE8-0x4AF6, A9L's DOL toggle (aligned 0x4ADF)" }
 kts      = { pin = "hso:4", display = "KTS", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 0xA7AB, A9L's knock charging pulse; gated by [0xCEC8] = 0", note = "unused on ANY1" }
-saw      = { pin = "hso:5", aliases = ["spout"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 3: SAW command table and runs", note = "With the type byte at 0-3 the same pin carries a TFI-like output; what it drives is not traced." }
-inj1     = { pin = "hso:6", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: bank 1 (EGO1), once per revolution" }
-inj2     = { pin = "hso:7", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: bank 2 (EGO2), once per revolution" }
+saw      = { pin = "hso:5", display = "SAW", aliases = ["spout"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 3: SAW command table and runs", note = "With the type byte at 0-3 the same pin carries a TFI-like output; what it drives is not traced." }
+inj1     = { pin = "hso:6", display = "INJ1", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: bank 1 (EGO1), once per revolution" }
+inj2     = { pin = "hso:7", display = "INJ2", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.6: bank 2 (EGO2), once per revolution" }
 isc      = { pin = "hso:8", display = "ISC", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 160 Hz, high time Rb2 x 0x1458 / 65536 at 0x9790; Rb2 is A9L's Iscdty" }
-sto      = { pin = "hso:9", aliases = ["mil"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: R47.7 copied to HSO 9 at 0x4AC3-0x4AD1; run koeo_sto_hso9", note = "R47.7 also reaches port 0x092F bit 5 (signal sto_port). Which sink is the STO pin and which the lamp is harness, INFERENCE." }
+sto      = { pin = "hso:9", display = "STO", aliases = ["mil"], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: R47.7 copied to HSO 9 at 0x4AC3-0x4AD1; run koeo_sto_hso9", note = "R47.7 also reaches port 0x092F bit 5 (signal sto_port). Which sink is the STO pin and which the lamp is harness, INFERENCE." }
 am1      = { pin = "lso:0", display = "AM1", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: A9L's Sbs1 code (aligned 0x9C5B); OCC 564 when [0xCCA9] = 1", note = "AM1 or the fan relay by calibration; no thermactor or fan test on any member" }
 evr      = { pin = "lso:2", display = "EVR", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: EGR duty 0x49A3-0x49D9; OCC 558", note = "Name from code 558. With EGR off (scalar.egr_type = 2) it switches only in the KOEO output test (run egr_run: no change at 2500 rpm part throttle)." }
 ss34     = { pin = "lso:4", display = "SS 3-4", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 8.3: 0x9B40-0x9B98; OCC 566 when [0xD71E] = 2", note = "Driven only on the four automatic members. Name from code 566." }

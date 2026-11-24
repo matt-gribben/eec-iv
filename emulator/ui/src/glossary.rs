@@ -858,6 +858,16 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.TCC", "Torque converter clutch"),
     // 05-hardware-io/tables.md §4.1 (KS)
     ("sig.KS", "Knock sensor"),
+    // 05-hardware-io/edis-native/ANY1.md §8.4 (HSI 4: KOEO 539, A/C on during self-test)
+    ("sig.A/C", "A/C request\nHigh while the driver asks for air conditioning."),
+    // 05-hardware-io/edis-native/ANY1.md §8.3 (LSO 4, OCC 566)
+    ("sig.SS 3-4", "3-4 shift solenoid\nShifts the automatic transmission between third and fourth gear."),
+    // 05-hardware-io/edis-native/ANY1.md §8.3 (HSO 4, A9L's knock charging pulse)
+    ("sig.KTS", "Knock sensor test pulse\nA pulse the knock circuit is charged and checked with."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 6, bank 1)
+    ("sig.INJ1", "Injector bank 1\nFires the injectors of the first cylinder bank together."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 7, bank 2)
+    ("sig.INJ2", "Injector bank 2\nFires the injectors of the second cylinder bank together."),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {
@@ -1302,7 +1312,14 @@ mod tests {
         let mut missing = Vec::new();
         for l in &crate::test_library::library().ledgers {
             let names = crate::labels::for_ledger(Some(l));
-            let all = names.ad.iter().zip(generic.ad.iter()).chain(names.hsi.iter().zip(generic.hsi.iter())).chain(names.lso.iter().zip(generic.lso.iter())).chain(names.bidi.iter().zip(generic.bidi.iter()));
+            let all = names
+                .ad
+                .iter()
+                .zip(generic.ad.iter())
+                .chain(names.hsi.iter().zip(generic.hsi.iter()))
+                .chain(names.hso.iter().zip(generic.hso.iter()))
+                .chain(names.lso.iter().zip(generic.lso.iter()))
+                .chain(names.bidi.iter().zip(generic.bidi.iter()));
             for (n, g) in all {
                 if n != g && def(&format!("sig.{n}")).is_none() {
                     missing.push(n.to_string());

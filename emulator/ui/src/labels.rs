@@ -14,6 +14,8 @@ pub struct Labels {
     pub ad: [&'static str; 16],
     /// HSI pins 0-7.
     pub hsi: [&'static str; 8],
+    /// HSO channels 0-15.
+    pub hso: [&'static str; 16],
     /// LSO port (SFR 02) bits 0-7.
     pub lso: [&'static str; 8],
     /// Bidirectional port (SFR 03) bits 0-7.
@@ -24,6 +26,7 @@ pub static GENERIC: Labels = Labels {
     name: "generic",
     ad: ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "ADA", "ADB", "ADC", "ADD", "ADE", "ADF"],
     hsi: ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"],
+    hso: ["HSO0", "HSO1", "HSO2", "HSO3", "HSO4", "HSO5", "HSO6", "HSO7", "HSO8", "HSO9", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"],
     lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
     bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
 };
@@ -39,6 +42,7 @@ fn from_ledger(l: &'static StrategyLedger) -> Labels {
         name: l.short_name.as_str(),
         ad: pick(&GENERIC.ad, n.map(|n| &n.ad)),
         hsi: pick(&GENERIC.hsi, n.map(|n| &n.hsi)),
+        hso: pick(&GENERIC.hso, n.map(|n| &n.hso)),
         lso: pick(&GENERIC.lso, n.map(|n| &n.lso)),
         bidi: pick(&GENERIC.bidi, n.map(|n| &n.bidi)),
     }
@@ -159,6 +163,7 @@ mod tests {
         assert_eq!(l.name, "A9L");
         assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
         assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "HSI4", "CID", "VSS", "IDM"]);
+        assert_eq!(l.hso, GENERIC.hso, "GUFB's HSO signals name no display");
         assert_eq!(l.lso, ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"]);
         assert_eq!(l.bidi, ["BIDI0", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "BIDI7"]);
         // Built once: the same labels each time.
@@ -185,5 +190,20 @@ mod tests {
         assert_eq!(for_ledger(Some(l)).hsi[3], "STI");
         assert_eq!(for_strategy(gufb_key()).name, "A9L", "the repository's ledger is unchanged");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The HSO chips follow the ledger: ANY1's channels under its signals' display names (HSO 5
+    /// is SAW), the rest generic; GUFB's HSO signals name no `display`, so its chips stay
+    /// generic.
+    #[test]
+    fn hso_names_follow_the_ledger() {
+        let any1 = library().ledgers.iter().find(|l| l.strategy == "58665f2f").expect("the ANY1 ledger");
+        let l = for_ledger(Some(any1));
+        assert_eq!(l.name, "ANY1");
+        assert_eq!(l.hso[5], "SAW");
+        assert_eq!(l.hso, ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(for_strategy(gufb_key()).hso, GENERIC.hso);
+        assert!(crate::controls::HSO_CHANNELS <= GENERIC.hso.len());
     }
 }
