@@ -271,19 +271,42 @@ pub struct Toast {
     pub text: String,
 }
 
+/// Whether the emulator runs, and if not, whether it stopped by itself (the run chip's states).
+///
+/// Transitions, all in [`EecApp`]: Run → `Running`; Pause → `Paused` (a stop stays shown); a
+/// stop by itself, or a step that stops → `Stopped`; Open, or a step that does not stop →
+/// `Paused`; Reset and Key cycle drop a stop (`Stopped` → `Paused`) and leave a run going.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunState {
+    /// Not running, and nothing stopped it (open, pause, a step that stopped nowhere).
+    #[default]
+    Paused,
+    Running,
+    /// Not running: it stopped by itself (breakpoint, illegal opcode, watchdog reset, no power).
+    Stopped(StopReason),
+}
+
+impl RunState {
+    pub fn running(self) -> bool {
+        self == RunState::Running
+    }
+}
+
 /// The status bar's run chip: its text and the role that colours it (`None`: plain text).
-pub fn run_chip(has_rom: bool, running: bool, stop: Option<&StopReason>) -> (String, Option<theme::Role>) {
-    match (has_rom, running, stop) {
-        (false, _, _) => ("No ROM".into(), None),
-        (true, true, _) => ("Running".into(), None),
-        (true, false, Some(r)) => {
+pub fn run_chip(has_rom: bool, run: RunState) -> (String, Option<theme::Role>) {
+    if !has_rom {
+        return ("No ROM".into(), None);
+    }
+    match run {
+        RunState::Running => ("Running".into(), None),
+        RunState::Paused => ("Paused".into(), None),
+        RunState::Stopped(r) => {
             let role = match r {
                 StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
                 StopReason::WatchdogReset { .. } | StopReason::Unpowered => theme::Role::Warn,
             };
             (format!("Stopped  {r}"), Some(role))
         }
-        (true, false, None) => ("Paused".into(), None),
     }
 }
 
@@ -341,7 +364,8 @@ pub struct EngineSliders {
 pub struct EecApp {
     pub(crate) focus: FocusHandle,
     pub(crate) machine: Machine,
-    pub(crate) running: bool,
+    /// Running, paused, or stopped by itself (and why): see [`RunState`] for who changes it.
+    pub(crate) run: RunState,
     pub(crate) speed: Speed,
     pacer: Pacer,
     meter: SpeedMeter,
@@ -355,9 +379,6 @@ pub struct EecApp {
     #[cfg(all(test, feature = "shots"))]
     sim_now: Option<Instant>,
     pub(crate) banner: Option<Banner>,
-    /// Why the emulator last stopped by itself (breakpoint, illegal opcode, watchdog reset), for
-    /// the run chip; Run, Step, Reset, Key cycle and Open clear it.
-    pub(crate) stop: Option<StopReason>,
     /// Toasts raised where there is no window to show them, shown at the end of the frame.
     toasts: Vec<Toast>,
     /// Toasts shown so far (the screenshot harness checks the count).
@@ -548,7 +569,7 @@ impl EecApp {
         let mut app = EecApp {
             focus,
             machine,
-            running: false,
+            run: RunState::Paused,
             speed: args.speed,
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
@@ -558,7 +579,6 @@ impl EecApp {
             #[cfg(all(test, feature = "shots"))]
             sim_now: None,
             banner: None,
-            stop: None,
             toasts: if refused { vec![Toast { kind: BannerKind::Warning, text: LEDGERS_REFUSED.into() }] } else { Vec::new() },
             toasts_shown: 0,
             labels: &labels::GENERIC,
@@ -686,9 +706,8 @@ impl EecApp {
             Ok(()) => {
                 self.labels = self.machine.labels;
                 self.ad_sliders_stale = true; // the bench may have set sensor values
-                self.running = false;
+                self.run = RunState::Paused;
                 self.banner = None;
-                self.stop = None;
                 self.seen_wd_resets = 0;
                 self.last_wd_toast = None;
                 if let Some((kind, text)) = rom_size_notice(&name, size) {
@@ -741,19 +760,21 @@ impl EecApp {
             return;
         }
         self.machine.begin_run();
-        self.running = true;
+        self.run = RunState::Running;
         self.reg_changes.restart();
         self.last_follow = None;
         self.pc_mark = None;
-        self.stop = None;
         if self.banner.as_ref().is_some_and(|b| b.kind != BannerKind::Error) {
             self.banner = None;
         }
         self.rebase_clock();
     }
 
+    /// Pauses a run. A stop the run chip shows stays shown.
     pub(crate) fn pause(&mut self) {
-        self.running = false;
+        if self.run == RunState::Running {
+            self.run = RunState::Paused;
+        }
         self.lamps_from_now();
         self.show_pc(true);
     }
@@ -765,8 +786,19 @@ impl EecApp {
         self.lamp_since = now;
     }
 
+    pub(crate) fn running(&self) -> bool {
+        self.run.running()
+    }
+
+    /// Reset and Key cycle: the run chip no longer shows the last stop; a run in progress goes on.
+    fn clear_stop(&mut self) {
+        if let RunState::Stopped(_) = self.run {
+            self.run = RunState::Paused;
+        }
+    }
+
     pub(crate) fn toggle_run(&mut self) {
-        if self.running { self.pause() } else { self.start_run() }
+        if self.running() { self.pause() } else { self.start_run() }
     }
 
     pub(crate) fn set_speed(&mut self, s: Speed) {
@@ -822,8 +854,7 @@ impl EecApp {
         if !self.machine.enabled(Command::Step) {
             return;
         }
-        self.running = false;
-        self.stop = None; // a new stop from this step replaces it below
+        self.run = RunState::Paused; // a new stop from this step replaces it below
         self.lamps_from_now();
         let out = self.machine.step();
         if let Some(r) = out.stop {
@@ -844,7 +875,7 @@ impl EecApp {
                 // reset vector, so a breakpoint there must still fire.
                 self.seen_wd_resets = 0;
                 self.last_wd_toast = None;
-                self.stop = None;
+                self.clear_stop();
                 self.rebase_clock();
                 self.show_pc(true);
             }
@@ -868,7 +899,7 @@ impl EecApp {
 
     fn after_key_cycle(&mut self) {
         self.seen_wd_resets = self.machine.cpu.as_ref().map_or(0, |c| c.stats.watchdog_resets);
-        self.stop = None;
+        self.clear_stop();
         // Inside a frame (a routine's key cycle) `last_tick` is that frame's start, and from Cmd-K
         // under one tick old: only the pacer and meter restart, so no catch-up burst follows.
         self.pacer.reset();
@@ -909,7 +940,7 @@ impl EecApp {
             return;
         }
         match self.machine.key_command(KeyCommand { position: pos, release: Release::None }, Origin::Ui) {
-            Ok(()) if pos.vpwr() && !self.running => self.start_run(),
+            Ok(()) if pos.vpwr() && !self.running() => self.start_run(),
             Ok(()) => {}
             Err(e) => self.toast(BannerKind::Error, e),
         }
@@ -929,7 +960,7 @@ impl EecApp {
             return;
         }
         match self.starter.press(by, &mut self.machine) {
-            Ok(true) if !self.running => self.start_run(),
+            Ok(true) if !self.running() => self.start_run(),
             Ok(_) => {}
             Err(e) => self.toast(BannerKind::Error, e),
         }
@@ -956,7 +987,7 @@ impl EecApp {
         }
         let k = KeyCommand { position: KeyPosition::Start, release: Release::Running { max_s: DEFAULT_START_MAX_S } };
         match self.machine.key_command(k, Origin::Ui) {
-            Ok(()) if !self.running => self.start_run(),
+            Ok(()) if !self.running() => self.start_run(),
             Ok(()) => {}
             Err(e) => self.toast(BannerKind::Error, e),
         }
@@ -1020,7 +1051,7 @@ impl EecApp {
         self.starter_let(Let::Routine);
         self.routine = Some(RoutineRun::new(r));
         self.routine_gen = self.machine.generation;
-        if !self.running {
+        if !self.running() {
             self.start_run();
         }
         true
@@ -1119,8 +1150,7 @@ impl EecApp {
 
     /// The emulator stopped by itself: the run chip shows why (no banner).
     fn stopped(&mut self, reason: StopReason) {
-        self.running = false;
-        self.stop = Some(reason);
+        self.run = RunState::Stopped(reason);
         self.show_pc(true);
     }
 
@@ -1299,7 +1329,7 @@ impl EecApp {
                 self.engine_ui(s);
             }
         }
-        if !self.running || !self.has_rom() {
+        if !self.running() || !self.has_rom() {
             // A control used while paused (a refused engine command) still shows its toast now.
             self.show_toasts(window, cx);
             return;
@@ -1366,7 +1396,7 @@ impl EecApp {
 
     /// Effective speed (emulated / wall time), while running.
     pub(crate) fn effective_speed(&self) -> Option<f64> {
-        if self.running { self.meter.ratio() } else { None }
+        if self.running() { self.meter.ratio() } else { None }
     }
 
     /// Toasts watchdog resets that did not stop the run, at most once per [`WD_TOAST_EVERY`].
@@ -1402,7 +1432,7 @@ impl EecApp {
             let now = t;
             self.sim_now = Some(now);
             // A draw before every frame, as the harness's shots take one frame per draw.
-            self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
+            self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running());
             self.frame(now, &move || now, window, cx);
         }
     }
@@ -1482,7 +1512,7 @@ impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
         self.track_held(window, cx);
-        self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running);
+        self.lamp_since = self.lamp.draw(self.machine.lamp_clock(), self.running());
         let title = window_title(self.machine.rom.as_ref().map(|r| r.name.as_str()));
         if self.title != title {
             window.set_window_title(&title);
@@ -1570,7 +1600,7 @@ impl Render for EecApp {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, watchdog_toast};
+    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, RunState, watchdog_toast};
     use crate::machine::StopReason;
     use crate::theme::Role;
     use eec_emu::routine::{RoutineRun, RunStatus};
@@ -1628,13 +1658,13 @@ mod tests {
         let bp = StopReason::Breakpoint(0x2A1C);
         let ill = StopReason::Illegal { addr: 0x2001, op: 0xC1 };
         let wd = StopReason::WatchdogReset { at: 0x2002 };
-        assert_eq!(run_chip(false, false, Some(&bp)), ("No ROM".into(), None));
-        assert_eq!(run_chip(true, true, Some(&bp)), ("Running".into(), None), "a run in progress shows no old stop");
-        assert_eq!(run_chip(true, false, None), ("Paused".into(), None));
-        assert_eq!(run_chip(true, false, Some(&bp)), ("Stopped  Breakpoint at 2A1C".into(), Some(Role::Error)));
-        assert_eq!(run_chip(true, false, Some(&ill)), ("Stopped  Illegal opcode C1 at 2001".into(), Some(Role::Error)));
-        assert_eq!(run_chip(true, false, Some(&wd)), ("Stopped  Watchdog reset at 2002".into(), Some(Role::Warn)));
-        assert_eq!(run_chip(true, false, Some(&StopReason::Unpowered)), ("Stopped  No power".into(), Some(Role::Warn)));
+        assert_eq!(run_chip(false, RunState::Stopped(bp)), ("No ROM".into(), None));
+        assert_eq!(run_chip(true, RunState::Running), ("Running".into(), None));
+        assert_eq!(run_chip(true, RunState::Paused), ("Paused".into(), None));
+        assert_eq!(run_chip(true, RunState::Stopped(bp)), ("Stopped  Breakpoint at 2A1C".into(), Some(Role::Error)));
+        assert_eq!(run_chip(true, RunState::Stopped(ill)), ("Stopped  Illegal opcode C1 at 2001".into(), Some(Role::Error)));
+        assert_eq!(run_chip(true, RunState::Stopped(wd)), ("Stopped  Watchdog reset at 2002".into(), Some(Role::Warn)));
+        assert_eq!(run_chip(true, RunState::Stopped(StopReason::Unpowered)), ("Stopped  No power".into(), Some(Role::Warn)));
     }
 
     /// A routine's result is a toast, unless its log is in view; a running routine raises none.

@@ -108,13 +108,13 @@ impl EecApp {
                 theme::main_action(Button::new("run")
                     .xsmall()
                     .w(px(64.))
-                    .label(if self.running { "Pause" } else { "Run" })
+                    .label(if self.running() { "Pause" } else { "Run" })
                     .tab_stop(false)
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.toggle_run();
                         refocus(this, window, cx);
                     })), self.machine.enabled(Command::RunPause)),
-                theme::tip_action(glossary::text(if self.running { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
+                theme::tip_action(glossary::text(if self.running() { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
             ))
             .child(theme::tipped(
                 "step-tip",
@@ -307,7 +307,7 @@ impl EecApp {
     }
 
     fn render_run_chip(&self) -> Stateful<Div> {
-        run_chip_view(self.has_rom(), self.running, self.stop.as_ref(), "run-chip")
+        run_chip_view(self.has_rom(), self.run, "run-chip")
     }
 
     /// The status bar at the bottom edge, one 22 px row of fixed slots: the run chip, Time and
@@ -443,9 +443,9 @@ impl EecApp {
 /// The run chip: `No ROM`, `Running`, `Paused`, or `Stopped` and the reason (ERROR for a
 /// breakpoint or an illegal opcode, WARN for a watchdog reset), in a fixed-width slot. The status
 /// bar and the Instruments tab bar show it, probed as `probe`.
-pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine::StopReason>, probe: &'static str) -> Stateful<Div> {
+pub fn run_chip_view(has_rom: bool, run: crate::app::RunState, probe: &'static str) -> Stateful<Div> {
     let t = theme::tok();
-    let (text, role) = crate::app::run_chip(has_rom, running, stop);
+    let (text, role) = crate::app::run_chip(has_rom, run);
     let colour: Hsla = match role {
         Some(theme::Role::Error) => t.c.error.into(),
         Some(theme::Role::Warn) => t.c.warn.into(),
@@ -459,7 +459,7 @@ pub fn run_chip_view(has_rom: bool, running: bool, stop: Option<&crate::machine:
         None => (text, None),
     };
     // A step with no power names why; every other state has its own definition.
-    let about = if has_rom && !running && stop == Some(&crate::machine::StopReason::Unpowered) { glossary::text("status.No power") } else { glossary::text(&format!("run.{state}")) };
+    let about = if has_rom && run == crate::app::RunState::Stopped(crate::machine::StopReason::Unpowered) { glossary::text("status.No power") } else { glossary::text(&format!("run.{state}")) };
     theme::probe(
         h_flex()
             .id(probe)

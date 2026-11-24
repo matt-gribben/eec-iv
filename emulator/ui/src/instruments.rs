@@ -9,7 +9,7 @@
 
 use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, move_sel};
 use crate::gates::Control;
-use crate::machine::{Command, LampAnchor, StopReason};
+use crate::machine::{Command, LampAnchor};
 use crate::gauge::Gauge;
 use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens, fixed};
@@ -67,8 +67,7 @@ pub struct Instruments {
 struct Snap {
     has_rom: bool,
     /// The run state for the chip and the transport buttons.
-    running: bool,
-    stop: Option<StopReason>,
+    run: app::RunState,
     can_run: bool,
     can_step: bool,
     states: u64,
@@ -246,8 +245,7 @@ impl Instruments {
         let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
         Some(Snap {
             has_rom: cpu.is_some(),
-            running: app.running,
-            stop: app.stop,
+            run: app.run,
             can_run: m.enabled(Command::RunPause),
             can_step: m.enabled(Command::Step),
             states: cpu.map_or(0, |c| c.bus.periph.states),
@@ -317,7 +315,7 @@ impl Render for Instruments {
         let border = theme::border();
         if let Some(app) = self.app.upgrade() {
             let a = app.read(cx);
-            self.lamp_since = self.lamp.draw(a.machine.lamp_clock(), a.running);
+            self.lamp_since = self.lamp.draw(a.machine.lamp_clock(), a.running());
         }
         let snap = self.snap(cx);
         // Gate: CONSUMERS[dashboard] "ui Dashboard": without a dashboard profile the tab is
@@ -344,14 +342,14 @@ impl Render for Instruments {
             h_flex()
                 .flex_none()
                 .gap_2()
-                .child(crate::panels::toolbar::run_chip_view(s.has_rom, s.running, s.stop.as_ref(), "ins-run-chip"))
+                .child(crate::panels::toolbar::run_chip_view(s.has_rom, s.run, "ins-run-chip"))
                 .child(theme::tipped(
                     "ins-run-tip",
                     theme::main_action(
                         Button::new("ins-run")
                             .xsmall()
                             .w(px(64.))
-                            .label(if s.running { "Pause" } else { "Run" })
+                            .label(if s.run.running() { "Pause" } else { "Run" })
                             .tab_stop(false)
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.on_app(cx, |a, _| a.toggle_run());
@@ -359,7 +357,7 @@ impl Render for Instruments {
                             })),
                         s.can_run,
                     ),
-                    theme::tip_action(glossary::text(if s.running { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
+                    theme::tip_action(glossary::text(if s.run.running() { "tb.Pause" } else { "tb.Run" }), Box::new(RunPause)),
                 ))
                 .child(theme::tipped(
                     "ins-step-tip",

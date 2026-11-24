@@ -58,7 +58,7 @@ impl EecApp {
     /// The register bytes to highlight: running, those changed in the last [`CHANGE_WINDOW`];
     /// paused, those that differ from the register file when the last run or step started.
     pub(crate) fn changed_regs(&self) -> [bool; 256] {
-        if self.running {
+        if self.running() {
             return self.reg_changes.changed();
         }
         let (regs, base) = (self.machine.regs(), self.machine.baseline);
@@ -131,7 +131,7 @@ impl EecApp {
                     .pt_2()
                     .gap_4()
                     // The PC the disassembly marks (while running, both at the last re-centre).
-                    .child(theme::kv_tip("cpu-pc", "PC", format!("{:04X}", crate::panels::disasm::shown_pc(self.running, self.pc_mark, cpu.pc)), glossary::text("cpu.PC")))
+                    .child(theme::kv_tip("cpu-pc", "PC", format!("{:04X}", crate::panels::disasm::shown_pc(self.running(), self.pc_mark, cpu.pc)), glossary::text("cpu.PC")))
                     .child(theme::kv_tip("cpu-sp", "SP", format!("{:04X}", cpu.sp()), glossary::text("cpu.SP")))
                     .child(theme::kv_tip("cpu-psw", "PSW", format!("{:04X}", f.psw()), glossary::text("cpu.PSW"))),
             )

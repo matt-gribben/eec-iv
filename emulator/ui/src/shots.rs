@@ -24,7 +24,7 @@
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
 //! - `EEC_SHOTS_UNITS`: `imperial` (the default), `metric` or `uk`.
 
-use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, run_chip};
+use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, RunState, run_chip};
 use crate::panels::engine::PLANT_SEG_W;
 use crate::panels::periph::PANE_SEG_W;
 use crate::machine::StopReason;
@@ -352,7 +352,7 @@ impl Session {
         println!("{} ({}x{})", path.display(), img.width(), img.height());
         out.bounds.insert(name.to_string(), bounds);
         if win == self.main {
-            let at = self.app(|a, _, _| a.machine.cpu.as_ref().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running, a.pc_mark, c.pc))));
+            let at = self.app(|a, _, _| a.machine.cpu.as_ref().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running(), a.pc_mark, c.pc))));
             if let Some(at) = at {
                 out.machine.insert(name.to_string(), at);
             }
@@ -853,16 +853,16 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
     // L9: the transport and the app's keys work in Instruments.
     assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
-    assert!(s.app(|a, _, _| a.running), "running at the start");
+    assert!(s.app(|a, _, _| a.running()), "running at the start");
     s.key(win, "space");
-    assert!(s.app(|a, _, _| !a.running), "Space in Instruments pauses");
+    assert!(s.app(|a, _, _| !a.running()), "Space in Instruments pauses");
     let n = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions);
     s.key(win, "s");
     assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 1, "S in Instruments steps");
     s.key(win, "f10");
     assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 2, "F10 in Instruments steps");
     s.key(win, "space");
-    assert!(s.app(|a, _, _| a.running), "Space in Instruments runs");
+    assert!(s.app(|a, _, _| a.running()), "Space in Instruments runs");
     let windows = s.cx.update(|cx| cx.windows().len());
     s.key(win, "cmd-i");
     assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
@@ -907,11 +907,11 @@ fn shortcuts(kind: ThemeKind, rom: &Path) {
     s.key(main, "cmd-l");
     assert!(s.app(|a, window, cx| a.goto_input.read(cx).focus_handle(cx).is_focused(window)), "Cmd-L focuses go-to");
     s.key(main, "space");
-    assert!(s.app(|a, _, _| !a.running), "Space in go-to does not run");
+    assert!(s.app(|a, _, _| !a.running()), "Space in go-to does not run");
     s.key(main, "escape");
     assert!(s.app(|a, window, _| a.focus.is_focused(window)), "Esc returns the keys to the window");
     s.key(main, "space");
-    assert!(s.app(|a, _, _| a.running), "and Space runs again");
+    assert!(s.app(|a, _, _| a.running()), "and Space runs again");
     // View > Theme: the theme changes and its check mark follows.
     let other = if kind == ThemeKind::Modern { ThemeKind::Retro } else { ThemeKind::Modern };
     let action: Box<dyn Action> = if other == ThemeKind::Retro { Box::new(crate::app::ThemeRetro) } else { Box::new(crate::app::ThemeModern) };
@@ -1247,7 +1247,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // comes from Open ROM on a file that is not there, while the loaded ROM runs on.
     let before = s.draw(s.main);
     open_missing(&mut s, "base-tune.bin");
-    assert!(s.app(|a, _, _| a.running && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
+    assert!(s.app(|a, _, _| a.running() && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
     s.shot_main(out, "52-banner-with-rom");
     // A long message is cut short on its one line; the close button stays in the toolbar.
     open_missing(&mut s, "a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
@@ -1279,8 +1279,8 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     });
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
-    let (stop, chip, banner) = s.app(|a, _, _| (a.stop, run_chip(a.has_rom(), a.running, a.stop.as_ref()).0, a.banner.is_some()));
-    assert_eq!(stop, Some(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    let (run, chip, banner) = s.app(|a, _, _| (a.run, run_chip(a.has_rom(), a.run).0, a.banner.is_some()));
+    assert_eq!(run, RunState::Stopped(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
     assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
     assert!(!banner, "a stop raised a banner");
     s.shot_main(out, "31-breakpoint-stop");

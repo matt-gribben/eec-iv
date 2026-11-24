@@ -123,7 +123,7 @@ impl EecApp {
         let muted = theme::muted();
         let c = theme::tok().c;
         // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
-        let pc = shown_pc(self.running, self.pc_mark, cpu.pc);
+        let pc = shown_pc(self.running(), self.pc_mark, cpu.pc);
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -135,7 +135,7 @@ impl EecApp {
             let here = addr == pc;
             let selected = self.disasm_sel == Some(addr) && !here;
             let bp = self.machine.breakpoints.contains(addr);
-            let (fill, fg) = pc_row_fill(self.running, here, selected);
+            let (fill, fg) = pc_row_fill(self.running(), here, selected);
             // The gutter stays outside the row's fill, so a breakpoint dot always sits on the
             // list's own background.
             let gutter = div()
@@ -203,7 +203,7 @@ impl EecApp {
     fn follow_now(&mut self) {
         let Some(cpu) = self.machine.cpu.as_ref() else { return };
         let pc = cpu.pc;
-        let row = if self.running {
+        let row = if self.running() {
             self.listing.nearest_row(pc)
         } else {
             Some(self.listing.ensure(pc, |a| cpu.decode_at(a).len))
