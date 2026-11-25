@@ -69,3 +69,7 @@ pats = { v = "no PATS code: neither image holds the P1260/U1451 table words, the
 
 [profile]
 capabilities = []
+
+# The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
+[machine]
+states_per_second = { v = 6000000, label = "FACT", src = "research/02-processors/8065/v2-groundwork/README.md §d (crystal row): 18 MHz, FACT" }

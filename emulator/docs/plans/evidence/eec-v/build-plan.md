@@ -1941,6 +1941,28 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Rules.** R-pace, R-ui, R-shots, R-library, R-gate, R-catalogue, R-regress (the tests named),
   R-words.
 - **Size.** About 300 lines of code, 14+ ledger files, 200 lines of tests.
+- **Built** (`eecv-v2`, `0f80e7c`, `f78daef` and a follow-up, 2026-11-25), with these notes:
+  - The 15 group files (the 14 and PYAF2) became 24 ledgers: one per strategy key (V3b). CDAN4 splits into 9
+    (`CDAN4` and `CDAN4-<key8>`), CCAQA into 2; the 19 moved images are listed in each group's
+    `MOVED.tsv`. Every ledger has `aliases = ["eecv-<G>"]`, `code.sig`, and members with
+    `calibration`, `fingerprint` and `definition_checked`. Split ledgers carry no `[catalogue]`:
+    gen.py joins them to their group's row by the alias. The converter is
+    `research/09-calibrations/tools/strategy-catalog/eecv_ledgers.py` (keys from
+    `emulator/examples/eecv_identities.rs`). P3MA aliases `v3-f2952ea2fa7fa1cd`.
+  - `library::convert_beside_group` converts an old beside group file on open by D11 rule b (the
+    old file kept as `.group.toml.old`); the UI shows the result as Ledger "Written" rather than
+    with a toast.
+  - Runtime-loaded ledgers are `Arc`, not `Box::leak` (AGENTS.md): `Registry` holds
+    `Arc<StrategyLedger>`; `Strategy` (owned) beside `StrategyRef`; UI `Labels` by `Arc<str>`,
+    cached by `Weak`.
+  - Follow-up: `[machine] states_per_second` per family by D6 (the crystal / 3): CCAQA 6 MHz
+    (18 MHz FACT); CDAN4, CDAN6, CQAB1 6 MHz (18 MHz INFERENCE, strong); NGIC9, NGICA 8 MHz (24
+    MHz INFERENCE, strong, with its HWREF conflict as a note); RZASA 6 MHz (INFERENCE, weak). The
+    lint fix at `ui/src/machine/mod.rs:292` (`profile_fields_are_read_only_in_scanned_forms`).
+  - The ledger-beside-rom risk row and Q5 are closed in that doc.
+  - **Not built:** `key_cycle` and `[profile] kam` (V2-R item 8 finds single ranges for P3M and
+    NGIC/N9X, but says to check the init-table presets first; not done); the expander pin names
+    in `labels::for_ledger` (no ledger names them yet); shots 122-123 (R-shots).
 
 ### V3d. T3: tables on banks; the NGIC9A5 lookup; Instruments on banked images
 
@@ -1962,7 +1984,6 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Acceptance.** V3.2; 8061 table discovery unchanged (its tests pass as they are).
 - **Rules.** R-pace, R-ui, R-shots, R-regress, R-words. **Size.** About 250 lines of code, 150 of
   tests.
-
 ### V3e. eec-dis against the listing; the remaining imports; V3 docs
 
 - **Goal.** V3.3; the eecanalyzer folders eec-v.md:367-373 lists that are still not imported
@@ -1982,7 +2003,6 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   R-merge.
 - **Rules.** R-pace, R-ui, R-shots, R-catalogue, R-merge, R-words. **Size.** About 150 lines of
   code, 100 of tests, ledger imports.
-
 ---
 ### V4-R (research). Channels, ignition, HLOS values, PATS and the extra inputs
 

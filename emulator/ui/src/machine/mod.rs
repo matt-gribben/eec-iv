@@ -289,7 +289,7 @@ impl Machine {
         let bench_was = self.plant() == Plant::Bench;
         // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets, when the bench profile
         // changes with the image).
-        let ledger_was = self.ledger.clone().filter(|l| l.profile.bench.is_some());
+        let ledger_was = self.ledger.clone().filter(|l| l.profile.bench.as_ref().is_some());
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
         // live table view and only a verified strategy gets its ledger's names and profile.

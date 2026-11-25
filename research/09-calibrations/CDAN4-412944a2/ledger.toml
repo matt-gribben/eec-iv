@@ -109,3 +109,7 @@ pats = { v = "PATS by SCP query to a separate PATS module (message 0x28, header 
 
 [profile]
 capabilities = []
+
+# The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
+[machine]
+states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md §d (crystal row): 18 MHz, INFERENCE (strong)" }

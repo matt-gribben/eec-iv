@@ -92,3 +92,7 @@ notes = [
 
 [profile]
 capabilities = []
+
+# The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
+[machine]
+states_per_second = { v = 8000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md §d (crystal row): 24 MHz, INFERENCE (strong), as NGIC9 (NGICA2Z 8:E932)", note = "above HWREF's 20 MHz maximum; open until a module is measured" }

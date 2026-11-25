@@ -1002,7 +1002,7 @@ proves no panel panics on any repo ledger.
 | `CARGO_BIN_EXE_eec-ui` not set under `--workspace` | the UI no-embedded test cannot find its binary | U2.6 checks first, and falls back to `current_exe()`'s folder |
 | The UI writes into the repo when a user opens an `unknown-layout` image | stray `*.ledger.toml` in the tree | by design (the owner's flow). `git status` shows them. No `.gitignore` entry, because an agent may mean to commit one |
 | The index points at a file the user edited into another strategy | wrong parent | stale check by key on read (D17) |
-| EEC-V tier 2 is weaker than "identical code banks" for CDAN4 and CCAQA | new calibrations of those groups get a base ledger | FACT, item 11; pinned by test; Q5 |
+| EEC-V tier 2 is weaker than "identical code banks" for CDAN4 and CCAQA | new calibrations of those groups get a base ledger | FACT, item 11; pinned by test; Q5. **Closed (EEC-V V3c, 2026-11-25):** groups are gone; every 8065 image is keyed by the walk by banks (V3b), CDAN4 and CCAQA split into one ledger per key, and a new calibration with the same code finds its ledger by key |
 | Leaks per open | memory growth in long UI sessions | D20 cache |
 | U4a finds no portable selector pattern | `ignition` absent from base ledgers | allowed: an absent key, not UNKNOWN; recorded |
 | `Settings` stops being `Copy` | borrow churn in `app.rs` | mechanical; compiler-guided |
@@ -1021,6 +1021,7 @@ proves no panel panics on any repo ledger.
 - **Q4.** No DCL panel in this build. X1L and CBAZA show identity and vehicle, and DCL ✓ on the
   card (D19). Default: queue the DCL panel as its own build.
 - **Q5.** A new CDAN4 or CCAQA calibration is not recognised until EEC-V identity exists (D13).
-  Default: accept.
+  Default: accept. **Closed (EEC-V V3c):** EEC-V identity exists (V3b) and the groups became
+  ledgers keyed by it, so a new calibration of the same code is recognised by key.
 - **Q6.** No ledger is written for an image whose identity verdict is not ok, or that does not
   load (D14). Default: yes.
