@@ -138,13 +138,10 @@ impl EecApp {
         if !self.follow_pc {
             return;
         }
-        let Some(cpu) = self.machine.cpu() else { return };
-        let pc = cpu.pc;
-        let row = if exact {
-            Some(self.listing.ensure(pc, |a| cpu.decode_at(a).len))
-        } else {
-            self.listing.nearest_row(pc)
-        };
+        let Some(pc) = self.machine.cpu().map(|c| c.pc) else { return };
+        let bank = self.machine.fetch_bank();
+        // A running listing in another bank waits for the next exact show (a pause, a step).
+        let row = if exact || self.listing.bank == bank { self.listing_row(bank, pc, exact) } else { None };
         if let Some(row) = row {
             self.disasm_scroll.scroll_to_item(row, ScrollStrategy::Center);
         }
@@ -165,11 +162,16 @@ impl EecApp {
             Goto::Disasm => self.goto_input.clone(),
             Goto::Memory => self.mem_input.clone(),
         };
-        match parse_addr(&input.read(cx).value()) {
-            Ok(a) => {
+        match parse_loc(&input.read(cx).value()) {
+            Ok((bank, a)) => {
                 match which {
-                    Goto::Disasm => self.goto_disasm(a),
-                    Goto::Memory => self.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top),
+                    Goto::Disasm => self.goto_disasm(bank.unwrap_or(self.listing.bank), a),
+                    Goto::Memory => {
+                        if let Some(b) = bank {
+                            self.mem_bank = b;
+                        }
+                        self.mem_scroll.scroll_to_item_strict(a as usize / 16, ScrollStrategy::Top)
+                    }
                 }
                 *self.goto_flag(which) = false;
                 window.focus(&self.focus, cx);
@@ -188,12 +190,13 @@ impl EecApp {
     /// F9: a breakpoint on or off at the selected row, or at the PC with no row selected.
     pub(crate) fn toggle_breakpoint(&mut self) {
         let Some(pc) = self.machine.cpu().map(|c| c.pc) else { return };
-        self.machine.breakpoints.toggle(self.disasm_sel.unwrap_or(pc));
+        let (bank, addr) = self.disasm_sel.unwrap_or((self.machine.fetch_bank(), pc));
+        self.machine.breakpoints.toggle_at(bank, addr);
     }
 
-    pub(crate) fn goto_disasm(&mut self, addr: u16) {
-        let Some(cpu) = self.machine.cpu() else { return };
-        let row = self.listing.ensure(addr, |a| cpu.decode_at(a).len);
+    /// Shows `addr` in program bank `bank` in the disassembly (Follow PC goes off).
+    pub(crate) fn goto_disasm(&mut self, bank: u8, addr: u16) {
+        let Some(row) = self.listing_row(bank, addr, true) else { return };
         self.follow_pc = false;
         self.disasm_scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
     }

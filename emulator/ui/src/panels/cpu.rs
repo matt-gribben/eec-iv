@@ -116,8 +116,10 @@ impl EecApp {
         let pin = pinned(cpu);
         // The SFRs end in row 00 on an 8061, row 20 on an 8065 (the stack pointers).
         let last_sfr_row = pin.sp_regs >> 4;
-        let regs = self.machine.regs();
-        let changed = self.changed_regs();
+        // An 8065 shows one of its four register banks; the changed bytes are tracked in bank 0.
+        let rb = if kind == eec_emu::CpuKind::I8065 { self.reg_bank & 3 } else { 0 };
+        let regs = self.machine.regs_in(rb);
+        let changed = if rb == 0 { self.changed_regs() } else { [false; 256] };
         let hover = pal.hover;
 
         let header = h_flex()
@@ -135,7 +137,7 @@ impl EecApp {
                 .text_size(px(theme::tok().t_note))
                 // The SFRs end in row 00: a rule under it marks the boundary.
                 .when(r == last_sfr_row, |d| d.border_b_1().border_color(pal.border_strong))
-                .child(div().id(("reg-row", r)).w(px(28.)).text_color(muted).child(format!("{:X}0", r)).tooltip(theme::gloss("cpu.row")))
+                .child(div().id(("reg-row", r)).w(px(28.)).text_color(muted).child(if rb == 0 { format!("{:X}0", r) } else { format!("{rb:X}{r:X}0") }).tooltip(theme::gloss("cpu.row")))
                 .children((0..16usize).map(|c| {
                     let a = r * 16 + c;
                     let cell = div()
@@ -148,6 +150,9 @@ impl EecApp {
                         .when(changed[a], |d| d.text_color(pal.live).font_weight(FontWeight::SEMIBOLD))
                         .child(format!("{:02X}", regs[a]));
                     // The SFRs, the zero register and the stack pointer: definition, then address.
+                    if rb > 0 {
+                        return if a < 2 { cell.tooltip(theme::tip(glossary::with("cpu.zero", &format!("{rb:X}00-{rb:X}01")))) } else { cell };
+                    }
                     match labels::sfr_name_for(kind, a) {
                         Some(_) => cell.tooltip(theme::tip(glossary::sfr_for(kind, a))),
                         None if a < 2 => cell.tooltip(theme::tip(glossary::with("cpu.zero", "00-01"))),
@@ -182,8 +187,16 @@ impl EecApp {
                 theme::chip(n, on).id(("flag", i)).tooltip(theme::tip(glossary::text(&format!("flag.{n}"))))
             })))
             .child(theme::kv_tip("cpu-states", "States", crate::panels::toolbar::group(cpu.states), glossary::text("cpu.States")).pt_1());
+        let bank_choice = (kind == eec_emu::CpuKind::I8065).then(|| {
+            let segments = (0..4).map(|b| theme::Segment::new(format!("RB{b}")).about(glossary::text("cpu65.Register bank"))).collect();
+            h_flex().pt_1().child(theme::segmented("reg-bank", segments, Some(rb as usize), true, 36.0, _cx.listener(|this: &mut EecApp, ix: &usize, _, cx| {
+                this.reg_bank = *ix as u8;
+                cx.notify();
+            })))
+        });
         let body = panel
             .child(theme::probe(v_flex().child(theme::section_tip("Registers", "cpu-registers-tip", glossary::text("cpu.Registers"))), "cpu-registers"))
+            .children(bank_choice)
             .child(header)
             .children(grid_rows)
             .child(

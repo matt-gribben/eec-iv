@@ -106,10 +106,10 @@ pub struct Machine {
     /// PC the machine came to rest at after a breakpoint stop or a step. A run started there
     /// executes that instruction instead of reporting its breakpoint again. `None` after load and
     /// reset: a fresh CPU never stopped at its reset vector, so a breakpoint there must fire.
-    resume_pc: Option<u16>,
+    resume_pc: Option<(u8, u16)>,
     /// Armed by [`Machine::begin_run`] / [`Machine::step`]: the first instruction of the next
     /// [`Machine::run`] skips the breakpoint check when PC equals this address.
-    skip_bp_at: Option<u16>,
+    skip_bp_at: Option<(u8, u16)>,
     /// The ledgers images are matched against: none until the app's library folders are loaded
     /// ([`Machine::set_library`]).
     registry: &'static Registry,
@@ -434,6 +434,37 @@ impl Machine {
     #[cfg(test)]
     pub fn cpu_mut(&mut self) -> Option<&mut Cpu> {
         self.session.cpu_mut()
+    }
+
+    /// The image has more than one program bank: addresses are shown and keyed with their bank.
+    pub fn banked(&self) -> bool {
+        self.cpu().and_then(|c| c.bus.image.as_ref()).is_some_and(|i| i.bank_map.len() > 1)
+    }
+
+    /// The bank instructions are fetched from now (the boot bank on a one-bank image).
+    pub fn fetch_bank(&self) -> u8 {
+        self.cpu().map_or(BOOT_BANK, |c| c.fetch_bank())
+    }
+
+    /// `addr` in `bank`, the bank named only on a multi-bank image.
+    pub fn loc(&self, bank: u8, addr: u16) -> Loc {
+        Loc { bank: self.banked().then_some(bank), addr }
+    }
+
+    /// The instruction at `addr` in program bank `bank`, without side effects.
+    pub fn decode(&self, bank: u8, addr: u16) -> Option<Instr> {
+        let cpu = self.cpu()?;
+        Some(if cpu.kind() == eec_emu::CpuKind::I8065 { cpu.decode_in_bank(bank, addr) } else { cpu.decode_at(addr) })
+    }
+
+    /// The byte at `addr` as an access to program or data bank `bank` would read it, without side
+    /// effects (an 8061 has one bank).
+    pub fn peek(&self, bank: u8, addr: u16) -> u8 {
+        match self.cpu() {
+            Some(c) if c.bus.x65.is_some() => c.bus.peek65(bank, addr),
+            Some(c) => c.bus.peek8(addr),
+            None => 0xFF,
+        }
     }
 
     /// The table cursor: the latest lookup of each calibration table and curve.
@@ -952,6 +983,16 @@ impl Machine {
         r
     }
 
+    /// Register bank `bank` (0-3) of an 8065's register file, 256 bytes from `bank` x 0x100: bank 0
+    /// is [`Machine::regs`] (with the SFRs), banks 1-3 start with their zero register. An 8061
+    /// has bank 0 only.
+    pub fn regs_in(&self, bank: u8) -> [u8; 256] {
+        match self.cpu() {
+            Some(c) if bank > 0 && c.bus.x65.is_some() => std::array::from_fn(|i| c.bus.peek65(BOOT_BANK, (bank as u16 & 3) * 0x100 + i as u16)),
+            _ => self.regs(),
+        }
+    }
+
     pub fn mark_baseline(&mut self) {
         self.baseline = self.regs();
     }
@@ -971,10 +1012,10 @@ impl Machine {
             return RunOutcome { stop: Some(StopReason::Unpowered), ..RunOutcome::default() };
         }
         self.mark_baseline();
-        self.skip_bp_at = self.cpu().map(|c| c.pc);
+        self.skip_bp_at = self.cpu().map(|c| (c.fetch_bank(), c.pc));
         let out = self.run(u64::MAX, 1, || false);
         if out.stop.is_none() {
-            self.resume_pc = self.cpu().map(|c| c.pc);
+            self.resume_pc = self.cpu().map(|c| (c.fetch_bank(), c.pc));
         }
         out
     }
@@ -997,11 +1038,14 @@ impl Machine {
             max: by_instructions.then_some(max_instructions),
             key_back: false,
         };
+        let banked = self.banked();
         let mut hook = Debugger {
             breakpoints: &self.breakpoints,
             break_on: self.break_on,
             trace: self.trace_on.then_some(&mut self.trace),
             skip_bp_at: self.skip_bp_at.take(),
+            banked,
+            bank: BOOT_BANK,
             by_instructions,
             stop: None,
             out_of_time,
@@ -1016,7 +1060,7 @@ impl Machine {
             self.resume_pc = None;
         }
         if let Some(StopReason::Breakpoint(pc)) = stop {
-            self.resume_pc = Some(pc);
+            self.resume_pc = self.cpu().map(|c| (c.fetch_bank(), pc.addr));
         }
         self.run_states += t.states;
         self.read_lamps();

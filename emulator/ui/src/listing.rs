@@ -11,10 +11,24 @@ const MAX_SYNC: usize = 4096;
 pub struct Listing {
     pub rows: Vec<u16>,
     pub base: u16,
+    /// The program bank the rows are decoded in (an 8061's or a one-bank image's is the boot
+    /// bank); the listing shows one bank at a time.
+    pub bank: u8,
     sync: BTreeSet<u16>,
 }
 
 impl Listing {
+    /// Shows `bank`: another bank than the one shown starts the listing again (empty, for a
+    /// rebuild). Returns whether it changed.
+    pub fn set_bank(&mut self, bank: u8) -> bool {
+        if self.bank == bank && !self.rows.is_empty() {
+            return false;
+        }
+        self.clear();
+        self.bank = bank;
+        true
+    }
+
     /// Rebuilds from `base`. `len_at(addr)` is the instruction length at `addr`.
     pub fn build(&mut self, base: u16, len_at: impl Fn(u16) -> u8) {
         self.base = base;

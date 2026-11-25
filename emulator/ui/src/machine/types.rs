@@ -3,15 +3,46 @@
 
 use super::*;
 
+/// A code address, with its bank on a multi-bank image (`b:XXXX`); `XXXX` otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Loc {
+    /// The program bank, on an image with more than one; `None` on one bank (every 8061).
+    pub bank: Option<u8>,
+    pub addr: u16,
+}
+
+impl Loc {
+    /// An address on a one-bank image.
+    #[cfg(any(test, feature = "shots"))]
+    pub const fn at(addr: u16) -> Loc {
+        Loc { bank: None, addr }
+    }
+
+    /// `addr` in `bank`.
+    #[cfg(test)]
+    pub const fn in_bank(bank: u8, addr: u16) -> Loc {
+        Loc { bank: Some(bank), addr }
+    }
+}
+
+impl fmt::Display for Loc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.bank {
+            Some(b) => write!(f, "{b:X}:{:04X}", self.addr),
+            None => write!(f, "{:04X}", self.addr),
+        }
+    }
+}
+
 /// Why a run stopped by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopReason {
     /// PC reached a breakpoint (checked before the instruction executes).
-    Breakpoint(u16),
-    /// An opcode the 8061 does not define. The CPU has already moved past it.
-    Illegal { addr: u16, op: u8 },
+    Breakpoint(Loc),
+    /// An opcode the processor does not define. The CPU has already moved past it.
+    Illegal { addr: Loc, op: u8 },
     /// The watchdog expired after the instruction at `at`; the CPU is already reset.
-    WatchdogReset { at: u16 },
+    WatchdogReset { at: Loc },
     /// The module has no power (the key is Off or Acc, or VPWR browned out), so a step or an
     /// instruction-bounded run has nothing to execute.
     Unpowered,
@@ -20,9 +51,9 @@ pub enum StopReason {
 impl fmt::Display for StopReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc:04X}"),
-            StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr:04X}"),
-            StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at:04X}"),
+            StopReason::Breakpoint(pc) => write!(f, "Breakpoint at {pc}"),
+            StopReason::Illegal { addr, op } => write!(f, "Illegal opcode {op:02X} at {addr}"),
+            StopReason::WatchdogReset { at } => write!(f, "Watchdog reset at {at}"),
             StopReason::Unpowered => f.write_str("No power"),
         }
     }
@@ -123,7 +154,10 @@ pub struct TraceEntry {
     pub n: u64,
     pub states: u64,
     pub sp: u16,
+    /// The PSW in the processor's own layout (an 8065's with MB and RB).
     pub psw: u16,
+    /// Where it was fetched from (its bank on a multi-bank image).
+    pub at: Loc,
     pub instr: Instr,
 }
 
@@ -134,27 +168,34 @@ pub struct RunOutcome {
     pub stop: Option<StopReason>,
 }
 
-/// Breakpoints as a 64K bitmap: the per-instruction check is a shift and a mask.
+/// Breakpoints as a 64K bitmap per bank: the per-instruction check is a shift and a mask.
 pub struct Breakpoints {
-    pub(super) bits: Box<[u64; 1024]>,
+    /// A 64K bitmap per program bank that holds a breakpoint (an 8061 and a one-bank image use
+    /// bank 8, the boot bank, which is the fetch bank there).
+    pub(super) banks: [Option<Box<[u64; 1024]>>; 16],
     pub(super) count: usize,
 }
 
 impl Default for Breakpoints {
     fn default() -> Self {
-        Breakpoints { bits: Box::new([0; 1024]), count: 0 }
+        Breakpoints { banks: Default::default(), count: 0 }
     }
 }
 
+/// The bank a one-bank image (every 8061) fetches from.
+pub const BOOT_BANK: u8 = eec_emu::image::BOOT_BANK;
+
 impl Breakpoints {
+    /// A breakpoint at `addr` in `bank`.
     #[inline]
-    pub fn contains(&self, addr: u16) -> bool {
-        self.bits[(addr >> 6) as usize] & (1 << (addr & 63)) != 0
+    pub fn contains_at(&self, bank: u8, addr: u16) -> bool {
+        self.banks[bank as usize & 15].as_ref().is_some_and(|b| b[(addr >> 6) as usize] & (1 << (addr & 63)) != 0)
     }
 
-    /// Toggles the breakpoint at `addr`; returns whether it is now set.
-    pub fn toggle(&mut self, addr: u16) -> bool {
-        let w = &mut self.bits[(addr >> 6) as usize];
+    /// Toggles the breakpoint at `addr` in `bank`; returns whether it is now set.
+    pub fn toggle_at(&mut self, bank: u8, addr: u16) -> bool {
+        let map = self.banks[bank as usize & 15].get_or_insert_with(|| Box::new([0; 1024]));
+        let w = &mut map[(addr >> 6) as usize];
         *w ^= 1 << (addr & 63);
         let on = *w & (1 << (addr & 63)) != 0;
         if on {
@@ -165,8 +206,20 @@ impl Breakpoints {
         on
     }
 
+    /// A breakpoint at `addr` on a one-bank image.
+    #[cfg(any(test, feature = "shots"))]
+    pub fn contains(&self, addr: u16) -> bool {
+        self.contains_at(BOOT_BANK, addr)
+    }
+
+    /// Toggles the breakpoint at `addr` on a one-bank image.
+    #[cfg(any(test, feature = "shots"))]
+    pub fn toggle(&mut self, addr: u16) -> bool {
+        self.toggle_at(BOOT_BANK, addr)
+    }
+
     pub fn clear(&mut self) {
-        self.bits.fill(0);
+        self.banks = Default::default();
         self.count = 0;
     }
 

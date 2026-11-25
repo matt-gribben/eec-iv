@@ -68,7 +68,7 @@ impl EecApp {
         let count_label = |key: &'static str, text: String| div().id(key).font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text).tooltip(theme::gloss(key));
         let extra = match self.tab {
             BottomTab::Vehicle | BottomTab::Routines => unreachable!("rendered above"),
-            BottomTab::Memory => h_flex().child(theme::goto_input("mem-goto", &self.mem_input, self.mem_invalid, true)),
+            BottomTab::Memory => h_flex().gap_2().child(self.render_mem_bank(cx)).child(theme::goto_input("mem-goto", &self.mem_input, self.mem_invalid, true)),
             BottomTab::HsoLog => h_flex().child(count_label("log.events", format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
                 .gap_3()
@@ -124,7 +124,7 @@ impl EecApp {
             ],
             BottomTab::Trace => vec![
                 (format!("{:>12}", "#"), "trace.#"),
-                (format!("  {:>4}", "PC"), "trace.PC"),
+                (format!("  {:>6}", "PC"), "trace.PC"),
                 (format!("  {:<28}", "Instruction"), "trace.Instruction"),
                 (format!(" {:>4}", "SP"), "trace.SP"),
                 (format!("  {:>4}", "PSW"), "trace.PSW"),
@@ -168,19 +168,40 @@ impl EecApp {
             )
     }
 
+    /// The Memory tab's bank choice: the image's ROM banks, for reads above 0x2000; drawn
+    /// disabled on a one-bank image.
+    fn render_mem_bank(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let banks = mem_banks(&self.machine);
+        let banked = banks.len() > 1;
+        let shown = if banked { banks.clone() } else { vec![crate::machine::BOOT_BANK] };
+        let segments = shown.iter().map(|b| theme::Segment::new(format!("{b:X}")).about(glossary::text("mem.Bank"))).collect();
+        let selected = shown.iter().position(|b| *b == self.mem_bank).or(Some(0));
+        theme::segmented("mem-bank", segments, selected, banked, 22.0, cx.listener(move |this: &mut EecApp, ix: &usize, window, cx| {
+            if let Some(b) = banks.get(*ix) {
+                this.mem_bank = *b;
+            }
+            this.refocus(window, cx);
+            cx.notify();
+        }))
+    }
+
     fn mono_row(i: usize, id: &'static str, text: String) -> Stateful<Div> {
         div().id((id, i)).h(px(theme::tok().row)).w_full().font_family(theme::mono()).text_size(px(theme::tok().t_ui)).whitespace_nowrap().child(text)
     }
 
     fn mem_rows(&mut self, range: Range<usize>, _: &mut Window, _: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let Some(cpu) = self.machine.cpu() else { return Vec::new() };
+        if self.machine.cpu().is_none() {
+            return Vec::new();
+        }
+        // Above 0x2000 a multi-bank image reads the chosen bank (below it the common space).
+        let bank = if self.machine.banked() { self.mem_bank } else { crate::machine::BOOT_BANK };
         range
             .map(|row| {
                 let base = (row * 16) as u16;
                 let mut s = format!("{base:04X}  ");
                 let mut ascii = String::with_capacity(16);
                 for k in 0..16u16 {
-                    let b = cpu.bus.peek8(base.wrapping_add(k));
+                    let b = self.machine.peek(bank, base.wrapping_add(k));
                     let _ = write!(s, " {b:02X}");
                     ascii.push(if (0x20..0x7F).contains(&b) { b as char } else { '.' });
                 }
@@ -205,9 +226,9 @@ impl EecApp {
             .filter_map(|i| {
                 let t = self.machine.trace.get(i)?;
                 let text = format!(
-                    "{:>12}  {:04X}  {:<28} {:04X}  {:04X}  {:>14}",
+                    "{:>12}  {:>6}  {:<28} {:04X}  {:04X}  {:>14}",
                     t.n,
-                    t.instr.addr,
+                    t.at.to_string(),
                     t.instr.to_string(),
                     t.sp,
                     t.psw,
@@ -219,9 +240,37 @@ impl EecApp {
     }
 }
 
+/// The banks the Memory tab offers: the image's ROM banks in order (one on a one-bank image).
+pub fn mem_banks(m: &crate::machine::Machine) -> Vec<u8> {
+    let mut b: Vec<u8> = m.cpu().and_then(|c| c.bus.image.as_ref()).map_or_else(Vec::new, |i| i.bank_map.clone());
+    b.sort_unstable();
+    b
+}
+
 #[cfg(test)]
 mod tests {
-    use super::TABS;
+    use super::{TABS, mem_banks};
+
+    /// V2c: the Memory tab reads the chosen bank: NGIC9A5's bank 0 at 0x2000 is file slot 0's
+    /// first bytes there, not the boot bank's.
+    #[test]
+    fn memory_tab_reads_the_chosen_bank() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+        if !corpus.is_dir() {
+            return;
+        }
+        let rom = crate::machine::Rom::from_path(corpus.join("NGIC9/roms/12AF_NGIC9A5.256k.bin")).expect("in the corpus");
+        let file = rom.image.clone();
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        let info = m.cpu().unwrap().bus.image.clone().unwrap();
+        assert_eq!(mem_banks(&m), { let mut b = info.bank_map.clone(); b.sort_unstable(); b });
+        let slot = info.bank_map.iter().position(|&b| b == 0).expect("bank 0 is held");
+        let at = |a: u16| file[slot * info.slot_size + a as usize];
+        let bytes: Vec<u8> = (0x2000..0x2010).map(|a| m.peek(0, a)).collect();
+        assert_eq!(bytes, (0x2000..0x2010).map(at).collect::<Vec<_>>());
+        assert_ne!(bytes, (0x2000..0x2010).map(|a| m.peek(8, a)).collect::<Vec<_>>(), "another bank reads otherwise");
+    }
 
     /// Each tab sits at its index (`selected_index(tab as usize)`), with a fixed label.
     #[test]

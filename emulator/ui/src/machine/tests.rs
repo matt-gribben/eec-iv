@@ -116,7 +116,7 @@ fn breakpoint_stops_before_executing() {
     m.breakpoints.toggle(0x2001);
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
-    assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2001)));
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2001))));
     assert_eq!(out.instructions, 1);
     assert_eq!(m.cpu().unwrap().pc, 0x2001);
 }
@@ -126,11 +126,11 @@ fn resuming_from_a_breakpoint_executes_it_once() {
     let mut m = machine(spin_rom());
     m.breakpoints.toggle(0x2002);
     m.begin_run();
-    assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(0x2002)));
+    assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(Loc::at(0x2002))));
     // Run again: leaves the breakpoint, loops, and stops on it the next time round.
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
-    assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2002)));
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2002))));
     assert_eq!(out.instructions, 1);
     // Without begin_run the check fires at once (a frame boundary is not a resume).
     let out = m.run(u64::MAX, 100, || false);
@@ -143,7 +143,7 @@ fn breakpoint_at_the_reset_vector_fires_after_load_and_reset() {
     m.breakpoints.toggle(0x2000);
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
-    assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2000)));
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2000))));
     assert_eq!(out.instructions, 0);
     // Run again from the reported stop: it gets past the breakpoint.
     m.begin_run();
@@ -153,12 +153,12 @@ fn breakpoint_at_the_reset_vector_fires_after_load_and_reset() {
 
     // Reset while running (no begin_run) and reset while paused (then begin_run).
     m.reset().unwrap();
-    assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(0x2000)));
+    assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(Loc::at(0x2000))));
     m.step();
     m.reset().unwrap();
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
-    assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2000)));
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2000))));
     assert_eq!(out.instructions, 0);
 }
 
@@ -179,10 +179,10 @@ fn breakpoint_after_an_illegal_stop_is_not_skipped() {
     let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
     m.breakpoints.toggle(0x2002);
     m.begin_run();
-    assert_eq!(m.run(u64::MAX, 10, || false).stop, Some(StopReason::Illegal { addr: 0x2001, op: 0xC1 }));
+    assert_eq!(m.run(u64::MAX, 10, || false).stop, Some(StopReason::Illegal { addr: Loc::at(0x2001), op: 0xC1 }));
     m.begin_run();
     let out = m.run(u64::MAX, 10, || false);
-    assert_eq!(out.stop, Some(StopReason::Breakpoint(0x2002)));
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2002))));
     assert_eq!(out.instructions, 0);
 }
 
@@ -225,7 +225,7 @@ fn illegal_opcode_stops_when_enabled() {
     let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
     m.begin_run();
     let out = m.run(u64::MAX, 10, || false);
-    assert_eq!(out.stop, Some(StopReason::Illegal { addr: 0x2001, op: 0xC1 }));
+    assert_eq!(out.stop, Some(StopReason::Illegal { addr: Loc::at(0x2001), op: 0xC1 }));
     assert_eq!(out.instructions, 2);
 
     let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
@@ -241,7 +241,7 @@ fn watchdog_reset_stops_when_enabled() {
     let mut m = machine(spin_rom());
     let out = m.run(u64::MAX, 100_000, || false);
     match out.stop {
-        Some(StopReason::WatchdogReset { at }) => assert_eq!(at, 0x2002),
+        Some(StopReason::WatchdogReset { at }) => assert_eq!(at, Loc::at(0x2002)),
         other => panic!("expected a watchdog stop, got {other:?}"),
     }
     assert!(out.states > eec_emu::periph::WATCHDOG_STATES);
@@ -2449,3 +2449,99 @@ fn interrupt_list_on_an_8065() {
     assert_eq!(q.mask, 0x00FF | 0x06 << 16 | 0xC0 << 24, "{:#x}", q.mask);
     assert!(v.expander.is_some());
 }
+
+/// The BBS4 reference image (CDAN4) with the watchdog stop off, or `None` without the corpus.
+fn bbs4() -> Option<Machine> {
+    let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/CDAN4/roms/BBS4.BIN"));
+    if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+        return None;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).expect("BBS4 is in the corpus")).unwrap();
+    m.break_on.watchdog = false;
+    assert!(m.banked());
+    Some(m)
+}
+
+/// Runs to `bank:pc` by single steps.
+fn step_to(m: &mut Machine, bank: u8, pc: u16) {
+    for _ in 0..2_000_000 {
+        if m.fetch_bank() == bank && m.cpu().unwrap().pc == pc {
+            return;
+        }
+        m.step();
+    }
+    panic!("{bank:x}:{pc:04x} not reached");
+}
+
+/// V2c: BBS4's boot calls into bank 1 at 8:2155 (`rombank 1; call b393`): the fetch bank is 1
+/// there, and a listing in that bank decodes bank 1's code (the bytes differ from bank 8's).
+#[test]
+fn listing_bank_follows_rombank() {
+    let Some(mut m) = bbs4() else { return };
+    step_to(&mut m, 8, 0x2155);
+    m.step();
+    assert_eq!((m.fetch_bank(), m.cpu().unwrap().pc), (1, 0xB393));
+    let mut l = crate::listing::Listing::default();
+    assert!(l.set_bank(m.fetch_bank()));
+    l.build(0xB393, |a| m.decode(1, a).map_or(1, |i| i.len));
+    assert_eq!((l.bank, l.rows[0]), (1, 0xB393));
+    assert_eq!(m.decode(1, 0xB393).unwrap().to_string(), m.cpu().unwrap().decode_at(0xB393).to_string(), "the fetch bank's decode");
+    assert_ne!((0..8).map(|k| m.peek(1, 0xB393 + k)).collect::<Vec<_>>(), (0..8).map(|k| m.peek(8, 0xB393 + k)).collect::<Vec<_>>());
+    assert_eq!(m.loc(1, 0xB393).to_string(), "1:B393");
+}
+
+/// V2c: a breakpoint keyed by bank: 1:B393 (the bank-1 routine BBS4's boot calls at 8:2155)
+/// stops a run there and is reported as "Breakpoint at 1:B393"; 8:B393 never stops it.
+#[test]
+fn breakpoint_in_bank_1_stops_only_in_bank_1() {
+    let Some(mut m) = bbs4() else { return };
+    m.breakpoints.toggle_at(8, 0xB393);
+    m.begin_run();
+    let out = m.run(u64::MAX, 2_000_000, || false);
+    assert_eq!(out.stop, None, "8:B393 is not on the boot path");
+    let Some(mut m) = bbs4() else { return };
+    m.breakpoints.toggle_at(1, 0xB393);
+    m.begin_run();
+    let out = m.run(u64::MAX, 2_000_000, || false);
+    assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::in_bank(1, 0xB393))));
+    assert_eq!(out.stop.unwrap().to_string(), "Breakpoint at 1:B393");
+    // Resuming runs it rather than stopping again.
+    m.begin_run();
+    assert_ne!(m.run(u64::MAX, 1, || false).stop, Some(StopReason::Breakpoint(Loc::in_bank(1, 0xB393))));
+}
+
+/// V2c: the trace names each instruction's bank and keeps the 8065 PSW with its program bank
+/// (CBR2's boot runs in banks 8, 0 and 9).
+#[test]
+fn trace_shows_mb() {
+    let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/RZAU1/roms/CBR2.bin"));
+    if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).expect("CBR2 is in the corpus")).unwrap();
+    m.break_on.watchdog = false;
+    m.trace_on = true;
+    m.begin_run();
+    // Step until the boot first runs outside bank 8 (its ROMBANK calls), then 100 more.
+    let mut left = None;
+    for n in 0..2_000_000 {
+        if left.is_none() && m.fetch_bank() != 8 {
+            left = Some(n);
+        }
+        if left.is_some_and(|l| n > l + 100) {
+            break;
+        }
+        m.step();
+    }
+    let banks: std::collections::BTreeSet<u8> = m.trace.iter().filter_map(|t| t.at.bank).collect();
+    assert!(m.trace.iter().all(|t| t.at.bank.is_some()), "every entry names its bank");
+    assert!(banks.len() > 1, "more than one bank in the last 1,000 instructions: {banks:?}");
+    // PSW.MB follows the fetch bank (it lags a ROMBANK branch by one instruction, M1).
+    let agree = m.trace.iter().filter(|t| ((t.psw >> 10) & 0xF) as u8 == t.at.bank.unwrap()).count();
+    assert!(agree * 10 >= m.trace.len() * 9, "PSW.MB names the bank in {agree} of {}", m.trace.len());
+    let shown: Vec<String> = m.trace.iter().take(3).map(|t| t.at.to_string()).collect();
+    assert!(shown.iter().all(|s| s.len() == 6 && s.as_bytes()[1] == b':'), "{shown:?}");
+}
+

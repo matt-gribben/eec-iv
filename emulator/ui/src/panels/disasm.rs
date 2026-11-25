@@ -122,19 +122,23 @@ impl EecApp {
         let Some(cpu) = self.machine.cpu() else { return Vec::new() };
         let muted = theme::muted();
         let c = theme::tok().c;
-        // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`).
+        // Running, the row marked is the PC at the last re-centre (see `EecApp::pc_mark`), in
+        // the bank the listing shows only when it is the fetch bank.
         let pc = shown_pc(self.running(), self.pc_mark, cpu.pc);
+        let bank = self.listing.bank;
+        let pc_here = bank == self.machine.fetch_bank();
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
-            let ins = cpu.decode_at(addr);
+            let Some(ins) = self.machine.decode(bank, addr) else { break };
             let mut bytes = String::with_capacity(24);
             for k in 0..ins.len.min(7) as u16 {
-                let _ = write!(bytes, "{:02X} ", cpu.bus.peek8(addr.wrapping_add(k)));
+                let _ = write!(bytes, "{:02X} ", self.machine.peek(bank, addr.wrapping_add(k)));
             }
-            let here = addr == pc;
-            let selected = self.disasm_sel == Some(addr) && !here;
-            let bp = self.machine.breakpoints.contains(addr);
+            let here = pc_here && addr == pc;
+            let selected = self.disasm_sel == Some((bank, addr)) && !here;
+            let bp = self.machine.breakpoints.contains_at(bank, addr);
+            let shown = self.machine.loc(bank, addr).to_string();
             let (fill, fg) = pc_row_fill(self.running(), here, selected);
             // The gutter stays outside the row's fill, so a breakpoint dot always sits on the
             // list's own background.
@@ -153,7 +157,7 @@ impl EecApp {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        this.machine.breakpoints.toggle(addr);
+                        this.machine.breakpoints.toggle_at(bank, addr);
                         // Stopping propagation also skips the root's focus-on-click.
                         this.refocus(window, cx);
                         cx.stop_propagation();
@@ -174,14 +178,14 @@ impl EecApp {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        this.disasm_sel = Some(addr);
+                        this.disasm_sel = Some((bank, addr));
                         this.refocus(window, cx);
                         cx.stop_propagation();
                         cx.notify();
                     }),
                 )
                 .child(div().id("pc-mark").w(px(14.)).child(if here { "\u{25B6}" } else { "" }).when(here, |d| d.tooltip(theme::gloss("cpu.PC"))))
-                .child(div().w(px(44.)).child(format!("{addr:04X}")))
+                .child(div().id(("dis-addr", i)).w(px(if shown.len() > 4 { 56. } else { 44. })).when(shown.len() > 4, |d| d.tooltip(theme::gloss("disasm.Bank"))).child(shown))
                 .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
                 .child(ins.to_string());
             out.push(
@@ -201,13 +205,9 @@ impl EecApp {
 
     /// Scrolls PC into view at once (used when Follow PC is switched back on).
     fn follow_now(&mut self) {
-        let Some(cpu) = self.machine.cpu() else { return };
-        let pc = cpu.pc;
-        let row = if self.running() {
-            self.listing.nearest_row(pc)
-        } else {
-            Some(self.listing.ensure(pc, |a| cpu.decode_at(a).len))
-        };
+        let Some(pc) = self.machine.cpu().map(|c| c.pc) else { return };
+        let running = self.running();
+        let row = self.listing_row(self.machine.fetch_bank(), pc, !running);
         if let Some(r) = row {
             self.disasm_scroll.scroll_to_item_strict(r, ScrollStrategy::Center);
         }

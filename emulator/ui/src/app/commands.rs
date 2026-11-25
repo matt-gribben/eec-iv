@@ -52,9 +52,29 @@ impl EecApp {
     }
 
     pub(super) fn rebuild_listing(&mut self) {
-        if let Some(cpu) = self.machine.cpu() {
-            let base = if self.listing.rows.is_empty() { cpu.bus.rom_start } else { self.listing.base };
-            self.listing.build(base, |a| cpu.decode_at(a).len);
+        let (listing, m) = (&mut self.listing, &self.machine);
+        if let Some(cpu) = m.cpu() {
+            if listing.rows.is_empty() {
+                listing.bank = m.fetch_bank();
+            }
+            let base = if listing.rows.is_empty() { cpu.bus.rom_start } else { listing.base };
+            let bank = listing.bank;
+            listing.build(base, |a| m.decode(bank, a).map_or(1, |i| i.len));
+        }
+    }
+
+    /// The listing's row for `addr` in program bank `bank` (the listing switches to that bank):
+    /// with `exact`, `addr` made a row start; otherwise the row containing it.
+    pub(crate) fn listing_row(&mut self, bank: u8, addr: u16, exact: bool) -> Option<usize> {
+        let (listing, m) = (&mut self.listing, &self.machine);
+        let cpu = m.cpu()?;
+        if listing.set_bank(bank) {
+            listing.build(cpu.bus.rom_start, |a| m.decode(bank, a).map_or(1, |i| i.len));
+        }
+        if exact {
+            Some(listing.ensure(addr, |a| m.decode(bank, a).map_or(1, |i| i.len)))
+        } else {
+            listing.nearest_row(addr)
         }
     }
 

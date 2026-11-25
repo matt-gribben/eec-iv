@@ -34,7 +34,7 @@
 use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, RunState, run_chip};
 use crate::panels::engine::PLANT_SEG_W;
 use crate::panels::periph::PANE_SEG_W;
-use crate::machine::StopReason;
+use crate::machine::{Loc, StopReason};
 use crate::instruments::{Instruments, Pick};
 use crate::machine::Plant;
 use eec_emu::session::EngineSettings;
@@ -1299,7 +1299,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
     let (run, chip, banner) = s.app(|a, _, _| (a.run, run_chip(a.has_rom(), a.run).0, a.banner.is_some()));
-    assert_eq!(run, RunState::Stopped(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    assert_eq!(run, RunState::Stopped(StopReason::Breakpoint(Loc::at(pc))), "the strategy came back to {pc:04X}");
     assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
     assert!(!banner, "a stop raised a banner");
     s.shot_main(out, "31-breakpoint-stop");

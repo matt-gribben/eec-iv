@@ -10,10 +10,21 @@ pub(super) struct Debugger<'a, F> {
     pub(super) breakpoints: &'a Breakpoints,
     pub(super) break_on: BreakOn,
     pub(super) trace: Option<&'a mut VecDeque<TraceEntry>>,
-    pub(super) skip_bp_at: Option<u16>,
+    pub(super) skip_bp_at: Option<(u8, u16)>,
     pub(super) by_instructions: bool,
+    /// The image has more than one bank: stops and trace entries name the bank.
+    pub(super) banked: bool,
+    /// The fetch bank of the instruction about to run (for the stop an event makes).
+    pub(super) bank: u8,
     pub(super) stop: Option<StopReason>,
     pub(super) out_of_time: F,
+}
+
+impl<F> Debugger<'_, F> {
+    /// `addr` in the bank the instruction was fetched from (named on a multi-bank image).
+    fn loc(&self, addr: u16) -> Loc {
+        Loc { bank: self.banked.then_some(self.bank), addr }
+    }
 }
 
 impl<F: FnMut() -> bool> StepHook for Debugger<'_, F> {
@@ -25,12 +36,13 @@ impl<F: FnMut() -> bool> StepHook for Debugger<'_, F> {
             }
             return self.by_instructions;
         }
-        let pc = cpu.pc;
-        if n == 0 && self.skip_bp_at == Some(pc) {
+        let (bank, pc) = (cpu.fetch_bank(), cpu.pc);
+        self.bank = bank;
+        if n == 0 && self.skip_bp_at == Some((bank, pc)) {
             return false; // resuming from this address: run it rather than report it again
         }
-        if self.break_on.breakpoints && self.breakpoints.contains(pc) {
-            self.stop = Some(StopReason::Breakpoint(pc));
+        if self.break_on.breakpoints && self.breakpoints.contains_at(bank, pc) {
+            self.stop = Some(StopReason::Breakpoint(self.loc(pc)));
             return true;
         }
         false
@@ -42,14 +54,15 @@ impl<F: FnMut() -> bool> StepHook for Debugger<'_, F> {
             if trace.len() >= TRACE_LEN {
                 trace.pop_front();
             }
-            trace.push_back(TraceEntry { n: cpu.stats.instructions, states: cpu.states, sp: cpu.sp(), psw: cpu.psw(), instr: cpu.decode_at(cpu.pc) });
+            let at = Loc { bank: self.banked.then(|| cpu.fetch_bank()), addr: cpu.pc };
+            trace.push_back(TraceEntry { n: cpu.stats.instructions, states: cpu.states, sp: cpu.sp(), psw: cpu.psw(), at, instr: cpu.decode_at(cpu.pc) });
         }
     }
 
     fn event(&mut self, event: &Event, pc: u16) -> bool {
         match *event {
-            Event::Illegal { addr, op } if self.break_on.illegal => self.stop = Some(StopReason::Illegal { addr, op }),
-            Event::WatchdogReset if self.break_on.watchdog => self.stop = Some(StopReason::WatchdogReset { at: pc }),
+            Event::Illegal { addr, op } if self.break_on.illegal => self.stop = Some(StopReason::Illegal { addr: self.loc(addr), op }),
+            Event::WatchdogReset if self.break_on.watchdog => self.stop = Some(StopReason::WatchdogReset { at: self.loc(pc) }),
             _ => return false,
         }
         true

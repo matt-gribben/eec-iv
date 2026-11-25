@@ -405,7 +405,11 @@ pub struct EecApp {
     last_follow: Option<Instant>,
     pub(crate) pc_mark: Option<u16>,
     /// The disassembly row the user selected, by address (F9's target).
-    pub(crate) disasm_sel: Option<u16>,
+    pub(crate) disasm_sel: Option<(u8, u16)>,
+    /// The bank the Memory tab reads above 0x2000 on a multi-bank image.
+    pub(crate) mem_bank: u8,
+    /// The register bank the CPU column's grid shows on an 8065 (0-3).
+    pub(crate) reg_bank: u8,
     /// The register bytes changed in the last window of the run.
     pub(crate) reg_changes: crate::panels::cpu::ChangeWindow,
     pub(crate) goto_input: Entity<InputState>,
@@ -599,6 +603,8 @@ impl EecApp {
             last_follow: None,
             pc_mark: None,
             disasm_sel: None,
+            mem_bank: crate::machine::BOOT_BANK,
+            reg_bank: 0,
             reg_changes: Default::default(),
             goto_input,
             mem_input,
@@ -791,6 +797,19 @@ pub fn parse_addr(text: &str) -> Result<u16, String> {
     u16::from_str_radix(h, 16).map_err(|e| format!("Bad address {t:?}: {e}"))
 }
 
+/// Parses an address with an optional bank, "8:2155" (bank 8) or "2155" (no bank: the caller's
+/// current bank).
+pub fn parse_loc(text: &str) -> Result<(Option<u8>, u16), String> {
+    let t = text.trim();
+    match t.split_once(':') {
+        Some((b, a)) => {
+            let bank = u8::from_str_radix(b.trim(), 16).ok().filter(|b| *b < 16).ok_or_else(|| format!("Bad bank {b:?}: 0-F"))?;
+            Ok((Some(bank), parse_addr(a)?))
+        }
+        None => Ok((None, parse_addr(t)?)),
+    }
+}
+
 impl Render for EecApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // A routine stopped by a click (Stop, Reset, Open) hands the controls back before this draw.
@@ -883,7 +902,8 @@ impl Render for EecApp {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, rom_size_notice, routine_toast, run_chip, RunState, watchdog_toast};
+    use crate::machine::Loc;
+    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, parse_loc, rom_size_notice, routine_toast, run_chip, RunState, watchdog_toast};
     use crate::machine::StopReason;
     use crate::theme::Role;
     use eec_emu::routine::{RoutineRun, RunStatus};
@@ -919,6 +939,16 @@ mod tests {
         assert!(parse_addr("10000").is_err());
         assert!(parse_addr("zz").is_err());
         assert!(parse_addr("").is_err());
+    }
+
+    /// V2c: go-to takes `bank:addr` (hex bank 0-F); no bank means the current one.
+    #[test]
+    fn go_to_parses_bank_and_address() {
+        assert_eq!(parse_loc("8:2155"), Ok((Some(8), 0x2155)));
+        assert_eq!(parse_loc(" 1:0xb393 "), Ok((Some(1), 0xB393)));
+        assert_eq!(parse_loc("F:FFFF"), Ok((Some(15), 0xFFFF)));
+        assert_eq!(parse_loc("2155"), Ok((None, 0x2155)));
+        assert!(parse_loc("10:2000").is_err() && parse_loc("8:").is_err() && parse_loc(":2000").is_err());
     }
 
     #[test]
@@ -961,9 +991,11 @@ mod tests {
     /// §3.1: the run state and the stop reason live in the run chip, coloured by severity.
     #[test]
     fn run_chip_states_and_stop_reasons() {
-        let bp = StopReason::Breakpoint(0x2A1C);
-        let ill = StopReason::Illegal { addr: 0x2001, op: 0xC1 };
-        let wd = StopReason::WatchdogReset { at: 0x2002 };
+        let bp = StopReason::Breakpoint(Loc::at(0x2A1C));
+        let ill = StopReason::Illegal { addr: Loc::at(0x2001), op: 0xC1 };
+        let wd = StopReason::WatchdogReset { at: Loc::at(0x2002) };
+        // A multi-bank image names the bank.
+        assert_eq!(StopReason::Breakpoint(Loc::in_bank(1, 0x2155)).to_string(), "Breakpoint at 1:2155");
         assert_eq!(run_chip(false, RunState::Stopped(bp)), ("No ROM".into(), None));
         assert_eq!(run_chip(true, RunState::Running), ("Running".into(), None));
         assert_eq!(run_chip(true, RunState::Paused), ("Paused".into(), None));
