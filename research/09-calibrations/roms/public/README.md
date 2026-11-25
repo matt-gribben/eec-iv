@@ -22,7 +22,7 @@ here. The table describes the collection as it was imported.
 | Path (until 2026-11-23) | Contents |
 |---|---|
 | `eec-iv/<source>/…` | **113 unique EEC-IV (8061, single-bank) images** (~100 distinct catch-code names). 56 KB (file offset 0 = 0x2000) unless noted. 32 KB = 0x2000–0x9FFF. 8 KB = early strategy. |
-| `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images: 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
+| `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images until 2026-11-23 (52 since 2026-11-25, below): 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
 | `unknown-layout/` | 3× 90,112 B (HWAD 6DBD/6DNB, NVMG8 6DFD): FF fill, `FF FA` first at 0x8000. Unclassified. Plus 1 EEC-V image the emulator cannot map (2026-11-23, see below): `pcmhacking/12ND … (NGIC9N6).bin`. |
 | `catalog.tsv` | One row per file: family, path, size, **sha256**, validation result, flags, **exact source URL** (owner-supplied files say where they came from and that the URL was not recorded) |
 | `skipped.tsv` | Files deliberately not imported, with the reason (layout duplicates, modified working copies, corrupt) |
@@ -37,6 +37,7 @@ here. The table describes the collection as it was imported.
 | `mercury64/` | https://github.com/mercury64/EEC-IV_8061_PocketSim @c4102a7 | Bins bundled with a **Java 8061 simulator** (worth reading alongside our emulator notes). Patched/working copies were skipped. |
 | `openeec-*/` | https://github.com/OpenEEC-Project (EEC-IV_A9L, LA3, X1L, M0M2, SD8A, AA repos) | A9L (32K), LA3 (1988 T-bird 2.3T), X1L (1991 Ranger 3.0), M0M2 (1990 Ranger), 8SD (1988 Ranger 2.3 SD), **aa.bin (1985 Granada 2.8 V6, 8 KB, starts with `E7` ljmp)** |
 | `pcmhacking/` | Owner-supplied (2026-11-23), from the pcmhacking.net forum. **Download URLs not recorded**; `catalog.tsv` says so. | 12 × 256 KB EEC-V. VID strategies NGIC9, NGICA, N9XL1, N9XJ6, CVAF1, MPAL6 (FACT). NGIC9/NGICA/N9XL1/N9XJ6 are AU Falcon (INFERENCE: file names and the dantob NGIC9 match). File names are the poster's. |
+| EFIDynoTuning forum (2026-11-25) | http://forum.efidynotuning.com/download/file.php?id=7792, an attachment of http://forum.efidynotuning.com/viewtopic.php?t=1295, downloaded without a login. Exact URL in `catalog.tsv`. | `../../PYAF2/roms/2L2AAC_PYAF246.256k.bin`: EEC-V, VID PYAF246, a read of a 2002 Explorer Sport Trac 4.0 SOHC; padded to 256 KB and its VIN serial overwritten (below). |
 | `eecforum/` | Owner-supplied (2026-11-23), from eecforum. **Download URL not recorded**. | RUTH.bin, EEC-V (VID ATAFFE2); supplied as 216 KB, padded to 256 KB (below). |
 | `kvitek/` | http://www.kvitek.com/ford/a9l_dump.zip | "Classic A9L ROM image (Mustang 89-93, E9ZF-12A650-AA)". **Fails checksum (sum 8D90).** It differs from the three agreeing A9L copies by 2 bytes at file offset 0x72C3. Prefer `dantob/0A9L/A9L.BIN` = `eecanalyzer/GUFB/A9L.BIN` (sha256 `befde83d…`, checksum OK). |
 
@@ -59,6 +60,20 @@ here. The table describes the collection as it was imported.
 | `eec-v/eecforum/RUTH/RUTH.bin` | ATAFFE2 | eecv-ATAFF (new group). Supplied as 221,184 B (sha256 e247ad26…5b3b): banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). The repo copy is padded with FF to the 4 × 64 KB layout of the other 256 KB images (each bank at 0x2000 of its block; bank 1 0xE000-0xFFFF is FF). It maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). That the missing bank-1 top 8 KB was blank on the module is INFERENCE. |
 
 Since 2026-11-23 the group ledgers (`../../<NAME>/group.toml`) list all 12 new EEC-V images, so `tools/strategy-catalog/gen.py` lists no ungrouped EEC-V row. Their census blocks are in `emulator/docs/plans/evidence/eec-v/scan-all.txt` and `survey.txt`.
+
+## 2026-11-25 addition (4.0 SOHC hunt)
+
+1 image, from a hunt for a public dump of a 4.0 SOHC (Cologne V6) strategy. No sha256 or 64 KB bank matches an existing image.
+
+| Image | VID | Strategy group |
+|---|---|---|
+| `PYAF2/roms/2L2AAC_PYAF246.256k.bin` | PYAF246 (hardware-id field 2L2AAC) | eecv-PYAF2 (new group of one). The poster: '2002 Sport Trac 4.0 SOHC Auto', hardware MP2-111, read with PCMflash. Downloaded as 229,376 B (sha256 f6963772…f8f4): banks 1, 8, 0, 9 in four 56 KB slots (0x2000-0xFFFF each). The repo copy keeps that order and puts each slot at 0x2000 of a 64 KB block (FF below), as RUTH was padded. The VID block held a full VIN at 9:FF80; positions 12-17 (9:FF8B-FF90) are overwritten with `*` (0x2A) in the repo copy, outside every checksum range. The code checksum sums to 0 under [1, 8, 0, 9] before and after (FACT, a Python copy of the loader's loop search; no emulator run yet). |
+
+Not imported, and why:
+- A file of the same name posted in 2023 (t=952, attachment id=5305): not downloaded; whether it is identical is UNKNOWN.
+- `Stk_VMH3_convert.bin` (t=1295, id=7765): a 2001 Explorer Sport VMH3 calibration converted to PYCL4 by a tuner, not a stock image.
+- `XLE8.BIN` (eecanalyzer token link): 8065 data of an unidentified vehicle, not tied to a 4.0 SOHC strategy.
+- pcmhacking.net t=8344 (a `PYBD24K_3L2ANB_NHS1.bin` and a 1998 Explorer 4.0L image, per search summaries only): the site refuses automated fetches (HTTP 403), so nothing was checked.
 
 ## Validation
 

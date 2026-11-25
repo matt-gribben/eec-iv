@@ -62,7 +62,7 @@ fn profile_side(l: &StrategyLedger) -> String {
 }
 
 /// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
-/// golden file, with exactly its images as members, and the 14 EEC-V groups; GUFB's capabilities
+/// golden file, with exactly its images as members, and the 15 EEC-V groups; GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; no other ledger
 /// declares a capability, has a profile, a definition or a signature, except the DCL profile of
 /// X1L and CBAZA (their only capability).
@@ -74,12 +74,12 @@ fn catalogue_ledgers_load() {
     assert_eq!(keys.len(), 53);
     assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     assert_eq!(reg.ledgers.len(), 53, "one ledger per key");
-    assert_eq!(reg.groups.len(), 14);
+    assert_eq!(reg.groups.len(), 15);
     assert_eq!(
         reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
         [
             "eecv-ATAFF", "eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-CVAF1", "eecv-JCOL", "eecv-MPAL6", "eecv-N9XJ6", "eecv-N9XL1", "eecv-NGIC9",
-            "eecv-NGICA", "eecv-RZASA", "eecv-RZAU1"
+            "eecv-NGICA", "eecv-PYAF2", "eecv-RZASA", "eecv-RZAU1"
         ]
         .into_iter()
         .collect()
@@ -234,7 +234,7 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (164 members: 113 EEC-IV, 51 EEC-V).
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (165 members: 113 EEC-IV, 52 EEC-V).
 #[test]
 fn images_live_beside_their_ledgers() {
     if !common::corpus().is_dir() {
@@ -253,7 +253,7 @@ fn images_live_beside_their_ledgers() {
             members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
         }
     }
-    assert_eq!((eec_iv, members.len() - eec_iv), (113, 51));
+    assert_eq!((eec_iv, members.len() - eec_iv), (113, 52));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
         assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");

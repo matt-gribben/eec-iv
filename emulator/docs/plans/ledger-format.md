@@ -2234,7 +2234,7 @@ regenerated golden file. The folders are not renamed.
 ### 14.8 EEC-V groups (interim, until EEC-V V3)
 
 8065 code has no scheme-3 identity yet, so the EEC-V groups of the catalogue (8 at the import, 14
-since 2026-11-23) have no key.
+since 2026-11-23, 15 since 2026-11-25) have no key.
 **Decision: an interim file the loader accepts but never matches to an image.**
 
 - **File:** `research/09-calibrations/<NAME>/group.toml`, beside where the ledger will go. `<NAME>`
