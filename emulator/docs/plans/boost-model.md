@@ -1,10 +1,25 @@
 # Boost model build plan: a turbocharger (ANTI) and a Roots supercharger (T4J1) in the engine plant, in the emulator and the desktop UI
 
 Status: planned, not built. Branch `boost` (worktree `.claude/worktrees/boost`), cut from `edis-e4`
-at 93c759f. The build lands **after** the merge that brings main's explicit state machines (X1-X8,
-`docs/plans/explicit-state.md` on main a26e069; X2 is the private `EngineSim` mode) into `edis-e4`,
-and **before** the emissions-cycles build (`docs/plans/emissions-cycles.md` on branch `emissions`).
-Both change the plant; boost goes first. Line numbers below are at 93c759f; the symbol beside each
+at 93c759f. **Order (owner, 2026-11-25; `docs/plans/ROADMAP.md`):** the boost build comes between
+EEC-V V3 and V4 (`evidence/eec-v/build-plan.md` §0.2), on main after the integration that holds E4,
+the profiles and main's explicit state machines (X1-X8, `docs/plans/explicit-state.md`; X2 is the
+private `EngineSim` mode). It comes before EEC-V V4 and the emissions-cycles build
+(`docs/plans/emissions-cycles.md`). V4 builds on the data-driven engines this build leaves.
+
+**AGENTS.md (owner's architecture rule; owner decision 2026-11-25: interleave).** This build owns
+these items of `docs/code-quality-findings.md` ("Where each finding is fixed"):
+- **The engine constants move out of the code.** `EngineConfig::for_ledger`'s engine values come
+  from the engine definition file the ledger links: geometry and firing order with no `v8_a9l`
+  default, injector slopes and breakpoint, thermostat, throttle and TP limits, MAF, `stoich` (also
+  the 14.64 in `cycle.rs`), and the rev limit.
+- **No compiled `ENGINES` row** is added for a new engine, and the existing rows are replaced by
+  the loaded definitions. A test keeps every engine file loadable, and every A9L, ANY1, VET1,
+  T4J1 and ANTI golden unchanged.
+- **The boost hardware is data too** (D1 below, changed 2026-11-25).
+- **No new strategy-named type, API or CLI name.**
+
+Vehicle constants are EEC-V V4b's, and the built-in routines are the emissions build's. Line numbers below are at 93c759f; the symbol beside each
 is the pointer to re-find after the merge. This is a read-only plan: no cargo and no eec-bench run
 was made for it.
 
@@ -308,13 +323,22 @@ The vehicle file holds none of it.**
   manifold and VE. A turbo swap is then an engine override in a build file. When EP1 adds the
   hardware layer, the bolt-on parts (throttle body, MAP sensor, solenoid valve) may move there;
   that move is EP1's.
-- **How the plant gets them.** As today's `ENGINES` rows: `EngineConstants` gains
-  `boost: Option<&'static BoostConstants>` (`enum BoostConstants { Turbo(TurboConstants),
-  Roots(RootsConstants) }`), transcribed from the file with a comment per value, and
-  `engine_constants_match_their_definition_files` extends to every `[boost]` field. Nothing goes
-  into `EngineConfig` or `IoMap` (their Debug is a golden). This follows the emissions plan's D3
-  for vehicles. **Alternative** for the owner: read the engine file at run time (no run-time path
-  to `definitions/` exists today).
+- **How the plant gets them (changed 2026-11-25 for AGENTS.md rule 2).** From the engine
+  definition file at load time, never from compiled rows.
+  - `EngineConstants` (with `boost: Option<BoostConstants>`, `enum BoostConstants {
+    Turbo(TurboConstants), Roots(RootsConstants) }`) is parsed from the engine/1 file the ledger
+    links, through `src/defs.rs`, held behind an `Arc`, and found through the library folders
+    like the ledger.
+  - B1 builds that run-time path and drops the compiled `ENGINES` table for every engine. It
+    does so with the goldens unchanged, because the files hold the same numbers the rows did
+    (`engine_constants_match_their_definition_files` becomes `engine_files_load_and_match_the_goldens`).
+  - Nothing goes into `EngineConfig` or `IoMap` Debug output (their Debug is a golden).
+  - The old default (compiled rows with a row-equals-file test) broke AGENTS.md and is withdrawn.
+  - **Reading the steps below:** wherever a step says "the `ENGINES` row", "`ANTI_TURBO` beside
+    `ENGINES`" or "the row test", read: the engine file's entry (or its `[boost]` section), loaded
+    at run time and checked by `engine_files_load_and_match_the_goldens`. The staging in B3 (turbo
+    data present but not yet linked for ANTI) becomes a `[boost]` section in ANTI's file that the
+    ledger's `[plant]` does not yet reference.
 - **Ledger `[plant]`** names what the strategy wires (format changes F1-F3, §4.1): which output
   drives the boost solenoid (`boost_solenoid`: ANTI `wgs` on HSO 6, T4J1 `sbs` on LSO 4) and
   which input reads manifold pressure (`map_input`: ANTI's HSI2) with its transfer (role
@@ -567,6 +591,18 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
 
 - **Goal.** The charged-engine machinery exists and is proven, and every naturally aspirated
   engine runs today's code unchanged.
+- **AGENTS.md items (first sub-commits).**
+  - **The run-time path.** Engine definition files load through `src/defs.rs` into
+    `Arc<EngineConstants>`, found through the library folders. The compiled `ENGINES` table and
+    `EngineGeometry::v8_a9l` go.
+  - **No hard-coded engine values.** `EngineConfig::for_ledger` takes every engine value from the
+    linked file: geometry, firing order, injectors, thermostat, TP limits, MAF, stoich (and
+    `cycle.rs`'s 14.64) and the rev limit.
+  - **No link, no plant.** A ledger with no engine link gets no engine plant: the capability is
+    shown disabled, with no V8 default.
+  - **Goldens.** Every golden and engine test is unchanged (A9L, ANY1, VET1, T4J1, ANTI), because
+    the files hold the numbers the code held. A test fails if a production engine constant is
+    added to the code (grep of `engine.rs`/`ignition.rs`/`cycle.rs` for the old literals).
 - **First sub-commit (before any edit):** add `tests/engine_natural.rs` with
   `natural_breathing_is_unchanged`: A9L, ANY1, VET1 and T4J1 (T4J1 still has no `[boost]`) each run
   60 s (hot start, idle, a throttle step on the dyno, a tip-out), hashing the Debug of
@@ -973,9 +1009,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
 
 ## 8. For the owner (each has a default the build follows unless answered)
 
-1. **Hardware location (D1).** Default: the engine file's `[boost]`, compiled into `ENGINES` with a
-   row-equals-file test. Alternative: read at run time, which needs a run-time path to
-   `definitions/` that nothing has today.
+1. **Hardware location (D1).** Settled by AGENTS.md (2026-11-25): the engine file's `[boost]`, read
+   at load time through the run-time path B1 builds. Not compiled rows.
 2. **T4J1's tests move (D7, B2).** Default: accept the named moves: `wot_pull`'s λ line keeps
    failing because the ROM commands λ 0.648 from 4000 rpm up at full load, which
    `t4j1_full_load_mixture_is_its_wot_table` then pins (0.742 → 0.648), and
