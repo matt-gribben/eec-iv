@@ -39,10 +39,10 @@ fn dyno_trace(rom: &[u8], off_wait: f64) -> [(usize, u64); 3] {
     if off_wait > 0.0 {
         harness::run_seconds(&mut cpu, &mut e, off_wait);
     }
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = 800.0;
     harness::run_seconds(&mut cpu, &mut e, 2.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started on the dyno");
+    assert_eq!(e.mode(), EngineMode::Run, "started on the dyno");
     for (rpm, throttle, secs) in [(1500.0, 0.2, 1.0), (3000.0, 0.0, 1.0), (6000.0, 0.6, 0.5), (900.0, 0.0, 1.0)] {
         e.ctl.rpm = rpm;
         e.ctl.throttle = throttle;

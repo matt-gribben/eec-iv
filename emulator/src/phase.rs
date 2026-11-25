@@ -776,7 +776,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
             r.phase = if e.state.stalled {
                 StartPhase::Stalling
             } else {
-                match e.ctl.mode {
+                match e.mode() {
                     EngineMode::Off => StartPhase::KeyOn,
                     EngineMode::Crank => StartPhase::Crank,
                     EngineMode::Run => StartPhase::Running,

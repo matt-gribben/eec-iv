@@ -695,14 +695,23 @@ struct Decision {
     los: bool,
 }
 
-/// An EDIS module: 36-1 wheel, PIP synthesis, SAW decode, wasted-spark coils and IDM.
+/// Where an EDIS module is with the crank. Nothing of a sync outlives it: losing it (the crank
+/// stops, or the module loses power) goes back to `Stopped`, and the next sync starts in LOS.
 #[derive(Clone, Debug)]
-pub struct EdisModel {
-    pub p: EdisParams,
-    /// Synced on the missing tooth (nothing comes out before).
-    pub synced: bool,
-    /// Crank angle and state at which sync was gained.
-    sync_at: Option<(f64, u64)>,
+enum SyncState {
+    /// The crank is stopped (key on): nothing comes out but the IDM heartbeat, whose next pulse
+    /// is due at `koeo_next` once [`EdisModel::idle`] has run.
+    Stopped { koeo_next: Option<u64> },
+    /// The crank turns and the gap has not passed yet: sync comes at the first tooth after it,
+    /// at crank angle and machine state `at`.
+    Hunting { at: (f64, u64) },
+    /// Synced at `at` (nothing comes out before it).
+    Synced { at: (f64, u64), run: SyncRun },
+}
+
+/// What exists only while synced: the read and fire cursors, and the SAW decode.
+#[derive(Clone, Debug)]
+struct SyncRun {
     /// The next cylinder event whose read point is not yet scheduled.
     next_read_k: u64,
     /// Read points scheduled and not yet passed: (state, event).
@@ -714,18 +723,106 @@ pub struct EdisModel {
     decisions: VecDeque<(u64, Decision)>,
     /// The next cylinder event to fire.
     next_fire_k: u64,
+    saw: SawDecode,
+}
+
+/// The SAW reads in a row: valid ones, or bad and missing ones. A read of the other kind starts
+/// a new run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Streak {
+    None,
+    Good(u32),
+    Bad(u32),
+}
+
+/// The SAW decode since sync.
+#[derive(Clone, Debug)]
+struct SawDecode {
+    /// On limp-home timing. Every sync starts here (EDIS cars crank on LOS); `los_exit_after`
+    /// good reads in a row leave it, and `los_after` bad ones go back. The run and the latest
+    /// values below go on updating in LOS.
+    los: bool,
+    streak: Streak,
     /// The latest valid SAW's advance.
-    pub latched: Option<f64>,
-    pub msd_enabled: bool,
-    pub msd: bool,
-    /// On limp-home timing. The module starts there (EDIS cars crank on LOS).
-    pub los: bool,
-    /// Bad or missing reads in a row, and valid ones in a row.
-    pub bad_reads: u32,
-    pub good_reads: u32,
-    /// The latest read: SAW high time in the window (µs), its count, and the result.
-    pub last_width_us: Option<f64>,
-    pub last_read: Option<SawRead>,
+    latched: Option<f64>,
+    /// The latest valid SAW asked for multi-spark (dropped on entering LOS).
+    msd: bool,
+    /// The multi-spark enable code has been seen.
+    msd_enabled: bool,
+    /// The latest read: SAW high time in the window (µs), and the result.
+    last_width_us: Option<f64>,
+    last_read: Option<SawRead>,
+}
+
+/// The decode a sync starts with, and what a module with no sync reports.
+static SAW_START: SawDecode = SawDecode { los: true, streak: Streak::None, latched: None, msd: false, msd_enabled: false, last_width_us: None, last_read: None };
+
+impl SawDecode {
+    /// Bad or missing reads in a row.
+    fn bad_reads(&self) -> u32 {
+        if let Streak::Bad(n) = self.streak { n } else { 0 }
+    }
+
+    /// Decode one read: the latest values, the run of reads, and LOS.
+    fn read(&mut self, p: &EdisParams, read: SawRead) {
+        self.last_read = Some(read);
+        match read {
+            SawRead::Valid { adv, msd } => {
+                self.latched = Some(adv);
+                self.msd = msd;
+                let n = if let Streak::Good(n) = self.streak { n + 1 } else { 1 };
+                self.streak = Streak::Good(n);
+                if n >= p.los_exit_after {
+                    self.los = false;
+                }
+            }
+            SawRead::EnableCode => self.msd_enabled = true,
+            SawRead::Missing | SawRead::Invalid => {
+                let n = if let Streak::Bad(n) = self.streak { n + 1 } else { 1 };
+                self.streak = Streak::Bad(n);
+                if n >= p.los_after {
+                    self.los = true;
+                    self.msd = false;
+                }
+            }
+        }
+    }
+
+    /// How an event fires now, at `rpm`.
+    fn decision(&self, p: &EdisParams, rpm: f64) -> Decision {
+        match self.latched {
+            Some(adv) if !self.los => Decision { adv, sparks: self.sparks_for(p, adv), los: false },
+            _ => Decision { adv: p.los_adv_at(rpm), sparks: 1, los: true },
+        }
+    }
+
+    fn sparks_for(&self, p: &EdisParams, adv: f64) -> u8 {
+        if !self.msd {
+            return 1;
+        }
+        // Repeated sparks every `msd_spacing_deg`, ending by TDC.
+        let fit = 1 + (adv.max(0.0) / p.msd_spacing_deg).floor() as u32;
+        fit.min(p.msd_max_sparks as u32).max(1) as u8
+    }
+}
+
+impl EdisParams {
+    /// The LOS advance at `rpm`: `los_adv`, or on the low-RPM taper if one is set.
+    pub fn los_adv_at(&self, rpm: f64) -> f64 {
+        if self.los_taper_rpm > 0.0 && rpm < self.los_taper_rpm {
+            self.los_taper_from_adv + (self.los_adv - self.los_taper_from_adv) * (rpm / self.los_taper_rpm).max(0.0)
+        } else {
+            self.los_adv
+        }
+    }
+}
+
+/// An EDIS module: 36-1 wheel, PIP synthesis, SAW decode, wasted-spark coils and IDM.
+#[derive(Clone, Debug)]
+pub struct EdisModel {
+    pub p: EdisParams,
+    /// Stopped, looking for the missing tooth, or synced on it (with the SAW decode since).
+    sync: SyncState,
     pub rejects: u64,
     pub missing: u64,
     /// Reads whose window the HSO edge ring no longer covered.
@@ -738,8 +835,6 @@ pub struct EdisModel {
     pub cto_pulses: u64,
     /// The advance of the latest firing.
     pub fired: Option<f64>,
-    /// Next key-on-engine-stopped IDM pulse.
-    koeo_next: Option<u64>,
     /// With an inverted IDM, the line has been put at its high rest level.
     idm_rest_sent: bool,
 }
@@ -748,22 +843,7 @@ impl EdisModel {
     pub fn new(p: EdisParams) -> EdisModel {
         EdisModel {
             p,
-            synced: false,
-            sync_at: None,
-            next_read_k: 0,
-            pending_reads: VecDeque::new(),
-            last_read_state: 0,
-            first_decided_k: 0,
-            decisions: VecDeque::new(),
-            next_fire_k: 0,
-            latched: None,
-            msd_enabled: false,
-            msd: false,
-            los: true,
-            bad_reads: 0,
-            good_reads: 0,
-            last_width_us: None,
-            last_read: None,
+            sync: SyncState::Stopped { koeo_next: None },
             rejects: 0,
             missing: 0,
             incomplete: 0,
@@ -773,7 +853,6 @@ impl EdisModel {
             idm_pulses: 0,
             cto_pulses: 0,
             fired: None,
-            koeo_next: None,
             idm_rest_sent: false,
         }
     }
@@ -782,30 +861,46 @@ impl EdisModel {
         PipShape { rise_btdc: self.p.pip_rise_btdc, duty: self.p.pip_duty, signature_duty: None, inverted: self.p.pip_inverted }
     }
 
-    /// The crank stopped (or the module lost power): sync and the SAW state go; it starts again
-    /// in LOS. Counters stay.
+    /// The crank stopped (or the module lost power): sync and the SAW decode go, and the next
+    /// sync starts in LOS. The counts, the latest firing's advance and the IDM rest level stay.
     pub fn lose_sync(&mut self) {
-        let keep = (self.rejects, self.missing, self.incomplete, self.coil_fires, self.los_fires, self.misses, self.idm_pulses, self.cto_pulses);
-        *self = EdisModel { p: self.p, fired: self.fired, idm_rest_sent: self.idm_rest_sent, ..EdisModel::new(self.p) };
-        (self.rejects, self.missing, self.incomplete, self.coil_fires, self.los_fires, self.misses, self.idm_pulses, self.cto_pulses) = keep;
+        self.sync = SyncState::Stopped { koeo_next: None };
     }
 
-    /// How an event fires now, at `rpm`.
-    fn decision_now(&self, rpm: f64) -> Decision {
-        match self.latched {
-            Some(adv) if !self.los => Decision { adv, sparks: self.sparks_for(adv), los: false },
-            _ => Decision { adv: self.los_adv_at(rpm), sparks: 1, los: true },
+    /// Synced on the missing tooth (nothing comes out before).
+    pub fn synced(&self) -> bool {
+        matches!(self.sync, SyncState::Synced { .. })
+    }
+
+    /// Crank angle and machine state at which sync comes (while looking for it) or came.
+    pub fn sync_at(&self) -> Option<(f64, u64)> {
+        match self.sync {
+            SyncState::Hunting { at } | SyncState::Synced { at, .. } => Some(at),
+            SyncState::Stopped { .. } => None,
         }
+    }
+
+    /// The SAW decode since sync; with no sync, the one a sync starts with.
+    fn saw(&self) -> &SawDecode {
+        match &self.sync {
+            SyncState::Synced { run, .. } => &run.saw,
+            _ => &SAW_START,
+        }
+    }
+
+    /// On limp-home timing (always, with no sync).
+    pub fn los(&self) -> bool {
+        self.saw().los
+    }
+
+    /// The latest SAW read since sync, and how it decoded.
+    pub fn last_read(&self) -> Option<SawRead> {
+        self.saw().last_read
     }
 
     /// The LOS advance at `rpm`: `los_adv`, or on the low-RPM taper if one is set.
     pub fn los_adv_at(&self, rpm: f64) -> f64 {
-        let p = &self.p;
-        if p.los_taper_rpm > 0.0 && rpm < p.los_taper_rpm {
-            p.los_taper_from_adv + (p.los_adv - p.los_taper_from_adv) * (rpm / p.los_taper_rpm).max(0.0)
-        } else {
-            p.los_adv
-        }
+        self.p.los_adv_at(rpm)
     }
 
     /// With an inverted IDM, raise the line to its rest level once.
@@ -822,58 +917,30 @@ impl EdisModel {
         out.edges.push((at + width, Line::Idm, self.p.idm_inverted));
     }
 
-    fn sparks_for(&self, adv: f64) -> u8 {
-        if !self.msd {
-            return 1;
-        }
-        // Repeated sparks every `msd_spacing_deg`, ending by TDC.
-        let fit = 1 + (adv.max(0.0) / self.p.msd_spacing_deg).floor() as u32;
-        fit.min(self.p.msd_max_sparks as u32).max(1) as u8
-    }
-
     /// Read points that have passed: read the accumulator (SAW high time since the last read),
-    /// decode it and decide how the next cylinder event fires.
+    /// decode it and decide how the next cylinder event fires. Nothing is read before sync.
     pub fn measure(&mut self, saw: &HsoEdgeRing, now: u64, rpm: f64, faults: Faults) {
-        while let Some(&(t, k)) = self.pending_reads.front() {
+        let SyncState::Synced { run, .. } = &mut self.sync else { return };
+        while let Some(&(t, k)) = run.pending_reads.front() {
             if t > now {
                 break;
             }
-            self.pending_reads.pop_front();
-            let (high, known) = if faults.spark_out_open { (0, true) } else { saw.high_between(self.last_read_state, t) };
+            run.pending_reads.pop_front();
+            let (high, known) = if faults.spark_out_open { (0, true) } else { saw.high_between(run.last_read_state, t) };
             if !known {
                 self.incomplete += 1;
             }
-            self.last_read_state = t;
-            self.last_width_us = Some(high as f64 * 1e6 / SPS);
-            let read = self.p.decode(high, self.msd_enabled, rpm);
-            self.last_read = Some(read);
+            run.last_read_state = t;
+            run.saw.last_width_us = Some(high as f64 * 1e6 / SPS);
+            let read = self.p.decode(high, run.saw.msd_enabled, rpm);
             match read {
-                SawRead::Valid { adv, msd } => {
-                    self.latched = Some(adv);
-                    self.msd = msd;
-                    self.bad_reads = 0;
-                    self.good_reads += 1;
-                    if self.good_reads >= self.p.los_exit_after {
-                        self.los = false;
-                    }
-                }
-                SawRead::EnableCode => self.msd_enabled = true,
-                SawRead::Missing | SawRead::Invalid => {
-                    if read == SawRead::Missing {
-                        self.missing += 1;
-                    } else {
-                        self.rejects += 1;
-                    }
-                    self.bad_reads += 1;
-                    self.good_reads = 0;
-                    if self.bad_reads >= self.p.los_after {
-                        self.los = true;
-                        self.msd = false;
-                    }
-                }
+                SawRead::Missing => self.missing += 1,
+                SawRead::Invalid => self.rejects += 1,
+                SawRead::Valid { .. } | SawRead::EnableCode => {}
             }
-            let d = self.decision_now(rpm);
-            self.decisions.push_back((k + 1, d));
+            run.saw.read(&self.p, read);
+            let d = run.saw.decision(&self.p, rpm);
+            run.decisions.push_back((k + 1, d));
         }
     }
 
@@ -911,85 +978,103 @@ impl EdisModel {
 
     /// PIP edges (from sync on), read points and firings for the window.
     pub fn schedule(&mut self, crank: &mut Crank, w: &Window, g: &EngineGeometry, shape: &PipShape, faults: Faults, out: &mut IgnOut) {
-        self.koeo_next = None;
         if w.started {
             self.lose_sync();
         }
         self.idm_rest(w.now, out);
         let rpm = w.dps * SPS / 6.0;
-        if self.sync_at.is_none() {
-            // The first tooth after the gap, from where the crank is now. The gap passes the
-            // sensor once per revolution at `gap_btdc` before cylinder 1's TDC.
+        // The crank turns: the heartbeat stops, and sync will come at the first tooth after the
+        // gap, from where the crank is now. The gap passes the sensor once per revolution at
+        // `gap_btdc` before cylinder 1's TDC.
+        if let SyncState::Stopped { .. } = self.sync {
             let a0 = -self.p.variant.gap_btdc() + self.p.sync_after_gap_deg;
             let a = a0 + 360.0 * ((w.theta_now - a0) / 360.0).ceil();
-            self.sync_at = Some((a, w.time_of(a)));
+            self.sync = SyncState::Hunting { at: (a, w.time_of(a)) };
         }
-        let (sync_angle, sync_state) = self.sync_at.unwrap();
-        if !self.synced && sync_angle < w.theta_end {
-            self.synced = true;
-            self.last_read_state = sync_state;
-            let ev = g.event_deg();
-            self.next_read_k = ((sync_angle - self.p.read_atdc) / ev).ceil().max(0.0) as u64;
-            self.first_decided_k = self.next_read_k + 1;
-            self.next_fire_k = ((sync_angle + self.p.los_adv) / ev).ceil().max(0.0) as u64;
+        // The gap passes in this window: synced, in LOS, reading from the sync point.
+        if let SyncState::Hunting { at } = self.sync {
+            if at.0 < w.theta_end {
+                let ev = g.event_deg();
+                let next_read_k = ((at.0 - self.p.read_atdc) / ev).ceil().max(0.0) as u64;
+                let run = SyncRun {
+                    next_read_k,
+                    pending_reads: VecDeque::new(),
+                    last_read_state: at.1,
+                    first_decided_k: next_read_k + 1,
+                    decisions: VecDeque::new(),
+                    next_fire_k: ((at.0 + self.p.los_adv) / ev).ceil().max(0.0) as u64,
+                    saw: SAW_START.clone(),
+                };
+                self.sync = SyncState::Synced { at, run };
+            }
         }
-        let synced = self.synced;
+        let (sync_angle, synced) = match &self.sync {
+            SyncState::Hunting { at } => (at.0, false),
+            SyncState::Synced { at, .. } => (at.0, true),
+            SyncState::Stopped { .. } => unreachable!("left above"),
+        };
         crank.pip_edges(w.end, g, shape, |at, rising, _, angle| {
             if synced && angle >= sync_angle {
                 out.edges.push((at, Line::Pip, rising != shape.inverted));
             }
         });
-        if !self.synced {
-            return;
-        }
+        let SyncState::Synced { run, .. } = &mut self.sync else { return };
         loop {
-            let r = g.tdc(self.next_read_k) + self.p.read_atdc;
+            let r = g.tdc(run.next_read_k) + self.p.read_atdc;
             if r >= w.theta_end {
                 break;
             }
-            self.pending_reads.push_back((w.time_of(r), self.next_read_k));
-            self.next_read_k += 1;
+            run.pending_reads.push_back((w.time_of(r), run.next_read_k));
+            run.next_read_k += 1;
         }
+        // Firing changes only the counts and the outputs, so the events are found first and fired
+        // after, in order.
+        let mut fires = Vec::new();
         loop {
-            let k = self.next_fire_k;
-            while self.decisions.front().is_some_and(|&(dk, _)| dk < k) {
-                self.decisions.pop_front();
+            let k = run.next_fire_k;
+            while run.decisions.front().is_some_and(|&(dk, _)| dk < k) {
+                run.decisions.pop_front();
             }
-            let d = if k >= self.first_decided_k {
-                match self.decisions.front() {
+            let d = if k >= run.first_decided_k {
+                match run.decisions.front() {
                     Some(&(dk, d)) if dk == k => d,
-                    Some(_) => self.decision_now(rpm),
+                    Some(_) => run.saw.decision(&self.p, rpm),
                     None => break, // its read point has not passed yet
                 }
             } else {
-                self.decision_now(rpm)
+                run.saw.decision(&self.p, rpm)
             };
             let angle = g.tdc(k) - d.adv;
             if angle >= w.theta_end {
                 break;
             }
-            self.fire(w.time_of(angle), w.dps, k, d, g, faults, out);
-            self.next_fire_k += 1;
+            fires.push((w.time_of(angle), k, d));
+            run.next_fire_k += 1;
+        }
+        for (t, k, d) in fires {
+            self.fire(t, w.dps, k, d, g, faults, out);
         }
     }
 
     /// Key on, engine stopped: the IDM heartbeat.
     pub fn idle(&mut self, now: u64, end: u64, out: &mut IgnOut) {
-        if self.synced || self.sync_at.is_some() {
+        if !matches!(self.sync, SyncState::Stopped { .. }) {
             self.lose_sync();
         }
         self.idm_rest(now, out);
         let period = (self.p.idm_koeo_period_ms * 1e-3 * SPS).round() as u64;
         let width = (self.p.idm_koeo_us * 1e-6 * SPS).round() as u64;
-        let mut t = *self.koeo_next.get_or_insert(now + period);
+        let mut t = match self.sync {
+            SyncState::Stopped { koeo_next: Some(t) } => t,
+            _ => now + period,
+        };
         while t < end {
             self.idm_pulse(t, width, out);
             t += period;
         }
-        self.koeo_next = Some(t);
+        self.sync = SyncState::Stopped { koeo_next: Some(t) };
     }
 
-    /// The parameters with how well each is known.
     pub fn params(&self) -> Vec<Param> {
         let p = &self.p;
         let d = "UNKNOWN (default)";
@@ -1219,14 +1304,14 @@ impl Ignition {
                 let coils = e.p.variant.cylinders() as usize / 2;
                 IgnitionStatus {
                     kind: IgnitionKind::Edis(e.p.variant),
-                    synced: e.synced,
-                    los: e.los,
-                    decoded_adv: e.latched,
+                    synced: e.synced(),
+                    los: e.saw().los,
+                    decoded_adv: e.saw().latched,
                     fired_adv: e.fired,
-                    saw_us: e.last_width_us,
-                    msd: e.msd,
-                    msd_enabled: e.msd_enabled,
-                    bad_reads: e.bad_reads,
+                    saw_us: e.saw().last_width_us,
+                    msd: e.saw().msd,
+                    msd_enabled: e.saw().msd_enabled,
+                    bad_reads: e.saw().bad_reads(),
                     rejects: e.rejects,
                     missing: e.missing,
                     coil_fires: e.coil_fires[..coils].to_vec(),
@@ -1498,7 +1583,7 @@ mod tests {
             let period = SPS * 60.0 / (1000.0 * ppr as f64); // 30, 20, 15 ms
             assert!(rises.windows(2).all(|w| ((w[1] - w[0]) as f64 - period).abs() <= 1.0), "{v:?}");
             assert!((rises.len() as i64 - (1000 / 60 * ppr) as i64).abs() <= ppr as i64, "{v:?}: {} rises in 1 s", rises.len());
-            assert!(r.out.edges.iter().filter(|e| e.1 == Line::Pip).all(|e| e.0 >= r.m.sync_at.unwrap().1));
+            assert!(r.out.edges.iter().filter(|e| e.1 == Line::Pip).all(|e| e.0 >= r.m.sync_at().unwrap().1));
             // 50 % duty: each rise is followed by a fall half a period later.
             let pip: Vec<(u64, bool)> = r.out.edges.iter().filter(|e| e.1 == Line::Pip).map(|e| (e.0, e.2)).collect();
             assert!(pip[0].1, "{v:?}: starts with a rise");
@@ -1514,11 +1599,11 @@ mod tests {
     #[test]
     fn no_pip_or_spark_before_the_gap() {
         let r = run_edis(EdisVariant::Edis4, 600.0, 0.3, 30.0, &|_| None, Faults::default());
-        let (angle, state) = r.m.sync_at.unwrap();
+        let (angle, state) = r.m.sync_at().unwrap();
         // The crank starts at −10° (a PIP rise); the gap is at 90° BTDC of cylinder 1, so the first
         // tooth after it passes at 360 − 90 + 10 = 280°.
         assert_eq!(angle, 280.0);
-        assert!(state > 0 && r.m.synced);
+        assert!(state > 0 && r.m.synced());
         let first_pip = pip_rises(&r.out)[0];
         let first_spark = r.out.sparks[0].state;
         assert!(first_pip > state && first_spark > state, "sync {state}, PIP {first_pip}, spark {first_spark}");
@@ -1531,7 +1616,7 @@ mod tests {
     fn sync_follows_each_variants_gap() {
         for (v, sync) in [(EdisVariant::Edis4, 280.0), (EdisVariant::Edis6, 310.0), (EdisVariant::Edis8, 320.0)] {
             let r = run_edis(v, 600.0, 0.3, 30.0, &|_| None, Faults::default());
-            let (angle, state) = r.m.sync_at.unwrap();
+            let (angle, state) = r.m.sync_at().unwrap();
             assert_eq!(angle, sync, "{v:?}");
             // At 600 RPM (3.6° per ms) the crank reaches that angle (from −10°) at this state.
             assert_eq!(state, us((sync + 10.0) / 3.6 * 1000.0), "{v:?}");
@@ -1556,7 +1641,7 @@ mod tests {
             let want = if s.los { 10.0 } else { 29.0625 };
             assert_eq!(s.adv_deg, want);
         }
-        assert!(!r.m.los && r.m.missing >= 5);
+        assert!(!r.m.los() && r.m.missing >= 5);
     }
 
     /// Wasted spark on EDIS-6: coil A fires 1 and 5, C fires 4 and 3, B fires 2 and 6 (drive

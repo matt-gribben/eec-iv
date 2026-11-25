@@ -193,26 +193,48 @@ pub struct CartStats {
     pub cpu_accesses: u64,
 }
 
+/// The port's mode and, in CART mode, where the frame engine is. The mode is latched at a reset
+/// (HWREF §16-4.2.2), so only [`Cart::reset_to`] moves between `Uart` and the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// UART mode: the frame engine does not run.
-    Stopped,
+    Uart,
     /// Slot F, first half: 24 idle bits.
     Idle,
     /// Slot F, second half: the sync word 0x0000.
     Sync,
-    /// Information word slot n.
-    Slot(u8),
-    /// Paused (CCR bit 6); resumes with the given phase when the bit is cleared.
-    Paused(PauseAt),
+    /// Information word slot `n`, sent or received.
+    Slot { n: u8, io: SlotIo },
+    /// Paused (CCR bit 6); resumes at the given place when the bit is cleared.
+    Paused(FramePos),
 }
 
-/// Where a paused frame engine resumes.
+/// A place in the frame: where a phase starts, and where a paused frame engine resumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PauseAt {
+enum FramePos {
     Idle,
     Sync,
     Slot(u8),
+}
+
+/// What an IW slot does, as the TCR bit of the slot chose at its start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SlotIo {
+    /// A transmit slot: the word taken from the IW register at the start of the slot.
+    Tx { word: u16 },
+    /// A receive slot.
+    Rx(Rx),
+}
+
+/// A receive slot's word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rx {
+    /// The start-bit window has not been sampled yet.
+    Waiting,
+    /// A start bit came in time: the host's word.
+    Received(u16),
+    /// No start bit (or one at another rate): the slot reads 0xFFFF.
+    Silent,
 }
 
 #[derive(Clone, Debug)]
@@ -222,15 +244,6 @@ struct Frame {
     start: u64,
     /// Crystal cycles per bit, latched at the start of the phase.
     bit: u64,
-    /// Receive slot: the start-bit window has been sampled.
-    sampled: bool,
-    /// Transmit slot: the word taken from the IW register at the start of the slot.
-    tx_word: u16,
-    transmit: bool,
-    /// Receive slot: the host's word, if a start bit came in time.
-    rx_word: Option<u16>,
-    /// Transmit slot: the host drove it too.
-    collided: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -274,7 +287,6 @@ pub struct Cart {
     tmcr: u8,
     test_mode: bool,
     sc: u8,
-    uart_mode: bool,
     /// CPU state count at the last [`Cart::advance`].
     last_states: u64,
     /// CPU state at which the next event falls due (0 = recompute).
@@ -303,20 +315,10 @@ impl Cart {
             tmcr: 0,
             test_mode: false,
             sc: 0,
-            uart_mode: false,
             last_states: states,
             next_due: 0,
             int_request: false,
-            frame: Frame {
-                phase: Phase::Stopped,
-                start: 0,
-                bit: bit_xtal(2400),
-                sampled: false,
-                tx_word: 0,
-                transmit: false,
-                rx_word: None,
-                collided: false,
-            },
+            frame: Frame { phase: Phase::Uart, start: 0, bit: bit_xtal(2400) },
             uart: Uart::default(),
             host: HostPort::new(),
             stats: CartStats::default(),
@@ -342,7 +344,7 @@ impl Cart {
 
     /// True in UART mode, false in CART mode (the mode latched at the last reset).
     pub fn uart_mode(&self) -> bool {
-        self.uart_mode
+        self.frame.phase == Phase::Uart
     }
 
     /// The CCR as last written (bit 7 self-clears).
@@ -438,23 +440,22 @@ impl Cart {
         self.resr = 0;
         self.tmcr = 0;
         self.test_mode = false;
-        self.uart_mode = v & 0x08 != 0;
         if let Some((_, b, None)) = self.uart.rx {
             self.lose(now, b, LostReason::Reset);
         }
         self.uart = Uart { tbe: true, ..Uart::default() };
         self.host.slot_words = [None; IW_COUNT];
-        self.frame.collided = false;
-        if self.uart_mode {
+        // The mode bit, read only here (UART mode only on a reset with it set).
+        if v & 0x08 != 0 {
             // FACT (HWREF Figure 16-17): UTB <- 00, URB <- 00.
             self.iw[1] = 0;
             self.iw[3] = 0;
-            self.frame.phase = Phase::Stopped;
+            self.frame.phase = Phase::Uart;
             self.uart.paused = v & 0x40 != 0;
         } else if v & 0x40 != 0 {
-            self.frame.phase = Phase::Paused(PauseAt::Slot(0));
+            self.frame.phase = Phase::Paused(FramePos::Slot(0));
         } else {
-            self.start_phase(Phase::Slot(0), now);
+            self.start_phase(FramePos::Slot(0), now);
         }
         self.next_due = 0;
     }
@@ -515,11 +516,11 @@ impl Cart {
     /// The transmit verify error is never set: the host never drives the line while the CART
     /// transmits a character (see [`Cart::host_send_uart`]).
     pub fn csr(&self) -> u8 {
-        let mut v = (self.uart_mode as u8) << 2 | (self.ccr & 0x40);
+        let mut v = (self.uart_mode() as u8) << 2 | (self.ccr & 0x40);
         if self.test_mode {
             v |= 0x80;
         }
-        if self.uart_mode {
+        if self.uart_mode() {
             v |= self.uart.rbf as u8 | (self.uart.tbe as u8) << 1 | (self.uart.overrun as u8) << 5;
         } else {
             v |= self.csr_err & 0x38;
@@ -535,7 +536,7 @@ impl Cart {
     pub fn cpu_read(&mut self, addr: u16) -> Option<u8> {
         let v = self.peek(addr)?;
         self.stats.cpu_accesses += 1;
-        if self.uart_mode && addr as u8 == 0x03 {
+        if self.uart_mode() && addr as u8 == 0x03 {
             self.uart.rbf = false;
             self.uart.overrun = false;
             if let Some(b) = self.uart.hold.take() {
@@ -558,7 +559,7 @@ impl Cart {
                 // FACT (HWREF §16-4.2.4, §16-4.3): nn01 is the UART transmit buffer. A load
                 // clears transmit-empty; the port watches the line for two more bit times and,
                 // if no start bit arrives, sends the character.
-                if self.uart_mode && o == 0x01 {
+                if self.uart_mode() && o == 0x01 {
                     self.uart.tbe = false;
                     if self.uart.tx.is_none() && self.uart.tx_start_at.is_none() {
                         self.uart.tx_start_at = Some(self.now() + 2 * bit_xtal(self.baud()));
@@ -635,11 +636,7 @@ impl Cart {
     fn resume(&mut self) {
         let now = self.now();
         if let Phase::Paused(at) = self.frame.phase {
-            match at {
-                PauseAt::Idle => self.start_phase(Phase::Idle, now),
-                PauseAt::Sync => self.start_phase(Phase::Sync, now),
-                PauseAt::Slot(s) => self.start_phase(Phase::Slot(s), now),
-            }
+            self.start_phase(at, now);
         }
         self.uart.paused = false;
     }
@@ -745,15 +742,11 @@ impl Cart {
         let mut take = |t: u64| best = Some(best.map_or(t, |b: u64| b.min(t)));
         let f = &self.frame;
         match f.phase {
-            Phase::Stopped | Phase::Paused(_) => {}
+            Phase::Uart | Phase::Paused(_) => {}
             Phase::Idle | Phase::Sync => take(f.start + SLOT_BITS * f.bit),
-            Phase::Slot(_) => {
-                if !f.transmit && !f.sampled {
-                    take(f.start + 6 * f.bit)
-                } else {
-                    take(f.start + SLOT_BITS * f.bit)
-                }
-            }
+            // A receive slot samples its start-bit window first.
+            Phase::Slot { io: SlotIo::Rx(Rx::Waiting), .. } => take(f.start + 6 * f.bit),
+            Phase::Slot { .. } => take(f.start + SLOT_BITS * f.bit),
         }
         if let Some((end, _, _)) = self.uart.rx {
             take(end);
@@ -833,14 +826,14 @@ impl Cart {
         }
         // Frame engine.
         match self.frame.phase {
-            Phase::Stopped | Phase::Paused(_) => {}
+            Phase::Uart | Phase::Paused(_) => {}
             Phase::Idle => {
                 let end = self.frame.start + SLOT_BITS * self.frame.bit;
                 if end <= t {
                     if self.ccr & 0x40 != 0 {
-                        self.frame.phase = Phase::Paused(PauseAt::Sync);
+                        self.frame.phase = Phase::Paused(FramePos::Sync);
                     } else {
-                        self.start_phase(Phase::Sync, end);
+                        self.start_phase(FramePos::Sync, end);
                     }
                 }
             }
@@ -861,13 +854,13 @@ impl Cart {
                     }
                     self.sc = 0;
                     if self.ccr & 0x40 != 0 {
-                        self.frame.phase = Phase::Paused(PauseAt::Slot(0));
+                        self.frame.phase = Phase::Paused(FramePos::Slot(0));
                     } else {
                         self.next_slot(end);
                     }
                 }
             }
-            Phase::Slot(s) => self.slot_event(s, t),
+            Phase::Slot { n, .. } => self.slot_event(n, t),
         }
     }
 
@@ -875,7 +868,7 @@ impl Cart {
         let b = self.host.uart_out.pop_front().expect("queued");
         let end = start + UART_BITS * bit_xtal(self.host.baud);
         self.host.uart_free_at = end;
-        let reason = if !self.uart_mode {
+        let reason = if !self.uart_mode() {
             Some(LostReason::CartMode)
         } else if self.uart.paused {
             Some(LostReason::Paused)
@@ -911,26 +904,22 @@ impl Cart {
         }
     }
 
-    fn start_phase(&mut self, p: Phase, at: u64) {
-        let f = &mut self.frame;
-        f.phase = p;
-        f.start = at;
-        // INFERENCE: the baud is latched for the whole slot.
-        f.bit = bit_xtal(baud_of(self.ccr));
-        f.sampled = false;
-        f.rx_word = None;
-        f.collided = false;
-        if let Phase::Slot(s) = p {
-            self.sc = s;
-            // FACT (HWREF §16-3.3, §16-3.3.1): the TCR bit pointed to by the slot counter makes
-            // the slot a transmit slot; the IW register is copied to the transceiver in the second
-            // bit-cycle clock of the dead bit (here: at the start of the slot).
-            let tx = self.tcr >> s & 1 != 0;
-            f.transmit = tx;
-            if tx {
-                f.tx_word = self.iw[2 * s as usize] as u16 | (self.iw[2 * s as usize + 1] as u16) << 8;
+    /// Start the frame engine at `pos` at crystal time `at`.
+    fn start_phase(&mut self, pos: FramePos, at: u64) {
+        let phase = match pos {
+            FramePos::Idle => Phase::Idle,
+            FramePos::Sync => Phase::Sync,
+            FramePos::Slot(n) => {
+                self.sc = n;
+                // FACT (HWREF §16-3.3, §16-3.3.1): the TCR bit pointed to by the slot counter makes
+                // the slot a transmit slot; the IW register is copied to the transceiver in the
+                // second bit-cycle clock of the dead bit (here: at the start of the slot).
+                let io = if self.tcr >> n & 1 != 0 { SlotIo::Tx { word: self.iw(n as usize) } } else { SlotIo::Rx(Rx::Waiting) };
+                Phase::Slot { n, io }
             }
-        }
+        };
+        // INFERENCE: the baud is latched for the whole slot.
+        self.frame = Frame { phase, start: at, bit: bit_xtal(baud_of(self.ccr)) };
     }
 
     /// Start slot `sc` at crystal time `at`, or end the frame.
@@ -943,7 +932,7 @@ impl Cart {
         if self.frame_complete() {
             self.end_frame(at);
         } else {
-            self.start_phase(Phase::Slot(self.sc), at);
+            self.start_phase(FramePos::Slot(self.sc), at);
         }
     }
 
@@ -955,12 +944,11 @@ impl Cart {
     fn slot_event(&mut self, s: u8, t: u64) {
         let bit = self.frame.bit;
         let start = self.frame.start;
-        if !self.frame.transmit && !self.frame.sampled {
+        if let Phase::Slot { io: SlotIo::Rx(Rx::Waiting), .. } = self.frame.phase {
             let sample = start + 6 * bit;
             if sample > t {
                 return;
             }
-            self.frame.sampled = true;
             // FACT (HWREF §16-3.3.2, Figure 16-12): a start bit in slot bits 2-5 is a proper
             // reception; a start bit later in the slot is still received but sets the RESR bit and
             // CSR bit 5; only a slot with no start bit by its end sets them and loads 0xFFFF.
@@ -970,20 +958,23 @@ impl Cart {
             // sending no valid start bit (UNKNOWN: what the CART would make of it; choice: the
             // same as silence).
             let w = self.host.slot_words[s as usize].take();
-            match w {
-                Some(w) if self.host.baud == baud_of_bit(bit) => self.frame.rx_word = Some(w),
+            let rx = match w {
+                Some(w) if self.host.baud == baud_of_bit(bit) => Rx::Received(w),
                 _ => {
                     self.resr |= 1 << s;
                     self.csr_err |= 0x20;
+                    Rx::Silent
                 }
-            }
+            };
+            self.frame.phase = Phase::Slot { n: s, io: SlotIo::Rx(rx) };
         }
         let end = start + SLOT_BITS * bit;
         if end > t {
             return;
         }
         let at = states_at(end);
-        if self.frame.transmit {
+        let Phase::Slot { io, .. } = self.frame.phase else { unreachable!("slot_event runs in a slot") };
+        if let SlotIo::Tx { word } = io {
             // INFERENCE: a host word armed for a transmit slot collides with the CART's word. The
             // CART's transmit verify then fails (HWREF §16-3.3.1: TVESR bit, CSR bit 4).
             // UNKNOWN: what the wire carries then. Choice: the host sees the CART's word, flagged.
@@ -992,7 +983,6 @@ impl Cart {
                 self.tvesr |= 1 << s;
                 self.csr_err |= 0x10;
             }
-            let word = self.frame.tx_word;
             let baud = baud_of_bit(bit);
             self.stats.words_sent += 1;
             if self.host.baud == baud {
@@ -1003,7 +993,7 @@ impl Cart {
         } else {
             // FACT (HWREF §16-3.3.2): the received word goes to the IW register at the end of the
             // slot.
-            let w = self.frame.rx_word.take();
+            let w = if let SlotIo::Rx(Rx::Received(w)) = io { Some(w) } else { None };
             let v = w.unwrap_or(0xFFFF);
             self.iw[2 * s as usize] = v as u8;
             self.iw[2 * s as usize + 1] = (v >> 8) as u8;
@@ -1018,7 +1008,7 @@ impl Cart {
         // interrupt has been generated", so the end-of-frame steps run first ([`Cart::end_frame`]
         // then pauses before the idle slot).
         if self.ccr & 0x40 != 0 && !self.frame_complete() {
-            self.frame.phase = Phase::Paused(PauseAt::Slot(self.sc));
+            self.frame.phase = Phase::Paused(FramePos::Slot(self.sc));
         } else {
             self.next_slot(end);
         }
@@ -1039,9 +1029,9 @@ impl Cart {
         self.host.slot_words = [None; IW_COUNT];
         self.pulse_int();
         if self.ccr & 0x40 != 0 {
-            self.frame.phase = Phase::Paused(PauseAt::Idle);
+            self.frame.phase = Phase::Paused(FramePos::Idle);
         } else {
-            self.start_phase(Phase::Idle, at);
+            self.start_phase(FramePos::Idle, at);
         }
     }
 

@@ -243,7 +243,7 @@ pub const MODERN: Tokens = Tokens {
     pad_pane_ins: 12.0,
     heat_s: 0.50,
     heat_l: 0.28,
-    mono: "Menlo",
+    mono: MONO_MODERN,
     sans: &[".SystemUIFont"],
     bevel: None,
     section_bar: None,
@@ -297,7 +297,7 @@ pub const RETRO: Tokens = Tokens {
     r_sm: 0.0,
     heat_s: 0.70,
     heat_l: 0.72,
-    mono: "Courier New",
+    mono: MONO_RETRO,
     sans: &["Tahoma", "Verdana", ".SystemUIFont"],
     bevel: Some(Bevels { hi: hex(0xFFFFFF), light: hex(0xDFDFDF), shadow: hex(0x808080), dark: hex(0x000000) }),
     section_bar: Some((hex(0x000080), hex(0x1084D0))),
@@ -362,6 +362,12 @@ pub fn kind() -> ThemeKind {
 pub fn tok() -> &'static Tokens {
     kind().tokens()
 }
+
+/// The monospace faces: macOS ships Menlo and Courier New; elsewhere DejaVu Sans Mono and
+/// Liberation Mono (metric-compatible with Courier New) are the common ones, and a missing face
+/// falls back to a proportional one, which breaks every column the UI lines up.
+const MONO_MODERN: &str = if cfg!(target_os = "macos") { "Menlo" } else { "DejaVu Sans Mono" };
+const MONO_RETRO: &str = if cfg!(target_os = "macos") { "Courier New" } else { "Liberation Mono" };
 
 /// The fixed-pitch family for numbers.
 pub fn mono() -> &'static str {

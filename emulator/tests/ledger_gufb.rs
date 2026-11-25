@@ -100,7 +100,7 @@ fn plant_and_readings_match_the_golden() {
     e.set_temperature(85.0);
     e.ctl.rpm = 1500.0;
     e.ctl.throttle = 0.2;
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     harness::run_seconds(&mut cpu, &mut e, 12.0);
     let mut out = format!("readings {:?}\n", common::readings(&cpu));
     let therm: Vec<u16> = (-120..=600).map(|h| common::gufb_ref().engine().thermistor_counts(h as f64 * 0.5)).collect();
