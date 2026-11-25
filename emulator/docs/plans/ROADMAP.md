@@ -30,7 +30,9 @@ Everything below is on `main`, except where marked.
     No public BOA or BOB image exists. The best lead is eectuning t=20345: the EXIT (BOB) and RUTH
     reads are attached there but need a login.
 - **Plans written, not built:**
-  - `evidence/eec-v/build-plan.md`: EEC-V V2-V5. It is not yet re-baselined; that is the next step.
+  - `evidence/eec-v/build-plan.md`: EEC-V V2-V5, **re-baselined 2026-11-25**. Its §0 holds the
+    baseline, the build order, RUTH's acceptance in each phase, the research deltas and the
+    AGENTS.md items. Its "Build order" list at the end of §3 gives the step ids.
   - The early research for V2-R..V5-R (`research/02-processors/8065/v2-groundwork/`,
     `evidence/eec-v/plan-deltas.md`).
   - `boost-model.md`: B0-B6.
@@ -41,14 +43,17 @@ Everything below is on `main`, except where marked.
 
 ## 2. Build order (owner, 2026-11-25)
 
-1. **Re-baseline the EEC-V plan:** `.claude/workflows/eecv-plan-rebaseline.js`, on branch
-   `eecv-plan`. It does three things:
-   - re-finds every reference on current main;
-   - applies the research deltas;
-   - makes RUTH the lead acceptance image and writes this order into the plan.
-
-   It also maps every AGENTS.md finding to the build that fixes it, and amends the boost and
-   emissions plans to match.
+1. **Re-baseline the EEC-V plan: done 2026-11-25** (branch `eecv-plan`).
+   - It re-found the E4 pointers and adopted all 97 research delta rows, deciding between them
+     where two conflicted.
+   - It made RUTH the lead acceptance image, with PYAF2 second, and added the RUTH full build.
+   - It assigned every AGENTS.md finding to a build: a new V2-0b for one runtime layer and the
+     renames, and items in V2b, V3a-V3d, V4a-V4c, boost and emissions. The table is in
+     `code-quality-findings.md`.
+   - The boost and emissions plans were amended to match: data-driven engine, vehicle and exhaust
+     data, and no compiled rows.
+   - `.claude/workflows/eecv-plan-rebaseline.js` stays as the recipe if the plan has to be
+     re-baselined again.
 2. **EEC-V V2 then V3** (`.claude/workflows/plan-steps.js` with the plan's V2 and V3 step ids):
    - V2: RUTH boots and stays in its main loop with no watchdog restart.
    - V3: RUTH's definitions load in the UI.
@@ -92,6 +97,9 @@ The ones that matter most:
   - RUTH's misfire monitor kept under its threshold;
   - A9L first.
 - **Library view:** Q5, which file extensions to list (default `.bin` only).
+- **EEC-V D11** (build-plan §6 question 4): one group with several identity keys (CDAN4 gives
+  12). The default keeps today's identity scheme with a tie rule; the alternative masks immediate
+  operands in 8065 keys, giving one key per group.
 - **To check from RUTH's ROM:** its owner describes it as "internal coil drivers (no EDIS
   module)", while the static trace saw an EDIS-style SAW on HSO 8. The EEC-V re-baseline and V4
   settle which ignition path it needs.
@@ -152,7 +160,8 @@ These are the owner's standing rules. Every build or research prompt carries the
 The two scripts in `.claude/workflows/` take `args.repo`, the absolute repo path; it defaults to
 this machine's path. They write scratch files under `/tmp/eec-wf/`.
 
-- **`eecv-plan-rebaseline`:** run it first (build order step 1).
+- **`eecv-plan-rebaseline`:** already done once (2026-11-25); run it again only if main moves far
+  before V2 starts.
 - **`plan-steps`:** the step runner used for E4. For each step it builds, finishes the step if the
   build agent was cut off, reviews with two lenses, sends each serious finding to a skeptic, and
   runs one fix round. After the last step it runs a four-lens branch review with fixes, then merge
