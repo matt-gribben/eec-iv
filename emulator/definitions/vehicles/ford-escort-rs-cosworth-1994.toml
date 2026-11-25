@@ -1,0 +1,28 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# The vehicle ANTI's application names (research/09-calibrations/GHAJ0/ledger.toml
+# [application.all]: Ford Escort RS Cosworth, small-turbo (T25) car, 1994-96). The ROM decides only
+# the road-speed input (VSS on HSI 5, road speed 0x04EF about 0.893 per Hz: 49, 98 and 197 at 55,
+# 110 and 220 Hz, research/05-hardware-io/anti-definition/trace-1.md); miles per hour from it need
+# the pulses per mile, which no source gives. The engine plant does not read vehicle files: its
+# vehicle values are its own stand-ins.
+
+schema = "vehicle/1"
+id     = "ford-escort-rs-cosworth-1994"
+name   = "1994-96 Ford Escort RS Cosworth (small turbo), MT-75 five-speed manual, four-wheel drive"
+note   = "The ratios, axle, tyres and drag are not in any source fetched, so they stay UNKNOWN."
+
+[driveline]
+gears       = { label = "UNKNOWN", src = "S-WIKI-ESC names the '5-speed Ferguson MT-75 manual' but gives no ratios" }
+final_drive = { label = "UNKNOWN", src = "S-WIKI-ESC gives none" }
+efficiency  = { v = 0.88, label = "INFERENCE", src = "a manual gearbox with permanent four-wheel drive (S-WIKI-ESC), below the Mustang file's 0.92 for the extra axle; not measured" }
+
+[wheels]
+radius = { unit = "m", label = "UNKNOWN", src = "S-WIKI-ESC gives no tyre size for the standard car" }
+
+[body]
+mass = { v = 1275, unit = "kg", label = "FACT", src = "S-WIKI-ESC '1,275 kg (2,811 lb) or 1,310 kg (2,890 lb) for the Lux edition'" }
+cda  = { unit = "m2", label = "UNKNOWN", src = "S-WIKI-ESC gives no drag coefficient" }
+crr  = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the Mustang file; not measured" }
+
+[sources]
+S-WIKI-ESC = "https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"

@@ -21,16 +21,18 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 11] = [
+const FILES: [&str; 13] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
     "engines/ford-essex-3.8-sc-1994.toml",
+    "engines/ford-cosworth-yb-2.0-turbo.toml",
     "hardware/mustang-50-sefi-maf-1989.toml",
     "hardware/scorpio-cosworth-boa-ema100-1991.toml",
     "vehicles/mustang-50-t5-1989.toml",
     "vehicles/ford-explorer-40-auto-1994.toml",
     "vehicles/ford-thunderbird-sc-manual-1994.toml",
+    "vehicles/ford-escort-rs-cosworth-1994.toml",
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
 ];
@@ -155,6 +157,40 @@ fn the_thunderbird_vehicle_lacks_only_its_unsourced_fields() {
     got.sort_unstable();
     assert_eq!(got, ["body.cda", "body.mass", "driveline.final_drive", "driveline.gears", "wheels.radius"], "{r}");
     assert_eq!(d.field("driveline.gears").unwrap().label, Label::Unknown);
+}
+
+/// ANTI's engine (research/09-calibrations/GHAJ0): the Cosworth YB 2.0 turbo four. The file is
+/// refused for exactly the fields no source fetched gives, as UNKNOWN in the file; its geometry is
+/// a 1993 cm³ four firing 1-3-4-2 (INFERENCE, the ROM's injector order) on one bank, its bore and
+/// stroke the Pinto 2.0's (INFERENCE), turbocharged.
+#[test]
+fn the_yb_engine_lacks_only_its_unsourced_fields() {
+    let s = set();
+    let d = s.get(Schema::Engine, "ford-cosworth-yb-2.0-turbo").unwrap();
+    let r = EngineDef::from_doc(d).unwrap_err();
+    let want = vec!["geometry.rod_length", "geometry.compression", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    assert_eq!(r.fields(), want, "{r}");
+    assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
+    let num = |p: &str| d.field(p).unwrap().si().unwrap();
+    assert_eq!(d.field("geometry.cylinders").unwrap().v, Some(Value::Int(4)));
+    assert_eq!(d.field("geometry.firing_order").unwrap().v, Some(Value::Array([1, 3, 4, 2].map(Value::Int).to_vec())));
+    assert_eq!(d.field("geometry.firing_order").unwrap().label, Label::Inference);
+    let swept = std::f64::consts::PI / 4.0 * num("geometry.bore").powi(2) * num("geometry.stroke") * 4.0;
+    assert!((swept / num("geometry.displacement") - 1.0).abs() < 0.01, "{swept} m3");
+    assert_eq!(d.field("induction.aspiration").unwrap().label, Label::Fact);
+}
+
+/// The 1994-96 Escort RS Cosworth (ANTI's application): its mass is sourced; no source fetched
+/// gives its ratios, axle, tyres or drag, so those are refused.
+#[test]
+fn the_escort_vehicle_lacks_only_its_unsourced_fields() {
+    let s = set();
+    let d = s.get(Schema::Vehicle, "ford-escort-rs-cosworth-1994").unwrap();
+    let r = VehicleDef::from_doc(d).unwrap_err();
+    let mut got = r.fields();
+    got.sort_unstable();
+    assert_eq!(got, ["body.cda", "driveline.final_drive", "driveline.gears", "wheels.radius"], "{r}");
+    assert!((d.field("body.mass").unwrap().si().unwrap() - 1275.0).abs() < 1e-9);
 }
 
 #[test]

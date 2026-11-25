@@ -491,6 +491,23 @@ pub const ENGINES: &[(&str, EngineConstants)] = &[
             injector_breakpoint_g: 9.22e-3,
         },
     ),
+    (
+        // ANTI's engine (`definitions/engines/ford-cosworth-yb-2.0-turbo.toml`): the Cosworth
+        // YB 2.0 turbo four, 90.82 × 76.95 mm, 1993 cm³ (sources; the ROM's Engdisp gives about
+        // 1988 cm³); firing order 1-3-4-2 (INFERENCE: ANTI fires HSO 0, 2, 3, 1 and channel n is
+        // cylinder n + 1), one fuel bank. ANTI's two injector slopes are equal (18707), so one
+        // slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands
+        // (INFERENCE, research `anti-definition/profile-trace.md` §11).
+        "ford-cosworth-yb-2.0-turbo",
+        EngineConstants {
+            firing_order: &[1, 3, 4, 2],
+            bank_of: &[0, 0, 0, 0],
+            displacement_l: 1.993,
+            injector_low_gps: 3.75,
+            injector_gps: 3.75,
+            injector_breakpoint_g: 0.0,
+        },
+    ),
 ];
 
 impl EngineConfig {

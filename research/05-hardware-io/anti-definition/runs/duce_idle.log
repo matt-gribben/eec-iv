@@ -1,0 +1,46 @@
+# eec-bench ANTI.bin, requests then responses
+> {"cmd": "set_ad", "channel": 0, "counts": 512}
+> {"cmd": "set_ad", "channel": 1, "counts": 512}
+> {"cmd": "set_ad", "channel": 2, "counts": 512}
+> {"cmd": "set_ad", "channel": 3, "counts": 256}
+> {"cmd": "set_ad", "channel": 4, "counts": 480}
+> {"cmd": "set_ad", "channel": 5, "counts": 512}
+> {"cmd": "set_ad", "channel": 6, "counts": 200}
+> {"cmd": "set_ad", "channel": 7, "counts": 180}
+> {"cmd": "set_ad", "channel": 8, "counts": 512}
+> {"cmd": "set_ad", "channel": 9, "counts": 512}
+> {"cmd": "set_ad", "channel": 10, "counts": 256}
+> {"cmd": "set_ad", "channel": 11, "counts": 700}
+> {"cmd": "set_ad", "channel": 12, "counts": 96}
+> {"cmd": "set_hsi", "pins": 0}
+> {"cmd": "set_hsi_wave", "pin": 2, "hz": 154.0}
+> {"cmd": "run", "seconds": 6}
+> {"cmd": "set_hsi_wave", "pin": 0, "hz": 30.0}
+> {"cmd": "run", "seconds": 20}
+> {"cmd": "read", "addr": "0x940", "len": 32}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+< {"ok": true, "cmd": "load", "name": "ANTI.bin", "size": 57344, "rom_start": "0x2000", "rom_end": "0xFFFF", "image_first": "0x2000", "image_last": "0xFFFF", "hooks": {"table": "0x78B0", "byte_function": "0x7794", "word_function": "0x7807"}, "definition": "ANTI (GHAJ0)", "definition_match": {"kind": "verified", "definition": "ANTI (GHAJ0)", "text": "verified: ANTI (GHAJ0)"}, "a9l_features": true, "ledger": "v3-39262206ff495d80", "ledger_source": "/Users/matthew/Development/Personal/EEC-IV-Stuff/.claude/worktrees/edis-e4/research/09-calibrations/GHAJ0/ledger.toml", "ledger_state": "beside", "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"], "identity": {"strategy": "v3-39262206ff495d80", "calibration": "9023af6ce0b5d16e", "fingerprint": "ck@4322-reset9f53f940909d5213", "verdict": "ok"}, "dcl": null, "plant": "none", "time_s": 0.0, "states": 0, "instructions": 0, "pc": "0x2000", "edits": 0, "snapshots": []}
+< {"ok": true, "cmd": "set_ad", "channel": 0, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 1, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 2, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 3, "counts": 256, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 480, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 5, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 6, "counts": 200, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 7, "counts": 180, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 8, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 9, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 10, "counts": 256, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 11, "counts": 700, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 12, "counts": 96, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_hsi", "requested": 0, "pins": 0, "driven_elsewhere": 0}
+< {"ok": true, "cmd": "set_hsi_wave", "pin": 2, "hz": 154.0, "half_period_states": 16234}
+< {"ok": true, "cmd": "run", "instructions": 4165212, "seconds": 6.0000008, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 6.0000008, "pc": "0xBC19"}
+< {"ok": true, "cmd": "set_hsi_wave", "pin": 0, "hz": 30.0, "half_period_states": 83333}
+< {"ok": true, "cmd": "run", "instructions": 13636095, "seconds": 19.9999996, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 26.0000004, "pc": "0x6210"}
+< {"ok": true, "cmd": "read", "addr": "0x0940", "bytes": [199, 6, 183, 4, 107, 5, 0, 0, 128, 108, 0, 0, 0, 0, 0, 0, 216, 10, 0, 0, 216, 10, 0, 0, 216, 10, 0, 0, 216, 10, 0, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
