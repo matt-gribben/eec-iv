@@ -1,10 +1,32 @@
 # Emissions-test cycles as routines: build plan (UK, EU, US including California, Australia)
 
 Status: planned, not built. Branch `emissions` (worktree `.claude/worktrees/emissions`), cut from
-`edis-e4` at 93659eb. The build lands **after** the eecv-prep merge brings main's explicit state
-machines (X1-X8, `docs/plans/explicit-state.md` on main) into `edis-e4`, and uses those types (§1.8).
-Line numbers below are at 93659eb; the symbol beside each is the pointer to re-find after the
-merge. This is a read-only plan: no cargo was run.
+`edis-e4` at 93659eb. **Order (owner, 2026-11-25; `docs/plans/ROADMAP.md`):** this build comes
+after EEC-V V5. It follows EEC-V V2-V4, the boost build and the RUTH build
+(`evidence/eec-v/build-plan.md` §0.2), and uses main's explicit state machines (X1-X8,
+`docs/plans/explicit-state.md`; §1.8). Line numbers below are at 93659eb; the symbol beside each
+is the pointer to re-find. This is a read-only plan: no cargo was run.
+
+**What earlier builds will already have done (re-baseline this plan before building):**
+- **EEC-V V2-0b:** one runtime layer. The UI composes `Session`, so there is one `RoutineHost` and
+  one poll grid, and §1's four `RoutineHost` implementors become one.
+- **The boost build:** engine constants come from engine definition files at run time, with no
+  compiled `ENGINES` rows, and manifold pressure is a state.
+- **EEC-V V4b:** vehicle constants come from the vehicle definition file the ledger links, at run
+  time. A9L keeps its Mustang through its own vehicle file.
+
+So E1a shrinks to what V4b does not cover (the vehicle `class`, and any field the cycles need that
+V4b did not load). D3 and D10 are settled below.
+
+**AGENTS.md (owner's architecture rule; owner decision 2026-11-25: interleave).** This build owns
+the built-in routines tuned to A9L and the Mustang (`docs/code-quality-findings.md`, "Where each
+finding is fixed"):
+- every routine's expectations (codes, idle band, rpm and airflow thresholds, phase names) come
+  from the loaded profile, or are named per strategy in test data;
+- the new cycle routines are generic: the trace, the standard and the limits are data in
+  `emulator/definitions/cycles/`, and the vehicle and exhaust parameters come from definitions;
+- no compiled rows and no strategy names in new types, APIs or CLI flags;
+- the trace driver runs through the one session layer, with no UI-only state machine.
 
 Sources:
 - the regulation data in `emulator/definitions/cycles/` (17 traces, `standards.toml`,
@@ -280,12 +302,10 @@ fallback `EngineConfig::for_ledger` already has), so every golden holds. This fo
 rules (nothing strategy-specific compiled in; a ledger-building session builds the engine profile
 with it) and research-model §8 "Integration constraints" item 1 ("Coefficients and converter
 parameters live in the engine profile, not compiled in"). A new vehicle then needs a ledger edit,
-not a Rust row and a rebuild. **The alternative:** compiled `VEHICLES` rows beside `ENGINES` in
-`engine.rs`, linked by a new application fact `vehicle_def`, with a test that each row equals its
-file. `ENGINES` is no precedent to copy: its own doc comment (`engine.rs:401-406`) says the
-constants are compiled in "and exist only while `EngineDef::from_doc` refuses engine definition
-files with UNKNOWN fields", a stand-in to be retired. Rows would go against research-model §8.1,
-and they would leave every vehicle without a row on the Mustang until a code change.
+not a Rust row and a rebuild. **Settled 2026-11-25 (AGENTS.md rule 2; EEC-V V4b).** The plant reads the vehicle definition file
+the ledger links at run time; V4b builds that path before this build starts. A `[plant.vehicle]`
+copy in the ledger is then not needed, and E1a uses V4b's loaded vehicle. The compiled-rows
+alternative is withdrawn.
 
 **D4. Automatic gearboxes: an approximate gearbox now, with the ROM's own outputs (owner decision;
 default: E1b).** A converter coupling and hydraulic 1-2/2-3 shifts from vehicle data (INFERENCE
@@ -350,9 +370,9 @@ still reports its measured quantities (distance, fuel, CO2 from fuel, economy); 
 NOx are `NO_VALUE` with one `Info` line (`gases: no exhaust model`) and no gas lamps, and an
 `inspect` (E4b) logs its gas readings as `NO_VALUE` with the same line and no pass or fail. Both
 are results (R-results), so ANY1's R-builtins tests pin them as run with no `Fail` from them.
-**The alternative:** compiled
-rows in `exhaust.rs`, which go against research-model §8.1 and leave every new strategy without a
-catalyst until a code change (D3 says why `ENGINES` is no precedent).
+**Settled 2026-11-25 (AGENTS.md rule 2):** the exhaust parameters are data, read from the
+hardware and engine definition files at run time through the same path as the engine and vehicle
+data (boost build, V4b), or from a ledger `[plant.exhaust]` table. Compiled rows are withdrawn.
 
 **D11. Long runs.** The routine command's cap rises to `MAX_ROUTINE_SECONDS` 10,800 (an FTP with
 soak is 2,474 s; the SFTP composite runs three tests). `MAX_RUN_SECONDS` stays 3,600 for other
