@@ -119,7 +119,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 45 | [`v3-3d849aa6`](#v3-3d849aa6486cfac6) | BAN1 | 2 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
 | 46 | [`v3-6c2c1f41`](#v3-6c2c1f41dfb491a4) | UNKNOWN (JOY0) | 1 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
 | 47 | [`v3-75ea4256`](#v3-75ea42562a29174f) | UNKNOWN (SUB2) | 1 | UNKNOWN | UNKNOWN | 6 (F) | TFI | 19200 | load and run |
-| 48 | [`v3-f2952ea2`](#v3-f2952ea2fa7fa1cd) | P3MA | 1 | Thunderbird 5.0 (8065 code) | FACT | UNKNOWN (U) | UNKNOWN | code (not run) | V1 core |
+| 48 | [`v3-f2952ea2`](#v3-f2952ea2fa7fa1cd) | P3MA | 1 | Thunderbird 5.0 (8065 code) | FACT | UNKNOWN (U) | UNKNOWN | code (not run) | load and run |
 | 49 | [`v3-c50e18b9`](#v3-c50e18b93ebbafe5) | UNKNOWN (0DDB) | 1 | Australian Falcon, model UNKNOWN | FACT | 6 (I) | TFI | none | load and run |
 | 50 | [`v3-ab468791`](#v3-ab46879191442a0f) | 87DA | 2 | EA Falcon 3.9 MPFI | FACT | 6 (F) | TFI | none | load and run |
 | 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | INFERENCE | 6 (I) | TFI | none | load and run |
@@ -127,21 +127,21 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`v3-da984b60`](#v3-da984b6021ad34ff) | UNKNOWN (8BAB) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAB | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | load and run (no tables) |
 | 55 | [`v3-fa2e505b`](#v3-fa2e505b2173d10e) | UNKNOWN (8BAC) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAC | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | loads; health check fails |
-| 56 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | V1 core |
-| 57 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | V1 core |
-| 58 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | V1 core |
-| 59 | [`eecv-CQAB1`](#eecv-cqab1) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
-| 60 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | V1 core |
-| 61 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | V1 core |
-| 62 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | V1 core |
-| 63 | [`eecv-RZASA`](#eecv-rzasa) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | V1 core |
-| 64 | [`eecv-ATAFF`](#eecv-ataff) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | V1 core |
-| 65 | [`eecv-CVAF1`](#eecv-cvaf1) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | V1 core |
-| 66 | [`eecv-JCOL`](#eecv-jcol) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | V1 core |
-| 67 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
-| 68 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | V1 core |
-| 69 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | V1 core |
-| 70 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | not run |
+| 56 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
+| 57 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
+| 58 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | load and run |
+| 59 | [`eecv-CQAB1`](#eecv-cqab1) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 60 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 61 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | load and run |
+| 62 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 63 | [`eecv-RZASA`](#eecv-rzasa) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 64 | [`eecv-ATAFF`](#eecv-ataff) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
+| 65 | [`eecv-CVAF1`](#eecv-cvaf1) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
+| 66 | [`eecv-JCOL`](#eecv-jcol) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
+| 67 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 68 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
+| 69 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 70 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
 
 ## Strategies
 
@@ -1798,7 +1798,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | code present (17-entry command table at 0x493E; CCR 0x9898 store to 0F28 at 21ae-21b2); static only, not run | FACT | DCL |
 | DUCE | 0F40+ window accessed (static) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | EEC-V V1 core only: 8065 decode and banking; reaches its main loop only with the watchdog off; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. P3M passes the 8065 health verdict over 2M instructions from reset with the watchdog on (tests/eec_v_verdict.rs) | FACT | EV |
 
 - The identity verdict is Unknown (an opcode the 8061 does not have) [GOLD].
 - mercury64 KID2 image.
@@ -1833,7 +1833,7 @@ Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776;
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; BBS4 boots through banking to the I/O-expander poll | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all 23 images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 Per catch code:
 
@@ -1900,7 +1900,7 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:8597, 1:7B2C and 8:23AC = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. JJE1 passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].
 - [CT] gives JJE1 as CDAN6E5, which matches the VID text, with 'Crown Vic, 4.6L, 1996'. [FS1] gives the same catch code to the 1996 Lincoln Town Car 4.6. [MC] lists JJE1 under CDAN6 with no vehicle data.
@@ -1933,7 +1933,7 @@ Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 | DCL / CART | 'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147) | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | no PATS code: neither image holds the P1260/U1451 table words, the PATS query header 43 97, the retry cycler or the fuel-cut gate that CDAN4 has, and there is no VID block. Emulator: nothing needed | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. A4X2 and VML0 pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].
 - The two images differ by 4,893 bytes in bank 1 and 11 in bank 8 [ROM].
@@ -1966,7 +1966,7 @@ Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target ba
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS code present (an SCP query to a PATS module, as in CDAN4) but switched off: the code bytes 1:884E, 1:7B7A and 8:2389 = 00, so the injector and pump cut never fires. VID byte 1:FF13 = 00 is not read. Emulator: nothing needed | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; XDT2 boots through banking to the I/O-expander poll | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. XDT2 passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - [MS] lists only 'cqab1.def (edit only)'. Siblings XDT0/1/3 are also 1997 Explorer 5.0 automatic [FS1]; [MC] puts XDT3 under CQAB2.
 
@@ -1998,7 +1998,7 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all twelve (
 | DCL / CART | 'no': 0900-09FF and most of 0C00-0C7F swept as RAM | FACT | DCL, WS |
 | DUCE | HLOS/DUCE registers 0F62-0F6E | FACT | WS |
 | PATS | PATS in the PCM, on in all twelve: cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM, DT |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; NGIC9A5 boots through banking to the I/O-expander poll | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all twelve images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12XC VCT auto 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).
 - AU production September 1998 to September 2002 (search summary) [WP-AU].
@@ -2038,7 +2038,7 @@ Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks di
 | DCL / CART | 'no' (as NGIC9) | FACT | DCL |
 | DUCE | HLOS/DUCE registers 0F62-0F6E (as NGIC9) | FACT | WS |
 | PATS | PATS in the PCM, on in both images: the same code as NGIC9 (the manager sits 0x0C higher, at 8:CA79); cal byte 1:20C3 = 01 (file offset 0x120C3) enables a challenge/response immobiliser in bank 8: RX on HSI4, TX on HSO channel 0x0F, key and pairing in a serial EEPROM. When immobilised (R9E bit 6) the PIP handler drops every edge, so there is no spark or fuel. DTCs P1269/P1260/P1259, from self-test only. VID byte 9:FF13 = 00 is only copied for SCP PID 0x1100. Emulator: patch 1:20C3 to 00 and rebalance the code checksum by 0x0100 (or accept P0605) | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. both images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - eec-v.md expects a different V3 strategy id from NGIC9 [EV].
 - The 12KD image (pcmhacking.net, file name '12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X)') is the 22UA calibration by its VID: NGICA2X.HEX, hardware-id 2R23UA. Against 22VA it differs in 401 bytes of bank 1 (1:2004-1:740D) and 16 bytes of bank 9 (9:FF0C, 9:FF18, 9:FF1D-FF2A, all in the VID block); its PATS bytes (every bank-1 address of [PATS] section 1) are those of 22VA [ROM][RUN].
@@ -2073,7 +2073,7 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 | DCL / CART | no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B2C8 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; boots through banking to the I/O-expander poll; dispatcher unit tests pass | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. CBR2 fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open); its dispatcher unit tests pass | FACT | EV |
 
 - The VID block holds a 17-character VIN; it is not reproduced here.
 - [MC] lists CBR2 under RZAU0 and has no MRA0 row. That entry is for the CBR2 calibration, not for this image. The folder name RZASA is not a source.
@@ -2107,7 +2107,7 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. MPON fails the 8065 health verdict over 2M instructions from reset: watchdog reset; its ticks are held off by PATS frames sent with interrupts off (tests/eec_v_verdict.rs; open) | FACT | EV |
 
 - A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.
 - The VID block holds a 17-character VIN; it is not reproduced here.
@@ -2140,7 +2140,7 @@ Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, b
 | DCL / CART | 'no' by the window-scan rule in one idle start-up run (5,964,877 instructions, 180 watchdog resets, 2026-11-23): no access to the CART control registers was seen; the only CART-range accesses are 1220/1222, on a page also used as RAM. The run kept restarting and never reached 0:5A1D, the EBC helper that statically uses 0F00/0F01 (the EBC on an 81C66, as the PATS query uses it) | FACT | RUN, WS, ROM |
 | DUCE | DUCE/HLOS window 0F40-0F6E used (DCO0-7 at 0F40-0F5E and HLOS 0F61-0F6E written by start-up code) | FACT | RUN, WS |
 | PATS | PATS by a query to a separate module, in CDAN4's design (INFERENCE by the match below; the code paths are FACT from a static trace, nothing has run). Query descriptor 1:7F3A = 8E 52 43 97 00 91 BE 35 (header 43 97, callback 0:35BE); the callback reads EBC register 0x00 through helper 0:5A1D (0F00/0F01), accepts 00, 01 or 7F into 0x08F6 and clears 0x08AA bit 4; retry cycler 72/52/32 at 0:4D7C; state 0x08F4 (0-4, CDAN transitions at 0:4806-0:495E, timeout 0x400, wait cal [Rf6+1A] = 1:36F8 = 500, first-poll cal [Rf0+8] = 1:2068 = 8); verdict 0x08F5 sent in descriptor 1:7F33 = 8C 02 41 93 21 F5 08; P1260 and U1451 words at 1:7B52/1:7B54. Unlike CDAN4, the switch is cal byte 1:2067 ([Rf0+7]; Rf0 = 0x2060 from the table at 8:2062, loaded at 8:F062), read at 8:238E (boot), 0:47D4 (task head) and 0:3AEB (cut gate); it is 01, so PATS is on. R60 bit 3 is set at 0:48A4 (the task), 0:47EF (when R58 bit 7 is set, which also sets the counter to 4 at 0:4802) and 8:2397 (boot). Boot keeps it set when the start counter 0x08F7 is 4 or more, else clears it and counts up; authorising (0:4859-0:485C) clears R60 bit 3 and the counter. With R60 bit 3 set and the switch on, the gate at 0:3AE5-0:3AF1 sets R82 bit 6 (R60 bit 2 also sets it). INFERENCE: R60 bit 3 is the immobilised flag, and the image can start immobilised after 4 starts without an answer if 0x08F7 survives power-off. What R82 bit 6 stops, what R58 bit 7 means and whether 0x08F7 is in KAM are not traced. VID byte 9:FF13 = 00; its readers were not traced. Emulator (untested): patch 1:2067 to 00 and restore the zero code checksum, or hold 0x08F6 = 0x7F and 0x08F7 = 0 | INFERENCE | PATS, ROM |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum (tests/eec_v.rs proof 2); no 8065 interrupts, timers or HSO | FACT | EV, RUN |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. RUTH passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Owner-supplied from eecforum; the download URL was not recorded [RD]. The dump held bank 1 only to 1:DFFF; 1:A000-DFFF of the dump is all FF, which supports the INFERENCE that the missing 8 KB was blank on the module [RD][ROM].
 - The VID VIN field (9:FF80) holds 11 characters padded with spaces, not the 17 the RZASA, RZAU1 and MPAL6 images hold; it reads as a Ford of Europe VIN without its first six characters [ROM][WMP]. The serial is not reproduced here.
@@ -2183,7 +2183,7 @@ Census grouping (FACT, [EVC][ROM]): 8476 instructions: bank 0 4937, bank 8 1206,
 | DCL / CART | 'no' by the window-scan rule: no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; 0900-09FF swept as RAM (idle run on the 8065 core, about 6.1M instructions, each of the three images) | FACT | RUN, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used in the idle run, with 0C00-0C41 and 0C80-0C95 (the RZASA footprint in scan-8065.tsv) | FACT | RUN, WS |
 | PATS | not traced. P1260 is in the bank-1 DTC table at 1:8E1E (FACT), so the strategy can report an immobilised state. None of the traced designs is present, in any bank of any member: no NGIC9 'cmpb R0,[Rf0+63]' reader, no RZASA SET/CLEAR helper, fuel-cut test, CRC init 0x3791 or SCP report '41 93 06', no CDAN task, fuel-gate or boot switch pattern and no '43 97' header (FACT; a control run found these patterns in CBR2 and 12AF). VID byte 9:FF13 is 00 in all three; its readers are not traced. The design, enable and immobilised flag are open trace work, starting from the code that sets the P1260 entry | INFERENCE | ROM, RUN, PATS |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO. All three run 5M instructions from reset with no illegal opcode and no fetch outside ROM (121 watchdog resets) | FACT | EV, RUN |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all three images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 Per catch code:
 
@@ -2225,7 +2225,7 @@ Census grouping (FACT, [EVC][ROM]): 8535 instructions: bank 0 4937, bank 1 44, b
 | DCL / CART | 'no' by the window-scan rule in an idle run (no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; 83 window addresses hit, 147 watchdog resets). A static linear disassembly finds stores to 0F00, 0F01 and 0F1F (0:548F-0:63DE), which the run did not reach; on an 81C66 0F00-0F3F is the EBC, not a CART [WS] | FACT | RUN, WS, ROM |
 | DUCE | DUCE/HLOS window 0F40-0F6E used in the idle run (DCO writes to 0F40-0F5E, HLOS 0F61-0F6E), as stock CVAF1 | FACT | RUN, WS |
 | PATS | a PATS DTC, design not traced: P1260 is in the bank-1 DTC table at 1:8E1E, as in stock CVAF1 (8:A3B4 holds the word 1260 only as an operand). None of the three traced designs' byte patterns is present (NGIC9 'cmpb R0,[Rf0+63]'; RZASA SET/CLEAR helpers and CRC init 0x3791; CDAN task, fuel-gate and boot switch patterns) [PATS]. The design, switch and immobilised flag are open trace work for CVAF1 and JCOL alike. VID byte 9:FF13 = FF here (00 in the stock images); it is not a PATS switch in any traced image, and no on/off is read from it or from the tuner patch | INFERENCE | PATS, ROM, RUN |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO. eec-run: 5M instructions from reset, no illegal opcode, no fetch outside ROM; the window-scan run executes the tuner's routine at 8:FF57 | FACT | EV, RUN |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. JCOL_170919c2_NW passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Tuner edit (FACT, bytes and disassembly against CVAF1B6 [ROM]): 8:F80F 'an2b R90,ef' becomes 'call ff57'; the new routine 8:FF57-FFFF repeats that instruction, then walks a list at 0:FE00-FEF1 (all FF in stock) and copies the RAM words and bytes it names into a block from 0x1F20, then packs bits into 0x1Fxx. INFERENCE: a datalogging block. The window-scan run reads 1274, 1281 and 128C, entries of that list, which the stock images do not touch [RUN].
 - Other code bytes changed (FACT [ROM]): 0:F5E8-F5F0 ('ldb R46,[R0+7c0]; an2b R46,6d; jne' becomes 'ldb R46,#6d; stb R46,[R0+7c0]; je'); 8:33BA 'orb R89,40' becomes 'orb R9,40'; 9:97AA 'sjmp 97b7' skips a 'jnb B6,R92 / ldb [Rf6+212] / cmpb 2 / jgtu' test and 9:97C2-97C4 is FF; 9:DF5C-DF5D 'sjmp dfc7' becomes 00 FF; bytes 9:9514 0C->04, 9:982A 0A->02, 9:E5B9 DB->D9 (meaning not traced).
@@ -2260,7 +2260,7 @@ Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, b
 | DCL / CART | 'no' by the window-scan rule: no access to the CART control registers in an idle run of the window-scan tool on this image (its CBR2 control row equals the committed scan-8065.tsv row) | FACT | RUN, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used (mask option D(0F)) | FACT | RUN, WS |
 | PATS | a PATS fault code, no traced PATS design. P1260 is in the bank-1 DTC table at 1:91CC (the run of DTC words 1:91B6-1:9355), which holds no U1451 and no PATS B-code. None of the three traced designs is present: no NGIC9 reader of 1:20C3 (9b f0 63 00), no RZASA SET/CLEAR helper, CRC init 0x3791 or report header 41 93 06, no CDAN switch site, query header 43 97 or callback compare 99 7f 3b (the RZASA CRC-poly bytes 08 84 occur three times, none as a CRC instruction). 9:FF13 = 00, which is not a PATS switch in any traced image [PATS]. Which code sets P1260, and what it cuts, is not traced | FACT | ROM, PATS, RUN |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV, RUN |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. Roger_Stock fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open) | FACT | EV |
 
 - The VID block holds a 17-character VIN at 9:FF80-9:FF90; it is not reproduced here. Decoded [VIN]: WMI 1FT, series X17 = F-150 Super Cab Styleside 2WD ('97-'03) (INFERENCE, read by position from a flattened table), engine L = Triton 5.4 SOHC 16V, plant K = Kansas City Assembly; model-year character = 2000 [GK].
 - The VID copyright reads 'Copyright Ford Motor Co. 2002' while the part and VIN are 2000-01: the module carries a later calibration (INFERENCE) [ROM].
@@ -2296,7 +2296,7 @@ Census grouping (FACT, [EVC][ROM]): 6475 instructions, bank 8 6348; code in bank
 | DCL / CART | 'no' by a static pass only: linear eec-dis of banks 0 and 8 finds no [R0+d] operand in 0900-09FF or 1200-12FF and no CCR store (nn28/nn29) on any page; its page 0C and 0F operands are those of NGIC9A5 (class 'no' in [WS]). The dynamic window scan was not run | INFERENCE | RUN, WS |
 | DUCE | HLOS/DUCE registers 0F62-0F6E (0F62 stb x6, 0F6E stb x6, 0F64-0F68 stw), the same operand set as NGIC9A5; static pass only, names borrowed from NGIC9's window scan | FACT | RUN, WS |
 | PATS | a fixed-code receiver on HSI4, not the NGIC9 challenge/response. None of NGIC9's PATS bytes is in the image (no 'cmpb R0,[Rf0+63]' reader, no seed 0x7612, no learn key 0x5279/0x6073, no 'ldw 8060' TX word, no R9E disabled-branch bytes), while WANA (N9XL1) has all of them. The dispatcher at 8:2DCA calls 8:3521, which (gated by 1:20C9 polarity and R86.b4) times edges against 1:20BA = 0198 with window 1:20BC = 0030 and shifts bits into an 11-bit word. A match with 1:20C2 = 009B sets R86.b4 and ends reception; a match with 1:20C4 = 0764 (009B XOR 7FF, its complement) sets R7F.b5 without ending it; R7F.b5 is cleared on a 009B match or a bad bit interval (which also resets the shift word to FFFF), and any other word leaves it. The tick at 8:2FCB-8:3000 reads byte 1:20C8 = 01: when it is 0, or R86.b4 is already set, or either of the first two word compares (8:2FD8 against 1:20C0 = 07D0, 8:2FE2 against 1:20BE = FFFF) exits by jc, it goes to 8:2FFA, which masks HSI4 (Rc.b4), sets R86.b4 and clears R87.b6; after the third compare (8:2FEC against 1:20C6 = 005A) it either sets R87.b6 and unmasks HSI4 or only clears R87.b6. Every tick clears R87.b6 once R86.b4 is set, so R87.b6 means 'receiver armed, code not yet received'. Readers: 0:2461 copies R87.b6 into bit 4 of [R70+BE]; 0:3EB3-0:3EC3, when R7D.b7 and R87.b6 are set, calls 0:5212 on one of two paths chosen by R7F.b5; 0:5212 (20 callers) reads an inline word (0544 or 0542), sets bit 0 or 1 of that byte and counts at 048B or 048A, a fault-store pattern whose entry is not identified. Bank 1 DTC table holds P1259, P1260, P1269 at 1:7DFE-7E02, the same run as NGIC9's 1:815A. No CDAN SCP pattern, no U1451 word. VID 9:FF13 = 00. No reader that cuts spark or fuel was found | INFERENCE | RUN, ROM, PATS, SPUD, FMW |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO (eec-dis load: '8065 (EEC-V), 262144 bytes, 4 banks ... code checksum sums to 0'; not booted with eec-run) | FACT | EV, RUN |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. N9XJ6D7 passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Series 1 AU: 'AU ECU's starting with W are Series 1. 12xx ECU's are Series 2 and 22xx are Series 3' [FMW]; the hardware-id prefix WR2A fits [ROM].
 - The VID copyright is 1999; NGIC9's VIDs give 2000-02 [ROM]. 1:20C8 is here the byte that switches the HSI4 code receiver on (01), INFERENCE; in NGIC9 the same address is a keep-running rpm [ROM][PATS].
@@ -2331,7 +2331,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | DCL / CART | 'no' by the window-scan rule: 0900-09FF and most of 0C00-0C7F swept as RAM, single accesses at 0923/0934; the same 57 window addresses as NGIC9 12AF (idle run 2026-11-23, whose 12AF control row equals the committed scan-8065.tsv row) | FACT | RUN, WS |
 | DUCE | HLOS/DUCE registers 0F62-0F6E (0F62, 0F64, 0F66, 0F68, 0F6C, 0F6E), as NGIC9 | FACT | RUN, WS |
 | PATS | the NGIC9 PATS code, on by its enable byte (INFERENCE by code likeness; the bytes are FACT): cal byte 1:20BE = 01 (file offset 0x120BE; [Rf0+5E], Rf0 = 0x2060), where 1:20C3 is FF. The byte string cmpb R0,[Rf0+5E] (9B F0 5E 00) occurs exactly twice, at 8:321F (tick) and 8:C599 (manager), each where NGIC9 reads 1:20C3 (8:328E, 8:CA6D). The tick 8:321F-8:32A7 (137 bytes) equals NGIC9's at 120 positions (123 by sequence match; the differences are RAM and calibration offsets, and one andb R98,#7F missing). The manager matches NGIC9 up to its jne/sjmp-to-return; after it NGIC9 runs a second gate (9b 01 0b 12 00 ...) that WANA lacks. R9E bit-6 jnb tests: 4, as in NGIC9 (8:337F, 8:40B8, 8:40D0, 8:C86D). DTC words P1259/P1260/P1269 in bank 1 at 1:7F0C (NGIC9 1:815A, same neighbours). VID byte 9:FF13 = 00. Not re-traced here: the challenge/response behaviour of [PATS] (RX HSI4, TX HSO 0x0F, PIP edges dropped when immobilised, DTCs from self-test only). Emulator route: patch 1:20BE to 00, which moves the code checksum by 0x0001 (0000 to FFFF), so rebalance or accept P0605 | INFERENCE | ROM, RUN, PATS |
-| Emulator support | EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. N9XL1N6 fails the 8065 health verdict over 2M instructions from reset: HLOS entered (tests/eec_v_verdict.rs; open) | FACT | EV |
 
 - The calibration layout differs from NGIC9/NGICA: the bank-1 vectors at 1:2010 are 8460 8465 ... (NGIC9/NGICA: 86a4 86a9 ...), and the calibration pointer table at 8:2062 reads 2060 26BC 34FA 4832 502C 577E 5BBE 7C8A (12AF: 2060 26DC 3518 497E 5178 58CA 5D2C 7ED6) [ROM].
 - Catch-code prefix: 'The first letter is related to year of manufacture'; 'W*** and X*** codes are likely S1 PCMs, and 1*** and 2*** are S2/3 PCMs' (SPUD's unconfirmed rules) [SPUD]. fordmods: 'AU ECU's starting with W are Series 1' [FMW].
@@ -2366,7 +2366,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | DCL / CART | UNKNOWN: the window scan was not run on this image (no emulator run on 2026-11-25) | UNKNOWN | WS |
 | DUCE | UNKNOWN: not run, as dcl | UNKNOWN | WS |
 | PATS | UNKNOWN: the image was not traced; [PATS] covers the 2026-11-20 images only. VID byte 9:FF13 = 00 [ROM] | UNKNOWN | PATS, ROM |
-| Emulator support | not run: the repo copy meets image.rs rules 1-3 (bank map 0, 1, 8, 9) and its code checksum sums to zero by a Python copy of the loader's checks, so it should load on the EEC-V V1 core; tests/eec_v.rs proof 2 checks it on the next suite run | INFERENCE | EV, ROM |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. PYAF246 loads with its bank map and a zero code checksum, then fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open) | FACT | EV |
 
 - Downloaded 2026-11-25 without a login from the EFIDynoTuning forum, attachment id=7792 of topic t=1295, served as '2002 4.0 sport trac 2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (229376 bytes, sha256 f69637729b338b38e8e7cfa0c15b69eb6f2456a5c206007a4f7f3e09f22ef8f4). A PCMflash (Scanmatik) read of the poster's 2002 Sport Trac; whether it is stock is not stated (the file name dates the read 2023-11-26) [EFI1].
 - The same poster attached a file of the same name in 2023 (t=952, id=5305, 224 KiB); it was not downloaded, so whether it is byte-identical is UNKNOWN [EFI2].

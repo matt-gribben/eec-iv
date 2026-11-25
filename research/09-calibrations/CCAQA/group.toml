@@ -77,7 +77,7 @@ row = 58
 section = "eecv"
 strategy_name = { v = "CCAQA", label = "FACT", src = "S-EA, S-MS, S-MC" }
 catch_codes = { v = "A4X2, VML0", label = "FACT", src = "S-FS1, S-MC" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. A4X2 and VML0 pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "4467 instructions (identical in both)"
 notes = [
   "A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].",

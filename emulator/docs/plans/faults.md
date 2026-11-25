@@ -1389,7 +1389,7 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 - The gate for fault targets: a new `Capability::Faults`, or `labels` + `self_test`.
 - An `FMEM`/`FAULTS n` lamp (changes `DASH_LAMPS`) or a chip.
 - Whether VR lost belongs to faults or to E5. `EdisModule` failed (§1.7) has the same effect and follows the same decision.
-- Sequencing against `v2-groundwork`, which owns `periph.rs`, `bus65.rs` and `cpu65.rs` (edis-e4 build-plan.md:1083); faults F1 edits periph.rs and bus.rs.
+- Sequencing against `v2-groundwork`, which owns `periph.rs`, `bus65.rs` and `cpu65.rs` (edis-e4 build-plan.md:1083); faults F1 edits periph.rs and bus.rs. Answered: EEC-V V2 went first (built 2026-11-25); F1's A/D overlay hooks `Periph::ad_sample` and its HSI overlay the edge detection that feeds the 8065 HSI FIFO.
 
 ## 5. Phases
 
@@ -1410,5 +1410,5 @@ Default order: after the ignition switch **and** E4 S7 merge. E4 edits no periph
 | **EP3** (engine-physics) | Breathing versions of FE faults: vacuum leak as an orifice with Ψ(pr) after the MAF; EGR gas (orifice, dilution); exhaust restriction as exhaust pressure in VE and residual; carboned ISC as an orifice scaled on fn9256; cam timing in valve events | engine-physics EP3 |
 | **EP4** (engine-physics) | Per-event versions: compression as charge loss and effective CR; misfire and roughness as crank-speed ripple in PIP/CKP edge times; port film per cylinder (atomisation); cranking-speed variation. Ignition faults that depend on probability or cylinder pressure (§1.7): `Breakdown`, `WeakSpark`, `PrimaryShort`, wasted-spark polarity, bridged gaps (`gap_kv`) and `Crossfire`, with V_req from the cycle.rs pressure at the spark; KOER cylinder balance per event. Tests 71, 72 | engine-physics EP4 |
 | **EP5** (engine-physics) | Knock faults: octane, carbon (`Compression{factor > 1}`), hot spot; KI faults for knock-enabled strategies. Test 40 | engine-physics EP5 |
-| **M5** | `ClockScale`: the timebase through every `STATES_PER_SECOND` user. Test 48 | engine-physics EP1 (it touches the same plant code) |
-| **EEC-V** | HLOS countdown and state; misfire monitor stimulus; fuel-trim codes | eec-v.md X3; V2-V4; EP4 for the misfire monitor |
+| **M5** | `ClockScale`: the timebase through every `STATES_PER_SECOND` user. The timebase is per machine since EEC-V V2-0 (`Periph::states_per_second`, set by `[machine] states_per_second` since V2d); `ClockScale` multiplies it. Test 48 | engine-physics EP1 (it touches the same plant code) |
+| **EEC-V** | HLOS countdown and state (built: EEC-V V2g, `src/companion.rs`, `health::verdict` `hlos-entered`); misfire monitor stimulus; fuel-trim codes | eec-v.md X3; V2-V4; EP4 for the misfire monitor |

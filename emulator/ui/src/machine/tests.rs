@@ -1253,13 +1253,25 @@ pub(crate) fn repo_images() -> Vec<(String, PathBuf)> {
     out
 }
 
+/// The 8065 verdicts `tests/eec_v_verdict.rs` checks in (image path below
+/// `research/09-calibrations`, verdict), read at run time so no family is named here.
+fn checked_8065_verdicts() -> Vec<(String, String)> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence/eec-v/v2-verdict.tsv");
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    text.lines().skip(1).filter_map(|l| l.split('\t').collect::<Vec<_>>().get(..2).map(|f| (f[0].to_string(), f[1].to_string()))).collect()
+}
+
 /// Every member image of every repository ledger and group file, opened by its real path
 /// with no library: its own ledger is found beside it, it runs 20k states, every gate follows
-/// the profile, and the identity card builds. Nothing is written (no index).
+/// the profile, and the identity card builds. Nothing is written (no index). In a release
+/// build each banked (8065) member also runs to 2M instructions through the UI's machine and
+/// its health verdict must be the one `v2-verdict.tsv` records for it (EEC-V V2h).
 #[test]
 fn every_repo_strategy_loads() {
     let images = repo_images();
     assert!(images.len() >= 160, "{} images", images.len());
+    let checked = checked_8065_verdicts();
+    let mut health_runs = 0;
     for (key, path) in images {
         let name = path.display().to_string();
         let mut m = Machine::default();
@@ -1269,7 +1281,15 @@ fn every_repo_strategy_loads() {
         assert_eq!(m.strategy.map(|s| s.key()), Some(key.clone()), "{name}");
         m.break_on.watchdog = false;
         m.break_on.illegal = false;
-        m.run(u64::MAX, 20_000, || false);
+        let done = m.run(u64::MAX, 20_000, || false).instructions;
+        if !cfg!(debug_assertions) && m.cpu().is_some_and(|c| c.kind() == eec_emu::CpuKind::I8065) {
+            m.run(u64::MAX, 2_000_000 - done, || false);
+            let got = eec_emu::health::verdict(m.cpu().unwrap());
+            let got = if got.is_empty() { "OK".to_string() } else { got.join(",") };
+            let want = checked.iter().find(|(rel, _)| path.ends_with(rel)).map(|(_, v)| v.as_str());
+            assert_eq!(Some(got.as_str()), want, "{name}: the 8065 verdict");
+            health_runs += 1;
+        }
         for c in Control::ALL {
             let on = m.profile().is_some_and(|p| p.has(c.capability()));
             assert_eq!(m.gate(c).is_ok(), on, "{name} {c:?}");
@@ -1289,6 +1309,9 @@ fn every_repo_strategy_loads() {
         } else {
             assert_eq!(m.definition.is_some(), m.ledger.is_some_and(|l| l.definition.is_some()), "{name}");
         }
+    }
+    if !cfg!(debug_assertions) {
+        assert_eq!(health_runs, checked.len(), "every checked 8065 verdict is a repository member");
     }
 }
 

@@ -65,7 +65,7 @@ row = 67
 section = "eecv"
 strategy_name = { v = "MPAL6 (VID text MPAL6D2.HEX; CoreTuning row 'Truck,5.4L,2001,MPAL6D2,HIA0,MPAL6'; Moates chart row 'MPAL6 | HIA0')", label = "FACT", src = "S-ROM, S-CT, S-MC" }
 catch_codes = { v = "HIA0, matched on two keys: the VID text MPAL6D2 is the CoreTuning file name for HIA0, and the VID hardware-id field YU7ABHA is the FS1/obdtester part YU7A-12A650-BHA, catch code HIA0. 'Roger_Stock' is the uploader's file name", label = "FACT", src = "S-ROM, S-CT, S-FS1, S-OBDT, S-MC" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV, S-RUN" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. Roger_Stock fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open)", label = "FACT", src = "S-EV" }
 census = "7780 instructions: bank 0 5829, bank 1 44, bank 8 904, bank 9 1003; ROMBANK 0:64, 1:69, 8:27, 9:11 [EVC]. Bank 0 c23488e4, bank 8 1fe98935, bank 9 34e8c090: no bank shared with any other image; every bank differs from its nearest in about 97 % of its bytes (bank 0: CVAF1 DNL0 55900, RZAU1 CBR2 55939) [RUN]"
 notes = [
   "The VID block holds a 17-character VIN at 9:FF80-9:FF90; it is not reproduced here. Decoded [VIN]: WMI 1FT, series X17 = F-150 Super Cab Styleside 2WD ('97-'03) (INFERENCE, read by position from a flattened table), engine L = Triton 5.4 SOHC 16V, plant K = Kansas City Assembly; model-year character = 2000 [GK].",

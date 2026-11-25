@@ -997,7 +997,7 @@ roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
   - `"coil"` is refused: no surveyed strategy fires coils from the EEC (FACT for the six families
     of ignition-edis.md, GUFB included), so there is no kind for it to select.
 - **Reserved.** `hso_tick_us` is refused with "'hso_tick_us' is reserved: the crystal is [machine]
-  states_per_second (EEC-V V4)": the HSO tick is 12 states, so a 2.0 µs tick is an 18 MHz
+  states_per_second" (built in EEC-V V2d): the HSO tick is 12 states, so a 2.0 µs tick is an 18 MHz
   crystal, a machine-wide quantity (§4.18). `expected_cylinders` and `saw_formula` stay reserved
   ("(EDIS E4)"); PIPsC is the cylinder count and the SAW arithmetic is the same in every family
   surveyed, so neither is needed.
@@ -1113,7 +1113,9 @@ strategy's own listing, not a choice. Keys of an item:
 ### 4.18 Reserved names (refused in 4a, listed so no one invents others)
 
 - **Sections:**
-  - `[machine]`: `states_per_second`, `lsi_model`, `mmio`, `bank_map`, `pats_state` (EEC-V V4;
+  - `[machine]`: `states_per_second` (3-30 MHz crystal at three clocks per state) and
+    `word_direct_a0` (`odd_bank` or `ignored`) are **built** (EEC-V V2d, `MachineProfile`, applied
+    at load and reset); `lsi_model`, `mmio`, `bank_map`, `pats_state` stay reserved (EEC-V V4;
     eec-v.md §6 lists these, the code-table address in `[self_test] code_table` and the KAM
     ranges in `[profile] kam`);
   - `[checksum]` (workbench phase 5);
@@ -1943,7 +1945,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `ignition.rs` `EngineGeometry::v8_a9l`, `standard`, `TfiParams`, EDIS params and the TFI `Param` sources | Stays (EHV: engine and module hardware). `IoMap` no longer reads `v8_a9l().bank_of`. |
 | `cycle.rs` `knock_tau` (42-57) | Stays (PM, fitted against A9L) |
 | `cycle.rs` `FuelProps::GASOLINE.stoich` (251-253) | Stays (EHV) |
-| `periph.rs` `TIMER_PRESCALE`, `STATES_PER_SECOND` | Stays (M) until EEC-V V4 `[machine]` |
+| `periph.rs` `TIMER_PRESCALE`, `STATES_PER_SECOND` | `STATES_PER_SECOND` is the default of `[machine] states_per_second` (EEC-V V2d); `TIMER_PRESCALE` stays (M) |
 | `bus.rs` `EXT_IO`, `input_ports` | Stays (M); ports registered from the bench profile |
 | `identity.rs` comments; "A9L-style" checksum search | Stays (M, doc) |
 | `lib.rs:10` doc "an A9L-specific bench harness" | doc: "a profile-driven bench harness" |

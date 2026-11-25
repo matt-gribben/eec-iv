@@ -81,7 +81,7 @@ row = 65
 section = "eecv"
 strategy_name = { v = "CVAF1 (VID text CVAF1B7.HEX, CVAF1AX.HEX, CVAF1B6.HEX)", label = "FACT", src = "S-ROM, S-CT, S-MC, S-MS" }
 catch_codes = { v = "DNL0, BNQ0, MEZ0: CVAF1B7 = DNL0, CVAF1AX = BNQ0, CVAF1B6 = MEZ0 [CT], and each VID part field is the FS1 part number for that code [FS1]; DNL0 is also the file name", label = "FACT", src = "S-ROM, S-CT, S-FS1, S-MC" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO. All three run 5M instructions from reset with no illegal opcode and no fetch outside ROM (121 watchdog resets)", label = "FACT", src = "S-EV, S-RUN" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all three images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "8476 instructions: bank 0 4937, bank 8 1206, bank 9 2289 (identical in all three); banks 0 and 8 byte-identical (sha prefixes 57e64341, 1b4f6717), bank 9 identical below the VID block (9:2000-FEFF 78b97f6d). No bank matches any other EEC-V image: the nearest bank 0 among the 39 earlier images is RZAU1 CBR2, 55962 bytes different [EVC][RUN]"
 notes = [
   "DNL0 and MEZ0 (both manual [FS1]) differ by 13 bytes, all in bank 1 (1:2004-200A, 1:7CF2-7CF5, 1:8A4C-8A53), and in the VID block; BNQ0 (automatic) differs from both by 676 bank-1 bytes [RUN][ROM].",

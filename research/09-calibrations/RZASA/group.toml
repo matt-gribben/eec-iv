@@ -67,7 +67,7 @@ row = 63
 section = "eecv"
 strategy_name = { v = "RZASA (VID text RZASAM5.HEX)", label = "FACT", src = "S-ROM, S-M64, S-MS" }
 catch_codes = { v = "JHM1: the VID text RZASAM5 and part field 3U7AAMB match the CoreTuning row 'MARAUDER, 4.6L, 2003, RZASAM5, JHM1' and the FS1 JHM1 part 3U7A-12A650-AMB; a tuner edited this VID ([EV] §4). MPON_200601b3b2 is a file name", label = "INFERENCE", src = "S-ROM, S-CT, S-FS1, S-EV" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. MPON fails the 8065 health verdict over 2M instructions from reset: watchdog reset; its ticks are held off by PATS frames sent with interrupts off (tests/eec_v_verdict.rs; open)", label = "FACT", src = "S-EV" }
 census = "9313 instructions (differs from CBR2 in every bank)"
 notes = [
   "A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.",

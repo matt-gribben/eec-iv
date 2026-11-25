@@ -270,7 +270,7 @@ row = 56
 section = "eecv"
 strategy_name = { v = "CDAN4 (VID text CDAN4xx.HEX in all 23)", label = "FACT", src = "S-EA, S-ROM, S-MS, S-MX" }
 catch_codes = { v = "BBS4, CCA1, DDX3, DDX4, FTE1, GGL4, GLS0, HDD0, HPP4, HYY1, JJT0, JPA1, JZP4, KFF4, KZA1, LJC1, LLX4, NNC1, NYC0, PCL4, RCX5, SPP5, ZXA4 (file names; the DDX3 file's own VID reads CDAN4C5 / F6ZFME, DDX4's calibration: see the per-catch-code table)", label = "FACT", src = "S-EA, S-MC, S-ROM" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; BBS4 boots through banking to the I/O-expander poll", label = "FACT", src = "S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all 23 images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "6828 instructions: bank 1 3052, bank 8 3776; ROMBANK 1:31, 8:12, 15:3 (identical in all 23)"
 notes = [
   "The second VID field starts F6ZF, F7ZF, F6PF, F7SF or F6SF; copyright 1996 or 1997 [ROM].",

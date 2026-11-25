@@ -67,7 +67,7 @@ row = 59
 section = "eecv"
 strategy_name = { v = "CQAB1 (VID text CQAB1G3.HEX)", label = "FACT", src = "S-ROM, S-EA, S-MC" }
 catch_codes = { v = "XDT2", label = "FACT", src = "S-FS1, S-MC" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; XDT2 boots through banking to the I/O-expander poll", label = "FACT", src = "S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. XDT2 passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "6782 instructions; 7 ROMBANK sites target bank 0 (open question in eec-v.md §10)"
 notes = [
   "[MS] lists only 'cqab1.def (edit only)'. Siblings XDT0/1/3 are also 1997 Explorer 5.0 automatic [FS1]; [MC] puts XDT3 under CQAB2.",

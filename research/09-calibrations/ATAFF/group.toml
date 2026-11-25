@@ -78,7 +78,7 @@ row = 64
 section = "eecv"
 strategy_name = { v = "ATAFF (VID text ATAFFE2.HEX; read as strategy ATAFF plus calibration E2, as NGICA2Z is read; no source lists ATAFF)", label = "INFERENCE", src = "S-ROM" }
 catch_codes = { v = "RUTH (from the folder and the file name; no label, listing or VID field gives it. It has the shape of a Ford of Europe catch code, a four-letter word like RARE on the -MF module [A24] and DUNE on the 1.8 TD -JC module [WECU], so it is less likely to be only the uploader's name for the dump)", label = "INFERENCE", src = "S-RD, S-CAT, S-A24, S-WECU" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum (tests/eec_v.rs proof 2); no 8065 interrupts, timers or HSO", label = "FACT", src = "S-EV, S-RUN" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. RUTH passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "5472 instructions: bank 0 3083, bank 1 44, bank 8 909, bank 9 1436; ROMBANK 0:47, 1:81, 8:10, 9:7; code in banks 0, 8 and 9 (sha prefixes bank 0 6a589cea, bank 8 b858f100; bank 9 code 9:2000-FEFF e0cba898); no bank matches any other EEC-V image [EVC][RUN]"
 notes = [
   "Owner-supplied from eecforum; the download URL was not recorded [RD]. The dump held bank 1 only to 1:DFFF; 1:A000-DFFF of the dump is all FF, which supports the INFERENCE that the missing 8 KB was blank on the module [RD][ROM].",

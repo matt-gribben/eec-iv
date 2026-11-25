@@ -151,7 +151,7 @@ row = 60
 section = "eecv"
 strategy_name = { v = "NGIC9 (VID text NGIC9xx.HEX)", label = "FACT", src = "S-ROM, S-DT" }
 catch_codes = { v = "12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12XC, 12ZE, 22AB (file-name prefixes, and the VID hardware-id fields 1R23xx/2R23xx agree; the pcmhacking file named 12NC holds the 12ZE calibration, VID 1R23ZE)", label = "FACT", src = "S-SPUD, S-DT, S-ROM, S-CAT" }
-emulator_support = { v = "EEC-V V1 core only: loads with its bank map and a zero code checksum; no 8065 interrupts, timers or HSO; NGIC9A5 boots through banking to the I/O-expander poll", label = "FACT", src = "S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all twelve images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
 census = "banks 0 and 8 byte-identical in all twelve (sha prefixes 1edd26dd, bbfecb80); 6955 instructions, bank 8 6828 (identical in all twelve)"
 notes = [
   "Per catch code [DT] BIN-DECODER.txt: 12AF std manual 3.23 Forte/Futura/S; 12BE std auto 3.08 (old revision); 12BF std auto 3.08; 12CD VCT auto 3.45 Ghia VCT; 12FD std auto 3.23 ute; 12VC HP auto 3.45 XR6 HP; 12WD VCT manual 3.45 XR6 VCT; 12XC VCT auto 3.45 XR6 VCT; 12ZE std auto 3.08 Tickford dual fuel; 22AB VCT manual 3.45 XR6 VCT ute with a 180 km/h limiter. [SPUD] agrees except 22AB (I6, not VCT).",

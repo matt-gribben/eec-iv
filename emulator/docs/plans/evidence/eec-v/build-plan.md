@@ -1605,6 +1605,16 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Acceptance.** The tests; the regression byte-identical.
 - **Rules.** R-pace, R-ui, R-shots, R-trace, R-regress, R-catalogue (P3MA), R-words.
 - **Size.** About 350 lines of code, 250 of tests.
+- **Built** (`eecv-v2`, `375b583`, 2026-11-25). As planned, with these notes:
+  - `src/companion.rs` `Hlos`: the keys and the word count at 0x0F60-0x0F61, one count per 18
+    states (`DUCE_CYCLE_STATES`); `hlos_counts_are_the_roms`, `hlos_counts_down_and_is_rewritten`
+    (the watchdog is off in the synthetic stop, or it resets the halted CPU first), `ebc_never_receives`.
+  - `harness::lose_ram` on an 8065 keeps 0x0024-0x03FF and the KAM range, clears the rest of
+    external RAM and refills data-bank-1 RAM with 0xFF; `power_down` uses it.
+  - Not built: the DUCE PWM/VFS registers and the overvoltage flag (V4e); P3MA's `key_cycle`
+    (no traced single KAM range, so the key stays gated on 8065 images and shot 117 shows State
+    after a reset); the per-(bank, address) ROM-write log (the window log counts accesses only).
+  - eec-run `--windows` prints the census. **Shots 116-118 owed.**
 
 ### V2h. The 8065 verdict on every banked image; proofs 2, 3 and 5; V2 docs
 
@@ -1647,6 +1657,35 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Rules.** R-pace, R-release, R-ui, R-shots, R-trace, R-regress, R-catalogue, R-merge (end of
   phase), R-words.
 - **Size.** About 200 lines of code, 500 of tests, docs.
+- **Built** (`eecv-v2`, 2026-11-25), with these notes:
+  - **V2.2** `tests/eec_v_verdict.rs` `every_banked_image_passes_the_8065_verdict`: 53 images (the
+    52 catalogued banked images and P3M), 2M instructions each from reset, eight threads, no
+    stimulus; the verdict and p30 count per image are the checked file
+    `docs/plans/evidence/eec-v/v2-verdict.tsv`. **48 of 53 pass.** Asserted for the families every
+    image of which passes (ATAFF, CCAQA, CDAN4, CDAN6, CQAB1, CVAF1, JCOL, N9XJ6, NGIC9, NGICA,
+    P3MA); recorded, not asserted, for CBR2 (RZAU1), MPON (RZASA), Roger_Stock (MPAL6) and
+    PYAF246 (PYAF2), each `watchdog-reset`, and N9XL1N6 (N9XL1), `hlos-entered`. Open (R-trace
+    for the next step that touches them): RZASA's ticks are held off by its PATS frames sent
+    with I = 0 (V2e note); the other four are not traced.
+  - p30 counts in 2M instructions: NGIC9/NGICA 1,841-1,896 (the 6,000-tick p31 phase; the
+    switch and `ngic_p31_switches_to_2000` are not built), CDAN4/CDAN6/CQAB1/CCAQA 2,721-2,739,
+    CVAF1/JCOL 2,086-2,090, N9XJ6 2,116, RUTH 2,764, P3M 2,685.
+  - **V2.5** the same test writes `docs/plans/evidence/eec-v/window-census.tsv` (image, window,
+    reads, writes) as a checked file; `EEC_V_WRITE=1` rewrites both.
+  - **V2.3 not built.** `proof3_harness` needs the companion receive protocol beyond GW's H4 row
+    (the 0x0F02 poll words between frames) and the writer of R7D bit 7 (NGIC9 0:388F); neither
+    is traced. BBS4 `8:945B` and NGIC9 `0:450C` stay unreached (as V2-R item 4 expects).
+  - eec-run's verdict is `health::verdict` (V2b-V2g); nothing per family is compiled in.
+  - ui `every_repo_strategy_loads`: in a release build every banked member runs to 2M
+    instructions through `Machine` and its verdict must equal its `v2-verdict.tsv` row (read at
+    run time); the debug run stays at 20k states.
+  - Catalogue: every EEC-V group's and P3MA's `emulator_support` cell rewritten once for V2, from
+    the verdict file (S-EV).
+  - Docs: `eec-v.md` status line, `emulator/README.md` (M8 row, the 18 MHz key, the 8065 line),
+    `ledger-format.md` `[machine]` (built keys), `faults.md` (M5, the EEC-V row, the sequencing
+    question). The rest of §4's V2 list (io-timing D-lines, tables.md, emulator-deltas.md,
+    families.md, chipset.md, GW totals, ui-shots README) is not updated: **owed**.
+  - **Shots 119-121 owed** (with 98-118): `shoot.sh` is macOS-only.
 
 ---
 ### V3-R (research). The key census, the listing and the 8065 table hook
