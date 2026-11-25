@@ -54,7 +54,7 @@ use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice}
 use crate::harness::{A9lBench, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger};
 use crate::library;
 use crate::machine_with_rom;
 use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
@@ -834,8 +834,8 @@ impl Plant {
     fn owned_ports(&self) -> &'static [u16] {
         match self {
             Plant::None => &[],
-            Plant::Bench(b) => std::slice::from_ref(&b.profile().fpm_port),
-            Plant::Engine(e) => std::slice::from_ref(&e.cfg.ledger.bench().fpm_port),
+            Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
+            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
         }
     }
 }
@@ -934,12 +934,14 @@ struct Inputs {
     /// `dcl_attach` leaves those inputs as they are.
     ad_set: u16,
     hsi_set: bool,
+    /// An A/D channel held at fixed counts (an STI grounded on an A/D line), over the plant.
+    ad_hold: Option<(u8, u16)>,
 }
 
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None }
     }
 }
 
@@ -979,7 +981,7 @@ pub struct CalEdit {
     pub new: Vec<u8>,
 }
 
-/// The STO line's edges, moved out of the core's LSO log after every run.
+/// The STO line's edges, moved out of the core's LSO or HSO log after every run.
 #[derive(Clone, Debug, Default)]
 struct StoTrack {
     edges: Vec<PortChange>,
@@ -1027,7 +1029,7 @@ impl DclLink {
 struct Stepper<'a> {
     st: &'a mut State,
     profile: Option<&'a PhaseProfile>,
-    sto_bit: Option<u8>,
+    sto_line: Option<Pin>,
     since_harvest: u64,
 }
 
@@ -1054,7 +1056,7 @@ impl dcl::Machine for Stepper<'_> {
             self.since_harvest += 1;
             if self.since_harvest >= HARVEST_EVERY {
                 self.since_harvest = 0;
-                harvest(st, self.sto_bit);
+                harvest(st, self.sto_line);
             }
         }
     }
@@ -1077,7 +1079,8 @@ struct Image {
     /// The code the identity walk reached (instruction starts), for lookup details.
     code: identity::CodeMap,
     /// How the session's ledgers relate to it on the definition side: `Registry::match_image`,
-    /// or `Registry::related` when the verified ledger has no definition (a stub).
+    /// or `Registry::related` when the verified ledger has no definition (a stub) or marks its
+    /// definition as known wrong for the image's member (`definition_differs`).
     ledger_match: LedgerMatch,
     /// The definition side of that match.
     matched: DefinitionMatch,
@@ -1086,6 +1089,10 @@ struct Image {
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
     ledger: Option<&'static StrategyLedger>,
+    /// That ledger withholds its definition from this image (F14,
+    /// [`StrategyLedger::withholds_definition`]): `has(Definition)` is false although the ledger
+    /// declares it.
+    definition_withheld: bool,
     /// Where that ledger (or EEC-V group) was found: beside the image's file, in the session's
     /// ledgers, or nowhere ([`library::locate`]).
     located: library::Located,
@@ -1100,9 +1107,10 @@ impl Image {
         self.ledger.map(|l| &l.profile)
     }
 
-    /// Whether the verified ledger declares `c`.
+    /// Whether the verified ledger declares `c` for this image: `definition` not where the
+    /// ledger withholds it (F14).
     fn has(&self, c: Capability) -> bool {
-        self.profile().is_some_and(|p| p.has(c))
+        self.profile().is_some_and(|p| p.has(c)) && !(c == Capability::Definition && self.definition_withheld)
     }
 
     /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
@@ -1111,9 +1119,9 @@ impl Image {
         self.profile().and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
     }
 
-    /// The STO line's LSO bit, when the self-test profile gives it.
-    fn sto_bit(&self) -> Option<u8> {
-        self.profile().and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit)
+    /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
+        self.profile().and_then(|p| p.self_test.as_ref()).map(|t| t.sto_line)
     }
 
     fn contains(&self, addr: u16, len: usize) -> bool {
@@ -1521,9 +1529,12 @@ impl Session {
         let ledger = located.ledger();
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
-        // (ledger-format.md §14.7).
+        // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
+        // it (`definition_differs`, §4.2, §5.2, F14): it is served no definition, and `info`'s
+        // capabilities leave `definition` out (`Image::has`).
+        let withheld = ledger.is_some_and(|l| l.withholds_definition(&bytes, &id.calibration.to_string()));
         let ledger_match = match ledger {
-            Some(l) if l.definition.is_some() => LedgerMatch::Verified(l),
+            Some(l) if l.definition.is_some() && !withheld => LedgerMatch::Verified(l),
             _ => registry.related(&cpu.bus, &map, &id),
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
@@ -1542,6 +1553,7 @@ impl Session {
             matched,
             definition,
             ledger,
+            definition_withheld: withheld,
             located,
             phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
         };
@@ -1599,9 +1611,9 @@ impl Session {
         self.image().map_or_else(default_pips_per_rev, Image::pips_per_rev)
     }
 
-    /// The STO line's LSO bit, when the self-test profile gives it.
-    fn sto_bit(&self) -> Option<u8> {
-        self.image().and_then(Image::sto_bit)
+    /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
+        self.image().and_then(Image::sto_line)
     }
 
     /// The legacy zero-time key cycle; refused while the key is Off or Acc (build plan D21),
@@ -1745,7 +1757,7 @@ impl Session {
     /// table cursor and the instruction, or unpowered time) until `limit` says stop.
     fn advance(&mut self, limit: RunLimit) -> RunTotals {
         let Loaded { image, state: st } = self.loaded_mut();
-        let sto_bit = image.sto_bit();
+        let sto_line = image.sto_line();
         let profile = image.phase_profile.as_ref().ok();
         let start = st.cpu.states;
         let mut t = RunTotals::default();
@@ -1780,7 +1792,7 @@ impl Session {
                 since_harvest += 1;
                 if since_harvest >= HARVEST_EVERY {
                     since_harvest = 0;
-                    harvest(st, sto_bit);
+                    harvest(st, sto_line);
                 }
             }
             match slot.edge {
@@ -1795,7 +1807,7 @@ impl Session {
                 _ => {}
             }
         }
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         t.states = st.cpu.states - start;
         t
     }
@@ -1937,9 +1949,9 @@ impl Session {
     fn outputs(&mut self, last: Option<usize>) -> Response {
         let n = last.unwrap_or(DEFAULT_OUTPUTS);
         check(n <= MAX_OUTPUT_HISTORY, || format!("last must be 0-{MAX_OUTPUT_HISTORY}"))?;
-        let sto_bit = self.sto_bit();
+        let sto_line = self.sto_line();
         let st = self.st_mut();
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         let secs = |s: u64| Value::from(s as f64 / STATES_PER_SECOND as f64);
         let o = &st.outputs;
         let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
@@ -1973,10 +1985,15 @@ impl Session {
         let ledger = self.img().ledger;
         let st = self.st_mut();
         if st.plant.kind() != kind {
-            if let Plant::Engine(e) = &mut st.plant {
-                // The engine leaves: stop its crank signal and road-speed pulses.
-                e.key_off(&mut st.cpu);
-                st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+            match &mut st.plant {
+                Plant::Engine(e) => {
+                    // The engine leaves: stop its crank signal and road-speed pulses.
+                    e.key_off(&mut st.cpu);
+                    st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                }
+                // The bench leaves: its IDM heartbeat stops.
+                Plant::Bench(b) => b.leave(&mut st.cpu),
+                Plant::None => {}
             }
             // The plant's input ports go with it (the next plant sets its own on its first update).
             let ports = st.plant.owned_ports();
@@ -2019,7 +2036,7 @@ impl Session {
         // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
         // the module's commanded advance (on A9L, Saftot).
         // Gate: CONSUMERS[dashboard] "session engine commanded spark".
-        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), &st.cpu).spark_adv)))
+        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -2212,10 +2229,11 @@ impl Session {
     }
 
     /// What [`crate::details`] builds bundles from: this session's machine, lookup record, code
-    /// map, identity and verified ledger.
+    /// map, identity and verified ledger, whose table and curve entries are left out when the
+    /// ledger withholds its definition from the image (F14).
     fn details_scope(&self) -> details::Scope<'_> {
         let (img, st) = (self.img(), self.st());
-        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, image: &img.name }
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, definition_withheld: img.definition_withheld, image: &img.name }
     }
 
     fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {
@@ -2343,13 +2361,16 @@ impl Session {
     fn a9l_readings(&self) -> Response {
         // Gate: CONSUMERS[dashboard] "session a9l_readings".
         let p = self.need(Capability::Dashboard, "a9l_readings", "")?;
-        let r = A9lReadings::read_with(p.dashboard.as_ref().expect("declared"), &self.st().cpu);
+        let d = p.dashboard.as_ref().expect("declared");
+        let phase = self.image().and_then(|i| i.phase_profile.as_ref().ok());
+        let r = A9lReadings::read_with(d, phase, &self.st().cpu);
         Ok(map([
             ("rpm", r.rpm.into()),
             ("cranking", r.cranking.into()),
             ("underspeed", r.underspeed.into()),
             ("synced", r.synced.into()),
-            ("fuel_in_sync", r.fuel_in_sync.into()),
+            // null where the profile maps no sequential-fuel flag (§4.13).
+            ("fuel_in_sync", if d.fuel_in_sync.is_some() { r.fuel_in_sync.into() } else { Value::Null }),
             ("ect_f", r.ect_f.into()),
             ("act_f", r.act_f.into()),
             ("vbat", r.vbat.into()),
@@ -2367,11 +2388,12 @@ impl Session {
     /// Decoded STO blocks; none without a self-test profile.
     // Gate: CONSUMERS[self_test] "session sto_blocks".
     fn sto_blocks(&mut self) -> Vec<StoBlock> {
-        let Some(bit) = self.sto_bit() else { return Vec::new() };
+        let Some(line) = self.sto_line() else { return Vec::new() };
+        let order = self.image().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order);
         let st = self.st_mut();
-        harvest(st, Some(bit));
+        harvest(st, Some(line));
         let now = st.cpu.bus.periph.states;
-        let mut blocks = sto::decode(&sto::pulses(&st.sto.edges, bit, 0, st.sto.gap.unwrap_or(now)));
+        let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now)), order);
         if st.sto.gap.is_some() {
             blocks.pop();
         }
@@ -2794,14 +2816,14 @@ impl Session {
     /// the outputs. The caller has checked that the link is attached.
     fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
         let Loaded { image, state: st } = self.loaded_mut();
-        let sto_bit = image.sto_bit();
+        let sto_line = image.sto_line();
         let profile = image.phase_profile.as_ref().ok();
         let mut link = st.link.take().expect("checked by the caller");
         let r = {
-            let mut m = Stepper { st: &mut *st, profile, sto_bit, since_harvest: 0 };
+            let mut m = Stepper { st: &mut *st, profile, sto_line, since_harvest: 0 };
             f(&mut link.client, &mut m)
         };
-        harvest(st, sto_bit);
+        harvest(st, sto_line);
         st.link = Some(link);
         r
     }
@@ -3237,14 +3259,14 @@ impl RoutineHost for Session {
         let Loaded { image, state } = self.loaded.as_ref()?;
         let d = image.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        Some(state).filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, &s.cpu))
+        Some(state).filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, image.phase_profile.as_ref().ok(), &s.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
         let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return };
         let Some(t) = image.profile().and_then(|p| p.self_test.as_ref()) else { return };
-        let m = 1u8 << t.sti_hsi;
-        st.inputs.hsi = if grounded { st.inputs.hsi & !m } else { st.inputs.hsi | m };
+        st.inputs.hsi = t.apply_sti(&mut st.cpu.bus.periph, st.inputs.hsi, grounded);
+        st.inputs.ad_hold = st.cpu.bus.periph.ad_hold;
         apply_inputs(st);
     }
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle" (through the session key_cycle gate).
@@ -3413,8 +3435,9 @@ fn generator_pins(st: &State) -> u8 {
 
 /// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
 /// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
-/// rate changes), and the pin levels on pins no generator drives. With unchanged inputs it
-/// changes nothing.
+/// rate changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
+/// rest-low lines are its own (`A9lBench::owned_hsi`), so they are left to it. With unchanged
+/// inputs it changes nothing.
 fn apply_inputs(st: &mut State) {
     let owned_ad = st.plant.owned_ad();
     let owned_hsi = st.plant.owned_hsi();
@@ -3426,6 +3449,7 @@ fn apply_inputs(st: &mut State) {
         want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
     }
     let p = &mut st.cpu.bus.periph;
+    p.ad_hold = st.inputs.ad_hold;
     for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&st.inputs.ad).enumerate() {
         if owned_ad >> ch & 1 == 0 {
             *input = v;
@@ -3446,12 +3470,13 @@ fn apply_inputs(st: &mut State) {
     p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
 }
 
-/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (LSO bit
-/// `sto_bit`, from the self-test profile) into the STO record, then empties both core logs. Runs at least every [`HARVEST_EVERY`]
-/// instructions, so neither core log fills (the LSO log holds 100,000 changes, the HSO log
-/// 10,000 commands).
+/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (from the
+/// self-test profile: an LSO bit, or an HSO channel's commands) into the STO record, then
+/// empties both core logs. Runs at least every [`HARVEST_EVERY`] instructions, so neither core
+/// log fills (the LSO log holds 100,000 changes, the HSO log 10,000 commands). If the HSO log did
+/// fill (`hso_lost` grew), an HSO line's record stops at its last logged command.
 // Gate: CONSUMERS[self_test] "session STO harvest" (no STO record without a self-test profile).
-fn harvest(st: &mut State, sto_bit: Option<u8>) {
+fn harvest(st: &mut State, sto: Option<Pin>) {
     let p = &mut st.cpu.bus.periph;
     let out = &mut st.outputs;
     for ch in &p.lso_log {
@@ -3460,12 +3485,21 @@ fn harvest(st: &mut State, sto_bit: Option<u8>) {
     out.lso_total += p.lso_log.len() as u64;
     out.hso_total += p.hso_log.len() as u64;
     let fired = p.hso_fired.saturating_sub(out.hso_fired_seen);
-    out.hso_lost = out.hso_lost.saturating_add(fired.saturating_sub(p.hso_log.len() as u64));
+    let lost = fired.saturating_sub(p.hso_log.len() as u64);
+    out.hso_lost = out.hso_lost.saturating_add(lost);
     out.hso_fired_seen = p.hso_fired;
+    if let Some(Pin::Hso(ch)) = sto {
+        if st.sto.gap.is_none() {
+            sto::hso_changes(&p.hso_log, ch, &mut st.sto.level, &mut st.sto.edges);
+            if lost > 0 {
+                st.sto.gap = Some(p.hso_log.last().map_or(p.states, |e| e.state));
+            }
+        }
+    }
     for e in p.hso_log.drain(..) {
         push_bounded(&mut out.hso, e);
     }
-    if let Some(bit) = sto_bit {
+    if let Some(Pin::Lso(bit)) = sto {
         let m = 1u8 << bit;
         for ch in &p.lso_log {
             let on = ch.value & m != 0;
@@ -3479,6 +3513,15 @@ fn harvest(st: &mut State, sto_bit: Option<u8>) {
         }
     }
     p.clear_lso_log();
+}
+
+/// The bit of an STO record's edges that carries the line: the LSO bit as logged, bit 0 for an
+/// HSO line ([`sto::hso_changes`]).
+fn sto_edge_bit(line: Pin) -> u8 {
+    match line {
+        Pin::Lso(b) => b,
+        _ => 0,
+    }
 }
 
 /// The ignition as the session reports it: what it is and why, what the module asked for
@@ -3496,17 +3539,23 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         .collect();
     let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
     let unscoped: Vec<Value> = st.params.iter().filter(|p| p.label == crate::ignition::UNSCOPED).map(|p| p.name.into()).collect();
-    map([
-        ("kind", st.kind.name().into()),
-        ("choice", e.ctl.ignition.name().into()),
-        ("from_calibration", src.from_calibration.into()),
-        ("hphidres", src.hphidres.into()),
+    // `selector` is the selector byte as read, absent when the profile has no selector;
+    // `hphidres` is GUFB's name for it, kept for readers of that key.
+    let selector_id = e.ignition_selector_id();
+    let mut v: Vec<(&str, Value)> = vec![("kind", st.kind.name().into()), ("choice", e.ctl.ignition.name().into()), ("from_calibration", src.from_calibration.into())];
+    if selector_id.is_some() {
+        v.push(("selector", src.selector.into()));
+    }
+    if selector_id == Some("hphidres") {
+        v.push(("hphidres", src.selector.into()));
+    }
+    v.extend([
         ("pipsc", src.pipsc.into()),
         ("pipsc_ignored", src.pipsc_ignored.into()),
         ("cylinders", g.cylinders().into()),
         ("pips_per_rev", g.pips_per_rev().into()),
         ("firing_order", g.firing_order.clone().into()),
-        ("spark_only", (g.cylinders() as usize != e.cfg.io.inj_hso.len()).into()),
+        ("spark_only", (g.cylinders() as usize != e.fuelled_cylinders()).into()),
         ("synced", st.synced.into()),
         ("los", st.los.into()),
         ("saw_us", st.saw_us.into()),
@@ -3530,7 +3579,8 @@ fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("defaults", Value::List(defaults)),
         ("unscoped", Value::List(unscoped)),
         ("params", Value::List(params)),
-    ])
+    ]);
+    map_vec(v)
 }
 
 /// Checks `s` and applies it to the engine: the one place an engine command takes effect, for

@@ -18,11 +18,12 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 | Rows with no entry (gated or unread, static scan) | 82, a lower bound |
 | `undefined` after a 5 s idle, before and after these entries | 116 and 116 |
 
-The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
-have no effect yet. The CZAW0 ledger declares no capability, so the session applies no
-definition from it (ledger-format §6.1, §14.7). Declaring `definition` needs `identity.name`,
-a `code.sig` for this strategy (`identity.signature`), and an update to the stub assertions in
-`emulator/tests/ledger_catalogue.rs`.
+The entries apply: the CZAW0 ledger declares `definition` with `identity.name` and a
+`code.sig` (EDIS E4 step S1b), so a session or the UI that opens the image serves the
+definition (ledger-format §6.1). `emulator/tests/ledger_definitions.rs` checks that the image
+looks up every defined table it reads with the defined column count under the part-load run
+of this census. The names the UI shows are plain words; each entry's `note` keeps the ROM's
+own terms ("In the ROM's terms: ...").
 
 ## Files
 
@@ -35,6 +36,9 @@ a `code.sig` for this strategy (`identity.signature`), and an update to the stub
 | `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel`, `cold` and their `*_details` twins are the census runs. `ab.jsonl` is the census A/B check. `b1-ab1`, `b1-p1`, `b2-ab_part`, `b3-ab3` and `b3-vars` are the batch pokes and RAM reads the traces cite. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census from the run outputs; `args.py` and `stubs.py` decode the inline lookup arguments; `gated.py` is the static scan behind `gated.tsv`; `ab_gen.py` writes `ab.jsonl`. |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
+| `profile-trace.md` | The engine profile's ROM trace (ignition, A/D map, HSI, outputs, injectors, self-test, dashboard, phase, limits) and the runs that closed its open items (section 14). The ledger's profile sections cite it. |
+| `runs/*.log` | The profile's eec-bench runs: requests (`>`) then responses (`<`). |
+| `tools/` | The Python that took them (`tb.py` drives eec-bench; `runs.sh` re-takes every log). |
 
 Paths in the traces that start `t4j1/` (for example `t4j1/b3/`) name the scratch workspace of
 the runs. Only the files above were kept.
@@ -84,13 +88,14 @@ Each census script ends with `undefined`. Send `{"cmd":"ledger"}` to see the ent
 
 - **Capability.** The entries apply only once the ledger declares `definition` (Status above).
 - **Input variables not traced:** 0x0130, 0x0131, 0x0139, 0x0320, 0x032D, 0x054F,
-  0x058A / 0x02D9, the multiplier byte 0x041C, 0x00BE, 0x034E, 0x00A0, byte 0x030D, 0x0118, Rc7,
-  word 0x0322, word 0x0332 and byte 0x0145.
+  0x058A / 0x02D9, the multiplier byte 0x041C, 0x00BE, 0x034E, 0x00A0, byte 0x030D and Rc7.
+  Traced in trace-3 §17: R40 (the desired idle speed), byte 0x0145 (low-battery time), word
+  0x0332 (idle-air kick time), word 0x0118 (A/D channel 0), word 0x0322 (the idle-air demand),
+  R3c at 0xA449 (RPM above the idle target) and the inputs of 0xE9CC.
 - **Consumers not traced:** 0x056A; flags R24.1, Red.7, Rec.6, Reb.2 and R29.0; 0x05A0, 0x05A6,
   0x05A8, 0x05AE, R3e, 0x0524, 0x0299, 0x0316, 0x02EA, 0x03BC, 0x05B2 and Rbe; the outputs of
   0xDF6E, 0xDA1E, 0xDF52, 0xE01A, 0xE032, 0xDEB2, 0xDEE6/0xDEDA, 0xDEC2 and 0xDAC8.
-- **Not traced:** R40 (the 0xA019-0xA06D sum); the purpose of the idle-air and decel cluster at
-  0xA389-0xA488; the inputs of 0xE9CC; the 0x83xx block; the ECT/ACT blend routine 0x75A2; the
+- **Not traced:** the purpose of each term of the decel cluster at 0xA389-0xA488; the 0x83xx block; the ECT/ACT blend routine 0x75A2; the
   writer of 0x056E (0x2A03); 0xEE06 (input 0x0570, called at 0x2660 when R26.6 is clear).
 - **Scales (INFERENCE):** ECT and ACT 2 °F per count, Load 1/32768, BP 1/8 inHg; most fuel and
   HEGO table output scales; 0xDF1A cranking pulse width; VSS units. Load axes are raw counts.

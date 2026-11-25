@@ -377,7 +377,7 @@ fn checksum_8065(w: &Walked) -> String {
 /// The commented list of the 2-D table lookups the walk reaches, to start a definition from.
 fn table_calls_comment(w: &Walked) -> String {
     let cursor = crate::tables::TableCursor::for_image(&w.cpu.bus);
-    let scope = crate::details::Scope { cpu: &w.cpu, cursor: &cursor, code: &w.map, identity: &w.id, ledger: None, image: "" };
+    let scope = crate::details::Scope { cpu: &w.cpu, cursor: &cursor, code: &w.map, identity: &w.id, ledger: None, definition_withheld: false, image: "" };
     let calls = crate::details::static_table_calls(&scope);
     if calls.is_empty() {
         return String::new();

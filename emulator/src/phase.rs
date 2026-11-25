@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 
 use crate::cpu::Cpu;
 use crate::engine::{EngineMode, EngineSim};
-use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, RamLoc, StrategyLedger};
+use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, DashboardProfile, RamLoc, StrategyLedger};
 use crate::periph::STATES_PER_SECOND;
 use crate::power::{KeyPosition, ModulePower, PowerEvent};
 use crate::tables::{FuncDef, TableDef, Width};
@@ -117,7 +117,8 @@ pub enum OpenLoopReason {
     ClosedThrottle,
     Economy,
     HighLoad,
-    /// The open-loop flag is set while every item passes: the sample came before the strategy's
+    /// A chain item the ledger gives `reason = "other"` (a test whose role is none of the rest),
+    /// or the open-loop flag set while every item passes: the sample came before the strategy's
     /// next pass through its closed-loop tests.
     Other,
 }
@@ -137,7 +138,7 @@ impl OpenLoopReason {
         OpenLoopReason::Other,
     ];
 
-    /// The ledger's name (`ledger::CHAIN_REASONS`), or `other`.
+    /// The ledger's name (`ledger::CHAIN_REASONS`).
     pub fn name(self) -> &'static str {
         match self {
             OpenLoopReason::LowLoad => "low_load",
@@ -154,9 +155,9 @@ impl OpenLoopReason {
         }
     }
 
-    /// A reason a chain item may give (not `other`).
+    /// A reason a chain item may give (`other` included).
     pub fn parse(s: &str) -> Option<OpenLoopReason> {
-        OpenLoopReason::ALL.into_iter().filter(|r| *r != OpenLoopReason::Other).find(|r| r.name() == s)
+        OpenLoopReason::ALL.into_iter().find(|r| r.name() == s)
     }
 }
 
@@ -409,7 +410,8 @@ impl ChainItem {
 pub enum ClosedTest {
     /// A closed-loop flag that is set (Clflg ≠ 0).
     Set(Bit),
-    /// No closed-loop flag: the open-loop flag is clear.
+    /// No closed-loop flag: the open-loop flag is clear ([`read`] also needs every chain item to
+    /// pass, since the strategy clears the flag before its tests).
     NotOpen(Flag),
 }
 
@@ -568,7 +570,18 @@ impl PhaseProfile {
             };
             chain.push(ChainItem { reason, guard, test });
         }
-        let (cw, clflg) = t("clflg")?;
+        // The optional roles (EDIS E4 S10): without a closed-loop flag, closed loop is the
+        // open-loop flag clear; without the EGO switch count, the warm-up latch needs none.
+        let olflg = flag("olflg")?;
+        let closed = match map.get("clflg") {
+            Some(x) => ClosedTest::Set(r.bit("phase.clflg", x)?),
+            None => ClosedTest::NotOpen(olflg),
+        };
+        let ego = match (map.get("egosss"), map.get("egocl1")) {
+            (Some(_), Some(_)) => Some(EgoGate { switches: value("egosss")?, need: rom("egocl1")? }),
+            (None, None) => None,
+            _ => return Err("phase.egosss and phase.egocl1 come together".into()),
+        };
         Ok(PhaseProfile {
             cranking: flag("cranking")?,
             underspeed: flag("underspeed")?,
@@ -590,9 +603,9 @@ impl PhaseProfile {
             cl_timers: rom("cl_timers")?,
             wrmego: flag("wrmego")?,
             chkair: flag("chkair")?,
-            olflg: flag("olflg")?,
-            closed: ClosedTest::Set(r.bit(&cw, clflg)?),
-            ego: Some(EgoGate { switches: value("egosss")?, need: rom("egocl1")? }),
+            olflg,
+            closed,
+            ego,
             after_start,
             chain,
             iscflg: value("iscflg")?,
@@ -601,6 +614,24 @@ impl PhaseProfile {
             warm_up: flag("warm_up")?,
             kam_error: flag("kam_error")?,
         })
+    }
+
+    /// Closed loop as the strategy decides it. With a closed-loop flag ([`ClosedTest::Set`]),
+    /// that flag. Without one ([`ClosedTest::NotOpen`]) the open-loop flag clear and every chain
+    /// item passing: the strategy clears the flag before its tests and sets it again when one
+    /// fails (ANY1: 0x7323 and 0x7386, EDIS E4 S10), so a sample between the two reads it clear.
+    pub fn closed_loop(&self, cpu: &Cpu) -> bool {
+        self.closed.holds(cpu) && (matches!(self.closed, ClosedTest::Set(_)) || self.chain.iter().all(|c| c.passes(cpu)))
+    }
+
+    /// The dashboard's `closed_loop` reading under this profile ([`PhaseProfile::closed_loop`]),
+    /// where the dashboard maps it as the inverse (`!`) of the open-loop flag the profile's
+    /// [`ClosedTest::NotOpen`] reads (ANY1's `"!ram.olflg"`); `None` otherwise, where the
+    /// reading is its flag alone (ledger-format §4.13).
+    pub fn dashboard_closed_loop(&self, d: &DashboardProfile, cpu: &Cpu) -> Option<bool> {
+        let ClosedTest::NotOpen(f) = self.closed else { return None };
+        let same = d.inverted.contains(&"closed_loop") && matches!(d.closed_loop.loc, RamLoc::Bit { addr, bit } if addr == f.addr && bit == f.bit);
+        same.then(|| self.closed_loop(cpu))
     }
 
     /// The smallest Atmr1 (seconds) at which the after-start enrichment is over: the curve gives
@@ -814,8 +845,8 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     r.warm_up_cycle_counted = p.warm_up.read(cpu);
     r.kam_error = p.kam_error.read(cpu);
     let gate = p.gate(cpu);
-    let closed = p.closed.holds(cpu);
     let failing = p.chain.iter().find(|c| !c.passes(cpu));
+    let closed = p.closed_loop(cpu);
     r.open_reason = match failing {
         Some(c) => Some(c.reason),
         None if closed => None,
@@ -890,11 +921,23 @@ pub struct PhaseTracker {
     /// Each change (machine state, new phase), oldest first, at most [`HISTORY_LIMIT`].
     pub history: VecDeque<(u64, StartPhase)>,
     next: u64,
+    /// A change out of closed loop not yet seen on [`PhaseTracker::OUT_SAMPLES`] samples in a
+    /// row (machine state and phase of the first, samples so far): it is taken, at the first
+    /// one's state, when that many read the same phase or a sample reads another phase that is
+    /// not closed loop either; closed loop again drops it. A strategy that rebuilds a closed-loop
+    /// condition on every pass reads open for a moment inside it: VET1 clears Wrmego at 0x88E5
+    /// and sets it again at 0x88F2, a few instructions later; T4J1 clears it at 0x8805 and sets
+    /// it at 0x8812 after the timer check 0x7662, a window of up to 1.4 ms with the interrupts
+    /// it takes (FACT, listing; run in the T4J1 profile review), so two samples can fall in it.
+    pending: Option<(u64, StartPhase, u8)>,
 }
 
 impl PhaseTracker {
     /// States between samples: 1 ms of machine time.
     pub const STRIDE: u64 = 5_000;
+
+    /// Samples in a row out of closed loop before the change is taken (see `pending`).
+    pub const OUT_SAMPLES: u8 = 3;
 
     /// A sample is due at `now`.
     #[inline]
@@ -904,15 +947,33 @@ impl PhaseTracker {
 
     /// Record the reading taken at `now`; the next sample is due at the next grid point.
     pub fn sample(&mut self, now: u64, r: &PhaseReadout) {
-        if self.current != Some(r.phase) {
-            if self.history.len() >= HISTORY_LIMIT {
-                self.history.pop_front();
+        match self.pending.take() {
+            // The reading out of closed loop was a moment inside a pass.
+            Some(_) if r.phase == StartPhase::ClosedLoop => {}
+            // Another phase, or the same one long enough: the change was real.
+            Some((at, p, n)) if r.phase != p || n + 1 >= Self::OUT_SAMPLES => self.change(at, p),
+            Some((at, p, n)) => self.pending = Some((at, p, n + 1)),
+            None if self.current == Some(StartPhase::ClosedLoop) && r.phase != StartPhase::ClosedLoop => {
+                self.pending = Some((now, r.phase, 1));
             }
-            self.history.push_back((now, r.phase));
-            self.current = Some(r.phase);
-            self.since = now;
+            None => {}
+        }
+        if self.pending.is_none() && self.current != Some(r.phase) {
+            self.change(now, r.phase);
         }
         self.next = (now / Self::STRIDE + 1) * Self::STRIDE;
+    }
+
+    fn change(&mut self, now: u64, phase: StartPhase) {
+        if self.current == Some(phase) {
+            return;
+        }
+        if self.history.len() >= HISTORY_LIMIT {
+            self.history.pop_front();
+        }
+        self.history.push_back((now, phase));
+        self.current = Some(phase);
+        self.since = now;
     }
 
     /// The changes at or after machine state `s`.
@@ -1041,7 +1102,7 @@ mod tests {
         for n in crate::ledger::CHAIN_REASONS {
             assert_eq!(OpenLoopReason::parse(n).map(OpenLoopReason::name), Some(n));
         }
-        assert_eq!(OpenLoopReason::parse("other"), None);
+        assert_eq!(OpenLoopReason::parse("other"), Some(OpenLoopReason::Other));
         for ph in StartPhase::ALL {
             assert_eq!(StartPhase::parse(ph.name()), Some(ph));
         }
@@ -1158,6 +1219,11 @@ mod tests {
         assert_eq!((r.open_reason, r.open_operands), (Some(OpenLoopReason::HighLoad), Some((500.0, 200.0))));
         let gate = r.closed_loop.unwrap();
         assert_eq!(gate.chain.iter().map(|c| c.1).collect::<Vec<_>>(), [true, true, false, true, true, true]);
+        // The open-loop flag clear while an item fails (a sample inside the strategy's pass,
+        // between its clear and its set): still open loop, with that item's reason.
+        cpu.bus.mem[0x0312] = 0;
+        assert_eq!(read(&cpu).phase, StartPhase::OpenLoop);
+        cpu.bus.mem[0x0312] = 1 << 2;
         cpu.bus.mem[0x0320] = 0;
 
         // `ge`: 5 PIPs pass, 3 fail.
@@ -1288,6 +1354,33 @@ mod tests {
         assert_eq!(t.history.len(), HISTORY_LIMIT);
     }
 
+    /// A reading out of closed loop on one or two samples alone (a flag cleared and set again
+    /// inside one pass) is no change; three in a row are, or one followed by another phase that
+    /// is not closed loop, at the first sample's state.
+    #[test]
+    fn one_sample_out_of_closed_loop_is_no_change() {
+        use StartPhase::*;
+        let mut t = PhaseTracker::default();
+        let power = ModulePower::new(None);
+        let r = |phase| PhaseReadout::empty(phase, PhaseSource::PowerOnly, &power);
+        let step = PhaseTracker::STRIDE;
+        for (i, p) in [WarmUp, ClosedLoop, WarmUp, ClosedLoop, OpenLoop, OpenLoop, Stalling].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, WarmUp), (step, ClosedLoop), (4 * step, OpenLoop), (6 * step, Stalling)]);
+        let mut t = PhaseTracker::default();
+        for (i, p) in [ClosedLoop, Unpowered, KeyOn].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (step, Unpowered), (2 * step, KeyOn)]);
+        // T4J1's Wrmego window (0x8805-0x8812) on two samples, then a change that holds.
+        let mut t = PhaseTracker::default();
+        for (i, p) in [ClosedLoop, AfterStart, AfterStart, ClosedLoop, OpenLoop, OpenLoop, OpenLoop].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (4 * step, OpenLoop)]);
+    }
+
     /// Through the run slot: the history is the same however the run is sliced, and records the
     /// off edge as Unpowered.
     #[test]
@@ -1308,5 +1401,16 @@ mod tests {
         let (one, many) = (run(2), run(20));
         assert_eq!(one.history, many.history);
         assert_eq!(one.history.iter().map(|h| h.1).collect::<Vec<_>>(), [StartPhase::KeyOn, StartPhase::Unpowered]);
+    }
+
+    /// GUFB has a closed-loop flag (`ClosedTest::Set`): its dashboard reading is that flag alone,
+    /// never the chain rule of an open-loop-flag strategy (EDIS E4 branch review).
+    #[test]
+    fn gufb_dashboard_closed_loop_is_its_flag() {
+        let l = crate::library::tests::gufb();
+        let p = PhaseProfile::from_ledger(l).unwrap();
+        assert!(matches!(p.closed, ClosedTest::Set(_)));
+        let cpu = machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        assert_eq!(p.dashboard_closed_loop(l.profile.dashboard.as_ref().unwrap(), &cpu), None);
     }
 }

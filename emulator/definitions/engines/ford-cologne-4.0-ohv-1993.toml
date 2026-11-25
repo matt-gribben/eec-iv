@@ -3,8 +3,8 @@
 
 schema = "engine/1"
 id     = "ford-cologne-4.0-ohv-1993"
-name   = "Ford 4.0 OHV (245) Cologne V6, 1993-94 Explorer and Ranger (strategy ANY1)"
-note   = "S-WM94-* pages are the 1994 Explorer 4.0 workshop manual (FACT for the target years). S-FORD2000 is Ford's MY2000 OHV sheet: INFERENCE for 1993-94 unless a 1993-94 source agrees."
+name   = "Ford 4.0 OHV (245) Cologne V6, 1993-94 Explorer and Ranger (strategies ANY1 and VET1)"
+note   = "VET1 (the 1994 Explorer's sequential strategy) links here too: its ROM gives the same six cylinders, firing order (0xC8B3), banks (0xC8AB) and Load divisor 7473 as ANY1 (research/05-hardware-io/vet1-definition/profile-trace.md section 11). S-WM94-* pages are the 1994 Explorer 4.0 workshop manual (FACT for the target years). S-FORD2000 is Ford's MY2000 OHV sheet: INFERENCE for 1993-94 unless a 1993-94 source agrees."
 
 [geometry]
 cylinders        = { v = 6, label = "FACT", src = "S-WM94-FO diagram numbers cylinders 1-6; S-FORD2000 '60° Overhead Valve (OHV), V-6'; ANY1 ROM PIPsC idx 6 (research/09-calibrations/ignition-by-strategy.md:40)" }

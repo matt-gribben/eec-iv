@@ -1,0 +1,11 @@
+# cargo test --release --test engine_anti anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked -- --nocapture (tests/engine_anti.rs; calibration poked in the test only)
+
+running 1 test
+6700 rpm: Rae 08 R60 58 R69 10 Rdb 00 0x03A4 1885 Re1.1 [200, 0] pulses [56, 55, 56, 56] plant fuel 1.920 g/s
+7100 rpm: Rae 09 R60 d9 R69 10 Rdb 00 0x03A4 1885 Re1.1 [200, 0] pulses [59, 59, 59, 59] plant fuel 0.753 g/s
+6700 rpm: Rae 0a R60 d9 R69 30 Rdb 10 0x03A4 1885 Re1.1 [99, 101] pulses [0, 56, 55, 0] plant fuel 1.119 g/s
+6500 rpm: Rae 08 R60 d8 R69 10 Rdb 00 0x03A4 1885 Re1.1 [200, 0] pulses [54, 54, 54, 54] plant fuel 1.921 g/s
+test anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 3.51s
+

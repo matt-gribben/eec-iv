@@ -13,7 +13,8 @@
 //! captured with exact timer tags. An RPM change applies from the next step.
 //!
 //! The engine's geometry (cylinders, firing order, banks, displacement) is in
-//! [`EngineConfig::geometry`]; the PIP rate follows from it. The defaults are a V8.
+//! [`EngineConfig::geometry`]; the PIP rate follows from it. It comes from the engine the
+//! ledger's application links to ([`EngineConstants`]).
 //!
 //! What the strategy is wired to and how it reads its sensors comes from the engine profile of
 //! its ledger ([`crate::ledger::EngineProfile`], held as [`EngineConfig::ledger`]): the PIP, IDM,
@@ -26,13 +27,22 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel};
-use crate::ledger::{EngineProfile, LedgerRef, StrategyLedger};
-use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams};
-use crate::periph::STATES_PER_SECOND;
+use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
+use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
+use crate::periph::{HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord, STATES_PER_SECOND};
 use crate::power::Supply;
+use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
 
 const SPS: f64 = STATES_PER_SECOND as f64;
+
+/// The window an idle-air valve on an HSO channel is measured over: 50 ms, whole cycles from the
+/// channel's edge ring (8 cycles at ANY1's 160 Hz).
+const ISC_HSO_WINDOW: u64 = STATES_PER_SECOND / 20;
+
+/// Ended pulses kept per injector signal for bank-fire fuel (more than one engine cycle's worth
+/// at any speed the strategies run: two scheduled pulses per cycle and their extra ones).
+const PULSES_KEPT: usize = 32;
 
 /// Physics step: 1 ms of emulated time.
 pub const STEP_STATES: u64 = 5_000;
@@ -42,6 +52,13 @@ const EXH_RING: usize = 1024;
 
 /// Firings the torque model keeps (it uses a quarter of the cylinder count of them).
 const RECENT_SPARKS: usize = 4;
+/// The camshaft signal (`signal.cid`, when `[plant] driven_hsi` names it): high for one crank
+/// revolution and low for the next, rising this many degrees after cylinder 1's compression
+/// TDC. INFERENCE: where the cam sensor sits is hardware; the shape (both edges, one crank
+/// revolution apart) is what VET1's handler 0x64DF checks (the rise at Synctr = PIPsC x 32, the
+/// fall at PIPsC x 16), and 20 degrees keeps the edges between the PIP edges (rise 10 BTDC,
+/// fall at least 35 ATDC).
+const CID_RISE_ATDC: f64 = 20.0;
 
 /// Most banks an engine has.
 pub const MAX_BANKS: usize = 2;
@@ -183,6 +200,27 @@ fn f_from_c(c: f64) -> f64 {
 /// Where a spark at machine state `state` on cylinder `cyl` landed, degrees BTDC: the crank
 /// angle at `state` against the nearest TDC of that cylinder. `None` if the cylinder is not in
 /// the firing order.
+/// The camshaft signal's edges in window `w`, each once: high from cylinder 1's TDC +
+/// [`CID_RISE_ATDC`] for 360 degrees, low for the next 360 (cylinder 1's TDC is at crank angle 0
+/// mod 720, `EngineGeometry::tdc`). The first window, or one after the crank angle moved on by
+/// more than half a cam turn or went back (a new geometry starts the crank over at 0), starts
+/// at the next edge ahead.
+fn cid_edges(next: &mut Option<(f64, bool)>, w: &Window, out: &mut Vec<(u64, bool)>) {
+    let (mut angle, mut level) = match *next {
+        Some((a, l)) if a >= w.theta_now - 360.0 && a <= w.theta_now + 720.0 => (a, l),
+        _ => {
+            let n = ((w.theta_now - CID_RISE_ATDC) / 360.0).ceil();
+            (CID_RISE_ATDC + 360.0 * n, (n as i64).rem_euclid(2) == 0)
+        }
+    };
+    while angle < w.theta_end {
+        out.push((w.time_of(angle), level));
+        angle += 360.0;
+        level = !level;
+    }
+    *next = Some((angle, level));
+}
+
 fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Option<f64> {
     let p = g.firing_order.iter().position(|&c| c == cyl)? as f64;
     let theta = crank.angle_at(state);
@@ -194,7 +232,8 @@ fn landed_advance(crank: &Crank, g: &EngineGeometry, state: u64, cyl: u8) -> Opt
 /// Which ignition module the engine has: as the calibration says (`Auto`), or forced.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IgnitionChoice {
-    /// From the calibration: EDIS-N when the profile's ignition selector is set, with N from its
+    /// From the calibration: EDIS-N when the profile's ignition selector byte is at least its
+    /// `edis_from` (with no selector, when the profile's output is the SAW), with N from its
     /// PIPs-per-cycle scalar, else TFI.
     #[default]
     Auto,
@@ -244,8 +283,9 @@ impl IgnitionChoice {
 pub struct IgnitionSource {
     /// The kind came from the calibration (`IgnitionChoice::Auto`), not an override.
     pub from_calibration: bool,
-    /// Hphidres and PIPsC as read, when the calibration is read.
-    pub hphidres: Option<u8>,
+    /// The selector byte (A9L: Hphidres) and PIPsC as read, when the calibration is read; no
+    /// selector byte when the profile has no selector.
+    pub selector: Option<u8>,
     pub pipsc: Option<u8>,
     /// PIPsC was not 4, 6 or 8, so 8 was used.
     pub pipsc_ignored: bool,
@@ -253,8 +293,8 @@ pub struct IgnitionSource {
     pub calibration: Option<IgnitionKind>,
 }
 
-/// Vehicle and engine constants: a ledger's engine profile in a 1989-93 Mustang 5.0
-/// ([`EngineConfig::for_ledger`]).
+/// Vehicle and engine constants: a ledger's engine profile on the engine its application links to,
+/// in a 1989-93 Mustang 5.0's vehicle ([`EngineConfig::for_ledger`]).
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
     /// The strategy's ledger: its engine profile says where the module is wired and how it reads
@@ -356,15 +396,132 @@ impl EngineConfig {
     }
 }
 
+/// The physical engine an `[application.<id>] engine` link names (ledger-format §14.5), as far
+/// as the plant uses it: geometry, displacement and the injectors' two-slope flow model.
+///
+/// These constants are compiled in, not ledger data, and exist only while
+/// [`EngineDef::from_doc`](crate::defs::EngineDef::from_doc) refuses engine definition files with
+/// UNKNOWN fields (the 4.0 OHV's cam timing, manifold volume, friction and inertia). The
+/// geometry here repeats `definitions/engines/<id>.toml`; the test
+/// `engine_constants_match_their_definition_files` keeps the two copies equal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EngineConstants {
+    /// Firing order, cylinder numbers from 1.
+    pub firing_order: &'static [u8],
+    /// Bank of each cylinder (index = cylinder number − 1), from 0.
+    pub bank_of: &'static [u8],
+    /// Swept volume, litres.
+    pub displacement_l: f64,
+    /// [`EngineConfig::injector_low_gps`], [`EngineConfig::injector_gps`] and
+    /// [`EngineConfig::injector_breakpoint_g`].
+    pub injector_low_gps: f64,
+    pub injector_gps: f64,
+    pub injector_breakpoint_g: f64,
+}
+
+impl EngineConstants {
+    pub fn geometry(&self) -> EngineGeometry {
+        EngineGeometry { firing_order: self.firing_order.to_vec(), bank_of: self.bank_of.to_vec(), displacement_l: self.displacement_l }
+    }
+
+    /// The constants of the first `[application.*] engine` link of `l` that [`ENGINES`] holds.
+    /// A ledger with no such link gets the first row, the 5.0 HO, as a stand-in (the engine is a
+    /// host fact the ledger does not state).
+    pub fn for_ledger(l: &StrategyLedger) -> &'static EngineConstants {
+        let linked = l.description.applications.iter().filter_map(|a| a.engine()).find_map(|id| ENGINES.iter().find(|(e, _)| *e == id));
+        &linked.unwrap_or(&ENGINES[0]).1
+    }
+}
+
+/// The engines the plant has constants for, by engine definition id.
+pub const ENGINES: &[(&str, EngineConstants)] = &[
+    (
+        // The A9L's engine (research `engine-sim-a9l.md`, `a9l-tables-and-idle.md` §4.2): Ford 5.0
+        // HO V8, firing order 1-3-7-2-6-5-4-8, cylinders 1-4 on bank 1 and 5-8 on bank 2, 4.94 l
+        // (the file's 4942 cm³). The injectors are the module's own two-slope model, FACT from
+        // Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 (× 2⁻²¹ lb/s: 26.10 and 19.64 lb/h)
+        // and the 8160 × 2⁻³⁰ lb (3.447 mg) breakpoint; the high slope matches the stock 19 lb/h
+        // injectors.
+        "ford-302-ho-1989",
+        EngineConstants {
+            firing_order: &[1, 3, 7, 2, 6, 5, 4, 8],
+            bank_of: &[0, 0, 0, 0, 1, 1, 1, 1],
+            displacement_l: 4.94,
+            injector_low_gps: 3.289,
+            injector_gps: 2.475,
+            injector_breakpoint_g: 3.447e-3,
+        },
+    ),
+    (
+        // ANY1's engine (R2: `definitions/engines/ford-cologne-4.0-ohv-1993.toml`, research
+        // `engine-4.0-ohv.md`): Ford 4.0 OHV Cologne V6, 100.33 × 84.33 mm, 4000 cm³, firing order
+        // 1-4-2-5-3-6, cylinders 1-3 on bank 1 and 4-6 on bank 2 (FACT). No source gives the
+        // injector flow (UNKNOWN), so the module's own model stands in, as for the A9L (ANY1.md
+        // §11.1): the slopes [0xC54E] = 12017 and [0xC54C] = 11409 (FACT) in A9L's unit, 2⁻²¹ lb/s
+        // (INFERENCE; 20.63 and 19.59 lb/h, which ANY1's own run `inj_ref` agrees with to 0.3 %).
+        // The breakpoint: run `inj_ref` puts 393 counts of 0x035C (4.8 µs each) on the low slope,
+        // 4.903 mg, at Vbat × 16 = 223, where fn 0xCB58 gives 17376; above 14.0 V (the charging
+        // voltage) it gives 17282, so 4.877 mg (calc, INFERENCE: the breakpoint is in proportion
+        // to fn 0xCB58, as the code at 0x7A2C-0x7A68 divides it by the low slope).
+        "ford-cologne-4.0-ohv-1993",
+        EngineConstants {
+            firing_order: &[1, 4, 2, 5, 3, 6],
+            bank_of: &[0, 0, 0, 1, 1, 1],
+            displacement_l: 4.0,
+            injector_low_gps: 2.599,
+            injector_gps: 2.468,
+            injector_breakpoint_g: 4.877e-3,
+        },
+    ),
+    (
+        // T4J1's engine (`definitions/engines/ford-essex-3.8-sc-1994.toml`): Ford 3.8 Essex V6,
+        // 96.8 × 86 mm, 3797 cm³ (FACT, sources); firing order 1-4-2-5-3-6 and cylinders 1-3 on
+        // bank 1, 4-6 on bank 2 (FACT, the T4J1 ROM: 0xE569, 0xE561). No source gives the
+        // injector flow, so the module's own model stands in (INFERENCE, run inj_flow and
+        // research `t4j1-definition/profile-trace.md` §14): the two-slope model, fitted so the fuel the
+        // plant delivers open loop is the fuel T4J1 commands (the low slope reads 6.28 g/s, not τ).
+        "ford-essex-3.8-sc-1994",
+        EngineConstants {
+            firing_order: &[1, 4, 2, 5, 3, 6],
+            bank_of: &[0, 0, 0, 1, 1, 1],
+            displacement_l: 3.797,
+            #[allow(clippy::approx_constant)]
+            injector_low_gps: 6.28,
+            injector_gps: 4.262,
+            injector_breakpoint_g: 9.22e-3,
+        },
+    ),
+    (
+        // ANTI's engine (`definitions/engines/ford-cosworth-yb-2.0-turbo.toml`): the Cosworth
+        // YB 2.0 turbo four, 90.82 × 76.95 mm, 1993 cm³ (sources; the ROM's Engdisp gives about
+        // 1988 cm³); firing order 1-3-4-2 (INFERENCE: ANTI fires HSO 0, 2, 3, 1 and channel n is
+        // cylinder n + 1), one fuel bank. ANTI's two injector slopes are equal (18707), so one
+        // slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands
+        // (INFERENCE, research `anti-definition/profile-trace.md` §11).
+        "ford-cosworth-yb-2.0-turbo",
+        EngineConstants {
+            firing_order: &[1, 3, 4, 2],
+            bank_of: &[0, 0, 0, 0],
+            displacement_l: 1.993,
+            injector_low_gps: 3.75,
+            injector_gps: 3.75,
+            injector_breakpoint_g: 0.0,
+        },
+    ),
+];
+
 impl EngineConfig {
-    /// `l`'s profile on the default engine and vehicle: the I/O map, the MAF unit (the MAF
-    /// curve's Y scale) and the EGO input polarity from the profile; the engine, hardware and
-    /// vehicle values are a 1989-93 Mustang 5.0's.
+    /// `l`'s profile on its engine and the default vehicle: the I/O map, the MAF unit (the MAF
+    /// curve's Y scale) and the EGO input polarity from the profile; the geometry, displacement
+    /// and injectors from the engine its `[application.*] engine` link names
+    /// ([`EngineConstants::for_ledger`]); the remaining engine, hardware and vehicle values are
+    /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
     pub fn for_ledger(l: LedgerRef) -> EngineConfig {
         let p = l.engine();
+        let k = EngineConstants::for_ledger(l.ledger());
         EngineConfig {
             ledger: l,
-            geometry: EngineGeometry::v8_a9l(),
+            geometry: k.geometry(),
             io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
             ignition_from_a9l_calibration: true,
@@ -383,9 +540,9 @@ impl EngineConfig {
             vbat_charging: 14.2,
             tp_closed: 176,
             tp_wot: 900,
-            injector_low_gps: 3.289,
-            injector_gps: 2.475,
-            injector_breakpoint_g: 3.447e-3,
+            injector_low_gps: k.injector_low_gps,
+            injector_gps: k.injector_gps,
+            injector_breakpoint_g: k.injector_breakpoint_g,
             stoich: 14.64,
             ego_inverted: p.inputs.ego_inverted,
             air_injection: 0.35,
@@ -616,9 +773,103 @@ pub struct EngineOutputs {
     pub inj_pulses: u64,
     /// Injector open time, all cylinders, in the latest step's window (states).
     pub inj_open_states: u64,
-    /// Idle-air (LSO 3) and EGR vacuum regulator (LSO 2) duty, averaged over ~0.1 s.
+    /// Idle-air valve (the profile's `isc`: an LSO bit, or an HSO channel's duty over whole
+    /// cycles) and EGR vacuum regulator (LSO 2 on A9L) duty, averaged over ~0.1 s.
     pub isc_duty: f64,
     pub evr_duty: f64,
+}
+
+/// One injector signal's pulses for bank-fire fuel (D12): a cursor on its HSO edge ring, the
+/// rising edge of the pulse in progress, and the pulses that ended, (clear state, grams), oldest
+/// first, at most [`PULSES_KEPT`].
+#[derive(Clone, Default)]
+struct PulseLog {
+    seen: u64,
+    rise: Option<u64>,
+    ended: VecDeque<(u64, f64)>,
+}
+
+impl PulseLog {
+    /// A log that reads `ring` from now on; a pulse in progress keeps its rising edge.
+    fn at(ring: &HsoEdgeRing) -> PulseLog {
+        PulseLog { seen: ring.total(), rise: ring.iter().last().filter(|e| e.high).map(|e| e.state), ended: VecDeque::new() }
+    }
+
+    /// Reads the edges pushed since the last read, pairing each falling edge with the rising edge
+    /// before it, and logs each pulse's `grams` of its width in states. If the ring overwrote
+    /// edges not yet read, the step's `pulses` (the record's new clears) share its `high` states
+    /// evenly instead, ending at the record's latest clear, and this returns false.
+    fn read(&mut self, ring: &HsoEdgeRing, rec: &HsoPinRecord, pulses: u64, high: u64, grams: impl Fn(u64) -> f64) -> bool {
+        let new = ring.total().saturating_sub(self.seen);
+        self.seen = ring.total();
+        if new > HSO_EDGE_RING as u64 {
+            for _ in 0..pulses {
+                self.push(rec.last_clear, grams(high / pulses));
+            }
+            self.rise = ring.iter().last().filter(|e| e.high).map(|e| e.state);
+            return false;
+        }
+        let held = ring.total().min(HSO_EDGE_RING as u64);
+        for e in ring.iter().skip((held - new) as usize) {
+            if e.high {
+                self.rise = Some(e.state);
+            } else if let Some(r) = self.rise.take() {
+                self.push(e.state, grams(e.state.saturating_sub(r)));
+            }
+        }
+        true
+    }
+
+    fn push(&mut self, clear: u64, grams: f64) {
+        if self.ended.len() == PULSES_KEPT {
+            self.ended.pop_front();
+        }
+        self.ended.push_back((clear, grams));
+    }
+
+    /// Grams per engine cycle of `cycle` states at state `now`: the signal's fuel rate, each
+    /// pulse's grams weighted by a triangle over the last cycle (0 as it ends, 1 half a cycle
+    /// later, 0 again a cycle after it ends), times two. A pulse's weight changes smoothly as it
+    /// ages, so the result does not jump when the cycle's edge passes a pulse; with a pulse every
+    /// half cycle (bank fire, once per revolution) or every quarter, the weights add to exactly
+    /// two per cycle's worth at any phase. Each pulse counts for one cycle in all, so fuel is
+    /// kept over time, and a signal with no pulse for a cycle gives none (fuel cut). A lone
+    /// longer pulse peaks at twice its grams half a cycle after it ends, as if both pulses of
+    /// that cycle were as long (the mixture of the cylinders it feeds); a count of the cycle's
+    /// pulses would show it at once for a whole cycle.
+    fn cycle_grams(&self, now: u64, cycle: f64) -> f64 {
+        if !cycle.is_finite() || cycle <= 0.0 {
+            return 0.0;
+        }
+        let half = cycle / 2.0;
+        let weight = |clear: u64| {
+            let age = now.saturating_sub(clear) as f64;
+            (1.0 - (age - half).abs() / half).max(0.0)
+        };
+        2.0 * self.ended.iter().map(|&(t, g)| g * weight(t)).sum::<f64>()
+    }
+}
+
+/// The richest mixture that still burns, λ (INFERENCE: about the rich flammability limit of
+/// gasoline in air, an equivalence ratio near 3.3).
+const RICH_BURN_LIMIT: f64 = 0.3;
+
+/// The share of the best torque a mixture of `lam` gives: best near λ 0.9, falling as the square
+/// either side; a misfire beyond λ 1.6 or below λ 0.5 (and nothing with no fuel). Once the engine
+/// is `running` past its catch, below λ 0.5 the burn instead falls in a straight line to nothing
+/// at [`RICH_BURN_LIMIT`] (INFERENCE: an over-rich charge in a warm running engine burns slowly
+/// and partly rather than not at all), so a rich pulse or two costs torque, not the engine (EDIS
+/// E4 branch review: ANY1's KOER, where one rich pulse pair stalled the engine at idle). The
+/// catch keeps the hard limit.
+fn mixture_efficiency(lam: f64, running: bool) -> f64 {
+    let peak = |l: f64| (1.0 - 1.2 * (l - 0.9).powi(2)).max(0.0);
+    if (0.5..1.6).contains(&lam) {
+        peak(lam)
+    } else if running && (RICH_BURN_LIMIT..0.5).contains(&lam) {
+        peak(0.5) * (lam - RICH_BURN_LIMIT) / (0.5 - RICH_BURN_LIMIT)
+    } else {
+        0.0
+    }
 }
 
 /// The engine simulator. Includes the profile's bench models (OCC and the fuel-pump monitor).
@@ -638,6 +889,9 @@ pub struct EngineSim {
     crank: Crank,
     /// The ignition's latest output (reused buffer).
     ign_out: IgnOut,
+    /// The next camshaft-signal edge (crank angle, level), once the crank has turned with a
+    /// profile that drives CID.
+    cid_next: Option<(f64, bool)>,
     /// Latest firing of each cylinder (machine state, advance), for the torque.
     cyl_spark: Vec<Option<(u64, f64)>>,
     /// The latest firings (machine state, advance), oldest first.
@@ -657,10 +911,16 @@ pub struct EngineSim {
     lso_high: [u64; 8],
     vss_half: u64,
     attached: bool,
-    /// Fuel per engine cycle per bank (g), from each injector's latest pulse.
+    /// Fuel per engine cycle per bank (g), from each injector's latest pulse, or with
+    /// `[plant] injector_cylinders` from every pulse of the last cycle, weighted by its age.
     fuel_step: PerBank,
-    /// BIDI output latch at the last step (the profile's `am1` and `am2` bits).
-    bidi: u8,
+    /// Bank-fire bookkeeping, one per injector signal (in `IoMap::inj_hso` order).
+    pulse_logs: Vec<PulseLog>,
+    /// Steps at which an injector signal's edge ring had overwritten edges not yet read, so its
+    /// pulses were split evenly from the record's totals instead (D12; not expected at 1 ms).
+    pulse_overruns: u64,
+    /// Thermactor air on at the last step: the profile's `am1` and `am2` pins both on.
+    am_on: bool,
     /// Vehicle speed, m/s.
     speed_ms: f64,
     /// Smoothed fuel mass flow per bank, g/s.
@@ -703,11 +963,18 @@ impl EngineSim {
             ign_source: IgnitionSource::default(),
             crank: Crank::new(),
             ign_out: IgnOut::default(),
+            cid_next: None,
             cyl_spark: vec![None; cylinders],
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
-            bench: A9lBench::from_profile(cfg.ledger.bench()),
+            // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
+            // stay low under the engine too (F12).
+            bench: {
+                let mut b = A9lBench::from_profile(cfg.ledger.bench());
+                b.idm = false;
+                b
+            },
             last_state: 0,
             next_step: 0,
             step_state: 0,
@@ -721,7 +988,9 @@ impl EngineSim {
             vss_half: 0,
             attached: false,
             fuel_step: PerBank::new(banks),
-            bidi: 0,
+            pulse_logs: vec![PulseLog::default(); injectors],
+            pulse_overruns: 0,
+            am_on: false,
             speed_ms: 0.0,
             fuel_bank_gps: PerBank::new(banks),
             exh_ring: vec![PerBank::new(banks); EXH_RING],
@@ -733,12 +1002,30 @@ impl EngineSim {
     /// The engine for a strategy whose ledger declares `engine`; `None` otherwise.
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
     pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
-        LedgerRef::new(l).map(|r| EngineSim::new(EngineConfig::for_ledger(r)))
+        LedgerRef::new(l).map(|r| {
+            let mut e = EngineSim::new(EngineConfig::for_ledger(r));
+            // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
+            // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
+            // writes in between would make the line flicker.
+            if let Some(crate::ledger::FpmLine::Ad { channel, .. }) = r.bench().fpm.as_ref().map(|f| f.line) {
+                if r.engine().driven_ad >> channel & 1 == 1 {
+                    e.bench.fpm = false;
+                }
+            }
+            e
+        })
     }
 
     /// The engine profile it runs on.
     fn profile(&self) -> &'static EngineProfile {
         self.cfg.ledger.engine()
+    }
+
+    /// The cylinders the injector signals fuel: the sum of `[plant] injector_cylinders`, or one
+    /// per injector signal without the key.
+    pub fn fuelled_cylinders(&self) -> usize {
+        let prof = self.profile();
+        prof.inj_cylinders.as_ref().map_or(prof.inj_hso.len(), |c| c.iter().map(|&n| n as usize).sum())
     }
 
     /// Set the engine and its sensors to `c` everywhere (a cold start at a given temperature, or
@@ -758,6 +1045,7 @@ impl EngineSim {
         self.state.rpm = 0.0;
         self.state.mode_s = 0.0;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
+        self.cid_next = None;
         self.attached = false;
     }
 
@@ -849,6 +1137,9 @@ impl EngineSim {
             self.seen_clears[ch] = p.hso_records[ch].clears;
             self.seen_high[ch] = p.hso_records[ch].high_states;
         }
+        for (log, &ch) in self.pulse_logs.iter_mut().zip(&self.cfg.io.inj_hso) {
+            *log = PulseLog::at(&p.hso_edges[ch as usize]);
+        }
         self.lso_last = p.lso;
         self.lso_since = p.states;
         self.lso_high = [0; 8];
@@ -859,7 +1150,7 @@ impl EngineSim {
     /// injectors: a synthetic EDIS-4 or EDIS-6 on a V8 strategy checks spark only).
     fn select_ignition(&mut self, cpu: &mut Cpu) {
         let current = self.cfg.geometry.cylinders();
-        let (hph, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
+        let (selector, pipsc, cal_cyl, cal_kind) = self.read_calibration(cpu);
         let kind = self.ctl.ignition.kind().unwrap_or(cal_kind);
         let cylinders = match kind {
             IgnitionKind::Edis(v) => v.cylinders(),
@@ -867,7 +1158,7 @@ impl EngineSim {
         };
         self.ign_source = IgnitionSource {
             from_calibration: self.ctl.ignition == IgnitionChoice::Auto,
-            hphidres: hph,
+            selector,
             pipsc,
             pipsc_ignored: pipsc.is_some_and(|n| !matches!(n, 4 | 6 | 8)),
             calibration: Some(cal_kind),
@@ -881,34 +1172,40 @@ impl EngineSim {
                 self.cfg.geometry = g;
             }
             self.crank.restart();
+            self.cid_next = None;
             p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
         }
         self.ignition = Ignition::new(kind, self.cfg.tfi);
+        let idm_inverted = self.profile().ignition.idm_inverted;
+        if let Ignition::Edis(e) = &mut self.ignition {
+            // The profile's IDM polarity (`[plant.ignition] idm_inverted`): T4J1 times the low
+            // part of each pulse, so its EDIS line rests high and pulses low.
+            e.p.idm_inverted = idm_inverted;
+        }
         self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
         self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
         self.recent_sparks.clear();
     }
 
     /// The ignition selector and PIPs per cycle (when the calibration is read; on A9L Hphidres
-    /// and PIPsC), the cylinder count the second gives, and the ignition kind they ask for.
+    /// and PIPsC; no selector byte when the profile has none), the cylinder count the second
+    /// gives, and the ignition kind they ask for: EDIS when the selector byte, unsigned, is at
+    /// least `edis_from`, or with no selector when the profile's output is the SAW.
     fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
         let ign = &self.profile().ignition;
-        let (hph, pipsc) = if self.cfg.ignition_from_a9l_calibration {
-            let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
-            (Some(at(ign.selector.addr)), Some(at(ign.pips_per_cycle.addr)))
-        } else {
-            (None, None)
-        };
+        let read = self.cfg.ignition_from_a9l_calibration;
+        let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
+        let (selector, pipsc) = if read { (ign.selector.as_ref().map(|s| at(s.addr)), Some(at(ign.pips_per_cycle.addr))) } else { (None, None) };
         let cal_cyl = match pipsc {
             Some(n @ (4 | 6 | 8)) => n,
             Some(_) => 8,
             None => self.cfg.geometry.cylinders(),
         };
-        let cal_kind = match (hph, EdisVariant::from_cylinders(cal_cyl)) {
-            (Some(h), Some(v)) if h != 0 => IgnitionKind::Edis(v),
+        let cal_kind = match EdisVariant::from_cylinders(cal_cyl) {
+            Some(v) if read && ign.edis(selector) => IgnitionKind::Edis(v),
             _ => IgnitionKind::Tfi,
         };
-        (hph, pipsc, cal_cyl, cal_kind)
+        (selector, pipsc, cal_cyl, cal_kind)
     }
 
     /// The ignition `choice` gives on `cpu`'s calibration now: the forced kind, or under `Auto`
@@ -920,6 +1217,11 @@ impl EngineSim {
     /// How the ignition was chosen.
     pub fn ignition_source(&self) -> IgnitionSource {
         self.ign_source
+    }
+
+    /// The id of the profile's ignition selector scalar (A9L: `hphidres`), if it has one.
+    pub fn ignition_selector_id(&self) -> Option<&'static str> {
+        self.profile().ignition.selector.as_ref().map(|s| s.id.as_str())
     }
 
     /// The ignition `choice` gives: the forced kind, or under `Auto` the calibration's as read at
@@ -984,14 +1286,26 @@ impl EngineSim {
         let g = &self.cfg.geometry;
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
+        let mut cid = Vec::new();
         match self.crank.begin(now, end, self.state.rpm, g, &shape) {
-            Some(w) => self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out),
+            Some(w) => {
+                self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
+                if self.profile().cid_hsi.is_some() {
+                    cid_edges(&mut self.cid_next, &w, &mut cid);
+                }
+            }
             None => self.ignition.idle(now, end, &mut self.ign_out),
         }
         self.apply_ignition(cpu);
+        if let Some(pin) = self.profile().cid_hsi {
+            for (at, level) in cid {
+                cpu.bus.periph.schedule_hsi_edge(at, pin, level);
+            }
+        }
     }
 
     /// Puts the ignition's output into the machine (PIP and IDM edges) and the engine (firings).
+    /// The camshaft signal is scheduled beside it ([`cid_edges`]).
     fn apply_ignition(&mut self, cpu: &mut Cpu) {
         let p = &mut cpu.bus.periph;
         for &(at, line, level) in &self.ign_out.edges {
@@ -1035,10 +1349,19 @@ impl EngineSim {
         let p = &mut cpu.bus.periph;
         // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
         // each injector's latest pulse (open time less the dead time, at the injector's static
-        // flow), or nothing if it has had no pulse for one and a half cycles (fuel cut).
+        // flow), with the pulse before it when the latest is a top-up out of the injector's
+        // rhythm (the same intake event), or nothing if it has had no pulse for one and a half
+        // cycles (fuel cut).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
-        let dead = self.profile().injector_dead_time(self.state.vbat);
+        //
+        // With `[plant] injector_cylinders` (bank fire, D12) every pulse counts instead: fuel per
+        // engine cycle on a signal is its cylinders times the grams its pulses deliver per cycle,
+        // each pulse less its own dead time, averaged over the last cycle with weights that rise
+        // and fall with a pulse's age ([`PulseLog::cycle_grams`]), so a change of RPM does not
+        // make the count of pulses in the cycle jump between one, two and three.
+        let prof = self.profile();
+        let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
         let mut open = 0;
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
@@ -1047,36 +1370,87 @@ impl EngineSim {
             let r = p.hso_records[ch as usize];
             let ch = ch as usize;
             let pulses = r.clears - self.seen_clears[ch];
+            let high = r.high_states - self.seen_high[ch];
             if pulses != 0 {
                 self.out.inj_pulses += pulses;
                 self.seen_clears[ch] = r.clears;
                 self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / SPS * 1e3;
             }
-            open += r.high_states - self.seen_high[ch];
+            open += high;
             self.seen_high[ch] = r.high_states;
+            if let Some(cylinders) = &prof.inj_cylinders {
+                let cfg = &self.cfg;
+                let grams = |width: u64| cfg.injector_grams((width as f64 / SPS - dead).max(0.0));
+                let log = &mut self.pulse_logs[cyl];
+                if !log.read(&p.hso_edges[ch], &r, pulses, high, grams) {
+                    self.pulse_overruns += 1;
+                }
+                self.fuel_step[bank] += cylinders[cyl] as f64 * log.cycle_grams(now, cycle); // per engine cycle
+                continue;
+            }
+            // A pulse that came out of the injector's rhythm fed the same intake event as the one
+            // before it: a second pulse less than half a cycle after the main one, and less than
+            // half the gap between the main one and the pulse before that (VET1 in sequential sync
+            // tops a cylinder up so on a tip-in), adds to it rather than replacing it. Pulses that
+            // keep a steady rhythm (once a cycle, or the simultaneous pulses of a crank) count one
+            // at a time, as before.
+            let cfg = &self.cfg;
+            let log = &mut self.pulse_logs[cyl];
+            if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / SPS - dead).max(0.0))) {
+                self.pulse_overruns += 1;
+            }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
-                self.fuel_step[bank] += grams; // per engine cycle
+                let n = log.ended.len();
+                let topped_up = match (n >= 3).then(|| (log.ended[n - 1].0, log.ended[n - 2], log.ended[n - 3].0)) {
+                    Some((last, (main, main_grams), before)) if last == r.last_clear => {
+                        let gap = last.saturating_sub(main) as f64;
+                        let rhythm = main.saturating_sub(before) as f64;
+                        if gap < 0.5 * cycle && gap < 0.5 * rhythm { main_grams } else { 0.0 }
+                    }
+                    _ => 0.0,
+                };
+                self.fuel_step[bank] += grams + topped_up; // per engine cycle
             }
         }
         self.out.inj_open_states = open;
         self.fuel_since_crank += open;
-        self.bidi = p.bidir_out;
+        let (lso, bidi) = (p.lso, p.bidir_out);
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
-        self.lso_account(now, p.lso);
+        self.lso_account(now, lso);
         let k = (dt / 0.1).min(1.0);
         let duty = |bit: u8, high: &mut [u64; 8]| {
             let d = high[bit as usize] as f64 / STEP_STATES as f64;
             high[bit as usize] = 0;
             d.min(1.0)
         };
-        let prof = self.profile();
-        let isc = duty(prof.lso_isc, &mut self.lso_high);
-        let evr = duty(prof.lso_evr, &mut self.lso_high);
+        // ISC on an LSO bit: its high time in the step. On an HSO channel (D11): the duty over
+        // the whole cycles of the last 50 ms from the channel's edges (the record only grows at a
+        // pulse's end, a whole 6.25 ms pulse at 160 Hz), or the pin's level when no cycle lies in
+        // the window (0 % or 100 %). On a DUCE channel: its registers' duty (the DUCE runs the
+        // waveform itself, so the commanded duty is the output's).
+        let isc = match prof.isc {
+            Pin::Lso(b) => duty(b, &mut self.lso_high),
+            Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
+                ring.rate(now, ISC_HSO_WINDOW).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
+            }),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            _ => 0.0,
+        };
+        let evr = match prof.evr {
+            Pin::Lso(b) => duty(b, &mut self.lso_high),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            _ => 0.0,
+        };
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
+        // Thermactor air: both AM pins on, wherever the profile puts them; none without the pair.
+        self.am_on = match (prof.am1, prof.am2) {
+            (Some(a), Some(b)) => a.output_on(lso, bidi, &cpu.bus) && b.output_on(lso, bidi, &cpu.bus),
+            _ => false,
+        };
     }
 
     /// Adds the time since the last LSO change to the high-time totals of the bits that were set.
@@ -1092,6 +1466,9 @@ impl EngineSim {
     }
 
     fn physics(&mut self, dt: f64) {
+        // The idle-air valve's opening: its flow at the duty, as a share of full open (the
+        // profile's `[plant] isc_flow`; in proportion to the duty without it).
+        let valve = self.profile().isc_flow_share(self.out.isc_duty);
         let cfg = &self.cfg;
         let ctl = &self.ctl;
         let s = &mut self.state;
@@ -1106,7 +1483,7 @@ impl EngineSim {
         // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
         // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
         // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
-        let area = 0.01 + 0.10 * self.out.isc_duty + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
+        let area = 0.01 + 0.10 * valve + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
         let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
         let map_was = s.map_ratio;
         if running {
@@ -1153,8 +1530,8 @@ impl EngineSim {
         self.exh_ring[self.exh_head] = s.lambda;
         let delay = ((0.04 + cycle_s) / dt).round().min((EXH_RING - 1) as f64) as usize;
         let seen = self.exh_ring[(self.exh_head + EXH_RING - delay) % EXH_RING];
-        let prof = self.cfg.ledger.engine();
-        let upstream_air = self.bidi >> prof.bidi_am1 & 1 == 1 && self.bidi >> prof.bidi_am2 & 1 == 1;
+        // AM1 and AM2 as sampled in `measure`.
+        let upstream_air = self.am_on;
         for b in 0..banks {
             let l = seen.bank_or_last(b);
             s.lambda_exh[b] = if l > 0.0 && upstream_air { l * (1.0 + cfg.air_injection) } else { l };
@@ -1195,8 +1572,8 @@ impl EngineSim {
             }
             _ => 0.0,
         };
-        // Mixture: best near λ 0.9, misfire beyond 1.6 or below 0.5 (and nothing with no fuel).
-        let f_lambda = if (0.5..1.6).contains(&lam) { (1.0 - 1.2 * (lam - 0.9).powi(2)).max(0.0) } else { 0.0 };
+        // A rich charge burns partly once the engine is past its catch (after the stall rule's 1 s).
+        let f_lambda = mixture_efficiency(lam, s.mode_s > 1.0);
         // Combustion needs the ignition and injector supply the key gives.
         let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
@@ -1285,12 +1662,35 @@ impl EngineSim {
         let (ch, inp) = (&prof.ad, &prof.inputs);
         let s = &self.state;
         let c = &self.cfg;
+        // A pump monitor on a channel the plant drives: with the output it follows off, the
+        // line's off level (`fpm_ad_counts`) in place of what the plant puts there; with it on,
+        // the on level, unless the channel is EGO2's (VET1's and T4J1's ad4), which then carries
+        // the sensor (ANTI's ad4 is the monitor alone).
+        let fpm_level = match self.cfg.ledger.bench().fpm.as_ref() {
+            Some(f) => match f.line {
+                crate::ledger::FpmLine::Ad { channel, off, on } if prof.driven_ad >> channel & 1 == 1 => {
+                    if !f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) {
+                        Some((channel as usize, off))
+                    } else if ch.ego2 != Some(channel as usize) {
+                        Some((channel as usize, on))
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            },
+            None => None,
+        };
         let p = &mut cpu.bus.periph;
         let ad = &mut p.ad_inputs;
-        ad[ch.tar] = inp.tar_counts;
+        if let (Some(c), Some(v)) = (ch.tar, inp.tar_counts) {
+            ad[c] = v;
+        }
         ad[ch.vcal] = inp.vcal_counts;
         ad[ch.vpwr] = (s.vbat / inp.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16;
-        ad[ch.sccs] = inp.sccs_counts;
+        if let (Some(c), Some(v)) = (ch.sccs, inp.sccs_counts) {
+            ad[c] = v;
+        }
         ad[ch.maf] = prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit);
         let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot - c.tp_closed) as f64;
         ad[ch.tp] = tp.round() as u16;
@@ -1298,9 +1698,23 @@ impl EngineSim {
         ad[ch.act] = prof.thermistor_counts(f_from_c(s.act_c));
         // NDS: neutral or clutch pressed, or in gear.
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
-        ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
-        ad[ch.ego1] = ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
-        ad[ch.ego2] = ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
+            ad[n] = if in_gear { gear } else { neutral };
+        }
+        ad[ch.ego1] = inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+        if let Some(e2) = ch.ego2 {
+            ad[e2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        }
+        // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
+        // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
+        // 0x2F79-0x2FC2 logs a fault after 1 s of disagreement with the pump relay (FACT). With
+        // the pump on the line carries the sensor (a rich one still above 559 counts, the
+        // ledger's EGO network); with it off it sits at the bench's off level (INFERENCE: the
+        // board's network is hardware, UNKNOWN; the engine is stopped then, so the HEGO bit the
+        // line also carries is not read).
+        if let Some((channel, level)) = fpm_level {
+            ad[channel] = level;
+        }
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).
@@ -1347,7 +1761,7 @@ impl InputModel for EngineSim {
     }
 
     fn owned_hsi(&self) -> u8 {
-        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi
+        self.profile().driven_hsi | 1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi | self.bench.rest_low_hsi()
     }
 
     /// The key's edges drive the plant (build plan D19): the Start edge engages the starter
@@ -1409,7 +1823,7 @@ pub struct A9lReadings {
     pub underspeed: bool,
     /// R2E.6: signature PIP seen 8 PIPs apart.
     pub synced: bool,
-    /// R2E.7: sequential injection in sync.
+    /// R2E.7: sequential injection in sync. False where the profile maps no such flag.
     pub fuel_in_sync: bool,
     /// ECT (0xB0) and ACT (0xB1), °F.
     pub ect_f: f64,
@@ -1426,7 +1840,7 @@ pub struct A9lReadings {
     pub pw_ms: f64,
     /// Lambse1 (0x20A) / 32768: desired air-fuel ratio relative to stoichiometric.
     pub lambse1: f64,
-    /// Clflg (0x210): closed loop.
+    /// Clflg (0x210): closed loop. A profile may map the inverse (ANY1's open-loop flag, `!`).
     pub closed_loop: bool,
     /// Load (0x25C) / 32768: cylinder air charge as a fraction of a full cylinder of standard air
     /// (research `a9l-tables-and-idle.md` §4.1).
@@ -1436,15 +1850,21 @@ pub struct A9lReadings {
 }
 
 impl A9lReadings {
-    /// The readings a dashboard profile names, read from the module's RAM.
-    pub fn read_with(p: &crate::ledger::DashboardProfile, cpu: &Cpu) -> A9lReadings {
+    /// The readings a dashboard profile names, read from the module's RAM. Every flag goes
+    /// through [`DashboardProfile::flag`](crate::ledger::DashboardProfile::flag), so a role mapped
+    /// with `!` reads inverted and a role the profile leaves out reads false. `closed_loop` mapped
+    /// as the inverse of the open-loop flag that `phase` (the strategy's phase profile, when it
+    /// resolves) reads with no closed-loop flag also needs every closed-loop chain item to pass
+    /// ([`PhaseProfile::dashboard_closed_loop`](crate::phase::PhaseProfile::dashboard_closed_loop)),
+    /// as the phase does.
+    pub fn read_with(p: &crate::ledger::DashboardProfile, phase: Option<&crate::phase::PhaseProfile>, cpu: &Cpu) -> A9lReadings {
         use crate::ledger::read_ram;
         A9lReadings {
             rpm: read_ram(&p.rpm, cpu),
-            cranking: p.cranking.read_flag(cpu),
-            underspeed: p.underspeed.read_flag(cpu),
-            synced: p.synced.read_flag(cpu),
-            fuel_in_sync: p.fuel_in_sync.read_flag(cpu),
+            cranking: p.flag("cranking", cpu),
+            underspeed: p.flag("underspeed", cpu),
+            synced: p.flag("synced", cpu),
+            fuel_in_sync: p.flag("fuel_in_sync", cpu),
             ect_f: read_ram(&p.ect_f, cpu),
             act_f: read_ram(&p.act_f, cpu),
             vbat: read_ram(&p.vbat, cpu),
@@ -1453,7 +1873,7 @@ impl A9lReadings {
             spark_adv: read_ram(&p.spark_adv, cpu),
             pw_ms: read_ram(&p.pw_ms, cpu),
             lambse1: read_ram(&p.lambse1, cpu),
-            closed_loop: p.closed_loop.read_flag(cpu),
+            closed_loop: phase.and_then(|ph| ph.dashboard_closed_loop(p, cpu)).unwrap_or_else(|| p.flag("closed_loop", cpu)),
             load: read_ram(&p.load, cpu),
             lugtmr: p.lugtmr.read_raw(cpu) as u8,
         }
@@ -1463,6 +1883,26 @@ impl A9lReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The mixture curve: unchanged on λ 0.5 to 1.6 and at the catch; past the catch the rich side
+    /// is continuous at λ 0.5 and falls to nothing at the rich burn limit.
+    #[test]
+    fn mixture_efficiency_burns_rich_charges_partly_once_running() {
+        for lam in [0.5, 0.7, 0.9, 1.2, 1.59] {
+            let want = (1.0 - 1.2 * (lam - 0.9f64).powi(2)).max(0.0);
+            assert_eq!((mixture_efficiency(lam, false), mixture_efficiency(lam, true)), (want, want), "λ {lam}");
+        }
+        for lam in [0.0, 0.29, 0.31, 0.45, 0.4999, 1.6, 2.0, 4.0] {
+            assert_eq!(mixture_efficiency(lam, false), 0.0, "λ {lam} at the catch");
+        }
+        let at_half = mixture_efficiency(0.5, true);
+        assert!((mixture_efficiency(0.5 - 1e-9, true) - at_half).abs() < 1e-6, "continuous at λ 0.5");
+        assert_eq!(mixture_efficiency(RICH_BURN_LIMIT, true), 0.0);
+        assert!((mixture_efficiency(0.4, true) - at_half / 2.0).abs() < 1e-12, "a straight line");
+        for lam in [0.0, 0.29, 1.6, 2.0] {
+            assert_eq!(mixture_efficiency(lam, true), 0.0, "λ {lam} running");
+        }
+    }
 
     /// Runs the engine alone (no strategy: a blank ROM that never runs) with only injector
     /// `inj` (from 0) pulsing 3 ms every step, on the dyno at 1500 RPM, under `ignition`.
@@ -1491,6 +1931,33 @@ mod tests {
             e.update(&mut cpu);
         }
         (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
+    }
+
+    /// F1: the selector byte is read unsigned and takes EDIS from `edis_from` up, on A9L's
+    /// "non-zero" (1) and the native type bytes' 4 alike; with no selector, `output` decides.
+    #[test]
+    fn selector_predicate_is_unsigned_at_least_edis_from() {
+        use crate::ledger::edis_from_rule;
+        for (from, byte, edis) in [(1, 0, false), (1, 1, true), (1, 0x80, true), (1, 0xFF, true), (4, 3, false), (4, 4, true), (4, 5, true), (4, 0xFF, true), (255, 254, false), (255, 255, true)] {
+            assert_eq!(edis_from_rule(Some(byte), from), edis, "{byte:#04x} from {from}");
+        }
+        assert!(!edis_from_rule(None, 1), "no byte read, no EDIS");
+        // Through the engine: GUFB with edis_from 4, on a blank calibration with PIPsC 6.
+        let mut l = crate::library::tests::gufb().clone();
+        let ign = &mut l.profile.engine.as_mut().unwrap().ignition;
+        ign.edis_from = Some(4);
+        let (hph, pipsc) = (ign.selector.as_ref().unwrap().addr.unwrap() as usize, ign.pips_per_cycle.addr.unwrap() as usize);
+        let l: &'static crate::ledger::StrategyLedger = Box::leak(Box::new(l));
+        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l).unwrap()));
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        cpu.bus.mem[pipsc] = 6;
+        for (byte, want) in [(0u8, IgnitionKind::Tfi), (3, IgnitionKind::Tfi), (4, IgnitionKind::Edis(EdisVariant::Edis6)), (0xFF, IgnitionKind::Edis(EdisVariant::Edis6))] {
+            cpu.bus.mem[hph] = byte;
+            assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "selector {byte:#04x}");
+        }
+        // The calibration not read: TFI whatever the bytes.
+        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) });
+        assert_eq!(off.ignition_kind_on(IgnitionChoice::Auto, &cpu), IgnitionKind::Tfi);
     }
 
     /// The mode's changes do what [`EngineSim::enter`]'s table says, whoever makes them. Pins the
@@ -1552,6 +2019,311 @@ mod tests {
                 assert_eq!(banks, 2, "{ignition:?}");
                 assert!(fuel[bank] > 0.0 && fuel[1 - bank] == 0.0, "{ignition:?}: injector {} fuels {fuel:?}", inj + 1);
             }
+        }
+    }
+
+    // ------------------------------------------------- the plant follows the profile (EDIS E4 S7)
+
+    /// A copy of GUFB's ledger with `edit` applied to its engine profile: a synthetic profile for
+    /// the plant's profile-driven paths.
+    fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> &'static StrategyLedger {
+        let mut l = crate::library::tests::gufb().clone();
+        edit(l.profile.engine.as_mut().unwrap());
+        Box::leak(Box::new(l))
+    }
+
+    /// GUFB's profile with two injector signals, HSO 6 and 7, one per bank, each fuelling three
+    /// cylinders (ANY1's bank fire).
+    fn bank_fire(e: &mut EngineProfile) {
+        (e.inj_hso, e.inj_bank, e.inj_cylinders) = (vec![6, 7], vec![0, 1], Some(vec![3, 3]));
+    }
+
+    /// The engine on `l` alone (a blank ROM that never runs), on the dyno at 1500 RPM with the
+    /// calibration not read, the battery held at its charging volts (so the dead time is one
+    /// value), attached at state 0.
+    fn dyno(l: &'static StrategyLedger) -> (Cpu, EngineSim) {
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) };
+        let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
+        let mut e = EngineSim::new(cfg);
+        (e.ctl.hold_rpm, e.ctl.rpm, e.state.rpm) = (true, 1500.0, 1500.0);
+        e.set_mode(EngineMode::Run);
+        e.update(&mut cpu);
+        (cpu, e)
+    }
+
+    /// Sets HSO channel `ch` high or low at `state`, as the peripheral's own pin does: its bit,
+    /// its record and its edge ring.
+    fn hso_edge(p: &mut crate::periph::Periph, ch: usize, state: u64, high: bool) {
+        let m = 1u16 << ch;
+        if (p.hso_pins & m != 0) == high {
+            return;
+        }
+        let r = &mut p.hso_records[ch];
+        if high {
+            p.hso_pins |= m;
+            (r.last_set, r.sets) = (state, r.sets + 1);
+        } else {
+            p.hso_pins &= !m;
+            (r.last_clear, r.clears, r.high_states) = (state, r.clears + 1, r.high_states + (state - r.last_set));
+        }
+        p.hso_edges[ch].push(crate::periph::HsoEdge { state, high });
+    }
+
+    /// Runs `secs` of 1 ms steps, giving each step the HSO edges `pulses(from, to)` returns as
+    /// (channel, state, high) in (from, to], in time order, before the engine's update.
+    fn run_with(cpu: &mut Cpu, e: &mut EngineSim, secs: f64, pulses: &dyn Fn(u64, u64) -> Vec<(usize, u64, bool)>) {
+        for _ in 0..(secs * 1000.0).round() as usize {
+            let from = cpu.bus.periph.states;
+            let to = from + STEP_STATES;
+            for (ch, at, high) in pulses(from, to) {
+                hso_edge(&mut cpu.bus.periph, ch, at, high);
+            }
+            cpu.bus.periph.states = to;
+            e.update(cpu);
+        }
+    }
+
+    /// A square wave on `ch`: a rise every `period` states from state `period`, high for `width`.
+    fn wave(ch: usize, period: u64, width: u64) -> impl Fn(u64, u64) -> Vec<(usize, u64, bool)> {
+        move |from, to| {
+            let mut out = Vec::new();
+            for k in (from / period).max(1)..=to / period + 1 {
+                let rise = k * period;
+                for (at, high) in [(rise, true), (rise + width, false)] {
+                    if at > from && at <= to {
+                        out.push((ch, at, high));
+                    }
+                }
+            }
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        }
+    }
+
+    /// D11: an idle-air valve on an HSO channel reads its duty over whole cycles from the edge
+    /// ring, at 160 Hz (ANY1's ISC, period 6.25 ms) where one 1 ms step can hold a whole pulse's
+    /// end and the next ones none; with no cycle in the window, the pin's level. 99 % is ANY1's
+    /// cranking duty (FACT, ANY1.md section 8.7).
+    #[test]
+    fn isc_duty_from_an_hso_channel() {
+        let (mut cpu, mut e) = dyno(gufb_with(|e| e.isc = Pin::Hso(9)));
+        let period = STATES_PER_SECOND / 160;
+        run_with(&mut cpu, &mut e, 0.6, &|_, _| Vec::new());
+        assert_eq!(e.out.isc_duty, 0.0, "0 %: the pin low, no edges");
+        for duty in [0.40, 0.99] {
+            let w = wave(9, period, (duty * period as f64).round() as u64);
+            run_with(&mut cpu, &mut e, 0.8, &w);
+            assert!((e.out.isc_duty - duty).abs() < 0.005, "{duty}: {}", e.out.isc_duty);
+        }
+        // 100 %: the pin stays high with no edge; once the window holds no cycle, its level.
+        let now = cpu.bus.periph.states;
+        hso_edge(&mut cpu.bus.periph, 9, now + 1, true);
+        run_with(&mut cpu, &mut e, 0.8, &|_, _| Vec::new());
+        assert!((e.out.isc_duty - 1.0).abs() < 0.005, "100 %: {}", e.out.isc_duty);
+        // GUFB's own ISC (LSO 3) still reads its LSO bit: HSO 9 driven there reads nothing.
+        let (mut cpu, mut g) = dyno(crate::library::tests::gufb());
+        run_with(&mut cpu, &mut g, 0.6, &wave(9, period, period / 2));
+        assert_eq!(g.out.isc_duty, 0.0);
+    }
+
+    /// The grams one pulse of `states` delivers on `e`, less one dead time at its battery.
+    fn pulse_grams(e: &EngineSim, states: u64) -> f64 {
+        e.cfg.injector_grams((states as f64 / SPS - e.profile().injector_dead_time(e.state.vbat)).max(0.0))
+    }
+
+    /// D12: with `[plant] injector_cylinders`, every pulse counts: a signal pulsing twice per
+    /// engine cycle (once per revolution) and feeding three cylinders gives its bank six times
+    /// one pulse's grams per cycle; the other bank, with no pulse, none.
+    #[test]
+    fn bank_fire_pulses_each_fuel_their_cylinders() {
+        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        assert_eq!(e.fuelled_cylinders(), 6);
+        // 1500 RPM: one revolution is 40 ms, 200,000 states; a 3 ms pulse.
+        let (rev, width) = (STATES_PER_SECOND * 60 / 1500, 15_000);
+        run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
+        let want = 6.0 * pulse_grams(&e, width);
+        assert!(want > 0.0);
+        assert!((e.fuel_step[0] - want).abs() < 1e-12 * want, "{} against {want}", e.fuel_step[0]);
+        assert_eq!(e.fuel_step[1], 0.0);
+        assert_eq!(e.pulse_overruns, 0);
+        // Without the key the same pulses give the latest pulse once per cycle, one cylinder.
+        let (mut cpu, mut a) = dyno(gufb_with(|p| (p.inj_hso, p.inj_bank) = (vec![6, 7], vec![0, 1])));
+        assert_eq!(a.fuelled_cylinders(), 2);
+        run_with(&mut cpu, &mut a, 0.5, &wave(6, rev, width));
+        assert!((a.fuel_step[0] - want / 6.0).abs() < 1e-12 * want);
+    }
+
+    /// D12: an asynchronous short pulse that ends in the same step as a scheduled one adds its
+    /// own grams times the signal's cylinders over time, each pulse less its own dead time, and
+    /// every edge is read from the ring (no overrun). Fuel per cycle times the cycles each step
+    /// spans, added over the steps from the extra pulse until it has aged out, is the steady
+    /// fuel plus three times the short pulse's grams; then the fuel is back at its steady value.
+    /// Two pulses of one pin can end in one 1 ms step only if the second is shorter than the
+    /// step, and GUFB's dead time at 14.2 V is 0.91 ms, so the synthetic profile's dead-time
+    /// curve is scaled to a quarter (0.23 ms).
+    #[test]
+    fn an_extra_pulse_adds_only_its_own_fuel() {
+        let (mut cpu, mut e) = dyno(gufb_with(|e| {
+            bank_fire(e);
+            e.dead_time.y_scale /= 4.0;
+        }));
+        // A 2.2 ms scheduled pulse, which ends 1,000 states into a step, and a 0.6 ms one that
+        // starts 200 states after it and ends in the same step.
+        let (rev, width, extra) = (STATES_PER_SECOND * 60 / 1500, 11_000, 3_000);
+        run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
+        let steady = e.fuel_step[0];
+        let (one, short) = (pulse_grams(&e, width), pulse_grams(&e, extra));
+        assert!((steady - 6.0 * one).abs() < 1e-12 * steady, "{steady} against {}", 6.0 * one);
+        let next = (cpu.bus.periph.states / rev + 1) * rev;
+        let (fall, x_rise) = (next + width, next + width + 200);
+        assert_eq!((fall - 1) / STEP_STATES, (x_rise + extra - 1) / STEP_STATES, "both end in one step");
+        let pulses = move |from: u64, to: u64| {
+            let mut out = wave(6, rev, width)(from, to);
+            out.extend([(6, x_rise, true), (6, x_rise + extra, false)].into_iter().filter(|&(_, at, _)| at > from && at <= to));
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        };
+        let cycle = 2 * rev;
+        let mut added = 0.0;
+        for _ in 0..(x_rise + extra + cycle).div_ceil(STEP_STATES) + 2 - cpu.bus.periph.states / STEP_STATES {
+            run_with(&mut cpu, &mut e, 0.001, &pulses);
+            added += (e.fuel_step[0] - steady) * STEP_STATES as f64 / cycle as f64;
+        }
+        assert!(short > 0.0, "the short pulse is longer than its dead time");
+        let want = 3.0 * short;
+        assert!((added - want).abs() < 1e-9 * want, "{added} against {want}");
+        // One dead time less than the scheduled pulse stretched by the short one's width.
+        assert!(want < 3.0 * (pulse_grams(&e, width + extra) - one));
+        assert_eq!(e.pulse_overruns, 0);
+        assert!((e.fuel_step[0] - steady).abs() < 1e-12 * steady, "back to steady: {}", e.fuel_step[0]);
+    }
+
+    /// D12: bank-fire fuel per cycle does not depend on where the cycle's edge falls among the
+    /// pulses. On the dyno the RPM rises from 1000 to 3000 and falls back at 1000 RPM/s, with one
+    /// 3 ms pulse per revolution, rising at each revolution of the crank. At every 1 ms step the
+    /// fuel per cycle is within 5 % of the signal's cylinders times one pulse's grams times the
+    /// revolutions the crank turned in the last cycle (the pulses a cycle holds, not rounded to
+    /// whole pulses; about 4 % apart at most, at 1000 RPM on the ramp, where the pulses come
+    /// further apart than half a cycle at the engine's RPM), and λ moves less than 3 % from one
+    /// step to the next. Counting the pulses that ended in the last cycle gave one or three in
+    /// place of two whenever the RPM changed (0.52 and 1.46 of the revolutions turned here).
+    #[test]
+    fn bank_fire_fuel_is_smooth_through_rpm_changes() {
+        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        let width = 15_000;
+        let g = 3.0 * pulse_grams(&e, width);
+        // (state, crank revolutions) at each step's start; edges not yet applied.
+        let mut turned: Vec<(u64, f64)> = Vec::new();
+        let mut pending: Vec<(u64, bool)> = Vec::new();
+        let (mut revs, mut lambda_was, mut checked) = (0.0f64, 0.0f64, 0);
+        let ramp = |t: f64| 1000.0 + 1000.0 * (t - 0.5).clamp(0.0, 2.0) - 1000.0 * (t - 3.0).clamp(0.0, 2.0);
+        e.ctl.rpm = 1000.0;
+        for k in 0..5500u64 {
+            let t = k as f64 / 1000.0;
+            e.ctl.rpm = ramp(t);
+            let from = cpu.bus.periph.states;
+            let to = from + STEP_STATES;
+            turned.push((from, revs));
+            let per_state = e.state.rpm / 60.0 / SPS;
+            let next = revs + per_state * STEP_STATES as f64;
+            for n in (revs.floor() as u64 + 1)..=(next.floor() as u64) {
+                let rise = from + ((n as f64 - revs) / per_state).ceil() as u64;
+                pending.extend([(rise.max(from + 1), true), (rise.max(from + 1) + width, false)]);
+            }
+            revs = next;
+            pending.sort_by_key(|&(at, _)| at);
+            for &(at, high) in pending.iter().filter(|&&(at, _)| at <= to) {
+                hso_edge(&mut cpu.bus.periph, 6, at, high);
+            }
+            pending.retain(|&(at, _)| at > to);
+            cpu.bus.periph.states = to;
+            e.update(&mut cpu);
+            if t < 0.3 {
+                continue;
+            }
+            // Revolutions turned in the last cycle at the engine's RPM, ending at the latest clear.
+            let cycle = 120.0 / e.state.rpm * SPS;
+            let at = |s: f64| {
+                let i = turned.partition_point(|&(st, _)| (st as f64) <= s).max(1) - 1;
+                let (s0, r0) = turned[i];
+                let (s1, r1) = turned.get(i + 1).copied().unwrap_or((to, revs));
+                r0 + (r1 - r0) * (s - s0 as f64) / (s1 - s0) as f64
+            };
+            let now = to as f64;
+            let want = g * (at(now) - at(now - cycle));
+            let ratio = e.fuel_step[0] / want;
+            assert!((ratio - 1.0).abs() < 0.05, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
+            let lambda = e.state.lambda[0];
+            if lambda_was > 0.0 {
+                assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
+            }
+            lambda_was = lambda;
+            checked += 1;
+        }
+        assert!(checked > 5000 && e.pulse_overruns == 0);
+    }
+
+    /// E4: thermactor air from the profile's AM pins wherever they are: ANY1's AM1 on LSO 0 and
+    /// AM2 on port 0x092F bit 4. Both on lean what the EGO sensors see; with the port bit off
+    /// the BIDI latch (GUFB's AM pins) changes nothing.
+    #[test]
+    fn air_management_on_a_port_out_pin() {
+        let l = gufb_with(|e| {
+            bank_fire(e);
+            (e.am1, e.am2) = (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 }));
+        });
+        let (mut cpu, mut e) = dyno(l);
+        let fuel = wave(6, STATES_PER_SECOND * 60 / 1500, 15_000);
+        let fuel = move |from, to| {
+            let mut out = fuel(from, to);
+            out.extend(out.clone().into_iter().map(|(_, at, high)| (7, at, high)));
+            out.sort_by_key(|&(_, at, _)| at);
+            out
+        };
+        let ratio = |e: &EngineSim| e.state.lambda_exh[0] / e.state.lambda[0];
+        cpu.bus.periph.lso = 0x01;
+        cpu.bus.mem[0x092F] = 0x10;
+        run_with(&mut cpu, &mut e, 1.0, &fuel);
+        assert!(e.am_on && e.state.lambda[0] > 0.0);
+        assert!((ratio(&e) - (1.0 + e.cfg.air_injection)).abs() < 1e-3, "{}", ratio(&e));
+        cpu.bus.mem[0x092F] = 0x00;
+        cpu.bus.periph.bidir_out = 0xFF;
+        run_with(&mut cpu, &mut e, 0.5, &fuel);
+        assert!(!e.am_on && (ratio(&e) - 1.0).abs() < 1e-3, "{}", ratio(&e));
+    }
+
+    /// E9: a profile with no TAR or SCCS signal leaves those A/D channels to the inputs: the
+    /// plant neither writes nor owns them. GUFB's plant writes its 700 and 690 counts there.
+    #[test]
+    fn no_tar_or_sccs_channel_is_left_to_the_inputs() {
+        let g = gufb_engine();
+        let (tar, sccs) = (g.ad.tar.unwrap(), g.ad.sccs.unwrap());
+        let l = gufb_with(|e| {
+            (e.ad.tar, e.ad.sccs, e.inputs.tar_counts, e.inputs.sccs_counts) = (None, None, None, None);
+            e.driven_ad &= !(1 << tar | 1 << sccs);
+        });
+        for (l, want) in [(l, (333, 444)), (crate::library::tests::gufb(), (700, 690))] {
+            let (mut cpu, mut e) = dyno(l);
+            (cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]) = (333, 444);
+            run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
+            assert_eq!((cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]), want);
+            assert_eq!(e.owned_ad() >> tar & 1 == 1 && e.owned_ad() >> sccs & 1 == 1, want != (333, 444));
+        }
+    }
+
+    /// F13: below the MAF curve (no flow) the plant writes the profile's zero-flow counts; GUFB,
+    /// which does not write the key, still gets 117.
+    #[test]
+    fn maf_zero_flow_from_the_profile() {
+        let maf = gufb_engine().ad.maf;
+        for (l, want) in [(gufb_with(|e| e.inputs.maf_zero_flow_counts = 16), 16), (crate::library::tests::gufb(), 117)] {
+            let (mut cpu, mut e) = dyno(l);
+            (e.ctl.hold_rpm, e.state.rpm, e.state.airflow_kgh) = (false, 0.0, 0.0);
+            e.set_mode(EngineMode::Off);
+            run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
+            assert_eq!(e.state.airflow_kgh, 0.0);
+            assert_eq!(cpu.bus.periph.ad_inputs[maf], want);
         }
     }
 

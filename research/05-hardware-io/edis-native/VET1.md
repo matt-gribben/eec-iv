@@ -1,6 +1,9 @@
 # VET1 (EDIS-6, SAW on HSO 8): what the engine plant can take from it
 
-**Strategy:** `v3-50a1cbf8` (one member). **Image:** `eecanalyzer/VET1/VET1.BIN`. Vehicle UNKNOWN.
+**Strategy:** `v3-50a1cbf8` (one member). **Image:** `eecanalyzer/VET1/VET1.BIN`. Vehicle UNKNOWN
+when this was written; the ledger's application facts since name the 1994 Ford Explorer 4.0
+automatic. The engine profile built from this survey and its runs:
+[`../vet1-definition/profile-trace.md`](../vet1-definition/profile-trace.md).
 Its code is laid out like ANTI's (the same decode, SAW and HSI routines at nearby addresses).
 Method, tools and labels: [README.md](./README.md).
 

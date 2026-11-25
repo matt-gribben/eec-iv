@@ -191,7 +191,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (Closed loop, Open loop)
     ("status.loop", "Fuel loop: CL closed, OL open\nClosed loop trims fuel by the exhaust oxygen sensors; open loop does not."),
     // 00-index/GLOSSARY.md (MIL); 06-diagnostics/technical-notes.md
-    ("status.MIL", "Malfunction indicator lamp (check engine)\nDriven with the self-test output."),
+    ("status.MIL", "Malfunction indicator lamp (check engine)\nThe dashboard lamp the ECU lights to report a fault."),
     // emulator/ui/src/panels/routines.rs
     ("status.routine", "Running routine\nIts name and step; a click shows the Routines tab."),
     // emulator/src/phase.rs (StartPhase)
@@ -219,6 +219,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.Outputs", "Output ports\nLSO and BIDI, bit by bit."),
     // 02-processors/8061/tables.md §2 (0003 read and write)
     ("state.latch", "Latch: the levels the CPU wrote. Pins: the levels read back."),
+    // 00-index/GLOSSARY.md (DUCE); emulator/src/ledger.rs (Pin::duce_duty: high time / (period + 1))
+    ("state.DUCE", "Duty cycle expander\nEight pulse-width outputs; each shows its duty, the high time over the period."),
     // The State pane's LSO lamps, after the pin's own definition.
     ("state.lso lamp", "Lit while the bit is set, or was set since the last draw,\nso a short pulse shows. LSO (02) shows the latch now."),
     // 02-processors/8061/tables.md §1, §6
@@ -502,7 +504,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (Function (cal))
     ("ins.Curves", "Curves\nThe calibration's 1-D functions, with the point in use."),
     // 00-index/GLOSSARY.md (MIL)
-    ("lamp.CHECK ENGINE", "Check engine\nThe malfunction indicator lamp, driven with the self-test output."),
+    ("lamp.CHECK ENGINE", "Check engine\nThe malfunction indicator lamp: the dashboard lamp the ECU lights to report a fault."),
     // 00-index/GLOSSARY.md (Closed loop)
     ("lamp.CLOSED LOOP", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
     // 00-index/GLOSSARY.md (SEFI / SFI)
@@ -611,7 +613,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/ignition-switch.md §1.2 (Closed-loop entry: Hltmr against Ol_time)
     ("reason.High load", "High load\nTime at high load against the open-loop time."),
     // emulator/src/phase.rs (OpenLoopReason::Other)
-    ("reason.Other", "Other\nThe open-loop flag is set before the ECU's next closed-loop pass."),
+    ("reason.Other", "Other\nAnother closed-loop test holds the loop open, or the flag waits for the ECU's next pass."),
     // emulator/ui/src/panels/engine.rs
     ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
@@ -752,6 +754,48 @@ pub const TERMS: &[(&str, &str)] = &[
     ("axis.Tar", TAR),
     ("axis.Vehicle speed", "Vehicle speed\nRoad speed from the vehicle speed sensor."),
     ("axis.|Bias| ÷ amplitude", "Oxygen sensor bias over amplitude\nThe fuel trim's offset as a share of its swing."),
+    // The axes below: 09-calibrations/{50a1cbf8,CZAW0-e708e5b1,GHAJ0}/ledger.toml (each entry's
+    // src and note) and 05-hardware-io/{vet1,t4j1,anti}-definition/trace-*.md.
+    ("axis.ACT at start", "Intake air temperature at start\nIntake air temperature when the engine was started."),
+    ("axis.ECT at start", "Coolant temperature at start\nCoolant temperature when the engine was started."),
+    ("axis.ECT or ACT", "Coolant or intake air temperature\nThe curve is read once with each."),
+    ("axis.ECT (ACT-weighted) or ACT", "Weighted engine temperature or intake air temperature\nThe curve is read once with each."),
+    ("axis.ECT (ACT-weighted) or ACT at start", "Weighted engine temperature or intake air temperature at start\nThe curve is read once with each."),
+    ("axis.Airflow", "Airflow\nAir flow into the engine from the MAF, in the ECU's own units."),
+    ("axis.Air term", "Air term\nAn air-charge value that rises with MAF air flow."),
+    ("axis.Load term", "Load term\nA load value the air term table is read by, beside the air term."),
+    ("axis.Second load", "Second load\nA second engine-load value kept beside load; it rises with load."),
+    ("axis.Fuel load", "Fuel load\nThe engine load the fuel and load-flag code uses."),
+    ("axis.Load over RPM", "Load over RPM\nLoad divided by a curve of engine speed."),
+    ("axis.Boost", "Boost\nThe boost controller's measured value, from the MAP sensor."),
+    ("axis.Boost time", "Boost time\nA count that rises while boost is over its limit at full throttle and decays below it."),
+    ("axis.MAP frequency", "Manifold pressure sensor frequency\nThe MAP sensor's output frequency, before the curve turns it into pressure."),
+    ("axis.Knock count", "Knock count\nHow many knock events the ECU has counted."),
+    ("axis.Idle-air demand", "Idle-air demand\nThe air the ECU asks the idle valve to pass."),
+    ("axis.Corrected idle-air demand", "Corrected idle-air demand\nThe idle-air demand corrected for barometric pressure."),
+    ("axis.Idle-air demand difference", "Idle-air demand difference\nThe gap between two idle-air demand values."),
+    ("axis.Decel air", "Decel air\nIdle air held as the engine comes off throttle, decaying over time."),
+    ("axis.RPM above idle target", "RPM above idle target\nEngine speed over the idle speed the ECU sums from its temperature terms."),
+    ("axis.RPM rate", "RPM rate\nHow fast engine speed is changing; negative when it falls."),
+    ("axis.N/V ratio", "Engine to road speed ratio\nEngine speed over road speed, which follows the gear."),
+    ("axis.Spark modifier", "Spark modifier\nA value that picks the spark modifier rows; the middle row adds nothing."),
+    ("axis.Retard from MBT", "Retard from best-torque spark\nHow far the spark sits behind the spark that gives the most torque."),
+    ("axis.Torque ratio", "Torque ratio\nTorque as a share of the torque at best-torque spark."),
+    ("axis.PIPs since crank start", "PIPs since crank start\nPIP pulses counted since cranking began."),
+    ("axis.Time since crank exit", "Time since crank exit\nSeconds since the engine left cranking."),
+    ("axis.Time at high load", "Time at high load\nSeconds the engine has run above a load threshold."),
+    ("axis.Time at idle", "Time at idle\nSeconds at idle with low air flow."),
+    ("axis.Time stopped warm", "Time stopped warm\nSeconds the engine has been stopped while warm."),
+    ("axis.EGO switch interval ratio", "Oxygen sensor switch interval ratio\nThe time between oxygen sensor switches over the time expected."),
+    ("axis.EGR valve feedback", "EGR valve feedback\nThe filtered EGR valve position reading."),
+    ("axis.Input frequency", "Input frequency\nA frequency the ECU measures from an input's period."),
+    ("axis.Low-battery time", "Low-battery time\nSeconds the battery has been low at closed throttle; it counts back down once it recovers."),
+    ("axis.Time since idle-air kick", "Time since idle-air kick\nTime since extra idle air was called for, a hot engine being one cause; the extra air fades."),
+    ("axis.Analog input 0", "Analog input 0\nThe ECU's first analog input, in A/D counts; the vehicle decides what drives it."),
+    ("axis.Inferred BP", "Inferred barometric pressure\nWorked out from the load at full throttle; a set default until then."),
+    ("axis.Output 2 on time", "Output 2 on time\nSeconds duty output 2 has been on since the ECU powered up."),
+    ("axis.Time since output 2 on", "Time since output 2 on\nTime since duty output 2 last switched on."),
+    ("axis.Commanded lambda", "Commanded lambda\nThe air-fuel ratio the ECU asks for, over stoichiometric; 1.0 in closed loop."),
     // ------------------------------------------------------- signals by name (sig.NAME)
     // 05-hardware-io/engine-sim-a9l.md §6.7; 10-sources/pdfs/GUFB-strategy-book.txt (TAR)
     ("sig.TAR", TAR),
@@ -836,6 +880,10 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.AM1", "Air management 1\nThermactor air bypass solenoid: off dumps the air, on sends it on."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (AM2)
     ("sig.AM2", "Air management 2\nThermactor air diverter solenoid: upstream or downstream, with AM1 on."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (TAB - Thermactor Air Bypass (AM1))
+    ("sig.TAB", "Thermactor air bypass\nSolenoid that dumps the air pump's air or sends it on to the diverter."),
+    // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (TAD - Thermactor Air Divert (AM2))
+    ("sig.TAD", "Thermactor air diverter\nSolenoid that sends the air pump's air upstream or downstream."),
     // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Fan); 10-sources/pdfs/GUFB-strategy-book.txt (EDF)
     ("sig.FAN", "Cooling fan\nEngine cooling fan output."),
     // 05-hardware-io/hsi-koeo-research/ports-sto-path.md (Hi_fan); 10-sources/pdfs/GUFB-strategy-book.txt (HEDF)
@@ -844,10 +892,16 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.EDF", "Electro-drive fan\nEngine cooling fan."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (HEDF)
     ("sig.HEDF", "High-speed electro-drive fan\nThe cooling fan's second speed."),
+    // 05-hardware-io/t4j1-definition/profile-trace.md §4 (HSO 7: Re8.6 running, Re8.5 in KOEO,
+    // swapped with DUCE 3, beside the fan on HSO 6; a fan output by that routing, INFERENCE)
+    ("sig.FAN2", "Second fan output\nAnother cooling-fan relay output."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (LUS)
     ("sig.LUS", "Lock-up solenoid\nLocks the transmission's torque converter."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SBS)
     ("sig.SBS", "Supercharger boost solenoid"),
+    // 05-hardware-io/anti-definition/profile-trace.md §3 (HSO 6: the boost controller's duty
+    // 0x02E0, trace-4 §2; the wastegate solenoid INFERENCE)
+    ("sig.WGCV", "Wastegate control valve\nSolenoid that bleeds the turbo's wastegate, set by duty cycle."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SPOUT)
     ("sig.SPOUT", "Spark output\nThe spark timing signal to the TFI ignition."),
     // 00-index/GLOSSARY.md (SAW)
@@ -858,6 +912,26 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.TCC", "Torque converter clutch"),
     // 05-hardware-io/tables.md §4.1 (KS)
     ("sig.KS", "Knock sensor"),
+    // 05-hardware-io/edis-native/ANY1.md §8.4 (HSI 4: KOEO 539, A/C on during self-test)
+    ("sig.A/C", "A/C request\nHigh while the driver asks for air conditioning."),
+    // 05-hardware-io/edis-native/ANY1.md §8.3 (LSO 4, OCC 566)
+    ("sig.SS 3-4", "3-4 shift solenoid\nShifts the automatic transmission between third and fourth gear."),
+    // 05-hardware-io/a9l-definition/trace-4.md §3 and GUFB's ledger (KTS on time = PIP time + a
+    // calibrated part of the period, for a calibrated window length); ANY1.md §8.3 (HSO 4)
+    ("sig.KTS", "Knock window pulse\nOpens the knock circuit's listening window after each PIP."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 6, bank 1: all of it, bank fire);
+    // 05-hardware-io/vet1-definition/profile-trace.md §3 (HSO 0, cylinder 1, sequential)
+    ("sig.INJ1", "Injector output 1\nOpens injector 1, or on a bank-fire engine every injector of bank 1."),
+    // 05-hardware-io/edis-native/ANY1.md §8.6 (HSO 7, bank 2); vet1-definition/profile-trace.md §3 (HSO 1)
+    ("sig.INJ2", "Injector output 2\nOpens injector 2, or on a bank-fire engine every injector of bank 2."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3 (cylinder n on HSO n-1)
+    ("sig.INJ3", "Injector output 3\nOpens injector 3."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ4", "Injector output 4\nOpens injector 4."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ5", "Injector output 5\nOpens injector 5."),
+    // 05-hardware-io/vet1-definition/profile-trace.md §3
+    ("sig.INJ6", "Injector output 6\nOpens injector 6."),
 ];
 
 fn map() -> &'static HashMap<&'static str, &'static str> {
@@ -910,6 +984,8 @@ pub enum Port {
     Ad,
     /// High-speed output channels.
     Hso,
+    /// DUCE duty-cycle channels.
+    Dco,
 }
 
 /// The port and bit of a pin: `LSO bit 5, SFR 02`, `A/D channel C`.
@@ -920,6 +996,7 @@ pub fn identity(port: Port, bit: usize) -> String {
         Port::Hsi => format!("HSI pin {bit}"),
         Port::Ad => format!("A/D channel {bit:X}"),
         Port::Hso => format!("HSO channel {bit}"),
+        Port::Dco => format!("DUCE channel {bit}"),
     }
 }
 
@@ -1086,6 +1163,7 @@ mod tests {
         ("State", "LSO (02)", "sfr.LSO"),
         ("State", "BIDI (03) latch, pins", "sfr.BIDI"),
         ("State", "BIDI latch / pins", "state.latch"),
+        ("State", "DUCE", "state.DUCE"),
         ("State", "TIMER AND INTERRUPTS", "state.Timer and interrupts"),
         ("State", "Timer", "state.Timer"),
         ("State", "In service", "state.In service"),
@@ -1248,7 +1326,7 @@ mod tests {
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
-        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None };
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
         for l in &crate::test_library::library().ledgers {
@@ -1256,9 +1334,13 @@ mod tests {
                 add("group", &mut d.tables.iter().map(|t| t.group.name().to_string()).chain(d.functions.iter().map(|f| f.group.name().to_string())));
             }
         }
-        // Every engine switch, with either ignition.
-        let e = crate::test_library::library().ledgers.iter().find_map(eec_emu::engine::EngineSim::for_ledger).expect("an engine");
-        keys.extend(crate::controls::engine_switches(&e).into_iter().map(|(_, l, _)| switch_key(&l)));
+        // Every engine switch, on every library ledger's engine (GUFB's TFI, ANY1's EDIS-6), with
+        // either ignition.
+        let engines: Vec<_> = crate::test_library::library().ledgers.iter().filter_map(eec_emu::engine::EngineSim::for_ledger).collect();
+        assert!(!engines.is_empty(), "an engine");
+        for e in &engines {
+            keys.extend(crate::controls::engine_switches(e).into_iter().map(|(_, l, _)| switch_key(&l)));
+        }
         keys.extend(["Dyno", "Signature PIP", "SPOUT disconnected", "SAW disconnected", "Coil A open", "Coil H open"].map(switch_key));
         // The Vehicle tab's labelled rows look up `veh.LABEL`.
         keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));
@@ -1302,7 +1384,15 @@ mod tests {
         let mut missing = Vec::new();
         for l in &crate::test_library::library().ledgers {
             let names = crate::labels::for_ledger(Some(l));
-            let all = names.ad.iter().zip(generic.ad.iter()).chain(names.hsi.iter().zip(generic.hsi.iter())).chain(names.lso.iter().zip(generic.lso.iter())).chain(names.bidi.iter().zip(generic.bidi.iter()));
+            let all = names
+                .ad
+                .iter()
+                .zip(generic.ad.iter())
+                .chain(names.hsi.iter().zip(generic.hsi.iter()))
+                .chain(names.hso.iter().zip(generic.hso.iter()))
+                .chain(names.lso.iter().zip(generic.lso.iter()))
+                .chain(names.bidi.iter().zip(generic.bidi.iter()))
+                .chain(names.dco.iter().zip(generic.dco.iter()));
             for (n, g) in all {
                 if n != g && def(&format!("sig.{n}")).is_none() {
                     missing.push(n.to_string());

@@ -124,7 +124,7 @@ pub fn kam() -> std::ops::RangeInclusive<u16> {
 
 /// The HSI pin byte with GUFB's STI pin grounded and every other input high.
 pub fn sti_grounded() -> u8 {
-    !(1u8 << gufb().profile.self_test.as_ref().expect("GUFB declares self_test").sti_hsi)
+    !(1u8 << gufb().profile.self_test.as_ref().expect("GUFB declares self_test").sti_hsi().expect("an HSI STI"))
 }
 
 /// GUFB's KOEO inputs ([`eec_emu::harness::koeo_inputs`]).
@@ -150,7 +150,7 @@ pub fn a9l_definition() -> eec_emu::tables::Definition {
 
 /// The readings GUFB's dashboard profile names.
 pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::A9lReadings {
-    eec_emu::engine::A9lReadings::read_with(gufb_ref().dashboard(), cpu)
+    eec_emu::engine::A9lReadings::read_with(gufb_ref().dashboard(), None, cpu)
 }
 
 /// A registry of GUFB alone (the set the emulator once had compiled in), for tests that compare
@@ -158,4 +158,55 @@ pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::A9lReadings {
 pub fn gufb_only() -> &'static Registry {
     static REG: OnceLock<&'static Registry> = OnceLock::new();
     REG.get_or_init(|| Registry::from_ledgers(vec![gufb().clone()]))
+}
+
+/// Every function and scalar `reference` of `l` is `rom`'s bytes (the check of
+/// `edis-native/tools/check_drafts.py`): a function's pairs up to and including the ROM's X
+/// terminator, as `tables::read_function` reads them; a scalar's `count` values, signed when the
+/// entry is; every table lies inside the image. Returns how many references were checked.
+pub fn references_equal_image(l: &StrategyLedger, rom: &[u8]) -> usize {
+    use eec_emu::tables::{self, Width};
+    let cpu = eec_emu::machine_with_rom(rom).unwrap();
+    let raw = |a: u16, w: Width| match w {
+        Width::Byte => cpu.bus.peek8(a) as u16,
+        Width::Word => cpu.bus.peek16(a),
+    };
+    let mut checked = 0;
+    for f in &l.functions {
+        let Some(r) = &f.reference else { continue };
+        let w = f.def.width;
+        let (step, half) = if w == Width::Byte { (2, 1) } else { (4, 2) };
+        let got: Vec<(u16, u16)> = (0..r.len() as u16).map(|i| (raw(f.def.addr + i * step, w), raw(f.def.addr + i * step + half, w))).collect();
+        assert_eq!(&got, r, "{}: function.{}", l.strategy, f.id);
+        let end = match (f.def.x_signed, w) {
+            (false, _) => 0,
+            (true, Width::Byte) => 0x80,
+            (true, Width::Word) => 0x8000,
+        };
+        assert_eq!(r.last().map(|p| p.0), Some(end), "{}: function.{}: the reference ends at the X terminator", l.strategy, f.id);
+        let rf = tables::read_function(&cpu.bus, f.def.addr, w, f.def.x_signed, f.def.y_signed);
+        assert_eq!(rf.len(), r.len(), "{}: function.{}: read_function reads {} pairs", l.strategy, f.id, rf.len());
+        checked += 1;
+    }
+    for s in &l.scalars {
+        let (Some(r), Some(a), Some(w)) = (&s.reference, s.addr, s.width) else { continue };
+        let size = if w == Width::Byte { 1 } else { 2 };
+        let got: Vec<i64> = (0..s.count as u16)
+            .map(|i| {
+                let v = raw(a + i * size, w) as i64;
+                match (s.signed, w) {
+                    (true, Width::Byte) => v as u8 as i8 as i64,
+                    (true, Width::Word) => v as u16 as i16 as i64,
+                    _ => v,
+                }
+            })
+            .collect();
+        assert_eq!(&got, r, "{}: scalar.{}", l.strategy, s.id);
+        checked += 1;
+    }
+    for t in &l.tables {
+        let n = t.def.nrows() * t.def.ncols();
+        assert!(t.def.addr >= 0x2000 && t.def.addr as usize + n <= 0x2000 + rom.len(), "{}: table.{} lies inside the image", l.strategy, t.id);
+    }
+    checked
 }

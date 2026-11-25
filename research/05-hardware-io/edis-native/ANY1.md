@@ -95,8 +95,9 @@ the same scale constant and the same shape). Each list has X falling strictly, a
 - `bench` and `dashboard` prerequisites (readings RAM, OCC/FPM bench model): not traced, except
   RPM × 4 in Ra6 and the spark word at 0x0258.
 
-Section 8 closes these points; the draft ledger is
-[`../../09-calibrations/58665f2f/ledger-draft.toml`](../../09-calibrations/58665f2f/ledger-draft.toml).
+Section 8 closes these points; the draft ledger was `ledger-draft.toml`, whose entries are all in
+[`../../09-calibrations/58665f2f/ledger.toml`](../../09-calibrations/58665f2f/ledger.toml) since
+EDIS E4 S10.
 
 ## 7. Reproduce
 
@@ -279,8 +280,8 @@ are electronic.
 
 ## 9. Everything else GUFB's ledger has (branch `any1-e4`)
 
-Same method and run script as §8. The draft ledger that carries these values is
-`research/09-calibrations/58665f2f/ledger-draft.toml` (§10). Code meanings are quoted from
+Same method and run script as §8. The values are in the ledger,
+`research/09-calibrations/58665f2f/ledger.toml` (§10). Code meanings are quoted from
 `research/06-diagnostics/tables.md` §9.
 
 ### 9.1 Key cycle and KAM
@@ -355,6 +356,7 @@ the STI/STO tools read) and 0x092F.5 the lamp.
 | STI grounded (HSI 3 low) | no self-test | FACT |
 | HSI 4 (A/C) low | 539 (`koeo_ac_on`) | FACT |
 | MAF (ad6) below 20 counts ([0xD874] = 1280 at 0x389F, R7E = 0xD80F) | 159 (`koeo_maf_7b`) | FACT |
+| TP (ad7) 176 counts (0xB0) | 121 at 512 (`koeo_default`; missing from this list until EDIS E4 S4, whose bench without it still sent 121) | FACT |
 | NDS (ad10) 256 counts | 522 at 512 (`koeo_ad10_200`) | FACT |
 | OCC on ad3: 256 counts plus 48 per output on among LSO 7, LSO 2 and BIDI 1 | 565 and 556 (`koeo_no_occ`) | FACT that the check needs it; the model is INFERENCE |
 | FPM (port 0x0930 bit 3) follows LSO 7 | 543 (`koeo_no_fpm`) | FACT; the mirror is INFERENCE |
@@ -525,10 +527,10 @@ does not have (ledger-format.md: reference data are FACT for one image only).
 
 ## 10. The draft ledger and what E4 needs
 
-`research/09-calibrations/58665f2f/ledger-draft.toml` is a complete draft in the house style,
-every value labelled and sourced. `Registry::load_dir` and `gen.py` read only
-`<folder>/ledger.toml` and `<folder>/group.toml`, so the stub `ledger.toml`
-(`capabilities = []`) is still what loads.
+This section was written against a draft ledger beside the live one, `ledger-draft.toml`,
+while the live `ledger.toml` was a stub (`capabilities = []`). EDIS E4 moved every draft entry
+into `research/09-calibrations/58665f2f/ledger.toml` (the last in S10) and deleted the draft;
+the text below keeps its history.
 
 **Validation** (FACT): `tools/capcheck.py` gives a copy with the `# proposed` lines removed,
 in a folder with a `code.sig` made by `tools/mksig.rs`, to the emulator's own
@@ -536,6 +538,8 @@ in a folder with a `code.sig` made by `tools/mksig.rs`, to the emulator's own
 are its output for the draft as committed. With the draft in the worktree, `cargo test --test ledger_catalogue --test
 ledger_format` passes (3 and 19 tests) and `gen.py . --check` reports the catalogue unchanged, so
 nothing picks the draft up.
+
+The table and the lists below are the draft's state before the EDIS E4 build (`emulator/docs/plans/evidence/edis-e4/build-plan.md`). The build has since made each change, marked **Done** with its commit on branch `edis-e4`; `58665f2f/ledger.toml` is now the live ledger and declares definition, cal, labels, key_cycle, self_test, bench, dashboard, engine and phase (S10).
 
 | Capability | Loader | Status |
 |---|---|---|
@@ -548,38 +552,49 @@ nothing picks the draft up.
 
 **Format changes** (each marked `# proposed` in the draft):
 
-1. `[plant.ignition] edis_from` and the selector rule `byte ≥ edis_from` (the E4 proposal).
-2. `self_test.sto` (and a `mil`) on an `hso` or `port_out` pin.
+1. `[plant.ignition] edis_from` and the selector rule `byte ≥ edis_from` (the E4 proposal). **Done** (S2, 0d0b190).
+2. `self_test.sto` (and a `mil`) on an `hso` or `port_out` pin. **Done** for `hso` (S3, f1ffbf3); a `port_out` STO is refused (build plan D4) and `mil` stays LSO-only, ANY1 names none.
 3. `readings.fuel_in_sync` optional; `readings.open_loop`, or an `invert` on a flag reading, for
-   closed_loop.
+   closed_loop. **Done** (S5, bd89022): `fuel_in_sync` optional and the `!` form, `closed_loop = "!ram.olflg"`.
 4. `engine` row: `isc` on an `hso` pin (a duty on HSO 8), `am1`/`am2` on any output pin (LSO 0 and
-   port 0x092F.4 here), `tar` and `sccs` optional with their `plant.inputs` counts.
-5. `[plant] injector_cylinders` (cylinders per injector channel: [3, 3]).
+   port 0x092F.4 here), `tar` and `sccs` optional with their `plant.inputs` counts. **Done** (S6, 362dcf6).
+5. `[plant] injector_cylinders` (cylinders per injector channel: [3, 3]). **Done** (S6, 362dcf6).
 6. `[bench] koeo_hsi_low` (HSI lines held low on the bench) and `koeo_idm_half_period_states`
-   (the KOEO IDM heartbeat).
-7. Per-member axes, or a per-member definition, for the four automatic images (§9.7).
+   (the KOEO IDM heartbeat). **Done** (S4, 31b5347).
+7. Per-member axes, or a per-member definition, for the four automatic images (§9.7). Deferred: the build withholds the definition from those four instead (`definition_differs`, F14; S1, c70cdb9).
 8. `[phase]`: clflg, egosss, egocl1, qclol and qtpclol optional; hltmr_off as an inverted flag
    (ANY1's Re5.7); roles for ANY1's two other load windows on the same timer (Re5.6 with its
-   warm flag, Re5.5) and its other chain items (§9.5).
+   warm flag, Re5.5) and its other chain items (§9.5). **Done** (S10, 1c85a3c and d47a45f), with less
+   format than proposed: only clflg, egosss and egocl1 became optional roles (qclol and qtpclol were
+   never roles, but chain items); the chain's `clear` and `unless` cover the inversion; the three
+   windows and the other tests are chain items, a new reason `other` naming those with no role
+   (§11.12).
 
 **Emulator changes for E4 with ANY1** (the build list):
 
-1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal).
+1. Ignition selection by `edis_from`; SAW on HSO 5 (`plant.ignition.output` names the signal). **Done** (S2, 0d0b190; the spark signal named by `output`, S6, 362dcf6).
 2. Bank-fire fuel accounting: each pulse on a channel fuels `injector_cylinders` cylinders, and
    every pulse counts (ANY1 fires each channel once per revolution; `engine.rs` takes the latest
-   pulse of each channel as one cylinder's fuel per cycle).
-3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty).
-4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member.
-5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile.
+   pulse of each channel as one cylinder's fuel per cycle). **Done** (S7, dee0ff8). Changed in
+   the S9 review: S7 counted the pulses that ended in the last cycle, which held one or three in
+   place of two whenever the RPM changed, so the plant's λ jumped about 2× or 0.67× for a step and
+   the driving routines stalled at take-off; each pulse is now weighted by its age over the last
+   cycle (`PulseLog::cycle_grams`). The driving routines no longer stall: city drive and highway
+   pass, and the WOT pull stops at ANY1's own limiter (§11.3).
+3. ISC duty read from HSO 8's high time over its 160 Hz period (today an LSO duty). **Done** (S7, dee0ff8).
+4. Thermactor air from the profile's AM pins wherever they are; ANY1 has no AM test on any member. **Done** (S7, dee0ff8).
+5. Bench: IDM heartbeat on HSI 7 (2 kHz), HSI 4 low, and STI on HSI 3, from the profile. **Done** (S4, 31b5347).
 6. STO decode from HSO 9 (or port 0x092F.5) and the second-third-first fast-block order, which
-   the ROM's digit sender makes on purpose (0x250F-0x251A, §9.4).
+   the ROM's digit sender makes on purpose (0x250F-0x251A, §9.4). **Done** for HSO 9 (S3, f1ffbf3).
 7. Dashboard: open-loop flag inverted; no fuel_in_sync; `synced` is not meaningful (R2E.6 is
-   never set on an EDIS PIP).
-8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM.
-9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L.
-10. A responding engine plant for KOER (412 and 538 with a scripted RPM).
+   never set on an EDIS PIP). **Done** (S5, bd89022); `synced` needed no change (build plan D9).
+8. Barometer: no BP wave needed; Bp is inferred at WOT and kept in KAM. Needed nothing (S4).
+9. Plant A/D map without TAR and SCCS; EGO1 = ad11 (bank 0), EGO2 = ad4 (bank 1), inverted as on A9L. **Done** (S6, 362dcf6).
+10. A responding engine plant for KOER (412 and 538 with a scripted RPM). **Done** (S9, 8b267b9): on its own engine, the 4.0 OHV (`engine::ENGINES`, linked from `[application.all] engine`), ANY1 idles, closes the loop, and KOER with a goose on the prompt sends ID 3, then fast 111 and slow 111 111, with neither 412 nor 538 (`emulator/tests/engine_any1.rs`). The built-in `koer.routine` gives that goose (60 % throttle for 1 s about 66 s after STI is grounded, after the prompt at about 63.75 s; EDIS E4 branch review), so it passes on ANY1 from a stopped or a running engine (`routines_any1_koer`, the UI's KOER tests) and still passes on A9L.
 11. A phase model that follows ANY1's closed-loop chain (§9.5) instead of A9L's: one timer
-    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate.
+    (0x015C, 1/8 s) for three load windows with their own limits, no minimum-load gate. **Done**
+    (S10, d47a45f): the chain is ledger data, so the model needed only its optional roles, and one
+    change, closed loop without a closed-loop flag needs every chain item passing (§11.12).
 
 ## 11. What ANY1 holds about its engine, and the E4 proof's runs (EDIS E4 step R1, 2026-11-22)
 
@@ -588,8 +603,11 @@ that no later step writes an UNKNOWN the ROM can answer (build plan D5, ROM-held
 as in §8: the walked listing, its alignment with the annotated A9L listing (`tools/align.py`, 2831
 of 9826 instructions aligned, as before) and headless runs with `tools/any1run.rs`. Every run named
 here is in the "EDIS E4 step R1" block of `tools/any1_runs.sh`, and every number below is read from
-those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries are in `research/09-calibrations/58665f2f/ledger-draft.toml`, and
-`tools/check_drafts.py` checks each of them against the bytes (0 mismatches).
+those logs. The logs of every `any1_runs.sh` run (§8, §9 and §11) are kept in `tools/runs/`; the script regenerates them. The draft entries were in `research/09-calibrations/58665f2f/ledger-draft.toml`; they are all in
+`ledger.toml` since EDIS E4 S10, and `tools/check_drafts.py` checks that file against the bytes
+(0 mismatches). §11.11 (the
+desired idle, EDIS E4 S9 review) is the exception: its runs are the emulator's own tests in
+`emulator/tests/engine_any1.rs`, which read the module's RAM on ANY1's own engine.
 
 Timer ticks are 2.4 µs: FACT that the ROM converts microseconds to its timer with ×0x6AAB / 65536
 (0x5944, §3). RPM × 4 is Ra6 (§9.2).
@@ -623,8 +641,8 @@ conflict recorded in it.
 doubles 0x035C and fires each bank once per revolution. So the unit is checked here against run
 `inj_ref` at 9 s: 1500 rpm, 0x035C = 522, MAF 0x0338 = 145, Lambse1 0x0360 = 29696.
 - Air: 145 × 0.3168 = 45.94 kg/h (§9.2 unit, INFERENCE).
-- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64 as A9L's,
-  INFERENCE).
+- Fuel: 45.94 / (14.64 × 29696 / 32768) = 3.463 kg/h = 7.634 lb/h (stoichiometry 14.64, ANY1's
+  own immediate 0x117C, §11.13, FACT).
 - Each injector opens 2 × 522 × 2.4 µs = 2505.6 µs past its offset, 25 times a second (§8.6):
   0.06264 of the time.
 - Six injectors therefore flow 7.634 / (6 × 0.06264) = **20.31 lb/h** each.
@@ -797,3 +815,223 @@ From `tools/check_drafts.py` (FACT, bytes):
 | inj_slope_trim (renamed) | every member but NAP2 |
 
 `tools/capcheck.py` gives the same verdicts as §10 for the draft with these entries.
+
+### 11.11 The desired idle (EDIS E4 S9 review)
+
+The S9 routines on ANY1's own engine miss two `expect rpm` bands at idle: the cold start's
+700-1600 rpm 5 s after a −7 °C start, and the stall routine's 600-950 rpm 5 s after the restart.
+This section traces the idle target the ROM sets, so each miss is put down to the ROM or to the
+plant.
+
+The routine is 0x916D-0x938C, A9L's Update_Idle desired-RPM part (`tools/align.py`: 0x9179 ↔ A9L
+0x592D, 0x9265 ↔ 0x5A09, 0x9388 ↔ 0x5B2D Dsdrpm). Rf6 = 0xCBEA. Sums are in rpm / 8 (R40).
+
+```
+R40 = fn 0xC0CE(Rab ECT) + fn 0xC0DE(Rac ACT)                            918B, 9195
+    + fn 0xD056(0x0152)                         [if Re8.2]               91A2
+    + Bzzrpm [0xCC60] = 25 (200 rpm)            [if Atmr1 Rc0 < [0xCC71] = 5 s]
+    + fn 0xCD38(Raa start ECT)                  [if Atmr1 < [0xCC70] = 35 s, R2f.4 clear]
+R40 = R40 / 2 into the high byte of a word: rises at once into Desnlo (0x0172), falls through the
+      first-order filter 0x6299 with [0xD4D8] = 4096 (A9L's Calc_FFact)
+    + Nubase [0xCC5C] = 94 (752 rpm)            [TRLOAD [0xD71D] = 3: the neutral branch]
+Dsdrpm (0x0176, byte) = R40 / 2 = desired rpm / 16
+```
+
+Inputs are °F / 2, signed (Rab 10 at −7 °C, 95 at 88 °C, in the runs below). FACT (bytes):
+
+| Item | ANY1.bin |
+|---|---|
+| fn 0xC0CE (ECT) | (127, 41), (108, 0), (85, 0), (60, 44), (45, 50), (10, 69), (−20, 75): +328 rpm at 254 °F, 0 from 170 to 216 °F, +352 at 120 °F, +400 at 90 °F, +552 at 20 °F, +600 at −40 °F and below |
+| fn 0xC0DE (ACT) | (127, 27), (100, 27), (83, 0), (3, 0), (−10, 4): +216 rpm at 200 °F and above, 0 from 6 to 166 °F, +32 at −20 °F and below |
+| fn 0xD056 (0x0152) | 0 everywhere |
+| fn 0xCD38 (start ECT) | 16 everywhere: +128 rpm for the first 35 s at any start temperature |
+| Bzzrpm, Bzztm, Tkdtm | 25 (+200 rpm), 5 s, 35 s |
+| Nubase, Neu_rpm | 94, 94 (752 rpm) |
+| Other adders in the routine | [0xCC62], [0xCC64], [0xCC6E], [0xCC3A] are 0, or gated off by [0xCBEF] = [0xCCAE] = 0; the drive clip Isclpd [0xCC68] = 188 (1504 rpm) is skipped in neutral |
+| Exits before the sum | 0x9107: with Re0.3 and Re0.2 both set (the failure-mode flags, aligned names), ISC duty [0xCCBC] = 13763 and Dsdrpm [0xCCBE] = 50 (800 rpm); 0x9172: with Re4.3 set, the target is Rviprpm (0x0214) less Nubase (A9L 0x5929). Re0 and Re4 were 0x00 through the first 8 s of the −7 °C and 88 °C starts |
+
+Runs (`emulator/tests/engine_any1.rs`, ANY1.bin on its own engine, the 4.0 OHV; RAM read from the
+emulated module, FACT):
+
+| Moment | Dsdrpm | Desired | Engine | Reading |
+|---|---|---|---|---|
+| Cranking, −7 °C (Rab 10, Rac 10) | 102 | 1632 rpm (752 + 552 + 200 + 128) | 200 rpm | `any1_desired_idle_is_the_roms`: the byte is the sum from these bytes, within one count |
+| Cranking, hot 88 °C (Rab 95, Rac 95) | 77 | 1232 rpm (752 + 0 + about 152 + 200 + 128) | 200 rpm | as above |
+| Hot, free running, from about 55 s | 47 | 752 rpm (Nubase alone) | 753 rpm | as above: the engine follows the ROM's target once warm |
+| `cold-start.routine` L11, 5.6 s after a −7 °C start | 99 | 1584 rpm, falling from 1632 as Bzzrpm ends at 5 s | 2126 rpm, ISC duty 0.64 | `routines_any1_cold_start` |
+| `stall.routine` L22, 5 s after the restart | 70 | 1120 rpm, still falling through Desnlo | 1241 rpm | `routines_any1_stall` |
+
+So:
+
+- **The stall routine's miss is the ROM's.** 5 s after a hot restart ANY1 itself asks for
+  1120 rpm (its after-start adders, +200 rpm to 5 s and +128 rpm to 35 s, falling through
+  Desnlo's filter), above the band's 950 rpm. The engine runs about 120 rpm above that target.
+  (EDIS E4 branch review: 71, 1136 rpm and 1266 rpm before. The plant then stalled the engine
+  on its take-off in first, where the mixture went to λ 0.31-0.5 and the plant gave no burn
+  below λ 0.5; it now burns a rich charge partly once the engine runs, so the engine pulls
+  away and stalls lugging in fifth, as the routine means, and the restart comes later.)
+- **The cold start's miss is the plant's.** The ROM's target 5 s after a −7 °C start is 1584 rpm,
+  inside the band; the engine runs about 540 rpm above it at the idle-air duty the ROM commands.
+  How fast the 4.0 idles cold on a given idle-air duty is the plant's model (its idle air and cold
+  friction, INFERENCE), not a ROM fact.
+- Warm, the engine settles on the ROM's 752 rpm (Dsdrpm 47).
+
+### 11.12 The closed-loop chain as the ledger declares it (EDIS E4 S10)
+
+The ledger's `[phase] chain` is the chain of §9.5 read instruction by instruction (linear
+disassembly of ANY1.bin, `eec-dis ANY1.bin 7318 40`, FACT). 0x7318-0x7320 look up table 0xCA48
+(`ad3w R38,Rf4,0x582`; `call 62fa`) into R40; 0x7323 clears R98.2; each test below that fails
+jumps to 0x7386, which sets R98.2 again. Compares are byte compares; `jc` after `cmpb a,b` is
+taken when a ≥ b (carry = no borrow).
+
+| Address | Test (loop stays closed when) | Chain item |
+|---|---|---|
+| 0x7326 | `jb B0,R24`: WOT R24.0 clear | `throttle`, clear `ram.wot` |
+| 0x7329 | `jnb B2,Ref`: Wrmego set | `warm_up`, need `ram.wrmego` |
+| 0x732C | `jnb B6,R25`: Chkair set | `air`, need `ram.chkair` |
+| 0x732F | `jb B2,Re7`: Hspflg clear | `limiter`, clear `ram.hspflg` |
+| 0x7332 | `jb B0,Re7`: Fofflg clear (the vehicle-speed limiter, §11.3) | `limiter`, clear `ram.fofflg` |
+| 0x7335 | `jb B1,Re9`: Ldflg clear | `lugging`, clear `ram.ldflg` |
+| 0x7338 | `jb B5,Re1`: Re1.5 clear. 0x89A7-0x89DE: when [0xD700] is non-zero, Re1.5 is set if one of the counters 0x0262-0x0265 (two, three or four of them as the byte [Rfe+0xF] asks: 4, 6, 8) is above [0xD6FF] = 180, else cleared | `other`, clear `ram.count_over` |
+| 0x733B | `jb B7,Rdd`: Rdd.7 clear. 0xA367-0xA37D: set when Ra9 (vehicle speed, 0.9 per Hz) is above [0xC56D], cleared when it is below [0xC56C]; both 255 in ANY1.bin, so it is never set there | `other`, clear `ram.high_vss` |
+| 0x733E-0x7349 | while Re5.7: 0x015C < [0xC4FC] (`jc`) | `high_load`, `ram.hltmr` lt `scalar.hl_time_ect` |
+| 0x734B-0x7352 | while Re5.6: 0x015C < [0xC4FD] (`jc`) | `high_load`, `ram.hltmr` lt `scalar.hl_time_rpm` |
+| 0x7354-0x735B | while Re5.5: 0x015C < [0xC506] (`jc`) | `low_load`, `ram.hltmr` lt `scalar.ll_time` |
+| 0x735D-0x7362 | Rae ≥ [0xC56B] (`jnc`) | `pips`, `ram.ppctr` ge `scalar.pipnum` |
+| 0x7364-0x736F | while Re8.2: 0x0152 ≤ [0xCC59] (`jgtu`) | `closed_throttle`, `ram.ctntmr` le `scalar.ctntmr_max` |
+| 0x7371-0x737A | when 0x0275 is non-zero, R40 = 0 | not declared (below) |
+| 0x737C-0x7384 | 0x0154 ≤ [0xC507] (`jleu` to 0x7389) | `other`, `ram.ct_count` le `scalar.ct_count_max` |
+
+The operands the ledger adds (FACT from the code; 0xA0BA-0xA140 and 0x728E-0x72B1 by the same
+linear disassembly):
+
+- Re8.2 (`ram.ctntmr_on`) is cleared at 0xA105 on every pass and set at 0xA11D when ECT Rab is
+  above [Rfe+3], APT is negative (Rd0.7: closed throttle), Re7.7 is clear and R24.1 is set. The
+  same pass clamps 0x0152 (`ram.ctntmr`, A9L's Ctntmr by its place in the chain: INFERENCE for
+  the name) to [0xCC59] + [0xCC5A] (0xA126-0xA139). [0xCC59] is 255 in all 8 members.
+- 0x0154 (`ram.ct_count`) is cleared at 0xA0DD unless R26.6, Rd0.7 (closed throttle) and Re2.1
+  (Ra6 below its threshold, 0xA0BA-0xA0BF) are all set. [0xC507] is 255 in all 8 members, so the
+  byte never exceeds it.
+- 0x0275 is ramped at 0x728E-0x72B1: up by [0xC51D] to 0x80 while Rec.0 (A9L's Mfa_on, the same
+  bit) is set, down by [0xC51C] to 0 while it is clear: A9L's Mfamul role (INFERENCE).
+
+The 0x7371 test is left out of the chain. Its second operand, R40, is a scratch register the
+ROM loads from a lookup of table 0xCA48 just before the chain; between passes R40 holds other
+values, and a chain item compares stored values. Table 0xCA48 (10 columns by 8 rows, 80 bytes: the
+lookups record of a 3 s run gives 10 columns and rows to 7) is all zero in ANY1, GUM0, HAG0, LAG0,
+M3Y, NAP2 and RAT1, so there the test never opens the loop; KIP0's is not. When it fires, R98.2 is
+set while every declared item passes, and the phase reads Open loop with the reason Other.
+
+Runs (`emulator/tests/key_any1.rs`, FACT):
+
+- **Hot start on ANY1's own engine** (186 °F, key On 2 s, then Start):
+  - the phases are PowerUp, Prime 0.115 s after the on edge, KeyOn at 1.006 s, Crank at 2.521 s,
+    Underspeed at 2.711 s and WarmUp at 2.953 s;
+  - read every 1 ms against the §11.5 limits in the image (Ra6 320, 1200 and 1200 + 1400; 4 PIPs):
+    Cranking and Underspeed are set with Ra6 0 before the module has an RPM; Cranking clears with
+    Ra6 1964 (491 rpm), Ectcnt 8 and the fourth PIP (Pipcnt Raf 3 on the read before); Underspeed
+    clears with Ra6 2712 (678 rpm), above 2600;
+  - ClosedLoop comes at 22.007 s, 19.3 s after the crank ends, when Atmr1 reaches 20 (the hot band);
+  - there is no AfterStart (§11.6).
+- **The other members' hot starts** (the same run): GUM0, HAG0 and NAP2 as ANY1 (closed loop at
+  22.0 s); KIP0 closes at 17.0 s; LAG0, M3Y and RAT1 go from Underspeed to AfterStart (their
+  row 7 is all zero, reached only at Atmr1 255, §11.6) and close the loop at 17.0 s.
+- **Run `hltmr_step` in a session** (no plant, the run's inputs): Re5.6 is set at 37.06 s and the
+  loop opens at 47.88 s, with 0x015C at 88 against [0xC4FD] = 88. In the run itself the 2 s
+  samples show R98 0x05 at 48 s.
+- **The mid-pass clear.** R98.2 is clear between 0x7323 and 0x7386 on every pass. Sampled every
+  1 ms, the flag alone read closed loop for one sample eight times in the 19 s of warm-up, and
+  twice in the high-load open loop's first 0.5 s. The phase model therefore reads closed loop only when R98.2 is clear
+  and every declared chain item passes. The dashboard's `closed_loop` reading (the CLOSED LOOP
+  lamps, the status bar's CL/OL, the session's readings and the routine signal `closed-loop`)
+  uses the same rule (EDIS E4 branch review), so the lamps and the phase agree on every sample.
+
+### 11.13 Stoichiometry (EDIS E4 branch review)
+
+| Item | ANY1.bin | Evidence | Label |
+|---|---|---|---|
+| Stoichiometric A/F | 14.64: the immediate 0x117C = 4476 = 2^16 / 14.64 (`scalar.stoich`) | listing: `ml2w R40,117c` at 0x7ABF, `divw R40,[R16+360]` at 0x7AC3 (on overflow `ldsbw R40,ff`, 0xFFFF), `ml2w R40,[R16+704]` at 0x7ACD, `shldw R40,5` at 0x7AD2: A9L's Sub21 4C68 base-fuel multiply (`a9l-tables-and-idle.md` 411-421), the same bytes with ANY1's RAM operands. File offset 0x5ABF holds `6D 7C 11 40` in all eight members (ANY1, GUM0, HAG0, KIP0, LAG0, M3Y, NAP2, RAT1) | FACT |
+
+The Dashboard's Target AFR is Lambse1 × this value, and the λ tables offer the AFR view with it.
+
+
+### 11.14 After KOER: the strategy starts over; the air-charge step; routine timing (EDIS E4 leftovers)
+
+Traced on the running-KOER path of the UI (`machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`:
+Engine, Start, 6 s, the built-in `koer.routine`), with breakpoints and the trace ring on the UI's
+machine. The logs are in [`tools/runs/koer-restart/`](./tools/runs/koer-restart/README.md).
+
+**The restart after STI opens is the strategy's own (FACT, run and listing).**
+
+| Step | ANY1.bin | Evidence |
+|---|---|---|
+| Self-test executive | `scall 246b` loads its state from RAM: the state number from `[R72+0x79]` (0x01F9) and a counter from `[R72+0x62]` (0x01E2, into R18), then dispatches through the word table at 0x26B8 (`push [R3a+26b8]; ret` at 0x244F) | `restart-state-27-count.txt`: R72 = 0x0180 |
+| STI opens | Re7.1 clears 23 ms later and the state goes 23 → 27 (entry 27 = 0x422B); the counter at 0x01E2 starts at 0 and counts at about 8 Hz (0x00 at +0.02 s, 0x21 at +4.14 s) | `restart-state-27-count.txt`, sampled every 2000 states |
+| State 27 | `cmpb R18,2; jnc 4238` (below 2: wait), `cmpb R18,20; jgtu 423a` (above 0x20: restart), else `jb B1,Re7,423f` (STI grounded again within the window: back into the test) | listing 0x422B-0x4251 |
+| Restart | 0x423A `an2b Re9,df`, then 0x44A3: `di`, SP = 0x0900 (`ldw R10,900`), `call 3b5a`, `call 2032` (clears 0x0024-0x06FF, the reset's own clear at 0x203D-0x2046), then `jump 21e2` into the key-on path | listing 0x44A3-0x44C6; `restart-trace.txt`, the trace ring at the breakpoint 0x2032 |
+| Not the harness | no watchdog reset, no power cycle, the module stays powered; KAM (0x0700-0x07FF) is outside the clear | `restart-trace.txt`; the test's assertions |
+
+So about 4.1 s after STI opens (4.04 s on the grid-polled timing, 4.15 s on the earlier one)
+Putmr goes back to 0 and the phase reads Power-up, Prime, then Crank, with the engine still
+turning at idle. The restarted strategy fuels as at a start (Re2.7 set by the init, no RPM yet):
+the crank pulse is 23.5 ms, and the phase stays Crank for about 0.5 s with the engine above
+600 rpm (the test pins Crank above 600 rpm; up to 789 rpm on the grid-polled timing). The
+mixture goes to λ 0.1-0.2. Whether a real
+4.0 OHV dies there or catches is INFERENCE: the plant's rich limit (`engine::mixture_efficiency`)
+decides it, and it was not tuned for this. On the grid-polled timing the engine stops 0.3 s
+after the restart (`final-timing.txt`: Crank from 4.14 s, λ 0.10-0.17, the plant Off at
+4.34 s); on the earlier timing it dipped to 472 rpm and recovered.
+
+**The air-charge step 62 s after STI is grounded is the strategy's own race (mechanism FACT, run and listing).**
+On the earlier timing Archg (0x033A) stepped from 4661 to 12342 for one pass (Load 5109 to
+13529), with MAF (0x0338 = 59), A/D 6 and the plant's RPM steady. The chain (logs
+`archg-step-trace.txt`, `archg-branch-per-pass.txt`, `air-sum-pip-stamps.txt`,
+`air-stamp-writes.txt`, `hsi-edges.txt`, `hsi0-entries.txt`):
+
+1. Archg is the MAF charge 0x0340 (`ldw R38,[R76+c0]` at 0x66B3, `stw R38,[R76+ba]` at
+   0x66CA; every pass took this branch), a lag filter of the raw charge 0x033E
+   (0x5CA6-0x5D17). The raw charge stepped 4696 → 26609, so the filtered one 4661 → 12342.
+2. 0x033E = 0x034E + 0x033C, where 0x034E sums MAF × time since the last stamp 0x034C
+   (`ml2w R50,[R76+d6]` ... `stw R52,[R76+ce]` at 0x5D23-0x5DB0, the time in 0x0356 from
+   `sb3w R50,R52,[R76+cc]` at 0x5C67).
+3. A PIP edge was captured at timer 0x0733 (state 489969235; the HSI0 entry ran 15 µs later).
+   The HSI0 handler (vector 0x201E → 0x48CD) found Rdb.0 set and returned without taking the
+   capture (`jnb B0,Rdb,48e0`, else `ret` to 0x4C97 at 0x48DC-0x48DF). Rdb.0 is set at 0x4A24
+   by the HSO1 handler (vector 0x201A → 0x4970) when it loads an HSO time (`ad3w Re,R92,R50`,
+   `ldb Rd,2a`); Rd8.3, set at 0x4A5E, is the same timed output in progress. That output is the
+   self-test's pulse train (FACT, listing): the code sender's pulse step (0x2542-0x2569, after
+   the digit sender 0x250C of §9.4) sets Rd8.5 and R2b.2 at 0x2566-0x2569, and the STO line
+   routines at 0x372B-0x3739 (Rd8.7 or Rd8.6 with R47.7, the bit HSO 9 copies) set R2b.2; the
+   HSO1 handler tests both at 0x4A3E-0x4A5E. The interlock was on as the self-test state went
+   20 → 21 (`archg-branch-per-pass.txt`); that state 21 is the dynamic-response prompt is
+   INFERENCE (the usual KOER sequence, §9.4).
+4. 1.35 ms later the HSO1 handler cleared both (0x49E2, 0x49EC), found no HSI0 interrupt pending
+   (`jnb B7,R9,4b4f`: it had been taken), and summed the air up to its own entry time
+   (`stw R6,[R74+c8]`, then `ldw R52,[R74+c8]; call 5c59`): 0x034C = 0x096E.
+5. The deferred PIP was then handled (0x48E0) with its capture: R80 = 0x0731 (the HSI time less
+   2, 0x48ED-0x48F5), 0x0731 − 0x096E = 64963 as an unsigned word, so 0x034E took 29944 counts
+   (about 12 times one PIP's) and the raw charge stepped.
+
+The emulator's part is only when the edges land: the HSI0 entry, the pending bit and the
+capture behave as `periph.rs` models them (SM 5-12 to 5-15), and the ROM's own interlock decides
+the rest. Whether a real module sees the same step depends on a PIP edge falling inside the
+interlock window, as here (INFERENCE). Whether it happens in a run depends on where the PIP
+edges fall: the richest fuelled λ before the goose was 0.49 on the branch review's timing, 0.69
+on one grid-polled timing during this work and 0.32 on the final one (the test prints it and
+does not pin it).
+
+**Routine timing and slice size (FACT, tests).** The emulator itself does not depend on how a
+run is sliced: `a_routine_runs_the_same_in_any_slice` (below) ends with the same state count,
+PC, RAM 0x0000-0x0FFF, engine RPM bits and log times in 20,000-, 33,333- and 100,000-state runs,
+and a one-off run of ANY1 from the key for 10 s, compared every 0.5 s, agreed the same way. A
+routine's steps act when it is polled, and the UI polled it wherever a run stopped (a frame's
+budget, a 20 ms slice counted from that point), so a step moved by up to a slice and the engine
+and module went on differently (in the UI's frames shot 87's engine stopped where the 20 ms
+test's ran on). The UI now polls a routine on a fixed 20 ms grid from its start
+(`RoutineClock`): a run is cut at the next grid point and the routine is polled at the first
+instruction boundary at or after it. `a_routine_runs_the_same_in_any_slice` runs a routine in
+20,000-, 33,333- and 100,000-state runs and gets the same machine; with the old polling it
+differs. The routine is told the grid point's time, not the instant the run stopped after it,
+with a slack of 1 ns on its deadlines (`RoutineHost::poll_slack_s`, 0 on every other host), so
+a wait of whole grid steps ends on its own point (`wait 30` from 0.02 s ends at 30.02 s), and
+other waits at the first point after them.

@@ -1,0 +1,73 @@
+# Engine definition (schema engine/1): the physical engine only. Format: docs/plans/engine-physics.md §6.
+# The engine of strategy ANTI (GHAJ0, research/09-calibrations/GHAJ0/ledger.toml): the Escort RS
+# Cosworth's Cosworth YB 2.0 turbo four. The ROM gives four cylinders, sequential injection in the
+# order HSO 0, 2, 3, 1 and an Engdisp that gives about 1988 cm3 (research/05-hardware-io/
+# anti-definition/profile-trace.md sections 0.6, 1 and 2). No existing engine file is this engine.
+
+schema = "engine/1"
+id     = "ford-cosworth-yb-2.0-turbo"
+name   = "Cosworth YB 2.0 turbo four, 1994-96 Escort RS Cosworth (strategy ANTI)"
+note   = "The engine plant has no boost model: it runs this engine as naturally aspirated, which holds at part load (no boost) and not at full load. The ROM decides the cylinders, the firing order (INFERENCE on the channel-to-cylinder map) and the displacement it assumes (FACT); the S-* pages give the rest."
+
+[geometry]
+cylinders        = { v = 4, label = "FACT", src = "ANTI ROM: PIPsC [0xCF4A] = 4 and four injector channels HSO 0-3 (profile-trace.md sections 1, 2); S-WIKI-ESC 'Cosworth YBP turbo I4'" }
+bank_angle       = { v = 0, unit = "deg", label = "FACT", src = "an inline four (S-WIKI-ESC 'turbo I4')" }
+bore             = { v = 90.8, unit = "mm", label = "INFERENCE", src = "S-WIKI-PINTO: the 2.0 Pinto 'has bore of 90.8 mm (3.57 in) and 77 mm (3.03 in) stroke giving the displacement of 2.0 L (1,993 cc)', and the YB 'is therefore based on a modified Pinto block'; that the YBP keeps the Pinto 2.0's bore is INFERENCE" }
+stroke           = { v = 77.0, unit = "mm", label = "INFERENCE", src = "S-WIKI-PINTO, as bore" }
+displacement     = { v = 1993, unit = "cm3", label = "FACT", src = "S-WIKI-YB 'The YB series of 1,993 cc (121.6 cu in) engines'; S-WIKI-ESC '1,993 cc Cosworth YBP turbo I4'; the ANTI ROM's Engdisp [0xC7BA] = 5629 gives about 1988 cm3 on A9L's unit (profile-trace.md section 0.6)" }
+rod_length       = { unit = "mm", label = "UNKNOWN", src = "no source fetched" }
+compression      = { label = "UNKNOWN", src = "no source fetched gives the YBP's ratio" }
+firing_order     = { v = [1, 3, 4, 2], label = "INFERENCE", src = "ANTI ROM: the injectors are set in the order HSO 0, 2, 3, 1 (research/05-hardware-io/edis-native/GHAJ0-ANTI.md section 5 run); with channel n as cylinder n + 1 (INFERENCE) that is 1-3-4-2" }
+bank_of_cylinder = { v = [1, 1, 1, 1], label = "FACT", src = "an inline four; ANTI has one HEGO ([0xCF4B] = 1) and one fuel factor (profile-trace.md section 2)" }
+valves_per_cyl   = { v = 4, label = "FACT", src = "S-WIKI-PINTO: the YB is the Pinto block with a '16-valve performance head'" }
+intake_valve_d   = { unit = "mm", label = "UNKNOWN", src = "no source fetched" }
+exhaust_valve_d  = { unit = "mm", label = "UNKNOWN", src = "no source fetched" }
+
+[cam]
+lift_in  = { unit = "mm", label = "UNKNOWN", src = "no source fetched" }
+lift_ex  = { unit = "mm", label = "UNKNOWN", src = "no source fetched" }
+ivo      = { unit = "deg", label = "UNKNOWN", src = "no source fetched" }
+ivc_abdc = { unit = "deg", label = "UNKNOWN", src = "no source fetched" }
+evo_bbdc = { unit = "deg", label = "UNKNOWN", src = "no source fetched" }
+evc      = { unit = "deg", label = "UNKNOWN", src = "no source fetched" }
+drive    = { label = "UNKNOWN", src = "no source fetched" }
+
+[induction]
+aspiration      = { v = "turbocharged", label = "FACT", src = "S-WIKI-ESC 'Cosworth YBP turbo I4'; ANTI ROM: the boost controller 0x7915-0x7E2E with a frequency MAP sensor on HSI 2 (research/05-hardware-io/anti-definition/trace-4.md)" }
+manifold_volume = { unit = "L", label = "UNKNOWN", src = "no source fetched" }
+runner_length   = { unit = "mm", label = "UNKNOWN" }
+variable_intake = { label = "UNKNOWN" }
+
+[ratings]
+standard        = { label = "UNKNOWN", src = "no source fetched" }
+peak_power      = { unit = "hp", label = "UNKNOWN", src = "S-WIKI-ESC gives only that the small-turbo car's peak power was 'reduced by 5 PS' against the original" }
+peak_torque     = { unit = "N*m", label = "UNKNOWN", src = "S-WIKI-ESC gives a torque figure for the original YBT engine only" }
+max_rpm         = { unit = "rpm", label = "UNKNOWN", src = "no engine source; the rev limit is the strategy's (ANTI: at 6800 rpm the main injection is skipped and only the top-up path still fuels, about half the width, once the closed loop has gone rich; R60.0 at 7000 rpm; the PIP floor at 7500 rpm; profile-trace.md section 8)" }
+idle_rpm        = { unit = "rpm", label = "UNKNOWN", src = "the target is the strategy's (ANTI: about 872 rpm warm in neutral)" }
+
+[ratings.curve]
+label = "UNKNOWN"
+
+[fuel]
+octane_required = { unit = "AKI", label = "UNKNOWN", src = "no source fetched" }
+
+[friction]
+model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
+a       = { unit = "bar", label = "UNKNOWN", src = "fitted per engine; not measured for this one" }
+b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example 'B = 0.006'" }
+c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example 'C = 0.05 bar·s/m'" }
+d       = { v = 0.00085, unit = "bar*s2/m2", label = "INFERENCE", src = "S-XENG example 'D = 85·10⁻⁵ bar·s²/m²'" }
+inertia = { unit = "kg*m2", label = "UNKNOWN", src = "no source found" }
+
+[model]
+burn_ref       = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value for a 4-valve pent-roof head (as the BOA 24v file); not fitted to this engine" }
+wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
+heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
+knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[sources]
+S-WIKI-ESC   = "https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"
+S-WIKI-YB    = "https://en.wikipedia.org/wiki/Cosworth_YB_engine"
+S-WIKI-PINTO = "https://en.wikipedia.org/wiki/Ford_Pinto_engine"
+S-XENG       = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

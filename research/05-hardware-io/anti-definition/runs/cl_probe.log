@@ -1,0 +1,406 @@
+# eec-bench ANTI.bin, requests then responses
+> {"cmd": "plant", "plant": "engine"}
+> {"cmd": "routine", "text": "ambient 20\nwarmup 1\nengine-temp 88\nhold 700\nstart\nwait 3\nhold off\n", "max_seconds": 60}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+> {"cmd": "run", "seconds": 5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read", "addr": "0xe9", "len": 1}
+> {"cmd": "read", "addr": "0xdb", "len": 1}
+> {"cmd": "read", "addr": "0xd8", "len": 1}
+> {"cmd": "read", "addr": "0xc1", "len": 1}
+> {"cmd": "read", "addr": "0xe2", "len": 1}
+> {"cmd": "read", "addr": "0x24", "len": 1}
+> {"cmd": "read", "addr": "0x25", "len": 1}
+> {"cmd": "read", "addr": "0xae", "len": 1}
+> {"cmd": "read", "addr": "0xe3", "len": 1}
+> {"cmd": "read", "addr": "0x87", "len": 1}
+> {"cmd": "read", "addr": "0xa9", "len": 1}
+> {"cmd": "read", "addr": "0xa7", "len": 1}
+> {"cmd": "read", "addr": "0x2a", "len": 1}
+> {"cmd": "read", "addr": "0x2e", "len": 1}
+> {"cmd": "read", "addr": "0xdf", "len": 1}
+> {"cmd": "read", "addr": "0xde", "len": 1}
+> {"cmd": "read", "addr": "0x24a", "len": 3}
+> {"cmd": "read", "addr": "0x138", "len": 3}
+> {"cmd": "read", "addr": "0x140", "len": 1}
+> {"cmd": "read", "addr": "0x15b", "len": 1}
+> {"cmd": "read", "addr": "0x744", "len": 1}
+> {"cmd": "read", "addr": "0x758", "len": 11}
+> {"cmd": "phase"}
+< {"ok": true, "cmd": "load", "name": "ANTI.bin", "size": 57344, "rom_start": "0x2000", "rom_end": "0xFFFF", "image_first": "0x2000", "image_last": "0xFFFF", "hooks": {"table": "0x78B0", "byte_function": "0x7794", "word_function": "0x7807"}, "definition": "ANTI (GHAJ0)", "definition_match": {"kind": "verified", "definition": "ANTI (GHAJ0)", "text": "verified: ANTI (GHAJ0)"}, "a9l_features": true, "ledger": "v3-39262206ff495d80", "ledger_source": "/Users/matthew/Development/Personal/EEC-IV-Stuff/.claude/worktrees/edis-e4/research/09-calibrations/GHAJ0/ledger.toml", "ledger_state": "beside", "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"], "identity": {"strategy": "v3-39262206ff495d80", "calibration": "9023af6ce0b5d16e", "fingerprint": "ck@4322-reset9f53f940909d5213", "verdict": "ok"}, "dcl": null, "plant": "none", "time_s": 0.0, "states": 0, "instructions": 0, "pc": "0x2000", "edits": 0, "snapshots": []}
+< {"ok": true, "cmd": "plant", "plant": "engine", "owned_ad": 7134, "owned_hsi": 245}
+< {"ok": true, "cmd": "routine", "name": "Untitled", "status": "finished", "reason": null, "passed": 0, "failed": 0, "seconds": 3.5000014, "log": [{"t": 0.0, "line": 1, "kind": "step", "text": "ambient 20 \u00b0C"}, {"t": 0.0, "line": 2, "kind": "step", "text": "warm-up rate 1x"}, {"t": 0.0, "line": 3, "kind": "step", "text": "engine at 88 \u00b0C"}, {"t": 0.0, "line": 4, "kind": "step", "text": "Dyno 700 rpm"}, {"t": 0.0, "line": 5, "kind": "step", "text": "start: cranking"}, {"t": 0.5000012, "line": 6, "kind": "step", "text": "wait 3 s"}, {"t": 3.5000014, "line": 7, "kind": "step", "text": "Dyno off"}, {"t": 3.5000014, "line": 0, "kind": "pass", "text": "Finished: 0 passed"}]}
+< {"ok": true, "cmd": "run", "instructions": 3408793, "seconds": 4.9999992, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 8.5000006, "pc": "0x7B12"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [48]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [49]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [136]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [95]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [0, 0, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "warm-up", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": "warm_up", "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 8.0, "atmr1_need": 20.0, "atmr2": 8.0, "atmr2_need": null, "timers_met": false, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": false}, {"reason": "air", "ok": false}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": false}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 8.4853515625, "tslpip_s": 0.0, "atmr1": 8.0, "atmr2": 8.0, "apt": -1, "egosss": null, "wrmego": false, "chkair": false, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3409696, "seconds": 5.0000002, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 13.5000008, "pc": "0x7B5F"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [48]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [49]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [136]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [95]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [0, 0, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "warm-up", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": "warm_up", "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 13.0, "atmr1_need": 20.0, "atmr2": 13.0, "atmr2_need": null, "timers_met": false, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": false}, {"reason": "air", "ok": false}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": false}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 13.4775390625, "tslpip_s": 0.0, "atmr1": 13.0, "atmr2": 13.0, "apt": -1, "egosss": null, "wrmego": false, "chkair": false, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3409741, "seconds": 5.0000012, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 18.500002, "pc": "0x2151"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [48]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [49]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [136]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [95]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [1, 1, 1]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "warm-up", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": "warm_up", "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 18.0, "atmr1_need": 20.0, "atmr2": 18.0, "atmr2_need": null, "timers_met": false, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": false}, {"reason": "air", "ok": false}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 18.4931640625, "tslpip_s": 0.025390625, "atmr1": 18.0, "atmr2": 18.0, "apt": -1, "egosss": null, "wrmego": false, "chkair": false, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3407831, "seconds": 4.999998, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 23.5, "pc": "0x6E4B"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [48]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [53]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [136]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [95]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [1, 1, 1]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "open-loop", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": "air", "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 23.0, "atmr1_need": 20.0, "atmr2": 23.0, "atmr2_need": null, "timers_met": true, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": true}, {"reason": "air", "ok": false}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 23.4814453125, "tslpip_s": 0.0, "atmr1": 23.0, "atmr2": 23.0, "apt": -1, "egosss": null, "wrmego": true, "chkair": false, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3410166, "seconds": 5.0000006, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 28.5000006, "pc": "0x2B4B"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [53]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [200]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [97]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [1, 1, 1]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "closed-loop", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": null, "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 28.0, "atmr1_need": 20.0, "atmr2": 28.0, "atmr2_need": null, "timers_met": true, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": true}, {"reason": "air", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 28.4775390625, "tslpip_s": 0.0, "atmr1": 28.0, "atmr2": 28.0, "apt": -1, "egosss": null, "wrmego": true, "chkair": true, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3412353, "seconds": 5.0000012, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 33.5000018, "pc": "0x78E1"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [53]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [200]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [97]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [1, 1, 1]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "closed-loop", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": null, "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 33.0, "atmr1_need": 20.0, "atmr2": 33.0, "atmr2_need": null, "timers_met": true, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": true}, {"reason": "air", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 33.4892578125, "tslpip_s": 0.0, "atmr1": 33.0, "atmr2": 33.0, "apt": -1, "egosss": null, "wrmego": true, "chkair": true, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3413124, "seconds": 4.9999994, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 38.5000012, "pc": "0x7BB0"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [53]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [200]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [97]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [1, 1, 1]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "closed-loop", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": null, "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 38.0, "atmr1_need": 20.0, "atmr2": 38.0, "atmr2_need": null, "timers_met": true, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": true}, {"reason": "air", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 38.4794921875, "tslpip_s": 0.0, "atmr1": 38.0, "atmr2": 38.0, "apt": -1, "egosss": null, "wrmego": true, "chkair": true, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}
+< {"ok": true, "cmd": "run", "instructions": 3412894, "seconds": 4.9999994, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 43.5000006, "pc": "0x7910"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E9", "bytes": [53]}
+< {"ok": true, "cmd": "read", "addr": "0x00DB", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00D8", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00C1", "bytes": [16]}
+< {"ok": true, "cmd": "read", "addr": "0x00E2", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0024", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x0025", "bytes": [200]}
+< {"ok": true, "cmd": "read", "addr": "0x00AE", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00E3", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x0087", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x00A9", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x00A7", "bytes": [97]}
+< {"ok": true, "cmd": "read", "addr": "0x002A", "bytes": [4]}
+< {"ok": true, "cmd": "read", "addr": "0x002E", "bytes": [208]}
+< {"ok": true, "cmd": "read", "addr": "0x00DF", "bytes": [24]}
+< {"ok": true, "cmd": "read", "addr": "0x00DE", "bytes": [64]}
+< {"ok": true, "cmd": "read", "addr": "0x024A", "bytes": [5, 5, 5]}
+< {"ok": true, "cmd": "read", "addr": "0x0138", "bytes": [0, 16, 0]}
+< {"ok": true, "cmd": "read", "addr": "0x0140", "bytes": [0]}
+< {"ok": true, "cmd": "read", "addr": "0x015B", "bytes": [1]}
+< {"ok": true, "cmd": "read", "addr": "0x0744", "bytes": [128]}
+< {"ok": true, "cmd": "read", "addr": "0x0758", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "phase", "phase": "closed-loop", "source": "strategy", "estimated": false, "key": "on", "module_on": true, "starter": false, "region": "idle", "open_reason": null, "open_operands": null, "pump_on": true, "prime_left_s": null, "after_start_left_s": null, "closed_loop": {"band": "hot", "atmr1": 43.0, "atmr1_need": 20.0, "atmr2": 43.0, "atmr2_need": null, "timers_met": true, "ego_switches": 0, "ego_need": null, "chain": [{"reason": "throttle", "ok": true}, {"reason": "warm_up", "ok": true}, {"reason": "air", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "limiter", "ok": true}, {"reason": "lugging", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "high_load", "ok": true}, {"reason": "low_load", "ok": true}, {"reason": "pips", "ok": true}, {"reason": "closed_throttle", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}, {"reason": "other", "ok": true}]}, "iscflg": 1, "start_ect_f": 190.0, "putmr_s": 43.490234375, "tslpip_s": 0.025390625, "atmr1": 43.0, "atmr2": 43.0, "apt": -1, "egosss": null, "wrmego": true, "chkair": true, "fmem": 0, "warm_up_cycle_counted": false, "kam_error": false}

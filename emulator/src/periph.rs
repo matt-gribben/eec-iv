@@ -246,6 +246,9 @@ pub struct Periph {
     /// Harness input per channel, 10-bit.  Channels 13-15 are not converted: they read analog
     /// ground (SM A/D channel table), so entries 13-15 are ignored.
     pub ad_inputs: [u16; 16],
+    /// A channel held at fixed counts whatever `ad_inputs` says (channel, counts): a switch on an
+    /// analog line, such as a self-test input grounded on an A/D channel the plant also drives.
+    pub ad_hold: Option<(u8, u16)>,
     ad_channel: u8,
     ad_busy: u32,
     ad_result: u16,
@@ -275,6 +278,10 @@ pub struct Periph {
     /// Private so that `hsi_square_next` can never be left stale; use `set_hsi_square_wave`.
     hsi_square_half: [u64; 8],
     hsi_square_next: [u64; 8],
+    /// A generator's low time in machine states when it differs from its high time (0 = the
+    /// same as `hsi_square_half`, a square wave): a pulse train low for this long, high for the
+    /// half period (`set_hsi_pulse_wave`).
+    hsi_square_low: [u64; 8],
     /// HSI0/HSI1 interrupt edges.  FACT (SM Table 5-5, 5-27): "transition in either direction";
     /// HWREF 5-3.11.1 says "rising-edge".  UNKNOWN which is right; default both edges.
     pub hsi_irq_rising_only: bool,
@@ -336,6 +343,7 @@ impl Periph {
             io_status: IOS_AD_READY,
             io_status_writes: 0,
             ad_inputs: [0x200; 16],
+            ad_hold: None,
             ad_channel: 0,
             ad_busy: 0,
             ad_result: 0,
@@ -352,6 +360,7 @@ impl Periph {
             hsi_captures: 0,
             hsi_square_half: [0; 8],
             hsi_square_next: [0; 8],
+            hsi_square_low: [0; 8],
             hsi_irq_rising_only: false,
             hsi_schedule: VecDeque::new(),
             hso_time_latch: 0,
@@ -603,7 +612,24 @@ impl Periph {
     pub fn set_hsi_square_wave(&mut self, pin: u8, half_period_states: u64) {
         let i = (pin & 7) as usize;
         self.hsi_square_half[i] = half_period_states;
+        self.hsi_square_low[i] = 0;
         self.hsi_square_next[i] = self.states + half_period_states;
+    }
+
+    /// Start (or stop with `high_states` 0) a pulse train on HSI pin `pin`: low for
+    /// `low_states`, high for `high_states`, the first edge one high time from now. A low time
+    /// of 0 or equal to the high time is a square wave ([`Self::set_hsi_square_wave`]).
+    pub fn set_hsi_pulse_wave(&mut self, pin: u8, high_states: u64, low_states: u64) {
+        self.set_hsi_square_wave(pin, high_states);
+        if low_states != high_states {
+            self.hsi_square_low[(pin & 7) as usize] = low_states;
+        }
+    }
+
+    /// The low time (machine states) of a pulse train on HSI pin `pin`, 0 for a square wave or
+    /// none.
+    pub fn hsi_pulse_low(&self, pin: u8) -> u64 {
+        self.hsi_square_low[(pin & 7) as usize]
     }
 
     /// Change the half period of a running square wave without restarting it: the next edge
@@ -612,7 +638,7 @@ impl Periph {
     pub fn retune_hsi_square_wave(&mut self, pin: u8, half_period_states: u64) {
         let i = (pin & 7) as usize;
         let old = self.hsi_square_half[i];
-        if old == 0 || half_period_states == 0 {
+        if old == 0 || half_period_states == 0 || self.hsi_square_low[i] != 0 {
             self.set_hsi_square_wave(pin, half_period_states);
             return;
         }
@@ -677,9 +703,11 @@ impl Periph {
                 // tick() has already advanced the timer past the edge; tag the capture with the
                 // timer value at the scheduled edge, not at the end of the instruction.
                 let at = self.hsi_square_next[i];
-                self.hsi_square_next[i] += half;
-                let t_at = self.timer_at(at);
                 let p = self.hsi_pins ^ (1 << i);
+                let low = self.hsi_square_low[i];
+                // A pulse train stays low for its low time; a square wave's halves are equal.
+                self.hsi_square_next[i] += if p >> i & 1 == 0 && low != 0 { low } else { half };
+                let t_at = self.timer_at(at);
                 self.set_hsi_pins_at(p, t_at, at);
             }
         }
@@ -721,7 +749,11 @@ impl Periph {
         if self.ad_busy > 0 {
             if self.ad_busy <= states {
                 self.ad_busy = 0;
-                self.ad_result = if self.ad_channel >= 13 { 0 } else { self.ad_inputs[self.ad_channel as usize] & 0x3FF };
+                self.ad_result = match self.ad_hold {
+                    _ if self.ad_channel >= 13 => 0,
+                    Some((ch, v)) if ch == self.ad_channel => v & 0x3FF,
+                    _ => self.ad_inputs[self.ad_channel as usize] & 0x3FF,
+                };
                 self.int_pending |= 1 << irq::AD_DONE;
                 self.io_status |= IOS_AD_READY;
             } else {
@@ -914,6 +946,27 @@ mod tests {
             p.tick(12);
         }
         assert_eq!(p.hsi_captures, 4);
+    }
+
+    /// A pulse train stays low for its low time and high for its half period; the pin's level
+    /// is sampled each 12 states.
+    #[test]
+    fn pulse_wave_is_low_for_its_low_time() {
+        let mut p = Periph::new();
+        p.set_hsi_pins(0xFF);
+        p.set_hsi_pulse_wave(7, 6_000, 300);
+        assert_eq!((p.hsi_square_wave(7), p.hsi_pulse_low(7)), (6_000, 300));
+        let (mut low, mut high) = (0u64, 0u64);
+        for _ in 0..(6_300 * 10 / 12) {
+            p.tick(12);
+            if p.hsi_pins() >> 7 & 1 == 0 { low += 12 } else { high += 12 }
+        }
+        assert!((low as f64 / (low + high) as f64 - 300.0 / 6_300.0).abs() < 0.01, "low {low} high {high}");
+        // A square wave clears the low time.
+        p.set_hsi_square_wave(7, 1_250);
+        assert_eq!(p.hsi_pulse_low(7), 0);
+        p.set_hsi_pulse_wave(7, 1_250, 1_250);
+        assert_eq!(p.hsi_pulse_low(7), 0, "equal halves are a square wave");
     }
 
     #[test]

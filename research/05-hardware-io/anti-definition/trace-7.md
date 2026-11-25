@@ -250,3 +250,31 @@ group, so that group depends on the drive. The C7CE/C7CF window is empty in the 
 jle` always branches for a signed byte). 0xAA2C skips the CD96 block when CF3F = 0. KAM caller 0x9D7F-0x9DED:
 cell = Ra1 (C0F8 row) x 10 + R9F (C124 column), remapped through `scall 0x9E38`, arrays [R32+0x694] and
 [R32+0x6EA]; 0x9DF0-0x9E37 (the +0x80 store to 0x074E/0x0750) was not re-read.
+
+## 10. Idle-air inputs and the Re9.6 term (S1b review)
+
+From the listing (FACT unless marked). Base pointers at run time: R6A 0x0180, R6C 0x0280,
+R6E 0x0380, R70 0x0480, R72 0x0580, R74 0x07C0. Timer table 0xBA73 as in trace-6 §0.
+
+- **R40 is the desired idle speed**, as on T4J1 and VET1: at 0xABBF-0xABD6 it is halved, clamped,
+  stored to 0x015A and shifted left 6; 0xABDA stores R40 - Ra4 (RPM x 4) and 0xACE1 forms
+  Ra4 - R40. The sum counts 8 rpm. It is filtered at 0x0156, toward word 0x020A when R92.5 or
+  R9A.4 (0xAA89-0xAAB5).
+- **0xD14C / 0xD13A** (rets 0xAAD3, 0xAADC): input R30 = R40 >> 1, capped 0xFF (0xAABB-0xAAC6),
+  the desired idle speed byte, not the filter word itself.
+- **0xDA58** (ret 0xA911): input byte 0x03EC, timer entries 0xBAF2 (1 s, up while Rc1.7) and
+  0xBAF7 (down while Rc1.2), capped by byte 0xD8CF (0xB963-0xB96D). Rc1.7 (0xB957-0xB973): Rda.7
+  (cranking) clear, Rae.7 (VPWR 0x0337 below [Rfa+5c], cleared at [Rfa+5b]) and Rce.7 (closed
+  throttle). Rc1.2 (0xB978-0xB987): Rc2 at least [Rfa+5a] and VPWR at least [Rfa+5b].
+- **0xD1B6, 0xD1CA, 0xD1E6** (0xAD6A-0xAD7C): input R3c = word 0x038A - R40, floored
+  (0xAD4C-0xAD55). 0x038A is stored from Ra4 at 0xA8D1 on every pass except at closed throttle
+  (Rce.7), where it follows RPM down and takes a rise only under the type-byte tests
+  (0xA8B1-0xA8D1).
+- **Re9.6 and 0xDA92 / 0xDA62 / 0xDA6E** (0xB254-0xB33D): Re9.6 is set at 0xB2A0 when the product
+  is computed and cleared at 0xB2AB otherwise. Byte 0x013D: timer entry 0xBB27, 1 s while Re9.6;
+  nothing else writes it, so it is the total time on since power-up. Byte 0x013E: entry 0xBB2C,
+  1/8 s while Re9.6, cleared at 0xB2AE when the term is off. The product, filtered into 0x033A and
+  ramped (0xB2C9-0xB31F), goes to word 0x011E, and 0xBC6B with R32 = 4 (0xB336-0xB33D) writes it
+  as the width of DUCE duty output 2 (0x094A; trace-4 §5). What output 2 drives is a vehicle fact.
+- **0x0538** (0xD458, 0xD75A, `axis.spk_mod5`): the commanded λ in open loop (high byte of 0x032E),
+  0x80 in closed loop; trace-5 §1 traced it, and the ledger now names it so.

@@ -1,0 +1,32 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# The vehicle VET1's application names (research/09-calibrations/50a1cbf8/ledger.toml
+# [application.all]: 1994 Ford Explorer 4.0, automatic). The ROM decides only that the gearbox is
+# automatic (trans type [0xCA0B] = 4, a 3-4 shift solenoid and a converter clutch) and the road
+# speed input (0x0257 = 0.9 counts per Hz); the rest is the vehicle's, from the sources below.
+# The engine plant does not read vehicle files: its vehicle values are its own stand-ins.
+
+schema = "vehicle/1"
+id     = "ford-explorer-40-auto-1994"
+name   = "1994 Ford Explorer 4.0, four-speed automatic"
+note   = "The ratios are the A4LD's; S-GBL gives the same ratios for the 4R55E that followed it, so they hold whichever of the two the vehicle has."
+
+[driveline]
+gears       = { v = [2.474, 1.474, 1.000, 0.750], label = "FACT", src = "S-TRS-A4LD '2.474:1', '1.474:1', '1.000:1', '0.750:1' (reverse 2.111:1), applications '1991-1994 Ford Explorer'; S-GBL the same ratios, the 1993 Explorer 4.0L as an example. Which of the A4LD and the 4R55E the 1994 Explorer has is not settled (S-TRS-A4LD lists the Explorer to 1994; S-GBL dates the 4R55E from 1994); the ratios are the same" }
+final_drive = { label = "UNKNOWN", src = "no source fetched gives the axle ratio; Explorer axles came in more than one ratio by option" }
+efficiency  = { v = 0.90, label = "INFERENCE", src = "a torque-converter automatic loses a little more than the Mustang file's manual (0.92, emulator/definitions/vehicles/mustang-50-t5-1989.toml); not measured" }
+
+[wheels]
+radius = { v = 0.367, unit = "m", label = "INFERENCE", src = "calc from S-AD-40's tyre size for the 1991-94 Explorer 4.0 V6, '235/75 R15': 235 x 0.75 = 176 mm sidewall + 190.5 mm (half of 15 in) = 367 mm, unloaded; S-GY-94 lists 235/75R15 for 1994 trims beside 225/70R15 for some, so which this vehicle wears is not settled" }
+
+[body]
+mass = { v = 1838, unit = "kg", label = "INFERENCE", src = "S-CS-94 '1994 Ford Explorer Limited - 4dr SUV 4.0L V6 auto', 'Curb weight 4,053 lbs.' (calc 1838 kg); other trims are lighter (S-ISC-94 '3844 lbs'); no driver or load" }
+cda  = { unit = "m2", label = "UNKNOWN", src = "no drag coefficient found; S-CS-94 gives width 70.20 in and height 67.30 in only" }
+crr  = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the Mustang file; not measured" }
+
+[sources]
+S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml"
+S-GBL      = "https://gearboxlist.com/ford/a4ld/"
+S-AD-40    = "https://www.auto-data.net/en/compare?carId1=7878 (Explorer I 4.0 V6, 1991-1994)"
+S-GY-94    = "https://www.goodyear.com/en-us/vehicles/Ford/Explorer/1994"
+S-CS-94    = "https://www.carspecs.us/cars/1994/ford/explorer/2310"
+S-ISC-94   = "https://www.iseecars.com/car/1994-ford-explorer-specs"

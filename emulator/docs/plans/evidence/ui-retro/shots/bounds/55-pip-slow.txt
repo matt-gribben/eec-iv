@@ -2,6 +2,7 @@
 @follow 602 39 72 15
 @hsi-0 929 264 181 22
 @rom-name 1146 6 126 20
+@sti 929 447 109 16
 @tb-key 323 7 160 18
 @tb-key-cycle 255 6 59 20
 @tb-open 8 6 68 20

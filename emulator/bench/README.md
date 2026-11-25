@@ -124,7 +124,8 @@ log: rerun the log to reproduce it (see "Command log and replay").
     feedback and every sensor, and it answers the module's spark, fuel and idle air. It is
     controlled with the `engine` command. Where the module is wired and how it reads its sensors
     come from the ledger's engine profile. Its ignition is a TFI, or an EDIS when the calibration
-    asks for one through the profile's ignition selector (A9L: Hphidres 0x9449 set; PIPsC 0x9E61
+    asks for one through the profile's ignition selector (the selector byte at least the profile's
+    `edis_from`; A9L: Hphidres 0x9449 non-zero; with no selector, the profile's output; PIPsC 0x9E61
     = 4, 6 or 8 picks EDIS-4, -6 or -8 and the cylinder count). A synthetic EDIS-4 or EDIS-6 checks spark only: the fuel
     side stays the V8's (eight injectors on two banks of four).
 
@@ -337,7 +338,7 @@ logged.
 | `phase`, `source`, `estimated` | the phase, and where it came from (`strategy`, `plant`, `power`) |
 | `key`, `module_on`, `starter` | the key and the module's power |
 | `region` | `idle`, `part` or `wot`, once the engine runs |
-| `open_reason`, `open_operands` | the first closed-loop test that fails, in the strategy's own order, and its compared values |
+| `open_reason`, `open_operands` | the first closed-loop test that fails, in the strategy's own order, and its compared values; `other` for an item the ledger gives that reason, or for the open-loop flag set while every test passes |
 | `pump_on`, `prime_left_s`, `after_start_left_s` | the fuel pump, and what is left of the prime and the after-start enrichment |
 | `closed_loop` | the warm-up band and timers, the EGO switches, and every closed-loop test with whether it passes |
 | `iscflg`, `start_ect_f`, `putmr_s`, `tslpip_s`, `atmr1`, `atmr2`, `apt`, `egosss`, `wrmego`, `chkair`, `fmem`, `warm_up_cycle_counted`, `kam_error` | the strategy's values behind the phase |
@@ -565,9 +566,10 @@ The `ignition` object:
 | Field | Meaning |
 |---|---|
 | `kind`, `choice`, `from_calibration` | the module (`tfi`, `edis-4`, `edis-6`, `edis-8`), the `ignition` setting, and whether the kind came from the calibration |
-| `hphidres`, `pipsc`, `pipsc_ignored` | the A9L calibration bytes as read; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
+| `selector`, `pipsc`, `pipsc_ignored` | the calibration bytes as read: the ignition selector (absent when the strategy's engine profile has none) and PIPs per cycle; a PIPsC other than 4, 6 or 8 is ignored (8 is used) |
+| `hphidres` | the selector again, under GUFB's name for it: present only when the selector is A9L's Hphidres |
 | `cylinders`, `pips_per_rev`, `firing_order` | the engine geometry the ignition runs |
-| `spark_only` | the geometry has fewer cylinders than the fuel side has injectors (a synthetic EDIS-4 or EDIS-6 on A9L) |
+| `spark_only` | the geometry's cylinders differ from the cylinders the injectors fuel (the sum of `[plant] injector_cylinders`, or one per injector signal without it): a synthetic EDIS-4 or EDIS-6 on A9L checks spark only; an EDIS-6 on two bank-fire signals of three cylinders each is fuelled |
 | `synced`, `los` | EDIS crank sync; limp-home timing |
 | `saw_us` | EDIS: SAW high time in the latest read window, µs |
 | `commanded_adv`, `decoded_adv`, `fired_adv` | the module's advance (A9L Saftot), the advance decoded from its output, and the advance the ignition decided to fire the latest firing at |
@@ -585,7 +587,7 @@ A hot start on the dyno at 1500 RPM:
 {"cmd":"engine","hold":true,"temperature":85,"rpm":1500}
 {"cmd":"run","seconds":1}
 {"cmd":"engine","mode":"crank"}
-{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002,"ignition":{"kind":"tfi","choice":"auto","from_calibration":true,"hphidres":0,"pipsc":8,...}}
+{"ok":true,"cmd":"engine","mode":"crank","hold":true,"target_rpm":1500.0,"throttle":0.0,"brake":0.0,"gear":0,"ambient":20.0,"warmup_rate":1.0,"rpm":0.0,"mph":0.0,"ect_c":84.98,"act_c":84.30,"airflow_kgh":0.0,"lambda":[0.0,0.0],"torque_nm":0.0,"vbat":12.4,"stalled":false,"spark_adv":null,"isc_duty":0.0002,"ignition":{"kind":"tfi","choice":"auto","from_calibration":true,"selector":0,"hphidres":0,"pipsc":8,...}}
 {"cmd":"run","seconds":4}
 ```
 
@@ -896,7 +898,8 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | Response field | Meaning |
 |---|---|
 | `rpm` | Rpmx4 / 4 |
-| `cranking`, `underspeed`, `synced`, `fuel_in_sync` | status flags |
+| `cranking`, `underspeed`, `synced` | status flags |
+| `fuel_in_sync` | status flag; `null` when the profile maps no sequential-fuel flag (ANY1) |
 | `ect_f`, `act_f` | °F |
 | `vbat` | volts |
 | `bp_inhg` | INFERENCE on the unit |
@@ -904,7 +907,7 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | `spark_adv` | Saftot, ° BTDC |
 | `pw_ms` | bank 1 pulse width including the offset |
 | `lambse1` | desired air-fuel ratio relative to stoichiometric |
-| `closed_loop` | the strategy is in closed loop |
+| `closed_loop` | the strategy is in closed loop (ANY1: the inverse of its open-loop flag) |
 | `load` | fraction of a full cylinder |
 | `lugtmr` | the load-management spark blend, 0-32 |
 
@@ -942,7 +945,7 @@ of `text` or `builtin`.
 
 Routines with driving steps need the engine plant. Without it the routine stops at once with
 `"status":"aborted"`. Steps that only use the module (`key cycle`, `key off`/`acc`/`on`,
-`sti ground`, `wait`, `expect codes`, `expect phase`, `expect phases`) also run on the bench;
+`sti ground`, `wait`, `expect codes`, `expect codes pass`, `expect phase`, `expect phases`) also run on the bench;
 `key start` needs the engine plant, as `start` does. `key off` and `key acc` need a key-cycle
 profile, as `key cycle` does. `start` with the key Off or Acc stops the routine at once with
 `"reason":"Ignition off"`.
@@ -1206,7 +1209,12 @@ echo '{"cmd":"log"}' >> experiment.jsonl     # at the end of a script
 {"cmd":"codes"}
 ```
 
-The routine key-cycles, grounds STI, waits 57 s, checks for codes 11 10 11, and opens STI again.
+The routine key-cycles, grounds STI, waits 57 s, checks for the pass code (`expect codes pass`:
+the latest fast block, its separator aside, is all 11, or all 111 on a strategy with three-digit
+codes) and opens STI again. A9L sends 11 10 11. ANY1.bin (58665f2f) passes on its bench the same
+way, with 111 10 111: its bench holds A/C (HSI 4) low and drives the IDM heartbeat on HSI 7. GUM0,
+HAG0 and NAP2 pass too; the four automatic members (KIP0, LAG0, M3Y, RAT1) send 629 and 566,
+because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the bench does not follow.
 
 ### Does a table cell move an output? (a probe)
 

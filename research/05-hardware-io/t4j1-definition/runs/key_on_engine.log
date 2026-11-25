@@ -1,0 +1,30 @@
+# eec-bench T4J1.BIN, requests then responses
+> {"cmd": "plant", "plant": "engine"}
+> {"cmd": "routine", "text": "ambient 20\nengine-temp 88\nstop\nwait 2\nkey cycle\n", "max_seconds": 10}
+> {"cmd": "run", "seconds": 3}
+> {"cmd": "read", "addr": "0x7e7", "len": 11}
+> {"cmd": "read_word", "addr": "0x116"}
+> {"cmd": "read", "addr": "0x46", "len": 1}
+> {"cmd": "run", "seconds": 3}
+> {"cmd": "read", "addr": "0x7e7", "len": 11}
+> {"cmd": "read_word", "addr": "0x116"}
+> {"cmd": "read", "addr": "0x46", "len": 1}
+> {"cmd": "run", "seconds": 9}
+> {"cmd": "read", "addr": "0x7e7", "len": 11}
+> {"cmd": "read_word", "addr": "0x116"}
+> {"cmd": "read", "addr": "0x46", "len": 1}
+< {"ok": true, "cmd": "load", "name": "T4J1.BIN", "size": 57344, "rom_start": "0x2000", "rom_end": "0xFFFF", "image_first": "0x2000", "image_last": "0xFFFF", "hooks": {"table": "0x75FD", "byte_function": "0x74DB", "word_function": "0x7551"}, "definition": "T4J1 (CZAW0-e708e5b1)", "definition_match": {"kind": "verified", "definition": "T4J1 (CZAW0-e708e5b1)", "text": "verified: T4J1 (CZAW0-e708e5b1)"}, "a9l_features": true, "ledger": "v3-e708e5b1cf7b8d36", "ledger_source": "/Users/matthew/Development/Personal/EEC-IV-Stuff/.claude/worktrees/edis-e4/research/09-calibrations/CZAW0-e708e5b1/ledger.toml", "ledger_state": "beside", "capabilities": ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"], "identity": {"strategy": "v3-e708e5b1cf7b8d36", "calibration": "0893be30f0d58805", "fingerprint": "ck@4202-reset070d1b87c4f020f8", "verdict": "ok"}, "dcl": null, "plant": "none", "time_s": 0.0, "states": 0, "instructions": 0, "pc": "0x2000", "edits": 0, "snapshots": []}
+< {"ok": true, "cmd": "plant", "plant": "engine", "owned_ad": 8158, "owned_hsi": 245}
+< {"ok": true, "cmd": "routine", "name": "Untitled", "status": "finished", "reason": null, "passed": 0, "failed": 0, "seconds": 2.0400018, "log": [{"t": 0.0, "line": 1, "kind": "step", "text": "ambient 20 \u00b0C"}, {"t": 0.0, "line": 2, "kind": "step", "text": "engine at 88 \u00b0C"}, {"t": 0.0, "line": 3, "kind": "step", "text": "stop: engine off"}, {"t": 0.020001, "line": 4, "kind": "step", "text": "wait 2 s"}, {"t": 2.0400018, "line": 5, "kind": "step", "text": "key cycle"}, {"t": 2.0400018, "line": 0, "kind": "pass", "text": "Finished: 0 passed"}]}
+< {"ok": true, "cmd": "run", "instructions": 2086922, "seconds": 2.9999992, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 5.040001, "pc": "0xD0F7"}
+< {"ok": true, "cmd": "read", "addr": "0x07E7", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0116", "value": 30720, "signed": 30720}
+< {"ok": true, "cmd": "read", "addr": "0x0046", "bytes": [96]}
+< {"ok": true, "cmd": "run", "instructions": 2086944, "seconds": 2.9999994, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 8.0400004, "pc": "0x75CE"}
+< {"ok": true, "cmd": "read", "addr": "0x07E7", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0116", "value": 30720, "signed": 30720}
+< {"ok": true, "cmd": "read", "addr": "0x0046", "bytes": [96]}
+< {"ok": true, "cmd": "run", "instructions": 6260294, "seconds": 9.0000012, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 17.0400016, "pc": "0x59D0"}
+< {"ok": true, "cmd": "read", "addr": "0x07E7", "bytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0116", "value": 30720, "signed": 30720}
+< {"ok": true, "cmd": "read", "addr": "0x0046", "bytes": [96]}

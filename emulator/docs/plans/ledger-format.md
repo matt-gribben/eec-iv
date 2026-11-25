@@ -261,7 +261,7 @@ four-level headers all parse.
 | Address | string `"0x" + 4 uppercase hex digits`, or `"<bank>:0x…"` | `"0x9574"`, `"8:0x2155"` | Canonical form only, so one address has one spelling and diffs stay clean. The CLI, session and UI listing write a banked address `8:2155` (eec-v T1); the ledger file, its JSON form and `cal:` origins in definition files (§9: `cal:<catch>@8:0x2155`) keep the `0x` form. The bank form is parsed into `Addr { bank: Some(8), addr }`. In 4a every consumer takes a 16-bit address, so the loader refuses a banked address with "banked addresses need EEC-V T1". |
 | Address range | string `"<addr>..<addr>"`, inclusive | `"0x0700..0x07FF"` | |
 | Bit | integer 0-7 in a `bit` key | `bit = 7` | |
-| Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7; a port address is in the external I/O range 0x0900-0x09FF (`bus::EXT_IO`). The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
+| Pin | string `<space>:<n>` or `<space>:<addr>.<bit>` | `"hsi:0"`, `"ad:8"`, `"hso:6"`, `"lso:5"`, `"bidi:3"`, `"dco:0"`, `"port_in:0x0930.2"`, `"port_out:0x092F.1"` | `ad` 0-15, `hsi` 0-7, `hso` 0-15, `lso` 0-7, `bidi` 0-7, `dco` 0-7 (a DUCE duty-cycle output: channel n's period word at 0x0940 + 4n, written as the period less one, and its high-time word at 0x0942 + 4n; its duty is high time / (period word + 1), and it is on with a non-zero high time; FACT, VET1 run `duce_isc`); a port address is in the external I/O range 0x0900-0x09FF (`bus::EXT_IO`). The same spaces as `faults.md` `Pin`. `rail:` is reserved for faults. |
 | Width | `"byte"` or `"word"` | | One enum (§7.1). |
 | Scale | number, or the string `"a/b"` with decimal `a` and `b` | `0.25`, `"1/4096"`, `"100/32768"` | Engineering value = raw × scale. `"a/b"` is evaluated once as `a / b` in f64, which is exact for every scale in the GUFB ledger. Use it when the fraction is the evidence (`1/4096` V per count). |
 | Display unit | any string, `""` allowed | `"° BTDC"`, `"λ"`, `"% duty"`, `"°F"` | What people see. Never parsed for meaning. |
@@ -298,7 +298,9 @@ INFERENCE, UNKNOWN, CONFLICT), used in `[application.*]`, `[features]` and `[cat
 `{ pin, display, aliases, label, src, conflict, note }`. `pin` and `label` are required.
 
 **Mapping lines.** In `[readings]`, `[phase]` and the reference keys of `[self_test]`, `[bench]`
-and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with no label.
+and `[plant.ignition]`, a line is `role = "<kind>.<id>"`, a plain reference with no label. A flag
+role of `[readings]` may also be written `"!ram.<id>"` (F11, §4.13); no other mapping line takes
+the `!`.
 
 - The claim's label is the label of the entry it names.
 - A mapping line only says which entry plays the role.
@@ -395,6 +397,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | `calibration` | string, 16 hex | yes | `Identity.calibration` as displayed. |
 | `fingerprint` | string | yes | `Identity.fingerprint` as displayed. Per image: S0Z and kvitek are `ck@none-…`. |
 | `definition_checked` | bool | yes | True when a test has seen this image look up the definition's tables at their addresses with their column counts. |
+| `definition_differs` | bool | no (default false) | True when the ledger's definition is known wrong for this image (its axes' normalisers differ from the reference image's: ANY1's KIP0, LAG0, M3Y and RAT1). Refused on the reference member and together with `definition_checked = true`. The session and the UI serve no definition to an image it marks (§5.2). |
 | `label`, `src` | | yes | |
 
 GUFB members (FACT, `tests/data/identity-golden.tsv`; sizes and hashes are for the builder to
@@ -776,7 +779,8 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
-Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
+Each line is `role = "ram.<id>"`. The roles are fixed by the consumers. Every role is required
+but `fuel_in_sync`.
 
 | Role | Kind | The entry must have | `A9lReadings` field | GUFB |
 |---|---|---|---|---|
@@ -784,7 +788,7 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | `cranking` | flag | `bit` or `flag` | `cranking` | `ram.cranking` |
 | `underspeed` | flag | | `underspeed` | `ram.underspeed` |
 | `synced` | flag | | `synced` | `ram.synced` |
-| `fuel_in_sync` | flag | | `fuel_in_sync` | `ram.fuel_in_sync` |
+| `fuel_in_sync` | flag, optional | | `fuel_in_sync` (false without the role) | `ram.fuel_in_sync` |
 | `ect_f` | number | unit `"°F"` | `ect_f` | `ram.ect` |
 | `act_f` | number | unit `"°F"` | `act_f` | `ram.act` |
 | `vbat` | number | unit `"V"` | `vbat` | `ram.vbat` |
@@ -801,20 +805,54 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 - The UI's MAF readout in kg/h is the scaled value of the same entry (`ram.maf`: × 0.3168,
   `"kg/h"`). This replaces the literal at `instruments.rs:296`.
 - The loader checks each role's kind and unit, and names the role on a mismatch.
+- **Optional role (F3).** `fuel_in_sync` may be left out: a strategy with no sequential-fuel flag
+  (ANY1: nothing sets R2E.7, FACT) names none. `A9lReadings.fuel_in_sync` is then false, the
+  session's `a9l_readings` writes `null`, and the UI draws the Sequential lamps disabled ("No such
+  flag in this strategy"). A line that is present must still name a flag.
+- **Inverted flag (F11).** A flag role may be written `"!ram.<id>"`: the reading is the inverse of
+  the entry's bit. ANY1 maps `closed_loop = "!ram.olflg"`, its open-loop flag R98.2.
+  `ledger::split_invert` is the one parser of the form. `mapping` checks kind and existence on
+  the text after the `!` and keeps the line's text; the role goes into
+  `DashboardProfile.inverted`, and `A9lReadings::read_with` reads every flag through
+  `DashboardProfile::flag`. The `!` on a number or raw role is refused at its line ("! only on a
+  flag"), declared capability or not; `[phase]` takes no `!` ("no ! form in [phase]"): a chain item
+  uses `clear` and `unless` instead (§4.17).
+- **Closed loop from an open-loop flag (EDIS E4 branch review).** When `closed_loop` is the
+  inverse of the same bit the `[phase]` profile names as `olflg`, and that profile has no `clflg`
+  (`ClosedTest::NotOpen`, §4.17) and resolves, the reading is the phase's closed loop: the flag
+  clear **and** every `[phase]` chain item passing (`PhaseProfile::closed_loop`,
+  `PhaseProfile::dashboard_closed_loop`). The strategy clears the flag before its tests on every
+  pass and sets it again when one fails (ANY1: 0x7323 and 0x7386), so the bit alone reads closed
+  for a sample between the two. `A9lReadings::read_with` takes the phase profile for this; the
+  session's `a9l_readings` and `RoutineHost::readings` (the routine signal `closed-loop`), the
+  UI's lamps and status bar all read through it, so the dashboard and the phase agree on every
+  sample. Any other mapping (GUFB's `ram.clflg`, a `!` on another bit, no phase profile) reads
+  the flag alone.
 
 ### 4.14 `[self_test]`
 
 | Key | Form | Required | GUFB |
 |---|---|---|---|
-| `sto` | `signal.<id>` on an `lso` pin | yes | `"signal.sto"` |
-| `sti` | `signal.<id>` on an `hsi` pin; grounded = level 0 | yes | `"signal.sti"` |
+| `sto` | `signal.<id>` on an `lso` or `hso` pin (F10); a `port_out` pin is refused ("self_test.sto on a port_out pin: no change record to decode from"): nothing records port writes | yes | `"signal.sto"` |
+| `sti` | `signal.<id>` on an `hsi` pin (grounded = level 0), or on an `ad` pin with `sti_grounded_counts` (VET1: STI read on ad11, the EGO1 channel) | yes | `"signal.sti"` |
+| `sti_grounded_counts` | field, integer 0-1023: the counts the `ad` STI line reads grounded; grounding holds the channel there over the plant (`Periph::ad_hold`), opening lets it go. Required with an `ad` STI, refused with an `hsi` one | with an `ad` STI | (absent) |
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
 | `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the same entry through `[phase] vip` (§4.17) for its KOEO and KOER phases | `"ram.vip"` |
+| `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
 
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
-  FACT for the A9L encoder; INFERENCE that other strategies share it.
+  FACT for the A9L encoder; INFERENCE that other strategies share it. ANY1 (EDIS E4) fits them.
+- An LSO line is decoded from the LSO change log. An HSO line is decoded from its channel's
+  commands in the HSO log, as `Periph::hso_fire` drives the pin (level = command bit 4), with
+  commands that repeat the level collapsed (`sto::hso_changes`), from the last key-on (a reset
+  does not empty the HSO log). Hosts that keep the HSO log for decoding raise its limit to
+  1,000,000 commands (`harness::HSO_STO_LOG_LIMIT`); the session moves the channel's changes out
+  at every harvest; the UI trims the log's oldest half before it fills.
+- `fast_digit_order` applies to three-digit codes in fast blocks only (`sto::decode_ordered`);
+  slow blocks and the one-pulse separator are as sent.
+- Without `mil` the lamp is drawn disabled in the UI ("No lamp output for this strategy").
 - A per-ledger override is not part of 4a. It is added when a strategy is found to differ.
 
 ### 4.15 `[bench]` (Form B fields and mapping lines): the KOEO bench models
@@ -825,13 +863,28 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | `bp_half_period_states` | field, integer | 15700 (3.14 ms per edge, 159 Hz; window 1200-1783 timer ticks) | FACT (window, `harness.rs:92-96`) |
 | `koeo_ad_counts` | field, `v` = array of `["<signal id>", counts]` | `[["tp", 176], ["nds", 704], ["evp", 96]]` | FACT (windows TP 100-250, NDS 556-951, EVP 60-138; research §4.5) |
 | `occ` | `signal.<id>` | `"signal.occ"` | |
-| `occ_outputs` | field, `v` = array of signal ids | `["fp", "evr", "canp", "am1_port", "am2_port"]` | INFERENCE (bench model; `conflict` on the AM pair, §11.1) |
+| `occ_outputs` | field, `v` = array of signal ids on `lso`, `bidi`, `dco`, `hso` or port pins (an HSO pin counts while high, a DUCE channel with a non-zero high time) | `["fp", "evr", "canp", "am1_port", "am2_port"]` | INFERENCE (bench model; `conflict` on the AM pair, §11.1). T4J1 adds two fans on HSO 6 and 7 and one on DUCE 3 |
 | `occ_base_counts` | field, integer | 256 (0x100) | INFERENCE |
 | `occ_step_counts` | field, integer | 48 (0x30) | INFERENCE (code limit "moves < 30 counts" @0x8F86 is FACT) |
-| `fpm` | `signal.<id>` | `"signal.fpm"` | |
-| `fpm_follows` | field, signal id | `"fp"` | INFERENCE (mirror; other port bits held 0, UNKNOWN) |
+| `fpm` | `signal.<id>` on a `port_in` pin, or on an `ad` pin with `fpm_ad_counts`; optional, with `fpm_follows` (both or neither) | `"signal.fpm"` | VET1: `ad:4`, the EGO2 channel (KOEO 543 with it low and the pump on, 542 with it high and the pump off) |
+| `fpm_follows` | field, signal id on an `lso`, `bidi`, `dco` or port pin; optional with `fpm` | `"fp"` | INFERENCE (mirror; other port bits held 0, UNKNOWN) |
+| `fpm_ad_counts` | field, `v` = `[off, on]`, two counts 0-1023: the A/D pump monitor's level with the followed output off and on. Required with an `ad` monitor, refused with a port one. Under the engine plant a monitor on a channel the plant drives (`driven_ad`) is written by the plant: the `off` level with the followed output off; with it on, the plant's sensor when the channel is EGO2's (VET1 and T4J1), else the `on` level (ANTI, whose ad4 is the monitor alone) | with an `ad` `fpm` | (absent); VET1, T4J1 and ANTI `[480, 1000]` |
+| `koeo_hsi_low` | field, `v` = array of signal ids, optional | (absent) | ANY1 `["acc"]`: FACT (539 with HSI 4 high, run `koeo_ac_on`) |
+| `koeo_idm_half_period_states` | field, integer, optional | (absent) | ANY1 1250 (2 kHz): FACT (window 130 ± 127 µs, runs `koeo_pass`, `koeo_idm_1k`) |
+| `koeo_idm_low_states` | field, integer, optional, with `koeo_idm_half_period_states` ("needs bench.koeo_idm_half_period_states") | (absent) | T4J1 320 (64 µs low, high 1310400 states: the EDIS key-on pulse every 262.144 ms). The heartbeat is then a pulse train, low for this long and high for the half period; T4J1's handler times only the low part, and a square wave fast enough for its window loses edges |
 
 - `bp_half_period_states` is in machine states at 5,000,000 per second.
+- `koeo_hsi_low` names signals on `hsi` pins ("signal.<id> is not on an hsi pin"). The bench
+  (`A9lBench`) holds them low on every update and owns them (`owned_hsi`, `rest_low_hsi()`), so a
+  front-end leaves their switches alone. The engine plant runs the bench models too, so the lines
+  are also held low under the engine plant.
+- `koeo_idm_half_period_states` is in machine states. It needs the `idm` signal on an `hsi` pin
+  ("needs signal.idm on an hsi pin"), resolved into `BenchProfile.idm_hsi`. Under the bench plant
+  the bench drives a square wave of that half period on the pin and owns it; it stops when the
+  bench leaves. Under the engine plant the ignition model owns IDM, and the bench's heartbeat is
+  off. The module's real heartbeat is a hardware fact (UNKNOWN); the strategy's window bounds it.
+- GUFB sets neither key: no line is held low and no heartbeat runs, so GUFB's owned lines do not
+  change.
 - When EEC-V V4 makes the crystal a profile value, this key is replaced by a duration in
   seconds. The FACT label is on the window, not on the chosen point.
 
@@ -842,11 +895,35 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 | Key | Form | GUFB | Label |
 |---|---|---|---|
 | `injector_banks` | field, `v` = array, one per `injN` signal | `[0, 0, 0, 0, 1, 1, 1, 1]` | FACT (fuel-side banks feeding the EGO sensors; `IoMap::a9l`) |
+| `injector_cylinders` (optional) | field, `v` = array of 1-8, one per `injN` signal | absent (one cylinder each) | ANY1: `[3, 3]`, INFERENCE (bank fire: two channels for six cylinders) |
+| `isc_flow` (optional) | field, `v` = array of `[duty, flow]` pairs | absent (flow in proportion to the duty) | VET1: the inverse of its transfer table 0xCEC2, INFERENCE |
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
+- `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
+  (EDIS E4 S6). Absent, each feeds one. Present, it has one entry per injector ("engine needs
+  plant.injector_cylinders with one entry per injector"), each 1-8 ("v is an array of cylinder
+  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it. With it the plant counts
+  every pulse (bank fire, EDIS E4 S7, smoothed in the S9 review): fuel per engine cycle on a
+  signal is its cylinders times its pulses' grams, each less its own dead time, weighted by a
+  triangle over the last cycle (0 as the pulse ends, 1 half a cycle later, 0 a cycle after it
+  ends) and doubled. With a pulse every half cycle or every quarter the weights add to one
+  cycle's worth at any phase, so the fuel does not jump as a pulse leaves the cycle, and each
+  pulse still counts for one cycle in all (`PulseLog::cycle_grams`). Without it
+  the plant takes each injector's latest pulse once per cycle. `EngineSim::fuelled_cylinders` is
+  the sum (or the signal count), and the session's `spark_only` compares it with the geometry's
+  cylinders.
+- `isc_flow` is the idle-air valve's flow against its duty (VET1 profile review): at least two
+  `[duty, flow]` pairs, both within 0-1, duty rising strictly and flow not falling ("v is an
+  array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling"). Flow
+  is the share of the valve's full-open flow; the plant interpolates it and holds its ends
+  (`EngineProfile::isc_flow_share`). Absent, the flow is the duty itself (GUFB, ANY1).
+- `driven_hsi` may name `cid` (VET1 profile review): the plant then drives the camshaft signal
+  on its HSI pin, high for one crank revolution and low for the next, rising 20° after
+  cylinder 1's compression TDC (`EngineProfile.cid_hsi`, `engine.rs` `cid_edges`; the position
+  is INFERENCE, the cam sensor's place being hardware). Without it no CID is driven.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
   Images with no engine profile keep 4 (§10.4).
 
@@ -854,44 +931,101 @@ Each line is `role = "ram.<id>"`. The roles are fixed by the consumers.
 
 | Key | GUFB | Label | Replaces |
 |---|---|---|---|
-| `tar_counts` | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
+| `tar_counts` (with `signal.tar` only) | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
 | `vcal_counts` | 512 | FACT | `engine.rs:1288` |
 | `vpwr_volts_per_count` | `{ v = 0.02737, unit = "V" }` | FACT (engine-sim §6.4) | `engine.rs:1289` |
-| `sccs_counts` | 690 | INFERENCE | `engine.rs:1290` |
+| `sccs_counts` (with `signal.sccs` only) | 690 | INFERENCE | `engine.rs:1290` |
 | `nds_neutral_counts`, `nds_in_gear_counts` | 704, 980 | FACT window 556-951, INFERENCE points | `engine.rs:1297-1298` |
 | `maf_vcal_ratio` | 10240 (0x2800) | FACT (Vmaf = MAF_raw × 0x2800 / VCAL_raw) | the `/ 20.0` in `maf_counts` (10240 / 512) |
 | `ego_inverted` | true | FACT direction (rich < 855 counts), INFERENCE polarity | `EngineConfig.ego_inverted` default |
+| `maf_zero_flow_counts` (optional, 0-1023) | absent: 117 | the MAF sensor's output with no flow; ANY1's KOEO posts 159 above 20 counts (FACT, ANY1.md §9.4) | the literal 117 in `maf_counts` |
+| `ego_zero_counts`, `ego_counts_per_volt` (optional, both or neither) | absent: the stage line 1367 − 1137 × V | the EGO input network: counts at 0 V and counts per volt, falling with the voltage when `ego_inverted` (rising otherwise), clamped to 0-1000. VET1 `1071`, `480`: INFERENCE (the network is hardware), bounded by its ROM (trip 0.45 V at 855 counts; a rich sensor must stay above 559 counts, where ad11 is the self-test request) | `engine::ego_counts` |
+
+- **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
+  required exactly with `signal.tar`, and `sccs_counts` with `signal.sccs`: "engine needs
+  plant.inputs.tar_counts with signal.tar", "engine needs signal.tar with
+  plant.inputs.tar_counts". Without both, `PlantAd.tar` and `PlantInputs.tar_counts` are `None`
+  and the plant writes no TAR channel (likewise SCCS).
+- **`maf_zero_flow_counts`** (F13): `EngineProfile::maf_counts` returns it below the MAF curve's
+  floor. Without the key it is 117 counts (0.57 V), so GUFB's goldens do not move.
+- **`ego_zero_counts` and `ego_counts_per_volt`** (VET1 profile): `PlantInputs::ego_counts` turns a
+  sensor voltage into counts as `zero − gain × V` (inverted) or `zero + gain × V`. One without
+  the other is refused ("engine needs plant.inputs.ego_zero_counts and
+  plant.inputs.ego_counts_per_volt together, or neither"). Without both the plant keeps its stage
+  line, so GUFB's and ANY1's goldens do not move. VET1 needs its own: it reads STI on ad11, the
+  EGO1 channel, below 559 counts, where the stage line puts a rich sensor (about 400 counts).
+- **EGO2 and NDS are optional** (ANTI profile): ANTI has one HEGO ([0xCF4B] = 1) and no neutral-drive input ([0xCF43] = 0), so it names neither signal; without `nds` the two NDS levels are left out too (refused when present without it), and the plant writes neither channel.
 
 The plant curves are not keys here. The engine reads the `reference` of the functions whose
 roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
 
+**The engine's pins** (EDIS E4 S6).
+- **The spark output** is the signal `[plant.ignition] output` names, `spout` or `saw`, matched
+  by its name or an alias, on an `hso` pin ("engine needs signal.saw on an hso pin"). GUFB's
+  `spout` carries the alias `saw` (A9L's SAW is the SPOUT pin); ANY1's `saw` is HSO 5.
+- **`isc`** is an `lso` bit, an `hso` channel (ANY1: HSO 8 at 160 Hz) or a `dco` channel (VET1:
+  DCO 0, read from the DUCE registers), held as `EngineProfile.isc: Pin`; any other space is
+  refused ("signal.isc on an lso, hso or dco pin").
+- **`am1` and `am2`** are each an `lso`, `bidi` or `port_out` bit (ANY1: LSO 0 and port 0x092F
+  bit 4), held as `EngineProfile.am1`/`am2: Option<Pin>` ("signal.am1 on an lso, bidi or
+  port_out pin"). They are optional together: a strategy with neither (VET1) has no thermactor
+  air; one without the other is refused ("signal.am1 and signal.am2 together, or neither").
+- **`evr`** is an `lso` bit or a `dco` channel (VET1: DCO 1), `EngineProfile.evr: Pin`.
+
 **`[plant.ignition]`**
 
-| Key | Form | GUFB | Label |
-|---|---|---|---|
-| `output` | field, `"spout"`, `"saw"` or `"coil"` | `"spout"` | FACT |
-| `selector` | `scalar.<id>` (mapping) | `"scalar.hphidres"`: non-zero selects EDIS (SAW on the same HSO) | FACT |
-| `pips_per_cycle` | `scalar.<id>` (mapping) | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
+| Key | Form | Required | GUFB | Label |
+|---|---|---|---|---|
+| `output` | field, `"spout"` or `"saw"` | yes | `"spout"` | FACT |
+| `selector` | `scalar.<id>` (mapping), a byte scalar with an address and a `reference` | no | `"scalar.hphidres"` | FACT |
+| `edis_from` | field, integer 1-255 | with `selector` only | 1 (A9L listing 0x2AE6: `cmpb R0,[Rf8+19]; je 2b4e`, any non-zero Hphidres takes the SAW path) | FACT |
+| `pips_per_cycle` | `scalar.<id>` (mapping) | yes | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
+| `idm_inverted` | field, `true` or `false` | no (absent: false) | (absent): the EDIS model's IDM line rests low and pulses high. T4J1 `true`: its IDM handler times the low part of each pulse (512 µs running, 64 µs at key-on), so the line rests high and pulses low | FACT (T4J1's handler 0x51F6 and table 0xFDEA) |
 
-**Reserved for EDIS E4**, not accepted in 4a: `expected_cylinders`, `hso_tick_us`, `saw_formula`.
+- **The kind.** `output` is what the reference member's calibration drives. With a `selector`,
+  the simulator takes EDIS when the selector byte, read unsigned, is at least `edis_from` (A9L's
+  "non-zero" is `edis_from = 1`; the native EDIS type bytes are 4), and TFI below it. With no
+  `selector`, `output` is the only kind: `"saw"` is EDIS-N, with N from `pips_per_cycle`, and
+  `"spout"` is TFI.
+- **Checks, whatever the capabilities.**
+  - `selector` and `edis_from` come together: "edis_from needs a selector" at
+    `plant.ignition.edis_from`, "a selector needs edis_from" at `plant.ignition.selector`.
+  - The selector scalar must carry a `reference` (§4.7 makes it optional on scalars in general):
+    "scalar.<id> has no reference".
+  - That reference, as an unsigned byte, is at least `edis_from` exactly when `output` is
+    `"saw"`; a mismatch is refused naming both, which catches a wrong predicate or a wrong byte.
+  - `"coil"` is refused: no surveyed strategy fires coils from the EEC (FACT for the six families
+    of ignition-edis.md, GUFB included), so there is no kind for it to select.
+- **Reserved.** `hso_tick_us` is refused with "'hso_tick_us' is reserved: the crystal is [machine]
+  states_per_second (EEC-V V4)": the HSO tick is 12 states, so a 2.0 µs tick is an 18 MHz
+  crystal, a machine-wide quantity (§4.18). `expected_cylinders` and `saw_formula` stay reserved
+  ("(EDIS E4)"); PIPsC is the cylinder count and the SAW arithmetic is the same in every family
+  surveyed, so neither is needed.
 
-The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires each
-to name a byte scalar with an address (§6.1).
-
-`selector` describes A9L's switch between TFI and EDIS. INFERENCE (ignition-edis.md, phase E4,
-which lists ANY1 EDIS-6 and ANTI EDIS-4 as native EDIS strategies; their calibrations were not
-searched for a selector): a strategy that only drives EDIS has no such switch, and in 4a it
-cannot declare `engine` without naming a selector scalar. Open point for E4: whether `selector`
-becomes optional when `output` is `"saw"`, with the ignition kind read from `output`. FACT
-(grep): nothing reads `output` in 4a. It stays required, so a ledger written now states its
-output.
+The simulator reads `selector` and `pips_per_cycle` with a byte read, so `engine` requires
+`pips_per_cycle`, and `selector` when either `selector` or `edis_from` is present, to name a byte
+scalar with an address (§6.1).
 
 ### 4.17 `[phase]`: ignition-switch phase flags (mapping lines and the closed-loop chain)
 
-`[phase]` holds 31 mapping lines (the roles, `ledger::PHASE_ROLES`) and one `chain`, the
-closed-loop tests in the strategy's own order. `PhaseProfile::from_ledger` resolves both. The
-roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targets come from the
-`ignition-switch.md` table (FACT, listing plus probe; widths from the same plan):
+`[phase]` holds the mapping lines of the roles and one `chain`, the closed-loop tests in the
+strategy's own order. `PhaseProfile::from_ledger` resolves both. The roles are the fields of
+`ignition-switch.md` §3.2 `PhaseProfile`: 28 required (`ledger::PHASE_ROLES`) and 3 optional
+(`ledger::PHASE_OPTIONAL_ROLES`, EDIS E4 S10):
+
+- `clflg`, a closed-loop flag. Without it, closed loop is `olflg` clear with every chain item
+  passing (`ClosedTest::NotOpen`). The second condition is there because a strategy clears its
+  open-loop flag before its tests and sets it again when one fails, so a sample taken during
+  the pass can read it clear. ANY1 does this at 0x7323 and 0x7386.
+- `egosss` and `egocl1`, the EGO switch count the warm-up latch needs and its limit. They come
+  together; either one alone is refused ("phase needs phase.egosss and phase.egocl1 together").
+  Without them `PhaseProfile.ego` is `None`: the warm-up latch counts no switches, and the UI's
+  warm-up checklist draws its EGO item disabled.
+
+GUFB has all 31. ANY1 (58665f2f) has the 28: R98.2 is its only closed-loop flag, and Wrmego is
+set straight after Check_Timers with no switch count (`research/05-hardware-io/edis-native/
+ANY1.md` §9.5). The GUFB targets come from the `ignition-switch.md` table (FACT, listing plus
+probe; widths from the same plan):
 
 | Role | Target | GUFB entry |
 |---|---|---|
@@ -907,10 +1041,10 @@ roles are the fields of `ignition-switch.md` §3.2 `PhaseProfile`. The GUFB targ
 | `wot` | ram | 0x0024 b0 |
 | `atmr1`, `atmr2` | ram | 0x00C8, 0x00C9, byte |
 | `tcstrt` | ram | 0x00AD, byte signed, × 2 °F |
-| `clflg` | ram | 0x0210 (shared) |
+| `clflg` (optional) | ram | 0x0210 (shared) |
 | `olflg`, `wrmego` | ram | 0x00EE b2, 0x00EF b2 |
-| `egosss` | ram | 0x02A4 |
-| `egocl1` | scalar | 0x9A98 |
+| `egosss` (optional, with `egocl1`) | ram | 0x02A4 |
+| `egocl1` (optional, with `egosss`) | scalar | 0x9A98 |
 | `chkair` | ram | 0x0025 b6 |
 | `cthigh`, `ctlow` | scalar | 0x9E5E, 0x9E5F |
 | `cl_timers` | scalar, `count = 5` | 0x9A8C |
@@ -934,7 +1068,7 @@ strategy's own listing, not a choice. Keys of an item:
 
 | Key | Value | Meaning |
 |---|---|---|
-| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load` | the open-loop reason when the item fails |
+| `reason` | one of `low_load`, `throttle`, `warm_up`, `pips`, `air`, `limiter`, `lugging`, `closed_throttle`, `economy`, `high_load`, `other` | the open-loop reason when the item fails; `other` (EDIS E4 S10) for a test whose role is none of the rest |
 | `need` | `"ram.<id>"` | passes while the bit is set (a value entry counts as set when non-zero) |
 | `clear` | `"ram.<id>"` | passes while the bit is clear |
 | `a`, `cmp`, `b` | `a` and `b`: `"ram.<id>"`, `"scalar.<id>"` or an integer; `cmp`: `eq`, `ne`, `lt`, `le`, `gt`, `ge` | passes while `a cmp b` holds (the condition that keeps the loop closed). Each side is read raw, with its entry's width and sign |
@@ -965,6 +1099,14 @@ strategy's own listing, not a choice. Keys of an item:
 
 - `ram.apt_b0`, `scalar.niold` and `scalar.mfasw` were added for the chain (FACT, listing 427f,
   12508 and 12414). The ROM tests APT's bit 0 at 427f, so the guard names that bit, not APT.
+- ANY1's chain (0x7323-0x7386, `ANY1.md` §11.12) has 14 items: WOT (`throttle`), Wrmego, Chkair,
+  Hspflg and Fofflg (both `limiter`), Ldflg, two flags with reason `other`, then three load
+  windows on one timer. The windows are Re5.7 and Re5.6 (`high_load`) and Re5.5 (`low_load`),
+  each guarded by its flag and compared `lt` its own limit (`jc`: the loop opens when the timer
+  reaches the limit). After them come Ppctr `ge` Pipnum, Ctntmr (`closed_throttle`) and 0x0154
+  (`other`). The ROM's test at 0x7371 compares a scratch register loaded from a table lookup
+  just before the chain. A chain item compares stored values, so that test is not declared; it
+  cannot fail on seven of ANY1's eight members.
 - The builder takes any width the table above does not give from `ignition-switch.md` §1.2.
   Where that plan gives none, label the entry INFERENCE and say so in `src`.
 
@@ -1130,6 +1272,8 @@ src                = "computed from the image by eec-emu"
 - **Members.** At least one. Under a strategy key they take the §4.2 form, so `calibration`,
   `fingerprint` and `definition_checked` are required. Under a group id they take the §14.8
   form, where those three are refused. `image` is relative to the extends file's own folder.
+  `definition_differs` (§4.2) is accepted on an extends member and means the same: the parent's
+  definition is withheld from that image (§5.2).
 - **Sources and `src`.** Every `S-…` token in a `src` names an entry of this file's own
   `[sources]`. The parent is not read when the file is checked.
 - **Applications.** An application's `members` may name this file's members only.
@@ -1268,6 +1412,21 @@ the related search) is what the UI and the definition helpers below still call. 
   rule 1 finds the child's member for an image both list. The child member carries the image's
   own `calibration`, and the parent's definition applies by key, as for every member.
   `definition_checked = false` says no test has seen that image look the tables up.
+- **Withholding the definition** (`definition_differs`, F14, EDIS E4). A ledger with a definition
+  withholds it from an image when a member marked `definition_differs = true` is that image: by
+  its `sha256`, or as `member_for` picks it (`StrategyLedger::withholds_definition`). The sha256
+  clause covers an extends ledger written beside a copy: its own member repeats the image's
+  sha256 without the mark and is found first by rule 1, while the parent's marked member still
+  names the same sha256. Such an image is treated as a stub's image on the definition side: its
+  match is the related search, which skips its own key, so it is related to another ledger or
+  none. `info.definition` is `null`, `info.capabilities` leaves `definition` out, and `lookups`,
+  `definition`, `lookup_details` and `undefined` answer without a definition (`lookup_details`
+  and the UI's Copy bundle leave out the ledger's tables and curves: no entry, no `table.<id>` or
+  `function.<id>` name, the template pre-filled from the lookup record; its RAM names stay); the
+  `ledger` response's `capabilities` keeps the ledger's own list, since it describes the ledger. The other
+  capabilities still apply. `definition_checked = false` alone does not withhold.
+  `tables::definition_for` and `definition_for_identity` are key-level (no file to pick a member
+  by) and do not apply it. The UI decides its definition with the same call (§6.6).
 
 ### 5.3 `Definition` from a ledger
 
@@ -1295,11 +1454,11 @@ the related search) is what the UI and the definition helpers below still call. 
 | `cal` | the reference member has a `catch`; at least one function with `role`, `axes` and `reference`; `x_si`/`y_si` wherever the display unit is not a `unit_si` unit | `defs::DefSet::build` through `Registry::cal_ledgers()` (§9) | "no ledger for `<catch>`" (today's text) | none |
 | `labels` | at least one signal with `display` | UI `Labels` (pin names in periph, HSI switches, A/D) | generic names | none |
 | `key_cycle` | `[profile] kam` | session `kam()`/`key_cycle`, and `key` with `off` or `acc`; routine `key cycle` (`RoutineHost::key_cycle`) and `key off`/`key acc` (`RoutineHost::set_key`) in every `RoutineHost` (session, UI `Machine`, `BenchHost`); UI toolbar Key cycle and ⌘K, routine key cycle, and the key switch's Off and Acc (toolbar, Run menu, rotary, `[`; site "ui key switch"); `eec-run --prerun` | refused; the key's On and Start need no KAM and stay available | `No key-cycle profile for this strategy` |
-| `self_test` | `[self_test] sto` naming a signal on an `lso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
-| `dashboard` | `[readings]` with every role of §4.13, each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
-| `bench` | `[bench]` every key of §4.15; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi` or port pin (the bench reads them through `Pin::output_on`) | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
-| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key; signals `pip`, `idm`, `spout`, `vss`, `bp`, `inj1`…, `isc`, `evr`, `am1`, `am2` and every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] selector` and `pips_per_cycle` each naming a byte scalar with an address | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
-| `phase` | `[phase]` with every role of §4.17 and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
+| `self_test` | `[self_test] sto` naming a signal on an `lso` or `hso` pin and `sti` naming a signal on an `hsi` pin | session `codes`, `sto_blocks`, STO `harvest`; `RoutineHost::set_sti` and `codes` (all hosts); routine `sti` and `expect codes`; UI codes section, Run KOEO and KOER, STI switch, CHECK ENGINE lamp (`mil`); `eec-run --sto-bit` default and `--a9l-koeo` | refused / empty / switch disabled | `No self-test profile for this strategy` |
+| `dashboard` | `[readings]` with every required role of §4.13 (all but `fuel_in_sync`), each passing its kind and unit check | session `a9l_readings`; `RoutineHost::readings` (module-only routine signals); UI Dashboard tab, readouts, engine-panel ECU column, relation lines (§4.10; `Machine::blend_line`, site "ui relation lines") | refused / `None` ("not available") / tab disabled / `--` | `No dashboard profile for this strategy` |
+| `bench` | `[bench]` every key of §4.15 but the two optional ones; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `koeo_hsi_low` signal on an `hsi` pin, and `idm` on an `hsi` pin with `koeo_idm_half_period_states`; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi`, `dco` or port pin (the bench reads them through `Pin::output_on`); `fpm` and `fpm_follows` both or neither | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
+| `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key but the optional ones (`injector_cylinders`, with one entry per injector when present; `maf_zero_flow_counts`; `tar_counts` and `sccs_counts`, each exactly with its signal; `nds_neutral_counts` and `nds_in_gear_counts`, exactly with signal `nds`; `selector`, `edis_from`, `idm_inverted`); signals `pip`, `idm`, `vss`, `bp` on `hsi` pins; the spark signal `output` names (by name or alias) on an `hso` pin; `inj1`… on `hso` pins; `isc` on an `lso`, `hso` or `dco` pin; `evr` on an `lso` or `dco` pin; `am1` and `am2` (both or neither) on `lso`, `bidi` or `port_out` pins; `vcal`, `vpwr`, `maf`, `tp`, `ect`, `act`, `ego1`, `evp` (and `tar`, `sccs`, `ego2`, `nds` when present) on `ad` pins; every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
+| `phase` | `[phase]` with every required role of §4.17 (the optional `clflg`, and `egosss` with `egocl1`, when present) and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
 Notes:
@@ -1356,14 +1515,16 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
     those comments in production code to equal the table.
   - Step 2: the table also lists the sites that read a profile and fall back to a generic value
     without it: `session set_pip_rpm default` and `ui PIP pulses per revolution` (engine; 4 PIPs
-    per revolution without one, tested by `set_pip_rpm_defaults_to_the_engine_profile`) and `ui
+    per revolution without one, tested by `set_pip_rpm_defaults_to_the_engine_profile`), `ui
+    tachometer red zone` (engine: the strategy's rev limit from `scalar.rev_half_period`, else
+    `scalar.rev_cut_period`, at the profile's PIPs per revolution; 6000 rpm without one) and `ui
     bench plant` (the KOEO presets, the bench model and its BP wave).
   - Step 2: `every_profile_read_is_a_listed_consumer` (`tests/ledger_format.rs`) checks the other
     direction. Every production line that reads a profile `Option`, a `LedgerRef` accessor, or
     asks for a capability's gate (`Capability::…`, a UI `Control::…`) must sit in a function
     whose gate comment names that capability. The exceptions are listed in the test by file,
     function and capability, with the reason: code inside an `EngineSim` (it exists only through
-    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_bit`
+    `EngineSim::for_ledger`), the GUFB test wrapper `a9l_koeo_inputs`, the session's `sto_line`
     helper, `info`'s capability report, and the dashboard snapshot's own `engine` field.
 
 ### 6.3 Session gates
@@ -1493,7 +1654,9 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   session", "Does not match", "Parent not found"; the file in the tooltip), Library (the folder
   count; the paths in the tooltip), then Definition, Dashboard, Self-test, Key cycle, Engine and
   DCL: a tick when declared, else `--` with the capability's tooltip (`gates::lacks`). The rows
-  are text, never controls. The chip carries a mark only when the file beside the ROM does not
+  are text, never controls. For an image its ledger withholds the definition from (§5.2), the
+  Definition row is `--` with "No definition for this ROM" (`gates::NO_DEFINITION_FOR_ROM`), and
+  the Instruments window reads its tables raw, as for a stub. The chip carries a mark only when the file beside the ROM does not
   match it ("Ledger does not match this ROM") or extends a strategy the app does not hold
   ("Parent ledger not found").
 
@@ -1740,10 +1903,10 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `IoMap::a9l()` (149-152) | `IoMap::from_profile(&EngineProfile)`: `pip`/`idm`/`spout` signals, `inj1`…, `[plant] injector_banks`. `a9l()` wraps the built-in one. |
 | `pub mod pins` (166-198) | generated (§7.3); production reads signals |
 | `THERMISTOR`, `MAF_CURVE`, `INJ_OFFSET` (202-270) | the functions' `reference`; constants generated |
-| `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117 and 977 count fallbacks and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's zero output and the stage model). |
+| `thermistor_counts`, `maf_counts`, `injector_dead_time`, `ego_counts` (239-292) | Stays (M): the inversion code moves onto `EngineProfile` with the curve data from the ledger. The `/20` becomes `maf_vcal_ratio / vcal_counts`. The 43-unit floor is the curve's last Y. The 117-count fallback is `[plant.inputs] maf_zero_flow_counts`, 117 without the key (EDIS E4 S6, F13). The 977 count fallback and the EGO stage line `1367 − 1137·V` stay (PM/EHV: the sensor's full-scale output and the stage model). |
 | `a9l_cal::{HPHIDRES, PIPSC}` (314-317) | `scalar.hphidres`, `scalar.pipsc`; consts generated |
-| `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars |
-| `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | Stay (test-pinned keys) |
+| `read_calibration` rule (908-924) | Stays (M), reading the `[plant.ignition]` scalars; EDIS when the selector byte is at least `edis_from`, or with no selector from `output` (EDIS E4 S2) |
+| `IgnitionSource` field and JSON names `hphidres`, `pipsc`, `pipsc_ignored` | `pipsc` and `pipsc_ignored` stay (test-pinned keys). The field `hphidres` is `selector` (EDIS E4 S2); the JSON gains `selector` (absent with no selector) and keeps `hphidres`, with the same value, when the selector scalar is `hphidres` |
 | `EngineConfig::default()` (479-522): `io` | ledger `[plant]` and signals |
 | `EngineConfig::default()`: `maf_kgh_per_unit` 0.3168 | `function.maf.y_scale` |
 | `EngineConfig::default()`: `ego_inverted` | `[plant.inputs] ego_inverted` |
@@ -1754,9 +1917,9 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `EngineSim::a9l()` (818) | wrapper (§7.3) |
 | `attach`: BP wave always (845-869) | the `[bench] bp` signal and `bp_half_period_states` |
 | `select_ignition` (874-904): fuel side keeps the profile's injectors | Stays (M), with injectors from the profile |
-| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr` |
-| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1) |
-| `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]` |
+| ISC/EVR LSO bits (1081-1082) | signals `isc`, `evr`. `isc` is a `Pin` (EDIS E4 S6): an LSO bit is read as today; an HSO channel's duty is read over the whole cycles of the last 50 ms from its edge ring, or its level when no cycle lies in the window (EDIS E4 S7, D11) |
+| air injection BIDI b3/b4 (1162) | signals `am1`, `am2` (`conflict`, §11.1). Each is a `Pin` (EDIS E4 S6): the plant samples both at each step wherever they are (`Pin::output_on`; a BIDI bit as before), and thermactor air is on when both are (EDIS E4 S7) |
+| `drive_inputs` literals (1282-1312): TAR, VCAL, VPWR, SCCS, NDS | `[plant.inputs]`; TAR, SCCS and NDS are written only when the profile has the channel and its count (EDIS E4 S6; NDS for ANTI), EGO2 only when it has the channel |
 | `drive_inputs`: EVP formula `96 + 400·…` | Stays (PM) |
 | `drive_inputs`: VSS wave pin | signal `vss` |
 | `owned_ad`, `owned_hsi` (1337-1343) | `[plant] driven_ad`, `driven_hsi`, plus `pip`/`idm` |
@@ -1822,7 +1985,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | Site (`ecfc395`) | Change |
 |---|---|
 | `labels.rs` `A9L`/`GENERIC` presets, `for_strategy` (34-60) | `Labels` built from the Verified ledger (`short_name`, signals); `GENERIC` stays for no ledger. `for_strategy(key) -> &'static Labels` keeps its signature, with labels built once per ledger and cached. `kam`, `mil_bit` and `a9l_bench` are replaced by the profile. |
-| `machine.rs:91-96` `pips_per_rev()` | `[plant] pips_per_rev`, else 4 |
+| `machine.rs:91-96` `pips_per_rev()` | `[plant] pips_per_rev`; without an engine profile half the ledger's `[features] cylinders` when it is a single count of 4, 6 or 8 (one PIP per cylinder per cycle); else 4 |
 | `machine.rs:103-104` `STI_PIN = 3` | `[self_test] sti`; STI switch gated |
 | `machine.rs:368-374` labels and definition | `Registry::builtin().match_image` |
 | `machine.rs:396` key cycle | gate `key_cycle` |
@@ -1841,7 +2004,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `panels/toolbar.rs:20` "labels: A9L/generic" | strategy `short_name`, or nothing |
 | `panels/toolbar.rs:89-96` Key cycle | `gate(KeyCycle)` tooltip |
 | `panels/periph.rs:85-87, 99-100, 124-133` codes prose, KOEO how-to, MIL "(raw bit, polarity unknown)" | `gate(Codes)`; prose deleted; lamp from `[self_test] mil` |
-| `instruments.rs:23` `STOICH` | `scalar.stoich` `value`; A/F toggle hidden when absent |
+| `instruments.rs:23` `STOICH` | `scalar.stoich` `value`; when absent the Target AFR readout and the λ tables' λ/AFR toggle are drawn disabled ("No stoichiometric ratio for this strategy") |
 | `instruments.rs:147-149` module readings, MIL | `dashboard`, `self_test` |
 | `instruments.rs:296` `× 0.3168` | `ram.maf` scaled value |
 | `instruments.rs:300-306` dashboard prose | `gate(Dashboard)` |
@@ -2103,6 +2266,11 @@ Facts only (Form D). Every key is optional.
   (`ford-302-ho-1989`, `ford-cosworth-boa-2.9-24v`). It does not check that the file exists: the
   core does not read `definitions/` when it loads ledgers. Engine-physics will resolve the id when
   it builds from it.
+- **The engine plant reads it (EDIS E4 S9).** `EngineConfig::for_ledger` takes the geometry,
+  displacement and injector model from the first link it has constants for, in the compiled-in
+  table `engine::ENGINES` (not ledger data; it stands in while `EngineDef::from_doc` refuses
+  definition files with UNKNOWN fields, and the test `engine_constants_match_their_definition_files`
+  keeps it equal to the files). A ledger with no such link runs on the first row, the 5.0 HO.
 - **Per application, not per strategy,** because one strategy runs several engines (CDAN4).
 - **Not `[engine]`.** That name stays reserved (§4.18) for engine-physics EP1, where it holds what
   the strategy's calibration believes about its engine. The link names the physical engine the
@@ -2111,6 +2279,8 @@ Facts only (Form D). Every key is optional.
   `engine = { v = "ford-302-ho-1989", label = "INFERENCE", src = "S-BLD" }`. The build file
   `a9l-stock.toml` pairs GUFB/A9L with that engine. No source names the engine code (the
   catalogue's `engine_code` cell for GUFB is UNKNOWN), so the link is INFERENCE.
+- ANY1 (58665f2f) links `ford-cologne-4.0-ohv-1993` (FACT: the 4.0 of the 1993-94 Explorer and
+  Ranger is the pushrod Cologne V6, `research/05-hardware-io/engine-4.0-ohv.md` §1).
 
 ### 14.6 `[catalogue]`: the strategy's place on the catalogue page
 
@@ -2302,7 +2472,7 @@ registry order, then the groups. Each item:
 | `name` | `identity.name`, or `null` |
 | `identity` | `{ "label", "src" }` |
 | `reference` | the reference member's id, or `null` for a group |
-| `members` | `[{ "id", "catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "label", "src", "field_labels" }]`, file order; absent keys `null` |
+| `members` | `[{ "id", "catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "label", "src", "field_labels" }]`, file order; absent keys `null`; `"definition_differs": true` follows `definition_checked` only on a member that sets it (§4.2) |
 | `applications` | `[{ "id", "members", "summary", "note", "facts": { "<key>": fact, … } }]`, file order. `members` is the list as written, or every member id when the key is absent. `facts` holds the keys of §14.3 present in the file, in file order, `engine` included. |
 | `features` | `{ "<key>": fact }`, file order |
 | `catalogue` | `{ "family", "row", "section", "strategy_name", "catch_codes", "emulator_support", "census", "notes", "per_catch" }` (facts as fact JSON, absent keys `null`) |

@@ -225,25 +225,41 @@ fn declared_capability_needs_its_fields() {
         no_defs = edit(&no_defs, &format!("[function.{}]\n", f.id), &format!("[function.{}]\ndefinition = false\n", f.id));
     }
     cases.push((no_defs, Capability::Definition, "at least one [table.*] or [function.*] in the definition".into()));
-    for role in ["rpm", "cranking", "underspeed", "synced", "fuel_in_sync", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
+    // fuel_in_sync is optional (EDIS E4 S5, fuel_in_sync_is_optional), so it is not in this list.
+    for role in ["rpm", "cranking", "underspeed", "synced", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
         cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
     }
     // A reading of the wrong kind or unit.
     cases.push((edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.putmr\""), Capability::Dashboard, "readings.rpm to name a number with unit \"rpm\"".into()));
     cases.push((edit(t, "cranking     = \"ram.cranking\"", "cranking     = \"ram.rpmx4\""), Capability::Dashboard, "readings.cranking to name a bit or flag entry".into()));
-    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"] {
+    // fpm and fpm_follows are optional together (VET1 has no pump-monitor check), so each
+    // alone is the refusal here.
+    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts"] {
         cases.push((remove_key(t, "bench", key), Capability::Bench, format!("bench.{key}")));
+    }
+    for key in ["fpm", "fpm_follows"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, "bench.fpm and bench.fpm_follows together, or neither".into()));
     }
     for key in ["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev"] {
         cases.push((remove_key(t, "plant", key), Capability::Engine, format!("plant.{key}")));
     }
-    for key in ["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
+    // tar_counts and sccs_counts are required exactly with their signal (EDIS E4 S6): each case
+    // below has one without the other.
+    for key in ["vcal_counts", "vpwr_volts_per_count", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"] {
         cases.push((remove_key(t, "plant.inputs", key), Capability::Engine, format!("plant.inputs.{key}")));
     }
-    for key in ["output", "selector", "pips_per_cycle"] {
+    for s in ["tar", "sccs"] {
+        cases.push((remove_key(t, "plant.inputs", &format!("{s}_counts")), Capability::Engine, format!("plant.inputs.{s}_counts with signal.{s}")));
+        cases.push((without_signal(t, s), Capability::Engine, format!("signal.{s} with plant.inputs.{s}_counts")));
+    }
+    // The selector is optional (S2); without it GUFB's edis_from is left alone, which
+    // edis_from_needs_a_selector covers.
+    for key in ["output", "pips_per_cycle"] {
         cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
     }
-    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
+    // spout is the signal GUFB's `output` names (the_spark_signal_is_the_one_output_names).
+    // ego2 and nds are optional (ego2_and_nds_are_optional), so they are not in this list.
+    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "vcal", "vpwr", "maf", "tp", "ect", "act", "ego1", "evp"] {
         cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
     }
     for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
@@ -269,6 +285,73 @@ fn declared_capability_needs_its_fields() {
     let l = parse(&partial).unwrap_or_else(|r| panic!("{r}"));
     assert!(!l.profile.has(Capability::Phase) && l.profile.phase.is_none());
     assert!(l.profile.engine.is_some());
+}
+
+/// A module with nothing running (a blank image) whose RAM the tests write by hand.
+fn blank_cpu() -> eec_emu::Cpu {
+    eec_emu::machine_with_rom(&[0xFF; 0x8000]).unwrap()
+}
+
+/// F11 (EDIS E4 S5): a `[readings]` flag mapped `"!ram.<id>"` reads the inverse of its entry.
+/// `split_invert` is the one parser of the form; the profile keeps the role in `inverted`, and
+/// `read_with` gives the inverse of the plain mapping on the same RAM, both ways.
+#[test]
+fn an_inverted_flag_reads_the_inverse() {
+    use eec_emu::engine::A9lReadings;
+    use eec_emu::ledger::split_invert;
+    assert_eq!(split_invert("!ram.olflg"), (true, "ram.olflg"));
+    assert_eq!(split_invert("ram.clflg"), (false, "ram.clflg"));
+    let plain = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let inv = parse(&edit(text(), "closed_loop  = \"ram.clflg\"", "closed_loop  = \"!ram.clflg\"")).unwrap_or_else(|r| panic!("{r}"));
+    let (pd, id) = (plain.profile.dashboard.as_ref().unwrap(), inv.profile.dashboard.as_ref().unwrap());
+    assert!(pd.inverted.is_empty());
+    assert_eq!(id.inverted, ["closed_loop"]);
+    assert_eq!(id.closed_loop, pd.closed_loop, "the same entry, read inverted");
+    let mut cpu = blank_cpu();
+    for v in [0u8, 1] {
+        cpu.bus.write8(0x0210, v);
+        let (p, i) = (A9lReadings::read_with(pd, None, &cpu), A9lReadings::read_with(id, None, &cpu));
+        assert_eq!((p.closed_loop, i.closed_loop), (v != 0, v == 0), "Clflg {v}");
+        assert_eq!(A9lReadings { closed_loop: p.closed_loop, ..i }, p, "only the inverted role differs");
+    }
+}
+
+/// F11: the `!` form is for flags in `[readings]` only. On a number role it is refused at its
+/// line, and `[phase]` takes no `!` (a chain item uses `clear` and `unless` instead, §4.17).
+#[test]
+fn bang_is_refused_on_a_number_role() {
+    let t = text();
+    let r = refused(&edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"!ram.rpmx4\""), "readings.rpm", "! only on a flag");
+    let line = line_of(&edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"!ram.rpmx4\""), "\"!ram.rpmx4\"");
+    assert!(r.problems.iter().any(|p| p.field == "readings.rpm" && p.reason.starts_with(&format!("line {line}:"))), "{r}");
+    refused(&edit(t, "lugtmr       = \"ram.lugtmr\"", "lugtmr       = \"!ram.lugtmr\""), "readings.lugtmr", "! only on a flag");
+    // Refused whether or not the capability is declared: the line itself is wrong.
+    let undeclared = edit(t, "\"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "\"self_test\", \"bench\"]");
+    refused(&edit(&undeclared, "vbat         = \"ram.vbat\"", "vbat         = \"!ram.vbat\""), "readings.vbat", "! only on a flag");
+    refused(&edit(t, "cranking      = \"ram.cranking\"", "cranking      = \"!ram.cranking\""), "phase.cranking", "no ! form in [phase]");
+}
+
+/// F3 (EDIS E4 S5): `readings.fuel_in_sync` may be left out. The dashboard loads with
+/// `fuel_in_sync: None`, and the reading is false whatever R2E.7 holds. A line that is there must
+/// still name a flag.
+#[test]
+fn fuel_in_sync_is_optional() {
+    use eec_emu::engine::A9lReadings;
+    let l = parse(&remove_key(text(), "readings", "fuel_in_sync")).unwrap_or_else(|r| panic!("{r}"));
+    let d = l.profile.dashboard.as_ref().expect("dashboard without fuel_in_sync");
+    assert_eq!(d.fuel_in_sync, None);
+    assert!(d.entry("fuel_in_sync").is_none() && d.entry("synced").is_some());
+    let mut cpu = blank_cpu();
+    cpu.bus.write8(0x002E, 0xC0);
+    let r = A9lReadings::read_with(d, None, &cpu);
+    assert_eq!((r.synced, r.fuel_in_sync), (true, false));
+    let full = parse(text()).unwrap();
+    assert!(A9lReadings::read_with(full.profile.dashboard.as_ref().unwrap(), None, &cpu).fuel_in_sync, "GUFB maps R2E.7");
+    refused(
+        &edit(text(), "fuel_in_sync = \"ram.fuel_in_sync\"", "fuel_in_sync = \"ram.rpmx4\""),
+        "capability.dashboard",
+        "readings.fuel_in_sync to name a bit or flag entry",
+    );
 }
 
 /// T37: `[phase] chain` items are checked at load (§4.17): an unknown reason, an unknown `cmp`,
@@ -303,6 +386,52 @@ fn phase_chain_items_are_checked() {
     assert!(l.profile.phase.is_none());
 }
 
+/// EDIS E4 S10 (§4.17): `clflg`, `egosss` and `egocl1` are optional phase roles. Without
+/// `clflg` closed loop is the open-loop flag clear; without `egosss` and `egocl1` the warm-up
+/// latch needs no EGO switch count. The two EGO roles come together: either one alone is refused.
+#[test]
+fn optional_phase_roles_may_be_absent() {
+    use eec_emu::ledger::PHASE_OPTIONAL_ROLES;
+    use eec_emu::phase::{ClosedTest, PhaseProfile};
+    assert_eq!(PHASE_OPTIONAL_ROLES.map(|r| r.0), ["clflg", "egosss", "egocl1"]);
+    assert!(PHASE_ROLES.iter().all(|r| !PHASE_OPTIONAL_ROLES.contains(r)), "an optional role is not also required");
+    let t = text();
+    let without = |roles: &[&str]| roles.iter().fold(t.to_string(), |acc, r| remove_key(&acc, "phase", r));
+    // All three absent: loads, and the profile follows the open-loop flag with no EGO gate.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg", "egosss", "egocl1"])).unwrap_or_else(|r| panic!("{r}"))));
+    let ph = leaked.profile.phase.as_ref().expect("a phase profile");
+    assert_eq!(ph.roles.len(), PHASE_ROLES.len());
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert_eq!(p.closed, ClosedTest::NotOpen(p.olflg));
+    assert!(p.ego.is_none());
+    // clflg alone may go; the EGO pair stays.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg"])).unwrap_or_else(|r| panic!("{r}"))));
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert!(matches!(p.closed, ClosedTest::NotOpen(_)) && p.ego.is_some());
+    // GUFB with all three: Set(clflg) and an EGO gate.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(t).unwrap()));
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert!(matches!(p.closed, ClosedTest::Set(_)) && p.ego.is_some());
+    // One of the EGO pair without the other is refused.
+    refused(&without(&["egocl1"]), "capability.phase", "phase.egosss and phase.egocl1 together");
+    refused(&without(&["egosss"]), "capability.phase", "phase.egosss and phase.egocl1 together");
+    // An optional role naming the wrong kind is still refused at its line.
+    refused(&edit(t, "egocl1        = \"scalar.egocl1\"", "egocl1        = \"ram.egosss\""), "phase.egocl1", "is not a scalar entry");
+}
+
+/// EDIS E4 S10 (§4.17): a chain item may give `reason = "other"`, a test whose role is none of
+/// the rest; the profile reads it as `OpenLoopReason::Other`.
+#[test]
+fn chain_reason_other_is_accepted() {
+    use eec_emu::phase::{OpenLoopReason, PhaseProfile};
+    let t = edit(text(), "{ reason = \"lugging\",", "{ reason = \"other\",  ");
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&t).unwrap_or_else(|r| panic!("{r}"))));
+    assert_eq!(leaked.profile.phase.as_ref().unwrap().chain[6].reason, "other");
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert_eq!(p.chain[6].reason, OpenLoopReason::Other);
+    refused(&edit(text(), "{ reason = \"lugging\",", "{ reason = \"others\", "), "phase.chain[6].reason", "unknown reason \"others\"");
+}
+
 /// §5.2: the member an image file is. A file whose sha256 a member gives is that member; else the
 /// one member with its calibration id, narrowed by size; a tie the ledger cannot break is none.
 #[test]
@@ -324,6 +453,27 @@ fn member_for_breaks_calibration_ties() {
     let l2 = parse(&t).unwrap();
     assert_eq!(l2.member_for(&file, "53f9894cb8c250bc").map(|m| m.id.as_str()), Some("a3m1"));
     assert_eq!(l2.member_for(&file, "0000000000000000").map(|m| m.id.as_str()), Some("a3m1"));
+}
+
+/// §5.2, F14: `definition_differs = true` marks a member the ledger's definition is known wrong
+/// for. It is refused on the reference member (whose bytes the definition is FACT for) and
+/// together with `definition_checked = true`; on any other member it loads, and is false when
+/// absent.
+#[test]
+fn definition_differs_is_refused_on_the_reference_member_or_when_checked() {
+    let member = |id: &str| format!("[members.{id}]\n");
+    let differs = |id: &str| edit(text(), &member(id), &format!("{}definition_differs = true\n", member(id)));
+    let l = parse(&differs("dantob-a9l")).unwrap_or_else(|r| panic!("{r}"));
+    assert!(l.member("dantob-a9l").unwrap().definition_differs);
+    assert!(l.members.iter().filter(|m| m.id != "dantob-a9l").all(|m| !m.definition_differs));
+    assert!(parse(text()).unwrap().members.iter().all(|m| !m.definition_differs), "absent means false");
+    let r = refused(&differs("openeec-a9l"), "members.openeec-a9l.definition_differs", "definition_differs on the reference member");
+    assert_eq!(r.problems.len(), 2, "the reference member is also checked: {r}");
+    refused(&differs("openeec-a9l"), "members.openeec-a9l.definition_differs", "definition_differs with definition_checked = true");
+    // a9m is checked (tests/identity.rs) and is not the reference.
+    let r = refused(&differs("a9m"), "members.a9m.definition_differs", "definition_differs with definition_checked = true");
+    assert_eq!(r.problems.len(), 1, "{r}");
+    refused(&edit(&differs("dantob-a9l"), "definition_differs = true", "definition_differs = 1"), "members.dantob-a9l.definition_differs", "expected true or false");
 }
 
 /// Each profile `Option` is `Some` exactly when its capability is declared.
@@ -580,11 +730,11 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "new", Capability::Bench, SIM),
         ("src/engine.rs", "profile", Capability::Engine, SIM),
         ("src/engine.rs", "attach", Capability::Bench, SIM),
-        ("src/engine.rs", "physics", Capability::Engine, SIM),
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
+        ("src/engine.rs", "drive_inputs", Capability::Bench, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("src/session.rs", "sto_bit", Capability::SelfTest, "the STO bit for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session.rs", "sto_line", Capability::SelfTest, "the STO line for its callers, \"session sto_blocks\" and \"session STO harvest\""),
         ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
         ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
         ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
@@ -668,8 +818,8 @@ fn values_the_consumers_cannot_use_are_refused() {
     let thermistor = "reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]";
     let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
     let cases: Vec<(String, &str, &str)> = vec![
-        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi or port pins"),
-        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi or port pin"),
+        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins"),
+        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin"),
         (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
         (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
         (edit(t, "vcal_counts          = { v = 512,", "vcal_counts          = { v = 0,"), "plant.inputs.vcal_counts", "0 is outside 1-1023"),
@@ -690,6 +840,481 @@ fn values_the_consumers_cannot_use_are_refused() {
     }
 }
 
+const OUTPUT_SPOUT: &str = "output         = { v = \"spout\",";
+const OUTPUT_SAW: &str = "output         = { v = \"saw\",";
+const EDIS_FROM_1: &str = "edis_from      = { v = 1,";
+
+/// GUFB's text with Hphidres's reference set to `r` (and `signed` to `signed`).
+fn hphidres_reference(t: &str, r: i64, signed: bool) -> String {
+    edit(
+        t,
+        "width     = \"byte\"\nsigned    = false\nscale     = 1\nunit      = \"\"\nreference = 0\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md",
+        &format!("width     = \"byte\"\nsigned    = {signed}\nscale     = 1\nunit      = \"\"\nreference = {r}\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md"),
+    )
+}
+
+/// F1 (ignition-edis.md "Proposal for E4"): `edis_from` is refused without a selector, a
+/// selector is refused without `edis_from`, and `edis_from` is 1-255.
+#[test]
+fn edis_from_needs_a_selector() {
+    let t = text();
+    refused(&remove_key(t, "plant.ignition", "selector"), "plant.ignition.edis_from", "edis_from needs a selector");
+    refused(&remove_key(t, "plant.ignition", "edis_from"), "plant.ignition.selector", "a selector needs edis_from");
+    refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = 0,"), "plant.ignition.edis_from", "0 is outside 1-255");
+    refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = 256,"), "plant.ignition.edis_from", "256 is outside 1-255");
+    let r = refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = \"4\","), "plant.ignition.edis_from", "v is an integer");
+    assert!(r.problems.iter().all(|p| p.field != "plant.ignition.selector"), "{r}");
+}
+
+/// `idm_inverted` (T4J1: its IDM handler times the low part of each pulse) is a boolean, false
+/// without the key; the EDIS model's IDM line then rests high and pulses low.
+#[test]
+fn idm_inverted_is_a_boolean_and_off_without_it() {
+    let t = text();
+    assert!(!parse(t).unwrap().profile.engine.unwrap().ignition.idm_inverted, "GUFB");
+    let key = |v: &str| edit(t, EDIS_FROM_1, &format!("idm_inverted   = {{ v = {v}, label = \"FACT\", src = \"t4j1-definition/profile-trace.md\" }}\n{EDIS_FROM_1}"));
+    assert!(parse(&key("true")).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap().ignition.idm_inverted);
+    refused(&key("1"), "plant.ignition.idm_inverted", "v is true or false");
+}
+
+/// The selector scalar must carry its reference member's byte (§4.7 makes `reference` optional
+/// on scalars in general).
+#[test]
+fn a_selector_needs_a_reference() {
+    let t = text();
+    let no_ref = edit(t, "unit      = \"\"\nreference = 0\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md", "unit      = \"\"\nlabel     = \"FACT\"\nsrc       = \"research/09-calibrations/ignition-by-strategy.md");
+    let r = refused(&no_ref, "plant.ignition.selector", "scalar.hphidres has no reference");
+    let p = r.problems.iter().find(|p| p.reason.contains("has no reference")).unwrap();
+    assert!(p.reason.starts_with(&format!("line {}: ", line_of(&no_ref, "selector       = \"scalar.hphidres\""))), "{r}");
+}
+
+/// The selector's reference byte, unsigned, is at least `edis_from` exactly when `output` is
+/// `"saw"`; a mismatch names both.
+#[test]
+fn the_selector_reference_must_agree_with_output() {
+    let t = text();
+    // GUFB: reference 0, edis_from 1, "spout" (loads); "saw" with 0 is refused.
+    refused(&edit(t, OUTPUT_SPOUT, OUTPUT_SAW), "plant.ignition.selector", "scalar.hphidres's reference 0 is below edis_from 1, but output is \"saw\"");
+    // Reference 4 from 4: EDIS, so "spout" is refused and "saw" loads; 3 from 4 is TFI.
+    let four = edit(&hphidres_reference(t, 4, false), EDIS_FROM_1, "edis_from      = { v = 4,");
+    refused(&four, "plant.ignition.selector", "scalar.hphidres's reference 4 is at least edis_from 4, but output is \"spout\"");
+    parse(&edit(&four, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+    let three = edit(&hphidres_reference(t, 3, false), EDIS_FROM_1, "edis_from      = { v = 4,");
+    parse(&three).unwrap_or_else(|r| panic!("{r}"));
+    refused(&edit(&three, OUTPUT_SPOUT, OUTPUT_SAW), "plant.ignition.selector", "reference 3 is below edis_from 4");
+    // Unsigned: a signed reference of -1 is the byte 255, at least 128.
+    let minus = edit(&hphidres_reference(t, -1, true), EDIS_FROM_1, "edis_from      = { v = 128,");
+    refused(&minus, "plant.ignition.selector", "scalar.hphidres's reference 255 is at least edis_from 128, but output is \"spout\"");
+    parse(&edit(&minus, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+}
+
+/// `"coil"` is refused with or without a selector: no surveyed strategy fires coils from the
+/// EEC, so there is no kind to select.
+#[test]
+fn coil_output_is_refused() {
+    let t = text();
+    let coil = edit(t, OUTPUT_SPOUT, "output         = { v = \"coil\",");
+    refused(&coil, "plant.ignition.output", "v is \"spout\" or \"saw\"");
+    let bare = remove_key(&remove_key(&coil, "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    refused(&bare, "plant.ignition.output", "v is \"spout\" or \"saw\"");
+}
+
+/// With no selector (and no `edis_from`), `engine` still loads and the kind comes from
+/// `output`: "spout" is TFI and "saw" EDIS-N, N from PIPs per cycle, on any calibration.
+#[test]
+fn no_selector_takes_the_kind_from_output() {
+    use eec_emu::engine::{EngineSim, IgnitionChoice};
+    use eec_emu::ignition::{EdisVariant, IgnitionKind};
+    use eec_emu::ledger::Registry;
+    let bare = remove_key(&remove_key(text(), "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    let mut cpu = eec_emu::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+    let pipsc = common::gufb_ref().engine().ignition.pips_per_cycle.addr.unwrap() as usize;
+    for (out, want) in [(OUTPUT_SPOUT, IgnitionKind::Tfi), (OUTPUT_SAW, IgnitionKind::Edis(EdisVariant::Edis6))] {
+        let l = parse(&edit(&bare, OUTPUT_SPOUT, out)).unwrap_or_else(|r| panic!("{r}"));
+        let ign = &l.profile.engine.as_ref().expect("engine with no selector").ignition;
+        assert_eq!((ign.selector.is_none(), ign.edis_from), (true, None));
+        let reg = Registry::from_ledgers(vec![l]);
+        let e = EngineSim::for_ledger(&reg.ledgers[0]).unwrap();
+        // Any selector-like byte is ignored; PIPsC 6 gives EDIS-6.
+        for hph in [0u8, 1, 4, 0xFF] {
+            cpu.bus.mem[0x9449] = hph;
+            cpu.bus.mem[pipsc] = 6;
+            assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "{out} Hphidres {hph}");
+        }
+        assert_eq!(e.ignition_selector_id(), None);
+    }
+}
+
+/// D6: the HSO tick is the crystal's, machine-wide, so `hso_tick_us` points to the name V4
+/// reserved for it.
+#[test]
+fn hso_tick_us_points_to_the_crystal_key() {
+    let t = edit(text(), EDIS_FROM_1, &format!("hso_tick_us    = {{ v = 2.0, label = \"FACT\", src = \"x\" }}\n{EDIS_FROM_1}"));
+    let r = refused(&t, "plant.ignition.hso_tick_us", "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+    assert!(r.problems.iter().all(|p| !p.reason.contains("(EDIS E4)")), "{r}");
+    // The other two stay reserved for this plan.
+    let t = edit(text(), EDIS_FROM_1, &format!("saw_formula    = 1\n{EDIS_FROM_1}"));
+    refused(&t, "plant.ignition.saw_formula", "'saw_formula' is reserved (EDIS E4)");
+}
+
+/// GUFB's text without signal `s` (`tar` or `sccs`) and its `driven_ad` entry.
+fn without_signal(t: &str, s: &str) -> String {
+    let t = remove_key(t, "signals", s);
+    let entry = format!("\"{s}\", ");
+    let at = t.find("driven_ad      = { v = [").expect("GUFB's driven_ad");
+    let i = at + t[at..].find(&entry).expect("the signal in driven_ad");
+    format!("{}{}", &t[..i], &t[i + entry.len()..])
+}
+
+const SPOUT_SIGNAL: &str = "spout    = { pin = \"hso:5\", aliases = [\"saw\"]";
+
+/// F4 (EDIS E4 S6): the spark signal is the one `[plant.ignition] output` names, by its name or
+/// an alias. GUFB's "spout" is HSO 5, and so is "saw" (an alias of spout: A9L's SAW is the SPOUT
+/// pin). A signal named `saw` on HSO 9 gives the spark on HSO 9; a signal under the other name
+/// with no alias does not stand in, and the signal must be on an HSO pin.
+#[test]
+fn the_spark_signal_is_the_one_output_names() {
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().spark_hso, 5);
+    let bare = remove_key(&remove_key(text(), "plant.ignition", "selector"), "plant.ignition", "edis_from");
+    let alias = parse(&edit(&bare, OUTPUT_SPOUT, OUTPUT_SAW)).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(alias.profile.engine.unwrap().spark_hso, 5);
+    let saw = edit(&edit(&bare, SPOUT_SIGNAL, "saw      = { pin = \"hso:9\""), OUTPUT_SPOUT, OUTPUT_SAW);
+    let l = parse(&saw).unwrap_or_else(|r| panic!("{r}"));
+    let e = l.profile.engine.as_ref().unwrap();
+    assert_eq!((e.ignition.output.as_str(), e.spark_hso, e.io_map().spark_hso), ("saw", 9, 9));
+    refused(&edit(&saw, OUTPUT_SAW, OUTPUT_SPOUT), "capability.engine", "engine needs signal.spout on an hso pin");
+    let no_alias = edit(&bare, SPOUT_SIGNAL, "spout    = { pin = \"hso:5\"");
+    refused(&edit(&no_alias, OUTPUT_SPOUT, OUTPUT_SAW), "capability.engine", "engine needs signal.saw on an hso pin");
+    refused(&edit(&saw, "saw      = { pin = \"hso:9\"", "saw      = { pin = \"lso:5\""), "capability.engine", "engine needs signal.saw on an hso pin");
+}
+
+const ISC_SIGNAL: &str = "isc      = { pin = \"lso:3\"";
+
+/// F4: `isc` may be an LSO bit (GUFB), an HSO channel's duty (ANY1's HSO 8) or a DUCE channel
+/// (VET1's DCO 0); no other space. (The refusal names `dco` since VET1's profile.)
+#[test]
+fn isc_may_be_an_hso_duty() {
+    use eec_emu::ledger::Pin;
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().isc, Pin::Lso(3));
+    let hso = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"hso:9\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(hso.profile.engine.unwrap().isc, Pin::Hso(9));
+    let dco = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dco:0\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(dco.profile.engine.unwrap().isc, Pin::Dco(0));
+    for pin in ["bidi:7", "ad:13", "port_out:0x092F.6"] {
+        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso, hso or dco pin");
+    }
+}
+
+/// `evr` may be an LSO bit (GUFB's LSO 2) or a DUCE channel (VET1's DCO 1); `dco` takes 0-7.
+#[test]
+fn evr_may_be_a_duce_channel() {
+    use eec_emu::ledger::Pin;
+    let evr = "evr      = { pin = \"lso:2\"";
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().evr, Pin::Lso(2));
+    // GUFB's OCC outputs name evr: the bench counts a DUCE channel too.
+    let no_occ = text();
+    let dco = parse(&edit(no_occ, evr, "evr      = { pin = \"dco:1\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(dco.profile.engine.unwrap().evr, Pin::Dco(1));
+    refused(&edit(no_occ, evr, "evr      = { pin = \"hso:12\""), "capability.engine", "engine needs signal.evr on an lso or dco pin");
+    refused(&edit(text(), evr, "evr      = { pin = \"dco:8\""), "signal.evr.pin", "dco takes 0-7");
+}
+
+/// F4: `am1` and `am2` may each be an LSO, BIDI or port-out bit (ANY1: LSO 0 and port 0x092F
+/// bit 4); an HSO channel, an HSI pin or an input port is refused.
+#[test]
+fn air_management_may_be_any_output_pin() {
+    use eec_emu::ledger::Pin;
+    let (am1, am2) = ("am1      = { pin = \"bidi:3\"", "am2      = { pin = \"bidi:4\"");
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (Some(Pin::Bidi(3)), Some(Pin::Bidi(4))));
+    let moved = edit(&edit(text(), am1, "am1      = { pin = \"lso:0\""), am2, "am2      = { pin = \"port_out:0x092F.4\"");
+    let e = parse(&moved).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 })));
+    for (line, n) in [(am1, "am1"), (am2, "am2")] {
+        for pin in ["hso:9", "hsi:4", "port_in:0x0930.5"] {
+            let t = edit(text(), line, &format!("{n}      = {{ pin = \"{pin}\""));
+            refused(&t, "capability.engine", &format!("engine needs signal.{n} on an lso, bidi or port_out pin"));
+        }
+    }
+}
+
+/// F4: TAR and SCCS are optional. Without the signal, its count and its `driven_ad` entry the
+/// profile has no channel and no count for it; one without the other is refused
+/// (`declared_capability_needs_its_fields`).
+#[test]
+fn tar_and_sccs_are_optional_with_their_counts() {
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.tar, e.inputs.tar_counts, e.ad.sccs, e.inputs.sccs_counts), (Some(0), Some(700), Some(4), Some(690)));
+    let mut t = text().to_string();
+    for s in ["tar", "sccs"] {
+        t = remove_key(&without_signal(&t, s), "plant.inputs", &format!("{s}_counts"));
+        let e = parse(&t).unwrap_or_else(|r| panic!("{s}: {r}")).profile.engine.unwrap();
+        assert_eq!((e.ad.tar, e.inputs.tar_counts), (None, None), "{s}");
+        // The other channels keep their places.
+        assert_eq!((e.ad.vcal, e.ad.maf, e.ad.evp), (1, 6, 12));
+    }
+    let e = parse(&t).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.sccs, e.inputs.sccs_counts), (None, None));
+    assert_eq!(e.driven_ad, 0x1FFF & !(1 << 0) & !(1 << 4));
+}
+
+/// EGO2 and NDS are optional too (ANTI: one HEGO and no neutral-drive input): without the signal
+/// and its `driven_ad` entry the profile has no channel for it, and without NDS no levels; the
+/// NDS levels without the signal are refused.
+#[test]
+fn ego2_and_nds_are_optional() {
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.ego2, e.ad.nds, e.inputs.nds_neutral_counts), (Some(5), Some(10), Some(704)));
+    let t = without_signal(text(), "ego2");
+    let e = parse(&t).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.ad.ego2, e.ad.ego1, e.ad.nds), (None, 11, Some(10)));
+    let t = without_signal(&t, "nds").replace("[\"nds\", 704], ", "");
+    refused(&t, "capability.engine", "signal.nds with plant.inputs.nds_neutral_counts");
+    let t = remove_key(&remove_key(&t, "plant.inputs", "nds_neutral_counts"), "plant.inputs", "nds_in_gear_counts");
+    let e = parse(&t).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.ad.nds, e.inputs.nds_neutral_counts, e.inputs.nds_in_gear_counts), (None, None, None));
+    assert_eq!(e.driven_ad & (1 << 5 | 1 << 10), 0);
+}
+
+const BANKS_LINE: &str = "injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = \"FACT\"";
+
+/// GUFB's text with `[plant] injector_cylinders = <v>`.
+fn with_cylinders(v: &str) -> String {
+    let at = text().find(BANKS_LINE).expect("GUFB's injector_banks");
+    let end = at + text()[at..].find('\n').unwrap();
+    insert_after(text(), &text()[at..end], &format!("injector_cylinders = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
+}
+
+/// F5: `[plant] injector_cylinders` is optional (GUFB has none: one cylinder each) and, when
+/// present, has one entry of 1-8 per injector signal (ANY1's two channels feed three each).
+#[test]
+fn injector_cylinders_has_one_entry_per_injector() {
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().inj_cylinders, None);
+    let l = parse(&with_cylinders("[1, 1, 1, 1, 1, 1, 1, 2]")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.profile.engine.unwrap().inj_cylinders, Some(vec![1, 1, 1, 1, 1, 1, 1, 2]));
+    for v in ["[1, 1, 1, 1, 1, 1, 1]", "[3, 3]", "[1, 1, 1, 1, 1, 1, 1, 1, 1]"] {
+        refused(&with_cylinders(v), "capability.engine", "engine needs plant.injector_cylinders with one entry per injector");
+    }
+    for v in ["[1, 1, 1, 1, 1, 1, 1, 0]", "[1, 1, 1, 1, 1, 1, 1, 9]", "[]", "3", "[\"3\"]"] {
+        refused(&with_cylinders(v), "plant.injector_cylinders", "v is an array of cylinder counts 1-8, one per injector");
+    }
+}
+
+/// GUFB's text with `[plant] isc_flow = <v>`.
+fn with_isc_flow(v: &str) -> String {
+    let at = text().find(BANKS_LINE).expect("GUFB's injector_banks");
+    let end = at + text()[at..].find('\n').unwrap();
+    insert_after(text(), &text()[at..end], &format!("isc_flow = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
+}
+
+/// `[plant] isc_flow` (VET1 profile review) is optional: GUFB has none and its valve flows in
+/// proportion to the duty; present, it is at least two [duty, flow] pairs within 0-1, duty rising
+/// strictly and flow not falling, interpolated and held at its ends.
+#[test]
+fn isc_flow_is_a_rising_curve() {
+    let g = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((g.isc_flow.clone(), g.isc_flow_share(0.37), g.cid_hsi), (None, 0.37, None));
+    let l = parse(&with_isc_flow("[[0.2, 0], [0.6, 0.5], [1, 1]]")).unwrap_or_else(|r| panic!("{r}"));
+    let e = l.profile.engine.unwrap();
+    assert_eq!(e.isc_flow, Some(vec![(0.2, 0.0), (0.6, 0.5), (1.0, 1.0)]));
+    for (d, q) in [(0.1, 0.0), (0.2, 0.0), (0.4, 0.25), (0.8, 0.75), (1.0, 1.0)] {
+        assert!((e.isc_flow_share(d) - q).abs() < 1e-12, "{d}: {}", e.isc_flow_share(d));
+    }
+    for v in ["[[0.5, 0.5]]", "[[0.5, 0], [0.5, 1]]", "[[0, 0.5], [1, 0.4]]", "[[0, 0], [1.5, 1]]", "[[0, -0.1], [1, 1]]", "[0, 1]", "[[0, 0, 0], [1, 1, 1]]", "0.5"] {
+        refused(&with_isc_flow(v), "plant.isc_flow", "v is an array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling");
+    }
+}
+
+const VCAL_LINE: &str = "vcal_counts          = { v = 512,";
+
+/// F13: `[plant.inputs] maf_zero_flow_counts` is optional; without it the MAF sensor's no-flow
+/// output is 117 counts (GUFB, unchanged), with it the plant writes its value below the curve
+/// and nothing changes above.
+#[test]
+fn maf_zero_flow_counts_defaults_to_117() {
+    let gufb = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((gufb.inputs.maf_zero_flow_counts, gufb.maf_counts(0.0)), (117, 117));
+    let sixteen = edit(text(), VCAL_LINE, &format!("maf_zero_flow_counts = {{ v = 16, label = \"INFERENCE\", src = \"test\" }}\n{VCAL_LINE}"));
+    let e = parse(&sixteen).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.inputs.maf_zero_flow_counts, e.maf_counts(0.0)), (16, 16));
+    for i in 0..=1100 {
+        let u = i as f64 * 2.7;
+        let (want, got) = (gufb.maf_counts(u), e.maf_counts(u));
+        assert!(got == want || (want, got) == (117, 16), "at {u}: {got}, GUFB {want}");
+    }
+    for v in ["1024", "-1"] {
+        let t = edit(text(), VCAL_LINE, &format!("maf_zero_flow_counts = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}\n{VCAL_LINE}"));
+        refused(&t, "plant.inputs.maf_zero_flow_counts", "outside 0-1023");
+    }
+}
+
+/// GUFB's STO signal moved to an HSO pin (F10), with no `mil`, which stays on an LSO pin.
+fn sto_on(pin: &str) -> String {
+    let t = edit(text(), "sto      = { pin = \"lso:5\"", &format!("sto      = {{ pin = \"{pin}\""));
+    edit(&t, "mil          = \"signal.sto\"\n", "")
+}
+
+/// F10: `self_test.sto` may name a signal on an HSO pin; the profile's line is that channel,
+/// with no LSO bit, and the lamp is unnamed. `mil` still needs an LSO pin.
+#[test]
+fn sto_on_an_hso_pin_is_accepted() {
+    use eec_emu::ledger::Pin;
+    let l = parse(&sto_on("hso:9")).unwrap_or_else(|r| panic!("{r}"));
+    let st = l.profile.self_test.as_ref().expect("self_test");
+    assert_eq!((st.sto_line, st.sto_hso(), st.sto_lso(), st.mil_bit), (Pin::Hso(9), Some(9), None, None));
+    let t = edit(&sto_on("hso:9"), "vip          = \"ram.vip\"", "vip          = \"ram.vip\"\nmil          = \"signal.sto\"");
+    refused(&t, "self_test.mil", "mil names a signal on an lso pin");
+}
+
+/// F10: a `port_out` STO is refused: nothing records port writes, so there would be nothing to
+/// decode from.
+#[test]
+fn sto_on_a_port_out_pin_is_refused() {
+    refused(&sto_on("port_out:0x092F.5"), "self_test.sto", "self_test.sto on a port_out pin: no change record to decode from");
+    refused(&sto_on("port_out:0x092F.5"), "capability.self_test", "self_test.sto naming a signal on an lso or hso pin");
+}
+
+/// GUFB's text with `[bench]` given `lines` after its `fpm_follows` line.
+fn bench_with(lines: &str) -> String {
+    let at = text().lines().find(|l| l.starts_with("fpm_follows")).expect("fpm_follows");
+    edit(text(), at, &format!("{at}\n{lines}"))
+}
+
+/// F12 and the IDM heartbeat (§4.15): `koeo_hsi_low` names signals on HSI pins, and
+/// `koeo_idm_half_period_states` is a positive integer that needs the `idm` signal on an HSI pin,
+/// resolved into `BenchProfile.idm_hsi`. GUFB sets neither key: nothing held low, no heartbeat.
+#[test]
+fn koeo_idm_needs_an_idm_signal_on_an_hsi_pin() {
+    let src = "label = \"FACT\", src = \"research/05-hardware-io/edis-native/ANY1.md section 9.4\"";
+    let low = |v: &str| format!("koeo_hsi_low = {{ v = {v}, {src} }}");
+    let idm = |v: &str| format!("koeo_idm_half_period_states = {{ v = {v}, {src} }}");
+    let b = parse(text()).unwrap().profile.bench.unwrap();
+    assert_eq!((b.koeo_hsi_low.len(), b.koeo_idm_half_period_states, b.idm_hsi), (0, None, None), "GUFB");
+    let l = parse(&bench_with(&format!("{}\n{}", low("[\"cid\", \"vss\"]"), idm("1250")))).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.unwrap();
+    assert_eq!((b.koeo_hsi_low, b.koeo_idm_half_period_states, b.idm_hsi), (vec![5, 6], Some(1250), Some(7)));
+    // The heartbeat needs signal.idm on an hsi pin.
+    let off_hsi = edit(&bench_with(&idm("1250")), "idm      = { pin = \"hsi:7\"", "idm      = { pin = \"lso:3\"");
+    let r = refused(&off_hsi, "bench.koeo_idm_half_period_states", "needs signal.idm on an hsi pin");
+    let p = r.problems.iter().find(|p| p.field == "bench.koeo_idm_half_period_states").unwrap();
+    assert!(p.reason.starts_with(&format!("line {}: ", line_of(&off_hsi, "koeo_idm_half_period_states"))), "{r}");
+    refused(&bench_with(&idm("0")), "bench.koeo_idm_half_period_states", "0 is outside 1-");
+    refused(&bench_with(&idm("\"2 kHz\"")), "bench.koeo_idm_half_period_states", "v is an integer");
+    // A low time makes the heartbeat a pulse train (T4J1's key-on IDM); it needs the half period.
+    let lowt = |v: &str| format!("koeo_idm_low_states = {{ v = {v}, {src} }}");
+    let l = parse(&bench_with(&format!("{}\n{}", idm("1310400"), lowt("320")))).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.unwrap();
+    assert_eq!((b.koeo_idm_half_period_states, b.koeo_idm_low_states, b.idm_hsi), (Some(1_310_400), Some(320), Some(7)));
+    refused(&bench_with(&lowt("320")), "bench.koeo_idm_low_states", "needs bench.koeo_idm_half_period_states");
+    refused(&bench_with(&format!("{}\n{}", idm("1250"), lowt("0"))), "bench.koeo_idm_low_states", "0 is outside 1-");
+    // Every line held low is a signal on an hsi pin.
+    refused(&bench_with(&low("[\"fp\"]")), "bench.koeo_hsi_low", "signal.fp is not on an hsi pin");
+    refused(&bench_with(&low("[\"nope\"]")), "bench.koeo_hsi_low", "no signal 'nope'");
+    refused(&bench_with(&low("[4]")), "bench.koeo_hsi_low", "v names signals");
+}
+
+/// `sti` may be an A/D channel with the counts it reads grounded (`sti_grounded_counts`, VET1's
+/// ad11); an HSI line takes no counts, and an A/D line needs them.
+#[test]
+fn sti_may_be_an_ad_line_with_its_grounded_counts() {
+    use eec_emu::ledger::Pin;
+    let sig = "sti      = { pin = \"hsi:3\"";
+    let counts = "sti          = \"signal.sti\"\nsti_grounded_counts = { v = 480, label = \"FACT\", src = \"vet1-definition/profile-trace.md\" }";
+    let with_counts = |t: &str| edit(t, "sti          = \"signal.sti\"", counts);
+    let ad = edit(text(), sig, "sti      = { pin = \"ad:14\"");
+    let t = parse(&with_counts(&ad)).unwrap_or_else(|r| panic!("{r}")).profile.self_test.unwrap();
+    assert_eq!((t.sti_line, t.sti_hsi(), t.sti_ad()), (Pin::Ad(14), None, Some((14, 480))));
+    let hsi = parse(text()).unwrap().profile.self_test.unwrap();
+    assert_eq!((hsi.sti_hsi(), hsi.sti_ad()), (Some(3), None));
+    refused(&ad, "capability.self_test", "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts");
+    refused(&with_counts(text()), "capability.self_test", "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts");
+    // Grounding holds the channel over whatever drives it; opening lets it go.
+    let mut p = eec_emu::periph::Periph::new();
+    assert_eq!(t.apply_sti(&mut p, 0xFF, true), 0xFF);
+    assert_eq!(p.ad_hold, Some((14, 480)));
+    t.apply_sti(&mut p, 0xFF, false);
+    assert_eq!(p.ad_hold, None);
+    assert_eq!(hsi.apply_sti(&mut p, 0xFF, true), 0xF7);
+}
+
+/// The EGO input network may be given (`ego_zero_counts`, `ego_counts_per_volt`, both or neither,
+/// VET1's 1071 and 480); without it the plant keeps its stage line, 1367 - 1137 x V.
+#[test]
+fn the_ego_network_is_optional_and_paired() {
+    let anchor = text().lines().find(|l| l.starts_with("ego_inverted")).expect("ego_inverted").to_string();
+    let zero = "ego_zero_counts      = { v = 1071, label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let gain = "ego_counts_per_volt  = { v = 480, label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let gufb = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let i = &gufb.profile.engine.as_ref().unwrap().inputs;
+    assert_eq!(i.ego_network, None);
+    assert_eq!((i.ego_counts(0.45, true), i.ego_counts(0.85, true)), (eec_emu::engine::ego_counts(0.45, true), eec_emu::engine::ego_counts(0.85, true)));
+    let both = edit(text(), &anchor, &format!("{anchor}\n{zero}\n{gain}"));
+    let l = parse(&both).unwrap_or_else(|r| panic!("{r}"));
+    let i = &l.profile.engine.as_ref().unwrap().inputs;
+    assert_eq!(i.ego_network, Some((1071.0, 480.0)));
+    assert_eq!((i.ego_counts(0.45, true), i.ego_counts(1.0, true), i.ego_counts(0.45, false), i.ego_counts(0.0, true)), (855, 591, 1000, 1000));
+    let why = "plant.inputs.ego_zero_counts and plant.inputs.ego_counts_per_volt together, or neither";
+    refused(&edit(text(), &anchor, &format!("{anchor}\n{zero}")), "capability.engine", why);
+    refused(&edit(text(), &anchor, &format!("{anchor}\n{gain}")), "capability.engine", why);
+}
+
+/// The pump monitor may be an A/D channel with its [off, on] counts (`fpm_ad_counts`, VET1's ad4);
+/// a port bit takes no counts, an A/D channel needs them. The bench drives the channel at the
+/// level the followed output asks for; an engine plant that drives the channel itself keeps it.
+#[test]
+fn the_pump_monitor_may_be_an_ad_channel() {
+    use eec_emu::harness::{A9lBench, InputModel};
+    use eec_emu::ledger::FpmLine;
+    let sig = "fpm      = { pin = \"port_in:0x0930.2\"";
+    let counts = "fpm_follows           = { v = \"fp\", label = \"INFERENCE\", src = \"harness.rs\" }\nfpm_ad_counts         = { v = [480, 1000], label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
+    let with_counts = |t: &str| {
+        let line = t.lines().find(|l| l.starts_with("fpm_follows")).expect("fpm_follows").to_string();
+        edit(t, &line, counts)
+    };
+    let ad = edit(text(), sig, "fpm      = { pin = \"ad:14\"");
+    let l = parse(&with_counts(&ad)).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.clone().unwrap();
+    assert_eq!(b.fpm.as_ref().map(|f| f.line), Some(FpmLine::Ad { channel: 14, off: 480, on: 1000 }));
+    refused(&ad, "capability.bench", "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts");
+    refused(&with_counts(text()), "capability.bench", "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts");
+    refused(&edit(&with_counts(&ad), "v = [480, 1000]", "v = [480]"), "bench.fpm_ad_counts", "v is [off, on], two counts 0-1023");
+    // The bench model: the pump (LSO 7) off, then on.
+    let b: &'static _ = Box::leak(Box::new(b));
+    let mut bench = A9lBench::from_profile(b);
+    let mut cpu = eec_emu::Cpu::new(eec_emu::Bus::new());
+    assert_eq!(bench.owned_ad() >> 14 & 1, 1);
+    bench.update(&mut cpu);
+    assert_eq!(cpu.bus.periph.ad_inputs[14], 480);
+    cpu.bus.periph.lso = 0x80;
+    bench.update(&mut cpu);
+    assert_eq!(cpu.bus.periph.ad_inputs[14], 1000);
+}
+
+/// The thermactor pair is optional: with neither `am1` nor `am2` the plant has no air pump;
+/// one without the other is refused.
+#[test]
+fn air_management_is_both_or_neither() {
+    let drop = |t: &str, start: &str| t.lines().filter(|l| !l.starts_with(start)).collect::<Vec<_>>().join("\n");
+    let neither = drop(&drop(text(), "am1      = "), "am2      = ");
+    let e = parse(&neither).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.am1, e.am2), (None, None));
+    refused(&drop(text(), "am2      = "), "capability.engine", "engine needs signal.am1 and signal.am2 together, or neither");
+}
+
+/// F9: `fast_digit_order` is a field whose `v` is a permutation of 1, 2 and 3; absent, the
+/// order is as sent.
+#[test]
+fn fast_digit_order_is_a_permutation_of_one_to_three() {
+    let line = |v: &str| format!("vip          = \"ram.vip\"\nfast_digit_order = {{ v = {v}, label = \"FACT\", src = \"research/05-hardware-io/edis-native/ANY1.md section 9.4\" }}");
+    let with = |v: &str| edit(text(), "vip          = \"ram.vip\"", &line(v));
+    let l = parse(&with("[2, 3, 1]")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(l.profile.self_test.as_ref().unwrap().fast_digit_order, [2, 3, 1]);
+    assert_eq!(parse(text()).unwrap().profile.self_test.as_ref().unwrap().fast_digit_order, [1, 2, 3]);
+    for bad in ["[1, 1, 2]", "[1, 2]", "[0, 1, 2]", "[1, 2, 3, 4]", "[2, 3, 4]", "\"231\""] {
+        refused(&with(bad), "self_test.fast_digit_order", "v is a permutation of [1, 2, 3]");
+    }
+}
+
 /// §2.3: a src is required for INFERENCE as for FACT, on an entry and on a signal; and the
 /// self-test lines are on their pin spaces (STO on an LSO pin, STI on an HSI pin).
 #[test]
@@ -698,7 +1323,7 @@ fn inference_needs_a_src_and_self_test_pins_their_space() {
     refused(&remove_key(t, "axis.rpm", "src"), "axis.rpm.src", "INFERENCE needs a src");
     let acc = "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", src = \"emulator/testdata/A9L_lst.txt:25 (LSO header names bit 6 ACC/WD); ui/src/labels.rs:37 at ecfc395\", note";
     refused(&edit(t, acc, "acc_wd   = { pin = \"lso:6\", display = \"ACC/WD\", label = \"INFERENCE\", note"), "signal.acc_wd.src", "INFERENCE needs a src");
-    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso pin");
+    refused(&edit(t, "sto          = \"signal.sto\"", "sto          = \"signal.sti\""), "capability.self_test", "self_test.sto naming a signal on an lso or hso pin");
     refused(&edit(t, "sti          = \"signal.sti\"", "sti          = \"signal.sto\""), "capability.self_test", "self_test.sti naming a signal on an hsi pin");
 }
 

@@ -20,10 +20,10 @@ use crate::labels::{self, Labels};
 use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::{A9lReadings, EngineSim};
 use eec_emu::identity::{CodeMap, Identity};
-use eec_emu::ledger::{LedgerMatch, Profile, Registry, StrategyLedger, StrategyRef};
+use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, StrategyLedger, StrategyRef};
 use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::routine::RoutineHost;
-use eec_emu::harness::{A9lBench, InputModel, Static};
+use eec_emu::harness::{A9lBench, HSO_STO_LOG_LIMIT, InputModel, Static};
 use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release, Supply};
@@ -331,10 +331,11 @@ impl Default for Inputs {
 }
 
 impl Inputs {
-    /// Pin levels as a byte (bit n = HSIn), with the STI pin `sti` forced low when grounded.
-    pub fn levels(&self, sti: u8) -> u8 {
+    /// Pin levels as a byte (bit n = HSIn), with the STI pin `sti` forced low when grounded
+    /// (none when STI is an A/D line).
+    pub fn levels(&self, sti: Option<u8>) -> u8 {
         let mut b = self.pins.iter().enumerate().fold(0u8, |acc, (i, &on)| acc | (on as u8) << i);
-        if self.sti_grounded {
+        if let (true, Some(sti)) = (self.sti_grounded, sti) {
             b &= !(1 << sti);
         }
         b
@@ -371,6 +372,54 @@ pub struct TraceEntry {
     pub sp: u16,
     pub psw: u16,
     pub instr: Instr,
+}
+
+/// Machine states between two polls of a running routine (20 ms emulated).
+pub const ROUTINE_POLL_STATES: u64 = STATES_PER_SECOND / 50;
+
+/// A grid-polled routine's slack on its deadlines ([`RoutineHost::poll_slack_s`]), seconds: far
+/// more than the rounding of a time near an hour (1e-12 s), far less than a machine state.
+const ROUTINE_POLL_SLACK_S: f64 = 1e-9;
+
+/// When a running routine is polled: on a fixed grid of [`ROUTINE_POLL_STATES`] from its first
+/// poll, whatever runs the machine in between. A routine's steps (STI, the throttle, the key)
+/// act at a poll, so polling wherever a run happened to stop (a frame's budget, a wall-clock
+/// deadline, a test's slice) moved them by up to a slice and changed what the engine and the
+/// module did after. On the grid the slice size changes nothing: a run is cut at the next grid
+/// point ([`RoutineClock::slice`]) and the routine is polled only once it is reached
+/// ([`RoutineClock::due`]), at the first instruction boundary at or after it, and told the grid
+/// point's time ([`Machine::routine_now`]), so a wait of whole grid steps ends on its own point.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RoutineClock {
+    next: Option<u64>,
+}
+
+impl RoutineClock {
+    /// States to run from `now` without passing the next grid point, at most `max`.
+    pub fn slice(&self, now: u64, max: u64) -> u64 {
+        match self.next {
+            Some(n) if n > now => max.min(n - now),
+            _ => max.min(ROUTINE_POLL_STATES),
+        }
+    }
+
+    /// The grid point the routine is polled at, if it is due at `now`: the first call (the
+    /// routine's start, `now` itself), or the latest grid point reached. A clock that went back
+    /// (a reset) starts the grid again.
+    pub fn due(&mut self, now: u64) -> Option<u64> {
+        match self.next {
+            Some(n) if now < n && n - now <= ROUTINE_POLL_STATES => None,
+            Some(n) if now >= n => {
+                let point = n + (now - n) / ROUTINE_POLL_STATES * ROUTINE_POLL_STATES;
+                self.next = Some(point + ROUTINE_POLL_STATES);
+                Some(point)
+            }
+            _ => {
+                self.next = Some(now + ROUTINE_POLL_STATES);
+                Some(now)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -442,8 +491,12 @@ pub struct PeriphView {
     pub hsi_pins: u8,
     pub hso_cam: Vec<HsoEntry>,
     pub hso_cam_depth: usize,
+    /// HSO commands fired: the log's length, or for an HSO STO line (whose log the machine
+    /// trims, so it never fills) every command since power-on.
     pub hso_fired: usize,
     pub hso_log_limit: usize,
+    /// The core's HSO log is full: commands after it are not logged.
+    pub hso_log_full: bool,
     pub hso_overflows: u64,
     /// Channel of the last A/D conversion (decoded from SFR 04).
     pub ad_channel: u8,
@@ -451,6 +504,19 @@ pub struct PeriphView {
     pub ad_result: u16,
     pub watchdog_enabled: bool,
     pub interrupts: [u64; 8],
+    /// Each DUCE channel's duty, 0-1 (high-time word over period word + 1).
+    pub duce: [f64; 8],
+}
+
+/// The CHECK ENGINE lamp's source ([`Machine::mil_lamp`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MilLamp {
+    /// The LSO bit the self-test profile names.
+    Bit(u8),
+    /// No self-test profile: the lamp is off, with this reason.
+    Gated(&'static str),
+    /// A self-test profile that names no lamp ([`gates::NO_LAMP`]): off and disabled.
+    NoLamp,
 }
 
 /// Who sent a command to the machine.
@@ -494,6 +560,9 @@ pub struct Machine {
     loaded: Option<Loaded>,
     pub breakpoints: Breakpoints,
     pub break_on: BreakOn,
+    /// The grid point a routine is being polled at ([`RoutineClock::due`]), machine states: the
+    /// routine's clock ([`RoutineHost::now_s`]) while one runs.
+    pub routine_now: Option<u64>,
     pub trace_on: bool,
     pub trace: VecDeque<TraceEntry>,
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
@@ -515,9 +584,15 @@ pub struct Machine {
     model: Option<Model>,
     /// STO-line transitions, moved out of the core's LSO log after every run. The core log is
     /// then emptied: it also records every software-PWM change of the other LSO bits (about 1,300
-    /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time.
+    /// a second on A9L) and would fill its 100,000 entries in under 80 s of emulated time. For an
+    /// HSO STO line, the level changes of its channel's commands (level in bit 0): the HSO log is
+    /// not emptied, since the HSO log tab reads it, so `hso_seen` marks how far it was read.
     sto_edges: Vec<PortChange>,
     sto_level: bool,
+    /// For an HSO STO line: the HSO log entries already read into `sto_edges`, and the core's
+    /// fired count then (a count that grew by more than the entries added means lost commands).
+    hso_seen: usize,
+    hso_fired_seen: u64,
     /// The LSO latch at the last harvest, and the last machine state each LSO bit was high: a
     /// lamp lights for a bit that was high at any time since the frame before (a code pulse that
     /// starts and ends between two draws).
@@ -528,8 +603,13 @@ pub struct Machine {
     sto_cache: Option<StoCache>,
     /// The latest lookup of each calibration table (A9L's lookup routine), for the tuning view.
     pub cursor: TableCursor,
-    /// Named tables for the loaded image, if a built-in definition matches its code.
+    /// Named tables for the loaded image: the verified ledger's definition, unless the ledger
+    /// withholds it from this image.
     pub definition: Option<Definition>,
+    /// The verified ledger withholds its definition from the loaded image (F14,
+    /// `StrategyLedger::withholds_definition`): the tables read raw and the identity card's
+    /// Definition row is off.
+    pub definition_withheld: bool,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
     /// Bumped on every load / reset, so time and speed anchors can be re-based.
@@ -576,6 +656,7 @@ impl Default for Machine {
             loaded: None,
             breakpoints: Breakpoints::default(),
             break_on: BreakOn::default(),
+            routine_now: None,
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
@@ -588,12 +669,15 @@ impl Default for Machine {
             model: None,
             sto_edges: Vec::new(),
             sto_level: false,
+            hso_seen: 0,
+            hso_fired_seen: 0,
             lso_seen: 0,
             lso_high_at: [0; 8],
             sto_gap: None,
             sto_cache: None,
             cursor: TableCursor::default(),
             definition: None,
+            definition_withheld: false,
             baseline: [0; 256],
             generation: 0,
             resume_pc: None,
@@ -707,6 +791,9 @@ impl Machine {
     pub fn load(&mut self, rom: Rom) -> Result<(), String> {
         let cpu = machine_with_rom(&rom.image).map_err(|e| format!("Can't load {}: {e}", rom.name))?;
         let bench_was = self.plant() == Plant::Bench;
+        // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets, when the bench profile
+        // changes with the image).
+        let bench_profile_was = self.profile().and_then(|p| p.bench.as_ref());
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
         // live table view and only a verified strategy gets its ledger's names and profile.
@@ -723,9 +810,11 @@ impl Machine {
         // Gate: CONSUMERS[labels] "ui Labels".
         self.labels = labels::for_ledger(self.ledger);
         self.cursor = TableCursor::for_image(&cpu.bus);
-        // Gate: CONSUMERS[definition] "ui instruments tables and curves".
+        // Gate: CONSUMERS[definition] "ui instruments tables and curves". Not for an image the
+        // ledger withholds its definition from (F14), as the session decides it.
+        self.definition_withheld = self.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
         self.definition = match self.ledger {
-            Some(l) if l.definition.is_some() => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
+            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
             _ => None,
         };
         // Units as the UI writes them ("°BTDC").
@@ -741,6 +830,10 @@ impl Machine {
                 f.y_unit = display_unit(&f.y_unit);
             }
         }
+        // The plant goes with the old image: a bench or engine is built from its ledger, so the
+        // next `apply_inputs` builds the selected one from the new ledger. The old CPU goes too,
+        // so nothing of the old plant (its IDM heartbeat, its crank signal) is left to stop.
+        self.model = None;
         self.loaded = Some(Loaded { rom, cpu, code: map, identity: id });
         // The key On, powered, as a session's `load` starts it. With a Keep-Alive Memory range
         // the key can power the module off; without one it never powers off.
@@ -757,7 +850,11 @@ impl Machine {
         if self.gate(Control::StiSwitch).is_err() {
             self.inputs.sti_grounded = false;
         }
-        if !bench_was && self.plant() == Plant::Bench {
+        // The bench's KOEO presets apply when the bench starts, and when it becomes another
+        // strategy's bench; reopening the same strategy keeps the values the user set.
+        let bench_now = self.profile().and_then(|p| p.bench.as_ref());
+        let same_bench = matches!((bench_profile_was, bench_now), (Some(a), Some(b)) if std::ptr::eq(a, b));
+        if self.plant() == Plant::Bench && (!bench_was || !same_bench) {
             self.bench_presets();
         }
         self.after_swap();
@@ -803,8 +900,13 @@ impl Machine {
         self.resume_pc = None;
         self.skip_bp_at = None;
         // Load, reset and key cycle all leave LSO at 0, which is where decoding starts.
+        let hso_line = matches!(self.sto_line(), Some(Pin::Hso(_)));
         if let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) {
             cpu.bus.periph.clear_lso_log();
+            // An HSO STO line is decoded from the HSO log, which must hold a whole run slice.
+            if hso_line {
+                cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(HSO_STO_LOG_LIMIT);
+            }
             // The module lost power: the engine stops with it (temperatures are kept).
             if let Some(Model::Engine(e)) = self.model.as_mut() {
                 e.key_off(cpu);
@@ -814,12 +916,9 @@ impl Machine {
         if let Some(m) = self.model.as_mut() {
             m.set_supply(self.power.supply());
         }
-        self.sto_edges.clear();
-        self.sto_level = false;
-        self.sto_gap = None;
+        self.restart_sto();
         self.lso_seen = 0;
         self.lso_high_at = [0; 8];
-        self.sto_cache = None;
         self.cursor.clear();
         self.generation += 1;
         self.apply_inputs();
@@ -839,18 +938,27 @@ impl Machine {
         if let Some(cpu) = self.cpu_mut() {
             cpu.bus.periph.clear_lso_log();
         }
-        self.sto_edges.clear();
-        self.sto_level = false;
-        self.sto_gap = None;
+        self.restart_sto();
         self.lso_seen = 0;
         self.lso_high_at = [0; 8];
-        self.sto_cache = None;
         self.cursor.clear();
         self.apply_inputs();
         if let (Some(m), Some(cpu)) = (self.model.as_mut(), self.loaded.as_mut().map(|l| &mut l.cpu)) {
             m.power_on(cpu);
         }
         self.mark_baseline();
+    }
+
+    /// The STO record starts again (a load, reset, key cycle or power-on: the line is low). An
+    /// HSO line is read from the HSO log's end, since a reset does not empty that log.
+    fn restart_sto(&mut self) {
+        self.sto_edges.clear();
+        self.sto_level = false;
+        self.sto_gap = None;
+        self.sto_cache = None;
+        let p = self.loaded.as_ref().map(|l| &l.cpu.bus.periph);
+        self.hso_seen = p.map_or(0, |p| p.hso_log.len());
+        self.hso_fired_seen = p.map_or(0, |p| p.hso_fired);
     }
 
     pub fn inputs(&self) -> &Inputs {
@@ -886,12 +994,30 @@ impl Machine {
         self.ledger.map(|l| &l.profile)
     }
 
+    /// The engine speed where the strategy's rev limiter starts, rpm, for the tachometer's red
+    /// zone: the PIP period of its first fuel cut (`scalar.rev_half_period`, else
+    /// `scalar.rev_cut_period`; a word in ms per count), read from the loaded image, at the
+    /// engine profile's PIPs per revolution. `None` without an engine profile or either scalar.
+    // Gate: CONSUMERS[engine] "ui tachometer red zone" (pips_per_rev).
+    pub fn rev_limit_rpm(&self) -> Option<f64> {
+        let cpu = self.cpu()?;
+        let ppr = self.profile()?.engine.as_ref()?.pips_per_rev as f64;
+        let l = self.ledger?;
+        let s = l.scalar("rev_half_period").or_else(|| l.scalar("rev_cut_period"))?;
+        if s.width != Some(eec_emu::tables::Width::Word) || s.unit.as_deref() != Some("ms") {
+            return None;
+        }
+        let period_ms = cpu.bus.peek16(s.addr?) as f64 * s.scale?;
+        (period_ms > 0.0 && ppr > 0.0).then(|| 60_000.0 / (period_ms * ppr))
+    }
+
     /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the
     /// session's `lookup_details` bundle ([`eec_emu::details`]), built from the verified ledger
-    /// (not the display units of [`Machine::definition`]).
+    /// (not the display units of [`Machine::definition`]), without its table and curve entries
+    /// when it withholds its definition from this ROM.
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         let Some(Loaded { rom, cpu, code, identity }) = self.loaded.as_ref() else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, image: &rom.name };
+        let scope = details::Scope { cpu, cursor: &self.cursor, code, identity, ledger: self.ledger, definition_withheld: self.definition_withheld, image: &rom.name };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 
@@ -901,11 +1027,20 @@ impl Machine {
         gates::gate(c, self.verdict_ok, self.strategy.is_some(), self.profile())
     }
 
-    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's, else
-    /// [`DEFAULT_PIPS_PER_REV`].
-    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (4 without an engine profile).
+    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's; else
+    /// half the ledger's `[features] cylinders` when it is a single count of 4, 6 or 8 (one PIP
+    /// per cylinder per engine cycle, what the ROM's PIP count per cycle holds); else
+    /// [`DEFAULT_PIPS_PER_REV`] (no ledger, or no single count).
+    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (the ledger's cylinders / 2, else 4, without an engine profile).
     pub fn pips_per_rev(&self) -> f64 {
-        self.profile().and_then(|p| p.engine.as_ref()).map_or(DEFAULT_PIPS_PER_REV, |e| e.pips_per_rev as f64)
+        if let Some(e) = self.profile().and_then(|p| p.engine.as_ref()) {
+            return e.pips_per_rev as f64;
+        }
+        let cylinders = self.ledger.and_then(|l| l.description.feature("cylinders")).and_then(|f| f.v.as_deref()).and_then(|v| v.trim().parse::<u32>().ok());
+        match cylinders {
+            Some(c @ (4 | 6 | 8)) => c as f64 / 2.0,
+            _ => DEFAULT_PIPS_PER_REV,
+        }
     }
 
     /// Whether the strategy allows routine `r` to run: the engine for a routine that drives it,
@@ -967,12 +1102,29 @@ impl Machine {
     pub fn sti_pin(&self) -> Option<u8> {
         // Gate: CONSUMERS[self_test] "ui STI switch".
         self.gate(Control::StiSwitch).ok()?;
-        self.profile()?.self_test.as_ref().map(|t| t.sti_hsi)
+        self.profile()?.self_test.as_ref().and_then(|t| t.sti_hsi())
     }
 
-    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3.
-    pub fn sti_level_pin(&self) -> u8 {
-        self.sti_pin().unwrap_or(DEFAULT_STI_PIN)
+    /// The STI line's A/D channel and grounded counts, where the self-test profile puts STI on
+    /// an A/D channel.
+    pub fn sti_ad(&self) -> Option<(u8, u16)> {
+        // Gate: CONSUMERS[self_test] "ui STI switch".
+        self.gate(Control::StiSwitch).ok()?;
+        self.profile()?.self_test.as_ref().and_then(|t| t.sti_ad())
+    }
+
+    /// Whether the self-test profile gives an STI line (an HSI pin or an A/D channel).
+    pub fn has_sti(&self) -> bool {
+        self.sti_pin().is_some() || self.sti_ad().is_some()
+    }
+
+    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3; none when the
+    /// profile's STI is an A/D line.
+    pub fn sti_level_pin(&self) -> Option<u8> {
+        match self.sti_ad() {
+            Some(_) => None,
+            None => Some(self.sti_pin().unwrap_or(DEFAULT_STI_PIN)),
+        }
     }
 
     /// The plant in use: the one asked for, where this strategy allows it.
@@ -1119,7 +1271,9 @@ impl Machine {
         }
     }
 
-    /// HSI pins driven by a generator or by the plant (their switches have no effect).
+    /// HSI pins driven by a generator or by the plant (their switches have no effect): the
+    /// plant's own pins (on the bench its rest-low lines and IDM heartbeat, `A9lBench::owned_hsi`),
+    /// the PIP control's generator and the bench's BP wave.
     // Gate: CONSUMERS[bench] "ui bench plant" (the BP wave's pin).
     pub fn generator_pins(&self) -> u8 {
         let owned = self.owned_hsi();
@@ -1155,10 +1309,15 @@ impl Machine {
     fn apply_inputs(&mut self) {
         let plant = self.plant();
         if self.model.as_ref().map(Model::plant) != Some(plant).filter(|&p| p != Plant::None) {
-            if let (Some(Model::Engine(e)), Some(cpu)) = (self.model.as_mut(), self.loaded.as_mut().map(|l| &mut l.cpu)) {
-                // The engine leaves: stop its crank signal and road-speed pulses.
-                e.key_off(cpu);
-                cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+            match (self.model.as_mut(), self.loaded.as_mut().map(|l| &mut l.cpu)) {
+                (Some(Model::Engine(e)), Some(cpu)) => {
+                    // The engine leaves: stop its crank signal and road-speed pulses.
+                    e.key_off(cpu);
+                    cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                }
+                // The bench leaves: its IDM heartbeat stops.
+                (Some(Model::Bench(b)), Some(cpu)) => b.leave(cpu),
+                _ => {}
             }
             let profile = self.profile();
             self.model = match plant {
@@ -1176,6 +1335,7 @@ impl Machine {
         let owned_hsi = self.owned_hsi();
         let gen_pins = self.generator_pins();
         let want_levels = self.inputs.levels(self.sti_level_pin());
+        let ad_hold = self.sti_ad().filter(|_| self.inputs.sti_grounded);
         let mut want_half = [0u64; 8];
         want_half[0] = self.pip_half_period(self.pip_generator_rpm());
         if let (Plant::Bench, Some(b)) = (plant, self.profile().and_then(|p| p.bench.as_ref())) {
@@ -1183,6 +1343,7 @@ impl Machine {
         }
         let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
         let p = &mut cpu.bus.periph;
+        p.ad_hold = ad_hold;
         for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&self.ad_values).enumerate() {
             if owned & (1 << ch) == 0 {
                 *input = v;
@@ -1201,11 +1362,17 @@ impl Machine {
         p.set_hsi_pins((cur & gen_pins) | (want_levels & !gen_pins));
     }
 
-    /// The STO line's LSO bit, where the self-test profile gives it.
-    fn sto_bit(&self) -> Option<u8> {
+    /// The STO line (an LSO bit or an HSO channel), where the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
         // Gate: CONSUMERS[self_test] "ui Codes".
         self.gate(Control::Codes).ok()?;
-        self.profile()?.self_test.as_ref().map(|t| t.sto_bit)
+        self.profile()?.self_test.as_ref().map(|t| t.sto_line)
+    }
+
+    /// The fast-block digit order the self-test profile gives ([1, 2, 3] without one).
+    fn sto_order(&self) -> [u8; 3] {
+        // Gate: CONSUMERS[self_test] "ui Codes".
+        self.profile().and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order)
     }
 
     /// The LSO bit drawn as the CHECK ENGINE lamp, where the self-test profile names one.
@@ -1215,13 +1382,32 @@ impl Machine {
         self.profile()?.self_test.as_ref()?.mil_bit
     }
 
+    /// What the CHECK ENGINE lamp shows: the self-test profile's lamp bit; off with the gate's
+    /// reason without a self-test profile; off and disabled for a profile that names no lamp.
+    pub fn mil_lamp(&self) -> MilLamp {
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        match (self.mil_bit(), self.gate(Control::Codes)) {
+            (Some(b), _) => MilLamp::Bit(b),
+            (None, Err(tip)) => MilLamp::Gated(tip),
+            (None, Ok(())) => MilLamp::NoLamp,
+        }
+    }
+
+    /// Whether the dashboard profile maps reading `role` (§4.13): false without the dashboard
+    /// gate, and for an optional role the profile leaves out (`fuel_in_sync` on ANY1). A lamp
+    /// whose role is missing is drawn disabled with [`crate::gates::NO_FLAG`].
+    pub fn reading_role(&self, role: &str) -> bool {
+        // Gate: CONSUMERS[dashboard] "ui Dashboard".
+        self.gate(Control::Dashboard).is_ok() && self.profile().and_then(|p| p.dashboard.as_ref()).is_some_and(|d| d.entry(role).is_some())
+    }
+
     /// The module's own readings, where the dashboard profile gives them.
     pub fn readings(&self) -> Option<A9lReadings> {
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.cpu().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, c))
+        self.cpu().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, self.phase_profile.as_ref(), c))
     }
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
@@ -1267,9 +1453,17 @@ impl Machine {
 
     /// Moves STO-line transitions out of the core's LSO log (see `sto_edges`), stamps when each
     /// LSO bit was last high (see [`Machine::lso_lit`]), and empties the log, also for a strategy
-    /// with no STO bit.
+    /// with no STO bit. For an HSO STO line, reads its channel's new commands from the HSO log
+    /// into `sto_edges` instead, and keeps the log from filling (see [`Machine::trim_hso_log`]).
     fn harvest_sto(&mut self) {
-        let bit = self.sto_bit();
+        let line = self.sto_line();
+        if let Some(Pin::Hso(ch)) = line {
+            self.harvest_hso(ch);
+        }
+        let bit = match line {
+            Some(Pin::Lso(b)) => Some(b),
+            _ => None,
+        };
         let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
         let p = &mut cpu.bus.periph;
         // A bit high before a change was high until it.
@@ -1297,6 +1491,40 @@ impl Machine {
         p.clear_lso_log();
     }
 
+    /// An HSO STO line: the channel's level changes in the HSO log since the last harvest
+    /// become STO edges (the core's decode, [`sto::hso_changes`]). Commands the core could not
+    /// log (its fired count grew by more than the entries added) stop the decode there, as a
+    /// full LSO log does. Then the log is trimmed.
+    fn harvest_hso(&mut self, ch: u8) {
+        let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
+        let p = &cpu.bus.periph;
+        let from = self.hso_seen.min(p.hso_log.len());
+        let added = (p.hso_log.len() - from) as u64;
+        let lost = p.hso_fired.saturating_sub(self.hso_fired_seen) > added;
+        if self.sto_gap.is_none() {
+            sto::hso_changes(&p.hso_log[from..], ch, &mut self.sto_level, &mut self.sto_edges);
+            if lost {
+                self.sto_gap = Some(p.hso_log.last().map_or(p.states, |e| e.state));
+            }
+        }
+        self.hso_seen = p.hso_log.len();
+        self.hso_fired_seen = p.hso_fired;
+        self.trim_hso_log();
+    }
+
+    /// Keeps an HSO STO line's log from filling: once it holds half its limit, its oldest half
+    /// goes (it has been read into `sto_edges`), so the decode never stops and a long warm-up
+    /// followed by a KOER still gets its codes. The HSO log tab then shows the latest commands.
+    fn trim_hso_log(&mut self) {
+        let Some(cpu) = self.loaded.as_mut().map(|l| &mut l.cpu) else { return };
+        let p = &mut cpu.bus.periph;
+        if p.hso_log.len() >= p.hso_log_limit / 2 {
+            let n = p.hso_log.len() / 2;
+            p.hso_log.drain(..n);
+            self.hso_seen = self.hso_seen.saturating_sub(n);
+        }
+    }
+
     /// The LSO bits to light: those high now, and those high at any time after machine state
     /// `since` (a window's [`LampAnchor`]), so a pulse shorter than a frame still shows on the
     /// MIL. The LSO register readout stays the latch.
@@ -1314,12 +1542,18 @@ impl Machine {
     /// reset or key cycle. Re-decoded when a new STO edge arrives, and every 0.1 s of emulated
     /// time so a code completes once enough quiet has followed it.
     pub fn sto_blocks(&mut self) -> &[StoBlock] {
-        let (Some(cpu), Some(bit)) = (self.cpu(), self.sto_bit()) else { return &[] };
+        let (Some(cpu), Some(line)) = (self.cpu(), self.sto_line()) else { return &[] };
+        // The bit of `sto_edges` that carries the line: the LSO bit as logged, bit 0 for HSO.
+        let bit = match line {
+            Pin::Lso(b) => b,
+            _ => 0,
+        };
+        let order = self.sto_order();
         let now = cpu.bus.periph.states;
         let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
         if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
             // As harness::sto_blocks: stop at an overflow and drop the block it cut short.
-            let mut blocks = sto::decode(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)));
+            let mut blocks = sto::decode_ordered(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)), order);
             if self.sto_gap.is_some() {
                 blocks.pop();
             }
@@ -1328,8 +1562,9 @@ impl Machine {
         self.sto_cache.as_ref().map_or(&[], |c| &c.blocks)
     }
 
-    /// The core's LSO log overflowed inside one run, so codes after this many emulated seconds
-    /// are not decoded (only possible with a run longer than about 80 s).
+    /// The core's LSO log overflowed inside one run (only possible with a run longer than about
+    /// 80 s), or an HSO line lost commands, so codes after this many emulated seconds are not
+    /// decoded.
     pub fn sto_log_full_at(&self) -> Option<f64> {
         Some(self.sto_gap? as f64 / STATES_PER_SECOND as f64)
     }
@@ -1505,13 +1740,17 @@ impl Machine {
             hsi_pins: bus.peek8(0x0B),
             hso_cam: p.hso_cam.clone(),
             hso_cam_depth: HSO_CAM_DEPTH,
-            hso_fired: p.hso_log.len(),
+            // Gate: CONSUMERS[self_test] "ui Codes" (an HSO line's log is trimmed, so its count
+            // is the core's).
+            hso_fired: if matches!(self.sto_line(), Some(Pin::Hso(_))) { p.hso_fired as usize } else { p.hso_log.len() },
             hso_log_limit: p.hso_log_limit,
+            hso_log_full: p.hso_log.len() >= p.hso_log_limit,
             hso_overflows: p.hso_overflows,
             ad_channel: ad_lo & 0x0F,
             ad_result: ((ad_hi as u16) << 2) | (ad_lo >> 6) as u16,
             watchdog_enabled: p.watchdog_enabled,
             interrupts: cpu.stats.interrupts,
+            duce: std::array::from_fn(|n| Pin::duce_duty(bus, n as u8)),
         })
     }
 
@@ -1550,7 +1789,11 @@ fn key_log_command(k: &KeyCommand) -> SessionCommand {
 /// the key through the key command's apply point (unlogged, as routine engine writes are).
 impl RoutineHost for Machine {
     fn now_s(&self) -> f64 {
-        self.cpu().map_or(0.0, |c| c.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+        let states = self.routine_now.or(self.cpu().map(|c| c.bus.periph.states));
+        states.map_or(0.0, |s| s as f64 / STATES_PER_SECOND as f64)
+    }
+    fn poll_slack_s(&self) -> f64 {
+        ROUTINE_POLL_SLACK_S
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         self.engine_mut()
@@ -1561,7 +1804,7 @@ impl RoutineHost for Machine {
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": nothing without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
-        if self.sti_pin().is_some() {
+        if self.has_sti() {
             self.set_inputs(|i| i.sti_grounded = grounded);
         }
     }
@@ -1672,7 +1915,7 @@ pub(crate) mod tests {
     #[test]
     fn lamps_light_for_a_pulse_inside_one_frame() {
         let mut m = machine(spin_rom());
-        assert!(m.sto_bit().is_none(), "the synthetic ROM has no self-test profile");
+        assert!(m.sto_line().is_none(), "the synthetic ROM has no self-test profile");
         m.begin_run();
         m.run(10_000, u64::MAX, || false);
         let since = m.lamp_clock();
@@ -1683,7 +1926,7 @@ pub(crate) mod tests {
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
         }
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.lso & 0x20, 0, "the latch is off again");
         assert!(p.lso_log.is_empty(), "the log is drained with no STO bit");
@@ -1710,8 +1953,8 @@ pub(crate) mod tests {
             p.lso_log.push(PortChange { state: s + 10, value: 0x20 });
             p.lso_log.push(PortChange { state: s + 5_010, value: 0x00 });
         }
-        m.run(20_000, u64::MAX, || false);
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         let since = anchor.draw(m.lamp_clock(), true);
         assert_eq!(m.lso_lit(since) & 0x20, 0x20, "the pulse two frames back shows on the next draw");
         assert_eq!(anchor.draw(m.lamp_clock(), true), since, "a redraw counts from the same state");
@@ -1719,7 +1962,7 @@ pub(crate) mod tests {
         let mut stopped = anchor;
         assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0x20, "the draw at the stop");
         assert_eq!(m.lso_lit(stopped.draw(m.lamp_clock(), false)) & 0x20, 0, "a redraw while stopped shows the latch");
-        m.run(20_000, u64::MAX, || false);
+        m.run(100_000, u64::MAX, || false);
         assert_eq!(m.lso_lit(anchor.draw(m.lamp_clock(), true)) & 0x20, 0, "the draw after next moves on");
         // A window opened now shows the latch only, not what was high before it opened.
         let fresh = LampAnchor::at(m.lamp_clock()).draw(m.lamp_clock(), true);
@@ -2054,6 +2297,50 @@ pub(crate) mod tests {
         assert_eq!(codes(&blocks, PulseClass::Slow), vec![vec![11, 11, 10, 11, 11]]);
     }
 
+    /// ANY1 (EDIS E4 S3) by its real path, STI grounded and nothing else driven, 70 s at 10x
+    /// ticks: STO is HSO 9, read from the HSO log without draining it (the HSO log tab reads it),
+    /// and the fast block, sent second, third, first, decodes as the seven codes, the separator
+    /// and 512 (FACT, run koeo_default_hso9). Then with the log's limit at 20,000, 30 s: the log
+    /// is trimmed instead of filling, and the codes still decode.
+    #[test]
+    fn any1_codes_from_hso9_in_the_ui() {
+        use eec_emu::sto::PulseClass;
+        let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/58665f2f/roms/ANY1.bin"));
+        if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+            return;
+        }
+        let fast = |m: &mut Machine| {
+            let blocks = m.sto_blocks().to_vec();
+            blocks.iter().find(|b| b.class == PulseClass::Fast && b.codes.len() > 1).map(|b| b.split_at_separator()).unwrap_or_else(|| panic!("no fast block: {blocks:?}"))
+        };
+        let seven = (vec![159, 121, 522, 539, 226, 565, 556], vec![512]);
+        let slice = 800_000; // one 16 ms tick at 10x
+        let mut m = crate::test_library::machine();
+        // Manual before the load: ANY1 has a bench (S4) and would open on it, with its presets.
+        m.set_inputs(|i| i.plant = Plant::None);
+        m.load(Rom::from_path(path.clone()).expect("ANY1 is in the repository")).expect("ANY1 loads");
+        assert_eq!(m.found.state, LedgerState::Beside);
+        assert_eq!((m.sto_line(), m.mil_lamp()), (Some(Pin::Hso(9)), MilLamp::NoLamp));
+        assert_eq!(m.cpu().unwrap().bus.periph.hso_log_limit, HSO_STO_LOG_LIMIT);
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 70.0, slice);
+        assert_eq!(fast(&mut m), seven);
+        assert_eq!(m.sto_log_full_at(), None);
+        let v = m.periph_view().unwrap();
+        assert!(m.hso_len() > 10_000 && !v.hso_log_full, "the log was raised, not drained: {}", m.hso_len());
+        assert_eq!(v.hso_fired, m.hso_len(), "nothing trimmed yet: the fired count is the log's");
+        // A small limit: trimmed, never full, and the decode goes on.
+        m.load(Rom::from_path(path).unwrap()).unwrap();
+        m.cpu_mut().unwrap().bus.periph.hso_log_limit = 20_000;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 30.0, slice);
+        let v = m.periph_view().unwrap();
+        assert!(m.hso_len() < 20_000 && !v.hso_log_full, "{}", m.hso_len());
+        assert!(v.hso_fired > 20_000, "the State's count is every command: {}", v.hso_fired);
+        assert_eq!(m.sto_log_full_at(), None);
+        assert_eq!(fast(&mut m), seven);
+    }
+
     /// A long session before grounding STI: the core's LSO log alone would fill after about
     /// 80 s and lose the codes; the UI keeps only STO edges, so they still decode.
     #[test]
@@ -2166,7 +2453,7 @@ pub(crate) mod tests {
         });
         assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(0), 0);
         run_sliced(&mut m, 3.0, 800_000);
-        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), m.cpu().unwrap());
+        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), None, m.cpu().unwrap());
         assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();
@@ -2181,20 +2468,32 @@ pub(crate) mod tests {
         assert!(m.engine().is_none());
     }
 
-    /// Runs a built-in routine with the machine as its host, polled between 20 ms runs as the
+    /// One run of at most `slice` states towards the routine's next grid point, then its poll
+    /// if the point is reached, as the Routines tab does ([`RoutineClock`]).
+    fn routine_step(m: &mut Machine, run: &mut eec_emu::routine::RoutineRun, clock: &mut RoutineClock, slice: u64) {
+        let now = m.cpu().unwrap().bus.periph.states;
+        let out = m.run(clock.slice(now, slice), u64::MAX, || false);
+        assert_eq!(out.stop, None);
+        if let Some(point) = clock.due(m.cpu().unwrap().bus.periph.states) {
+            m.routine_now = Some(point);
+            run.poll(m);
+        }
+    }
+
+    /// Runs a built-in routine with the machine as its host, polled on its 20 ms grid as the
     /// Routines tab does.
     fn run_routine(m: &mut Machine, file: &str) -> eec_emu::routine::RoutineRun {
         use eec_emu::routine::{self, BUILTIN, RoutineRun};
         let text = BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        let mut clock = RoutineClock::default();
+        m.routine_now = clock.due(m.cpu().unwrap().bus.periph.states);
         run.poll(m);
         for _ in 0..(600 * 50) {
             if !run.is_running() {
                 break;
             }
-            let out = m.run(100_000, u64::MAX, || false);
-            assert_eq!(out.stop, None);
-            run.poll(m);
+            routine_step(m, &mut run, &mut clock, ROUTINE_POLL_STATES);
         }
         for l in &run.log {
             eprintln!("{file} {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -2818,7 +3117,950 @@ pub(crate) mod tests {
             assert_eq!(rows.len(), 10, "{name}");
             assert_ne!(rows[0].value, crate::theme::NO_VALUE, "{name}: the strategy");
             assert!(m.found.path.as_ref().is_some_and(|p| p.is_file()), "{name}");
+            // An image its ledger withholds the definition from (F14) has none, and its card says so.
+            let rom = m.rom().unwrap();
+            let id = &m.loaded.as_ref().unwrap().identity;
+            let withheld = m.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
+            assert_eq!(m.definition_withheld, withheld, "{name}");
+            if withheld {
+                assert!(m.definition.is_none(), "{name}");
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{name}");
+            } else {
+                assert_eq!(m.definition.is_some(), m.ledger.is_some_and(|l| l.definition.is_some()), "{name}");
+            }
         }
+    }
+
+    /// A member image of the library ledger in folder `folder` whose catch code is `catch`, by
+    /// its real path (so the ledger beside it is found); `None` without the research tree.
+    fn member_rom(folder: &str, catch: &str) -> Option<Rom> {
+        let l = crate::test_library::library().ledgers.iter().find(|l| Path::new(&l.source).parent().is_some_and(|d| d.ends_with(folder))).unwrap_or_else(|| panic!("no ledger in {folder}"));
+        let m = l.members.iter().find(|m| m.catch.as_deref() == Some(catch)).unwrap_or_else(|| panic!("no member {catch} in {folder}"));
+        let path = Path::new(&l.source).parent().unwrap().join(&m.image);
+        path.parent()?.is_dir().then(|| Rom::from_path(path).expect("the member image is in the repository"))
+    }
+
+    /// U1: ANY1 opens through the ledger beside it with its definition, its pin names (A/D, HSI,
+    /// LSO, BIDI and HSO) and its key cycle: the key Off then On keeps the KAM 0x0700-0x07FF and
+    /// clears the RAM below it. Key cycle, Codes and the STI switch are enabled (S3: ANY1
+    /// declares self_test), so is the Vehicle selector's Bench (S4: ANY1 declares bench), so is
+    /// the Dashboard (S5: ANY1 declares dashboard), and so is its Engine (S8: ANY1 declares
+    /// engine).
+    #[test]
+    fn any1_opens_with_its_definition_labels_and_key_cycle() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        assert_eq!(m.strategy.map(|s| s.short_name().to_string()).as_deref(), Some("ANY1"));
+        assert!(m.definition.is_some() && !m.definition_withheld);
+        let l = m.labels;
+        assert_eq!(l.name, "ANY1");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["AM1", "LSO1", "EVR", "LSO3", "SS 3-4", "LSO5", "WAC", "FP"]);
+        assert_eq!(l.bidi, ["BIDI0", "CANP", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"]);
+        assert_eq!(&l.hso[..10], ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO"]);
+        // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
+        assert!(m.enabled(Command::KeyCycle));
+        assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
+        assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench), m.gate(Control::Dashboard)), (Ok(()), Ok(()), Ok(()), Ok(())));
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        m.break_on.watchdog = false;
+        m.run(u64::MAX, 2 * STATES_PER_SECOND, || false);
+        let ram = |m: &Machine, r: std::ops::RangeInclusive<u16>| r.map(|a| m.cpu().unwrap().bus.peek8(a)).collect::<Vec<u8>>();
+        let kam = ram(&m, 0x0700..=0x07FF);
+        assert!(kam.iter().any(|&b| b != 0), "the module has written its KAM");
+        assert!(ram(&m, 0x0100..=0x01FF).iter().any(|&b| b != 0), "and its RAM");
+        m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
+        assert!(!m.power.module_on());
+        m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
+        assert!(m.power.module_on());
+        assert_eq!(ram(&m, 0x0700..=0x07FF), kam, "KAM kept");
+        assert!(ram(&m, 0x0100..=0x01FF).iter().all(|&b| b == 0), "RAM below the KAM cleared");
+    }
+
+    /// ANY1 by its real path, so the ledger beside it (with `engine`, EDIS E4 S8) is found, with
+    /// Engine as the vehicle. `None` without the image.
+    pub(crate) fn any1_edis6_machine() -> Option<Machine> {
+        let rom = member_rom("58665f2f", "ANY1")?;
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        Some(m)
+    }
+
+    /// U7 (EDIS E4 S6): the format reaches the UI with an EDIS-6 profile, ANY1's own since S8
+    /// ([`any1_edis6_machine`]): the profile has ISC on HSO 8, AM2 on a port-out bit, [3, 3]
+    /// cylinders per injector, no TAR or SCCS and the MAF's zero-flow output at 16 counts; the
+    /// Engine segment is enabled; the PIP control runs at 3 PIPs per revolution; and under the
+    /// engine the switches are the SAW and three coils, with no Signature PIP.
+    #[test]
+    fn an_edis6_profile_loads_in_the_ui() {
+        use eec_emu::ledger::Pin;
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let e = m.profile().and_then(|p| p.engine.as_ref()).expect("ANY1's engine profile");
+        assert_eq!((e.spark_hso, e.isc, e.am1, e.am2), (5, Pin::Hso(8), Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 })));
+        assert_eq!((e.inj_hso.as_slice(), e.inj_cylinders.as_deref()), (&[6, 7][..], Some(&[3, 3][..])));
+        assert_eq!((e.ad.tar, e.ad.sccs, e.inputs.maf_zero_flow_counts), (None, None, 16));
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        assert_eq!(m.plant(), Plant::Engine);
+        assert_eq!(m.pips_per_rev(), 3.0);
+        m.break_on.watchdog = false;
+        m.run(STATES_PER_SECOND / 5, u64::MAX, || false);
+        let e = m.engine().expect("the engine");
+        let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
+        assert_eq!(got, ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
+        let (_, own) = crate::panels::engine::readouts(Some(e), None);
+        assert_eq!(own.iter().find(|r| r.label == "Ignition").map(|r| r.engine.as_str()), Some("EDIS-6"));
+    }
+
+    /// U7 (EDIS E4 S7): the plant follows ANY1's EDIS-6 profile in the Vehicle tab
+    /// ([`any1_edis6_machine`]). Hot, Start (the key to Start until the engine runs), 10 s: the
+    /// engine runs; the ISC duty readout follows HSO 8's duty, strictly between 0 and 100 %;
+    /// Fuel is above 0 with both banks fuelling three cylinders each (each bank's λ is near 1,
+    /// where one cylinder per pulse would read about three times leaner); Coil firings show A, B
+    /// and C; EGO shows two values.
+    #[test]
+    fn an_edis6_profile_runs_in_the_vehicle_tab() {
+        use eec_emu::engine::EngineMode;
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 10.0, 100_000);
+        let e = m.engine().expect("the engine");
+        assert_eq!(m.power.key(), KeyPosition::On, "the key came back from Start");
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 500.0, "running: {:?} at {:.0} rpm", e.mode(), e.state.rpm);
+        let (_, own) = crate::panels::engine::readouts(Some(e), m.readings().as_ref());
+        let shown = |label: &str| own.iter().find(|r| r.label == label).map(|r| r.engine.clone()).unwrap_or_else(|| panic!("no {label} readout"));
+        // ISC: the readout is the plant's duty, and that follows HSO 8 over its whole cycles.
+        let p = &m.cpu().unwrap().bus.periph;
+        let (hz, hso8) = p.hso_edges[8].rate(p.states, STATES_PER_SECOND / 20).expect("HSO 8 is pulsing");
+        assert!((hz * STATES_PER_SECOND as f64 - 160.0).abs() < 1.0, "ISC at 160 Hz: {}", hz * STATES_PER_SECOND as f64);
+        let isc: f64 = shown("ISC duty").trim_end_matches(" %").parse().unwrap();
+        assert!(isc > 0.0 && isc < 100.0 && (e.out.isc_duty - hso8).abs() < 0.03, "ISC {isc} %, plant {}, HSO 8 {hso8}", e.out.isc_duty);
+        // Fuel: both banks, three cylinders per pulse.
+        assert_eq!(e.fuelled_cylinders(), 6);
+        assert!(e.state.fuel_gps > 0.0 && !shown("Fuel").starts_with("0.00"), "{}", shown("Fuel"));
+        assert_eq!(e.state.lambda.len(), 2);
+        assert!(e.state.lambda.iter().all(|&l| (0.7..1.1).contains(&l)), "λ {:?}", e.state.lambda);
+        let coils = shown("Coil firings");
+        let names: Vec<&str> = coils.split(' ').map(|c| &c[..2]).collect();
+        assert_eq!(names, ["A:", "B:", "C:"], "{coils}");
+        assert!(e.ignition_status().coil_fires.iter().all(|&n| n > 0), "{coils}");
+        assert_eq!(shown("EGO").split(" / ").count(), 2, "{}", shown("EGO"));
+    }
+
+    /// U8 (EDIS E4 S8): ANY1 declares `engine`, so its own engine runs in the Vehicle tab. ANY1 by
+    /// its real path, Engine, Start (the key to Start until the engine runs), 10 s: the engine
+    /// runs on an EDIS-6 (from the type byte, 3 PIPs per revolution), its fault switches are the
+    /// SAW and three coils, the module's RPM (Ra6 / 4) follows the engine's within 2 %, and the
+    /// SAW channel (HSO 5) is lit.
+    #[test]
+    fn any1_runs_on_its_engine_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::ignition::{EdisVariant, IgnitionKind};
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        assert_eq!(m.plant(), Plant::Engine);
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 10.0, 100_000);
+        let e = m.engine().expect("the engine");
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 500.0, "running: {:?} at {:.0} rpm", e.mode(), e.state.rpm);
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
+        assert_eq!(m.pips_per_rev(), 3.0);
+        let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
+        assert_eq!(&got[1..], ["SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
+        let r = m.readings().expect("the dashboard");
+        assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
+        let saw = crate::controls::hso_channel(&m, 5).expect("a ROM");
+        assert!(matches!(saw.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO 5: {:?}", saw.kind);
+    }
+
+    /// U9 (EDIS E4 S9): ANY1 on its own engine, the 4.0 OHV, starts from the key in the UI.
+    /// Engine, hot (the Hot button's settings), the key to Start for 2 s and back to On: the engine
+    /// cranks, starts and runs by itself on the 4.0's geometry for 70 s, never below the ROM's
+    /// underspeed entry (300 rpm, ANY1.md §11.5, FACT); over the last 20 s it idles between the
+    /// underspeed exit (650 rpm) and 1500 rpm; the module's closed loop (`readings().closed_loop`)
+    /// comes on and holds on consecutive samples, and on every sample past the crank the
+    /// dashboard's closed loop is the phase's (the open-loop flag clear with every chain item
+    /// passing, so the strategy's mid-pass clear of R98.2 reads open in both). (On the first run the module brought its after-start idle down at 33-35 s with
+    /// the idle-air duty falling from 0.33 to 0.14, and the speed dipped to 619 rpm before it
+    /// settled at about 753.)
+    #[test]
+    fn any1_starts_from_the_key_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::For(2.0)), Origin::Ui).unwrap();
+        run_sliced(&mut m, 2.5, 100_000);
+        assert_eq!(m.power.key(), KeyPosition::On, "the key came back from Start");
+        let e = m.engine().expect("the engine");
+        assert_eq!(e.mode(), EngineMode::Run, "started in 2 s of cranking");
+        assert_eq!((e.cfg.geometry.firing_order.as_slice(), e.cfg.geometry.displacement_l), (&[1u8, 4, 2, 5, 3, 6][..], 4.0), "the 4.0 OHV");
+        let (mut closed_at, mut run) = (None, 0);
+        for t in 0..70 {
+            run_sliced(&mut m, 1.0, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running at {t} s");
+            let rpm = e.state.rpm;
+            assert!(rpm > 300.0, "above the underspeed entry: {rpm:.0} at {t} s");
+            if t >= 50 {
+                assert!(rpm > 650.0 && rpm < 1500.0, "idling between 650 and 1500 rpm: {rpm:.0} at {t} s");
+            }
+            let closed = m.readings().expect("the dashboard").closed_loop;
+            let phase = m.phase().expect("a ROM").phase;
+            if matches!(phase, StartPhase::ClosedLoop | StartPhase::OpenLoop | StartPhase::WarmUp | StartPhase::AfterStart) {
+                assert_eq!(closed, phase == StartPhase::ClosedLoop, "the dashboard's closed loop is the phase's at {t} s ({phase:?})");
+            }
+            run = if closed { run + 1 } else { 0 };
+            if closed_at.is_none() && run >= 2 {
+                closed_at = Some(t - 1);
+            }
+        }
+        assert!(closed_at.is_some(), "the loop closed and stayed closed");
+    }
+
+    /// U9 (EDIS E4 S9): the built-in KOER routine on ANY1's own engine in the UI, the machine as its
+    /// host. Its result is the one `routines_any1_koer` pins on the core: both checks pass (the
+    /// codes a pass after the routine's goose, and the engine running).
+    #[test]
+    fn the_koer_routine_runs_on_any1_in_the_ui() {
+        use eec_emu::routine::{LogKind, RunStatus};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        m.break_on.watchdog = false;
+        let run = run_routine(&mut m, "koer.routine");
+        let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
+        assert!(run.log.iter().any(|l| l.line == 17 && l.text == "codes pass"), "{:#?}", run.log);
+        assert!(!m.inputs().sti_grounded, "the routine opened STI again");
+    }
+
+    /// EDIS E4 branch review: ANY1's ledger gives its own stoichiometric ratio (14.64, the
+    /// immediate 0x117C at 0x7ABF), so the Dashboard's Target AFR has a value in open loop (the
+    /// module's Lambse1 times 14.64) and a λ table offers the AFR view. Without the ratio both are
+    /// drawn disabled with the reason.
+    #[test]
+    fn any1_dashboard_shows_target_afr() {
+        use crate::instruments::{afr_toggle, target_afr};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        let stoich = m.ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value);
+        assert_eq!(stoich, Some(14.64));
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 4.0, 100_000);
+        let r = m.readings().expect("the dashboard");
+        assert!(!r.closed_loop, "open loop 4 s after the start");
+        let afr = target_afr(Some(r.lambse1), stoich).expect("a ratio").expect("a reading");
+        assert!((afr - r.lambse1 * 14.64).abs() < 1e-9 && (9.0..16.0).contains(&afr), "Target AFR {afr:.2} (λ {:.3})", r.lambse1);
+        assert_eq!(afr_toggle(true, stoich), Some(Ok(14.64)));
+        assert_eq!(afr_toggle(false, stoich), None);
+        assert_eq!(target_afr(Some(r.lambse1), None), Err(crate::gates::NO_STOICH));
+        assert_eq!(afr_toggle(true, None), Some(Err(crate::gates::NO_STOICH)));
+    }
+
+    /// The user's path to KOER on ANY1: Engine, Start (the key held until the engine runs), 6 s of
+    /// running, then the built-in KOER routine, polled on its grid. It ends as from a stopped
+    /// engine: the codes a pass (L17) and the engine still running (L18). Then the strategy
+    /// starts over by itself about 4.1 s after STI opens (ANY1.md section 11.14).
+    #[test]
+    fn the_koer_routine_runs_on_a_running_any1_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::routine::{self, BUILTIN, LogKind, RoutineRun, RunStatus};
+        let Some(mut m) = any1_edis6_machine() else { return };
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        run_sliced(&mut m, 6.0, 100_000);
+        assert_eq!(m.engine().map(|e| e.mode()), Some(EngineMode::Run), "running before Run KOER");
+        let text = BUILTIN.iter().find(|(f, _)| *f == "koer.routine").unwrap().1;
+        let mut run = RoutineRun::new(routine::parse(text).unwrap());
+        let mut clock = RoutineClock::default();
+        m.routine_now = clock.due(m.cpu().unwrap().bus.periph.states);
+        run.poll(&mut m);
+        // The richest fuelled mixture before the goose, for the log (ANY1.md section 11.14: a
+        // rich pass there is a timing coincidence, not pinned).
+        let mut richest = f64::MAX;
+        while run.is_running() {
+            routine_step(&mut m, &mut run, &mut clock, ROUTINE_POLL_STATES);
+            let e = m.engine().expect("the engine");
+            if run.log.iter().all(|l| l.line < 12) && e.mode() == EngineMode::Run && e.state.mode_s > 1.0 && e.state.lambda.mean() > 0.0 {
+                richest = richest.min(e.state.lambda.mean());
+            }
+        }
+        for l in &run.log {
+            eprintln!("koer.routine {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+        }
+        eprintln!("richest λ before the goose {richest:.3}");
+        let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+        assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
+        assert!(m.engine().is_some_and(|e| e.mode() == EngineMode::Run && !e.state.stalled), "still running");
+        // The strategy starts over by itself once STI is open after the test (self-test state
+        // 27, 0x422B: its 8 Hz count at 0x01E2 past 0x20, then 0x44A3 resets the stack, clears
+        // RAM 0x24-0x6FF at 0x2032 and enters the key-on path at 0x21E2): Putmr goes back to 0
+        // about 4.1 s after STI opens, with no watchdog reset and no power cycle.
+        let putmr = |m: &Machine| m.cpu().unwrap().bus.peek16(0x0140);
+        let (opened, cycles) = (m.cpu().unwrap().states, m.power.power_cycles());
+        let mut last = putmr(&m);
+        let mut restart = None;
+        while restart.is_none() && m.cpu().unwrap().states < opened + 6 * STATES_PER_SECOND {
+            assert_eq!(m.run(10_000, u64::MAX, || false).stop, None);
+            let now = putmr(&m);
+            if now < last {
+                restart = Some((m.cpu().unwrap().states - opened) as f64 / STATES_PER_SECOND as f64);
+            }
+            last = now;
+        }
+        let after = restart.expect("the strategy starts over after STI opens");
+        assert!((4.0..4.3).contains(&after), "{after:.3} s after STI opened");
+        assert_eq!((m.cpu().unwrap().stats.watchdog_resets, m.power.power_cycles()), (0, cycles));
+        assert!(m.power.module_on());
+        // The restarted strategy fuels as at a start while the engine still turns at idle: its
+        // phase goes through Crank with the engine above 600 rpm. Whether the engine then dies
+        // or catches is the plant's rich limit (INFERENCE): on this timing it dies.
+        let mut crank_rpm = 0.0f64;
+        for _ in 0..20 {
+            assert_eq!(m.run(100_000, u64::MAX, || false).stop, None);
+            let e = m.engine().unwrap();
+            if m.phase().unwrap().phase == StartPhase::Crank {
+                crank_rpm = crank_rpm.max(e.state.rpm);
+            }
+        }
+        assert!(crank_rpm > 600.0, "Crank at {crank_rpm:.0} rpm");
+        eprintln!("restart {after:.3} s after STI opened; Crank at up to {crank_rpm:.0} rpm");
+    }
+
+    /// A routine polled on its grid ([`RoutineClock`]) runs the same whatever the runs between
+    /// polls: ANY1 started from the key, then STI grounded, a wait on the module's idle-up, a
+    /// throttle blip and STI open, in runs of 20,000, 33,333 and 100,000 states. Polled where a
+    /// run happened to stop, a step moved by up to a run and the engine and module went on
+    /// differently (the KOER routine's engine stopped in the UI's frames and ran on in 20 ms
+    /// runs).
+    #[test]
+    fn a_routine_runs_the_same_in_any_slice() {
+        use eec_emu::routine::{self, RoutineRun};
+        let text = "start\nwait 2\nsti ground\nwait until rpm >= 1350 timeout 30\nwait 0.37\nthrottle 20\nwait 0.31\nthrottle 0\nwait 1\nsti open\nwait 0.5\n";
+        let end = |slice: u64| {
+            let mut m = any1_edis6_machine()?;
+            m.break_on.watchdog = false;
+            let mut run = RoutineRun::new(routine::parse(text).unwrap());
+            let mut clock = RoutineClock::default();
+            m.routine_now = clock.due(m.cpu().unwrap().bus.periph.states);
+            run.poll(&mut m);
+            while run.is_running() {
+                routine_step(&mut m, &mut run, &mut clock, slice);
+            }
+            assert_eq!((run.status.clone(), run.failed), (eec_emu::routine::RunStatus::Finished, 0), "{:#?}", run.log);
+            let c = m.cpu().unwrap();
+            let e = m.engine().unwrap();
+            Some((c.states, c.pc, c.bus.mem[..0x1000].to_vec(), e.state.rpm.to_bits(), run.log.iter().map(|l| l.t.to_bits()).collect::<Vec<_>>()))
+        };
+        let Some(a) = end(100_000) else { return };
+        assert_eq!(end(20_000).unwrap(), a, "20,000-state runs");
+        assert_eq!(end(33_333).unwrap(), a, "33,333-state runs");
+    }
+
+    /// The tachometer's red zone is the strategy's rev limit where its ledger gives one: ANY1's
+    /// half-fuel PIP period (0xC316 = 1602 counts of 2.4 µs, 3.845 ms) at its 3 PIPs per
+    /// revolution, 5202 rpm (FACT, ANY1.md section 11.3). A9L's ledger gives none: 6000.
+    #[test]
+    fn the_tachometer_red_zone_is_the_strategys_rev_limit() {
+        use crate::instruments::{DashValues, TACH_RED, dash_gauges};
+        let Some(m) = any1_edis6_machine() else { return };
+        let r = m.rev_limit_rpm().expect("ANY1's rev limit");
+        assert!((r - 5202.0).abs() < 1.0, "{r:.1}");
+        let v = |red_rpm| DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None, red_rpm };
+        assert_eq!(dash_gauges(&v(Some(r)), 300.0, 150.0).0.red_from, Some(r));
+        assert_eq!(dash_gauges(&v(None), 300.0, 150.0).0.red_from, Some(TACH_RED));
+        let Some(a) = a9l() else { return };
+        assert_eq!(a.rev_limit_rpm(), None);
+    }
+
+    /// The grid: the first poll is due at once, then one every 20 ms of states; a run is cut at
+    /// the next point; a late poll moves to the next point after it; a clock that went back
+    /// starts again.
+    #[test]
+    fn the_routine_clock_keeps_its_grid() {
+        let mut c = RoutineClock::default();
+        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.due(1000), Some(1000));
+        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.slice(61_000, 1_000_000), 40_000);
+        assert_eq!(c.slice(61_000, 7), 7);
+        assert_eq!(c.due(100_999), None);
+        assert_eq!(c.due(101_003), Some(101_000), "the grid point, not the instant");
+        assert_eq!(c.slice(101_003, 1_000_000), 99_997, "the grid, not the late poll");
+        assert_eq!(c.due(450_000), Some(401_000), "late: the last point reached, and the next is after it");
+        assert_eq!(c.slice(450_000, 1_000_000), 51_000);
+        assert_eq!(c.due(5), Some(5), "a reset");
+        assert_eq!(c.slice(5, 1_000_000), ROUTINE_POLL_STATES);
+    }
+
+    /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
+    /// definition (their tables read raw), and the card's Definition row is off with "No
+    /// definition for this ROM"; GUM0, whose axes are ANY1.bin's, has the definition and a tick.
+    /// The Copy bundle follows: GUM0's names the ledger's entry at 0xD0EE, the four's do not.
+    #[test]
+    fn a_differing_member_shows_no_definition() {
+        for catch in ["KIP0", "LAG0", "M3Y", "RAT1", "GUM0"] {
+            let Some(rom) = member_rom("58665f2f", catch) else { return };
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert_eq!(m.found.state, LedgerState::Beside, "{catch}");
+            let rows = crate::gates::identity_rows(&m);
+            assert_eq!(rows[4].label, "Definition");
+            // The Copy bundle at a spark table the ledger defines (0xD0EE), before any run.
+            let copy = m.lookup_details(LookupKind::Table, 0xD0EE);
+            if catch == "GUM0" {
+                assert!(m.definition.is_some() && !m.definition_withheld);
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::gates::HAS, ""));
+                assert!(copy.unwrap().contains("- Ledger entry: table.spark_lom_sea,"));
+            } else {
+                assert!(m.definition.is_none() && m.definition_withheld, "{catch}");
+                assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{catch}");
+                let e = copy.expect_err(catch);
+                assert!(e.ends_with("the ledger's definition is withheld from this image"), "{catch}: {e}");
+            }
+            // The other capabilities are the ledger's: Key cycle ticked.
+            assert_eq!((rows[7].label, rows[7].value.as_str()), ("Key cycle", crate::gates::HAS), "{catch}");
+        }
+    }
+
+    /// The scene of shots 64-67: ANY1 in Manual with the PIP control at 1500 rpm and the A/D
+    /// inputs of run `lookups_1500` (MAF 0x180, ECT 0x100, ACT 0x180), 10 s. The PIP generator
+    /// runs at 3 PIPs per revolution (75 Hz); the load-management spark table at sea level is
+    /// looked up with its 10 columns and confirmed; a defined curve has a live input; SAW, INJ1
+    /// and INJ2 switch on their HSO channels.
+    #[test]
+    fn any1_manual_pip_drives_its_tables_and_hso_channels() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        // Manual before the load, so the bench's KOEO presets (S4) never apply.
+        m.set_inputs(|i| i.plant = Plant::None);
+        m.load(rom).unwrap();
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 1500.0;
+        });
+        for (ch, v) in [(6, 0x180), (8, 0x100), (9, 0x180)] {
+            m.set_ad(ch, v);
+        }
+        run_sliced(&mut m, 10.0, 100_000);
+        let p = &m.cpu().unwrap().bus.periph;
+        let pip = crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.expect("the PIP generator").0;
+        assert!((pip - 75.0).abs() < 1.0, "{pip} Hz");
+        let d = m.definition.as_ref().unwrap();
+        let t = d.table_at(0xD0EE).expect("table 0xD0EE");
+        assert_eq!(t.name, "Load-management spark, sea level");
+        let hit = m.cursor.get(0xD0EE).expect("0xD0EE looked up");
+        assert_eq!(hit.ncols, 10);
+        assert_eq!(eec_emu::tables::confirmed(t, &m.cursor), Some(true), "{hit:?}");
+        assert!(d.functions.iter().any(|f| m.cursor.get_fn(f.addr).is_some()), "a defined curve is read");
+        for ch in [5, 6, 7] {
+            let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states);
+            assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
+        }
+    }
+
+    /// The scene of shots 81-82: ANY1 in Manual with the PIP control at 2000 rpm (it converts at
+    /// `pips_per_rev()`, 3) and the A/D inputs of run `closed_loop` (ECT 0x8C counts, a hot start;
+    /// A/C low as in the run). Manual drives no IDM wave; ANY1 closes the loop without one (FACT,
+    /// a session run with and without IDM at 300 Hz: open at 20 s, closed at 20.5 s in both).
+    /// Every A/D channel is set, since the bench's KOEO presets stay on the sliders.
+    fn any1_closed_loop_scene(m: &mut Machine) {
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 2000.0;
+            i.pins[4] = false;
+        });
+        for ch in 0..16 {
+            m.set_ad(ch, 0x200);
+        }
+        for (ch, v) in [(3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+            m.set_ad(ch, v);
+        }
+    }
+
+    /// U6 (EDIS E4 S5): ANY1's dashboard in the UI. After 20 s in the closed-loop scene the
+    /// module is still in open loop (its open-loop flag R98.2 set), and by 25 s it is closed: the
+    /// readings follow the inverted flag. RPM is the module's Ra6 / 4 (1998 ± 4). The profile maps
+    /// no `fuel_in_sync`, so `reading_role` is false for it (the Sequential lamps draw disabled)
+    /// and true for every other lamp's role.
+    #[test]
+    fn any1_readings_in_the_ui() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::None);
+        m.load(rom).unwrap();
+        m.break_on.watchdog = false;
+        any1_closed_loop_scene(&mut m);
+        assert_eq!(m.pips_per_rev(), 3.0);
+        run_sliced(&mut m, 20.0, 100_000);
+        let r98 = |m: &Machine| m.cpu().unwrap().bus.peek8(0x0098);
+        let open = m.readings().expect("the dashboard");
+        assert_eq!((r98(&m) & 4, open.closed_loop), (4, false), "20 s");
+        run_sliced(&mut m, 5.0, 100_000);
+        let r = m.readings().expect("the dashboard");
+        assert_eq!((r98(&m) & 4, r.closed_loop), (0, true), "25 s");
+        assert!((r.rpm - 1998.0).abs() <= 4.0, "{} rpm", r.rpm);
+        assert!(!r.fuel_in_sync);
+        assert!(!m.reading_role("fuel_in_sync"));
+        for (label, role, ..) in crate::panels::engine::ECU_LAMPS {
+            assert_eq!(m.reading_role(role), role != "fuel_in_sync", "{label}");
+        }
+    }
+
+    /// U5 (EDIS E4 S4): ANY1 declares `bench`, so it opens on the Bench like A9L. The bench holds
+    /// A/C (HSI 4) low and drives the IDM heartbeat on HSI 7 at 2 kHz; both are the bench's lines,
+    /// shown as driven by it (indicators, not switches), and a switch the user sets on either
+    /// changes nothing. Manual gives both back, the heartbeat stopped.
+    #[test]
+    fn any1_bench_drives_idm_and_holds_ac_low() {
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!((m.gate(Control::VehicleBench), m.plant()), (Ok(()), Plant::Bench));
+        assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "the bench's KOEO presets");
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| {
+            i.pins[4] = true;
+            i.pins[7] = true;
+        });
+        run_sliced(&mut m, 1.0, 100_000);
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (Some(Driver::Bench), Some(Driver::Bench)));
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
+        for i in [4, 7] {
+            let c = crate::controls::hsi_pin(&m, i, false);
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(_)), "HSI {i}: an indicator, {:?}", c.kind);
+        }
+        // Manual: the user's switches again, and no heartbeat.
+        m.set_inputs(|i| i.plant = Plant::None);
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7), p.hsi_square_wave(7)), (None, None, 0));
+        assert_eq!(p.hsi_pins() >> 4 & 1, 1, "the user's A/C switch");
+    }
+
+    /// VET1 opens through the ledger beside it with every capability ANY1 has: every gate is
+    /// open, the identity card ticks each one, and its pins carry its names: six injectors on
+    /// HSO 0-5, the SAW on HSO 8, the STO on LSO 5, and the DUCE channels ISC, EVR, CANP and TCC.
+    /// Its STI is an A/D line (ad11, EGO1's channel): the switch holds the channel at its grounded
+    /// counts, and no HSI pin is pulled.
+    #[test]
+    fn vet1_opens_with_every_capability() {
+        use eec_emu::ledger::Capability;
+        let Some(rom) = member_rom("50a1cbf8", "VET1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        let p = m.profile().unwrap();
+        assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Ok(()), "{c:?}");
+        }
+        let rows = crate::gates::identity_rows(&m);
+        for r in &rows[4..] {
+            let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+            assert_eq!(r.value, want, "{}", r.label);
+        }
+        let l = m.labels;
+        assert_eq!(l.name, "VET1");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "HSI1", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["TAD", "SS 3-4", "LSO2", "LSO3", "TAB", "STO", "WAC", "FP"]);
+        assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "HSO6", "HSO7", "SAW"]);
+        assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "TCC", "DCO5", "DCO6", "DCO7"]);
+        assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 0.5, 100_000);
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!(p.ad_hold, Some((11, 480)), "the switch holds ad11 at its grounded counts");
+        assert_eq!(p.hsi_pins() & 0x08, 0x08, "HSI 3 is not pulled");
+        m.set_inputs(|i| i.sti_grounded = false);
+        run_sliced(&mut m, 0.1, 100_000);
+        assert_eq!(m.cpu().unwrap().bus.periph.ad_hold, None);
+    }
+
+    /// VET1 on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs,
+    /// then on until the module closes the loop (about 20 s) and 40 s past it, never below
+    /// 650 rpm: it runs on an EDIS-6 at 3 PIPs per revolution with all six injectors pulsing on
+    /// HSO 0-5 and the SAW on HSO 8, synced on the camshaft signal, the module's RPM within 2 % of
+    /// the engine's, the ISC readout the DUCE channel 0 duty and the State pane's DUCE row
+    /// showing it (`engine_vet1::vet1_hot_key_start_idles` runs the same start for 60 s).
+    #[test]
+    fn vet1_runs_on_its_engine_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::ignition::{EdisVariant, IgnitionKind};
+        use eec_emu::ledger::Pin;
+        let Some(rom) = member_rom("50a1cbf8", "VET1") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Engine);
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        let mut t = 0.0;
+        while !m.readings().is_some_and(|r| r.closed_loop) {
+            run_sliced(&mut m, 0.25, 100_000);
+            t += 0.25;
+            assert!(t <= 30.0, "the loop closes within 30 s");
+        }
+        for i in 0..160 {
+            run_sliced(&mut m, 0.25, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 650.0, "running {:.2} s past the loop closing: {:?} at {:.0} rpm", i as f64 * 0.25, e.mode(), e.state.rpm);
+        }
+        let e = m.engine().expect("the engine");
+        assert!(m.readings().is_some_and(|r| r.closed_loop && r.synced), "closed loop, synced");
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
+        assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (3.0, 6));
+        for ch in [0, 1, 2, 3, 4, 5, 8] {
+            let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
+        }
+        let r = m.readings().expect("the dashboard");
+        assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
+        let v = m.periph_view().expect("a ROM");
+        let duce = Pin::duce_duty(&m.cpu().unwrap().bus, 0);
+        assert!(duce > 0.05 && duce < 0.95 && v.duce[0] == duce && (e.out.isc_duty - duce).abs() < 0.03, "ISC {duce}, plant {}", e.out.isc_duty);
+        let (_, own) = crate::panels::engine::readouts(Some(e), Some(&r));
+        let isc: f64 = own.iter().find(|r| r.label == "ISC duty").map(|r| r.engine.trim_end_matches(" %").parse().unwrap()).expect("ISC duty");
+        assert!((isc / 100.0 - e.out.isc_duty).abs() < 0.01, "ISC readout {isc} %");
+    }
+
+    /// The built-in KOEO routine passes on VET1 with the Bench: STI through the switch (ad11 held
+    /// at 480 counts), A/C low, the IDM heartbeat, the pump monitor on ad4 following the pump:
+    /// 111, separator, 111 from LSO 5.
+    #[test]
+    fn the_koeo_routine_passes_on_vet1_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("50a1cbf8", "VET1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// U5: the built-in KOEO routine (`expect codes pass`) on ANY1 with the Bench, the machine as
+    /// its host at test speed: it passes, 111 then 111 after the separator, from HSO 9.
+    #[test]
+    fn the_koeo_routine_passes_on_any1_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        assert!(run.log.iter().any(|l| l.text == "codes pass"));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// Opening ANY1 over A9L with the Bench still selected (File > Open reuses one machine): the
+    /// bench is ANY1's, not A9L's. It holds A/C low and drives the IDM heartbeat at 2 kHz, its
+    /// KOEO presets are set, and the KOEO routine passes.
+    #[test]
+    fn any1_opened_over_a9l_on_the_bench_gets_its_own_bench() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(mut m) = a9l() else { return };
+        assert_eq!(m.plant(), Plant::Bench);
+        let Some(rom) = member_rom("58665f2f", "ANY1") else { return };
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        assert_eq!(m.owned_hsi(), 0x90, "ANY1's rest-low A/C and IDM heartbeat");
+        assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "ANY1's KOEO presets");
+        m.break_on.watchdog = false;
+        run_sliced(&mut m, 1.0, 100_000);
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
+        run_sliced(&mut m, 2.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// The reverse: A9L opened over ANY1 on the Bench gets A9L's bench. HSI 4 and 7 are the
+    /// user's again, no IDM heartbeat runs, A9L's KOEO presets are set and its KOEO passes.
+    #[test]
+    fn a9l_opened_over_any1_on_the_bench_gets_its_own_bench() {
+        use eec_emu::routine::RunStatus;
+        let Some(any1) = member_rom("58665f2f", "ANY1") else { return };
+        let Some(a9l_rom) = a9l().and_then(Machine::into_rom) else { return };
+        let mut m = crate::test_library::machine();
+        m.load(any1).unwrap();
+        assert_eq!((m.plant(), m.owned_hsi()), (Plant::Bench, 0x90));
+        m.load(a9l_rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        assert_eq!(m.owned_hsi(), 0, "A9L's bench owns no HSI line");
+        assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (None, None));
+        let want: Vec<_> = m.profile().unwrap().bench.as_ref().unwrap().koeo_ad.clone();
+        for (ch, v) in want {
+            assert_eq!(m.ad_values[ch], v, "A9L's KOEO preset on A/D {ch}");
+        }
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(7), 0, "no IDM heartbeat");
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.failed), (RunStatus::Finished, 0));
+        assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(7), 0, "no IDM heartbeat");
+    }
+
+    /// T4J1 opens through the ledger beside it with every capability ANY1 has: every gate is
+    /// open, the identity card ticks each one but DCL, and its pins carry its names: six
+    /// injectors on HSO 0-5, fans on HSO 6 and 7, the SAW on HSO 8, KI on HSI 1, the STO on LSO 5
+    /// and the DUCE channels ISC, EVR, CANP and HEDF. Its STI is an A/D line (ad11, EGO1's
+    /// channel): the switch holds the channel at its grounded counts, and no HSI pin is pulled.
+    #[test]
+    fn t4j1_opens_with_every_capability() {
+        use eec_emu::ledger::Capability;
+        let Some(rom) = member_rom("CZAW0-e708e5b1", "T4J1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        let p = m.profile().unwrap();
+        assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Ok(()), "{c:?}");
+        }
+        let rows = crate::gates::identity_rows(&m);
+        for r in &rows[4..] {
+            let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+            assert_eq!(r.value, want, "{}", r.label);
+        }
+        let l = m.labels;
+        assert_eq!(l.name, "T4J1");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
+        assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "EDF", "FAN2", "SAW"]);
+        assert_eq!(l.dco, ["ISC", "EVR", "CANP", "HEDF", "DCO4", "DCO5", "DCO6", "DCO7"]);
+        assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 0.5, 100_000);
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!(p.ad_hold, Some((11, 480)), "the switch holds ad11 at its grounded counts");
+        m.set_inputs(|i| i.sti_grounded = false);
+        run_sliced(&mut m, 0.1, 100_000);
+        assert_eq!(m.cpu().unwrap().bus.periph.ad_hold, None);
+    }
+
+    /// T4J1 on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs,
+    /// then on until the module closes the loop and 40 s past it, never below 650 rpm: it runs on
+    /// an EDIS-6 at 3 PIPs per revolution (no selector: the SAW output alone gives EDIS) with all
+    /// six injectors pulsing on HSO 0-5 and the SAW on HSO 8, synced on the camshaft signal, with
+    /// no stored code, the module's RPM within 2 % of the engine's and the ISC readout the DUCE
+    /// channel 0 duty (`engine_t4j1::t4j1_hot_key_start_idles` runs the same start for 60 s).
+    #[test]
+    fn t4j1_runs_on_its_engine_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::ignition::{EdisVariant, IgnitionKind};
+        use eec_emu::ledger::Pin;
+        let Some(rom) = member_rom("CZAW0-e708e5b1", "T4J1") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Engine);
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        let mut t = 0.0;
+        while !m.readings().is_some_and(|r| r.closed_loop) {
+            run_sliced(&mut m, 0.25, 100_000);
+            t += 0.25;
+            assert!(t <= 30.0, "the loop closes within 30 s");
+        }
+        for i in 0..160 {
+            run_sliced(&mut m, 0.25, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 650.0, "running {:.2} s past the loop closing: {:?} at {:.0} rpm", i as f64 * 0.25, e.mode(), e.state.rpm);
+        }
+        let e = m.engine().expect("the engine");
+        assert!(m.readings().is_some_and(|r| r.synced), "synced");
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
+        assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (3.0, 6));
+        for ch in [0, 1, 2, 3, 4, 5, 8] {
+            let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
+        }
+        let b = &m.cpu().unwrap().bus;
+        assert!((0..11u16).all(|i| b.peek8(0x07E7 + i) == 0), "no stored code");
+        let r = m.readings().expect("the dashboard");
+        assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
+        let v = m.periph_view().expect("a ROM");
+        let duce = Pin::duce_duty(&m.cpu().unwrap().bus, 0);
+        assert!(duce > 0.05 && duce < 0.95 && v.duce[0] == duce && (e.out.isc_duty - duce).abs() < 0.03, "ISC {duce}, plant {}", e.out.isc_duty);
+    }
+
+    /// The built-in KOEO routine passes on T4J1 with the Bench: STI through the switch (ad11 held
+    /// at 480 counts), A/C low, the EDIS key-on IDM pulse, BP, OCC following the six outputs (two
+    /// on HSO pins) and the pump monitor on ad4: 111, separator, 111 from LSO 5.
+    #[test]
+    fn the_koeo_routine_passes_on_t4j1_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("CZAW0-e708e5b1", "T4J1") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// ANTI opens through the ledger beside it with every capability ANY1 has: every gate is
+    /// open, the identity card ticks each one but DCL, and its pins carry its names: four
+    /// injectors on HSO 0-3, the wastegate valve on HSO 6, the SAW on HSO 8, MAP on HSI 2, the STO
+    /// on LSO 5 and the DUCE channels ISC, EVR and CANP. Its STI is an A/D line (ad11, the EGO
+    /// channel): the switch holds the channel at its grounded counts, and no HSI pin is pulled.
+    #[test]
+    fn anti_opens_with_every_capability() {
+        use eec_emu::ledger::Capability;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        let p = m.profile().unwrap();
+        assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Ok(()), "{c:?}");
+        }
+        let rows = crate::gates::identity_rows(&m);
+        for r in &rows[4..] {
+            let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+            assert_eq!(r.value, want, "{}", r.label);
+        }
+        assert_eq!(m.pips_per_rev(), 2.0);
+        let l = m.labels;
+        assert_eq!(l.name, "ANTI");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "FPM", "AD5", "MAF", "TP", "ECT", "ACT", "ADA", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "MAP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
+        assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "HSO4", "HSO5", "WGCV", "HSO7", "SAW"]);
+        assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"]);
+        assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 0.5, 100_000);
+        let p = &m.cpu().unwrap().bus.periph;
+        assert_eq!(p.ad_hold, Some((11, 480)), "the switch holds ad11 at its grounded counts");
+        m.set_inputs(|i| i.sti_grounded = false);
+        run_sliced(&mut m, 0.1, 100_000);
+        assert_eq!(m.cpu().unwrap().bus.periph.ad_hold, None);
+    }
+
+    /// ANTI on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs,
+    /// then on until the module closes the loop and 40 s past it, never below 780 rpm: it runs on
+    /// an EDIS-4 at 2 PIPs per revolution (the type byte 0xCF36 from 4) with all four injectors
+    /// pulsing on HSO 0-3 and the SAW on HSO 8, synced on the camshaft signal, with no stored
+    /// code, the module's RPM within 2 % of the engine's and the ISC readout the DUCE channel 0
+    /// duty (`engine_anti::anti_hot_key_start_idles` runs the same start for 60 s).
+    #[test]
+    fn anti_runs_on_its_engine_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::ignition::{EdisVariant, IgnitionKind};
+        use eec_emu::ledger::Pin;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Engine);
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        let mut t = 0.0;
+        while !m.readings().is_some_and(|r| r.closed_loop) {
+            run_sliced(&mut m, 0.25, 100_000);
+            t += 0.25;
+            assert!(t <= 40.0, "the loop closes within 40 s");
+        }
+        for i in 0..160 {
+            run_sliced(&mut m, 0.25, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 780.0, "running {:.2} s past the loop closing: {:?} at {:.0} rpm", i as f64 * 0.25, e.mode(), e.state.rpm);
+        }
+        let e = m.engine().expect("the engine");
+        assert!(m.readings().is_some_and(|r| r.synced), "synced");
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis4));
+        assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (2.0, 4));
+        for ch in [0, 1, 2, 3, 8] {
+            let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
+        }
+        let b = &m.cpu().unwrap().bus;
+        assert!((0..11u16).all(|i| b.peek8(0x0758 + i) == 0), "no stored code");
+        let r = m.readings().expect("the dashboard");
+        assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
+        let v = m.periph_view().expect("a ROM");
+        let duce = Pin::duce_duty(&m.cpu().unwrap().bus, 0);
+        assert!(duce > 0.05 && duce < 0.95 && v.duce[0] == duce && (e.out.isc_duty - duce).abs() < 0.03, "ISC {duce}, plant {}", e.out.isc_duty);
+    }
+
+    /// The built-in KOEO routine passes on ANTI with the Bench: STI through the switch (ad11 held
+    /// at 480 counts), A/C low, the EDIS key-on IDM pulse, MAP and OCC following the three
+    /// outputs (one an HSO pin, one a DUCE channel): 111, separator, 111 from LSO 5.
+    #[test]
+    fn the_koeo_routine_passes_on_anti_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
+    }
+
+    /// The PIP control's rate: the engine profile's (A9L 4); else half the ledger's cylinders
+    /// (ANY1, T4J1 and VET1 3, ANTI 2); else 4 (no ledger). For ANY1 the image's own PIP count
+    /// per engine cycle equals its cylinders.
+    #[test]
+    fn pips_per_rev_follows_the_ledger() {
+        for (folder, catch, want) in [("58665f2f", "ANY1", 3.0), ("CZAW0-e708e5b1", "T4J1", 3.0), ("50a1cbf8", "VET1", 3.0), ("GHAJ0", "ANTI", 2.0), ("GUFB", "A9L", 4.0)] {
+            let Some(rom) = member_rom(folder, catch) else { return };
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert_eq!(m.pips_per_rev(), want, "{catch}");
+            if catch == "ANY1" {
+                let l = m.ledger.unwrap();
+                let pipsc = l.scalar("pipsc").and_then(|s| s.addr).expect("scalar.pipsc");
+                let cylinders: u8 = l.description.feature("cylinders").and_then(|f| f.v.as_deref()).unwrap().parse().unwrap();
+                assert_eq!(m.cpu().unwrap().bus.peek8(pipsc), cylinders);
+                assert_eq!(cylinders as f64 / 2.0, want);
+            }
+        }
+        assert_eq!(machine(spin_rom()).pips_per_rev(), DEFAULT_PIPS_PER_REV);
     }
 
     /// With the library and an index, a copy of A9L in a folder of its own gets an extends

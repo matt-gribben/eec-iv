@@ -5,7 +5,7 @@
 //! cargo run --release --example identity_groups                 # groups and folder splits
 //! cargo run --release --example identity_groups -- --dynamic     # also: executed vs walked code
 //! cargo run --release --example identity_groups -- --golden      # rewrite tests/data/identity-golden.tsv
-//! cargo run --release --example identity_groups -- --signatures  # rewrite research/09-calibrations/GUFB/code.sig
+//! cargo run --release --example identity_groups -- --signatures  # rewrite the code.sig of GUFB, 58665f2f (ANY1), GHAJ0, CZAW0-e708e5b1 and 50a1cbf8
 //! ```
 //!
 //! For each group: the strategy id, the reached code, and each member's path (relative to
@@ -245,5 +245,21 @@ fn main() {
         let out = here.join("../research/09-calibrations/GUFB/code.sig");
         std::fs::write(&out, sig.to_bytes()).unwrap();
         println!("wrote {} ({} instructions)", out.display(), sig.entries.len());
+        // ANY1 (58665f2f), the reference image of the first native EDIS ledger; the signature's
+        // name is the ledger's `strategy`, as the loader requires.
+        let any1 = images.iter().find(|im| im.path == "58665f2f/roms/ANY1.bin").expect("eecanalyzer ANY1 in the catalog");
+        let sig = CodeSignature::of(&any1.bus, &any1.map, "58665f2f", any1.id.key());
+        let out = here.join("../research/09-calibrations/58665f2f/code.sig");
+        std::fs::write(&out, sig.to_bytes()).unwrap();
+        println!("wrote {} ({} instructions, key {})", out.display(), sig.entries.len(), any1.id.key());
+        // The native EDIS ledgers whose definitions apply (EDIS E4 step S1b): each signature is
+        // named after its ledger's `strategy` and taken from the ledger's reference image.
+        for (strategy, image) in [("GHAJ0", "GHAJ0/roms/ANTI.bin"), ("CZAW0-e708e5b1", "CZAW0-e708e5b1/roms/T4J1.BIN"), ("50a1cbf8", "50a1cbf8/roms/VET1.BIN")] {
+            let im = images.iter().find(|im| im.path == image).unwrap_or_else(|| panic!("{image} in the catalog"));
+            let sig = CodeSignature::of(&im.bus, &im.map, strategy, im.id.key());
+            let out = here.join(format!("../research/09-calibrations/{strategy}/code.sig"));
+            std::fs::write(&out, sig.to_bytes()).unwrap();
+            println!("wrote {} ({} instructions, key {})", out.display(), sig.entries.len(), im.id.key());
+        }
     }
 }

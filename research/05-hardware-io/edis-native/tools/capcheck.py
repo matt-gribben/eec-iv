@@ -2,7 +2,8 @@
 # usage: python3 capcheck.py LEDGERCHECK WORK DRAFT CAPS [CAPS ...]
 #   LEDGERCHECK: the ledgercheck binary (ledgercheck.rs); WORK: a scratch folder holding
 #   58665f2f/code.sig (made by mksig.rs: mksig <ANY1.bin> 58665f2f WORK/58665f2f/code.sig);
-#   DRAFT: research/09-calibrations/58665f2f/ledger-draft.toml; CAPS: comma-separated
+#   DRAFT: a draft of research/09-calibrations/58665f2f/ledger.toml (the draft file beside it was
+#   removed in EDIS E4 S10, when the last of it moved into the ledger); CAPS: comma-separated
 #   capabilities, e.g. definition,cal,labels,key_cycle. Lines marked "# proposed" are removed
 #   first, and [profile] capabilities is replaced by CAPS; the copy is written to
 #   WORK/58665f2f/ledger.toml.

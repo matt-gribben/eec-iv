@@ -595,13 +595,16 @@ pub fn definitions(reg: &Registry) -> Vec<Definition> {
 }
 
 /// The definition for the image on `bus`, if a ledger of `reg` is verified for its strategy
-/// (walks the code once).
+/// (walks the code once). Key-level: with no image file to pick a member by, it does not apply
+/// `definition_differs` (F14); the session and the UI do, through
+/// [`crate::ledger::StrategyLedger::withholds_definition`].
 // Gate: CONSUMERS[definition] "tables::definition_for".
 pub fn definition_for(reg: &Registry, bus: &Bus) -> Option<Definition> {
     definition_for_identity(reg, &identity::identify(bus))
 }
 
-/// The definition of `reg` verified for the strategy `id` names, if any.
+/// The definition of `reg` verified for the strategy `id` names, if any. Key-level, as
+/// [`definition_for`]: member-blind, so `definition_differs` (F14) is not applied here.
 pub fn definition_for_identity(reg: &Registry, id: &Identity) -> Option<Definition> {
     reg.by_key(id.key()).and_then(|l| l.definition.clone())
 }

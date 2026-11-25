@@ -79,3 +79,24 @@ fn relative_rom_path_finds_its_ledger_beside() {
         assert!(stdout.contains("ledger: GUFB (A9L) (v3-2c550ab8f545f046)\n"), "{rom} from {}: {stdout}{stderr}", dir.display());
     }
 }
+
+/// EDIS E4 S3: eec-run finds the ledger beside ANY1.bin and prints the codes it decodes from
+/// HSO 9, the fast block's digits put back in order; `--hsi F7` grounds STI (HSI 3). The debug
+/// binary, so it stays off the release stream.
+#[test]
+fn eec_run_decodes_any1_codes_from_hso() {
+    const ANY1: &str = "58665f2f/roms/ANY1.bin";
+    if common::required(ANY1).is_none() {
+        return;
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_eec-run"))
+        .env_remove("EEC_LEDGERS_DIR")
+        .arg(common::corpus().join(ANY1))
+        .args(["--hsi", "F7", "--seconds", "60"])
+        .output()
+        .expect("eec-run starts");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("STO (HSO 9):"), "{text}");
+    assert!(text.contains("on-demand [159, 121, 522, 539, 226, 565, 556] | continuous [512]"), "{text}");
+    assert!(!text.contains("HSO command log full"), "{text}");
+}

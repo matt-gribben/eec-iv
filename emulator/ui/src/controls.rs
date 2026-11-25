@@ -203,7 +203,7 @@ pub fn hsi_pin(m: &Machine, i: usize, routine_sti: bool) -> Ctl {
     if i == 0 && m.pip_generated() {
         return ctl(id, Kind::Pulse(Activity::of(&p.hsi_edges[i], p.states)), None);
     }
-    if m.sti_level_pin() as usize == i && m.inputs().sti_grounded {
+    if m.sti_level_pin() == Some(i as u8) && m.inputs().sti_grounded {
         let level = p.hsi_pins() >> i & 1 == 1;
         return ctl(id, Kind::Lamp { on: level }, routine_sti.then_some(Driver::Routine));
     }
@@ -406,6 +406,38 @@ mod tests {
         Some(m)
     }
 
+    /// The Vehicle tab's switches follow `edis_from` through the fitted module (no UI edit):
+    /// GUFB's ledger text with `edis_from = 4` on the A9L image, under the engine plant.
+    /// Hphidres 2 keeps the TFI's switches (Signature PIP, SPOUT, its one coil); 4 fits an
+    /// EDIS-8, with the SAW and its four coils, and the Ignition readout follows.
+    #[test]
+    fn coil_switches_follow_edis_from() {
+        use eec_emu::ledger::{Registry, StrategyLedger};
+        let Some(stock) = a9l() else { return };
+        let image = stock.rom().unwrap().image.clone();
+        let (text, sig) = crate::test_library::gufb_files();
+        let from = "edis_from      = { v = 1,";
+        assert_eq!(text.matches(from).count(), 1, "GUFB's edis_from");
+        let l = StrategyLedger::parse(&text.replacen(from, "edis_from      = { v = 4,", 1), "research/09-calibrations/GUFB/ledger.toml", &sig).unwrap_or_else(|r| panic!("{r}"));
+        let reg = Registry::from_ledgers(vec![l]);
+        let hph = reg.ledgers[0].scalar("hphidres").and_then(|s| s.addr).expect("scalar.hphidres") as usize;
+        let tfi = ["Dyno", "Signature PIP", "SPOUT disconnected", "Coil A open"];
+        let edis8 = ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open", "Coil D open"];
+        for (byte, kind, want) in [(2u8, "TFI", &tfi[..]), (4, "EDIS-8", &edis8[..])] {
+            let mut m = Machine::with_registry(reg);
+            m.set_inputs(|i| i.plant = Plant::Engine);
+            m.load(Rom::from_bytes(None, image.clone())).unwrap();
+            assert_eq!(m.plant(), Plant::Engine);
+            m.cpu_mut().unwrap().bus.mem[hph] = byte;
+            m.run(eec_emu::periph::STATES_PER_SECOND / 5, u64::MAX, || false);
+            let e = m.engine().expect("the engine");
+            let got: Vec<String> = super::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
+            assert_eq!(got, want, "Hphidres {byte}");
+            let (_, own) = crate::panels::engine::readouts(Some(e), None);
+            assert_eq!(own.iter().find(|r| r.label == "Ignition").map(|r| r.engine.as_str()), Some(kind), "Hphidres {byte}");
+        }
+    }
+
     /// Touches every control a routine can drive: the engine's sliders, switches and choices,
     /// and STI.
     const DRIVER: &str = "\
@@ -449,7 +481,7 @@ wait 1
         let mut changed: HashMap<String, usize> = HashMap::new();
         let mut pulses = 0;
         let mut sti_pin_by_routine = 0;
-        let sti_pin = format!("hsi{}", m.sti_level_pin());
+        let sti_pin = format!("hsi{}", m.sti_level_pin().expect("an HSI STI"));
         run.poll(&mut m);
         for _ in 0..(30 * 60) {
             if !run.is_running() {

@@ -429,7 +429,7 @@ Empty source folders go away.
 | Category | Files | Lines | Treatment |
 |---|---|---|---|
 | Ledgers and group files (`research/09-calibrations/*/`) | 67 | 164 `image` lines | rewritten (sub-commit 2) |
-| `58665f2f/ledger-draft.toml` (E4 draft, not loaded) | 1 | 18 | rewritten, since it is current input to E4; grep `edis-native/tools/check_drafts.py` first |
+| `58665f2f/ledger-draft.toml` (E4 draft, not loaded; deleted in EDIS E4 S10) | 1 | 18 | rewritten, since it is current input to E4; grep `edis-native/tools/check_drafts.py` first |
 | Emulator tests and test data (`tests/`, `bench/tests/`, `tests/data/`, `testdata/`) | 20 + 3 data | ~70 | rewritten. Exception: the fixtures `tests/data/ledgers/*` and `strategy-cbaza.txt` keep their strings (D1) |
 | UI code (`ui/src/*.rs`, `copy_lint_allow.txt`) | 6 | 9 | rewritten |
 | Examples (`examples/identity_groups.rs`) | 1 | 2 (+ composed `:94`) | rewritten |

@@ -13,7 +13,7 @@
 //!                  Keep-Alive Memory, so the strategy sees a valid KAM signature (needs a
 //!                  key-cycle profile)
 //!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default: the self-test
-//!                  profile's)
+//!                  profile's line, an LSO bit or an HSO channel)
 //!   --ledgers DIR  match the image against the ledgers of DIR/*/ledger.toml (one bad file
 //!                  refuses the run)
 //!   --no-ledgers   match against no ledger
@@ -39,7 +39,7 @@
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
-use eec_emu::ledger::{Profile, Registry};
+use eec_emu::ledger::{Pin, Profile, Registry, SelfTestProfile};
 use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
 use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
@@ -224,14 +224,37 @@ fn main() {
         eprintln!("--a9l-koeo needs a bench and a self-test profile");
         std::process::exit(2);
     }
-    let sto_bit = sto_bit.or_else(|| profile.and_then(|p| p.self_test.as_ref()).map(|t| t.sto_bit));
+    // The STO line: --sto-bit N (an LSO bit) overrides the self-test profile's line, and keeps
+    // its fast-block digit order.
+    let sto: Option<SelfTestProfile> = match (sto_bit, profile.and_then(|p| p.self_test.as_ref())) {
+        (Some(b), Some(t)) => Some(SelfTestProfile { sto_line: Pin::Lso(b), ..t.clone() }),
+        (Some(b), None) => Some(SelfTestProfile {
+            sto: "sto".into(),
+            sto_line: Pin::Lso(b),
+            sti: String::new(),
+            sti_line: Pin::Hsi(0),
+            sti_counts: None,
+            mil_bit: None,
+            code_table: None,
+            stored_codes: None,
+            vip: None,
+            fast_digit_order: [1, 2, 3],
+        }),
+        (None, t) => t.cloned(),
+    };
+    // An HSO line is decoded from the HSO command log, which must hold the whole run.
+    if sto.as_ref().is_some_and(|t| t.sto_hso().is_some()) {
+        cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(harness::HSO_STO_LOG_LIMIT);
+    }
+    let mut key_on = cpu.states;
     cpu.bus.periph.watchdog_enabled = wd;
     let mut model: Box<dyn InputModel> = Box::new(Static);
     if let (Some(p), Some(kam)) = (prerun, kam) {
         let pre = harness::run_seconds(&mut cpu, &mut Static, p);
         harness::key_cycle(&mut cpu, kam);
-        // Decode only what happens after key-on (LSO is 0 after the reset).
+        // Decode only what happens after key-on (LSO is 0 after the reset, and so is an HSO pin).
         cpu.bus.periph.clear_lso_log();
+        key_on = cpu.states;
         println!(
             "prerun {:.1} s with STI open ({} instructions, {} watchdog resets, {} illegal), then key cycle (KAM kept)",
             p, pre.instructions, pre.watchdog_resets, pre.illegal
@@ -332,10 +355,13 @@ fn main() {
         );
     }
     let t0 = start_states as f64 / STATES_PER_SECOND as f64;
-    let blocks = match sto_bit {
-        Some(bit) => {
-            let blocks = harness::sto_blocks(&cpu, bit);
-            println!("STO (LSO bit {}): {} block(s), times since key-on", bit, blocks.len());
+    let blocks = match &sto {
+        Some(t) => {
+            let blocks = harness::sto_blocks_on(&cpu, t, key_on);
+            match t.sto_line {
+                Pin::Hso(ch) => println!("STO (HSO {}): {} block(s), times since key-on", ch, blocks.len()),
+                line => println!("STO (LSO bit {}): {} block(s), times since key-on", line.number(), blocks.len()),
+            }
             blocks
         }
         None => {
@@ -368,6 +394,15 @@ fn main() {
             at as f64 / STATES_PER_SECOND as f64 - t0
         );
     }
+    // An HSO STO line's log, which only an HSO line decodes from.
+    let hso_full = sto.as_ref().filter(|t| t.sto_hso().is_some()).and_then(|t| harness::sto_log_full_at(&cpu, t));
+    if let Some(at) = hso_full {
+        println!(
+            "  warning: HSO command log full ({} entries) at {:.3} s; nothing after that was decoded",
+            cpu.bus.periph.hso_log_limit,
+            at as f64 / STATES_PER_SECOND as f64 - t0
+        );
+    }
     if odd_report {
         let mut v: Vec<_> = odd_sites.into_iter().collect();
         v.sort_by_key(|e| std::cmp::Reverse(e.1));
@@ -393,6 +428,9 @@ fn main() {
     }
     if cpu.bus.periph.lso_log_truncated_at.is_some() {
         problems.push("lso-log-truncated");
+    }
+    if hso_full.is_some() {
+        problems.push("hso-log-full");
     }
     if wd && cpu.bus.periph.watchdog_kicks == 0 {
         problems.push("no-watchdog-kicks");

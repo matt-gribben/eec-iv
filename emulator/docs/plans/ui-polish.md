@@ -61,7 +61,7 @@ No control is gated on a strategy name. Each is enabled when the loaded strategy
 | Key cycle | KAM range |
 | Codes, Run KOEO/KOER | STO line and code table |
 
-The profile is the strategy's definition ledger entry (`[plant]`, `[ram]`; definition-workbench plan component 4, ignition plan E4). Today A9L/GUFB is the only strategy with one, compiled in; that fact never appears in the UI. A missing capability shows as a disabled control whose tooltip names the missing part in user terms (`Unknown strategy` when the identity verdict is Unknown):
+The profile is the strategy's ledger, read from beside its ROM (`[plant]`, `[ram]`, `[self_test]`, `[readings]`; ledger-format.md, ledger-beside-rom.md). Nothing is compiled in: GUFB (A9L) and ANY1 declare every capability, and other strategies what their ledgers give; which strategies those are never appears in the UI. A missing capability shows as a disabled control whose tooltip names the missing part in user terms (`Unknown strategy` when the identity verdict is Unknown):
 
 | Control | Tooltip when missing |
 |---|---|
@@ -69,6 +69,17 @@ The profile is the strategy's definition ledger entry (`[plant]`, `[ram]`; defin
 | Dashboard | `No dashboard profile for this strategy` |
 | Key cycle | `No key-cycle profile for this strategy` |
 | Codes, Run KOEO/KOER | `No self-test profile for this strategy` |
+
+Parts of a capability the profile leaves out are drawn disabled the same way, each with its own note (`gates.rs`):
+
+| Item | Note when missing |
+|---|---|
+| Identity card Definition row, for a member image its ledger withholds the definition from (ledger-format F14) | `No definition for this ROM` |
+| CHECK ENGINE lamp, for a self-test profile that names no lamp output | `No lamp output for this strategy` |
+| A dashboard lamp whose reading role the dashboard profile leaves out (the Sequential lamps without a fuel-in-sync flag), and a phase-strip value the phase profile has no flag for | `No such flag in this strategy` |
+| Target AFR readout and the λ tables' AFR view, without `scalar.stoich` | `No stoichiometric ratio for this strategy` |
+
+Pin names (A/D, HSI, HSO, LSO, BIDI) are the ledger's signal `display` names when it declares `labels` (ANY1's HSO 5 is `SAW`, HSO 9 `STO`), else the generic `HSO5` style (`labels::for_ledger`).
 
 The identity chip (L14) shows what the loaded ROM supports: rows Strategy, Definition, Engine, Dashboard, Self-test, Key cycle, each a value, ✓ or `--`. It is the home for a later "Build profile" action. In code, gate on `profile.has(Capability::Plant)` etc., never on `a9l`/`labels.a9l_bench`.
 
@@ -831,6 +842,7 @@ As specified:
 - **The chip an off-line phase takes.** Key-on, Clear flood, Underspeed and KOEO take Crank's (the engine is not yet running). Open loop, KOER and the estimate's Running take Closed loop's. Stalling takes the place of the last chip phase before it (After-start if none). Unpowered lights no chip and shows no times.
 - **Passed times.** Prime reads about 0.89 s after a full prime from key-on, not 1.00 s: the pump's 1 s counts from power-up, and its first 0.11 s is Power-up.
 - **Room.** The Vehicle tab's strip row is 24 px (the bottom panel's default grew to 324, L1). The status-bar segment takes only the room the counters leave, so it gives way before any counter. At the default 1280 px window it shows with the Engine vehicle and the MIL, but not with the MIL alone or while a routine runs.
+- **A checklist item with no flag** (EDIS E4 S10, shots 89-91). A strategy whose phase profile has no EGO switch count (ANY1: `ego` None) still lists `EGO` in the warm-up detail, drawn in DISABLED with no value. Its tooltip is the item's definition, then the gate note `NO_FLAG` ("No such flag in this strategy"), the note the dashboard's lamps use for a missing reading role. A chain item whose ROM test has no named reason shows the reason chip `Other` (`reason.Other`).
 
 As specified:
 - **Home:** below the Vehicle tab header, full width, and in the dashboard's top row. The current phase also appears as a status-bar segment after the vehicle strip.

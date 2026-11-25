@@ -70,6 +70,10 @@ pub struct Scope<'a> {
     pub code: &'a CodeMap,
     pub identity: &'a Identity,
     pub ledger: Option<&'a StrategyLedger>,
+    /// The ledger withholds its definition from this image (`definition_differs`,
+    /// `docs/plans/ledger-format.md` §5.2): its table and curve entries are not used (no entry, no
+    /// name, no entry template), and its RAM names still are.
+    pub definition_withheld: bool,
     /// The image's file name.
     pub image: &'a str,
 }
@@ -103,12 +107,22 @@ pub fn kind_at(s: &Scope, addr: u16) -> Option<LookupKind> {
     }
 }
 
+/// The ledger whose table and curve entries apply to this image: none when it withholds them.
+fn entries<'a>(s: &Scope<'a>) -> Option<&'a StrategyLedger> {
+    s.ledger.filter(|_| !s.definition_withheld)
+}
+
+/// The end of a refusal: why the ledger gives nothing at the address.
+fn none_defined(s: &Scope) -> &'static str {
+    if s.ledger.is_some() && s.definition_withheld { "the ledger's definition is withheld from this image" } else { "none in the ledger" }
+}
+
 fn table_entry<'a>(s: &Scope<'a>, addr: u16) -> Option<&'a TableEntry> {
-    s.ledger?.tables.iter().find(|t| t.def.addr == addr)
+    entries(s)?.tables.iter().find(|t| t.def.addr == addr)
 }
 
 fn function_entry<'a>(s: &Scope<'a>, addr: u16) -> Option<&'a FunctionEntry> {
-    s.ledger?.functions.iter().find(|f| f.def.addr == addr)
+    entries(s)?.functions.iter().find(|f| f.def.addr == addr)
 }
 
 // ------------------------------------------------------------------------------ the bundle
@@ -225,7 +239,7 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
         None if s.cursor.get(addr).is_some() || table_entry(s, addr).is_some() => {
             return Err(format!("0x{addr:04X} is both a table and a curve; give the kind (table or function)"));
         }
-        None => return Err(format!("0x{addr:04X}: no table or curve read there since the last load, reset or key cycle, and none in the ledger")),
+        None => return Err(format!("0x{addr:04X}: no table or curve read there since the last load, reset or key cycle, and {}", none_defined(s))),
     };
     let cpu = s.cpu;
     let id = s.identity;
@@ -260,7 +274,7 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
             let hit = s.cursor.get(addr);
             let e = table_entry(s, addr);
             if hit.is_none() && e.is_none() {
-                return Err(format!("0x{addr:04X}: no table read there since the last load, reset or key cycle, and none in the ledger"));
+                return Err(format!("0x{addr:04X}: no table read there since the last load, reset or key cycle, and {}", none_defined(s)));
             }
             d.entry = e.map(|e| (format!("table.{}", e.id), e.def.name.clone()));
             d.defined_dims = e.map(|e| (e.def.nrows(), e.def.ncols()));
@@ -279,7 +293,7 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
             let hit = s.cursor.get_fn(addr);
             let e = function_entry(s, addr);
             if hit.is_none() && e.is_none() {
-                return Err(format!("0x{addr:04X}: no curve read there since the last load, reset or key cycle, and none in the ledger"));
+                return Err(format!("0x{addr:04X}: no curve read there since the last load, reset or key cycle, and {}", none_defined(s)));
             }
             d.entry = e.map(|e| (format!("function.{}", e.id), e.def.name.clone()));
             let word = hit.map_or_else(|| e.is_some_and(|e| e.def.width == Width::Word), |h| h.word);
@@ -612,6 +626,7 @@ fn name_of(s: &Scope, addr: u16) -> Option<String> {
     if let Some(r) = l.ram.iter().find(|r| ram(r)) {
         return Some(format!("ram.{} ({})", r.id, r.name));
     }
+    let l = entries(s)?;
     if let Some(t) = l.tables.iter().find(|t| t.def.addr == addr) {
         return Some(format!("table.{} ({})", t.id, t.def.name));
     }
@@ -811,7 +826,7 @@ fn toml_key(e: &TomlEntry) -> String {
 
 /// The ledger's own entry `[section.id]`, every key as the file has it, from the parsed file.
 fn ledger_entry(s: &Scope, section: &str, id: &str) -> Option<String> {
-    let TomlValue::Table(sec) = s.ledger?.tree.get(section)? else { return None };
+    let TomlValue::Table(sec) = entries(s)?.tree.get(section)? else { return None };
     let TomlValue::Table(e) = sec.get(id)? else { return None };
     let mut t = format!("# The ledger's entry, as loaded.\n[{section}.{id}]\n");
     for x in &e.entries {

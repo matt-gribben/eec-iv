@@ -121,5 +121,5 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"

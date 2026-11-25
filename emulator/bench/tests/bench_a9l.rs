@@ -462,7 +462,7 @@ fn an_edis_log_replays_to_the_same_machine() {
     let status = handle_line(&mut original, "{\"cmd\":\"engine\"}", Path::new(".")).unwrap();
     let ign = &status["ignition"];
     assert_eq!(ign["kind"], "edis-8", "{ign}");
-    assert_eq!((ign["from_calibration"].as_bool(), ign["hphidres"].as_i64()), (Some(true), Some(1)));
+    assert_eq!((ign["from_calibration"].as_bool(), ign["hphidres"].as_i64(), ign["selector"].as_i64()), (Some(true), Some(1), Some(1)));
     assert!(ign["misses"].as_u64().unwrap() > 0, "coil B was open for half a second: {ign}");
     assert!(ign["defaults"].as_array().unwrap().iter().any(|d| d == "los_after"), "LOS entry is a default: {ign}");
     let log_line = handle_line(&mut original, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string();

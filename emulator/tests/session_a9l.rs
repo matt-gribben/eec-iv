@@ -293,7 +293,9 @@ fn identity_and_the_a9l_gate() {
         let mut s = common::session();
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
-        assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains("not GUFB"));
+        // The strategies with a bench profile, in registry order (ANY1 and GUFB since EDIS E4 S4).
+        let bench = common::library().list_with(eec_emu::ledger::Capability::Bench);
+        assert!(s.execute(Command::Plant(PlantKind::Bench)).unwrap_err().contains(&format!("not {bench}")));
         assert_eq!(s.execute(Command::Definition).unwrap().get("name"), Some(&Value::Null));
     }
 }
@@ -321,12 +323,15 @@ fn a_data_word_equal_to_a_table_entry_keeps_the_a9l_features() {
 
 /// The A9L-only commands an image that is not GUFB must refuse.
 fn refuses_a9l_features(s: &mut Session, what: &str) {
-    for kind in [PlantKind::Engine, PlantKind::Bench] {
+    // Each refusal names the strategies with the profile, in registry order (the bench's lists
+    // ANY1 too since EDIS E4 S4, the dashboard's since S5).
+    for (kind, c) in [(PlantKind::Engine, eec_emu::ledger::Capability::Engine), (PlantKind::Bench, eec_emu::ledger::Capability::Bench)] {
         let e = s.execute(Command::Plant(kind)).unwrap_err();
-        assert!(e.contains("not GUFB"), "{what}: {e}");
+        assert!(e.contains(&format!("not {}", common::library().list_with(c))), "{what}: {e}");
     }
     assert!(s.execute(Command::KeyCycle).is_err(), "{what}: key_cycle");
-    assert!(s.execute(Command::A9lReadings).unwrap_err().contains("not GUFB"), "{what}: a9l_readings");
+    let e = s.execute(Command::A9lReadings).unwrap_err();
+    assert!(e.contains(&format!("not {}", common::library().list_with(eec_emu::ledger::Capability::Dashboard))), "{what}: a9l_readings: {e}");
     assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
     assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
     // A routine runs without a plant, but its steps that read A9L's RAM or decode A9L's STO
@@ -793,7 +798,8 @@ fn engine_ignition_settings_and_status() {
     let st = s.execute(engine(|e| e.temperature = Some(88.0))).unwrap();
     let ign = st.get("ignition").unwrap();
     assert_eq!(ign.get("kind").and_then(Value::as_str), Some("edis-8"), "{ign:?}");
-    assert_eq!(num(ign, "hphidres"), 1.0);
+    // `selector` is the byte as read; `hphidres` stays as GUFB's name for it.
+    assert_eq!((num(ign, "hphidres"), num(ign, "selector")), (1.0, 1.0));
     let defaults: Vec<&str> = ign.get("defaults").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
     assert!(defaults.contains(&"los_after") && defaults.contains(&"pip_rise_btdc") && !defaults.contains(&"clock_us"), "{defaults:?}");
     let unscoped: Vec<&str> = ign.get("unscoped").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
@@ -814,6 +820,34 @@ fn engine_ignition_settings_and_status() {
     assert!(num(&ign, "los_fires") > 0.0 && num(&ign, "missing") >= 5.0, "{ign:?}");
     assert!(num(&ign, "commanded_adv") > 0.0 && (num(&ign, "fired_adv") - num(&ign, "commanded_adv")).abs() < 1.0, "{ign:?}");
     assert!((num(&ign, "landed_adv") - num(&ign, "fired_adv")).abs() < 0.05, "the spark landed where it was decided: {ign:?}");
+}
+
+/// E13 (EDIS E4 S7): `spark_only` compares the geometry's cylinders with the cylinders the
+/// injectors fuel, Σ `[plant] injector_cylinders` or one per injector signal. GUFB's own profile:
+/// the TFI's 8 against 8 injectors, then a forced EDIS-6's 6 (spark only). A GUFB copy with two
+/// bank-fire signals of three cylinders each: the EDIS-6 is fuelled (6 = 3 + 3, where the
+/// signal count, 2, would say spark only) and the TFI's 8 is not.
+#[test]
+fn spark_only_counts_cylinders_per_injector() {
+    use eec_emu::engine::IgnitionChoice;
+    use eec_emu::ledger::Registry;
+    let Some(rom) = common::a9l_image() else { return };
+    let mut l = common::gufb().clone();
+    let e = l.profile.engine.as_mut().unwrap();
+    (e.inj_hso, e.inj_bank, e.inj_cylinders) = (vec![6, 7], vec![0, 1], Some(vec![3, 3]));
+    let bank_fire = Registry::from_ledgers(vec![l]);
+    for (registry, tfi, edis6) in [(common::library(), false, true), (bank_fire, true, false)] {
+        let mut s = Session::with_registry(registry);
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        s.execute(secs(0.05)).unwrap();
+        let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
+        assert_eq!((num(&ign, "cylinders"), ign.get("spark_only").and_then(Value::as_bool)), (8.0, Some(tfi)), "{ign:?}");
+        s.execute(engine(|e| e.ignition = Some(IgnitionChoice::Edis6))).unwrap();
+        s.execute(secs(0.05)).unwrap();
+        let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
+        assert_eq!((num(&ign, "cylinders"), ign.get("spark_only").and_then(Value::as_bool)), (6.0, Some(edis6)), "{ign:?}");
+    }
 }
 
 // ------------------------------------------------------------------- the key and the phase (S4)

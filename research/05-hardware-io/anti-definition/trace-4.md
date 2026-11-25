@@ -77,7 +77,9 @@ physical sensor type is INFERENCE (a frequency MAP sensor, range 5-84 inHg abs).
      0x3F63 clears Reb.6 once the error is above -4260 + [**0xC4EE**] (819).
   4. 0x60A8: Reb.6 sets Rae.0, the same flag the rev limit uses.
   5. 0x721E: Rae.0 sets Re5.2.
-  6. 0x724C: `jb B2,Re5` skips the injector HSO scheduling (0x74E9 / 0x750E).
+  6. 0x724C: `jb B2,Re5` skips the main injection's HSO scheduling (0x74E9 / 0x750E). The top-up path 0x72EF
+     still runs and fires once the asked pulse 0x032A passes 1.099 times the pulse delivered before the cut
+     (profile-trace.md section 8, corrected by run rev_limit); in the runs below HSO 0 got no commands.
   - Runs: at 240 Hz Reb 0x48 (bits 3 and 6), 0x01BF 255, Rae 0x11, no HSO 0 commands. With 0xDD41 = 255 or
     0xC4F0 = 0x8000, Reb stays 0x08 (Reb.3 only), Rae 0x10, and HSO 0 pulses 9046 ticks. With 0xC584's Y alone
     poked to 0xFFFF, Reb 0x00 and fuel runs. RAM diff 230 vs 245 Hz: Reb 0x00 -> 0x48, Rae 16 -> 17, Re5 24 -> 28,

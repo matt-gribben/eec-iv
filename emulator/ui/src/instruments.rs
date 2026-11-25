@@ -78,10 +78,14 @@ struct Snap {
     module_maf: Option<(f64, String)>,
     /// The strategy's stoichiometric A/F (`scalar.stoich`), when its ledger gives one.
     stoich: Option<f64>,
+    /// Where the strategy's rev limiter starts ([`crate::machine::Machine::rev_limit_rpm`]).
+    rev_limit: Option<f64>,
     /// The Dashboard tab's gate.
     dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
     mil: Option<bool>,
+    /// Each dashboard lamp's disabled note ([`lamp_disabled`]), in `DASH_LAMPS` order.
+    lamp_off: [Option<&'static str>; DASH_LAMPS.len()],
     /// The ledger's blend over the selected table, as a line of text.
     blend: Option<String>,
     sti: bool,
@@ -254,11 +258,19 @@ impl Instruments {
             module,
             module_maf,
             stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
+            rev_limit: m.rev_limit_rpm(),
             dash_gate: m.gate(Control::Dashboard),
             engine,
             blend,
             // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
             mil: m.mil_bit().filter(|_| cpu.is_some()).map(|b| m.lso_lit(self.lamp_since) >> b & 1 == 1),
+            lamp_off: {
+                let no_lamp = m.mil_lamp() == crate::machine::MilLamp::NoLamp;
+                // Gate: CONSUMERS[dashboard] "ui Dashboard": a role is missing only where the
+                // dashboard is on (the gate's own reason covers the rest).
+                let dash_on = m.gate(Control::Dashboard).is_ok();
+                DASH_LAMPS.map(|l| lamp_disabled(l, no_lamp, |r| dash_on && !m.reading_role(r)))
+            },
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -415,9 +427,14 @@ impl Render for Instruments {
 // ----------------------------------------------------------------------------- dashboard
 
 fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
+    readout_with(label, value, glossary::text(&format!("dash.{label}")).to_string(), t)
+}
+
+/// [`readout`] with `about` as its tooltip.
+fn readout_with(label: &'static str, value: String, about: String, t: &Tokens) -> Stateful<Div> {
     v_flex()
         .id(label)
-        .tooltip(theme::tip(glossary::text(&format!("dash.{label}"))))
+        .tooltip(theme::tip(about))
         .relative()
         .w(px(108.))
         .p_1()
@@ -428,8 +445,40 @@ fn readout(label: &'static str, value: String, t: &Tokens) -> Stateful<Div> {
         .children(theme::bevel(theme::Frame::Sunken))
 }
 
+/// The Target AFR readout: the module's Lambse1 times the strategy's stoichiometric ratio
+/// (`scalar.stoich`); `None` with no readings. Without the ratio the readout is drawn disabled
+/// with [`crate::gates::NO_STOICH`].
+pub(crate) fn target_afr(lambse1: Option<f64>, stoich: Option<f64>) -> Result<Option<f64>, &'static str> {
+    let k = stoich.ok_or(crate::gates::NO_STOICH)?;
+    Ok(lambse1.map(|l| l * k))
+}
+
+/// The λ/AFR toggle over a table: none unless the table is a λ table; enabled with the
+/// strategy's stoichiometric ratio, else disabled with [`crate::gates::NO_STOICH`].
+pub(crate) fn afr_toggle(is_lambda: bool, stoich: Option<f64>) -> Option<Result<f64, &'static str>> {
+    is_lambda.then(|| stoich.ok_or(crate::gates::NO_STOICH))
+}
+
+/// A readout with no source for its value: dimmed, `--`, the reason under its definition.
+fn readout_off(label: &'static str, why: &'static str, t: &Tokens) -> Stateful<Div> {
+    readout_with(label, NO_VALUE.to_string(), glossary::with(&format!("dash.{label}"), why), t).opacity(theme::DISABLED_ALPHA)
+}
+
 /// The dashboard's lamps, left to right.
 pub(crate) const DASH_LAMPS: [&str; 10] = ["CHECK ENGINE", "CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED", "RUN", "STALLED", "IGN LOS", "SELF-TEST", "DYNO"];
+
+/// The dashboard lamps lit by one reading role of the dashboard profile (§4.13).
+const DASH_LAMP_ROLES: [(&str, &str); 4] = [("CLOSED LOOP", "closed_loop"), ("SEQUENTIAL", "fuel_in_sync"), ("CRANKING", "cranking"), ("UNDERSPEED", "underspeed")];
+
+/// Why the dashboard lamp `label` is drawn disabled, if it is: CHECK ENGINE where the self-test
+/// profile names no lamp output ([`crate::gates::NO_LAMP`]); a lamp whose reading role is
+/// `missing` from the dashboard profile ([`crate::gates::NO_FLAG`]; SEQUENTIAL on ANY1).
+pub(crate) fn lamp_disabled(label: &str, no_lamp: bool, missing: impl Fn(&str) -> bool) -> Option<&'static str> {
+    if label == "CHECK ENGINE" && no_lamp {
+        return Some(crate::gates::NO_LAMP);
+    }
+    DASH_LAMP_ROLES.iter().find(|(l, _)| *l == label).filter(|(_, role)| missing(role)).map(|_| crate::gates::NO_FLAG)
+}
 
 /// A dial with its definition in the tooltip; `i` keeps the dials apart.
 fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
@@ -449,7 +498,12 @@ pub(crate) struct DashValues {
     pub spark_readout: String,
     pub load: Option<f64>,
     pub isc: Option<f64>,
+    /// Where the tachometer's red zone starts: the strategy's rev limit, else [`TACH_RED`].
+    pub red_rpm: Option<f64>,
 }
+
+/// The tachometer's red zone, rpm, where the strategy gives no rev limit.
+pub(crate) const TACH_RED: f64 = 6000.0;
 
 /// The dashboard body's padding, the centre column's width, the lamp row's height and the gaps
 /// between the rows and the dials, px.
@@ -519,7 +573,7 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         size: small,
         large: false,
     };
-    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(6000.0), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
     // Speed and ECT in the user's units (View > Units); the scales follow.
     let (sc, tc) = (units::speed_mph(), units::temp_f());
     let metric_speed = sc.unit != "mph";
@@ -562,6 +616,7 @@ impl Instruments {
             spark_readout: spark_readout(r.map(|r| r.spark_adv), e.and_then(|e| e.fired_adv)),
             load: r.map(|r| r.load * 100.0),
             isc: e.map(|e| e.isc * 100.0),
+            red_rpm: s.rev_limit,
         };
         let vp = window.viewport_size();
         let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
@@ -581,9 +636,18 @@ impl Instruments {
             (e.is_some_and(|e| e.hold), theme::Role::Info),
         ];
         let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
-            let pill = theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}"))));
-            // The first lamp is the one the tooltip shots rest on.
-            if i == 0 { theme::probe(pill, "@dash-lamp").into_any_element() } else { pill.into_any_element() }
+            // A lamp with no source (CHECK ENGINE with no lamp output, a role the profile leaves
+            // out): disabled, the reason in its tooltip.
+            let pill = match s.lamp_off[i] {
+                Some(why) => theme::indicator_pill(label, false, role).opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), why))),
+                None => theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}")))),
+            };
+            // The tooltip shots rest on the first lamp and on SEQUENTIAL.
+            match label {
+                "CHECK ENGINE" => theme::probe(pill, "@dash-lamp").into_any_element(),
+                "SEQUENTIAL" => theme::probe(pill, "@dash-sequential").into_any_element(),
+                _ => pill.into_any_element(),
+            }
         }));
         let centre = v_flex()
             .w(px(DASH_CENTRE_W))
@@ -607,7 +671,10 @@ impl Instruments {
                     .gap_1()
                     .child(readout("Injector PW", fmt(r.map(|r| r.pw_ms), &|v| format!("{v:.2} ms")), t))
                     .child(readout("MAF", s.module_maf.as_ref().map_or(NO_VALUE.to_string(), |(v, u)| units::for_unit(u).show(*v, 1).trim_end().to_string()), t))
-                    .child(readout("Target AFR", fmt(r.zip(s.stoich).map(|(r, k)| r.lambse1 * k), &|v| format!("{v:.2}")), t))
+                    .child(match target_afr(r.map(|r| r.lambse1), s.stoich) {
+                        Ok(v) => readout("Target AFR", fmt(v, &|v| format!("{v:.2}")), t),
+                        Err(why) => readout_off("Target AFR", why, t),
+                    })
                     .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t)),
             );
         v_flex()
@@ -883,12 +950,15 @@ impl Instruments {
             .when(defined, |d| d.child(span("ins.addr", format!("{addr:04X}"))))
             .child(span("ins.size", if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(div().id("ins.unit").font_family(theme::mono()).text_color(muted).child(unit.clone()).tooltip(theme::tip(unit_about))));
-        if stoich.is_some() {
+        // A λ table offers the AFR view; without the strategy's stoichiometric ratio the toggle
+        // is drawn disabled with the reason.
+        if let Some(gate) = afr_toggle(is_lambda, s.stoich) {
+            let why = gate.err().unwrap_or("");
             head = head.child(theme::segmented(
                 "afr-toggle",
-                vec![theme::Segment::new("λ").about(glossary::text("ins.λ")), theme::Segment::new("AFR").about(glossary::text("ins.AFR"))],
-                Some(self.afr as usize),
-                true,
+                vec![theme::Segment::new("λ").about(glossary::with("ins.λ", why)), theme::Segment::new("AFR").about(glossary::with("ins.AFR", why))],
+                Some(show_afr as usize),
+                stoich.is_some(),
                 40.0,
                 cx.listener(|this, ix: &usize, _, cx| {
                     this.afr = *ix == 1;
@@ -1326,7 +1396,7 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{EcuMode, ecu_mode, fmt_num, spark_readout, DASH_CENTRE_W, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, fmt_num, lamp_disabled, spark_readout, DASH_CENTRE_W, DASH_LAMPS, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -1334,6 +1404,27 @@ mod tests {
 
     /// The dashboard's mode lamps follow the strategy's flags: exactly one of Crank, Underspeed
     /// and Run, or none with no readings or a stopped engine.
+    /// U6 (EDIS E4 S5): a lamp whose reading role the dashboard profile leaves out is drawn
+    /// disabled with "No such flag in this strategy"; ANY1 has no `fuel_in_sync`, so SEQUENTIAL is
+    /// the one lamp. CHECK ENGINE keeps its own note, and lamps the profile does not feed (RUN,
+    /// STALLED, ...) are never disabled by a role.
+    #[test]
+    fn a_missing_reading_role_shows_its_lamp_disabled() {
+        let any1 = |r: &str| r == "fuel_in_sync";
+        let off: Vec<_> = DASH_LAMPS.iter().map(|l| lamp_disabled(l, false, any1)).collect();
+        let want: Vec<Option<&str>> = DASH_LAMPS.iter().map(|l| (*l == "SEQUENTIAL").then_some(crate::gates::NO_FLAG)).collect();
+        assert_eq!(off, want);
+        // GUFB maps every role and names its lamp: nothing is disabled. With GUFB's own profile
+        // as the source this also checks every role a lamp reads is a dashboard role.
+        let gufb = crate::test_library::gufb().profile.dashboard.as_ref().unwrap();
+        assert!(DASH_LAMPS.iter().all(|l| lamp_disabled(l, false, |r| gufb.entry(r).is_none()).is_none()));
+        // A profile with no lamp output: CHECK ENGINE has its own note.
+        assert_eq!(lamp_disabled("CHECK ENGINE", true, any1), Some(crate::gates::NO_LAMP));
+        // Four lamps read a role: CLOSED LOOP, SEQUENTIAL, CRANKING and UNDERSPEED.
+        let fed: Vec<&str> = DASH_LAMPS.iter().copied().filter(|l| lamp_disabled(l, false, |_| true).is_some()).collect();
+        assert_eq!(fed, ["CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED"]);
+    }
+
     #[test]
     fn ecu_mode_follows_the_strategy_flags() {
         use eec_emu::engine::A9lReadings;
@@ -1404,6 +1495,7 @@ mod tests {
             spark_readout: "34.5 / 30.1".into(),
             load: Some(100.0),
             isc: Some(100.0),
+            red_rpm: None,
         }
     }
 

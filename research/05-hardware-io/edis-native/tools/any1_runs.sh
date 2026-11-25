@@ -1,6 +1,6 @@
 #!/bin/bash
 # Regenerate every headless run cited in ../ANY1.md sections 8, 9 and 11 and in
-# research/09-calibrations/58665f2f/ledger-draft.toml.
+# research/09-calibrations/58665f2f/ledger.toml.
 # usage: any1_runs.sh BIN_DIR OUT_DIR
 #   BIN_DIR holds any1run and fdump built from this folder (see README.md); OUT_DIR receives one
 #   log per run, each starting with the command that produced it. Images are named relative to

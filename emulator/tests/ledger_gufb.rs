@@ -310,11 +310,14 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(e.spark_hso, 5);
     assert_eq!(e.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
     let a = e.ad;
-    assert_eq!([a.tar, a.vcal, a.vpwr, a.sccs, a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
+    // TAR and SCCS are optional in the format (EDIS E4 S6); GUFB names both.
+    assert_eq!([a.tar.unwrap(), a.vcal, a.vpwr, a.sccs.unwrap(), a.ego2.unwrap(), a.maf, a.tp, a.ect, a.act, a.nds.unwrap(), a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
     assert_eq!(e.driven_ad, 0x1FFF);
-    assert_eq!((e.lso_evr, e.lso_isc), (2, 3));
-    // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4.
-    assert_eq!((e.bidi_am1, e.bidi_am2), (3, 4));
+    // ISC is a pin since EDIS E4 S6 (an LSO bit or an HSO channel); GUFB's is LSO 3.
+    assert_eq!((e.evr, e.isc), (eec_emu::ledger::Pin::Lso(2), eec_emu::ledger::Pin::Lso(3)));
+    // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4 (pins since EDIS E4 S6).
+    assert_eq!((e.am1, e.am2), (Some(eec_emu::ledger::Pin::Bidi(3)), Some(eec_emu::ledger::Pin::Bidi(4))));
+    assert_eq!(e.inj_cylinders, None);
     // IoMap::a9l(): the V8's fuel banks (EngineGeometry::v8_a9l().bank_of).
     let io = e.io_map();
     assert_eq!((io.pip_hsi, io.idm_hsi, io.spark_hso), (0, 7, 5));
@@ -324,16 +327,19 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(e.pips_per_rev, 4);
     // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.
     let i = &e.inputs;
-    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (700, 512, 690, 704, 980));
+    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (Some(700), 512, Some(690), Some(704), Some(980)));
+    assert_eq!(i.maf_zero_flow_counts, 117);
     assert_eq!(i.vpwr_volts_per_count.to_bits(), 0.02737f64.to_bits());
     assert_eq!(i.maf_vcal_ratio / i.vcal_counts as f64, 20.0);
     assert!(i.ego_inverted);
     assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), 0.3168f64.to_bits());
     // Ignition: engine::a9l_cal.
     assert_eq!(e.ignition.output, "spout");
-    assert_eq!((e.ignition.selector.addr, e.ignition.pips_per_cycle.addr), (Some(0x9449), Some(0x9E61)));
-    assert_eq!((e.ignition.selector.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
-    assert_eq!((e.ignition.selector.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
+    // The selector is optional in the format (S2), so it is an Option; GUFB's takes EDIS from 1.
+    let sel = e.ignition.selector.as_ref().unwrap();
+    assert_eq!((sel.addr, e.ignition.pips_per_cycle.addr, e.ignition.edis_from), (Some(0x9449), Some(0x9E61), Some(1)));
+    assert_eq!((sel.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
+    assert_eq!((sel.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
     // KAM: harness::A9L_KAM.
     assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
     // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, A9lBench ports.
@@ -342,13 +348,14 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(b.bp_half_period_states, 15_700);
     assert_eq!(b.koeo_ad, [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)]);
     assert_eq!(b.occ_ad, 3);
-    assert_eq!((b.fpm_port, b.fpm_bit), (0x0930, 2));
+    assert_eq!(b.fpm.as_ref().map(|f| f.line), Some(eec_emu::ledger::FpmLine::Port { addr: 0x0930, bit: 2 }));
     assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
     // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
     // = 0xF7), the lamp is the STO line (ui labels mil_bit).
     let st = l.profile.self_test.as_ref().unwrap();
-    assert_eq!(st.sto_bit, 5);
-    assert_eq!(!(1u8 << st.sti_hsi), 0xF7);
+    assert_eq!(st.sto_lso(), Some(5));
+    assert_eq!(st.fast_digit_order, [1, 2, 3]);
+    assert_eq!(!(1u8 << st.sti_hsi().unwrap()), 0xF7);
     assert_eq!(st.mil_bit, Some(5));
 }
 
@@ -419,7 +426,7 @@ fn readings_equal_the_frozen_rust() {
             s => fill_ram(&mut cpu, s),
         }
         let want = frozen::readings(&cpu);
-        let got = A9lReadings::read_with(d, &cpu);
+        let got = A9lReadings::read_with(d, None, &cpu);
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
         assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
         assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
@@ -731,12 +738,13 @@ fn cal_curves_equal_the_old_stub() {
 }
 
 /// D1: `cal:` resolves through the registry's views exactly as through GUFB's view alone, and a
-/// build naming the wrong strategy for the catch code is refused on `strategy`.
+/// build naming the wrong strategy for the catch code is refused on `strategy`. The library's cal
+/// ledgers are VET1's, T4J1's and ANTI's (their engine profiles), ANY1's (EDIS E4 S1) and
+/// GUFB's, in registry order; none but GUFB's changes an A9L build.
 #[test]
 fn cal_resolves_through_the_registry() {
     let views = common::library().cal_ledgers();
-    assert_eq!(views.len(), 1, "GUFB is the only ledger that declares cal");
-    assert_eq!(views[0].strategy, "GUFB");
+    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "CZAW0-e708e5b1", "GHAJ0", "GUFB"], "the ledgers that declare cal");
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let a = defs_set().build("a9l-stock", &refs).unwrap();
     let b = defs_set().build("a9l-stock", &[&common::gufb_cal()]).unwrap();

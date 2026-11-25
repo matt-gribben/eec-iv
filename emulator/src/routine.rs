@@ -28,7 +28,9 @@
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok` (all three put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
-//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect phase NAME`
+//! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
+//! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
+//! strategy with three-digit codes), `expect phase NAME`
 //! and `wait until phase NAME [timeout S]`, `expect phases A B C ...` (the phases seen since the
 //! routine started include these, in this order), `log TEXT`,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
@@ -270,6 +272,8 @@ pub enum Action {
     WaitUntil { signal: Signal, cmp: Cmp, timeout: f64 },
     Expect { signal: Signal, cmp: Cmp },
     ExpectCodes(Vec<u16>),
+    /// The latest fast block, without its separator, holds only the pass code: all 11 or all 111.
+    ExpectPass,
     /// The phases seen since the routine started include these, in this order.
     ExpectPhases(Vec<StartPhase>),
     Log(String),
@@ -518,6 +522,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 }
                 Action::ExpectPhases(phases)
             }
+            "expect" if words.get(1) == Some(&"codes") && words.get(2) == Some(&"pass") => {
+                if words.len() > 3 {
+                    return Err(err(format!("unexpected '{}'", words[3..].join(" "))));
+                }
+                Action::ExpectPass
+            }
             "expect" if words.get(1) == Some(&"codes") => {
                 let codes = words[2..]
                     .iter()
@@ -586,6 +596,13 @@ pub trait RoutineHost {
     /// The phase changes the host keeps, across power cycles, as (emulated seconds, phase).
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
         Vec::new()
+    }
+    /// How far before a deadline a poll still counts it reached, seconds: 0 for a host whose
+    /// polls land where its runs happen to end. A host that polls on a fixed grid and reports the
+    /// grid's times gives a little more than the rounding of `now + wait`, so a wait that is a
+    /// whole number of grid steps ends on its own grid point rather than the next one.
+    fn poll_slack_s(&self) -> f64 {
+        0.0
     }
 }
 
@@ -736,6 +753,7 @@ impl RoutineRun {
             return;
         }
         let now = host.now_s();
+        let slack = host.poll_slack_s();
         let t0 = *self.t0.get_or_insert(now);
         let t = now - t0;
         if host.engine().is_none() && self.routine.needs_engine() {
@@ -747,7 +765,7 @@ impl RoutineRun {
         match self.pending.clone() {
             Pending::None => {}
             Pending::Until(end) => {
-                if now < end {
+                if now + slack < end {
                     return;
                 }
             }
@@ -765,7 +783,7 @@ impl RoutineRun {
                     }
                 }
                 if !matches!(self.pending, Pending::None) {
-                    if now < deadline {
+                    if now + slack < deadline {
                         return;
                     }
                     let shown = value(host, signal).map_or(NO_VALUE.into(), |v| if signal == Signal::Phase { shown(signal, v) } else { format!("{v:.1}") });
@@ -994,6 +1012,18 @@ impl RoutineRun {
                     None => self.push(t, line, LogKind::Fail, format!("codes: wanted {want_s}, none sent")),
                 }
             }
+            Action::ExpectPass => {
+                let blocks = host.codes();
+                let got = blocks.iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty());
+                match got {
+                    Some(b) if codes_pass(b) => self.push(t, line, LogKind::Pass, "codes pass".to_string()),
+                    Some(b) => {
+                        let got_s = b.codes.iter().map(u16::to_string).collect::<Vec<_>>().join(" ");
+                        self.push(t, line, LogKind::Fail, format!("codes: wanted pass, got {got_s}"))
+                    }
+                    None => self.push(t, line, LogKind::Fail, "codes: wanted pass, none sent".to_string()),
+                }
+            }
             Action::ExpectPhases(want) => {
                 let names = |ps: &[StartPhase]| ps.iter().map(|p| p.name()).collect::<Vec<_>>().join(" ");
                 let want_s = names(want);
@@ -1025,7 +1055,7 @@ impl Routine {
 
     /// Whether any step grounds or opens STI or expects trouble codes (a self-test profile).
     pub fn uses_self_test(&self) -> bool {
-        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_)))
+        self.steps.iter().any(|s| matches!(s.action, Action::Sti(_) | Action::ExpectCodes(_) | Action::ExpectPass))
     }
 
     /// Whether any step is a key cycle or turns the key to Off or Acc, which power the module off
@@ -1035,12 +1065,21 @@ impl Routine {
     }
 }
 
+/// Whether a fast block is a pass: its codes without the separator (on-demand and memory) are
+/// not empty and are all the pass code, 11 (A9L's two-digit codes) or 111 (ANY1's three-digit
+/// ones; FACT, run `koeo_pass`). A block of the separator alone is not a pass.
+pub fn codes_pass(b: &StoBlock) -> bool {
+    let (on_demand, memory) = b.split_at_separator();
+    let codes: Vec<u16> = on_demand.into_iter().chain(memory).collect();
+    !codes.is_empty() && (codes.iter().all(|&c| c == 11) || codes.iter().all(|&c| c == 111))
+}
+
 /// Steps that mean nothing without the engine simulator. (`stop` does nothing without one, so a
 /// self-test routine that starts with it also runs on the bench.) The key needs it only for
 /// START (a starter to crank); the start phase is the strategy's.
 fn needs_engine(a: &Action) -> bool {
     match a {
-        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPhases(_) | Action::Log(_) => false,
+        Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }
@@ -1137,19 +1176,28 @@ pub struct BenchHost {
     pub phase: PhaseTracker,
     /// The ledger's phase profile, when it declares one that resolves.
     phase_profile: Option<PhaseProfile>,
+    /// The machine state of the last key-on (the start, a key cycle or a power-on edge): an HSO
+    /// STO line decodes from here, since a reset does not empty the HSO log.
+    key_on: u64,
 }
 
 impl BenchHost {
-    /// The STO log must cover a whole routine (the UI drains it after every run instead). With a
-    /// key-cycle profile the key can power the module off (its Keep-Alive Memory range); without
-    /// one the module never powers off.
+    /// The STO log must cover a whole routine (the UI drains it after every run instead): the
+    /// LSO change log, and for an HSO STO line the HSO command log. With a key-cycle profile the
+    /// key can power the module off (its Keep-Alive Memory range); without one the module never
+    /// powers off.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (the KAM range Off and Acc need).
     pub fn new(mut cpu: Cpu, engine: EngineSim) -> BenchHost {
         cpu.bus.periph.lso_log_limit = 5_000_000;
         let l = engine.cfg.ledger.ledger();
+        // Gate: CONSUMERS[self_test] "RoutineHost::codes" (the log its HSO line decodes from).
+        if l.profile.self_test.as_ref().is_some_and(|t| t.sto_hso().is_some()) {
+            cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(harness::HSO_STO_LOG_LIMIT);
+        }
         let power = ModulePower::new(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()));
         let phase_profile = PhaseProfile::from_ledger(l).ok();
-        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile }
+        let key_on = cpu.states;
+        BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile, key_on }
     }
 
     /// Run `routine` to the end (or until `max_s` of emulated time), polling every 20 ms.
@@ -1195,6 +1243,7 @@ impl BenchHost {
     fn powered_up(&mut self) {
         self.engine.power_on(&mut self.cpu);
         self.cpu.bus.periph.clear_lso_log();
+        self.key_on = self.cpu.states;
     }
 }
 
@@ -1212,14 +1261,13 @@ impl RoutineHost for BenchHost {
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<A9lReadings> {
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), &self.cpu))
+        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), self.phase_profile.as_ref(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
         let Some(t) = self.engine.cfg.ledger.ledger().profile.self_test.as_ref() else { return };
         let p = &mut self.cpu.bus.periph;
-        let m = 1u8 << t.sti_hsi;
-        let pins = if grounded { p.hsi_pins() & !m } else { p.hsi_pins() | m };
+        let pins = t.apply_sti(p, p.hsi_pins(), grounded);
         p.set_hsi_pins(pins);
     }
     /// The legacy zero-time key cycle; refused while the key is Off or Acc, before anything
@@ -1236,12 +1284,13 @@ impl RoutineHost for BenchHost {
         self.engine.key_off(&mut self.cpu);
         power::key_cycle(&mut self.cpu, &mut self.power, k.kam.clone())?;
         self.cpu.bus.periph.clear_lso_log();
+        self.key_on = self.cpu.states;
         Ok(())
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::codes".
     fn codes(&mut self) -> Vec<StoBlock> {
         match self.engine.cfg.ledger.ledger().profile.self_test.as_ref() {
-            Some(t) => harness::sto_blocks(&self.cpu, t.sto_bit),
+            Some(t) => harness::sto_blocks_on(&self.cpu, t, self.key_on),
             None => Vec::new(),
         }
     }
@@ -1581,6 +1630,60 @@ mod tests {
                 [(LogKind::Fail, "fuel-pump clear: not available".to_string()), (LogKind::Fail, "fuel-pump set: not available".to_string())],
                 "{source:?}"
             );
+        }
+    }
+
+    /// `expect codes pass`: the latest fast block, without its separator, is all 11 or all 111;
+    /// the log reads "codes pass" or names what was sent.
+    #[test]
+    fn expect_codes_pass_takes_eleven_or_one_eleven() {
+        assert_eq!(parse("expect codes pass\n").unwrap().steps[0].action, Action::ExpectPass);
+        assert!(parse("expect codes pass 11\n").unwrap_err().message.contains("unexpected '11'"));
+        let block = |codes: &[u16]| StoBlock { class: PulseClass::Fast, start: 0.0, end: 0.0, pulses: 0, codes: codes.to_vec() };
+        for (codes, pass) in [
+            (&[11, 10, 11][..], true),
+            (&[11][..], true),
+            (&[111, 10, 111][..], true),
+            (&[111][..], true),
+            (&[11, 10, 111][..], false),
+            (&[226, 10, 111][..], false),
+            (&[11, 10, 12][..], false),
+            (&[10][..], false),
+        ] {
+            assert_eq!(codes_pass(&block(codes)), pass, "{codes:?}");
+        }
+        // Through a run: the latest fast block decides, and the log says what it saw.
+        struct Codes(Vec<StoBlock>);
+        impl RoutineHost for Codes {
+            fn now_s(&self) -> f64 {
+                0.0
+            }
+            fn engine(&mut self) -> Option<&mut EngineSim> {
+                None
+            }
+            fn readings(&self) -> Option<A9lReadings> {
+                None
+            }
+            fn set_sti(&mut self, _: bool) {}
+            fn key_cycle(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn codes(&mut self) -> Vec<StoBlock> {
+                self.0.clone()
+            }
+        }
+        let mut slow = block(&[226, 226]);
+        slow.class = PulseClass::Slow;
+        for (blocks, text) in [
+            (vec![block(&[10]), block(&[111, 10, 111]), slow], "codes pass"),
+            (vec![block(&[111, 10, 111]), block(&[226, 10, 111])], "codes: wanted pass, got 226 10 111"),
+            (vec![block(&[10])], "codes: wanted pass, got 10"),
+            (vec![], "codes: wanted pass, none sent"),
+        ] {
+            let mut run = RoutineRun::new(parse("expect codes pass\n").unwrap());
+            run.poll(&mut Codes(blocks));
+            let check = run.log.iter().find(|l| matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| (l.kind == LogKind::Pass, l.text.as_str()));
+            assert_eq!(check, Some((text == "codes pass", text)));
         }
     }
 

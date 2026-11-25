@@ -91,7 +91,9 @@ impl fmt::Display for Capability {
 }
 
 /// Each capability's gate sites (§6.1), by name, and the sites that read a profile with a generic
-/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile). Each site's code carries a gate comment naming
+/// fallback ("session set_pip_rpm default": 4 PIPs per revolution without an engine profile; "ui
+/// PIP pulses per revolution": half the ledger's `[features] cylinders` when it is 4, 6 or 8,
+/// else 4). Each site's code carries a gate comment naming
 /// the capability and the site; the test `consumers_match_the_gate_sites` holds the two together, and `each_capability_gates_exactly_its_consumers` checks the gates themselves.
 pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Definition, &["tables::match_definition", "tables::definition_for", "session info.definition", "session definition", "session lookups", "session undefined", "ui instruments tables and curves"]),
@@ -106,7 +108,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
     (
         Capability::Engine,
-        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution"],
+        &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone"],
     ),
     (Capability::Phase, &["PhaseProfile::from_ledger", "session phase", "RoutineHost::phase", "ui phase strip"]),
     (
@@ -178,7 +180,14 @@ pub enum Pin {
     Bidi(u8),
     PortIn { addr: u16, bit: u8 },
     PortOut { addr: u16, bit: u8 },
+    /// A duty-cycle output of the DUCE (the 81C65's duty-cycle unit): channel `n` takes its
+    /// period at 0x0940 + 4n and its high time at 0x0942 + 4n, words in DUCE cycles (§4.11).
+    Dco(u8),
 }
+
+/// The DUCE's register block: channel `n`'s period word at `DUCE_BASE + 4n` (written as the
+/// period less one) and its high-time word two bytes on.
+pub const DUCE_BASE: u16 = 0x0940;
 
 impl Pin {
     pub fn parse(s: &str) -> Result<Pin, String> {
@@ -206,6 +215,7 @@ impl Pin {
             "hso" => Pin::Hso(num(15)?),
             "lso" => Pin::Lso(num(7)?),
             "bidi" => Pin::Bidi(num(7)?),
+            "dco" => Pin::Dco(num(7)?),
             "port_in" => {
                 let (addr, bit) = port()?;
                 Pin::PortIn { addr, bit }
@@ -215,7 +225,7 @@ impl Pin {
                 Pin::PortOut { addr, bit }
             }
             "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
-            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, port_in, port_out)")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, port_in, port_out)")),
         })
     }
 
@@ -226,6 +236,7 @@ impl Pin {
             Pin::Hso(_) => "hso",
             Pin::Lso(_) => "lso",
             Pin::Bidi(_) => "bidi",
+            Pin::Dco(_) => "dco",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -234,7 +245,7 @@ impl Pin {
     /// The channel or bit number (for a port pin, the bit).
     pub fn number(self) -> u8 {
         match self {
-            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) => n,
+            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) => n,
             Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } => bit,
         }
     }
@@ -245,8 +256,20 @@ impl Pin {
             Pin::Lso(b) => lso >> b & 1 == 1,
             Pin::Bidi(b) => bidi >> b & 1 == 1,
             Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
+            Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
+            // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
+            Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
         }
+    }
+
+    /// DUCE channel `n`'s duty from its registers: the high time over the period (the period
+    /// word holds the period less one; FACT, VET1 run `duce_isc`: Rb2 x 0x0682 / 32768 lands in
+    /// 0x0942 with 0x0681 in 0x0940), 0 with no period, at most 1.
+    pub fn duce_duty(bus: &Bus, n: u8) -> f64 {
+        let base = DUCE_BASE + 4 * u16::from(n);
+        let period = f64::from(bus.peek16(base)) + 1.0;
+        (f64::from(bus.peek16(base + 2)) / period).min(1.0)
     }
 }
 
@@ -316,6 +339,12 @@ pub struct Member {
     pub calibration: String,
     pub fingerprint: String,
     pub definition_checked: bool,
+    /// The ledger's definition is known wrong for this image (F14: its axes' normalisers differ
+    /// from the reference image's), so neither the session nor the UI serves it the definition
+    /// (ledger-format.md §4.2, §5.2; [`StrategyLedger::withholds_definition`]). Refused on the
+    /// reference member and together with `definition_checked = true`; on an extends member
+    /// (§4.21) it means the same.
+    pub definition_differs: bool,
     pub meta: Meta,
 }
 
@@ -500,27 +529,84 @@ pub struct KeyCycleProfile {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SelfTestProfile {
-    /// The STO line (an LSO bit).
+    /// The STO line's signal name.
     pub sto: String,
-    pub sto_bit: u8,
-    /// The STI input (an HSI pin; grounded = level 0).
+    /// The STO line: an LSO bit, or an HSO channel whose commands carry the level (bit 4, as
+    /// `Periph::hso_fire` drives the pin). Nothing else: a port write leaves no change record.
+    pub sto_line: Pin,
+    /// The STI input's signal name, and its line: an HSI pin (grounded = level 0), or an A/D
+    /// channel that reads `sti_counts` while the line is grounded.
     pub sti: String,
-    pub sti_hsi: u8,
+    pub sti_line: Pin,
+    pub sti_counts: Option<u16>,
     /// The LSO bit drawn as the lamp.
     pub mil_bit: Option<u8>,
     pub code_table: Option<ScalarEntry>,
     pub stored_codes: Option<RamEntry>,
     pub vip: Option<RamEntry>,
+    /// The order a fast block sends a three-digit code's digits in: position i carries digit
+    /// `fast_digit_order[i]` (1 = hundreds). `[1, 2, 3]` unless the ledger gives it.
+    pub fast_digit_order: [u8; 3],
 }
 
-/// The dashboard roles (§4.13), one RAM entry each.
+impl SelfTestProfile {
+    /// The STO line's LSO bit, when the line is an LSO pin.
+    pub fn sto_lso(&self) -> Option<u8> {
+        match self.sto_line {
+            Pin::Lso(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    /// The STO line's HSO channel, when the line is an HSO pin.
+    pub fn sto_hso(&self) -> Option<u8> {
+        match self.sto_line {
+            Pin::Hso(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// The STI line's HSI pin, when the line is an HSI pin.
+    pub fn sti_hsi(&self) -> Option<u8> {
+        match self.sti_line {
+            Pin::Hsi(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    /// The STI line's A/D channel and the counts it reads grounded, when the line is an A/D
+    /// channel.
+    pub fn sti_ad(&self) -> Option<(u8, u16)> {
+        match (self.sti_line, self.sti_counts) {
+            (Pin::Ad(ch), Some(c)) => Some((ch, c)),
+            _ => None,
+        }
+    }
+
+    /// Grounds or opens STI on `p`: an HSI pin goes low or high in `pins` (returned), an A/D
+    /// line is held at its grounded counts or let go ([`Periph::ad_hold`]).
+    pub fn apply_sti(&self, p: &mut crate::periph::Periph, pins: u8, grounded: bool) -> u8 {
+        if let Some((ch, counts)) = self.sti_ad() {
+            p.ad_hold = grounded.then_some((ch, counts));
+            return pins;
+        }
+        match self.sti_hsi() {
+            Some(pin) if grounded => pins & !(1 << pin),
+            Some(pin) => pins | 1 << pin,
+            None => pins,
+        }
+    }
+}
+
+/// The dashboard roles (§4.13), one RAM entry each. `fuel_in_sync` is optional: a strategy with
+/// no sequential-fuel flag (ANY1: nothing sets R2E.7) names none.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DashboardProfile {
     pub rpm: RamEntry,
     pub cranking: RamEntry,
     pub underspeed: RamEntry,
     pub synced: RamEntry,
-    pub fuel_in_sync: RamEntry,
+    pub fuel_in_sync: Option<RamEntry>,
     pub ect_f: RamEntry,
     pub act_f: RamEntry,
     pub vbat: RamEntry,
@@ -532,6 +618,50 @@ pub struct DashboardProfile {
     pub closed_loop: RamEntry,
     pub load: RamEntry,
     pub lugtmr: RamEntry,
+    /// The flag roles mapped with `!` (F11, [`split_invert`]): each reads the inverse of its
+    /// entry. Empty for GUFB; ANY1's `closed_loop` is `"!ram.olflg"`, the open-loop flag.
+    pub inverted: Vec<&'static str>,
+}
+
+impl DashboardProfile {
+    /// The entry that plays `role`; `None` for a role the profile does not map (only an optional
+    /// role can be absent) or a name that is no role.
+    pub fn entry(&self, role: &str) -> Option<&RamEntry> {
+        Some(match role {
+            "rpm" => &self.rpm,
+            "cranking" => &self.cranking,
+            "underspeed" => &self.underspeed,
+            "synced" => &self.synced,
+            "fuel_in_sync" => return self.fuel_in_sync.as_ref(),
+            "ect_f" => &self.ect_f,
+            "act_f" => &self.act_f,
+            "vbat" => &self.vbat,
+            "bp_inhg" => &self.bp_inhg,
+            "maf" => &self.maf,
+            "spark_adv" => &self.spark_adv,
+            "pw_ms" => &self.pw_ms,
+            "lambse1" => &self.lambse1,
+            "closed_loop" => &self.closed_loop,
+            "load" => &self.load,
+            "lugtmr" => &self.lugtmr,
+            _ => return None,
+        })
+    }
+
+    /// The flag `role` as the module means it: its entry's bit, inverted when the role is mapped
+    /// with `!`; false for a role the profile does not map.
+    pub fn flag(&self, role: &str, cpu: &Cpu) -> bool {
+        self.entry(role).is_some_and(|e| e.read_flag(cpu) != self.inverted.contains(&role))
+    }
+}
+
+/// F11: a `[readings]` mapping line may be written `"!ram.<id>"`, a flag read inverted. The one
+/// parser of that form: whether the line has the `!`, and the reference after it.
+pub fn split_invert(text: &str) -> (bool, &str) {
+    match text.strip_prefix('!') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    }
 }
 
 /// A dashboard role: what kind of entry it takes.
@@ -563,6 +693,9 @@ const READING_ROLES: [(&str, RoleKind); 16] = [
     ("lugtmr", RoleKind::Raw(Width::Byte)),
 ];
 
+/// The dashboard roles a profile may leave out (§4.13).
+const OPTIONAL_READINGS: [&str; 1] = ["fuel_in_sync"];
+
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BenchProfile {
@@ -576,10 +709,21 @@ pub struct BenchProfile {
     pub occ_outputs: Vec<Pin>,
     pub occ_base_counts: u16,
     pub occ_step_counts: u16,
-    /// External input port and bit of the fuel-pump monitor, and the output it follows.
-    pub fpm_port: u16,
-    pub fpm_bit: u8,
-    pub fpm_follows: Pin,
+    /// The fuel-pump monitor: its external input port and bit, and the output it follows;
+    /// `None` for a strategy whose KOEO has no pump-monitor check (`fpm` and `fpm_follows`
+    /// absent).
+    pub fpm: Option<FpmMirror>,
+    /// HSI lines held low on the bench (`koeo_hsi_low`), under the engine plant too (F12):
+    /// ANY1's KOEO posts 539 with A/C requested (HSI 4 high). Empty for GUFB.
+    pub koeo_hsi_low: Vec<u8>,
+    /// Half period of the KOEO IDM heartbeat in machine states (`koeo_idm_half_period_states`),
+    /// and the `idm` signal's HSI pin it is driven on; both `None` without the key (GUFB).
+    pub koeo_idm_half_period_states: Option<u64>,
+    /// With `koeo_idm_half_period_states`: the heartbeat's low time in machine states
+    /// (`koeo_idm_low_states`), a pulse train low for this long and high for the half period;
+    /// `None` for a square wave.
+    pub koeo_idm_low_states: Option<u64>,
+    pub idm_hsi: Option<u8>,
 }
 
 impl BenchProfile {
@@ -590,26 +734,56 @@ impl BenchProfile {
         self.occ_base_counts + self.occ_step_counts * n
     }
 
-    /// The fuel-pump-monitor port value for the outputs as they are now.
+    /// The fuel-pump-monitor port value for the outputs as they are now (0 without a monitor on
+    /// a port).
     pub fn fpm_port_value(&self, cpu: &Cpu) -> u8 {
-        let on = self.fpm_follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus);
-        (on as u8) << self.fpm_bit
+        match self.fpm.as_ref() {
+            Some(f @ FpmMirror { line: FpmLine::Port { bit, .. }, .. }) => (f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) as u8) << bit,
+            _ => 0,
+        }
     }
 }
 
-/// The sensors' A/D channels the plant drives.
+/// The bench's fuel-pump monitor (§4.15): an input that mirrors an output.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FpmMirror {
+    pub line: FpmLine,
+    pub follows: Pin,
+}
+
+/// Where the pump monitor comes in: an input port bit (high with the output on), or an A/D
+/// channel at `on` counts with the output on and `off` counts with it off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FpmLine {
+    Port { addr: u16, bit: u8 },
+    Ad { channel: u8, off: u16, on: u16 },
+}
+
+impl FpmMirror {
+    /// The input port the monitor drives, if it is a port bit.
+    pub fn port(&self) -> Option<&u16> {
+        match &self.line {
+            FpmLine::Port { addr, .. } => Some(addr),
+            FpmLine::Ad { .. } => None,
+        }
+    }
+}
+
+/// The sensors' A/D channels the plant drives. TAR and SCCS are optional: a strategy that
+/// converts neither (ANY1) names no signal for them. So are EGO2 and NDS: a strategy with one
+/// HEGO and no neutral-drive input (ANTI) names neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlantAd {
-    pub tar: usize,
+    pub tar: Option<usize>,
     pub vcal: usize,
     pub vpwr: usize,
-    pub sccs: usize,
-    pub ego2: usize,
+    pub sccs: Option<usize>,
+    pub ego2: Option<usize>,
     pub maf: usize,
     pub tp: usize,
     pub ect: usize,
     pub act: usize,
-    pub nds: usize,
+    pub nds: Option<usize>,
     pub ego1: usize,
     pub evp: usize,
 }
@@ -617,25 +791,72 @@ pub struct PlantAd {
 /// The module's input network and the resting values the plant drives (`[plant.inputs]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlantInputs {
-    pub tar_counts: u16,
+    /// With `signal.tar` only.
+    pub tar_counts: Option<u16>,
     pub vcal_counts: u16,
     pub vpwr_volts_per_count: f64,
-    pub sccs_counts: u16,
-    pub nds_neutral_counts: u16,
-    pub nds_in_gear_counts: u16,
+    /// With `signal.sccs` only.
+    pub sccs_counts: Option<u16>,
+    /// With `signal.nds` only.
+    pub nds_neutral_counts: Option<u16>,
+    pub nds_in_gear_counts: Option<u16>,
     pub maf_vcal_ratio: f64,
     pub ego_inverted: bool,
+    /// The MAF sensor's output below the curve (no flow), counts; 117 when the key is absent.
+    pub maf_zero_flow_counts: u16,
+    /// The EGO input network, `(counts at 0 V, counts per volt)`, falling with the voltage when
+    /// `ego_inverted`; `None` without `ego_zero_counts` and `ego_counts_per_volt` (the plant's
+    /// 1367 - 1137 x V, or 1023 / 5 V upright).
+    pub ego_network: Option<(f64, f64)>,
+}
+
+impl PlantInputs {
+    /// The A/D counts the EGO input network gives for a sensor at `volts`, falling with the
+    /// voltage when `inverted` (the plant's polarity, normally `ego_inverted`).
+    pub fn ego_counts(&self, volts: f64, inverted: bool) -> u16 {
+        match self.ego_network {
+            Some((zero, gain)) => {
+                let c = if inverted { zero - gain * volts } else { zero + gain * volts };
+                c.round().clamp(0.0, 1000.0) as u16
+            }
+            None => crate::engine::ego_counts(volts, inverted),
+        }
+    }
 }
 
 /// `[plant.ignition]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IgnitionProfile {
-    /// `spout`, `saw` or `coil`.
+    /// `spout` or `saw`: what the reference member's calibration drives, and with no selector
+    /// the only ignition kind (`saw` is EDIS-N, `spout` TFI).
     pub output: String,
-    /// Non-zero selects EDIS.
-    pub selector: ScalarEntry,
+    /// The calibration byte that switches the output between TFI and EDIS, if the strategy has
+    /// one; it always carries a `reference` that agrees with `output`.
+    pub selector: Option<ScalarEntry>,
+    /// With a selector: EDIS when its byte, unsigned, is at least this (1-255).
+    pub edis_from: Option<u8>,
     /// 4, 6 or 8 give EDIS-4/6/8; any other value gives 8.
     pub pips_per_cycle: ScalarEntry,
+    /// `idm_inverted`: the EDIS module's IDM line rests high and pulses low (false without the
+    /// key: it rests low and pulses high).
+    pub idm_inverted: bool,
+}
+
+impl IgnitionProfile {
+    /// Whether the calibration asks for EDIS: with a selector, when `selector` (its byte as
+    /// read) is at least `edis_from`, compared unsigned; with none, when `output` is `saw`.
+    pub fn edis(&self, selector: Option<u8>) -> bool {
+        match self.edis_from {
+            Some(from) => edis_from_rule(selector, from),
+            None => self.output == "saw",
+        }
+    }
+}
+
+/// The selector rule: EDIS when the byte, unsigned, is at least `from` (A9L's "non-zero" is
+/// `from` = 1; the native EDIS type bytes are `from` = 4). No byte read, no EDIS.
+pub fn edis_from_rule(byte: Option<u8>, from: u8) -> bool {
+    byte.is_some_and(|b| b >= from)
 }
 
 /// A plant curve: the reference pairs and how to read them.
@@ -685,10 +906,24 @@ pub struct EngineProfile {
     pub driven_hsi: u8,
     pub driven_ad: u16,
     pub ad: PlantAd,
-    pub lso_evr: u8,
-    pub lso_isc: u8,
-    pub bidi_am1: u8,
-    pub bidi_am2: u8,
+    /// The EGR vacuum regulator's drive (`signal.evr`): an LSO bit or a DUCE channel.
+    pub evr: Pin,
+    /// The idle-air valve's drive: an LSO bit, an HSO channel or a DUCE channel (`signal.isc`).
+    pub isc: Pin,
+    /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each;
+    /// `None` for a strategy that names neither (no thermactor air).
+    pub am1: Option<Pin>,
+    pub am2: Option<Pin>,
+    /// `[plant] injector_cylinders`: the cylinders each injector signal feeds, in `inj_hso`
+    /// order; `None` without the key (one each).
+    pub inj_cylinders: Option<Vec<u8>>,
+    /// `[plant] isc_flow`: the idle-air valve's flow against its duty, as (duty, share of the
+    /// full-open flow) pairs with the duty rising; `None` without the key (flow in proportion
+    /// to the duty).
+    pub isc_flow: Option<Vec<(f64, f64)>>,
+    /// The HSI pin of `signal.cid` when `[plant] driven_hsi` names it: the plant then drives
+    /// the camshaft signal there; `None` otherwise.
+    pub cid_hsi: Option<u8>,
     pub pips_per_rev: u8,
     pub inputs: PlantInputs,
     pub ignition: IgnitionProfile,
@@ -698,6 +933,23 @@ pub struct EngineProfile {
 }
 
 impl EngineProfile {
+    /// The idle-air valve's flow at `duty`, as a share of its full-open flow: `[plant] isc_flow`
+    /// interpolated (held at its ends), or the duty itself without the key.
+    pub fn isc_flow_share(&self, duty: f64) -> f64 {
+        let Some(c) = &self.isc_flow else { return duty };
+        let (first, last) = (c[0], c[c.len() - 1]);
+        if duty <= first.0 {
+            return first.1;
+        }
+        for w in c.windows(2) {
+            let ((d0, f0), (d1, f1)) = (w[0], w[1]);
+            if duty <= d1 {
+                return f0 + (duty - d0) * (f1 - f0) / (d1 - d0);
+            }
+        }
+        last.1
+    }
+
     /// Where the ignition and injectors are wired.
     pub fn io_map(&self) -> IoMap {
         IoMap::from_profile(self)
@@ -725,8 +977,8 @@ impl EngineProfile {
 
     /// A/D counts that the strategy's MAF function reads back as `units` (stored airflow units),
     /// with VCAL at its resting counts. Below the curve (no flow) this is the sensor's zero-flow
-    /// output, 117 counts (0.57 V); above it, 977. Those two are the plant sensor's, not the
-    /// strategy's.
+    /// output, `[plant.inputs] maf_zero_flow_counts` (117 counts, 0.57 V, without the key);
+    /// above it, 977. Those two are the plant sensor's, not the strategy's.
     pub fn maf_counts(&self, units: f64) -> u16 {
         let c = &self.maf;
         let per_count = self.inputs.maf_vcal_ratio / self.inputs.vcal_counts as f64;
@@ -739,7 +991,7 @@ impl EngineProfile {
         }
         let floor = c.raw.last().map_or(0.0, |p| c.y(p.1));
         if units < floor {
-            117
+            self.inputs.maf_zero_flow_counts
         } else {
             977
         }
@@ -764,9 +1016,10 @@ impl EngineProfile {
     }
 }
 
-/// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes.
-/// The closed-loop tests are not roles: they are `[phase] chain`, in the strategy's own order.
-pub const PHASE_ROLES: [(&str, &str); 31] = [
+/// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes,
+/// every one required with the `phase` capability. The closed-loop tests are not roles: they are
+/// `[phase] chain`, in the strategy's own order.
+pub const PHASE_ROLES: [(&str, &str); 28] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
@@ -781,11 +1034,8 @@ pub const PHASE_ROLES: [(&str, &str); 31] = [
     ("atmr1", "ram"),
     ("atmr2", "ram"),
     ("tcstrt", "ram"),
-    ("clflg", "ram"),
     ("olflg", "ram"),
     ("wrmego", "ram"),
-    ("egosss", "ram"),
-    ("egocl1", "scalar"),
     ("chkair", "ram"),
     ("cthigh", "scalar"),
     ("ctlow", "scalar"),
@@ -800,8 +1050,15 @@ pub const PHASE_ROLES: [(&str, &str); 31] = [
     ("ectcnt", "ram"),
 ];
 
+/// The phase roles a strategy may lack (`ledger-format.md` §4.17, EDIS E4 S10): `clflg`, a
+/// closed-loop flag (without it closed loop is the open-loop flag clear), and `egosss` with
+/// `egocl1`, the EGO switch count the warm-up latch needs and its limit (the two together or
+/// neither).
+pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 3] = [("clflg", "ram"), ("egosss", "ram"), ("egocl1", "scalar")];
+
 /// The open-loop reasons a `[phase] chain` item may give (`ledger-format.md` §4.17).
-pub const CHAIN_REASONS: [&str; 10] = ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load"];
+/// `other` is for a test whose role is none of the rest.
+pub const CHAIN_REASONS: [&str; 11] = ["low_load", "throttle", "warm_up", "pips", "air", "limiter", "lugging", "closed_throttle", "economy", "high_load", "other"];
 
 /// The comparisons a `[phase] chain` item may make (`a cmp b`, the condition that keeps the loop
 /// closed).
@@ -838,8 +1095,9 @@ pub struct ChainSpec {
     pub test: ChainSpecTest,
 }
 
-/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, in [`PHASE_ROLES`] order,
-/// and the closed-loop chain in the strategy's own test order.
+/// `[phase]`: each role and the entry (`<kind>.<id>`) that plays it, the required roles in
+/// [`PHASE_ROLES`] order, then the optional ones present in [`PHASE_OPTIONAL_ROLES`] order, and
+/// the closed-loop chain in the strategy's own test order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseMap {
     pub roles: Vec<(&'static str, String)>,
@@ -860,6 +1118,8 @@ pub struct PinNames {
     pub hso: [Option<String>; 16],
     pub lso: [Option<String>; 8],
     pub bidi: [Option<String>; 8],
+    /// DUCE duty-cycle channels 0-7 (`dco:N`).
+    pub dco: [Option<String>; 8],
 }
 
 /// The CART rates (HWREF Table 16-4), the only values a `[dcl]` rate may take.
@@ -1226,8 +1486,10 @@ pub struct Catalogue {
     pub per_catch: Vec<String>,
 }
 
-/// What a ledger or a group file says about the strategy and its vehicles (§14). No consumer of
-/// a capability reads it.
+/// What a ledger or a group file says about the strategy and its vehicles (§14). Two readers act
+/// on it: the UI's PIP pulses per revolution (`[features] cylinders`) and the engine plant, which
+/// takes its engine constants from an application's `engine` link
+/// ([`EngineConstants::for_ledger`](crate::engine::EngineConstants::for_ledger)).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Description {
     pub applications: Vec<Application>,
@@ -1742,6 +2004,20 @@ impl StrategyLedger {
         &self.members[self.reference]
     }
 
+    /// Whether the ledger withholds its definition from the image `file` (F14, ledger-format.md
+    /// §4.2, §5.2): it has a definition, and a member marked `definition_differs` is the image,
+    /// by its `sha256` or as [`StrategyLedger::member_for`] picks it. The sha256 clause covers an
+    /// extends ledger written beside a copy (§4.21), whose own member repeats the library
+    /// member's sha256 without the mark and is found first. The session's `load` and the UI's
+    /// open both ask here, so the image is served no definition by either.
+    pub fn withholds_definition(&self, file: &[u8], calibration: &str) -> bool {
+        if self.definition.is_none() || !self.members.iter().any(|m| m.definition_differs) {
+            return false;
+        }
+        let digest = crate::sha256::hex(file);
+        self.members.iter().any(|m| m.definition_differs && m.sha256.as_deref() == Some(digest.as_str())) || self.member_for(file, calibration).is_some_and(|m| m.definition_differs)
+    }
+
     pub fn function(&self, id: &str) -> Option<&FunctionEntry> {
         self.functions.iter().find(|f| f.id == id)
     }
@@ -2250,6 +2526,10 @@ impl<'a> StrategyRef<'a> {
                             ("fingerprint".into(), V::Str(m.fingerprint.clone())),
                             ("definition_checked".into(), V::Bool(m.definition_checked)),
                         ];
+                        // Only when set, so every other ledger's members keep their keys (F14).
+                        if m.definition_differs {
+                            v.push(("definition_differs".into(), V::Bool(true)));
+                        }
                         v.extend(meta_pairs(&m.meta));
                         V::Map(v)
                     })
@@ -3109,7 +3389,7 @@ impl<'t> Walker<'t> {
         let mut members = Vec::new();
         for (id, t, line) in self.entries("members", true) {
             let path = format!("members.{id}");
-            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked"], true);
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "definition_differs"], true);
             let catch = self.catch(&path, t, line);
             let image = self.image(&path, t, line);
             let size = self.size(&path, t, line);
@@ -3120,8 +3400,12 @@ impl<'t> Walker<'t> {
             }
             let fingerprint = self.str_(&path, t, line, "fingerprint", true).unwrap_or_default();
             let definition_checked = self.bool_(&path, t, line, "definition_checked", true).unwrap_or(false);
+            let definition_differs = self.bool_(&path, t, line, "definition_differs", false).unwrap_or(false);
+            if definition_differs && definition_checked {
+                self.add(format!("{path}.definition_differs"), line_of(t, "definition_differs").unwrap_or(line), "definition_differs with definition_checked = true");
+            }
             let meta = self.meta(&path, t, line);
-            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, meta });
+            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, definition_differs, meta });
         }
         members
     }
@@ -3346,6 +3630,9 @@ impl<'t> Walker<'t> {
                 Some(i) => {
                     if members[i].sha256.is_none() {
                         self.add(format!("members.{r}.sha256"), members[i].meta.line, "the reference member needs a sha256");
+                    }
+                    if members[i].definition_differs {
+                        self.add(format!("members.{r}.definition_differs"), members[i].meta.line, "definition_differs on the reference member");
                     }
                     i
                 }
@@ -3878,12 +4165,14 @@ impl<'t> Walker<'t> {
         };
 
         // Mapping sections: check every line names an entry of the right kind.
-        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &exists);
-        let phase_map = self.mapping("phase", &PHASE_ROLES, &["chain"], &exists);
+        let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
+        let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &reading_flags, &exists);
+        let phase_roles: Vec<(&'static str, &str)> = PHASE_ROLES.iter().chain(PHASE_OPTIONAL_ROLES.iter()).copied().collect();
+        let phase_map = self.mapping("phase", &phase_roles, &["chain"], &[], &exists);
         let phase_chain = self.chain(&exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "mil", "code_table", "stored_codes", "vip"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -3898,10 +4187,30 @@ impl<'t> Walker<'t> {
         let st_code_table = st_ref(self, "code_table", "scalar");
         let st_stored = st_ref(self, "stored_codes", "ram");
         let st_vip = st_ref(self, "vip", "ram");
+        let st_sti_counts = if stt.get("sti_grounded_counts").is_some() { self.field_int("self_test", stt, stline, "sti_grounded_counts", 0, 1023) } else { None };
+        // The fast block's digit order: a permutation of 1, 2, 3.
+        let st_order: Option<[u8; 3]> = match self.field("self_test", stt, stline, "fast_digit_order", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if a.len() == 3 && (1..=3).all(|d| a.iter().filter(|v| matches!(v, Value::Int(i) if *i == d)).count() == 1) => {
+                    let d = |i: usize| if let Value::Int(v) = a[i] { v as u8 } else { 0 };
+                    Some([d(0), d(1), d(2)])
+                }
+                _ => {
+                    self.add("self_test.fast_digit_order", line_of(stt, "fast_digit_order").unwrap_or(stline), "v is a permutation of [1, 2, 3]");
+                    None
+                }
+            },
+        };
 
         // [bench]
         let (bt, bline) = self.section("bench").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("bench", bt, &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows"], false);
+        self.keys(
+            "bench",
+            bt,
+            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "fpm_ad_counts", "koeo_hsi_low", "koeo_idm_half_period_states", "koeo_idm_low_states"],
+            false,
+        );
         let sig_ref = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<String> {
             let r = w.str_(sec, t, line, key, false)?;
             if !(r.starts_with("signal.") && exists(&r)) {
@@ -3914,6 +4223,20 @@ impl<'t> Walker<'t> {
         let b_bp = sig_ref(self, "bench", bt, bline, "bp");
         let b_occ = sig_ref(self, "bench", bt, bline, "occ");
         let b_fpm = sig_ref(self, "bench", bt, bline, "fpm");
+        // [off, on] counts of an A/D pump monitor.
+        let b_fpm_ad: Option<(u16, u16)> = match self.field("bench", bt, bline, "fpm_ad_counts", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if a.len() == 2 && a.iter().all(|v| matches!(v, Value::Int(i) if (0..=1023).contains(i))) => {
+                    let n = |i: usize| if let Value::Int(v) = a[i] { v as u16 } else { 0 };
+                    Some((n(0), n(1)))
+                }
+                _ => {
+                    self.add("bench.fpm_ad_counts", line_of(bt, "fpm_ad_counts").unwrap_or(bline), "v is [off, on], two counts 0-1023");
+                    None
+                }
+            },
+        };
         let b_half = if bt.get("bp_half_period_states").is_some() { self.field_int("bench", bt, bline, "bp_half_period_states", 1, i64::MAX) } else { None };
         let b_koeo: Option<Vec<(String, i64)>> = match self.field("bench", bt, bline, "koeo_ad_counts", false) {
             None => None,
@@ -3954,10 +4277,16 @@ impl<'t> Walker<'t> {
         let b_base = if bt.get("occ_base_counts").is_some() { self.field_int("bench", bt, bline, "occ_base_counts", 0, 1023) } else { None };
         let b_step = if bt.get("occ_step_counts").is_some() { self.field_int("bench", bt, bline, "occ_step_counts", 0, 1023) } else { None };
         let b_fpm_follows = names_field(self, "bench", bt, bline, "fpm_follows");
+        let b_hsi_low = names_field(self, "bench", bt, bline, "koeo_hsi_low");
+        let b_idm_half = if bt.get("koeo_idm_half_period_states").is_some() { self.field_int("bench", bt, bline, "koeo_idm_half_period_states", 1, i64::MAX) } else { None };
+        let b_idm_low = if bt.get("koeo_idm_low_states").is_some() { self.field_int("bench", bt, bline, "koeo_idm_low_states", 1, i64::MAX) } else { None };
+        if bt.get("koeo_idm_low_states").is_some() && bt.get("koeo_idm_half_period_states").is_none() {
+            self.add("bench.koeo_idm_low_states", line_of(bt, "koeo_idm_low_states").unwrap_or(bline), "needs bench.koeo_idm_half_period_states");
+        }
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
         let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
             None => None,
             Some(f) => match &f.v {
@@ -3968,6 +4297,43 @@ impl<'t> Walker<'t> {
                 }
             },
         };
+        // Optional: the cylinders each injector feeds (bank fire), one entry per injector.
+        let pl_cyls: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_cylinders", false) {
+            None => None,
+            Some(f) => match &f.v {
+                Some(Value::Array(a)) if !a.is_empty() && a.iter().all(|v| matches!(v, Value::Int(1..=8))) => Some(a.iter().map(|v| if let Value::Int(i) = v { *i as u8 } else { 0 }).collect()),
+                _ => {
+                    self.add("plant.injector_cylinders", line_of(plt, "injector_cylinders").unwrap_or(plline), "v is an array of cylinder counts 1-8, one per injector");
+                    None
+                }
+            },
+        };
+        // Optional: the idle-air valve's flow curve, (duty, share of full flow) pairs, duty rising
+        // strictly and flow not falling, both within 0..=1.
+        let pl_isc_flow: Option<Vec<(f64, f64)>> = match self.field("plant", plt, plline, "isc_flow", false) {
+            None => None,
+            Some(f) => {
+                let pairs: Option<Vec<(f64, f64)>> = match &f.v {
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .map(|p| match p {
+                            Value::Array(xy) if xy.len() == 2 => Some((xy[0].as_f64()?, xy[1].as_f64()?)),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => None,
+                };
+                let ok = pairs.as_ref().is_some_and(|v| {
+                    v.len() >= 2
+                        && v.iter().all(|&(d, q)| (0.0..=1.0).contains(&d) && (0.0..=1.0).contains(&q))
+                        && v.windows(2).all(|w| w[1].0 > w[0].0 && w[1].1 >= w[0].1)
+                });
+                if !ok {
+                    self.add("plant.isc_flow", line_of(plt, "isc_flow").unwrap_or(plline), "v is an array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling");
+                }
+                pairs.filter(|_| ok)
+            }
+        };
         let pl_dhsi = names_field(self, "plant", plt, plline, "driven_hsi");
         let pl_dad = names_field(self, "plant", plt, plline, "driven_ad");
         let pl_ppr = if plt.get("pips_per_rev").is_some() { self.field_int("plant", plt, plline, "pips_per_rev", 1, 12) } else { None };
@@ -3975,7 +4341,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt"], false);
         let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
         let i_tar = counts(self, "tar_counts");
         // maf_counts divides by VCAL's counts.
@@ -3983,6 +4349,7 @@ impl<'t> Walker<'t> {
         let i_sccs = counts(self, "sccs_counts");
         let i_ndsn = counts(self, "nds_neutral_counts");
         let i_ndsg = counts(self, "nds_in_gear_counts");
+        let i_maf0 = counts(self, "maf_zero_flow_counts");
         let num_field = |w: &mut Walker, key: &str| -> Option<f64> {
             pit.get(key)?;
             let f = w.field("plant.inputs", pit, piline, key, true)?;
@@ -3996,6 +4363,8 @@ impl<'t> Walker<'t> {
         };
         let i_vpwr = num_field(self, "vpwr_volts_per_count");
         let i_ratio = num_field(self, "maf_vcal_ratio");
+        let i_ego_zero = num_field(self, "ego_zero_counts");
+        let i_ego_gain = num_field(self, "ego_counts_per_volt");
         let i_ego = if pit.get("ego_inverted").is_some() {
             let f = self.field("plant.inputs", pit, piline, "ego_inverted", true);
             match f.and_then(|f| f.v) {
@@ -4012,22 +4381,39 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.ignition", pgt, &["output", "selector", "pips_per_cycle"], false);
-        for r in ["expected_cylinders", "hso_tick_us", "saw_formula"] {
+        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted"], false);
+        let g_idm_inverted = if pgt.get("idm_inverted").is_some() {
+            match self.field("plant.ignition", pgt, pgline, "idm_inverted", false).and_then(|f| f.v.clone()) {
+                Some(Value::Bool(b)) => b,
+                _ => {
+                    self.add("plant.ignition.idm_inverted", line_of(pgt, "idm_inverted").unwrap_or(pgline), "v is true or false");
+                    false
+                }
+            }
+        } else {
+            false
+        };
+        for r in ["expected_cylinders", "saw_formula"] {
             if let Some(l) = line_of(pgt, r) {
                 self.add(format!("plant.ignition.{r}"), l, format!("'{r}' is reserved (EDIS E4)"));
             }
         }
+        // The quantity behind an HSO tick is the crystal, which is machine-wide (io-timing).
+        if let Some(l) = line_of(pgt, "hso_tick_us") {
+            self.add("plant.ignition.hso_tick_us", l, "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+        }
+        // No surveyed strategy fires coils from the EEC, so "coil" has no kind to select.
         let g_output = match self.field("plant.ignition", pgt, pgline, "output", false) {
             None => None,
             Some(f) => match f.v.as_ref().and_then(Value::as_str) {
-                Some(s @ ("spout" | "saw" | "coil")) => Some(s.to_string()),
+                Some(s @ ("spout" | "saw")) => Some(s.to_string()),
                 _ => {
-                    self.add("plant.ignition.output", line_of(pgt, "output").unwrap_or(pgline), "v is \"spout\", \"saw\" or \"coil\"");
+                    self.add("plant.ignition.output", line_of(pgt, "output").unwrap_or(pgline), "v is \"spout\" or \"saw\"");
                     None
                 }
             },
         };
+        let g_edis_from = if pgt.get("edis_from").is_some() { self.field_int("plant.ignition", pgt, pgline, "edis_from", 1, 255).map(|v| v as u8) } else { None };
         let scalar_ref = |w: &mut Walker, key: &str| -> Option<String> {
             let r = w.str_("plant.ignition", pgt, pgline, key, false)?;
             if !(r.starts_with("scalar.") && exists(&r)) {
@@ -4038,6 +4424,29 @@ impl<'t> Walker<'t> {
         };
         let g_selector = scalar_ref(self, "selector");
         let g_ppc = scalar_ref(self, "pips_per_cycle");
+        // A selector and edis_from come together. The selector carries its reference member's
+        // byte, which must give the kind `output` names: at least edis_from exactly when "saw".
+        match (pgt.get("selector").is_some(), pgt.get("edis_from").is_some()) {
+            (false, true) => self.add("plant.ignition.edis_from", line_of(pgt, "edis_from").unwrap_or(pgline), "edis_from needs a selector"),
+            (true, false) => self.add("plant.ignition.selector", line_of(pgt, "selector").unwrap_or(pgline), "a selector needs edis_from"),
+            _ => {}
+        }
+        if let Some(sel) = g_selector.as_deref().and_then(|id| scalars.iter().find(|s| s.id == id)) {
+            let l = line_of(pgt, "selector").unwrap_or(pgline);
+            match sel.reference.as_deref().and_then(<[i64]>::first) {
+                None => self.add("plant.ignition.selector", l, format!("scalar.{} has no reference", sel.id)),
+                Some(&r) => {
+                    if let (Some(from), Some(out)) = (g_edis_from, g_output.as_deref()) {
+                        // The byte as the simulator reads it: unsigned.
+                        let edis = edis_from_rule(Some(r as u8), from);
+                        if edis != (out == "saw") {
+                            let side = if edis { "at least" } else { "below" };
+                            self.add("plant.ignition.selector", l, format!("scalar.{}'s reference {} is {side} edis_from {from}, but output is {out:?}", sel.id, r as u8));
+                        }
+                    }
+                }
+            }
+        }
 
         // Every signal named by a bench or plant field exists.
         let check_names = |w: &mut Walker, path: &str, line: usize, names: &[String]| {
@@ -4056,6 +4465,9 @@ impl<'t> Walker<'t> {
         if let Some(v) = &b_koeo {
             let names: Vec<String> = v.iter().map(|p| p.0.clone()).collect();
             check_names(self, "bench.koeo_ad_counts", line_of(bt, "koeo_ad_counts").unwrap_or(bline), &names);
+        }
+        if let Some(v) = &b_hsi_low {
+            check_names(self, "bench.koeo_hsi_low", line_of(bt, "koeo_hsi_low").unwrap_or(bline), v);
         }
         if let Some(v) = &pl_dhsi {
             check_names(self, "plant.driven_hsi", line_of(plt, "driven_hsi").unwrap_or(plline), v);
@@ -4077,6 +4489,17 @@ impl<'t> Walker<'t> {
         };
         let sig = |n: &str| signals.iter().find(|s| s.name == n);
         let sig_pin = |n: &str, space: &str| sig(n).filter(|s| s.pin.space() == space).map(|s| s.pin.number());
+
+        // The KOEO IDM heartbeat is driven on the idm signal's HSI pin (§4.15).
+        if b_idm_half.is_some() && sig_pin("idm", "hsi").is_none() {
+            self.add("bench.koeo_idm_half_period_states", line_of(bt, "koeo_idm_half_period_states").unwrap_or(bline), "needs signal.idm on an hsi pin");
+        }
+        // Every line held low is an HSI line; a name that is no signal is check_names' refusal.
+        if let Some(v) = &b_hsi_low {
+            for n in v.iter().filter(|n| sig(n).is_some_and(|s| s.pin.space() != "hsi")) {
+                self.add("bench.koeo_hsi_low", line_of(bt, "koeo_hsi_low").unwrap_or(bline), format!("signal.{n} is not on an hsi pin"));
+            }
+        }
 
         // definition
         let definition = if has(Capability::Definition) {
@@ -4111,6 +4534,7 @@ impl<'t> Walker<'t> {
                     Pin::Hso(i) => &mut n.hso[i as usize],
                     Pin::Lso(i) => &mut n.lso[i as usize],
                     Pin::Bidi(i) => &mut n.bidi[i as usize],
+                    Pin::Dco(i) => &mut n.dco[i as usize],
                     _ => continue,
                 };
                 if slot.is_none() {
@@ -4130,24 +4554,35 @@ impl<'t> Walker<'t> {
         };
         // self_test
         let self_test = if has(Capability::SelfTest) {
-            let sto_bit = st_sto.as_deref().and_then(|n| sig_pin(n, "lso"));
-            let sti_hsi = st_sti.as_deref().and_then(|n| sig_pin(n, "hsi"));
-            need(self, Capability::SelfTest, sto_bit.is_some(), "self_test.sto naming a signal on an lso pin".into());
-            need(self, Capability::SelfTest, sti_hsi.is_some(), "self_test.sti naming a signal on an hsi pin".into());
+            let sto_pin = st_sto.as_deref().and_then(sig).map(|s| s.pin);
+            if matches!(sto_pin, Some(Pin::PortOut { .. })) {
+                self.add("self_test.sto", line_of(stt, "sto").unwrap_or(stline), "self_test.sto on a port_out pin: no change record to decode from");
+            }
+            let sto_line = sto_pin.filter(|p| matches!(p, Pin::Lso(_) | Pin::Hso(_)));
+            // STI: an HSI pin, or an A/D channel with the counts it reads grounded.
+            let sti_line = st_sti.as_deref().and_then(sig).map(|s| s.pin).filter(|p| match p {
+                Pin::Hsi(_) => st_sti_counts.is_none(),
+                Pin::Ad(_) => st_sti_counts.is_some(),
+                _ => false,
+            });
+            need(self, Capability::SelfTest, sto_line.is_some(), "self_test.sto naming a signal on an lso or hso pin".into());
+            need(self, Capability::SelfTest, sti_line.is_some(), "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts".into());
             let mil_bit = st_mil.as_deref().and_then(|n| sig_pin(n, "lso"));
             if st_mil.is_some() && mil_bit.is_none() {
                 self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an lso pin");
             }
-            match (sto_bit, sti_hsi) {
-                (Some(sto_bit), Some(sti_hsi)) => Some(SelfTestProfile {
+            match (sto_line, sti_line) {
+                (Some(sto_line), Some(sti_line)) => Some(SelfTestProfile {
                     sto: st_sto.clone().unwrap(),
-                    sto_bit,
+                    sto_line,
                     sti: st_sti.clone().unwrap(),
-                    sti_hsi,
+                    sti_line,
+                    sti_counts: st_sti_counts.map(|c| c as u16),
                     mil_bit,
                     code_table: st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned(),
                     stored_codes: st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
                     vip: st_vip.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned(),
+                    fast_digit_order: st_order.unwrap_or([1, 2, 3]),
                 }),
                 _ => None,
             }
@@ -4156,10 +4591,15 @@ impl<'t> Walker<'t> {
         };
         // dashboard
         let dashboard = if has(Capability::Dashboard) {
-            let mut got: Vec<Option<RamEntry>> = Vec::new();
+            let mut got: Vec<(&'static str, RamEntry)> = Vec::new();
+            let mut inverted = Vec::new();
+            let mut complete = true;
             for (role, kind) in READING_ROLES {
-                let entry = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)).and_then(|(_, t)| ram.iter().find(|r| format!("ram.{}", r.id) == *t));
+                // The `!` was checked by `mapping`: only on a flag role.
+                let line = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)).map(|(_, t)| split_invert(t));
+                let entry = line.and_then(|(_, t)| ram.iter().find(|r| format!("ram.{}", r.id) == t));
                 let ok = match (entry, kind) {
+                    (None, _) if OPTIONAL_READINGS.contains(&role) => continue,
                     (None, _) => {
                         need(self, Capability::Dashboard, false, format!("readings.{role}"));
                         false
@@ -4177,28 +4617,35 @@ impl<'t> Walker<'t> {
                     };
                     need(self, Capability::Dashboard, false, format!("readings.{role} to name {want}"));
                 }
-                got.push(if ok { entry.cloned() } else { None });
+                complete &= ok;
+                if let (true, Some(e)) = (ok, entry) {
+                    got.push((role, e.clone()));
+                    if line.is_some_and(|(inv, _)| inv) {
+                        inverted.push(role);
+                    }
+                }
             }
-            if got.iter().all(Option::is_some) {
-                let mut it = got.into_iter().map(Option::unwrap);
-                let mut n = || it.next().unwrap();
+            if complete {
+                let take = |role: &str| got.iter().find(|(r, _)| *r == role).map(|(_, e)| e.clone());
+                let n = |role: &str| take(role).expect("a required role");
                 Some(DashboardProfile {
-                    rpm: n(),
-                    cranking: n(),
-                    underspeed: n(),
-                    synced: n(),
-                    fuel_in_sync: n(),
-                    ect_f: n(),
-                    act_f: n(),
-                    vbat: n(),
-                    bp_inhg: n(),
-                    maf: n(),
-                    spark_adv: n(),
-                    pw_ms: n(),
-                    lambse1: n(),
-                    closed_loop: n(),
-                    load: n(),
-                    lugtmr: n(),
+                    rpm: n("rpm"),
+                    cranking: n("cranking"),
+                    underspeed: n("underspeed"),
+                    synced: n("synced"),
+                    fuel_in_sync: take("fuel_in_sync"),
+                    ect_f: n("ect_f"),
+                    act_f: n("act_f"),
+                    vbat: n("vbat"),
+                    bp_inhg: n("bp_inhg"),
+                    maf: n("maf"),
+                    spark_adv: n("spark_adv"),
+                    pw_ms: n("pw_ms"),
+                    lambse1: n("lambse1"),
+                    closed_loop: n("closed_loop"),
+                    load: n("load"),
+                    lugtmr: n("lugtmr"),
+                    inverted,
                 })
             } else {
                 None
@@ -4217,21 +4664,42 @@ impl<'t> Walker<'t> {
             need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
             let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
             need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
-            // The bench reads these through Pin::output_on, which sees only lso, bidi and port bits.
-            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
-            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(output).collect());
-            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi or port pins".into());
+            // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE, HSO and
+            // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            let occ_output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(occ_output).collect());
+            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins".into());
             need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
             need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
-            let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match s.pin {
-                Pin::PortIn { addr, bit } => Some((addr, bit)),
-                _ => None,
-            });
-            need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin".into());
-            let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
-            need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi or port pin".into());
-            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm, follows) {
-                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some((fpm_port, fpm_bit)), Some(fpm_follows)) => Some(BenchProfile {
+            // The pump monitor is optional, fpm and fpm_follows together.
+            let fpm_mirror: Option<Option<FpmMirror>> = match (b_fpm.is_some(), b_fpm_follows.is_some()) {
+                (false, false) => Some(None),
+                (true, true) => {
+                    // A port bit, or an A/D channel with its two levels (fpm_ad_counts).
+                    let fpm = b_fpm.as_deref().and_then(sig).and_then(|s| match (s.pin, b_fpm_ad) {
+                        (Pin::PortIn { addr, bit }, None) => Some(FpmLine::Port { addr, bit }),
+                        (Pin::Ad(channel), Some((off, on))) => Some(FpmLine::Ad { channel, off, on }),
+                        _ => None,
+                    });
+                    need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts".into());
+                    let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
+                    need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin".into());
+                    match (fpm, follows) {
+                        (Some(line), Some(follows)) => Some(Some(FpmMirror { line, follows })),
+                        _ => None,
+                    }
+                }
+                _ => {
+                    need(self, c, false, "bench.fpm and bench.fpm_follows together, or neither".into());
+                    None
+                }
+            };
+            let hsi_low: Option<Vec<u8>> = b_hsi_low.as_ref().map_or(Some(Vec::new()), |v| v.iter().map(|n| sig_pin(n, "hsi")).collect());
+            let idm_hsi = b_idm_half.and_then(|_| sig_pin("idm", "hsi"));
+            let idm_ok = b_idm_half.is_none() || idm_hsi.is_some();
+            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm_mirror, hsi_low, idm_ok) {
+                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some(fpm), Some(koeo_hsi_low), true) => Some(BenchProfile {
                     bp_hsi,
                     bp_half_period_states: half as u64,
                     koeo_ad,
@@ -4239,9 +4707,11 @@ impl<'t> Walker<'t> {
                     occ_outputs,
                     occ_base_counts: base as u16,
                     occ_step_counts: step as u16,
-                    fpm_port,
-                    fpm_bit,
-                    fpm_follows,
+                    fpm,
+                    koeo_hsi_low,
+                    koeo_idm_half_period_states: b_idm_half.map(|h| h as u64),
+                    koeo_idm_low_states: b_idm_half.and(b_idm_low).map(|l| l as u64),
+                    idm_hsi,
                 }),
                 _ => None,
             }
@@ -4258,37 +4728,101 @@ impl<'t> Walker<'t> {
                 need(w, c, p.is_some(), format!("signal.{n} on an {space} pin"));
                 p
             };
+            // A pin in one of several spaces, named in the refusal as "an lso or hso pin".
+            let pin_in = |w: &mut Walker, n: &str, spaces: &[&str], what: &str| -> Option<Pin> {
+                let p = sig(n).map(|s| s.pin).filter(|p| spaces.contains(&p.space()));
+                need(w, c, p.is_some(), format!("signal.{n} on {what}"));
+                p
+            };
             let pip = pin_of(self, "pip", "hsi");
             let idm = pin_of(self, "idm", "hsi");
             let vss = pin_of(self, "vss", "hsi");
             let bp = pin_of(self, "bp", "hsi");
-            let spout = pin_of(self, "spout", "hso");
-            let isc = pin_of(self, "isc", "lso");
-            let evr = pin_of(self, "evr", "lso");
-            let am1 = pin_of(self, "am1", "bidi");
-            let am2 = pin_of(self, "am2", "bidi");
-            let ad_names = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
-            let ad: Vec<Option<u8>> = ad_names.iter().map(|n| pin_of(self, n, "ad")).collect();
+            // The spark signal is the one `output` names ("spout" or "saw"), by its name or an
+            // alias (A9L's SAW is its SPOUT pin, §4.11); without `output` its own refusal stands.
+            let spark = g_output.as_deref().and_then(|o| {
+                let p = signals.iter().find(|s| s.name == o || s.aliases.iter().any(|a| a == o)).filter(|s| s.pin.space() == "hso").map(|s| s.pin.number());
+                need(self, c, p.is_some(), format!("signal.{o} on an hso pin"));
+                p
+            });
+            let isc = pin_in(self, "isc", &["lso", "hso", "dco"], "an lso, hso or dco pin");
+            let evr = pin_in(self, "evr", &["lso", "dco"], "an lso or dco pin");
+            // The thermactor pair is optional, both or neither.
+            let (am1, am2) = match (sig("am1").is_some(), sig("am2").is_some()) {
+                (false, false) => (Some(None), Some(None)),
+                (true, true) => {
+                    let spaces = ["lso", "bidi", "port_out"];
+                    let a = pin_in(self, "am1", &spaces, "an lso, bidi or port_out pin");
+                    let b = pin_in(self, "am2", &spaces, "an lso, bidi or port_out pin");
+                    (a.map(Some), b.map(Some))
+                }
+                _ => {
+                    need(self, c, false, "signal.am1 and signal.am2 together, or neither".into());
+                    (None, None)
+                }
+            };
+            let ad_names = ["vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
+            // EGO2 and NDS are optional (a strategy with one HEGO and no neutral-drive input);
+            // a missing one reads as channel 0 here and is dropped below.
+            let ad: Vec<Option<u8>> = ad_names.iter().map(|&n| if matches!(n, "ego2" | "nds") && sig(n).is_none() { Some(0) } else { pin_of(self, n, "ad") }).collect();
+            let ego2_named = sig("ego2").is_some();
+            let nds_named = sig("nds").is_some();
+            // TAR and SCCS are optional, each together with its resting count.
+            let optional_ad = |w: &mut Walker, n: &str, count: Option<i64>| -> Option<Option<(usize, u16)>> {
+                match (sig(n).is_some(), count) {
+                    (false, None) => Some(None),
+                    (true, Some(v)) => pin_of(w, n, "ad").map(|p| Some((p as usize, v as u16))),
+                    (true, None) => {
+                        need(w, c, false, format!("plant.inputs.{n}_counts with signal.{n}"));
+                        None
+                    }
+                    (false, Some(_)) => {
+                        need(w, c, false, format!("signal.{n} with plant.inputs.{n}_counts"));
+                        None
+                    }
+                }
+            };
+            let tar = optional_ad(self, "tar", i_tar);
+            let sccs = optional_ad(self, "sccs", i_sccs);
             let inj: Vec<Option<u8>> = (1..=injs.len()).map(|i| pin_of(self, &format!("inj{i}"), "hso")).collect();
             need(self, c, !inj.is_empty(), "signals inj1…injN".into());
             need(self, c, pl_banks.as_ref().is_some_and(|b| b.len() == inj.len()), "plant.injector_banks with one bank per injector".into());
+            need(self, c, pl_cyls.as_ref().is_none_or(|v| v.len() == inj.len()), "plant.injector_cylinders with one entry per injector".into());
             let dhsi: Option<u8> = pl_dhsi.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "hsi")).try_fold(0u8, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dhsi.is_some(), "plant.driven_hsi naming signals on hsi pins".into());
             let dad: Option<u16> = pl_dad.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "ad")).try_fold(0u16, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dad.is_some(), "plant.driven_ad naming signals on ad pins".into());
             need(self, c, pl_ppr.is_some(), "plant.pips_per_rev".into());
-            for (k, v) in [("tar_counts", i_tar), ("vcal_counts", i_vcal), ("sccs_counts", i_sccs), ("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
-                need(self, c, v.is_some(), format!("plant.inputs.{k}"));
+            need(self, c, i_vcal.is_some(), "plant.inputs.vcal_counts".into());
+            // The NDS levels go exactly with signal.nds.
+            for (k, v) in [("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
+                if nds_named {
+                    need(self, c, v.is_some(), format!("plant.inputs.{k}"));
+                } else {
+                    need(self, c, v.is_none(), format!("signal.nds with plant.inputs.{k}"));
+                }
             }
             need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
             need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
             need(self, c, i_ego.is_some(), "plant.inputs.ego_inverted".into());
+            let ego_network = match (i_ego_zero, i_ego_gain, pit.get("ego_zero_counts").is_some() || pit.get("ego_counts_per_volt").is_some()) {
+                (Some(z), Some(g), _) => Some(Some((z, g))),
+                (_, _, false) => Some(None),
+                _ => {
+                    need(self, c, false, "plant.inputs.ego_zero_counts and plant.inputs.ego_counts_per_volt together, or neither".into());
+                    None
+                }
+            };
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
             // The simulator reads both with peek8 (engine.rs read_calibration).
             let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
             let selector = byte_scalar(&g_selector);
             let ppc = byte_scalar(&g_ppc);
-            need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+            // Optional: with none, output alone gives the kind.
+            if pgt.get("selector").is_some() || pgt.get("edis_from").is_some() {
+                need(self, c, selector.is_some(), "plant.ignition.selector naming a byte scalar with an address".into());
+                need(self, c, g_edis_from.is_some(), "plant.ignition.edis_from".into());
+            }
             need(self, c, ppc.is_some(), "plant.ignition.pips_per_cycle naming a byte scalar with an address".into());
             let curve = |w: &mut Walker, role: &str| -> Option<PlantCurve> {
                 let f = functions.iter().find(|f| f.role.as_deref() == Some(role) && f.reference.is_some());
@@ -4317,46 +4851,52 @@ impl<'t> Walker<'t> {
             let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
             (|| {
                 let a = all_ad?;
+                let (tar, sccs) = (tar?, sccs?);
                 Some(EngineProfile {
                     pip_hsi: pip?,
                     idm_hsi: idm?,
                     vss_hsi: vss?,
                     bp_hsi: bp?,
-                    spark_hso: spout?,
+                    spark_hso: spark?,
                     inj_hso: inj_hso?,
                     inj_bank: pl_banks.clone()?,
                     driven_hsi: dhsi?,
                     driven_ad: dad?,
                     ad: PlantAd {
-                        tar: a[0] as usize,
-                        vcal: a[1] as usize,
-                        vpwr: a[2] as usize,
-                        sccs: a[3] as usize,
-                        ego2: a[4] as usize,
-                        maf: a[5] as usize,
-                        tp: a[6] as usize,
-                        ect: a[7] as usize,
-                        act: a[8] as usize,
-                        nds: a[9] as usize,
-                        ego1: a[10] as usize,
-                        evp: a[11] as usize,
+                        tar: tar.map(|t| t.0),
+                        vcal: a[0] as usize,
+                        vpwr: a[1] as usize,
+                        sccs: sccs.map(|t| t.0),
+                        ego2: ego2_named.then_some(a[2] as usize),
+                        maf: a[3] as usize,
+                        tp: a[4] as usize,
+                        ect: a[5] as usize,
+                        act: a[6] as usize,
+                        nds: nds_named.then_some(a[7] as usize),
+                        ego1: a[8] as usize,
+                        evp: a[9] as usize,
                     },
-                    lso_evr: evr?,
-                    lso_isc: isc?,
-                    bidi_am1: am1?,
-                    bidi_am2: am2?,
+                    evr: evr?,
+                    isc: isc?,
+                    am1: am1?,
+                    am2: am2?,
+                    inj_cylinders: pl_cyls.clone(),
+                    isc_flow: pl_isc_flow.clone(),
+                    cid_hsi: pl_dhsi.as_ref().filter(|v| v.iter().any(|n| n == "cid")).and_then(|_| sig_pin("cid", "hsi")),
                     pips_per_rev: pl_ppr? as u8,
                     inputs: PlantInputs {
-                        tar_counts: i_tar? as u16,
+                        tar_counts: tar.map(|t| t.1),
                         vcal_counts: i_vcal? as u16,
                         vpwr_volts_per_count: i_vpwr?,
-                        sccs_counts: i_sccs? as u16,
-                        nds_neutral_counts: i_ndsn? as u16,
-                        nds_in_gear_counts: i_ndsg? as u16,
+                        sccs_counts: sccs.map(|t| t.1),
+                        nds_neutral_counts: if nds_named { Some(i_ndsn? as u16) } else { None },
+                        nds_in_gear_counts: if nds_named { Some(i_ndsg? as u16) } else { None },
                         maf_vcal_ratio: i_ratio?,
                         ego_inverted: i_ego?,
+                        ego_network: ego_network?,
+                        maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                     },
-                    ignition: IgnitionProfile { output: g_output.clone()?, selector: selector?, pips_per_cycle: ppc? },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted },
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,
@@ -4368,16 +4908,32 @@ impl<'t> Walker<'t> {
         // phase
         let phase = if has(Capability::Phase) {
             let mut roles = Vec::new();
+            let mut whole = true;
             for (role, kind) in PHASE_ROLES {
                 match phase_map.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)) {
                     Some((_, t)) if t.starts_with(&format!("{kind}.")) => roles.push((role, t.clone())),
-                    _ => need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry")),
+                    _ => {
+                        whole = false;
+                        need(self, Capability::Phase, false, format!("phase.{role} naming a {kind} entry"));
+                    }
                 }
+            }
+            // The optional roles: each one present names its kind (mapping refused it otherwise);
+            // egosss and egocl1 come together.
+            for (role, _) in PHASE_OPTIONAL_ROLES {
+                if let Some((_, t)) = phase_map.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == role)) {
+                    roles.push((role, t.clone()));
+                }
+            }
+            let has_role = |r: &str| roles.iter().any(|(q, _)| *q == r);
+            if has_role("egosss") != has_role("egocl1") {
+                whole = false;
+                need(self, Capability::Phase, false, "phase.egosss and phase.egocl1 together (the EGO switch count and its limit), or neither".into());
             }
             let chain = phase_chain.filter(|c| !c.is_empty());
             need(self, Capability::Phase, chain.is_some(), "a phase.chain of the closed-loop tests in ROM order".into());
             match chain {
-                Some(chain) if roles.len() == PHASE_ROLES.len() => Some(PhaseMap { roles, chain }),
+                Some(chain) if whole => Some(PhaseMap { roles, chain }),
                 _ => None,
             }
         } else {
@@ -5132,8 +5688,10 @@ impl<'t> Walker<'t> {
 
     /// A mapping section (`role = "<kind>.<id>"`): unknown roles and dangling or wrong-kind
     /// references are refused. `None` when the section is absent. Keys in `skip` are not roles
-    /// (the section's other lines, read elsewhere).
-    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
+    /// (the section's other lines, read elsewhere). The roles in `bang` may be written
+    /// `"!<kind>.<id>"` (F11, [`split_invert`]): the checks run on the text after the `!`, and the
+    /// line's text is kept; a `!` on any other role is refused.
+    fn mapping(&mut self, sec: &str, roles: &[(&'static str, &str)], skip: &[&str], bang: &[&str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<(&'static str, String)>> {
         let (t, _) = self.section(sec)?;
         let mut out = Vec::new();
         for e in &t.entries {
@@ -5145,8 +5703,16 @@ impl<'t> Walker<'t> {
                 self.add(&path, e.line, format!("unknown role '{}'", e.key));
                 continue;
             };
-            match e.value.as_str() {
-                Some(r) if r.starts_with(&format!("{kind}.")) && exists(r) => out.push((*role, r.to_string())),
+            let (inv, text) = e.value.as_str().map_or((false, None), |t| {
+                let (inv, r) = split_invert(t);
+                (inv, Some(r))
+            });
+            if inv && !bang.contains(role) {
+                self.add(&path, e.line, if bang.is_empty() { format!("no ! form in [{sec}]") } else { "! only on a flag".to_string() });
+                continue;
+            }
+            match text {
+                Some(r) if r.starts_with(&format!("{kind}.")) && exists(r) => out.push((*role, e.value.as_str().unwrap_or(r).to_string())),
                 Some(r) if exists(r) => self.add(&path, e.line, format!("{r:?} is not a {kind} entry")),
                 Some(r) => self.add(&path, e.line, format!("{r:?} names no entry")),
                 None => self.add(&path, e.line, format!("a mapping line is {role} = \"{kind}.<id>\"")),

@@ -18,11 +18,12 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 | Rows with no entry (gated, static scan) | 37, a lower bound |
 | Lookups `undefined` lists after the idle run | 136 |
 
-The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
-have no effect yet. The VET1 ledger declares no capability, so the session applies no
-definition from it (ledger-format §6.1, §14.7). Declaring `definition` needs `identity.name`,
-a `code.sig` for this strategy (`identity.signature`), and an update to the stub assertions in
-`emulator/tests/ledger_catalogue.rs`.
+The entries apply: the VET1 ledger declares `definition` with `identity.name` and a
+`code.sig` (EDIS E4 step S1b), so a session or the UI that opens the image serves the
+definition (ledger-format §6.1). `emulator/tests/ledger_definitions.rs` checks that the image
+looks up every defined table it reads with the defined column count under the part-load run
+of this census. The names the UI shows are plain words; each entry's `note` keeps the ROM's
+own terms ("In the ROM's terms: ...").
 
 The spark, fuel and idle-air code has the same layout as T4J1 (CZAW0) almost routine for
 routine, so many entry names come from the CZAW0-e708e5b1 ledger. Each `src` cites the VET1
@@ -39,6 +40,9 @@ trace and, where a name was borrowed, the T4J1 or GUFB address.
 | `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel` and `cold` are the census runs. `b1-ab1`, `b1-ab2`, `b2-ab`, `b2-rd`, `b3-ab3` and `b3-vars` are the batch pokes and RAM reads the traces cite. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census from the run outputs; `stubs.py` and the `b*-inl.py` scripts decode the inline lookup arguments; `gated.py` is the static scan behind `gated.tsv`; the other `b*-` scripts write the batch pokes and entry drafts. |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
+| `profile-trace.md` | The engine profile: the static trace (ignition, injectors, pins, A/D, outputs, readings, closed-loop chain and phase, self-test, limits, engine and vehicle) corrected by the runs, and the runs that closed its open items (section 14). The ledger's `[plant]`, `[readings]`, `[self_test]`, `[bench]` and `[phase]` cite it. |
+| `runs/*.log` | The profile's eec-bench runs, requests then responses (`> ` and `< ` lines). |
+| `tools/*.py` | The drivers that wrote them; `vb.py` runs `emulator/target/release/eec-bench` on the library image. |
 
 Paths in the traces that start `vet1/` (for example `vet1/b3/`) name the scratch workspace of
 the runs. Only the files above were kept. The run outputs (`*.out`) were not kept.
@@ -75,7 +79,7 @@ None of the entries bounds the engine. The vehicle cells in the ledger stay UNKN
 |---|---|
 | Load × RPM / airflow, idle and part load | about 23,970, against about 24,980 on T4J1 (ratio 0.96). Says something about displacement only if the airflow units match (not traced). |
 | MAF curve top pair | [20480, 2983], against 3556 on T4J1 and 2637 on A9L. About 945 kg/h at T4J1's 0.3168 kg/h scale (INFERENCE). |
-| BP | No BP input. Byte 0x0757 held 224 in every run except WOT (210). It feeds the same code as T4J1's BP factor, so it is probably a default or inferred BP. |
+| BP | No BP sensor enabled. Byte 0x0757 held 224 in every run except WOT (210). It is a BP inferred from the load at full throttle, with byte 0xCB0A (224) as its default (trace-3 §16). |
 | Injector dead-time multiplier 0x0D06 | Same constant as T4J1. |
 | Axis ranges | Spark to 5000 rpm, MBT to 4500 rpm, TP-load to 5000 rpm, HEGO to 2600 rpm. |
 
@@ -96,12 +100,14 @@ Each census script ends with `undefined`. Send `{"cmd":"ledger"}` to see the ent
 ## Open items
 
 - **Capability.** The entries apply only once the ledger declares `definition` (Status above).
-- **Input variables not traced:** byte 0x0757 (224, 210 at WOT), 0x0135, 0x0214, 0x0328,
-  0x052F, 0x0528 and flag R26.6, byte 0x013D, 0x0257 (the 0xD4EE RPM gate), Rc0, R1a and R3e
-  before 0xA2A6, base pointer R74, words 0x03DA and 0x0314, and the R40 sum.
+- **Input variables not traced:** 0x0135, 0x0214, 0x0328, 0x052F, 0x0528 and flag R26.6,
+  byte 0x013D, Rc0, R3e before 0xA2A6, words 0x03DA and 0x0314. Traced in trace-3 §16: byte
+  0x0757 (inferred BP), the R40 sum and R1a (the desired idle speed), byte 0x041F (low-battery
+  time), R3c at 0xA4F5 (RPM above the idle target), R1c at 0xB4B2 (vehicle speed 0x0257) and
+  base pointer R74 (0x07C2).
 - **Consumers not traced:** the 0x0518/0x051E torque accumulator; the reader of 0x0512's gate
   byte; two callers of 0xD4B8; what 0xCB36, 0xBE9A, 0xC48E, 0xC49A, 0xCB28, 0xC46E, 0xC47E and
-  0xC432 feed; the outputs 0x04F0, 0x04F6, 0x04F8, 0x03E6, 0x0410 and R17; the reader of R3e
+  0xC432 feed; the outputs 0x04F0, 0x04F6, 0x04F8, 0x03E6 and 0x0410 (R17 is the 0x0429 delay, trace-3 §16); the reader of R3e
   from 0xC830; what reads Rb2 at 0x468B and 0x4D22 (the ISC output pin); subroutine 0x8620 and
   0x0374 / 0x0376; the spark-side use of 0xC744 at 0x314E; 0xBEA8 / 0x022E against 0x022C;
   the caller of the 0xD10E RPM threshold.

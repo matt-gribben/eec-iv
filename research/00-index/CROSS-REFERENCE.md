@@ -68,7 +68,7 @@ Paths are relative to `research/`.
 | Injectors / ISC / EGR / FP | `05-hardware-io/` | LOS tables in `01-eec-iv-system/tables.md` |
 | 60-pin harness examples | `01-eec-iv-system/tables.md` §9 | `05-hardware-io/tables.md` |
 | Board-level hardware (module families, custom ICs, crystals, connectors, ROM demand) | `05-hardware-io/boards/eec-iv/README.md`, `05-hardware-io/boards/eec-v/README.md` | owner's blank module 96BP-12A650-AA: `05-hardware-io/boards/eec-v/blank-96bp/` |
-| Native EDIS strategies (ANY1, CZAJL/DZA1, CZAW0, GHAJ0/ANTI, VET1) | `05-hardware-io/edis-native/README.md` | `edis-native/ANY1.md`, `ANY1-vs-BOA.md`; draft ledger `09-calibrations/58665f2f/ledger-draft.toml` |
+| Native EDIS strategies (ANY1, CZAJL/DZA1, CZAW0, GHAJ0/ANTI, VET1) | `05-hardware-io/edis-native/README.md` | `edis-native/ANY1.md`, `ANY1-vs-BOA.md`; ledger `09-calibrations/58665f2f/ledger.toml` |
 
 ### Diagnostics
 

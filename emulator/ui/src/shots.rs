@@ -17,6 +17,13 @@
 //! - `EEC_SHOTS_LIBRARY`: the library folder each launch's settings name (`shoot.sh` gives the
 //!   repository's; `EEC_LEDGERS_DIR` is left empty); no ledger is compiled into the app.
 //! - `EEC_SHOTS_DCL_ROM`: a ROM of a strategy that declares DCL only (shot 58, skipped without).
+//! - `EEC_SHOTS_EDIS_ROM`: ANY1.bin, the native EDIS-6 strategy (shots 63-67 and 76-91, skipped
+//!   without);
+//!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
+//!   68-69, skipped without); `EEC_SHOTS_VET1_ROM`: VET1.BIN on its engine profile (shots 92-93,
+//!   skipped without); `EEC_SHOTS_T4J1_ROM`: T4J1.BIN on its engine profile (shots 94-95, skipped
+//!   without); `EEC_SHOTS_ANTI_ROM`: ANTI.bin on its engine profile (shots 96-97, skipped
+//!   without).
 //! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy whose ledger
 //!   declares no capability (shots 27-29 and 57, skipped without it).
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
@@ -669,6 +676,17 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     key_switch(kind, rom, out);
     phases(kind, rom, out);
     identity(kind, rom, other, out);
+    edis(kind, out);
+    edis_codes(kind, out);
+    edis_bench(kind, out);
+    edis_dashboard(kind, out);
+    edis_engine(kind, out);
+    edis_own_engine(kind, out);
+    edis_phases(kind, out);
+    definitions(kind, out);
+    vet1_profile(kind, out);
+    t4j1_profile(kind, out);
+    anti_profile(kind, out);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -1511,6 +1529,754 @@ fn identity(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         drop(s);
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("writable again");
     }
+}
+
+/// The ROM file a shot variable names, when it names one.
+fn env_rom(name: &str) -> Option<PathBuf> {
+    env_path(name).filter(|p| p.is_file())
+}
+
+/// Runs the loaded ROM for `secs` and pauses it.
+fn run_paused(s: &mut Session, secs: f64) {
+    s.app(|a, _, _| a.start_run());
+    s.run(secs);
+    s.app(|a, _, _| a.pause());
+}
+
+/// The native EDIS-6 strategy ANY1 opened beside its ledger: its identity card (63); Manual with
+/// the PIP control at 1500 rpm and the A/D inputs of run `lookups_1500`, its pins under its own
+/// names (64, 65); its tables and curves live (66, 67). Then KIP0, which the same ledger withholds
+/// its definition from: the card's Definition row (68) and its tables read raw (69).
+fn edis(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::LedgerState;
+    let row_at = |s: &mut Session, i: usize| {
+        let b = s.draw(s.main);
+        let [x, y, w, h] = b["@identity-card"];
+        (x as f32 + w as f32 / 4., y as f32 + h as f32 * (i as f32 + 0.5) / 10.)
+    };
+    if let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") {
+        let mut s = Session::launch(kind, &rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let (st, rows) = s.app(|a, _, _| (a.machine.found.state, crate::gates::identity_rows(&a.machine)));
+        assert_eq!(st, LedgerState::Beside, "63");
+        let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone()).unwrap_or_default();
+        assert_eq!((value("Strategy").as_str(), value("Ledger").as_str()), ("ANY1 (58665f2f)", "Beside ROM"), "63: {rows:?}");
+        assert_eq!((value("Definition").as_str(), value("Key cycle").as_str(), value("Self-test").as_str()), (crate::gates::HAS, crate::gates::HAS, crate::gates::HAS), "63");
+        assert_eq!((value("Dashboard").as_str(), value("Engine").as_str()), (crate::gates::HAS, crate::gates::HAS), "63: Dashboard (S5), Engine (S8)");
+        assert_eq!(value("DCL"), crate::theme::NO_VALUE, "63: DCL");
+        s.shot_main(out, "63-edis-identity");
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            cx.notify();
+        });
+        // Manual, the A/D inputs of run lookups_1500 and the PIP control at 1500 rpm. ANY1 opened
+        // on its bench (S4), whose KOEO presets moved TP and NDS: back to the run's 0x200.
+        s.app(|a, _, cx| {
+            for (ch, v) in [(6, 0x180), (7, 0x200), (8, 0x100), (9, 0x180), (10, 0x200)] {
+                a.machine.set_ad(ch, v);
+            }
+            a.set_inputs(|i| {
+                i.plant = Plant::None;
+                i.pip_rpm = 1500.0;
+            });
+            cx.notify();
+        });
+        s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+        s.tab(BottomTab::Vehicle);
+        run_paused(&mut s, 10.0);
+        let (pips, pip) = s.app(|a, _, _| {
+            let p = &a.machine.cpu().unwrap().bus.periph;
+            (a.machine.pips_per_rev(), crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.map(|r| r.0))
+        });
+        assert_eq!(pips, 3.0, "64: 3 PIPs per revolution");
+        assert!(pip.is_some_and(|hz| (hz - 75.0).abs() < 1.0), "64: 1500 rpm is 75 Hz: {pip:?}");
+        // Scrolled to the HSI pins (PIP lit with its rate), below the A/D channels.
+        s.scroll("periph", 0., -100.);
+        s.shot_main(out, "64-edis-inputs");
+        s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+        s.scroll("periph", 0., -100.);
+        assert_eq!(s.app(|a, _, _| a.right), RightPane::State, "65: State");
+        s.shot_main(out, "65-edis-hso");
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::Named("Load-management spark, sea level"), Pick::Default, false);
+        let confirmed = s.app(|a, _, _| {
+            let t = a.machine.definition.as_ref().and_then(|d| d.table_at(0xD0EE)).cloned();
+            t.and_then(|t| eec_emu::tables::confirmed(&t, &a.machine.cursor))
+        });
+        assert_eq!(confirmed, Some(true), "66: 0xD0EE confirmed by its lookup");
+        s.shot(out, "66-edis-tables", win);
+        // The first defined curve the run has read.
+        let curve = s.app(|a, _, _| {
+            let d = a.machine.definition.as_ref().unwrap();
+            d.functions.iter().find(|f| a.machine.cursor.get_fn(f.addr).is_some()).map(|f| f.name.clone()).expect("67: a defined curve read")
+        });
+        s.show(win, &ins, 2, Pick::Default, Pick::Named(Box::leak(curve.into_boxed_str())), false);
+        s.shot(out, "67-edis-curves", win);
+        drop(s);
+    }
+    if let Some(rom) = env_rom("EEC_SHOTS_DIFFERS_ROM") {
+        let mut s = Session::launch(kind, &rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let rows = s.app(|a, _, _| crate::gates::identity_rows(&a.machine));
+        assert_eq!(rows[4].label, "Definition");
+        assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "68");
+        assert!(s.app(|a, _, _| a.machine.definition.is_none()), "68: no definition");
+        let at = row_at(&mut s, 4);
+        s.hover(at);
+        let main = s.main;
+        s.snap(out, "68-edis-withheld", main);
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            cx.notify();
+        });
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Default, false);
+        s.shot(out, "69-edis-withheld-tables", win);
+        drop(s);
+    }
+}
+
+/// ANY1's self-test, its STO on HSO 9 (EDIS E4 S3): Manual, STI grounded by a click on its
+/// switch, 70 s emulated at 10x and on to the end of the slow code then being sent, paused,
+/// Codes: the fast block, its digits put back in order
+/// (159 121 522 539 226 565 556, then 512), and the MIL row disabled, since ANY1 names no lamp
+/// output (76); the mouse on the status bar's MIL (77); the HSO log tab, its log not full (78).
+fn edis_codes(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::MilLamp;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "76: Manual");
+    // ANY1 opened on its bench (S4): its KOEO presets (MAF, TP, NDS) back to 0x200, so nothing
+    // but STI is driven.
+    s.app(|a, _, cx| {
+        for ch in [6, 7, 10] {
+            a.machine.set_ad(ch, 0x200);
+        }
+        cx.notify();
+    });
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let at = s.centre("@sti");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.machine.inputs().sti_grounded), "76: STI grounded by a click");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 70.0 {
+        s.run(0.5);
+    }
+    // On to the end of the slow code being sent (the next-code gap after its last pulse), so the
+    // slow row shows whole codes.
+    let quiet = |s: &mut Session| {
+        s.app(|a, _, _| {
+            let now = a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64;
+            a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Slow).is_none_or(|b| now - b.end >= PulseClass::Slow.code_gap().unwrap_or(0.0))
+        })
+    };
+    while !quiet(&mut s) {
+        s.run(0.05);
+    }
+    s.app(|a, _, _| a.pause());
+    let (fast, full, lamp) = s.app(|a, _, _| {
+        let fast = a.machine.sto_blocks().iter().find(|b| b.class == PulseClass::Fast && b.codes.len() > 1).map(|b| b.split_at_separator());
+        (fast, a.machine.sto_log_full_at(), a.machine.mil_lamp())
+    });
+    assert_eq!(fast, Some((vec![159, 121, 522, 539, 226, 565, 556], vec![512])), "76: the fast block");
+    assert_eq!((full, lamp), (None, MilLamp::NoLamp), "76");
+    println!("76: {:.1} s emulated", secs(&mut s));
+    s.shot_main(out, "76-edis-codes");
+    let at = s.centre("@status-mil");
+    s.hover(at);
+    let main = s.main;
+    s.snap(out, "77-edis-no-lamp", main);
+    s.tab(BottomTab::HsoLog);
+    let v = s.app(|a, _, _| a.machine.periph_view()).expect("a ROM");
+    assert!(!v.hso_log_full && v.hso_fired > 10_000, "78: the log raised, not full: {} fired", v.hso_fired);
+    s.shot_main(out, "78-edis-hso-log");
+    drop(s);
+}
+
+/// ANY1's KOEO on its bench (EDIS E4 S4): Bench (a click), 3 s, Codes, a click on Run KOEO, 10x
+/// until the routine ends, paused: 111, separator, 111 and the routine's pass (79); then Inputs,
+/// scrolled to the HSI pins: IDM (HSI 7) lit at 2 kHz and A/C (HSI 4) held low, both driven by the
+/// bench (80).
+fn edis_bench(kind: ThemeKind, out: &mut Out) {
+    use crate::controls::Driver;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 1, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "79: Bench");
+    s.app(|a, _, _| a.start_run());
+    s.run(3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "79: Run KOEO runs the self-test");
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..30 {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    s.app(|a, _, _| a.pause());
+    let (status, passed, failed) = s.app(|a, _, _| a.routine.as_ref().map(|r| (r.status.clone(), r.passed, r.failed)).expect("the KOEO run"));
+    assert_eq!((status, passed, failed), (eec_emu::routine::RunStatus::Finished, 1, 0), "79: KOEO passed");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "79");
+    s.shot_main(out, "79-edis-koeo-bench");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let (drivers, ac, idm) = s.app(|a, _, _| {
+        let p = &a.machine.cpu().expect("ROM").bus.periph;
+        ((a.machine.hsi_driver(4), a.machine.hsi_driver(7)), p.hsi_pins() >> 4 & 1, crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.map(|r| r.0))
+    });
+    assert_eq!((drivers, ac), ((Some(Driver::Bench), Some(Driver::Bench)), 0), "80: A/C held low by the bench");
+    assert!(idm.is_some_and(|hz| (hz - 2000.0).abs() < 20.0), "80: IDM at 2 kHz: {idm:?}");
+    s.shot_main(out, "80-edis-bench-inputs");
+    drop(s);
+}
+
+/// ANY1's dashboard (EDIS E4 S5): Manual, the PIP control at 2000 rpm and the A/D inputs of run
+/// `closed_loop` (ECT 0x8C counts, a hot start; A/C low as in the run), 10x to 25 s emulated,
+/// paused, Instruments on the Dashboard: the module's RPM, CLOSED LOOP lit through the inverted
+/// open-loop flag, SEQUENTIAL disabled (81); the mouse on SEQUENTIAL (82).
+fn edis_dashboard(kind: ThemeKind, out: &mut Out) {
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 0, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::None, "81: Manual");
+    // Every A/D channel set (the bench's KOEO presets stay on the sliders), then the run's values.
+    s.app(|a, _, cx| {
+        for ch in 0..16 {
+            a.machine.set_ad(ch, 0x200);
+        }
+        for (ch, v) in [(3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
+            a.machine.set_ad(ch, v);
+        }
+        a.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 2000.0;
+            i.pins[4] = false;
+        });
+        a.start_run();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        cx.notify();
+    });
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 25.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (r, seq) = s.app(|a, _, _| (a.machine.readings().expect("81: the dashboard"), a.machine.reading_role("fuel_in_sync")));
+    assert!(r.closed_loop && (r.rpm - 1998.0).abs() <= 4.0 && !seq, "81: {r:?}");
+    println!("81: {:.1} s emulated, {} rpm", secs(&mut s), r.rpm);
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    s.shot(out, "81-edis-dashboard", win);
+    let at = s.centre_in(win, "@dash-sequential");
+    s.hover_in(win, at);
+    s.snap(out, "82-edis-no-sequential", win);
+    drop(s);
+}
+
+/// ANY1 on its own engine (EDIS E4 S8): Engine (a click), Start, 8 s emulated, paused, the Vehicle
+/// tab: the fault switches SAW disconnected and Coil A-C (no Signature PIP), the readouts'
+/// Ignition EDIS-6, Spark output SAW, Coil firings A B C, and the ECU lamps, Synced off (83).
+/// Then the dyno at 2500 rpm, 3 s, State scrolled to the HSO chips: SAW, INJ1, INJ2 and ISC lit
+/// with their rates (84); Instruments on the Dashboard: the spark readout with the commanded and
+/// fired advance (85).
+fn edis_engine(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "83: Engine by a click");
+    s.app(|a, _, _| a.start_engine());
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    while secs(&mut s) < 8.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (running, switches, own, synced) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("83: the engine");
+        let switches: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, l, _)| l).collect();
+        let (_, own) = crate::panels::engine::readouts(Some(e), a.machine.readings().as_ref());
+        let own: Vec<(String, String)> = own.iter().map(|r| (r.label.to_string(), r.engine.clone())).collect();
+        (e.mode() == EngineMode::Run && e.state.rpm > 500.0, switches, own, a.machine.readings().map(|r| r.synced))
+    });
+    let shown = |label: &str| own.iter().find(|r| r.0 == label).map(|r| r.1.clone()).unwrap_or_default();
+    assert!(running, "83: running");
+    assert_eq!(&switches[1..], ["SAW disconnected", "Coil A open", "Coil B open", "Coil C open"], "83");
+    assert_eq!(shown("Ignition"), "EDIS-6", "83");
+    assert!(shown("Spark output").starts_with("SAW ") && shown("Spark output").contains(" µs"), "83: {}", shown("Spark output"));
+    assert_eq!(shown("Coil firings").split(' ').map(|c| &c[..2]).collect::<Vec<_>>(), ["A:", "B:", "C:"], "83");
+    assert_eq!(synced, Some(false), "83: Synced off (D9)");
+    println!("83: {:.1} s emulated, {}", secs(&mut s), shown("Spark output"));
+    s.shot_main(out, "83-edis-engine");
+    // The dyno at 2500 rpm.
+    s.app(|a, _, cx| {
+        a.engine_ui(EngineSettings { hold: Some(true), rpm: Some(2500.0), ..EngineSettings::default() });
+        a.start_run();
+        cx.notify();
+    });
+    let until = secs(&mut s) + 3.0;
+    while secs(&mut s) < until {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.scroll("periph", 0., -100.);
+    let lit = s.app(|a, _, _| [5, 6, 7, 8].map(|ch| crate::controls::hso_channel(&a.machine, ch).map(|c| matches!(c.kind, crate::controls::Kind::Pulse(p) if p.lit && p.rate.is_some()))));
+    assert_eq!(lit, [Some(true); 4], "84: SAW, INJ1, INJ2 and ISC lit");
+    let rpm = s.app(|a, _, _| a.machine.readings().map(|r| r.rpm));
+    assert!(rpm.is_some_and(|r| (r - 2500.0).abs() <= 25.0), "84: the module reads 2500 rpm: {rpm:?}");
+    s.shot_main(out, "84-edis-dyno-hso");
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    let fired = s.app(|a, _, _| a.machine.engine().and_then(|e| e.ignition_status().fired_adv));
+    assert!(fired.is_some(), "85: a fired advance");
+    s.shot(out, "85-edis-dashboard-spark", win);
+    drop(s);
+}
+
+/// ANY1's start phase from its own flags (EDIS E4 S10), on its own engine, hot.
+/// - 89: Engine (a click), Hot (a click), Instruments on the Dashboard, Start, a frame at a time
+///   to Warm-up: the key row's strip (Crank and Underspeed passed, no After-start) and its
+///   warm-up detail, the EGO item disabled (ANY1 has no EGO switch count).
+/// - 90: on at 10x to Closed loop (Atmr1 20, the hot band): the same window.
+/// - 91: the dyno at 2500 rpm and the throttle at 60 % (the step of run `hltmr_step`, which the
+///   RPM window Re5.6 takes as high load once its warm flag is set), 10x until the loop opens,
+///   paused: the main window's Vehicle tab, its strip Open loop with the reason High load and the
+///   timer against its limit (11 s, [0xC4FD] = 88 eighths), and the status bar's phase.
+fn edis_phases(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::phase::{OpenLoopReason, StartPhase};
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let phase = |a: &EecApp| a.machine.phase().map(|r| r.phase);
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "89: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    let (win, ins) = s.instruments();
+    let view = ins.clone();
+    s.cx.update_window(win, |_, _, cx| view.update(cx, |v, cx| v.show(0, Pick::Default, Pick::Default, false, cx))).expect("Instruments");
+    s.app(|a, _, _| a.start_engine());
+    run_until(&mut s, 20.0, "warm-up", |a| a.machine.phase().is_some_and(|r| r.phase == StartPhase::WarmUp && r.atmr1.is_some_and(|t| t >= 3.0)));
+    let strip = s.app(|a, _, _| crate::phase_strip::of(&a.machine)).expect("89: the strip");
+    assert!(!strip.estimated, "89: the strategy's own phase");
+    let ego = strip.detail.iter().find(|d| d.label == "EGO").expect("89: the EGO item");
+    assert_eq!(ego.disabled, Some(crate::gates::NO_FLAG), "89");
+    let seen: Vec<StartPhase> = s.app(|a, _, _| a.machine.phase_since_power_on().into_iter().map(|(_, p)| p).collect());
+    assert!(!seen.contains(&StartPhase::AfterStart), "89: no after-start on ANY1: {seen:?}");
+    let b = s.draw(win);
+    assert!(b.contains_key("dash-key-row") && b.contains_key("@dash-key"), "89: the dashboard's key row");
+    println!("89: {:.1} s emulated, {seen:?}", emulated_s(&mut s));
+    s.shot(out, "89-edis-dash-warm-up", win);
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+    });
+    run_until(&mut s, 10.0, "closed loop", |a| phase(a) == Some(StartPhase::ClosedLoop));
+    let atmr1 = s.app(|a, _, _| a.machine.phase().and_then(|r| r.atmr1));
+    assert!(atmr1.is_some_and(|t| (20.0..=21.0).contains(&t)), "90: closed loop at Atmr1 {atmr1:?}");
+    println!("90: {:.1} s emulated, Atmr1 {atmr1:?}", emulated_s(&mut s));
+    s.shot(out, "90-edis-dash-closed-loop", win);
+    // The throttle step on the dyno at 2500 rpm.
+    s.app(|a, _, cx| {
+        a.engine_ui(EngineSettings { hold: Some(true), rpm: Some(2500.0), throttle: Some(60.0), ..EngineSettings::default() });
+        a.speed = Speed::X10;
+        a.rebase_clock();
+        a.start_run();
+        cx.notify();
+    });
+    run_until(&mut s, 20.0, "open loop", |a| phase(a) == Some(StartPhase::OpenLoop));
+    let r = s.app(|a, _, _| a.machine.phase()).expect("91: a reading");
+    assert_eq!(r.open_reason, Some(OpenLoopReason::HighLoad), "91");
+    let (t, limit) = r.open_operands.expect("91: the timer and its limit");
+    assert!(limit == 11.0 && (11.0..=11.5).contains(&t), "91: the RPM window's timer at its limit: {t} against {limit}");
+    s.tab(BottomTab::Vehicle);
+    let b = s.draw(s.main);
+    assert!(b.contains_key("veh-phase") && b.contains_key("status-phase"), "91: the Vehicle tab's strip and the status bar's phase");
+    println!("91: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "91-edis-open-loop-high-load");
+    drop(s);
+}
+
+/// Emulated seconds since the launch.
+fn emulated_s(s: &mut Session) -> f64 {
+    s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64)
+}
+
+/// Runs at 10x until the routine the app runs has ended (at most `wall` seconds of wall time),
+/// then pauses; the routine's status, passes and the lines that failed.
+fn routine_to_end(s: &mut Session, wall: usize, what: &str) -> (eec_emu::routine::RunStatus, usize, Vec<usize>) {
+    use eec_emu::routine::LogKind;
+    s.app(|a, _, _| {
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    for _ in 0..wall {
+        if !s.app(|a, _, _| a.routine_running()) {
+            break;
+        }
+        s.run(1.0);
+    }
+    s.app(|a, _, _| a.pause());
+    assert!(!s.app(|a, _, _| a.routine_running()), "{what}: the routine ended");
+    s.app(|a, _, _| {
+        let r = a.routine.as_ref().expect("the routine");
+        (r.status.clone(), r.passed, r.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect())
+    })
+}
+
+/// ANY1 on its own engine, the 4.0 OHV (EDIS E4 S9).
+/// - 86: Engine (a click), Hot (a click), Start, 10x to 30 s emulated, paused: idling on its own,
+///   CLOSED LOOP lit, the readouts' Engine and ECU columns.
+/// - 87: a fresh launch, Engine, Start, 6 s, Codes, a click on Run KOER, 10x until it ends: the
+///   routine's log with both checks passed, as `engine_any1`'s `routines_any1_koer` pins it:
+///   the codes a pass (L17, after the routine's dynamic-response goose) and the engine still
+///   running (L18) when the routine ends. The shot is taken up to 10 s later: about 4.1 s after
+///   the routine opens STI the strategy starts over by itself (self-test state 27 at 0x422B,
+///   then 0x44A3: no watchdog reset or power cycle; ANY1.md section 11.14) and fuels as at a
+///   start while the engine still turns; the engine dies there (the plant's rich limit,
+///   INFERENCE), so the status bar reads 0 rpm, Key-on. The routine is polled on its 20 ms grid
+///   (`machine::RoutineClock`), so its steps land where
+///   `machine::tests::the_koer_routine_runs_on_a_running_any1_in_the_ui`'s do, and that test
+///   pins the restart and the Crank phase above 600 rpm.
+/// - 88: a fresh launch, Engine with the engine stopped and the key on, Codes, a click on Run
+///   KOEO, 10x until it ends: 226, separator, 111, as `any1_koeo_with_the_engine_plant` pins it.
+fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") else { return };
+    let fast = |s: &mut Session| s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "86: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    while emulated_s(&mut s) < 30.0 {
+        s.run(0.25);
+    }
+    s.app(|a, _, _| a.pause());
+    let (running, rpm, ect, closed) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("86: the engine");
+        (e.mode() == EngineMode::Run && !e.state.stalled, e.state.rpm, e.state.ect_c, a.machine.readings().map(|r| r.closed_loop))
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && ect > 85.0, "86: idling hot: {rpm:.0} rpm, {ect:.1} °C");
+    assert_eq!(closed, Some(true), "86: CLOSED LOOP");
+    println!("86: {:.1} s emulated, {rpm:.0} rpm", emulated_s(&mut s));
+    s.shot_main(out, "86-edis-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    s.app(|a, _, _| a.start_engine());
+    while emulated_s(&mut s) < 6.0 {
+        s.run(0.25);
+    }
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.mode() == EngineMode::Run)), "87: running");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koer");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "87: Run KOER runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 300, "87");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 2, vec![]), "87: KOER passes, the engine still running");
+    assert_eq!(fast(&mut s), Some(vec![111]), "87");
+    println!("87: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "87-edis-koer");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    s.app(|a, _, _| a.start_run());
+    s.run(1.0);
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.mode() == EngineMode::Off) && a.machine.power().module_on()), "88: key on, engine stopped");
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running() && a.tab == BottomTab::Routines), "88: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "88");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 0, vec![8]), "88: KOEO as routines_any1_koeo pins it");
+    assert_eq!(fast(&mut s), Some(vec![226, 10, 111]), "88");
+    println!("88: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "88-edis-koeo-engine");
+    drop(s);
+}
+
+/// The native EDIS strategies whose definitions apply from EDIS E4 S1b, T4J1, VET1 and ANTI in
+/// turn (`EEC_SHOTS_DEF_ROMS`, colon-separated, in that order): each one's identity card, with
+/// every capability but DCL ticked since their engine profiles (73-75); then Manual with the census's warm
+/// A/D inputs and the PIP control at 1500 rpm, 5 s, and Instruments on the first defined table it
+/// looked up, with its live cursor (70-72).
+fn definitions(kind: ThemeKind, out: &mut Out) {
+    use crate::machine::LedgerState;
+    let Some(list) = std::env::var_os("EEC_SHOTS_DEF_ROMS") else { return };
+    let roms: Vec<PathBuf> = std::env::split_paths(&list).filter(|p| p.is_file()).collect();
+    for (i, rom) in roms.iter().enumerate().take(3) {
+        let mut s = Session::launch(kind, rom);
+        run_paused(&mut s, 3.0);
+        card(&mut s);
+        let (st, catch, rows) = s.app(|a, _, _| {
+            let catch = a.machine.ledger.and_then(|l| l.reference_member().catch.clone()).unwrap_or_default();
+            (a.machine.found.state, catch, crate::gates::identity_rows(&a.machine))
+        });
+        let n = 73 + i;
+        assert_eq!(st, LedgerState::Beside, "{n}");
+        // VET1, T4J1 and ANTI have had their engine profiles since (every capability but DCL).
+        let full = catch == "VET1" || catch == "T4J1" || catch == "ANTI";
+        for r in &rows[4..] {
+            let want = if r.label == "Definition" || (full && r.label != "DCL") { crate::gates::HAS } else { crate::theme::NO_VALUE };
+            assert_eq!(r.value, want, "{n}: {}", r.label);
+        }
+        let name = |n: usize, what: &str| format!("{n}-def-{}-{what}", catch.to_lowercase());
+        s.shot_main(out, &name(n, "identity"));
+        s.app(|a, _, cx| {
+            a.show_identity(false);
+            // Manual, the census's warm A/D inputs and the PIP control at 1500 rpm.
+            for (ch, v) in [(1, 512), (2, 700), (6, 130), (7, 180), (8, 130), (9, 560), (11, 200)] {
+                a.machine.set_ad(ch, v);
+            }
+            a.set_inputs(|i| {
+                i.plant = Plant::None;
+                i.pip_rpm = 1500.0;
+            });
+            cx.notify();
+        });
+        s.tab(BottomTab::Vehicle);
+        run_paused(&mut s, 5.0);
+        let table = s.app(|a, _, _| {
+            let d = a.machine.definition.as_ref().expect("a definition");
+            d.tables.iter().find(|t| eec_emu::tables::confirmed(t, &a.machine.cursor) == Some(true)).map(|t| t.name.clone())
+        });
+        let n = 70 + i;
+        let table = table.unwrap_or_else(|| panic!("{n}: a defined table looked up and confirmed"));
+        let (win, ins) = s.instruments();
+        s.show(win, &ins, 1, Pick::Named(Box::leak(table.into_boxed_str())), Pick::Default, false);
+        s.shot(out, &name(n, "tables"), win);
+        drop(s);
+    }
+}
+
+/// VET1 (`EEC_SHOTS_VET1_ROM`), the 1994 Explorer's sequential EDIS-6 strategy, on its own
+/// engine profile.
+/// - 92: Engine (a click), Hot (a click), Start, 10x until the module closes the loop and 40 s
+///   past it, paused: CLOSED LOOP lit, synced on the camshaft signal, the MIL off, the readouts'
+///   Engine and ECU columns, the State pane with the six injector channels and the SAW pulsing
+///   and the DUCE row (ISC, EVR, CANP, TCC) with ISC's duty.
+/// - 93: a fresh launch on the Bench, Codes (a click), a click on Run KOEO, 10x until the routine
+///   ends: passed, 111, separator, 111 (STI on its A/D line, ad11, held by the switch).
+fn vet1_profile(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_VET1_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "92: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "92: closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
+    let closed = emulated_s(&mut s);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
+    });
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    run_until(&mut s, 30.0, "92: 40 s past the loop closing", past);
+    let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("92: the engine");
+        let r = a.machine.readings().expect("92: the dashboard");
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "92: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
+    assert!(synced && mil == 0, "92: synced on CID, the MIL off");
+    let b = s.draw(s.main);
+    assert!(b.contains_key("state-duce"), "92: the DUCE row");
+    println!("92: {:.1} s emulated, {rpm:.0} rpm, ISC {isc:.2}", emulated_s(&mut s));
+    s.shot_main(out, "92-vet1-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "93: the Bench");
+    run_paused(&mut s, 3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "93: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "93");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![]), "93: KOEO passes on the bench");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "93");
+    println!("93: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "93-vet1-koeo-bench");
+    drop(s);
+}
+
+/// T4J1 (`EEC_SHOTS_T4J1_ROM`), the 1994-95 Thunderbird 3.8's sequential EDIS-6 strategy with no
+/// ignition selector, on its own engine profile.
+/// - 94: Engine (a click), Hot (a click), Start, 10x until the module closes the loop and 40 s
+///   past it, paused: CLOSED LOOP lit, synced on the camshaft signal, the MIL off, the readouts'
+///   Engine and ECU columns, the State pane with the six injector channels and the SAW pulsing
+///   and the DUCE row (ISC, EVR, CANP, HEDF) with ISC's duty.
+/// - 95: a fresh launch on the Bench, Codes (a click), a click on Run KOEO, 10x until the routine
+///   ends: passed, 111, separator, 111 (STI on its A/D line, ad11, held by the switch; the
+///   EDIS key-on IDM pulse on HSI 7; OCC following two fans on HSO 6 and 7).
+fn t4j1_profile(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_T4J1_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "94: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "94: closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
+    let closed = emulated_s(&mut s);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
+    });
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    run_until(&mut s, 30.0, "94: 40 s past the loop closing", past);
+    let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("94: the engine");
+        let r = a.machine.readings().expect("94: the dashboard");
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "94: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
+    assert!(synced && mil == 0, "94: synced on CID, the MIL off");
+    let b = s.draw(s.main);
+    assert!(b.contains_key("state-duce"), "94: the DUCE row");
+    println!("94: {:.1} s emulated, {rpm:.0} rpm, ISC {isc:.2}", emulated_s(&mut s));
+    s.shot_main(out, "94-t4j1-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "95: the Bench");
+    run_paused(&mut s, 3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "95: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "95");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![]), "95: KOEO passes on the bench");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "95");
+    println!("95: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "95-t4j1-koeo-bench");
+    drop(s);
+}
+
+/// ANTI (`EEC_SHOTS_ANTI_ROM`), the 1994-96 Escort RS Cosworth's sequential EDIS-4 strategy, on
+/// its own engine profile.
+/// - 96: Engine (a click), Hot (a click), State (a click), Start, 10x until the module closes the
+///   loop and 40 s past it, paused: CLOSED LOOP lit, synced on the camshaft signal, the MIL off,
+///   the readouts' Engine and ECU columns, the State pane with the four injector channels and the
+///   SAW pulsing and the DUCE row (ISC, EVR, CANP) with ISC's duty.
+/// - 97: a fresh launch on the Bench, Codes (a click), a click on Run KOEO, 10x until the routine
+///   ends: passed, 111, separator, 111 (STI on its A/D line, ad11, held by the switch; the EDIS
+///   key-on IDM pulse on HSI 7; MAP on HSI 2; OCC following the wastegate valve on HSO 6).
+fn anti_profile(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_ANTI_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "96: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 40.0, "96: closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
+    let closed = emulated_s(&mut s);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
+    });
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    run_until(&mut s, 30.0, "96: 40 s past the loop closing", past);
+    let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("96: the engine");
+        let r = a.machine.readings().expect("96: the dashboard");
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+    });
+    assert!(running && rpm > 780.0 && rpm < 1500.0 && isc > 0.05, "96: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
+    assert!(synced && mil == 0, "96: synced on CID, the MIL off");
+    let b = s.draw(s.main);
+    assert!(b.contains_key("state-duce"), "96: the DUCE row");
+    println!("96: {:.1} s emulated, {rpm:.0} rpm, ISC {isc:.2}", emulated_s(&mut s));
+    s.shot_main(out, "96-anti-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "97: the Bench");
+    run_paused(&mut s, 3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "97: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "97");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![]), "97: KOEO passes on the bench");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "97");
+    println!("97: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "97-anti-koeo-bench");
+    drop(s);
 }
 
 fn env_path(name: &str) -> Option<PathBuf> {

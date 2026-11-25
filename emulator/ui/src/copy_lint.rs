@@ -371,19 +371,22 @@ impl RoutineHost for StubHost {
     }
 }
 
-/// An engine of the first repository ledger that declares one.
-fn any_engine() -> EngineSim {
-    crate::test_library::library().ledgers.iter().find_map(EngineSim::for_ledger).expect("a ledger with an engine")
+/// The engine of every repository ledger that declares one (GUFB's TFI and ANY1's EDIS-6 among
+/// them), so each one's strings are checked.
+fn every_engine() -> Vec<EngineSim> {
+    let engines: Vec<EngineSim> = crate::test_library::library().ledgers.iter().filter_map(EngineSim::for_ledger).collect();
+    assert!(!engines.is_empty(), "a ledger with an engine");
+    engines
 }
 
-/// Every log line and end status of the built-in routines, run against the stub host with and
-/// without an engine, and stopped by the user.
+/// Every log line and end status of the built-in routines, run against the stub host with each
+/// engine and without one, and stopped by the user.
 fn routine_strings() -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     for (file, text) in routine::BUILTIN {
         let r = routine::parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
-        for with_engine in [true, false] {
-            let mut host = StubHost::new(with_engine.then(any_engine));
+        for engine in every_engine().into_iter().map(Some).chain([None]) {
+            let mut host = StubHost::new(engine);
             let mut run = RoutineRun::new(r.clone());
             while run.is_running() && host.t < 5000.0 {
                 run.poll(&mut host);
@@ -397,13 +400,15 @@ fn routine_strings() -> BTreeSet<String> {
                 out.insert(why.clone());
             }
         }
-        let mut host = StubHost::new(Some(any_engine()));
-        let mut run = RoutineRun::new(r.clone());
-        run.poll(&mut host);
-        run.cancel(&mut host);
-        out.extend(run.log.iter().map(|l| l.text.clone()));
-        if let routine::RunStatus::Aborted(why) = &run.status {
-            out.insert(why.clone());
+        for engine in every_engine() {
+            let mut host = StubHost::new(Some(engine));
+            let mut run = RoutineRun::new(r.clone());
+            run.poll(&mut host);
+            run.cancel(&mut host);
+            out.extend(run.log.iter().map(|l| l.text.clone()));
+            if let routine::RunStatus::Aborted(why) = &run.status {
+                out.insert(why.clone());
+            }
         }
     }
     out
@@ -510,6 +515,45 @@ fn used_when_lines_have_no_strategy_identifiers() {
         }
     }
     assert!(bad.is_empty(), "used_when lines with the strategy's own identifiers:\n{}", bad.join("\n"));
+}
+
+/// Every library definition's table, curve and function names and their axis and input names
+/// are plain words: no address, bracket, ledger id, flag bit or `fnXXXX`
+/// (`raw_identifiers` with no mnemonics: a mnemonic such as Load or Atmr1 passes here, since a
+/// definition name shows its own glossary tooltip), and no word that is a library ledger's
+/// `strategy` key or a member's catch code of three or more characters, unless that word is
+/// itself a glossary term.
+#[test]
+fn definition_names_have_no_strategy_identifiers() {
+    let reg = crate::test_library::library();
+    let mut codes = BTreeSet::new();
+    for l in &reg.ledgers {
+        codes.insert(l.strategy.clone());
+        codes.extend(l.members.iter().filter_map(|m| m.catch.clone()));
+    }
+    codes.retain(|c| c.chars().count() >= 3);
+    assert!(codes.contains("GUFB") && codes.contains("58665f2f") && codes.contains("ANY1"), "{codes:?}");
+    let mut bad = Vec::new();
+    let mut seen = 0;
+    for l in &reg.ledgers {
+        let Some(d) = &l.definition else { continue };
+        let names = d.tables.iter().flat_map(|t| [&t.name, &t.rows.name, &t.cols.name]).chain(d.functions.iter().flat_map(|f| [&f.name, &f.x_name]));
+        for n in names {
+            seen += 1;
+            let mut ids = raw_identifiers(n, &BTreeSet::new());
+            for word in n.split(|c: char| !(c.is_alphanumeric() || c == '.' || c == '_')).filter(|w| !w.is_empty()) {
+                let word = word.trim_end_matches('.');
+                if codes.contains(word) && crate::glossary::term(word).is_none() {
+                    ids.push(word.to_string());
+                }
+            }
+            if !ids.is_empty() {
+                bad.push(format!("{}: {:?} in {:?}", l.strategy, ids, n));
+            }
+        }
+    }
+    assert!(seen > 100, "{seen} names");
+    assert!(bad.is_empty(), "definition names with a strategy's identifiers:\n{}", bad.join("\n"));
 }
 
 /// The detector finds each kind of identifier and passes plain words, numbers and the glossary's

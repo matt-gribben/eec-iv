@@ -24,11 +24,12 @@ Labels: **FACT** (code, ROM bytes or a run), **INFERENCE** (reasoned, reason giv
 
 The gated list is still a lower bound (see Rows with no entry).
 
-The entries load (`eec-bench --ledgers research/09-calibrations`, request `ledger`), but they
-have no effect yet. The GHAJ0 ledger declares no capability, so the session applies no
-definition from it (ledger-format §6.1, §14.7). Declaring `definition` needs `identity.name`,
-a `code.sig` for this strategy (`identity.signature`), and an update to the stub assertions in
-`emulator/tests/ledger_catalogue.rs`.
+The entries apply: the GHAJ0 ledger declares `definition` with `identity.name` and a
+`code.sig` (EDIS E4 step S1b), so a session or the UI that opens the image serves the
+definition (ledger-format §6.1). `emulator/tests/ledger_definitions.rs` checks that the image
+looks up every defined table it reads with the defined column count under the part-load run
+of this census. The names the UI shows are plain words; each entry's `note` keeps the ROM's
+own terms ("In the ROM's terms: ...").
 
 The spark code is VET1's (50a1cbf8) routine for routine, at shifted addresses, and much of the
 fuel and idle-air code follows VET1 too. Many entry names come from the 50a1cbf8 ledger; each
@@ -49,6 +50,8 @@ fuel and idle-air code follows VET1 too. Many entry names come from the 50a1cbf8
 | `trace-7.md` | Open items 4, census gaps: the batch-3 row and column swap and breakpoints, the KAM adaptive caller, the post-start standstill latch, and the gated rows with their gates. |
 | `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel` and `cold` are the census runs; `idle-stop` checks why reads stop at idle with no VSS. `b1-ab1`, `b1-ab2`, `b2-ab` and `b2-ab2` are the batch pokes and sweeps the traces cite. `g1-*` to `g4-*` are the open-items runs of trace-4 to trace-7; `g1v-*`, `g2v-*`, `g3v-*` and `g4v-*` are the second-pass checks. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census; `stubs.py` and `inl.py` decode the inline lookup arguments; `vars.py` and `idle-var.py` find the RAM inputs and the idle gate; `gated.py` is the static scan behind `gated.tsv`. `b1-gen.py`, `b2-ab_gen.py` and `b3-ab3.py` make the batch pokes (batch 3 runs eec-bench directly, so it has no `.jsonl`); `b2-fdis.py` and `b3-sdis.py` are listing helpers; `b2-dump.py` and `b3-dump.py` dump reference pairs; `b1-mkdef.py`, `b2-mk.py` and `b3-gen3.py` wrote the entry drafts. |
+| `profile-trace.md` | The engine profile (the ledger's `[signals]` to `[phase]`): the static trace, corrected by the runs of its section 11. |
+| `runs/`, `tools/` | The profile's run logs and the scripts that take them (`tools/runs.sh` re-takes every log). |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
 | `probes/g*.py`, `probes/v3_*.py`, `probes/*.sh` | Generators and helpers of the open-items runs: `g1-gen.py`, `g1gen.py`, `g1v-gen.py`, `g1v-gen2.py`; `g2-lib.py`, `g2v-mk*.py`, `g2v-gen.py`; `g3_mk.py`, `g3-mk.py`, `v3_*.py`; `g4lib.py`, `g4vlib.py` and the `g4-*.py` / `g4v-*.py` drivers. Listing helpers: `g1-lst.py`, `g3-list.py`, `g3-annot.py`, `g4full.py`, `g4dis.py`; timer table decoder `g3-timers.py`. The single-step scripts `g3v-hsi5d`, `g3v-hsi5e` and `g3v-hsi5f` were too large to keep; `v3_hsi5d.py`, `v3_hsi5e.py` and `v3_hsi5f.py` write them. |
 
@@ -71,13 +74,15 @@ folder and pass the bench and ROM paths as the scripts expect.
   (`eec-dis`) and checked by A/B pokes.
 - The open items left by the batches were traced in four groups (trace-4 to trace-7). A second
   pass re-ran the main claims of each group; each trace ends with its verdicts.
-- **Caveat for idle reads.** About 6.2 s after the engine starts with road speed 0x04EF at or below
-  [0xCFB8] = 4, the strategy sets R2a.5 and runs the background list 0x226A, which skips the spark
-  block, EGR and the Rda.2/crank routine 0x80BF (trace-5 §8, trace-7 §5). The census runs with no
-  HSI5 wave therefore read stale spark words, 0x050C and 0x042E at idle after that point. Starting
-  HSI5 later ends the latch with the software restart 0x5149, which clears RAM 0x0016-0x0691 and
-  passes through crank mode again (trace-6 §2); that is where the part and decel runs got their
-  cranking reads.
+- **Caveat for idle reads.** Every census run held ad11 at 512 counts, below 559: a self-test
+  request (profile-trace.md section 0.1). So the module ran KOEO at key-on, and about 6.2 s after
+  the engine started with road speed 0x04EF at or below [0xCFB8] = 4 it entered KOER (R2a.5, A9L's
+  Self_test bit; first entered here as a "post-start standstill latch"), whose background list
+  0x226A skips the spark block, EGR and the Rda.2/crank routine 0x80BF (trace-5 §8, trace-7 §5). The
+  census runs with no HSI5 wave therefore read stale spark words, 0x050C and 0x042E at idle after
+  that point. Starting HSI5 later ended KOER with its exit reboot 0x5149, which clears RAM
+  0x0016-0x0691 and passes through crank mode again (trace-6 §2); that is where the part and decel
+  runs got their cranking reads.
 
 ## Rows with no entry
 
@@ -113,7 +118,7 @@ otherwise, the trace wins:
 | Inputs "RAM 0x0014, 0x0018, 0x001C, 0x0030, 0x003C, 0x003E, 0x0042" | Scratch registers loaded just before each call; the real input per site is in trace-2 §0 and trace-3 §0 | FACT |
 | HSI2 is BP | HSI2 is a frequency MAP sensor; BP 0x0757 is its key-on, engine-stopped sample (Conflicts) | FACT |
 | 0xC20A: in the HSO 6/7 output routine, a boost/wastegate or ISC candidate | An ECT switch-on table for HSO 4 (load x RPM), gated by 0xC1CD = 2 and Re9.2 (trace-4 §7) | FACT |
-| 0xD3D2, 0xD3AE, 0xD3A2: read in the first 10 s at 900 rpm, then not at stationary warm idle | The stop is the R2a.5 standstill latch; 0xD3D2 and 0xD3AE set the HSO 9 delay and width (trace-6 §1, trace-7 §5) | FACT |
+| 0xD3D2, 0xD3AE, 0xD3A2: read in the first 10 s at 900 rpm, then not at stationary warm idle | The stop is KOER (R2a.5), entered because the census held ad11 in the self-test band; 0xD3D2 and 0xD3AE set the HSO 9 delay and width (trace-6 §1, trace-7 §5) | FACT |
 
 ## Conflicts
 
@@ -170,7 +175,8 @@ Each census script ends with `undefined`. Send `{"cmd":"ledger"}` to see the ent
 
 What is left, and why:
 
-- **Capability.** The entries apply only once the ledger declares `definition` (Status above).
+- **Capability.** The ledger declares every capability but DCL: the engine profile is in
+  `profile-trace.md`.
 - **Trouble-code numbers** of fault slots 0x0A (load limit), 0x10 and 0x21 (EGO switch rate) and
   0x43 (overboost): they need the code table, which was not traced. The EGO test entry (0x3335)
   was not driven.
@@ -178,17 +184,17 @@ What is left, and why:
   clear (0x6D38) are direct. That it is the HSI1 handler is INFERENCE.
 - **Flags with no traced reader or writer:** what reads Rad.3 (set at 0x7FFB); what writes Re8.6
   and Re8.7 (they follow A/D 10 and A/D 11 in runs; not found in the linear listing).
-- **The R2a.5 latch:** what the mode is for (dispatch table 0x2DC0 not traced), and what it and
-  the R2a.6 key-on mode need on a real car, where the latch would otherwise follow every
-  standstill start. Named in the ledger only by its condition.
-- **KAM retention** of 0x0744/0x0756 across a key cycle: needs a `key_cycle` profile. INFERENCE for
-  now; the start restart stops at 0x0691, which supports it.
+- **The R2a.5 latch:** settled: it is KOER (A9L's Self_test bit), entered because the census
+  held ad11 below 559 counts; R2a.6 is KOEO (profile-trace.md sections 0.2, 5 and 11).
+- **KAM retention** of 0x0744/0x0756 across a key cycle: settled by `tests/ledger_anti.rs`
+  (KAM 0x0694-0x07FF kept, the BP flag 0x0744.7 kept).
 - **Injection angle 0x0304:** start or end of injection needs cylinder-1 sync (R2e.4), which the
   bench PIP does not give. The degree unit is INFERENCE.
 - **Code reading only:** 0x0312 as the HSO 9 delay fraction; the 0xC782 integral-limit gate; the
   0xD878 = 12 output configuration; the R40 loop of trace-4 §8.
-- **EGR valve feedback:** 0x022C is input word 0x0110 filtered (trace-4 §8, listing); which pin
-  0x0110 is, and what 0x0742 learns, were not traced. EGR is calibrated out here.
+- **EGR valve feedback:** 0x022C is input word 0x0110 filtered (trace-4 §8, listing); 0x0110 is
+  A/D 12 (scan table 0x53E0, profile-trace.md section 3); what 0x0742 learns was not traced. EGR
+  is calibrated out here.
 - **12 gated rows still unread** (Rows with no entry): each needs its flag setter traced back to an
   input. 0xC9F2, 0xCA0E and 0xD396 cannot be read as calibrated (trace-7 §7).
 - **No fuel without HSI2 edges:** which test stops the injectors when HSI2 has no edges was not
@@ -200,6 +206,7 @@ What is left, and why:
   ledger takes trace-5's reading, labels it INFERENCE and records the conflict.
 - **Bench oddity:** [0x041C] is not monotonic below 110 Hz (90 Hz reads 15296 against 2570 at
   100-110 Hz). Below the BP sample range, so it does not change BP.
-- **Outputs not traced to an actuator:** 0x0224, 0x033A, 0x03C8/0x03DA, R2E.0, Re6.7, Re9.6.
+- **Outputs not traced to an actuator:** 0x0224, 0x03C8/0x03DA, R2E.0, Re6.7. The Re9.6 term
+  (0x033A) drives DUCE duty output 2 (trace-7 §10); what that pin drives is a vehicle fact.
 - **Hardware (UNKNOWN by rule):** what HSO 4, HSO 9, DCO0, port 0x0930 bit 3 (Rc9.7), the
   input behind Rc9.4 and A/D 10 connect to; the MAP sensor part.

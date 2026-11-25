@@ -5,7 +5,7 @@
 use crate::app::{EecApp, RightPane};
 use crate::glossary::{self, Port};
 use crate::labels::{INT_BITS, IOS_BITS};
-use crate::machine::PeriphView;
+use crate::machine::{MilLamp, PeriphView};
 use crate::panels::toolbar::group;
 use crate::controls::{self, Driver, Kind};
 use crate::theme::{self, NO_VALUE};
@@ -161,12 +161,14 @@ impl EecApp {
         panel
     }
 
-    /// The MIL row, where the self-test profile names its bit (gated: off, `--`, with the reason).
+    /// The MIL row: the self-test profile's lamp bit; gated, off and `--` with the reason; for a
+    /// self-test profile that names no lamp, off, `--` and disabled, with
+    /// [`crate::gates::NO_LAMP`].
     fn render_mil(&self) -> Option<AnyElement> {
         let muted = theme::muted();
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        match (self.machine.mil_bit(), self.machine.gate(crate::gates::Control::Codes)) {
-            (Some(b), _) => {
+        match self.machine.mil_lamp() {
+            MilLamp::Bit(b) => {
                 let on = self.machine.lso_lit(self.lamp_since) >> b & 1 == 1;
                 Some(
                     div()
@@ -178,7 +180,7 @@ impl EecApp {
                 )
             }
             // Without a self-test profile the lamp shows NO_VALUE, with the gate's tooltip.
-            (None, Err(tip)) => Some(
+            MilLamp::Gated(tip) => Some(
                 h_flex()
                     .id("mil-off")
                     .gap_2()
@@ -188,8 +190,18 @@ impl EecApp {
                     .tooltip(theme::tip(glossary::with("status.MIL", tip)))
                     .into_any_element(),
             ),
-            // A self-test profile that names no lamp.
-            (None, Ok(())) => None,
+            // A self-test profile that names no lamp: drawn disabled.
+            MilLamp::NoLamp => Some(
+                h_flex()
+                    .id("mil-none")
+                    .gap_2()
+                    .py_1()
+                    .opacity(theme::DISABLED_ALPHA)
+                    .child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT))
+                    .child(div().font_family(theme::mono()).text_color(muted).child(NO_VALUE))
+                    .tooltip(theme::tip(glossary::with("status.MIL", crate::gates::NO_LAMP)))
+                    .into_any_element(),
+            ),
         }
     }
 
@@ -222,6 +234,20 @@ impl EecApp {
             }),
         );
 
+        // DUCE channels, where the strategy's labels name one (a module without the chip has
+        // none): each lit while its duty is above zero, with the duty.
+        // Gate: CONSUMERS[labels] "ui Labels".
+        let duce = labels.dco.iter().zip(crate::labels::GENERIC.dco.iter()).any(|(n, g)| n != g).then(|| {
+            v_flex()
+                .gap_1()
+                .pt_1()
+                .child(theme::probe(theme::kv_tip("state-duce", "DUCE", "", glossary::text("state.DUCE")), "state-duce"))
+                .child(h_flex().flex_wrap().gap_x_3().gap_y_1().children(labels.dco.iter().enumerate().map(|(n, name)| {
+                    let duty = v.duce[n];
+                    let about = glossary::pin(Port::Dco, n, name);
+                    theme::indicator(format!("{n} {name} {:.0}%", duty * 100.0), duty > 0.0, theme::Role::Ok).id(("dco-ch", n)).tooltip(theme::tip(about))
+                })))
+        });
         let taken: Vec<String> =
             v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect();
 
@@ -236,7 +262,7 @@ impl EecApp {
                 .tooltip(theme::gloss("state.cam"))
                 .into_any_element()
         };
-        let fired = if v.hso_fired >= v.hso_log_limit && v.hso_log_limit > 0 {
+        let fired = if v.hso_log_full && v.hso_log_limit > 0 {
             format!("{} (log full)", group(v.hso_fired as u64))
         } else {
             group(v.hso_fired as u64)
@@ -250,6 +276,7 @@ impl EecApp {
             .child(lso_lamps)
             .child(theme::kv_tip("state-bidi", "BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), glossary::join(&glossary::sfr(0x03), glossary::text("state.latch"))).pt_1())
             .child(bidi_lamps)
+            .children(duce)
             .child(theme::section_tip("Timer and interrupts", "state-timer-section", glossary::text("state.Timer and interrupts")))
             .child(
                 h_flex()
@@ -280,8 +307,14 @@ impl EecApp {
             .child(h_flex().flex_wrap().pt_1().children((0..controls::HSO_CHANNELS).filter_map(|ch| {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
-                let about = format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch));
-                Some(theme::pulse(("hso-ch", ch), format!("HSO{ch}"), a, None, theme::tok().row, &about))
+                // Gate: CONSUMERS[labels] "ui Labels" (the channel's signal name, generic without one).
+                let name = labels.hso[ch];
+                let about = if name == crate::labels::GENERIC.hso[ch] {
+                    format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch))
+                } else {
+                    glossary::pin(Port::Hso, ch, name)
+                };
+                Some(theme::pulse(("hso-ch", ch), name.to_string(), a, None, theme::tok().row, &about))
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
             .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))
@@ -321,7 +354,19 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
             h_flex()
                 .gap_2()
                 .child(div().id(ElementId::Name(format!("code-class-{label}").into())).w(px(CODE_LABEL_W)).font_weight(FontWeight::SEMIBOLD).child(label).tooltip(theme::tip(glossary::text(&format!("codes.{label}")))))
-                .child(div().id(ElementId::Name(format!("code-kinds-{label}").into())).font_family(theme::mono()).child(format!("On demand {}   Memory {}", join(&demand), join(&memory))).tooltip(theme::gloss("codes.codes"))),
+                // Memory goes to its own line when both do not fit the column (seven three-digit
+                // codes on demand); on one line it reads as one text, the gap three spaces.
+                .child(
+                    h_flex()
+                        .id(ElementId::Name(format!("code-kinds-{label}").into()))
+                        .flex_1()
+                        .min_w_0()
+                        .flex_wrap()
+                        .font_family(theme::mono())
+                        .child(div().child(format!("On demand {}   ", join(&demand))))
+                        .child(div().whitespace_nowrap().child(format!("Memory {}", join(&memory))))
+                        .tooltip(theme::gloss("codes.codes")),
+                ),
         )
         .child(div().id(ElementId::Name(format!("code-sent-{label}").into())).pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
             "Sent {:.1}-{:.1} s, {} pulses",
@@ -379,6 +424,31 @@ mod tests {
         assert_eq!(lso_role(5, mil), theme::Role::Warn);
         assert!((0..8).filter(|&b| b != 5).all(|b| lso_role(b, mil) == theme::Role::Ok));
         assert!((0..8).all(|b| lso_role(b, None) == theme::Role::Ok));
+    }
+
+    /// The CHECK ENGINE lamp's three arms: A9L's lamp is its LSO bit; ANY1 has a self-test but
+    /// names no lamp output, so its lamp is drawn disabled with NO_LAMP; an image with no strategy
+    /// is gated off with the gate's reason. The status bar, the Codes MIL row and the dashboard
+    /// all pick their arm here.
+    #[test]
+    fn a_self_test_without_a_lamp_shows_it_disabled() {
+        use crate::machine::MilLamp;
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/");
+        let mut m = crate::test_library::machine();
+        m.load(Rom::from_path(PathBuf::from(format!("{root}GUFB/roms/A9L.bin"))).expect("A9L")).expect("A9L loads");
+        assert_eq!(m.mil_lamp(), MilLamp::Bit(5));
+        let any1 = PathBuf::from(format!("{root}58665f2f/roms/ANY1.bin"));
+        m.load(Rom::from_path(any1).expect("ANY1")).expect("ANY1 loads");
+        assert_eq!(m.gate(crate::gates::Control::Codes), Ok(()));
+        assert_eq!(m.mil_lamp(), MilLamp::NoLamp);
+        assert_eq!(crate::gates::NO_LAMP, "No lamp output for this strategy");
+        // Its Routines: KOEO runs; KOER drives the engine ANY1 declares (EDIS E4 S8), so it waits
+        // only for the Engine vehicle.
+        assert_eq!(builtin_gate(&m, "koeo.routine"), Ok(()));
+        assert_eq!(builtin_gate(&m, "koer.routine"), Err(crate::machine::REQUIRES_ENGINE));
+        let mut other = Machine::default();
+        other.load(crate::machine::tests::spin_rom()).expect("a synthetic image loads");
+        assert_eq!(other.mil_lamp(), MilLamp::Gated("Unknown strategy"));
     }
 
     /// A pin row (control, name, frequency and duty slots) fits the peripherals column clear of

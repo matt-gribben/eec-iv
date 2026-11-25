@@ -1,0 +1,168 @@
+# eec-bench VET1.BIN, requests then responses
+> {"cmd": "set_ad", "channel": 1, "counts": 512}
+> {"cmd": "set_ad", "channel": 2, "counts": 512}
+> {"cmd": "set_ad", "channel": 3, "counts": 256}
+> {"cmd": "set_ad", "channel": 4, "counts": 1000}
+> {"cmd": "set_ad", "channel": 6, "counts": 256}
+> {"cmd": "set_ad", "channel": 7, "counts": 176}
+> {"cmd": "set_ad", "channel": 8, "counts": 140}
+> {"cmd": "set_ad", "channel": 9, "counts": 616}
+> {"cmd": "set_ad", "channel": 10, "counts": 256}
+> {"cmd": "set_ad", "channel": 11, "counts": 1000}
+> {"cmd": "set_ad", "channel": 12, "counts": 96}
+> {"cmd": "set_pip_rpm", "rpm": 1500, "pips_per_rev": 3}
+> {"cmd": "run", "seconds": 60}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 344}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 1000}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 344}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 1000}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 344}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 1000}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 344}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+> {"cmd": "set_ad", "channel": 4, "counts": 1000}
+> {"cmd": "run", "seconds": 0.5}
+> {"cmd": "read", "addr": "0x69", "len": 1}
+> {"cmd": "read_word", "addr": "0x324"}
+> {"cmd": "read_word", "addr": "0x326"}
+> {"cmd": "read", "addr": "0xeb", "len": 1}
+> {"cmd": "read", "addr": "0x2b", "len": 1}
+> {"cmd": "read", "addr": "0xe6", "len": 1}
+< {"ok": true, "cmd": "load", "name": "VET1.BIN", "size": 57344, "rom_start": "0x2000", "rom_end": "0xFFFF", "image_first": "0x2000", "image_last": "0xFFFF", "hooks": {"table": "0x7828", "byte_function": "0x770C", "word_function": "0x777F"}, "definition": "VET1 (50a1cbf8)", "definition_match": {"kind": "verified", "definition": "VET1 (50a1cbf8)", "text": "verified: VET1 (50a1cbf8)"}, "a9l_features": false, "ledger": "v3-50a1cbf89b0f2180", "ledger_source": "/Users/matthew/Development/Personal/EEC-IV-Stuff/.claude/worktrees/edis-e4/research/09-calibrations/50a1cbf8/ledger.toml", "ledger_state": "beside", "capabilities": ["definition"], "identity": {"strategy": "v3-50a1cbf89b0f2180", "calibration": "c3b5207f2db9a993", "fingerprint": "ck@42d4-reset3a1e8602bb579341", "verdict": "ok"}, "dcl": null, "plant": "none", "time_s": 0.0, "states": 0, "instructions": 0, "pc": "0x2000", "edits": 0, "snapshots": []}
+< {"ok": true, "cmd": "set_ad", "channel": 1, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 2, "counts": 512, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 3, "counts": 256, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 6, "counts": 256, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 7, "counts": 176, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 8, "counts": 140, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 9, "counts": 616, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 10, "counts": 256, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 11, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_ad", "channel": 12, "counts": 96, "applied": true, "note": null}
+< {"ok": true, "cmd": "set_pip_rpm", "rpm": 1500.0, "pips_per_rev": 3, "hz": 75.0, "half_period_states": 33333}
+< {"ok": true, "cmd": "run", "instructions": 40743943, "seconds": 60.0, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 60.0, "pc": "0x6F8C"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [117]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [8]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 344, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339737, "seconds": 0.5000008, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 60.5000008, "pc": "0x583C"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 26783, "signed": 26783}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [85]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [72]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339499, "seconds": 0.4999998, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 61.0000006, "pc": "0x70C8"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [117]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [8]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 344, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339774, "seconds": 0.4999996, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 61.5000002, "pc": "0x583C"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 26801, "signed": 26801}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [85]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [72]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339623, "seconds": 0.5, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 62.0000002, "pc": "0x7061"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [117]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [8]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 344, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339820, "seconds": 0.4999998, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 62.5, "pc": "0x7240"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 26800, "signed": 26800}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [85]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [72]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339749, "seconds": 0.500001, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 63.000001, "pc": "0x70AA"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [117]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [8]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 344, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339810, "seconds": 0.499999, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 63.5, "pc": "0xB937"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 26794, "signed": 26794}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [85]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [72]}
+< {"ok": true, "cmd": "set_ad", "channel": 4, "counts": 1000, "applied": true, "note": null}
+< {"ok": true, "cmd": "run", "instructions": 339622, "seconds": 0.5000002, "watchdog_resets": 0, "illegal": 0, "first_illegal": null, "time_s": 64.0000002, "pc": "0x70C8"}
+< {"ok": true, "cmd": "read", "addr": "0x0069", "bytes": [17]}
+< {"ok": true, "cmd": "read_word", "addr": "0x0324", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read_word", "addr": "0x0326", "value": 22938, "signed": 22938}
+< {"ok": true, "cmd": "read", "addr": "0x00EB", "bytes": [117]}
+< {"ok": true, "cmd": "read", "addr": "0x002B", "bytes": [8]}
+< {"ok": true, "cmd": "read", "addr": "0x00E6", "bytes": [8]}

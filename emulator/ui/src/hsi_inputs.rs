@@ -96,6 +96,7 @@ impl EecApp {
             .w_full()
             .child(theme::section_tip("HSI inputs", "hsi-section", glossary::text("inputs.HSI inputs")))
             .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
-            .child(div().h(px(t.row_ctrl)).flex().items_center().child(sti))
+            // The shots click the switch here.
+            .child(div().h(px(t.row_ctrl)).flex().items_center().child(theme::probe(div().flex_none().child(sti), "@sti")))
     }
 }

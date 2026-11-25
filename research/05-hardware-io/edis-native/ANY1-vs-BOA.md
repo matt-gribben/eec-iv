@@ -96,6 +96,7 @@ UNKNOWN in §2 that the ROM decides, the same way ANY1's were:
 5. Injector HSO channels and their pulse pattern in a running run (injection).
 6. Gearbox switch and outputs (gearbox).
 7. IDM width table and KOEO heartbeat; STO/STI pins; code tables; a KOEO bench run (self-test).
-8. A `ledger-draft.toml` beside ANY1's, checked by `check_drafts.py`.
+8. Ledger entries checked against the bytes by `check_drafts.py`, as ANY1's were (its draft
+   ledger, since deleted, went into `58665f2f/ledger.toml` in EDIS E4).
 
 The scope items of [EDIS] §10 stay: the dump says what the ROM expects, not what the module does.

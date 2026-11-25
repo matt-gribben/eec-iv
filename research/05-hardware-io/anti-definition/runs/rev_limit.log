@@ -1,0 +1,14 @@
+# cargo test --release --test engine_anti anti_rev_limit_on_the_dyno -- --nocapture (tests/engine_anti.rs; the routine log lines of the hot start left out)
+# main = 0x724F hits (main injection scheduled), kept = 0x7266 hits (start time kept in the slot), topup = 0x734E hits (top-up scheduled by 0x72EF); widths are each HSO's mean high time
+
+
+running 1 test
+6700 rpm: Injections { pulses: [55, 56, 56, 56], width_ms: [2.819214545454545, 2.8166571428571427, 2.8165714285714287, 2.8174285714285716], main: 223, kept: 0, topup: 0 }, plant fuel 1.851 g/s
+7100 rpm: no pulse for 3 x 0.1 s, then 0x032A 0x01f3 against 0x04D2 [01c5, 01c5, 01c4, 01c5]; Lambse 0.976, closed loop true at the cut, Lambse 0.836, closed loop true now
+7100 rpm: Injections { pulses: [59, 59, 59, 59], width_ms: [1.4309288135593219, 1.4326372881355933, 1.4340203389830508, 1.4301966101694916], main: 0, kept: 237, topup: 237 }, plant fuel 0.730 g/s
+6900 rpm: Injections { pulses: [58, 58, 57, 57], width_ms: [1.4736, 1.4722758620689655, 1.4744000000000002, 1.4727157894736842], main: 0, kept: 230, topup: 230 }, plant fuel 0.742 g/s
+6700 rpm: Injections { pulses: [56, 56, 55, 56], width_ms: [2.8212, 2.8205999999999998, 2.821134545454546, 2.821028571428571], main: 223, kept: 0, topup: 0 }, plant fuel 1.775 g/s
+test anti_rev_limit_on_the_dyno ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 3.18s
+

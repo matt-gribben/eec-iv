@@ -18,7 +18,7 @@ fn a9l_with(hphidres: u8, pipsc: u8) -> Option<Cpu> {
     let at = |addr: u16| addr as usize - 0x2000; // the 32 KB image maps at 0x2000
     // The selector (Hphidres) and PIPs per cycle (PIPsC), where GUFB's engine profile names them.
     let ign = &common::gufb_ref().engine().ignition;
-    let (hph, pipsc_at) = (ign.selector.addr.unwrap(), ign.pips_per_cycle.addr.unwrap());
+    let (hph, pipsc_at) = (ign.selector.as_ref().unwrap().addr.unwrap(), ign.pips_per_cycle.addr.unwrap());
     assert_eq!((hph, pipsc_at), (0x9449, 0x9E61), "frozen: Hphidres and PIPsC");
     assert_eq!((rom[at(hph)], rom[at(pipsc_at)]), (0, 8), "stock A9L: TFI, 8 PIPs per cycle");
     rom[at(hph)] = hphidres;
@@ -278,6 +278,40 @@ fn an_open_coil_loses_its_cylinders() {
     assert!(e.state.torque_nm < torque - 10.0, "lost torque: {torque:.1} -> {:.1}", e.state.torque_nm);
 }
 
+/// F1 through a library folder: a copy of GUFB whose `edis_from` is 4, loaded with
+/// `Registry::load_dir`, keeps A9L on TFI with Hphidres 1-3 and fits an EDIS-8 at 4 (the
+/// repository's GUFB, `edis_from` 1, takes EDIS at 1).
+#[test]
+fn a9l_selector_from_a_ledger_with_edis_from_four() {
+    use eec_emu::ledger::Registry;
+    if common::a9l_image().is_none() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("eec-edis-from-four-{}", std::process::id()));
+    let dir = root.join("GUFB");
+    std::fs::create_dir_all(&dir).unwrap();
+    let from = "edis_from      = { v = 1,";
+    assert_eq!(common::gufb_text().matches(from).count(), 1);
+    std::fs::write(dir.join("ledger.toml"), common::gufb_text().replacen(from, "edis_from      = { v = 4,", 1)).unwrap();
+    std::fs::write(dir.join("code.sig"), common::gufb_sig()).unwrap();
+    let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    std::fs::remove_dir_all(&root).unwrap();
+    let l = reg.by_key(common::gufb_key()).expect("the copy");
+    assert_eq!(l.profile.engine.as_ref().unwrap().ignition.edis_from, Some(4));
+    for (hph, want) in [(1u8, IgnitionKind::Tfi), (2, IgnitionKind::Tfi), (3, IgnitionKind::Tfi), (4, IgnitionKind::Edis(EdisVariant::Edis8))] {
+        let mut cpu = a9l_with(hph, 8).unwrap();
+        let mut e = EngineSim::for_ledger(l).expect("the copy declares engine");
+        run(&mut cpu, &mut e, 0.1);
+        assert_eq!(e.ignition.kind(), want, "Hphidres {hph}");
+        let src = e.ignition_source();
+        assert_eq!((src.selector, src.calibration, e.cfg.geometry.cylinders()), (Some(hph), Some(want), 8), "Hphidres {hph}");
+        // The repository's GUFB takes EDIS from 1.
+        let mut stock = common::engine();
+        run(&mut cpu, &mut stock, 0.1);
+        assert_eq!(stock.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis8), "GUFB, Hphidres {hph}");
+    }
+}
+
 /// Stock A9L stays TFI on a V8; an explicit choice overrides the calibration, and back to Auto
 /// returns to it.
 #[test]
@@ -288,7 +322,7 @@ fn stock_a9l_is_tfi_and_the_choice_overrides_it() {
     assert_eq!(e.ignition.kind(), IgnitionKind::Tfi);
     assert_eq!(e.cfg.geometry.cylinders(), 8);
     let src = e.ignition_source();
-    assert!(src.from_calibration && src.hphidres == Some(0) && src.pipsc == Some(8));
+    assert!(src.from_calibration && src.selector == Some(0) && src.pipsc == Some(8));
     e.ctl.ignition = IgnitionChoice::Edis6;
     run(&mut cpu, &mut e, 0.2);
     assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));

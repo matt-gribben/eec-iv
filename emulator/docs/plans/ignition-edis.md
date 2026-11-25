@@ -1,6 +1,6 @@
 # Plan: ignition models for TFI and EDIS-4/6/8, with any cylinder count
 
-**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`, merged `f8a02eb`); E4-E6 planned. For E4, the native-strategy research and ledger proposal (`edis-native`, `f69cc15`) and the ANY1 groundwork with its draft ledger (`any1-e4`, `ce48d12`) are merged; the E4 build, ANY1 first, is not started. What was proved:
+**Status:** E1-E3 done, 2026-11-19 (branch `edis-e1-e3`, merged `f8a02eb`); E4 built for ANY1 (below), VET1 (its ledger `research/09-calibrations/50a1cbf8/ledger.toml`, trace `research/05-hardware-io/vet1-definition/profile-trace.md`) and T4J1 (its ledger `research/09-calibrations/CZAW0-e708e5b1/ledger.toml`, trace `research/05-hardware-io/t4j1-definition/profile-trace.md`; no selector, the IDM line resting high) and ANTI (its ledger `research/09-calibrations/GHAJ0/ledger.toml`, trace `research/05-hardware-io/anti-definition/profile-trace.md`; EDIS-4 at 2 PIPs per revolution, MAP held at its key-on frequency, no boost model); the rest of E4 (the per-image HSO tick, DZA1, W4D2), E5 and E6 planned. For E4, the native-strategy research and ledger proposal (`edis-native`, `f69cc15`) and the ANY1 groundwork with its draft ledger (`any1-e4`, `ce48d12`) are merged; the E4 build, ANY1 first (branch `edis-e4`, plan `evidence/edis-e4/build-plan.md`), is done (steps S1-S10): ANY1's ledger declares definition, cal, labels, key cycle, self-test, bench, dashboard, engine and phase; it runs on its own engine (the 4.0 OHV) in the session and the desktop UI, its fired advance on the dyno is its spark word and follows its own spark table (`tests/edis_any1.rs`), and free running it starts, idles, closes the loop with λ near 1 and passes KOER given the goose (`tests/engine_any1.rs`); T4J1, VET1 and ANTI have definitions. Its start phase follows its own flags and closed-loop chain in the session and the UI's phase strip (`tests/key_any1.rs`; no after-start phase, since no row of its startup table is all zero). What was proved:
 - **E1:** the dyno PIP, IDM and SPOUT edge trace of stock A9L is identical to main's (`tests/tfi_golden.rs` pins the counts and hashes recorded at 4b52fdb); every existing test passes unchanged; the TFI decode is exact for N = 4, 6 and 8 on a synthetic SPOUT; with SPOUT pulled the TFI fires at 10° and A9L idles on (`tests/engine_a9l.rs`).
 - **E2:** the EDIS-4/6/8 model passes every unit test listed in the phase table, without a ROM (`src/ignition.rs`).
 - **E3:** A9L with Hphidres = 1 on EDIS-8: its sparks land at Saftot within 0.19° from 800 to 6000 RPM (0.4° allowed), measured on the crank at each spark's machine state, not taken from the module's decision; it cranks on LOS and starts by itself; with the SAW pulled it goes to LOS at the fifth missing read and idles on at 10° with IDM pulsing; PIPsC 6 and 4 give 3 and 2 PIPs per rev with the sparks landing at Saftot within 0.16°; A9L's SAW is the same with and without a signature PIP; stock A9L stays TFI; `edis-los.routine` passes on both; snapshots and a replayed command log reproduce an EDIS run (`tests/edis_a9l.rs`, `tests/routines_a9l.rs`, `bench/tests/bench_a9l.rs`).
@@ -159,7 +159,7 @@ Both are already demonstrated by the scan tools in `research/05-hardware-io/edis
 | E1. Crank and TFI generalised | Crank-angle scheduler, engine geometry (N cylinders, firing order, banks), general TFI decode, TFI LOS, HSO edge ring | Every existing A9L test passes unchanged; the TFI decode is exact for N = 4, 6, 8 on synthetic SPOUT; pulling SPOUT gives 10° and the engine keeps running |
 | E2. EDIS model | `src/ignition.rs` EDIS-4/6/8 as above, unit-tested without a ROM | SAW 64 / 793.6 / 1536 / 1792 µs decode to 57.5° / 29° / 0° / −10°; 4 µs quantisation; +2048 decodes with multi-spark; 1900 µs rejected; 2/3/4 PIPs per rev; no PIP before the gap; LOS after N bad reads; wasted-spark pairs; IDM per firing and none for an open coil; a SAW across the read point is split |
 | E3. A9L through EDIS, end to end | A9L with Hphidres = 1 on an EDIS-8 profile; synthetic EDIS-4 and EDIS-6 by PIPsC | Fired advance matches Saftot within 0.4° from 800 to 6000 RPM; the engine starts on LOS timing; unplugging SAW gives LOS at 10° with the engine still running and IDM still pulsing; routine `edis-los.routine` |
-| E4. Native EDIS strategies | Plant profiles (provisional, then ledger `[plant]`), per-image HSO tick, 4- and 6-cylinder engines, ANY1 (EDIS-6) and ANTI (EDIS-4) profiles | ANY1 at 3 PIPs per rev: the fired advance equals the spark its own table gives (via the workbench lookup records); DZA1's +2048 µs below its RPM threshold decodes as multi-spark at the same advance; W4D2's SAW reads 1540 real µs at 0° |
+| E4. Native EDIS strategies | Plant profiles (provisional, then ledger `[plant]`), per-image HSO tick, 4- and 6-cylinder engines, ANY1 (EDIS-6) and ANTI (EDIS-4) profiles | ANY1 at 3 PIPs per rev: the fired advance equals the spark its own table gives (via the workbench lookup records); DZA1's +2048 µs below its RPM threshold decodes as multi-spark at the same advance; W4D2's SAW reads 1540 real µs at 0°. **Built for ANY1, steps S1-S10** (build plan D2's oracle; ANY1 on its own 4.0 OHV engine, `tests/engine_any1.rs`); ANTI's plant profile, the per-image HSO tick (D6), DZA1 and W4D2 are not in this build |
 | E5. UI | Ignition panel, firing strip, LOS lamp, routine signals and built-in EDIS routines | Screenshots on A9L in EDIS mode and ANY1; routine checks pass |
 | E6. Real-car validation | Scope captures from [edis.md §10](../../../research/05-hardware-io/edis.md), preferably a BOA EDIS-6; parameters updated from them | Each UNKNOWN parameter becomes FACT or is narrowed; the EMA-100 profile once the J3 dump exists |
 
@@ -273,14 +273,18 @@ FACT unless marked (listings, ROM bytes, headless runs):
 - Its ledger gains one line, so its behaviour is unchanged:
   `edis_from = { v = 1, label = "FACT", src = "A9L listing 0x2AE6: cmpb R0,[Rf8+19]; je 2b4e: any non-zero Hphidres takes the SAW path" }`.
 
-**`[plant] hso_tick_us`.**
-- **Status.** It leaves the reserved list as an optional field in `[plant]`, not
-  `[plant.ignition]`, because it scales RPM and injector widths as well as the SAW.
-- **Values.** 2.4 (the default) or 2.0.
-- **Gate.** Until the machine runs a 2.0 µs tick, the `engine` gate refuses 2.0 with "2.0 µs
-  timer tick not supported". W4D2 and DZA1 can then write true ledgers that stay closed, instead
-  of running 1.2 × fast as they do now (FACT).
-- **Reserved names.** `saw_formula` and `expected_cylinders` stay reserved but are not needed.
+**`hso_tick_us`: not a plant key (E4 build, D6).**
+- **What it is.** The HSO tick is 12 machine states, so the 2.4 µs and 2.0 µs ticks are the 15 MHz
+  and 18 MHz crystals (io-timing). The crystal is machine-wide (RPM, injector widths, STO timing,
+  CART as well as the SAW), not a plant value, and EEC-V V4 has reserved its name,
+  `[machine] states_per_second` (ledger-format.md §4.18).
+- **Refusal.** `[plant.ignition] hso_tick_us` is refused with "'hso_tick_us' is reserved: the
+  crystal is [machine] states_per_second (EEC-V V4)". The drafts give W4D2's and DZA1's 18 MHz
+  crystal as a comment naming that key.
+- **Not in E4.** W4D2 and DZA1 still run 1.2 × fast on today's machine (FACT); they need the
+  per-image states per second of eec-v.md P4, a separate build.
+- **Reserved names.** `saw_formula` and `expected_cylinders` stay reserved ("(EDIS E4)") but are
+  not needed.
 
 ### Why this form
 
@@ -303,7 +307,7 @@ FACT unless marked (listings, ROM bytes, headless runs):
 
 ### What else `engine` needs from these strategies (beyond ignition)
 
-These are E4 plant work, not part of the ignition change. Each is FACT for the strategies named.
+These are E4 plant work, not part of the ignition change. Each is FACT for the strategies named, as the survey found them. For ANY1 the E4 build settled them (its ledger traces `isc`, `evr`, `fp`, `am1` and `am2`, `[plant] injector_cylinders` is (d), and it declares `engine`); the rows stand for ANTI, VET1 and the others.
 
 | Need | Strategies | Suggested change |
 |---|---|---|
@@ -313,7 +317,7 @@ These are E4 plant work, not part of the ignition change. Each is FACT for the s
 | (d) Two injector channels for six cylinders, each pulsing once per revolution (FACT); three cylinders each (INFERENCE: bank fire) | ANY1 | `[plant] injector_cylinders` (cylinders per injector signal, default 1), and fuel from every pulse in the cycle, not the latest pulse once |
 | (e) The input ANTI needs | ANTI | Edges on HSI2 (INFERENCE: BP). Without them it sends no fuel. The plant drives `bp` already; only the ledger has to name it |
 | (f) Cranking SAW | all | Each sends a 1284 µs (10°) SAW while cranking, and DZA1 sends the bare 2048 µs multi-spark code. A9L sends none. The E2 model handles both. E4's DZA1 proof needs (g) first |
-| (g) 2.0 µs tick | W4D2, DZA1 | `hso_tick_us` above, then a machine that runs it |
+| (g) 2.0 µs tick | W4D2, DZA1 | The 18 MHz crystal: `[machine] states_per_second` (EEC-V V4), then a machine that runs it; not a plant key (`hso_tick_us` above) |
 | (h) `bench` and `dashboard` | all | Readings RAM not traced beyond RPM × 4 (Ra4, Ra6 or Raa) and the spark word (ANY1 **0x0258**, ANTI **0x0238**, VET1 **0x023C**, CZAW0 **0x0554**, DZA1 **0x0468**; all five were first written with the short-indexed offset added unsigned (0x0358, 0x0338, 0x033C, 0x0654, 0x0568) and are corrected by runs: `research/05-hardware-io/edis-native/ANY1.md` §8.8). ANY1 and ANTI store it before the min/max clamp, the others after it, so a "fired equals commanded" check must apply the clamp on ANY1 and ANTI |
 
 ### Draft blocks per strategy
@@ -325,13 +329,13 @@ Every `reference` there was compared with the reference image's bytes, each func
 up to the ROM's X = 0 pair, and each selector's `reference` agrees with `output` and `edis_from`
 as the loader check above would require (FACT, `tools/check_drafts.py`, 0 mismatches).
 Keys marked `# proposed` need the change above. The `[signals]` blocks leave out `isc`, `evr`,
-`fp`, `am1` and `am2` (UNKNOWN), so none of these strategies can declare `engine` until (a)-(c)
-are settled.
+`fp`, `am1` and `am2` (UNKNOWN as surveyed), so none of these strategies could declare `engine`
+until (a)-(c) were settled; ANY1 now does, from its ledger rather than these drafts.
 
 #### ANY1 (`v3-58665f2f`, ANY1.bin), EDIS-6
 
-Superseded for ANY1 by the full draft ledger
-`research/09-calibrations/58665f2f/ledger-draft.toml` (branch `any1-e4`), which traces `isc`, `evr`,
+Superseded for ANY1 by its ledger, `research/09-calibrations/58665f2f/ledger.toml` (a full
+profile since EDIS E4; its draft, `ledger-draft.toml`, is deleted), which traces `isc`, `evr`,
 `fp`, `am1` and `am2`, takes `bp` out (BP is inferred on all eight images) and puts EGO2 on ad4. The
 block below is kept as the survey wrote it.
 
@@ -371,7 +375,7 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:5" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: decode 0x25E3-0x2613; SAW branch 0x58CC; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md: section 1: decode 0x25E3-0x2613; SAW branch 0x58CC; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
@@ -414,13 +418,15 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/GHAJ0-ANTI.md: section 1: 0x5FFB-0x6007 cmpb R53,4 sets R93.2; SAW branch 0x667E; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
 #### VET1 (`v3-50a1cbf8`), EDIS-6
 
-Full draft: [`drafts/VET1.toml`](../../../research/05-hardware-io/edis-native/drafts/VET1.toml).
+Built since: VET1's ledger carries the profile (ISC and EVR on DUCE channels, STI on ad11, no
+AM pair, no CID driven), from `research/05-hardware-io/vet1-definition/profile-trace.md`; the
+draft below is the proposal it started from. Full draft: [`drafts/VET1.toml`](../../../research/05-hardware-io/edis-native/drafts/VET1.toml).
 
 ```toml
 [signals]
@@ -458,13 +464,16 @@ maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edi
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: the reference image's ignition-type byte is 4, so it drives the SAW on hso:8" }
 selector       = "scalar.ign_type"
-edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW" }  # proposed
+edis_from      = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/VET1.md: section 1: 0x6006-0x6012 cmpb R53,4 sets R93.2; SAW branch 0x65EF; poke runs: 00-03 no SAW, 04, 05, FF SAW" }
 pips_per_cycle = "scalar.pipsc"
 ```
 
 #### CZAW0/T4J1 (`v3-e708e5b1`), EDIS-6
 
-Full draft: [`drafts/CZAW0-T4J1.toml`](../../../research/05-hardware-io/edis-native/drafts/CZAW0-T4J1.toml).
+Built since: T4J1's ledger carries the profile (no selector, `output = "saw"` alone; ISC, EVR,
+CANP and a fan on DUCE channels, fans on HSO 6 and 7, STI on ad11, the pump monitor on ad4, BP
+and CID driven, `idm_inverted`), from `research/05-hardware-io/t4j1-definition/profile-trace.md`;
+the draft below is the proposal it started from. Full draft: [`drafts/CZAW0-T4J1.toml`](../../../research/05-hardware-io/edis-native/drafts/CZAW0-T4J1.toml).
 
 ```toml
 [signals]
@@ -551,7 +560,8 @@ injector_banks = { v = [0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "research/
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: HSI mask (FACT); line roles from handler shapes" }
 driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAW0.md: A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT" }
 pips_per_rev   = { v = 3, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: section 2: PIPsC 6" }
-hso_tick_us    = { v = 2.0, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: x0x8000 at 0x680F and x0x0FA0 at 0x7C17 where T4J1 has x0x6AAB and x0x0D06; every other difference from T4J1 is a timing constant x 1.2" }  # proposed
+# Crystal: 18 MHz, a 2.0 us HSO tick (FACT, research/05-hardware-io/edis-native/CZAW0.md: x0x8000 at 0x680F and x0x0FA0 at 0x7C17 where T4J1 has x0x6AAB and x0x0D06; every other difference from T4J1 is a timing constant x 1.2). Not a key here:
+# the crystal is [machine] states_per_second (EEC-V V4); [plant.ignition] hso_tick_us is refused.
 
 [plant.inputs]
 maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/CZAW0.md: Vmaf = MAF x 0x2800 / VCAL, as A9L" }
@@ -604,7 +614,8 @@ injector_banks = { v = [0, 0, 0, 0, 0, 0, 0, 0], label = "INFERENCE", src = "res
 driven_hsi     = { v = ["pip", "bp", "vss", "idm"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: HSI mask (FACT); line roles from handler shapes" }
 driven_ad      = { v = ["tar", "vcal", "vpwr", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "INFERENCE", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: A/D channels converted (FACT); roles beyond maf and vpwr from A9L's layout, including which of ad8 and ad9 is ECT" }
 pips_per_rev   = { v = 4, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: section 2: PIPsC 8" }
-hso_tick_us    = { v = 2.0, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: x0x8000 at 0x5FC4 and x0x0FA0 at 0x7170" }  # proposed
+# Crystal: 18 MHz, a 2.0 us HSO tick (FACT, research/05-hardware-io/edis-native/CZAJL-DZA1.md: x0x8000 at 0x5FC4 and x0x0FA0 at 0x7170). Not a key here:
+# the crystal is [machine] states_per_second (EEC-V V4); [plant.ignition] hso_tick_us is refused.
 
 [plant.inputs]
 maf_vcal_ratio = { v = 10240, label = "FACT", src = "research/05-hardware-io/edis-native/CZAJL-DZA1.md: Vmaf = MAF x 0x2800 / VCAL, as A9L" }
