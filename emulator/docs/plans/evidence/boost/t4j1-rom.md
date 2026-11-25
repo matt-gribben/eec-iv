@@ -145,7 +145,7 @@ a boost calibration (INFERENCE). W4D2's limit r8 (0xED35) is identical (FACT).
 | 0xD2E2-0xD2FE | load <= fn 0xDFC2 = 1409 (0.043) set, > 1901 clear | R29.0 (closed throttle) | FACT |
 | 0xD6F7-0xD710 | load < [0xEA5C] 29491 (0.90) set, > [0xEA5A] 32768 (1.0) clear | R2D.5 (tip-in retard armed, §6) | FACT |
 | 0xD71C-0xD729 | load > [0xEA62] = 16384 (0.50) | knock control active (§6) | FACT |
-| **0xD06E-0xD07E** | air 0x037C >= [0xE71A] = 9227 (9227/7169 = **Load 1.29**) (not cranking) or TP R9A >= [0xE71C] = 34560 | **lso:4 on** (R46.4), else off; enable [0xE718] = 1 | FACT |
+| **0xD06E-0xD07E** | air 0x037C >= [0xE71A] = 9227 (9227/7169 = **Load 1.29**) (not cranking) or TP R9A >= [0xE71C] = 34560 | **lso:4 on** (R46.4), else off; enable [0xE718] = 1. With the enable at 0 the routine returns at 0xD069 (`df 1b`, je 0xD086 ret) before either write, so R46.4 keeps its last state (frozen, not off) | FACT |
 
 No compare sets an injection-cut or spark-cut flag. Cuts exist only in the rpm limiter (R4D.3 /
 R9D.4, 0x63B0-0x63D7) and the PIP floor (profile-trace §9). A boosted plant that over-boosts will

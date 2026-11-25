@@ -60,7 +60,7 @@ with that scale (17, 58, 88, 105, 125, 150, 175, 200, 225 kPa; table in §1). 1 
 | - average period = (last edge time - reference) / edge count; X = 0x065B9AAB / period = Hz x 256 | 0x7E89-0x7EAA | `a1 ab 9a 30 a1 5b 06 32 8c 34 30` | FACT |
 | - 0x02F8 = 0xD2D2(X) | 0x7EAD-0x7EB4 | | FACT |
 | - after BP capture (Rad.5): 0x041C += (0x02F8 - 0x041C) x [0xD8D8]/65536 per pass | 0xD8D8 | `00 30` = 12288 (0.1875) | FACT |
-| On MAP fault (Rdc.2): 0x02F8 = [0xD048] << 6 = 15296 (29.875 inHg, 101.2 kPa), also into 0x041C | 0x7E2F-0x7E52 | `af f7 14 01 34 09 06 34` | FACT |
+| On MAP fault (Rdc.2): 0x02F8 = [0xD048] << 6 = 15296 (29.875 inHg, 101.2 kPa), also into 0x041C, on each update while Rdc.2 is set (the branch at 0x7E2F `32 dc 22` clears Rab, then stores at 0x7E47). Only edges make Rab nonzero, so with no edges no update runs (0x7927) and 0x02F8 and 0x02F0 (stored only at 0x7935) keep their last readings; the substitute appears once edges return while Rdc.2 is still set, or with edges out of range | 0x7E2F-0x7E52 | `af f7 14 01 34 09 06 34` | FACT |
 
 0xD2D2 (word pairs, X descending; bytes
 `ff ff 00 a8 00 ff 00 a8 80 ed e1 84 b8 d7 1f 76 97 c5 5c 67 80 b5 94 58 d7 a6 d2 49 ee 9b 05 3e 40 93 fb 33 dc 84 43 22 e4 72 0a 0a 00 00 0a 0a`).

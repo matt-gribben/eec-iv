@@ -8,6 +8,12 @@ Both change the plant; boost goes first. Line numbers below are at 93c759f; the 
 is the pointer to re-find after the merge. This is a read-only plan: no cargo and no eec-bench run
 was made for it.
 
+`edis-e4` moved on while this plan was written: eb4a3e5 and 0964496 (the T4J1 profile review)
+add seven T4J1 tests, change `t4j1_koeo_with_the_engine_plant` (codes 111, 10, 111) and
+`routines_t4j1_koeo` (now passing), and add the pump-monitor line to `drive_inputs`
+(`engine.rs`, after `physics`; the line numbers above it hold). B2's T4J1 test list is at
+0964496; the build re-checks it after the eecv-prep merge (B2).
+
 Sources (the evidence, copied into `docs/plans/evidence/boost/`):
 - `anti-rom.md`: ANTI's boost control traced end to end from the ROM bytes and listings, every
   item with its address, bytes and label;
@@ -18,7 +24,9 @@ Sources (the evidence, copied into `docs/plans/evidence/boost/`):
   and 2007, Thomasson 2009, LiU SIMS 2024), the numerics and a Python prototype's results;
 - `code.md`: the code survey of the plant, ledger, UI and tests at 93c759f, and main's X2;
 - `tools/`: the read-only ROM scripts (run from the repository root with `python3 -I`), the
-  prototype `model_proto.py` and its outputs `proto-output.txt`, `proto-substep-output.txt`.
+  prototype `model_proto.py` and its outputs `proto-output.txt`, `proto-substep-output.txt`, and
+  the D8 review checks `review_d8.py`, `review_d8_bore.py` (argument: the `tools/` folder) with
+  their output `review-d8-output.txt`.
 
 Also: `docs/plans/evidence/edis-e4/build-plan.md` (format and standing rules),
 `engine-physics.md` (layers §3, breathing §4.2, phases §10), `ledger-format.md` (§4.11, §4.13,
@@ -174,7 +182,7 @@ eec-bench run, unless marked. Detail: `evidence/boost/anti-rom.md`, `t4j1-rom.md
 | MAP transfer | 0xD2D2, 12 word pairs | 114.9 Hz → 17.0 kPa abs (floor), 132.9 → 58, 147.2 → 88, 155.9 → 105, 166.8 → 125, 181.5 → 150, 197.6 → 175, 215.7 → 200, 237.5 → 225, ≥ 255 → 284.5 (cap). Linear between. 101.3 kPa ↔ 154.0 Hz; 85 kPa ↔ 145.8 Hz (calc) |
 | MAP scale | 0x02F8 | 1/512 inHg abs: INFERENCE, now strong (every breakpoint is a round kPa) |
 | Loop units | 0xC5C4 | 0x02F0 = 897.55 × inHg − 1211 = **265.05 counts per kPa**, flat above 65208 (250.6 kPa) |
-| MAP fault (index 0x09, code 126) | enable [0xC1E4] = 1; [0xDC9C] = 154; [0xDC8C] = 4320; [0xDC8A] = 1430 | no edge for 154 ms, or < 96.5 Hz, or > 291.4 Hz; one failing pass sets Rdc.2, 11 passing passes clear it; while set 0x02F8 = [0xD048] << 6 = 15296 |
+| MAP fault (index 0x09, code 126) | enable [0xC1E4] = 1; [0xDC9C] = 154; [0xDC8C] = 4320; [0xDC8A] = 1430 | no edge for 154 ms, or < 96.5 Hz, or > 291.4 Hz; one failing pass sets Rdc.2, 11 passing passes clear it. 0x02F8 = [0xD048] << 6 = 15296 on each update while Rdc.2 is set (0x7E2F-0x7E47 `32 dc 22` … `c3 6c 78 34`); with no edges no update runs (0x7927 `98 00 ab df 0d`: Rab = 0 skips 0x7E2F and the 0x02F0 store at 0x7935), so on a no-edge fault 0x02F8 and 0x02F0 keep their last readings |
 | BP at key-on | 0x7ECE; [0xD048] = `ef` | key on, engine stopped, ms counter ≥ 5000: BP word 0x0756 = 0x041C << 2 if 54.2-108.4 kPa, else the kept value or 239; BP byte 0x0757 = MAP / 64 (239 at 101.3 kPa) |
 | Air metering | 0xCF3E = 1 | MAF load: 0x031C = 0x035A × 32768 / [0xC7BA] (5629); live MAP feeds no fuel or spark |
 | MAF top | 0xC020 | flat above X 20480 (5.0 V) at 2951 |
@@ -395,11 +403,31 @@ bypass is closed at each crank, which is physical.
   module computes at the run's ACT, BP and ECT: 0x05C8 / 0.90 (0x8404-0x841D, 0x05C8 = 0.90 × the
   row-9 air, `t4j1-rom.md` §2), not the paper loads of row 9, which hold only at 100 °F ACT and
   29.875 inHg. B0 item 9 confirms the scale of 0x05C8 against row 9. Reported against 12 psi and
-  the 230 hp / 447 N·m ratings, which are checks, not targets.
-- **Both:** the throttle and idle-valve effective areas of the charged path are fitted so that,
-  with the compressor or blower replaced by a pass-through (B1), steady MAP at warm idle and at
-  3000 rpm WOT equals the legacy divider's within 2 kPa. So a charged engine idles where the NA
-  plant idled it.
+  the 230 hp / 447 N·m ratings, which are checks, not targets. The fit runs on the throttle the
+  bore gives (the "Both" rule below), never on a throttle fitted to the legacy divider. If no
+  ratio inside 2.4-2.6 with a leakage area meets ±10 % at every point, B2 reports the gap as a
+  finding and does not widen the band or move the ROM's reference (Risk 3b).
+- **Both:** the WOT throttle area is the engine file's sourced throttle bore × a discharge
+  coefficient C_d 0.8 (INFERENCE: generic for a fully open butterfly, the prototype's value;
+  labelled in the file); for the 3.8 SC the bore is 63 mm (SF-BLOW, FACT), so 2.494e-3 m². Only
+  the closed-throttle areas (idle valve and throttle leakage) are fitted: with the compressor or
+  blower replaced by a pass-through, steady MAP at warm idle (800 rpm, closed throttle, the idle
+  valve at the legacy plant's warm-idle duty) and on a closed-throttle overrun at 3000 rpm equals
+  the legacy divider's within 2 kPa. So a charged engine idles where the NA plant idled it. The
+  charged path's WOT breathing deliberately differs from the legacy divider, as engine-physics'
+  EP3 boundary already allows (D3): the divider's WOT vacuum (0.941 baro at 800 rpm, 0.810 at
+  3000, 0.739 at 4500; area 2.04 against 1.6e-4·rpm) is the legacy plant's shape, not a
+  throttle. Fitting it into the charged path would lose about 19 % of the cylinders' air at
+  3000 rpm WOT and choke the blower inlet: with that throttle (3.769e-4 m²) the prototype M90 at
+  ratio 2.6 reaches only 68-130 kPa p_im at 2000-5000 rpm, short of row 9's Load 1.29-1.40;
+  with the 63 mm × 0.8 throttle it reaches 150-179 kPa at ratio 2.4 and 160-194 kPa at 2.6
+  (`tools/review_d8.py`, `review_d8_bore.py`, run for this plan; p_im only, the module's load
+  is B2's fit). ANTI's throttle bore has no sourced size ("larger" than the Sierra 4x4's,
+  FAF285, `hardware.md`): B3-R searches for it; absent a source the file carries a bore
+  labelled INFERENCE with its reason (a bound from any published YB or Sierra 4x4 throttle body
+  B3-R finds, else the prototype's 2.4e-3 m² × 0.8, about 55 mm, labelled as a guess), and B3
+  reports the throttle's pressure drop at the WOT targets beside it. The bore is chosen before
+  the boost fit and is never a lever for the boost anchors.
 
 **D9. State and resets (X2).** `EngineState` gains `induction: InductionState` (`Natural` with no
 fields | `Turbo(TurboState)` | `Roots(RootsState)`, `Clone`, holding pressures in Pa, temperatures,
@@ -560,8 +588,13 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
   - `passthrough_matches_a_20us_reference`: `Passthrough` on 4.94 L and 4.0 L geometry, a tip-in
     and tip-out at 3000 rpm: max |Δp_im| ≤ 1.5 kPa against explicit Euler at 20 µs, ≤ 0.3 kPa
     steady; explicit 0.1 ms sub-steps agree within 1.5 kPa (the D4 cross-check).
-  - `passthrough_meets_the_legacy_divider`: with D8's fitted areas, steady MAP at 800 rpm closed
-    throttle and 3000 rpm WOT within 2 kPa of the legacy divider for each engine row.
+  - `passthrough_meets_the_legacy_divider`: a test-local `Passthrough` on 3.8 L and 2.0 L
+    geometry with explicit idle-valve and leakage areas (constants in the test, found by the
+    test's own bisection) holds steady MAP at 800 rpm closed throttle and on a 3000 rpm
+    closed-throttle overrun within 2 kPa of the legacy divider at the same rpm and valve; no
+    engine row is read (no row has a `[boost]` in B1). The per-engine check of D8's idle rule
+    is B2's (`t4j1_charged_path_idles_where_the_na_plant_did`) and B3's
+    (`anti_charged_path_idles_where_the_na_plant_did`), where the `[boost]` data exists.
   - `defs_files.rs`: a `[boost]` section parses with labels; one without a label is refused.
   - `engine::tests::charged_state_resets_with_the_key`: `key_off` and the rebuilt-CPU branch zero
     ω and return the pressures to baro.
@@ -589,7 +622,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
   - `definitions/engines/ford-essex-3.8-sc-1994.toml`: `[boost] kind = "roots"`, displacement
     1.475 L/rev, ratio (fit), leakage area (fit), η_x (fit, with Eaton's 65 % check), bypass
     3 / 8 inHg and its lag, bypass area, V_af, V_bi, V_b, V_im, intercooler ε and drop, 63 mm
-    throttle, `maf_at = "before_throttle"`, `act_at = "inlet"`, belt efficiency; each labelled
+    throttle bore (FACT, SF-BLOW) with C_d 0.8 (INFERENCE, D8), idle-valve and closed-throttle
+    leakage areas (fit, D8's idle rule), `maf_at = "before_throttle"`, `act_at = "inlet"`, belt efficiency; each labelled
     (§3.2). The note "The engine plant has no boost model" goes; `[induction]` "Against" is
     answered (the 1.05 λ axis saturates: `t4j1-rom.md` §7).
   - `src/engine.rs`: `RootsConstants`, the `ENGINES` row for `ford-essex-3.8-sc-1994` gains it;
@@ -611,22 +645,63 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     blower ratio, boost in kPa and torque reported in the test output against 12 psi and 447 N·m
     (no assert).
   - `t4j1_bypass_follows_vacuum_and_sbs`: at 20 % throttle 2500 rpm the bypass is open and SBS
-    off; at 100 % it is closed and SBS on; with SBS forced off (poke [0xE718] = 0) at 60 %
-    throttle and 3000 rpm the bypass follows vacuum alone; a tip-out from 100 % to closed at
-    3000 rpm reopens the bypass within 0.3 s and p_im falls below baro (no boost trapped).
+    off; at 100 % it is closed and SBS on; a tip-out from 100 % to closed at 3000 rpm reopens
+    the bypass within 0.3 s and p_im falls below baro (no boost trapped). SBS forced off is its
+    own run on an image patched before the machine is built (`machine_with_rom`, as
+    `t4j1_full_load_mixture_is_its_wot_table` patches 0xE0D4): [0xE71A] and [0xE71C] = 0xFFFF
+    with the enable [0xE718] left at 1, so every pass takes the clear at 0xD083 (`71 ef 46`):
+    `jc` at 0xD076 and `jnc` at 0xD07C test ≥, and neither word reaches 0xFFFF (0x037C only
+    through the overflow saturation at 0x8488/0x849D, air far above the MAF's 3556-count top;
+    R9A = TP − closed, 0x797E-0x7986, at most 0xFFC0). At 60 % throttle and 3000 rpm LSO 4 is
+    off on every sample and the bypass follows vacuum alone. Not by a zero enable: [0xE718] = 0
+    returns at 0xD069 (`df 1b`, je 0xD086 ret) before either write, so R46.4 keeps its last
+    state (FACT, bytes; R46 reaches the pins unmasked, 0x593C-0x5949), which after a 100 %
+    phase is on.
   - `roots_flow_and_heat_follow_the_isochoric_model` (unit): η_iso,ideal(Π) at 1.2, 1.5, 2.0 =
     0.94, 0.86, 0.77 within 0.01; outlet temperature at ACO's example within 5 K of 125 °C at
     η_x 0.68.
   - `ledger_format`: `boost_solenoid` accepted on lso/hso/dco, refused on ad and with no signal.
   - `defs_files`/`engine_any1.rs:41`: the 3.8 SC row equals its `[boost]`.
-- **Tests changed (why: T4J1 now has a supercharger).** `engine_natural`'s T4J1 hash (dropped,
-  T4J1 is charged). `routines_t4j1_wot_pull`: line 16 (5500 rpm) and line 17 (airflow > 400) are
-  expected to pass; line 19 (λ 0.75-0.98) is expected to keep failing for the ROM's own reason
-  (0xE0D4 row 7 commands 0.648 at 4000-5000 rpm); pinned as run. The other `engine_t4j1` tests
-  (`t4j1_*`, `routines_t4j1_*`) may move in pinned floats (bypass closed at each crank, the
-  blower's drag at part load); their outcomes must hold: idle in band and closed loop, KOEO and
-  KOER codes, sync, phase, rev limit. Any outcome change other than `wot_pull` is a finding:
-  stop and report. Each moved test is named with its old and new value in the commit.
+  - `t4j1_charged_path_idles_where_the_na_plant_did` (D8's idle rule on the 3.8 SC row): with the
+    blower replaced by the pass-through, steady MAP at 800 rpm warm idle (the idle valve at the
+    legacy plant's warm-idle duty) and on a 3000 rpm closed-throttle overrun within 2 kPa of the
+    legacy divider; at 3000 rpm WOT the pass-through's MAP is reported beside the divider's
+    0.810 baro (no assert: the WOT throttle is the 63 mm bore's, D8).
+- **Tests changed (why: T4J1 now has a supercharger).** The list is `engine_t4j1.rs` at
+  `edis-e4` 0964496. B2's first action, before code: list the file's tests on the branch after
+  the eecv-prep merge and compare with this list; a test not named here is classified (named
+  move with its expected value, or outcome holds) in B2's first commit, and an unnamed test that
+  reads WOT load, open loop or the full-load mixture is a finding: stop and report.
+  - Named moves:
+    - `engine_natural`'s T4J1 hash (dropped, T4J1 is charged).
+    - `routines_t4j1_wot_pull`: failing lines [16, 17, 19] → [19]. Line 16 (5500 rpm) and line 17
+      (airflow > 400) are expected to pass; line 19 (λ 0.75-0.98) is expected to keep failing for
+      the ROM's own reason, reading about 0.65 instead of 0.749: with the load past the 1.05
+      axis, Lambse is 0xE0D4's last row, 83/128 = 0.648 from 4000 rpm up. Pinned as run.
+    - `t4j1_full_load_mixture_is_its_wot_table`: the stock half's Lambse 0.742 → 0.648 (83/128,
+      0xE0D4's last row `102 ×7, 96, 83, 83`, which the test already asserts), pinned as run;
+      the flat half (1.000), both banks alike, the ramp 0x015A at 256 and "delivered within
+      1.5 %" hold. Its doc's 5445 rpm point moves with the pull.
+    - `t4j1_chain_guards_are_the_roms`, the full-throttle half: Rec.6 sets during the pull once
+      0x0320 reaches 33751 (Load 1.03, fn 0xDF8A flat), not on every 0.5 s step (the early
+      steps are at low rpm), and the peak passes 33751 (row 9 predicts Load 1.29-1.40 above
+      2000 rpm, 0x0320 about 42300-45900). The per-step assert keeps Rec.0 clear (`& 0x01`) and
+      the step at which Rec.6 first sets is pinned as run; Rec.4 still sets with Reb.2 and
+      R26.2 (its time pinned as run); 0x0320 follows Load within 1 %; the idle half is
+      unchanged.
+  - Outcomes hold (pinned floats may move: bypass closed at each crank, the blower's drag at
+    part load; each moved float named with its old and new value): idle in band and closed loop,
+    sync, phase, rev limit; `t4j1_koeo_with_the_engine_plant` (111, 10, 111, no stored code) and
+    `routines_t4j1_koeo` (passing); `t4j1_key_on_and_stall_store_no_code`;
+    `t4j1_koer_enters_and_sends_the_engine_id`; `t4j1_koer_goose_at_its_own_prompt` (codes
+    [172, 538] and [172, 225], the prompt at 74-77 s; its goose is 60 % throttle);
+    `t4j1_cranks_on_all_six_then_runs_sequential`; `t4j1_desired_idle_is_the_roms` (the ROM's
+    0x015C values 63, 44, 85 and Rc7 hold; the engine-rpm asserts are plant floats: the
+    cold-start margin is the thinnest, about 275 rpm over the target against the 200 asserted,
+    and the blower's drag at idle may close it; a move there is named with its old and new
+    value and the reason, not a stop).
+  - Any other outcome change is a finding: stop and report. Each moved test is named with its old
+    and new value in the commit.
 - **UI.**
   - Engine panel readouts (`panels/engine.rs` `readouts`): the MAP row in pressure units (View >
     Units: kPa, inHg) with the Engine column; a "Boost" group drawn for every engine: Boost (gauge
@@ -669,13 +744,16 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
 - **Research sub-step B3-R (before code).** Published T25-class compressor and turbine maps
   (Garrett catalogue pages, archived copies) for the ellipse (D, a1, a2), η_max, the turbine c0,
   k, BSR_max, η_t,max; the stock Escort T25's trims if any source gives them; rotor inertia bound
-  from wheel sizes. Downloads per R-source. What stays unsourced is generic T25-class INFERENCE.
+  from wheel sizes; the Escort RS Cosworth small-turbo throttle bore (FAF285 gives no size, D8).
+  Downloads per R-source. What stays unsourced is generic T25-class INFERENCE.
 - **Files and symbols.**
   - ANTI's YB 2.0 engine file: `[boost] kind = "turbo"`, the compressor and turbine data, J,
     wastegate area, spring crack and full-stroke pressures (fit), actuator volume and τ, bleed
     orifices (fit), `solenoid_active = "high"` (INFERENCE), internal dump valve
     (recirculating), intercooler ε and drop, V_af, V_c, V_ic, V_im, V_em, V_t, filter and exhaust
-    coefficients, throttle bore (INFERENCE: "larger" than the Sierra 4x4's, FAF285),
+    coefficients, throttle bore (B3-R's source, else INFERENCE: "larger" than the Sierra 4x4's,
+    FAF285) with C_d 0.8 (INFERENCE, D8), idle-valve and closed-throttle leakage areas (fit,
+    D8's idle rule),
     `maf_at = "before_compressor"`, `act_at = "intercooler_outlet"` (FAF285). Each labelled.
   - `src/engine.rs`: `TurboConstants` and `ANTI_TURBO` (linked to the row in B4); the turbo path of
     `breathe_charged` (6 pressures, ω_tc torque form, p_act flow chamber, x_wg lag, T_em from
@@ -701,6 +779,9 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     counts → kPa); at 51 % the gate is shut until 43.3 kPa below target; duty 0 gives the spring
     boost above baro; `wastegate_shut` at 4500 rpm gives ≥ target + 40 kPa; MAF counts below 2951
     and MAF load below 57344 at the early target.
+  - `anti_charged_path_idles_where_the_na_plant_did`: D8's idle rule on `ANTI_TURBO` with the
+    compressor replaced by the pass-through (800 rpm warm idle and a 3000 rpm closed-throttle
+    overrun within 2 kPa of the legacy divider).
   - `anti_duty_reaches_the_actuator`: with [0xD448] poked (B0 item 3 decides the values), the
     plant's measured share equals the ROM's commanded duty within 1 % over 1 s.
   - `ledger_format`: `boost_solenoid` on `hso`.
@@ -782,14 +863,23 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     100 ms and 2 passes, duty 0, boost falls to the spring level and stays there with load back
     under the limit until a restart.
   - `anti_map_fault_turns_the_loop_off`: `map_open` at WOT: Rdc.2 within 154 ms + one pass,
-    0x02F8 = 15296, duty 0, code 126 stored; edges back: Rdc.2 clears after 11 passing passes.
+    duty 0, code 126 stored; 0x02F8 and 0x02F0 hold their pre-fault WOT values (no edges, so
+    Rab stays 0 and 0x7927 skips the update 0x7E2F and the 0x02F0 store at 0x7935: §2.1).
+    Edges back: on the loop passes after the first edges and before Rdc.2 clears, 0x02F8 =
+    15296 (the Rdc.2 branch 0x7E2F-0x7E47 runs, clears Rab and writes the substitute); Rdc.2
+    clears after 11 passing passes of list 0x21E6, then 0x02F8 follows the wave again.
+    A second case holds the substitute: HSI2 driven directly at 90 Hz (below 96.5 Hz; a direct
+    pin drive, since the plant's 0xD2D2 floor is 114.9 Hz): Rdc.2 set, 0x02F8 = 15296 on every
+    update for as long as the wave stays there (the earlier bench run at 90 Hz read 0x041C =
+    15296, `anti-rom.md` §1).
   - `anti_sensor_fault_drops_the_target`: ACT open (A/D at the rail): Reb.1, 0x02E4 = 24576.
   - `ledger_format`: `map_input` needs `map.curve` and an `hsi` pin in `driven_hsi`; the
     `[readings]` roles optional.
 - **Proof numbers pinned** (from §2.1; units are the module's): 154.0 Hz at 101.3 kPa; BP 239;
   265.05 counts per kPa; spool band 5734/5324; fixed duty 16712; I limits +9832/−6552; trip
   +8520 counts and 17 passes; release −3441; load limit 57344 at 1500-5000 rpm, 100 ms, threshold
-  250; MAP-fault substitute 15296, 154 ms, 11 passes; fallback target 24576; WOT flag 40320/40000;
+  250; MAP-fault substitute 15296 (written only on an update with edges while Rdc.2 is set),
+  154 ms, 11 passes; fallback target 24576; WOT flag 40320/40000;
   boost-time +204/−13104 per pass; loop rate as B0 measured (40 Hz by code).
 - **Tests changed.** `ledger_catalogue` (ANTI's emulator_support), the ANTI profile's tests that
   pin plant values at WOT (named, "ANTI reads its MAP from the plant"), any ui test text that
@@ -866,7 +956,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
 | 3 | The fitted T25 cannot meet both the base-duty anchors and the shut-gate margin | the overboost test unreachable | the fit order is the anchors first; if the margin fails, report it as a finding with the gap, do not weaken the ROM's trip |
 | 4 | MAF load at ANTI's early target near 0xD302's 1.75 (below about 4200 rpm, where the MAF top does not cap it) | R92.7 trips on a normal pull and latches the loop off | B0 item 8 measures the load scale; the WOT tests assert R92.7 never sets on the module's own load; a miss is a finding about the fit, not a reason to move the ROM's limit |
 | 4b | The loop-off exit freezes Reb.3 (§2.1) | an overboost after a loop-off trip is never cut | ROM-decided; B0 item 8 and B4 pin it as run |
-| 5 | T4J1 outcome changes beyond `wot_pull` (D7 closes the bypass at each crank) | hidden behaviour change | stop and report (B2) |
+| 3b | No M90 drive ratio inside 2.4-2.6 with the 63 mm throttle meets the WOT reference within ±10 % (the prototype gives p_im 150-194 kPa there; the module's load was not run) | `t4j1_wot_load_follows_its_reference` unreachable | report the gap per rpm as a finding; never widen the band, move the reference or fit the throttle to the legacy divider (D8) |
+| 5 | T4J1 outcome changes beyond B2's named moves (`wot_pull`, `full_load_mixture`, `chain_guards` at 0964496; D7 closes the bypass at each crank), or a T4J1 test added on `edis-e4` after 0964496 | hidden behaviour change | B2 classifies every test after the eecv-prep merge before code; any other outcome change: stop and report (B2) |
 | 6 | Loop-rate conflict (40 Hz by code, 62/s by one run) | wrong I gain in docs and the spool test's timing | B0 item 1; tests pin module counts, not seconds, except where B0 measured them |
 | 7 | MBT and pumping above 1 bar are stopgaps (D11); no knock stimulus | spark and torque at boost approximate | labelled; EP4/EP5 replace them |
 | 8 | Ledger-format section rows also edited by the ANTI profile and emissions work | merge conflicts | B6 last; R-merge |
@@ -878,8 +969,10 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
 1. **Hardware location (D1).** Default: the engine file's `[boost]`, compiled into `ENGINES` with a
    row-equals-file test. Alternative: read at run time, which needs a run-time path to
    `definitions/` that nothing has today.
-2. **T4J1's tests move (D7, B2).** Default: accept the named moves; `wot_pull`'s λ line keeps
-   failing because the ROM commands λ 0.648 at 4000-5000 rpm.
+2. **T4J1's tests move (D7, B2).** Default: accept the named moves: `wot_pull`'s λ line keeps
+   failing because the ROM commands λ 0.648 from 4000 rpm up at full load, which
+   `t4j1_full_load_mixture_is_its_wot_table` then pins (0.742 → 0.648), and
+   `t4j1_chain_guards_are_the_roms` sees Rec.6 (open loop at Load 1.03) set at full throttle.
 3. **Dashboard (D12, B5).** Default: a seventh dial "MAP". Alternative: a centre-column chip, no
    layout change and no Dashboard retakes.
 4. **Engine fault switches (D10).** Default: "Wastegate stuck shut" and "MAP sensor unplugged" as
