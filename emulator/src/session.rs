@@ -756,10 +756,27 @@ pub const MAX_TABLE_DIM: u16 = 64;
 pub const MAX_SNAPSHOTS: usize = 64;
 /// A routine stops after this much emulated time unless the command gives `max_seconds`.
 pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
-/// PIP pulses per crankshaft revolution for `set_pip_rpm` on an image with no engine profile: a
-/// V8's 4 (a 4-cylinder engine has 2, a V6 3). With a profile, its `[plant] pips_per_rev`.
+/// The generic PIP pulses per crankshaft revolution, for an image whose ledger says nothing about
+/// its engine ([`pips_per_rev_for`]): a V8's 4 (a 4-cylinder engine has 2, a V6 3). `set_pip_rpm`'s
+/// `pips_per_rev` overrides it.
 pub fn default_pips_per_rev() -> u8 {
     4
+}
+
+/// PIP pulses per crankshaft revolution for a PIP generator on an image with `ledger`, for every
+/// front end: the engine profile's `pips_per_rev`; else half the ledger's `[features] cylinders`
+/// when it is a single count of 4, 6 or 8 (one PIP per cylinder per engine cycle, what the ROM's
+/// PIP count per cycle holds); else [`default_pips_per_rev`].
+// Gate: CONSUMERS[engine] "session set_pip_rpm default" (cylinders / 2, else 4, without an engine profile).
+pub fn pips_per_rev_for(ledger: Option<&StrategyLedger>) -> u8 {
+    if let Some(e) = ledger.and_then(|l| l.profile.engine.as_ref()) {
+        return e.pips_per_rev;
+    }
+    let cylinders = ledger.and_then(|l| l.description.feature("cylinders")).and_then(|f| f.v.as_deref()).and_then(|v| v.trim().parse::<u8>().ok());
+    match cylinders {
+        Some(c @ (4 | 6 | 8)) => c / 2,
+        _ => default_pips_per_rev(),
+    }
 }
 /// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
 /// revolution is 5,333 Hz).
@@ -1113,10 +1130,9 @@ impl Image {
         self.profile().is_some_and(|p| p.has(c)) && !(c == Capability::Definition && self.definition_withheld)
     }
 
-    /// PIP pulses per revolution for `set_pip_rpm`: the engine profile's, else 4.
-    // Gate: CONSUMERS[engine] "session set_pip_rpm default" (4 without an engine profile).
+    /// PIP pulses per revolution for `set_pip_rpm` ([`pips_per_rev_for`]).
     fn pips_per_rev(&self) -> u8 {
-        self.profile().and_then(|p| p.engine.as_ref()).map_or_else(default_pips_per_rev, |e| e.pips_per_rev)
+        pips_per_rev_for(self.ledger)
     }
 
     /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.

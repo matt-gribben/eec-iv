@@ -632,7 +632,7 @@ fn no_strategy_names_in_production_items() {
 
 /// N1: no production code names an item that was once generated from the GUFB ledger or a
 /// wrapper over a compiled-in GUFB (all deleted: nothing is compiled in, `ledger-beside-rom.md`
-/// D7), and no UI string literal names A9L except the developer default ROM path.
+/// D7), and no UI string literal names A9L (no image is built in: V2-0b removed the default ROM).
 #[test]
 fn no_hard_coded_a9l_in_production() {
     const FORBIDDEN: [&str; 25] = [
@@ -677,7 +677,7 @@ fn no_hard_coded_a9l_in_production() {
             }
             bad.push(format!("{file}:{n}: {tok}: {}", line.trim()));
         }
-        if file.starts_with("ui/src") && !(file == "ui/src/app.rs" && code.contains("GUFB/roms/A9L.bin")) {
+        if file.starts_with("ui/src") {
             let mut rest = code;
             while let Some(a) = rest.find('"') {
                 let after = &rest[a + 1..];

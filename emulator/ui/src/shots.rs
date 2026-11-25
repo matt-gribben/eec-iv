@@ -2287,10 +2287,11 @@ fn env_path(name: &str) -> Option<PathBuf> {
 #[::core::prelude::v1::test]
 #[ignore = "writes the screenshot sets; run through evidence/ui-shots/shoot.sh"]
 fn shots() {
-    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS", "EEC_LEDGER_INDEX"] {
+    for var in ["EEC_ROUTINES_DIR", "EEC_UI_SETTINGS", "EEC_LEDGER_INDEX", "EEC_SHOTS_ROM"] {
         assert!(env_path(var).is_some(), "set {var} to a scratch path, so the user's own files are never read or written");
     }
-    let rom = env_path("EEC_SHOTS_ROM").unwrap_or_else(|| PathBuf::from(crate::app::DEFAULT_ROM));
+    // shoot.sh names the image (no image is built in).
+    let rom = env_path("EEC_SHOTS_ROM").expect("checked above");
     assert!(rom.is_file(), "no ROM at {}", rom.display());
     let other = env_path("EEC_SHOTS_OTHER_ROM").filter(|p| p.is_file());
     let base = env_path("EEC_SHOTS_OUT").unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/plans/evidence"));

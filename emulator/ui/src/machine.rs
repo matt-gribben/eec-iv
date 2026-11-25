@@ -179,13 +179,6 @@ impl Default for BreakOn {
     }
 }
 
-/// PIP edges per crankshaft revolution for the PIP RPM control when the strategy has no engine
-/// profile: a V8's 4.
-pub const DEFAULT_PIPS_PER_REV: f64 = 4.0;
-
-/// The pin a grounded STI input pulls low when the strategy has no self-test profile: HSI3, the
-/// STI pin of every EEC-IV strategy seen so far. (The STI switch itself needs the profile.)
-const DEFAULT_STI_PIN: u8 = 3;
 
 /// How often the decoded STO codes are refreshed while the LSO log is not changing (machine
 /// states, 0.1 s). A code is only complete once enough quiet has followed it, so the decode
@@ -343,10 +336,10 @@ impl Inputs {
 }
 
 /// Half period in machine states of the PIP square wave for `rpm` (0 = off), at
-/// [`DEFAULT_PIPS_PER_REV`], at the default machine rate.
+/// the generic count ([`session::default_pips_per_rev`]), at the default machine rate.
 #[cfg(test)]
 pub fn pip_half_period(rpm: f32) -> u64 {
-    pip_half_period_at(rpm, DEFAULT_PIPS_PER_REV, DEFAULT_STATES_PER_SECOND)
+    pip_half_period_at(rpm, session::default_pips_per_rev() as f64, DEFAULT_STATES_PER_SECOND)
 }
 
 /// Half period in machine states of the PIP square wave for `rpm` (0 = off) at `pips_per_rev`,
@@ -1054,20 +1047,11 @@ impl Machine {
         gates::gate(c, self.verdict_ok, self.strategy.is_some(), self.profile())
     }
 
-    /// PIP edges per crankshaft revolution for the PIP RPM control: the engine profile's; else
-    /// half the ledger's `[features] cylinders` when it is a single count of 4, 6 or 8 (one PIP
-    /// per cylinder per engine cycle, what the ROM's PIP count per cycle holds); else
-    /// [`DEFAULT_PIPS_PER_REV`] (no ledger, or no single count).
-    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (the ledger's cylinders / 2, else 4, without an engine profile).
+    /// PIP edges per crankshaft revolution for the PIP RPM control: the core's rule for every
+    /// front end ([`session::pips_per_rev_for`]).
+    // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (through the session's rule).
     pub fn pips_per_rev(&self) -> f64 {
-        if let Some(e) = self.profile().and_then(|p| p.engine.as_ref()) {
-            return e.pips_per_rev as f64;
-        }
-        let cylinders = self.ledger.and_then(|l| l.description.feature("cylinders")).and_then(|f| f.v.as_deref()).and_then(|v| v.trim().parse::<u32>().ok());
-        match cylinders {
-            Some(c @ (4 | 6 | 8)) => c as f64 / 2.0,
-            _ => DEFAULT_PIPS_PER_REV,
-        }
+        session::pips_per_rev_for(self.ledger) as f64
     }
 
     /// Whether the strategy allows routine `r` to run: the engine for a routine that drives it,
@@ -1145,13 +1129,11 @@ impl Machine {
         self.sti_pin().is_some() || self.sti_ad().is_some()
     }
 
-    /// The pin a grounded STI pulls low: the self-test profile's, else HSI3; none when the
-    /// profile's STI is an A/D line.
+    /// The pin a grounded STI pulls low: the self-test profile's HSI pin; none when its STI is an
+    /// A/D line, or with no self-test profile (STI is never grounded then: the switch and the
+    /// routines' STI need the profile, and a load clears it).
     pub fn sti_level_pin(&self) -> Option<u8> {
-        match self.sti_ad() {
-            Some(_) => None,
-            None => Some(self.sti_pin().unwrap_or(DEFAULT_STI_PIN)),
-        }
+        self.sti_pin()
     }
 
     /// The plant in use: the one asked for, where this strategy allows it.
@@ -2649,8 +2631,9 @@ pub(crate) mod tests {
     fn inputs_survive_reset_and_pip_follows_rpm() {
         let mut m = machine(spin_rom());
         m.break_on.watchdog = false;
+        // No self-test profile here, so no STI pin: HSI3 is held low by hand instead.
         m.set_inputs(|i| {
-            i.sti_grounded = true;
+            i.pins[3] = false;
             i.pip_rpm = 1500.0;
         });
         // GENERIC labels: no bench, no KAM.
@@ -2658,7 +2641,7 @@ pub(crate) mod tests {
         assert!(m.key_cycle().is_err());
         m.reset().unwrap();
         let p = &m.cpu().unwrap().bus.periph;
-        assert_eq!(p.hsi_pins() & 0x08, 0, "STI still grounded after reset");
+        assert_eq!(p.hsi_pins() & 0x08, 0, "HSI3 still held low after reset");
         // 1500 RPM, 4 PIPs per rev: 100 PIP/s, half period 5 ms = 25,000 states.
         assert_eq!(p.hsi_square_wave(0), 25_000);
         m.set_inputs(|i| i.pip_rpm = 0.0);
@@ -4111,7 +4094,7 @@ pub(crate) mod tests {
                 assert_eq!(cylinders as f64 / 2.0, want);
             }
         }
-        assert_eq!(machine(spin_rom()).pips_per_rev(), DEFAULT_PIPS_PER_REV);
+        assert_eq!(machine(spin_rom()).pips_per_rev(), eec_emu::session::default_pips_per_rev() as f64);
     }
 
     /// With the library and an index, a copy of A9L in a folder of its own gets an extends
