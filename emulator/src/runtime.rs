@@ -168,12 +168,15 @@ pub struct Inputs {
     pub hsi_set: bool,
     /// An A/D channel held at fixed counts (an STI grounded on an A/D line), over the plant.
     pub ad_hold: Option<(u8, u16)>,
+    /// STI is grounded (on its HSI pin, `hsi`, or its A/D line, `ad_hold`): what a front end's
+    /// STI switch shows, whoever grounded it.
+    pub sti_grounded: bool,
 }
 
 impl Default for Inputs {
     fn default() -> Inputs {
         // The power-on values of `Periph` (A/D mid-scale, every pin high).
-        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None }
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None, sti_grounded: false }
     }
 }
 
@@ -241,6 +244,9 @@ pub struct Runtime {
     pub power: ModulePower,
     /// The start-phase history, sampled as the machine runs.
     pub phase: PhaseTracker,
+    /// Times the module's records restarted ([`after_power`]: a load, reset, key cycle or
+    /// power-on edge), so a front end can restart its own (its trace, its lamps).
+    pub power_ons: u64,
 }
 
 /// The DCL link: the CART's page and the host at the other end of its wire (the host keeps its
@@ -269,6 +275,10 @@ pub struct RunTotals {
     pub first_illegal: Option<(u16, u8)>,
     /// An instruction-bounded run stopped because the module lost power.
     pub stopped_unpowered: bool,
+    /// The hook stopped the run ([`StepHook::before`] or [`StepHook::event`]).
+    pub hook_stopped: bool,
+    /// The hook's deadline passed ([`StepHook::out_of_time`]).
+    pub out_of_time: bool,
 }
 
 /// When [`Runtime::advance`] stops.
@@ -283,30 +293,82 @@ pub struct RunLimit {
     pub key_back: bool,
 }
 
+/// Slots between two polls of [`StepHook::out_of_time`].
+pub const CHECK_EVERY: u32 = 2048;
+
+/// What a front end adds to the one stepping loop ([`Runtime::advance_with`]): the debugger's
+/// breakpoints, its trace and its stops, and a wall-clock deadline. Every method has a default
+/// that does nothing, so a host with no debugger ([`NoHook`]) runs the loop exactly as before.
+pub trait StepHook {
+    /// Before a slot: `on` is the module's power, `cpu.pc` the next instruction, `n` the
+    /// instructions this run has executed. True stops the run before the slot.
+    #[inline]
+    fn before(&mut self, _cpu: &Cpu, _on: bool, _n: u64) -> bool {
+        false
+    }
+    /// Just before an instruction executes (after the table cursor has seen it).
+    #[inline]
+    fn exec(&mut self, _cpu: &Cpu) {}
+    /// After an instruction, with what it did (`pc`: where it started). True stops the run once
+    /// the slot's power edge is handled.
+    #[inline]
+    fn event(&mut self, _event: &Event, _pc: u16) -> bool {
+        false
+    }
+    /// The module powered up inside the run (its housekeeping is done: [`after_power`], then
+    /// the plant's [`InputModel::power_on`]).
+    #[inline]
+    fn powered_up(&mut self, _cpu: &Cpu) {}
+    /// Polled every [`CHECK_EVERY`] slots: true stops the run (a frame's wall-clock deadline).
+    #[inline]
+    fn out_of_time(&mut self) -> bool {
+        false
+    }
+}
+
+/// The hook of a host with no debugger.
+pub struct NoHook;
+
+impl StepHook for NoHook {}
+
 impl Runtime {
+    /// [`Runtime::advance_with`] with no hook: the session's run.
+    pub fn advance(&mut self, sto_line: Option<Pin>, profile: Option<&PhaseProfile>, limit: RunLimit) -> RunTotals {
+        self.advance_with(sto_line, profile, limit, &mut NoHook)
+    }
+
     /// The one stepping loop every front end runs: slot by slot ([`power::slot`]: the plant, the
     /// key and the module's power, then the table cursor and the instruction, or unpowered time,
     /// then the phase sample), harvesting the outputs at least every [`HARVEST_EVERY`]
-    /// instructions and at the end, until `limit` says stop. `sto_line` is the self-test
-    /// profile's STO line and `profile` the phase profile.
-    pub fn advance(&mut self, sto_line: Option<Pin>, profile: Option<&PhaseProfile>, limit: RunLimit) -> RunTotals {
+    /// instructions and at the end, until `limit` says stop or `hook` does. `sto_line` is the
+    /// self-test profile's STO line and `profile` the phase profile.
+    pub fn advance_with<H: StepHook>(&mut self, sto_line: Option<Pin>, profile: Option<&PhaseProfile>, limit: RunLimit, hook: &mut H) -> RunTotals {
         let st = self;
         let start = st.cpu.states;
         let mut t = RunTotals::default();
         let mut since_harvest = 0u64;
+        let mut since_check = 0u32;
         loop {
             if limit.end.is_some_and(|e| st.cpu.states >= e) || limit.max.is_some_and(|m| t.instructions >= m) || limit.key_back && st.power.key() != KeyPosition::Start {
                 break;
             }
+            if hook.before(&st.cpu, st.power.module_on(), t.instructions) {
+                t.hook_stopped = true;
+                break;
+            }
+            let pc = st.cpu.pc;
             // The same order as harness::run_seconds (and the UI): the plant, then the cursor
             // (read-only), then the instruction.
             let slot = {
                 let mut sampler = Sampler { tracker: &mut st.phase, profile };
+                let (cursor, hook) = (&mut st.cursor, &mut *hook);
                 power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
-                    st.cursor.observe(cpu);
+                    cursor.observe(cpu);
+                    hook.exec(cpu);
                     cpu.step()
                 })
             };
+            let mut stop = false;
             if let Some(event) = slot.event {
                 match event {
                     Event::Illegal { addr, op } => {
@@ -326,17 +388,31 @@ impl Runtime {
                     since_harvest = 0;
                     harvest(st, sto_line);
                 }
+                stop = hook.event(&event, pc);
             }
             match slot.edge {
                 Some(PowerEdge::On) => {
                     after_power(st);
                     st.plant.power_on(&mut st.cpu);
+                    hook.powered_up(&st.cpu);
                 }
                 Some(PowerEdge::Off(_)) if limit.max.is_some() => {
                     t.stopped_unpowered = true;
                     break;
                 }
                 _ => {}
+            }
+            if stop {
+                t.hook_stopped = true;
+                break;
+            }
+            since_check += 1;
+            if since_check >= CHECK_EVERY {
+                since_check = 0;
+                if hook.out_of_time() {
+                    t.out_of_time = true;
+                    break;
+                }
             }
         }
         harvest(st, sto_line);
@@ -348,6 +424,7 @@ impl Runtime {
 /// After a load, reset or key cycle: the STO record, the output history and the lookups
 /// restart, inputs re-apply.
 pub fn after_power(st: &mut Runtime) {
+    st.power_ons += 1;
     let p = &mut st.cpu.bus.periph;
     p.clear_lso_log();
     p.hso_log.clear();
@@ -451,6 +528,18 @@ pub fn harvest(st: &mut Runtime, sto: Option<Pin>) {
         }
     }
     p.clear_lso_log();
+}
+
+/// The trouble-code blocks in the STO record so far, on `line` with the self-test profile's
+/// fast-digit `order`: every front end decodes here. A record cut short by a full core log
+/// stops there, without the block it cut.
+pub fn sto_blocks(st: &Runtime, line: Pin, order: [u8; 3]) -> Vec<sto::StoBlock> {
+    let now = st.cpu.bus.periph.states;
+    let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), st.cpu.states_per_second()), order);
+    if st.sto.gap.is_some() {
+        blocks.pop();
+    }
+    blocks
 }
 
 /// The bit of an STO record's edges that carries the line: the LSO bit as logged, bit 0 for an

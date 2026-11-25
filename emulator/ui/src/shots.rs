@@ -657,10 +657,10 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
         // Cmd-K with no key-cycle profile does nothing: a running routine keeps running.
         let wait = eec_emu::routine::parse("name Wait\nwait 60\n").expect("parses");
         assert!(s.app(|a, _, _| a.start_routine(wait)), "a routine that needs no profile runs");
-        let generation = s.app(|a, _, _| a.machine.generation);
+        let generation = s.app(|a, _, _| a.machine.generation());
         s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::KeyCycle), cx)).expect("main window");
         s.cx.run_until_parked();
-        assert!(s.app(|a, _, _| a.routine_running() && a.machine.generation == generation), "Cmd-K acted with no key-cycle profile");
+        assert!(s.app(|a, _, _| a.routine_running() && a.machine.generation() == generation), "Cmd-K acted with no key-cycle profile");
     }
 
     tooltips(kind, rom, out);
@@ -1603,14 +1603,14 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         s.show(win, &ins, 1, Pick::Named("Load-management spark, sea level"), Pick::Default, false);
         let confirmed = s.app(|a, _, _| {
             let t = a.machine.definition.as_ref().and_then(|d| d.table_at(0xD0EE)).cloned();
-            t.and_then(|t| eec_emu::tables::confirmed(&t, &a.machine.cursor))
+            t.and_then(|t| eec_emu::tables::confirmed(&t, &a.machine.cursor()))
         });
         assert_eq!(confirmed, Some(true), "66: 0xD0EE confirmed by its lookup");
         s.shot(out, "66-edis-tables", win);
         // The first defined curve the run has read.
         let curve = s.app(|a, _, _| {
             let d = a.machine.definition.as_ref().unwrap();
-            d.functions.iter().find(|f| a.machine.cursor.get_fn(f.addr).is_some()).map(|f| f.name.clone()).expect("67: a defined curve read")
+            d.functions.iter().find(|f| a.machine.cursor().get_fn(f.addr).is_some()).map(|f| f.name.clone()).expect("67: a defined curve read")
         });
         s.show(win, &ins, 2, Pick::Default, Pick::Named(Box::leak(curve.into_boxed_str())), false);
         s.shot(out, "67-edis-curves", win);
@@ -2078,7 +2078,7 @@ fn definitions(kind: ThemeKind, out: &mut Out) {
         run_paused(&mut s, 5.0);
         let table = s.app(|a, _, _| {
             let d = a.machine.definition.as_ref().expect("a definition");
-            d.tables.iter().find(|t| eec_emu::tables::confirmed(t, &a.machine.cursor) == Some(true)).map(|t| t.name.clone())
+            d.tables.iter().find(|t| eec_emu::tables::confirmed(t, &a.machine.cursor()) == Some(true)).map(|t| t.name.clone())
         });
         let n = 70 + i;
         let table = table.unwrap_or_else(|| panic!("{n}: a defined table looked up and confirmed"));

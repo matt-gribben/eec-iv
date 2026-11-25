@@ -203,7 +203,7 @@ impl Instruments {
                     }
                 }
                 Some(Sel::Found(a)) => {
-                    if let Some(h) = m.cursor.get(a) {
+                    if let Some(h) = m.cursor().get(a) {
                         cells = tables::read_cells(&cpu.bus, a, found_rows(&h) * h.ncols.max(1) as usize, false);
                     }
                 }
@@ -213,11 +213,11 @@ impl Instruments {
                 Some(Sel::Defined(i)) => {
                     if let Some(f) = definition.as_ref().and_then(|d| d.functions.get(i)) {
                         points = f.read(&cpu.bus);
-                        func_hit = m.cursor.get_fn(f.addr);
+                        func_hit = m.cursor().get_fn(f.addr);
                     }
                 }
                 Some(Sel::Found(a)) => {
-                    if let Some(h) = m.cursor.get_fn(a) {
+                    if let Some(h) = m.cursor().get_fn(a) {
                         points = FuncDef::read_found(&cpu.bus, a, &h);
                         func_hit = Some(h);
                     }
@@ -256,7 +256,7 @@ impl Instruments {
             states: cpu.map_or(0, |c| c.bus.periph.states),
             sps: m.states_per_second(),
             definition,
-            cursor: m.cursor.clone(),
+            cursor: m.cursor().clone(),
             module,
             module_maf,
             stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
@@ -1639,12 +1639,12 @@ impl Instruments {
         self.table = match table {
             Pick::Default => None,
             Pick::Named(n) => Some(Sel::Defined(d.and_then(|d| d.tables.iter().position(|t| t.name == n)).unwrap_or_else(|| panic!("no table {n:?}")))),
-            Pick::FirstUndefined => m.cursor.tables().into_iter().find(|(a, _)| d.is_none_or(|d| d.table_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
+            Pick::FirstUndefined => m.cursor().tables().into_iter().find(|(a, _)| d.is_none_or(|d| d.table_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
         };
         self.func = match func {
             Pick::Default => None,
             Pick::Named(n) => Some(Sel::Defined(d.and_then(|d| d.functions.iter().position(|f| f.name == n)).unwrap_or_else(|| panic!("no curve {n:?}")))),
-            Pick::FirstUndefined => m.cursor.functions().into_iter().find(|(a, _)| d.is_none_or(|d| d.function_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
+            Pick::FirstUndefined => m.cursor().functions().into_iter().find(|(a, _)| d.is_none_or(|d| d.function_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
         };
         cx.notify();
     }

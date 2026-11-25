@@ -490,13 +490,13 @@ wait 1
         let mut pulses = 0;
         let mut sti_pin_by_routine = 0;
         let sti_pin = format!("hsi{}", m.sti_level_pin().expect("an HSI STI"));
-        run.poll(&mut m);
+        m.with_host(|h| run.poll(h));
         for _ in 0..(30 * 60) {
             if !run.is_running() {
                 break;
             }
             m.run(100_000, u64::MAX, || false);
-            run.poll(&mut m);
+            m.with_host(|h| run.poll(h));
             let running = run.is_running();
             for c in all(&m, scripted && running, sti && running) {
                 if c.id == "hsi0" && matches!(c.kind, Kind::Pulse(a) if a.rate.is_some()) {
@@ -607,16 +607,16 @@ wait 1
         assert_eq!(before.gear_hold, Some((0, false)));
         held.track(true, || read(&m));
         let mut run = RoutineRun::new(routine::parse("name Gear\nstart\nwait 1\ngear 3\nhold 2500\nthrottle 30\nwait 30\n").expect("parses"));
-        run.poll(&mut m);
+        m.with_host(|h| run.poll(h));
         // 3 s: past `hold`, well inside the last wait.
         for _ in 0..150 {
             m.run(100_000, u64::MAX, || false);
-            run.poll(&mut m);
+            m.with_host(|h| run.poll(h));
         }
         let e = m.engine().expect("the engine");
         assert_eq!((e.ctl.gear, e.ctl.hold_rpm, e.ctl.rpm), (3, true, 2500.0), "the routine drove them");
         assert!(run.is_running());
-        run.cancel(&mut m);
+        m.cancel_routine(&mut run);
         let back = held.track(false, || panic!("read on release")).expect("handed back");
         let s = back.settings(m.engine().expect("the engine"));
         m.engine_command(s, Origin::Ui).expect("in range");

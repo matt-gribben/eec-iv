@@ -59,6 +59,7 @@ use crate::ignition::{Faults, IgnitionKind};
 use crate::harness::{self, InputModel, RunSummary};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
+use crate::periph::DEFAULT_STATES_PER_SECOND;
 use crate::sto::{PulseClass, StoBlock};
 use std::fmt;
 
@@ -1164,6 +1165,71 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         }
         _ => unreachable!("module signals handled above"),
     })
+}
+
+/// Machine states between two polls of a running routine (20 ms emulated) on a machine of `sps`
+/// states per second.
+pub fn routine_poll_states(sps: u64) -> u64 {
+    sps / 50
+}
+
+/// A grid-polled routine's slack on its deadlines ([`RoutineHost::poll_slack_s`]), seconds: far
+/// more than the rounding of a time near an hour (1e-12 s), far less than a machine state.
+pub const ROUTINE_POLL_SLACK_S: f64 = 1e-9;
+
+/// When a running routine is polled: on a fixed grid of [`routine_poll_states`] from its first
+/// poll, whatever runs the machine in between. A routine's steps (STI, the throttle, the key)
+/// act at a poll, so polling wherever a run happened to stop (a frame's budget, a wall-clock
+/// deadline, a test's slice) moved them by up to a slice and changed what the engine and the
+/// module did after. On the grid the slice size changes nothing: a run is cut at the next grid
+/// point ([`RoutineClock::slice`]) and the routine is polled only once it is reached
+/// ([`RoutineClock::due`]), at the first instruction boundary at or after it, and told the grid
+/// point's time ([`RoutineHost::now_s`]), so a wait of whole grid steps ends on its own point.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RoutineClock {
+    next: Option<u64>,
+    /// The grid's step, machine states.
+    step: u64,
+}
+
+impl Default for RoutineClock {
+    /// The grid at the default machine rate.
+    fn default() -> RoutineClock {
+        RoutineClock::new(DEFAULT_STATES_PER_SECOND)
+    }
+}
+
+impl RoutineClock {
+    /// A clock for a machine of `sps` states per second, not started.
+    pub fn new(sps: u64) -> RoutineClock {
+        RoutineClock { next: None, step: routine_poll_states(sps) }
+    }
+
+    /// States to run from `now` without passing the next grid point, at most `max`.
+    pub fn slice(&self, now: u64, max: u64) -> u64 {
+        match self.next {
+            Some(n) if n > now => max.min(n - now),
+            _ => max.min(self.step),
+        }
+    }
+
+    /// The grid point the routine is polled at, if it is due at `now`: the first call (the
+    /// routine's start, `now` itself), or the latest grid point reached. A clock that went back
+    /// (a reset) starts the grid again.
+    pub fn due(&mut self, now: u64) -> Option<u64> {
+        match self.next {
+            Some(n) if now < n && n - now <= self.step => None,
+            Some(n) if now >= n => {
+                let point = n + (now - n) / self.step * self.step;
+                self.next = Some(point + self.step);
+                Some(point)
+            }
+            _ => {
+                self.next = Some(now + self.step);
+                Some(now)
+            }
+        }
+    }
 }
 
 /// A module with the engine simulator, without the UI: for tests and `eec-run --routine`. It has

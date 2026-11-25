@@ -4,7 +4,8 @@
 use crate::controls::{self, HeldControls, UserEngine};
 use crate::hsi_inputs;
 use crate::key_switch::{self, Let, Press, Starter};
-use crate::machine::{Inputs, RoutineClock, RunOutcome};
+use crate::machine::{Inputs, RunOutcome};
+use eec_emu::routine::RoutineClock;
 use crate::routines::{self, Library};
 use crate::labels::{self, Labels};
 use crate::listing::Listing;
@@ -1056,7 +1057,7 @@ impl EecApp {
         self.starter_let(Let::Routine);
         self.routine = Some(RoutineRun::new(r));
         self.routine_clock = RoutineClock::new(self.machine.states_per_second());
-        self.routine_gen = self.machine.generation;
+        self.routine_gen = self.machine.generation();
         if !self.running() {
             self.start_run();
         }
@@ -1068,7 +1069,7 @@ impl EecApp {
     /// ([`EecApp::track_held`]).
     pub(crate) fn cancel_routine(&mut self, why: &str) {
         if let Some(run) = self.routine.as_mut().filter(|r| r.is_running()) {
-            run.cancel(&mut self.machine);
+            self.machine.cancel_routine(run);
             if let Some(l) = run.log.last_mut() {
                 l.text = why.to_string();
             }
@@ -1081,14 +1082,12 @@ impl EecApp {
     fn poll_routine(&mut self) {
         let Some(mut run) = self.routine.take() else { return };
         if run.is_running() {
-            if self.machine.generation != self.routine_gen {
+            if self.machine.generation() != self.routine_gen {
                 // Reset or Open outside the routine: its deadlines are on the old clock.
-                run.cancel(&mut self.machine);
-            } else if let Some(point) = self.routine_clock.due(self.machine.cpu().map_or(0, |c| c.bus.periph.states)) {
-                self.machine.routine_now = Some(point);
-                run.poll(&mut self.machine);
-                if self.machine.generation != self.routine_gen {
-                    self.routine_gen = self.machine.generation;
+                self.machine.cancel_routine(&mut run);
+            } else if self.machine.poll_routine(&mut run, &mut self.routine_clock) {
+                if self.machine.generation() != self.routine_gen {
+                    self.routine_gen = self.machine.generation();
                     self.after_key_cycle();
                 }
                 if !run.is_running() {

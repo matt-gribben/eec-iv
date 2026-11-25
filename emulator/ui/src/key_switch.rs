@@ -407,7 +407,7 @@ mod tests {
         assert_eq!(s.release(Let::Routine, &mut m), Ok(true));
         assert_eq!(key(&m), KeyPosition::On);
         // The routine turns the key to START itself, held.
-        eec_emu::routine::RoutineHost::set_key(&mut m, KeyPosition::Start, Release::Held).unwrap();
+        m.with_host(|h| eec_emu::routine::RoutineHost::set_key(h, KeyPosition::Start, Release::Held)).unwrap();
         assert_eq!(s.release(Let::KeyUp, &mut m), Ok(false));
         assert_eq!(s.release(Let::Blur, &mut m), Ok(false));
         assert_eq!(key(&m), KeyPosition::Start, "the routine's START is left alone");

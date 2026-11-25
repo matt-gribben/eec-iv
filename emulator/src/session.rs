@@ -54,15 +54,15 @@ use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionC
 use crate::harness::{BenchPlant, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger, StrategyRef};
 use crate::library;
 use crate::machine_with_rom;
 pub use crate::runtime::{wave_half_period, CalEdit, Inputs, Plant, MAX_OUTPUT_HISTORY};
-use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_edge_bit, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StoTrack, HARVEST_EVERY};
+use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack, HARVEST_EVERY};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
-use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
-use crate::sto::{self, StoBlock};
+use crate::routine::{self, routine_poll_states, LogKind, RoutineClock, RoutineHost, RoutineRun, RunStatus, ROUTINE_POLL_SLACK_S};
+use crate::sto::StoBlock;
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -785,8 +785,6 @@ pub const MAX_WAVE_HZ: f64 = 10_000.0;
 pub const DEFAULT_OUTPUTS: usize = 100;
 /// Commands kept in the command log; past this the log is marked truncated.
 pub const MAX_LOG: usize = 100_000;
-/// Routines are polled every 20 ms of emulated time, as `BenchHost` does.
-const ROUTINE_POLL_S: f64 = 0.02;
 /// The value of a `key` command's `release` and `until`: back to On once the engine runs.
 pub const RUNNING: &str = "running";
 /// How long START with `release` or `until` waits for the engine to run unless `max_s` says,
@@ -935,6 +933,12 @@ pub struct Session {
     /// The folder relative `load` paths resolve against when the session looks beside the image
     /// for its ledger; `None` is the current directory.
     base: Option<PathBuf>,
+    /// The grid point a routine is being polled at ([`RoutineClock::due`]), machine states: the
+    /// routine's clock ([`RoutineHost::now_s`]) while one runs. Every front end polls on the same
+    /// grid, so the same routine gives the same log in the bench and in the UI.
+    routine_now: Option<u64>,
+    /// Loads, resets and key cycles so far: a front end re-bases its time anchors when it changes.
+    restarts: u64,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -1225,6 +1229,54 @@ impl Session {
         self.state().map(|s| &s.cpu)
     }
 
+    /// The same, to change what no command reaches (a front end's memory editor, a test's poke).
+    pub fn cpu_mut(&mut self) -> Option<&mut Cpu> {
+        self.loaded.as_mut().map(|l| &mut l.state.cpu)
+    }
+
+    /// The runtime every front end shares ([`Runtime`](crate::runtime::Runtime)): the machine,
+    /// its plant, inputs, outputs, STO record, power and phase history.
+    pub fn runtime(&self) -> Option<&State> {
+        self.state()
+    }
+
+    /// The same, for a front end that sets its inputs there and re-applies them
+    /// ([`crate::runtime::apply_inputs`]).
+    pub fn runtime_mut(&mut self) -> Option<&mut State> {
+        self.loaded.as_mut().map(|l| &mut l.state)
+    }
+
+    /// The loaded image's identity (one walk of its code at load).
+    pub fn identity(&self) -> Option<&identity::Identity> {
+        self.image().map(|i| &i.identity)
+    }
+
+    /// The code the identity walk reached, for lookup details.
+    pub fn code_map(&self) -> Option<&identity::CodeMap> {
+        self.image().map(|i| &i.code)
+    }
+
+    /// The start-phase profile, where the ledger declares one that resolves.
+    pub fn phase_profile(&self) -> Option<&PhaseProfile> {
+        self.image().and_then(|i| i.phase_profile.as_ref().ok())
+    }
+
+    /// Loads, resets and key cycles so far (a routine's key cycle among them).
+    pub fn restarts(&self) -> u64 {
+        self.restarts
+    }
+
+    /// Matches later loads against `registry` (a front end's library), without logging a
+    /// `ledgers` request.
+    pub fn set_registry(&mut self, registry: &'static Registry) {
+        self.registry = Some(registry);
+    }
+
+    /// The STO blocks decoded so far, as `codes` reports them; none without a self-test profile.
+    pub fn codes(&mut self) -> Vec<StoBlock> {
+        self.sto_blocks()
+    }
+
     /// The engine simulator, while it is the plant.
     pub fn engine(&self) -> Option<&EngineSim> {
         match &self.state()?.plant {
@@ -1252,6 +1304,22 @@ impl Session {
     // -------------------------------------------------------------------------- load, reset
 
     fn load(&mut self, path: String, bytes: Vec<u8>) -> Response {
+        // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
+        // group): ledger-format.md §5.1.
+        let registry = self.registry();
+        let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
+        self.load_found(path, bytes, |bytes, id| {
+            let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry));
+            let strategy = located.strategy();
+            (located, strategy)
+        })
+    }
+
+    /// Loads an image whose strategy `find` locates from its bytes and identity: the session's
+    /// own lookup ([`Session::load`]), or a front end's (the UI's, which also looks in its user
+    /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
+    /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
+    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<StrategyRef<'static>>)) -> Response {
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
         let cpu = machine_with_rom(&bytes).map_err(|e| format!("cannot load {name}: {e}"))?;
@@ -1275,12 +1343,12 @@ impl Session {
         // the definition match.
         let map = identity::code_map(&cpu.bus);
         let id = identity::identify_with(&cpu.bus, &map);
-        // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
-        // group): ledger-format.md §5.1.
         let registry = self.registry();
-        let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
-        let located = library::locate_probe(Some(&file), &library::Probe::with_identity(&bytes, &id), &library::RegistryLibrary(registry));
-        let ledger = located.ledger();
+        let (located, strategy) = find(&bytes, &id);
+        let ledger = match strategy {
+            Some(StrategyRef::Ledger(l)) => Some(l),
+            _ => None,
+        };
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
         // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
@@ -1316,11 +1384,12 @@ impl Session {
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
         let power = ModulePower::new(self.kam_of(&image).ok());
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default() };
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0 };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
         self.loaded = Some(Loaded { image, state: st });
         self.snapshots.clear();
+        self.restarts += 1;
         Ok(self.info())
     }
 
@@ -1347,6 +1416,7 @@ impl Session {
         st.phase = PhaseTracker::default();
         st.plant.set_supply(st.power.supply());
         after_power(st);
+        self.restarts += 1;
         Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
     }
 
@@ -1383,6 +1453,7 @@ impl Session {
         }
         power::key_cycle(&mut st.cpu, &mut st.power, kam)?;
         after_power(st);
+        self.restarts += 1;
         Ok(())
     }
 
@@ -1529,6 +1600,32 @@ impl Session {
         let left = st.cpu.states;
         st.power.ran(left, end);
         t
+    }
+
+    /// Runs until `limit` or `hook` says stop: a front end's run with its debugger
+    /// ([`Runtime::advance_with`]). Nothing without an image.
+    pub fn advance_with<H: StepHook>(&mut self, limit: RunLimit, hook: &mut H) -> RunTotals {
+        let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return RunTotals::default() };
+        let sto_line = image.sto_line();
+        st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, hook)
+    }
+
+    /// The machine state a routine's grid counts ([`RoutineClock`]): the peripherals' clock.
+    fn grid_states(&self) -> u64 {
+        self.state().map_or(0, |s| s.cpu.bus.periph.states)
+    }
+
+    /// Polls `run` if its grid point is due ([`RoutineClock::due`]), telling it the grid point's
+    /// time. Returns whether it polled. Every front end polls routines here.
+    pub fn poll_routine(&mut self, run: &mut RoutineRun, clock: &mut RoutineClock) -> bool {
+        match clock.due(self.grid_states()) {
+            Some(point) => {
+                self.routine_now = Some(point);
+                run.poll(self);
+                true
+            }
+            None => false,
+        }
     }
 
     fn run(&mut self, len: RunLength) -> Response {
@@ -2102,12 +2199,7 @@ impl Session {
         let order = self.image().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order);
         let st = self.st_mut();
         harvest(st, Some(line));
-        let now = st.cpu.bus.periph.states;
-        let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), st.cpu.states_per_second()), order);
-        if st.sto.gap.is_some() {
-            blocks.pop();
-        }
-        blocks
+        sto_blocks(st, line, order)
     }
 
     fn codes_cmd(&mut self) -> Response {
@@ -2149,15 +2241,20 @@ impl Session {
         let t0 = self.now_s();
         let end = t0 + max_s;
         let mut run = RoutineRun::new(r);
-        // As BenchHost::run: poll, then run 20 ms at a time.
-        run.poll(self);
+        // On the routine grid, as the UI runs it: poll at the start, then at every grid point.
+        let mut clock = RoutineClock::new(self.st().cpu.states_per_second());
+        self.poll_routine(&mut run, &mut clock);
         while run.is_running() && self.now_s() < end {
-            self.advance_seconds(ROUTINE_POLL_S);
-            run.poll(self);
+            let now = self.grid_states();
+            let step = routine_poll_states(self.st().cpu.states_per_second());
+            let at = self.st().cpu.states + clock.slice(now, step);
+            self.advance(RunLimit { end: Some(at), ..RunLimit::default() });
+            self.poll_routine(&mut run, &mut clock);
         }
         if run.is_running() {
             run.end(self, RunStatus::Aborted(format!("did not finish within {max_s} s")));
         }
+        self.routine_now = None;
         let (status, reason) = match &run.status {
             RunStatus::Finished => ("finished", Value::Null),
             RunStatus::Aborted(why) => ("aborted", why.clone().into()),
@@ -2956,8 +3053,15 @@ impl Session {
 
 /// Routines drive the session through the same paths as the commands.
 impl RoutineHost for Session {
+    /// The grid point the routine is polled at, while one runs; else now.
     fn now_s(&self) -> f64 {
-        Session::now_s(self)
+        match (self.routine_now, self.state()) {
+            (Some(point), Some(st)) => point as f64 / st.cpu.states_per_second() as f64,
+            _ => Session::now_s(self),
+        }
+    }
+    fn poll_slack_s(&self) -> f64 {
+        ROUTINE_POLL_SLACK_S
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         match &mut self.loaded.as_mut()?.state.plant {
@@ -2978,6 +3082,7 @@ impl RoutineHost for Session {
         let Some(t) = image.profile().and_then(|p| p.self_test.as_ref()) else { return };
         st.inputs.hsi = t.apply_sti(&mut st.cpu.bus.periph, st.inputs.hsi, grounded);
         st.inputs.ad_hold = st.cpu.bus.periph.ad_hold;
+        st.inputs.sti_grounded = grounded;
         apply_inputs(st);
     }
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle" (through the session key_cycle gate).
