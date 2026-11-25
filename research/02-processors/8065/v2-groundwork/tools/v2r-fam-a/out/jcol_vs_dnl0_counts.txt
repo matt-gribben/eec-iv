@@ -1,0 +1,4 @@
+bank 0: 193 bytes differ (0x2000-0xFFFF)
+bank 1: 4137 bytes differ (0x2000-0xFFFF)
+bank 8: 168 bytes differ (0x2000-0xFFFF)
+bank 9: 84 bytes differ (0x2000-0xFFFF)

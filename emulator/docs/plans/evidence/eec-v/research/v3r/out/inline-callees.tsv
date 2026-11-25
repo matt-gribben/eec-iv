@@ -1,0 +1,409 @@
+family	image	callee	sites	skip_per_site	decided_by	first_instructions
+ATAFF	ruth	0:2414	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B0,Rb1,2423
+ATAFF	ruth	0:248b	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+ATAFF	ruth	0:258f	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+ATAFF	ruth	0:2670	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+ATAFF	ruth	0:26fe	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B0,Rb1,270d
+ATAFF	ruth	0:43cb	24	7 x24	ret x24	pushp ; an2b Rae,fd
+ATAFF	ruth	0:8525	56	3 x56	ret x56	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:87d5	8	7 x8	ret x8	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:8857	1	4 x1	ret x1	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:8961	2	6 x2	ret x2	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:898a	2	9 x2	ret x2	pushp ; stw R0,[Rd8+f0]
+ATAFF	ruth	0:8994	1	9 x1	ret x1	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:89c7	1	9 x1	ret x1	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	0:8a7b	1	9 x1	ret x1	pushp ; rombank 8; call 7ec1
+ATAFF	ruth	8:26aa	38	4 x38	ret x38	pushp ; orb R6e,20
+ATAFF	ruth	8:26b0	5	4 x5	ret x5	pushp ; orb R6e,20
+ATAFF	ruth	8:26b5	10	4 x10	ret x10	pushp ; orb R6e,10
+ATAFF	ruth	8:26ba	103	4 x103	ret x103	pushp ; scall 276e
+ATAFF	ruth	8:270d	44	4 x44	ret x44	pushp ; orb R6e,20
+ATAFF	ruth	8:2713	15	4 x15	ret x15	pushp ; orb R6e,20
+ATAFF	ruth	8:2718	11	4 x11	ret x11	pushp ; orb R6e,10
+ATAFF	ruth	8:271d	195	4 x195	ret x195	pushp ; scall 276e
+ATAFF	ruth	8:6121	1	unresolved:stack above the call frame x1	unresolved x1	call 271d ; push R86
+ATAFF	ruth	8:6257	1	unresolved:stack above the call frame x1	unresolved x1	ldw R30,[Rd2+1e] ; stw R30,[Rd2+20]
+ATAFF	ruth	8:67d6	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R36,[Rd2+f6]
+ATAFF	ruth	8:7a23	76	2 x76	ret x76	pushp ; scall 7a04
+ATAFF	ruth	8:7a88	1	2 x1	ret x1	pushp ; scall 7a04
+ATAFF	ruth	8:7c08	128	2 x128	ret x128	pushp ; scall 7a04
+ATAFF	ruth	8:7ec1	7	1 x7	ret x7	pushp ; ldw R26,2a
+ATAFF	ruth	9:8649	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldb R3b,[Rfe+24e]
+CCAQA	a4x2	8:34f2	18	2 x18	ret x18	pop R46 ; rombank 8; ldb R2a,[R46++]
+CCAQA	a4x2	8:36da	28	4 x28	ret x28	pushp ; orb Rb0,20
+CCAQA	a4x2	8:36e0	6	4 x6	ret x6	pushp ; orb Rb0,20
+CCAQA	a4x2	8:36e5	10	4 x10	ret x10	pushp ; orb Rb0,10
+CCAQA	a4x2	8:36ea	58	4 x58	ret x58	pushp ; scall 379e
+CCAQA	a4x2	8:373d	18	4 x18	ret x18	pushp ; orb Rb0,20
+CCAQA	a4x2	8:3743	6	4 x6	ret x6	pushp ; orb Rb0,20
+CCAQA	a4x2	8:3748	7	4 x7	ret x7	pushp ; orb Rb0,10
+CCAQA	a4x2	8:374d	96	4 x96	ret x96	pushp ; scall 379e
+CCAQA	a4x2	8:7bca	50	2 x50	ret x50	call 9aa7 ; negw Rf2
+CCAQA	a4x2	8:80d1	7	2 x7	ret x7	call 9aa7 ; incw R12
+CCAQA	a4x2	8:8144	1	2 x1	ret x1	call 9aa7 ; !INV! 04
+CCAQA	a4x2	8:8238	2	2 x2	ret x2	call 9aa7 ; sexw R88
+CCAQA	a4x2	8:825d	2	2 x2	ret x2	stw R0,[Rda+9e] ; stw R0,[Rda+9c]
+CCAQA	a4x2	8:8265	1	2 x1	ret x1	call 9aa7 ; shlw R2c,R88
+CCAQA	a4x2	8:8291	1	2 x1	ret x1	call 9aa7 ; shlw R32,R12
+CCAQA	a4x2	8:833e	1	2 x1	ret x1	call 9aa7 ; shlw R32,R12
+CCAQA	a4x2	8:85cf	42	2 x42	ret x42	pop R3e ; rombank 8; ldb R2a,[R3e++]
+CCAQA	a4x2	8:862e	1	2 x1	ret x1	pop R3e ; rombank 8; ldb R2a,[R3e++]
+CCAQA	a4x2	8:9aa7	7	1 x7	ret x7	ldw R26,2a ; pop R40
+CCAQA	a4x2	8:9b2d	7	2 x7	ret x7	pop R28 ; rombank 8; ldb R26,[R28++]
+CCAQA	a4x2	8:be71	1	unresolved:stack above the call frame x1	unresolved x1	call 36ea ; an3b Rc7,R8,[Rc2+49]
+CCAQA	a4x2	8:c075	1	unresolved:stack above the call frame x1	unresolved x1	ldw R36,[Re4+86] ; ldw R38,[Re4+82]
+CCAQA	a4x2	8:d41a	10	2 x10	ret x10	pop R26 ; rombank 8; ldb R24,[R26++]
+CDAN4	bbs4	1:66b5	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,66c4
+CDAN4	bbs4	1:672a	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+CDAN4	bbs4	1:683b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+CDAN4	bbs4	1:691b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+CDAN4	bbs4	1:699b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,69aa
+CDAN4	bbs4	1:9982	1	unresolved:illegal opcode at 1:ffff x1	unresolved x1	pushp ; ldw R34,[Re2+84]
+CDAN4	bbs4	1:c733	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; scall c797
+CDAN4	bbs4	1:c797	1	unresolved:stack above the call frame x1	unresolved x1	rombank 8; call 258a ; an3w R3c,Rac,7a
+CDAN4	bbs4	8:258a	34	4 x34	ret x34	pushp ; orb Ra7,20
+CDAN4	bbs4	8:2590	6	4 x6	ret x6	pushp ; orb Ra7,20
+CDAN4	bbs4	8:2595	12	4 x12	ret x12	pushp ; orb Ra7,10
+CDAN4	bbs4	8:259a	77	4 x77	ret x77	pushp ; scall 264e
+CDAN4	bbs4	8:25ed	28	4 x28	ret x28	pushp ; orb Ra7,20
+CDAN4	bbs4	8:25f3	8	4 x8	ret x8	pushp ; orb Ra7,20
+CDAN4	bbs4	8:25f8	14	4 x14	ret x14	pushp ; orb Ra7,10
+CDAN4	bbs4	8:25fd	152	4 x152	ret x152	pushp ; scall 264e
+CDAN4	bbs4	8:4669	24	7 x24	ret x24	pushp ; stb R0,[Re2+f5]
+CDAN4	bbs4	8:708d	65	3 x65	ret x65	pushp ; call 94d2
+CDAN4	bbs4	8:74da	8	7 x8	ret x8	pushp ; call 94d2
+CDAN4	bbs4	8:755a	1	4 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:75ea	1	6 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:75f3	1	9 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:7621	1	9 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:773d	1	6 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:7766	2	9 x2	ret x2	pushp ; stw R0,[Rdc+a0]
+CDAN4	bbs4	8:779c	1	9 x1	ret x1	pushp ; call 94d2
+CDAN4	bbs4	8:7a7e	67	2 x67	ret x67	pushp ; scall 7a5f
+CDAN4	bbs4	8:7ae3	2	2 x2	ret x2	pushp ; scall 7a5f
+CDAN4	bbs4	8:7c70	132	2 x132	ret x132	pushp ; scall 7a5f
+CDAN4	bbs4	8:94d2	9	1 x9	ret x9	pushp ; ldw R26,2a
+CDAN6	jje1	1:66b5	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,66c4
+CDAN6	jje1	1:672a	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+CDAN6	jje1	1:683b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+CDAN6	jje1	1:691b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+CDAN6	jje1	1:699b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,69aa
+CDAN6	jje1	1:9982	1	unresolved:illegal opcode at 1:ffff x1	unresolved x1	pushp ; ldw R34,[Re2+84]
+CDAN6	jje1	1:c733	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; scall c797
+CDAN6	jje1	1:c797	1	unresolved:stack above the call frame x1	unresolved x1	rombank 8; call 258a ; an3w R3c,Rac,7a
+CDAN6	jje1	8:258a	34	4 x34	ret x34	pushp ; orb Ra7,20
+CDAN6	jje1	8:2590	6	4 x6	ret x6	pushp ; orb Ra7,20
+CDAN6	jje1	8:2595	12	4 x12	ret x12	pushp ; orb Ra7,10
+CDAN6	jje1	8:259a	77	4 x77	ret x77	pushp ; scall 264e
+CDAN6	jje1	8:25ed	28	4 x28	ret x28	pushp ; orb Ra7,20
+CDAN6	jje1	8:25f3	8	4 x8	ret x8	pushp ; orb Ra7,20
+CDAN6	jje1	8:25f8	14	4 x14	ret x14	pushp ; orb Ra7,10
+CDAN6	jje1	8:25fd	152	4 x152	ret x152	pushp ; scall 264e
+CDAN6	jje1	8:4669	24	7 x24	ret x24	pushp ; stb R0,[Re2+f5]
+CDAN6	jje1	8:7089	65	3 x65	ret x65	pushp ; call 94ce
+CDAN6	jje1	8:74d6	8	7 x8	ret x8	pushp ; call 94ce
+CDAN6	jje1	8:7556	1	4 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:75e6	1	6 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:75ef	1	9 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:761d	1	9 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:7739	1	6 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:7762	2	9 x2	ret x2	pushp ; stw R0,[Rdc+a0]
+CDAN6	jje1	8:7798	1	9 x1	ret x1	pushp ; call 94ce
+CDAN6	jje1	8:7a7a	67	2 x67	ret x67	pushp ; scall 7a5b
+CDAN6	jje1	8:7adf	2	2 x2	ret x2	pushp ; scall 7a5b
+CDAN6	jje1	8:7c6c	132	2 x132	ret x132	pushp ; scall 7a5b
+CDAN6	jje1	8:94ce	9	1 x9	ret x9	pushp ; ldw R26,2a
+CQAB1	xdt2	1:66f2	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,6701
+CQAB1	xdt2	1:6767	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+CQAB1	xdt2	1:6878	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+CQAB1	xdt2	1:6958	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+CQAB1	xdt2	1:69d8	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rc2,69e7
+CQAB1	xdt2	1:9c84	1	unresolved:illegal opcode at 1:ffff x1	unresolved x1	pushp ; ldw R34,[Re2+84]
+CQAB1	xdt2	8:2ecf	30	4 x30	ret x30	pushp ; orb Ra7,20
+CQAB1	xdt2	8:2ed5	6	4 x6	ret x6	pushp ; orb Ra7,20
+CQAB1	xdt2	8:2eda	12	4 x12	ret x12	pushp ; orb Ra7,10
+CQAB1	xdt2	8:2edf	75	4 x75	ret x75	pushp ; scall 2f93
+CQAB1	xdt2	8:2f32	28	4 x28	ret x28	pushp ; orb Ra7,20
+CQAB1	xdt2	8:2f38	8	4 x8	ret x8	pushp ; orb Ra7,20
+CQAB1	xdt2	8:2f3d	14	4 x14	ret x14	pushp ; orb Ra7,10
+CQAB1	xdt2	8:2f42	155	4 x155	ret x155	pushp ; scall 2f93
+CQAB1	xdt2	8:484c	22	7 x22	ret x22	pushp ; stb R0,[Re2+f7]
+CQAB1	xdt2	8:792b	54	3 x54	ret x54	pushp ; call a51e
+CQAB1	xdt2	8:7d78	8	7 x8	ret x8	pushp ; call a51e
+CQAB1	xdt2	8:7df8	1	4 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:7e88	1	6 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:7e91	1	9 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:7ebf	1	9 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:7fdb	1	6 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:8004	2	9 x2	ret x2	pushp ; stw R0,[Rdc+a0]
+CQAB1	xdt2	8:803a	1	9 x1	ret x1	pushp ; call a51e
+CQAB1	xdt2	8:831c	66	2 x66	ret x66	pushp ; scall 82fd
+CQAB1	xdt2	8:8381	2	2 x2	ret x2	pushp ; scall 82fd
+CQAB1	xdt2	8:850e	126	2 x126	ret x126	pushp ; scall 82fd
+CQAB1	xdt2	8:9023	1	unresolved:stack above the call frame x1	unresolved x1	call 9816 ; call 97d7
+CQAB1	xdt2	8:a51e	9	1 x9	ret x9	pushp ; ldw R26,2a
+CQAB1	xdt2	8:b2f2	1	unresolved:stack above the call frame x1	unresolved x1	ldw R46,[Re2+f8] ; ad2w R46,[Re2+fa]
+CVAF1	dnl0-256k	0:24b2	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb7,24c1
+CVAF1	dnl0-256k	0:2527	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+CVAF1	dnl0-256k	0:25a3	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+CVAF1	dnl0-256k	0:2697	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+CVAF1	dnl0-256k	0:296b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb7,297a
+CVAF1	dnl0-256k	0:e9be	2	9 x2	ret x2	pushp ; rombank 8; call 7827
+CVAF1	dnl0-256k	0:ea4a	1	4 x1	ret x1	pushp ; call fa47
+CVAF1	dnl0-256k	0:ea5d	1	4 x1	ret x1	pushp ; call fa47
+CVAF1	dnl0-256k	0:eaef	2	9 x2	ret x1 slot x1	pushp ; stw R0,[R0+794]
+CVAF1	dnl0-256k	0:eafb	1	9 x1	ret x1	pushp ; rombank 8; call 7827
+CVAF1	dnl0-256k	0:f8d4	1	4 x1	ret x1	pushp ; rombank 8; call 7827
+CVAF1	dnl0-256k	0:f94c	8	7 x8	ret x8	pushp ; rombank 8; call 7827
+CVAF1	dnl0-256k	0:fa8f	144	2 x144	ret x144	pushp ; scall fa47
+CVAF1	dnl0-256k	0:fc46	2	2 x2	ret x2	pushp ; scall fa5b
+CVAF1	dnl0-256k	0:fd01	162	2 x162	ret x162	pushp ; scall fa5b
+CVAF1	dnl0-256k	8:49f0	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; clrw R36
+CVAF1	dnl0-256k	8:63d6	1	unresolved:stack above the call frame x1	unresolved x1	ldw R24,[Re0+1e] ; ml2w R24,205
+CVAF1	dnl0-256k	8:7827	6	1 x6	ret x6	pushp ; ldw R26,2a
+CVAF1	dnl0-256k	8:e469	1	up x1	up x1	cmpb R3c,R0 ; jc e471
+CVAF1	dnl0-256k	9:27d7	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; cmpb R0,[Rfa+f7]
+CVAF1	dnl0-256k	9:2cac	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldzbw R46,[Rfa+6d]
+CVAF1	dnl0-256k	9:2ce6	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R30,R31
+CVAF1	dnl0-256k	9:3793	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 2ce6
+CVAF1	dnl0-256k	9:606c	27	7 x27	ret x27	pushp ; stb R0,[Re0+b]
+JCOL	jcol-170919c2-nw	0:24b2	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb7,24c1
+JCOL	jcol-170919c2-nw	0:2527	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+JCOL	jcol-170919c2-nw	0:25a3	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+JCOL	jcol-170919c2-nw	0:2697	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+JCOL	jcol-170919c2-nw	0:296b	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb7,297a
+JCOL	jcol-170919c2-nw	0:e9be	2	9 x2	ret x2	pushp ; rombank 8; call 7827
+JCOL	jcol-170919c2-nw	0:ea4a	1	4 x1	ret x1	pushp ; call fa47
+JCOL	jcol-170919c2-nw	0:ea5d	1	4 x1	ret x1	pushp ; call fa47
+JCOL	jcol-170919c2-nw	0:eaef	2	9 x2	ret x1 slot x1	pushp ; stw R0,[R0+794]
+JCOL	jcol-170919c2-nw	0:eafb	1	9 x1	ret x1	pushp ; rombank 8; call 7827
+JCOL	jcol-170919c2-nw	0:f8d4	1	4 x1	ret x1	pushp ; rombank 8; call 7827
+JCOL	jcol-170919c2-nw	0:f94c	8	7 x8	ret x8	pushp ; rombank 8; call 7827
+JCOL	jcol-170919c2-nw	0:fa8f	142	2 x142	ret x142	pushp ; scall fa47
+JCOL	jcol-170919c2-nw	0:fc46	2	2 x2	ret x2	pushp ; scall fa5b
+JCOL	jcol-170919c2-nw	0:fd01	162	2 x162	ret x162	pushp ; scall fa5b
+JCOL	jcol-170919c2-nw	8:49f0	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; clrw R36
+JCOL	jcol-170919c2-nw	8:63d6	1	unresolved:stack above the call frame x1	unresolved x1	ldw R24,[Re0+1e] ; ml2w R24,205
+JCOL	jcol-170919c2-nw	8:7827	6	1 x6	ret x6	pushp ; ldw R26,2a
+JCOL	jcol-170919c2-nw	8:e469	1	up x1	up x1	cmpb R3c,R0 ; jc e471
+JCOL	jcol-170919c2-nw	9:27d7	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; cmpb R0,[Rfa+f7]
+JCOL	jcol-170919c2-nw	9:2cac	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldzbw R46,[Rfa+6d]
+JCOL	jcol-170919c2-nw	9:2ce6	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R30,R31
+JCOL	jcol-170919c2-nw	9:3793	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 2ce6
+JCOL	jcol-170919c2-nw	9:606c	27	7 x27	ret x27	pushp ; stb R0,[Re0+b]
+MPAL6	roger-stock	0:23d0	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B5,Rc4,23df
+MPAL6	roger-stock	0:2451	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B5,Rc4,2460
+MPAL6	roger-stock	0:26e2	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+MPAL6	roger-stock	0:2915	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+MPAL6	roger-stock	0:2a14	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+MPAL6	roger-stock	0:e584	2	9 x2	ret x2	pushp ; call f8dc
+MPAL6	roger-stock	0:e60c	1	4 x1	ret x1	pushp ; call f937
+MPAL6	roger-stock	0:e61d	1	4 x1	ret x1	pushp ; call f937
+MPAL6	roger-stock	0:f72c	1	4 x1	ret x1	pushp ; scall f8dc
+MPAL6	roger-stock	0:f7b1	9	7 x9	ret x9	pushp ; scall f8dc
+MPAL6	roger-stock	0:f809	1	7 x1	ret x1	pushp ; scall f8dc
+MPAL6	roger-stock	0:f8dc	6	1 x6	ret x6	pushp ; ldw R26,2a
+MPAL6	roger-stock	0:f97f	113	2 x113	ret x113	pushp ; scall f937
+MPAL6	roger-stock	0:fb4a	1	2 x1	ret x1	pushp ; scall f94b
+MPAL6	roger-stock	0:fc0f	101	2 x101	ret x101	pushp ; scall f94b
+MPAL6	roger-stock	8:af3c	19	7 x19	ret x19	pushp ; stb R0,[Re6+e3]
+MPAL6	roger-stock	8:c542	1	unresolved:returned to bank 1, not the caller bank 8 x1	unresolved x1	scall c76c ; jnc c549
+MPAL6	roger-stock	8:c76c	1	up x1	up x1	cplw R34 ; divw R34,R3a
+MPAL6	roger-stock	9:6507	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 6daf
+MPAL6	roger-stock	9:66ea	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; scall 66f5
+MPAL6	roger-stock	9:6875	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldb R92,[R0+f194]
+MPAL6	roger-stock	9:6daf	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 6536
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:39e3	1	unresolved:stack above the call frame x1	unresolved x1	scall 3b96 ; push 39ef
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:411d	6	8 x6	slot x6	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:4168	10	6 x10	slot x10	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:41a5	2	6 x2	slot x2	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:41f5	26	4 x26	ret x26	orb R86,40 ; pop R2e
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:41f8	28	6 x28	ret x28	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:423d	6	4 x6	ret x6	pop R2e ; rombank 0; ldb R42,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:426d	14	8 x14	ret x14	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:42b9	1	unresolved:stack above the call frame x1	unresolved x1	di ; nop
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:4a0f	1	2 x1	ret x1	orb R7d,40 ; sjmp 4a17
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:4a14	1	2 x1	ret x1	an2b R7d,bf ; pop R2e
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:4a80	21	2 x21	ret x21	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:5034	64	2 x64	ret x64	pop R28 ; rombank 0; ldzbw R24,[R28++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:50c5	13	4 x13	ret x13	pop R26 ; rombank 0; ldb R28,[R26++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:5212	23	2 x23	ret x23	pop R2e ; rombank 0; ldb R36,[R2e++]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3ac1	1	unresolved:stack above the call frame x1	unresolved x1	an2b R9d,df ; jb B4,R8a,3af1
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3d55	9	4 x9	ret x9	pushp ; orb Rde,20
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3d5b	2	4 x2	ret x2	pushp ; orb Rde,20
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3d60	5	4 x5	ret x5	pushp ; orb Rde,10
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3d65	21	4 x21	ret x21	pushp ; sjmp 3d68
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3dff	8	4 x8	ret x8	pushp ; orb Rde,20
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3e05	2	4 x2	ret x2	pushp ; orb Rde,20
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3e0a	6	4 x6	ret x6	pushp ; orb Rde,10
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:3e0f	81	4 x81	ret x81	pushp ; sjmp 3e12
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:8283	1	up x1	up x1	ldb R38,[R66+f7] ; ldb R4a,[R66+f9]
+N9XL1	wana-au1-n9xl1n6	0:3ae7	1	unresolved:stack above the call frame x1	unresolved x1	scall 3c9a ; push 3af3
+N9XL1	wana-au1-n9xl1n6	0:420e	6	8 x6	slot x6	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:4259	9	6 x9	slot x9	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:4296	1	6 x1	slot x1	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:42e6	26	4 x26	ret x26	orb R86,40 ; pop R2e
+N9XL1	wana-au1-n9xl1n6	0:42e9	28	6 x28	ret x28	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:432e	6	4 x6	ret x6	pop R2e ; rombank 0; ldb R42,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:435e	14	8 x14	ret x14	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:43aa	1	unresolved:stack above the call frame x1	unresolved x1	di ; nop
+N9XL1	wana-au1-n9xl1n6	0:4b13	1	2 x1	ret x1	orb R7d,40 ; sjmp 4b1b
+N9XL1	wana-au1-n9xl1n6	0:4b18	1	2 x1	ret x1	an2b R7d,bf ; pop R2e
+N9XL1	wana-au1-n9xl1n6	0:4b84	21	2 x21	ret x21	pop R2e ; rombank 0; ldb R30,[R2e++]
+N9XL1	wana-au1-n9xl1n6	0:5122	63	2 x63	ret x63	pop R28 ; rombank 0; ldzbw R24,[R28++]
+N9XL1	wana-au1-n9xl1n6	0:51b3	13	4 x13	ret x13	pop R26 ; rombank 0; ldb R28,[R26++]
+N9XL1	wana-au1-n9xl1n6	0:5300	24	2 x24	ret x24	pop R2e ; rombank 0; ldb R36,[R2e++]
+N9XL1	wana-au1-n9xl1n6	8:31a1	2	unresolved:step limit x1 up x1	unresolved x1 up x1	di ; orb Rb4,80
+N9XL1	wana-au1-n9xl1n6	8:3e35	1	unresolved:stack above the call frame x1	unresolved x1	an2b R9d,df ; jb B4,R8a,3e65
+N9XL1	wana-au1-n9xl1n6	8:4482	13	4 x13	ret x13	pushp ; orb Rde,20
+N9XL1	wana-au1-n9xl1n6	8:4488	2	4 x2	ret x2	pushp ; orb Rde,20
+N9XL1	wana-au1-n9xl1n6	8:448d	5	4 x5	ret x5	pushp ; orb Rde,10
+N9XL1	wana-au1-n9xl1n6	8:4492	21	4 x21	ret x21	pushp ; sjmp 4495
+N9XL1	wana-au1-n9xl1n6	8:452c	8	4 x8	ret x8	pushp ; orb Rde,20
+N9XL1	wana-au1-n9xl1n6	8:4532	2	4 x2	ret x2	pushp ; orb Rde,20
+N9XL1	wana-au1-n9xl1n6	8:4537	6	4 x6	ret x6	pushp ; orb Rde,10
+N9XL1	wana-au1-n9xl1n6	8:453c	84	4 x84	ret x84	pushp ; sjmp 453f
+N9XL1	wana-au1-n9xl1n6	8:8a5c	1	up x1	up x1	ldb R38,[R66+ef] ; ldb R4a,[R66+f1]
+NGIC9	12af-ngic9a5-256k	0:3ae0	1	unresolved:stack above the call frame x1	unresolved x1	scall 3c90 ; push 3aec
+NGIC9	12af-ngic9a5-256k	0:420d	6	8 x6	slot x6	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:4258	10	6 x10	slot x10	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:4295	1	6 x1	slot x1	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:42e5	26	4 x26	ret x26	orb R86,40 ; pop R2e
+NGIC9	12af-ngic9a5-256k	0:42e8	28	6 x28	ret x28	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:432d	6	4 x6	ret x6	pop R2e ; rombank 0; ldb R42,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:435d	14	8 x14	ret x14	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:43a9	1	unresolved:stack above the call frame x1	unresolved x1	di ; nop
+NGIC9	12af-ngic9a5-256k	0:4b0e	1	2 x1	ret x1	orb R7d,40 ; sjmp 4b16
+NGIC9	12af-ngic9a5-256k	0:4b13	1	2 x1	ret x1	an2b R7d,bf ; pop R2e
+NGIC9	12af-ngic9a5-256k	0:4b7f	21	2 x21	ret x21	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGIC9	12af-ngic9a5-256k	0:513b	64	2 x64	ret x64	pop R28 ; rombank 0; ldzbw R24,[R28++]
+NGIC9	12af-ngic9a5-256k	0:51cc	13	4 x13	ret x13	pop R26 ; rombank 0; ldb R28,[R26++]
+NGIC9	12af-ngic9a5-256k	0:5321	24	2 x24	ret x24	pop R2e ; rombank 0; ldb R36,[R2e++]
+NGIC9	12af-ngic9a5-256k	8:3210	2	unresolved:step limit x1 up x1	unresolved x1 up x1	di ; orb Rb4,80
+NGIC9	12af-ngic9a5-256k	8:3ffa	1	unresolved:stack above the call frame x1	unresolved x1	an2b R9d,df ; jb B4,R8a,402a
+NGIC9	12af-ngic9a5-256k	8:4653	11	4 x11	ret x11	pushp ; orb Rde,20
+NGIC9	12af-ngic9a5-256k	8:4659	2	4 x2	ret x2	pushp ; orb Rde,20
+NGIC9	12af-ngic9a5-256k	8:465e	5	4 x5	ret x5	pushp ; orb Rde,10
+NGIC9	12af-ngic9a5-256k	8:4663	21	4 x21	ret x21	pushp ; sjmp 4666
+NGIC9	12af-ngic9a5-256k	8:46fd	9	4 x9	ret x9	pushp ; orb Rde,20
+NGIC9	12af-ngic9a5-256k	8:4703	2	4 x2	ret x2	pushp ; orb Rde,20
+NGIC9	12af-ngic9a5-256k	8:4708	6	4 x6	ret x6	pushp ; orb Rde,10
+NGIC9	12af-ngic9a5-256k	8:470d	86	4 x86	ret x86	pushp ; sjmp 4710
+NGIC9	12af-ngic9a5-256k	8:8ea4	1	up x1	up x1	ldb R38,[R66+ef] ; ldb R4a,[R66+f1]
+NGICA	22va-ngica2z-256k	0:3ae0	1	unresolved:stack above the call frame x1	unresolved x1	scall 3c90 ; push 3aec
+NGICA	22va-ngica2z-256k	0:420d	6	8 x6	slot x6	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:4258	10	6 x10	slot x10	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:4295	1	6 x1	slot x1	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:42e5	26	4 x26	ret x26	orb R86,40 ; pop R2e
+NGICA	22va-ngica2z-256k	0:42e8	28	6 x28	ret x28	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:432d	6	4 x6	ret x6	pop R2e ; rombank 0; ldb R42,[R2e++]
+NGICA	22va-ngica2z-256k	0:435d	14	8 x14	ret x14	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:43a9	1	unresolved:stack above the call frame x1	unresolved x1	di ; nop
+NGICA	22va-ngica2z-256k	0:4b0e	1	2 x1	ret x1	orb R7d,40 ; sjmp 4b16
+NGICA	22va-ngica2z-256k	0:4b13	1	2 x1	ret x1	an2b R7d,bf ; pop R2e
+NGICA	22va-ngica2z-256k	0:4b7f	21	2 x21	ret x21	pop R2e ; rombank 0; ldb R30,[R2e++]
+NGICA	22va-ngica2z-256k	0:513b	64	2 x64	ret x64	pop R28 ; rombank 0; ldzbw R24,[R28++]
+NGICA	22va-ngica2z-256k	0:51cc	13	4 x13	ret x13	pop R26 ; rombank 0; ldb R28,[R26++]
+NGICA	22va-ngica2z-256k	0:5321	24	2 x24	ret x24	pop R2e ; rombank 0; ldb R36,[R2e++]
+NGICA	22va-ngica2z-256k	8:3210	2	unresolved:step limit x1 up x1	unresolved x1 up x1	di ; orb Rb4,80
+NGICA	22va-ngica2z-256k	8:3ffa	1	unresolved:stack above the call frame x1	unresolved x1	an2b R9d,df ; jb B4,R8a,402a
+NGICA	22va-ngica2z-256k	8:4653	11	4 x11	ret x11	pushp ; orb Rde,20
+NGICA	22va-ngica2z-256k	8:4659	2	4 x2	ret x2	pushp ; orb Rde,20
+NGICA	22va-ngica2z-256k	8:465e	5	4 x5	ret x5	pushp ; orb Rde,10
+NGICA	22va-ngica2z-256k	8:4663	21	4 x21	ret x21	pushp ; sjmp 4666
+NGICA	22va-ngica2z-256k	8:46fd	9	4 x9	ret x9	pushp ; orb Rde,20
+NGICA	22va-ngica2z-256k	8:4703	2	4 x2	ret x2	pushp ; orb Rde,20
+NGICA	22va-ngica2z-256k	8:4708	6	4 x6	ret x6	pushp ; orb Rde,10
+NGICA	22va-ngica2z-256k	8:470d	86	4 x86	ret x86	pushp ; sjmp 4710
+NGICA	22va-ngica2z-256k	8:8eb0	1	up x1	up x1	ldb R38,[R66+ef] ; ldb R4a,[R66+f1]
+PYAF2	2l2aac-pyaf246	0:2672	2	unresolved:step limit x1 up x1	unresolved x1 up x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+PYAF2	2l2aac-pyaf246	0:290f	2	unresolved:step limit x1 up x1	unresolved x1 up x1	ldw R48,c00 ; ldb R4a,[R48+8a]
+PYAF2	2l2aac-pyaf246	0:2a07	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+PYAF2	2l2aac-pyaf246	0:2df7	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B4,Rce,2e08
+PYAF2	2l2aac-pyaf246	0:cb04	2	9 x2	ret x2	pushp ; call de0d
+PYAF2	2l2aac-pyaf246	0:cb8c	1	4 x1	ret x1	pushp ; call de68
+PYAF2	2l2aac-pyaf246	0:cb9d	1	4 x1	ret x1	pushp ; call de68
+PYAF2	2l2aac-pyaf246	0:dc4b	1	4 x1	ret x1	pushp ; scall de0d
+PYAF2	2l2aac-pyaf246	0:dcd0	9	7 x9	ret x9	pushp ; scall de0d
+PYAF2	2l2aac-pyaf246	0:dd28	1	7 x1	ret x1	pushp ; scall de0d
+PYAF2	2l2aac-pyaf246	0:de0d	6	1 x6	ret x6	pushp ; ldw R26,2a
+PYAF2	2l2aac-pyaf246	0:deb0	147	2 x147	ret x147	pushp ; scall de68
+PYAF2	2l2aac-pyaf246	0:e07a	19	2 x19	ret x19	pushp ; scall de7c
+PYAF2	2l2aac-pyaf246	0:e13e	130	2 x130	ret x130	pushp ; scall de7c
+PYAF2	2l2aac-pyaf246	9:2d11	23	7 x23	ret x23	pushp ; stb R0,[R7c+37]
+PYAF2	2l2aac-pyaf246	9:9d82	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; cmpw R0,[R76+20]
+PYAF2	2l2aac-pyaf246	9:b43a	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldb R46,1
+PYAF2	2l2aac-pyaf246	9:b447	2	unresolved:stack above the call frame x2	unresolved x2	pushp ; call d0cc
+PYAF2	2l2aac-pyaf246	9:b585	2	unresolved:stack above the call frame x2	unresolved x2	pushp ; cmpb R0,[Rf4+950]
+PYAF2	2l2aac-pyaf246	9:b999	3	unresolved:stack above the call frame x3	unresolved x3	ldw R40,[R0+e8e] ; shlw R40,2
+PYAF2	2l2aac-pyaf246	9:c978	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R44,[R7e+90]
+RZASA	mpon-200601b3b2	0:2739	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb6,274a
+RZASA	mpon-200601b3b2	0:27e4	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+RZASA	mpon-200601b3b2	0:2860	2	unresolved:stack above the call frame x1 unresolved:step limit x1	unresolved x2	ldw R48,c00 ; ldb R4a,[R48+8a]
+RZASA	mpon-200601b3b2	0:2957	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+RZASA	mpon-200601b3b2	0:7376	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldw R34,[Re0+84]
+RZASA	mpon-200601b3b2	0:da39	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; call e805
+RZASA	mpon-200601b3b2	0:e4a4	2	9 x2	ret x2	pushp ; call f7e4
+RZASA	mpon-200601b3b2	0:e52e	1	4 x1	ret x1	pushp ; call f83f
+RZASA	mpon-200601b3b2	0:e53f	1	4 x1	ret x1	pushp ; call f83f
+RZASA	mpon-200601b3b2	0:e8bc	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldw R46,[R0+f280]
+RZASA	mpon-200601b3b2	0:f60e	1	4 x1	ret x1	pushp ; scall f7e4
+RZASA	mpon-200601b3b2	0:f69d	9	7 x9	ret x9	pushp ; scall f7e4
+RZASA	mpon-200601b3b2	0:f6f5	1	7 x1	ret x1	pushp ; scall f7e4
+RZASA	mpon-200601b3b2	0:f7e4	6	1 x6	ret x6	pushp ; ldw R26,2a
+RZASA	mpon-200601b3b2	0:f887	177	2 x177	ret x177	pushp ; scall f83f
+RZASA	mpon-200601b3b2	0:fa6c	19	2 x19	ret x19	pushp ; scall f853
+RZASA	mpon-200601b3b2	0:fb37	187	2 x187	ret x187	pushp ; scall f853
+RZASA	mpon-200601b3b2	8:41e1	4	unresolved:illegal opcode at 0:0003 x4	unresolved x4	jnb B0,R38,41f4 ; ldb R37,[R34]
+RZASA	mpon-200601b3b2	8:53b1	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldb R24,[Re2+ce]
+RZASA	mpon-200601b3b2	8:69f6	1	unresolved:stack above the call frame x1	unresolved x1	ldw R24,[Re0+24] ; ml2w R24,205
+RZASA	mpon-200601b3b2	8:710d	1	unresolved:step limit x1	unresolved x1	ldw R36,[R24] ; scall 7145
+RZASA	mpon-200601b3b2	9:32fd	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R30,R35
+RZASA	mpon-200601b3b2	9:3e84	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 32fd
+RZASA	mpon-200601b3b2	9:4118	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; scall 40ec
+RZASA	mpon-200601b3b2	9:41f3	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldw R24,4b00
+RZASA	mpon-200601b3b2	9:421d	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; clrw R36
+RZASA	mpon-200601b3b2	9:6cb3	20	7 x20	ret x20	pushp ; stb R0,[Re0+b]
+RZASA	mpon-200601b3b2	9:9950	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldzbw R46,f
+RZASA	mpon-200601b3b2	9:b160	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldb R46,[R0+de5]
+RZASA	mpon-200601b3b2	9:b186	1	unresolved:illegal opcode at 0:0003 x1	unresolved x1	pushp ; ldb R36,[R0+de5]
+RZASA	mpon-200601b3b2	9:e4cf	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R34,[R0+ea0]
+RZAU1	cbr2	0:2739	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; jb B3,Rb6,274a
+RZAU1	cbr2	0:27e4	1	unresolved:step limit x1	unresolved x1	ldw R4c,f40 ; ldb R48,[R4c+2a]
+RZAU1	cbr2	0:2860	2	unresolved:stack above the call frame x1 unresolved:step limit x1	unresolved x2	ldw R48,c00 ; ldb R4a,[R48+8a]
+RZAU1	cbr2	0:2957	1	unresolved:step limit x1	unresolved x1	ldw R48,c00 ; stb R0,[R48+3d]
+RZAU1	cbr2	0:e4a3	2	9 x2	ret x2	pushp ; call f7e3
+RZAU1	cbr2	0:e52d	1	4 x1	ret x1	pushp ; call f83e
+RZAU1	cbr2	0:e53e	1	4 x1	ret x1	pushp ; call f83e
+RZAU1	cbr2	0:f60d	1	4 x1	ret x1	pushp ; scall f7e3
+RZAU1	cbr2	0:f69c	9	7 x9	ret x9	pushp ; scall f7e3
+RZAU1	cbr2	0:f6f4	1	7 x1	ret x1	pushp ; scall f7e3
+RZAU1	cbr2	0:f7e3	6	1 x6	ret x6	pushp ; ldw R26,2a
+RZAU1	cbr2	0:f886	178	2 x178	ret x178	pushp ; scall f83e
+RZAU1	cbr2	0:fa6b	19	2 x19	ret x19	pushp ; scall f852
+RZAU1	cbr2	0:fb36	188	2 x188	ret x188	pushp ; scall f852
+RZAU1	cbr2	8:69f6	1	unresolved:stack above the call frame x1	unresolved x1	ldw R24,[Re0+24] ; ml2w R24,205
+RZAU1	cbr2	8:710d	1	unresolved:step limit x1	unresolved x1	ldw R36,[R24] ; scall 7145
+RZAU1	cbr2	9:3259	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R30,R35
+RZAU1	cbr2	9:3de0	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; call 3259
+RZAU1	cbr2	9:4074	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; scall 4048
+RZAU1	cbr2	9:4179	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; clrw R36
+RZAU1	cbr2	9:6c0f	20	7 x20	ret x20	pushp ; stb R0,[Re0+b]
+RZAU1	cbr2	9:e418	1	unresolved:stack above the call frame x1	unresolved x1	pushp ; ldw R34,[R0+ea0]
+P3MA	p3m	8:2f38	1	up x1	up x1	ldb R2c,[R6a+15] ; cmpb R2c,[R70+a5]
+P3MA	p3m	8:30f5	3	4 x3	ret x3	pop R2c ; ldb R2e,[R2c++]
+P3MA	p3m	8:3107	20	2 x20	ret x20	pop R2c ; ldzbw R28,[R2c++]
+P3MA	p3m	8:3226	1	1 x1	ret x1	ldw R2a,2e ; pop R44
+P3MA	p3m	8:323f	13	4 x13	ret x13	pop R2a ; ldb R2c,[R2a++]
+P3MA	p3m	8:3418	6	4 x6	ret x6	clc ; sjmp 341c
+P3MA	p3m	8:341b	6	6 x6	ret x6	stc ; pop R2c
+P3MA	p3m	8:3457	2	2 x2	ret x2	pop R4a ; ldb R46,[R4a++]
+P3MA	p3m	8:38af	1	10 x1	ret x1	call 3226 ; asrw Ra1,Ref
+P3MA	p3m	8:5ad2	22	4 x22	ret x22	orb Ree,20 ; sjmp 5add
+P3MA	p3m	8:5ad7	5	4 x5	ret x5	orb Ree,20 ; orb Ree,10
+P3MA	p3m	8:5ada	6	4 x6	ret x6	orb Ree,10 ; pop R3e
+P3MA	p3m	8:5add	48	4 x48	ret x48	pop R3e ; ldb R3a,[R3e++]
+P3MA	p3m	8:5b48	12	4 x12	ret x12	orb Ree,20 ; sjmp 5b53
+P3MA	p3m	8:5b4d	4	4 x4	ret x4	orb Ree,20 ; orb Ree,10
+P3MA	p3m	8:5b50	3	4 x3	ret x3	orb Ree,10 ; pop R3e
+P3MA	p3m	8:5b53	67	4 x67	ret x67	pop R3e ; ldb R3a,[R3e++]

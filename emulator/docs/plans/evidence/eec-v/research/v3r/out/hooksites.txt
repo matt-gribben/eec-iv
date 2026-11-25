@@ -1,0 +1,153 @@
+# NGIC9A5 8:4a9c (base R40, ncols R3c)
+8:7269 8:7261: ldzbw R3c,a | 8:7264: ad3w R40,Rf4,140c
+8:96c0 8:96aa: ad3w R40,Rfc,20fe | 8:96b4: ad3w R40,Rfc,1f4e | 8:96bb: ad3w R40,Rfc,206e
+8:a265 8:a259: ldw R3a,R40 | 8:a25c: ldw R3c,5 | 8:a260: ad3w R40,Rfc,1932
+8:b6b7 8:b6a1: shrw R40,2 | 8:b6a4: ldw R32,R40 | 8:b6af: ldzbw R3c,c
+8:b731 8:b729: ldzbw R3c,c | 8:b72c: ad3w R40,Rf8,a6
+8:b775 8:b766: ldw R3a,R40 | 8:b76d: ldzbw R3c,c | 8:b770: ad3w R40,Rf8,112
+8:b958 8:b950: ldzbw R3c,c | 8:b953: ad3w R40,Rf8,20e
+8:ba97 8:ba81: ldw R38,R40 | 8:ba8f: ldzbw R3c,c | 8:ba92: ad3w R40,Rf8,449
+8:bc04 8:bbf5: ldw R3a,R40 | 8:bbfc: ldzbw R3c,9
+8:c552 8:c53c: stw R40,R38
+8:cf37 8:cf2f: ad3w R40,Rf2,92c | 8:cf34: ldzbw R3c,a
+8:cfc1 8:cfb9: ad3w R40,Rf2,8dc | 8:cfbe: ldzbw R3c,a
+8:cfe2 8:cfce: stw R40,[R6c+be] | 8:cfda: ad3w R40,Rf2,88c | 8:cfdf: ldzbw R3c,a
+8:d003 8:cfef: stw R40,[R6c+bc] | 8:cffb: ad3w R40,Rf2,9e4 | 8:d000: ldzbw R3c,a
+8:d024 8:d01c: ad3w R40,Rf2,a34 | 8:d021: ldzbw R3c,a
+8:d071 8:d066: ad3w R40,Rf2,a84 | 8:d06b: ad2w R40,R2c | 8:d06e: ldzbw R3c,a
+8:d0d9 8:d0d1: ad3w R40,Rf2,81c | 8:d0d6: ldzbw R3c,a
+8:d61b 8:d60b: ldzbw R3c,c | 8:d60e: ad3w R40,Rf0,252 | 8:d616: ad3w R40,Rf0,2be
+8:da24 
+8:dbd4 8:dbc8: asrw R40,Ra0
+8:dc00 8:dbf4: asrw R40,Ra0
+8:dc25 8:dc0e: rombank 6; ldw R38,R40 | 8:dc1a: ldw R3a,R40 | 8:dc1d: ldzbw R3c,8
+8:ddaf 8:dda4: ldw R3a,R40 | 8:dda7: ldzbw R3c,7 | 8:ddaa: ad3w R40,Rf6,272
+8:de37 8:de14: ad3w R40,Rf6,73c | 8:de22: ldw R38,R40
+8:e1ea 8:e1c7: stw R3c,[R62+16]
+8:efde 8:efd2: stw R40,R3a | 8:efd5: ldw R3c,8
+8:f0bd 8:f0b2: jb B2,R40,f056
+8:f12a 8:f115: jb B0,R40,f107
+8:f5ff 8:f5e0: stw R40,[R72+cc] | 8:f5ed: pop [R40]
+8:f866 8:f85e: ldzbw R3c,c | 8:f861: ad3w R40,Rf4,12c8
+8:f87d 8:f861: ad3w R40,Rf4,12c8 | 8:f875: ldzbw R3c,c | 8:f878: ad3w R40,Rf4,1334
+8:f894 8:f878: ad3w R40,Rf4,1334 | 8:f88c: ldzbw R3c,c | 8:f88f: ad3w R40,Rf4,125c
+8:fb5a 8:fb4f: ldw R3a,R40 | 8:fb52: ldzbw R3c,5 | 8:fb55: ad3w R40,Rf0,38c
+# RUTH 8:2814 (base R3c, ncols R38)
+0:7ee0 0:7ecc: cmpb R3c,3 | 0:7ed4: ad3w R3c,Rf6,3b8 | 0:7edb: ad3w R3c,Rf6,38e
+0:80b8 
+0:8eeb 
+0:9c52 0:9c3e: stb R30,[R3c+ff] | 0:9c4b: ldzbw R38,2 | 0:9c4e: ldw R3c,2a
+0:9e62 0:9e5b: ldzbw R38,2 | 0:9e5e: ldw R3c,44
+0:9e77 0:9e5e: ldw R3c,44 | 0:9e70: ldzbw R38,2 | 0:9e73: ldw R3c,40
+0:a250 0:a23c: ad3w R3c,Rfe,1394 | 0:a248: ldzbw R38,4 | 0:a24b: ad3w R3c,Rfe,13ac
+8:2cc2 
+8:2cda 8:2cbd: ad3w R3c,Rf4,b40 | 8:2cd2: ldzbw R38,8 | 8:2cd5: ad3w R3c,Rf4,b10
+8:2f01 8:2eed: ad3w R3c,Rf8,2e6 | 8:2ef9: ad3w R3c,Rf2,152 | 8:2efe: ldw R2e,R3c
+8:2f1a 8:2f14: ldzbw R38,a | 8:2f17: ldw R3c,R2e
+8:2f34 8:2f2c: ldzbw R38,a | 8:2f2f: ad3w R3c,Rf2,1b6
+8:2fa7 
+8:5018 8:5004: jnb B4,R3c,4ff6
+8:5249 8:5235: jnb B4,R3c,5227
+8:5765 8:5757: ldsbw Rf0,[R3c+f3] | 8:5762: ldzbw R38,4
+8:585c 8:5848: jnb B4,R3c,583a
+8:5a82 8:5a69: ad3w R3c,Rf4,2c8 | 8:5a7f: ldzbw R38,a
+8:5aa7 8:5a9b: ldw R36,R3c | 8:5aa1: ldw R3c,R2e | 8:5aa4: ldzbw R38,a
+8:5aea 8:5acc: shlw R3c,4 | 8:5acf: ldw Rbd,R3c
+8:5b1d 8:5b02: shlw R3c,4 | 8:5b05: stw R3c,R34
+8:5dd8 8:5dc0: ldw R38,320 | 8:5dc4: sb2w R38,R24
+8:5deb 8:5de5: ldw R38,R2a | 8:5de8: ldw R3c,R2e
+8:622f 8:6213: ldzbw R34,R3c | 8:621f: an3w R3c,Ra0,R0
+8:627b 8:6270: ldw R36,R3c
+8:635e 8:6359: ldzbw R38,b
+8:6f1e 8:6f13: stw R3c,R36
+8:e193 8:e18b: ad3w R3c,Rf8,1a8 | 8:e190: ldzbw R38,a
+8:e214 8:e209: ldw R36,R3c | 8:e20c: ad3w R3c,Rf8,248
+8:e22d 8:e21a: ldw R42,R3c | 8:e225: ad3w R3c,Rf8,1f8 | 8:e22a: ldzbw R38,a
+9:21c2 9:21b1: ldw R26,R3c
+9:2224 9:2202: ldw R38,[R2a+7ae] | 9:221c: ldzbw R38,6 | 9:221f: ad3w R3c,Rfe,9dc
+9:226b 9:225d: ldw R36,R3c | 9:2263: ldzbw R38,6 | 9:2266: ad3w R3c,Rfe,a1c
+9:280b 9:27fd: shlw R3c,4 | 9:2800: ldw R36,R3c
+9:286c 
+9:28ae 
+9:2bb6 
+9:35a9 
+9:35d8 9:35d0: ldzbw R38,a | 9:35d3: ad3w R3c,Rfe,696
+9:37bc 
+9:37f8 9:37e0: stw R3c,R46 | 9:37f0: ldzbw R38,a | 9:37f3: ad3w R3c,Rfe,736
+9:39e9 
+9:5821 
+9:5913 9:58ee: cmpb R0,R3c
+9:5a1d 
+9:63af 
+9:67d7 
+9:6810 9:67f3: ldw R40,R3c | 9:6802: ldw R36,R3c | 9:6808: ldzbw R38,5
+9:6850 
+9:7854 
+9:7a17 9:79fd: ml3w R3c,Ra0,[R76+1]
+9:7ab4 
+9:7aed 9:7ad6: ldw R34,R3c
+9:8848 
+9:8acf 9:8ab9: jnb B4,R3c,8acc
+# PYAF2 8:2a0f (base R3c, ncols R38)
+0:595f 0:594b: stb R30,[R3c+ff] | 0:5958: ldzbw R38,2 | 0:595b: ldw R3c,2a
+0:5bd9 0:5bd2: ldzbw R38,2 | 0:5bd5: ldw R3c,44
+0:5bee 0:5bd5: ldw R3c,44 | 0:5be7: ldzbw R38,2 | 0:5bea: ldw R3c,40
+0:6353 0:6349: stw R3c,R36 | 0:634c: ldzbw R38,6 | 0:634f: ldw R3c,8862
+0:e89b 0:e883: stw R3c,[R0+f114] | 0:e891: ldzbw R38,[Rfc+2983] | 0:e896: ldw R3c,[R0+f0b8]
+0:e91c 0:e912: ldzbw R38,[Rfc+2983] | 0:e917: ad3w R3c,Rfc,22a6
+0:e93e 0:e925: stw R3c,[R0+f106] | 0:e934: ldzbw R38,[Rfc+2983] | 0:e939: ad3w R3c,Rfc,22d7
+1:c90c 1:c902: ldw R36,R3c | 1:c905: ldw R3c,67f8 | 1:c909: ldzbw R38,6
+8:35bd 8:35b0: ldzbw R34,R3c | 8:35b6: ldw R3c,68f2 | 8:35ba: ldzbw R38,a
+8:3604 8:35f7: ldzbw R34,R3c | 8:35fd: ldw R3c,6942 | 8:3601: ldzbw R38,a
+8:364b 8:363e: ldzbw R34,R3c | 8:3644: ldw R3c,6992 | 8:3648: ldzbw R38,a
+8:3692 8:3685: ldzbw R34,R3c | 8:368b: ldw R3c,69e2 | 8:368f: ldzbw R38,a
+8:36d9 8:36cc: ldzbw R34,R3c | 8:36d2: ldw R3c,6a32 | 8:36d6: ldzbw R38,a
+8:3720 8:3713: ldzbw R34,R3c | 8:3719: ldw R3c,6a82 | 8:371d: ldzbw R38,a
+8:3767 8:375a: ldzbw R34,R3c | 8:3760: ldw R3c,6ad2 | 8:3764: ldzbw R38,a
+8:37ae 8:37a1: ldzbw R34,R3c | 8:37a7: ldw R3c,6b22 | 8:37ab: ldzbw R38,a
+8:39a6 8:399c: stw R3c,R36 | 8:399f: ldzbw R38,a | 8:39a2: ldw R3c,5913
+8:3c98 8:3c8e: stw R3c,R36 | 8:3c91: ldzbw R38,a | 8:3c94: ldw R3c,58af
+8:3cc8 8:3cbe: stw R3c,R36 | 8:3cc1: ldzbw R38,a | 8:3cc4: ldw R3c,584b
+8:3d1c 8:3d12: stw R3c,R36 | 8:3d15: ldzbw R38,a | 8:3d18: ldw R3c,57e7
+8:40d4 8:40bc: stw R3c,[R0+5d0] | 8:40ca: ldw R3c,8ea0 | 8:40d0: ldw R3c,8e3c
+8:43bc 8:43b2: stw R3c,R36 | 8:43b5: ldzbw R38,a | 8:43b8: ldw R3c,6436
+8:9e28 8:9e1d: ldw R30,R3c | 8:9e20: ldzbw R38,4 | 8:9e23: ad3w R3c,Rf4,2f4
+8:9e3c 8:9e23: ad3w R3c,Rf4,2f4 | 8:9e34: ldzbw R38,4 | 8:9e37: ad3w R3c,Rf6,14c
+8:9e92 8:9e87: ldw R36,R3c | 8:9e8a: ldzbw R38,a | 8:9e8d: ad3w R3c,Rf4,358
+8:9ee6 8:9edb: ldw R36,R3c | 8:9ede: ldzbw R38,2 | 8:9ee1: ad3w R3c,Rf4,354
+8:a029 8:a01e: stw R3c,R36 | 8:a021: ldzbw R38,a | 8:a024: ad3w R3c,Rf4,3e0
+8:a260 8:a255: stw R3c,R36 | 8:a258: ldzbw R38,a | 8:a25b: ad3w R3c,Rf4,3e0
+8:a5d3 8:a5c9: ldw R2c,R3c | 8:a5cc: ldw R3c,927c | 8:a5d0: ldzbw R38,a
+8:a6ab 8:a69b: stw R3c,R32 | 8:a6a4: ldw R3c,931c | 8:a6a8: ldzbw R38,a
+8:a6c1 8:a6b1: ldw R30,R3c | 8:a6ba: ldw R3c,93bc | 8:a6be: ldzbw R38,a
+8:a6d4 8:a6be: ldzbw R38,a | 8:a6cd: ldw R3c,936c | 8:a6d1: ldzbw R38,a
+8:bc6c 8:bc62: stw R3c,R36 | 8:bc65: ldzbw R38,a | 8:bc68: ldw R3c,374c
+8:be71 8:be6b: ldzbw R38,7 | 8:be6e: ldw R3c,R2c
+8:be8d 8:be87: ldzbw R38,7 | 8:be8a: ldw R3c,R2a
+8:d34d 8:d343: ldw R36,R3c | 8:d346: ldw R3c,3d8a | 8:d34a: ldzbw R38,6
+8:d6c7 8:d6bd: ldw R36,R3c | 8:d6c0: ldw R3c,3dae | 8:d6c4: ldzbw R38,8
+8:e091 8:e087: ldw R36,R3c | 8:e08a: ldw R3c,570e | 8:e08e: ldzbw R38,8
+9:396b 9:394e: ldzbw R38,a | 9:3964: ldw R3c,5aa8 | 9:3968: ldzbw R38,a
+9:39b6 9:399a: ldzbw R38,a | 9:39af: ldw R3c,5af8 | 9:39b3: ldzbw R38,a
+9:4f87 9:4f7d: stw R3c,R28 | 9:4f80: ldw R3c,8b06 | 9:4f84: ldzbw R38,a
+9:4fa4 9:4f91: shrdw R3c,3 | 9:4f9d: ldw R3c,8a66 | 9:4fa1: ldzbw R38,a
+9:5717 9:570d: ldw R36,R3c | 9:5710: ldw R3c,8ab6 | 9:5714: ldzbw R38,a
+9:5b84 9:5b7a: ldw R36,R3c | 9:5b7d: ldw R3c,89c6 | 9:5b81: ldzbw R38,a
+9:5dbf 9:5db5: ldw R36,R3c | 9:5db8: ldw R3c,8a16 | 9:5dbc: ldzbw R38,a
+9:5fbb 9:5fb1: ldw R36,R3c | 9:5fb4: ldw R3c,8976 | 9:5fb8: ldzbw R38,a
+9:75cf 9:75c4: ldw R36,R3c | 9:75c7: ldzbw R38,6 | 9:75ca: ad3w R3c,Rfe,510
+9:7758 9:774a: ldw R36,R3c | 9:7750: ldzbw R38,6 | 9:7753: ad3w R3c,Rfe,636
+9:7afa 9:7aef: ldw R36,R3c | 9:7af2: ldzbw R38,7 | 9:7af5: ad3w R3c,Rf6,aec
+9:a064 9:a05d: ldw R3c,48c6 | 9:a061: ldzbw R38,b
+9:ad46 9:ad3f: ldw R3c,4038 | 9:ad43: ldzbw R38,a
+9:ad6a 9:ad54: stw R3c,[R0+f2fe] | 9:ad63: ldw R3c,3fe8 | 9:ad67: ldzbw R38,a
+9:ad8e 9:ad78: stw R3c,[R0+f2fc] | 9:ad87: ldw R3c,40d8 | 9:ad8b: ldzbw R38,a
+9:adc3 9:adbc: ldw R3c,4128 | 9:adc0: ldzbw R38,a
+9:ae1b 9:ae10: ad3w R3c,Rf8,266 | 9:ae15: ad2w R3c,R2c | 9:ae18: ldzbw R38,a
+9:aea0 9:ae99: ldw R3c,43c8 | 9:ae9d: ldzbw R38,a
+9:c25f 9:c255: ldw R36,R3c | 9:c258: ldw R3c,94d2 | 9:c25c: ldzbw R38,8
+9:c2ed 9:c2e3: ldw R36,R3c | 9:c2e6: ldw R3c,9512 | 9:c2ea: ldzbw R38,8
+9:c8ab 9:c8a1: ldw R36,R3c | 9:c8a4: ldw R3c,320e | 9:c8a8: ldzbw R38,8
+9:cc4e 9:cc44: ldw R28,R3c | 9:cc47: ldw R3c,32fa | 9:cc4b: ldzbw R38,a
+9:cc63 9:cc4b: ldzbw R38,a | 9:cc5c: ldw R3c,334a | 9:cc60: ldzbw R38,a
+9:cee1 9:ced7: ldw R36,R3c | 9:ceda: ldw R3c,3ee6 | 9:cede: ldzbw R38,7

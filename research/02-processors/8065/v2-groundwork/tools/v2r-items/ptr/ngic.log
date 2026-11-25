@@ -1,0 +1,23 @@
+== NGIC9A5: 21352 instructions {8: 17433, 0: 3839, 9: 40, 1: 40}, passes 3, SP immediates ['0x0054', '0x03f0', '0x0d14']
+   walk stops: [('call into RAM 1f1c', 1)]
+   stores: {'abs/exact': 308, 'ptr/bound': 9, 'ptr/exact': 55, 'ptr/exact-global': 1763, 'ptr/model': 2, 'ptr/range': 70, 'ptr/unresolved': 34, 'stack/': 1657, 'stack-rel/unresolved': 1}
+   unresolved ptr sites: 35; reasons [('popped', 11), ('word from bytes with the high byte unkno', 10), ('mul', 5), ('wrap', 3), ('shlw  R30,2 at 0:42b9', 3), ('load through unresolved', 2), ('stack-relative', 1)]
+   rows that can reach 0x0b79,0x0086:
+     0:213b rb0 stb   R0,[R6c+2b]          ptr    exact-global targets=0x0b79 stored=0x0000 
+     0:2209 rb0 stb   R4a,[R6c+2b]         ptr    exact-global targets=0x0b79 stored=0x0000,0x0001,0x0002,0x0003 
+     0:2aac rb0 stb   R3e,[R4a++]          ptr    range       targets=0x002c..0x012b stored=unresolved (load from RAM range 0x0d1b-0x0e1a) 
+     0:51f5 rb0 stb   R29,[R24]            ptr    range       targets=0x0000..0x00ff stored=unresolved (load through unresolved base (popped value at 0: 
+     8:20f7 rb0 stb   R0,[R22++]           ptr    range       targets=0x0024..0x120d stored=0x0000 
+   listing: v2r-items/tools/ptr/NGIC9A5.ptrstores.tsv
+== NGICA2Z: 21356 instructions {8: 17437, 0: 3839, 9: 40, 1: 40}, passes 3, SP immediates ['0x0054', '0x03f0', '0x0d14']
+   walk stops: [('call into RAM 1f1c', 1)]
+   stores: {'abs/exact': 308, 'ptr/bound': 9, 'ptr/exact': 55, 'ptr/exact-global': 1763, 'ptr/model': 2, 'ptr/range': 70, 'ptr/unresolved': 34, 'stack/': 1657, 'stack-rel/unresolved': 1}
+   unresolved ptr sites: 35; reasons [('popped', 11), ('word from bytes with the high byte unkno', 10), ('mul', 5), ('wrap', 3), ('shlw  R30,2 at 0:42b9', 3), ('load through unresolved', 2), ('stack-relative', 1)]
+   rows that can reach 0x0b79,0x0086:
+     0:213b rb0 stb   R0,[R6c+2b]          ptr    exact-global targets=0x0b79 stored=0x0000 
+     0:2209 rb0 stb   R4a,[R6c+2b]         ptr    exact-global targets=0x0b79 stored=0x0000,0x0001,0x0002,0x0003 
+     0:2aac rb0 stb   R3e,[R4a++]          ptr    range       targets=0x002c..0x012b stored=unresolved (load from RAM range 0x0d1b-0x0e1a) 
+     0:51f5 rb0 stb   R29,[R24]            ptr    range       targets=0x0000..0x00ff stored=unresolved (load through unresolved base (popped value at 0: 
+     8:20f7 rb0 stb   R0,[R22++]           ptr    range       targets=0x0024..0x120d stored=0x0000 
+   listing: v2r-items/tools/ptr/NGICA2Z.ptrstores.tsv
+python3 -I $T NGIC9A5 NGICA2Z --targets b79,86 --out $O/tools/ptr --cache      79.38s user 23.26s system 70% cpu 2:25.11 total

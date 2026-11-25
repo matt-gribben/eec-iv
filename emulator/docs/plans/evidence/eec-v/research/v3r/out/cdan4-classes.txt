@@ -1,0 +1,40 @@
+# CDAN4 classes by walked program (fingerprint over every walked instruction, inline argument and vector byte)
+class bbs4 ddx4
+   ddx4 vs bbs4: walked 0 near 2 data 9
+class cca1 llx4
+   llx4 vs cca1: walked 0 near 2 data 15
+class fte1 ljc1
+   ljc1 vs fte1: walked 0 near 2 data 8
+class ggl4 hpp4
+   hpp4 vs ggl4: walked 0 near 2 data 10
+class gls0 hdd0
+   hdd0 vs gls0: walked 0 near 2 data 21
+class hyy1 kza1
+   kza1 vs hyy1: walked 0 near 2 data 21
+class jjt0 nyc0
+   nyc0 vs jjt0: walked 0 near 2 data 21
+class jpa1 nnc1
+   nnc1 vs jpa1: walked 0 near 2 data 21
+class jzp4 kff4
+   kff4 vs jzp4: walked 0 near 3 data 9
+class pcl4 zxa4
+   zxa4 vs pcl4: walked 0 near 2 data 9
+class rcx5 spp5
+   spp5 vs rcx5: walked 0 near 2 data 4
+class ddx3
+# each class against BBS4: walked differing bytes by kind (ins = instruction bytes, arg = inline argument bytes)
+bbs4 ddx4 : reference
+cca1 llx4 {'ins': 572} by bank {1: 244, 8: 328}
+fte1 ljc1 {'ins': 388} by bank {1: 172, 8: 216}
+ggl4 hpp4 {'ins': 211} by bank {1: 103, 8: 108}
+gls0 hdd0 {'ins': 581} by bank {1: 268, 8: 313}
+hyy1 kza1 {'ins': 611} by bank {1: 271, 8: 340}
+jjt0 nyc0 {'ins': 614} by bank {1: 273, 8: 341}
+jpa1 nnc1 {'ins': 578} by bank {1: 266, 8: 312}
+jzp4 kff4 {'ins': 4} by bank {8: 4}
+pcl4 zxa4 {'ins': 209} by bank {1: 105, 8: 104}
+rcx5 spp5 {'ins': 611} by bank {1: 304, 8: 307}
+ddx3 {'ins': 4} by bank {8: 4}
+1:7063 bbs4+ddx4=ad,08,58 cca1+llx4=ad,08,58 fte1+ljc1=ad,08,58 ggl4+hpp4=ad,08,58 gls0+hdd0=ad,06,58 hyy1+kza1=ad,06,58 jjt0+nyc0=ad,06,58 jpa1+nnc1=ad,06,58 jzp4+kff4=ad,08,58 pcl4+zxa4=ad,08,58 rcx5+spp5=ad,06,58 ddx3=ad,08,58
+1:7f76 bbs4+ddx4=ad,08,58 cca1+llx4=ad,08,58 fte1+ljc1=ad,08,58 ggl4+hpp4=ad,08,58 gls0+hdd0=ad,06,58 hyy1+kza1=ad,06,58 jjt0+nyc0=ad,06,58 jpa1+nnc1=ad,06,58 jzp4+kff4=ad,08,58 pcl4+zxa4=ad,08,58 rcx5+spp5=ad,06,58 ddx3=ad,08,58
+1:8395 bbs4+ddx4=99,00,00 cca1+llx4=99,01,00 fte1+ljc1=99,00,00 ggl4+hpp4=99,00,00 gls0+hdd0=99,00,00 hyy1+kza1=99,00,00 jjt0+nyc0=99,00,00 jpa1+nnc1=99,00,00 jzp4+kff4=99,00,00 pcl4+zxa4=99,00,00 rcx5+spp5=99,00,00 ddx3=99,00,00

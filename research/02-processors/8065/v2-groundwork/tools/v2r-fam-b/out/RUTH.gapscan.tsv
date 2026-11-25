@@ -1,0 +1,8 @@
+0:52b0	watchdog ld	b005a1	0:529b-0:52cf
+0:9503	pend0 stw	c00907	0:9503-0:9505
+0:9a74	pend2 clrw	0114	0:9a73-0:9a76
+8:2a08	IOmask clrw	0108	8:2a04-8:2a0a
+8:500a	pend2 clrw	0114	8:5009-8:500c
+8:523b	pend2 clrw	0114	8:523a-8:523d
+8:5753	pend2 clrw	0114	8:5752-8:5755
+8:5d01	pend2 clrw	0114	8:5d00-8:5d03
