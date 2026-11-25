@@ -61,9 +61,9 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 - **Processor and banks:** 112 of 113 images are 8061 code in one bank and pass the `eec-run` health check (emulator README, M6). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
 - **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.
 - **Emulator support:**
-  - GUFB is the only strategy with the full plant; ANY1 and VET1 run on their own engine profiles (the 4.0 OHV, native EDIS-6), each row says how far.
+  - GUFB is the only strategy with the full plant; ANY1 and VET1 (the 4.0 OHV) and T4J1 (CZAW0, the supercharged 3.8) run on their own engine profiles (native EDIS-6), each row says how far.
   - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.
-  - The other native EDIS strategies (GHAJ0, CZAW0, CZAJL) have no plant profile.
+  - The other native EDIS strategies (GHAJ0, CZAW0's W4D2, CZAJL) have no plant profile.
   - The A9L-only session commands refuse every other strategy, including the patched A9L2.
 
 ## Summary table
@@ -497,9 +497,9 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Displacement (L) | 3.8 | FACT | MS, CT |
 | Cylinders | 6 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | MS, MC, CT |
-| Aspiration | UNKNOWN | UNKNOWN | MC, CT |
+| Aspiration | supercharged (SC) | INFERENCE | MC, WTB |
 | Fuel metering | MAF: MAF-shaped curve 0xD9A6 changes a run when scaled; bench injectors: 6 ch once per cycle (sequential, INFERENCE [SOF]) | INFERENCE | SCAN, SW, SOF |
-| Transmission | UNKNOWN | UNKNOWN | CT, MC |
+| Transmission | manual (M5R2 five-speed) | INFERENCE | WTB |
 | Part no. / module | UNKNOWN | UNKNOWN | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
 | Banks | 1 (56 KB image) | FACT | CAT, T |
@@ -508,7 +508,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5bb0 | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | UNKNOWN: no VID block in the image and no PATS routine identified | UNKNOWN | SCAN |
-| Emulator support | verified ledger: definition (its lookups confirmed on T4J1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile; stand-in strategy in emulator/definitions/builds/t4j1-on-boa.toml, which the loader still refuses | FACT | EMU, BLD |
+| Emulator support | verified ledger: definition (its lookups confirmed on T4J1 under the census's part-load run), cal, labels, key cycle with KAM 0x0728-0x08FF, self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO1 channel), the KOEO bench (passes 111 with A/C low, the EDIS key-on IDM pulse, BP at 159 Hz, OCC following the pump, three fans on HSO 6, HSO 7 and DUCE 3, EVR and CANP, and the pump monitor on ad4) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-6 with no selector (SAW on HSO 8, 3 PIPs per revolution, the IDM line resting high), six sequential injectors on HSO 0-5 in two banks, ISC and EVR on DUCE channels 0 and 1, BP and CID driven; on its own engine, the supercharged 3.8 (INFERENCE; the plant has no boost model), the fuel it commands open loop at 20 C is delivered within 1.5 %, it starts from the key alone or on the dyno, syncs on CID with no stored code, idles hot at about 750 rpm, closes the loop with lambda within 3 % of 1, runs to the plant's 6400 rpm in neutral under its 7000 rpm limit and enters KOER with its engine ID; KOEO under the engine plant sends 542; and the start phase from its own flags and 16-item closed-loop chain | FACT | EMU, ID |
 
 - [IGN] still gives this strategy's vehicle as UNKNOWN; [MS] and [CT] name it.
 - It is the engine-physics stand-in for the Mondeo and the BOA [SOF].
@@ -2487,6 +2487,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | MX | Moates: box code to strategy cross reference | <https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference> and <https://support.moates.net/ford-box-code-strategy-cross-reference/> | 'A9L = GUFB (88-93 'Fox body' V8 mustang 5-speed)', 'A9P = GUF1 (… auto)', 'T4M0 = CBAZA', 'LLX4 = CDAN4 (96-97 Cobra 4.6L 32v)', 'RCX5 = CDAN4 (97 Tbird 3.8L v6)', 'SLL4 = CTBAE (96 5.0 explorer ??? )'. |
 | MC | Moates Strategies-to-Bins chart | <http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls> | Sheet 'Strategy vs Calibration' (Strategy, Code, Year, Model, Trim, Engine, Transmission, Comments), about 5,300 rows, last saved 2007-10-22. Some year ranges look like spreadsheet fill. |
 | CT | CoreTuning strategy list | <https://www.coretuning.net/StrategyList/StrategyList.csv> | 8,399 rows (Model, SubType, Year, Filename, Catchword, Strategy, Interface); data behind https://www.coretuning.net/index.php/strategy. |
+| WTB | Ford Thunderbird (tenth generation) | <https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)> | 1994-95 Super Coupe: 'the same supercharged 3.8 L V6 as before, but now with 230 hp (172 kW) at 4,400 rpm', 'The engine received larger fuel injectors'; transmissions: the M5R2 manual '(1989–1995 Super Coupe only)', automatics 'AOD … (or 4R70W for 1994/1995 models)'; 'base V6 Thunderbirds and Super Coupes continued to use the older EEC-IV'. |
 | XA | xanthefin 'EEC-IV Lista' | <https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09> | Catch code, software, part number, module type, model, engine, year, notes; includes the BOA, Mondeo and Escort Cosworth rows. The page says 'List can contain some errors'. |
 | FS1 | FS1 product pages | <https://www.fs1inc.com/> (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html) | Year, model, engine, transmission, emissions, part number, hardware code, module type 'FD-F11/FD-F12 (EEC-V)' per catch code (catalogue search fs1inc.com/catalogsearch/result/?q=<code>). A product exists for every US EEC-V catch code in this catalogue (CDAN4, CDAN6, CCAQA, CQAB1, RZAU1, RZASA), e.g. GLS0 F6PF-12A650-VA, RCX5 F6SF-12A650-AF, JJE1 F6PF-12A650-DFB (1996 Town Car), MRA0 4U7A-12A650-FSA, JHM1 3U7A-12A650-AMB, CBR2 4W7A-12A650-ACC. No product for MPON, which is not a catch code. |
 | MCD | Moates CDAN4 page | <https://shop.moates.net/pages/96-97-mustang-3-8l-4-6l-2v-gt-4-6l-4v-cobra-town-car-thunderbird-etc-cdan4-strategy> | '… EDIS coil packs backed by a 36-1 crank trigger wheel, sequential injection for up to 8 injectors, MAF air metering and an electronically controlled 4R70W 4 speed automatic transmission or Tremec 5 speed manual'; coverage of 3.8 V6, 4.6 2V and 4.6 4V. |
