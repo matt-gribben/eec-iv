@@ -1057,6 +1057,38 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **Rules.** R-pace, R-regress, R-merge (the merge of main), R-relay, R-words.
 - **Size.** About 250 changed lines, mostly mechanical.
 
+### V2-0b. One runtime layer and generic names (§0.6)
+
+Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58aba18`.
+
+- **Renames** (`40dcb70`): `BenchPlant`, `DashboardReadings`, `Command::Readings` (wire
+  `readings`; `a9l_readings` stays an alias in eec-bench), eec-run `--koeo`. Test:
+  `no_strategy_names_in_production_items` (`tests/ledger_format.rs`).
+- **No built-in ROM, PIP count or STI pin** (`143c42c`): the UI opens only the ROM it is given
+  (the shots harness needs `EEC_SHOTS_ROM`); `session::pips_per_rev_for` (the engine profile's,
+  else cylinders/2, else the generic 4) serves both front ends; the STI pin is the self-test
+  profile's or none.
+- **One runtime** (`c14e65e`, `dccfd92`): `src/runtime.rs` holds the machine and everything that
+  runs with it (`Runtime`), the one stepping loop (`Runtime::advance_with`) with a `StepHook` for a
+  front end's debugger (breakpoints, trace, stops, deadline; `NoHook` for the session), the
+  harvest, the power-on housekeeping and the input apply point. The UI's `Machine` composes a
+  `Session`: its plant, key, key cycle, reset, engine settings and inputs go through the
+  session's commands and the runtime's apply point; it keeps only breakpoints, trace, lamps, the
+  user's controls and its command log. One routine host (`Session`), polled on one grid
+  (`RoutineClock`, now in `routine.rs`; `Session::poll_routine`), so eec-bench's `routine`
+  command and the Routines tab poll at the same grid points and report the grid point's time.
+  The HSO log tab reads the session's output history (the newest `MAX_OUTPUT_HISTORY`).
+- **Split** (`58aba18`): `src/session/`, `ui/src/machine/`, `ui/src/app/` (pure moves). The gate
+  scan, the copy lint and the glossary scan follow submodules and treat `tests.rs` as test code.
+- **Acceptance.** `bench_and_ui_give_the_same_routine_log` (ui; GUFB and ANY1, KOEO and
+  key-start, UI frames of 123,457 states): identical logs entry for entry. The eight bench
+  comparison scripts are byte-identical across every V2-0b commit. No `A9l` in a public
+  production item (test above).
+- **Left open.** `routine::BenchHost` (integration tests only) is still a third routine host,
+  polled every 20 ms of actual time rather than on the grid; folding it into `Session` would
+  move the times its tests pin. The `routine` command's log times moved from the actual poll
+  time to the grid point's (no test pinned them).
+
 ### V2a. The expander and the window defaults; the 8065 shown truthfully in the CPU column
 
 - **Goal.** Every banked image gets past its boot expander checks and the EEPROM poll, and reaches
