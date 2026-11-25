@@ -1257,6 +1257,20 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Size.** About 300 lines of code (eec-v.md's "about 210 lines of interrupt code never run on
   silicon" is the risk in §5), 350 of tests.
 
+- **Built** (`eecv-v2`, `9336ba7`, 2026-11-25). As planned, with these notes:
+  - **Hold-offs as built** (`cpu65::holdoff65`): EI, DI and RETEI hold off only the boundary
+    after themselves (RETEI = RET + EI: "one instruction runs before the next interrupt");
+    POP, PUSHP, POPP, RET, every ROMBANK-prefixed instruction and a word read of the master
+    timer hold off themselves and the next; ALT and SIGND themselves. RETI, which the 8065
+    decoder does not produce, is grouped with RETEI.
+  - **Entry states**: 21 with SP below 0x400, else 23 (io-timing §2.7).
+  - **The tagged CPU core (§0.6) is not built.** Every 8065 bus access borrows `Ext65` through
+    `Bus.x65`; making the core a tagged enum means giving `bus65.rs` an `&mut Ext65` view on every
+    path, a refactor of the whole 8065 side with the 8061 regression as its risk and no behaviour
+    change. Left open for the owner to schedule (V3a, with the typed errors, is a natural home).
+  - **Shots 102-103 owed.**
+  - Full release suite: every test but the known root-only one passes; clippy clean.
+
 ### V2c. The bank in the UI: listing, disassembly, breakpoints, stops, trace, memory, registers
 
 - **Goal.** D2: what the UI shows of code and memory is in the right bank on a multi-bank image.
