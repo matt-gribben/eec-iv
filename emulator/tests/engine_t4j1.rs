@@ -583,10 +583,10 @@ fn t4j1_cranks_on_all_six_then_runs_sequential() {
         for ms in 0..1500u32 {
             h.run_seconds(0.001);
             let cranking = h.cpu.bus.peek8(0xE1) & 0x80 != 0;
-            for c in 0..6 {
+            for (c, last) in seen.iter_mut().enumerate() {
                 let rec = h.cpu.bus.periph.hso_records[c];
-                if rec.clears != seen[c] {
-                    seen[c] = rec.clears;
+                if rec.clears != *last {
+                    *last = rec.clears;
                     let width = (rec.last_clear - rec.last_set) as f64 / 5000.0;
                     if cranking { crank.push((ms, c + 1, width)) } else { after.push(c + 1) }
                 }
