@@ -11656,7 +11656,7 @@ ego_counts_per_volt  = { v = 13094, label = "INFERENCE", src = "1023 x 64 / 5 V,
 output         = { v = "saw", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: the SAW on HSO8 is the only spark output" }
 pips_per_cycle = "scalar.pipsc"
 idm_inverted   = { v = true, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: the handler takes every IDM FIFO entry, so the polarity is a host choice, as ANTI's" }
-saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-11-25: while cranking RUTH sends a SAW after every PIP edge, rising and falling, including the 2048 us multi-spark code, so two pulses fall between reads; a counter that summed them would never see the code. The ignition stage is inside the module (no separate EDIS module), so it reads the last pulse" }
+saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-11-25: while cranking RUTH sends a SAW after every PIP edge, rising and falling, including the 2048 us multi-spark code, so two pulses fall between reads; a counter that summed them would never see the code. The ignition stage is inside the module: the 1997 Mondeo 2.5 workshop manual (303-07B, 303-14) has the PCM decode the 36-1 crank sensor into PIP and trigger the coil pairs, with no ignition module (research/05-hardware-io/ataff-definition/ignition-hardware.md); a stage that reads the last pulse fits the run" }
 
 [machine]
 states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md section f: RUTH selects the 18 MHz clock tables (INFERENCE, strong); 18 MHz / 3" }
