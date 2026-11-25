@@ -1,0 +1,834 @@
+== vml0 vs a4x2: walked 1, near 14, data 4889 bytes; fingerprints differ
+   8:21c1-21c1  vml0: 8:21c0 a1,34,82,34         ldw   R34,8234 | a4x2: a1,35,82,34         ldw   R34,8235
+== cca1 vs bbs4: walked 572, near 4, data 6292 bytes; fingerprints differ
+   1:64f4-64f4  cca1: 1:64f3 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:6b83-6b83  cca1: 1:6b82 ad,46,50            ldzbw R50,46 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  cca1: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6e47-6e48  cca1: 1:6e46 89,01,00,8d         cmpw  R8d,1 | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:7172-7172  cca1: 1:7171 ad,c8,4c            ldzbw R4c,c8 | bbs4: ad,00,4c            ldzbw R4c,0
+   1:7188-7189  cca1: 1:7187 89,60,6d,83         cmpw  R83,6d60 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:71cb-71cb  cca1: 1:71ca 75,10,4a            ad2b  R4a,10 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:72b2-72b2  cca1: 1:72b1 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7594-7594  cca1: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  cca1: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  cca1: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  cca1: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  cca1: 1:7735 a1,00,00,52         ldw   R52,0 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-7819  cca1: 1:7818 89,b8,01,4e         cmpw  R4e,1b8 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  cca1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:798a-798a  cca1: 1:7989 99,01,48            cmpb  R48,1 | bbs4: 99,05,48            cmpb  R48,5
+   1:7cdb-7cdc  cca1: 1:7cda a1,66,66,48         ldw   R48,6666 | bbs4: a1,cd,8c,48         ldw   R48,8ccd
+   1:8396-8396  cca1: 1:8395 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:839f-83a0  cca1: 1:839e 89,00,7d,83         cmpw  R83,7d00 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:83a5-83a5  cca1: 1:83a4 99,00,48            cmpb  R48,0 | bbs4: 99,0c,48            cmpb  R48,c
+   1:8c11-8c11  cca1: 1:8c10 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:9cc6-9cc6  cca1: 1:9cc5 99,50,3c            cmpb  R3c,50 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ccd-9ccd  cca1: 1:9ccc 99,64,3c            cmpb  R3c,64 | bbs4: 99,85,3c            cmpb  R3c,85
+   1:9ce0-9ce0  cca1: 1:9cdf 89,78,00,46         cmpw  R46,78 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9ce6-9ce6  cca1: 1:9ce5 a1,b4,00,46         ldw   R46,b4 | bbs4: a1,78,00,46         ldw   R46,78
+== ddx3 vs bbs4: walked 4, near 3, data 107 bytes; fingerprints differ
+   8:ef96-ef96  ddx3: 8:ef95 99,57,79            cmpb  R79,57 | bbs4: 99,67,79            cmpb  R79,67
+   8:efa0-efa0  ddx3: 8:ef9f 99,55,79            cmpb  R79,55 | bbs4: 99,64,79            cmpb  R79,64
+   8:f008-f008  ddx3: 8:f007 99,5b,79            cmpb  R79,5b | bbs4: 99,72,79            cmpb  R79,72
+   8:f033-f033  ddx3: 8:f032 99,58,79            cmpb  R79,58 | bbs4: 99,70,79            cmpb  R79,70
+== ddx4 vs bbs4: walked 0, near 2, data 9 bytes; fingerprints equal
+== fte1 vs bbs4: walked 388, near 9, data 5165 bytes; fingerprints differ
+   1:6b83-6b83  fte1: 1:6b82 ad,05,50            ldzbw R50,5 | bbs4: ad,35,50            ldzbw R50,35
+   1:6e31-6e31  fte1: 1:6e30 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:6e47-6e48  fte1: 1:6e46 89,d5,01,8d         cmpw  R8d,1d5 | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:7057-7057  fte1: 1:7056 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:71cb-71cb  fte1: 1:71ca 75,14,4a            ad2b  R4a,14 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:72bd-72be  fte1: 1:72bc a1,38,18,4e         ldw   R4e,1838 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  fte1: 1:72cc a1,00,19,4e         ldw   R4e,1900 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:75b2-75b2  fte1: 1:75b1 89,cd,00,4c         cmpw  R4c,cd | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  fte1: 1:75bf 6d,a0,00,4c         ml2w  R4c,a0 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  fte1: 1:75c3 6d,a0,00,50         ml2w  R50,a0 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  fte1: 1:7735 a1,00,00,52         ldw   R52,0 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-7819  fte1: 1:7818 89,35,01,4e         cmpw  R4e,135 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:79c3-79c3  fte1: 1:79c2 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b2c-7b2c  fte1: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7bf1-7bf1  fte1: 1:7bf0 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:8597-8597  fte1: 1:8596 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:9b8f-9b8f  fte1: 1:9b8d a1,00,f0,3a         ldw   R3a,f000 | bbs4: a1,00,18,3a         ldw   R3a,1800
+   1:9cee-9cee  fte1: 1:9ced 99,7d,79            cmpb  R79,7d | bbs4: 99,7f,79            cmpb  R79,7f
+   1:9d14-9d15  fte1: 1:9d13 89,66,66,34         cmpw  R34,6666 | bbs4: 89,b8,fe,34         cmpw  R34,feb8
+   1:9f0d-9f0d  fte1: 1:9f0c 99,08,46            cmpb  R46,8 | bbs4: 99,04,46            cmpb  R46,4
+   1:9f68-9f69  fte1: 1:9f67 65,c8,00,3c         ad2w  R3c,c8 | bbs4: 65,58,02,3c         ad2w  R3c,258
+   1:9fa5-9fa6  fte1: 1:9fa4 a1,40,ab,3a         ldw   R3a,ab40 | bbs4: a1,c0,8a,3a         ldw   R3a,8ac0
+   1:9fdd-9fde  fte1: 1:9fdc a1,33,01,3a         ldw   R3a,133 | bbs4: a1,00,02,3a         ldw   R3a,200
+   1:9ff1-9ff2  fte1: 1:9ff0 a1,33,01,3a         ldw   R3a,133 | bbs4: a1,00,02,3a         ldw   R3a,200
+   1:a04f-a04f  fte1: 1:a04d 89,00,02,34         cmpw  R34,200 | bbs4: 89,00,00,34         cmpw  R34,0
+== ggl4 vs bbs4: walked 211, near 2, data 2787 bytes; fingerprints differ
+   1:6b83-6b83  ggl4: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  ggl4: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:7594-7594  ggl4: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:9cc6-9cc6  ggl4: 1:9cc5 99,14,3c            cmpb  R3c,14 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ce0-9ce1  ggl4: 1:9cdf 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9d04-9d05  ggl4: 1:9d03 89,c0,ff,db         cmpw  Rdb,ffc0 | bbs4: 89,00,c8,db         cmpw  Rdb,c800
+   1:9d0a-9d0b  ggl4: 1:9d09 89,30,75,83         cmpw  R83,7530 | bbs4: 89,60,6d,83         cmpw  R83,6d60
+   1:9d1d-9d1e  ggl4: 1:9d1c 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9f83-9f83  ggl4: 1:9f81 a1,00,03,3c         ldw   R3c,300 | bbs4: a1,00,02,3c         ldw   R3c,200
+   1:a127-a128  ggl4: 1:a126 89,38,18,83         cmpw  R83,1838 | bbs4: 89,40,1f,83         cmpw  R83,1f40
+   1:a131-a132  ggl4: 1:a130 89,66,16,36         cmpw  R36,1666 | bbs4: 89,9a,19,36         cmpw  R36,199a
+   1:a137-a138  ggl4: 1:a136 89,9a,39,36         cmpw  R36,399a | bbs4: 89,cd,4c,36         cmpw  R36,4ccd
+   1:a142-a142  ggl4: 1:a141 99,6e,79            cmpb  R79,6e | bbs4: 99,73,79            cmpb  R79,73
+   1:a3be-a3be  ggl4: 1:a3bd 89,19,00,36         cmpw  R36,19 | bbs4: 89,29,00,36         cmpw  R36,29
+   1:a3c4-a3c4  ggl4: 1:a3c3 a1,19,00,36         ldw   R36,19 | bbs4: a1,29,00,36         ldw   R36,29
+   1:a3c8-a3c8  ggl4: 1:a3c7 89,e7,ff,36         cmpw  R36,ffe7 | bbs4: 89,d7,ff,36         cmpw  R36,ffd7
+   1:a3ce-a3ce  ggl4: 1:a3cd a1,e7,ff,36         ldw   R36,ffe7 | bbs4: a1,d7,ff,36         ldw   R36,ffd7
+   1:a708-a708  ggl4: 1:a707 b1,18,46            ldb   R46,18 | bbs4: b1,0a,46            ldb   R46,a
+   1:a7c0-a7c0  ggl4: 1:a7bf 99,00,34            cmpb  R34,0 | bbs4: 99,0a,34            cmpb  R34,a
+   1:a7da-a7da  ggl4: 1:a7d9 b1,01,25            ldb   R25,1 | bbs4: b1,03,25            ldb   R25,3
+   1:a7dd-a7dd  ggl4: 1:a7dc a1,0c,00,2a         ldw   R2a,c | bbs4: a1,08,00,2a         ldw   R2a,8
+   1:a82c-a82c  ggl4: 1:a82b ad,0c,34            ldzbw R34,c | bbs4: ad,0e,34            ldzbw R34,e
+   1:a831-a831  ggl4: 1:a830 ad,7d,34            ldzbw R34,7d | bbs4: ad,0e,34            ldzbw R34,e
+   1:a949-a949  ggl4: 1:a948 a1,00,00,38         ldw   R38,0 | bbs4: a1,82,00,38         ldw   R38,82
+   1:a959-a959  ggl4: 1:a958 a1,48,00,38         ldw   R38,48 | bbs4: a1,82,00,38         ldw   R38,82
+== gls0 vs bbs4: walked 581, near 10, data 6018 bytes; fingerprints differ
+   1:6b83-6b83  gls0: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  gls0: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  gls0: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  gls0: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  gls0: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  gls0: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  gls0: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  gls0: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  gls0: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  gls0: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  gls0: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  gls0: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  gls0: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  gls0: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  gls0: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  gls0: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  gls0: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  gls0: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  gls0: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  gls0: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  gls0: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  gls0: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  gls0: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  gls0: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b8e-7b8e  gls0: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+== hdd0 vs bbs4: walked 581, near 10, data 6029 bytes; fingerprints differ
+   1:6b83-6b83  hdd0: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  hdd0: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  hdd0: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  hdd0: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  hdd0: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  hdd0: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  hdd0: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  hdd0: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  hdd0: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  hdd0: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  hdd0: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  hdd0: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  hdd0: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  hdd0: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  hdd0: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  hdd0: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  hdd0: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  hdd0: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  hdd0: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  hdd0: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  hdd0: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  hdd0: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  hdd0: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  hdd0: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b8e-7b8e  hdd0: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+== hpp4 vs bbs4: walked 211, near 2, data 2782 bytes; fingerprints differ
+   1:6b83-6b83  hpp4: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  hpp4: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:7594-7594  hpp4: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:9cc6-9cc6  hpp4: 1:9cc5 99,14,3c            cmpb  R3c,14 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ce0-9ce1  hpp4: 1:9cdf 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9d04-9d05  hpp4: 1:9d03 89,c0,ff,db         cmpw  Rdb,ffc0 | bbs4: 89,00,c8,db         cmpw  Rdb,c800
+   1:9d0a-9d0b  hpp4: 1:9d09 89,30,75,83         cmpw  R83,7530 | bbs4: 89,60,6d,83         cmpw  R83,6d60
+   1:9d1d-9d1e  hpp4: 1:9d1c 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9f83-9f83  hpp4: 1:9f81 a1,00,03,3c         ldw   R3c,300 | bbs4: a1,00,02,3c         ldw   R3c,200
+   1:a127-a128  hpp4: 1:a126 89,38,18,83         cmpw  R83,1838 | bbs4: 89,40,1f,83         cmpw  R83,1f40
+   1:a131-a132  hpp4: 1:a130 89,66,16,36         cmpw  R36,1666 | bbs4: 89,9a,19,36         cmpw  R36,199a
+   1:a137-a138  hpp4: 1:a136 89,9a,39,36         cmpw  R36,399a | bbs4: 89,cd,4c,36         cmpw  R36,4ccd
+   1:a142-a142  hpp4: 1:a141 99,6e,79            cmpb  R79,6e | bbs4: 99,73,79            cmpb  R79,73
+   1:a3be-a3be  hpp4: 1:a3bd 89,19,00,36         cmpw  R36,19 | bbs4: 89,29,00,36         cmpw  R36,29
+   1:a3c4-a3c4  hpp4: 1:a3c3 a1,19,00,36         ldw   R36,19 | bbs4: a1,29,00,36         ldw   R36,29
+   1:a3c8-a3c8  hpp4: 1:a3c7 89,e7,ff,36         cmpw  R36,ffe7 | bbs4: 89,d7,ff,36         cmpw  R36,ffd7
+   1:a3ce-a3ce  hpp4: 1:a3cd a1,e7,ff,36         ldw   R36,ffe7 | bbs4: a1,d7,ff,36         ldw   R36,ffd7
+   1:a708-a708  hpp4: 1:a707 b1,18,46            ldb   R46,18 | bbs4: b1,0a,46            ldb   R46,a
+   1:a7c0-a7c0  hpp4: 1:a7bf 99,00,34            cmpb  R34,0 | bbs4: 99,0a,34            cmpb  R34,a
+   1:a7da-a7da  hpp4: 1:a7d9 b1,01,25            ldb   R25,1 | bbs4: b1,03,25            ldb   R25,3
+   1:a7dd-a7dd  hpp4: 1:a7dc a1,0c,00,2a         ldw   R2a,c | bbs4: a1,08,00,2a         ldw   R2a,8
+   1:a82c-a82c  hpp4: 1:a82b ad,0c,34            ldzbw R34,c | bbs4: ad,0e,34            ldzbw R34,e
+   1:a831-a831  hpp4: 1:a830 ad,7d,34            ldzbw R34,7d | bbs4: ad,0e,34            ldzbw R34,e
+   1:a949-a949  hpp4: 1:a948 a1,00,00,38         ldw   R38,0 | bbs4: a1,82,00,38         ldw   R38,82
+   1:a959-a959  hpp4: 1:a958 a1,48,00,38         ldw   R38,48 | bbs4: a1,82,00,38         ldw   R38,82
+== hyy1 vs bbs4: walked 611, near 10, data 6078 bytes; fingerprints differ
+   1:6b83-6b83  hyy1: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  hyy1: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  hyy1: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  hyy1: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  hyy1: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  hyy1: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  hyy1: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  hyy1: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  hyy1: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  hyy1: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  hyy1: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  hyy1: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  hyy1: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  hyy1: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  hyy1: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  hyy1: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  hyy1: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  hyy1: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  hyy1: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  hyy1: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  hyy1: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  hyy1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  hyy1: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b8e-7b8e  hyy1: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+   1:7bda-7bdb  hyy1: 1:7bd9 a1,64,06,4a         ldw   R4a,664 | bbs4: a1,ea,04,4a         ldw   R4a,4ea
+== jjt0 vs bbs4: walked 614, near 10, data 6088 bytes; fingerprints differ
+   1:6b83-6b83  jjt0: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  jjt0: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  jjt0: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  jjt0: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  jjt0: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  jjt0: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  jjt0: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  jjt0: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  jjt0: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  jjt0: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  jjt0: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  jjt0: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  jjt0: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  jjt0: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  jjt0: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  jjt0: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  jjt0: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  jjt0: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  jjt0: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  jjt0: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  jjt0: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  jjt0: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  jjt0: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  jjt0: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b8e-7b8e  jjt0: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+== jpa1 vs bbs4: walked 578, near 10, data 6005 bytes; fingerprints differ
+   1:6b83-6b83  jpa1: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  jpa1: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  jpa1: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  jpa1: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  jpa1: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  jpa1: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  jpa1: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  jpa1: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  jpa1: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  jpa1: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  jpa1: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  jpa1: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  jpa1: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  jpa1: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  jpa1: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  jpa1: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  jpa1: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  jpa1: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  jpa1: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  jpa1: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  jpa1: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  jpa1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  jpa1: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b8e-7b8e  jpa1: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+   1:7bda-7bdb  jpa1: 1:7bd9 a1,64,06,4a         ldw   R4a,664 | bbs4: a1,ea,04,4a         ldw   R4a,4ea
+== jzp4 vs bbs4: walked 4, near 4, data 262 bytes; fingerprints differ
+   8:40cb-40cb  jzp4: 8:40ca ad,54,38            ldzbw R38,54 | bbs4: ad,58,38            ldzbw R38,58
+   8:bb12-bb12  jzp4: 8:bb11 9d,54,34            divb  R34,54 | bbs4: 9d,58,34            divb  R34,58
+   8:bb1e-bb1e  jzp4: 8:bb1d ad,54,38            ldzbw R38,54 | bbs4: ad,58,38            ldzbw R38,58
+   8:bb4d-bb4d  jzp4: 8:bb4c b1,54,46            ldb   R46,54 | bbs4: b1,58,46            ldb   R46,58
+== kff4 vs bbs4: walked 4, near 3, data 257 bytes; fingerprints differ
+   8:40cb-40cb  kff4: 8:40ca ad,54,38            ldzbw R38,54 | bbs4: ad,58,38            ldzbw R38,58
+   8:bb12-bb12  kff4: 8:bb11 9d,54,34            divb  R34,54 | bbs4: 9d,58,34            divb  R34,58
+   8:bb1e-bb1e  kff4: 8:bb1d ad,54,38            ldzbw R38,54 | bbs4: ad,58,38            ldzbw R38,58
+   8:bb4d-bb4d  kff4: 8:bb4c b1,54,46            ldb   R46,54 | bbs4: b1,58,46            ldb   R46,58
+== kza1 vs bbs4: walked 611, near 10, data 6089 bytes; fingerprints differ
+   1:6b83-6b83  kza1: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  kza1: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  kza1: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  kza1: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  kza1: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  kza1: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  kza1: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  kza1: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  kza1: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  kza1: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  kza1: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  kza1: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  kza1: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  kza1: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  kza1: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  kza1: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  kza1: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  kza1: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  kza1: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  kza1: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  kza1: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  kza1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  kza1: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b8e-7b8e  kza1: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+   1:7bda-7bdb  kza1: 1:7bd9 a1,64,06,4a         ldw   R4a,664 | bbs4: a1,ea,04,4a         ldw   R4a,4ea
+== ljc1 vs bbs4: walked 388, near 9, data 5165 bytes; fingerprints differ
+   1:6b83-6b83  ljc1: 1:6b82 ad,05,50            ldzbw R50,5 | bbs4: ad,35,50            ldzbw R50,35
+   1:6e31-6e31  ljc1: 1:6e30 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:6e47-6e48  ljc1: 1:6e46 89,d5,01,8d         cmpw  R8d,1d5 | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:7057-7057  ljc1: 1:7056 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:71cb-71cb  ljc1: 1:71ca 75,14,4a            ad2b  R4a,14 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:72bd-72be  ljc1: 1:72bc a1,38,18,4e         ldw   R4e,1838 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  ljc1: 1:72cc a1,00,19,4e         ldw   R4e,1900 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:75b2-75b2  ljc1: 1:75b1 89,cd,00,4c         cmpw  R4c,cd | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  ljc1: 1:75bf 6d,a0,00,4c         ml2w  R4c,a0 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  ljc1: 1:75c3 6d,a0,00,50         ml2w  R50,a0 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  ljc1: 1:7735 a1,00,00,52         ldw   R52,0 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-7819  ljc1: 1:7818 89,35,01,4e         cmpw  R4e,135 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:79c3-79c3  ljc1: 1:79c2 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b2c-7b2c  ljc1: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7bf1-7bf1  ljc1: 1:7bf0 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:8597-8597  ljc1: 1:8596 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:9b8f-9b8f  ljc1: 1:9b8d a1,00,f0,3a         ldw   R3a,f000 | bbs4: a1,00,18,3a         ldw   R3a,1800
+   1:9cee-9cee  ljc1: 1:9ced 99,7d,79            cmpb  R79,7d | bbs4: 99,7f,79            cmpb  R79,7f
+   1:9d14-9d15  ljc1: 1:9d13 89,66,66,34         cmpw  R34,6666 | bbs4: 89,b8,fe,34         cmpw  R34,feb8
+   1:9f0d-9f0d  ljc1: 1:9f0c 99,08,46            cmpb  R46,8 | bbs4: 99,04,46            cmpb  R46,4
+   1:9f68-9f69  ljc1: 1:9f67 65,c8,00,3c         ad2w  R3c,c8 | bbs4: 65,58,02,3c         ad2w  R3c,258
+   1:9fa5-9fa6  ljc1: 1:9fa4 a1,40,ab,3a         ldw   R3a,ab40 | bbs4: a1,c0,8a,3a         ldw   R3a,8ac0
+   1:9fdd-9fde  ljc1: 1:9fdc a1,33,01,3a         ldw   R3a,133 | bbs4: a1,00,02,3a         ldw   R3a,200
+   1:9ff1-9ff2  ljc1: 1:9ff0 a1,33,01,3a         ldw   R3a,133 | bbs4: a1,00,02,3a         ldw   R3a,200
+   1:a04f-a04f  ljc1: 1:a04d 89,00,02,34         cmpw  R34,200 | bbs4: 89,00,00,34         cmpw  R34,0
+== llx4 vs bbs4: walked 572, near 4, data 6291 bytes; fingerprints differ
+   1:64f4-64f4  llx4: 1:64f3 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:6b83-6b83  llx4: 1:6b82 ad,46,50            ldzbw R50,46 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  llx4: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6e47-6e48  llx4: 1:6e46 89,01,00,8d         cmpw  R8d,1 | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:7172-7172  llx4: 1:7171 ad,c8,4c            ldzbw R4c,c8 | bbs4: ad,00,4c            ldzbw R4c,0
+   1:7188-7189  llx4: 1:7187 89,60,6d,83         cmpw  R83,6d60 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:71cb-71cb  llx4: 1:71ca 75,10,4a            ad2b  R4a,10 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:72b2-72b2  llx4: 1:72b1 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7594-7594  llx4: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  llx4: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  llx4: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  llx4: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  llx4: 1:7735 a1,00,00,52         ldw   R52,0 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-7819  llx4: 1:7818 89,b8,01,4e         cmpw  R4e,1b8 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  llx4: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:798a-798a  llx4: 1:7989 99,01,48            cmpb  R48,1 | bbs4: 99,05,48            cmpb  R48,5
+   1:7cdb-7cdc  llx4: 1:7cda a1,66,66,48         ldw   R48,6666 | bbs4: a1,cd,8c,48         ldw   R48,8ccd
+   1:8396-8396  llx4: 1:8395 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:839f-83a0  llx4: 1:839e 89,00,7d,83         cmpw  R83,7d00 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:83a5-83a5  llx4: 1:83a4 99,00,48            cmpb  R48,0 | bbs4: 99,0c,48            cmpb  R48,c
+   1:8c11-8c11  llx4: 1:8c10 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:9cc6-9cc6  llx4: 1:9cc5 99,50,3c            cmpb  R3c,50 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ccd-9ccd  llx4: 1:9ccc 99,64,3c            cmpb  R3c,64 | bbs4: 99,85,3c            cmpb  R3c,85
+   1:9ce0-9ce0  llx4: 1:9cdf 89,78,00,46         cmpw  R46,78 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9ce6-9ce6  llx4: 1:9ce5 a1,b4,00,46         ldw   R46,b4 | bbs4: a1,78,00,46         ldw   R46,78
+== nnc1 vs bbs4: walked 578, near 10, data 6016 bytes; fingerprints differ
+   1:6b83-6b83  nnc1: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  nnc1: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  nnc1: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  nnc1: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  nnc1: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  nnc1: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  nnc1: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  nnc1: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  nnc1: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  nnc1: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  nnc1: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  nnc1: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  nnc1: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  nnc1: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  nnc1: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  nnc1: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  nnc1: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  nnc1: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  nnc1: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  nnc1: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  nnc1: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  nnc1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  nnc1: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b8e-7b8e  nnc1: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+   1:7bda-7bdb  nnc1: 1:7bd9 a1,64,06,4a         ldw   R4a,664 | bbs4: a1,ea,04,4a         ldw   R4a,4ea
+== nyc0 vs bbs4: walked 614, near 10, data 6099 bytes; fingerprints differ
+   1:6b83-6b83  nyc0: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  nyc0: 1:6c5e 89,33,03,48         cmpw  R48,333 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  nyc0: 1:6d55 99,c8,7b            cmpb  R7b,c8 | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  nyc0: 1:6d5a b1,c8,7b            ldb   R7b,c8 | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  nyc0: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  nyc0: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  nyc0: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  nyc0: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  nyc0: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:71cb-71cb  nyc0: 1:71ca 75,02,4a            ad2b  R4a,2 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  nyc0: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  nyc0: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  nyc0: 1:72bc a1,10,0e,4e         ldw   R4e,e10 | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  nyc0: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  nyc0: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  nyc0: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  nyc0: 1:75b1 89,f3,00,4c         cmpw  R4c,f3 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  nyc0: 1:75bf 6d,46,00,4c         ml2w  R4c,46 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  nyc0: 1:75c3 6d,46,00,50         ml2w  R50,46 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  nyc0: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  nyc0: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  nyc0: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  nyc0: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  nyc0: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7b8e-7b8e  nyc0: 1:7b8d 99,06,4c            cmpb  R4c,6 | bbs4: 99,08,4c            cmpb  R4c,8
+== pcl4 vs bbs4: walked 209, near 2, data 2818 bytes; fingerprints differ
+   1:6b83-6b83  pcl4: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  pcl4: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:7594-7594  pcl4: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:9cc6-9cc6  pcl4: 1:9cc5 99,14,3c            cmpb  R3c,14 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ce0-9ce1  pcl4: 1:9cdf 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9d04-9d05  pcl4: 1:9d03 89,c0,ff,db         cmpw  Rdb,ffc0 | bbs4: 89,00,c8,db         cmpw  Rdb,c800
+   1:9d0a-9d0b  pcl4: 1:9d09 89,30,75,83         cmpw  R83,7530 | bbs4: 89,60,6d,83         cmpw  R83,6d60
+   1:9d1d-9d1e  pcl4: 1:9d1c 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9f83-9f83  pcl4: 1:9f81 a1,00,03,3c         ldw   R3c,300 | bbs4: a1,00,02,3c         ldw   R3c,200
+   1:a121-a122  pcl4: 1:a120 89,70,17,83         cmpw  R83,1770 | bbs4: 89,88,13,83         cmpw  R83,1388
+   1:a127-a128  pcl4: 1:a126 89,e8,1c,83         cmpw  R83,1ce8 | bbs4: 89,40,1f,83         cmpw  R83,1f40
+   1:a131-a132  pcl4: 1:a130 89,66,16,36         cmpw  R36,1666 | bbs4: 89,9a,19,36         cmpw  R36,199a
+   1:a137-a138  pcl4: 1:a136 89,9a,39,36         cmpw  R36,399a | bbs4: 89,cd,4c,36         cmpw  R36,4ccd
+   1:a142-a142  pcl4: 1:a141 99,6e,79            cmpb  R79,6e | bbs4: 99,73,79            cmpb  R79,73
+   1:a3be-a3be  pcl4: 1:a3bd 89,19,00,36         cmpw  R36,19 | bbs4: 89,29,00,36         cmpw  R36,29
+   1:a3c4-a3c4  pcl4: 1:a3c3 a1,19,00,36         ldw   R36,19 | bbs4: a1,29,00,36         ldw   R36,29
+   1:a3c8-a3c8  pcl4: 1:a3c7 89,e7,ff,36         cmpw  R36,ffe7 | bbs4: 89,d7,ff,36         cmpw  R36,ffd7
+   1:a3ce-a3ce  pcl4: 1:a3cd a1,e7,ff,36         ldw   R36,ffe7 | bbs4: a1,d7,ff,36         ldw   R36,ffd7
+   1:a708-a708  pcl4: 1:a707 b1,18,46            ldb   R46,18 | bbs4: b1,0a,46            ldb   R46,a
+   1:a7c0-a7c0  pcl4: 1:a7bf 99,00,34            cmpb  R34,0 | bbs4: 99,0a,34            cmpb  R34,a
+   1:a7da-a7da  pcl4: 1:a7d9 b1,01,25            ldb   R25,1 | bbs4: b1,03,25            ldb   R25,3
+   1:a7dd-a7dd  pcl4: 1:a7dc a1,0c,00,2a         ldw   R2a,c | bbs4: a1,08,00,2a         ldw   R2a,8
+   1:a82c-a82c  pcl4: 1:a82b ad,0c,34            ldzbw R34,c | bbs4: ad,0e,34            ldzbw R34,e
+   1:a831-a831  pcl4: 1:a830 ad,7d,34            ldzbw R34,7d | bbs4: ad,0e,34            ldzbw R34,e
+   1:a949-a949  pcl4: 1:a948 a1,00,00,38         ldw   R38,0 | bbs4: a1,82,00,38         ldw   R38,82
+== rcx5 vs bbs4: walked 611, near 13, data 6048 bytes; fingerprints differ
+   1:6b83-6b83  rcx5: 1:6b82 ad,70,50            ldzbw R50,70 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c5f  rcx5: 1:6c5e 89,00,04,48         cmpw  R48,400 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  rcx5: 1:6d55 99,3c,7b            cmpb  R7b,3c | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  rcx5: 1:6d5a b1,3c,7b            ldb   R7b,3c | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  rcx5: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  rcx5: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  rcx5: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  rcx5: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  rcx5: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:7188-7189  rcx5: 1:7187 89,00,00,83         cmpw  R83,0 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:7248-7249  rcx5: 1:7247 a1,10,27,4a         ldw   R4a,2710 | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  rcx5: 1:7255 a1,60,22,4a         ldw   R4a,2260 | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72b2-72b2  rcx5: 1:72b1 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:72bd-72be  rcx5: 1:72bc a1,1c,00,4e         ldw   R4e,1c | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  rcx5: 1:72cc a1,30,11,4e         ldw   R4e,1130 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  rcx5: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  rcx5: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  rcx5: 1:75b1 89,e6,00,4c         cmpw  R4c,e6 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  rcx5: 1:75bf 6d,a0,00,4c         ml2w  R4c,a0 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  rcx5: 1:75c3 6d,a0,00,50         ml2w  R50,a0 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  rcx5: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  rcx5: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  rcx5: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  rcx5: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  rcx5: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+== spp5 vs bbs4: walked 611, near 13, data 6047 bytes; fingerprints differ
+   1:6b83-6b83  spp5: 1:6b82 ad,70,50            ldzbw R50,70 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c5f  spp5: 1:6c5e 89,00,04,48         cmpw  R48,400 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6d56-6d56  spp5: 1:6d55 99,3c,7b            cmpb  R7b,3c | bbs4: 99,18,7b            cmpb  R7b,18
+   1:6d5b-6d5b  spp5: 1:6d5a b1,3c,7b            ldb   R7b,3c | bbs4: b1,18,7b            ldb   R7b,18
+   1:6dbe-6dbe  spp5: 1:6dbd 99,06,52            cmpb  R52,6 | bbs4: 99,08,52            cmpb  R52,8
+   1:6e47-6e48  spp5: 1:6e46 89,bc,02,8d         cmpw  R8d,2bc | bbs4: 89,e2,04,8d         cmpw  R8d,4e2
+   1:6fad-6fad  spp5: 1:6fac b1,06,4b            ldb   R4b,6 | bbs4: b1,08,4b            ldb   R4b,8
+   1:700b-700b  spp5: 1:700a 9d,06,4a            divb  R4a,6 | bbs4: 9d,08,4a            divb  R4a,8
+   1:7064-7064  spp5: 1:7063 ad,06,58            ldzbw R58,6 | bbs4: ad,08,58            ldzbw R58,8
+   1:7188-7189  spp5: 1:7187 89,00,00,83         cmpw  R83,0 | bbs4: 89,20,4e,83         cmpw  R83,4e20
+   1:7248-7249  spp5: 1:7247 a1,10,27,4a         ldw   R4a,2710 | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  spp5: 1:7255 a1,60,22,4a         ldw   R4a,2260 | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72b2-72b2  spp5: 1:72b1 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:72bd-72be  spp5: 1:72bc a1,1c,00,4e         ldw   R4e,1c | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  spp5: 1:72cc a1,30,11,4e         ldw   R4e,1130 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:72df-72df  spp5: 1:72de ad,06,48            ldzbw R48,6 | bbs4: ad,08,48            ldzbw R48,8
+   1:7594-7594  spp5: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:75b2-75b2  spp5: 1:75b1 89,e6,00,4c         cmpw  R4c,e6 | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  spp5: 1:75bf 6d,a0,00,4c         ml2w  R4c,a0 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  spp5: 1:75c3 6d,a0,00,50         ml2w  R50,a0 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7736-7736  spp5: 1:7735 a1,21,00,52         ldw   R52,21 | bbs4: a1,22,00,52         ldw   R52,22
+   1:7819-781a  spp5: 1:7818 89,f1,00,4e         cmpw  R4e,f1 | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  spp5: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7a2f-7a2f  spp5: 1:7a2e 99,06,4a            cmpb  R4a,6 | bbs4: 99,08,4a            cmpb  R4a,8
+   1:7b2c-7b2c  spp5: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+== zxa4 vs bbs4: walked 209, near 2, data 2824 bytes; fingerprints differ
+   1:6b83-6b83  zxa4: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c60  zxa4: 1:6c5e 89,00,00,48         cmpw  R48,0 | bbs4: 89,66,04,48         cmpw  R48,466
+   1:7594-7594  zxa4: 1:7592 89,00,40,4c         cmpw  R4c,4000 | bbs4: 89,00,02,4c         cmpw  R4c,200
+   1:9cc6-9cc6  zxa4: 1:9cc5 99,14,3c            cmpb  R3c,14 | bbs4: 99,3c,3c            cmpb  R3c,3c
+   1:9ce0-9ce1  zxa4: 1:9cdf 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9d04-9d05  zxa4: 1:9d03 89,c0,ff,db         cmpw  Rdb,ffc0 | bbs4: 89,00,c8,db         cmpw  Rdb,c800
+   1:9d0a-9d0b  zxa4: 1:9d09 89,30,75,83         cmpw  R83,7530 | bbs4: 89,60,6d,83         cmpw  R83,6d60
+   1:9d1d-9d1e  zxa4: 1:9d1c 89,10,0e,46         cmpw  R46,e10 | bbs4: 89,3c,00,46         cmpw  R46,3c
+   1:9f83-9f83  zxa4: 1:9f81 a1,00,03,3c         ldw   R3c,300 | bbs4: a1,00,02,3c         ldw   R3c,200
+   1:a121-a122  zxa4: 1:a120 89,70,17,83         cmpw  R83,1770 | bbs4: 89,88,13,83         cmpw  R83,1388
+   1:a127-a128  zxa4: 1:a126 89,e8,1c,83         cmpw  R83,1ce8 | bbs4: 89,40,1f,83         cmpw  R83,1f40
+   1:a131-a132  zxa4: 1:a130 89,66,16,36         cmpw  R36,1666 | bbs4: 89,9a,19,36         cmpw  R36,199a
+   1:a137-a138  zxa4: 1:a136 89,9a,39,36         cmpw  R36,399a | bbs4: 89,cd,4c,36         cmpw  R36,4ccd
+   1:a142-a142  zxa4: 1:a141 99,6e,79            cmpb  R79,6e | bbs4: 99,73,79            cmpb  R79,73
+   1:a3be-a3be  zxa4: 1:a3bd 89,19,00,36         cmpw  R36,19 | bbs4: 89,29,00,36         cmpw  R36,29
+   1:a3c4-a3c4  zxa4: 1:a3c3 a1,19,00,36         ldw   R36,19 | bbs4: a1,29,00,36         ldw   R36,29
+   1:a3c8-a3c8  zxa4: 1:a3c7 89,e7,ff,36         cmpw  R36,ffe7 | bbs4: 89,d7,ff,36         cmpw  R36,ffd7
+   1:a3ce-a3ce  zxa4: 1:a3cd a1,e7,ff,36         ldw   R36,ffe7 | bbs4: a1,d7,ff,36         ldw   R36,ffd7
+   1:a708-a708  zxa4: 1:a707 b1,18,46            ldb   R46,18 | bbs4: b1,0a,46            ldb   R46,a
+   1:a7c0-a7c0  zxa4: 1:a7bf 99,00,34            cmpb  R34,0 | bbs4: 99,0a,34            cmpb  R34,a
+   1:a7da-a7da  zxa4: 1:a7d9 b1,01,25            ldb   R25,1 | bbs4: b1,03,25            ldb   R25,3
+   1:a7dd-a7dd  zxa4: 1:a7dc a1,0c,00,2a         ldw   R2a,c | bbs4: a1,08,00,2a         ldw   R2a,8
+   1:a82c-a82c  zxa4: 1:a82b ad,0c,34            ldzbw R34,c | bbs4: ad,0e,34            ldzbw R34,e
+   1:a831-a831  zxa4: 1:a830 ad,7d,34            ldzbw R34,7d | bbs4: ad,0e,34            ldzbw R34,e
+   1:a949-a949  zxa4: 1:a948 a1,00,00,38         ldw   R38,0 | bbs4: a1,82,00,38         ldw   R38,82
+== drosos-stock vs dnl0-256k: walked 0, near 2, data 699 bytes; fingerprints equal
+== stock-read-cesar vs dnl0-256k: walked 0, near 1, data 36 bytes; fingerprints equal
+== 12be-ngic9b3-256k vs 12af-ngic9a5-256k: walked 0, near 2, data 3177 bytes; fingerprints equal
+== 12bf-ngic9be-256k vs 12af-ngic9a5-256k: walked 0, near 1, data 3150 bytes; fingerprints equal
+== 12cd-ngic9cf-256k vs 12af-ngic9a5-256k: walked 0, near 3, data 4709 bytes; fingerprints equal
+== 12fd-ngic9f9-256k vs 12af-ngic9a5-256k: walked 0, near 2, data 3334 bytes; fingerprints equal
+== 12vc-ngic9v7-256k vs 12af-ngic9a5-256k: walked 0, near 3, data 4872 bytes; fingerprints equal
+== 12wd-ngic9wg-256k vs 12af-ngic9a5-256k: walked 0, near 3, data 3786 bytes; fingerprints equal
+== 12ze-ngic9z4-256k vs 12af-ngic9a5-256k: walked 0, near 1, data 3518 bytes; fingerprints equal
+== 22ab-ngic9aj-256k vs 12af-ngic9a5-256k: walked 0, near 3, data 3784 bytes; fingerprints equal
+== 12be-au3-ngic9b3 vs 12af-ngic9a5-256k: walked 0, near 2, data 3177 bytes; fingerprints equal
+== 12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4 vs 12af-ngic9a5-256k: walked 0, near 1, data 3536 bytes; fingerprints equal
+== 12xc-au3-vct-i6-auto-sedan-ngic9x8 vs 12af-ngic9a5-256k: walked 0, near 2, data 5839 bytes; fingerprints equal
+== 12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x vs 22va-ngica2z-256k: walked 0, near 1, data 416 bytes; fingerprints equal
+== jcol-170919c2-nw vs dnl0-256k: walked 196, near 3, data 4383 bytes; fingerprints differ
+   0:f5e8-f5ee  jcol-170919c2-nw: 0:f5e8 b1,6d,46            ldb   R46,6d | dnl0-256k: b3,01,c0,07,46      ldb   R46,[R0+7c0]
+   0:f5f0-f5f0  jcol-170919c2-nw: 0:f5f0 df,07               je    f5f9 | dnl0-256k: d7,07               jne   f5f9
+   8:33ba-33ba  jcol-170919c2-nw: 8:33b8 91,40,09            orb   R9,40 | dnl0-256k: 91,40,89            orb   R89,40
+   8:f80f-f811  jcol-170919c2-nw: 8:f80f ef,45,07            call  ff57 | dnl0-256k: 71,ef,90            an2b  R90,ef
+   8:ff57-ff68  jcol-170919c2-nw: 8:ff57 71,ef,90            an2b  R90,ef | dnl0-256k: ff                  nop
+   8:ff6a-ff71  jcol-170919c2-nw: 8:ff67 89,fe,ff,36         cmpw  R36,fffe | dnl0-256k: ff                  nop
+   8:ff74-ff8e  jcol-170919c2-nw: 8:ff71 89,ff,ff,36         cmpw  R36,ffff | dnl0-256k: ff                  nop
+   8:ff90-ffbb  jcol-170919c2-nw: 8:ff8d 89,fe,ff,36         cmpw  R36,fffe | dnl0-256k: ff                  nop
+   8:ffbd-fffe  jcol-170919c2-nw: 8:ffba 89,fe,ff,36         cmpw  R36,fffe | dnl0-256k: ff                  nop
+   9:9514-9514  jcol-170919c2-nw: 9:9514 04                  !INV! 04 | dnl0-256k: 0c,07,24            shrdw R24,7
+   9:97aa-97b6  jcol-170919c2-nw: 9:97aa 20,0b               sjmp  97b7 | dnl0-256k: 36,92,18            jnb   B6,R92,97c5
+   9:97c2-97c4  jcol-170919c2-nw: 9:97c2 ff                  nop | dnl0-256k: 3e,8d,05            jb    B6,R8d,97ca
+   9:982a-982a  jcol-170919c2-nw: 9:9829 d3,02               jnc   982d | dnl0-256k: d3,0a               jnc   9835
+   9:df5c-df5d  jcol-170919c2-nw: 9:df5c 00                  skip | dnl0-256k: 20,69               sjmp  dfc7
+   9:e5b9-e5b9  jcol-170919c2-nw: 9:e5b9 d9,05               jgtu  e5c0 | dnl0-256k: db,05               jc    e5c0
+== jcol-170919c2-nw vs drosos-stock: walked 196, near 3, data 4027 bytes; fingerprints differ
+   0:f5e8-f5ee  jcol-170919c2-nw: 0:f5e8 b1,6d,46            ldb   R46,6d | drosos-stock: b3,01,c0,07,46      ldb   R46,[R0+7c0]
+   0:f5f0-f5f0  jcol-170919c2-nw: 0:f5f0 df,07               je    f5f9 | drosos-stock: d7,07               jne   f5f9
+   8:33ba-33ba  jcol-170919c2-nw: 8:33b8 91,40,09            orb   R9,40 | drosos-stock: 91,40,89            orb   R89,40
+   8:f80f-f811  jcol-170919c2-nw: 8:f80f ef,45,07            call  ff57 | drosos-stock: 71,ef,90            an2b  R90,ef
+   8:ff57-ff68  jcol-170919c2-nw: 8:ff57 71,ef,90            an2b  R90,ef | drosos-stock: ff                  nop
+   8:ff6a-ff71  jcol-170919c2-nw: 8:ff67 89,fe,ff,36         cmpw  R36,fffe | drosos-stock: ff                  nop
+   8:ff74-ff8e  jcol-170919c2-nw: 8:ff71 89,ff,ff,36         cmpw  R36,ffff | drosos-stock: ff                  nop
+   8:ff90-ffbb  jcol-170919c2-nw: 8:ff8d 89,fe,ff,36         cmpw  R36,fffe | drosos-stock: ff                  nop
+   8:ffbd-fffe  jcol-170919c2-nw: 8:ffba 89,fe,ff,36         cmpw  R36,fffe | drosos-stock: ff                  nop
+   9:9514-9514  jcol-170919c2-nw: 9:9514 04                  !INV! 04 | drosos-stock: 0c,07,24            shrdw R24,7
+   9:97aa-97b6  jcol-170919c2-nw: 9:97aa 20,0b               sjmp  97b7 | drosos-stock: 36,92,18            jnb   B6,R92,97c5
+   9:97c2-97c4  jcol-170919c2-nw: 9:97c2 ff                  nop | drosos-stock: 3e,8d,05            jb    B6,R8d,97ca
+   9:982a-982a  jcol-170919c2-nw: 9:9829 d3,02               jnc   982d | drosos-stock: d3,0a               jnc   9835
+   9:df5c-df5d  jcol-170919c2-nw: 9:df5c 00                  skip | drosos-stock: 20,69               sjmp  dfc7
+   9:e5b9-e5b9  jcol-170919c2-nw: 9:e5b9 d9,05               jgtu  e5c0 | drosos-stock: db,05               jc    e5c0
+== jcol-170919c2-nw vs stock-read-cesar: walked 196, near 3, data 4390 bytes; fingerprints differ
+   0:f5e8-f5ee  jcol-170919c2-nw: 0:f5e8 b1,6d,46            ldb   R46,6d | stock-read-cesar: b3,01,c0,07,46      ldb   R46,[R0+7c0]
+   0:f5f0-f5f0  jcol-170919c2-nw: 0:f5f0 df,07               je    f5f9 | stock-read-cesar: d7,07               jne   f5f9
+   8:33ba-33ba  jcol-170919c2-nw: 8:33b8 91,40,09            orb   R9,40 | stock-read-cesar: 91,40,89            orb   R89,40
+   8:f80f-f811  jcol-170919c2-nw: 8:f80f ef,45,07            call  ff57 | stock-read-cesar: 71,ef,90            an2b  R90,ef
+   8:ff57-ff68  jcol-170919c2-nw: 8:ff57 71,ef,90            an2b  R90,ef | stock-read-cesar: ff                  nop
+   8:ff6a-ff71  jcol-170919c2-nw: 8:ff67 89,fe,ff,36         cmpw  R36,fffe | stock-read-cesar: ff                  nop
+   8:ff74-ff8e  jcol-170919c2-nw: 8:ff71 89,ff,ff,36         cmpw  R36,ffff | stock-read-cesar: ff                  nop
+   8:ff90-ffbb  jcol-170919c2-nw: 8:ff8d 89,fe,ff,36         cmpw  R36,fffe | stock-read-cesar: ff                  nop
+   8:ffbd-fffe  jcol-170919c2-nw: 8:ffba 89,fe,ff,36         cmpw  R36,fffe | stock-read-cesar: ff                  nop
+   9:9514-9514  jcol-170919c2-nw: 9:9514 04                  !INV! 04 | stock-read-cesar: 0c,07,24            shrdw R24,7
+   9:97aa-97b6  jcol-170919c2-nw: 9:97aa 20,0b               sjmp  97b7 | stock-read-cesar: 36,92,18            jnb   B6,R92,97c5
+   9:97c2-97c4  jcol-170919c2-nw: 9:97c2 ff                  nop | stock-read-cesar: 3e,8d,05            jb    B6,R8d,97ca
+   9:982a-982a  jcol-170919c2-nw: 9:9829 d3,02               jnc   982d | stock-read-cesar: d3,0a               jnc   9835
+   9:df5c-df5d  jcol-170919c2-nw: 9:df5c 00                  skip | stock-read-cesar: 20,69               sjmp  dfc7
+   9:e5b9-e5b9  jcol-170919c2-nw: 9:e5b9 d9,05               jgtu  e5c0 | stock-read-cesar: db,05               jc    e5c0
+== 22va-ngica2z-256k vs 12af-ngic9a5-256k: walked 35051, near 57, data 6220 bytes; fingerprints differ
+   0:20b8-20b8  22va-ngica2z-256k: 0:20b5 10,08,e7,a3,8c      rombank 8; jump  ad5d | 12af-ngic9a5-256k: 10,08,e7,97,8c      rombank 8; jump  ad51
+   0:2103-2103  22va-ngica2z-256k: 0:2100 10,08,e7,d0,55      rombank 8; jump  76d5 | 12af-ngic9a5-256k: 10,08,e7,c4,55      rombank 8; jump  76c9
+   0:2132-2132  22va-ngica2z-256k: 0:212f 10,08,ef,af,8b      rombank 8; call  ace3 | 12af-ngic9a5-256k: 10,08,ef,a3,8b      rombank 8; call  acd7
+   0:218c-218c  22va-ngica2z-256k: 0:2189 10,08,ef,55,8b      rombank 8; call  ace3 | 12af-ngic9a5-256k: 10,08,ef,49,8b      rombank 8; call  acd7
+   0:238f-238f  22va-ngica2z-256k: 0:238c 10,08,ef,f0,8a      rombank 8; call  ae81 | 12af-ngic9a5-256k: 10,08,ef,e4,8a      rombank 8; call  ae75
+   0:32a7-32a7  22va-ngica2z-256k: 0:32a4 10,08,ef,d8,7b      rombank 8; call  ae81 | 12af-ngic9a5-256k: 10,08,ef,cc,7b      rombank 8; call  ae75
+   0:3b39-3b39  22va-ngica2z-256k: 0:3b36 10,08,ef,46,73      rombank 8; call  ae81 | 12af-ngic9a5-256k: 10,08,ef,3a,73      rombank 8; call  ae75
+   0:3b6c-3b6c  22va-ngica2z-256k: 0:3b69 10,08,ef,13,73      rombank 8; call  ae81 | 12af-ngic9a5-256k: 10,08,ef,07,73      rombank 8; call  ae75
+   0:3bff-3bff  22va-ngica2z-256k: 0:3bfc 10,08,ef,2f,8b      rombank 8; call  c730 | 12af-ngic9a5-256k: 10,08,ef,23,8b      rombank 8; call  c724
+   0:410e-410e  22va-ngica2z-256k: 0:410b 10,08,ef,51,86      rombank 8; call  c761 | 12af-ngic9a5-256k: 10,08,ef,45,86      rombank 8; call  c755
+   0:4140-4140  22va-ngica2z-256k: 0:413d 10,08,ef,2f,86      rombank 8; call  c771 | 12af-ngic9a5-256k: 10,08,ef,23,86      rombank 8; call  c765
+   0:415a-415a  22va-ngica2z-256k: 0:4157 10,08,ef,0d,86      rombank 8; call  c769 | 12af-ngic9a5-256k: 10,08,ef,01,86      rombank 8; call  c75d
+   0:4183-4183  22va-ngica2z-256k: 0:4180 10,08,ef,f4,85      rombank 8; call  c779 | 12af-ngic9a5-256k: 10,08,ef,e8,85      rombank 8; call  c76d
+   1:86fc-86fc  22va-ngica2z-256k: 1:86f9 10,08,e7,5f,26      rombank 8; jump  ad5d | 12af-ngic9a5-256k: 10,08,e7,53,26      rombank 8; jump  ad51
+   1:8747-8747  22va-ngica2z-256k: 1:8744 10,08,e7,8c,ef      rombank 8; jump  76d5 | 12af-ngic9a5-256k: 10,08,e7,80,ef      rombank 8; jump  76c9
+   8:20a6-20a6  22va-ngica2z-256k: 8:20a5 e7,b5,8c            jump  ad5d | 12af-ngic9a5-256k: e7,a9,8c            jump  ad51
+   8:20d3-20d4  22va-ngica2z-256k: 8:20d2 e7,00,56            jump  76d5 | 12af-ngic9a5-256k: e7,f4,55            jump  76c9
+   8:217c-217c  22va-ngica2z-256k: 8:217b ef,55,d8            call  f9d3 | 12af-ngic9a5-256k: ef,49,d8            call  f9c7
+   8:2259-2259  22va-ngica2z-256k: 8:2258 ef,51,d9            call  fbac | 12af-ngic9a5-256k: ef,45,d9            call  fba0
+   8:2303-2303  22va-ngica2z-256k: 8:2302 ef,ce,cf            call  f2d3 | 12af-ngic9a5-256k: ef,c2,cf            call  f2c7
+   8:2312-2312  22va-ngica2z-256k: 8:2311 ef,bf,cf            call  f2d3 | 12af-ngic9a5-256k: ef,b3,cf            call  f2c7
+   8:2374-2374  22va-ngica2z-256k: 8:2373 ef,5d,cf            call  f2d3 | 12af-ngic9a5-256k: ef,51,cf            call  f2c7
+   8:240b-240b  22va-ngica2z-256k: 8:240a ef,c6,ce            call  f2d3 | 12af-ngic9a5-256k: ef,ba,ce            call  f2c7
+   8:242c-242c  22va-ngica2z-256k: 8:242b ef,a5,ce            call  f2d3 | 12af-ngic9a5-256k: ef,99,ce            call  f2c7
+   8:24f4-24f5  22va-ngica2z-256k: 8:24f3 ef,00,53            call  77f6 | 12af-ngic9a5-256k: ef,f4,52            call  77ea
+== wadc-updated-to-wade-n9xj6d7 vs 12af-ngic9a5-256k: walked 60298, near 216, data 30440 bytes; fingerprints differ
+   0:2063-2064  wadc-updated-to-wade-n9xj6d7: 0:2060 10,08,e7,1c,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,87,14      rombank 8; jump  34ec
+   0:2068-2069  wadc-updated-to-wade-n9xj6d7: 0:2065 10,08,e7,17,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,82,14      rombank 8; jump  34ec
+   0:206d-206e  wadc-updated-to-wade-n9xj6d7: 0:206a 10,08,e7,12,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,7d,14      rombank 8; jump  34ec
+   0:2072-2073  wadc-updated-to-wade-n9xj6d7: 0:206f 10,08,e7,0d,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,78,14      rombank 8; jump  34ec
+   0:2077-2078  wadc-updated-to-wade-n9xj6d7: 0:2074 10,08,e7,08,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,73,14      rombank 8; jump  34ec
+   0:207c-207d  wadc-updated-to-wade-n9xj6d7: 0:2079 10,08,e7,03,10      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,6e,14      rombank 8; jump  34ec
+   0:2081-2082  wadc-updated-to-wade-n9xj6d7: 0:207e 10,08,e7,fe,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,69,14      rombank 8; jump  34ec
+   0:2086-2087  wadc-updated-to-wade-n9xj6d7: 0:2083 10,08,e7,f9,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,64,14      rombank 8; jump  34ec
+   0:208b-208c  wadc-updated-to-wade-n9xj6d7: 0:2088 10,08,e7,f4,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,5f,14      rombank 8; jump  34ec
+   0:2090-2091  wadc-updated-to-wade-n9xj6d7: 0:208d 10,08,e7,ef,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,5a,14      rombank 8; jump  34ec
+   0:2095-2096  wadc-updated-to-wade-n9xj6d7: 0:2092 10,08,e7,ea,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,55,14      rombank 8; jump  34ec
+   0:209a-209b  wadc-updated-to-wade-n9xj6d7: 0:2097 10,08,e7,e5,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,50,14      rombank 8; jump  34ec
+   0:209f-20a0  wadc-updated-to-wade-n9xj6d7: 0:209c 10,08,e7,e0,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,4b,14      rombank 8; jump  34ec
+   0:20a4-20a5  wadc-updated-to-wade-n9xj6d7: 0:20a1 10,08,e7,db,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,46,14      rombank 8; jump  34ec
+   0:20a9-20aa  wadc-updated-to-wade-n9xj6d7: 0:20a6 10,08,e7,d6,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,41,14      rombank 8; jump  34ec
+   0:20ae-20af  wadc-updated-to-wade-n9xj6d7: 0:20ab 10,08,e7,d1,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,3c,14      rombank 8; jump  34ec
+   0:20b3-20b4  wadc-updated-to-wade-n9xj6d7: 0:20b0 10,08,e7,cc,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,37,14      rombank 8; jump  34ec
+   0:20b8-20b9  wadc-updated-to-wade-n9xj6d7: 0:20b5 10,08,e7,67,7f      rombank 8; jump  a021 | 12af-ngic9a5-256k: 10,08,e7,97,8c      rombank 8; jump  ad51
+   0:20bd-20be  wadc-updated-to-wade-n9xj6d7: 0:20ba 10,08,e7,b5,0c      rombank 8; jump  2d74 | 12af-ngic9a5-256k: 10,08,e7,be,0e      rombank 8; jump  2f7d
+   0:20c2-20c3  wadc-updated-to-wade-n9xj6d7: 0:20bf 10,08,e7,bd,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,28,14      rombank 8; jump  34ec
+   0:20c7-20c8  wadc-updated-to-wade-n9xj6d7: 0:20c4 10,08,e7,b8,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,23,14      rombank 8; jump  34ec
+   0:20cc-20cd  wadc-updated-to-wade-n9xj6d7: 0:20c9 10,08,e7,b3,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,1e,14      rombank 8; jump  34ec
+   0:20d1-20d2  wadc-updated-to-wade-n9xj6d7: 0:20ce 10,08,e7,ae,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,19,14      rombank 8; jump  34ec
+   0:20d6-20d7  wadc-updated-to-wade-n9xj6d7: 0:20d3 10,08,e7,a9,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,14,14      rombank 8; jump  34ec
+   0:20db-20dc  wadc-updated-to-wade-n9xj6d7: 0:20d8 10,08,e7,a4,0f      rombank 8; jump  3081 | 12af-ngic9a5-256k: 10,08,e7,0f,14      rombank 8; jump  34ec
+== wana-au1-n9xl1n6 vs 12af-ngic9a5-256k: walked 57642, near 215, data 31773 bytes; fingerprints differ
+   0:2063-2064  wana-au1-n9xl1n6: 0:2060 10,08,e7,cd,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,87,14      rombank 8; jump  34ec
+   0:2068-2069  wana-au1-n9xl1n6: 0:2065 10,08,e7,c8,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,82,14      rombank 8; jump  34ec
+   0:206d-206e  wana-au1-n9xl1n6: 0:206a 10,08,e7,c3,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,7d,14      rombank 8; jump  34ec
+   0:2072-2073  wana-au1-n9xl1n6: 0:206f 10,08,e7,be,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,78,14      rombank 8; jump  34ec
+   0:2077-2078  wana-au1-n9xl1n6: 0:2074 10,08,e7,b9,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,73,14      rombank 8; jump  34ec
+   0:207c-207d  wana-au1-n9xl1n6: 0:2079 10,08,e7,b4,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,6e,14      rombank 8; jump  34ec
+   0:2081-2082  wana-au1-n9xl1n6: 0:207e 10,08,e7,af,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,69,14      rombank 8; jump  34ec
+   0:2086-2087  wana-au1-n9xl1n6: 0:2083 10,08,e7,aa,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,64,14      rombank 8; jump  34ec
+   0:208b-208c  wana-au1-n9xl1n6: 0:2088 10,08,e7,a5,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,5f,14      rombank 8; jump  34ec
+   0:2090-2091  wana-au1-n9xl1n6: 0:208d 10,08,e7,a0,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,5a,14      rombank 8; jump  34ec
+   0:2095-2096  wana-au1-n9xl1n6: 0:2092 10,08,e7,9b,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,55,14      rombank 8; jump  34ec
+   0:209a-209b  wana-au1-n9xl1n6: 0:2097 10,08,e7,96,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,50,14      rombank 8; jump  34ec
+   0:209f-20a0  wana-au1-n9xl1n6: 0:209c 10,08,e7,91,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,4b,14      rombank 8; jump  34ec
+   0:20a4-20a5  wana-au1-n9xl1n6: 0:20a1 10,08,e7,8c,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,46,14      rombank 8; jump  34ec
+   0:20a9-20aa  wana-au1-n9xl1n6: 0:20a6 10,08,e7,87,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,41,14      rombank 8; jump  34ec
+   0:20ae-20af  wana-au1-n9xl1n6: 0:20ab 10,08,e7,82,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,3c,14      rombank 8; jump  34ec
+   0:20b3-20b4  wana-au1-n9xl1n6: 0:20b0 10,08,e7,7d,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,37,14      rombank 8; jump  34ec
+   0:20b8-20b9  wana-au1-n9xl1n6: 0:20b5 10,08,e7,d9,87      rombank 8; jump  a893 | 12af-ngic9a5-256k: 10,08,e7,97,8c      rombank 8; jump  ad51
+   0:20bd-20bd  wana-au1-n9xl1n6: 0:20ba 10,08,e7,57,0e      rombank 8; jump  2f16 | 12af-ngic9a5-256k: 10,08,e7,be,0e      rombank 8; jump  2f7d
+   0:20c2-20c3  wana-au1-n9xl1n6: 0:20bf 10,08,e7,6e,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,28,14      rombank 8; jump  34ec
+   0:20c7-20c8  wana-au1-n9xl1n6: 0:20c4 10,08,e7,69,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,23,14      rombank 8; jump  34ec
+   0:20cc-20cd  wana-au1-n9xl1n6: 0:20c9 10,08,e7,64,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,1e,14      rombank 8; jump  34ec
+   0:20d1-20d2  wana-au1-n9xl1n6: 0:20ce 10,08,e7,5f,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,19,14      rombank 8; jump  34ec
+   0:20d6-20d7  wana-au1-n9xl1n6: 0:20d3 10,08,e7,5a,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,14,14      rombank 8; jump  34ec
+   0:20db-20dc  wana-au1-n9xl1n6: 0:20d8 10,08,e7,55,12      rombank 8; jump  3332 | 12af-ngic9a5-256k: 10,08,e7,0f,14      rombank 8; jump  34ec
+== wana-au1-n9xl1n6 vs wadc-updated-to-wade-n9xj6d7: walked 58644, near 234, data 29248 bytes; fingerprints differ
+   0:2063-2064  wana-au1-n9xl1n6: 0:2060 10,08,e7,cd,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,1c,10      rombank 8; jump  3081
+   0:2068-2069  wana-au1-n9xl1n6: 0:2065 10,08,e7,c8,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,17,10      rombank 8; jump  3081
+   0:206d-206e  wana-au1-n9xl1n6: 0:206a 10,08,e7,c3,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,12,10      rombank 8; jump  3081
+   0:2072-2073  wana-au1-n9xl1n6: 0:206f 10,08,e7,be,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,0d,10      rombank 8; jump  3081
+   0:2077-2078  wana-au1-n9xl1n6: 0:2074 10,08,e7,b9,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,08,10      rombank 8; jump  3081
+   0:207c-207d  wana-au1-n9xl1n6: 0:2079 10,08,e7,b4,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,03,10      rombank 8; jump  3081
+   0:2081-2082  wana-au1-n9xl1n6: 0:207e 10,08,e7,af,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,fe,0f      rombank 8; jump  3081
+   0:2086-2087  wana-au1-n9xl1n6: 0:2083 10,08,e7,aa,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,f9,0f      rombank 8; jump  3081
+   0:208b-208c  wana-au1-n9xl1n6: 0:2088 10,08,e7,a5,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,f4,0f      rombank 8; jump  3081
+   0:2090-2091  wana-au1-n9xl1n6: 0:208d 10,08,e7,a0,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,ef,0f      rombank 8; jump  3081
+   0:2095-2096  wana-au1-n9xl1n6: 0:2092 10,08,e7,9b,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,ea,0f      rombank 8; jump  3081
+   0:209a-209b  wana-au1-n9xl1n6: 0:2097 10,08,e7,96,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,e5,0f      rombank 8; jump  3081
+   0:209f-20a0  wana-au1-n9xl1n6: 0:209c 10,08,e7,91,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,e0,0f      rombank 8; jump  3081
+   0:20a4-20a5  wana-au1-n9xl1n6: 0:20a1 10,08,e7,8c,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,db,0f      rombank 8; jump  3081
+   0:20a9-20aa  wana-au1-n9xl1n6: 0:20a6 10,08,e7,87,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,d6,0f      rombank 8; jump  3081
+   0:20ae-20af  wana-au1-n9xl1n6: 0:20ab 10,08,e7,82,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,d1,0f      rombank 8; jump  3081
+   0:20b3-20b4  wana-au1-n9xl1n6: 0:20b0 10,08,e7,7d,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,cc,0f      rombank 8; jump  3081
+   0:20b8-20b9  wana-au1-n9xl1n6: 0:20b5 10,08,e7,d9,87      rombank 8; jump  a893 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,67,7f      rombank 8; jump  a021
+   0:20bd-20be  wana-au1-n9xl1n6: 0:20ba 10,08,e7,57,0e      rombank 8; jump  2f16 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,b5,0c      rombank 8; jump  2d74
+   0:20c2-20c3  wana-au1-n9xl1n6: 0:20bf 10,08,e7,6e,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,bd,0f      rombank 8; jump  3081
+   0:20c7-20c8  wana-au1-n9xl1n6: 0:20c4 10,08,e7,69,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,b8,0f      rombank 8; jump  3081
+   0:20cc-20cd  wana-au1-n9xl1n6: 0:20c9 10,08,e7,64,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,b3,0f      rombank 8; jump  3081
+   0:20d1-20d2  wana-au1-n9xl1n6: 0:20ce 10,08,e7,5f,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,ae,0f      rombank 8; jump  3081
+   0:20d6-20d7  wana-au1-n9xl1n6: 0:20d3 10,08,e7,5a,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,a9,0f      rombank 8; jump  3081
+   0:20db-20dc  wana-au1-n9xl1n6: 0:20d8 10,08,e7,55,12      rombank 8; jump  3332 | wadc-updated-to-wade-n9xj6d7: 10,08,e7,a4,0f      rombank 8; jump  3081
+== jje1 vs bbs4: walked 56454, near 107, data 6035 bytes; fingerprints differ
+   1:675e-675e  jje1: 1:675a 10,08,a3,4f,34,fb,50rombank 8; ldw   R50,[R4e+fb34] | bbs4: 10,08,a3,4f,38,fb,50rombank 8; ldw   R50,[R4e+fb38]
+   1:6b21-6b21  jje1: 1:6b20 89,0d,00,4a         cmpw  R4a,d | bbs4: 89,09,00,4a         cmpw  R4a,9
+   1:6b83-6b83  jje1: 1:6b82 ad,00,50            ldzbw R50,0 | bbs4: ad,35,50            ldzbw R50,35
+   1:6c5f-6c5f  jje1: 1:6c5e 89,cd,04,48         cmpw  R48,4cd | bbs4: 89,66,04,48         cmpw  R48,466
+   1:6e31-6e31  jje1: 1:6e30 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:6f75-6f75  jje1: 1:6f74 89,b0,00,48         cmpw  R48,b0 | bbs4: 89,b8,00,48         cmpw  R48,b8
+   1:7057-7057  jje1: 1:7056 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:71cb-71cb  jje1: 1:71ca 75,07,4a            ad2b  R4a,7 | bbs4: 75,01,4a            ad2b  R4a,1
+   1:7248-7249  jje1: 1:7247 a1,4c,1d,4a         ldw   R4a,1d4c | bbs4: a1,08,07,4a         ldw   R4a,708
+   1:7256-7257  jje1: 1:7255 a1,9c,18,4a         ldw   R4a,189c | bbs4: a1,40,06,4a         ldw   R4a,640
+   1:72bd-72be  jje1: 1:72bc a1,3c,0f,4e         ldw   R4e,f3c | bbs4: a1,e0,15,4e         ldw   R4e,15e0
+   1:72cd-72ce  jje1: 1:72cc a1,a0,0f,4e         ldw   R4e,fa0 | bbs4: a1,70,17,4e         ldw   R4e,1770
+   1:744b-744c  jje1: 1:744a 89,10,40,83         cmpw  R83,4010 | bbs4: 89,80,3e,83         cmpw  R83,3e80
+   1:75b2-75b2  jje1: 1:75b1 89,cd,00,4c         cmpw  R4c,cd | bbs4: 89,e9,00,4c         cmpw  R4c,e9
+   1:75c0-75c0  jje1: 1:75bf 6d,60,00,4c         ml2w  R4c,60 | bbs4: 6d,c0,00,4c         ml2w  R4c,c0
+   1:75c4-75c4  jje1: 1:75c3 6d,60,00,50         ml2w  R50,60 | bbs4: 6d,c0,00,50         ml2w  R50,c0
+   1:7819-7819  jje1: 1:7818 89,5b,01,4e         cmpw  R4e,15b | bbs4: 89,50,01,4e         cmpw  R4e,150
+   1:78da-78db  jje1: 1:78d9 89,9a,19,4c         cmpw  R4c,199a | bbs4: 89,1f,05,4c         cmpw  R4c,51f
+   1:7b2c-7b2c  jje1: 1:7b2b 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:7bf1-7bf1  jje1: 1:7bf0 99,01,00            cmpb  R0,1 | bbs4: 99,00,00            cmpb  R0,0
+   1:7cdb-7cdc  jje1: 1:7cda a1,29,9c,48         ldw   R48,9c29 | bbs4: a1,cd,8c,48         ldw   R48,8ccd
+   1:8597-8597  jje1: 1:8596 99,00,00            cmpb  R0,0 | bbs4: 99,01,00            cmpb  R0,1
+   1:8660-8660  jje1: 1:865d 10,08,ef,18,f4      rombank 8; call  7a7a | bbs4: 10,08,ef,1c,f4      rombank 8; call  7a7e
+   1:8669-8669  jje1: 1:8666 10,08,ef,0f,f4      rombank 8; call  7a7a | bbs4: 10,08,ef,13,f4      rombank 8; call  7a7e
+   1:8700-8700  jje1: 1:86fd 10,08,ef,78,f3      rombank 8; call  7a7a | bbs4: 10,08,ef,7c,f3      rombank 8; call  7a7e
+== xdt2 vs bbs4: walked 92990, near 85, data 16545 bytes; fingerprints differ
+   1:2010-2016 (inline argument or vector bytes)
+   1:2018-2018 (inline argument or vector bytes)
+   1:201a-201a (inline argument or vector bytes)
+   1:201c-201c (inline argument or vector bytes)
+   1:201e-201e (inline argument or vector bytes)
+   1:2020-2020 (inline argument or vector bytes)
+   1:2022-2022 (inline argument or vector bytes)
+   1:2024-2024 (inline argument or vector bytes)
+   1:2026-2026 (inline argument or vector bytes)
+   1:2028-2028 (inline argument or vector bytes)
+   1:202a-202a (inline argument or vector bytes)
+   1:202c-202c (inline argument or vector bytes)
+   1:202e-202e (inline argument or vector bytes)
+   1:2030-2030 (inline argument or vector bytes)
+   1:2032-2032 (inline argument or vector bytes)
+   1:2034-2036 (inline argument or vector bytes)
+   1:2038-2038 (inline argument or vector bytes)
+   1:203a-203a (inline argument or vector bytes)
+   1:203c-203c (inline argument or vector bytes)
+   1:203e-203e (inline argument or vector bytes)
+   1:2040-2040 (inline argument or vector bytes)
+   1:2042-2042 (inline argument or vector bytes)
+   1:2044-2044 (inline argument or vector bytes)
+   1:2046-2046 (inline argument or vector bytes)
+   1:2048-2048 (inline argument or vector bytes)
+== mpon-200601b3b2 vs cbr2: walked 80318, near 84, data 21938 bytes; fingerprints differ
+   0:207b-207c  mpon-200601b3b2: 0:2078 10,01,e7,19,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,89,be      rombank 1; jump  df06
+   0:2080-2081  mpon-200601b3b2: 0:207d 10,01,e7,14,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,84,be      rombank 1; jump  df06
+   0:2085-2086  mpon-200601b3b2: 0:2082 10,01,e7,0f,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,7f,be      rombank 1; jump  df06
+   0:208a-208b  mpon-200601b3b2: 0:2087 10,01,e7,0a,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,7a,be      rombank 1; jump  df06
+   0:208f-2090  mpon-200601b3b2: 0:208c 10,01,e7,05,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,75,be      rombank 1; jump  df06
+   0:2094-2095  mpon-200601b3b2: 0:2091 10,01,e7,00,bf      rombank 1; jump  df96 | cbr2: 10,01,e7,70,be      rombank 1; jump  df06
+   0:2099-2099  mpon-200601b3b2: 0:2096 10,01,e7,fb,be      rombank 1; jump  df96 | cbr2: 10,01,e7,6b,be      rombank 1; jump  df06
+   0:209e-209e  mpon-200601b3b2: 0:209b 10,01,e7,f6,be      rombank 1; jump  df96 | cbr2: 10,01,e7,66,be      rombank 1; jump  df06
+   0:20a3-20a3  mpon-200601b3b2: 0:20a0 10,01,e7,f1,be      rombank 1; jump  df96 | cbr2: 10,01,e7,61,be      rombank 1; jump  df06
+   0:20ae-20ae  mpon-200601b3b2: 0:20ab 10,01,e7,e6,be      rombank 1; jump  df96 | cbr2: 10,01,e7,56,be      rombank 1; jump  df06
+   0:20b3-20b3  mpon-200601b3b2: 0:20b0 10,01,e7,e1,be      rombank 1; jump  df96 | cbr2: 10,01,e7,51,be      rombank 1; jump  df06
+   0:20b8-20b8  mpon-200601b3b2: 0:20b5 10,01,e7,dc,be      rombank 1; jump  df96 | cbr2: 10,01,e7,4c,be      rombank 1; jump  df06
+   0:20bd-20bd  mpon-200601b3b2: 0:20ba 10,01,e7,d7,be      rombank 1; jump  df96 | cbr2: 10,01,e7,47,be      rombank 1; jump  df06
+   0:20c2-20c2  mpon-200601b3b2: 0:20bf 10,01,e7,d2,be      rombank 1; jump  df96 | cbr2: 10,01,e7,42,be      rombank 1; jump  df06
+   0:20c7-20c7  mpon-200601b3b2: 0:20c4 10,01,e7,cd,be      rombank 1; jump  df96 | cbr2: 10,01,e7,3d,be      rombank 1; jump  df06
+   0:20cc-20cc  mpon-200601b3b2: 0:20c9 10,01,e7,c8,be      rombank 1; jump  df96 | cbr2: 10,01,e7,38,be      rombank 1; jump  df06
+   0:20d1-20d1  mpon-200601b3b2: 0:20ce 10,01,e7,c3,be      rombank 1; jump  df96 | cbr2: 10,01,e7,33,be      rombank 1; jump  df06
+   0:20d6-20d6  mpon-200601b3b2: 0:20d3 10,01,e7,be,be      rombank 1; jump  df96 | cbr2: 10,01,e7,2e,be      rombank 1; jump  df06
+   0:20db-20db  mpon-200601b3b2: 0:20d8 10,01,e7,b9,be      rombank 1; jump  df96 | cbr2: 10,01,e7,29,be      rombank 1; jump  df06
+   0:20e0-20e0  mpon-200601b3b2: 0:20dd 10,01,e7,b4,be      rombank 1; jump  df96 | cbr2: 10,01,e7,24,be      rombank 1; jump  df06
+   0:20f0-20f0  mpon-200601b3b2: 0:20ed 10,01,e7,a4,be      rombank 1; jump  df96 | cbr2: 10,01,e7,14,be      rombank 1; jump  df06
+   0:20f5-20f5  mpon-200601b3b2: 0:20f2 10,01,e7,9f,be      rombank 1; jump  df96 | cbr2: 10,01,e7,0f,be      rombank 1; jump  df06
+   0:20fa-20fa  mpon-200601b3b2: 0:20f7 10,01,e7,9a,be      rombank 1; jump  df96 | cbr2: 10,01,e7,0a,be      rombank 1; jump  df06
+   0:20ff-20ff  mpon-200601b3b2: 0:20fc 10,01,e7,95,be      rombank 1; jump  df96 | cbr2: 10,01,e7,05,be      rombank 1; jump  df06
+   0:21be-21bf  mpon-200601b3b2: 0:21bd a1,66,96,46         ldw   R46,9666 | cbr2: a1,dc,95,46         ldw   R46,95dc
+== roger-stock vs dnl0-256k: walked 164457, near 418, data 35142 bytes; fingerprints differ
+   0:2022-2022 (inline argument or vector bytes)
+   0:2024-2024 (inline argument or vector bytes)
+   0:2026-2026 (inline argument or vector bytes)
+   0:2028-2028 (inline argument or vector bytes)
+   0:202a-202a (inline argument or vector bytes)
+   0:202c-202c (inline argument or vector bytes)
+   0:202e-202e (inline argument or vector bytes)
+   0:2030-2030 (inline argument or vector bytes)
+   0:2032-2032 (inline argument or vector bytes)
+   0:2034-2034 (inline argument or vector bytes)
+   0:2036-2036 (inline argument or vector bytes)
+   0:2038-2038 (inline argument or vector bytes)
+   0:203a-203a (inline argument or vector bytes)
+   0:203c-203c (inline argument or vector bytes)
+   0:203e-203e (inline argument or vector bytes)
+   0:2040-2040 (inline argument or vector bytes)
+   0:2042-2042 (inline argument or vector bytes)
+   0:2044-2044 (inline argument or vector bytes)
+   0:2046-2046 (inline argument or vector bytes)
+   0:2048-2048 (inline argument or vector bytes)
+   0:204a-204a (inline argument or vector bytes)
+   0:204c-204c (inline argument or vector bytes)
+   0:204e-204e (inline argument or vector bytes)
+   0:2050-2050 (inline argument or vector bytes)
+   0:2052-2052 (inline argument or vector bytes)
+== 2l2aac-pyaf246 vs dnl0-256k: walked 174856, near 342, data 35619 bytes; fingerprints differ
+   0:2024-2024 (inline argument or vector bytes)
+   0:2026-2026 (inline argument or vector bytes)
+   0:2028-2028 (inline argument or vector bytes)
+   0:202a-202a (inline argument or vector bytes)
+   0:202c-202c (inline argument or vector bytes)
+   0:202e-202e (inline argument or vector bytes)
+   0:2030-2030 (inline argument or vector bytes)
+   0:2032-2032 (inline argument or vector bytes)
+   0:2034-2034 (inline argument or vector bytes)
+   0:2036-2036 (inline argument or vector bytes)
+   0:2038-2038 (inline argument or vector bytes)
+   0:203a-203a (inline argument or vector bytes)
+   0:203c-203c (inline argument or vector bytes)
+   0:203e-203e (inline argument or vector bytes)
+   0:2040-2040 (inline argument or vector bytes)
+   0:2042-2042 (inline argument or vector bytes)
+   0:2044-2044 (inline argument or vector bytes)
+   0:2046-2046 (inline argument or vector bytes)
+   0:2048-2048 (inline argument or vector bytes)
+   0:204a-204a (inline argument or vector bytes)
+   0:204c-204c (inline argument or vector bytes)
+   0:204e-204e (inline argument or vector bytes)
+   0:2050-2050 (inline argument or vector bytes)
+   0:2052-2052 (inline argument or vector bytes)
+   0:2054-2054 (inline argument or vector bytes)
+== 2l2aac-pyaf246 vs jcol-170919c2-nw: walked 175020, near 356, data 35345 bytes; fingerprints differ
+   0:2024-2024 (inline argument or vector bytes)
+   0:2026-2026 (inline argument or vector bytes)
+   0:2028-2028 (inline argument or vector bytes)
+   0:202a-202a (inline argument or vector bytes)
+   0:202c-202c (inline argument or vector bytes)
+   0:202e-202e (inline argument or vector bytes)
+   0:2030-2030 (inline argument or vector bytes)
+   0:2032-2032 (inline argument or vector bytes)
+   0:2034-2034 (inline argument or vector bytes)
+   0:2036-2036 (inline argument or vector bytes)
+   0:2038-2038 (inline argument or vector bytes)
+   0:203a-203a (inline argument or vector bytes)
+   0:203c-203c (inline argument or vector bytes)
+   0:203e-203e (inline argument or vector bytes)
+   0:2040-2040 (inline argument or vector bytes)
+   0:2042-2042 (inline argument or vector bytes)
+   0:2044-2044 (inline argument or vector bytes)
+   0:2046-2046 (inline argument or vector bytes)
+   0:2048-2048 (inline argument or vector bytes)
+   0:204a-204a (inline argument or vector bytes)
+   0:204c-204c (inline argument or vector bytes)
+   0:204e-204e (inline argument or vector bytes)
+   0:2050-2050 (inline argument or vector bytes)
+   0:2052-2052 (inline argument or vector bytes)
+   0:2054-2054 (inline argument or vector bytes)
+== ruth vs dnl0-256k: walked 167113, near 304, data 31631 bytes; fingerprints differ
+   0:2050-2050 (inline argument or vector bytes)
+   0:2052-2052 (inline argument or vector bytes)
+   0:2054-2054 (inline argument or vector bytes)
+   0:2056-2056 (inline argument or vector bytes)
+   0:2058-2058 (inline argument or vector bytes)
+   0:205a-205a (inline argument or vector bytes)
+   0:205c-205f (inline argument or vector bytes)
+   0:2061-2062  ruth: 0:2060 e7,79,1f            jump  3fdc | dnl0-256k: e7,d2,2a            jump  4b35
+   0:2064-2065  ruth: 0:2063 e7,7b,1f            jump  3fe1 | dnl0-256k: e7,d4,2a            jump  4b3a
+   0:2067-2068  ruth: 0:2066 e7,7e,1f            jump  3fe7 | dnl0-256k: e7,d7,2a            jump  4b40
+   0:206a-206b  ruth: 0:2069 e7,81,1f            jump  3fed | dnl0-256k: e7,da,2a            jump  4b46
+   0:206d-206e  ruth: 0:206c e7,84,1f            jump  3ff3 | dnl0-256k: e7,dd,2a            jump  4b4c
+   0:2070-2071  ruth: 0:206f e7,87,1f            jump  3ff9 | dnl0-256k: e7,e0,2a            jump  4b52
+   0:2073-2074  ruth: 0:2072 e7,8a,1f            jump  3fff | dnl0-256k: e7,e3,2a            jump  4b58
+   0:2076-2077  ruth: 0:2075 e7,8d,1f            jump  4005 | dnl0-256k: e7,e6,2a            jump  4b5e
+   0:207b-207c  ruth: 0:2078 10,01,e7,e6,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,90,8b      rombank 1; jump  ac0d
+   0:207e-207f  ruth: 0:207d e7,de,0c            jump  2d5e | dnl0-256k: e7,6b,0f            jump  2feb
+   0:2083-2084  ruth: 0:2080 10,01,e7,de,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,88,8b      rombank 1; jump  ac0d
+   0:2088-2089  ruth: 0:2085 10,01,e7,d9,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,83,8b      rombank 1; jump  ac0d
+   0:208d-208e  ruth: 0:208a 10,01,e7,d4,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,7e,8b      rombank 1; jump  ac0d
+   0:2092-2093  ruth: 0:208f 10,01,e7,cf,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,79,8b      rombank 1; jump  ac0d
+   0:2097-2098  ruth: 0:2094 10,01,e7,ca,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,74,8b      rombank 1; jump  ac0d
+   0:209c-209d  ruth: 0:2099 10,01,e7,c5,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,6f,8b      rombank 1; jump  ac0d
+   0:20a1-20a2  ruth: 0:209e 10,01,e7,c0,66      rombank 1; jump  8763 | dnl0-256k: 10,01,e7,6a,8b      rombank 1; jump  ac0d
+   0:20a4-20a7  ruth: 0:20a3 e7,21,11            jump  31c7 | dnl0-256k: e7,bc,33            jump  5462

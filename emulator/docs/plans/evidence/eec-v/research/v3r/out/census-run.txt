@@ -1,0 +1,53 @@
+ATAFF  eecforum-ruth                              1.6s {'instructions': 36729, 'per_bank': {0: 11105, 1: 43, 8: 16915, 9: 8666}, 'inline_sites': 729, 'unresolved': 9, 'rejected': 10, 'tables': 3}
+CCAQA  eecanalyzer-a4x2                           0.8s {'instructions': 21001, 'per_bank': {1: 3003, 8: 17998}, 'inline_sites': 379, 'unresolved': 2, 'rejected': 4, 'tables': 1}
+CCAQA  eecanalyzer-vml0                           0.8s {'instructions': 21001, 'per_bank': {1: 3003, 8: 17998}, 'inline_sites': 379, 'unresolved': 2, 'rejected': 4, 'tables': 1}
+CDAN4  eecanalyzer-bbs4                           1.5s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-cca1                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-ddx3                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-ddx4                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-fte1                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-ggl4                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-gls0                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-hdd0                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-hpp4                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-hyy1                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-jjt0                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-jpa1                           1.8s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-jzp4                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-kff4                           1.8s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-kza1                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-ljc1                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-llx4                           1.6s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-nnc1                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-nyc0                           2.0s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-pcl4                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-rcx5                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-spp5                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN4  eecanalyzer-zxa4                           1.7s {'instructions': 30154, 'per_bank': {1: 11773, 8: 18381}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 7, 'tables': 3}
+CDAN6  eecanalyzer-jje1                           1.6s {'instructions': 30151, 'per_bank': {1: 11772, 8: 18379}, 'inline_sites': 646, 'unresolved': 8, 'rejected': 4, 'tables': 3}
+CQAB1  eecanalyzer-xdt2                           1.5s {'instructions': 29959, 'per_bank': {1: 11643, 8: 18316}, 'inline_sites': 623, 'unresolved': 8, 'rejected': 35, 'tables': 3}
+CVAF1  pcmhacking-dnl0-256k                       2.2s {'instructions': 48820, 'per_bank': {0: 16877, 1: 43, 8: 14504, 9: 17396}, 'inline_sites': 357, 'unresolved': 11, 'rejected': 12, 'tables': 4}
+CVAF1  pcmhacking-drosos-stock                    2.3s {'instructions': 48820, 'per_bank': {0: 16877, 1: 43, 8: 14504, 9: 17396}, 'inline_sites': 357, 'unresolved': 11, 'rejected': 12, 'tables': 4}
+CVAF1  pcmhacking-stock-read-cesar                2.3s {'instructions': 48820, 'per_bank': {0: 16877, 1: 43, 8: 14504, 9: 17396}, 'inline_sites': 357, 'unresolved': 11, 'rejected': 12, 'tables': 4}
+JCOL   pcmhacking-jcol-170919c2-nw                2.3s {'instructions': 47659, 'per_bank': {0: 16877, 1: 43, 8: 14560, 9: 16179}, 'inline_sites': 355, 'unresolved': 11, 'rejected': 13, 'tables': 4}
+MPAL6  pcmhacking-roger-stock                     2.2s {'instructions': 45550, 'per_bank': {0: 16843, 1: 110, 8: 11808, 9: 16789}, 'inline_sites': 255, 'unresolved': 10, 'rejected': 44, 'tables': 4}
+N9XJ6  pcmhacking-wadc-updated-to-wade-n9xj6d7    1.3s {'instructions': 16398, 'per_bank': {0: 2870, 1: 40, 8: 13448, 9: 40}, 'inline_sites': 349, 'unresolved': 3, 'rejected': 60, 'tables': 9}
+N9XL1  pcmhacking-wana-au1-n9xl1n6                1.2s {'instructions': 17549, 'per_bank': {0: 2910, 1: 40, 8: 14559, 9: 40}, 'inline_sites': 354, 'unresolved': 4, 'rejected': 58, 'tables': 9}
+NGIC9  dantob-12af-ngic9a5-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12be-ngic9b3-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12bf-ngic9be-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12cd-ngic9cf-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12fd-ngic9f9-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12vc-ngic9v7-256k                   1.3s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12wd-ngic9wg-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-12ze-ngic9z4-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  dantob-22ab-ngic9aj-256k                   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  pcmhacking-12be-au3-ngic9b3                1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  pcmhacking-12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4   1.3s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGIC9  pcmhacking-12xc-au3-vct-i6-auto-sedan-ngic9x8   1.3s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 57, 'tables': 9}
+NGICA  dantob-22va-ngica2z-256k                   1.3s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 50, 'tables': 9}
+NGICA  pcmhacking-12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x   1.2s {'instructions': 17914, 'per_bank': {0: 2914, 1: 40, 8: 14920, 9: 40}, 'inline_sites': 357, 'unresolved': 4, 'rejected': 50, 'tables': 9}
+PYAF2  efidynotuning-2l2aac-pyaf246               2.4s {'instructions': 54442, 'per_bank': {0: 17046, 1: 2530, 8: 17229, 9: 17637}, 'inline_sites': 340, 'unresolved': 14, 'rejected': 5, 'tables': 6}
+RZASA  mercury64-mpon-200601b3b2                  2.8s {'instructions': 56070, 'per_bank': {0: 16543, 1: 3772, 8: 17743, 9: 18012}, 'inline_sites': 424, 'unresolved': 24, 'rejected': 5, 'tables': 6}
+RZAU1  mercury64-cbr2                             3.1s {'instructions': 55476, 'per_bank': {0: 16510, 1: 3770, 8: 17147, 9: 18049}, 'inline_sites': 426, 'unresolved': 12, 'rejected': 5, 'tables': 6}
+P3MA   p3m                                        0.5s {'instructions': 9018, 'per_bank': {8: 9018}, 'inline_sites': 219, 'unresolved': 0, 'rejected': 45, 'tables': 4}

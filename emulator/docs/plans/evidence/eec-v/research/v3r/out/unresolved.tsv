@@ -1,0 +1,381 @@
+family	image	site	callee	sandbox_reason	paths	verdict	with_the_flag_the_caller_set	callee_first_instructions
+NGIC9	12af-ngic9a5-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12af-ngic9a5-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12af-ngic9a5-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12af-ngic9a5-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12be-ngic9b3-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12be-ngic9b3-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12be-ngic9b3-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12be-ngic9b3-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12bf-ngic9be-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12bf-ngic9be-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12bf-ngic9be-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12bf-ngic9be-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12cd-ngic9cf-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12cd-ngic9cf-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12cd-ngic9cf-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12cd-ngic9cf-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12fd-ngic9f9-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12fd-ngic9f9-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12fd-ngic9f9-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12fd-ngic9f9-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12vc-ngic9v7-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12vc-ngic9v7-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12vc-ngic9v7-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12vc-ngic9v7-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12wd-ngic9wg-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12wd-ngic9wg-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12wd-ngic9wg-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12wd-ngic9wg-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12ze-ngic9z4-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12ze-ngic9z4-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12ze-ngic9z4-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12ze-ngic9z4-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	22ab-ngic9aj-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	22ab-ngic9aj-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	22ab-ngic9aj-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	22ab-ngic9aj-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGICA	22va-ngica2z-256k	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGICA	22va-ngica2z-256k	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGICA	22va-ngica2z-256k	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGICA	22va-ngica2z-256k	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+CCAQA	a4x2	8:b8ec	8:be71	unresolved:stack above the call frame	nested_inline_known=3 ret0=1	returns, 0 bytes	Rad.1 set: returns, 0 bytes	call 36ea ; an3b Rc7,R8,[Rc2+49] ; !INV! e4
+CCAQA	a4x2	8:becb	8:c075	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		ldw R36,[Re4+86] ; ldw R38,[Re4+82] ; ldw R3a,[Rfc+2e]
+CDAN4	bbs4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	bbs4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	bbs4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	bbs4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	bbs4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	bbs4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	bbs4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	bbs4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	cca1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	cca1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	cca1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	cca1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	cca1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	cca1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	cca1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	cca1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	ddx3	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	ddx3	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	ddx3	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	ddx3	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	ddx3	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	ddx3	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	ddx3	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	ddx3	8:2791	1:9982	unresolved:illegal opcode at 1:3456	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	ddx4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	ddx4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	ddx4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	ddx4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	ddx4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	ddx4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	ddx4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	ddx4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	fte1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	fte1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	fte1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	fte1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	fte1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	fte1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	fte1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	fte1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	ggl4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	ggl4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	ggl4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	ggl4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	ggl4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	ggl4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	ggl4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	ggl4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	gls0	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	gls0	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	gls0	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	gls0	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	gls0	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	gls0	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	gls0	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	gls0	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	hdd0	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	hdd0	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	hdd0	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	hdd0	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	hdd0	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	hdd0	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	hdd0	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	hdd0	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	hpp4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	hpp4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	hpp4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	hpp4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	hpp4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	hpp4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	hpp4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	hpp4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	hyy1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	hyy1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	hyy1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	hyy1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	hyy1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	hyy1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	hyy1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	hyy1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN6	jje1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN6	jje1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN6	jje1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN6	jje1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN6	jje1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN6	jje1	8:ff33	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9ce
+CDAN6	jje1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN6	jje1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	jjt0	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	jjt0	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	jjt0	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	jjt0	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	jjt0	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	jjt0	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	jjt0	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	jjt0	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	jpa1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	jpa1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	jpa1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	jpa1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	jpa1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	jpa1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	jpa1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	jpa1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	jzp4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	jzp4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	jzp4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	jzp4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	jzp4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	jzp4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	jzp4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	jzp4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	kff4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	kff4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	kff4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	kff4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	kff4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	kff4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	kff4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	kff4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	kza1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	kza1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	kza1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	kza1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	kza1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	kza1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	kza1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	kza1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	ljc1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	ljc1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	ljc1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	ljc1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	ljc1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	ljc1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	ljc1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	ljc1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	llx4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	llx4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	llx4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	llx4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	llx4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	llx4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	llx4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	llx4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	nnc1	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	nnc1	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	nnc1	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	nnc1	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	nnc1	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	nnc1	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	nnc1	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	nnc1	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	nyc0	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	nyc0	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	nyc0	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	nyc0	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	nyc0	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	nyc0	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	nyc0	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	nyc0	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	pcl4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	pcl4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	pcl4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	pcl4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	pcl4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	pcl4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	pcl4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	pcl4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	rcx5	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	rcx5	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	rcx5	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	rcx5	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	rcx5	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	rcx5	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	rcx5	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	rcx5	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	spp5	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	spp5	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	spp5	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	spp5	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	spp5	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	spp5	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	spp5	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	spp5	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CCAQA	vml0	8:b8ec	8:be71	unresolved:stack above the call frame	nested_inline_known=3 ret0=1	returns, 0 bytes	Rad.1 set: returns, 0 bytes	call 36ea ; an3b Rc7,R8,[Rc2+49] ; !INV! e4
+CCAQA	vml0	8:becb	8:c075	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		ldw R36,[Re4+86] ; ldw R38,[Re4+82] ; ldw R3a,[Rfc+2e]
+CQAB1	xdt2	1:6aa3	1:6878	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,6889
+CQAB1	xdt2	1:6aa5	1:66f2	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,6701 ; ldb R4a,[R48+8a]
+CQAB1	xdt2	1:6aa7	1:69d8	unresolved:step limit	n@1:9a94=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69e7 ; ldb R4a,[R48+8a]
+CQAB1	xdt2	1:6aa9	1:6958	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CQAB1	xdt2	1:6aab	1:6767	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CQAB1	xdt2	8:b2c1	8:b2f2	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes	Rc3.2 set: returns, 0 bytes	ldw R46,[Re2+f8] ; ad2w R46,[Re2+fa] ; cmpw R46,f000
+CQAB1	xdt2	8:7518	8:9023	unresolved:stack above the call frame	nested_inline_known=11 ret0=2	returns, 0 bytes		call 9816 ; call 97d7 ; jb B5,Rc5,9039
+CQAB1	xdt2	8:25aa	1:9c84	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+CDAN4	zxa4	1:6a66	1:683b	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rc2,684c
+CDAN4	zxa4	1:6a68	1:66b5	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,66c4 ; ldb R4a,[R48+8a]
+CDAN4	zxa4	1:6a6a	1:699b	unresolved:step limit	n@1:9792=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rc2,69aa ; ldb R4a,[R48+8a]
+CDAN4	zxa4	1:6a6c	1:691b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CDAN4	zxa4	1:6a6e	1:672a	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc2.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CDAN4	zxa4	8:ff37	1:c733	unresolved:stack above the call frame	nested_inline_known=1 ret0=1	returns, 0 bytes		pushp ; scall c797 ; scall c9d1
+CDAN4	zxa4	1:c734	1:c797	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		rombank 8; call 258a ; an3w R3c,Rac,7a ; jnb B4,R10,c7ad
+CDAN4	zxa4	8:2791	1:9982	unresolved:illegal opcode at 1:ffff	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re2+84] ; ldb R36,aa
+ATAFF	ruth	0:27d6	0:258f	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb1.0 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B0,Rb1,25a0
+ATAFF	ruth	0:27d8	0:2414	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb1.0 set: returns, 0 bytes	ldw R48,c00 ; jb B0,Rb1,2423 ; ldb R4a,[R48+8a]
+ATAFF	ruth	0:27da	0:26fe	unresolved:step limit	n@0:5884=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rb1.0 set: returns, 0 bytes	ldw R48,c00 ; jb B0,Rb1,270d ; ldb R4a,[R48+8a]
+ATAFF	ruth	0:27dc	0:2670	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb1.0 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+ATAFF	ruth	0:27de	0:248b	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb1.0 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+ATAFF	ruth	8:5f14	8:6121	unresolved:stack above the call frame	nested_inline_known=5 ret0=1	returns, 0 bytes		call 271d ; push R86 ; ad2b Rc3,[R0++]
+ATAFF	ruth	8:6178	8:6257	unresolved:stack above the call frame	nested_inline_known=4 ret0=1	returns, 0 bytes		ldw R30,[Rd2+1e] ; stw R30,[Rd2+20] ; call 271d
+ATAFF	ruth	9:821f	9:8649	unresolved:stack above the call frame	nested_inline_known=11 ret0=1	returns, 0 bytes		pushp ; ldb R3b,[Rfe+24e] ; cmpb R3b,80
+ATAFF	ruth	8:677c	8:67d6	unresolved:stack above the call frame	nested_inline_known=9 ret0=1	returns, 0 bytes		pushp ; ldw R36,[Rd2+f6] ; ldw R38,R79
+PYAF2	2l2aac-pyaf246	8:21ef	9:b447	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	R54.4 set: returns, 0 bytes	pushp ; call d0cc ; ldw R38,[R0+e90]
+PYAF2	2l2aac-pyaf246	8:225e	9:b585	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rf4+950] ; je b5ee
+PYAF2	2l2aac-pyaf246	9:b5a0	9:b999	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Re7.5 set: returns, 0 bytes	ldw R40,[R0+e8e] ; shlw R40,2 ; ldw R36,5c04
+PYAF2	2l2aac-pyaf246	9:b5e8	9:b999	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		ldw R40,[R0+e8e] ; shlw R40,2 ; ldw R36,5c04
+PYAF2	2l2aac-pyaf246	9:b5f0	9:b999	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		ldw R40,[R0+e8e] ; shlw R40,2 ; ldw R36,5c04
+PYAF2	2l2aac-pyaf246	0:301b	0:290f	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rce.4 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B4,Rce,2920
+PYAF2	2l2aac-pyaf246	0:301e	0:2df7	unresolved:step limit	n@0:73d3=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rce.4 set: returns, 0 bytes	ldw R48,c00 ; jb B4,Rce,2e08 ; ldb R4a,[R48+8a]
+PYAF2	2l2aac-pyaf246	0:3020	0:2a07	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rce.4 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,960
+PYAF2	2l2aac-pyaf246	0:3023	0:2672	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rce.4 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+PYAF2	2l2aac-pyaf246	8:fe90	9:b43a	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldb R46,1 ; cmpb R46,1
+PYAF2	2l2aac-pyaf246	9:b443	9:b447	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	R24.6 set: returns, 0 bytes	pushp ; call d0cc ; ldw R38,[R0+e90]
+PYAF2	2l2aac-pyaf246	8:fe96	9:b585	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rf4+950] ; je b5ee
+PYAF2	2l2aac-pyaf246	8:fede	9:c978	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R44,[R7e+90] ; cmpw R44,8002
+PYAF2	2l2aac-pyaf246	8:fe00	9:9d82	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpw R0,[R76+20] ; jne 9da0
+RZAU1	cbr2	0:2d7e	0:2860	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb6,2871
+RZAU1	cbr2	0:2d81	0:2739	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb6,274a ; ldb R4a,[R48+8a]
+RZAU1	cbr2	0:2d84	0:2957	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,107a
+RZAU1	cbr2	0:2d87	0:27e4	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+RZAU1	cbr2	8:fcb8	9:3de0	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 3259 ; scall 3a91
+RZAU1	cbr2	9:3de1	9:3259	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R35 ; cmpb R0,1
+RZAU1	cbr2	0:2364	0:2860	unresolved:stack above the call frame	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb6,2871
+RZAU1	cbr2	8:fcca	9:4074	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; scall 4048 ; scall 4179
+RZAU1	cbr2	9:4077	9:4179	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R7b
+RZAU1	cbr2	8:fe4a	9:e418	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R34,[R0+ea0] ; cmpb R0,[Re8+cd]
+RZAU1	cbr2	8:6970	8:69f6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc4.0 set: returns, 0 bytes	ldw R24,[Re0+24] ; ml2w R24,205 ; ad2w R24,81
+RZAU1	cbr2	8:70f8	8:710d	unresolved:step limit	ret0=1	returns, 0 bytes		ldw R36,[R24] ; scall 7145 ; jne 711c
+RZASA	mpon-200601b3b2	8:2260	9:9950	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		pushp ; ldzbw R46,f ; stb R46,[R0+d9e]
+RZASA	mpon-200601b3b2	8:228d	9:41f3	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		pushp ; ldw R24,4b00 ; ldw R26,R24
+RZASA	mpon-200601b3b2	9:996e	9:b186	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		pushp ; ldb R36,[R0+de5] ; ldb R34,[Rd8+24]
+RZASA	mpon-200601b3b2	0:2d7e	0:2860	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb6,2871
+RZASA	mpon-200601b3b2	0:2d81	0:2739	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb6,274a ; ldb R4a,[R48+8a]
+RZASA	mpon-200601b3b2	0:2d84	0:2957	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,960
+RZASA	mpon-200601b3b2	0:2d87	0:27e4	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+RZASA	mpon-200601b3b2	8:fcb8	9:3e84	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 32fd ; scall 3b35
+RZASA	mpon-200601b3b2	9:3e85	9:32fd	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R35 ; cmpb R0,1
+RZASA	mpon-200601b3b2	0:2364	0:2860	unresolved:stack above the call frame	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb6.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb6,2871
+RZASA	mpon-200601b3b2	8:538d	8:53b1	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		pushp ; ldb R24,[Re2+ce] ; ldw R26,[Rea+b6]
+RZASA	mpon-200601b3b2	8:fcca	9:4118	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; scall 40ec ; scall 421d
+RZASA	mpon-200601b3b2	9:411b	9:421d	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R7b
+RZASA	mpon-200601b3b2	8:fe4a	9:e4cf	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R34,[R0+ea0] ; cmpb R0,[Re8+cd]
+RZASA	mpon-200601b3b2	8:6970	8:69f6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc4.0 set: returns, 0 bytes	ldw R24,[Re0+24] ; ml2w R24,205 ; ad2w R24,81
+RZASA	mpon-200601b3b2	8:70f8	8:710d	unresolved:step limit	ret0=1	returns, 0 bytes		ldw R36,[R24] ; scall 7145 ; jne 711c
+RZASA	mpon-200601b3b2	9:af04	9:b160	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		pushp ; ldb R46,[R0+de5] ; an2b R46,fd
+RZASA	mpon-200601b3b2	8:40b5	8:41e1	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		jnb B0,R38,41f4 ; ldb R37,[R34] ; jnb B5,R37,41f4
+RZASA	mpon-200601b3b2	8:40d1	8:41e1	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		jnb B0,R38,41f4 ; ldb R37,[R34] ; jnb B5,R37,41f4
+RZASA	mpon-200601b3b2	8:40e4	8:41e1	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		jnb B0,R38,41f4 ; ldb R37,[R34] ; jnb B5,R37,41f4
+RZASA	mpon-200601b3b2	8:411f	8:41e1	unresolved:illegal opcode at 0:0003	ret0=1	returns, 0 bytes		jnb B0,R38,41f4 ; ldb R37,[R34] ; jnb B5,R37,41f4
+RZASA	mpon-200601b3b2	8:fc5e	0:da39	unresolved:illegal opcode at 0:0003	n@0:e8bc=1 nested?=1 ret0=1	needs hand trace		pushp ; call e805 ; call e863
+RZASA	mpon-200601b3b2	0:da43	0:e8bc	unresolved:illegal opcode at 0:0003	n@0:e8ec=1 nested?=1 ret0=1	needs hand trace		pushp ; ldw R46,[R0+f280] ; cmpw R46,4800
+RZASA	mpon-200601b3b2	8:fb5c	0:7376	unresolved:illegal opcode at 0:0003	ret_deep=1	needs hand trace		pushp ; ldw R34,[Re0+84] ; ldb R36,aa
+NGIC9	12be-au3-ngic9b3	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12be-au3-ngic9b3	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12be-au3-ngic9b3	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12be-au3-ngic9b3	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	8:2f83	8:3210	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+e8]
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	0:38c6	0:3ae0	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c90 ; push 3aec ; rombank 0; push [R42+3c98]
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	8:3266	8:3ffa	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,402a ; orb R8a,10
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	0:3d25	0:43a9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+CVAF1	dnl0-256k	8:2301	9:2cac	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldzbw R46,[Rfa+6d] ; cmpb R0,[Rfa+c]
+CVAF1	dnl0-256k	0:2a40	0:25a3	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb7,25b4
+CVAF1	dnl0-256k	0:2a43	0:24b2	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,24c1 ; ldb R4a,[R48+8a]
+CVAF1	dnl0-256k	0:2a46	0:296b	unresolved:step limit	n@0:61b9=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,297a ; ldb R4a,[R48+8a]
+CVAF1	dnl0-256k	0:2a48	0:2697	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CVAF1	dnl0-256k	0:2a4a	0:2527	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CVAF1	dnl0-256k	8:f9f3	9:3793	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 2ce6 ; scall 3465
+CVAF1	dnl0-256k	9:3794	9:2ce6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R31 ; cmpb R0,[Rfe+66c]
+CVAF1	dnl0-256k	8:48db	8:49f0	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R73
+CVAF1	dnl0-256k	8:f9c3	9:27d7	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rfa+f7] ; je 27eb
+CVAF1	dnl0-256k	8:634d	8:63d6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc5.0 set: returns, 0 bytes	ldw R24,[Re0+1e] ; ml2w R24,205 ; ad2w R24,81
+CVAF1	drosos-stock	8:2301	9:2cac	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldzbw R46,[Rfa+6d] ; cmpb R0,[Rfa+c]
+CVAF1	drosos-stock	0:2a40	0:25a3	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb7,25b4
+CVAF1	drosos-stock	0:2a43	0:24b2	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,24c1 ; ldb R4a,[R48+8a]
+CVAF1	drosos-stock	0:2a46	0:296b	unresolved:step limit	n@0:61b9=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,297a ; ldb R4a,[R48+8a]
+CVAF1	drosos-stock	0:2a48	0:2697	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CVAF1	drosos-stock	0:2a4a	0:2527	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CVAF1	drosos-stock	8:f9f3	9:3793	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 2ce6 ; scall 3465
+CVAF1	drosos-stock	9:3794	9:2ce6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R31 ; cmpb R0,[Rfe+66c]
+CVAF1	drosos-stock	8:48db	8:49f0	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R73
+CVAF1	drosos-stock	8:f9c3	9:27d7	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rfa+f7] ; je 27eb
+CVAF1	drosos-stock	8:634d	8:63d6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc5.0 set: returns, 0 bytes	ldw R24,[Re0+1e] ; ml2w R24,205 ; ad2w R24,81
+JCOL	jcol-170919c2-nw	8:2301	9:2cac	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldzbw R46,[Rfa+6d] ; cmpb R0,[Rfa+c]
+JCOL	jcol-170919c2-nw	0:2a40	0:25a3	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb7,25b4
+JCOL	jcol-170919c2-nw	0:2a43	0:24b2	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,24c1 ; ldb R4a,[R48+8a]
+JCOL	jcol-170919c2-nw	0:2a46	0:296b	unresolved:step limit	n@0:61b9=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,297a ; ldb R4a,[R48+8a]
+JCOL	jcol-170919c2-nw	0:2a48	0:2697	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+JCOL	jcol-170919c2-nw	0:2a4a	0:2527	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+JCOL	jcol-170919c2-nw	8:f9f3	9:3793	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 2ce6 ; scall 3465
+JCOL	jcol-170919c2-nw	9:3794	9:2ce6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R31 ; cmpb R0,[Rfe+66c]
+JCOL	jcol-170919c2-nw	8:48db	8:49f0	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R73
+JCOL	jcol-170919c2-nw	8:f9c3	9:27d7	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rfa+f7] ; je 27eb
+JCOL	jcol-170919c2-nw	8:634d	8:63d6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc5.0 set: returns, 0 bytes	ldw R24,[Re0+1e] ; ml2w R24,205 ; ad2w R24,81
+MPAL6	roger-stock	0:2b3a	0:2915	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc4.5 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B5,Rc4,2926
+MPAL6	roger-stock	0:2b3c	0:23d0	unresolved:step limit	popp_exit=1 ret0=3 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc4.5 set: returns, 0 bytes	ldw R48,c00 ; jb B5,Rc4,23df ; ldb R4a,[R48+8a]
+MPAL6	roger-stock	0:2b3f	0:2451	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc4.5 set: returns, 0 bytes	ldw R48,c00 ; jb B5,Rc4,2460 ; ldb R4a,[R48+8a]
+MPAL6	roger-stock	0:2b42	0:2a14	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc4.5 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,960
+MPAL6	roger-stock	0:2b44	0:26e2	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rc4.5 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+MPAL6	roger-stock	8:fcdf	8:c542	unresolved:returned to bank 1, not the caller bank 8		never returns (every path ends in fill, RAM or illegal)		scall c76c ; jnc c549 ; ldsbw R28,ff
+MPAL6	roger-stock	8:fb93	9:6507	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 6daf ; call 74a2
+MPAL6	roger-stock	9:6508	9:6daf	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 6536 ; call 66ea
+MPAL6	roger-stock	9:6db3	9:66ea	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; scall 66f5 ; scall 6768
+MPAL6	roger-stock	9:66f1	9:6875	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldb R92,[R0+f194] ; jnb B5,R92,688e
+CVAF1	stock-read-cesar	8:2301	9:2cac	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldzbw R46,[Rfa+6d] ; cmpb R0,[Rfa+c]
+CVAF1	stock-read-cesar	0:2a40	0:25a3	unresolved:step limit	popp_exit=1 ret0=2 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; ldb R4a,[R48+8a] ; jb B3,Rb7,25b4
+CVAF1	stock-read-cesar	0:2a43	0:24b2	unresolved:step limit	popp_exit=1 ret0=4 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,24c1 ; ldb R4a,[R48+8a]
+CVAF1	stock-read-cesar	0:2a46	0:296b	unresolved:step limit	n@0:61b9=1 nested?=1 popp_exit=1 ret0=1 retei=1	needs hand trace	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; jb B3,Rb7,297a ; ldb R4a,[R48+8a]
+CVAF1	stock-read-cesar	0:2a48	0:2697	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R48,c00 ; stb R0,[R48+3d] ; ldw R4a,708
+CVAF1	stock-read-cesar	0:2a4a	0:2527	unresolved:step limit	popp_exit=1 ret0=1 retei=1	returns, 0 bytes; other paths leave the frame (POPP/RETEI)	Rb7.3 set: returns, 0 bytes	ldw R4c,f40 ; ldb R48,[R4c+2a] ; ldw R4a,cbed
+CVAF1	stock-read-cesar	8:f9f3	9:3793	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; call 2ce6 ; scall 3465
+CVAF1	stock-read-cesar	9:3794	9:2ce6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; ldw R30,R31 ; cmpb R0,[Rfe+66c]
+CVAF1	stock-read-cesar	8:48db	8:49f0	unresolved:stack above the call frame	nested_inline_known=6 ret0=1	returns, 0 bytes		pushp ; clrw R36 ; ldw R34,R73
+CVAF1	stock-read-cesar	8:f9c3	9:27d7	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		pushp ; cmpb R0,[Rfa+f7] ; je 27eb
+CVAF1	stock-read-cesar	8:634d	8:63d6	unresolved:stack above the call frame	ret0=1	returns, 0 bytes	Rc5.0 set: returns, 0 bytes	ldw R24,[Re0+1e] ; ml2w R24,205 ; ad2w R24,81
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:37c3	0:39e3	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3b96 ; push 39ef ; rombank 0; push [R42+3b9e]
+N9XJ6	wadc-updated-to-wade-n9xj6d7	8:2fa3	8:3ac1	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,3af1 ; orb R8a,10
+N9XJ6	wadc-updated-to-wade-n9xj6d7	0:3c2b	0:42b9	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop
+N9XL1	wana-au1-n9xl1n6	8:2f1c	8:31a1	unresolved:step limit	ret0=1 retei0=1	returns, 0 bytes		di ; orb Rb4,80 ; stb R8,[R68+d]
+N9XL1	wana-au1-n9xl1n6	0:38c7	0:3ae7	unresolved:stack above the call frame	ret_deep=1	needs hand trace	R98.5 set: needs hand trace	scall 3c9a ; push 3af3 ; rombank 0; push [R42+3ca2]
+N9XL1	wana-au1-n9xl1n6	8:31f7	8:3e35	unresolved:stack above the call frame	ret0=1	returns, 0 bytes		an2b R9d,df ; jb B4,R8a,3e65 ; orb R8a,10
+N9XL1	wana-au1-n9xl1n6	0:3d2f	0:43aa	unresolved:stack above the call frame	nested_inline_known=1 ret0=1 sp_op=4	needs hand trace	R4a.4 set: needs hand trace	di ; nop ; nop

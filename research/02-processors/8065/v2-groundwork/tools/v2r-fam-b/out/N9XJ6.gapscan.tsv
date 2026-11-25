@@ -1,0 +1,20 @@
+0:33b1	pend1 clrw	0110	0:3355-0:340b
+0:33e4	pend1 clrw	0110	0:3355-0:340b
+0:33bb	pend2 clrw	0114	0:3355-0:340b
+0:33ee	pend2 clrw	0114	0:3355-0:340b
+0:33b6	HSOmask1 clrw	0112	0:3355-0:340b
+0:33e9	HSOmask1 clrw	0112	0:3355-0:340b
+0:33c0	HSOmask2 clrw	0116	0:3355-0:340b
+0:33f3	HSOmask2 clrw	0116	0:3355-0:340b
+0:3eef	IOmask ldb reg	b00008	0:3eec-0:3ef3
+0:3f4e	pend1 ldb imm	b10010	0:3f4d-0:3f52
+0:3f66	pend1 ldb imm	b10010	0:3f65-0:3f6a
+0:3fa6	pend1 ldb reg	b00010	0:3fa5-0:3faa
+0:3fd5	IOmask ldb imm	b10008	0:3fd4-0:3fd9
+0:4c0e	watchdog clrb	1105	0:4c0e-0:4c0f
+0:4fc3	HSOmask1 clrw	0112	0:4fc2-0:4fc5
+8:2ca4	pend0 stb	c409c6	8:2c44-8:2d73
+8:5b22	pend1 clrw	0110	8:58f3-8:5dc0
+8:5b6a	pend1 clrw	0110	8:58f3-8:5dc0
+8:5b71	pend1 clrw	0110	8:58f3-8:5dc0
+8:c318	pend2 clrw	0114	8:c317-8:c31a

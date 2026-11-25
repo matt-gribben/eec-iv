@@ -1,0 +1,24 @@
+bank 0: 193 bytes differ
+  0:f5e8-f5f0 n=9 M-code@f5e8,f5ed,f5f0 J-code@f5e8,f5eb,f5f0  b301c00746716d46d7 | b16d46c701c00746df
+  0:fe00-fe21 n=34 was-FF-fill  ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff | 06161014ffff4813c21730011e016e132201feff760150012601b00756011a14
+  0:fe28-fe40 n=25 was-FF-fill  ffffffffffffffffffffffffffffffffffffffffffffffffff | 2001ffff2a01fffffefffefffeff2801b2075e01fffffefffe
+  0:fe48-fe69 n=34 was-FF-fill  ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff | fefffefffefffffffefffeffffff381106f0fefffefffefffefffefffefffeff
+  0:fe6e-fef1 n=132 was-FF-fill  ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff | 00007900241f7a00251f8112421fdd11431f5d07461ffeff471fd0004a1f4f14
+bank 1: 4137 bytes differ
+bank 8: 168 bytes differ
+  8:33ba-33ba n=1 M-code@33b8 J-code@33b8  89 | 09
+  8:f80f-f811 n=3 M-code@f80f J-code@f80f  71ef90 | ef4507
+  8:ff57-ffff n=169 J-code@ff57,ff5a,ff5e,ff62...(59) was-FF-fill  ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff | 71ef90a100fe32a1201f341000a2333689feff36d7040138200e89ffff36df0b
+bank 9: 84 bytes differ
+  9:9514-9514 n=1 M-code@9514 J-code@9514  0c | 04
+  9:97aa-97b6 n=13 M-code@97aa,97ad,97b2,97b5 J-code@97aa  369218b3f7120238990238d913 | 200bffffffffffffffffffffff
+  9:97c2-97c4 n=3 M-code@97c2 J-code@97c2,97c3,97c4  3e8d05 | ffffff
+  9:982a-982a n=1 M-code@9829 J-code@9829  0a | 02
+  9:df5c-df5d n=2 M-code@df5c J-code@df5c  2069 | 00ff
+  9:e5b9-e5b9 n=1 M-code@e5b9 J-code@e5b9  db | d9
+  9:ff05-ff05 n=1 was-FF-fill VID
+  9:ff0b-ff0c n=2 VID
+  9:ff13-ff1b n=9 VID
+  9:ff63-ff90 n=46 VID
+  9:ff9a-ff9d n=4 was-FF-fill VID
+  9:fffc-fffd n=2 was-FF-fill VID

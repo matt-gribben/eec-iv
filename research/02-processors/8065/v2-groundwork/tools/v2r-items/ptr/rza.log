@@ -1,0 +1,77 @@
+== CBR2: 57489 instructions {0: 17836, 9: 18051, 8: 17913, 1: 3689}, passes 3, SP immediates ['0x0050', '0x0368', '0x0400']
+   walk stops: [('call into RAM 1f1c', 1)]
+   stores: {'abs/exact': 1794, 'bank/': 552, 'ptr/bound': 16, 'ptr/exact': 415, 'ptr/exact-global': 2525, 'ptr/model': 3, 'ptr/range': 247, 'ptr/superset': 25, 'ptr/unresolved': 79, 'stack/': 4072, 'stack-rel/unresolved': 5}
+   unresolved ptr sites: 84; reasons [('word from bytes with the high byte unkno', 20), ('load through unresolved', 13), ('range wider than 16K: 0x0000..0xfefe', 10), ('popped', 9), ('search limit', 7), ('mul', 5), ('stack-relative', 5), ('range wider than 16K: 0x0101..0x8181', 3), ('part of', 3), ('depth limit', 3), ('search budget', 2), ('range wider than 16K: 0x003c..0xffff', 1)]
+   rows that can reach 0x0a00,0x0a01,0x0a04,0x0a05,0x0a06,0x0a07,0x0091:
+     0:27bc rb0 stb   R51,[R52+6f]         ptr    range       targets=0x006f..0x016e stored=unresolved (part of an2w  R50,[R52+9240] at 0:2798) 
+     0:27c2 rb0 stb   R50,[R52+6f]         ptr    range       targets=0x006f..0x016e stored=unresolved (part of an2w  R50,[R52+9240] at 0:2798) 
+     0:27c6 rb0 stb   R51,[R52+74]         ptr    range       targets=0x0074..0x0173 stored=unresolved (part of an2w  R50,[R52+9240] at 0:2798) 
+     0:6585 rb0 stb   R0,[R26++]           ptr    unresolved-wide targets=within 0x003c..0xffff stored=0x0000 range wider than 16K: 0x003c..0xffff
+     0:6d9b rb0 stb   R40,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8181 stored=unresolved (load from RAM range 0x0101-0x8181 [via orb   R40 range wider than 16K: 0x0101..0x8181
+     0:6da3 rb0 stb   R30,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8181 stored=unresolved (0xf044: no writer in walked code (entry 0:6fd2 ( range wider than 16K: 0x0101..0x8181
+     0:6da8 rb0 stw   R30,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8182 stored=unresolved (word from bytes with the high byte unknown at 0: range wider than 16K: 0x0101..0x8181
+     0:724e rb0 stb   R31,[R2c++]          ptr    bound       targets=0x05fa..0xffff stored=unresolved (part of ldw   R30,[R3c] at 0:724b) 
+     0:7251 rb0 stb   R30,[R2c++]          ptr    bound       targets=0x05fb..0xffff stored=unresolved (part of ldw   R30,[R3c] at 0:724b) 
+     0:725e rb0 stb   R0,[R2c++]           ptr    bound       targets=0x05fa..0xffff stored=0x0000 
+     0:80ca rb0 stb   R3c,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=unresolved (load from RAM range 0x0000-0xfefe [via an2b  R3c range wider than 16K: 0x0000..0xfefe
+     0:80db rb0 stb   R3c,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=unresolved (load from RAM range 0x0000-0xfefe [via orb   R3c range wider than 16K: 0x0000..0xfefe
+     0:80e9 rb0 stb   R0,[R3e+3]           ptr    unresolved-wide targets=within 0x0003..0xff01 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80ed rb0 stb   R0,[R3e+2]           ptr    unresolved-wide targets=within 0x0002..0xff00 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80f1 rb0 stb   R0,[R3e+1]           ptr    unresolved-wide targets=within 0x0001..0xfeff stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80f5 rb0 stb   R39,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=0x0000,0x0001 range wider than 16K: 0x0000..0xfefe
+     0:810d rb0 stb   R37,[R42+3]          ptr    unresolved-wide targets=within 0x0003..0xff01 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8111 rb0 stb   R36,[R42+2]          ptr    unresolved-wide targets=within 0x0002..0xff00 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8115 rb0 stb   R35,[R42+1]          ptr    unresolved-wide targets=within 0x0001..0xfeff stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8119 rb0 stb   R34,[R42]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:dac2 rb0 stw   R3e,[R2a++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (load from RAM range 0x0900-0x0ac2; word from byt 
+     0:daf3 rb0 stw   R36,[R34++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (word from bytes with the high byte unknown at 0: 
+     0:db33 rb0 stw   R36,[R34++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (load through unresolved base (search budget); wo 
+     0:e2b8 rb0 stw   R3e,[R2a]            ptr    range       targets=0x0900..0x0ac2 stored=0x2800..0x28ff 
+     0:f810 rb0 stb   R3f,[R26++]          ptr    range       targets=0x002a..0x0129 stored=unresolved (load through unresolved base (load through unres 
+     0:fa75 rb0 stw   R3e,[R2a]            ptr    exact       targets=0x0900,0x0902,0x0904,0x0906,0x0908,0x090a,0x090c,0x090e,0x09 stored=unresolved (load from RAM range 0x0900-0x0ab0; word from byt 
+     0:fcf8 rb0 stw   R4c,[R5c+8d4]        ptr    range       targets=0x08d2..0x0ad0 stored=unresolved (part of shrdw R4c,4 at 0:fc5e; part of shrdw R4c 
+     8:2375 rb0 stw   R34,[R46+2e6]        ptr    bound       targets=0x02e6..0xffff stored=unresolved (load through unresolved base (search budget [via 
+     8:2476 rb0 stw   R0,[R30++]           ptr    range       targets=0x0034..0x0366,0x0368..0x0694,0x071a..0x072a,0x0734..0x074a, stored=0x0000 
+     8:825d rb0 stw   R34,[R46]            ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=0xaaaa 
+     8:8265 rb0 stw   R36,[R46]            ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=0x5555 
+     8:826d rb0 stw   R38,[R46++]          ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=unresolved (load through unresolved base (search budget)) 
+   listing: v2r-items/tools/ptr/CBR2.ptrstores.tsv
+== MPON: 57537 instructions {0: 17869, 9: 18014, 8: 17963, 1: 3691}, passes 3, SP immediates ['0x0050', '0x0368', '0x0400']
+   walk stops: [('call into RAM 1f1c', 1)]
+   stores: {'abs/exact': 1790, 'bank/': 552, 'ptr/bound': 16, 'ptr/exact': 416, 'ptr/exact-global': 2524, 'ptr/model': 3, 'ptr/range': 246, 'ptr/superset': 27, 'ptr/unresolved': 79, 'stack/': 4079, 'stack-rel/unresolved': 5}
+   unresolved ptr sites: 84; reasons [('word from bytes with the high byte unkno', 20), ('load through unresolved', 13), ('popped', 12), ('range wider than 16K: 0x0000..0xfefe', 10), ('search limit', 7), ('mul', 5), ('stack-relative', 5), ('range wider than 16K: 0x0101..0x8181', 3), ('part of', 3), ('search budget', 2), ('range wider than 16K: 0x003c..0xffff', 1), ('search budget [via ad2w  R44,R3e at 8:6b', 1)]
+   rows that can reach 0x0a00,0x0a01,0x0a04,0x0a05,0x0a06,0x0a07,0x0091:
+     0:27bc rb0 stb   R51,[R52+6f]         ptr    range       targets=0x006f..0x016e stored=unresolved (part of an2w  R50,[R52+92ca] at 0:2798) 
+     0:27c2 rb0 stb   R50,[R52+6f]         ptr    range       targets=0x006f..0x016e stored=unresolved (part of an2w  R50,[R52+92ca] at 0:2798) 
+     0:27c6 rb0 stb   R51,[R52+74]         ptr    range       targets=0x0074..0x0173 stored=unresolved (part of an2w  R50,[R52+92ca] at 0:2798) 
+     0:6585 rb0 stb   R0,[R26++]           ptr    unresolved-wide targets=within 0x003c..0xffff stored=0x0000 range wider than 16K: 0x003c..0xffff
+     0:6d9b rb0 stb   R40,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8181 stored=unresolved (load from RAM range 0x0101-0x8181 [via orb   R40 range wider than 16K: 0x0101..0x8181
+     0:6da3 rb0 stb   R30,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8181 stored=unresolved (0xf044: no writer in walked code (entry 0:6fd2 ( range wider than 16K: 0x0101..0x8181
+     0:6da8 rb0 stw   R30,[R38]            ptr    unresolved-wide targets=within 0x0101..0x8182 stored=unresolved (word from bytes with the high byte unknown at 0: range wider than 16K: 0x0101..0x8181
+     0:724e rb0 stb   R31,[R2c++]          ptr    bound       targets=0x05fa..0xffff stored=unresolved (part of ldw   R30,[R3c] at 0:724b) 
+     0:7251 rb0 stb   R30,[R2c++]          ptr    bound       targets=0x05fb..0xffff stored=unresolved (part of ldw   R30,[R3c] at 0:724b) 
+     0:725e rb0 stb   R0,[R2c++]           ptr    bound       targets=0x05fa..0xffff stored=0x0000 
+     0:80ca rb0 stb   R3c,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=unresolved (load from RAM range 0x0000-0xfefe [via an2b  R3c range wider than 16K: 0x0000..0xfefe
+     0:80db rb0 stb   R3c,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=unresolved (load from RAM range 0x0000-0xfefe [via orb   R3c range wider than 16K: 0x0000..0xfefe
+     0:80e9 rb0 stb   R0,[R3e+3]           ptr    unresolved-wide targets=within 0x0003..0xff01 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80ed rb0 stb   R0,[R3e+2]           ptr    unresolved-wide targets=within 0x0002..0xff00 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80f1 rb0 stb   R0,[R3e+1]           ptr    unresolved-wide targets=within 0x0001..0xfeff stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:80f5 rb0 stb   R39,[R3e]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=0x0000,0x0001 range wider than 16K: 0x0000..0xfefe
+     0:810d rb0 stb   R37,[R42+3]          ptr    unresolved-wide targets=within 0x0003..0xff01 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8111 rb0 stb   R36,[R42+2]          ptr    unresolved-wide targets=within 0x0002..0xff00 stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8115 rb0 stb   R35,[R42+1]          ptr    unresolved-wide targets=within 0x0001..0xfeff stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:8119 rb0 stb   R34,[R42]            ptr    unresolved-wide targets=within 0x0000..0xfefe stored=0x0000 range wider than 16K: 0x0000..0xfefe
+     0:dac5 rb0 stw   R3e,[R2a++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (load from RAM range 0x0900-0x0ac2; word from byt 
+     0:daf6 rb0 stw   R36,[R34++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (word from bytes with the high byte unknown at 0: 
+     0:db36 rb0 stw   R36,[R34++]          ptr    range       targets=0x0900..0x0ac2 stored=unresolved (load through unresolved base (search budget); wo 
+     0:e2b9 rb0 stw   R3e,[R2a]            ptr    range       targets=0x0900..0x0ac2 stored=0x2800..0x28ff 
+     0:f811 rb0 stb   R3f,[R26++]          ptr    range       targets=0x002a..0x0129 stored=unresolved (load through unresolved base (load through unres 
+     0:fa76 rb0 stw   R3e,[R2a]            ptr    exact       targets=0x0900,0x0902,0x0904,0x0906,0x0908,0x090a,0x090c,0x090e,0x09 stored=unresolved (word from bytes with the high byte unknown at 0: 
+     0:fcf9 rb0 stw   R4c,[R5c+8d4]        ptr    range       targets=0x08d2..0x0ad0 stored=unresolved (part of shrdw R4c,8 at 0:fc67; part of shrdw R4c 
+     8:2375 rb0 stw   R34,[R46+2e6]        ptr    bound       targets=0x02e6..0xffff stored=unresolved (load through unresolved base (search budget [via 
+     8:2476 rb0 stw   R0,[R30++]           ptr    range       targets=0x0034..0x0366,0x0368..0x0694,0x071a..0x072a,0x0734..0x074a, stored=0x0000 
+     8:825d rb0 stw   R34,[R46]            ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=0xaaaa 
+     8:8265 rb0 stw   R36,[R46]            ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=0x5555 
+     8:826d rb0 stw   R38,[R46++]          ptr    range       targets=0x0400..0x0bff,0x1000..0x17ff stored=unresolved (load through unresolved base (search budget)) 
+   listing: v2r-items/tools/ptr/MPON.ptrstores.tsv
+python3 -I $T CBR2 MPON --targets a00,a01,a04,a05,a06,a07,91 --out  --cache    322.38s user 54.40s system 76% cpu 8:09.46 total

@@ -1,0 +1,352 @@
+== CBR2
+  09 ch9  clr     1  0:304D
+  0A ch10 clr     3  0:22F7 0:24B3 0:3052
+  10 ch16 clr     1  0:2678
+  29 ch9  set     1  0:301C
+  2A ch10 set     3  0:2203 0:2462 0:3021
+  30 ch16 set     1  0:2667
+  96 ch22 clr T   2  0:2537 8:235B
+  97 ch23 clr T   1  0:3786
+  98 ch24 clr T   1  9:5EDB
+  99 ch25 clr T   3  0:2C55 9:5F22 9:8E91
+  9F ch31 clr T   2  0:21B1 8:3117
+  reg 0:249B ldb Rd,R2b
+  reg 0:5B8B ldb Rd,R60
+  reg 0:5B97 ldb Rd,R60
+  reg 0:5D1D ldb Rd,R5a
+  reg 0:5E0D ldb Rd,R5a
+  reg 0:6174 ad3b Rd,R5a,20
+  reg 0:61A2 ldb Rd,R5a
+  reg 1:A7EA ldb Rd,R77
+  reg 1:A8E6 ldb Rd,[R30++]
+  reg 1:AEFE ad3b Rd,R8a,[R0]
+  reg 1:B2AB ldb Rd,R34
+  reg 8:21C2 ldb Rd,R24
+  reg 8:720D ldb Rd,R5a
+  reg 8:7278 ad3b Rd,R5a,20
+  reg 9:3D3B ldb Rd,R28
+== MPON
+  09 ch9  clr     1  0:304D
+  0A ch10 clr     3  0:22F7 0:24B3 0:3052
+  10 ch16 clr     1  0:2678
+  29 ch9  set     1  0:301C
+  2A ch10 set     3  0:2203 0:2462 0:3021
+  30 ch16 set     1  0:2667
+  96 ch22 clr T   2  0:2537 8:235B
+  97 ch23 clr T   1  0:3786
+  98 ch24 clr T   1  9:5F7F
+  99 ch25 clr T   3  0:2C55 9:5FC6 9:8F35
+  9F ch31 clr T   2  0:21B1 8:3117
+  reg 0:249B ldb Rd,R2b
+  reg 0:5B8B ldb Rd,R60
+  reg 0:5B97 ldb Rd,R60
+  reg 0:5D1D ldb Rd,R5a
+  reg 0:5E0D ldb Rd,R5a
+  reg 0:6174 ad3b Rd,R5a,20
+  reg 0:61A2 ldb Rd,R5a
+  reg 1:A976 ldb Rd,[R30++]
+  reg 1:AF8E ad3b Rd,R8a,[R0]
+  reg 1:B33B ldb Rd,R34
+  reg 8:21C2 ldb Rd,R24
+  reg 8:720D ldb Rd,R5a
+  reg 8:7278 ad3b Rd,R5a,20
+  reg 9:3DDF ldb Rd,R28
+== NGIC9A5
+  06 ch6  clr     2  8:2A76 8:C20E
+  08 ch8  clr     1  8:38F7
+  09 ch9  clr     1  8:369F
+  26 ch6  set     2  8:2A34 8:C200
+  28 ch8  set     1  8:38EC
+  29 ch9  set     1  8:3670
+  96 ch22 clr T   1  8:3237
+  97 ch23 clr T   1  8:4E4B
+  98 ch24 clr T   1  8:77F8
+  reg 0:4280 ad3b Rd,R30,20
+  reg 0:428D ad3b Rd,R30,0
+  reg 8:2858 ldb Rd,Rbd
+  reg 8:2E98 ldb Rd,Rbd
+  reg 8:2F31 ldb Rd,Rbd
+  reg 8:2F3F ad3b Rd,Rbd,2
+  reg 8:2F4E ad3b Rd,Rbd,4
+  reg 8:2F5A ldb Rd,Rbd
+  reg 8:2F68 ad3b Rd,Rbd,2
+  reg 8:2F77 ad3b Rd,Rbd,4
+  reg 8:302A ldb Rd,[R68+d8]
+== NGICA2Z
+  06 ch6  clr     2  8:2A76 8:C21A
+  08 ch8  clr     1  8:38F7
+  09 ch9  clr     1  8:369F
+  26 ch6  set     2  8:2A34 8:C20C
+  28 ch8  set     1  8:38EC
+  29 ch9  set     1  8:3670
+  96 ch22 clr T   1  8:3237
+  97 ch23 clr T   1  8:4E4B
+  98 ch24 clr T   1  8:7804
+  reg 0:4280 ad3b Rd,R30,20
+  reg 0:428D ad3b Rd,R30,0
+  reg 8:2858 ldb Rd,Rbd
+  reg 8:2E98 ldb Rd,Rbd
+  reg 8:2F31 ldb Rd,Rbd
+  reg 8:2F3F ad3b Rd,Rbd,2
+  reg 8:2F4E ad3b Rd,Rbd,4
+  reg 8:2F5A ldb Rd,Rbd
+  reg 8:2F68 ad3b Rd,Rbd,2
+  reg 8:2F77 ad3b Rd,Rbd,4
+  reg 8:302A ldb Rd,[R68+d8]
+== BBS4
+  08 ch8  clr     3  1:731E 1:737B 1:73BE
+  09 ch9  clr     1  1:8485
+  28 ch8  set     1  1:739D
+  29 ch9  set     1  1:845F
+  89 ch9  clr T   1  1:83EF
+  96 ch22 clr T   2  1:662F 8:23F5
+  9F ch31 clr T   1  1:7F45
+  reg 1:43FA ldb Rd,[R0+7f]
+  reg 1:7D3D ad3b Rd,R58,20
+  reg 1:7D6C ldb Rd,R58
+  reg 1:7E4F ldb Rd,R5e
+  reg 1:7E5B ldb Rd,R5e
+  reg 1:7F2A ldb Rd,R58
+  reg 1:B76F ad3b Rd,R20,Ra
+  reg 8:212C ldb Rd,R24
+  reg 8:B6F2 ldb Rd,R20
+== FTE1
+  08 ch8  clr     3  1:731E 1:737B 1:73BE
+  09 ch9  clr     1  1:8485
+  28 ch8  set     1  1:739D
+  29 ch9  set     1  1:845F
+  89 ch9  clr T   1  1:83EF
+  96 ch22 clr T   2  1:662F 8:23F5
+  9F ch31 clr T   1  1:7F45
+  reg 1:7D3D ad3b Rd,R58,20
+  reg 1:7D6C ldb Rd,R58
+  reg 1:7E4F ldb Rd,R5e
+  reg 1:7E5B ldb Rd,R5e
+  reg 1:7F2A ldb Rd,R58
+  reg 1:B76F ad3b Rd,R20,Ra
+  reg 8:212C ldb Rd,R24
+  reg 8:B6F2 ldb Rd,R20
+== JJE1
+  08 ch8  clr     3  1:731E 1:737B 1:73BE
+  09 ch9  clr     1  1:8485
+  28 ch8  set     1  1:739D
+  29 ch9  set     1  1:845F
+  89 ch9  clr T   1  1:83EF
+  96 ch22 clr T   2  1:662F 8:23F5
+  9F ch31 clr T   1  1:7F45
+  reg 1:7D3D ad3b Rd,R58,20
+  reg 1:7D6C ldb Rd,R58
+  reg 1:7E4F ldb Rd,R5e
+  reg 1:7E5B ldb Rd,R5e
+  reg 1:7F2A ldb Rd,R58
+  reg 1:B76F ad3b Rd,R20,Ra
+  reg 8:212C ldb Rd,R24
+  reg 8:B6EE ldb Rd,R20
+== XDT2
+  08 ch8  clr     3  1:736C 1:73C9 1:740C
+  09 ch9  clr     1  1:84D3
+  28 ch8  set     1  1:73EB
+  29 ch9  set     1  1:84AD
+  89 ch9  clr T   1  1:843D
+  96 ch22 clr T   2  1:666C 8:23D2
+  9F ch31 clr T   1  1:7F93
+  reg 1:2E15 ad3b Rd,R25,3d
+  reg 1:7D8B ad3b Rd,R58,20
+  reg 1:7DBA ldb Rd,R58
+  reg 1:7E9D ldb Rd,R5e
+  reg 1:7EA9 ldb Rd,R5e
+  reg 1:7F78 ldb Rd,R58
+  reg 8:212C ldb Rd,R24
+== A4X2
+  08 ch8  clr     4  1:63A1 1:63FE 1:6441 8:5593
+  09 ch9  clr     1  1:725B
+  28 ch8  set     1  1:6420
+  29 ch9  set     1  1:7235
+  2B ch11 set     1  8:2233
+  2F ch15 set     1  8:2240
+  89 ch9  clr T   1  1:71DB
+  96 ch22 clr T   2  1:5B47 8:2277
+  reg 1:5A8E ldb Rd,R64
+  reg 1:5AD6 ldb Rd,R5c
+  reg 1:5B1C ad3b Rd,R50,c
+  reg 1:6CA6 ad3b Rd,R5c,20
+  reg 1:6CD8 ldb Rd,R5c
+  reg 1:6DA3 ldb Rd,R64
+  reg 1:6E1C ldb Rd,R5c
+  reg 8:2145 ldb Rd,R24
+  reg 8:36CB ldb Rd,R34
+== VML0
+  08 ch8  clr     4  1:63A1 1:63FE 1:6441 8:5593
+  09 ch9  clr     1  1:725B
+  28 ch8  set     1  1:6420
+  29 ch9  set     1  1:7235
+  2B ch11 set     1  8:2233
+  2F ch15 set     1  8:2240
+  89 ch9  clr T   1  1:71DB
+  96 ch22 clr T   2  1:5B47 8:2277
+  reg 1:5A8E ldb Rd,R64
+  reg 1:5AD6 ldb Rd,R5c
+  reg 1:5B1C ad3b Rd,R50,c
+  reg 1:6CA6 ad3b Rd,R5c,20
+  reg 1:6CD8 ldb Rd,R5c
+  reg 1:6DA3 ldb Rd,R64
+  reg 1:6E1C ldb Rd,R5c
+  reg 8:2145 ldb Rd,R24
+  reg 8:36CB ldb Rd,R34
+== RUTH
+  06 ch6  clr     1  0:22B1
+  08 ch8  clr     3  0:3120 0:317D 0:31C0
+  09 ch9  clr     1  0:2D57
+  26 ch6  set     1  0:22A0
+  28 ch8  set     1  0:319F
+  29 ch9  set     1  0:2D31
+  89 ch9  clr T   1  0:2CC7
+  96 ch22 clr T   2  0:22BD 8:23CC
+  9F ch31 clr T   1  0:3F31
+  reg 0:3B14 ldb Rd,Rb2
+  reg 0:3D0B ad3b Rd,Rb2,20
+  reg 0:3D3A ldb Rd,Rb2
+  reg 0:3E34 ldb Rd,Rb7
+  reg 0:3E40 ldb Rd,Rb7
+  reg 0:3F16 ldb Rd,Rb2
+  reg 8:21C2 ldb Rd,R24
+  reg 8:26A5 ldb Rd,R34
+  reg 9:305E ldb Rd,R28
+== PYAF2
+  09 ch9  clr     1  0:3777
+  0A ch10 clr     3  0:2237 0:23FA 0:377C
+  29 ch9  set     1  0:3742
+  2A ch10 set     3  0:2151 0:23A9 0:3747
+  96 ch22 clr T   2  0:2529 8:2335
+  97 ch23 clr T   1  0:3C4D
+  99 ch25 clr T   3  0:28EF 1:CFB2 9:7395
+  9A ch26 clr T   2  0:972F 0:A76D
+  9F ch31 clr T   2  0:2518 8:2567
+  reg 0:23E2 ldb Rd,R2b
+  reg 0:4BF5 ldb Rd,R87
+  reg 0:4C01 ldb Rd,R87
+  reg 0:4D9B ldb Rd,R82
+  reg 0:4E68 ldb Rd,R82
+  reg 0:51D6 ad3b Rd,R82,20
+  reg 0:5205 ldb Rd,R82
+  reg 0:7CDC ldb Rd,R34
+  reg 1:B47B ad3b Rd,R70,[R0]
+  reg 8:21CC ldb Rd,R24
+  reg 9:4E40 ldb Rd,R82
+  reg 9:4EAB ad3b Rd,R82,20
+  reg 9:8233 ldb Rd,R28
+== DNL0
+  08 ch8  clr     4  0:23F1 0:3811 0:3885 0:392D
+  09 ch9  clr     2  0:2BF7 0:2FE4
+  0A ch10 clr     1  0:2BFC
+  28 ch8  set     2  0:23E0 0:390D
+  29 ch9  set     2  0:2BC6 0:2FBD
+  2A ch10 set     1  0:2BCB
+  89 ch9  clr T   1  0:2F50
+  96 ch22 clr T   2  0:227D 8:23B4
+  98 ch24 clr T   1  9:53A5
+  99 ch25 clr T   3  0:2960 9:53F4 9:92C8
+  9F ch31 clr T   2  0:21A7 8:2EB7
+  reg 0:4856 ldb Rd,R5a
+  reg 0:4983 ldb Rd,R60
+  reg 0:498F ldb Rd,R60
+  reg 0:4A60 ldb Rd,R5a
+  reg 0:4CE9 ad3b Rd,R5a,20
+  reg 0:4D17 ldb Rd,R5a
+  reg 1:9866 ad3b Rd,R66,Rd
+  reg 8:21D5 ldb Rd,R24
+  reg 8:6AFD ldb Rd,R5a
+  reg 8:6B68 ad3b Rd,R5a,20
+  reg 9:36ED ldb Rd,R28
+== JCOL
+  08 ch8  clr     4  0:23F1 0:3811 0:3885 0:392D
+  09 ch9  clr     2  0:2BF7 0:2FE4
+  0A ch10 clr     1  0:2BFC
+  28 ch8  set     2  0:23E0 0:390D
+  29 ch9  set     2  0:2BC6 0:2FBD
+  2A ch10 set     1  0:2BCB
+  89 ch9  clr T   1  0:2F50
+  96 ch22 clr T   2  0:227D 8:23B4
+  98 ch24 clr T   1  9:53A5
+  99 ch25 clr T   3  0:2960 9:53F4 9:92C8
+  9F ch31 clr T   2  0:21A7 8:2EB7
+  reg 0:4856 ldb Rd,R5a
+  reg 0:4983 ldb Rd,R60
+  reg 0:498F ldb Rd,R60
+  reg 0:4A60 ldb Rd,R5a
+  reg 0:4CE9 ad3b Rd,R5a,20
+  reg 0:4D17 ldb Rd,R5a
+  reg 1:9866 ad3b Rd,R66,Rd
+  reg 8:21D5 ldb Rd,R24
+  reg 8:6AFD ldb Rd,R5a
+  reg 8:6B68 ad3b Rd,R5a,20
+  reg 9:36ED ldb Rd,R28
+== MPAL6
+  08 ch8  clr     1  0:2366
+  09 ch9  clr     1  0:2DE2
+  0A ch10 clr     1  0:2DE7
+  28 ch8  set     1  0:2355
+  29 ch9  set     1  0:2DB2
+  2A ch10 set     1  0:2DB7
+  96 ch22 clr T   2  0:2255 8:23B9
+  97 ch23 clr T   1  0:3987
+  99 ch25 clr T   2  0:26BE 9:6B21
+  9A ch26 clr T   2  8:E622 8:F0DE
+  9F ch31 clr T   2  0:2244 8:2591
+  reg 0:475D ad3b Rd,R66,20
+  reg 0:478C ldb Rd,R66
+  reg 0:4A52 ldb Rd,R66
+  reg 0:4E39 ldb Rd,R6b
+  reg 0:4E45 ldb Rd,R6b
+  reg 0:4F13 ldb Rd,R66
+  reg 1:9407 ad3b Rd,R55,16
+  reg 1:A7C1 ldb Rd,[R0]
+  reg 1:B038 ad3b Rd,Ra2,[R0]
+  reg 8:21D5 ldb Rd,R24
+  reg 8:318D ldb Rd,R66
+  reg 8:31F7 ad3b Rd,R66,20
+  reg 9:645A ldb Rd,R28
+== N9XJ6
+  06 ch6  clr     1  8:B490
+  08 ch8  clr     1  8:3473
+  09 ch9  clr     1  8:3225
+  0C ch12 clr     1  8:B215
+  26 ch6  set     1  8:B482
+  28 ch8  set     1  8:3468
+  29 ch9  set     1  8:31F6
+  2C ch12 set     1  8:B204
+  96 ch22 clr T   1  8:2F74
+  97 ch23 clr T   1  8:4518
+  98 ch24 clr T   1  8:6C5A
+  reg 0:4190 ad3b Rd,R30,20
+  reg 0:419D ad3b Rd,R30,0
+  reg 8:2741 ldb Rd,Rbd
+  reg 8:2C8F ldb Rd,Rbd
+  reg 8:2D28 ldb Rd,Rbd
+  reg 8:2D36 ad3b Rd,Rbd,2
+  reg 8:2D45 ad3b Rd,Rbd,4
+  reg 8:2D51 ldb Rd,Rbd
+  reg 8:2D5F ad3b Rd,Rbd,2
+  reg 8:2D6E ad3b Rd,Rbd,4
+  reg 8:2E20 ldb Rd,[R68+e6]
+== N9XL1
+  06 ch6  clr     2  8:2A70 8:BD4E
+  08 ch8  clr     1  8:373A
+  09 ch9  clr     1  8:34E2
+  26 ch6  set     1  8:BD40
+  28 ch8  set     1  8:372F
+  29 ch9  set     1  8:34B3
+  96 ch22 clr T   1  8:31C8
+  97 ch23 clr T   1  8:4C5B
+  98 ch24 clr T   1  8:742D
+  reg 0:4281 ad3b Rd,R30,20
+  reg 0:428E ad3b Rd,R30,0
+  reg 8:28A0 ldb Rd,Rbd
+  reg 8:2E31 ldb Rd,Rbd
+  reg 8:2ECA ldb Rd,Rbd
+  reg 8:2ED8 ad3b Rd,Rbd,2
+  reg 8:2EE7 ad3b Rd,Rbd,4
+  reg 8:2EF3 ldb Rd,Rbd
+  reg 8:2F01 ad3b Rd,Rbd,2
+  reg 8:2F10 ad3b Rd,Rbd,4
+  reg 8:2FC2 ldb Rd,[R68+d8]

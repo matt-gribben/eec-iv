@@ -1,0 +1,438 @@
+addr	bytes	text	rb	sfr
+0:2992	a0,06,40	ldw   R40,R6	0	a=06
+0:29a2	b0,13,40	ldb   R40,R13	0	a=13
+0:40c3	fa	di	0	
+0:410f	c0,44,06	stw   R6,R44	0	b=06
+0:4112	48,44,06,46	sb3w  R46,R6,R44	0	b=06
+0:414a	fa	di	0	
+0:415a	fa	di	0	
+0:418a	fa	di	0	
+0:418b	45,03,00,06,0e	ad3w  Re,R6,3	0	b=06 d=0e
+0:4190	55,20,30,0d	ad3b  Rd,R30,20	0	d=0d
+0:4194	fb	ei	0	
+0:4197	fa	di	0	
+0:4198	45,03,00,06,0e	ad3w  Re,R6,3	0	b=06 d=0e
+0:419d	55,00,30,0d	ad3b  Rd,R30,0	0	d=0d
+0:41a1	fb	ei	0	
+0:42b9	fa	di	0	
+0:42bc	c3,64,f4,20	stw   R20,[R64+f4]	0	b=20
+0:42c0	a1,54,00,20	ldw   R20,54	0	b=20
+0:4399	a1,14,0d,20	ldw   R20,d14	0	b=20
+0:43f4	17,05	incb  R5	0	r=05
+0:4417	a3,64,f4,20	ldw   R20,[R64+f4]	0	b=20
+0:441b	fb	ei	0	
+0:4425	b1,ff,05	ldb   R5,ff	0	b=05
+0:443c	b1,ff,05	ldb   R5,ff	0	b=05
+0:444c	b1,ff,05	ldb   R5,ff	0	b=05
+0:4463	b1,ff,05	ldb   R5,ff	0	b=05
+0:48d8	fa	di	0	
+0:48ed	fb	ei	0	
+0:48ef	fa	di	0	
+0:48fc	fb	ei	0	
+0:4a2f	4b,62,6e,06,3c	sb3w  R3c,R6,[R62+6e]	0	b=06
+0:4a7b	c3,62,6e,06	stw   R6,[R62+6e]	0	b=06
+0:5153	fa	di	0	
+0:5155	a1,f0,03,20	ldw   R20,3f0	0	b=20
+0:5164	fb	ei	0	
+8:2001	fa	di	0	
+8:20ea	fa	di	0	
+8:20eb	b1,81,11	ldb   R11,81	0	b=11
+8:20ee	91,10,0a	orb   Ra,10	0	b=0a
+8:20f1	11,0c	clrb  Rc	0	r=0c
+8:20f3	a1,24,00,22	ldw   R22,24	0	b=22
+8:20f7	c6,23,00	stb   R0,[R22++]	0	base=22
+8:20fd	89,98,00,22	cmpw  R22,98	0	b=22
+8:2103	07,22	incw  R22	0	r=22
+8:2105	17,05	incb  R5	0	r=05
+8:2107	89,00,04,22	cmpw  R22,400	0	b=22
+8:210d	a1,00,06,22	ldw   R22,600	0	b=22
+8:2111	89,02,03,22	cmpw  R22,302	0	b=22
+8:2117	a1,f0,03,22	ldw   R22,3f0	0	b=22
+8:211d	89,00,0c,22	cmpw  R22,c00	0	b=22
+8:2123	a1,00,0d,22	ldw   R22,d00	0	b=22
+8:2127	89,00,0f,22	cmpw  R22,f00	0	b=22
+8:212d	a1,00,10,22	ldw   R22,1000	0	b=22
+8:2131	89,86,11,22	cmpw  R22,1186	0	b=22
+8:2167	11,09	clrb  R9	0	r=09
+8:2169	01,10	clrw  R10	0	r=10
+8:216b	01,14	clrw  R14	0	r=14
+8:216d	32,0a,06	jnb   B2,Ra,2176	0	r=0a
+8:2170	b0,0d,00	ldb   R0,Rd	0	a=0d
+8:21e6	b0,1d,43	ldb   R43,R1d	0	a=1d
+8:21e9	b0,19,42	ldb   R42,R19	0	a=19
+8:21ec	b0,17,41	ldb   R41,R17	0	a=17
+8:21ef	b0,15,3c	ldb   R3c,R15	0	a=15
+8:23a6	b0,0b,a0	ldb   Ra0,Rb	0	a=0b
+8:23b3	45,5e,00,06,c0	ad3w  Rc0,R6,5e	0	b=06
+8:23c4	45,14,00,06,b8	ad3w  Rb8,R6,14	0	b=06
+8:23cc	45,14,00,06,24	ad3w  R24,R6,14	0	b=06
+8:23d8	45,17,11,06,e0	ad3w  Re0,R6,1117	0	b=06
+8:23e0	c3,72,82,06	stw   R6,[R72+82]	0	b=06
+8:23e4	fb	ei	0	
+8:2437	fa	di	0	
+8:2439	b1,00,1a	ldb   R1a,0	0	b=1a
+8:243c	b3,6c,36,08	ldb   R8,[R6c+36]	0	b=08
+8:2440	a1,00,00,12	ldw   R12,0	0	b=12
+8:2444	a1,c0,01,16	ldw   R16,1c0	0	b=16
+8:247b	c4,0c,4a	stb   R4a,Rc	0	a=0c
+8:24d7	36,1b,09	jnb   B6,R1b,24e3	0	r=1b
+8:24f8	a1,f0,03,20	ldw   R20,3f0	0	b=20
+8:251e	fa	di	0	
+8:2525	fa	di	0	
+8:2526	b0,13,36	ldb   R36,R13	0	a=13
+8:2529	a0,06,34	ldw   R34,R6	0	a=06
+8:252c	98,13,36	cmpb  R36,R13	0	a=13
+8:2551	fb	ei	0	
+8:25db	fa	di	0	
+8:25dc	f4	bank0	0	
+8:25e2	f4	bank0	0	
+8:25e8	f4	bank0	0	
+8:25ee	f4	bank0	0	
+8:25f4	f4	bank0	0	
+8:25fa	f4	bank0	0	
+8:2600	f4	bank0	0	
+8:2606	f4	bank0	0	
+8:260c	f4	bank0	0	
+8:2612	f4	bank0	0	
+8:2618	f4	bank0	0	
+8:261e	f4	bank0	0	
+8:2624	f4	bank0	0	
+8:262a	f4	bank0	0	
+8:2630	f4	bank0	0	
+8:2636	f4	bank0	0	
+8:269c	32,0a,03	jnb   B2,Ra,26a2	0	r=0a
+8:26ad	fa	di	0	
+8:26ae	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:26b1	a0,06,ce	ldw   Rce,R6	0	a=06
+8:26b4	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:270f	fb	ei	0	
+8:2735	3f,0a,fd	jb    B7,Ra,2735	0	r=0a
+8:2738	b0,4c,1f	ldb   R1f,R4c	0	b=1f
+8:273b	b1,80,1b	ldb   R1b,80	0	b=1b
+8:273e	a0,c0,0e	ldw   Re,Rc0	0	b=0e
+8:2741	b0,bd,0d	ldb   Rd,Rbd	0	b=0d
+8:2747	b0,4c,1f	ldb   R1f,R4c	0	b=1f
+8:274a	3f,0a,fd	jb    B7,Ra,274a	0	r=0a
+8:274d	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:2750	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:2784	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:2787	a0,06,ce	ldw   Rce,R6	0	a=06
+8:278a	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:27ea	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:27ed	a0,06,ce	ldw   Rce,R6	0	a=06
+8:27f0	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:283c	32,0a,03	jnb   B2,Ra,2842	0	r=0a
+8:2842	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:2845	a0,06,ce	ldw   Rce,R6	0	a=06
+8:2848	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:2959	fa	di	0	
+8:2971	c4,02,a1	stb   Ra1,R2	0	a=02
+8:2984	fb	ei	0	
+8:29a6	fa	di	0	
+8:29be	c4,02,a1	stb   Ra1,R2	0	a=02
+8:29d1	fb	ei	0	
+8:2a39	fa	di	0	
+8:2a55	c4,02,a1	stb   Ra1,R2	0	a=02
+8:2a64	fb	ei	0	
+8:2ab6	fa	di	0	
+8:2c15	b0,0b,4c	ldb   R4c,Rb	0	a=0b
+8:2d75	3a,0a,02	jb    B2,Ra,2d7a	0	r=0a
+8:2d84	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:2d87	a0,06,ce	ldw   Rce,R6	0	a=06
+8:2d8a	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:2d92	48,0e,ce,c4	sb3w  Rc4,Rce,Re	0	a=0e
+8:2da4	b0,0d,a0	ldb   Ra0,Rd	0	a=0d
+8:2daa	70,0c,c7	an2b  Rc7,Rc	0	a=0c
+8:2dad	11,05	clrb  R5	0	r=05
+8:2daf	11,05	clrb  R5	0	r=05
+8:2de8	fa	di	0	
+8:2de9	f4	bank0	0	
+8:2def	f4	bank0	0	
+8:2dfe	32,0a,02	jnb   B2,Ra,2e03	0	r=0a
+8:2e05	c3,6a,5e,06	stw   R6,[R6a+5e]	0	b=06
+8:2e1b	45,14,00,b8,0e	ad3w  Re,Rb8,14	0	d=0e
+8:2e20	b3,68,e6,0d	ldb   Rd,[R68+e6]	0	b=0d
+8:2e26	45,03,00,06,00	ad3w  R0,R6,3	0	b=06
+8:2e32	fa	di	0	
+8:2e33	f4	bank0	0	
+8:2e39	f4	bank0	0	
+8:2f0f	a3,20,02,5a	ldw   R5a,[R20+2]	0	base=20
+8:2f35	4b,68,f6,06,58	sb3w  R58,R6,[R68+f6]	0	b=06
+8:2f4d	fa	di	0	
+8:2f51	c7,68,1b,08	stb   R8,[R68+1b]	0	b=08
+8:2f55	c3,68,1e,12	stw   R12,[R68+1e]	0	b=12
+8:2f59	c3,68,20,16	stw   R16,[R68+20]	0	b=16
+8:2f5d	a1,40,00,16	ldw   R16,40	0	b=16
+8:2f61	a0,00,12	ldw   R12,R0	0	b=12
+8:2f64	b0,00,08	ldb   R8,R0	0	b=08
+8:2f68	3f,0a,fd	jb    B7,Ra,2f68	0	r=0a
+8:2f6b	b1,40,1f	ldb   R1f,40	0	b=1f
+8:2f6e	b1,80,1b	ldb   R1b,80	0	b=1b
+8:2f71	c0,0e,b8	stw   Rb8,Re	0	a=0e
+8:2f74	b1,96,0d	ldb   Rd,96	0	b=0d
+8:2f77	b1,c0,1f	ldb   R1f,c0	0	b=1f
+8:2f7a	3f,0a,fd	jb    B7,Ra,2f7a	0	r=0a
+8:2f7d	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:2f80	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:2f87	c3,68,fa,06	stw   R6,[R68+fa]	0	b=06
+8:2f93	32,0a,02	jnb   B2,Ra,2f98	0	r=0a
+8:2fac	32,0a,02	jnb   B2,Ra,2fb1	0	r=0a
+8:2ff5	91,10,0c	orb   Rc,10	0	b=0c
+8:2ffa	71,ef,0c	an2b  Rc,ef	0	b=0c
+8:3017	17,05	incb  R5	0	r=05
+8:3053	4b,68,fa,06,58	sb3w  R58,R6,[R68+fa]	0	b=06
+8:306f	fa	di	0	
+8:3073	b3,68,1b,08	ldb   R8,[R68+1b]	0	b=08
+8:3077	a3,68,1e,12	ldw   R12,[R68+1e]	0	b=12
+8:307b	a3,68,20,16	ldw   R16,[R68+20]	0	b=16
+8:3088	17,05	incb  R5	0	r=05
+8:31bd	ac,13,4e	ldzbw R4e,R13	0	a=13
+8:31c0	a0,06,4c	ldw   R4c,R6	0	a=06
+8:31c3	98,13,4e	cmpb  R4e,R13	0	a=13
+8:31d8	b0,13,c2	ldb   Rc2,R13	0	a=13
+8:31db	a0,06,c0	ldw   Rc0,R6	0	a=06
+8:31de	98,13,c2	cmpb  Rc2,R13	0	a=13
+8:31ea	3f,0a,fd	jb    B7,Ra,31ea	0	r=0a
+8:31ed	b1,54,1f	ldb   R1f,54	0	b=1f
+8:31f0	b1,80,1b	ldb   R1b,80	0	b=1b
+8:31f3	c0,0e,c0	stw   Rc0,Re	0	a=0e
+8:31f6	b1,29,0d	ldb   Rd,29	0	b=0d
+8:31f9	b1,d4,1f	ldb   R1f,d4	0	b=1f
+8:3204	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:3207	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:3219	3f,0a,fd	jb    B7,Ra,3219	0	r=0a
+8:321c	b1,55,1f	ldb   R1f,55	0	b=1f
+8:321f	b1,80,1b	ldb   R1b,80	0	b=1b
+8:3222	c0,0e,c0	stw   Rc0,Re	0	a=0e
+8:3225	b1,09,0d	ldb   Rd,9	0	b=0d
+8:3228	b1,d5,1f	ldb   R1f,d5	0	b=1f
+8:322b	3f,0a,fd	jb    B7,Ra,322b	0	r=0a
+8:322e	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:3231	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:3460	45,0a,00,06,50	ad3w  R50,R6,a	0	b=06
+8:3465	c0,0e,50	stw   R50,Re	0	a=0e
+8:3468	b1,28,0d	ldb   Rd,28	0	b=0d
+8:3470	c0,0e,50	stw   R50,Re	0	a=0e
+8:3473	b1,08,0d	ldb   Rd,8	0	b=0d
+8:347a	c4,15,4e	stb   R4e,R15	0	a=15
+8:347d	c4,1d,52	stb   R52,R1d	0	a=1d
+8:3480	c4,19,51	stb   R51,R19	0	a=19
+8:3483	c4,17,50	stb   R50,R17	0	a=17
+8:348c	c4,15,4e	stb   R4e,R15	0	a=15
+8:349a	30,0a,04	jnb   B0,Ra,34a1	0	r=0a
+8:3979	fa	di	0	
+8:397f	fb	ei	0	
+8:3a70	fa	di	0	
+8:3a8c	fb	ei	0	
+8:3a91	fa	di	0	
+8:3a92	b0,13,4e	ldb   R4e,R13	0	a=13
+8:3a95	a0,06,4c	ldw   R4c,R6	0	a=06
+8:3a98	98,13,4e	cmpb  R4e,R13	0	a=13
+8:3abf	fb	ei	0	
+8:3aca	b0,13,4e	ldb   R4e,R13	0	a=13
+8:3acd	a0,06,4c	ldw   R4c,R6	0	a=06
+8:3ad0	98,13,4e	cmpb  R4e,R13	0	a=13
+8:3b32	fa	di	0	
+8:3b38	fb	ei	0	
+8:3ba0	fa	di	0	
+8:3ba1	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:3ba4	a0,06,ce	ldw   Rce,R6	0	a=06
+8:3ba7	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:3c0a	fb	ei	0	
+8:3c1f	b0,13,4e	ldb   R4e,R13	0	a=13
+8:3c22	a0,06,4c	ldw   R4c,R6	0	a=06
+8:3c25	98,13,4e	cmpb  R4e,R13	0	a=13
+8:3cce	fa	di	0	
+8:3ccf	b0,13,d0	ldb   Rd0,R13	0	a=13
+8:3cd2	a0,06,ce	ldw   Rce,R6	0	a=06
+8:3cd5	98,13,d0	cmpb  Rd0,R13	0	a=13
+8:3d38	fb	ei	0	
+8:3db5	fa	di	0	
+8:3db8	a3,20,02,3a	ldw   R3a,[R20+2]	0	base=20
+8:3dbc	a3,20,04,3e	ldw   R3e,[R20+4]	0	base=20
+8:3dc1	fa	di	0	
+8:3dc5	b0,3b,11	ldb   R11,R3b	0	b=11
+8:3dd4	b1,11,11	ldb   R11,11	0	b=11
+8:3dd8	c3,20,04,3e	stw   R3e,[R20+4]	0	base=20
+8:3e5d	fa	di	0	
+8:3ed6	9b,68,8b,13	cmpb  R13,[R68+8b]	0	b=13
+8:3edd	55,ff,13,38	ad3b  R38,R13,ff	0	b=13
+8:3eea	fa	di	0	
+8:3f82	fa	di	0	
+8:3ff5	fa	di	0	
+8:40dc	fa	di	0	
+8:42a3	fb	ei	0	
+8:42ad	c4,04,3a	stb   R3a,R4	0	a=04
+8:42b0	fb	ei	0	
+8:42b1	33,0a,fd	jnb   B3,Ra,42b1	0	r=0a
+8:42b4	fa	di	0	
+8:42b5	51,0f,04,3c	an3b  R3c,R4,f	0	b=04
+8:42be	51,f0,04,3c	an3b  R3c,R4,f0	0	b=04
+8:42c2	b0,05,3d	ldb   R3d,R5	0	a=05
+8:42eb	fa	di	0	
+8:42ec	c4,15,3c	stb   R3c,R15	0	a=15
+8:42fc	b0,15,3a	ldb   R3a,R15	0	a=15
+8:430b	fa	di	0	
+8:430c	b0,19,3f	ldb   R3f,R19	0	a=19
+8:430f	b0,17,3e	ldb   R3e,R17	0	a=17
+8:4312	b0,15,3a	ldb   R3a,R15	0	a=15
+8:4315	fb	ei	0	
+8:432f	fa	di	0	
+8:4330	30,0a,03	jnb   B0,Ra,4336	0	r=0a
+8:4333	fb	ei	0	
+8:4336	45,03,00,06,0e	ad3w  Re,R6,3	0	b=06 d=0e
+8:433b	c4,0d,24	stb   R24,Rd	0	a=0d
+8:4341	c3,6a,64,06	stw   R6,[R6a+64]	0	b=06
+8:4348	c7,68,1c,08	stb   R8,[R68+1c]	0	b=08
+8:434c	c3,68,22,12	stw   R12,[R68+22]	0	b=12
+8:4350	c3,68,24,16	stw   R16,[R68+24]	0	b=16
+8:4354	11,08	clrb  R8	0	r=08
+8:4356	01,12	clrw  R12	0	r=12
+8:4358	a1,40,00,16	ldw   R16,40	0	b=16
+8:4375	fb	ei	0	
+8:437d	51,0f,da,04	an3b  R4,Rda,f	0	d=04
+8:43ec	33,0a,f8	jnb   B3,Ra,43e7	0	r=0a
+8:43f5	51,f0,04,26	an3b  R26,R4,f0	0	b=04
+8:43f9	b0,05,27	ldb   R27,R5	0	a=05
+8:4409	51,0f,da,04	an3b  R4,Rda,f	0	d=04
+8:4435	b0,15,3a	ldb   R3a,R15	0	a=15
+8:4444	fa	di	0	
+8:4445	b0,19,3f	ldb   R3f,R19	0	a=19
+8:4448	b0,17,3e	ldb   R3e,R17	0	a=17
+8:444b	b0,15,3a	ldb   R3a,R15	0	a=15
+8:444e	fb	ei	0	
+8:449f	fa	di	0	
+8:44a0	4a,68,06,d6	sb3w  Rd6,R6,[R68]	0	b=06
+8:44c6	b3,68,1c,08	ldb   R8,[R68+1c]	0	b=08
+8:44ca	a3,68,22,12	ldw   R12,[R68+22]	0	b=12
+8:44ce	a3,68,24,16	ldw   R16,[R68+24]	0	b=16
+8:44d8	fa	di	0	
+8:44d9	c4,15,3c	stb   R3c,R15	0	a=15
+8:44e8	fa	di	0	
+8:44e9	c4,15,38	stb   R38,R15	0	a=15
+8:44ec	c4,1d,3c	stb   R3c,R1d	0	a=1d
+8:44ef	c4,19,3b	stb   R3b,R19	0	a=19
+8:44f2	c4,17,3a	stb   R3a,R17	0	a=17
+8:44fb	c4,15,38	stb   R38,R15	0	a=15
+8:4507	fa	di	0	
+8:4508	3f,0a,fd	jb    B7,Ra,4508	0	r=0a
+8:450b	b1,41,1f	ldb   R1f,41	0	b=1f
+8:450e	b1,80,1b	ldb   R1b,80	0	b=1b
+8:4515	c0,0e,d6	stw   Rd6,Re	0	a=0e
+8:4518	b1,97,0d	ldb   Rd,97	0	b=0d
+8:451b	b1,c1,1f	ldb   R1f,c1	0	b=1f
+8:451e	3f,0a,fd	jb    B7,Ra,451e	0	r=0a
+8:4521	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:4524	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:47e1	fa	di	0	
+8:47f9	fb	ei	0	
+8:6b2c	c0,e2,06	stw   R6,Re2	0	b=06
+8:6b32	c7,68,1d,08	stb   R8,[R68+1d]	0	b=08
+8:6b36	c3,68,26,12	stw   R12,[R68+26]	0	b=12
+8:6b3a	c3,68,28,16	stw   R16,[R68+28]	0	b=16
+8:6b3e	11,08	clrb  R8	0	r=08
+8:6b40	01,12	clrw  R12	0	r=12
+8:6b42	a1,c0,00,16	ldw   R16,c0	0	b=16
+8:6b62	fb	ei	0	
+8:6bb0	c0,24,06	stw   R6,R24	0	b=06
+8:6c08	fa	di	0	
+8:6c09	4b,68,08,06,e6	sb3w  Re6,R6,[R68+8]	0	b=06
+8:6c3b	b3,68,1d,08	ldb   R8,[R68+1d]	0	b=08
+8:6c3f	a3,68,26,12	ldw   R12,[R68+26]	0	b=12
+8:6c43	a3,68,28,16	ldw   R16,[R68+28]	0	b=16
+8:6c4d	fa	di	0	
+8:6c4e	3f,0a,fd	jb    B7,Ra,6c4e	0	r=0a
+8:6c51	b1,52,1f	ldb   R1f,52	0	b=1f
+8:6c54	b1,80,1b	ldb   R1b,80	0	b=1b
+8:6c57	c0,0e,e0	stw   Re0,Re	0	a=0e
+8:6c5a	b1,98,0d	ldb   Rd,98	0	b=0d
+8:6c5d	b1,d2,1f	ldb   R1f,d2	0	b=1f
+8:6c60	3f,0a,fd	jb    B7,Ra,6c60	0	r=0a
+8:6c63	b0,00,1f	ldb   R1f,R0	0	b=1f
+8:6c66	b0,00,1b	ldb   R1b,R0	0	b=1b
+8:6c6f	fa	di	0	
+8:6c87	fb	ei	0	
+8:6c88	fa	di	0	
+8:6cd4	fb	ei	0	
+8:70de	fa	di	0	
+8:70f9	fb	ei	0	
+8:9812	fa	di	0	
+8:9824	fb	ei	0	
+8:9feb	fa	di	0	
+8:9fed	b3,6c,36,08	ldb   R8,[R6c+36]	0	b=08
+8:9ff1	fb	ei	0	
+8:a013	fa	di	0	
+8:a01f	fb	ei	0	
+8:a14a	fa	di	0	
+8:a26f	fa	di	0	
+8:a295	fb	ei	0	
+8:a2e0	fb	ei	0	
+8:aefe	50,18,55,00	an3b  R0,R55,R18	0	a=18
+8:b140	fa	di	0	
+8:b14d	fb	ei	0	
+8:b150	fa	di	0	
+8:b15d	fb	ei	0	
+8:b1fb	fa	di	0	
+8:b1fc	45,0a,00,06,3a	ad3w  R3a,R6,a	0	b=06
+8:b201	c0,0e,3a	stw   R3a,Re	0	a=0e
+8:b204	b1,2c,0d	ldb   Rd,2c	0	b=0d
+8:b207	fb	ei	0	
+8:b20c	fa	di	0	
+8:b20d	45,0a,00,06,3a	ad3w  R3a,R6,a	0	b=06
+8:b212	c0,0e,3a	stw   R3a,Re	0	a=0e
+8:b215	b1,0c,0d	ldb   Rd,c	0	b=0d
+8:b218	fb	ei	0	
+8:b21a	fa	di	0	
+8:b224	fb	ei	0	
+8:b264	a0,06,3a	ldw   R3a,R6	0	a=06
+8:b479	fa	di	0	
+8:b47a	45,0a,00,06,3a	ad3w  R3a,R6,a	0	b=06
+8:b47f	c0,0e,3a	stw   R3a,Re	0	a=0e
+8:b482	b1,26,0d	ldb   Rd,26	0	b=0d
+8:b485	fb	ei	0	
+8:b487	fa	di	0	
+8:b488	45,0a,00,06,3a	ad3w  R3a,R6,a	0	b=06
+8:b48d	c0,0e,3a	stw   R3a,Re	0	a=0e
+8:b490	b1,06,0d	ldb   Rd,6	0	b=0d
+8:b493	fb	ei	0	
+8:ba3e	fa	di	0	
+8:ba50	fb	ei	0	
+8:baac	fa	di	0	
+8:babe	fb	ei	0	
+8:bad5	fa	di	0	
+8:bae7	fb	ei	0	
+8:bb22	fa	di	0	
+8:bb34	fb	ei	0	
+8:bb94	fa	di	0	
+8:bba6	fb	ei	0	
+8:bbea	fa	di	0	
+8:bbf8	fb	ei	0	
+8:bc07	fa	di	0	
+8:bc11	fa	di	0	
+8:bc45	fa	di	0	
+8:bf22	fa	di	0	
+8:bf5d	fb	ei	0	
+8:bf5e	fa	di	0	
+8:bf80	fa	di	0	
+8:bf81	b0,1d,2e	ldb   R2e,R1d	0	a=1d
+8:bf84	b0,19,2d	ldb   R2d,R19	0	a=19
+8:bf87	b0,17,2c	ldb   R2c,R17	0	a=17
+8:bf8a	b0,15,4a	ldb   R4a,R15	0	a=15
+8:bf8d	fb	ei	0	
+8:c082	fa	di	0	
+8:d2ef	a0,06,3a	ldw   R3a,R6	0	a=06
+8:d30e	a0,06,3a	ldw   R3a,R6	0	a=06
+8:d5e2	ac,13,26	ldzbw R26,R13	0	a=13
+8:d5e5	a0,06,24	ldw   R24,R6	0	a=06
+8:d5e8	98,13,26	cmpb  R26,R13	0	a=13
+8:d6ef	fa	di	0	
+8:d6f8	fb	ei	0	
+8:dfbd	fa	di	0	
+8:e09f	fb	ei	0	
+8:e0a6	44,24,06,24	ad3w  R24,R6,R24	0	b=06
+8:e0aa	17,05	incb  R5	0	r=05
+8:e0ae	48,24,06,26	sb3w  R26,R6,R24	0	b=06
+8:e262	c4,02,a1	stb   Ra1,R2	0	a=02
+8:e458	c4,02,a1	stb   Ra1,R2	0	a=02
+8:e4df	fa	di	0	
+8:e4ef	fb	ei	0	

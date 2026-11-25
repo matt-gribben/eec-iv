@@ -1,0 +1,12 @@
+DNL0 instructions 52710 per bank {0: 18040, 1: 43, 8: 17229, 9: 17398} stops 1
+  stop 8:f80c call into RAM 1f1c  (owner 8:f7cb)
+JCOL instructions 52674 per bank {0: 18040, 1: 43, 8: 17288, 9: 17303} stops 3
+  stop 8:f80c call into RAM 1f1c  (owner 8:f7cb)
+  stop 9:9514 invalid  (owner 9:9498)
+  stop 9:982d invalid  (owner 9:9765)
+HIA0 instructions 53434 per bank {0: 18069, 1: 110, 8: 17748, 9: 17507} stops 1
+  stop 8:f5f6 call into RAM 1f1c  (owner 8:f5b5)
+BNQ0 instructions 52710 per bank {0: 18040, 1: 43, 8: 17229, 9: 17398} stops 1
+  stop 8:f80c call into RAM 1f1c  (owner 8:f7cb)
+MEZ0 instructions 52710 per bank {0: 18040, 1: 43, 8: 17229, 9: 17398} stops 1
+  stop 8:f80c call into RAM 1f1c  (owner 8:f7cb)
