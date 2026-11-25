@@ -56,8 +56,8 @@ family's `.tsv` there.
 
   `[main]` and `[e4]` pointers below are pointers to the symbol named beside them: re-find each
   with `git grep` before editing.
-- **E4 pointers re-found** (edis-e4 at a3a55a8, the profiles' last review; positions move again
-  at the integration merge):
+- **E4 pointers re-found** (edis-e4 at a3a55a8, the profiles' last review), and re-checked by
+  V2-0 on the merged tree (`eecv-v2` from main at 9dd89b2): only `read_calibration` had moved.
 
   | Symbol | Was | Now |
   |---|---|---|
@@ -65,12 +65,12 @@ family's `.tsv` there.
   | `edis_from_rule` | `:689` | `:858` |
   | `SelfTestProfile.sto_line` | `:510-515` | `:536` |
   | the `hso_tick_us` refusal | `:4114` | `:4402-4403` |
-  | `read_calibration` | `src/engine.rs:824-827` | `:1120` |
+  | `read_calibration` | `src/engine.rs:824-827` | `:1194` |
   | `pulses_from_hso` | `src/sto.rs:129-135` | `:145` |
 
   `Labels.hso` is still `ui/src/labels.rs:18`. The `ENGINES` table is `src/engine.rs:437`, and
   `PhaseProfile` is `src/phase.rs:437` (with `closed_loop` at `:623`). E4's tests are
-  `tests/{edis,engine}_{a9l,any1,anti,t4j1,vet1}.rs`, `ledger_{any1,vet1,t4j1,anti}.rs` and
+  `tests/edis_{a9l,any1,anti}.rs`, `tests/engine_{a9l,any1,anti,t4j1,vet1}.rs`, `ledger_{any1,vet1,t4j1,anti}.rs` and
   `key_any1.rs`.
 
   E4 as built has `[plant.ignition]` with `output` (spout or saw), an optional `selector`,
@@ -885,11 +885,12 @@ UI rule and by eec-v.md's V4 scope (eec-v.md:386 lists "A 104-pin pinout face");
 Which pin is what on a given board build (BOB's PATS and non-PATS maps, connector-104.md:77) is
 ledger label data, not a column in the face.
 
-**D17. Shot numbers.** EEC-V shots start at the README's last row when E4 merges, plus one. By
-E4's plan that is 92 (E4 reserves 63-91, [e4plan:44, :1710]). If E4's "Later" S12 (ANTI) builds
-first, its shots come first and every number below moves up by the same amount. Numbers are by
-phase in build order: V2 92-115, V3 116-121, V4 122-135, V5 136-138. V2-0 renumbers this plan if
-the README ends elsewhere. Retakes of existing shots are named in their step.
+**D17. Shot numbers.** EEC-V shots start at the README's last row when E4 merges, plus one. E4's
+plan reserved 63-91 ([e4plan:44, :1710]); the engine profiles that merged with E4 (T4J1 and ANTI)
+added 92-97, so the README ends at 97 and V2-0 moved every EEC-V shot in this plan up by 6. Numbers
+are by phase in build order: V2 98-121, V3 122-127, V4 128-141, V5 142-144. A later build that
+adds shots before V2 moves them up again in the same way. Retakes of existing shots are named in
+their step.
 
 **D18. Integrated ignition if any family needs it.** V4 proof 2 asks "if CDAN4 is
 integrated-ignition". CDAN4 drives one pulse on HSO8 and has no per-coil HSO outputs (CDAN4.md:166,
@@ -914,7 +915,7 @@ unknown" reaches the card. A case-insensitive whole-row filter would blank the r
 rest, and gives `NO_VALUE` only when nothing is left (the upper-case "UNKNOWN" rows behave as
 before). ATAFF's group file is not edited (`ataff-def` is working on it). The ui test
 `ataff_card_has_no_gap_text` checks RUTH's Vehicle reads "Mondeo Mk2 (Europe, Genk-built 1996)",
-and shot 95 shows it.
+and shot 101 shows it.
 
 ---
 ## 3. Build steps
@@ -1114,9 +1115,9 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
     1996)"), plus a row with only an upper-case UNKNOWN still giving `NO_VALUE`.
   - **ui tests**: `banked_image_opens_without_a_banner` (XDT2, NGIC9A5), `cpu_column_on_an_8065`
     (SP 0x20, ASP 0x22, PSW MB = 8 after reset).
-  - **Shots** 92-95: 92 XDT2 opened, Run 1 s, paused: no banner, the CPU column with SP 20-21,
-    ASP 22-23 and the PSW's MB and RB; 93 the same with the mouse on SFR 15 (LSI A); 94 State
-    scrolled to the expander lamps; 95 RUTH, the identity card (Vehicle "Mondeo Mk2 (Europe,
+  - **Shots** 98-101: 98 XDT2 opened, Run 1 s, paused: no banner, the CPU column with SP 20-21,
+    ASP 22-23 and the PSW's MB and RB; 99 the same with the mouse on SFR 15 (LSI A); 100 State
+    scrolled to the expander lamps; 101 RUTH, the identity card (Vehicle "Mondeo Mk2 (Europe,
     Genk-built 1996)").
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_ios
   --test eec_v --test eec_v_core --test eec_v_sfr100`; `cargo test -p eec-ui -- app:: labels::
@@ -1197,8 +1198,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
     00-1F, the I/O sources, the 50%-full FIFO, timer overflow, INT pin), `ios65.<bit>` for the 8,
     `state.In service` gains the 8065 sense. No strategy names.
   - **ui test** `interrupt_list_on_an_8065` (40 rows; P3M's masks after boot).
-  - **Shots** 96-97: 96 XDT2, Run 1 s, paused, State scrolled to the interrupt list with the masks
-    the ROM wrote; 97 the same with the mouse on an HSO-code source row.
+  - **Shots** 102-103: 102 XDT2, Run 1 s, paused, State scrolled to the interrupt list with the masks
+    the ROM wrote; 103 the same with the mouse on an HSO-code source row.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_ios
   --test eec_v_core --test eec_v_sfr100 --test eec_v --test eec_iv_regression` (release, when the
   stream is free); `cargo test -p eec-ui -- panels::periph machine:: glossary::`.
@@ -1239,10 +1240,10 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   gain the banked forms; their 8061 cases stay. The shot check "under 20 % of 256 bytes lit"
   (`shots.rs:430-434`) counts the shown bank.
 - **Glossary**: `disasm.Bank`, `mem.Bank`, `cpu65.Register bank`.
-- **Shots** 98-101: 98 BBS4, a breakpoint at the entry of the bank-1 routine its boot calls at
+- **Shots** 104-107: 104 BBS4, a breakpoint at the entry of the bank-1 routine its boot calls at
   `8:2155` (no interrupt needed, so reachable in V2c), Run until it stops, disassembly in bank 1 and
-  the run chip "Breakpoint at 1:XXXX"; 99 NGIC9A5, Memory tab on bank 0;
-  100 CBR2, Run 1 s, the Trace tab with banks and the PSW's MB; 101 CBR2, the register grid on
+  the run chip "Breakpoint at 1:XXXX"; 105 NGIC9A5, Memory tab on bank 0;
+  106 CBR2, Run 1 s, the Trace tab with banks and the PSW's MB; 107 CBR2, the register grid on
   register bank 1. Shot 01-02 (the CPU column of an 8061 image) are checked unchanged in
   `bounds-compare.txt`; no retake.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-ui -- listing:: disasm::
@@ -1294,8 +1295,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   DZA1 or HUG2 rpm-derived value moves by the crystal ratio and is named.
 - **UI.** State on an 8065: the 24-bit timer, the alternate timer, the watchdog count and 0x1B
   flags from `Ext65`. Glossary `state.Timer` (8065 sense), `state.Alternate timer`,
-  `state.Watchdog` (8065 sense). **Shots** 102-103: 102 XDT2, Run 2 s, State on the timers and the
-  watchdog; 103 W4D2, Manual, the PIP generator at 1500 rpm, Run 5 s, State's HSO chips with
+  `state.Watchdog` (8065 sense). **Shots** 108-109: 108 XDT2, Run 2 s, State on the timers and the
+  watchdog; 109 W4D2, Manual, the PIP generator at 1500 rpm, Run 5 s, State's HSO chips with
   their rates at the 18 MHz rate. An E4 shot of an image whose ledger gains the key (none of 63-91
   shows W4D2 or DZA1 by E4's plan; shot 70 shows T4J1) is retaken only if it moved; the step says
   which.
@@ -1373,8 +1374,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   (`controls.rs:260` `HSO_CHANNELS` from the machine; E4's 16 labels); the HSO log tab
   (`panels/bottom.rs:194-201`) shows the decoded pin or code per kind; interrupt taken counts now move.
   The watchdog-reset toasts stop on the ten images. Glossary `state.CAM` (8065 sense),
-  `hso.Code`, `hso.HSOA-F`. **Shots** 104-106: 104 XDT2, Run 3 s, State on the CAM and the
-  interrupt list with p30 taken; 105 NGIC9A5, Run 3 s, the HSO chips 0-15; 106 the HSO log tab on
+  `hso.Code`, `hso.HSOA-F`. **Shots** 110-112: 110 XDT2, Run 3 s, State on the CAM and the
+  interrupt list with p30 taken; 111 NGIC9A5, Run 3 s, the HSO chips 0-15; 112 the HSO log tab on
   NGIC9A5.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_ios
   --test eec_v --test eec_v_core --test eec_v_sfr100`; `cargo test -p eec-emu --lib sto` (the STO
@@ -1434,10 +1435,10 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** Inputs: the HSI FIFO 15 deep with time tags on an 8065 (`hsi_inputs.rs`); State: immediate
   and timed A/D ("Last A/D" for 04/05 and the timed result 07/0F, `machine.rs:1484`,
   `panels/periph.rs:298`). The PIP and HSI generators drive the 8065 FIFO. Glossary `state.Timed
-  A/D`, `hsi.FIFO` (8065 sense), `hsi.Edge mode`. **Shots** 107-109: 107 P3M (its ledger's 18 MHz
-  rate from V2d, D6), Manual, the HSI0 generator at 1000 rpm, Run 3 s, Inputs with the FIFO; 108
+  A/D`, `hsi.FIFO` (8065 sense), `hsi.Edge mode`. **Shots** 113-115: 113 P3M (its ledger's 18 MHz
+  rate from V2d, D6), Manual, the HSI0 generator at 1000 rpm, Run 3 s, Inputs with the FIFO; 114
   P3M, Run 3 s, State on the A/D section;
-  109 P3M, Run 10 s at 10x, paused, the run chip and State (no toast).
+  115 P3M, Run 10 s at 10x, paused, the run chip and State (no toast).
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_ios
   --test eec_v_sfr100 --test eec_v_core --test eec_v`; the oracle and P3M tests and
   `eec_iv_regression` (the 8061 sampler now reads through `ad_sample`) in release when the stream
@@ -1471,7 +1472,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
     is reachable from the UI's key in V2 (D14); its `emulator_support` cell updated
     (R-catalogue). If P3M has no traced range, P3MA gets no `key_cycle`, the key cycle stays
     disabled with its tooltip on every 8065 image until V3c, the ui test and the `gates.rs:283`
-    change below are dropped, and shot 111 shows State's register-file rows after a reset instead.
+    change below are dropped, and shot 117 shows State's register-file rows after a reset instead.
   - eec-run: the window census (`--windows`) prints the log per image.
 - **Tests added.** `hlos_counts_down_and_is_rewritten` (BBS4: never entered in 2M instructions; a
   synthetic stop enters it after count × 18 DUCE states), `hlos_counts_are_the_roms` (each traced
@@ -1485,10 +1486,10 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** State on an 8065: a Companion section with the HLOS count and an HLOS lamp (an indicator,
   off while the ROM rewrites the count), the DUCE channel duties, and the window access counts.
   The key on P3M powers the machine off and on with its KAM kept (D14). Glossary `state.HLOS`,
-  `state.HLOS count`, `state.DUCE`, `state.Windows`. **Shots** 110-112: 110 BBS4, Run 3 s, State on
-  the Companion section; 111 P3M, Run 3 s, key off and on, Run 1 s: the CPU column and Memory tab
+  `state.HLOS count`, `state.DUCE`, `state.Windows`. **Shots** 116-118: 116 BBS4, Run 3 s, State on
+  the Companion section; 117 P3M, Run 3 s, key off and on, Run 1 s: the CPU column and Memory tab
   with the register file and KAM range kept (the HLOS lamp's tooltip is covered by the glossary
-  test and shot 131); 112 CBR2, Run 1 s, Memory tab on data bank 1 at 0xF000 (the RAM the ROM
+  test and shot 137); 118 CBR2, Run 1 s, Memory tab on data bank 1 at 0xF000 (the RAM the ROM
   wrote).
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_ios
   --test session_a9l --test eec_v --test ledger_format --test ledger_catalogue`; `cargo test -p
@@ -1525,8 +1526,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   becomes a 2M-instruction health run on every banked member (release; the debug run stays at 20k).
   `ui/src/gates.rs:308`/`:315`, `:283` and `machine.rs:2308` keep their `verdict_ok` = false
   assertions: `verdict_ok` is identity's verdict, false until V3b, which changes them.
-- **UI.** No new panel. **Shots** 113-115: 113 NGIC9A5, Run 10 s, State on the interrupt list (p30,
-  p31, p32 taken; p18 masked); 114 CBR2, Run 10 s, State (p30, p39, p32); 115 A4X2, Run 10 s, the
+- **UI.** No new panel. **Shots** 119-121: 119 NGIC9A5, Run 10 s, State on the interrupt list (p30,
+  p31, p32 taken; p18 masked); 120 CBR2, Run 10 s, State (p30, p39, p32); 121 A4X2, Run 10 s, the
   identity card (group, every capability `--`) over a running State.
 - **Docs** (§4 V2 list). **Catalogue**: every group's and P3MA's `emulator_support` cell for V2,
   once, here (R-catalogue; the cells say "no 8065 interrupts, timers or HSO" until this step).
@@ -1534,7 +1535,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   --test eec_v --test ledger_catalogue` (release for the oracle); `cargo test -p eec-ui --
   machine::every_repo gates::`.
 - **Acceptance.** V2.2, V2.3 and V2.5 pass; V2.1 and V2.4 still pass; the full suite and clippy;
-  the regression byte-identical; shots 92-115 in both themes.
+  the regression byte-identical; shots 98-121 in both themes.
 - **Rules.** R-pace, R-release, R-ui, R-shots, R-trace, R-regress, R-catalogue, R-merge (end of
   phase), R-words.
 - **Size.** About 200 lines of code, 500 of tests, docs.
@@ -1655,7 +1656,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** With the library, an EEC-V image's card and gates do not change (the group is matched,
   so every gated control already gives its capability's reason); only the identity verdict behind
   them is now ok. With no library (`Machine::default()`), an EEC-V image's gates now give each
-  capability's reason instead of "Unknown strategy". **Shots:** 115 retaken (A4X2's card over a
+  capability's reason instead of "Unknown strategy". **Shots:** 121 retaken (A4X2's card over a
   running State); `bounds-compare.txt` says whether it moved.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_identity
   --test identity --test eec_v --test ledger_writer --test ledger_catalogue`; `cargo test -p eec-ui
@@ -1725,8 +1726,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** The identity card shows the strategy id, Ledger (Library/Beside/Written), and each
   capability from the ledger; labels from the ledger (`labels::for_ledger`) with new fields for the
   expander pins (LSI/LSO A-D) where a ledger names them. Glossary: any new card row; group names of
-  EEC-V definitions in `drawn_keys`. **Shots** 116-117: 116 NGIC9A5, Run 3 s, the identity card
-  from its ledger; 117 a copy of XDT2 in a temp folder with an old beside group file, opened: the
+  EEC-V definitions in `drawn_keys`. **Shots** 122-123: 122 NGIC9A5, Run 3 s, the identity card
+  from its ledger; 123 a copy of XDT2 in a temp folder with an old beside group file, opened: the
   card with Ledger "Beside" and the converted file's capabilities.
 - **Between sub-commits.** `cargo check --workspace`; `python3
   research/09-calibrations/tools/strategy-catalog/gen.py --check .`; `cargo test -p eec-emu --test
@@ -1752,9 +1753,9 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   or `tables`); `table_cursor_reads_the_data_bank`; ui `instruments_on_a_banked_image`.
 - **Tests changed.** None expected; E4's `definition_names_have_no_strategy_identifiers` applies to
   any EEC-V definition added (no "1:2132" in names).
-- **UI.** Instruments Tables and Curves on NGIC9A5 with live cursors. **Shots** 118-119: 118
+- **UI.** Instruments Tables and Curves on NGIC9A5 with live cursors. **Shots** 124-125: 124
   NGIC9A5, the PIP generator at 1500 rpm, Run 10 s, Instruments, Tables, the lookup at 1:2132 with
-  its live cursor; 119 Copy details on it: the toast and the clipboard text "# Table 1:0x2132".
+  its live cursor; 125 Copy details on it: the toast and the clipboard text "# Table 1:0x2132".
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_identity
   --lib tables`; `cargo test -p eec-ui -- instruments:: details glossary::`.
 - **Acceptance.** V3.2; 8061 table discovery unchanged (its tests pass as they are).
@@ -1771,12 +1772,12 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **Tests added.** **V3.3** `eec_dis_matches_ngic9_lst_at_reset_and_vectors` (address, bytes,
   mnemonic per line, normalised whitespace).
 - **Tests changed.** None expected; eec-dis's 8061 output tests pass as they are.
-- **UI.** The disassembly takes labels from EEC-V ledgers (as the 8061 path does). **Shots** 120-121:
-  120 NGIC9A5, disassembly at the reset path in bank 8 with ledger labels; 121 the same at a bank-0
+- **UI.** The disassembly takes labels from EEC-V ledgers (as the 8061 path does). **Shots** 126-127:
+  126 NGIC9A5, disassembly at the reset path in bank 8 with ledger labels; 127 the same at a bank-0
   routine.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_identity
   --test ledger_catalogue` and eec-dis's tests; `cargo test -p eec-ui -- disasm:: glossary::`.
-- **Acceptance.** V3.3; the imports load and appear in the catalogue; full suite; shots 116-121;
+- **Acceptance.** V3.3; the imports load and appear in the catalogue; full suite; shots 122-127;
   R-merge.
 - **Rules.** R-pace, R-ui, R-shots, R-catalogue, R-merge, R-words. **Size.** About 150 lines of
   code, 100 of tests, ledger imports.
@@ -1854,8 +1855,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   grew by three rows. `other_machine_keys_stay_reserved` (V2d) is removed: the keys
   exist now.
 - **UI.** The card's three new rows, `--` with their tooltips where a ledger lacks them. Glossary
-  `id.PATS`, `id.OBD`, `id.HLOS` (as `id.*` rows). **Shots** 122-123: 122 NGIC9A5, the identity card
-  with nine rows; 123 the mouse on the PATS row of an image whose ledger lacks it.
+  `id.PATS`, `id.OBD`, `id.HLOS` (as `id.*` rows). **Shots** 128-129: 128 NGIC9A5, the identity card
+  with nine rows; 129 the mouse on the PATS row of an image whose ledger lacks it.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test ledger_format
   --test ledger_catalogue --test session_a9l`; `cargo test -p eec-ui -- gates:: machine:: glossary::
   copy_lint`.
@@ -1886,9 +1887,9 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   the predicted amount; `sequential_injectors_follow_their_channels`.
 - **UI.** The Vehicle tab on the image's profile: per-injector pulse width (`panels/engine.rs:596`
   shows `inj_pw_ms.first()` today; one value per injector), SEQUENTIAL from the profile's
-  `fuel_in_sync` role, the ignition readout. Glossary `readout.Injector n`. **Shots** 124-126: 124
-  the image, Engine, Start, 8 s, the Vehicle tab running; 125 the dyno at 2500 rpm, State's HSO
-  chips with the injectors and spark; 126 Instruments, Dashboard with commanded and fired advance.
+  `fuel_in_sync` role, the ignition readout. Glossary `readout.Injector n`. **Shots** 130-132: 130
+  the image, Engine, Start, 8 s, the Vehicle tab running; 131 the dyno at 2500 rpm, State's HSO
+  chips with the injectors and spark; 132 Instruments, Dashboard with commanded and fired advance.
 - **Tests changed (why).** `tests/defs_files.rs` `FILES` grows by the new engine file (named);
   E4's ANY1 and GUFB engine tests pass as they are.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
@@ -1916,7 +1917,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** A cam input row in Inputs (`hsi_inputs.rs:66-98`) named by labels; a "Cam open" switch in
   the Vehicle tab's fault switches (a fault, so a control); if built, `IgnitionChoice::ALL` gains the
   kind (glossary "ign"), a coil-firings readout. Glossary `switch.Cam open`, `inputs.Cam`.
-  **Shots** 127: the engine image (V4b), Engine running, Inputs with the cam row lit.
+  **Shots** 133: the engine image (V4b), Engine running, Inputs with the cam row lit.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
   --lib ignition`; the E3 EDIS tests; `cargo test -p eec-ui -- hsi_inputs controls:: glossary::`.
 - **Acceptance.** The recovery count has its source and E3's named tests pass; the cam pulse is seen
@@ -1952,9 +1953,9 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
 - **UI.** The PATS lamp on the phase strip (`phase_strip.rs` chips/badges, `:372`, `:422`) as an
   indicator of the profile's `immobilised` flag, gated on `Capability::Pats` (disabled with its
   tooltip otherwise); a key input (valid, none, wrong) on the key (`key_switch.rs` `POSITIONS`
-  `:99`), gated on `Pats`. Glossary `lamp.PATS`, `key.Transponder`. **Shots** 128-129: 128 NGIC9A5,
+  `:99`), gated on `Pats`. Glossary `lamp.PATS`, `key.Transponder`. **Shots** 134-135: 134 NGIC9A5,
   Manual, the key input set to none, Reset (so route (c) is not applied; no hidden harness
-  switch), the PIP generator at 800 rpm: the PATS lamp lit and State's injector HSO chips idle; 129
+  switch), the PIP generator at 800 rpm: the PATS lamp lit and State's injector HSO chips idle; 135
   the same with the key valid and Reset, route (c) applied from its ledger: the lamp off, the
   injector chips firing.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
@@ -1975,8 +1976,8 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   follow the HLOS values); `duce_pwm_reaches_the_plant`.
 - **UI.** The HLOS lamp (V2g) joins ECU_LAMPS and DASH_LAMPS gated on `Hlos`; the DUCE channels as
   chips in State; the "HLOS writes stopped" fault switch. Glossary `lamp.HLOS` (dashboard sense),
-  `switch.HLOS writes stopped`. **Shots** 130-131: 130 the V4b image, running, a click on the HLOS
-  fault switch, 5 s: the HLOS lamp lit and the Vehicle readouts at HLOS idle; 131 the Dashboard of an image whose ledger
+  `switch.HLOS writes stopped`. **Shots** 136-137: 136 the V4b image, running, a click on the HLOS
+  fault switch, 5 s: the HLOS lamp lit and the Vehicle readouts at HLOS idle; 137 the Dashboard of an image whose ledger
   lacks `hlos`, the mouse on the disabled lamp.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
   --test eec_v_ios`; `cargo test -p eec-ui -- panels::engine instruments:: controls:: glossary::`.
@@ -1995,7 +1996,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   item 6).
 - **UI.** The Codes section (`panels/periph.rs` `code_row` `:325-345`) gains the RAM source, gated
   on `Obd`; an image without a MIL draws it disabled ([e4] `NO_LAMP`). Glossary `codes.Stored`.
-  **Shots** 132: CBR2 after a sensor open, Codes with the stored codes.
+  **Shots** 138: CBR2 after a sensor open, Codes with the stored codes.
 - **Tests changed (why).** E4's STO and Codes tests where `SelfTestProfile` gains a field (named).
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
   --test ledger_format`; `cargo test -p eec-emu --lib sto` and E4's STO integration targets by
@@ -2018,7 +2019,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   codes its own table gives for these sensors (V4-R item 6), and each input stays in its traced range.
 - **UI.** Readouts λ 1-4 and EGO for up to four sensors (`panels/engine.rs:583-588`, `:604`), EGR and
   gear readouts; disabled with a tooltip where the profile lacks the role. Glossary per readout.
-  **Shots** 133: the V4b image running, the Vehicle readouts.
+  **Shots** 139: the V4b image running, the Vehicle readouts.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-emu --test eec_v_plant
   --test ledger_format`; `cargo test -p eec-ui -- panels::engine glossary::`.
 - **Acceptance.** The test above; the 8061 engine readouts unchanged (2 sensors on GUFB and ANY1).
@@ -2041,9 +2042,9 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   `pins_follow_the_ledger_labels`.
 - **Between sub-commits.** `cargo check --workspace`; `cargo test -p eec-ui -- pinout glossary::
   copy_lint`.
-- **UI.** A Pinout tab. **Shots** 134-135: 134 A9L (GUFB), the 60-pin face running; 135 the engine
+- **UI.** A Pinout tab. **Shots** 140-141: 140 A9L (GUFB), the 60-pin face running; 141 the engine
   image (V4b), the 104-pin face running, the mouse on an injector pin.
-- **Acceptance.** V4 complete: full suite, shots 122-135, R-merge.
+- **Acceptance.** V4 complete: full suite, shots 128-141, R-merge.
 - **Rules.** R-pace, R-ui, R-shots, R-merge, R-words. **Size.** About 500 lines of ui.
 
 ---
@@ -2091,7 +2092,7 @@ bank too; on 8061 images the bank is 0 and every existing `bounds/` file stays t
   `FILES` named); no other code is expected beyond V2-V4.
 - **Tests added.** `ruth_passes_the_8065_verdict` is in V2h; with an engine: `ruth_spark_follows_its_table`
   (V5.3, E4 S8's shape) and `ruth_starts_with_pats_satisfied` (V5.4) in `tests/eec_v_plant.rs`.
-- **UI.** **Shots** 136-138: 136 RUTH, the identity card; 137 RUTH, Run 10 s, State; 138 (with an
+- **UI.** **Shots** 142-144: 142 RUTH, the identity card; 143 RUTH, Run 10 s, State; 144 (with an
   engine) the Vehicle tab running.
 - **Between sub-commits.** `cargo test -p eec-emu --test eec_v_plant --test ledger_catalogue`;
   `cargo test -p eec-ui -- gates:: machine::every_repo`.
@@ -2321,7 +2322,7 @@ lines, since lines move.
 | C4 | The 8065 timer and watchdog wired into `tick_unpowered`; the call cannot reach `Ext65` | D3, D5, V2a, V2d: `Ext65::tick` is called only from `Cpu` (`step_8065` and a new `Cpu::tick_halted` for `Crash{Halt}`); `tick_unpowered` and `ClockStop` do no 8065 work. V2d tests `watchdog_ticks_when_the_cpu_is_halted_but_clocked` and `watchdog_stops_when_unpowered` |
 | C5 | V2b builds only part of C6 and copies the 8061 DI-POPP rule | V2b lists C6's full hold-off set (DI/EI, POP/PUSHP/POPP/RET/RETEI/ROMBANK and the next, ROMBANK CALL/SCALL, ALT/SIGND, timer low-word read) and drops the 8061 rule for the 8065; seven tests added, the `8:304F` NOP kept serviceable |
 | C6 | V4.1's spark path is traced by no step | V4-R item 8 (spark table, lookup site and data bank, advance word, selector/PIPsC, spark HSO channel, clamps) and item 9 (engine-row inputs); V4b depends on it, not V3d; D13 and the proof table updated |
-| C7 | V3b `verdict_ok` (with C2) | As C2; V3b's UI line now says what changes (no-library gates give each capability's reason) and retakes shot 115 |
+| C7 | V3b `verdict_ok` (with C2) | As C2; V3b's UI line now says what changes (no-library gates give each capability's reason) and retakes shot 121 |
 | C8 | D18 looks for integrated ignition on CDAN only | D18 restated (CVAF1, JCOL, MPAL6 P035x tables; ATAFF unknown); "likely moot" dropped; V4-R items 1 and 2 cover every family with the crank input; V4c builds `EcmCoil` on any integrated family and strikes V4.2 only on the all-family trace |
 | C9 | V5a's PATS claim unsourced; no V5 research step | New V5-R (PATS flag and route, spark path, channels, cylinder count from RUTH's ROM; engine identity from `ataff-def`); V5a cites `ATAFF/group.toml` `pats` (INFERENCE) and drops eec-v.md:270-286 |
 | C10 | `tick_unpowered` (with C4) | As C4; §1.5's faults line states ClockStop vs Crash{Halt} |
@@ -2333,7 +2334,7 @@ lines, since lines move.
 | C16 | V3c's test churn under-named | V3c names the `ledger_writer`, `library`, `ledger_format` fixture and bench tests; `--test ledger_writer` and `cargo test -p eec-bench` between sub-commits; session.rs and bench README in files and docs; §14.9 in V3 docs |
 | C17 | P3M rekey (with C3) | As C3 |
 | M1 | `--test sto` does not exist | V2e and V4f use `cargo test -p eec-emu --lib sto` and E4's STO targets by name |
-| M2 | Shot 98 cannot reach the tick in V2c | Shot 98 and `breakpoint_in_bank_1_stops_only_in_bank_1` use BBS4's boot call at `8:2155` into bank 1 |
+| M2 | Shot 104 cannot reach the tick in V2c | Shot 104 and `breakpoint_in_bank_1_stops_only_in_bank_1` use BBS4's boot call at `8:2155` into bank 1 |
 | M3 | V3a's short-dump rule mismatches RUTH | V3a describes 0xE000 slots: 224 KB four whole slots, 216 KB one slot short by 0x2000; the test rebuilds RUTH's dump by its recorded layout; a 224 KB test added |
 | M4 | D8's data-bank-1 rule fires on 26 images | D8 corrected (26 images, RZASA the only traced user, RUTH's match on padding); V2-R item 3 checks which families write there; V2g tests expect those counts |
 | M5 | `HsoEntry::pin()` is on the wrong type | `HsoEvent::pin(kind: CpuKind)` in D5 and V2e |
@@ -2341,13 +2342,13 @@ lines, since lines move.
 | M7 | V2d's cost table cites the interrupt table | D3 and V2d cite io-timing D2 (:1108) and SM ch. 3; V2-R item 11 transcribes it; "+4/+5" INFERENCE default |
 | M8 | E4's file list incomplete | §1.5 lists the S3 files and the S4-S10 plan files and makes `git diff --stat` at the merge the list; Risk 5 follows |
 | M9 | eec-run on P3M cannot apply H5/H11 | V2f: the test is the V2.1 proof; eec-run gains `--ad` and `--int`; OK claimed only with them |
-| M10 | Shot 98 (with M2) | As M2 |
-| M11 | V2 work not usable in the UI until V3c/V4a | KAM brought forward on P3M where V2-R traces its range (V2g gives P3MA `key_cycle` and `kam`, shot 111, ui test); shot 107 moved to P3M at its 18 MHz rate; group crystal and LSI model setting stated in D6/D7 and put to the owner as Q3 |
+| M10 | Shot 104 (with M2) | As M2 |
+| M11 | V2 work not usable in the UI until V3c/V4a | KAM brought forward on P3M where V2-R traces its range (V2g gives P3MA `key_cycle` and `kam`, shot 117, ui test); shot 113 moved to P3M at its 18 MHz rate; group crystal and LSI model setting stated in D6/D7 and put to the owner as Q3 |
 | M12 | Q2 offers dropping the 104-pin face | Q2 removed; D16 recorded as decided by the owner's UI rule and eec-v.md's V4 scope |
 | M13 | V5b's "BOB column" | V5b item 5 and V4h: BOB's pin roles and its PATS board variant are ledger label data; no BOB column |
-| M14 | D20's two actions conflict | D20: drop any comma clause containing "unknown" (any case), keep the rest; ATAFF's file not edited; test and shot 95 check "Mondeo Mk2 (Europe, Genk-built 1996)" |
+| M14 | D20's two actions conflict | D20: drop any comma clause containing "unknown" (any case), keep the rest; ATAFF's file not edited; test and shot 101 check "Mondeo Mk2 (Europe, Genk-built 1996)" |
 | M15 | V4b's engine has no ENGINES row or definition file | V4b adds the definition file and `ENGINES` row, `defs_files` named and run; V4c and V5a likewise for their engines |
-| M16 | V4d's route application and shot 128 unclear | V4d: routes are ledger data applied by session and UI, no addresses in code, and only with the key input valid (read at load and reset); shot 128 and `no_route_immobilises` use the key input none, then Reset |
+| M16 | V4d's route application and shot 134 unclear | V4d: routes are ledger data applied by session and UI, no addresses in code, and only with the key input valid (read at load and reset); shot 134 and `no_route_immobilises` use the key input none, then Reset |
 | M17 | V2-0 understates its churn | V2-0 names the tests and example (import rename), the missing modules, how free functions and consts get the rate, and a reworded acceptance |
 | M18 | Key splits move ROMs that V2 paths name | D11, V3c and Risk 8: `MOVED.tsv` and a grep of tests, `ui/src`, shot defaults and evidence TSVs |
 | M19 | E4 list (with M8) | As M8; V2-0 re-reads V4b's and V4d's UI premises against E4 as built |
