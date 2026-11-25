@@ -627,7 +627,8 @@ fn identify65(bus: &Bus, map: &CodeMap, w: &crate::identity65::Walk65) -> Identi
         data_range: (0x2000, 0xFFFF),
         data_bytes,
         data_above: 0,
-        checksum_end: None,
+        // The 8061-style checksum table a single-bank image (P3M) has, as the 8061 walk gave it.
+        checksum_end: checksum_table(bus).map(|(_, e)| e),
         stats: map.stats.clone(),
     }
 }
@@ -954,8 +955,8 @@ fn code_map65(bus: &Bus) -> CodeMap {
             flags[(a as u32 + i).min(0xFFFF) as usize] |= CODE;
         }
     }
-    for a in 0x2010..0x2060usize {
-        flags[a] |= STRUCT;
+    for f in &mut flags[0x2010..0x2060] {
+        *f |= STRUCT;
     }
     let mut arg_sites = Vec::new();
     for &(at, n) in w.arg_sites.iter().filter(|(at, _)| at.bank == Some(boot)) {

@@ -223,7 +223,6 @@ impl<'a> Walker<'a> {
                 return None;
             }
             if let Kind::Push { a: AOp::Imm(v) } = ins.kind {
-                let v = v as u16;
                 if self.in_code_range(b, v) {
                     self.pushed.insert((b, v));
                 }
@@ -322,8 +321,8 @@ pub fn walk(bus: &Bus) -> Walk65 {
     }
     for &b in &w.banks {
         let p = program.get_mut(&b).expect("a walked bank");
-        for a in 0x2010..0x2060 {
-            p[a] = true;
+        for x in &mut p[0x2010..0x2060] {
+            *x = true;
         }
     }
     // Only sites inside the program count (trials also measured sites).
