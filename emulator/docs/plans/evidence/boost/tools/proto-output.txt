@@ -1,0 +1,52 @@
+=== TURBO (generic 2.0, T25-class guesses) ===
+reference explicit 20 us, pli 0.99: ok
+-- reference
+   t     p_c   p_im   p_em  krpm  x_wg  duty  m_c g/s  m_cyl  T_c  T_ic
+  0.5  101.0   32.5  103.9    13  0.00  0.51   17.8   17.8    25    25
+  1.2  100.5   95.7  132.5    51  0.00  0.51   63.9   61.9    25    25
+  1.5  122.4  116.0  145.7    84  0.00  0.51   78.4   73.8    53    34
+  2.0  154.6  146.5  166.3   117  0.00  0.51   95.1   91.0    82    45
+  3.0  198.1  187.9  194.5   148  0.00  0.56  114.2  112.6   116    61
+  5.0  214.0  203.1  204.6   157  0.00  0.57  120.1  120.0   128    66
+  7.9  213.9  203.1  204.1   157  0.01  0.55  119.9  120.1   128    66
+  8.1  237.0   82.8  116.5   146  0.21  0.51   28.6   47.4   181    64
+  8.5  166.1   51.5  107.8   109  0.00  0.51   24.0   29.2   111    46
+  9.5  117.3   37.1  104.6    59  0.00  0.51   19.6   20.6    51    31
+ 11.9  103.4   33.1  104.0    25  0.00  0.51   18.2   18.2    29    26
+explicit 1 ms pli 0.99: max |p_im err| all 49.03 kPa, steady WOT 49.03 kPa; p_c 45.35; p_em 29.87; WOT p_im 155.2, p-p ripple 6-7.9 s 19.88 kPa
+explicit 1 ms pli 0.95: max |p_im err| all 49.04 kPa, steady WOT 49.04 kPa; p_c 45.35; p_em 29.87; WOT p_im 155.2, p-p ripple 6-7.9 s 19.88 kPa
+explicit 1 ms pli 0.90: max |p_im err| all 39.52 kPa, steady WOT 39.52 kPa; p_c 35.25; p_em 23.08; WOT p_im 183.3, p-p ripple 6-7.9 s 19.14 kPa
+implicit 1 ms pli 0.99: max |p_im err| all 1.22 kPa, steady WOT 0.18 kPa; p_c 3.38; p_em 8.36; WOT p_im 203.3, p-p ripple 6-7.9 s 0.39 kPa
+reference steady WOT: throttle drop p_c - p_im = 10.82 kPa (includes intercooler drop)
+fixed 51 % duty, WOT 4000: p_im at 2/4/7.9 s = 146.3 / 195.3 / 195.6 kPa; x_wg 0.03
+  duty 0.00: steady WOT p_im 151.2 kPa, x_wg 0.20, 120 krpm
+  duty 0.30: steady WOT p_im 162.5 kPa, x_wg 0.15, 130 krpm
+  duty 0.45: steady WOT p_im 184.3 kPa, x_wg 0.06, 145 krpm
+  duty 0.55: steady WOT p_im 203.7 kPa, x_wg 0.00, 158 krpm
+  duty 0.70: steady WOT p_im 203.7 kPa, x_wg 0.00, 158 krpm
+  duty 1.00: steady WOT p_im 203.7 kPa, x_wg 0.00, 158 krpm
+  duty 0.45 averaged vs 40 Hz pin share (static curve): steady p_im 184.29 vs 177.20 kPa, ripple 0.00 kPa p-p
+  duty 0.45 static 1/(1+(k d)^2) on the averaged duty vs flow-based chamber on the pin share: 203.67 vs 199.65 kPa, ripple 0.00 kPa p-p
+  duty 0.51 averaged vs 40 Hz pin share (static curve): steady p_im 195.56 vs 183.81 kPa, ripple 0.00 kPa p-p
+  duty 0.51 static 1/(1+(k d)^2) on the averaged duty vs flow-based chamber on the pin share: 203.67 vs 203.67 kPa, ripple 0.01 kPa p-p
+idle 800 rpm from w=0 (explicit): ok p_c 102.5 p_im 32.9 p_em 99.5 kPa, 9.2 krpm, m_cyl 3.60 g/s
+idle 800 rpm from w=0 (implicit): ok p_c 101.3 p_im 32.3 p_em 101.8 kPa, 4.5 krpm, m_cyl 3.55 g/s
+idle 800: p_af,p_c,p_ic,p_im,p_em,p_t = 101.2, 101.4, 101.3, 32.3, 101.8, 101.4 kPa, 6 krpm; eigenvalues (real parts) -9141, -3666, -2354, -1267, -474, -5 1/s; explicit Euler needs dt < 0.22 ms
+WOT 4000: p_af,p_c,p_ic,p_im,p_em,p_t = 98.4, 210.2, 200.9, 199.6, 201.4, 122.6 kPa, 155 krpm; eigenvalues (real parts) -6979, -789, -605, -564, -264, -24 1/s; explicit Euler needs dt < 0.29 ms
+=== ROOTS (generic 3.8 + 1.475 L/rev blower, ratio 2.6 guessed) ===
+reference 20 us: ok
+   t   p_bi   p_im  x_bp  MAF g/s  blower g/s  cyl g/s  T_b  T_im  P_bl kW  M_bl Nm  eta_ad  vol_eff
+  0.9   11.8   14.7  1.00     8.0      22.9      8.0    54    38     0.8     2.6   0.67   0.87
+  1.1   98.1  145.2  0.17   145.8     174.4    129.0    82    52    12.5    42.0   0.62   0.79
+  1.5   97.8  177.8  0.00   153.4     153.4    153.4   122    66    21.3    71.4   0.57   0.70
+  2.0   97.8  177.8  0.00   153.4     153.4    153.4   122    66    21.3    71.4   0.57   0.70
+  3.9   97.8  177.8  0.00   153.4     153.4    153.4   122    66    21.3    71.4   0.57   0.70
+  4.1   21.2   41.1  0.51     8.0      31.8     30.4   136    60     5.3    17.7   0.56   0.67
+  4.5   11.8   14.7  1.00     8.0      22.9      8.0    54    38     0.8     2.6   0.67   0.86
+  5.9   11.8   14.7  1.00     8.0      22.9      8.0    54    38     0.8     2.6   0.67   0.87
+explicit 1 ms pli 0.99: max |p_im err| 37.77 kPa, |p_bi err| 40.62 kPa
+explicit 1 ms pli 0.95: max |p_im err| 37.77 kPa, |p_bi err| 39.33 kPa
+implicit 1 ms pli 0.99: max |p_im err| 2.82 kPa, |p_bi err| 7.92 kPa
+  WOT 1500 rpm: p_im 146.9 kPa (PR 1.47), T_b 80 C, blower 6.2 kW = 41.8 Nm at the crank, vol eff 0.59, cyl 66.6 g/s
+  WOT 3000 rpm: p_im 177.8 kPa (PR 1.82), T_b 122 C, blower 21.3 kW = 71.4 Nm at the crank, vol eff 0.70, cyl 153.4 g/s
+  WOT 4400 rpm: p_im 191.7 kPa (PR 2.06), T_b 150 C, blower 38.5 kW = 88.0 Nm at the crank, vol eff 0.75, cyl 230.5 g/s
