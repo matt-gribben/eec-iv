@@ -229,3 +229,272 @@ fn peek_equals_read_below_0x24() {
     let flag = cpu.bus.peek65(8, 0x1B);
     assert_eq!(cpu.bus.read65(0x1B, Space::Data), flag);
 }
+
+// ------------------------------------------------------------------------- V2b: interrupts
+
+const CODE: u16 = 0x2100;
+
+/// The vector of priority `p`: 0x3000 + 0x10p in bank 8, 0x3800 + 0x10p in bank 1.
+fn handler(bank: u8, p: u8) -> u16 {
+    if bank == 1 { 0x3800 + 0x10 * p as u16 } else { 0x3000 + 0x10 * p as u16 }
+}
+
+/// A synthetic [1, 8] image: the bank-8 stub runs nop; di; ljmp 2100, where `code` is (in both
+/// banks); every vector points at its handler, and each handler is `handler_code`.
+fn irq_machine(code: &[u8], handler_code: &[u8]) -> Cpu {
+    let mut img = vec![0xFFu8; 0x1C000];
+    let (b1, b8) = img.split_at_mut(0xE000);
+    b1[..4].copy_from_slice(&[0x27, 0xFE, 0x0C, 0x20]);
+    b8[..5].copy_from_slice(&[0xFF, 0xFA, 0xE7, 0xFB, 0x00]);
+    let at = |a: u16| a as usize - 0x2000;
+    for (bank, mem) in [(1u8, &mut *b1), (8, &mut *b8)] {
+        mem[at(CODE)..at(CODE) + code.len()].copy_from_slice(code);
+        for p in 0..40u8 {
+            let h = handler(bank, p);
+            mem[at(0x2010 + 2 * p as u16)..][..2].copy_from_slice(&h.to_le_bytes());
+            mem[at(h)..at(h) + handler_code.len()].copy_from_slice(handler_code);
+        }
+    }
+    // The bank-1 header stays valid: its vectors at 1:2010 overwrite nothing at 1:2000-2003.
+    let mut cpu = machine_with_rom(&img).unwrap();
+    assert_eq!(cpu.kind(), CpuKind::I8065);
+    for _ in 0..3 {
+        cpu.step();
+    }
+    assert_eq!(cpu.pc, CODE);
+    cpu.bus.mem[0x20] = 0x00; // SP = 0x0200, on chip
+    cpu.bus.mem[0x21] = 0x02;
+    cpu
+}
+
+fn raise(cpu: &mut Cpu, ps: &[u8]) {
+    let irq = &mut cpu.bus.x65.as_deref_mut().unwrap().irq;
+    for &p in ps {
+        irq.raise(p);
+        irq.mask |= 1 << p;
+    }
+}
+
+fn sp(cpu: &Cpu) -> u16 {
+    cpu.bus.mem[0x20] as u16 | (cpu.bus.mem[0x21] as u16) << 8
+}
+
+fn taken(ev: Event) -> Option<u8> {
+    match ev {
+        Event::Interrupt { bit, .. } => Some(bit),
+        _ => None,
+    }
+}
+
+/// Steps `n` instructions and returns which of them ended in an interrupt entry.
+fn steps(cpu: &mut Cpu, n: usize) -> Vec<Option<u8>> {
+    (0..n).map(|_| taken(cpu.step())).collect()
+}
+
+const NOP: u8 = 0xFF;
+const EI: u8 = 0xFB;
+const DI: u8 = 0xFA;
+
+/// H10 (RZASA-76, the CBR2 window 8:304E ei; nop; di): EI itself takes no interrupt, the
+/// instruction after it does.
+#[test]
+fn ei_then_one_instruction() {
+    let mut cpu = irq_machine(&[EI, NOP, DI, NOP], &[NOP]);
+    raise(&mut cpu, &[31]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(31)]);
+    // The CBR2 pattern with the source raised only after the NOP: the DI shuts the window.
+    let mut cpu = irq_machine(&[EI, NOP, DI, NOP], &[NOP]);
+    assert_eq!(steps(&mut cpu, 2), [None, None]);
+    raise(&mut cpu, &[31]);
+    assert_eq!(steps(&mut cpu, 2), [None, None], "DI takes effect at once");
+}
+
+/// Entry (HWREF 6-5.15.1): PC pushed on SP, PSW.I cleared, the pending bit cleared, the count.
+#[test]
+fn entry_pushes_pc_on_sp_and_clears_i() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP], &[NOP]);
+    raise(&mut cpu, &[30]);
+    cpu.step();
+    let states = cpu.states;
+    let ev = cpu.step();
+    assert_eq!(ev, Event::Interrupt { bit: 30, vector: handler(8, 30) });
+    assert_eq!((cpu.pc, sp(&cpu), cpu.f.i), (handler(8, 30), 0x01FE, false));
+    assert_eq!(cpu.bus.mem[0x1FE] as u16 | (cpu.bus.mem[0x1FF] as u16) << 8, CODE + 2, "the return address");
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.irq.pending >> 30 & 1, x.stats.interrupts[30]), (0, 1));
+    assert!(cpu.states - states >= 21, "the entry's 21 states (stack on chip)");
+}
+
+/// The vector comes from the current program bank.
+#[test]
+fn vector_is_in_the_current_program_bank() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP], &[NOP]);
+    {
+        let x = cpu.bus.x65.as_deref_mut().unwrap();
+        x.expand = true;
+        x.fetch_bank = 1;
+    }
+    raise(&mut cpu, &[30]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(30)]);
+    assert_eq!((cpu.fetch_bank(), cpu.pc), (1, handler(1, 30)));
+}
+
+/// Priority is fixed, 0 highest.
+#[test]
+fn priority_is_fixed_0_highest() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP], &[NOP]);
+    raise(&mut cpu, &[39, 30, 17, 5]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(5)]);
+}
+
+/// No in-service level: a handler that sets I again takes a lower priority at once.
+#[test]
+fn no_in_service_level() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP], &[EI, NOP, NOP]);
+    raise(&mut cpu, &[30, 39]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(30)]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(39)], "p39 inside p30's handler");
+}
+
+/// RETEI is RET + EI: one instruction runs before the next interrupt.
+#[test]
+fn retei_then_one_instruction() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP, NOP], &[0xF1]);
+    raise(&mut cpu, &[30, 31]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(30)]);
+    assert_eq!(steps(&mut cpu, 2), [None, Some(31)], "RETEI, then one instruction, then p31");
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().stats.retei, 1);
+}
+
+/// With I set and a source pending: steps `code` and reports which steps ended in an entry.
+fn holdoff(code: &[u8], n: usize, setup: impl FnOnce(&mut Cpu)) -> Vec<Option<u8>> {
+    let mut cpu = irq_machine(code, &[NOP]);
+    setup(&mut cpu);
+    cpu.f.i = true;
+    raise(&mut cpu, &[30]);
+    steps(&mut cpu, n)
+}
+
+/// POP, PUSHP, POPP and RET take no interrupt, nor does the instruction after.
+#[test]
+fn pop_pushp_popp_ret_hold_off_and_the_next() {
+    let both = [None, None, Some(30)];
+    assert_eq!(holdoff(&[0xF2, NOP, NOP], 3, |_| {}), both, "PUSHP");
+    assert_eq!(holdoff(&[0xCC, 0x40, NOP, NOP], 3, |_| {}), both, "POP R40");
+    // POPP of a PSW with I set (0xE000: I, MB 8).
+    let popp = |c: &mut Cpu| {
+        c.bus.mem[0x20] = 0xFE;
+        c.bus.mem[0x21] = 0x01;
+        c.bus.mem[0x1FE] = 0x00;
+        c.bus.mem[0x1FF] = 0xE0;
+    };
+    assert_eq!(holdoff(&[0xF3, NOP, NOP], 3, popp), both, "POPP, with no DI before it");
+    // RET to the NOP after it.
+    let ret = |c: &mut Cpu| {
+        c.bus.mem[0x20] = 0xFE;
+        c.bus.mem[0x21] = 0x01;
+        c.bus.mem[0x1FE..0x200].copy_from_slice(&(CODE + 1).to_le_bytes());
+    };
+    assert_eq!(holdoff(&[0xF0, NOP, NOP], 3, ret), both, "RET");
+    // A plain instruction holds nothing off.
+    assert_eq!(holdoff(&[NOP, NOP], 1, |_| {}), [Some(30)]);
+}
+
+/// A ROMBANK-prefixed instruction takes no interrupt, nor the instruction after.
+#[test]
+fn rombank_holds_off_and_the_next() {
+    assert_eq!(holdoff(&[0x10, 0x08, 0xA0, 0x40, 0x42, NOP, NOP], 3, |_| {}), [None, None, Some(30)]);
+}
+
+/// A ROMBANK-prefixed SCALL: none during it, nor the instruction after (at its target).
+#[test]
+fn rombank_call_holdoff() {
+    // 2100: rombank 8; scall 2104 (disp 0); 2104: nop; nop.
+    assert_eq!(holdoff(&[0x10, 0x08, 0x28, 0x00, NOP, NOP], 3, |_| {}), [None, None, Some(30)]);
+}
+
+/// An ALT- or SIGND-prefixed instruction takes no interrupt; the one after it may.
+#[test]
+fn alt_prefixed_instruction_holds_off() {
+    // ALT PUSH R40 (fe c8 40), then a NOP.
+    assert_eq!(holdoff(&[0xFE, 0xC8, 0x40, NOP], 2, |_| {}), [None, Some(30)], "ALT");
+    // SIGND ML2W R40,R42 (fe 6c 42 40), then a NOP.
+    assert_eq!(holdoff(&[0xFE, 0x6C, 0x42, 0x40, NOP], 2, |_| {}), [None, Some(30)], "SIGND");
+}
+
+/// A word read of the master timer (0x06) takes no interrupt, nor the instruction after (the
+/// `ldb R13; ldw R6; cmpb R13` retry idiom).
+#[test]
+fn timer_low_word_read_holdoff() {
+    assert_eq!(holdoff(&[0xA0, 0x06, 0x40, NOP, NOP], 3, |_| {}), [None, None, Some(30)]);
+    // A byte read of 0x06 is not the idiom's word read.
+    assert_eq!(holdoff(&[0xB0, 0x06, 0x40, NOP], 1, |_| {}), [Some(30)]);
+}
+
+/// DI takes effect at once (no DI;NOP as on the 8061), and POPP needs no DI before it.
+#[test]
+fn di_is_immediate_and_popp_needs_no_di() {
+    assert_eq!(holdoff(&[DI, NOP, NOP], 3, |_| {}), [None, None, None]);
+}
+
+/// Reset leaves pending and mask as they were (HWREF: indeterminate; the ROMs clear them).
+#[test]
+fn pending_and_mask_survive_reset() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    raise(&mut cpu, &[30, 17]);
+    let before = cpu.bus.x65.as_deref().unwrap().irq;
+    cpu.reset();
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq, before);
+}
+
+/// H9: byte reads of 0x10 and 0x18 return the low byte; the pairs read as words and take a
+/// sign-extended byte write.
+#[test]
+fn byte_reads_of_0x10_and_0x18_give_the_low_byte() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65w(0x10, 0x1234, Space::Data);
+    assert_eq!((cpu.bus.read65(0x10, Space::Data), cpu.bus.read65w(0x10, Space::Data)), (0x34, 0x1234));
+    cpu.bus.mem[0x18] = 0x56;
+    cpu.bus.mem[0x19] = 0x78;
+    assert_eq!(cpu.bus.read65(0x18, Space::Data), 0x56);
+    cpu.bus.write65(0x16, 0x80, Space::Data);
+    assert_eq!(cpu.bus.read65w(0x16, Space::Data), 0xFF80, "sign-extended");
+    cpu.bus.write65(0x09, 0x06, Space::Data);
+    let irq = cpu.bus.x65.as_deref().unwrap().irq;
+    assert_eq!((irq.pending >> 16 & 0xFF, irq.mask >> 24 & 0xFFFF), (0x06, 0xFF80));
+}
+
+/// IOS (0x0A): bit 4 (memory expansion) is the only writable bit.
+#[test]
+fn ios_bit4_is_the_only_writable_bit() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let idle = cpu.bus.read65(0x0A, Space::Data);
+    cpu.bus.write65(0x0A, 0xFF, Space::Data);
+    assert_eq!(cpu.bus.read65(0x0A, Space::Data), idle | 0x10);
+    cpu.bus.write65(0x0A, 0x00, Space::Data);
+    assert_eq!(cpu.bus.read65(0x0A, Space::Data), idle & !0x10);
+}
+
+/// C24: b5 and b6 read 1 at idle (the real modules' 0x68).
+#[test]
+fn ios_b5_b6_idle_high() {
+    let cpu = irq_machine(&[NOP], &[NOP]);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x60, 0x60);
+}
+
+/// The health verdict reads the 8065's own interrupt counts; on an 8061 it is the regression
+/// test's (tests/eec_iv_regression.rs) list.
+#[test]
+fn the_health_verdict_reads_by_kind() {
+    let mut cpu = irq_machine(&[EI, NOP, NOP], &[NOP]);
+    assert!(eec_emu::health::verdict(&cpu).contains(&"no-interrupts"));
+    raise(&mut cpu, &[30]);
+    steps(&mut cpu, 2);
+    assert!(!eec_emu::health::verdict(&cpu).contains(&"no-interrupts"));
+    let Some(a9l) = common::a9l_image() else { return };
+    let mut cpu = machine_with_rom(&a9l).unwrap();
+    for _ in 0..2_000_000 {
+        cpu.step();
+    }
+    assert_eq!(eec_emu::health::verdict(&cpu), Vec::<&str>::new(), "A9L runs healthy for 2M instructions");
+}

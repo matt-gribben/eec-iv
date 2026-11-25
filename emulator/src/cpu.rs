@@ -100,7 +100,7 @@ pub struct Cpu {
     pub bus: Bus,
     pub stats: CpuStats,
     /// Instructions to run before interrupts are sampled again (EI latency, DI-POPP).
-    irq_holdoff: u8,
+    pub(crate) irq_holdoff: u8,
     /// 8065 PSW bank bits and bank-switch state (unused on the 8061).
     pub r65: crate::cpu65::Regs65,
 }

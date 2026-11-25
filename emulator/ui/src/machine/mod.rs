@@ -1037,7 +1037,8 @@ impl Machine {
             int_mask: p.int_mask,
             int_pending: p.int_pending,
             in_service: p.in_service_depth(),
-            io_status: bus.peek8(0x0A),
+            // An 8065's I/O status has its own layout (IOS65_BITS).
+            io_status: if bus.x65.is_some() { bus.peek65(8, 0x0A) } else { bus.peek8(0x0A) },
             hsi_mask: p.hsi_mask,
             hsi_pins: bus.peek8(0x0B),
             hso_cam: p.hso_cam.clone(),
@@ -1053,6 +1054,7 @@ impl Machine {
             interrupts: cpu.stats.interrupts,
             duce: std::array::from_fn(|n| Pin::duce_duty(bus, n as u8)),
             expander: bus.x65.as_deref().map(|x| ExpanderView { enabled: x.expand, lso: x.lso_exp, lsi: x.lsi_in, model: x.lsi_model().name() }),
+            irq65: bus.x65.as_deref().map(|x| Irq65View { pending: x.irq.pending, mask: x.irq.mask, taken: x.stats.interrupts }),
         })
     }
 

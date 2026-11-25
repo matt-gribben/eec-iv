@@ -424,7 +424,7 @@ impl EecApp {
         }
 
         // The debugger counters, right aligned, in the order of COUNTERS.
-        let interrupts: u64 = cpu.stats.interrupts.iter().sum();
+        let interrupts = eec_emu::health::interrupts_taken(cpu);
         let values = [
             group(cpu.stats.instructions),
             group(cpu.bus.periph.watchdog_kicks),

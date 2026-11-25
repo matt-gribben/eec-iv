@@ -84,6 +84,20 @@ pub const INT_BITS: [&str; 8] = ["HSO2", "TMR", "A/D", "HSI DAT", "EXT", "HSO1",
 /// as one.
 pub const IOS_BITS: [&str; 8] = ["HSO full", "HSI ovf", "HSI rdy", "A/D rdy", "In svc", "Svc hi", "b6", "b7"];
 
+/// The 8065's 40 interrupt sources, by priority (0 highest; FACT: HWREF Table 6-19, 6-20):
+/// HSO codes 00-0F (pins 0-9, expander pins A-F), the I/O sources, HSO codes 10-1F. The glossary
+/// key of priority p is `int65.NAME`.
+pub const INT65_SOURCES: [&str; 40] = [
+    "HSO 0", "HSO 1", "HSO 2", "HSO 3", "HSO 4", "HSO 5", "HSO 6", "HSO 7", "HSO 8", "HSO 9",
+    "HSO A", "HSO B", "HSO C", "HSO D", "HSO E", "HSO F",
+    "FIFO half", "INT pin", "HSI0", "HSI data", "HSI1", "A/D done", "Timed A/D done", "Alt timer ovf",
+    "Timed A/D start", "Alt timer reset", "Counter 1", "Counter 2", "Counter 3", "Counter 4",
+    "Soft 16", "Soft 17", "Soft 18", "Soft 19", "Soft 1A", "Soft 1B", "Soft 1C", "Soft 1D", "Soft 1E", "Soft 1F",
+];
+
+/// The 8065's I/O status (0A) bits 0-7 (FACT: HWREF Fig 6-33, Table 6-21).
+pub const IOS65_BITS: [&str; 8] = ["CAM full", "HSI ovf", "HSI rdy", "A/D rdy", "Expansion", "HSO read", "Timed A/D", "HSO hold"];
+
 /// SFR names for 02-0F (index = address - 2).
 pub const SFR_NAMES: [&str; 14] = [
     "LSO",

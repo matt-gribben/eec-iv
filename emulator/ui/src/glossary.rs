@@ -282,6 +282,56 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.Timer", "Master I/O timer (06-07)\nCounts once every 12 machine states; HSI and HSO times are in its counts."),
     // 02-processors/8061/technical-notes.md §7 (interrupt system); 02-processors/8061/tables.md §5 bit 4
     ("state.In service", "Interrupts in service\nHandlers entered and not returned from, nested."),
+    ("int65.HSO 0", "HSO pin 0\nPriority 0: an HSO command for pin 0 with its interrupt bit set."),
+    ("int65.HSO 1", "HSO pin 1\nPriority 1: an HSO command for pin 1 with its interrupt bit set."),
+    ("int65.HSO 2", "HSO pin 2\nPriority 2: an HSO command for pin 2 with its interrupt bit set."),
+    ("int65.HSO 3", "HSO pin 3\nPriority 3: an HSO command for pin 3 with its interrupt bit set."),
+    ("int65.HSO 4", "HSO pin 4\nPriority 4: an HSO command for pin 4 with its interrupt bit set."),
+    ("int65.HSO 5", "HSO pin 5\nPriority 5: an HSO command for pin 5 with its interrupt bit set."),
+    ("int65.HSO 6", "HSO pin 6\nPriority 6: an HSO command for pin 6 with its interrupt bit set."),
+    ("int65.HSO 7", "HSO pin 7\nPriority 7: an HSO command for pin 7 with its interrupt bit set."),
+    ("int65.HSO 8", "HSO pin 8\nPriority 8: an HSO command for pin 8 with its interrupt bit set."),
+    ("int65.HSO 9", "HSO pin 9\nPriority 9: an HSO command for pin 9 with its interrupt bit set."),
+    ("int65.HSO A", "HSO expander pin A\nPriority 10: an HSO command for expander pin A with its interrupt bit set."),
+    ("int65.HSO B", "HSO expander pin B\nPriority 11: an HSO command for expander pin B with its interrupt bit set."),
+    ("int65.HSO C", "HSO expander pin C\nPriority 12: an HSO command for expander pin C with its interrupt bit set."),
+    ("int65.HSO D", "HSO expander pin D\nPriority 13: an HSO command for expander pin D with its interrupt bit set."),
+    ("int65.HSO E", "HSO expander pin E\nPriority 14: an HSO command for expander pin E with its interrupt bit set."),
+    ("int65.HSO F", "HSO expander pin F\nPriority 15: an HSO command for expander pin F with its interrupt bit set."),
+    ("int65.FIFO half", "HSI FIFO half full\nPriority 16 (I/O bit 0)."),
+    ("int65.INT pin", "External INT pin\nPriority 17 (I/O bit 1): a rising edge on the INT pin."),
+    ("int65.HSI0", "HSI pin 0\nPriority 18 (I/O bit 2): an edge on HSI0."),
+    ("int65.HSI data", "HSI data available\nPriority 19 (I/O bit 3)."),
+    ("int65.HSI1", "HSI pin 1\nPriority 20 (I/O bit 4): an edge on HSI1."),
+    ("int65.A/D done", "Immediate A/D done\nPriority 21 (I/O bit 5)."),
+    ("int65.Timed A/D done", "Timed A/D done\nPriority 22 (I/O bit 6)."),
+    ("int65.Alt timer ovf", "Alternate I/O timer overflow\nPriority 23 (I/O bit 7)."),
+    ("int65.Timed A/D start", "HSO code 10: timed A/D started\nPriority 24."),
+    ("int65.Alt timer reset", "HSO code 11: alternate timer reset\nPriority 25."),
+    ("int65.Counter 1", "HSO code 12: start or stop event counter 1\nPriority 26."),
+    ("int65.Counter 2", "HSO code 13: start or stop event counter 2\nPriority 27."),
+    ("int65.Counter 3", "HSO code 14: start or stop event counter 3\nPriority 28."),
+    ("int65.Counter 4", "HSO code 15: start or stop event counter 4\nPriority 29."),
+    ("int65.Soft 16", "HSO code 16: no hardware function\nPriority 30: a timed software interrupt."),
+    ("int65.Soft 17", "HSO code 17: no hardware function\nPriority 31: a timed software interrupt."),
+    ("int65.Soft 18", "HSO code 18: no hardware function\nPriority 32: a timed software interrupt."),
+    ("int65.Soft 19", "HSO code 19: no hardware function\nPriority 33: a timed software interrupt."),
+    ("int65.Soft 1A", "HSO code 1A: no hardware function\nPriority 34: a timed software interrupt."),
+    ("int65.Soft 1B", "HSO code 1B: no hardware function\nPriority 35: a timed software interrupt."),
+    ("int65.Soft 1C", "HSO code 1C: no hardware function\nPriority 36: a timed software interrupt."),
+    ("int65.Soft 1D", "HSO code 1D: no hardware function\nPriority 37: a timed software interrupt."),
+    ("int65.Soft 1E", "HSO code 1E: no hardware function\nPriority 38: a timed software interrupt."),
+    ("int65.Soft 1F", "HSO code 1F: no hardware function\nPriority 39: a timed software interrupt."),
+    ("ios65.CAM full", "HSO CAM or holding buffer full\nBit 0."),
+    ("ios65.HSI ovf", "HSI FIFO near overflow\nBit 1: 3 or fewer of 15 entries free."),
+    ("ios65.HSI rdy", "HSI data available\nBit 2."),
+    ("ios65.A/D rdy", "Immediate A/D done\nBit 3."),
+    ("ios65.Expansion", "Memory expansion enabled\nBit 4, the only writable bit: the memory banks are on."),
+    ("ios65.HSO read", "HSO time or count read register full\nBit 5; reads 1 at idle on real modules."),
+    ("ios65.Timed A/D", "Timed A/D done\nBit 6; reads 1 at idle on real modules."),
+    ("ios65.HSO hold", "HSO output holding buffer full\nBit 7."),
+    ("state.In service 8065", "The 8065 has no in-service level:\na handler that sets I again can be interrupted by any source."),
+    ("state.Interrupts 8065", "The 40 interrupt sources, priority 0 highest:\neach source's pending (P) and mask (M) bits and the times it was taken."),
     // 02-processors/8061/tables.md §6
     ("state.Taken", "Interrupts taken\nCount per source; sources with none are left out."),
     // 00-index/GLOSSARY.md (HSO); 02-processors/8061/technical-notes.md §6.4
@@ -1373,6 +1423,8 @@ mod tests {
         add("state", &mut ["LSO", "LSI"].iter().flat_map(|p| ["A", "B", "C", "D"].map(move |b| format!("{p} {b}"))));
         add("int", &mut crate::labels::INT_BITS.iter().map(|s| s.to_string()));
         add("ios", &mut crate::labels::IOS_BITS.iter().map(|s| s.to_string()));
+        add("int65", &mut crate::labels::INT65_SOURCES.iter().map(|s| s.to_string()));
+        add("ios65", &mut crate::labels::IOS65_BITS.iter().map(|s| s.to_string()));
         add("counter", &mut crate::panels::toolbar::COUNTERS.iter().map(|c| c.0.to_string()));
         add("tab", &mut crate::panels::bottom::TABS.iter().map(|t| t.0.to_string()));
         add("pane", &mut crate::app::RightPane::ALL.iter().map(|p| p.0.to_string()));

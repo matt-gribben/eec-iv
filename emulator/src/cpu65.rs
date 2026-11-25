@@ -26,7 +26,11 @@
 //!   (FACT: HWREF §6-5.13.1.4, §6-5.13.3; "taken" for the POPP case is INFERENCE). A POPP right
 //!   after a ROMBANK-prefixed unconditional branch keeps its own MB, overriding the pending one
 //!   (INFERENCE; silicon UNKNOWN).
-//! - **Interrupts are not taken** (plan phase V1). EI and RETEI still set PSW.I.
+//! - **C6 interrupts.** After each instruction a source both pending and unmasked
+//!   ([`crate::periph65::Irq65`]) is taken while PSW.I is set and no hold-off applies
+//!   ([`holdoff65`]): the vector `0x2010 + 2p` in the current program bank, PC pushed on SP,
+//!   PSW.I cleared, the pending bit cleared; 21 states with the stack on chip, 23 off it (FACT:
+//!   HWREF 6-5.15.1, Table 6-26; io-timing.md §2.7). No in-service level.
 
 use crate::bus65::{Space, WordDirectA0};
 use crate::cpu::{base_states, Cpu, Event};
@@ -596,7 +600,36 @@ impl Cpu {
         if self.clock65(cost) {
             return Event::WatchdogReset;
         }
+        let timer_read = std::mem::take(&mut self.bus.x65.as_deref_mut().expect("8065").timer_low_read);
+        self.irq_holdoff = self.irq_holdoff.saturating_sub(1).max(holdoff65(&ins, timer_read));
+        if self.irq_holdoff == 0 && self.f.i {
+            if let Some(p) = self.bus.x65.as_deref().expect("8065").irq.poll() {
+                let vector = self.take65(p);
+                let on_chip = self.bus.read65w(SP65, Space::Data) < 0x400;
+                if self.clock65(if on_chip { 21 } else { 23 }) {
+                    return Event::WatchdogReset;
+                }
+                if matches!(event, Event::None) {
+                    event = Event::Interrupt { bit: p, vector };
+                }
+            }
+        }
         event
+    }
+
+    /// Enters interrupt priority `p`: its pending bit clears, PC goes on SP, PSW.I clears and PC
+    /// takes the vector at `0x2010 + 2p` in the current program bank. Returns the vector.
+    fn take65(&mut self, p: u8) -> u16 {
+        let fb = self.fetch_bank();
+        let va = 0x2010 + 2 * p as u16;
+        let vector = self.bus.rom65(fb, va) as u16 | (self.bus.rom65(fb, va + 1) as u16) << 8;
+        self.push65(self.pc, false);
+        let x = self.bus.x65.as_deref_mut().expect("8065");
+        x.irq.enter(p);
+        x.stats.interrupts[p as usize] += 1;
+        self.f.i = false;
+        self.pc = vector;
+        vector
     }
 
     /// The 8065's clock for `states` machine states: the peripherals through
@@ -620,4 +653,26 @@ impl Cpu {
         }
         false
     }
+}
+
+/// How many instruction boundaries, starting with the one after `ins`, take no interrupt (C6:
+/// HWREF 6-5.15.1, io-timing.md §2.7 "Polled"): DI and EI themselves (after EI the next
+/// instruction is serviceable, H10), RETEI likewise ("one instruction runs before the next
+/// interrupt"); POP, PUSHP, POPP, RET and any ROMBANK-prefixed instruction (a ROMBANK CALL or
+/// SCALL among them) and the instruction after; an ALT- or SIGND-prefixed instruction; a read of
+/// the master timer's low word and the instruction after. The 8061's "DI before POPP" rule does
+/// not apply: POPP holds off unconditionally.
+pub fn holdoff65(ins: &Instr, timer_low_read: bool) -> u8 {
+    let mut h = match ins.kind {
+        Kind::Di | Kind::Ei | Kind::Retei | Kind::Reti => 1,
+        Kind::Pop { .. } | Kind::Pushp | Kind::Popp | Kind::Ret => 2,
+        _ => 0,
+    };
+    if ins.rombank.is_some() || timer_low_read {
+        h = h.max(2);
+    }
+    if ins.alt || ins.signed {
+        h = h.max(1);
+    }
+    h
 }

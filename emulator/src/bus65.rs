@@ -31,6 +31,7 @@
 use crate::bus::Bus;
 use crate::image::BOOT_BANK;
 use crate::periph::Periph;
+use crate::periph65::{Irq65, IrqReg, SOURCES};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -196,8 +197,10 @@ pub const WATCHDOG_TICK_STATES: u64 = 32 * 256;
 pub const WATCHDOG_COUNT: u64 = 16;
 
 /// Counters an 8065 run keeps (for `eec-run` and tests).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stats65 {
+    /// Interrupt entries by priority (D4: the 8061's `CpuStats.interrupts` stays 8 wide).
+    pub interrupts: [u64; SOURCES],
     /// ROMBANK-prefixed instructions executed, by bank nibble.
     pub rombank: [u64; 16],
     /// Program bank switches made by a ROMBANK-prefixed taken branch.
@@ -225,6 +228,28 @@ pub struct Stats65 {
     pub lsi_reads: u64,
     /// Device-window accesses by (address, write), counted ([`WINDOWS`]).
     pub windows: BTreeMap<(u16, bool), u64>,
+}
+
+impl Default for Stats65 {
+    fn default() -> Stats65 {
+        Stats65 {
+            interrupts: [0; SOURCES],
+            rombank: [0; 16],
+            bank_switches: 0,
+            bankn: [0; 4],
+            alt: 0,
+            retei: 0,
+            odd_word_direct: 0,
+            fetch_outside_rom: 0,
+            first_bad_fetch: None,
+            absent_bank_reads: 0,
+            rom_writes: 0,
+            last_rom_write: None,
+            rom_write_log: BTreeMap::new(),
+            lsi_reads: 0,
+            windows: BTreeMap::new(),
+        }
+    }
 }
 
 /// The 8065 part of the machine: banks, bank-select state and the SFRs that the 8061
@@ -259,6 +284,11 @@ pub struct Ext65 {
     pub bank1_ram: Option<Box<[u8]>>,
     /// What the host chose and found, in order ([`HostNote`]).
     pub log: Vec<HostNote>,
+    /// The 40-source interrupt controller (not reset by reset).
+    pub irq: Irq65,
+    /// The instruction being executed read the master timer's low word (a word read of 0x06):
+    /// no interrupt is taken after it or after the next one (C6).
+    pub timer_low_read: bool,
     /// Timed A/D command (byte write 0x07). No timed conversion is modelled (V2).
     pub timed_ad_cmd: u8,
     /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14). A read of 0x1B
@@ -313,6 +343,8 @@ impl Ext65 {
             expander_states: 0,
             bank1_ram,
             log,
+            irq: Irq65::default(),
+            timer_low_read: false,
             timed_ad_cmd: 0,
             watchdog_reset_flag: false,
             watchdog_running: false,
@@ -488,6 +520,8 @@ impl Bus {
             // Byte 0x07: timed A/D result low; byte 0x0F: timed A/D result high (Table 6-5).
             0x07 | 0x0F => 0,
             0x0A => self.ios65(),
+            // The interrupt registers; byte reads of the word pairs give the low byte (H9).
+            0x08 | 0x09 | 0x10 | 0x12 | 0x14 | 0x16 => self.x65().irq.read(IrqReg::at(a).expect("listed")) as u8,
             0x11 => self.x65().bank_select,
             // Master I/O timer high byte: the 16-bit 8061 timer has none (24-bit timer is V2d).
             0x13 => 0,
@@ -505,8 +539,13 @@ impl Bus {
         match a {
             0x00 => 0,
             a if BYTE_ONLY_PAIRS.contains(&a) => self.sfr65_read8(a) as u16 | 0xFF00,
-            // Master I/O timer low and middle bytes.
-            0x06 => self.periph.read_sfr(0x06) as u16 | (self.periph.read_sfr(0x07) as u16) << 8,
+            0x10 | 0x12 | 0x14 | 0x16 => self.x65().irq.read(IrqReg::at(a).expect("listed")),
+            // Master I/O timer low and middle bytes; no interrupt after this read or the next
+            // instruction (C6).
+            0x06 => {
+                self.x65m().timer_low_read = true;
+                self.periph.read_sfr(0x06) as u16 | (self.periph.read_sfr(0x07) as u16) << 8
+            }
             0x02 | 0x04 | 0x0E => self.periph.read_sfr(a) as u16 | (self.periph.read_sfr(a + 1) as u16) << 8,
             _ => self.mem[a as usize] as u16 | (self.mem[a as usize + 1] as u16) << 8,
         }
@@ -523,6 +562,9 @@ impl Bus {
             }
             0x02..=0x04 | 0x0C..=0x0F => self.periph.write_sfr(a, v),
             0x07 => self.x65m().timed_ad_cmd = v,
+            0x08 | 0x09 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as u16),
+            // A byte write to a word SFR is sign-extended into the word (HWREF 6-14).
+            0x10 | 0x12 | 0x14 | 0x16 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as i8 as i16 as u16),
             // Only bit 4 (memory expansion enable) is writable (FACT: HWREF 6-5.13.1.1).
             0x0A => self.x65m().expand = v & 0x10 != 0,
             0x11 => self.x65m().bank_select = v,
@@ -548,6 +590,7 @@ impl Bus {
             // 0x68, while P3M's byte write to 0x0D in the same test raises bits 0 and 7 (0xE9),
             // so the word write did not reach 0x0D.
             0x0C => self.sfr65_write8(0x0C, v as u8),
+            0x10 | 0x12 | 0x14 | 0x16 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v),
             0x02 | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
                 self.sfr65_write8(a, v as u8);
                 self.sfr65_write8(a + 1, (v >> 8) as u8);

@@ -28,8 +28,8 @@
 //! The profiles come from the strategy ledger verified for the image's strategy (8061 images).
 //!
 //! 8065 (EEC-V) images are recognised from the image and run on the 8065 core; the report then
-//! prints addresses as `bank:addr` and adds the 8065 counters. Interrupts are not modelled for the
-//! 8065 yet, so its verdict always includes `no-interrupts`. 8065-only options:
+//! prints addresses as `bank:addr` and adds the 8065 counters; interrupts are counted by the
+//! 8065's 40 priorities. 8065-only options:
 //!   --lsi MODEL        the I/O expander's input model: `loopback` (the default: LSI A follows
 //!                      LSO A by the rule the ROMs' own checks trace), `echo` (LSI A reads back
 //!                      LSO A with bit 7 set) or `fixed:AA,BB,CC,DD` (hex bytes A-D); the real
@@ -343,7 +343,9 @@ fn main() {
     println!("instructions: {}   machine states: {}  (~{:.1} ms of 8061 time @ {crystal_mhz} MHz)", cpu.stats.instructions, cpu.states, ms);
     println!("final PC {}  SP {:04x}  PSW {:04x}", show(at(&cpu)), cpu.sp(), cpu.psw());
     if is65 {
-        println!("interrupts: none taken (the 8065 interrupt controller is not modelled)");
+        let x = cpu.bus.x65.as_deref().expect("8065");
+        let taken: Vec<String> = x.stats.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(p, n)| format!("p{p} {n}")).collect();
+        println!("interrupts taken by priority: {}", if taken.is_empty() { "none".to_string() } else { taken.join(", ") });
     } else {
         println!("interrupts taken by bit [HSO2,TMR,AD,HSIdat,EXT,HSO1,HSI1,HSI0]: {:?}", cpu.stats.interrupts);
     }
@@ -437,24 +439,12 @@ fn main() {
     }
     // Health verdict (exit status 3 if unhealthy): no illegal opcodes, no watchdog resets,
     // the watchdog was serviced, and at least one interrupt was taken.
-    let mut problems = Vec::new();
-    if cpu.stats.illegal > 0 {
-        problems.push("illegal-opcode");
-    }
-    if cpu.stats.watchdog_resets > 0 {
-        problems.push("watchdog-reset");
-    }
-    if cpu.bus.periph.lso_log_truncated_at.is_some() {
-        problems.push("lso-log-truncated");
-    }
+    // The machine's own verdict (`health::verdict`), with eec-run's HSO-log check after the LSO
+    // one, and the watchdog check dropped when the watchdog model is off.
+    let mut problems: Vec<&str> = eec_emu::health::verdict(&cpu).into_iter().filter(|p| wd || *p != "no-watchdog-kicks").collect();
     if hso_full.is_some() {
-        problems.push("hso-log-full");
-    }
-    if wd && cpu.bus.periph.watchdog_kicks == 0 {
-        problems.push("no-watchdog-kicks");
-    }
-    if cpu.stats.interrupts.iter().sum::<u64>() == 0 {
-        problems.push("no-interrupts");
+        let at = problems.iter().position(|p| *p == "no-watchdog-kicks" || *p == "no-interrupts").unwrap_or(problems.len());
+        problems.insert(at, "hso-log-full");
     }
     let top_pcs: Vec<_> = pc_hist.iter().map(|(&pc, &n)| (pc, n)).collect();
     let mut top: Vec<_> = top_pcs;

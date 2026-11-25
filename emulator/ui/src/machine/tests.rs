@@ -2430,3 +2430,22 @@ fn mismatch_and_orphan_states() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// V2b: an 8065's State pane lists the 40 interrupt sources; P3M's boot writes its masks (HSO #1
+/// 0x00FF, I/O 0x06, HSO #2 0x00C0: README "0x08 I/O mask" row, P3M-21 to -29).
+#[test]
+fn interrupt_list_on_an_8065() {
+    let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/P3MA/roms/P3M.bin"));
+    if !path.parent().and_then(|p| p.parent()).and_then(|p| p.parent()).is_some_and(|c| c.is_dir()) {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).expect("P3M is in the corpus")).unwrap();
+    m.begin_run();
+    m.run(u64::MAX, 300_000, || false);
+    let v = m.periph_view().unwrap();
+    let q = v.irq65.expect("an 8065 has the 40-source list");
+    assert_eq!(q.taken.len(), crate::labels::INT65_SOURCES.len());
+    assert_eq!(q.mask, 0x00FF | 0x06 << 16 | 0xC0 << 24, "{:#x}", q.mask);
+    assert!(v.expander.is_some());
+}

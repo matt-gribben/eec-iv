@@ -4,7 +4,7 @@
 
 use crate::app::{EecApp, RightPane};
 use crate::glossary::{self, Port};
-use crate::labels::{INT_BITS, IOS_BITS};
+use crate::labels::{INT65_SOURCES, INT_BITS, IOS65_BITS, IOS_BITS};
 use crate::machine::{MilLamp, PeriphView};
 use crate::panels::toolbar::group;
 use crate::controls::{self, Driver, Kind};
@@ -274,8 +274,38 @@ impl EecApp {
                 .children((0..4).map(|i| row("LSI", i, e.lsi[i])))
                 .child(theme::kv_tip("state-lsi-model", "LSI model", e.model.clone(), glossary::text("state.LSI model")))
         });
-        let taken: Vec<String> =
-            v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect();
+        let taken: Vec<String> = match &v.irq65 {
+            Some(q) => q.taken.iter().enumerate().filter(|(_, n)| **n > 0).map(|(p, n)| format!("{} {}", INT65_SOURCES[p], group(*n))).collect(),
+            None => v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect(),
+        };
+        // An 8065: the 40 sources, each with its pending (P) and mask (M) bits and the times it
+        // was taken; no in-service level.
+        let is65 = v.irq65.is_some();
+        let in_service = if is65 {
+            theme::kv_tip("state-in-service", "In service", NO_VALUE, glossary::text("state.In service 8065")).opacity(theme::DISABLED_ALPHA)
+        } else {
+            theme::kv_tip("state-in-service", "In service", v.in_service.to_string(), glossary::text("state.In service"))
+        };
+        let list65 = v.irq65.as_ref().map(|q| {
+            v_flex()
+                .pt_1()
+                .child(theme::probe(theme::kv_tip("state-int65", "Interrupts", "40 sources", glossary::text("state.Interrupts 8065")), "state-int65"))
+                .children((0..INT65_SOURCES.len()).map(|p| {
+                    let name = INT65_SOURCES[p];
+                    h_flex()
+                        .gap_2()
+                        .text_size(px(theme::tok().t_note))
+                        .child(div().w(px(18.)).font_family(theme::mono()).text_color(muted).child(format!("{p}")))
+                        .child(div().w(px(110.)).child(name))
+                        .child(theme::chip("P", q.pending >> p & 1 == 1))
+                        .child(theme::chip("M", q.mask >> p & 1 == 1))
+                        .child(div().text_color(muted).child(group(q.taken[p])))
+                        .id(("int65", p))
+                        .tooltip(theme::tip(glossary::text(&format!("int65.{name}"))))
+                }))
+        });
+        let kind = if is65 { eec_emu::CpuKind::I8065 } else { eec_emu::CpuKind::I8061 };
+        let ios = theme::kv_tip(("sfr-row", 0x0Ausize), "I/O status (0A)", format!("{:02X}", v.io_status), glossary::sfr_for(kind, 0x0A)).pt_1();
 
         let cam = if v.hso_cam.is_empty() {
             note("Empty").into_any_element()
@@ -309,14 +339,17 @@ impl EecApp {
                 h_flex()
                     .gap_4()
                     .child(theme::kv_tip("state-timer", "Timer", format!("{:04X}", v.timer), glossary::text("state.Timer")))
-                    .child(theme::kv_tip("state-in-service", "In service", v.in_service.to_string(), glossary::text("state.In service"))),
+                    .child(in_service),
             )
-            .child(row_label("Mask (08)", 0x08, v.int_mask))
-            .child(bits("int-mask", "int", INT_BITS, v.int_mask))
-            .child(row_label("Pending (09)", 0x09, v.int_pending))
-            .child(bits("int-pending", "int", INT_BITS, v.int_pending))
-            .child(row_label("I/O status (0A)", 0x0A, v.io_status))
-            .child(bits("io-status", "ios", IOS_BITS, v.io_status))
+            .when(!is65, |d| {
+                d.child(row_label("Mask (08)", 0x08, v.int_mask))
+                    .child(bits("int-mask", "int", INT_BITS, v.int_mask))
+                    .child(row_label("Pending (09)", 0x09, v.int_pending))
+                    .child(bits("int-pending", "int", INT_BITS, v.int_pending))
+            })
+            .child(ios)
+            .child(if is65 { bits("io-status", "ios65", IOS65_BITS, v.io_status) } else { bits("io-status", "ios", IOS_BITS, v.io_status) })
+            .children(list65)
             .child(
                 h_flex()
                     .gap_4()

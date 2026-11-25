@@ -213,6 +213,16 @@ pub struct PeriphView {
     pub duce: [f64; 8],
     /// An 8065's I/O expander; `None` on an 8061.
     pub expander: Option<ExpanderView>,
+    /// An 8065's 40-source interrupt controller and its counts; `None` on an 8061.
+    pub irq65: Option<Irq65View>,
+}
+
+/// An 8065's interrupt controller as the State pane draws it (bit p of each word is priority p).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Irq65View {
+    pub pending: u64,
+    pub mask: u64,
+    pub taken: [u64; 40],
 }
 
 /// An 8065's I/O expander as the State pane draws it.
