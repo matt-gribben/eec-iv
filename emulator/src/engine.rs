@@ -478,13 +478,14 @@ pub const ENGINES: &[(&str, EngineConstants)] = &[
         // 96.8 × 86 mm, 3797 cm³ (FACT, sources); firing order 1-4-2-5-3-6 and cylinders 1-3 on
         // bank 1, 4-6 on bank 2 (FACT, the T4J1 ROM: 0xE569, 0xE561). No source gives the
         // injector flow, so the module's own model stands in (INFERENCE, run inj_flow and
-        // research `t4j1-definition/profile-trace.md` §14): one slope, fitted so the fuel the
-        // plant delivers open loop is the fuel T4J1 commands.
+        // research `t4j1-definition/profile-trace.md` §14): the two-slope model, fitted so the fuel the
+        // plant delivers open loop is the fuel T4J1 commands (the low slope reads 6.28 g/s, not τ).
         "ford-essex-3.8-sc-1994",
         EngineConstants {
             firing_order: &[1, 4, 2, 5, 3, 6],
             bank_of: &[0, 0, 0, 1, 1, 1],
             displacement_l: 3.797,
+            #[allow(clippy::approx_constant)]
             injector_low_gps: 6.28,
             injector_gps: 4.262,
             injector_breakpoint_g: 9.22e-3,
