@@ -899,6 +899,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.LUS", "Lock-up solenoid\nLocks the transmission's torque converter."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SBS)
     ("sig.SBS", "Supercharger boost solenoid"),
+    // 05-hardware-io/anti-definition/profile-trace.md §3 (HSO 6: the boost controller's duty
+    // 0x02E0, trace-4 §2; the wastegate solenoid INFERENCE)
+    ("sig.WGCV", "Wastegate control valve\nSolenoid that bleeds the turbo's wastegate, set by duty cycle."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SPOUT)
     ("sig.SPOUT", "Spark output\nThe spark timing signal to the TFI ignition."),
     // 00-index/GLOSSARY.md (SAW)

@@ -3906,58 +3906,111 @@ pub(crate) mod tests {
         assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
     }
 
-    /// ANTI (EDIS E4 S1b) opens through the ledger beside it with its definition and nothing
-    /// else (VET1 and T4J1, also in shots 70-75, have their engine profiles since:
-    /// [`vet1_opens_with_every_capability`], [`t4j1_opens_with_every_capability`]): every gate
-    /// follows `[Definition]` (Key cycle, the key's Off
-    /// and Acc, the Dashboard, Codes, STI and the Vehicle selector's Bench and Engine give their
-    /// tooltips), and the card ticks Definition alone. The scene of shots 70-75: Manual with the
-    /// census's warm A/D inputs and the PIP control at 1500 rpm (the image's own PIPs per
-    /// revolution), 5 s; a defined table is looked up with its column count, and a defined curve
-    /// is read.
+    /// ANTI opens through the ledger beside it with every capability ANY1 has: every gate is
+    /// open, the identity card ticks each one but DCL, and its pins carry its names: four
+    /// injectors on HSO 0-3, the wastegate valve on HSO 6, the SAW on HSO 8, MAP on HSI 2, the STO
+    /// on LSO 5 and the DUCE channels ISC, EVR and CANP. Its STI is an A/D line (ad11, the EGO
+    /// channel): the switch holds the channel at its grounded counts, and no HSI pin is pulled.
     #[test]
-    fn a_definition_opens_in_the_ui() {
-        for (folder, catch, pips) in [("GHAJ0", "ANTI", 2.0)] {
-            let Some(rom) = member_rom(folder, catch) else { return };
-            let mut m = crate::test_library::machine();
-            m.load(rom).unwrap();
-            assert_eq!(m.found.state, LedgerState::Beside, "{catch}");
-            assert!(m.definition.is_some() && !m.definition_withheld, "{catch}");
-            let p = m.profile().unwrap();
-            assert_eq!(p.capabilities, [eec_emu::ledger::Capability::Definition], "{catch}");
-            for c in Control::ALL {
-                assert_eq!(m.gate(c).is_ok(), p.has(c.capability()), "{catch} {c:?}");
-            }
-            for (c, why) in [
-                (Control::KeyCycle, "No key-cycle profile for this strategy"),
-                (Control::Dashboard, "No dashboard profile for this strategy"),
-                (Control::Codes, "No self-test profile for this strategy"),
-                (Control::StiSwitch, "No self-test profile for this strategy"),
-                (Control::VehicleBench, "No engine profile for this strategy"),
-                (Control::VehicleEngine, "No engine profile for this strategy"),
-            ] {
-                assert_eq!(m.gate(c), Err(why), "{catch} {c:?}");
-            }
-            let rows = crate::gates::identity_rows(&m);
-            for r in &rows[4..] {
-                let want = if r.label == "Definition" { crate::gates::HAS } else { crate::theme::NO_VALUE };
-                assert_eq!(r.value, want, "{catch}: {}", r.label);
-            }
-            assert_eq!(m.pips_per_rev(), pips, "{catch}");
-            m.break_on.watchdog = false;
-            m.set_inputs(|i| {
-                i.plant = Plant::None;
-                i.pip_rpm = 1500.0;
-            });
-            for (ch, v) in [(1, 512), (2, 700), (6, 130), (7, 180), (8, 130), (9, 560), (11, 200)] {
-                m.set_ad(ch, v);
-            }
-            run_sliced(&mut m, 5.0, 100_000);
-            let d = m.definition.as_ref().unwrap();
-            let looked: Vec<_> = d.tables.iter().filter_map(|t| eec_emu::tables::confirmed(t, &m.cursor).map(|c| (t.name.as_str(), c))).collect();
-            assert!(!looked.is_empty() && looked.iter().all(|l| l.1), "{catch}: {looked:?}");
-            assert!(d.functions.iter().any(|f| m.cursor.get_fn(f.addr).is_some()), "{catch}: a defined curve is read");
+    fn anti_opens_with_every_capability() {
+        use eec_emu::ledger::Capability;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.found.state, LedgerState::Beside);
+        let p = m.profile().unwrap();
+        assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
+        for c in Control::ALL {
+            assert_eq!(m.gate(c), Ok(()), "{c:?}");
         }
+        let rows = crate::gates::identity_rows(&m);
+        for r in &rows[4..] {
+            let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+            assert_eq!(r.value, want, "{}", r.label);
+        }
+        assert_eq!(m.pips_per_rev(), 2.0);
+        let l = m.labels;
+        assert_eq!(l.name, "ANTI");
+        assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "FPM", "AD5", "MAF", "TP", "ECT", "ACT", "ADA", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
+        assert_eq!(l.hsi, ["PIP", "KI", "MAP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
+        assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
+        assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "HSO4", "HSO5", "WGCV", "HSO7", "SAW"]);
+        assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"]);
+        assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
+        m.break_on.watchdog = false;
+        m.set_inputs(|i| i.sti_grounded = true);
+        run_sliced(&mut m, 0.5, 100_000);
+        let p = &m.cpu.as_ref().unwrap().bus.periph;
+        assert_eq!(p.ad_hold, Some((11, 480)), "the switch holds ad11 at its grounded counts");
+        m.set_inputs(|i| i.sti_grounded = false);
+        run_sliced(&mut m, 0.1, 100_000);
+        assert_eq!(m.cpu.as_ref().unwrap().bus.periph.ad_hold, None);
+    }
+
+    /// ANTI on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs,
+    /// then on until the module closes the loop and 40 s past it, never below 780 rpm: it runs on
+    /// an EDIS-4 at 2 PIPs per revolution (the type byte 0xCF36 from 4) with all four injectors
+    /// pulsing on HSO 0-3 and the SAW on HSO 8, synced on the camshaft signal, with no stored
+    /// code, the module's RPM within 2 % of the engine's and the ISC readout the DUCE channel 0
+    /// duty (`engine_anti::anti_hot_key_start_idles` runs the same start for 60 s).
+    #[test]
+    fn anti_runs_on_its_engine_in_the_ui() {
+        use eec_emu::engine::EngineMode;
+        use eec_emu::ignition::{EdisVariant, IgnitionKind};
+        use eec_emu::ledger::Pin;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.set_inputs(|i| i.plant = Plant::Engine);
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Engine);
+        let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+        m.engine_command(hot, Origin::Ui).unwrap();
+        m.break_on.watchdog = false;
+        m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+        let mut t = 0.0;
+        while !m.readings().is_some_and(|r| r.closed_loop) {
+            run_sliced(&mut m, 0.25, 100_000);
+            t += 0.25;
+            assert!(t <= 40.0, "the loop closes within 40 s");
+        }
+        for i in 0..160 {
+            run_sliced(&mut m, 0.25, 100_000);
+            let e = m.engine().expect("the engine");
+            assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled && e.state.rpm > 780.0, "running {:.2} s past the loop closing: {:?} at {:.0} rpm", i as f64 * 0.25, e.ctl.mode, e.state.rpm);
+        }
+        let e = m.engine().expect("the engine");
+        assert!(m.readings().is_some_and(|r| r.synced), "synced");
+        assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis4));
+        assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (2.0, 4));
+        for ch in [0, 1, 2, 3, 8] {
+            let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
+            assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
+        }
+        let b = &m.cpu.as_ref().unwrap().bus;
+        assert!((0..11u16).all(|i| b.peek8(0x0758 + i) == 0), "no stored code");
+        let r = m.readings().expect("the dashboard");
+        assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "module {} rpm, engine {:.0}", r.rpm, e.state.rpm);
+        let v = m.periph_view().expect("a ROM");
+        let duce = Pin::duce_duty(&m.cpu.as_ref().unwrap().bus, 0);
+        assert!(duce > 0.05 && duce < 0.95 && v.duce[0] == duce && (e.out.isc_duty - duce).abs() < 0.03, "ISC {duce}, plant {}", e.out.isc_duty);
+    }
+
+    /// The built-in KOEO routine passes on ANTI with the Bench: STI through the switch (ad11 held
+    /// at 480 counts), A/C low, the EDIS key-on IDM pulse, MAP and OCC following the three
+    /// outputs (one an HSO pin, one a DUCE channel): 111, separator, 111 from LSO 5.
+    #[test]
+    fn the_koeo_routine_passes_on_anti_in_the_ui() {
+        use eec_emu::routine::RunStatus;
+        use eec_emu::sto::PulseClass;
+        let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        assert_eq!(m.plant(), Plant::Bench);
+        run_sliced(&mut m, 3.0, 800_000);
+        let run = run_routine(&mut m, "koeo.routine");
+        assert_eq!((run.status.clone(), run.passed, run.failed), (RunStatus::Finished, 1, 0));
+        let blocks = m.sto_blocks().to_vec();
+        assert_eq!(codes(&blocks, PulseClass::Fast).last(), Some(&vec![111, 10, 111]), "{blocks:?}");
     }
 
     /// The PIP control's rate: the engine profile's (A9L 4); else half the ledger's cylinders
