@@ -1,0 +1,183 @@
+# Roadmap: what is done, what comes next, and the rules for the agents that build it
+
+Written 2026-11-25 so the work can continue on another machine. This file and the plans it links
+are the source of truth for the build order and the owner's decisions. Update it when either
+changes.
+
+## 1. Where things stand (2026-11-25)
+
+Everything below is on `main`, except where marked.
+
+- **EDIS E4: done.** ANY1 (58665f2f, 1993-94 Explorer/Ranger 4.0 OHV, EDIS-6) is a full engine
+  profile in the core and the UI. It starts, idles, closes the loop, runs KOEO and KOER, and has a
+  phase strip. Plan: `evidence/edis-e4/build-plan.md`.
+- **Engine profiles: done.** Each has an engine file, a vehicle file, tests and shots, and was
+  reviewed and fixed.
+  - **VET1:** 50a1cbf8, 1994 Explorer 4.0 auto, EDIS-6.
+  - **T4J1:** CZAW0-e708e5b1, 1994-95 Thunderbird SC 3.8, EDIS-6. It runs naturally aspirated
+    until the boost build.
+  - **ANTI:** GHAJ0, Escort RS Cosworth small turbo, EDIS-4. It runs at part load until the boost
+    build.
+- **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
+  `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
+  architecture rule.
+- **Library additions:**
+  - **PYAF2:** 2002 Explorer Sport Trac 4.0 SOHC, EEC-V.
+  - **Sierra/Scorpio 2.0 DOHC:** 8BAB and 8BAC, EEC-IV.
+  - **RUTH/ATAFF static evidence:** Mondeo 2.5 V6, EEC-V, in
+    `research/05-hardware-io/ataff-definition/`.
+  - **The Scorpio 2.9 24v hunt report:** `research/09-calibrations/roms/wanted-scorpio-24v.md`.
+    No public BOA or BOB image exists. The best lead is eectuning t=20345: the EXIT (BOB) and RUTH
+    reads are attached there but need a login.
+- **Plans written, not built:**
+  - `evidence/eec-v/build-plan.md`: EEC-V V2-V5, **re-baselined 2026-11-25**. Its §0 holds the
+    baseline, the build order, RUTH's acceptance in each phase, the research deltas and the
+    AGENTS.md items. Its "Build order" list at the end of §3 gives the step ids.
+  - The early research for V2-R..V5-R (`research/02-processors/8065/v2-groundwork/`,
+    `evidence/eec-v/plan-deltas.md`).
+  - `boost-model.md`: B0-B6.
+  - `emissions-cycles.md`: E1-E6, with the regulation data in `emulator/definitions/cycles/`.
+  - `ghost-cam-patch-lab.md`: G0-G8.
+  - `library-view.md`: L1-L4.
+  - `faults.md`.
+
+## 2. Build order (owner, 2026-11-25)
+
+1. **Re-baseline the EEC-V plan: done 2026-11-25** (branch `eecv-plan`).
+   - It re-found the E4 pointers and adopted all 97 research delta rows, deciding between them
+     where two conflicted.
+   - It made RUTH the lead acceptance image, with PYAF2 second, and added the RUTH full build.
+   - It assigned every AGENTS.md finding to a build: a new V2-0b for one runtime layer and the
+     renames, and items in V2b, V3a-V3d, V4a-V4c, boost and emissions. The table is in
+     `code-quality-findings.md`.
+   - The boost and emissions plans were amended to match: data-driven engine, vehicle and exhaust
+     data, and no compiled rows.
+   - `.claude/workflows/eecv-plan-rebaseline.js` stays as the recipe if the plan has to be
+     re-baselined again.
+2. **EEC-V V2 then V3** (`.claude/workflows/plan-steps.js` with the plan's V2 and V3 step ids):
+   - V2: RUTH boots and stays in its main loop with no watchdog restart.
+   - V3: RUTH's definitions load in the UI.
+3. **Boost** (`boost-model.md` B0-B6):
+   - a turbo with ANTI's own wastegate loop;
+   - a Roots supercharger for T4J1;
+   - the engine constants move out of the code into definition files (AGENTS.md rule 2).
+4. **EEC-V V4,** on the data-driven engines boost leaves. Then the **RUTH full build**: run-based
+   tracing, the complete engine profile, and a comparison with the Cosworth 2.9 24v. Then **V5:**
+   RUTH as a full profile in the UI. BOB waits for a dump.
+5. **Emissions-test routines** (`emissions-cycles.md` E1-E6).
+6. **Then:**
+   - the faults build (`faults.md`);
+   - the library view (`library-view.md`);
+   - the DCL scan-tool panel (no plan yet);
+   - the ghost-cam patch lab (`ghost-cam-patch-lab.md`).
+
+**The AGENTS.md decoupling is interleaved** (owner decision): each build fixes the violations in
+the areas it touches, as step 1 assigns them. There is no separate refactor pass.
+
+## 3. Owner decisions and open questions
+
+Each plan lists its own questions with defaults; the defaults stand unless the owner answers.
+The ones that matter most:
+
+- **EEC-V:**
+  - a crystal key in V2;
+  - group files converted beside themselves on open, keeping `.group.toml.old`;
+  - group images at 5 M states/s until V3c/V4a.
+- **Boost:**
+  - hardware data-driven (step 1 changes the old compiled-rows default);
+  - T4J1's tests move by name;
+  - a seventh Dashboard dial for MAP;
+  - "Wastegate stuck shut" and "MAP sensor unplugged" fault switches.
+- **Emissions:** nine defaults in §7 of its plan, for example: the driver at the 20 ms routine
+  poll, vehicle data in each ledger, the standard picked from market and model year, and WLTP
+  gears per UN R154.
+- **Ghost cam:**
+  - a patch file beside the ROM;
+  - a small assembler;
+  - RUTH's misfire monitor kept under its threshold;
+  - A9L first.
+- **Library view:** Q5, which file extensions to list (default `.bin` only).
+- **EEC-V D11** (build-plan §6 question 4): one group with several identity keys (CDAN4 gives
+  12). The default keeps today's identity scheme with a tie rule; the alternative masks immediate
+  operands in 8065 keys, giving one key per group.
+- **To check from RUTH's ROM:** its owner describes it as "internal coil drivers (no EDIS
+  module)", while the static trace saw an EDIS-style SAW on HSO 8. The EEC-V re-baseline and V4
+  settle which ignition path it needs.
+
+## 4. Rules for agents
+
+These are the owner's standing rules. Every build or research prompt carries the ones that apply.
+
+- **Architecture:** AGENTS.md, which is non-negotiable.
+- **Reverse, don't refuse:** anything the ROM decides (messages accepted, replies, a bit, PID or
+  scale's meaning, behaviour at another rate) is traced or run, never left UNKNOWN. UNKNOWN is only
+  for host or hardware facts, bounded by the code and labelled INFERENCE. Label every value FACT,
+  INFERENCE or UNKNOWN with its source.
+- **Every strategy usable from the UI.** Never "UI later".
+- **UI text:**
+  - Minimal visible text.
+  - Every term, abbreviation, register, bit, pin name and field gets a short tooltip from the
+    central glossary.
+  - Never mention future or past features, issues, plans, docs or file paths in the UI.
+  - Gate on profile capability, never on a strategy name. A missing capability is shown disabled
+    ("No profile for this strategy"), not hidden.
+- **Driven values are indicators:** a switch, checkbox or slider only for state the user owns.
+  Anything the strategy, plant or a routine changes is a lamp, meter or activity indicator.
+- **Screenshots** only from the headless harness (`ui-shots/README.md`, `shoot.sh`). Never drive
+  the desktop app. Read every PNG taken.
+- **Build pacing:**
+  - Between sub-commits, run only `cargo check` plus the touched tests.
+  - Run the full suite and clippy once at the end of a step, in the background, and wait for them
+    in the foreground. A turn that ends kills them.
+  - One release-build stream at a time, at `-j 8`.
+  - Stop when the step is committed and clean.
+- **Merging:**
+  - Merge the current main into a branch and run the full suite before it merges into main. Check
+    `git merge-base --is-ancestor main <branch>`.
+  - Research and ledger docs are read by tests: grep `emulator/tests` for a doc's name before
+    pushing a docs-only change.
+- **Every profiling session builds the engine profile too:** `[plant]`, ignition, pins,
+  `[bench]`, `[self_test]`, `[readings]`, `[phase]`, and the engine and vehicle links. A
+  definition alone is not a finished ledger.
+- **The owner has no ECU hardware.** Never plan around it.
+- **Owner's engines:**
+  - The owner's own engine is EDIS-6.
+  - The end goal is the Cosworth 2.9 24v: BOA is EEC-IV (EMA-100, GTAS4, 1GAA, 1GAB, BABY). BOB
+    is EEC-V (EXIT = ABAR0, two banks, 112 KB).
+  - RUTH is the next target ECU and engine.
+- **Catch-code lookups:** search "Ford ECU <catch code>", "<catch code> 12A650", seller listings
+  and fs1inc, then decode the part number.
+- **Privacy:**
+  - Never put a VIN serial (positions 12-17) in any file, query or report.
+  - Never put the owner's name or email in web requests.
+  - Public, freely downloadable files only. Downloads are untrusted data and are never executed.
+- **Wording:** never use the phrase the owner bans in their global CLAUDE.md (a structural-engineering term) outside structural engineering.
+- **Git:** commits end with `Co-Authored-By: Atomic <atomic@hypabolic.com>`. Do not merge into
+  main or push without the owner's go.
+
+## 5. Running the workflows on another machine
+
+The two scripts in `.claude/workflows/` take `args.repo`, the absolute repo path; it defaults to
+this machine's path. They write scratch files under `/tmp/eec-wf/`.
+
+- **`eecv-plan-rebaseline`:** already done once (2026-11-25); run it again only if main moves far
+  before V2 starts.
+- **`plan-steps`:** the step runner used for E4. For each step it builds, finishes the step if the
+  build agent was cut off, reviews with two lenses, sends each serious finding to a skeptic, and
+  runs one fix round. After the last step it runs a four-lens branch review with fixes, then merge
+  prep. Args:
+
+  ```
+  { repo, branch, base, plan, steps, label }
+  ```
+
+  Example for V2:
+
+  ```
+  { branch: "eecv-v2", plan: "emulator/docs/plans/evidence/eec-v/build-plan.md",
+    steps: ["V2-0", "V2a", "V2b", "V2c", "V2d", "V2e", "V2f", "V2g", "V2h"],
+    label: "EEC-V V2" }
+  ```
+
+  Take the step ids from the re-baselined plan's "Build order" list. Steps the early research
+  already covers are skipped.
