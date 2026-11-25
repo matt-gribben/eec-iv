@@ -1,0 +1,10 @@
+# cargo test --release --test engine_anti anti_an_open_coil_cuts_its_pair_only_with_the_gates_poked -- --nocapture (tests/engine_anti.rs; calibration poked in the test only)
+
+running 1 test
+poked false coil 0: counter 0 Rd8 18 0x0474 0000 R69 10 pulses [13, 13, 12, 12] stored [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+poked true coil 0: counter 143 Rd8 98 0x0474 0401 R69 30 pulses [0, 13, 12, 0] stored [0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0]
+poked true coil 1: counter 144 Rd8 80 0x0474 0302 R69 30 pulses [13, 0, 0, 12] stored [0, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0]
+test anti_an_open_coil_cuts_its_pair_only_with_the_gates_poked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 9.76s
+

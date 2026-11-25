@@ -323,7 +323,7 @@ fn anti_phase_follows_a_hot_start() {
 /// test only): in state 2 the pair at 0xDAF2 (27200 / 28000) puts the fuel-cut PIP period 0x03A2
 /// at 1838 ticks (6800 rpm at 2 PIPs per revolution) and R60.0's period 0x03A0 at 1785 (7000
 /// rpm). Held at 6700 rpm ANTI fuels in full (Rae.0 clear); at 6900 rpm Rae.0 and Re5.2 are set
-/// and the fuel the plant gets falls by more than half (run revlimit_dyno: 1.86 to 0.73 g/s; the
+/// and the fuel the plant gets falls by more than half (this test's output: 1.86 to 0.73 g/s; the
 /// injectors still pulse once per cylinder per cycle, shorter); at 7100 rpm R60.0 (both periods
 /// below 0x03A0) is set too. Back at 6700 rpm the cut clears and the fuel returns. The throttle is
 /// held at 30 %, below the underboost test's TP threshold ([0xC4EA]), so no code is stored.
