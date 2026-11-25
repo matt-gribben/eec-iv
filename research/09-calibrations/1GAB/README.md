@@ -11,7 +11,7 @@ Notes specific to the **1GAB** calibration — mid/revision BOA Cosworth catch c
 ## Hunt of 2026-11-25
 
 - **No public 1GAB image found**, and no source names its strategy. Strategy stays UNKNOWN (GTAS4/GTAS6 family is INFERENCE, as for BABY). Log and leads: [`../roms/wanted-scorpio-24v.md`](../roms/wanted-scorpio-24v.md).
-- **Sources agree on 1GAB = 91GB-12A650-AB, EMA-100, Scorpio Cosworth 2.9, 91-93.** The xanthe list's live URL (S3) now serves an unrelated home page; the Wayback capture `20260312044215` of `?lang=fi&a=09` still has the row. The fordscorpio thread (S5) still gives 'Common BOA's are BABY, 1GAA and 1GAB'.
+- **xanthe (Wayback) still gives 1GAB = 91GB-12A650-AB, EMA-100, Scorpio Cosworth 2.9, 91-93; the AA/AB part conflict with some repair lists (S2) stands.** The xanthe list's live URL (S3) now serves an unrelated home page; the Wayback capture `20260312044215` of `?lang=fi&a=09` still has the row. The fordscorpio thread (S5) still gives 'Common BOA's are BABY, 1GAA and 1GAB'.
 - **ford-board.de spare modules (S7)** are hardware, not dumps.
 
 ## Files

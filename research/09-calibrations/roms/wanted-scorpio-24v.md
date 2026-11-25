@@ -31,7 +31,7 @@ Labels: FACT (a source states it, cited; no bytes of a BOA or BOB image were rea
 | EXAM | 'your EXAM is deffo a BOB ECU' (reply #19) | FACT that the post says so [FSF]. Strategy UNKNOWN (ABAR0 only through the HD guess) |
 | EACH, EVER | '95GB-12A650-HE = EACH', '-HF = EVER' (reply #10). Reply #9: 'Never heard of a EVER on a scorpio'; reply #19: 'the EVER is still in doubt' | FACT that the posts say so; BOB status of EVER doubted |
 | TACK | one owner's 1998 spare BOB unit, separate PATS module | strategy UNKNOWN |
-| Year of EXIT | one owner: EXIT '1996'; another owner: his two EXITs are '1995 I think' | CONFLICT, not resolved |
+| Year of EXIT | one owner: EXIT '1996' [FSF]; another owner: 'a 1995 "EXIT" ABARO strategy' ECU [ET20343] | CONFLICT, not resolved |
 | Hardware | 'MLE221 on the EXITs' (owner) and FoCOM 'EEC-V,MLE-221A' 1995-1996 | FACT [ET20345][FOC-S] |
 | Layout | 'The EXIT ecu is a 2 bank ecu (112k)'; 'The first 0x2000 of each bank is null data'. Read recipe: 'chip' 000000-03FFFF, 'buffer' 012000-02FFFF, then 'subtract the 0x2000 of junk at 0xE000'. 'The Ford filename and module part number are in there' | FACT that sailorbob says so; no image read |
 | Transmission | 'the V6 Cosworth's own "EXIT" ECU is Auto Trans only' | FACT that the owner says so [ET20343] |
@@ -81,11 +81,12 @@ Source ids in brackets are those of the catalogue's source table (`tools/strateg
 | obdtester FoCOM | Scorpio and Mondeo lists | hardware rows only |
 | fordmods.com | ECU catch codes t30186 | server returned a phpBB SQL error ('No space left on device'). Recheck later (mostly Australian codes) |
 | ford-board.de | Cosworth BOA thread (1GAB sources S7) | spare 1GAB/BABY modules in hobbyist hands: hardware, not dumps |
+| atcdrivetrain.co.uk | Scorpio petrol ECU list (1GAA sources S1), to check the HC/HD suffixes | blocked by the site's security service on an automated fetch; respected, not retried. The HC = EXIT, HD = EXAM guess stays INFERENCE |
 | Not visited | digital-kaos, mhhauto, ecuconnections, paid ecu-file marketplaces | login-only or piracy-adjacent, out of the rules |
 
 ## Best leads
 
-1. **eectuning t=20345** (https://eectuning.org/forums/viewtopic.php?t=20345). It holds the EXIT reads (EXIT1 stock ABAR0, EXIT2 the ABAT0/FILM reflash) as full 256 KB reads and trimmed 112 KB 2-bank files ('They look OK', sailorbob, 2013-01-12), plus three RUTH reads. Login-gated. The thread is live: a member asked for the bins on 2026-11-19, and sailorbob replied 'RUTH attached' on 2026-11-20. A registered member could ask there for the EXIT (ABAR0) file.
+1. **eectuning t=20345** (https://eectuning.org/forums/viewtopic.php?t=20345). It holds 256 KB J3 reads of two EXIT modules (EXIT1 stock ABAR0, EXIT2 the ABAT0/FILM reflash; decipha read both) and three RUTH reads. On 2012-12-27 the owner attached two files a friend cut 'from the 256k files' as '112k 2 bank bins'; sailorbob answered 'They look OK' (2013-01-12). Which EXIT unit(s) those two files come from is UNKNOWN; t=20430 later speaks of '2 decent uncorrupted bin files … from the RUTH and EXIT ECU's'. Login-gated. The thread is live: a member asked for the bins on 2026-11-19, and sailorbob replied 'RUTH attached' on 2026-11-20. A registered member could ask there for the EXIT (ABAR0) file.
 2. **sailorbob** (GTAS4 and ABAR0/ABAT0 reader) and the 1GAA TwEECer tuner of t=21282/21283: ask whether a 1GAA bin or a GTAS definition is public.
 3. **TwEECer RT installer** on Wayback (http://web.archive.org/web/20160414095700/http://www.tweecer.com/dl/RT1322506.exe). Whether it holds a 1GAA/GTAS definition or sample bin is UNKNOWN, and no page claims it does. It is an executable: at most a static, unpack-only look, never run.
 4. **FILM -> ABAT0** needs a FILM-labelled module photo, or a WDS/IDS calibration list that pairs the catch code with the file name.
