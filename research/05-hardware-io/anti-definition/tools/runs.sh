@@ -11,8 +11,8 @@ python3 koeo_var.py koeo_occ_no_boost 'occ_outputs=["fp", "canp"]'
 python3 koeo_var.py koeo_occ_no_canp 'occ_outputs=["fp", "boost"]'
 python3 koeo_var.py koeo_no_idm 'koeo_idm_low_states=1200'
 python3 koeo_var.py koeo_ac_high 'koeo_hsi_low=[]'
-python3 koeo_var.py koeo_no_fpm ad4=100
-python3 koeo_var.py koeo_fpm_high ad4=1000
+python3 koeo_var.py koeo_no_fpm 'fpm_ad_counts=[480, 480]'
+python3 koeo_var.py koeo_fpm_high 'fpm_ad_counts=[1000, 1000]'
 python3 koeo_var.py koeo_bp_90hz 'bp_half_period_states=27778'
 python3 koeo_var.py koeo_maf_10 ad6=10
 python3 koeo_var.py koeo_ect_40 ad8=40
@@ -23,6 +23,7 @@ python3 pw.py
 python3 eng1.py eng_hot_start 60
 python3 clprobe.py cl_probe 40
 python3 key_on.py
+python3 fmem.py
 python3 koer.py
 python3 koer.py koer_engine_fpm_low "fpm_ad_counts=[480, 480]"
 python3 highrpm.py 4000

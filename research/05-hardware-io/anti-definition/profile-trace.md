@@ -65,7 +65,9 @@ run; **INFERENCE** = reasoned, reason given. The static pass made no emulator ru
    the running check 0x2E64 run only when byte **[0xDB8B] = 1**; ANTI has 0, so KOEO never tests ad4
    (runs koeo_no_fpm, koeo_fpm_high: 111). The KOER step at **0x4F1C** is not gated: with the pump
    on (R46.7) and Re9.5 clear it sets R92.3, and KOER sends **543** (run koer_engine_fpm_low: 172,
-   538, 543). So the plant drives ad4 from the pump ([bench] fpm, fpm_follows "fp", fpm_ad_counts
+   538, 543). These are every read of Re9.5 in the image (`jb`/`jnb B5,Re9` at 0x2E73 and 0x2EA6
+   under the gate at 0x2E64, 0x44E2 and 0x44F6 under 0x44C9, and 0x4F1C; no byte or word read of
+   Re9 or Re8 elsewhere). So the plant drives ad4 from the pump ([bench] fpm, fpm_follows "fp", fpm_ad_counts
    [480, 1000], the levels INFERENCE), and KOER sends 172 and 538 only (run koer_engine). OCC on an HSO pin (561 on hso:6) was added to the format for T4J1 (commit 6b8afa6).
 9. **Closed loop has a second gate after the chain:** the loop runs (and Rdb.4 clears) only with
    R69.5 clear, Re9.1 clear (no learned HEGO fault, KAM 0x0744.1) and **[0x024C] ≥ [0xC7C9] = 1**
@@ -244,7 +246,7 @@ ch11 → 0x0114, ch12 → 0x0110. ch6 (MAF) is read on its own at 0x6D3D-0x6D47 
 | ldflg | **Re3.1** (set 0x9247: Prld_ff Re3.0, not Apt, ECT in [0xC7CE]..[0xC7CF] = 0..127, Lugtmr ≥ [0xC7D0] = 40, Re9.2) | FACT |
 | iscflg | 0x015B | FACT (alignment 0x9B3A ↔ A9L Iscflg) |
 | vpiptm | **[0xDC1A] = 875** (word, same value as ANY1's 0xD7D4): the IDM handler compares Tslpip 0x012E with it at 0x5217-0x521B (sets R60.5) | FACT (code, bytes); the Vpiptm role INFERENCE (ANY1's pairing) |
-| fmem | **Re0** (byte 0x00E0) | INFERENCE: ANY1's fmem is the same register; ANTI's Re0 bits are A9L's failure/accessory flags (Re0.7 cleared on low Vbat 0x85DE, Hwflgl Re0.0 at 0xA96E, Powon/Powoff Re0.3/.2 at 0x4EE7/0x4EEC) |
+| fmem | **Rdc** (byte 0x00DC): bit 5 holds ACT (0x8403 `jb B5,Rdc` skips the ad9 update to Ra8), bit 7 holds ECT (0x8438 `jb B7,Rdc` skips the ad8 update to Ra7), the bits ANY1's Fmem_flags Re0 has at 0x6465/0x649A; 0 at hot idle (run fmem_idle). **Corrected:** not Re0, whose bits are Hwflgl (.0/.1, 0xA96E), Powon/Powoff (.3/.2, 0x4EE7/0x4EEC), KOEO steps (.4/.5), the HSO 4 output off (.6, set 0xBED1, cleared 0xBEAC) and low Vbat (.7, 0x85DE): Re0 reads 0x40 at hot idle | FACT (code, run) |
 | warm_up | **R25.1**: set at 0x4023 when not underspeed, start ECT Ra6 ≤ [0xDB84] = 60 (120 °F) and ECT Ra7 ≥ [0xDC04] = 83 (166 °F) | FACT (code, bytes); role INFERENCE (A9L Warm_up R25.1)  |
 | kam_error | **R28.7** (0x54F9 cleared, 0x5517 set on a bad KAM signature) | FACT (↔ A9L Kam_error 0x2361/0x2382) |
 | startup_table | **table.ol_enrich 0xCAC2** (8 × 10): rows fn **0xC0EA**(Rbe = Atmr1) [(255,112) (60,96) (28,80) (4,32) (0,0)], columns fn 0xC118 (ECT/ACT blend); subtracted from the open-loop λ at 0x9402 | FACT (GHAJ0 ledger entries `table.ol_enrich`, `function.ols_col_rbe`; trace-3 §1, trace-7 §1) |

@@ -4802,13 +4802,13 @@ src    = "anti-definition/profile-trace.md section 5: R2a.2 Vip_enable, .3 Disab
 
 [ram.fmem]
 name   = "Fmem flags"
-addr   = "0x00E0"
+addr   = "0x00DC"
 width  = "byte"
 signed = false
 scale  = 1
 unit   = ""
-label  = "INFERENCE"
-src    = "anti-definition/profile-trace.md section 7: ANY1's fmem register; Re0's bits are A9L's failure and accessory flags (Re0.7 on low Vbat 0x85DE, Hwflgl Re0.0 at 0xA96E)"
+label  = "FACT"
+src    = "anti-definition/profile-trace.md section 7: Rdc.5 holds ACT (0x8403 jb B5,Rdc skips the ad9 update to Ra8) and Rdc.7 holds ECT (0x8438 jb B7,Rdc skips the ad8 update to Ra7), the bits ANY1's Fmem_flags Re0 has at 0x6465 and 0x649A; 0 at hot idle (run fmem_idle). ANTI's Re0 is not it: its bits are Hwflgl (.0/.1, 0xA96E), Powon/Powoff (.3/.2, 0x4EE7/0x4EEC), KOEO steps (.4/.5), the HSO 4 output off (.6, 0xBED1) and low Vbat (.7, 0x85DE)"
 
 [ram.warm_up]
 name  = "Warm_up"
