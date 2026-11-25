@@ -40,7 +40,8 @@ fn main() {
         for _ in 0..count {
             let ins = decode_8065(pc, |a| bus.peek65(bank, a));
             let bytes: Vec<String> = (0..ins.len as u16).map(|i| format!("{:02x}", bus.peek65(bank, pc.wrapping_add(i)))).collect();
-            println!("{:x}:{:04x}: {:<20}{}", bank, pc, bytes.join(","), ins);
+            // A banked instruction can carry 7 bytes (20 characters): one space always follows.
+            println!("{:x}:{:04x}: {:<19} {}", bank, pc, bytes.join(","), ins);
             pc = pc.wrapping_add(ins.len as u16);
         }
         return;

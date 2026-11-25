@@ -2044,6 +2044,23 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   R-merge.
 - **Rules.** R-pace, R-ui, R-shots, R-catalogue, R-merge, R-words. **Size.** About 150 lines of
   code, 100 of tests, ledger imports.
+- **Built** (`eecv-v2`, 2026-11-25), with these notes:
+  - **V3.3** `tests/eec_dis_listing.rs` `eec_dis_matches_ngic9_lst_at_reset_and_vectors`: eec-dis
+    on 12AF_NGIC9A5 against `NGIC9_lst.txt` at the reset path (8:2000, then 8:2597 onward while
+    the listing has code: 227 lines) and the stub at each of the 40 vectors of banks 0, 8 and 9:
+    address, bytes and mnemonic agree on every line. Normalised: SAD's `bank N` prefix line is
+    merged with the next (eec-dis prints `rombank N; ...` as one instruction), and SAD's
+    `bnk0`-`bnk3` are the decoder's `bank0`-`bank3`.
+  - eec-dis: a 7-byte banked instruction filled the 20-column byte field with no space before
+    the mnemonic; the 8065 path now always prints one. The 8061 path is unchanged.
+  - **Not built: ledger labels in eec-dis and in the UI disassembly.** The ledger format has no
+    code-label section, and the 8061 disassembly takes none from ledgers either, so "as the 8061
+    path does" has nothing to follow. It needs a format decision (ledger-format.md §4) first.
+  - **Imports not done:** the eecanalyzer folders of eec-v.md §4 (CRAI8, CRAIC, CRAJ0, CVAE7,
+    KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7; CVAF1 is in) need www.eecanalyzer.net, which
+    this session's network policy refuses.
+  - Shots 126-127 owed (R-shots).
+
 ---
 ### V4-R (research). Channels, ignition, HLOS values, PATS and the extra inputs
 
