@@ -44,6 +44,8 @@ S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-cat
 S-SW = "PIP sweeps: research/05-hardware-io/edis-research/sweep_3_1500.tsv"
 S-SOF = "Strategy on a foreign engine: emulator/docs/plans/evidence/engine-physics/strategy-on-foreign-engine.md"
 S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WTB = "Ford Thunderbird (tenth generation): https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"
+S-ID = "Strategy identity: research/09-calibrations/strategy-identity.md"
 S-BLD = "Emulator build files: emulator/definitions/builds/a9l-stock.toml"
 
 [application.all]
@@ -54,8 +56,9 @@ market = { v = "US", label = "INFERENCE", src = "S-CT" }
 engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
 displacement = { v = "3.8", label = "FACT", src = "S-MS, S-CT" }
 valves = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
-aspiration = { label = "UNKNOWN", src = "S-MC, S-CT" }
-transmission = { label = "UNKNOWN", src = "S-CT, S-MC" }
+aspiration = { v = "supercharged (SC)", label = "INFERENCE", src = "S-MC, S-WTB", note = "Not stated for T4J1 by any source. The ROM runs no transmission control ([0xE6F1] = 3, [0xE6F2] = 0) and in 1994-95 the Thunderbird's automatics were the module-controlled 4R70W while the M5R2 manual was the Super Coupe's alone [WTB], so T4J1 fits the manual Super Coupe; its calibration shares the Load divisor, the injector slopes and (tick for tick) the MAF curve with W4D2 (CZAW0-8c36ca25), which [MC] names 'T-Bird SC 3.8L' (research/05-hardware-io/t4j1-definition/profile-trace.md section 14)" }
+transmission = { v = "manual (M5R2 five-speed)", label = "INFERENCE", src = "S-WTB", note = "From the reasoning under aspiration: no transmission control in the ROM, and NDS (ad10) read as the only gear input" }
+engine = { v = "ford-essex-3.8-sc-1994", label = "INFERENCE", src = "S-WTB", note = "The 1994-95 Super Coupe's supercharged 3.8 Essex V6 (INFERENCE, as aspiration). The ROM agrees with a 3.8 V6: six cylinders, firing order 1-4-2-5-3-6 (0xE569), cylinders 1-3 and 4-6 on the two banks (0xE561) and a Load divisor 7169 (0xDDAA) that fits 3.80 l by run (profile-trace.md section 14). The vehicle: emulator/definitions/vehicles/ford-thunderbird-sc-manual-1994.toml" }
 
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
@@ -75,7 +78,7 @@ row = 11
 section = "tbird"
 strategy_name = { v = "CZAW0", label = "FACT", src = "S-MS, S-CT, S-MC" }
 catch_codes = { v = "T4J1", label = "FACT", src = "S-CT, S-MC" }
-emulator_support = { v = "verified ledger: definition (its lookups confirmed on T4J1 under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-6 with no plant profile; stand-in strategy in emulator/definitions/builds/t4j1-on-boa.toml, which the loader still refuses", label = "FACT", src = "S-EMU, S-BLD" }
+emulator_support = { v = "verified ledger: definition (its lookups confirmed on T4J1 under the census's part-load run), cal, labels, key cycle with KAM 0x0728-0x08FF, self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO1 channel), the KOEO bench (passes 111 with A/C low, the EDIS key-on IDM pulse, BP at 159 Hz, OCC following the pump, three fans on HSO 6, HSO 7 and DUCE 3, EVR and CANP, and the pump monitor on ad4) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-6 with no selector (SAW on HSO 8, 3 PIPs per revolution, the IDM line resting high), six sequential injectors on HSO 0-5 in two banks, ISC and EVR on DUCE channels 0 and 1, BP and CID driven; on its own engine, the supercharged 3.8 (INFERENCE; the plant has no boost model), the fuel it commands open loop at 20 C is delivered within 1.5 %, it starts from the key alone or on the dyno, syncs on CID with no stored code, idles hot at about 750 rpm, closes the loop with lambda within 3 % of 1, runs to the plant's 6400 rpm in neutral under its 7000 rpm limit and enters KOER with its engine ID; KOEO under the engine plant sends 542; and the start phase from its own flags and 16-item closed-loop chain", label = "FACT", src = "S-EMU, S-ID" }
 notes = [
   "[IGN] still gives this strategy's vehicle as UNKNOWN; [MS] and [CT] name it.",
   "It is the engine-physics stand-in for the Mondeo and the BOA [SOF].",
@@ -2865,5 +2868,952 @@ reference = 6
 label     = "FACT"
 src       = "research/05-hardware-io/edis-native/CZAW0.md sections 1-2: `ldzbw R50,[Rf6+10]` at 0x67FF reads it (Rf6 + 0x10; [Rf6+2] is 0xE6E8) and indexes the launch table in `ml3w R50,Rc4,[R50+66e2]` at 0x6803, the spark routine's only PIPsC reader; runs at 3 PIPs per rev give RPM x 4 = 7992 at 2000 rpm"
 
+# ------------------------------------------------------------------------------ profile scalars
+# The engine profile's scalars (research/05-hardware-io/t4j1-definition/profile-trace.md; run logs
+# in research/05-hardware-io/t4j1-definition/runs/). Addresses aligned with VET1 come from an
+# instruction-shape alignment of the two listings (profile-trace.md section 14.1).
+
+[scalar.trans_type]
+name      = "Transmission type"
+addr      = "0xE6F1"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 3
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md sections 1 and 9: compared with 3, 4 or 6 at twelve sites; 0x44A9 runs KOEO 654 (TR) only at 6, 0xA158 picks the idle tables 0xEA08/0xE9CC at 3 or less; with 0xE6F2 = 0 no shift-solenoid, TR or EPC test runs (0x2DF5, 0x45B8)"
+
+[scalar.code_table]
+name      = "Continuous-memory code table"
+addr      = "0x2B1A"
+width     = "word"
+signed    = false
+count     = 87
+scale     = 1
+unit      = ""
+reference = [274, 275, 279, 280, 289, 290, 291, 292, 293, 294, 343, 344, 369, 370, 371, 373, 374, 375, 377, 385, 386, 387, 388, 389, 390, 391, 392, 393, 401, 402, 529, 530, 532, 533, 534, 535, 551, 552, 553, 561, 562, 563, 564, 565, 566, 567, 568, 569, 577, 579, 789, 790, 806, 807, 818, 822, 823, 1043, 1044, 1045, 1046, 1106, 1121, 1320, 1334, 1346, 1347, 1366, 1559, 1560, 1561, 1572, 1576, 1591, 1592, 1593, 1602, 1605, 1606, 1607, 1608, 1622, 1623, 1625, 1639, 1640, 1653]
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 6: read at 0x2E9B (ldw R3a,[R30+0x2B1A], index = KAM bit number below 0x57); BCD words (274 = 0x0112 = code 112)"
+note      = "In the code area below the calibration; the codes are BCD, so 0x0112 reads as code 112."
+
+[scalar.pump_timeout]
+name      = "Fuel-pump run-on after the last PIP"
+addr      = "0x99FE"
+region    = "code"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: cmpw R14,0x0400 at 0x99FD with R14 = Tslpip (0x0128), R46.7 cleared when not below (0x99F8-0x9A08, aligned VET1 0x9A97-0x9AA1)"
+
+[scalar.pipnum]
+name      = "Pipnum"
+addr      = "0xDE47"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 36
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: cmpb Rb0,[Rf4+0xBF] and jnc at 0x892A-0x892F (open loop while fewer PIPs)"
+
+[scalar.cthigh]
+name      = "CThigh"
+addr      = "0xE6E9"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 85
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 8: Check_Timers 0x7662 compares the start temperature Rac with it (aligned VET1 0x788D); unit A9L's thermistor byte"
+
+[scalar.ctlow]
+name      = "CTlow"
+addr      = "0xE6EA"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 28
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 8: Check_Timers 0x766C (aligned VET1 0x7897)"
+
+[scalar.cl_timers]
+name      = "Closed-loop timers"
+addr      = "0xDDCD"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+reference = [10, 50, 0, 0, 2]
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: Check_Timers' operands from R30 = Rf4 + 0x45 (0x8808): hot Atmr1 10 s; mid Atmr1 50 s and Atmr2 0 s; cold Atmr1 0 s and Atmr2 2 s"
+
+[scalar.tkyon2]
+name      = "Tkyon2"
+addr      = "0xEFBC"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: cmpw R18,[Rfa+0x78] with Putmr (0x0124) at 0x78DF-0x78E3, aligned VET1 0x7C6C-0x7C70 (scalar.tkyon2 there, the same value)"
+
+[scalar.vpiptm]
+name      = "Vpiptm"
+addr      = "0xFDFE"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 100
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 3: Tslpip compare at 0x5259-0x5262 in the IDM handler (aligned VET1 0x5297-0x52A0)"
+
+[scalar.hl_time_ect]
+name      = "High-load time (window 1)"
+addr      = "0xDDDE"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 8: cmpb R38,[Rf4+0x56] and jc at 0x8912-0x8916 while Rec.6"
+
+[scalar.hl_time_rpm]
+name      = "High-load time (window 2)"
+addr      = "0xDDDF"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 32
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 8: cmpb R38,[Rf4+0x57] and jc at 0x891B-0x891F while Rec.4"
+
+[scalar.ll_time]
+name      = "Low-load time"
+addr      = "0xDDE8"
+width     = "byte"
+signed    = false
+scale     = "1/8"
+unit      = "s"
+reference = 0
+label     = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 8: cmpb R38,[Rf4+0x60] and jc at 0x8924-0x8928 while Rec.0"
+
+[scalar.ctntmr_max]
+name      = "Closed-throttle time limit"
+addr      = "0xE74B"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 120
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: cmpb R38,[Rf6+0x65] and jgtu at 0x8938-0x893C while R48.4 (aligned VET1 0x89CB-0x89D0)"
+
+[scalar.ct_count_max]
+name      = "Closed-throttle count limit"
+addr      = "0xDDE9"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 255
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: cmpb R30,[Rf4+0x61] and jleu at 0x8942-0x8946"
+
+[scalar.crank_entry]
+name      = "Cranking below"
+addr      = "0xEF86"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 600
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: not cranking and Raa below it sets Re1.7 (0x76BF-0x76C5)"
+
+[scalar.crank_exit_pips]
+name      = "Crank exit PIPs"
+addr      = "0xEF82"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 4
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: the crank exit needs Rb1 at this many PIPs or more, with Raa above fn 0xF140 and Ectcnt at 8 (0x768E-0x76B1)"
+
+[scalar.undsp_exit_add]
+name      = "Underspeed exit above the set point"
+addr      = "0xEF84"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1400
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 8: added to fn 0xF158 (flat 1200, 300 rpm) for the exit (0x76F5-0x76FE)"
+
+[scalar.pip_floor]
+name      = "Shortest PIP period"
+addr      = "0xD9A2"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1282
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 9: into 0x0552 at 0x8284-0x8299 for PIPsC 6; 1282 timer ticks of 2.4 us at 3 PIPs per revolution is 6500 rpm (calc); shorter PIPs are dropped (0x6341-0x634E)"
+
+[scalar.rev_limit]
+name      = "Rev limiter (cut, clear) by index"
+addr      = "0xEF5E"
+width     = "word"
+signed    = false
+count     = 8
+scale     = 0.25
+unit      = "rpm"
+reference = [28000, 13200, 28000, 17200, 28000, 28000, 24000, 28000]
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 9: four pairs picked at 0x8707-0x8751 and turned into PIP periods 0x04E6/0x04E8"
+note      = "Run revlimit_neutral reads which pair applies (profile-trace.md section 14)."
+
+[scalar.idle_neutral]
+name      = "Warm idle base, neutral"
+addr      = "0xE74E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 88
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 9: Update_Idle sum R40 (0x9FD5-0xA1CF); its rpm unit from run idle_neutral (profile-trace.md section 14)"
+
+[scalar.idle_drive]
+name      = "Warm idle base, drive"
+addr      = "0xE752"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 69
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "t4j1-definition/profile-trace.md section 9: the base with Re7.7 (NDS in drive)"
+
+[scalar.hego_count]
+name      = "HEGO sensors"
+addr      = "0xE6F7"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 5: bank 2's HEGO code runs only when bit 1 is set (0x8C8C-0x8CC8, 0x8FBC)"
+
+[scalar.knock_on]
+name      = "Knock input enable"
+addr      = "0xEA6F"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 3: the HSI 1 flag code runs only when it is not 0 (0x56DA-0x56DE)"
+
+[scalar.octane_on]
+name      = "Octane input enable"
+addr      = "0xEA71"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "t4j1-definition/profile-trace.md section 3: KOEO 341 with port 0x0930 bit 3 high only when it is 1 (0x44D4-0x44DD)"
+
+# --------------------------------------------------------------------------------- profile RAM
+
+[ram.rpmx4]
+name   = "RPM x 4"
+addr   = "0x00AA"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 7: Raa, aligned VET1 Ra4 at 42 sites; run pw_1500: 6000 at 1500 rpm"
+
+[ram.cranking]
+name   = "Cranking"
+addr   = "0x00E1"
+bit    = 7
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x76C5 below [0xEF86], cleared at 0x76B1"
+
+[ram.underspeed]
+name   = "Underspeed"
+addr   = "0x00E1"
+bit    = 2
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x7702, cleared at 0x76FE; the SAW is fixed at 10 degrees while it is set"
+
+[ram.sigsync]
+name   = "Synflg"
+addr   = "0x002E"
+bit    = 6
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 3: set with Sync_up_fuel by the CID handler (orb R2E,0x50 at 0x66A1, aligned VET1 0x653C); run cid_engine"
+
+[ram.fuel_sync]
+name   = "Fuel_in_sync"
+addr   = "0x002E"
+bit    = 7
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 7: set at 0x6D68 after Sync_up_fuel; run cid_engine"
+
+[ram.ect]
+name   = "ECT"
+addr   = "0x00AD"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 2: ad8 through fn 0xDBA6 to Rad (0x7790-0x782A)"
+
+[ram.act]
+name   = "ACT"
+addr   = "0x00AE"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 2: ad9 through fn 0xDBA6 to Rae (0x775E-0x778D)"
+
+[ram.vbat]
+name   = "Battery voltage"
+addr   = "0x032E"
+width  = "byte"
+signed = false
+scale  = 0.0625
+unit   = "V"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 7: Vbat x 16 from ad2 (0x7BB1-0x7C03); 223 = 13.94 V at VPWR 512 counts with VCAL 512 (calc from the code and bytes)"
+
+[ram.bp]
+name   = "Barometric pressure"
+addr   = "0x07E3"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 3: from the HSI 2 period 0x0344 at 0x80EE; 239 at 159 Hz (trace-3 run)"
+
+[ram.maf]
+name   = "Mass air flow"
+addr   = "0x031C"
+width  = "word"
+signed = false
+scale  = 0.3168
+unit   = "kg/h"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 2: stored at 0x695D after curve 0xD9A6 (aligned VET1 0x6C19)"
+
+[ram.saftot]
+name   = "Spark advance"
+addr   = "0x0554"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "° BTDC"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 7: after the clamp [0xEA51] = 0 to [0xEA52] = 200 (0x6766-0x6798)"
+
+[ram.fuelpw1]
+name   = "Fuel pulse, bank 1"
+addr   = "0x02D4"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 5: cylinders 1-3 (bytes 0xE561-0xE566 = 00 00 00 02 02 02); runs pw_1500, pw_2500: HSO high time = 2 x 0x02D4 + 0x0304 ticks of 2.4 us"
+
+[ram.fuelpw2]
+name   = "Fuel pulse, bank 2"
+addr   = "0x02D6"
+width  = "word"
+signed = false
+scale  = 0.0048
+unit   = "ms"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 5: cylinders 4-6; runs pw_1500, pw_2500"
+
+[ram.pwoff]
+name   = "Injector offset"
+addr   = "0x0304"
+width  = "word"
+signed = false
+scale  = 0.0024
+unit   = "ms"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 5: fn 0xE548(Vbat) x 0x0D06 at 0x7C17; added at 0x6CE9-0x6CF3"
+
+[ram.pw_total]
+name  = "Fuel pulse width"
+sum   = [["fuelpw1", 2], ["pwoff", 1]]
+scale = 0.0024
+unit  = "ms"
+label = "FACT"
+src   = "t4j1-definition/profile-trace.md section 5: (2 x 0x02D4 + 0x0304) x 2.4 us equals HSO 0's high time: 1405 ticks at 1500 rpm, 921 at 2500 (runs pw_1500, pw_2500)"
+
+[ram.lambse1]
+name   = "Lambse1"
+addr   = "0x02D8"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 5: bank 1's lambda, closed loop 0x8DD2-0x8DED; run ego_11_*: EGO1 (ad11) moves it alone"
+
+[ram.lambse2]
+name   = "Lambse2"
+addr   = "0x02DA"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = "λ"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 5: bank 2's; run ego_4_*: EGO2 (ad4) moves it alone"
+
+[ram.olflg]
+name   = "Open loop"
+addr   = "0x00E2"
+bit    = 4
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x895D on the open-loop path, cleared at 0x8AE9 on the closed-loop path"
+note   = "Set means open loop. The dashboard's closed_loop reading (\"!ram.olflg\") and the phase's closed loop are this flag clear with every [phase] chain item passing (ledger-format section 4.13)."
+
+[ram.load]
+name   = "Load"
+addr   = "0x031E"
+width  = "word"
+signed = false
+scale  = "1/32768"
+unit   = ""
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 7: [0x037E] x 32768 / [0xDDAA] = 7169 stored at 0x95FF (aligned VET1 0x85A5)"
+
+[ram.lugtmr]
+name   = "Lugtmr"
+addr   = "0x0131"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: VET1's Lugtmr 0x0135 aligns to 0x0131 at four sites; read by the chain's lugging test (0x8886)"
+
+[ram.putmr]
+name   = "Putmr"
+addr   = "0x0124"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: aligned VET1 Putmr 0x0126 at 0x2C4E; the KOER entry needs its high byte at 0x18 (6 s)"
+
+[ram.tslpip]
+name   = "Tslpip"
+addr   = "0x0128"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: cleared by the PIP handler at 0x632D; read at 0x99F8 for the pump (aligned VET1 0x9A97)"
+
+[ram.pump]
+name   = "Fuel pump"
+addr   = "0x0046"
+bit    = 7
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 4: LSO 7 (R46.7), cleared at 0x9A03 once Tslpip reaches 0x0400"
+
+[ram.apt]
+name   = "APT"
+addr   = "0x00D6"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: 1 WOT (0x7744), 0xFF closed (0x774B), 0 part throttle (aligned VET1 Rd0 at 17 sites)"
+
+[ram.wot]
+name   = "WOT"
+addr   = "0x0024"
+bit    = 0
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set with Rd6 = 1 at 0x7747, cleared at 0x774E"
+
+[ram.atmr1]
+name   = "Atmr1"
+addr   = "0x00C7"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: Check_Timers operand (0x7668); 1 s while not cranking (timer 0xD39D)"
+
+[ram.atmr2]
+name   = "Atmr2"
+addr   = "0x00C8"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: Check_Timers operand (0x7678)"
+
+[ram.tcstrt]
+name   = "Tcstrt"
+addr   = "0x00AC"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 8: the ECT at start, compared with CThigh and CTlow at 0x7662-0x766C (aligned VET1 Ra6)"
+
+[ram.wrmego]
+name   = "Wrmego"
+addr   = "0x00EF"
+bit    = 2
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: cleared at 0x8805, set at 0x8812 after Check_Timers 0x7662"
+
+[ram.chkair]
+name   = "Chkair"
+addr   = "0x0025"
+bit    = 6
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F9; set at 0xA7F3 while [0xE722] = 0 (no thermactor)"
+
+[ram.re4_2]
+name   = "Re4.2"
+addr   = "0x00E4"
+bit    = 2
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F3; set at 0x9F15 when R32 = 8 and [0x0194] is above [0xFF1E], cleared at 0x9F1A"
+note   = "Meaning not traced; the chain reads it as reason other."
+
+[ram.vss_limit]
+name   = "VSS limiter"
+addr   = "0x00E7"
+bit    = 2
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x8678 by the limiter on 0x0290 above [0xEF54..0xEF5C] = 40000"
+
+[ram.rpm_limit]
+name   = "RPM limiter"
+addr   = "0x009D"
+bit    = 4
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x63CC by the RPM limiter in the PIP handler"
+
+[ram.fuel_cut]
+name   = "Limiter fuel cut"
+addr   = "0x004D"
+bit    = 3
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x63D4 when the RPM limiter cuts injection"
+
+[ram.high_vss]
+name   = "High VSS"
+addr   = "0x0024"
+bit    = 3
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: VSS 0x0473 above [0xDDEA] = 255 sets it at 0xD34D"
+
+[ram.ldflg]
+name   = "Ldflg"
+addr   = "0x00E9"
+bit    = 1
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: set at 0x8886 with ECT in ([0xDDD6], [0xDDD7]), Lugtmr 0x0131 at [0xDDD8] or more and Ref.2; VET1's Ldflg Re5.1 aligns to Re9.1"
+
+[ram.hltmr]
+name   = "Load-window timer"
+addr   = "0x0138"
+width  = "byte"
+signed = false
+scale  = "1/8"
+unit   = "s"
+label  = "FACT"
+field_labels = { scale = "INFERENCE", unit = "INFERENCE" }
+src    = "t4j1-definition/profile-trace.md section 8: read at 0x890B for the three load windows (VET1's 0x013C, aligned)"
+
+[ram.hl_win1]
+name   = "Load window 1"
+addr   = "0x00EC"
+bit    = 6
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x890F"
+note   = "Writer not traced; reason high_load by its place (VET1's hl_ect)."
+
+[ram.hl_win2]
+name   = "Load window 2"
+addr   = "0x00EC"
+bit    = 4
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8918"
+note   = "Writer not traced; reason high_load by its place (VET1's hl_rpm)."
+
+[ram.ll_window]
+name   = "Load window 3"
+addr   = "0x00EC"
+bit    = 0
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8921; set at 0xD333"
+
+[ram.ppctr]
+name   = "Ppctr"
+addr   = "0x00B0"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: counts PIPs (0x645C), cleared at 0x99AB; compared with Pipnum at 0x892A"
+
+[ram.ctntmr]
+name   = "Ctntmr"
+addr   = "0x0130"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: compared with [0xE74B] at 0x8934-0x893C (VET1's 0x0134, aligned)"
+
+[ram.ctntmr_on]
+name   = "Ctntmr guard"
+addr   = "0x0048"
+bit    = 4
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8931"
+
+[ram.ct_count]
+name   = "Ct count"
+addr   = "0x0132"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: compared with [0xDDE9] at 0x893E-0x8946 (VET1's 0x0136, aligned)"
+
+[ram.hego_fault]
+name   = "HEGO fault"
+addr   = "0x00EF"
+bit    = 1
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: tested at 0x894E after the chain; set at 0x7B57-0x7B65 from KAM 0x07E4 (bit 1, and bit 0 with two HEGOs); with it set the strategy takes the open-loop path"
+
+[ram.iscflg]
+name   = "Iscflg"
+addr   = "0x015D"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: VET1's Iscflg 0x015D aligns to 0x015D at twelve sites"
+
+[ram.vip]
+name   = "VIP_flags"
+addr   = "0x002A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 6: bit 6 KOEO (0x41A6), bit 5 KOER (0x2C76), bit 2 4 s after power-up (0x2BE8); runs koeo_ad11_*: 0x44 in KOEO at 558 counts and below, 0x04 at 559 and above"
+
+[ram.fmem]
+name   = "Fmem flags"
+addr   = "0x009E"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "t4j1-definition/profile-trace.md section 8: VET1's Rde (ram.fmem there) aligns to R9e at eighteen sites"
+
+[ram.warm_up]
+name   = "Warm-up"
+addr   = "0x0025"
+bit    = 1
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: tested at 0x92E9 and set at 0x92FF, the shape of VET1's 0x3FC8-0x3FDD (ram.warm_up there)"
+
+[ram.kam_error]
+name   = "KAM error"
+addr   = "0x0028"
+bit    = 7
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 9: set at 0x5551 on a KAM signature mismatch (aligned VET1 0x5579)"
+
+[ram.stored_codes]
+name   = "Stored code bits"
+addr   = "0x07E7"
+width  = "byte"
+signed = false
+count  = 11
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 6: one bit per entry of the 87-code table 0x2B1A, byte 0x07E7 + i/8, bit i mod 8 (0x2E70-0x2E99)"
+
+[ram.ectcnt]
+name   = "Ectcnt"
+addr   = "0x043F"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the crank exit needs it at 8 or more (0x76A5, aligned VET1 0x78C2)"
+
+# ------------------------------------------------------------------------------------- signals
+# The pins (research/05-hardware-io/t4j1-definition/profile-trace.md sections 2-5; run logs in
+# research/05-hardware-io/t4j1-definition/runs/).
+
+[signals]
+vcal     = { pin = "ad:1", display = "VCAL", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: divides Vmaf (divw R50,[0x010A] at 0x6907) and the battery scale (0x7B84)" }
+vpwr     = { pin = "ad:2", display = "VPWR", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: ml2w R34,[0x0106] at 0x7BE2 to Vbat x 16 at 0x032E; KOEO 513 below 200 counts" }
+occ      = { pin = "ad:3", display = "OCC", label = "FACT", src = "t4j1-definition/profile-trace.md section 6: [0x0108] copied before (0x4339) and subtracted after (0x4348) each output toggle of the KOEO output test; codes 556, 558, 562-565 without the step (run koeo_raw_idm0)" }
+ego2     = { pin = "ad:4", display = "EGO2", label = "FACT", src = "t4j1-definition/profile-trace.md section 2a: [0x0116] through the band test 0x7C55 to Reb.7, bank 2's HEGO bit (0x8CBF); run ego_4_*: drives bank 2's lambda (Lambse2) alone" }
+maf      = { pin = "ad:6", display = "MAF", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: Vmaf = ch6 x 0x2800 / VCAL (0x68FF-0x6910), curve 0xD9A6; KOEO 159 at 60-979 counts, 158 above" }
+tp       = { pin = "ad:7", display = "TP", aliases = ["tps"], label = "FACT", src = "t4j1-definition/profile-trace.md section 2: KOEO 122 below 80 counts, 123 above 990, 121 outside 145-265 (0x44FA-0x4510)" }
+ect      = { pin = "ad:8", display = "ECT", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: [0x010C] through fn 0xDBA6 to Rad; KOEO 116-118" }
+act      = { pin = "ad:9", display = "ACT", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: [0x010E] through fn 0xDBA6 to Rae; KOEO 112-114" }
+nds      = { pin = "ad:10", display = "NDS", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: [0x0112] at 512 counts or more sets Re7.7 (in gear, 0x79C8); KOEO 522 with it set (run koeo_nds_512)" }
+ego1     = { pin = "ad:11", display = "EGO1", label = "FACT", src = "t4j1-definition/profile-trace.md section 2a: [0x0114] through the band test 0x7C55 to Rea.7, bank 1's HEGO bit (0x8C9A); run ego_11_*: drives bank 1's lambda (Lambse1) alone" }
+sti      = { pin = "ad:11", display = "STI", label = "FACT", src = "t4j1-definition/profile-trace.md section 2a: the band test 0x7C55 sets Ree.7, the self-test request every self-test path reads (KOEO 0x2C80, KOER 0x2C3D), below 559 counts on [0x0114] (0x7A58-0x7A66); runs koeo_ad11_*: KOEO at 200-558 counts, none at 559 and above", note = "The same A/D channel as EGO1. How the harness puts the self-test connector on it is a hardware fact (UNKNOWN); a resting EGO reads in the bands at 559 counts and above, which hold no request." }
+evp      = { pin = "ad:12", display = "EVP", label = "FACT", src = "t4j1-definition/profile-trace.md section 2: [0x0110] read at 0x4141, 0x858F, 0x9CD8 and 0x9CF8 beside the EGR codes 332 and 337", note = "Name INFERENCE (A9L's EVP layout)." }
+pip      = { pin = "hsi:0", display = "PIP", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: handler 0x6312 (period to Raa; Tslpip cleared at 0x632D)" }
+ki       = { pin = "hsi:1", display = "KI", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: a rising level sets R4C.5 and R2E.0 (0x56C7-0x56E6) while [0xEA6F] = 1; KOER code 225", note = "Name INFERENCE (code 225, knock not sensed). The plant does not drive it." }
+bp       = { pin = "hsi:2", display = "BP", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: handler 0x66CA stores the edge period at 0x0344, BP byte 0x07E3 from it (0x80EE); KOEO 126 outside 1200-1861 ticks or with no edge for 150 ms (0x43DF-0x43F5)" }
+acc      = { pin = "hsi:4", display = "A/C", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: its level is debounced into Rd0.4 (0x59E6-0x5A01); KOEO 539 with the line high (run koeo_ac_high), none with it low (run koeo_bench)", note = "Name from code 539 (A/C on during self-test)." }
+vss      = { pin = "hsi:5", display = "VSS", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: handler 0x66A8 to the speed byte 0x0473, enabled by [0xDBBC] = 2" }
+cid      = { pin = "hsi:6", display = "CID", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: handler 0x665F sets Synflg and Sync_up_fuel (orb R2E,0x50 at 0x66A1); run cid_engine: the plant's CID syncs the module (R2E = 0xD0)", note = "The engine plant drives it ([plant] driven_hsi): high for one crank revolution, rising 20 degrees after cylinder 1's TDC (INFERENCE: the sensor's place is hardware)." }
+idm      = { pin = "hsi:7", display = "IDM", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: handler 0x51F6 decodes the low time against table 0xFDEA; 27 +/- 30 ticks sets Re4.3, which KOEO 226 needs (0x44E2-0x44EB); run koeo_bench" }
+inj1     = { pin = "hso:0", display = "INJ1", label = "FACT", src = "t4j1-definition/profile-trace.md section 5: cylinder n on HSO n-1 (descriptor 0x546A + 0x16 x (n-1), 0x6F17-0x6F1E); run pw_1500" }
+inj2     = { pin = "hso:1", display = "INJ2", label = "FACT", src = "t4j1-definition/profile-trace.md section 5" }
+inj3     = { pin = "hso:2", display = "INJ3", label = "FACT", src = "t4j1-definition/profile-trace.md section 5" }
+inj4     = { pin = "hso:3", display = "INJ4", label = "FACT", src = "t4j1-definition/profile-trace.md section 5" }
+inj5     = { pin = "hso:4", display = "INJ5", label = "FACT", src = "t4j1-definition/profile-trace.md section 5" }
+inj6     = { pin = "hso:5", display = "INJ6", label = "FACT", src = "t4j1-definition/profile-trace.md section 5: set order HSO 0, 3, 1, 4, 2, 5 = cylinders 1-4-2-5-3-6 (table 0xE569)" }
+edf      = { pin = "hso:6", display = "EDF", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: Re8.7 as HSO commands 0x16/0x06 (0x5877-0x588F) while [0xE7AC] = 1; KOEO OCC 564 (run koeo_occ_no_edf)", note = "Name from code 564 (electro-drive fan)." }
+fan2     = { pin = "hso:7", display = "FAN2", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: Re8.6 while running ([0xE7BF] = 1, 0x5899-0x58B3); during KOEO the routing swaps and HSO 7 carries Re8.5 (0x58B5-0x58CD); KOEO OCC 563 (run koeo_occ_no_fan2)", note = "A second fan output by its codes (INFERENCE)." }
+saw      = { pin = "hso:8", display = "SAW", aliases = ["spout"], label = "FACT", src = "t4j1-definition/profile-trace.md section 1: command table 0x545A (0x58 set, 0xC8 clear), loaded unconditionally (0x64C7, 0x6606, 0x6838)" }
+sto      = { pin = "lso:5", display = "STO", aliases = ["mil"], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: R46.5 = R52.0 at 0x5834-0x583A; run koeo_bench decodes its codes from LSO 5" }
+fp       = { pin = "lso:7", display = "FP", aliases = ["fp-relay"], label = "FACT", src = "t4j1-definition/profile-trace.md section 4: on while Tslpip is below 0x0400 (0x99F8-0x9A08); KOEO OCC 556" }
+isc      = { pin = "dco:0", display = "ISC", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: DUCE 0 (period 793) from Rbe (0xA7C9), the idle-air region 0xA6CB-0xA7C9; run duce_isc", note = "Name INFERENCE (the idle-air path)." }
+evr      = { pin = "dco:1", display = "EVR", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: DUCE 1 (period 1388) from Rd4 (0x9EB5); KOEO OCC 558 (run koeo_occ_no_evr)", note = "Name from code 558." }
+canp     = { pin = "dco:2", display = "CANP", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: DUCE 2 (period 27777) from [0x0120] (0xAA4E); KOEO OCC 565 (run koeo_occ_no_canp)", note = "Name from code 565 (canister purge)." }
+hedf     = { pin = "dco:3", display = "HEDF", label = "FACT", src = "t4j1-definition/profile-trace.md section 4: DUCE 3 on or off (0x0000 / 0xFFFF, 0x58E8-0x58F4) from Re8.5 while running ([0xE7AD] = 1), Re8.6 during KOEO; KOEO OCC 562 (run koeo_occ_no_hedf)", note = "Name INFERENCE (Re8.5's code 563 is the high-speed fan's)." }
+octane   = { pin = "port_in:0x0930.3", label = "FACT", src = "t4j1-definition/profile-trace.md section 3: Rd1.5 adds [0xEA8A] to the spark (0x2581-0x258A); KOEO 341 with it high when [0xEA71] = 1", note = "Name INFERENCE (code 341, octane adjust)." }
+fpm      = { pin = "ad:4", label = "FACT", src = "t4j1-definition/profile-trace.md section 2a: the band test sets Ref.5 at 559 counts and above on [0x0116] (0x7A82-0x7A8D); KOEO 543 with it clear and the pump on, 542 with it set and the pump off (runs koeo_no_fpm, koeo_fpm_high); checked while running too (0x2F79-0x2FC2)", note = "The same A/D channel as EGO2." }
+# Not used by T4J1 (FACT): hsi:3 (its handler runs only with [0xE6F2] = 7; T4J1 has 0); ad13-15.
+# Read but not needed to run: ad0 (TOT, its KOEO windows open), ad5 (EPC feedback, its KOEO step
+# skipped). Roles not traced: LSO 0 (AIR bypass, [0xE722] = 0), LSO 1-2 (shift solenoids, off),
+# LSO 3, LSO 4, LSO 6, DUCE 4 and port 0x0930 bits 1-2 (profile-trace.md section 14).
+
+# ------------------------------------------------------------------------------------ dashboard
+
+# closed_loop is the inverse of the open-loop flag Re2.4 (F11, the "!" form).
+[readings]
+rpm          = "ram.rpmx4"
+cranking     = "ram.cranking"
+underspeed   = "ram.underspeed"
+synced       = "ram.sigsync"
+fuel_in_sync = "ram.fuel_sync"
+ect_f        = "ram.ect"
+act_f        = "ram.act"
+vbat         = "ram.vbat"
+bp_inhg      = "ram.bp"
+maf          = "ram.maf"
+spark_adv    = "ram.saftot"
+pw_ms        = "ram.pw_total"
+lambse1      = "ram.lambse1"
+closed_loop  = "!ram.olflg"
+load         = "ram.load"
+lugtmr       = "ram.lugtmr"
+
+# ------------------------------------------------------------------------------------ self-test
+
+# STI is read on ad11, the EGO1 channel: below 559 counts (0x8BC0) it requests the self-test.
+[self_test]
+sto                 = "signal.sto"
+sti                 = "signal.sti"
+sti_grounded_counts = { v = 480, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 2a: the request is ad11 below 559 counts (0x8BC0 / 64) in the band test 0x7C55; runs koeo_ad11_*: KOEO at 200, 427, 429 and 558 counts, none at 559, 700 and 900; 480 is in the 428-558 band, as VET1's; the real line's level is hardware (UNKNOWN)" }
+mil                 = "signal.sto"
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+vip                 = "ram.vip"
+fast_digit_order    = { v = [2, 3, 1], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: in fast mode (Rdc.0) 0x2D30-0x2D3E moves the hundreds digit to the end, the shape of ANY1's 0x250F-0x251A; run koeo_bench decodes 111 and the single codes of runs koeo_occ_no_* as sent" }
+
+# ---------------------------------------------------------------------------------------- bench
+# The KOEO bench that passes (run koeo_bench): STI grounded on ad11, A/C (HSI 4) held low, the
+# IDM pulse train on HSI 7, the BP wave on HSI 2, MAF, TP and NDS in range, OCC following the six
+# outputs the output-circuit test switches (two of them HSO pins and three DUCE channels), and
+# the pump monitor on ad4, the EGO2 channel.
+
+[bench]
+bp                    = "signal.bp"
+bp_half_period_states = { v = 15700, label = "FACT", src = "t4j1-definition/profile-trace.md section 3: KOEO 126 outside [0xFE5C] = 1200 .. [0xFE5E] = 1861 timer ticks between edges; 15700 states is 1308 ticks (159 Hz); run koeo_bench" }
+koeo_ad_counts        = { v = [["maf", 16], ["tp", 180], ["nds", 256], ["evp", 96]], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: run koeo_bench passes; MAF 159 at 60-979 counts (0x4400-0x4425), TP 121 outside 145-265 (0x44FA-0x4510), NDS 522 at 512 (run koeo_nds_512), EVP 335 outside 18-511 counts ([0xF15E] = 0x04B0, [0xF15C] = 0x8000; scall 0x4720 at 0x4447 with the inline words 0x0110, 0xF160, 0xF15C and 335; run koeo_evp_512); every other channel passes at the 512 default" }
+koeo_hsi_low          = { v = ["acc"], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: 539 with HSI 4 high (run koeo_ac_high), none with it low (run koeo_bench)" }
+koeo_idm_half_period_states = { v = 1310400, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 3: the EDIS module's key-on IDM, a 64 us pulse every 262.144 ms ([DAI], emulator/src/ignition.rs EdisParams idm_koeo_us and idm_koeo_period_ms), as the line's high time between pulses (262.144 ms less 64 us); runs koeo_bench and koeo_idm_dai pass. The IDM handler 0x51F6 times only the low part. A square wave fast enough for the window (3700 Hz) loses edges and clears Re4.3 again (run koeo_raw_idm3700: 226), 3800 Hz and above trips the watchdog (runs koeo_raw_idm3800, koeo_raw_idm4000)" }
+koeo_idm_low_states   = { v = 320, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 3: the 64 us key-on pulse ([DAI]), 26.7 ticks; a low time of 27 +/- 30 ticks of table 0xFDEA sets Re4.3 (0x523B-0x5249), the bit KOEO 226 tests (0x44E8): run koeo_bench passes, run koeo_no_idm (1200 states, 100 ticks) posts 226; the line rests high and pulses low (plant.ignition.idm_inverted)" }
+occ                   = "signal.occ"
+occ_outputs           = { v = ["fp", "edf", "fan2", "hedf", "evr", "canp"], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: the output-circuit test posts 556 without fp, 564 without edf, 563 without fan2, 562 without hedf, 558 without evr and 565 without canp among the outputs OCC follows (runs koeo_occ_no_*); all six pass (run koeo_bench)" }
+occ_base_counts       = { v = 256, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 6: bench model, as ANY1 and VET1; run koeo_bench" }
+occ_step_counts       = { v = 48, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 6: bench model, as ANY1 and VET1; the largest step limit is 36 counts (HSO 6 and 7); run koeo_bench" }
+fpm                   = "signal.fpm"
+fpm_follows           = { v = "fp", label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 6: the monitor mirrors the pump relay (LSO 7); run koeo_bench" }
+fpm_ad_counts         = { v = [480, 1000], label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 2a: Ref.5 is set at 559 counts and above on ad4; KOEO 543 with it clear and the pump on (0x45A1), 542 with it set and the pump off (0x45AF); 480 and 1000 are in bands on either side; the real levels are hardware (UNKNOWN)" }
+
+# ---------------------------------------------------------------------------------------- plant
+# The engine plant. The signals it drives are named in [signals]: the SAW on hso:8, six
+# injectors inj1-inj6 on hso:0-5 (one cylinder each, sequential), ISC on DUCE channel 0 and EVR
+# on DUCE channel 1. T4J1 has no AM1/AM2 pair ([0xE722] = 0: no thermactor) and no TAR or SCCS
+# input (FACT). The engine constants come from the engine [application.all] engine names; the
+# cylinders the module reads come from PIPsC. The plant drives BP and CID.
+
+[plant]
+injector_banks     = { v = [0, 0, 0, 1, 1, 1], label = "FACT", src = "t4j1-definition/profile-trace.md section 5: bytes 0xE561-0xE566 = 00 00 00 02 02 02 select 0x02D4 or 0x02D6 per cylinder; runs ego_11_* and ego_4_*: EGO1 moves Lambse1 alone, EGO2 Lambse2 alone" }
+driven_hsi         = { v = ["pip", "bp", "vss", "cid", "idm"], label = "FACT", src = "t4j1-definition/profile-trace.md section 3: HSI mask 0xEF less KI; BP is read (KOEO 126, the BP byte 0x07E3); CID's handler 0x665F sets Synflg on its rise (run cid_engine). The cam sensor's position against cylinder 1 is hardware (INFERENCE in the plant: the rise 20 degrees after cylinder 1's TDC)" }
+driven_ad          = { v = ["vcal", "vpwr", "occ", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"], label = "FACT", src = "t4j1-definition/profile-trace.md section 2: the scan table 0x5422 and channel 6" }
+pips_per_rev       = { v = 3, label = "FACT", src = "t4j1-definition/profile-trace.md section 1: PIPsC 6" }
+
+[plant.inputs]
+vcal_counts          = { v = 512, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 2: A9L's, ANY1's and VET1's value" }
+vpwr_volts_per_count = { v = 0.02722, unit = "V", label = "FACT", src = "t4j1-definition/profile-trace.md section 7: Vbat x 16 = 223 (13.94 V) at VPWR 512 counts with VCAL 512 (0x7BB1-0x7C03, [0xE6F4] = 0x2800, [0xE6EC] = 0xB32C)" }
+nds_neutral_counts   = { v = 256, label = "FACT", src = "t4j1-definition/profile-trace.md section 2: below 512 counts Re7.7 stays clear (0x79C8); run koeo_bench" }
+nds_in_gear_counts   = { v = 512, label = "FACT", src = "t4j1-definition/profile-trace.md section 2: [0x0112] at 0x8000 (512 counts) or more sets Re7.7" }
+maf_vcal_ratio       = { v = 10240, label = "FACT", src = "t4j1-definition/profile-trace.md section 2: Vmaf = MAF x 0x2800 / VCAL at 0x68FF-0x6910" }
+maf_zero_flow_counts = { v = 16, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 6: no source gives the sensor's resting output (UNKNOWN); the bench's KOEO value, below the KOEO limit of 60 counts ([0xFE62] = 3840)" }
+ego_inverted         = { v = true, label = "FACT", src = "t4j1-definition/profile-trace.md section 14: runs ego_11_* and ego_4_*: a reading in the 559-855 band makes the strategy lean its bank (it reads rich), 856 and above enrich it" }
+ego_zero_counts      = { v = 1071, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 2a: the board's EGO network is hardware (UNKNOWN), bounded by the ROM: the sensor trip is the band edge at 856 counts and a reading below 559 counts on ad11 is a self-test request (Ree.7) and on ad4 a stopped pump (Ref.5). VET1's network, 1071 - 480 x V, puts 0.45 V at 855 counts and keeps a rich sensor (to 1.0 V) above 591 counts (calc); with it the engine idles in closed loop (run eng_hot_start)" }
+ego_counts_per_volt  = { v = 480, label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 2a: as ego_zero_counts (VET1's network, the same band edges at 559 and 856 counts)" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "t4j1-definition/profile-trace.md section 1: R98 is loaded with the SAW table 0x545A unconditionally (0x64C7, 0x6606, 0x6838); no ignition type byte is read on the spark path, so there is no selector" }
+pips_per_cycle = "scalar.pipsc"
+idm_inverted   = { v = true, label = "FACT", src = "t4j1-definition/profile-trace.md section 3: the IDM handler 0x51F6 times the low part of each pulse (falling edge to rising edge) against table 0xFDEA: 213 ticks (511 us) is the running pulse (0x5393) and 27 ticks (65 us) the key-on pulse (Re4.3, KOEO 226), the EDIS module's 512 us and 64 us pulses (ignition.rs EdisParams, [DAI]); so the line rests high and pulses low. With the plant's rest-low line T4J1 stores code 241 while running (run idle_neutral_rest_low) and KOEO posts 226; with this none (runs idle_neutral, koeo_engine)" }
+
+# ---------------------------------------------------------------------------------------- phase
+# The start phase. Every role is traced in T4J1 or aligned with VET1's
+# (profile-trace.md section 8). Like ANY1 and VET1, T4J1 has no closed-loop flag (Re2.4, the
+# open-loop flag, is the only one) and no EGO switch count (Wrmego straight from the timers), so
+# clflg, egosss and egocl1 are left out. T4J1's crank-exit and underspeed set points are
+# functions of ECT (fn 0xF140, 0xF158), flat in this calibration, which the phase reads through
+# the module's own bits.
+
+[phase]
+cranking      = "ram.cranking"
+underspeed    = "ram.underspeed"
+rpmx4         = "ram.rpmx4"
+putmr         = "ram.putmr"
+tkyon2        = "scalar.tkyon2"
+tslpip        = "ram.tslpip"
+pump_timeout  = "scalar.pump_timeout"
+pump          = "ram.pump"
+vpiptm        = "scalar.vpiptm"
+apt           = "ram.apt"
+wot           = "ram.wot"
+atmr1         = "ram.atmr1"
+atmr2         = "ram.atmr2"
+tcstrt        = "ram.tcstrt"
+olflg         = "ram.olflg"
+wrmego        = "ram.wrmego"
+chkair        = "ram.chkair"
+cthigh        = "scalar.cthigh"
+ctlow         = "scalar.ctlow"
+cl_timers     = "scalar.cl_timers"
+fn018         = "function.se_time_scale"
+startup_table = "table.startup_enrichment"
+iscflg        = "ram.iscflg"
+vip           = "ram.vip"
+fmem          = "ram.fmem"
+warm_up       = "ram.warm_up"
+kam_error     = "ram.kam_error"
+ectcnt        = "ram.ectcnt"
+# The closed-loop tests at 0x88F0-0x8946, in the ROM's order (profile-trace.md section 8): Red.0
+# is cleared at 0x88ED and set at 0x8948 by the first test that fails; then Red.0 or the HEGO
+# fault Ref.1 takes the open-loop path (0x894B-0x894E), which sets Re2.4 (0x895D). The last item
+# is that HEGO test. The three load windows share the timer 0x0138 (jc: open when it reaches the
+# window's limit). The test at 0x8951-0x8959 ([0x0469] below [0xDDD2] = 0) cannot fail and is
+# not declared.
+chain = [
+  { reason = "throttle",        clear = "ram.wot" },                                                           # 88f0
+  { reason = "other",           clear = "ram.re4_2" },                                                         # 88f3
+  { reason = "warm_up",         need = "ram.wrmego" },                                                         # 88f6
+  { reason = "air",             need = "ram.chkair" },                                                         # 88f9
+  { reason = "limiter",         clear = "ram.vss_limit" },                                                     # 88fc
+  { reason = "limiter",         clear = "ram.rpm_limit" },                                                     # 88ff
+  { reason = "limiter",         clear = "ram.fuel_cut" },                                                      # 8902
+  { reason = "other",           clear = "ram.high_vss" },                                                      # 8905
+  { reason = "lugging",         clear = "ram.ldflg" },                                                         # 8908
+  { reason = "high_load",       when = "ram.hl_win1", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_ect" }, # 890b-8916 (jc)
+  { reason = "high_load",       when = "ram.hl_win2", a = "ram.hltmr", cmp = "lt", b = "scalar.hl_time_rpm" }, # 8918-891f (jc)
+  { reason = "low_load",        when = "ram.ll_window", a = "ram.hltmr", cmp = "lt", b = "scalar.ll_time" },   # 8921-8928 (jc)
+  { reason = "pips",            a = "ram.ppctr", cmp = "ge", b = "scalar.pipnum" },                            # 892a-892f (jnc)
+  { reason = "closed_throttle", when = "ram.ctntmr_on", a = "ram.ctntmr", cmp = "le", b = "scalar.ctntmr_max" }, # 8931-893c (jgtu)
+  { reason = "other",           a = "ram.ct_count", cmp = "le", b = "scalar.ct_count_max" },                   # 893e-8946 (jleu)
+  { reason = "other",           clear = "ram.hego_fault" },                                                    # 894e
+]
+
+# -------------------------------------------------------------------------------------- profile
+
 [profile]
-capabilities = ["definition"]
+capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
+kam          = { v = ["0x0728..0x08FF"], label = "FACT", src = "t4j1-definition/profile-trace.md section 9: the reset clears 0x0016-0x0727 (0x203E-0x204B) and nothing above it; RAM ends at 0x08FF; tests/ledger_t4j1.rs t4j1_key_cycle_keeps_kam: the KAM signature 0x07DC, 0x07DD and 0x0858 survives a key cycle with no KAM fault" }

@@ -36,6 +36,9 @@ own terms ("In the ROM's terms: ...").
 | `probes/*.jsonl` | eec-bench request scripts. `koeo`, `crank`, `idle`, `part`, `wot`, `decel`, `cold` and their `*_details` twins are the census runs. `ab.jsonl` is the census A/B check. `b1-ab1`, `b1-p1`, `b2-ab_part`, `b3-ab3` and `b3-vars` are the batch pokes and RAM reads the traces cite. |
 | `probes/*.py` | `gen.py` writes the run scripts; `merge.py` and `census.py` build the census from the run outputs; `args.py` and `stubs.py` decode the inline lookup arguments; `gated.py` is the static scan behind `gated.tsv`; `ab_gen.py` writes `ab.jsonl`. |
 | `probes/gated.tsv` | The static scan of lookups no run read: kind, address, call sites. |
+| `profile-trace.md` | The engine profile's ROM trace (ignition, A/D map, HSI, outputs, injectors, self-test, dashboard, phase, limits) and the runs that closed its open items (section 14). The ledger's profile sections cite it. |
+| `runs/*.log` | The profile's eec-bench runs: requests (`>`) then responses (`<`). |
+| `tools/` | The Python that took them (`tb.py` drives eec-bench; `runs.sh` re-takes every log). |
 
 Paths in the traces that start `t4j1/` (for example `t4j1/b3/`) name the scratch workspace of
 the runs. Only the files above were kept.

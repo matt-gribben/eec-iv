@@ -1,0 +1,27 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# The vehicle T4J1's application names (research/09-calibrations/CZAW0-e708e5b1/ledger.toml
+# [application.all]: Ford Thunderbird 3.8, 1994-95), read as the Super Coupe with the M5R2 manual
+# (INFERENCE: the ROM runs no transmission control, and the 1994-95 automatics were the
+# module-controlled 4R70W). The ROM decides only the road-speed input (VSS on HSI 5, byte 0x0473).
+# The engine plant does not read vehicle files: its vehicle values are its own stand-ins.
+
+schema = "vehicle/1"
+id     = "ford-thunderbird-sc-manual-1994"
+name   = "1994-95 Ford Thunderbird Super Coupe, M5R2 five-speed manual"
+note   = "Which gearbox T4J1's car has is INFERENCE (the ledger's transmission note); the ratios, axle, tyres and mass are not in any source fetched, so they stay UNKNOWN."
+
+[driveline]
+gears       = { label = "UNKNOWN", src = "S-WTB names the M5R2 ('1989–1995 Super Coupe only') but gives no ratios; no other source fetched" }
+final_drive = { label = "UNKNOWN", src = "no source fetched" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "a manual gearbox, as the Mustang file (emulator/definitions/vehicles/mustang-50-t5-1989.toml); not measured" }
+
+[wheels]
+radius = { unit = "m", label = "UNKNOWN", src = "S-WTB gives the Super Coupe '16 x 7.0 inch alloy wheels with high performance tires' but no tyre size" }
+
+[body]
+mass = { unit = "kg", label = "UNKNOWN", src = "S-WTB gives no Super Coupe curb weight" }
+cda  = { unit = "m2", label = "UNKNOWN", src = "no source fetched" }
+crr  = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the Mustang file; not measured" }
+
+[sources]
+S-WTB = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"

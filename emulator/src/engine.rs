@@ -473,6 +473,23 @@ pub const ENGINES: &[(&str, EngineConstants)] = &[
             injector_breakpoint_g: 4.877e-3,
         },
     ),
+    (
+        // T4J1's engine (`definitions/engines/ford-essex-3.8-sc-1994.toml`): Ford 3.8 Essex V6,
+        // 96.8 × 86 mm, 3797 cm³ (FACT, sources); firing order 1-4-2-5-3-6 and cylinders 1-3 on
+        // bank 1, 4-6 on bank 2 (FACT, the T4J1 ROM: 0xE569, 0xE561). No source gives the
+        // injector flow, so the module's own model stands in (INFERENCE, run inj_flow and
+        // research `t4j1-definition/profile-trace.md` §14): one slope, fitted so the fuel the
+        // plant delivers open loop is the fuel T4J1 commands.
+        "ford-essex-3.8-sc-1994",
+        EngineConstants {
+            firing_order: &[1, 4, 2, 5, 3, 6],
+            bank_of: &[0, 0, 0, 1, 1, 1],
+            displacement_l: 3.797,
+            injector_low_gps: 6.28,
+            injector_gps: 4.262,
+            injector_breakpoint_g: 9.22e-3,
+        },
+    ),
 ];
 
 impl EngineConfig {
