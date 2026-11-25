@@ -28,13 +28,13 @@ These are the user's targets. None has a public image, so none has a key or a ro
 | Engine | 2.9 24V V6 Cosworth, code BOB | FACT [EVT] |
 | Fuel metering | sequential multipoint injection (FACT); hot-wire MAF (search summary, INFERENCE) | [EVT] |
 | Ignition | external EDIS module ("Ignition: External (EDIS) module" on a WDS printout; "on the 24 valve the EI is mounted on the offside wing") | FACT [EVT][EV] |
-| Transmission | the documented car is automatic (TSS, TOT and "five solenoids" on PCM pins) | FACT [EVT] |
-| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK" | INFERENCE: one owner's forum post is the only source for both the codes and the years [FSF] |
-| Strategy / part | ABAR0 (file ABAR0AC, part 95GBHD, Module ID 0X018B), reflashed to file ABAT0VX, part 95GB-12A650-HG, for one car. No source links EXIT or TACK to ABAR0 or ABAT0 | FACT for that car [EVT][EV]; the link UNKNOWN |
+| Transmission | the documented car is automatic (TSS, TOT and "five solenoids" on PCM pins); "the V6 Cosworth's own 'EXIT' ECU is Auto Trans only" | FACT [EVT][ET20343] |
+| Catch codes | **EXIT** (1996, separate PATS module) and **TACK** (1998, separate PATS module), from one owner: "My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK"; another owner calls his two EXITs 1995 ("I think") [ET20345]. **EXAM** is a BOB code in the same thread ("your EXAM is deffo a BOB ECU"); the thread's opening poster lists 95GB-12A650-HG = FILM, -HE = EACH, -HF = EVER with no source, and EVER's BOB status is doubted there [FSF] | INFERENCE: forum posts only; the EXIT year is a CONFLICT (1995 vs 1996) |
+| Strategy / part | ABAR0 (file ABAR0AC, part 95GBHD, Module ID 0X018B), reflashed to file ABAT0VX, part 95GB-12A650-HG, for one car [EVT][EV]. A module read of another 1995 car gives part 95GBHC, strategy ABAR0G6 [FSOBD]. EXIT carries ABAR0: decipha, reading posted EXIT images, "EXIT1 is ABAR0 / EXIT2 is ABAT0", and sailorbob, "The EXIT no 2 ecu has been reflashed with the FILM calibration which uses the ABAT0 strategy" [ET20345]; the owner: "1995 'EXIT' ABARO strategy" [ET20343]. So ABAT0 is a reflash (calibration FILM), not EXIT's stock code. HC = EXIT and HD = EXAM is a forum administrator's guess [FSCC]; FILM = HG joins with ABAT0VX = HG only through two unrelated posts. TACK's strategy is UNKNOWN | FACT that the sources say so for EXIT->ABAR0 and the reflash (no bytes read); INFERENCE for FILM->ABAT0 via part HG and for the HC/HD suffixes; TACK UNKNOWN |
 | AMOK | EEC-V 2.9 24V in the corpus [CALR] \| a listing URL with part prefix 93GB, which fits a late BOA [EVT] | CONFLICT |
 | PATS | "there is NO BYPASS for PATS on an EECV management system … unless it is a really late one it will have a separate PATS Module"; PATS fitted on that car (one dealer printout) | FACT [FSF][EVT] |
-| Layout | UNKNOWN (no image); expected 2-bank 112 KB by era | INFERENCE [EV] §1.3 |
-| Public image | none: no ABAR, ABAT, EXIT, AMOK or TACK in catalog.tsv or skipped.tsv; the Moates chart's only Scorpio row is "Unknown \| 7GYA \| Scorpio \| 2.9L" | FACT [CAT][MC] |
+| Layout | 2 banks, 112 KB: "The EXIT ecu is a 2 bank ecu (112k)"; "The first 0x2000 of each bank is null data"; module hardware MLE221 on the EXITs (FoCOM: MLE-221A) | FACT that the sources say so; no image read [ET20345][FOC-S] |
+| Public image | none: no ABAR, ABAT, EXIT, AMOK or TACK in catalog.tsv or skipped.tsv; the Moates chart's only Scorpio row is "Unknown \| 7GYA \| Scorpio \| 2.9L". J3 reads of two EXIT modules (ABAR0 and the ABAT0 reflash) are attached to eectuning t=20345, behind a login; see roms/wanted-scorpio-24v.md | FACT [CAT][MC][ET20345] |
 
 ### Mondeo 2.5 V6, Mk1 and Mk2
 
@@ -108,7 +108,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 - [dcl-by-strategy.md](../06-diagnostics/dcl-research/dcl-by-strategy.md) §2 gives no vehicle for DC, both CBAZ0 builds, LHBL0/1/2 and AHACB HOG0.
 - [roms/public/catalog.tsv](./roms/public/catalog.tsv) marks every EEC-V row 'not validated' (conflict 22).
 - [emulator/README.md](../../emulator/README.md) shows M8 (8065) as not started (conflict 26).
-- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; one owner's forum post [FSF] now names it, with TACK. §1.3's 'CCAQA: '94-95' now has a source [MS].
+- [eec-v.md](../../emulator/docs/plans/eec-v.md) §1.1 calls EXIT 'a corpus claim only, not re-verified'; one owner's forum post [FSF] now names it, with TACK, and eectuning posts link it to ABAR0 [ET20345][ET20343]. §1.3's 'CCAQA: '94-95' now has a source [MS].
 
 ## Still unknown
 

@@ -114,4 +114,5 @@ EMA-100 J3 dump OR TwEECer bin
 - [`../rom-format.md`](../rom-format.md)
 - [`../comparison.md`](../comparison.md)
 - [`../1GAA/sources.md`](../1GAA/sources.md) (richest strategy + dump-thread citations)
+- [`wanted-scorpio-24v.md`](wanted-scorpio-24v.md) (2026-11-25 hunt for BOA and BOB images: none public; EXIT/ABAR0 links, login-gated EXIT reads, leads)
 - [`../../08-emulator-notes/rom-load-and-bin-format.md`](../../08-emulator-notes/rom-load-and-bin-format.md)
