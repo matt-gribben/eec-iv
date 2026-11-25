@@ -20,9 +20,9 @@ const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 /// definition, whose capabilities grow step by step (its exact list is pinned in
 /// `ledger_any1.rs`).
 const ANY1_KEY: &str = "v3-58665f2f230dd1ef";
-/// The native EDIS ledgers that declare `definition` and nothing else, with a signature (pinned
-/// in `ledger_definitions.rs`): none since ANTI's engine profile.
-const DEF_KEYS: [&str; 0] = [];
+/// The ledgers that declare `definition` and nothing else, with a signature: RUTH's (ATAFF, its
+/// static census, since EEC-V V3; the native EDIS ones have engine profiles since ANTI's).
+const DEF_KEYS: [&str; 1] = ["v3-f0e22827c84a6637"];
 /// VET1 (50a1cbf8), T4J1 (CZAW0-e708e5b1) and ANTI (GHAJ0): their definitions from S1b and, since
 /// their engine profiles, every capability ANY1 has (their exact lists are pinned in
 /// `engine_vet1.rs`, `engine_t4j1.rs` and `engine_anti.rs`).
@@ -107,7 +107,11 @@ fn catalogue_ledgers_load() {
     assert!(reg.groups.is_empty(), "every group file became a ledger (EEC-V V3c)");
     let all_eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).map(|l| &**l).collect();
     for l in &all_eecv {
-        assert!(l.profile.capabilities.is_empty() && l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
+        assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
+        // RUTH's (ATAFF) carries its definitions since EEC-V V3; the others are stubs.
+        let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
+        let want: &[&str] = if l.strategy == "ATAFF" { &["definition"] } else { &[] };
+        assert_eq!(caps, want, "{}", l.source);
     }
     // The 8 ledgers of the eecanalyzer import (EEC-V V3e) were never groups: no alias, and a
     // catalogue row each.
@@ -223,7 +227,7 @@ fn catalogue_ledgers_load() {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }
-    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L)");
+    assert_eq!(reg.list_with(Capability::Definition), "50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L)");
     // Registry order: the folders in name order (upper case first).
     assert_eq!(reg.list_with(Capability::Dcl), "CBAZA (CBAZA) or b35a6967 (X1L)");
     assert_eq!(common::gufb_only().list_with(Capability::Dcl), "");

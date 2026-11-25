@@ -2604,3 +2604,32 @@ fn instruments_on_a_banked_image() {
     // One bank: no prefix, whatever the hit says.
     assert_eq!(crate::instruments::at(false, Some(8), 0x2132), "2132");
 }
+
+/// RUTH (ATAFF, the EEC-V lead target) opens in the UI with its ledger and its census
+/// definitions (EEC-V V3): Instruments lists its 115 tables and 466 curves, every one in bank 1,
+/// and after a run at 1500 rpm the lookups it saw land on its defined tables (`1:XXXX`).
+#[test]
+fn ruth_opens_in_the_ui_with_its_definitions() {
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    assert!(matches!(&m.strategy, Some(eec_emu::ledger::Strategy::Ledger(l)) if l.strategy == "ATAFF"));
+    assert!(m.verdict_ok && m.banked());
+    let def = m.definition.clone().expect("RUTH's definition");
+    assert_eq!((def.tables.len(), def.functions.len()), (115, 466));
+    assert!(def.tables.iter().all(|t| t.bank == Some(1)));
+    m.set_inputs(|i| {
+        i.plant = Plant::None;
+        i.pip_rpm = 1500.0;
+    });
+    let sps = m.states_per_second();
+    m.begin_run();
+    m.run(sps * 10, u64::MAX, || false);
+    let seen = m.cursor().tables();
+    let defined = seen.iter().filter(|(a, _)| def.tables.iter().any(|t| t.addr == *a)).count();
+    assert!(defined >= 40, "{defined} of {} lookups land on defined tables", seen.len());
+    assert!(seen.iter().all(|(a, h)| crate::instruments::at(m.banked(), h.bank, *a).starts_with("1:")));
+}

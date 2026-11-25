@@ -1,4 +1,6 @@
-# DRAFT for EEC-V V3. No loader reads this file.
+# SUPERSEDED (EEC-V V3, 2026-11-25): these entries are in research/09-calibrations/ATAFF/ledger.toml,
+# with plain-word names for the UI (each census name that held an address is kept in the entry's
+# note). This file stays as the census record; no loader reads it.
 # Ledger definitions for EEC-V group ATAFF (image RUTH, research/09-calibrations/ATAFF/roms/RUTH.bin),
 # in ledger syntax (emulator/docs/plans/ledger-format.md). A group file may not hold definitions
 # (section 14.8), and the ledger loader refuses banked addresses ("1:0x...") until EEC-V T1, so the
