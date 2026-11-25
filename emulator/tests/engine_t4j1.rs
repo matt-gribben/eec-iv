@@ -252,7 +252,7 @@ fn t4j1_hot_key_start_idles() {
     host.engine.state.act_c = host.engine.ctl.ambient_c + 15.0;
     let r = run_text(&mut host, "start\n", 10.0);
     assert_eq!(r.status, RunStatus::Finished);
-    let mut t = 0.0;
+    let mut t: f64 = 0.0;
     while !readings(&host).closed_loop {
         run(&mut host, 0.25);
         t += 0.25;
@@ -387,6 +387,228 @@ fn t4j1_koer_enters_and_sends_the_engine_id() {
     assert!(blocks.iter().any(|b| b.codes.contains(&30)), "engine ID 30: {blocks:?}");
 }
 
+/// The desired idle (0x015C, RPM / 16) is the ROM's, after-start adder included. Update_Idle adds
+/// fn 0xE8F0 of the start ECT (Rac: 38 at 186 °F and above, 50 at 140 °F and below, in R40 units
+/// of 8 rpm) while Rc7, the seconds since the start, is below [0xE766] = 25 (0xA082-0xA090), and
+/// 0x015C follows R40 / 2 through the filter 0x0158 (0xA0C9-0xA0E0). So 5 s after any start the
+/// ROM's own target is up to 400 rpm above its warm idle:
+/// - the stall routine's restart (88 °C): 63 (1008 rpm), held until Rc7 = 25, then down to the
+///   warm base [0xE74E] / 2 = 44 (704 rpm), where the engine settles too. L22 `expect rpm 600..950` at Rc7 = 5 reads
+///   1255 rpm against the ROM's 1008, above the band itself; the engine is still coming down from
+///   the restart and reaches about 1020 rpm by Rc7 = 7.
+/// - the cold-start routine (−7 °C): 85 (1360 rpm), inside L11's band 700-1600; the engine runs
+///   about 275 rpm above it at the idle-air duty the ROM commands (0.69), so L11's miss is the
+///   plant's cold idle air and friction, as on ANY1.
+#[test]
+fn t4j1_desired_idle_is_the_roms() {
+    let Some(rom) = image() else { return };
+    let b = |a: usize| rom[a - 0x2000];
+    assert_eq!(b(0xE766), 25, "the after-start adder's time, seconds");
+    assert_eq!((0xE8F0..0xE8F8).map(b).collect::<Vec<_>>(), [127, 38, 93, 38, 70, 50, 128, 50], "fn 0xE8F0");
+    let at = |file: &str, upto: &str| {
+        let mut h = host().unwrap();
+        let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+        let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
+        assert_eq!(r.status, RunStatus::Finished, "{file}");
+        h
+    };
+    let dsd = |h: &BenchHost| h.cpu.bus.peek8(0x015C);
+    let rc7 = |h: &BenchHost| h.cpu.bus.peek8(0x00C7);
+    // The stall routine, before L22.
+    let mut h = at("stall.routine", "expect rpm 600..950");
+    let (held, rpm) = (dsd(&h), h.engine.state.rpm);
+    eprintln!("stall restart: Rc7 {} Dsd {held} ({} rpm), engine {rpm:.0} rpm", rc7(&h), held as u32 * 16);
+    assert_eq!((rc7(&h), held), (5, 63), "Rc7 and the desired idle 5 s after the restart");
+    assert!(rpm > 1150.0, "the engine above the ROM's target: {rpm:.0} rpm");
+    run(&mut h, 19.0);
+    assert_eq!((rc7(&h), dsd(&h)), (24, 63), "held while Rc7 < 25");
+    run(&mut h, 30.0);
+    let (warm, rpm) = (dsd(&h), h.engine.state.rpm);
+    eprintln!("Rc7 {}: Dsd {warm} ({} rpm), engine {rpm:.0} rpm", rc7(&h), warm as u32 * 16);
+    assert_eq!(warm as usize, b(0xE74E) as usize / 2, "the warm idle, [0xE74E] / 2");
+    assert!((rpm / 704.0 - 1.0).abs() < 0.06, "the engine at {rpm:.0} rpm, the ROM's 704");
+    assert_eq!(held - warm, 38 / 2, "the adder is fn 0xE8F0 at a hot start, 38 / 2");
+    // The cold-start routine, before L11.
+    let h = at("cold-start.routine", "expect rpm 700..1600");
+    let (cold, rpm) = (dsd(&h), h.engine.state.rpm);
+    eprintln!("cold start: Rc7 {} Dsd {cold} ({} rpm), engine {rpm:.0} rpm, idle air {:.2}", rc7(&h), cold as u32 * 16, h.engine.out.isc_duty);
+    assert_eq!((rc7(&h), cold), (5, 85), "Rc7 and the desired idle 5 s after a -7 °C start");
+    assert!(rpm > cold as f64 * 16.0 + 200.0, "the engine above the ROM's target: {rpm:.0} rpm");
+}
+
+/// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (with fn
+/// 0xE08A of ECT, fn 0xE00E of ACT and the ramp 0x015A all 1.0 here; 0x8A4F-0x8ABD, stored to
+/// Lambse1 0x02D8 and Lambse2 0x02DA). At wot-pull's L19 point (5445 rpm in second) the module asks
+/// λ 0.742 and the plant delivers it within 1.5 %; the same run with every cell of 0xE0D4 at 128
+/// (×1.0) asks 1.000. The table's high-load, high-speed cells are below 128 (FACT, bytes).
+#[test]
+fn t4j1_full_load_mixture_is_its_wot_table() {
+    let Some(rom) = image() else { return };
+    assert_eq!(&rom[0xE0D4 + 70 - 0x2000..0xE0D4 + 80 - 0x2000], [102, 102, 102, 102, 102, 102, 102, 96, 83, 83], "0xE0D4's last row");
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1;
+    let text = &text[..text.rfind("expect lambda").unwrap()];
+    let mut asked = Vec::new();
+    for flat in [false, true] {
+        let mut r = rom.clone();
+        if flat {
+            r[0xE0D4 - 0x2000..0xE0D4 + 80 - 0x2000].fill(128);
+        }
+        let mut h = BenchHost::new(machine_with_rom(&r).unwrap(), engine());
+        let run = h.run(routine::parse(text).unwrap(), 200.0);
+        assert_eq!(run.status, RunStatus::Finished);
+        let m = &h.cpu.bus;
+        let (l1, l2) = (m.peek16(0x02D8) as f64 / 32768.0, m.peek16(0x02DA) as f64 / 32768.0);
+        let lam = h.engine.state.lambda.bank_or_last(0);
+        eprintln!("0xE0D4 flat {flat}: {:.0} rpm, Lambse {l1:.3} {l2:.3}, plant λ {lam:.3}, 0x015A {}", h.engine.state.rpm, m.peek16(0x015A));
+        assert_eq!((l1, m.peek16(0x015A)), (l2, 256), "both banks alike, the ramp at 1.0");
+        assert!((lam / l1 - 1.0).abs() < 0.015, "delivered as asked: λ {lam:.3}, Lambse {l1:.3}");
+        asked.push(l1);
+    }
+    assert!((asked[0] - 0.742).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
+}
+
+/// KOER's 411 and 538 on the koer routine are its timing, written for ANY1's prompt. T4J1 raises
+/// its idle to 1600 rpm (0x015C = 100), lowers it to 992 rpm from about 63 s after STI is
+/// grounded, checks |0x015C × 64 − 0x0104| (RPM × 4) against [0xFDA6] = 1000 (250 rpm, 0x4B51-
+/// 0x4B6D: 411) at about 73 s, prompts for the goose with a 0.4 s STO pulse at about 75.4 s and
+/// logs 538 when no rpm rise follows in its window (about 91 s). The routine's goose at about
+/// 66 s (64 s after the idle rises, ANY1's prompt) leaves the engine coming down from about
+/// 5700 rpm at the 411 check, and falls before the prompt, so 538. With no goose the codes are
+/// 172 and 538; with the goose 0.5 s after T4J1's prompt they are 172 and 225 (knock not sensed
+/// on the goose: the plant drives no knock sensor). 172 is the EGO1-on-STI line
+/// ([`routines_t4j1_koer`]).
+#[test]
+fn t4j1_koer_goose_at_its_own_prompt() {
+    let koer = |goose: bool| {
+        let mut h = host().unwrap();
+        let r = run_text(&mut h, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nsti ground\n", 60.0);
+        assert_eq!(r.status, RunStatus::Finished);
+        h.set_sti(true);
+        let (mut t, mut sto, mut rise, mut prompt) = (0.0f64, 0, 0.0, None);
+        while t < 100.0 {
+            h.run_seconds(0.01);
+            t += 0.01;
+            let s = h.cpu.bus.periph.lso >> 5 & 1;
+            if s != sto {
+                if s == 1 {
+                    rise = t;
+                } else if t > 60.0 && t - rise > 0.3 && prompt.is_none() {
+                    prompt = Some(rise);
+                }
+                sto = s;
+            }
+            h.engine.ctl.throttle = match prompt {
+                Some(p) if goose && (p + 1.0..p + 2.0).contains(&t) => 0.6,
+                _ => 0.0,
+            };
+        }
+        let m = &h.cpu.bus;
+        let codes: Vec<u16> = (0..10).map(|i| m.peek16(0x06B2 + 2 * i)).take_while(|&w| w != 0).collect();
+        eprintln!("goose {goose}: prompt at {prompt:?} s, codes {codes:x?}");
+        let p = prompt.expect("a goose prompt");
+        assert!((74.0..77.0).contains(&p), "T4J1's prompt at {p:.2} s after STI");
+        codes
+    };
+    assert_eq!(koer(false), [0x172, 0x538]);
+    assert_eq!(koer(true), [0x172, 0x225]);
+}
+
+/// The closed-loop chain's guards, traced (profile-trace.md section 8) and run:
+/// - Rec.6 (0xD298-0xD2B4): 0x0320 at or above fn 0xDF8A of ECT, flat 33751; 0x0320 follows Load
+///   0x031E ([0xE6EE] = 1, 0x855B-0x8583) and peaks near 19300 at full throttle, so never set.
+/// - Rec.4 (0xD2B7-0xD2DF): Reb.2 (0x0320 at or above fn 0xDFA6 of RPM) and R26.2 (ECT above
+///   [0xDDD3] for [0xDDD4], 0x8818-0x8844): set at full throttle; the 1/8 s timer 0x0138 then
+///   opens the loop at [0xDDDF] = 32 (4 s).
+/// - Rec.0 (0xD2E2-0xD333): R29.0 (Load at or below fn 0xDFC2 = 1409, cleared 492 above) and R29.1
+///   (road speed at or above [0xDE3F] = 0: always) and [0x012E] at or above [0xDE3E] = 0
+///   (always): light load, as on a closed-throttle overrun; clear at idle (Load about 5400).
+/// - R48.4 (0xD21E-0xD236): ECT above [0xE6E9] = 85 (170 °F), closed throttle (Rd6.7), not in
+///   drive (Re7.7) and R24.1 (RPM below 800 rpm and up, 0xD1FA-0xD21B): the warm idle. Its 1 s timer 0x0130
+///   stops at [0xE74B] + [0xE74C] = 120 (0xD23F-0xD256) and the guard opens the loop only above
+///   [0xE74B] = 120, so on this calibration it never does.
+/// - Re4.2 (0x9EC1-0x9F21): an ignition fault count for a coil pair (bytes 0x0187-0x0189 and
+///   0x0194, cleared by the IDM handler at 0x5297-0x52B7) above [0xFF11..] = 100; the pair's
+///   cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) go to 0x052A and their injectors
+///   are skipped (0x6EF6-0x6F03). Clear on the plant, every count 0.
+#[test]
+fn t4j1_chain_guards_are_the_roms() {
+    let Some(rom) = image() else { return };
+    let b = |a: usize| rom[a - 0x2000];
+    assert_eq!((b(0xE74B), b(0xE74C), b(0xDDDF), b(0xDE3E), b(0xDE3F), b(0xE70C)), (120, 0, 32, 0, 0, 1));
+    let Some(mut h) = host() else { return };
+    started_hot(&mut h);
+    run(&mut h, 160.0);
+    let m = &h.cpu.bus;
+    let counts = [m.peek8(0x0187), m.peek8(0x0188), m.peek8(0x0189), m.peek8(0x0194)];
+    eprintln!("idle: Rec {:02x} R48 {:02x} 0130 {} Re4 {:02x} counts {counts:?} 031E {} 0320 {}", m.peek8(0xEC), m.peek8(0x48), m.peek8(0x0130), m.peek8(0xE4), m.peek16(0x031E), m.peek16(0x0320));
+    assert_eq!(m.peek8(0xEC) & 0x51, 0, "Rec.6, Rec.4 and Rec.0 clear at idle");
+    assert_eq!((m.peek8(0x48) & 0x10, m.peek8(0x0130)), (0x10, 120), "R48.4 at the warm idle, its timer stopped at 120");
+    assert_eq!((m.peek8(0xE4) & 0x04, counts), (0, [0; 4]), "Re4.2 clear, no coil-pair count");
+    assert_eq!(h.phase().unwrap().phase, StartPhase::ClosedLoop, "the loop closed after 160 s of idle");
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1;
+    let mut h = host().unwrap();
+    let r = run_text(&mut h, &text[..text.find("log full throttle").unwrap()], 200.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    let (mut rec4, mut peak) = (None, 0u16);
+    for i in 1..=30 {
+        h.engine.ctl.throttle = 1.0;
+        run(&mut h, 0.5);
+        let m = &h.cpu.bus;
+        let (load, l2) = (m.peek16(0x031E), m.peek16(0x0320));
+        assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.01, "0x0320 {l2} follows Load {load}");
+        assert_eq!(m.peek8(0xEC) & 0x41, 0, "Rec.6 and Rec.0 clear at full throttle");
+        peak = peak.max(l2);
+        if rec4.is_none() && m.peek8(0xEC) & 0x10 != 0 {
+            rec4 = Some(i as f64 * 0.5);
+            assert_eq!((m.peek8(0xEB) & 0x04, m.peek8(0x26) & 0x04), (0x04, 0x04), "Rec.4 is Reb.2 and R26.2");
+        }
+    }
+    eprintln!("full throttle: Rec.4 from {rec4:?} s, 0x0320 peak {peak}, 0x0138 {}", h.cpu.bus.peek8(0x0138));
+    assert!(rec4.is_some() && peak < 33751, "Rec.4 set, 0x0320 below Rec.6's 33751");
+    assert!(h.cpu.bus.peek8(0x0138) >= 32, "the high-load timer past [0xDDDF]");
+}
+
+/// Cranking (Re1.7) opens all six injectors together, about 32 ms at −7 °C and 37 ms at 20 °C at
+/// 200 rpm; once the cranking flag clears, one injector per PIP in the firing order 1-4-2-5-3-6,
+/// before the CID sync (R2E) comes.
+#[test]
+fn t4j1_cranks_on_all_six_then_runs_sequential() {
+    for temp in [-7.0, 20.0] {
+        let Some(mut h) = host() else { return };
+        let r = run_text(&mut h, &format!("ambient {temp}\nengine-temp {temp}\nwarmup 1\n"), 10.0);
+        assert_eq!(r.status, RunStatus::Finished);
+        h.engine.ctl.mode = EngineMode::Crank;
+        let mut seen: Vec<u64> = (0..6).map(|c| h.cpu.bus.periph.hso_records[c].clears).collect();
+        let (mut crank, mut after) = (Vec::new(), Vec::new());
+        for ms in 0..1500u32 {
+            h.run_seconds(0.001);
+            let cranking = h.cpu.bus.peek8(0xE1) & 0x80 != 0;
+            for c in 0..6 {
+                let rec = h.cpu.bus.periph.hso_records[c];
+                if rec.clears != seen[c] {
+                    seen[c] = rec.clears;
+                    let width = (rec.last_clear - rec.last_set) as f64 / 5000.0;
+                    if cranking { crank.push((ms, c + 1, width)) } else { after.push(c + 1) }
+                }
+            }
+        }
+        eprintln!("{temp} °C: crank {crank:?}, after {after:?}");
+        assert!(crank.len() >= 12 && crank.len() % 6 == 0, "whole sets of six: {crank:?}");
+        for set in crank.chunks(6) {
+            let mut inj: Vec<usize> = set.iter().map(|e| e.1).collect();
+            inj.sort();
+            assert_eq!(inj, [1, 2, 3, 4, 5, 6], "all six together");
+            assert!(set.iter().all(|e| e.0 - set[0].0 <= 2), "within 2 ms: {set:?}");
+        }
+        let w = crank[0].2;
+        assert!(if temp < 0.0 { (30.0..34.0).contains(&w) } else { (35.0..40.0).contains(&w) }, "{temp} °C: {w:.1} ms");
+        let order = [1, 4, 2, 5, 3, 6];
+        let tail = &after[after.len() - 12..];
+        let k = order.iter().position(|&o| o == tail[0]).unwrap();
+        assert!(tail.iter().enumerate().all(|(i, &c)| c == order[(k + i) % 6]), "sequential 1-4-2-5-3-6: {after:?}");
+    }
+}
+
 // ------------------------------------------------------------------------------ routines_t4j1
 
 /// Runs built-in `file` on T4J1's own engine headlessly, as `routines_vet1` does on VET1, and
@@ -416,9 +638,12 @@ fn routines_t4j1_edis_los() {
     routine_on_t4j1("edis-los.routine", 10, &[]);
 }
 
-/// L11 `expect rpm 700..1600` reads 1635 rpm, a little above the routine's band (the fast-idle
-/// target at -7 °C is not traced). L12 `wait until ect >= 80 timeout 120` times out at 79.5 °C: the plant warms its
-/// coolant by the air the engine takes. The closed-loop checks after them pass.
+/// L11 `expect rpm 700..1600` reads 1635 rpm. The ROM's desired idle then is 1360 rpm (0x015C =
+/// 85: the cold base plus the after-start adder fn 0xE8F0 = 50, held while Rc7 < 25 s,
+/// [`t4j1_desired_idle_is_the_roms`]), inside the band: the engine runs about 275 rpm above it at
+/// the idle-air duty the ROM commands (0.69), so the miss is the plant's cold idle air and
+/// friction, as on ANY1. L12 `wait until ect >= 80 timeout 120` times out at 79.5 °C: the plant
+/// warms its coolant by the air the engine takes. The closed-loop checks after them pass.
 #[test]
 fn routines_t4j1_cold_start() {
     routine_on_t4j1("cold-start.routine", 4, &[11, 12]);
@@ -430,8 +655,12 @@ fn routines_t4j1_dyno_sweep() {
     routine_on_t4j1("dyno-sweep.routine", 4, &[]);
 }
 
-/// The stall (L13, L14) passes; 5 s after the restart (L22) the idle reads 1255 rpm, still above
-/// the routine's band (600-950); which of T4J1's idle terms holds it there is not traced.
+/// The stall (L13, L14) passes; L22 `expect rpm 600..950` 5 s after the restart reads 1255 rpm.
+/// The ROM's own desired idle then is 1008 rpm (0x015C = 63): the warm base 704 rpm plus the
+/// after-start adder fn 0xE8F0 = 38 at a hot start (304 rpm), held while Rc7 < [0xE766] = 25 s
+/// ([`t4j1_desired_idle_is_the_roms`]), so the ROM's target is above the band itself; the engine,
+/// still coming down from the restart, reaches about 1020 rpm 2 s later and 704 rpm once the
+/// adder is gone.
 #[test]
 fn routines_t4j1_stall() {
     routine_on_t4j1("stall.routine", 2, &[22]);
@@ -445,9 +674,12 @@ fn routines_t4j1_koeo() {
 }
 
 /// The engine runs to the end (L18). L17 `expect codes pass` reads 172, 411 and 538. 172 (bank 1
-/// EGO not switching): STI is read on ad11, EGO1's channel, so EGO1 cannot switch while STI holds
-/// it below 559 counts (as VET1). 411 (RPM 0x0032 against [0xFDA2]/[0xFDA6]) and 538 (dynamic
-/// response) are not traced against the routine's timing, which was written for ANY1's prompts.
+/// EGO not switching): STI is read on ad11, EGO1's channel, and the plant holds the line at the
+/// STI level while STI is grounded, so EGO1 cannot switch (as VET1). 411 and 538 are the
+/// routine's timing, written for ANY1's prompt ([`t4j1_koer_goose_at_its_own_prompt`]): the goose
+/// at about 66 s after STI lands after T4J1 has begun lowering its idle, so at the 411 check
+/// (about 73 s, |desired − RPM| against 250 rpm) the engine is still coming down from it, and
+/// T4J1 prompts for its goose only at about 75.4 s, so no rise follows in its window: 538.
 #[test]
 fn routines_t4j1_koer() {
     routine_on_t4j1("koer.routine", 1, &[17]);
@@ -465,11 +697,13 @@ fn routines_t4j1_highway() {
     routine_on_t4j1("highway.routine", 4, &[]);
 }
 
-/// The pull in second gear stops short: L16 `wait until rpm >= 5500` times out at 5445 rpm,
-/// L17 `expect airflow > 400` reads 373 kg/h and L19 `expect lambda 0.75..0.98` reads 0.70. The
-/// plant runs this supercharged engine with no boost (ford-essex-3.8-sc-1994.toml note); the
-/// limiter is not cutting below 6000 rpm in gear (the pair 24000 / 28000); why the full-load
-/// mixture reads 0.70 is not traced.
+/// The pull in second gear stops short: L16 `wait until rpm >= 5500` times out at 5445 rpm and
+/// L17 `expect airflow > 400` reads 373 kg/h: the plant runs this supercharged engine with no
+/// boost (ford-essex-3.8-sc-1994.toml note), and the limiter is not cutting below 6000 rpm in
+/// gear (the pair 24000 / 28000). L19 `expect lambda 0.75..0.98` reads 0.749 (shown as 0.7): the
+/// module asks λ 0.742, the cell of its WOT table 0xE0D4 there, and the plant delivers it within
+/// 1 % ([`t4j1_full_load_mixture_is_its_wot_table`]): the ROM's own full-load mixture, just
+/// below the routine's band.
 #[test]
 fn routines_t4j1_wot_pull() {
     routine_on_t4j1("wot-pull.routine", 2, &[16, 17, 19]);
@@ -501,4 +735,5 @@ fn routines_t4j1_cover_every_builtin() {
         assert!(src.contains(&format!("routine_on_t4j1(\"{file}\"")), "{file} has no test");
     }
 }
+
 

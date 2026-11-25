@@ -67,7 +67,9 @@ Labels: FACT (code, ROM bytes, run), INFERENCE (reason given).
 - T3 0xE7E6 8x7: x BP, x fnDEF6 / 0x7780 (83C7-83E3). Higher cells when cold.
 - T4 0xE174 open-loop λ (93..134 /128), 0xE124 startup Δλ subtracted (`sb2b R3f,R3b` at 8A27), decreasing with
   time since start. Shapes as GUFB ol_lambda 0x9BF0 / startup_enrichment 0x9C40.
-- T5 0xE0D4: all 128 (x1.0); x fnE08A, x [0x015A] (8A70-8A91).
+- T5 0xE0D4: x fnE08A, x [0x015A] (8A70-8A91). Corrected in the T4J1 profile review: not all 128; the
+  high-load, high-speed cells are below it (last row 102 x 7, 96, 83, 83), and the full-load λ is this
+  table's cell (profile-trace.md section 8, test `t4j1_full_load_mixture_is_its_wot_table`).
 - T6 0xE230 -> x fnE1E4 >> 7 -> 0x0306 (signed); 0xE210 -> 0x02F4: poke +20 moved 0x02F4 23 -> 43 (FACT);
   0xE1F0 divides it (8D43-8D49). Names follow GUFB hego_bias/hego_delay/hego_amplitude: INFERENCE (4 RPM
   columns, load rows, same order of use).

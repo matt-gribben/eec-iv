@@ -1415,7 +1415,7 @@ src        = "t4j1-definition/trace-1.md §8; inline call 0xD25F, compared with 
 [function.gate_0320_ect]
 addr         = "0xDF8A"
 name         = "Second-load threshold vs ECT"
-note         = "In the ROM's terms: name \"Threshold on 0x0320 vs ECT (Rec.6)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314); 0x0320 is not traced on T4J1."
+note         = "In the ROM's terms: name \"Threshold on 0x0320 vs ECT (Rec.6)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314). 0x0320 is written at 0x8583; with [0xE6EE] = 1 it takes the Load path (0x855B-0x8562) and follows Load 0x031E within 1 % (test t4j1_chain_guards_are_the_roms)."
 group        = "spark"
 width        = "word"
 x_signed     = true
@@ -1434,7 +1434,7 @@ src          = "t4j1-definition/trace-1.md §8; inline call 0xD298, input word 0
 [function.gate_0320_rpm]
 addr       = "0xDFA6"
 name       = "Second-load threshold vs RPM"
-note       = "In the ROM's terms: name \"Threshold on 0x0320 vs RPM (Reb.2)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314); 0x0320 is not traced on T4J1."
+note       = "In the ROM's terms: name \"Threshold on 0x0320 vs RPM (Reb.2)\". INFERENCE: named after the aligned VET1 entry (a threshold on its second load word 0x0314). 0x0320 is written at 0x8583; with [0xE6EE] = 1 it takes the Load path (0x855B-0x8562) and follows Load 0x031E within 1 % (test t4j1_chain_guards_are_the_roms)."
 group      = "spark"
 width      = "word"
 x_signed   = false
@@ -3439,8 +3439,8 @@ name   = "Re4.2"
 addr   = "0x00E4"
 bit    = 2
 label  = "FACT"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F3; set at 0x9F15 when R32 = 8 and [0x0194] is above [0xFF1E], cleared at 0x9F1A"
-note   = "Meaning not traced; the chain reads it as reason other."
+src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F3; set at 0x9F15 (0x9EC1-0x9F21, only when [0xE70C] = 1) when a coil pair's count, byte 0x0187, 0x0188 or (with more than 4 PIPs a cycle, [0xE6F6] = 6) 0x0189, is above its limit [0xFF11..0xFF13] = 100 (0x0194 against [0xFF1E] only with 8); the counts are cleared by the IDM handler (0x5297-0x52B7); test t4j1_chain_guards_are_the_roms: clear on the plant, every count 0"
+note   = "An ignition fault on a coil pair: the pair's cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6, FACT) go to 0x052A and their injectors are skipped (0x6EF6-0x6F03), and the loop opens. The chain reads it as reason other; 'coil pair' is INFERENCE from the companion cylinders of the firing order."
 
 [ram.vss_limit]
 name   = "VSS limiter"
@@ -3492,24 +3492,25 @@ src    = "t4j1-definition/profile-trace.md section 8: read at 0x890B for the thr
 name   = "Load window 1"
 addr   = "0x00EC"
 bit    = 6
-label  = "INFERENCE"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x890F"
-note   = "Writer not traced; reason high_load by its place (VET1's hl_ect)."
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x890F; set at 0xD2A5 when 0x0320 is at or above fn 0xDF8A of ECT (inline call 0xD298), cleared at 0xD2B4 below it less [0xDDE0] = 983; test t4j1_chain_guards_are_the_roms: never set (0x0320 peaks near 19300 at full throttle, the function is flat 33751)"
+note   = "High load against ECT (VET1's hl_ect); dormant on this calibration."
 
 [ram.hl_win2]
 name   = "Load window 2"
 addr   = "0x00EC"
 bit    = 4
-label  = "INFERENCE"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8918"
-note   = "Writer not traced; reason high_load by its place (VET1's hl_rpm)."
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8918; cleared at 0xD2D6 and set at 0xD2DF when Reb.2 (0x0320 at or above fn 0xDFA6 of RPM, 0xD2B7-0xD2D3, hysteresis [0xDDE0]) and R26.2 (ECT above [0xDDD3] for [0xDDD4], 0x8818-0x8844); test t4j1_chain_guards_are_the_roms: set 4 s into full throttle, the loop opening when 0x0138 reaches [0xDDDF] = 32"
+note   = "High load against RPM (VET1's hl_rpm)."
 
 [ram.ll_window]
 name   = "Load window 3"
 addr   = "0x00EC"
 bit    = 0
-label  = "INFERENCE"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8921; set at 0xD333"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8921; cleared at 0xD31F and set at 0xD333 when R29.0 (Load 0x031E at or below fn 0xDFC2 = 1409, cleared above it plus [0xDDE6] = 492, 0xD2E2-0xD2FE), R29.1 (road speed 0x0473 at or above [0xDE3F] = 0: always, 0xD301-0xD31C) and [0x012E] at or above [0xDE3E] = 0 (always); test t4j1_chain_guards_are_the_roms: clear at idle (Load about 5400) and at full throttle"
+note   = "Light load, as on a closed-throttle overrun; with [0xDDE8] = 0 the loop opens at once."
 
 [ram.ppctr]
 name   = "Ppctr"
@@ -3535,8 +3536,9 @@ src    = "t4j1-definition/profile-trace.md section 8: compared with [0xE74B] at 
 name   = "Ctntmr guard"
 addr   = "0x0048"
 bit    = 4
-label  = "INFERENCE"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8931"
+label  = "FACT"
+src    = "t4j1-definition/profile-trace.md section 8: the chain's guard at 0x8931; cleared at 0xD21E and set at 0xD236 when ECT Rad is above [0xE6E9] = 85 (170 F), the throttle closed (Rd6.7), not in drive (Re7.7 clear) and R24.1 (RPM below the function at 0xD1FA x 32 + [0xE706] = 3200, that is 800 rpm and up, 0xD1FA-0xD21B); its 1 s timer 0x0130 stops at [0xE74B] + [0xE74C] = 120 (0xD23F-0xD256) and the guard opens the loop only above [0xE74B] = 120; test t4j1_chain_guards_are_the_roms: set at the warm idle, 0x0130 = 120, the loop closed after 160 s"
+note   = "The warm closed-throttle idle in neutral; the guard cannot open the loop on this calibration."
 
 [ram.ct_count]
 name   = "Ct count"

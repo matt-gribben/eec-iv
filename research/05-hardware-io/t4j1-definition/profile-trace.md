@@ -255,7 +255,7 @@ Re2.4 (0x895D). Flag roles below are FACT where a writer is cited, else INFERENC
 | # | Test (open loop when …) | Addr | Writer / meaning |
 |---|---|---|---|
 | 1 | R24.0 set | 0x88F0 | WOT: TP R9A > [0xEF52]+[0xEF4E] (0x772C-0x7747, Rd6 = 1); `reason throttle` |
-| 2 | Re4.2 set | 0x88F3 | 0x9F15: set when R32 = 8 and [0x0194] > [0xFF1E], else cleared (0x9F1A); meaning UNKNOWN → `other` |
+| 2 | Re4.2 set | 0x88F3 | 0x9EC1-0x9F21 (only when [0xE70C] = 1): set at 0x9F15 when a coil pair's count is above its limit, byte 0x0187 / 0x0188 against [0xFF11] / [0xFF12] = 100, 0x0189 against [0xFF13] = 100 with more than 4 PIPs a cycle ([0xE6F6] = 6), 0x0194 against [0xFF1E] only with 8; else cleared (0x9F1A). The counts are cleared by the IDM handler (0x5297-0x52B7). The pair's cylinder word (0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) goes to 0x052A and those two injectors are skipped (0x6EF6-0x6F03): an ignition fault on a coil pair (the pairing INFERENCE, the code FACT); `other`. Run: clear on the plant, every count 0 (test `t4j1_chain_guards_are_the_roms`) |
 | 3 | Ref.2 clear | 0x88F6 | warm-up timer 0x7662 (0x8805-0x8812): start ECT Rac ≥ [0xE6E9] = 85 (170 °F): ≥ 10 s since start ([0xDDCD]); Rac > [0xE6EA] = 28 (56 °F): ≥ 50 s ([0xDDCE]) and [0x00C8] ≥ 0; else [0x00C7] ≥ 0 and [0x00C8] ≥ 2; `warm_up` |
 | 4 | R25.6 clear | 0x88F9 | 0xA7F3: always set when [0xE722] = 0 (no thermactor); `air` |
 | 5 | Re7.2 set | 0x88FC | 0x8678: limiter on word 0x0290 (output-shaft/vehicle speed) above [0xEF54..0xEF5C] = 40000 (never on this cal); `limiter` |
@@ -263,16 +263,21 @@ Re2.4 (0x895D). Flag roles below are FACT where a writer is cited, else INFERENC
 | 7 | R4D.3 set | 0x8902 | 0x63D4: injection cut by the RPM limiter; `limiter` |
 | 8 | R24.3 set | 0x8905 | 0xD34D: VSS 0x0473 > [0xDDEA] = 255 (cleared below [0xDDEB] = 255); `other` |
 | 9 | Re9.1 set | 0x8908 | 0x8886: ECT in ([0xDDD6] = 0, [0xDDD7] = 60), [0x0131] ≥ [0xDDD8] = 40, Ref.2; `other` |
-| 10 | Rec.6 and [0x0138] ≥ [0xDDDE] = 0 | 0x890F | timed window (Rec.6 writer not traced); `high_load` INFERENCE |
-| 11 | Rec.4 and [0x0138] ≥ [0xDDDF] = 32 (4 s) | 0x8918 | timed window; INFERENCE |
-| 12 | Rec.0 and [0x0138] ≥ [0xDDE8] = 0 | 0x8921 | Rec.0 set at 0xD333; INFERENCE |
+| 10 | Rec.6 and [0x0138] ≥ [0xDDDE] = 0 | 0x890F | Rec.6 set at 0xD2A5 when 0x0320 ≥ fn 0xDF8A(ECT) (flat 33751), cleared at 0xD2B4 below it less [0xDDE0] = 983; 0x0320 is written at 0x8583 and with [0xE6EE] = 1 follows Load 0x031E (0x855B-0x8562; run: within 1 %, peak about 19300 at full throttle), so never set on this calibration; `high_load` (FACT) |
+| 11 | Rec.4 and [0x0138] ≥ [0xDDDF] = 32 (4 s) | 0x8918 | Rec.4 cleared at 0xD2D6, set at 0xD2DF when Reb.2 (0x0320 ≥ fn 0xDFA6(RPM), 0xD2B7-0xD2D3, hysteresis [0xDDE0]) and R26.2 (ECT Rad ≥ [0xDDD3] = 90 for [0xDDD4], timer 0x013A, 0x8818-0x8844); run: set 4 s into full throttle, the loop opening 4 s later; `high_load` (FACT) |
+| 12 | Rec.0 and [0x0138] ≥ [0xDDE8] = 0 | 0x8921 | Rec.0 cleared at 0xD31F, set at 0xD333 when R29.0 (Load ≤ fn 0xDFC2(RPM) = 1409 flat, cleared above it plus [0xDDE6] = 492), R29.1 (road speed ≥ [0xDE3F] = 0: always) and [0x012E] ≥ [0xDE3E] = 0 (always): light load, as on an overrun; run: clear at idle (Load about 5400) and at full throttle; `low_load` (FACT) |
 | 13 | Rb0 < [0xDE47] = 36 | 0x892A | Rb0 counts PIPs (0x645C), cleared at 0x99AB; `pips` |
-| 14 | R48.4 and [0x0130] > [0xE74B] = 120 | 0x8931 | timer 0x0130 (1 s, Re8.1 up / Re8.0 down); `other` |
+| 14 | R48.4 and [0x0130] > [0xE74B] = 120 | 0x8931 | R48.4 cleared at 0xD21E, set at 0xD236 when Rad > [0xE6E9] = 85 (170 °F), closed throttle (Rd6.7), not in drive (Re7.7) and R24.1 (RPM below fn 0xD1FA × 32 + [0xE706]); timer 0x0130 (1 s, Re8.1 up / Re8.0 down) stops at [0xE74B] + [0xE74C] = 120 (0xD23F-0xD256), so the guard (above 120) never opens the loop on this calibration; run: R48.4 set at the warm idle, 0x0130 = 120 and closed loop after 160 s; `closed_throttle` (FACT) |
 | 15 | [0x0132] > [0xDDE9] = 255 | 0x893E | timer 0x0132 (1 s while Ref.3); `other` |
 
 ([0x0138] is a 1/8 s timer, entry 0xD407.) Closed loop proper (0x8AE3-0x8B47, 0x8C8C-0x8DED):
 per-bank λ ramps on 0x02D8/0x02DA from Ree.1 (Rea.7/Reb.7). Open-loop λ: table 0xE174 minus
-startup 0xE124 (0x89B9-0x8A4D); WOT λ: 0xE0D4 when Ref.2 and R26.2 (0x89B1-0x8A4F).
+startup 0xE124 (0x89B9-0x8A4D); WOT λ: 0xE0D4 when Ref.2 and R26.2 (0x89B1-0x8A4F): the cell at RPM
+(fn 0xDFDE) and 0x0320 (fn 0xDFF6) × fn 0xE08A(ECT) × fn 0xE00E(ACT) × the ramp 0x015A (all 1.0
+warm) to Lambse1/2 (0x8A4F-0x8ABD). The table's high-load, high-speed cells are below 128 (its
+last row 102 × 7, 96, 83, 83; trace-2's "all 128" is wrong): run, test
+`t4j1_full_load_mixture_is_its_wot_table`: at wot-pull's L19 point the module asks λ 0.742 and
+the plant delivers 0.749; with every cell at 128 it asks 1.000.
 
 ## 9. Limits, idle, stoichiometry, KAM
 
@@ -283,7 +288,7 @@ startup 0xE124 (0x89B9-0x8A4D); WOT λ: 0xE0D4 when Ref.2 and R26.2 (0x89B1-0x8A
 | Spark clamp | min [0xEA51] = 0, max [0xEA52] = 200 (50°) | 0x6766-0x677D | FACT |
 | Multi-spark | [0xEA50] = 0 (off) | CZAW0.md | FACT |
 | Stoichiometry | **14.64** | §5, 0x8FCB | FACT |
-| Desired idle | R40 sum: ECT adders fn 0xDA5E/0xDA6E (0 above Rad 88/95 = 176/190 °F, 33/50 below 140/150 °F), ACT fn 0xDA7E (flat 0), floor fn of 0x0145; bases [0xE74E] = 88 (neutral) / [0xE752] = 69 (drive), [0xE750] = 106 / [0xE754] = 75 when R2E.1; A/C adder [0xE75A] = 13 / [0xE75C] = 6 (0x9FD5-0xA1CF); 0x015C = RPM/16 (trace-3 §17) | prior run: 0x015C = 66 warm (1056 rpm), taken with ad10 (NDS) not set, i.e. at the bench default, which at ≥ 512 counts this ROM reads as in drive | FACT (bytes, code); the rpm unit of the base words is not settled statically: open |
+| Desired idle | R40 sum: ECT adders fn 0xDA5E/0xDA6E (0 above Rad 88/95 = 176/190 °F, 33/50 below 140/150 °F), ACT fn 0xDA7E (flat 0), floor fn of 0x0145; bases [0xE74E] = 88 (neutral) / [0xE752] = 69 (drive), [0xE750] = 106 / [0xE754] = 75 when R2E.1; A/C adder [0xE75A] = 13 / [0xE75C] = 6 (0x9FD5-0xA1CF); 0x015C = RPM/16 (trace-3 §17) | prior run: 0x015C = 66 warm (1056 rpm), taken with ad10 (NDS) not set, i.e. at the bench default, which at ≥ 512 counts this ROM reads as in drive | FACT (bytes, code). Run (test `t4j1_desired_idle_is_the_roms`): the base words are R40 units of 8 rpm, 0x015C = R40 / 2 (RPM / 16): warm in neutral 0x015C = [0xE74E] / 2 = 44 (704 rpm); the after-start adder fn 0xE8F0(Rac) (38 at a hot start, 50 at a cold one) holds while Rc7 < [0xE766] = 25 s (0xA082-0xA090), then 0x015C falls through the filter 0x0158: 63 (1008 rpm) 5 s after a hot restart, 85 (1360 rpm) 5 s after a −7 °C start |
 | KAM | reset clears **0x0016-0x0727** (0x203E-0x204B `cmpw R14,728`) and nothing above it, so KAM = **0x0728..0x08FF** (RAM ends at 0x08FF; 0x0900 up is the DUCE/ports). It holds BP 0x07E3, the HEGO-fault byte 0x07E4, stored codes 0x07E7-0x07F1 (cleared with 0x07E7-0x0849 by 0x4104 on a KAM fault), and the KAM signature 0x07DC = 0xAA, 0x07DD = 0xC6, 0x0858 = 0x75 checked at 0x552D-0x553D (R7C = 0x0856; a mismatch sets R28.7 and Rde.6 and clears 0x07E4, 0x5551-0x5569); R2A and 0x04F9 are kept across a reset (0x2036, 0x205E) | | FACT |
 | Transmission type | 0xE6F1 = 3 (NDS used, TR and shift-solenoid tests off; 0xE6F2 = 0) | §1, §6 | FACT (bytes); "automatic with NDS, transmission control not in this module" INFERENCE |
 
@@ -483,11 +488,39 @@ The engine file is `emulator/definitions/engines/ford-essex-3.8-sc-1994.toml`, t
 `emulator/definitions/vehicles/ford-thunderbird-sc-manual-1994.toml`. The plant has no boost model,
 so the engine runs as naturally aspirated: part load holds, full load does not (`routines_t4j1_wot_pull`).
 
-### 14.6 Still open
+### 14.6 Review runs (T4J1 profile review)
+
+Each is a test in `emulator/tests/engine_t4j1.rs`; the runs are the tests' own (their stderr
+prints the values quoted).
+
+- `t4j1_desired_idle_is_the_roms`: the desired idle of section 9, at the routines' misses. The
+  stall routine's L22 (5 s after the restart) reads 1255 rpm against the ROM's own 1008 rpm, above
+  the routine's band; cold-start's L11 reads 1635 rpm against the ROM's 1360 rpm (the plant's
+  cold idle, as ANY1).
+- `t4j1_full_load_mixture_is_its_wot_table`: wot-pull's L19 λ is the WOT table's (section 8).
+- `t4j1_koer_goose_at_its_own_prompt`: KOER (STI grounded at a warm idle) raises the idle to
+  1600 rpm (0x015C = 100), lowers it to 992 rpm from about 63 s, checks |0x015C × 64 − 0x0104|
+  against [0xFDA6] = 1000 (250 rpm) at about 73 s (0x4B51-0x4B6D: 411; the limit address comes
+  inline as 0xF07A, resolved through Rfe at 0x456D-0x4584), prompts for the goose with a 0.4 s
+  STO pulse at 75.4 s and logs 538 at about 91 s when no rise came. No goose: 172, 538. The goose
+  0.5 s after the prompt: 172, 225 (225: knock not sensed on the goose; the plant drives no
+  knock sensor). The koer routine's goose at about 66 s (written for ANY1's prompt) gives 411
+  (the engine still coming down from it at the check) and 538 (none in T4J1's window).
+- `t4j1_chain_guards_are_the_roms`: the guards of section 8 rows 2, 10-12 and 14 at a 160 s warm
+  idle and through a full-throttle pull in second.
+- `t4j1_cranks_on_all_six_then_runs_sequential`: the cranking fuel pattern. While Re1.7 (cranking)
+  all six injectors open together (31.9 ms at −7 °C, 37.5 ms at 20 °C, 200 rpm); once it clears,
+  one injector per PIP in the firing order 1-4-2-5-3-6, before the CID sync (R2E = 0xD0 later).
+
+### 14.7 Still open
 
 - LSO 3, LSO 4, LSO 6, DUCE 4 and port 0x0930 bits 1-2: harness roles (the codes name none).
-- The cranking fuel pattern; the writers of Rec.6, Rec.4, Rec.0 and R48.4 (the chain's guards).
 - The fast-mode pulse timings at 0x57FC-0x5815 in ms (the decoder reads them: 111 and single codes
   decode in the runs above).
-- The hot-air fuel term (0x0384 against 0x05A8) in the plant; the KOER routine's 411 and 538.
+- The hot-air fuel term (0x0384 against 0x05A8) in the plant.
+- What counts up the bytes 0x0187-0x0189 and 0x0194 behind Re4.2. They are cleared by the IDM
+  handler (0x5297-0x52B7) and read only at 0x9EC1-0x9F21; no direct or R72-indexed write was found
+  by a scan of the listing. The IDM window path beside them fills 0x018A-0x018F (0x5343-0x53DD,
+  table 0x533E) and the per-coil-pair bytes 0x0204-0x0206 (0x52ED-0x5337). On the plant they stay 0
+  (run).
 - Vehicle facts not in the ROM: gear and axle ratios, tyres, mass, VSS pulses per mile.
