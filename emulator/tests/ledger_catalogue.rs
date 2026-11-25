@@ -273,7 +273,13 @@ fn images_live_beside_their_ledgers() {
         assert!(members.iter().any(|m| m.0 == f[1]), "MOVED.tsv: {} is no member", f[1]);
         rows += 1;
     }
-    assert_eq!(rows, members.len());
+    // Images added to the library after the move have no MOVED.tsv row; every other member has one.
+    const ADDED_AFTER_MOVE: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin"];
+    for added in ADDED_AFTER_MOVE {
+        assert!(members.iter().any(|m| m.0 == *added), "{added} is no member");
+        assert!(!moved.lines().any(|l| l.split('\t').nth(1) == Some(added)), "MOVED.tsv: {added} was never moved");
+    }
+    assert_eq!(rows, members.len() - ADDED_AFTER_MOVE.len());
     // No image under the old folders (an untracked dot file such as .DS_Store may remain).
     fn files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
