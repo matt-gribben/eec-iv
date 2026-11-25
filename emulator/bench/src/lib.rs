@@ -12,6 +12,7 @@
 //! `help` prints it, so the two cannot drift. The future MCP server can reuse [`parse_command`],
 //! [`to_json`] and [`COMMANDS`].
 
+use eec_emu::bus65::LsiModel;
 use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::power::KeyPosition;
 use eec_emu::session::{image_hash, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
@@ -128,6 +129,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("channel", "integer 0-15", Required, "A/D channel"), f("counts", "integer 0-1023", Required, "the reading")],
     },
     CommandSpec { name: "set_hsi", about: "Sets the HSI pin levels (bit n = HSIn, 1 = high).", fields: &[f("pins", "integer 0-255", Required, "pin levels")] },
+    CommandSpec {
+        name: "set_lsi",
+        about: "Sets the 8065 I/O expander's input model (a host setting).",
+        fields: &[f("lsi_model", "loopback, echo or fixed:AA,BB,CC,DD", Required, "loopback (the default): LSI A follows LSO A by the traced rule")],
+    },
     CommandSpec {
         name: "set_pip_rpm",
         about: "A PIP square wave on HSI0 for an engine speed.",
@@ -674,6 +680,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         }
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
+        "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(LsiModel::parse))? },
         "set_pip_rpm" => Command::SetPipRpm { rpm: a.req("rpm", num)?, pips_per_rev: a.opt("pips_per_rev", |v| ranged(v, 1, 16))? },
         "set_hsi_wave" => Command::SetHsiWave { pin: a.req("pin", |v| ranged(v, 0, 7))?, hz: a.req("hz", num)? },
         "inputs" => Command::Inputs,

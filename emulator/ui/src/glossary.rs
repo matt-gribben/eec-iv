@@ -57,6 +57,59 @@ pub const TERMS: &[(&str, &str)] = &[
     ("cpu.Changed", "Changed bytes\nPaused: changed by the last run or step. Running: changed in the last 250 ms."),
     // -------------------------------------------------------------------- SFRs 02-0F
     // 05-hardware-io/technical-notes.md (LSO / low-speed ports); 00-index/GLOSSARY.md (LSO)
+    ("cpu65.CPU", "Central processing unit\nThe 8065's program counter, stack pointers, status word and registers."),
+    ("cpu65.SP", "Stack pointer\nRegisters 20-21: the stack calls, pushes and interrupts use."),
+    ("cpu65.ASP", "Alternate stack pointer\nRegisters 22-23: the stack an ALT-prefixed instruction uses."),
+    ("cpu65.PSW", "Program status word\nThe flags, the program bank (MB) and the register bank (RB)."),
+    ("cpu65.MB", "Program bank\nThe 64 KB bank instructions are fetched from (PSW bits 10-13)."),
+    ("cpu65.RB", "Register bank\nThe RAM bank byte-direct registers reach (PSW bits 8-9)."),
+    ("sfr65.00", "Zero register, low byte\nReads 0."),
+    ("sfr65.01", "Zero register, high byte\nReads 0."),
+    ("sfr65.02", "Low-speed output port\nEight on/off outputs: relays, solenoids and the self-test output."),
+    ("sfr65.03", "Bidirectional I/O port\nPort bits that are outputs or inputs."),
+    ("sfr65.04", "Immediate A/D result, low byte (read); A/D command (write)"),
+    ("sfr65.05", "Immediate A/D result, high byte (read); watchdog service\nA byte reference here restarts the watchdog."),
+    ("sfr65.06", "Master I/O timer, low byte\nRead only; counts once every 32 machine states."),
+    ("sfr65.07", "Master I/O timer, middle byte (word read);\ntimed A/D result low (byte read) and command (byte write)."),
+    ("sfr65.08", "I/O interrupt mask\nOne enable bit per I/O interrupt source."),
+    ("sfr65.09", "I/O interrupt pending\nOne bit per I/O interrupt source waiting to be serviced."),
+    ("sfr65.0A", "I/O status and memory expansion\nHSO, HSI and A/D status; bit 4 enables the memory banks."),
+    ("sfr65.0B", "HSI sample\nThe levels of the HSI pins, read only."),
+    ("sfr65.0C", "HSI transition mask\nThe HSI pins whose edges are captured."),
+    ("sfr65.0D", "HSI data hold (read); HSO command (write)"),
+    ("sfr65.0E", "HSI time hold (read); HSO time (write), low byte"),
+    ("sfr65.0F", "HSI time hold (read); HSO time (write), high byte;\ntimed A/D result high (byte read)."),
+    ("sfr65.10", "HSO interrupt pending #1, low byte"),
+    ("sfr65.11", "HSO interrupt pending #1, high byte (word);\nmemory bank select (byte): data bank low, stack bank high."),
+    ("sfr65.12", "HSO interrupt mask #1, low byte"),
+    ("sfr65.13", "HSO interrupt mask #1, high byte (word);\nmaster I/O timer, high byte (byte)."),
+    ("sfr65.14", "HSO interrupt pending #2, low byte"),
+    ("sfr65.15", "HSO interrupt pending #2, high byte (word);\nexpander input A (byte read), output A (byte write)."),
+    ("sfr65.16", "HSO interrupt mask #2, low byte"),
+    ("sfr65.17", "HSO interrupt mask #2, high byte (word);\nexpander input B (byte read), output B (byte write)."),
+    ("sfr65.18", "HSO output state, low byte\nRead only; set through the HSO commands."),
+    ("sfr65.19", "HSO output state, high byte (word);\nexpander input C (byte read), output C (byte write)."),
+    ("sfr65.1A", "HSI edge and mode\nWhich edges each HSI pin captures."),
+    ("sfr65.1B", "HSO slots used, and the reset cause\nBit 6: the last reset was the watchdog's."),
+    ("sfr65.1C", "HSO time or count read, low byte"),
+    ("sfr65.1D", "HSO time or count read, high byte (word);\nexpander input D (byte read), output D (byte write)."),
+    ("sfr65.1E", "HSO last slot used"),
+    ("sfr65.1F", "HSO slot select"),
+    ("sfr65.20", "Stack pointer, low byte"),
+    ("sfr65.21", "Stack pointer, high byte"),
+    ("sfr65.22", "Alternate stack pointer, low byte"),
+    ("sfr65.23", "Alternate stack pointer, high byte"),
+    ("state.Expander", "I/O expander\nThe 8065's serial outputs (LSO A-D) and inputs (LSI A-D), 32 lines each."),
+    ("state.Expander off", "Memory expansion is off (I/O status bit 4),\nso the expander does not shift."),
+    ("state.LSO A", "Expander output byte A (register 15)"),
+    ("state.LSO B", "Expander output byte B (register 17)"),
+    ("state.LSO C", "Expander output byte C (register 19)"),
+    ("state.LSO D", "Expander output byte D (register 1D)"),
+    ("state.LSI A", "Expander input byte A (register 15)"),
+    ("state.LSI B", "Expander input byte B (register 17)"),
+    ("state.LSI C", "Expander input byte C (register 19)"),
+    ("state.LSI D", "Expander input byte D (register 1D)"),
+    ("state.LSI model", "What the expander inputs read: a host setting.\nloopback: input A follows output A by the rule the boot checks expect."),
     ("sfr.LSO", "Low-speed output port\nEight on/off outputs: relays, solenoids and the self-test output."),
     // 02-processors/8061/tables.md §2 (bidirectional I/O); §3 (reset value FC)
     ("sfr.BIDI", "Bidirectional I/O port\nPort bits that are outputs or inputs."),
@@ -1020,6 +1073,14 @@ pub fn sfr(addr: usize) -> String {
     join(def, &format!("SFR {addr:02X}"))
 }
 
+/// An SFR's tooltip on a CPU of `kind`: an 8065's from its own table (`sfr65.XX`).
+pub fn sfr_for(kind: eec_emu::CpuKind, addr: usize) -> String {
+    match kind {
+        eec_emu::CpuKind::I8061 => sfr(addr),
+        eec_emu::CpuKind::I8065 => join(def(&format!("sfr65.{addr:02X}")).unwrap_or(""), &format!("SFR {addr:02X}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1308,6 +1369,8 @@ mod tests {
         let mut add = |prefix: &str, labels: &mut dyn Iterator<Item = String>| keys.extend(labels.map(|l| format!("{prefix}.{l}")));
         add("flag", &mut crate::panels::cpu::FLAGS.iter().map(|s| s.to_string()));
         add("sfr", &mut crate::labels::SFR_NAMES.iter().map(|s| s.to_string()));
+        add("sfr65", &mut (0..crate::labels::SFR65_NAMES.len()).map(|a| format!("{a:02X}")));
+        add("state", &mut ["LSO", "LSI"].iter().flat_map(|p| ["A", "B", "C", "D"].map(move |b| format!("{p} {b}"))));
         add("int", &mut crate::labels::INT_BITS.iter().map(|s| s.to_string()));
         add("ios", &mut crate::labels::IOS_BITS.iter().map(|s| s.to_string()));
         add("counter", &mut crate::panels::toolbar::COUNTERS.iter().map(|c| c.0.to_string()));

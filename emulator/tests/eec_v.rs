@@ -182,10 +182,12 @@ struct Boot {
     rombank: u64,
 }
 
-/// Run from reset with the default expander inputs (all 0xFF) until the watchdog resets the
+/// Run from reset with every expander input held at 0xFF (`LsiModel::Fixed`, named here because
+/// the default is now the loopback rule, which passes the poll) until the watchdog resets the
 /// machine: the expander poll never services the watchdog.
 fn boot_to_expander_stall(rel: &str) -> Option<Boot> {
     let mut cpu = machine(rel)?;
+    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::Fixed([0xFF; 4]));
     let mut b = Boot { steps: 0, last_lsi_read_step: 0, lsi_reads: 0, expansion_seen: false, bank_select_seen: 0, rombank: 0 };
     for n in 0..3_000_000u64 {
         let before = cpu.bus.x65.as_deref().unwrap().stats.lsi_reads;
@@ -267,7 +269,7 @@ fn bbs4_rombank_call_at_8_217d() {
 #[test]
 fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().lsi = LsiModel::EchoA;
+    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
     run_to(&mut cpu, 9, 0x4259, 1_000_000);
     assert_eq!(cpu.psw() >> 8 & 3, 0, "RAM bank 0 selected");
     let r2c = word(&cpu, 0x2C);
@@ -285,7 +287,7 @@ fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
 #[test]
 fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().lsi = LsiModel::EchoA;
+    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
     run_to(&mut cpu, 9, 0x4259, 1_000_000);
     cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = WordDirectA0::IgnoredEvenBank;
     let r2c = word(&cpu, 0x2C);
@@ -301,7 +303,7 @@ fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
 #[test]
 fn cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().lsi = LsiModel::EchoA;
+    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
     run_to(&mut cpu, 8, 0x3018, 100_000);
     cpu.step(); // ldw R22,aaf2
     assert_eq!(word(&cpu, 0x22), 0xAAF2);

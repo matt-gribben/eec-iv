@@ -593,20 +593,31 @@ impl Cpu {
             }
         }
 
-        self.states += cost as u64;
-        self.bus.periph.tick(cost);
+        if self.clock65(cost) {
+            return Event::WatchdogReset;
+        }
+        event
+    }
+
+    /// The 8065's clock for `states` machine states: the peripherals through
+    /// [`Ext65::tick`](crate::bus65::Ext65::tick), then the 8065 watchdog. Returns true when the
+    /// watchdog reset the CPU.
+    pub(crate) fn clock65(&mut self, states: u32) -> bool {
+        self.states += states as u64;
+        let bus = &mut self.bus;
+        bus.x65.as_deref_mut().expect("8065").tick(&mut bus.periph, states);
         // The 8061 watchdog in `Periph` does not apply to the 8065 (`bus65.rs` models its own).
-        self.bus.periph.watchdog_expired = false;
-        let enabled = self.bus.periph.watchdog_enabled;
-        let expired = self.bus.x65.as_deref_mut().expect("8065").watchdog_tick(cost as u64);
+        bus.periph.watchdog_expired = false;
+        let enabled = bus.periph.watchdog_enabled;
+        let expired = bus.x65.as_deref_mut().expect("8065").watchdog_tick(states as u64);
         if expired && enabled {
             self.stats.watchdog_resets += 1;
             self.reset();
             if let Some(x) = self.bus.x65.as_deref_mut() {
                 x.watchdog_reset_flag = true;
             }
-            return Event::WatchdogReset;
+            return true;
         }
-        event
+        false
     }
 }

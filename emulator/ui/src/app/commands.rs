@@ -30,7 +30,7 @@ impl EecApp {
                 self.banner = None;
                 self.seen_wd_resets = 0;
                 self.last_wd_toast = None;
-                if let Some((kind, text)) = rom_size_notice(&name, size) {
+                if let Some((kind, text)) = rom_size_notice(&name, size, self.machine.cpu().and_then(|c| c.bus.image.as_ref())) {
                     self.set_banner(kind, text);
                 }
                 if self.machine.found.state == crate::machine::LedgerState::Memory

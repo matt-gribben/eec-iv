@@ -157,8 +157,17 @@ pub fn vehicle_text(s: StrategyRef, image_sha: &str) -> String {
     let apps = &s.description().applications;
     let covers = |a: &&eec_emu::ledger::Application| a.members.as_ref().is_none_or(|ms| ms.iter().any(|m| members.contains(&m.as_str())));
     let app = apps.iter().find(covers).filter(|_| !members.is_empty()).or(apps.first());
-    let text = app.map(|a| a.summary.split(';').next().unwrap_or("").trim().to_string()).unwrap_or_default();
-    if text.is_empty() || text.contains("UNKNOWN") { NO_VALUE.into() } else { text }
+    let text = app.map(|a| a.summary.split(';').next().unwrap_or("")).unwrap_or_default();
+    known_clauses(text)
+}
+
+/// A summary without its comma-separated clauses that say "unknown" in any case ("engine
+/// unknown" is a gap, not a fact for the card; build plan D20); [`NO_VALUE`] when nothing is
+/// left. A comma inside parentheses splits nothing a kept clause loses: the kept clauses are
+/// joined again with ", ".
+pub fn known_clauses(text: &str) -> String {
+    let kept: Vec<&str> = text.split(',').map(str::trim).filter(|c| !c.is_empty() && !c.to_lowercase().contains("unknown")).collect();
+    if kept.is_empty() { NO_VALUE.into() } else { kept.join(", ") }
 }
 
 /// The Ledger row's value for `state`.
@@ -358,7 +367,22 @@ mod tests {
         }
         for g in &lib.groups {
             let v = vehicle_text(StrategyRef::Group(g), "");
-            assert!(!v.contains(';') && !v.contains("UNKNOWN"), "{}: {v}", g.group);
+            assert!(!v.contains(';') && !v.to_lowercase().contains("unknown"), "{}: {v}", g.group);
         }
+    }
+
+    /// D20: a clause that says "unknown" in any case is dropped, the rest kept (commas inside
+    /// parentheses survive); only a summary with nothing else gives the empty value. RUTH's card
+    /// (ATAFF's group file) has no gap text.
+    #[test]
+    fn ataff_card_has_no_gap_text() {
+        assert_eq!(known_clauses("Mondeo Mk2 (Europe, Genk-built 1996), engine unknown"), "Mondeo Mk2 (Europe, Genk-built 1996)");
+        assert_eq!(known_clauses("UNKNOWN"), NO_VALUE);
+        assert_eq!(known_clauses("Unknown vehicle, unknown engine"), NO_VALUE);
+        assert_eq!(known_clauses("1994 Ford Explorer 4.0 OHV V6, automatic"), "1994 Ford Explorer 4.0 OHV V6, automatic");
+        let lib = crate::test_library::library();
+        let ataff = lib.groups.iter().find(|g| g.short_name == "ATAFF").expect("ATAFF's group file");
+        let v = vehicle_text(StrategyRef::Group(ataff), "");
+        assert!(v.starts_with("Mondeo Mk2") && v.contains("(Europe, Genk-built 1996)") && !v.to_lowercase().contains("unknown"), "{v}");
     }
 }

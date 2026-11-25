@@ -1052,6 +1052,7 @@ impl Machine {
             watchdog_enabled: p.watchdog_enabled,
             interrupts: cpu.stats.interrupts,
             duce: std::array::from_fn(|n| Pin::duce_duty(bus, n as u8)),
+            expander: bus.x65.as_deref().map(|x| ExpanderView { enabled: x.expand, lso: x.lso_exp, lsi: x.lsi_in, model: x.lsi_model().name() }),
         })
     }
 

@@ -30,9 +30,10 @@
 //! 8065 (EEC-V) images are recognised from the image and run on the 8065 core; the report then
 //! prints addresses as `bank:addr` and adds the 8065 counters. Interrupts are not modelled for the
 //! 8065 yet, so its verdict always includes `no-interrupts`. 8065-only options:
-//!   --lsi-echo         I/O expander input A reads back the last LSO A byte with bit 7 set (a
-//!                      test responder that gets banked images past their expander checks; the
-//!                      real expander chip is unknown). Default: all LSI inputs read 0xFF.
+//!   --lsi MODEL        the I/O expander's input model: `loopback` (the default: LSI A follows
+//!                      LSO A by the rule the ROMs' own checks trace), `echo` (LSI A reads back
+//!                      LSO A with bit 7 set) or `fixed:AA,BB,CC,DD` (hex bytes A-D); the real
+//!                      expander chip is unknown. `--lsi-echo` is `--lsi echo`.
 //!   --odd-word-even    word-direct references with an odd register stay in the even RAM bank,
 //!                      and below 0x24 reach the odd SFR byte alone (the behaviour the real P3M
 //!                      module showed), instead of HWREF Table 6-6
@@ -50,7 +51,7 @@ fn main() {
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
         eprintln!("                 [--hsi HEX] [--koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
-        eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
+        eprintln!("                 8065 images: [--lsi MODEL] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
     let mut steps: u64 = 5_000_000;
@@ -65,7 +66,7 @@ fn main() {
     let mut no_ledgers = false;
     let mut write_ledger = false;
     let mut prerun: Option<f64> = None;
-    let mut lsi_echo = false;
+    let mut lsi: Option<LsiModel> = None;
     let mut odd_word_even = false;
     let mut bank_map: Option<Vec<u8>> = None;
     let mut i = 2;
@@ -110,7 +111,21 @@ fn main() {
                 bank_map = Some(args[i + 1].split(',').map(|b| u8::from_str_radix(b.trim(), 16).expect("bank map: hex banks, e.g. 1,8")).collect());
                 i += 1;
             }
-            "--lsi-echo" => lsi_echo = true,
+            "--lsi-echo" => lsi = Some(LsiModel::EchoA),
+            "--lsi" => {
+                match args.get(i + 1).map(|v| LsiModel::parse(v)) {
+                    Some(Ok(m)) => lsi = Some(m),
+                    Some(Err(e)) => {
+                        eprintln!("{e}");
+                        std::process::exit(2)
+                    }
+                    None => {
+                        eprintln!("--lsi needs a model");
+                        std::process::exit(2)
+                    }
+                }
+                i += 1;
+            }
             "--odd-word-even" => odd_word_even = true,
             "--koeo" => koeo_bench = true,
             "--no-watchdog" => wd = false,
@@ -151,13 +166,13 @@ fn main() {
         println!("note: image is {} bytes; only the first 0xE000 were mapped at 0x2000", image.len());
     }
     if let Some(x) = cpu.bus.x65.as_deref_mut() {
-        if lsi_echo {
-            x.lsi = LsiModel::EchoA;
+        if let Some(m) = lsi {
+            x.set_lsi_model(m);
         }
         if odd_word_even {
             x.word_direct_a0 = WordDirectA0::IgnoredEvenBank;
         }
-        println!("8065 options: expander inputs {:?}; odd word-direct {:?}", x.lsi, x.word_direct_a0);
+        println!("8065 options: expander inputs {}; odd word-direct {:?}", x.lsi_model().name(), x.word_direct_a0);
     }
     // The profile of the ledger verified for the image's strategy (8061 images only).
     let registry = match (&ledgers, no_ledgers) {

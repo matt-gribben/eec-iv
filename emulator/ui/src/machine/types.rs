@@ -211,6 +211,20 @@ pub struct PeriphView {
     pub interrupts: [u64; 8],
     /// Each DUCE channel's duty, 0-1 (high-time word over period word + 1).
     pub duce: [f64; 8],
+    /// An 8065's I/O expander; `None` on an 8061.
+    pub expander: Option<ExpanderView>,
+}
+
+/// An 8065's I/O expander as the State pane draws it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExpanderView {
+    /// Memory expansion is on (I/O status bit 4): the expander shifts.
+    pub enabled: bool,
+    /// LSO A-D as written, LSI A-D as last shifted in.
+    pub lso: [u8; 4],
+    pub lsi: [u8; 4],
+    /// The input model's name (`loopback`, `echo`, `fixed:..`).
+    pub model: String,
 }
 
 /// The CHECK ENGINE lamp's source ([`Machine::mil_lamp`]).

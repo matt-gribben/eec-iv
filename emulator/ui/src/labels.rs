@@ -106,6 +106,56 @@ pub fn sfr_name(addr: usize) -> Option<&'static str> {
     addr.checked_sub(2).and_then(|i| SFR_NAMES.get(i)).copied()
 }
 
+/// 8065 SFR names for 00-23 (index = address), each byte's read and write by width where they
+/// differ (FACT: HWREF Table 6-5, `research/05-hardware-io/io-timing.md` "8065 ... differences").
+/// The glossary key of address `XX` is `sfr65.XX`.
+pub const SFR65_NAMES: [&str; 0x24] = [
+    "Zero lo",
+    "Zero hi",
+    "LSO",
+    "BIDI",
+    "A/D lo / cmd",
+    "A/D hi / WD",
+    "Timer lo",
+    "Timer mid / timed A/D",
+    "I/O mask",
+    "I/O pending",
+    "I/O status / expansion",
+    "HSI sample",
+    "HSI mask",
+    "HSI data / HSO cmd",
+    "HSI/HSO time lo",
+    "HSI/HSO time hi / timed A/D",
+    "HSO pending 1 lo",
+    "HSO pending 1 hi / bank select",
+    "HSO mask 1 lo",
+    "HSO mask 1 hi / timer hi",
+    "HSO pending 2 lo",
+    "HSO pending 2 hi / LSI A",
+    "HSO mask 2 lo",
+    "HSO mask 2 hi / LSI B",
+    "HSO state lo",
+    "HSO state hi / LSI C",
+    "HSI edge mode",
+    "HSO slots used",
+    "HSO time/count lo",
+    "HSO time/count hi / LSI D",
+    "HSO last slot",
+    "HSO slot select",
+    "SP lo",
+    "SP hi",
+    "ASP lo",
+    "ASP hi",
+];
+
+/// The SFR name of register `addr` on a CPU of `kind`: 02-0F on an 8061, 00-23 on an 8065.
+pub fn sfr_name_for(kind: eec_emu::CpuKind, addr: usize) -> Option<&'static str> {
+    match kind {
+        eec_emu::CpuKind::I8061 => sfr_name(addr),
+        eec_emu::CpuKind::I8065 => SFR65_NAMES.get(addr).copied(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

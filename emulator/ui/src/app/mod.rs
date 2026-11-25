@@ -742,7 +742,12 @@ const USUAL_ROM_SIZES: [usize; 5] = [0x2000, 0x4000, 0x8000, 0xE000, 0x10000];
 
 /// A banner for an image whose size is unusual, or `None` for a normal one. `size` is non-zero
 /// (empty images are rejected before loading).
-pub fn rom_size_notice(name: &str, size: usize) -> Option<(BannerKind, String)> {
+pub fn rom_size_notice(name: &str, size: usize, image: Option<&eec_emu::image::ImageInfo>) -> Option<(BannerKind, String)> {
+    // An 8065 image the loader mapped (its banks found from the image, not the size) needs no
+    // notice: every slot is mapped.
+    if image.is_some_and(|i| i.kind == eec_emu::CpuKind::I8065) {
+        return None;
+    }
     if size < 0x20 {
         Some((
             BannerKind::Warning,
@@ -919,15 +924,38 @@ mod tests {
     #[test]
     fn rom_size_notices() {
         for size in [0x2000, 0x4000, 0x8000, 0xE000, 0x10000] {
-            assert!(rom_size_notice("r.bin", size).is_none(), "size {size:#X}");
+            assert!(rom_size_notice("r.bin", size, None).is_none(), "size {size:#X}");
         }
-        assert!(matches!(rom_size_notice("r.bin", 1), Some((BannerKind::Warning, _))));
-        let (kind, text) = rom_size_notice("r.bin", 0x1F).unwrap();
+        assert!(matches!(rom_size_notice("r.bin", 1, None), Some((BannerKind::Warning, _))));
+        let (kind, text) = rom_size_notice("r.bin", 0x1F, None).unwrap();
         assert!(kind == BannerKind::Warning && text == "r.bin: 31 bytes, no interrupt vectors");
-        let (kind, text) = rom_size_notice("r.bin", 0x20).unwrap();
+        let (kind, text) = rom_size_notice("r.bin", 0x20, None).unwrap();
         assert!(kind == BannerKind::Info && text == "r.bin: 32 bytes, unmapped reads FF");
-        let (kind, text) = rom_size_notice("r.bin", 0xE001).unwrap();
+        let (kind, text) = rom_size_notice("r.bin", 0xE001, None).unwrap();
         assert!(kind == BannerKind::Info && text == "r.bin: 57345 bytes, first E000 mapped");
+        // A banked 8065 image (112 or 256 KB) is decided from its mapping, not its size.
+        for (size, map) in [(0x1C000, vec![1, 8]), (0x40000, vec![0, 1, 8, 9])] {
+            let info = eec_emu::image::ImageInfo { kind: eec_emu::CpuKind::I8065, size, bank_map: map, slot_size: 0x10000, detected_by: String::new(), checksum: None };
+            assert!(rom_size_notice("r.bin", size, Some(&info)).is_none(), "size {size:#X}");
+            assert!(rom_size_notice("r.bin", size, None).is_some(), "an unmapped {size:#X} still says so");
+        }
+    }
+
+    /// V2a: a banked 8065 image opens with no size notice (its banks are mapped from the image).
+    #[test]
+    fn banked_image_opens_without_a_banner() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+        if !corpus.is_dir() {
+            return;
+        }
+        for rel in ["CQAB1/roms/XDT2.BIN", "NGIC9/roms/12AF_NGIC9A5.256k.bin"] {
+            let rom = crate::machine::Rom::from_path(corpus.join(rel)).expect("in the corpus");
+            let (name, size) = (rom.name.clone(), rom.image.len());
+            let mut m = crate::test_library::machine();
+            m.load(rom).unwrap();
+            assert!(rom_size_notice(&name, size, m.cpu().and_then(|c| c.bus.image.as_ref())).is_none(), "{rel}");
+            assert!(m.periph_view().unwrap().expander.is_some(), "{rel}: the State pane shows the expander");
+        }
     }
 
     /// §3.1: the run state and the stop reason live in the run chip, coloured by severity.

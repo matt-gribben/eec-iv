@@ -18,6 +18,37 @@ const CELL_W: f32 = 20.0;
 /// The PSW flags shown as chips, in order.
 pub const FLAGS: [&str; 7] = ["Z", "N", "V", "VT", "C", "ST", "I"];
 
+/// The CPU column's pinned values: the stack pointer and the registers it lives in, an 8065's
+/// alternate stack pointer, the PSW in the processor's own layout, and an 8065's program and
+/// register banks (PSW.MB, PSW.RB).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pinned {
+    pub sp: u16,
+    pub sp_regs: usize,
+    pub asp: Option<u16>,
+    pub psw: u16,
+    pub banks: Option<(u8, u8)>,
+}
+
+/// [`Pinned`] for `cpu`: SP at 10-11 on an 8061; SP at 20-21 and ASP at 22-23 on an 8065.
+pub fn pinned(cpu: &eec_emu::Cpu) -> Pinned {
+    match cpu.kind() {
+        eec_emu::CpuKind::I8061 => Pinned { sp: cpu.sp(), sp_regs: 0x10, asp: None, psw: cpu.psw(), banks: None },
+        eec_emu::CpuKind::I8065 => {
+            let word = |a: u16| cpu.bus.peek65(8, a) as u16 | (cpu.bus.peek65(8, a + 1) as u16) << 8;
+            Pinned { sp: cpu.sp(), sp_regs: 0x20, asp: Some(word(0x22)), psw: cpu.psw(), banks: Some((cpu.r65.mb, cpu.r65.rb)) }
+        }
+    }
+}
+
+/// The glossary keys of the CPU column's header, SP and PSW on a CPU of `kind`.
+fn keys(kind: eec_emu::CpuKind) -> [&'static str; 3] {
+    match kind {
+        eec_emu::CpuKind::I8061 => ["cpu.CPU", "cpu.SP", "cpu.PSW"],
+        eec_emu::CpuKind::I8065 => ["cpu65.CPU", "cpu65.SP", "cpu65.PSW"],
+    }
+}
+
 /// While running, a register byte is highlighted when it changed within one window this long.
 pub const CHANGE_WINDOW: Duration = Duration::from_millis(250);
 
@@ -69,8 +100,9 @@ impl EecApp {
         let border = theme::border();
         let muted = theme::muted();
         let pal = theme::tok().c;
+        let kind = self.machine.cpu().map_or(eec_emu::CpuKind::I8061, |c| c.kind());
         let column = theme::probe(
-            v_flex().w(px(372.)).flex_none().h_full().border_r_1().border_color(border).child(theme::header_bar_tip("CPU", "cpu-title", glossary::text("cpu.CPU"))),
+            v_flex().w(px(372.)).flex_none().h_full().border_r_1().border_color(border).child(theme::header_bar_tip("CPU", "cpu-title", glossary::text(keys(kind)[0]))),
             "cpu",
         );
         let panel = v_flex().id("cpu-panel").flex_1().min_h_0().px(px(theme::tok().pad_pane)).pb_2();
@@ -81,6 +113,9 @@ impl EecApp {
 
         let f = cpu.f;
         let flags = FLAGS.into_iter().zip([f.z, f.n, f.v, f.vt, f.c, f.st, f.i]);
+        let pin = pinned(cpu);
+        // The SFRs end in row 00 on an 8061, row 20 on an 8065 (the stack pointers).
+        let last_sfr_row = pin.sp_regs >> 4;
         let regs = self.machine.regs();
         let changed = self.changed_regs();
         let hover = pal.hover;
@@ -99,7 +134,7 @@ impl EecApp {
                 .font_family(theme::mono())
                 .text_size(px(theme::tok().t_note))
                 // The SFRs end in row 00: a rule under it marks the boundary.
-                .when(r == 0, |d| d.border_b_1().border_color(pal.border_strong))
+                .when(r == last_sfr_row, |d| d.border_b_1().border_color(pal.border_strong))
                 .child(div().id(("reg-row", r)).w(px(28.)).text_color(muted).child(format!("{:X}0", r)).tooltip(theme::gloss("cpu.row")))
                 .children((0..16usize).map(|c| {
                     let a = r * 16 + c;
@@ -113,8 +148,8 @@ impl EecApp {
                         .when(changed[a], |d| d.text_color(pal.live).font_weight(FontWeight::SEMIBOLD))
                         .child(format!("{:02X}", regs[a]));
                     // The SFRs, the zero register and the stack pointer: definition, then address.
-                    match labels::sfr_name(a) {
-                        Some(_) => cell.tooltip(theme::tip(glossary::sfr(a))),
+                    match labels::sfr_name_for(kind, a) {
+                        Some(_) => cell.tooltip(theme::tip(glossary::sfr_for(kind, a))),
                         None if a < 2 => cell.tooltip(theme::tip(glossary::with("cpu.zero", "00-01"))),
                         None if a == 0x10 || a == 0x11 => cell.tooltip(theme::tip(glossary::with("cpu.SP", "10-11"))),
                         None => cell,
@@ -132,9 +167,17 @@ impl EecApp {
                     .gap_4()
                     // The PC the disassembly marks (while running, both at the last re-centre).
                     .child(theme::kv_tip("cpu-pc", "PC", format!("{:04X}", crate::panels::disasm::shown_pc(self.running(), self.pc_mark, cpu.pc)), glossary::text("cpu.PC")))
-                    .child(theme::kv_tip("cpu-sp", "SP", format!("{:04X}", cpu.sp()), glossary::text("cpu.SP")))
-                    .child(theme::kv_tip("cpu-psw", "PSW", format!("{:04X}", f.psw()), glossary::text("cpu.PSW"))),
+                    .child(theme::kv_tip("cpu-sp", "SP", format!("{:04X}", pin.sp), glossary::text(keys(kind)[1])))
+                    .children(pin.asp.map(|asp| theme::kv_tip("cpu-asp", "ASP", format!("{asp:04X}"), glossary::text("cpu65.ASP"))))
+                    .child(theme::kv_tip("cpu-psw", "PSW", format!("{:04X}", pin.psw), glossary::text(keys(kind)[2]))),
             )
+            .children(pin.banks.map(|(mb, rb)| {
+                h_flex()
+                    .gap_4()
+                    .pt_1()
+                    .child(theme::kv_tip("cpu-mb", "MB", format!("{mb:X}"), glossary::text("cpu65.MB")))
+                    .child(theme::kv_tip("cpu-rb", "RB", format!("{rb}"), glossary::text("cpu65.RB")))
+            }))
             .child(h_flex().gap_1().pt_1().children(flags.enumerate().map(|(i, (n, on))| {
                 theme::chip(n, on).id(("flag", i)).tooltip(theme::tip(glossary::text(&format!("flag.{n}"))))
             })))
@@ -162,8 +205,31 @@ impl EecApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHANGE_WINDOW, ChangeWindow};
+    use super::{CHANGE_WINDOW, ChangeWindow, pinned};
     use std::time::{Duration, Instant};
+
+    /// V2a: an 8065's CPU column shows SP at 20-21 and ASP at 22-23, and the PSW with MB = 8 and
+    /// RB = 0 after reset (PSW 0x6000, HWREF §6-5.3.7); an 8061's SP stays at 10-11.
+    #[test]
+    fn cpu_column_on_an_8065() {
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
+        if !corpus.is_dir() {
+            return;
+        }
+        let rom = std::fs::read(corpus.join("CQAB1/roms/XDT2.BIN")).expect("XDT2 is in the corpus");
+        let mut cpu = eec_emu::machine_with_rom(&rom).unwrap();
+        cpu.bus.mem[0x20] = 0x34;
+        cpu.bus.mem[0x21] = 0x12;
+        cpu.bus.mem[0x22] = 0x78;
+        cpu.bus.mem[0x23] = 0x56;
+        let p = pinned(&cpu);
+        assert_eq!((p.sp, p.sp_regs, p.asp, p.banks), (0x1234, 0x20, Some(0x5678), Some((8, 0))));
+        assert_eq!(p.psw & 0x3F00, 8 << 10, "MB 8, RB 0 in the PSW");
+        assert!(crate::labels::sfr_name_for(eec_emu::CpuKind::I8065, 0x23).is_some() && crate::labels::sfr_name_for(eec_emu::CpuKind::I8061, 0x23).is_none());
+        let a9l = std::fs::read(corpus.join("GUFB/roms/A9L.bin")).expect("A9L is in the corpus");
+        let p = pinned(&eec_emu::machine_with_rom(&a9l).unwrap());
+        assert_eq!((p.sp_regs, p.asp, p.banks), (0x10, None, None));
+    }
 
     /// L6: running, a byte is lit for the whole window after the one it changed in, and only
     /// then; nothing is lit before the first window closes or after a restart.

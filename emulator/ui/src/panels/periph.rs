@@ -14,6 +14,7 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 
@@ -248,6 +249,31 @@ impl EecApp {
                     theme::indicator(format!("{n} {name} {:.0}%", duty * 100.0), duty > 0.0, theme::Role::Ok).id(("dco-ch", n)).tooltip(theme::tip(about))
                 })))
         });
+        // An 8065's I/O expander: LSO A-D and LSI A-D, eight lamps each, drawn disabled while
+        // memory expansion is off; and the input model, a host setting shown as an indicator.
+        let expander = v.expander.as_ref().map(|e| {
+            let off = (!e.enabled).then(|| glossary::text("state.Expander off"));
+            let row = |dir: &'static str, i: usize, byte: u8| {
+                let name = format!("{dir} {}", ["A", "B", "C", "D"][i]);
+                let about = glossary::join(glossary::text(&format!("state.{name}")), off.unwrap_or(""));
+                let lamps = h_flex().gap_1().children((0..8).rev().map(move |b| theme::lamp_dot(byte >> b & 1 == 1, theme::DOT, theme::Role::Ok, false)));
+                h_flex()
+                    .gap_2()
+                    .when(off.is_some(), |d| d.opacity(theme::DISABLED_ALPHA))
+                    .id(SharedString::from(format!("exp-{dir}-{i}")))
+                    .child(div().w(px(44.)).text_size(px(theme::tok().t_note)).text_color(muted).child(name))
+                    .child(div().w(px(18.)).font_family(theme::mono()).text_size(px(theme::tok().t_note)).child(format!("{byte:02X}")))
+                    .child(lamps)
+                    .tooltip(theme::tip(about))
+            };
+            v_flex()
+                .gap_1()
+                .pt_1()
+                .child(theme::probe(theme::kv_tip("state-expander", "Expander", if e.enabled { "On" } else { "Off" }, glossary::text("state.Expander")), "state-expander"))
+                .children((0..4).map(|i| row("LSO", i, e.lso[i])))
+                .children((0..4).map(|i| row("LSI", i, e.lsi[i])))
+                .child(theme::kv_tip("state-lsi-model", "LSI model", e.model.clone(), glossary::text("state.LSI model")))
+        });
         let taken: Vec<String> =
             v.interrupts.iter().enumerate().filter(|(_, n)| **n > 0).map(|(b, n)| format!("{} {}", INT_BITS[b], group(*n))).collect();
 
@@ -277,6 +303,7 @@ impl EecApp {
             .child(theme::kv_tip("state-bidi", "BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), glossary::join(&glossary::sfr(0x03), glossary::text("state.latch"))).pt_1())
             .child(bidi_lamps)
             .children(duce)
+            .children(expander)
             .child(theme::section_tip("Timer and interrupts", "state-timer-section", glossary::text("state.Timer and interrupts")))
             .child(
                 h_flex()

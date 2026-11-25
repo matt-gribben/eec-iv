@@ -103,6 +103,9 @@ pub enum Command {
     Run(RunLength),
     SetAd { channel: u8, counts: u16 },
     SetHsi { pins: u8 },
+    /// The I/O expander's input model on an 8065 image (`loopback`, the default; `echo`;
+    /// `fixed:AA,BB,CC,DD`). A host setting, not a ROM fact (EEC-V build plan D7).
+    SetLsi { model: LsiModel },
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
     /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
@@ -336,6 +339,7 @@ impl Command {
                 put("counts", (*counts).into());
             }
             Command::SetHsi { pins } => put("pins", (*pins).into()),
+            Command::SetLsi { model } => put("lsi_model", model.name().into()),
             Command::SetPipRpm { rpm, pips_per_rev } => {
                 put("rpm", Value::Num(*rpm));
                 if let Some(p) = pips_per_rev {
@@ -477,6 +481,7 @@ impl Command {
             | Command::Run(_)
             | Command::SetAd { .. }
             | Command::SetHsi { .. }
+            | Command::SetLsi { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
             | Command::Plant(_)
@@ -512,6 +517,7 @@ impl Command {
             Command::Run(_) => "run",
             Command::SetAd { .. } => "set_ad",
             Command::SetHsi { .. } => "set_hsi",
+            Command::SetLsi { .. } => "set_lsi",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
             Command::Inputs => "inputs",

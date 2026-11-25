@@ -160,7 +160,7 @@ const P3M_LOGGED: [Option<u32>; 10] = [
 fn v002_matches_the_p3m_log_with_a0_ignored() {
     for (&(bit, addr, bytes, name), logged) in RESULTS.iter().zip(P3M_LOGGED) {
         let Some(c) = run_with("0x100_v002.bin", 1 << bit, WordDirectA0::IgnoredEvenBank, |c| {
-            c.bus.x65.as_deref_mut().unwrap().lsi = LsiModel::Fixed([0x00, 0x00, 0x00, 0x02]);
+            c.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::Fixed([0x00, 0x00, 0x00, 0x02]));
             c.bus.periph.set_hsi_pins(0xDE);
         }) else {
             return;

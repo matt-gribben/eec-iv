@@ -42,7 +42,7 @@ impl<F: FnMut() -> bool> StepHook for Debugger<'_, F> {
             if trace.len() >= TRACE_LEN {
                 trace.pop_front();
             }
-            trace.push_back(TraceEntry { n: cpu.stats.instructions, states: cpu.states, sp: cpu.sp(), psw: cpu.f.psw(), instr: cpu.decode_at(cpu.pc) });
+            trace.push_back(TraceEntry { n: cpu.stats.instructions, states: cpu.states, sp: cpu.sp(), psw: cpu.psw(), instr: cpu.decode_at(cpu.pc) });
         }
     }
 

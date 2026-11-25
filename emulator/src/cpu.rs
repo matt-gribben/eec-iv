@@ -685,6 +685,24 @@ impl Cpu {
         event
     }
 
+    /// `states` machine states with the CPU stopped and its clock running (faults M4's
+    /// `Crash{Halt}`): the peripherals and the watchdog run, no instruction does, so a watchdog
+    /// that is not serviced resets the CPU as it would after an instruction. Unpowered time is
+    /// `Periph::tick_unpowered`, not this.
+    pub fn tick_halted(&mut self, states: u32) -> Event {
+        if self.kind() == CpuKind::I8065 {
+            return if self.clock65(states) { Event::WatchdogReset } else { Event::None };
+        }
+        self.states += states as u64;
+        self.bus.periph.tick(states);
+        if self.bus.periph.watchdog_expired {
+            self.stats.watchdog_resets += 1;
+            self.reset();
+            return Event::WatchdogReset;
+        }
+        Event::None
+    }
+
     pub(crate) fn alu(&mut self, op: AluOp, b: u32, a: u32, size: Size) -> u32 {
         match op {
             AluOp::And => {

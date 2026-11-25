@@ -18,13 +18,21 @@
 //!   bank 8 (INFERENCE, plan M2). There is no roll-over at 0xFFFF.
 //!
 //! Interrupts and the 8065's own timers, HSO CAM, HSI FIFO and A/D pipelines are not modelled
-//! here (plan phase V2). The SFRs that share function with the 8061 (LSO, BIDI, immediate A/D,
-//! the 16-bit master timer, HSI sample/mask/holding, HSO command/time) are passed to the 8061
-//! [`crate::periph::Periph`]. The 8065 watchdog is modelled here ([`Ext65::watchdog_tick`]),
-//! because its period and its servicing rule differ from the 8061's.
+//! here yet (EEC-V build plan V2b-V2f). The SFRs that share function with the 8061 (LSO, BIDI,
+//! immediate A/D, the 16-bit master timer, HSI sample/mask/holding, HSO command/time) are passed
+//! to the 8061 [`crate::periph::Periph`], ticked through [`Ext65::tick`]. The 8065 watchdog is
+//! modelled here ([`Ext65::watchdog_tick`]), because its period and its servicing rule differ
+//! from the 8061's.
+//!
+//! The common space below 0x2000 holds device windows (build plan D8, [`WINDOWS`]): reads there
+//! return the host's default and every access is counted ([`Stats65::windows`]). The expander's
+//! inputs follow its outputs by the traced loopback rule ([`LsiModel::Loopback`], D7).
 
 use crate::bus::Bus;
 use crate::image::BOOT_BANK;
+use crate::periph::Periph;
+use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 /// Which bank-select group an external access uses.
@@ -57,23 +65,123 @@ pub enum WordDirectA0 {
 }
 
 /// What the 8065 reads from its low-speed serial inputs (I/O expander bytes A-D at 0x15, 0x17,
-/// 0x19, 0x1D). The external expander chip is UNKNOWN (plan §3.4); V2 makes this a profile value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// 0x19, 0x1D). The external expander chip is UNKNOWN (plan §3.4); the default is the rule the
+/// ROMs' own checks trace (build plan D7). A host setting, logged ([`Ext65::set_lsi_model`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LsiModel {
-    /// Fixed input levels. The default is all ones, as if every input were pulled high
-    /// (INFERENCE; nothing documents the idle level). With it, the banked images stall in their
-    /// expander loopback test (plan §3.4).
+    /// LSI A = (LSO A & 0x7F), with bit 7 set unless (LSO A & 0x84) = 0x84; LSI B-D read 0. It
+    /// meets every LSI A check the family notes list in the eight traced families (H1-H3:
+    /// 0xE4 → 0x64, 0xE5 → 0x65 in the low 7 bits, code|0x40 → code|0xC0, 0xE7 → 0x67,
+    /// 0xE1 → 0xE1; `research/02-processors/8065/v2-groundwork/README.md` §f.1, CDAN4-67).
+    /// Strategy-neutral: a rule, not a table.
+    #[default]
+    Loopback,
+    /// Fixed input levels, as if every input were held (`fixed:FF,FF,FF,FF` is all pulled high;
+    /// with it the banked images stall in their expander loopback test, plan §3.4).
     Fixed([u8; 4]),
     /// Byte A reads back the last byte written to LSO A with bit 7 set; B-D read 0xFF. A test
-    /// responder only: it is the guess that gets the banked images past their boot checks
-    /// (plan §3.4 "echo model"); it is not a model of any known chip.
+    /// responder only (plan §3.4 "echo model"); it fails the tick loopback (H1: 0xE4 must read
+    /// back 0x64).
     EchoA,
 }
 
-impl Default for LsiModel {
-    fn default() -> Self {
-        LsiModel::Fixed([0xFF; 4])
+impl LsiModel {
+    /// The bytes LSI A-D read with LSO A-D at `lso`.
+    pub fn inputs(&self, lso: [u8; 4]) -> [u8; 4] {
+        match *self {
+            LsiModel::Loopback => {
+                let a = lso[0] & 0x7F | if lso[0] & 0x84 == 0x84 { 0 } else { 0x80 };
+                [a, 0, 0, 0]
+            }
+            LsiModel::Fixed(v) => v,
+            LsiModel::EchoA => [(lso[0] & 0x7F) | 0x80, 0xFF, 0xFF, 0xFF],
+        }
     }
+
+    /// The model's name as eec-run, eec-bench and the session take it: `loopback`, `echo` or
+    /// `fixed:AA,BB,CC,DD` (hex bytes A-D).
+    pub fn name(&self) -> String {
+        match self {
+            LsiModel::Loopback => "loopback".into(),
+            LsiModel::EchoA => "echo".into(),
+            LsiModel::Fixed(v) => format!("fixed:{:02X},{:02X},{:02X},{:02X}", v[0], v[1], v[2], v[3]),
+        }
+    }
+
+    /// Parses [`LsiModel::name`]'s forms.
+    pub fn parse(s: &str) -> Result<LsiModel, String> {
+        match s {
+            "loopback" => return Ok(LsiModel::Loopback),
+            "echo" => return Ok(LsiModel::EchoA),
+            _ => {}
+        }
+        let bad = || format!("lsi model must be loopback, echo or fixed:AA,BB,CC,DD (hex), not {s:?}");
+        let bytes = s.strip_prefix("fixed:").ok_or_else(bad)?;
+        let v: Vec<u8> = bytes.split(',').map(|b| u8::from_str_radix(b.trim(), 16)).collect::<Result<_, _>>().map_err(|_| bad())?;
+        let v: [u8; 4] = v.try_into().map_err(|_| bad())?;
+        Ok(LsiModel::Fixed(v))
+    }
+}
+
+/// Machine states between two refreshes of the expander's serial shift: an LSO write is seen on
+/// LSI after the next refresh, not at once (HWREF expander section; build plan V2a).
+pub const EXPANDER_REFRESH_STATES: u64 = 32;
+
+/// What a device window below 0x2000 is (build plan D8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum WindowKind {
+    /// An external device: reads return the host default 0x00, writes are counted and dropped.
+    /// 0x0C00-0x0C9F: every untimed poll there waits for bit 3 = 0 (H13, v2r-items.md item 3);
+    /// 0x1F00 and 0x1FFF.
+    Device,
+    /// The CART/EBC companion at 0x0F00-0x0F3F, silent: reads 0x00, so its register 0x54 never
+    /// reads 2 and the companion's interrupt stays masked (H4).
+    Companion,
+    /// DUCE and HLOS at 0x0F40-0x0F7F: RAM until V2g models the HLOS countdown (D15); counted.
+    DuceHlos,
+}
+
+/// One device window ([`WINDOWS`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Window {
+    pub range: RangeInclusive<u16>,
+    pub kind: WindowKind,
+}
+
+/// The default window map for every 8065 image (build plan D8). A per-image map
+/// (`[machine] mmio`) is V4a. 0x1F1C stays RAM; `[0x0D01]` is plain RAM (H6).
+pub const WINDOWS: [Window; 5] = [
+    Window { range: 0x0C00..=0x0C9F, kind: WindowKind::Device },
+    Window { range: 0x0F00..=0x0F3F, kind: WindowKind::Companion },
+    Window { range: 0x0F40..=0x0F7F, kind: WindowKind::DuceHlos },
+    Window { range: 0x1F00..=0x1F00, kind: WindowKind::Device },
+    Window { range: 0x1FFF..=0x1FFF, kind: WindowKind::Device },
+];
+
+/// The window `addr` falls in, if any.
+#[inline]
+pub fn window_at(addr: u16) -> Option<WindowKind> {
+    match addr {
+        0x0C00..=0x0C9F | 0x1F00 | 0x1FFF => Some(WindowKind::Device),
+        0x0F00..=0x0F3F => Some(WindowKind::Companion),
+        0x0F40..=0x0F7F => Some(WindowKind::DuceHlos),
+        _ => None,
+    }
+}
+
+/// The data-bank-1 range kept as RAM on an image whose bank 1 holds 0xFF there (D8's content
+/// rule: 27 images, RZASA's init writes there; CDAN4, CDAN6 and CQAB1 hold code or data).
+pub const BANK1_RAM: RangeInclusive<u16> = 0xF000..=0xF4FF;
+
+/// What the host chose or found for an 8065 machine, in order (`Ext65::log`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HostNote {
+    /// The expander input model.
+    Lsi(LsiModel),
+    /// Bank 1 holds 0xFF through [`BANK1_RAM`], so data-bank-1 writes there are kept as RAM.
+    Bank1Ram,
+    /// The first data-bank-1 write into [`BANK1_RAM`] (bank-1 RAM in use).
+    Bank1RamWritten { addr: u16 },
 }
 
 /// Machine states between overflows of master I/O timer bit 7 into bit 8: the timer counts once
@@ -111,8 +219,12 @@ pub struct Stats65 {
     /// Writes into the ROM window, and the last (bank, address, value).
     pub rom_writes: u64,
     pub last_rom_write: Option<(u8, u16, u8)>,
+    /// ROM writes by (bank, address), counted (X5: the ROM-write log).
+    pub rom_write_log: BTreeMap<(u8, u16), u64>,
     /// Byte reads of the LSI registers (expander inputs).
     pub lsi_reads: u64,
+    /// Device-window accesses by (address, write), counted ([`WINDOWS`]).
+    pub windows: BTreeMap<(u16, bool), u64>,
 }
 
 /// The 8065 part of the machine: banks, bank-select state and the SFRs that the 8061
@@ -135,9 +247,18 @@ pub struct Ext65 {
     /// ROMBANK latch for the data operand of the instruction being executed.
     pub rombank: Option<u8>,
     pub word_direct_a0: WordDirectA0,
-    pub lsi: LsiModel,
+    /// The expander's input model ([`Ext65::set_lsi_model`]).
+    lsi: LsiModel,
     /// Last bytes written to LSO expander registers A-D (0x15, 0x17, 0x19, 0x1D).
     pub lso_exp: [u8; 4],
+    /// LSI A-D as the last expander refresh shifted them in ([`EXPANDER_REFRESH_STATES`]).
+    pub lsi_in: [u8; 4],
+    /// Machine states since reset, for the expander refresh.
+    pub expander_states: u64,
+    /// Data-bank-1 RAM over [`BANK1_RAM`], where the image's bank 1 is 0xFF there (D8).
+    pub bank1_ram: Option<Box<[u8]>>,
+    /// What the host chose and found, in order ([`HostNote`]).
+    pub log: Vec<HostNote>,
     /// Timed A/D command (byte write 0x07). No timed conversion is modelled (V2).
     pub timed_ad_cmd: u8,
     /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14). A read of 0x1B
@@ -167,6 +288,17 @@ impl Ext65 {
                 b[*n as usize & 0xF] = Some(Arc::new(m.clone()));
             }
         }
+        // D8's content rule: bank 1 all 0xFF over the RAM range.
+        let bank1_ram = banks
+            .iter()
+            .find(|(n, _)| *n == 1)
+            .filter(|(_, m)| m.get(*BANK1_RAM.start() as usize..=*BANK1_RAM.end() as usize).is_some_and(|r| r.iter().all(|&v| v == 0xFF)))
+            .map(|_| vec![0xFF; BANK1_RAM.len()].into_boxed_slice());
+        let lsi = LsiModel::default();
+        let mut log = vec![HostNote::Lsi(lsi)];
+        if bank1_ram.is_some() {
+            log.push(HostNote::Bank1Ram);
+        }
         Ext65 {
             banks: b,
             boot_in_mem,
@@ -175,8 +307,12 @@ impl Ext65 {
             expand: false,
             rombank: None,
             word_direct_a0: WordDirectA0::default(),
-            lsi: LsiModel::default(),
+            lsi,
             lso_exp: [0; 4],
+            lsi_in: lsi.inputs([0; 4]),
+            expander_states: 0,
+            bank1_ram,
+            log,
             timed_ad_cmd: 0,
             watchdog_reset_flag: false,
             watchdog_running: false,
@@ -195,6 +331,31 @@ impl Ext65 {
         self.watchdog_running = false;
         self.watchdog_count = 0;
         self.timer_states = 0;
+        self.expander_states = 0;
+    }
+
+    /// The expander's input model.
+    pub fn lsi_model(&self) -> LsiModel {
+        self.lsi
+    }
+
+    /// Chooses the expander's input model (a host setting), logged; the inputs follow at once.
+    pub fn set_lsi_model(&mut self, m: LsiModel) {
+        self.lsi = m;
+        self.lsi_in = m.inputs(self.lso_exp);
+        self.log.push(HostNote::Lsi(m));
+    }
+
+    /// The 8065's clock for `states` machine states: the expander refresh, then the 8061
+    /// peripherals the 8065 still shares (build plan D5's staged handover). Called only from
+    /// `Cpu` (after an instruction, and from `Cpu::tick_halted`), never for unpowered time.
+    pub fn tick(&mut self, periph: &mut Periph, states: u32) {
+        let before = self.expander_states / EXPANDER_REFRESH_STATES;
+        self.expander_states += states as u64;
+        if self.expander_states / EXPANDER_REFRESH_STATES != before {
+            self.lsi_in = self.lsi.inputs(self.lso_exp);
+        }
+        periph.tick(states);
     }
 
     /// A byte reference to 0x05 (read or write) clears the watchdog; the first write since reset
@@ -238,12 +399,10 @@ impl Ext65 {
         (bank == BOOT_BANK && self.boot_in_mem) || self.banks[bank as usize & 0xF].is_some()
     }
 
-    fn lsi_value(&self, i: usize) -> u8 {
-        match self.lsi {
-            LsiModel::Fixed(v) => v[i],
-            LsiModel::EchoA if i == 0 => (self.lso_exp[0] & 0x7F) | 0x80,
-            LsiModel::EchoA => 0xFF,
-        }
+    /// Data-bank-1 RAM at `addr`, where the content rule keeps it ([`BANK1_RAM`]).
+    #[inline]
+    fn bank1_ram_at(&self, bank: u8, addr: u16) -> Option<usize> {
+        (bank == 1 && BANK1_RAM.contains(&addr) && self.bank1_ram.is_some()).then(|| (addr - BANK1_RAM.start()) as usize)
     }
 }
 
@@ -286,8 +445,8 @@ impl Bus {
     /// b2 HSI data available, b3 immediate A/D done, b4 memory expansion enable, b5 HSO time/count
     /// read register full, b6 timed A/D done, b7 HSO output holding buffer full.
     /// - b0, b2, b3 come from the 8061 peripheral model (same meaning);
-    /// - b1 uses the 8065 threshold on the 8061 FIFO (12 of 15 used; the 8061 FIFO holds 11, so
-    ///   it never sets until V2 models the 15-deep FIFO);
+    /// - b1 uses the 8065 threshold (12 of 15 used) on the 8061 FIFO the 8065 still shares; that
+    ///   FIFO holds 11, so b1 never sets until V2f's 15-deep FIFO (io-timing D20);
     /// - b5 and b6 read 1: there is no HSO read register or timed A/D in V1, and 1 is the idle
     ///   value every logged P3M/VILE sample shows (FACT: `0x100_v002` logs, 0x0A = 0x68);
     /// - b7 reads 0 (no separate holding-buffer model in V1).
@@ -297,35 +456,45 @@ impl Bus {
         (p & 0x0D) | b1 | if self.x65().expand { 0x10 } else { 0 } | 0x20 | 0x40
     }
 
-    /// Byte read of an 8065 SFR (0x00-0x23) with its side effects.
+    /// Byte read of an 8065 SFR (0x00-0x23) with its side effects: the value is
+    /// [`Bus::sfr65_peek8`]'s.
     pub fn sfr65_read8(&mut self, a: u8) -> u8 {
         match a {
-            0x00 | 0x01 => 0,
             0x05 => {
                 self.x65m().watchdog_reference(false);
                 self.periph.watchdog_kicks += 1;
                 self.periph.read_sfr(a)
             }
             0x02..=0x04 | 0x06 | 0x0B..=0x0E => self.periph.read_sfr(a),
+            0x1B => {
+                let v = self.sfr65_peek8(a);
+                self.x65m().watchdog_reset_flag = false;
+                v
+            }
+            0x15 | 0x17 | 0x19 | 0x1D => {
+                self.x65m().stats.lsi_reads += 1;
+                self.sfr65_peek8(a)
+            }
+            _ => self.sfr65_peek8(a),
+        }
+    }
+
+    /// What a byte read of an 8065 SFR returns, without its side effects (a debugger's view: a
+    /// peek equals a CPU read).
+    pub fn sfr65_peek8(&self, a: u8) -> u8 {
+        match a {
+            0x00 | 0x01 => 0,
+            0x02..=0x06 | 0x0B..=0x0E => self.periph.peek_sfr(a),
             // Byte 0x07: timed A/D result low; byte 0x0F: timed A/D result high (Table 6-5).
             0x07 | 0x0F => 0,
             0x0A => self.ios65(),
             0x11 => self.x65().bank_select,
-            // Master I/O timer high byte: the 16-bit 8061 timer has none (24-bit timer is V2).
+            // Master I/O timer high byte: the 16-bit 8061 timer has none (24-bit timer is V2d).
             0x13 => 0,
             // HSO used slot count: all 30 slots free (the reset value 0001_1110, FACT: HWREF
-            // 6-39; the 8065 CAM is V2) and the watchdog-reset flag in bit 6.
-            0x1B => {
-                let x = self.x65m();
-                let v = 0x1E | if x.watchdog_reset_flag { 0x40 } else { 0 };
-                x.watchdog_reset_flag = false;
-                v
-            }
-            0x15 | 0x17 | 0x19 | 0x1D => {
-                let x = self.x65m();
-                x.stats.lsi_reads += 1;
-                x.lsi_value(lsi_index(a))
-            }
+            // 6-39; the 8065 CAM is V2e) and the watchdog-reset flag in bit 6.
+            0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
+            0x15 | 0x17 | 0x19 | 0x1D => self.x65().lsi_in[lsi_index(a)],
             _ => self.mem[a as usize],
         }
     }
@@ -395,6 +564,10 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_read8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
+            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
+                *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
+                self.window_peek(addr)
+            }
             0x0024..=0x1FFF => self.mem[addr as usize],
             _ => {
                 let x = self.x65m();
@@ -402,8 +575,23 @@ impl Bus {
                 if !x.has_bank(b) {
                     x.stats.absent_bank_reads += 1;
                 }
+                if space != Space::Fetch {
+                    if let Some(i) = x.bank1_ram_at(b, addr) {
+                        return x.bank1_ram.as_ref().expect("checked")[i];
+                    }
+                }
                 self.rom65(b, addr)
             }
+        }
+    }
+
+    /// What a read in a device window returns ([`WindowKind`]): the host default 0x00 for a
+    /// device or the silent companion; RAM for DUCE and HLOS until V2g.
+    #[inline]
+    fn window_peek(&self, addr: u16) -> u8 {
+        match window_at(addr) {
+            Some(WindowKind::DuceHlos) | None => self.mem[addr as usize],
+            Some(WindowKind::Device | WindowKind::Companion) => 0x00,
         }
     }
 
@@ -418,17 +606,36 @@ impl Bus {
     }
 
     /// Byte write at a 16-bit address on an 8065 machine. ROM is write-protected (writes are
-    /// counted by bank).
+    /// counted by bank and address); data-bank-1 RAM keeps its writes where the content rule
+    /// holds ([`BANK1_RAM`]); a device window counts its writes and drops them (DUCE and HLOS
+    /// keep theirs until V2g).
     pub fn write65(&mut self, addr: u16, v: u8, space: Space) {
         match addr {
             0x0000..=0x0023 => self.sfr65_write8(addr as u8, v),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
+            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
+                *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
+                if window_at(addr) == Some(WindowKind::DuceHlos) {
+                    self.mem[addr as usize] = v;
+                }
+            }
             0x0024..=0x1FFF => self.mem[addr as usize] = v,
             _ => {
                 let x = self.x65m();
                 let b = x.bank_for(space);
+                if space != Space::Fetch {
+                    if let Some(i) = x.bank1_ram_at(b, addr) {
+                        let ram = x.bank1_ram.as_mut().expect("checked");
+                        if !x.log.iter().any(|n| matches!(n, HostNote::Bank1RamWritten { .. })) {
+                            x.log.push(HostNote::Bank1RamWritten { addr });
+                        }
+                        ram[i] = v;
+                        return;
+                    }
+                }
                 x.stats.rom_writes += 1;
                 x.stats.last_rom_write = Some((b, addr, v));
+                *x.stats.rom_write_log.entry((b, addr)).or_default() += 1;
             }
         }
     }
@@ -442,21 +649,18 @@ impl Bus {
         self.write65(a1, (v >> 8) as u8, space);
     }
 
-    /// Byte at `addr` without side effects, as an 8065 instruction fetch would see it from
-    /// `bank` (below 0x2000 the common space).
+    /// Byte at `addr` without side effects, as an 8065 data read from `bank` would see it
+    /// (below 0x2000 the common space): a peek equals a CPU read.
     pub fn peek65(&self, bank: u8, addr: u16) -> u8 {
         match addr {
-            0x0000..=0x0023 => match addr as u8 {
-                0x00 | 0x01 => 0,
-                0x0A => self.ios65(),
-                0x11 => self.x65().bank_select,
-                0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
-                a @ (0x02..=0x0F) => self.periph.peek_sfr(a),
-                a => self.mem[a as usize],
-            },
+            0x0000..=0x0023 => self.sfr65_peek8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
+            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => self.window_peek(addr),
             0x0024..=0x1FFF => self.mem[addr as usize],
-            _ => self.rom65(bank, addr),
+            _ => match self.x65().bank1_ram_at(bank, addr) {
+                Some(i) => self.x65().bank1_ram.as_ref().expect("checked")[i],
+                None => self.rom65(bank, addr),
+            },
         }
     }
 }

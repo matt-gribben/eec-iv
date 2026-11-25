@@ -48,6 +48,7 @@
 //! in the session state, so snapshots and replays carry it, and the client runs the machine
 //! through the same loop as `run` (plant, table cursor, output harvest).
 
+use crate::bus65::LsiModel;
 use crate::cpu::Cpu;
 use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
 use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionChoice};
@@ -451,6 +452,10 @@ impl Session {
             } else {
                 self.log_truncated = true;
             }
+            // An 8065 load names its expander model, so a replay runs on the same one.
+            if let Some(m) = self.cpu().and_then(|c| c.bus.x65.as_deref()).map(|x| x.lsi_model()).filter(|_| is_load) {
+                self.log.push(Command::SetLsi { model: m }.to_value());
+            }
         }
         r
     }
@@ -472,6 +477,7 @@ impl Session {
             Command::Run(len) => self.run(len),
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
+            Command::SetLsi { model } => self.set_lsi(model),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
             Command::Inputs => Ok(self.inputs()),
@@ -1008,6 +1014,12 @@ impl Session {
             Value::Null
         };
         Ok(map([("channel", channel.into()), ("counts", counts.into()), ("applied", (!owned).into()), ("note", note)]))
+    }
+
+    fn set_lsi(&mut self, model: LsiModel) -> Response {
+        let x = self.st_mut().cpu.bus.x65.as_deref_mut().ok_or("set_lsi: the image is 8061 code, which has no I/O expander")?;
+        x.set_lsi_model(model);
+        Ok(map([("lsi_model", model.name().into())]))
     }
 
     fn set_hsi(&mut self, pins: u8) -> Response {
