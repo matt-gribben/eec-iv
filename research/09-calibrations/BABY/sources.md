@@ -8,7 +8,7 @@ Access date: **2026-08-03**.
 |---|--------|-----|--------------|
 | S1 | ATC Drivetrain UK — Scorpio Petrol ECU | https://www.atcdrivetrain.co.uk/c/ford-scorpio-petrol-ecu | **FACT:** BABY = 91GB-12A650-AC, EMA-100, Cosworth 24V 2.9, 91–93; ATP XEF1GBAC |
 | S2 | Car Electronics UK — EMA-100 | https://carelectronicsuk.com/products/ford-scorpio-ecu-ema-100repair-service | **FACT:** BABY / 91GB-12A650-AC |
-| S3 | xanthefin EEC-IV list | https://xanthe.cc/?lang=en&a=09 | **FACT:** BABY → 91GB-12A650-AC, EMA-100, Scorpio Cosworth 2.9, 91–93 |
+| S3 | xanthefin EEC-IV list | https://xanthe.cc/?lang=en&a=09 | **FACT:** BABY → 91GB-12A650-AC, EMA-100, Scorpio Cosworth 2.9, 91–93. Live URL dead 2026-11-25 (unrelated home page); Wayback 20260312044215 of `?lang=fi&a=09` (https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09) holds the row. |
 
 ## Field / wiring / interchange
 

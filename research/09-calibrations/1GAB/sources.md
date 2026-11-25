@@ -8,7 +8,7 @@ Access date: **2026-08-03**.
 |---|--------|-----|--------------|
 | S1 | ATC Drivetrain UK — Scorpio Petrol ECU | https://www.atcdrivetrain.co.uk/c/ford-scorpio-petrol-ecu | **FACT:** 1GAB, EMA-100, Cosworth 24V 2.9, 91–93; OE/VM AA/AB pairing; ATP XEF1GBAB |
 | S2 | Car Electronics UK — EMA-100 | https://carelectronicsuk.com/products/ford-scorpio-ecu-ema-100repair-service | **FACT:** 1GAB listed with 91GB-12A650-AA / AB |
-| S3 | xanthefin EEC-IV list | https://xanthe.cc/?lang=en&a=09 | **FACT:** 1GAB → 91GB-12A650-AB, EMA-100, Scorpio Cosworth 2.9, 91–93 |
+| S3 | xanthefin EEC-IV list | https://xanthe.cc/?lang=en&a=09 | **FACT:** 1GAB → 91GB-12A650-AB, EMA-100, Scorpio Cosworth 2.9, 91–93. Live URL dead 2026-11-25 (unrelated home page); Wayback 20260312044215 of `?lang=fi&a=09` (https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09) holds the row. |
 | S4 | Locost Builders — EEC-IV module testing | https://www.locostbuilders.co.uk/viewthread.php?tid=215236 | Quotes ATC-style 1GAB / EMA-100 row |
 
 ## Family / BOA vs BOB
