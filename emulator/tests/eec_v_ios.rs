@@ -625,3 +625,182 @@ fn w4d2_runs_at_six_million() {
     // 1500 rpm x 4 PIPs = 100 Hz: half a period is 30,000 states at 6 MHz (25,000 at 5 MHz).
     assert_eq!(out.get("half_period_states").and_then(Value::as_i64), Some(30_000));
 }
+
+// ------------------------------------------------------------------------- V2e: the HSO CAM
+
+use eec_emu::periph65::{hso_priority, Cam65, CAM_SLOTS};
+
+/// Loads `cmd` at `time` through the SFRs, as the ROMs do (time word 0x0E, then command 0x0D).
+fn hso(cpu: &mut Cpu, time: u16, cmd: u8) {
+    cpu.bus.write65w(0x0E, time, Space::Data);
+    cpu.bus.write65(0x0D, cmd, Space::Data);
+}
+
+/// Runs the clock until the master timer's low word is `t` (and one count past).
+fn clock_to(cpu: &mut Cpu, t: u16) {
+    for _ in 0..0x20000 {
+        if cpu.bus.x65.as_deref().unwrap().master_timer() as u16 == t.wrapping_add(1) {
+            return;
+        }
+        cpu.tick_halted(32);
+    }
+    panic!("timer never reached {t:04x}");
+}
+
+#[test]
+fn cam_has_30_usable_slots() {
+    let mut c = Cam65::default();
+    for i in 0..CAM_SLOTS + 1 {
+        c.write_command(i as u8);
+    }
+    c.load();
+    assert_eq!((c.used(), c.full(), c.hold.is_some()), (30, true, true), "30 slots, the 31st waits in the buffer");
+}
+
+/// T (bit 7) raises the code's priority: 0x96 raises p30, 0x16 does not.
+#[test]
+fn t_bit_raises_the_codes_priority() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0040, 0x16);
+    hso(&mut cpu, 0x0050, 0x96);
+    clock_to(&mut cpu, 0x0045);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 30 & 1, 0, "0x16 raised nothing");
+    clock_to(&mut cpu, 0x0050);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 30 & 1, 1, "0x96 raised p30");
+    assert_eq!(cpu.bus.periph.hso_fired, 2, "both executed and logged");
+}
+
+/// The boot reservation writes command = slot number with no T (0x11, 0x13, 0x15, 0x17,
+/// CDAN6-53): nothing pending.
+#[test]
+fn boot_reservation_codes_without_t_leave_pending_clear() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    for (i, cmd) in [0x11u8, 0x13, 0x15, 0x17].into_iter().enumerate() {
+        hso(&mut cpu, 0x0020 + i as u16, cmd);
+    }
+    clock_to(&mut cpu, 0x0030);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending, 0);
+}
+
+/// An injector start 0xA0+n (S/R and T) raises pn and sets pin n; 0x20+n raises nothing.
+#[test]
+fn an_a0_plus_n_start_raises_p_n() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0040, 0xA3);
+    hso(&mut cpu, 0x0040, 0x24);
+    clock_to(&mut cpu, 0x0040);
+    let p = cpu.bus.x65.as_deref().unwrap().irq.pending;
+    assert_eq!((p >> 3 & 1, p >> 4 & 1), (1, 0));
+    assert_eq!(cpu.bus.periph.hso_pins & 0x18, 0x18, "both pins set (bit 5)");
+    assert_eq!(hso_priority(0x09), 9, "CCAQA's 0x89 raises p9");
+}
+
+/// C4's default: T also raises the priority of codes 0x10-0x15 (24-29) as they do their function.
+#[test]
+fn c4_t_on_0x10_to_0x15_as_logged() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0040, 0x90);
+    hso(&mut cpu, 0x0040, 0xB2);
+    clock_to(&mut cpu, 0x0040);
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.irq.pending >> 24 & 1, x.irq.pending >> 26 & 1), (1, 1));
+    assert_eq!((x.timed_ad_starts, x.cam.counting[0]), (1, true), "the timed A/D started, counter 1 started");
+}
+
+/// Bit 5 is set/reset; the CAM keeps bits 6 and 7 (no 0x3F mask).
+#[test]
+fn set_reset_is_bit_5_and_the_cam_keeps_bits_6_and_7() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0100, 0xE5);
+    cpu.tick_halted(32);
+    let slot = cpu.bus.x65.as_deref().unwrap().cam.slots.iter().flatten().next().copied().unwrap();
+    assert_eq!(slot.cmd, 0xE5, "the full command byte is stored");
+    hso(&mut cpu, 0x0040, 0x25);
+    clock_to(&mut cpu, 0x0040);
+    assert_eq!(cpu.bus.periph.hso_pins >> 5 & 1, 1);
+    hso(&mut cpu, 0x0050, 0x05);
+    clock_to(&mut cpu, 0x0050);
+    assert_eq!(cpu.bus.periph.hso_pins >> 5 & 1, 0);
+}
+
+/// Codes 0x0A-0x0F drive the expander pins HSOA-F.
+#[test]
+fn expander_codes_drive_hsoa_to_f() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0040, 0x2A);
+    hso(&mut cpu, 0x0040, 0x2F);
+    clock_to(&mut cpu, 0x0040);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().hso_exp, 0b10_0001);
+    hso(&mut cpu, 0x0050, 0x0A);
+    clock_to(&mut cpu, 0x0050);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().hso_exp, 0b10_0000);
+}
+
+/// Back-to-back command writes with no IOS b7 wait both land (CQAB1, GW:187); IOS b7 shows the
+/// holding buffer until the next carousel turn; b5 stays at its idle 1.
+#[test]
+fn back_to_back_writes_and_the_holding_buffer() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hso(&mut cpu, 0x0100, 0x16);
+    hso(&mut cpu, 0x0101, 0x17);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0xA0, 0xA0, "b7 holding buffer full, b5 idle high");
+    cpu.tick_halted(32);
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.cam.used(), x.cam.hold), (2, None));
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x80, 0);
+}
+
+/// The alternate timer is selected by bit 6; code 0x11 resets it.
+#[test]
+fn the_alternate_timer_matches_bit_6_commands() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.x65.as_deref_mut().unwrap().alt_timer = 0x0100;
+    hso(&mut cpu, 0x0110, 0xD6); // T, alt timer, code 0x16
+    for _ in 0..0x20 {
+        cpu.tick_halted(32);
+    }
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 30 & 1, 1);
+    hso(&mut cpu, 0x0000, 0x11);
+    hso(&mut cpu, 0x0000, 0x11);
+    cpu.bus.x65.as_deref_mut().unwrap().timer_states = 0xFFFF * 32;
+    cpu.tick_halted(32);
+    assert!(cpu.bus.x65.as_deref().unwrap().alt_timer < 2, "0x11 reset it");
+}
+
+/// The HSO log decodes by the processor that wrote it: the 8061 byte 0x13 and the 8065 byte 0x23
+/// both set pin 3; the 8065's 0x13 is code 0x13 (event counter 2), no pin.
+#[test]
+fn hso_log_decodes_by_cpu_kind() {
+    use eec_emu::periph::HsoEvent;
+    use eec_emu::sto::hso_changes_of;
+    use eec_emu::CpuKind;
+    let e = |cmd: u8, state: u64| HsoEvent { time: 0, cmd, state };
+    assert_eq!(e(0x13, 0).pin(CpuKind::I8061), (3, true));
+    assert_eq!(e(0x23, 0).pin(CpuKind::I8065), (3, true));
+    assert_eq!(e(0x13, 0).pin(CpuKind::I8065), (0x13, false));
+    let mut out = Vec::new();
+    hso_changes_of(&[e(0x23, 10), e(0x03, 20), e(0x13, 30)], CpuKind::I8065, 3, &mut false, &mut out);
+    assert_eq!(out.iter().map(|c| (c.state, c.value)).collect::<Vec<_>>(), [(10, 1), (20, 0)]);
+}
+
+/// V2.4 (RZASA-79): CBR2's dispatcher loop 8:3055 runs again and again with I = 0 (DI at
+/// 8:3050), and the NOP at 8:304F runs with I = 1, the window p31-33 enter by.
+#[test]
+fn cbr2_dispatcher_runs_with_tasks_under_ei() {
+    let Some(mut cpu) = machine(CBR2) else { return };
+    let (mut at_3055, mut nop_with_i) = (0, 0);
+    for _ in 0..400_000 {
+        if cpu.fetch_bank() == 8 {
+            match cpu.pc {
+                0x3055 => {
+                    assert!(!cpu.f.i, "8:3055 runs with I = 0");
+                    at_3055 += 1;
+                }
+                0x304F if cpu.f.i => nop_with_i += 1,
+                _ => {}
+            }
+        }
+        cpu.step();
+    }
+    assert!(at_3055 >= 5 && nop_with_i >= 5, "8:3055 x{at_3055}, the NOP at 8:304F with I set x{nop_with_i}");
+}

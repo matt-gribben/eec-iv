@@ -269,7 +269,6 @@ fn bbs4_rombank_call_at_8_217d() {
 #[test]
 fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
     run_to(&mut cpu, 9, 0x4259, 10_000_000);
     assert_eq!(cpu.psw() >> 8 & 3, 0, "RAM bank 0 selected");
     let r2c = word(&cpu, 0x2C);
@@ -287,7 +286,6 @@ fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
 #[test]
 fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
     run_to(&mut cpu, 9, 0x4259, 10_000_000);
     cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = WordDirectA0::IgnoredEvenBank;
     let r2c = word(&cpu, 0x2C);
@@ -303,11 +301,11 @@ fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
 #[test]
 fn cbr2_dispatcher_uses_the_asp_in_stack_bank_1_with_retei_alt() {
     let Some(mut cpu) = machine(CBR2) else { return };
-    cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
-    run_to(&mut cpu, 8, 0x3018, 100_000);
+    run_to(&mut cpu, 8, 0x3018, 1_000_000);
     cpu.step(); // ldw R22,aaf2
     assert_eq!(word(&cpu, 0x22), 0xAAF2);
-    run_to(&mut cpu, 8, 0x3026, 10);
+    // An interrupt (V2e: the p30 tick) may be taken on the way; its handler returns here.
+    run_to(&mut cpu, 8, 0x3026, 50_000);
     assert_eq!(cpu.bus.x65.as_deref().unwrap().bank_select, 0x11, "8:301d ldb R11,11: data bank 1, stack bank 1");
     let sp = cpu.sp();
     assert_eq!(word(&cpu, sp), 0x301C, "push 301c went to the SP stack");
@@ -363,29 +361,24 @@ fn p3m_runs_10m_instructions_without_an_illegal_opcode() {
     assert!(cpu.bus.periph.watchdog_kicks > 10_000);
 }
 
-/// With the watchdog on, the first reset comes in P3M's ROM checksum loop, more than 122,880
-/// states after the last reference to 0x05 (the 8065 minimum period, HWREF Table 6-8).
+/// V2e (P3M-69, -70, H11): with A/D channel 11 low the key-on checksum runs (8:3305-330B), and
+/// with the p30 tick taken its kick at 8:4380 keeps the watchdog, so no reset comes (before V2e
+/// the first reset came in that loop). With channel 11 high (H11: word 0x03A4 at or above
+/// 0x8BC0) the checksum does not run.
 #[test]
-fn p3m_watchdog_expires_in_its_checksum_loop() {
-    let Some(mut cpu) = machine(P3M) else { return };
-    let mut last_kick_states = 0;
-    let mut kicks = cpu.bus.periph.watchdog_kicks;
-    for _ in 0..1_000_000 {
-        let pc = cpu.pc;
-        let states = cpu.states;
-        if cpu.step() == Event::WatchdogReset {
-            assert!((0x3305..=0x330b).contains(&pc), "reset at 8:{pc:04x}");
-            let gap = states - last_kick_states;
-            assert!((122_880..=131_072 + 64).contains(&gap), "gap {gap}");
-            assert!(cpu.bus.x65.as_deref().unwrap().watchdog_reset_flag);
-            return;
+fn p3m_checksum_runs_with_channel_11_low_and_the_tick_keeps_the_watchdog() {
+    for (ch11, runs) in [(0x200u16, true), (0x3FF, false)] {
+        let Some(mut cpu) = machine(P3M) else { return };
+        cpu.bus.periph.ad_inputs[11] = ch11;
+        let mut in_checksum = false;
+        for _ in 0..1_000_000 {
+            in_checksum |= (0x3305..=0x330B).contains(&cpu.pc);
+            assert_ne!(cpu.step(), Event::WatchdogReset, "channel 11 = {ch11:#x}: no reset");
         }
-        if cpu.bus.periph.watchdog_kicks != kicks {
-            kicks = cpu.bus.periph.watchdog_kicks;
-            last_kick_states = cpu.states;
-        }
+        let x = cpu.bus.x65.as_deref().unwrap();
+        assert!(x.stats.interrupts[30] > 0, "p30 taken");
+        assert_eq!(in_checksum, runs, "channel 11 = {ch11:#x}: the checksum ran");
     }
-    panic!("no watchdog reset in 1M steps");
 }
 
 // ------------------------------------------------------------------------------------ session edits

@@ -1085,8 +1085,12 @@ impl Machine {
             io_status: if bus.x65.is_some() { bus.peek65(8, 0x0A) } else { bus.peek8(0x0A) },
             hsi_mask: p.hsi_mask,
             hsi_pins: bus.peek8(0x0B),
-            hso_cam: p.hso_cam.clone(),
-            hso_cam_depth: HSO_CAM_DEPTH,
+            // An 8065's CAM is its own (30 command slots; #30 and #31 hold the timers).
+            hso_cam: match bus.x65.as_deref() {
+                Some(x) => x.cam.slots.iter().flatten().map(|s| HsoEntry { time: s.time, cmd: s.cmd }).collect(),
+                None => p.hso_cam.clone(),
+            },
+            hso_cam_depth: if bus.x65.is_some() { eec_emu::periph65::CAM_SLOTS } else { HSO_CAM_DEPTH },
             // The session moves the core's log into its output history at every run's end.
             hso_fired: outputs.hso_total as usize,
             hso_log_limit: MAX_OUTPUT_HISTORY,

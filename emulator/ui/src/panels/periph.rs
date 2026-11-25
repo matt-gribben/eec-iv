@@ -315,6 +315,7 @@ impl EecApp {
                 .font_family(theme::mono())
                 .text_size(px(theme::tok().t_note))
                 .children(v.hso_cam.iter().enumerate().map(|(i, e)| format!("{i}: time {:04X}  cmd {:02X} ({:08b})", e.time, e.cmd, e.cmd)))
+                .when(v.irq65.is_some(), |d| d.child("30: alternate timer (reserved)").child("31: master timer (reserved)"))
                 .tooltip(theme::gloss("state.cam"))
                 .into_any_element()
         };
@@ -362,7 +363,7 @@ impl EecApp {
             )
             .child(theme::kv_tip("state-taken", "Taken", if taken.is_empty() { NO_VALUE.to_string() } else { taken.join(", ") }, glossary::text("state.Taken")))
             .child(theme::section_tip("HSO", "state-hso-section", glossary::text("state.HSO")))
-            .child(theme::kv_tip("state-cam", "CAM entries", format!("{} / {}", v.hso_cam.len(), v.hso_cam_depth), glossary::text("state.CAM entries")))
+            .child(theme::kv_tip("state-cam", "CAM entries", format!("{} / {}", v.hso_cam.len(), v.hso_cam_depth), glossary::text(if v.irq65.is_some() { "state.CAM entries 8065" } else { "state.CAM entries" })))
             .child(cam)
             .child(theme::kv_tip("state-fired", "Fired", fired, glossary::text("state.Fired")))
             .child(theme::kv_tip("state-overflows", "CAM overflows", group(v.hso_overflows), glossary::text("state.CAM overflows")))

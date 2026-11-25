@@ -216,7 +216,13 @@ impl EecApp {
             .filter_map(|i| {
                 let (time, cmd, state) = self.machine.hso_event(i)?;
                 let ms = state as f64 / self.machine.states_per_second() as f64 * 1000.0;
-                Some(Self::mono_row(i, "hso", format!("{i:>6}  {state:>14}  {ms:>12.3}  {time:04X}  {hex:>3}  {cmd:08b}", hex = format!("{cmd:02X}"))))
+                // An 8065 command decodes by code and S/R bit (HWREF Table 6-11).
+                let what = if self.machine.cpu().is_some_and(|c| c.bus.x65.is_some()) {
+                    format!("  code {:02X} {}{}", cmd & 0x1F, if cmd & 0x20 != 0 { "set" } else { "clr" }, if cmd & 0x80 != 0 { " T" } else { "" })
+                } else {
+                    String::new()
+                };
+                Some(Self::mono_row(i, "hso", format!("{i:>6}  {state:>14}  {ms:>12.3}  {time:04X}  {hex:>3}  {cmd:08b}{what}", hex = format!("{cmd:02X}"))))
             })
             .collect()
     }

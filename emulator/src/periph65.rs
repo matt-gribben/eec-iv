@@ -123,3 +123,127 @@ mod tests {
         assert_eq!(i.read(IrqReg::Hso2 { mask: true }), 0x8040);
     }
 }
+
+// ------------------------------------------------------------------------------ the HSO CAM
+
+/// Command slots in the CAM (#0-#29); #30 holds the alternate timer and #31 the master timer's
+/// low word (FACT: HWREF 6-5.9.2, Table 6-12; io-timing.md §2.2).
+pub const CAM_SLOTS: usize = 30;
+/// Slots in the carousel, reserved ones included.
+pub const CAM_DEPTH: usize = 32;
+
+/// The interrupt priority an HSO command code raises when its T bit is set: codes 0x00-0x0F are
+/// priorities 0-15, codes 0x10-0x1F priorities 24-39 (HWREF Table 6-19).
+pub fn hso_priority(code: u8) -> u8 {
+    let c = code & 0x1F;
+    if c < 0x10 { c } else { c + 8 }
+}
+
+/// One loaded command: its 16-bit time tag and the full 8-bit command (D5: no mask).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CamSlot {
+    pub time: u16,
+    pub cmd: u8,
+}
+
+/// What a matched command did, for the host to apply ([`Cam65::fire`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HsoFire {
+    pub time: u16,
+    pub cmd: u8,
+}
+
+/// The 8065 HSO unit: the holding buffer, the 30 command slots of the CAM and the time register
+/// the next command takes (HWREF 6-5.9.2; io-timing.md §2.2, §3.2-§3.3).
+///
+/// - **Auto-load mode** (the reset mode): a write of the time (0x0E/0x0F) then of the command
+///   (0x0D) fills the holding buffer; within 32 states it moves to the next empty slot the
+///   carousel reaches ([`Cam65::load`]), and before a next command takes the buffer. With every
+///   slot full a command written while the buffer is full overwrites it; a command with no new
+///   time reuses the last time.
+/// - **Match**: each master-timer count (32 states, one carousel turn), every slot whose tag equals
+///   its timer's low 16 bits (the master timer, or the alternate timer when bit 6 is set) executes
+///   and is freed ([`Cam65::matches`]).
+/// - **Manual-load mode** (slot select 0x1F bit 6) is recorded; the slot reads and writes it
+///   offers are not used by any traced family (INFERENCE from the census) and are left for a
+///   later step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cam65 {
+    pub slots: [Option<CamSlot>; CAM_SLOTS],
+    pub hold: Option<CamSlot>,
+    /// The time the next command takes (0x0E/0x0F).
+    pub time: u16,
+    /// Slot select (0x1F) and last slot used (0x1E).
+    pub select: u8,
+    pub last_used: u8,
+    /// The four event counters (codes 0x12-0x15): running, and their counts.
+    pub counting: [bool; 4],
+    pub counts: [u16; 4],
+}
+
+impl Default for Cam65 {
+    fn default() -> Cam65 {
+        Cam65 { slots: [None; CAM_SLOTS], hold: None, time: 0, select: 0, last_used: 0, counting: [false; 4], counts: [0; 4] }
+    }
+}
+
+impl Cam65 {
+    /// A byte write of the time register: low (0x0E) or high (0x0F) byte.
+    pub fn write_time_byte(&mut self, high: bool, v: u8) {
+        self.time = if high { (self.time & 0x00FF) | (v as u16) << 8 } else { (self.time & 0xFF00) | v as u16 };
+    }
+
+    /// A command write (0x0D): the holding buffer takes it with the current time. A command still
+    /// waiting there goes to the CAM first: the carousel reaches an empty slot within states
+    /// (one slot per state), so back-to-back writes with no IOS b7 wait both land (CQAB1, GW:187;
+    /// RZASA arms its tick that way). Only with the CAM full is the waiting command overwritten.
+    pub fn write_command(&mut self, cmd: u8) {
+        self.load();
+        self.hold = Some(CamSlot { time: self.time, cmd });
+    }
+
+    /// Slots in use.
+    pub fn used(&self) -> usize {
+        self.slots.iter().filter(|s| s.is_some()).count()
+    }
+
+    /// Every command slot is full (IOS b0; reserved slots count as full).
+    pub fn full(&self) -> bool {
+        self.used() == CAM_SLOTS
+    }
+
+    /// The holding buffer moves to the first empty slot, if there is one.
+    pub fn load(&mut self) {
+        if let Some(h) = self.hold {
+            if let Some(i) = self.slots.iter().position(Option::is_none) {
+                self.slots[i] = Some(h);
+                self.last_used = i as u8;
+                self.hold = None;
+            }
+        }
+    }
+
+    /// The commands matching the master timer's low word `master` or the alternate timer `alt`,
+    /// freed from their slots, in slot order.
+    pub fn matches(&mut self, master: u16, alt: u16) -> Vec<HsoFire> {
+        let mut out = Vec::new();
+        for s in self.slots.iter_mut() {
+            if let Some(c) = *s {
+                let timer = if c.cmd & 0x40 != 0 { alt } else { master };
+                if c.time == timer {
+                    out.push(HsoFire { time: c.time, cmd: c.cmd });
+                    *s = None;
+                }
+            }
+        }
+        out
+    }
+
+    /// One master-timer count passed: the running event counters do not count timer ticks (they
+    /// count their input's events, which no host drives yet), so nothing changes here.
+    pub fn counter_control(&mut self, n: usize, start: bool) {
+        if let Some(c) = self.counting.get_mut(n) {
+            *c = start;
+        }
+    }
+}

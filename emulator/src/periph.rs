@@ -71,6 +71,18 @@ pub struct HsoEvent {
     pub state: u64,
 }
 
+impl HsoEvent {
+    /// The channel (or 8065 code) the command drives and the level it sets, by the processor
+    /// that wrote it (D5): the 8061 byte is channel = cmd & 0x0F, level = cmd & 0x10; the 8065
+    /// byte is code = cmd & 0x1F, level (S/R) = cmd & 0x20 (HWREF Table 6-11).
+    pub fn pin(&self, kind: crate::cpu::CpuKind) -> (u8, bool) {
+        match kind {
+            crate::cpu::CpuKind::I8061 => (self.cmd & 0x0F, self.cmd & 0x10 != 0),
+            crate::cpu::CpuKind::I8065 => (self.cmd & 0x1F, self.cmd & 0x20 != 0),
+        }
+    }
+}
+
 /// One HSI capture: the state of all 8 pins and the master-timer tag.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HsiEvent {
@@ -820,7 +832,7 @@ impl Periph {
         }
     }
 
-    fn set_hso_pin(&mut self, ch: u8, high: bool, at: u64) {
+    pub(crate) fn set_hso_pin(&mut self, ch: u8, high: bool, at: u64) {
         let m = 1u16 << ch;
         let was = self.hso_pins & m != 0;
         let r = &mut self.hso_records[ch as usize];

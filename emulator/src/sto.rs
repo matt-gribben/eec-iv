@@ -132,8 +132,17 @@ pub fn pulses(log: &[PortChange], bit: u8, initial: u8, end_state: u64, sps: u64
 /// commands that repeat the level are not changes. A strategy that reloads the same level on
 /// every pass (ANY1 loads 0x19 or 0x09 every 1 ms) gives one change per real edge.
 pub fn hso_changes(log: &[HsoEvent], ch: u8, level: &mut bool, out: &mut Vec<PortChange>) {
-    for e in log.iter().filter(|e| e.cmd & 0x0F == ch) {
-        let high = e.cmd & 0x10 != 0;
+    hso_changes_of(log, crate::cpu::CpuKind::I8061, ch, level, out);
+}
+
+/// [`hso_changes`] for a log a processor of `kind` wrote ([`HsoEvent::pin`]): an 8065's
+/// commands decode by code and S/R bit.
+pub fn hso_changes_of(log: &[HsoEvent], kind: crate::cpu::CpuKind, ch: u8, level: &mut bool, out: &mut Vec<PortChange>) {
+    for e in log {
+        let (c, high) = e.pin(kind);
+        if c != ch {
+            continue;
+        }
         if high != *level {
             out.push(PortChange { state: e.state, value: high as u8 });
             *level = high;

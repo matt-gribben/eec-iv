@@ -31,7 +31,8 @@
 use crate::bus::Bus;
 use crate::image::BOOT_BANK;
 use crate::periph::Periph;
-use crate::periph65::{Irq65, IrqReg, SOURCES};
+use crate::periph::HsoEvent;
+use crate::periph65::{hso_priority, Cam65, HsoFire, Irq65, IrqReg, SOURCES};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -289,6 +290,12 @@ pub struct Ext65 {
     pub log: Vec<HostNote>,
     /// The 40-source interrupt controller (not reset by reset).
     pub irq: Irq65,
+    /// The HSO unit: holding buffer, 30 command slots, time register (V2e).
+    pub cam: Cam65,
+    /// The expander HSO pins HSOA-F (codes 0x0A-0x0F), bit n = HSO(0x0A + n).
+    pub hso_exp: u8,
+    /// Timed A/D conversions started by HSO code 0x10 (V2f runs them).
+    pub timed_ad_starts: u64,
     /// The instruction being executed read the master timer's low word (a word read of 0x06):
     /// no interrupt is taken after it or after the next one (C6).
     pub timer_low_read: bool,
@@ -352,6 +359,9 @@ impl Ext65 {
             bank1_ram,
             log,
             irq: Irq65::default(),
+            cam: Cam65::default(),
+            hso_exp: 0,
+            timed_ad_starts: 0,
             timer_low_read: false,
             timed_ad_cmd: 0,
             watchdog_reset_flag: false,
@@ -374,6 +384,9 @@ impl Ext65 {
         self.timer_states = 0;
         self.alt_timer = 0;
         self.expander_states = 0;
+        // Reset empties the CAM and the buffer, auto-load mode, pins low (HWREF Table 6-23).
+        self.cam = Cam65::default();
+        self.hso_exp = 0;
     }
 
     /// The expander's input model.
@@ -407,14 +420,50 @@ impl Ext65 {
         }
         let counts_before = self.timer_states / MASTER_TIMER_STATES;
         let expired = self.watchdog_tick(states as u64);
-        let counts = self.timer_states / MASTER_TIMER_STATES - counts_before;
-        let (alt, wrapped) = self.alt_timer.overflowing_add(counts as u16);
-        if wrapped || counts > 0xFFFF {
-            self.irq.raise(23);
+        let counts_after = self.timer_states / MASTER_TIMER_STATES;
+        // Each master-timer count is one turn of the CAM's carousel: the alternate timer counts,
+        // the holding buffer loads, then every slot matching its timer executes.
+        for c in counts_before + 1..=counts_after {
+            let (alt, wrapped) = self.alt_timer.overflowing_add(1);
+            self.alt_timer = alt;
+            if wrapped {
+                self.irq.raise(23);
+            }
+            self.cam.load();
+            for f in self.cam.matches(c as u16, self.alt_timer) {
+                self.hso_execute(f, periph);
+            }
         }
-        self.alt_timer = alt;
         periph.tick(states);
         expired
+    }
+
+    /// Executes a matched HSO command (HWREF Table 6-11; io-timing.md §3.2): codes 0x00-0x09 set
+    /// or clear their pin (the shared records), 0x0A-0x0F the expander pins HSOA-F, 0x10 starts a
+    /// timed A/D, 0x11 resets the alternate timer, 0x12-0x15 start or stop event counters 1-4,
+    /// 0x16-0x1F do nothing but their interrupt. T (bit 7) raises the code's priority, on every
+    /// code (C4's default: yes on 0x10-0x15 too). Each one goes in the shared HSO log.
+    fn hso_execute(&mut self, f: HsoFire, periph: &mut Periph) {
+        let (code, set) = (f.cmd & 0x1F, f.cmd & 0x20 != 0);
+        let at = periph.states;
+        if periph.hso_log.len() < periph.hso_log_limit {
+            periph.hso_log.push(HsoEvent { time: f.time, cmd: f.cmd, state: at });
+        }
+        periph.hso_fired += 1;
+        match code {
+            0x00..=0x09 => periph.set_hso_pin(code, set, at),
+            0x0A..=0x0F => {
+                let m = 1 << (code - 0x0A);
+                self.hso_exp = if set { self.hso_exp | m } else { self.hso_exp & !m };
+            }
+            0x10 => self.timed_ad_starts += 1,
+            0x11 => self.alt_timer = 0,
+            0x12..=0x15 => self.cam.counter_control((code - 0x12) as usize, set),
+            _ => {}
+        }
+        if f.cmd & 0x80 != 0 {
+            self.irq.raise(hso_priority(code));
+        }
     }
 
     /// A byte reference to 0x05 (read or write) clears the watchdog; the first write since reset
@@ -503,16 +552,19 @@ impl Bus {
     /// b0 HSO CAM or holding buffer full, b1 HSI FIFO potential overflow (3 or fewer of 15 free),
     /// b2 HSI data available, b3 immediate A/D done, b4 memory expansion enable, b5 HSO time/count
     /// read register full, b6 timed A/D done, b7 HSO output holding buffer full.
-    /// - b0, b2, b3 come from the 8061 peripheral model (same meaning);
+    /// - b0 (every CAM slot full) and b7 (holding buffer full) from the 8065 CAM (V2e);
+    /// - b2 and b3 from the 8061 FIFO and A/D the 8065 still shares (until V2f);
     /// - b1 uses the 8065 threshold (12 of 15 used) on the 8061 FIFO the 8065 still shares; that
     ///   FIFO holds 11, so b1 never sets until V2f's 15-deep FIFO (io-timing D20);
     /// - b5 and b6 read 1: there is no HSO read register or timed A/D in V1, and 1 is the idle
     ///   value every logged P3M/VILE sample shows (FACT: `0x100_v002` logs, 0x0A = 0x68);
-    /// - b7 reads 0 (no separate holding-buffer model in V1).
     pub fn ios65(&self) -> u8 {
         let p = self.periph.io_status_value();
+        let x = self.x65();
         let b1 = if self.periph.hsi_queued() >= 12 { 0x02 } else { 0 };
-        (p & 0x0D) | b1 | if self.x65().expand { 0x10 } else { 0 } | 0x20 | 0x40
+        // b0 every CAM slot full, b7 the holding buffer full (V2e); b5 and b6 keep their idle 1.
+        let cam = if x.cam.full() { 0x01 } else { 0 } | if x.cam.hold.is_some() { 0x80 } else { 0 };
+        cam | (p & 0x0C) | b1 | if x.expand { 0x10 } else { 0 } | 0x20 | 0x40
     }
 
     /// Byte read of an 8065 SFR (0x00-0x23) with its side effects: the value is
@@ -557,6 +609,8 @@ impl Bus {
             // 6-39; the 8065 CAM is V2e) and the watchdog-reset flag in bit 6.
             0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
             0x15 | 0x17 | 0x19 | 0x1D => self.x65().lsi_in[lsi_index(a)],
+            0x1E => self.x65().cam.last_used,
+            0x1F => self.x65().cam.select,
             _ => self.mem[a as usize],
         }
     }
@@ -588,7 +642,12 @@ impl Bus {
                 self.x65m().watchdog_reference(true);
                 self.periph.write_sfr(a, v);
             }
-            0x02..=0x04 | 0x0C..=0x0F => self.periph.write_sfr(a, v),
+            0x02..=0x04 | 0x0C => self.periph.write_sfr(a, v),
+            // HSO command and time go to the 8065's CAM (V2e), not the 8061 file.
+            0x0D => self.x65m().cam.write_command(v),
+            0x0E | 0x0F => self.x65m().cam.write_time_byte(a == 0x0F, v),
+            0x1E => self.x65m().cam.last_used = v & 0x1F,
+            0x1F => self.x65m().cam.select = v,
             0x07 => self.x65m().timed_ad_cmd = v,
             0x08 | 0x09 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v as u16),
             // A byte write to a word SFR is sign-extended into the word (HWREF 6-14).
@@ -619,7 +678,8 @@ impl Bus {
             // so the word write did not reach 0x0D.
             0x0C => self.sfr65_write8(0x0C, v as u8),
             0x10 | 0x12 | 0x14 | 0x16 => self.x65m().irq.write(IrqReg::at(a).expect("listed"), v),
-            0x02 | 0x0E | 0x08 | 0x0A | 0x1A | 0x1E => {
+            0x0E => self.x65m().cam.time = v,
+            0x02 | 0x08 | 0x0A | 0x1A | 0x1E => {
                 self.sfr65_write8(a, v as u8);
                 self.sfr65_write8(a + 1, (v >> 8) as u8);
             }
