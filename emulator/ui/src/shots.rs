@@ -21,7 +21,8 @@
 //!   without);
 //!   `EEC_SHOTS_DIFFERS_ROM`: KIP0.bin, a member its ledger withholds the definition from (shots
 //!   68-69, skipped without); `EEC_SHOTS_VET1_ROM`: VET1.BIN on its engine profile (shots 92-93,
-//!   skipped without).
+//!   skipped without); `EEC_SHOTS_T4J1_ROM`: T4J1.BIN on its engine profile (shots 94-95, skipped
+//!   without).
 //! - `EEC_SHOTS_ROM`: the image to open; `EEC_SHOTS_OTHER_ROM`: a ROM of a strategy whose ledger
 //!   declares no capability (shots 27-29 and 57, skipped without it).
 //! - `EEC_SHOTS_OUT`: the evidence folder (default `docs/plans/evidence`); Modern shots go to
@@ -683,6 +684,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     edis_phases(kind, out);
     definitions(kind, out);
     vet1_profile(kind, out);
+    t4j1_profile(kind, out);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -2050,9 +2052,9 @@ fn definitions(kind: ThemeKind, out: &mut Out) {
         });
         let n = 73 + i;
         assert_eq!(st, LedgerState::Beside, "{n}");
-        // VET1 has had its engine profile since (every capability but DCL); T4J1 and ANTI have
-        // their definition alone.
-        let full = catch == "VET1";
+        // VET1 and T4J1 have had their engine profiles since (every capability but DCL); ANTI has
+        // its definition alone.
+        let full = catch == "VET1" || catch == "T4J1";
         for r in &rows[4..] {
             let want = if r.label == "Definition" || (full && r.label != "DCL") { crate::gates::HAS } else { crate::theme::NO_VALUE };
             assert_eq!(r.value, want, "{n}: {}", r.label);
@@ -2146,6 +2148,70 @@ fn vet1_profile(kind: ThemeKind, out: &mut Out) {
     assert_eq!(fast, Some(vec![111, 10, 111]), "93");
     println!("93: {:.1} s emulated", emulated_s(&mut s));
     s.shot_main(out, "93-vet1-koeo-bench");
+    drop(s);
+}
+
+/// T4J1 (`EEC_SHOTS_T4J1_ROM`), the 1994-95 Thunderbird 3.8's sequential EDIS-6 strategy with no
+/// ignition selector, on its own engine profile.
+/// - 94: Engine (a click), Hot (a click), Start, 10x until the module closes the loop and 40 s
+///   past it, paused: CLOSED LOOP lit, synced on the camshaft signal, the MIL off, the readouts'
+///   Engine and ECU columns, the State pane with the six injector channels and the SAW pulsing
+///   and the DUCE row (ISC, EVR, CANP, HEDF) with ISC's duty.
+/// - 95: a fresh launch on the Bench, Codes (a click), a click on Run KOEO, 10x until the routine
+///   ends: passed, 111, separator, 111 (STI on its A/D line, ad11, held by the switch; the
+///   EDIS key-on IDM pulse on HSI 7; OCC following two fans on HSO 6 and 7).
+fn t4j1_profile(kind: ThemeKind, out: &mut Out) {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::routine::RunStatus;
+    use eec_emu::sto::PulseClass;
+    let Some(rom) = env_rom("EEC_SHOTS_T4J1_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "94: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "94: closed loop", |a| a.machine.readings().is_some_and(|r| r.closed_loop));
+    let closed = emulated_s(&mut s);
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
+    });
+    let past = move |a: &EecApp| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    run_until(&mut s, 30.0, "94: 40 s past the loop closing", past);
+    let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("94: the engine");
+        let r = a.machine.readings().expect("94: the dashboard");
+        let mil = a.machine.cpu.as_ref().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.ctl.mode == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+    });
+    assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "94: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
+    assert!(synced && mil == 0, "94: synced on CID, the MIL off");
+    let b = s.draw(s.main);
+    assert!(b.contains_key("state-duce"), "94: the DUCE row");
+    println!("94: {:.1} s emulated, {rpm:.0} rpm, ISC {isc:.2}", emulated_s(&mut s));
+    s.shot_main(out, "94-t4j1-own-engine");
+    drop(s);
+
+    let mut s = Session::launch(kind, &rom);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Bench, "95: the Bench");
+    run_paused(&mut s, 3.0);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    let at = s.centre("@run-koeo");
+    s.click(at);
+    assert!(s.app(|a, _, _| a.routine_running()), "95: Run KOEO runs the self-test");
+    let (status, passed, fails) = routine_to_end(&mut s, 120, "95");
+    assert_eq!((status, passed, fails), (RunStatus::Finished, 1, vec![]), "95: KOEO passes on the bench");
+    let fast = s.app(|a, _, _| a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.clone()));
+    assert_eq!(fast, Some(vec![111, 10, 111]), "95");
+    println!("95: {:.1} s emulated", emulated_s(&mut s));
+    s.shot_main(out, "95-t4j1-koeo-bench");
     drop(s);
 }
 
