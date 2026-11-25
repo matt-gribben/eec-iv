@@ -270,7 +270,7 @@ fn bbs4_rombank_call_at_8_217d() {
 fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
     let Some(mut cpu) = machine(CBR2) else { return };
     cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
-    run_to(&mut cpu, 9, 0x4259, 1_000_000);
+    run_to(&mut cpu, 9, 0x4259, 10_000_000);
     assert_eq!(cpu.psw() >> 8 & 3, 0, "RAM bank 0 selected");
     let r2c = word(&cpu, 0x2C);
     let asp = word(&cpu, 0x22);
@@ -288,7 +288,7 @@ fn cbr2_odd_word_direct_write_at_9_4259_lands_in_ram_bank_1() {
 fn cbr2_9_4259_with_a0_ignored_hits_the_asp() {
     let Some(mut cpu) = machine(CBR2) else { return };
     cpu.bus.x65.as_deref_mut().unwrap().set_lsi_model(LsiModel::EchoA);
-    run_to(&mut cpu, 9, 0x4259, 1_000_000);
+    run_to(&mut cpu, 9, 0x4259, 10_000_000);
     cpu.bus.x65.as_deref_mut().unwrap().word_direct_a0 = WordDirectA0::IgnoredEvenBank;
     let r2c = word(&cpu, 0x2C);
     let bank1 = word(&cpu, 0x122);

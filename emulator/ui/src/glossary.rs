@@ -355,6 +355,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.Last A/D", "Last A/D conversion\nChannel, its name, and the 10-bit result in decimal and hex."),
     // 02-processors/8061/technical-notes.md §4.4; 00-index/GLOSSARY.md (Watchdog)
     ("state.Watchdog", "Watchdog timer\nResets the CPU unless serviced in time."),
+    ("state.Watchdog 8065", "Watchdog timer\nStarted by the first write to 05; counts timer overflows and resets the CPU at 16."),
+    ("state.Timer 8065", "Master I/O timer (06-07, 13)\n24 bits, one count every 32 machine states."),
+    ("state.Alternate timer", "Alternate I/O timer\n16 bits; its overflow is interrupt priority 23."),
     // ---------------------------------------- interrupt sources (mask 08 / pending 09)
     // 02-processors/8061/tables.md §6
     ("int.HSO2", "HSO interrupt 2\nBit 0, lowest priority: an HSO command on channel F. Vector 2010."),

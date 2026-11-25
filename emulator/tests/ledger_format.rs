@@ -127,7 +127,7 @@ fn refusals_name_the_line_and_field() {
         // Schema, folder, key scheme, reserved names.
         (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
         (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
-        (format!("{t}\n[machine]\nstates_per_second = 5000000\n"), "machine", "is reserved (EEC-V V4)", "[machine]"),
+        (format!("{t}\n[machine]\nlsi_model = \"loopback\"\n"), "machine.lsi_model", "'lsi_model' is reserved (EEC-V V4)", "lsi_model"),
         (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
         // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
         (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
@@ -974,7 +974,7 @@ fn no_selector_takes_the_kind_from_output() {
 #[test]
 fn hso_tick_us_points_to_the_crystal_key() {
     let t = edit(text(), EDIS_FROM_1, &format!("hso_tick_us    = {{ v = 2.0, label = \"FACT\", src = \"x\" }}\n{EDIS_FROM_1}"));
-    let r = refused(&t, "plant.ignition.hso_tick_us", "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+    let r = refused(&t, "plant.ignition.hso_tick_us", "'hso_tick_us' is reserved: the crystal is [machine] states_per_second");
     assert!(r.problems.iter().all(|p| !p.reason.contains("(EDIS E4)")), "{r}");
     // The other two stay reserved for this plan.
     let t = edit(text(), EDIS_FROM_1, &format!("saw_formula    = 1\n{EDIS_FROM_1}"));
@@ -1908,3 +1908,43 @@ fn extends_file_in_a_library_folder_is_refused() {
     }
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// V2d (D6): `[machine] states_per_second` is read, with its label and source, and checked.
+#[test]
+fn machine_states_per_second_is_read() {
+    let t = format!("{}\n[machine]\nstates_per_second = {{ v = 6000000, label = \"FACT\", src = \"io-timing.md §1.3\" }}\n", text());
+    let l = parse(&t).expect("loads");
+    assert_eq!(l.machine.states_per_second, Some(6_000_000));
+    let bad = format!("{}\n[machine]\nstates_per_second = {{ v = 600, label = \"FACT\", src = \"x\" }}\n", text());
+    refused(&bad, "machine.states_per_second", "600 is outside 1000000-10000000");
+    // Every crystal ledger D6 lists carries it, and the library's machine is applied at load.
+    let lib = eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"));
+    for (strategy, sps) in [("CZAW0-8c36ca25", 6_000_000), ("CZAJL", 6_000_000), ("CBAZ0-0435285a", 6_000_000), ("T23B", 4_000_000), ("P3MA", 6_000_000), ("CZAW0-e708e5b1", 0)] {
+        let l = lib.ledgers.iter().find(|l| l.strategy == strategy).unwrap_or_else(|| panic!("{strategy}"));
+        assert_eq!(l.machine.states_per_second.unwrap_or(0), sps, "{strategy}");
+    }
+}
+
+/// V2d: the V4 keys of `[machine]` stay reserved, and a group file refuses the section.
+#[test]
+fn other_machine_keys_stay_reserved() {
+    for k in ["lsi_model", "mmio", "bank_map", "pats_state"] {
+        let t = format!("{}\n[machine]\n{k} = {{ v = 1, label = \"FACT\", src = \"x\" }}\n", text());
+        refused(&t, &format!("machine.{k}"), &format!("'{k}' is reserved (EEC-V V4)"));
+    }
+}
+
+/// V2d (C4): `word_direct_a0` sets the 8065's odd word-direct rule; P3MA's ledger says
+/// "ignored" (the P3M module's logs).
+#[test]
+fn word_direct_a0_from_the_ledger() {
+    use eec_emu::bus65::WordDirectA0;
+    let t = format!("{}\n[machine]\nword_direct_a0 = {{ v = \"ignored\", label = \"INFERENCE\", src = \"x\" }}\n", text());
+    assert_eq!(parse(&t).expect("loads").machine.word_direct_a0, Some(WordDirectA0::IgnoredEvenBank));
+    let bad = format!("{}\n[machine]\nword_direct_a0 = {{ v = \"even\", label = \"FACT\", src = \"x\" }}\n", text());
+    refused(&bad, "machine.word_direct_a0", "word_direct_a0 is \"odd_bank\" or \"ignored\"");
+    let lib = eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"));
+    let p3ma = lib.ledgers.iter().find(|l| l.strategy == "P3MA").expect("P3MA");
+    assert_eq!(p3ma.machine.word_direct_a0, Some(WordDirectA0::IgnoredEvenBank));
+}
+

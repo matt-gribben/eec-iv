@@ -338,7 +338,11 @@ impl EecApp {
             .child(
                 h_flex()
                     .gap_4()
-                    .child(theme::kv_tip("state-timer", "Timer", format!("{:04X}", v.timer), glossary::text("state.Timer")))
+                    .child(match &v.irq65 {
+                        Some(q) => theme::kv_tip("state-timer", "Timer", format!("{:06X}", q.timer), glossary::text("state.Timer 8065")),
+                        None => theme::kv_tip("state-timer", "Timer", format!("{:04X}", v.timer), glossary::text("state.Timer")),
+                    })
+                    .children(v.irq65.as_ref().map(|q| theme::kv_tip("state-alt-timer", "Alt timer", format!("{:04X}", q.alt_timer), glossary::text("state.Alternate timer"))))
                     .child(in_service),
             )
             .when(!is65, |d| {
@@ -378,7 +382,18 @@ impl EecApp {
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
             .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))
-            .child(theme::kv_tip("state-watchdog", "Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }, glossary::text("state.Watchdog")))
+            .child(match &v.irq65 {
+                Some(q) => {
+                    let state = match (v.watchdog_enabled, q.watchdog_running) {
+                        (false, _) => "Disabled".to_string(),
+                        (true, false) => "Not started".to_string(),
+                        (true, true) => format!("{} / 16", q.watchdog_count),
+                    };
+                    let state = if q.watchdog_reset { format!("{state}, last reset by it") } else { state };
+                    theme::kv_tip("state-watchdog", "Watchdog", state, glossary::text("state.Watchdog 8065"))
+                }
+                None => theme::kv_tip("state-watchdog", "Watchdog", if v.watchdog_enabled { "Enabled" } else { "Disabled" }.to_string(), glossary::text("state.Watchdog")),
+            })
     }
 }
 

@@ -53,6 +53,10 @@ pub struct Regs65 {
     /// POPP restored PSW.MB while the fetch latch still held another bank: the latch follows
     /// at the next taken branch.
     pub popp_mb: Option<u8>,
+    /// The instruction being executed reached an operand at 0x0400 or above (external), or its
+    /// stack body was there: the 8065's external cost terms ([`external_states`]).
+    pub ext_operand: bool,
+    pub ext_stack: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -201,11 +205,31 @@ impl Cpu {
         match a {
             AOp::Direct(r) => (Loc::Reg(self.rmap(r, size)), None),
             AOp::Imm(v) => (Loc::Imm(v as u32), None),
-            AOp::Indirect(r) => (Loc::Mem(self.ptr(r)), None),
-            AOp::IndirectInc(r) => (Loc::Mem(self.ptr(r)), Some(r)),
-            AOp::ShortIdx(r, d) => (Loc::Mem(self.ptr(r).wrapping_add(d as i16 as u16)), None),
-            AOp::LongIdx(r, d) => (Loc::Mem(self.ptr(r).wrapping_add(d)), None),
+            AOp::Indirect(r) => {
+                let a = self.ptr(r);
+                self.mem_loc(a, None)
+            }
+            AOp::IndirectInc(r) => {
+                let a = self.ptr(r);
+                self.mem_loc(a, Some(r))
+            }
+            AOp::ShortIdx(r, d) => {
+                let a = self.ptr(r).wrapping_add(d as i16 as u16);
+                self.mem_loc(a, None)
+            }
+            AOp::LongIdx(r, d) => {
+                let a = self.ptr(r).wrapping_add(d);
+                self.mem_loc(a, None)
+            }
         }
+    }
+
+    /// A memory operand at `addr`, marked external at 0x0400 and above (A10-A15 set).
+    fn mem_loc(&mut self, addr: u16, inc: Option<u8>) -> (Loc, Option<u8>) {
+        if addr >= 0x400 {
+            self.r65.ext_operand = true;
+        }
+        (Loc::Mem(addr), inc)
     }
 
     fn post_inc65(&mut self, inc: Option<u8>, size: Size) {
@@ -242,6 +266,7 @@ impl Cpu {
     fn push65(&mut self, v: u16, alt: bool) {
         let spa = if alt { ASP65 } else { SP65 };
         let sp = self.bus.read65w(spa, Space::Data).wrapping_sub(2);
+        self.r65.ext_stack |= sp >= 0x400;
         self.bus.write65w(spa, sp, Space::Data);
         self.bus.write65w(sp, v, Space::Stack);
     }
@@ -249,6 +274,7 @@ impl Cpu {
     fn pop65(&mut self, alt: bool) -> u16 {
         let spa = if alt { ASP65 } else { SP65 };
         let sp = self.bus.read65w(spa, Space::Data);
+        self.r65.ext_stack |= sp >= 0x400;
         let v = self.bus.read65w(sp, Space::Stack);
         self.bus.write65w(spa, sp.wrapping_add(2), Space::Data);
         v
@@ -597,6 +623,7 @@ impl Cpu {
             }
         }
 
+        cost += external_states(&ins, std::mem::take(&mut self.r65.ext_operand), std::mem::take(&mut self.r65.ext_stack));
         if self.clock65(cost) {
             return Event::WatchdogReset;
         }
@@ -638,11 +665,11 @@ impl Cpu {
     pub(crate) fn clock65(&mut self, states: u32) -> bool {
         self.states += states as u64;
         let bus = &mut self.bus;
-        bus.x65.as_deref_mut().expect("8065").tick(&mut bus.periph, states);
-        // The 8061 watchdog in `Periph` does not apply to the 8065 (`bus65.rs` models its own).
+        let expired = bus.x65.as_deref_mut().expect("8065").tick(&mut bus.periph, states);
+        // The 8061 watchdog in `Periph` does not apply to the 8065 (`bus65.rs` models its own);
+        // its enable stays the host's "watchdog off" switch for both kinds.
         bus.periph.watchdog_expired = false;
         let enabled = bus.periph.watchdog_enabled;
-        let expired = bus.x65.as_deref_mut().expect("8065").watchdog_tick(states as u64);
         if expired && enabled {
             self.stats.watchdog_resets += 1;
             self.reset();
@@ -676,3 +703,28 @@ pub fn holdoff65(ins: &Instr, timer_low_read: bool) -> u8 {
     }
     h
 }
+
+/// The 8065's extra states for an external operand or an external stack (SM ch. 3 as transcribed
+/// in `research/02-processors/8065/v2-groundwork/sm-ch3-states.tsv`, V2-R item 11; 8065-r11-1 to
+/// -r11-4): an operand at 0x0400 or above costs 5 more (PUSH 4, POP 2); with the stack body at
+/// 0x0400 or above, CALL and SCALL cost 3 more, RET, RETEI, PUSHP, POPP and PUSH 4, a direct POP
+/// 2 and an indirect or indexed POP 3. The n/m reading of SM's notation is INFERENCE (its key is
+/// lost in the OCR). The 8061's costs are not touched.
+pub fn external_states(ins: &Instr, ext_operand: bool, ext_stack: bool) -> u32 {
+    let operand = match (ext_operand, &ins.kind) {
+        (false, _) => 0,
+        (true, Kind::Push { .. }) => 4,
+        (true, Kind::Pop { .. }) => 2,
+        (true, _) => 5,
+    };
+    let stack = match (ext_stack, &ins.kind) {
+        (false, _) => 0,
+        (true, Kind::Call { .. } | Kind::Scall { .. }) => 3,
+        (true, Kind::Ret | Kind::Retei | Kind::Reti | Kind::Pushp | Kind::Popp | Kind::Push { .. }) => 4,
+        (true, Kind::Pop { a: AOp::Direct(_) }) => 2,
+        (true, Kind::Pop { .. }) => 3,
+        (true, _) => 0,
+    };
+    operand + stack
+}
+

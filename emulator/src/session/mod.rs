@@ -699,6 +699,11 @@ impl Session {
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
+        let mut cpu = cpu;
+        // The strategy's machine: its crystal and an 8065's odd word-direct rule (D6).
+        if let Some(l) = ledger {
+            l.machine.apply(&mut cpu);
+        }
         let cursor = TableCursor::for_image(&cpu.bus);
         let image = Image {
             name,
@@ -736,6 +741,13 @@ impl Session {
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         // A reset rebuilds the machine, not its crystal.
         cpu.bus.periph.states_per_second = st.cpu.states_per_second();
+        // An 8065's host settings outlive the reset: its odd word-direct rule and its expander model.
+        if let (Some(x), Some(old)) = (cpu.bus.x65.as_deref_mut(), st.cpu.bus.x65.as_deref()) {
+            x.word_direct_a0 = old.word_direct_a0;
+            if x.lsi_model() != old.lsi_model() {
+                x.set_lsi_model(old.lsi_model());
+            }
+        }
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
         }

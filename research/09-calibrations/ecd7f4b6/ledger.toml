@@ -76,3 +76,6 @@ emulator_support = { v = "load and run: health check passes; 2-D and 1-D table d
 
 [profile]
 capabilities = []
+
+[machine]
+states_per_second = { v = 4000000, label = "FACT", src = "research/05-hardware-io/io-timing.md §1.3 (rom-demand §1: the 1 ms software tick and Ford's RPM-constant table agree on a 12 MHz crystal)" }

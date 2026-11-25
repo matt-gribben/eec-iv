@@ -76,3 +76,7 @@ notes = [
 
 [profile]
 capabilities = []
+
+[machine]
+states_per_second = { v = 6000000, label = "FACT", src = "research/05-hardware-io/io-timing.md §1.3.1 (P3MA: 18 MHz)" }
+word_direct_a0    = { v = "ignored", label = "INFERENCE", src = "EEC-V V1 proof 1: the P3M module logged 15162 (0x3B3A) for 0x100_v001, which is A0 ignored (tests/eec_v_sfr100.rs; plan conflict K12)" }

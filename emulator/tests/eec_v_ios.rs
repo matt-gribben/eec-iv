@@ -498,3 +498,130 @@ fn the_health_verdict_reads_by_kind() {
     }
     assert_eq!(eec_emu::health::verdict(&cpu), Vec::<&str>::new(), "A9L runs healthy for 2M instructions");
 }
+
+// ------------------------------------------------------------------------- V2d: the clock
+
+/// The master I/O timer counts once per 32 states, 24 bits wide (HWREF Fig 6-34).
+#[test]
+fn master_timer_counts_every_32_states_to_24_bits() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    let x = cpu.bus.x65.as_deref_mut().unwrap();
+    let t0 = x.master_timer();
+    x.timer_states += 32 * 100;
+    assert_eq!(x.master_timer().wrapping_sub(t0) & 0xFF_FFFF, 100);
+    x.timer_states = 32 * 0x00FF_FFFF;
+    assert_eq!(x.master_timer(), 0xFF_FFFF);
+    x.timer_states += 32;
+    assert_eq!(x.master_timer(), 0, "24 bits: it wraps");
+}
+
+/// Word 0x06 is the low 16 bits and byte 0x13 the high 8 of the one timer.
+#[test]
+fn word_06_and_byte_13_read_one_timer() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.x65.as_deref_mut().unwrap().timer_states = 32 * 0x12_3456;
+    assert_eq!(cpu.bus.read65w(0x06, Space::Data), 0x3456);
+    assert_eq!(cpu.bus.read65(0x13, Space::Data), 0x12);
+    assert_eq!(cpu.bus.peek65(8, 0x06), 0x56);
+    cpu.tick_halted(32 * 0x10);
+    assert_eq!(cpu.bus.read65w(0x06, Space::Data), 0x3466, "the clock runs on");
+}
+
+/// D3 (M4's Crash{Halt}): a halted CPU's clock still runs, so a running watchdog it does not
+/// service resets it.
+#[test]
+fn watchdog_ticks_when_the_cpu_is_halted_but_clocked() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x05, 0, Space::Data); // the first write starts the watchdog
+    let mut reset = None;
+    for n in 0..200 {
+        if cpu.tick_halted(1024) == Event::WatchdogReset {
+            reset = Some(n);
+            break;
+        }
+    }
+    let n = reset.expect("the watchdog fired");
+    assert!((120..=129).contains(&n), "after 122,880-131,072 states (HWREF Table 6-8): {n} x 1024");
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x40, 0x40, "the watchdog-reset flag");
+}
+
+/// An unpowered module's timer and watchdog stand still (`Cpu::idle`): no count, no reset.
+#[test]
+fn watchdog_stops_when_unpowered() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x05, 0, Space::Data);
+    let t0 = cpu.bus.x65.as_deref().unwrap().master_timer();
+    let resets = cpu.stats.watchdog_resets;
+    for _ in 0..1000 {
+        cpu.idle(1024);
+    }
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.master_timer(), cpu.stats.watchdog_resets), (t0, resets));
+    assert_eq!(cpu.bus.peek65(8, 0x1B) & 0x40, 0);
+}
+
+/// The alternate timer counts with the master timer and raises priority 23 when it overflows.
+#[test]
+fn alternate_timer_overflow_raises_its_source() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.x65.as_deref_mut().unwrap().alt_timer = 0xFFFE;
+    cpu.tick_halted(32);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 23 & 1, 0);
+    cpu.tick_halted(32);
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.alt_timer, x.irq.pending >> 23 & 1), (0, 1));
+}
+
+/// The 8065's external terms: an indexed operand at 0x0400 or above costs 5 states more than
+/// one on chip (SM ch. 3, V2-R item 11).
+#[test]
+fn an_external_operand_costs_five_more_states() {
+    // ldb R40,[R30+0] with R30 on chip (0x0200), then with R30 external (0x0800).
+    let run = |ptr: u16| {
+        let mut cpu = irq_machine(&[0xB3, 0x30, 0x00, 0x00, 0x40], &[NOP]);
+        cpu.bus.mem[0x30..0x32].copy_from_slice(&ptr.to_le_bytes());
+        let s = cpu.states;
+        cpu.step();
+        cpu.states - s
+    };
+    assert_eq!(run(0x0800) - run(0x0200), 5);
+}
+
+/// A session over the repository's ledgers, with `rel` loaded from its real path (so the ledger
+/// beside it or the library's applies).
+fn session_with(rel: &str) -> Option<eec_emu::session::Session> {
+    use eec_emu::session::{Command, Session};
+    let bytes = common::required(rel)?;
+    let reg: &'static eec_emu::ledger::Registry = Box::leak(Box::new(eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"))));
+    let mut s = Session::with_registry(reg);
+    s.execute(Command::Load { path: common::corpus().join(rel).display().to_string(), image: bytes }).unwrap();
+    Some(s)
+}
+
+/// V2d: P3M's ledger sets the odd word-direct rule to "ignored" (the module's own logs) and its
+/// 18 MHz crystal; both survive a reset.
+#[test]
+fn p3m_runs_with_its_ledgers_a0_rule() {
+    use eec_emu::bus65::WordDirectA0;
+    use eec_emu::session::Command;
+    let Some(mut s) = session_with("P3MA/roms/P3M.bin") else { return };
+    let check = |s: &eec_emu::session::Session| {
+        let cpu = s.cpu().unwrap();
+        assert_eq!((cpu.bus.x65.as_deref().unwrap().word_direct_a0, cpu.states_per_second()), (WordDirectA0::IgnoredEvenBank, 6_000_000));
+    };
+    check(&s);
+    s.execute(Command::Reset).unwrap();
+    check(&s);
+}
+
+/// V2d (D6): W4D2's ledger gives its 18 MHz crystal, so the session runs it at 6,000,000 states
+/// per second and a PIP generator for 1500 rpm has the period 1500 rpm has at that rate.
+#[test]
+fn w4d2_runs_at_six_million() {
+    use eec_emu::session::{Command, Value};
+    let Some(mut s) = session_with("CZAW0-8c36ca25/roms/W4D2.bin") else { return };
+    assert_eq!(s.cpu().unwrap().states_per_second(), 6_000_000);
+    let out = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(4) }).unwrap();
+    // 1500 rpm x 4 PIPs = 100 Hz: half a period is 30,000 states at 6 MHz (25,000 at 5 MHz).
+    assert_eq!(out.get("half_period_states").and_then(Value::as_i64), Some(30_000));
+}

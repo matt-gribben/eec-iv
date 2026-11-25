@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use crate::bus::Bus;
+use crate::bus65::WordDirectA0;
 use crate::cpu::Cpu;
 use crate::defs::{unit_si, Axes, Label, Ledger, LedgerCurve, Problem, Refusal};
 use crate::engine::IoMap;
@@ -129,7 +130,10 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
-const RESERVED_SECTIONS: [(&str, &str); 4] = [("machine", "EEC-V V4"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
+const RESERVED_SECTIONS: [(&str, &str); 3] = [("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
+/// `[machine]` keys reserved for EEC-V V4 (the expander model, the window map, the bank map and
+/// the PATS state).
+const RESERVED_MACHINE_KEYS: [&str; 4] = ["lsi_model", "mmio", "bank_map", "pats_state"];
 const RESERVED_CAPABILITIES: [(&str, &str); 6] =
     [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("pats", "EEC-V V4"), ("obd", "EEC-V V4"), ("hlos", "EEC-V V4")];
 const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect", "faults")];
@@ -1815,6 +1819,7 @@ impl StrategyLedger {
             relations: Vec::new(),
             signals: Vec::new(),
             profile: Profile::default(),
+            machine: MachineProfile::default(),
             conflicts: members.iter().filter_map(|m| m.meta.conflict.as_ref().map(|c| (format!("members.{}", m.id), c.clone()))).collect(),
             description: Description { applications: child.applications.clone(), ..Description::default() },
             tree: Table::new(),
@@ -1908,6 +1913,9 @@ pub struct StrategyLedger {
     pub relations: Vec<Relation>,
     pub signals: Vec<Signal>,
     pub profile: Profile,
+    /// The machine the strategy runs on (`[machine]`, EEC-V build plan D6): its crystal and the
+    /// 8065's odd word-direct rule. Each `None` is the default.
+    pub machine: MachineProfile,
     /// (entry path, text), file order.
     pub conflicts: Vec<(String, String)>,
     /// Vehicles, features and the catalogue entry (§14).
@@ -1915,6 +1923,27 @@ pub struct StrategyLedger {
     /// The parsed file the entries come from: the parent's, for an extends ledger. The ledger's
     /// own file is [`StrategyLedger::file`].
     pub tree: Table,
+}
+
+/// `[machine]`: what the strategy's machine is, where it is not the default (D6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MachineProfile {
+    /// Machine states per second (the crystal / 3); `None` is the default 5,000,000.
+    pub states_per_second: Option<u64>,
+    /// How an 8065 odd word-direct register reference reaches the register file.
+    pub word_direct_a0: Option<WordDirectA0>,
+}
+
+impl MachineProfile {
+    /// Sets `cpu` up as this machine: its rate and, on an 8065, its odd word-direct rule.
+    pub fn apply(&self, cpu: &mut Cpu) {
+        if let Some(sps) = self.states_per_second {
+            cpu.bus.periph.states_per_second = sps;
+        }
+        if let (Some(a0), Some(x)) = (self.word_direct_a0, cpu.bus.x65.as_deref_mut()) {
+            x.word_direct_a0 = a0;
+        }
+    }
 }
 
 /// How a process came to hold a ledger (the `origin` of the session's JSON).
@@ -2688,9 +2717,9 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 22] = [
+const TOP_SECTIONS: [&str; 23] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase", "dcl",
+    "plant", "phase", "dcl", "machine",
 ];
 /// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
 const DCL_REQUIRED: [&str; 7] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
@@ -3257,6 +3286,38 @@ impl<'t> Walker<'t> {
         }
         let note = self.str_(&p, ft, l, "note", false);
         Some(Fact { v, label: label?, src, note })
+    }
+
+    /// `[machine]` (D6): `states_per_second` (the machine's rate, 1,000,000-10,000,000 states per
+    /// second: a crystal of 3-30 MHz at three clocks per state) and `word_direct_a0` (`odd_bank`,
+    /// HWREF Table 6-6, or `ignored`, the P3M module's logs), each a field with its label and
+    /// source. The V4 keys are reserved.
+    fn machine(&mut self) -> MachineProfile {
+        let Some((t, line)) = self.section("machine") else { return MachineProfile::default() };
+        for e in &t.entries {
+            if RESERVED_MACHINE_KEYS.contains(&e.key.as_str()) {
+                self.add(format!("machine.{}", e.key), e.line, format!("'{}' is reserved (EEC-V V4)", e.key));
+            }
+        }
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0"].into_iter().chain(RESERVED_MACHINE_KEYS).collect();
+        self.keys("machine", t, &known, false);
+        let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
+        let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
+            Some(FieldB { v: Some(Value::Str(s)), .. }) => match s.as_str() {
+                "odd_bank" => Some(WordDirectA0::SelectsOddBank),
+                "ignored" => Some(WordDirectA0::IgnoredEvenBank),
+                other => {
+                    self.add("machine.word_direct_a0", line_of(t, "word_direct_a0").unwrap_or(line), format!("word_direct_a0 is \"odd_bank\" or \"ignored\", not {other:?}"));
+                    None
+                }
+            },
+            Some(_) => {
+                self.add("machine.word_direct_a0", line_of(t, "word_direct_a0").unwrap_or(line), "word_direct_a0 is a string");
+                None
+            }
+            None => None,
+        };
+        MachineProfile { states_per_second, word_direct_a0 }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -4400,7 +4461,7 @@ impl<'t> Walker<'t> {
         }
         // The quantity behind an HSO tick is the crystal, which is machine-wide (io-timing).
         if let Some(l) = line_of(pgt, "hso_tick_us") {
-            self.add("plant.ignition.hso_tick_us", l, "'hso_tick_us' is reserved: the crystal is [machine] states_per_second (EEC-V V4)");
+            self.add("plant.ignition.hso_tick_us", l, "'hso_tick_us' is reserved: the crystal is [machine] states_per_second");
         }
         // No surveyed strategy fires coils from the EEC, so "coil" has no kind to select.
         let g_output = match self.field("plant.ignition", pgt, pgline, "output", false) {
@@ -4986,6 +5047,7 @@ impl<'t> Walker<'t> {
         };
 
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl };
+        let machine = self.machine();
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -5012,6 +5074,7 @@ impl<'t> Walker<'t> {
             relations,
             signals,
             profile,
+            machine,
             conflicts: conflicts.into_iter().map(|(_, p, t)| (p, t)).collect(),
             description,
             tree: self.tree.clone(),

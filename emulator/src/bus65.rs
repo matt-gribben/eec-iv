@@ -21,7 +21,7 @@
 //! here yet (EEC-V build plan V2b-V2f). The SFRs that share function with the 8061 (LSO, BIDI,
 //! immediate A/D, the 16-bit master timer, HSI sample/mask/holding, HSO command/time) are passed
 //! to the 8061 [`crate::periph::Periph`], ticked through [`Ext65::tick`]. The 8065 watchdog is
-//! modelled here ([`Ext65::watchdog_tick`]), because its period and its servicing rule differ
+//! modelled here ([`Ext65::tick`]), clocked by the 24-bit master I/O timer, because its period and its servicing rule differ
 //! from the 8061's.
 //!
 //! The common space below 0x2000 holds device windows (build plan D8, [`WINDOWS`]): reads there
@@ -185,6 +185,9 @@ pub enum HostNote {
     Bank1RamWritten { addr: u16 },
 }
 
+/// Machine states per count of the master I/O timer (FACT: HWREF Fig 6-34).
+pub const MASTER_TIMER_STATES: u64 = 32;
+
 /// Machine states between overflows of master I/O timer bit 7 into bit 8: the timer counts once
 /// every 32 states (FACT: HWREF Fig 6-34, "CAM circuits increment master I/O timer once every 32
 /// machine states"), so bit 7 overflows every 256 counts.
@@ -300,8 +303,13 @@ pub struct Ext65 {
     pub watchdog_running: bool,
     /// Bit-7 overflows counted since the last reference to 0x05.
     pub watchdog_count: u64,
-    /// Machine states since reset: the phase of the master I/O timer for the watchdog clock.
+    /// Machine states since reset: the master I/O timer counts one per 32 of them (24 bits,
+    /// [`Ext65::master_timer`]), and the watchdog is clocked by its bit 7 overflowing.
     pub timer_states: u64,
+    /// The alternate I/O timer (16 bits), one count per master-timer count; its overflow raises
+    /// priority 23 (HWREF §6-5.9.4). Its HSI2 degree mode and its resets by HSI3 or HSO code
+    /// 0x11 come with V2e/V2f (INFERENCE: the count rate is the master timer's).
+    pub alt_timer: u16,
     pub stats: Stats65,
 }
 
@@ -350,6 +358,7 @@ impl Ext65 {
             watchdog_running: false,
             watchdog_count: 0,
             timer_states: 0,
+            alt_timer: 0,
             stats: Stats65::default(),
         }
     }
@@ -363,6 +372,7 @@ impl Ext65 {
         self.watchdog_running = false;
         self.watchdog_count = 0;
         self.timer_states = 0;
+        self.alt_timer = 0;
         self.expander_states = 0;
     }
 
@@ -378,16 +388,33 @@ impl Ext65 {
         self.log.push(HostNote::Lsi(m));
     }
 
-    /// The 8065's clock for `states` machine states: the expander refresh, then the 8061
-    /// peripherals the 8065 still shares (build plan D5's staged handover). Called only from
-    /// `Cpu` (after an instruction, and from `Cpu::tick_halted`), never for unpowered time.
-    pub fn tick(&mut self, periph: &mut Periph, states: u32) {
+    /// The 24-bit master I/O timer: one count per 32 machine states since reset (FACT: HWREF Fig
+    /// 6-34).
+    pub fn master_timer(&self) -> u32 {
+        (self.timer_states / MASTER_TIMER_STATES) as u32 & 0xFF_FFFF
+    }
+
+    /// The 8065's clock for `states` machine states: the master and alternate timers, the
+    /// watchdog they clock, the expander refresh, then the 8061 peripherals the 8065 still shares
+    /// (build plan D5's staged handover). Called only from `Cpu` (after an instruction, and from
+    /// `Cpu::tick_halted`), never for unpowered time, so an unpowered module's timer and watchdog
+    /// stand still. Returns true when the watchdog times out.
+    pub fn tick(&mut self, periph: &mut Periph, states: u32) -> bool {
         let before = self.expander_states / EXPANDER_REFRESH_STATES;
         self.expander_states += states as u64;
         if self.expander_states / EXPANDER_REFRESH_STATES != before {
             self.lsi_in = self.lsi.inputs(self.lso_exp);
         }
+        let counts_before = self.timer_states / MASTER_TIMER_STATES;
+        let expired = self.watchdog_tick(states as u64);
+        let counts = self.timer_states / MASTER_TIMER_STATES - counts_before;
+        let (alt, wrapped) = self.alt_timer.overflowing_add(counts as u16);
+        if wrapped || counts > 0xFFFF {
+            self.irq.raise(23);
+        }
+        self.alt_timer = alt;
         periph.tick(states);
+        expired
     }
 
     /// A byte reference to 0x05 (read or write) clears the watchdog; the first write since reset
@@ -402,7 +429,7 @@ impl Ext65 {
     }
 
     /// Advance the watchdog clock by `states`. Returns true when the watchdog times out.
-    pub fn watchdog_tick(&mut self, states: u64) -> bool {
+    fn watchdog_tick(&mut self, states: u64) -> bool {
         let before = self.timer_states / WATCHDOG_TICK_STATES;
         self.timer_states += states;
         if !self.watchdog_running {
@@ -497,7 +524,7 @@ impl Bus {
                 self.periph.watchdog_kicks += 1;
                 self.periph.read_sfr(a)
             }
-            0x02..=0x04 | 0x06 | 0x0B..=0x0E => self.periph.read_sfr(a),
+            0x02..=0x04 | 0x0B..=0x0E => self.periph.read_sfr(a),
             0x1B => {
                 let v = self.sfr65_peek8(a);
                 self.x65m().watchdog_reset_flag = false;
@@ -516,15 +543,16 @@ impl Bus {
     pub fn sfr65_peek8(&self, a: u8) -> u8 {
         match a {
             0x00 | 0x01 => 0,
-            0x02..=0x06 | 0x0B..=0x0E => self.periph.peek_sfr(a),
+            0x02..=0x05 | 0x0B..=0x0E => self.periph.peek_sfr(a),
             // Byte 0x07: timed A/D result low; byte 0x0F: timed A/D result high (Table 6-5).
             0x07 | 0x0F => 0,
             0x0A => self.ios65(),
             // The interrupt registers; byte reads of the word pairs give the low byte (H9).
             0x08 | 0x09 | 0x10 | 0x12 | 0x14 | 0x16 => self.x65().irq.read(IrqReg::at(a).expect("listed")) as u8,
             0x11 => self.x65().bank_select,
-            // Master I/O timer high byte: the 16-bit 8061 timer has none (24-bit timer is V2d).
-            0x13 => 0,
+            // Master I/O timer, high byte of its 24 bits; byte 0x06 its low byte.
+            0x13 => (self.x65().master_timer() >> 16) as u8,
+            0x06 => self.x65().master_timer() as u8,
             // HSO used slot count: all 30 slots free (the reset value 0001_1110, FACT: HWREF
             // 6-39; the 8065 CAM is V2e) and the watchdog-reset flag in bit 6.
             0x1B => 0x1E | if self.x65().watchdog_reset_flag { 0x40 } else { 0 },
@@ -544,7 +572,7 @@ impl Bus {
             // instruction (C6).
             0x06 => {
                 self.x65m().timer_low_read = true;
-                self.periph.read_sfr(0x06) as u16 | (self.periph.read_sfr(0x07) as u16) << 8
+                self.x65().master_timer() as u16
             }
             0x02 | 0x04 | 0x0E => self.periph.read_sfr(a) as u16 | (self.periph.read_sfr(a + 1) as u16) << 8,
             _ => self.mem[a as usize] as u16 | (self.mem[a as usize + 1] as u16) << 8,

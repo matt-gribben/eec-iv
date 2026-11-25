@@ -1098,7 +1098,16 @@ impl Machine {
             interrupts: cpu.stats.interrupts,
             duce: std::array::from_fn(|n| Pin::duce_duty(bus, n as u8)),
             expander: bus.x65.as_deref().map(|x| ExpanderView { enabled: x.expand, lso: x.lso_exp, lsi: x.lsi_in, model: x.lsi_model().name() }),
-            irq65: bus.x65.as_deref().map(|x| Irq65View { pending: x.irq.pending, mask: x.irq.mask, taken: x.stats.interrupts }),
+            irq65: bus.x65.as_deref().map(|x| Irq65View {
+                pending: x.irq.pending,
+                mask: x.irq.mask,
+                taken: x.stats.interrupts,
+                timer: x.master_timer(),
+                alt_timer: x.alt_timer,
+                watchdog_running: x.watchdog_running,
+                watchdog_count: x.watchdog_count,
+                watchdog_reset: x.watchdog_reset_flag,
+            }),
         })
     }
 

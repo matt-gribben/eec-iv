@@ -271,6 +271,14 @@ pub struct Irq65View {
     pub pending: u64,
     pub mask: u64,
     pub taken: [u64; 40],
+    /// The 24-bit master I/O timer and the alternate timer.
+    pub timer: u32,
+    pub alt_timer: u16,
+    /// The watchdog has been started (the first write to 0x05) and counts master-timer bit-7
+    /// overflows towards 16; the last reset was the watchdog's (0x1B bit 6).
+    pub watchdog_running: bool,
+    pub watchdog_count: u64,
+    pub watchdog_reset: bool,
 }
 
 /// An 8065's I/O expander as the State pane draws it.
