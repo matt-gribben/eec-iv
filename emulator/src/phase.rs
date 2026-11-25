@@ -921,16 +921,23 @@ pub struct PhaseTracker {
     /// Each change (machine state, new phase), oldest first, at most [`HISTORY_LIMIT`].
     pub history: VecDeque<(u64, StartPhase)>,
     next: u64,
-    /// A change out of closed loop seen on one sample only (machine state, phase): it is taken,
-    /// at that sample's state, when the next sample is not closed loop either. A strategy that
-    /// rebuilds a closed-loop condition on every pass (VET1 clears Wrmego at 0x88E5 and sets it
-    /// again at 0x88F2, a few instructions later) reads open for one sample in many.
-    pending: Option<(u64, StartPhase)>,
+    /// A change out of closed loop not yet seen on [`PhaseTracker::OUT_SAMPLES`] samples in a
+    /// row (machine state and phase of the first, samples so far): it is taken, at the first
+    /// one's state, when that many read the same phase or a sample reads another phase that is
+    /// not closed loop either; closed loop again drops it. A strategy that rebuilds a closed-loop
+    /// condition on every pass reads open for a moment inside it: VET1 clears Wrmego at 0x88E5
+    /// and sets it again at 0x88F2, a few instructions later; T4J1 clears it at 0x8805 and sets
+    /// it at 0x8812 after the timer check 0x7662, a window of up to 1.4 ms with the interrupts
+    /// it takes (FACT, listing; run in the T4J1 profile review), so two samples can fall in it.
+    pending: Option<(u64, StartPhase, u8)>,
 }
 
 impl PhaseTracker {
     /// States between samples: 1 ms of machine time.
     pub const STRIDE: u64 = 5_000;
+
+    /// Samples in a row out of closed loop before the change is taken (see `pending`).
+    pub const OUT_SAMPLES: u8 = 3;
 
     /// A sample is due at `now`.
     #[inline]
@@ -941,11 +948,13 @@ impl PhaseTracker {
     /// Record the reading taken at `now`; the next sample is due at the next grid point.
     pub fn sample(&mut self, now: u64, r: &PhaseReadout) {
         match self.pending.take() {
-            // The one-sample reading out of closed loop was a moment inside a pass.
+            // The reading out of closed loop was a moment inside a pass.
             Some(_) if r.phase == StartPhase::ClosedLoop => {}
-            Some((at, p)) => self.change(at, p),
+            // Another phase, or the same one long enough: the change was real.
+            Some((at, p, n)) if r.phase != p || n + 1 >= Self::OUT_SAMPLES => self.change(at, p),
+            Some((at, p, n)) => self.pending = Some((at, p, n + 1)),
             None if self.current == Some(StartPhase::ClosedLoop) && r.phase != StartPhase::ClosedLoop => {
-                self.pending = Some((now, r.phase));
+                self.pending = Some((now, r.phase, 1));
             }
             None => {}
         }
@@ -1345,8 +1354,9 @@ mod tests {
         assert_eq!(t.history.len(), HISTORY_LIMIT);
     }
 
-    /// A reading out of closed loop on one sample alone (a flag cleared and set again inside one
-    /// pass) is no change; two in a row are, at the first sample's state.
+    /// A reading out of closed loop on one or two samples alone (a flag cleared and set again
+    /// inside one pass) is no change; three in a row are, or one followed by another phase that
+    /// is not closed loop, at the first sample's state.
     #[test]
     fn one_sample_out_of_closed_loop_is_no_change() {
         use StartPhase::*;
@@ -1363,6 +1373,12 @@ mod tests {
             t.sample(i as u64 * step, &r(p));
         }
         assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (step, Unpowered), (2 * step, KeyOn)]);
+        // T4J1's Wrmego window (0x8805-0x8812) on two samples, then a change that holds.
+        let mut t = PhaseTracker::default();
+        for (i, p) in [ClosedLoop, AfterStart, AfterStart, ClosedLoop, OpenLoop, OpenLoop, OpenLoop].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (4 * step, OpenLoop)]);
     }
 
     /// Through the run slot: the history is the same however the run is sliced, and records the

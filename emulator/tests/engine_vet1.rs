@@ -355,16 +355,17 @@ fn vet1_rev_limit_in_neutral() {
     assert!(cuts > 0 && half > 0 && cuts + half == 80, "the module cuts all fuel at the top and half below it");
 }
 
-/// KOEO under the engine plant (key on, engine stopped) sends 226 and 542: the EDIS key-on
-/// heartbeat is not taken as IDM (as on ANY1), and the pump monitor on ad4 stands down for the
-/// plant's EGO2, which reads high with the pump off.
+/// KOEO under the engine plant (key on, engine stopped) sends 226: the EDIS key-on heartbeat is
+/// not taken as IDM (as on ANY1). The plant mirrors the pump on ad4, EGO2's channel, so the
+/// pump-monitor step passes. Before the T4J1 profile review the plant held a cold EGO2 on ad4
+/// with the pump off and KOEO sent 542 too.
 #[test]
 fn vet1_koeo_with_the_engine_plant() {
     let Some(mut host) = host() else { return };
     let r = run_text(&mut host, "stop\nwait 2\nkey cycle\nsti ground\nwait 57\n", 70.0);
     assert_eq!(r.status, RunStatus::Finished);
     let fast = host.codes().into_iter().find(|b| b.class == PulseClass::Fast).expect("a fast block");
-    assert_eq!(fast.codes, [226, 542, 10, 111]);
+    assert_eq!(fast.codes, [226, 10, 111]);
 }
 
 /// KOER: with STI grounded on ad11 while the engine idles warm, the module enters the running
@@ -436,7 +437,7 @@ fn routines_vet1_stall() {
     routine_on_vet1("stall.routine", 3, &[]);
 }
 
-/// L8 `expect codes pass`: 226, 542, separator, 111 under the engine plant, as
+/// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
 /// [`vet1_koeo_with_the_engine_plant`] pins (the bench passes).
 #[test]
 fn routines_vet1_koeo() {

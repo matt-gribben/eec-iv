@@ -415,7 +415,8 @@ VET1's chain timers 0x0134/0x0135/0x0136/0x013C sit 4 bytes higher than T4J1's 0
 | `koeo_no_fpm`, `koeo_fpm_high` | pump monitor 480 / 1000 counts always | 543 / 542 | the monitor on ad4 at 559 counts |
 | `koeo_nds_512`, `koeo_tp_280`, `koeo_maf_60`, `koeo_evp_512` | ad10 512, ad7 280, ad6 60, ad12 512 | 522, 121, 159, 335 | EVP's KOEO window: scall 0x4720 at 0x4447 with the inline words 0x0110, 0xF160, 0xF15C, 335, 335; [0xF15E] = 0x04B0 (18 counts) and [0xF15C] = 0x8000 (512 counts) |
 | `koeo_bp_slow`, `koeo_bp_fast` | BP half period 24000 / 14000 states | 126 / 126 | BP's window of 1200-1861 ticks (15700 states = 1308 ticks passes) |
-| `koeo_engine` | the engine plant, key cycle, STI grounded | 542, 10, 111 | IDM passes with the line resting high; the pump monitor stands down for the plant's EGO2, a cold sensor at 1071 counts with the pump off |
+| `koeo_engine` | the engine plant, key cycle, STI grounded | 111, 10, 111 | IDM passes with the line resting high; the plant mirrors the pump on ad4 (the off level, 480 counts, with LSO 7 off; EGO2 with it on). Taken again in the T4J1 profile review: before it the plant held a cold EGO2 (927-1000 counts) on ad4 whatever the pump did, KOEO sent 542 and the running check stored it |
+| `key_on_engine` | the engine plant, key cycle, the key left at On 15 s | stored-code bytes 0x07E7-0x07F1 all 0 at 3, 6 and 15 s; ad4 480 counts, R46 = 0x60 (pump off) | the running check 0x2F79-0x2FC2 (1 s of the pump and Ref.5 disagreeing) stores nothing. Before the review 0x07EF.1 (code 542, table index 65) was set by 6 s |
 
 ### 14.3 Engine runs and the bench at speed
 
@@ -461,6 +462,11 @@ VET1's chain timers 0x0134/0x0135/0x0136/0x013C sit 4 bytes higher than T4J1's 0
   `koeo_idm_dai`, `koeo_bench`).
 - `[plant.ignition] idm_inverted`: the EDIS model's IDM line rests high and pulses low
   (`idle_neutral_rest_low`, `idle_neutral`, `koeo_engine`).
+- `[bench] fpm` on a channel the plant drives (ad4, EGO2): the plant writes the bench's `off`
+  level while the followed output (LSO 7) is off and its EGO2 sensor while it is on, as section
+  13.3 asks (`koeo_engine`, `key_on_engine`; VET1 the same). The ROM's bands would also let a
+  stopped pump drop EGO2 one band (section 2a); with the engine stopped the HEGO bit is not read,
+  so the off level stands in (INFERENCE: the board's network is hardware, UNKNOWN).
 
 ### 14.5 Aspiration and vehicle (decided as INFERENCE)
 

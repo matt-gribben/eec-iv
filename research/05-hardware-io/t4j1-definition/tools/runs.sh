@@ -37,4 +37,5 @@ python3 ego.py 700 4
 python3 eng1.py eng_hot_start 60
 python3 idle.py idle_neutral
 python3 revlimit.py revlimit_neutral
+python3 key_on_engine.py
 # idle_neutral_rest_low.log was taken with the ledger's [plant.ignition] idm_inverted removed.

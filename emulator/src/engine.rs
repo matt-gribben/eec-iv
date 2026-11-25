@@ -968,8 +968,9 @@ impl EngineSim {
     pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
         LedgerRef::new(l).map(|r| {
             let mut e = EngineSim::new(EngineConfig::for_ledger(r));
-            // A pump monitor on an A/D channel the plant drives (VET1's ad4, its EGO2) stands
-            // down: the channel carries the sensor.
+            // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
+            // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
+            // writes in between would make the line flicker.
             if let Some(crate::ledger::FpmLine::Ad { channel, .. }) = r.bench().fpm.as_ref().map(|f| f.line) {
                 if r.engine().driven_ad >> channel & 1 == 1 {
                     e.bench.fpm = false;
@@ -1578,6 +1579,19 @@ impl EngineSim {
         let (ch, inp) = (&prof.ad, &prof.inputs);
         let s = &self.state;
         let c = &self.cfg;
+        // A pump monitor on a channel the plant drives, with the output it follows off: the
+        // line's off level (`fpm_ad_counts`), in place of what the plant puts there.
+        let fpm_off = match self.cfg.ledger.bench().fpm.as_ref() {
+            Some(f) => match f.line {
+                crate::ledger::FpmLine::Ad { channel, off, .. }
+                    if prof.driven_ad >> channel & 1 == 1 && !f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) =>
+                {
+                    Some((channel as usize, off))
+                }
+                _ => None,
+            },
+            None => None,
+        };
         let p = &mut cpu.bus.periph;
         let ad = &mut p.ad_inputs;
         if let (Some(c), Some(v)) = (ch.tar, inp.tar_counts) {
@@ -1598,6 +1612,16 @@ impl EngineSim {
         ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
         ad[ch.ego1] = inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
         ad[ch.ego2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
+        // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
+        // 0x2F79-0x2FC2 logs a fault after 1 s of disagreement with the pump relay (FACT). With
+        // the pump on the line carries the sensor (a rich one still above 559 counts, the
+        // ledger's EGO network); with it off it sits at the bench's off level (INFERENCE: the
+        // board's network is hardware, UNKNOWN; the engine is stopped then, so the HEGO bit the
+        // line also carries is not read).
+        if let Some((channel, off)) = fpm_off {
+            ad[channel] = off;
+        }
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).

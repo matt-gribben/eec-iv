@@ -730,6 +730,7 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "profile", Capability::Engine, SIM),
         ("src/engine.rs", "attach", Capability::Bench, SIM),
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
+        ("src/engine.rs", "drive_inputs", Capability::Bench, SIM),
         ("src/session.rs", "owned_ports", Capability::Bench, SIM),
         ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
         ("src/session.rs", "sto_line", Capability::SelfTest, "the STO line for its callers, \"session sto_blocks\" and \"session STO harvest\""),

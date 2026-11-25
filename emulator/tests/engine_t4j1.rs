@@ -332,17 +332,45 @@ fn t4j1_rev_limit_in_neutral() {
     assert!(host.engine.state.rpm > 6300.0, "{:.0} rpm", host.engine.state.rpm);
 }
 
-/// KOEO under the engine plant (key on, engine stopped) sends 542, separator, 111: the plant's
+/// KOEO under the engine plant (key on, engine stopped) passes: 111, separator, 111. The plant's
 /// EDIS key-on IDM (a 64 µs low pulse every 262 ms, the line resting high) passes the IDM step,
-/// and the pump monitor on ad4 stands down for the plant's EGO2, which reads high (a cold sensor,
-/// 1071 counts) with the pump off (run koeo_engine).
+/// and the plant mirrors the pump on ad4, EGO2's channel, so the pump-monitor steps 0x45A1 and
+/// 0x45AF pass (run koeo_engine). Before the T4J1 profile review the plant held a cold EGO2 on
+/// ad4 with the pump off and KOEO sent 542.
 #[test]
 fn t4j1_koeo_with_the_engine_plant() {
     let Some(mut host) = host() else { return };
     let r = run_text(&mut host, "stop\nwait 2\nkey cycle\nsti ground\nwait 57\n", 70.0);
     assert_eq!(r.status, RunStatus::Finished);
     let fast = host.codes().into_iter().find(|b| b.class == PulseClass::Fast).expect("a fast block");
-    assert_eq!(fast.codes, [542, 10, 111]);
+    assert_eq!(fast.codes, [111, 10, 111]);
+    assert_eq!(stored_code_bits(&host), [0; 11], "no stored code");
+}
+
+/// The pump monitor shares ad4 with EGO2, and the running check 0x2F79-0x2FC2 logs code 542
+/// (table index 65, 0x07EF.1) after 1 s ([0xFD83] = 8 eighths) of disagreement between the pump
+/// relay (LSO 7, R46.7) and Ref.5 (ad4 at 559 counts and above). The plant mirrors the pump on
+/// that line ([bench] fpm_ad_counts' off level with the pump off, the EGO2 sensor with it on), so
+/// the key at On with the engine stopped, a start and a warm idle, and a stall with the key left
+/// on store no code in KAM. Before the T4J1 profile review the plant held a cold EGO2 there
+/// whatever the pump did, and 542 was stored about 5 s after key-on.
+#[test]
+fn t4j1_key_on_and_stall_store_no_code() {
+    let Some(mut host) = host() else { return };
+    let r = run_text(&mut host, "ambient 20\nengine-temp 88\nstop\nwait 2\nkey cycle\nwait 15\n", 30.0);
+    assert_eq!((r.status, r.failed), (RunStatus::Finished, 0));
+    let check = |host: &BenchHost, when: &str| {
+        eprintln!("{when}: ad4 {} R46 {:02x}", host.cpu.bus.periph.ad_inputs[4], host.cpu.bus.peek8(0x0046));
+        assert_eq!(stored_code_bits(host), [0; 11], "{when}: no stored code");
+    };
+    check(&host, "key on 15 s");
+    started_hot(&mut host);
+    run(&mut host, 30.0);
+    check(&host, "warm idle");
+    host.engine.ctl.mode = EngineMode::Off;
+    run(&mut host, 15.0);
+    assert_eq!(host.engine.state.rpm, 0.0, "stopped");
+    check(&host, "stopped, key on 15 s");
 }
 
 /// KOER: with STI grounded on ad11 while the engine idles warm, the module enters the running
@@ -409,11 +437,11 @@ fn routines_t4j1_stall() {
     routine_on_t4j1("stall.routine", 2, &[22]);
 }
 
-/// L8 `expect codes pass`: 542, separator, 111 under the engine plant, as
-/// [`t4j1_koeo_with_the_engine_plant`] pins (the bench passes).
+/// Every check passes: KOEO under the engine plant sends 111, as
+/// [`t4j1_koeo_with_the_engine_plant`] pins.
 #[test]
 fn routines_t4j1_koeo() {
-    routine_on_t4j1("koeo.routine", 0, &[8]);
+    routine_on_t4j1("koeo.routine", 1, &[]);
 }
 
 /// The engine runs to the end (L18). L17 `expect codes pass` reads 172, 411 and 538. 172 (bank 1
@@ -473,3 +501,4 @@ fn routines_t4j1_cover_every_builtin() {
         assert!(src.contains(&format!("routine_on_t4j1(\"{file}\"")), "{file} has no test");
     }
 }
+
