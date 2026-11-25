@@ -1072,7 +1072,8 @@ impl Machine {
         let (cpu, outputs) = (&rt.cpu, &rt.outputs);
         let bus = &cpu.bus;
         let p = &bus.periph;
-        let (ad_lo, ad_hi) = (bus.peek8(0x04), bus.peek8(0x05));
+        // An 8065's immediate A/D is its own (V2f).
+        let (ad_lo, ad_hi) = if bus.x65.is_some() { (bus.peek65(8, 0x04), bus.peek65(8, 0x05)) } else { (bus.peek8(0x04), bus.peek8(0x05)) };
         Some(PeriphView {
             lso: p.lso,
             bidi: bus.peek8(0x03),
@@ -1111,6 +1112,7 @@ impl Machine {
                 watchdog_running: x.watchdog_running,
                 watchdog_count: x.watchdog_count,
                 watchdog_reset: x.watchdog_reset_flag,
+                timed_ad: (x.ad.timed.channel, x.ad.timed.result),
             }),
         })
     }

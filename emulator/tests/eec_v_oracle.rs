@@ -72,3 +72,31 @@ fn every_family_takes_its_tick_and_keeps_its_watchdog() {
         }
     }
 }
+
+/// V2f (H7): with HSI0 edges (a square wave) the HSI families take p18; NGIC never does (its
+/// mask bit 2 is never set) and drains the FIFO inside p30 instead.
+#[test]
+fn hsi0_edges_raise_p18_where_the_family_enables_it() {
+    for (rel, takes) in [
+        ("P3MA/roms/P3M.bin", true),
+        ("CCAQA/roms/A4X2.BIN", true),
+        ("CDAN4/roms/BBS4.BIN", true),
+        ("CDAN6/roms/JJE1.BIN", true),
+        ("CQAB1/roms/XDT2.BIN", true),
+        ("NGIC9/roms/12AF_NGIC9A5.256k.bin", false),
+    ] {
+        let Some(rom) = common::required(rel) else { return };
+        let mut cpu: Cpu = machine_with_rom(&rom).unwrap();
+        if rel.starts_with("P3MA") {
+            cpu.bus.periph.ad_inputs[11] = 0x3FF; // H11
+        }
+        cpu.bus.periph.set_hsi_square_wave(0, 50_000);
+        for _ in 0..2_000_000 {
+            cpu.step();
+        }
+        let x = cpu.bus.x65.as_deref().unwrap();
+        eprintln!("{rel}: p18 {} p30 {}", x.stats.interrupts[18], x.stats.interrupts[30]);
+        assert_eq!(x.stats.interrupts[18] > 0, takes, "{rel}: count(18)");
+        assert!(x.stats.interrupts[30] > 0, "{rel}: the tick still runs");
+    }
+}

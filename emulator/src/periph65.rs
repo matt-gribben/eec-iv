@@ -247,3 +247,125 @@ impl Cam65 {
         }
     }
 }
+
+// ------------------------------------------------------------------------------ HSI and A/D
+
+use crate::periph::HsiEvent;
+use std::collections::VecDeque;
+
+/// Entries in the 8065's HSI FIFO (FACT: HWREF 6-5.8; io-timing.md §2.3).
+pub const HSI_FIFO_DEPTH: usize = 15;
+/// Machine states an 8065 A/D conversion takes (FACT: io-timing.md §2.6).
+pub const AD_STATES: u32 = 174;
+
+/// The 8065 HSI unit: a 15-deep FIFO of captures, each the eight pin levels and a time tag of
+/// the master timer's low word (32-state counts), and the holding registers 0x0D (pins) and
+/// 0x0E/0x0F (time). Edges come from `Periph`'s pins and generators through its capture queue
+/// (D3), drained each clock by [`crate::bus65::Ext65::tick`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hsi65 {
+    pub fifo: VecDeque<HsiEvent>,
+    pub hold: Option<HsiEvent>,
+    /// 0x1A: bit n set captures HSIn's rising edges only, clear both edges (CONFLICT C23; the
+    /// pocket guide's reading, logged as the default).
+    pub edge_mode: u8,
+    /// Captures lost to a full FIFO.
+    pub lost: u64,
+}
+
+impl Hsi65 {
+    /// An edge on the pins in `changed` (new levels `pins`) at timer count `time`, with the
+    /// transition mask `mask` (0x0C). Returns whether a capture was made.
+    pub fn edge(&mut self, pins: u8, changed: u8, mask: u8, time: u16) -> bool {
+        let rising_only = self.edge_mode;
+        let counts = (0..8).any(|p| changed >> p & 1 == 1 && mask >> p & 1 == 1 && (rising_only >> p & 1 == 0 || pins >> p & 1 == 1));
+        if !counts {
+            return false;
+        }
+        if self.fifo.len() >= HSI_FIFO_DEPTH {
+            self.lost += 1;
+            return false;
+        }
+        self.fifo.push_back(HsiEvent { pins, time });
+        true
+    }
+
+    /// Moves the oldest capture into the holding registers if they are free; returns whether
+    /// one moved (HSI data available).
+    pub fn transfer(&mut self) -> bool {
+        if self.hold.is_none() {
+            if let Some(e) = self.fifo.pop_front() {
+                self.hold = Some(e);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// H8: a read of 0x0D, alone, empties the holding registers and moves the next capture up.
+    pub fn pop(&mut self) -> bool {
+        self.hold = None;
+        self.transfer()
+    }
+
+    /// 3 or fewer of the 15 entries free (IOS b1).
+    pub fn near_full(&self) -> bool {
+        self.fifo.len() >= HSI_FIFO_DEPTH - 3
+    }
+}
+
+/// One 8065 A/D converter path: immediate (command 0x04, result 0x04/0x05, IOS b3) or timed
+/// (command 0x07, started by HSO code 0x10, result 0x07/0x0F, IOS b6).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AdPath {
+    pub channel: u8,
+    /// States left of the conversion in progress (0: none).
+    pub busy: u32,
+    /// The last result, 10 bits.
+    pub result: u16,
+    pub done: bool,
+}
+
+impl AdPath {
+    pub fn start(&mut self, channel: u8) {
+        self.channel = channel & 0x0F;
+        self.busy = AD_STATES;
+        self.done = false;
+    }
+
+    /// Advances `states`; returns whether the conversion finished now.
+    pub fn run(&mut self, states: u32) -> bool {
+        if self.busy == 0 {
+            return false;
+        }
+        if self.busy <= states {
+            self.busy = 0;
+            self.done = true;
+            true
+        } else {
+            self.busy -= states;
+            false
+        }
+    }
+
+    /// The low result byte: bits 1-0 of the result in bits 7-6, the converted channel in the low
+    /// nibble (Hx-ADE: the immediate A/D echoes its channel there).
+    pub fn low(&self) -> u8 {
+        (((self.result & 3) as u8) << 6) | (self.channel & 0x0F)
+    }
+
+    pub fn high(&self) -> u8 {
+        (self.result >> 2) as u8
+    }
+}
+
+/// The 8065 A/D: the immediate and the timed path. Every conversion reads its input through
+/// `Periph::ad_sample` (D3). Arbitration between the two (HWREF Table 6-17, not transcribed) is
+/// not modelled: each runs on its own (INFERENCE, logged in the plan).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ad65 {
+    pub immediate: AdPath,
+    pub timed: AdPath,
+    /// The timed conversion's command (0x07 write): its channel in the low nibble.
+    pub timed_cmd: u8,
+}

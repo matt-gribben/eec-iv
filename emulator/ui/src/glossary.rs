@@ -353,6 +353,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("state.A/D and watchdog", "A/D converter and watchdog timer"),
     // 00-index/GLOSSARY.md (ADC); 02-processors/8061/technical-notes.md §4.5
     ("state.Last A/D", "Last A/D conversion\nChannel, its name, and the 10-bit result in decimal and hex."),
+    ("state.Timed A/D", "Last timed A/D conversion (07, 0F)\nStarted by an HSO command at a set time."),
     // 02-processors/8061/technical-notes.md §4.4; 00-index/GLOSSARY.md (Watchdog)
     ("state.Watchdog", "Watchdog timer\nResets the CPU unless serviced in time."),
     ("state.Watchdog 8065", "Watchdog timer\nStarted by the first write to 05; counts timer overflows and resets the CPU at 16."),

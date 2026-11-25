@@ -38,6 +38,9 @@
 //!                      and below 0x24 reach the odd SFR byte alone (the behaviour the real P3M
 //!                      module showed), instead of HWREF Table 6-6
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
+//!   --int 0|1          the INT pin's level (a host input; P3M's H5 holds it low)
+//! Host inputs for either kind:
+//!   --ad CH=VALUE      A/D channel CH (hex 0-F) reads VALUE (10-bit counts, decimal or 0x hex)
 use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, BenchPlant, InputModel, Static};
 use eec_emu::ledger::{Pin, Profile, Registry, SelfTestProfile};
@@ -67,6 +70,8 @@ fn main() {
     let mut write_ledger = false;
     let mut prerun: Option<f64> = None;
     let mut lsi: Option<LsiModel> = None;
+    let mut ad_set: Vec<(usize, u16)> = Vec::new();
+    let mut int_pin: Option<bool> = None;
     let mut odd_word_even = false;
     let mut bank_map: Option<Vec<u8>> = None;
     let mut i = 2;
@@ -112,6 +117,34 @@ fn main() {
                 i += 1;
             }
             "--lsi-echo" => lsi = Some(LsiModel::EchoA),
+            "--ad" => {
+                let parsed = args.get(i + 1).and_then(|v| {
+                    let (c, n) = v.split_once('=')?;
+                    let ch = usize::from_str_radix(c.trim(), 16).ok().filter(|c| *c < 16)?;
+                    let n = n.trim();
+                    let val = match n.strip_prefix("0x") { Some(h) => u16::from_str_radix(h, 16).ok()?, None => n.parse().ok()? };
+                    (val <= 0x3FF).then_some((ch, val))
+                });
+                match parsed {
+                    Some(p) => ad_set.push(p),
+                    None => {
+                        eprintln!("--ad takes CH=VALUE: channel 0-F, 10-bit counts");
+                        std::process::exit(2)
+                    }
+                }
+                i += 1;
+            }
+            "--int" => {
+                int_pin = match args.get(i + 1).map(String::as_str) {
+                    Some("0") => Some(false),
+                    Some("1") => Some(true),
+                    _ => {
+                        eprintln!("--int takes 0 or 1");
+                        std::process::exit(2)
+                    }
+                };
+                i += 1;
+            }
             "--lsi" => {
                 match args.get(i + 1).map(|v| LsiModel::parse(v)) {
                     Some(Ok(m)) => lsi = Some(m),
@@ -165,9 +198,15 @@ fn main() {
     if !is65 && image.len() != 0x10000 && image.len() > 0xE000 {
         println!("note: image is {} bytes; only the first 0xE000 were mapped at 0x2000", image.len());
     }
+    for &(ch, v) in &ad_set {
+        cpu.bus.periph.ad_inputs[ch] = v;
+    }
     if let Some(x) = cpu.bus.x65.as_deref_mut() {
         if let Some(m) = lsi {
             x.set_lsi_model(m);
+        }
+        if let Some(level) = int_pin {
+            x.set_int_pin(level);
         }
         if odd_word_even {
             x.word_direct_a0 = WordDirectA0::IgnoredEvenBank;

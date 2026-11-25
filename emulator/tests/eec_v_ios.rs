@@ -804,3 +804,138 @@ fn cbr2_dispatcher_runs_with_tasks_under_ei() {
     }
     assert!(at_3055 >= 5 && nop_with_i >= 5, "8:3055 x{at_3055}, the NOP at 8:304F with I set x{nop_with_i}");
 }
+
+// ------------------------------------------------------------------------- V2f: HSI and A/D
+
+use eec_emu::periph65::{AD_STATES, HSI_FIFO_DEPTH};
+
+/// Drives HSI pin `pin` to `level` and runs one 32-state clock (the capture queue drains).
+fn hsi_edge(cpu: &mut Cpu, pins: u8) {
+    cpu.bus.periph.set_hsi_pins(pins);
+    cpu.tick_halted(32);
+}
+
+#[test]
+fn fifo_is_15_deep() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x01, Space::Data); // HSI0 enabled
+    for i in 0..20 {
+        hsi_edge(&mut cpu, if i % 2 == 0 { 0xFE } else { 0xFF });
+    }
+    let h = &cpu.bus.x65.as_deref().unwrap().hsi;
+    assert_eq!((h.fifo.len(), h.hold.is_some(), h.lost), (HSI_FIFO_DEPTH, true, 20 - 1 - HSI_FIFO_DEPTH as u64));
+}
+
+#[test]
+fn ios_b1_at_three_free() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x01, Space::Data);
+    for i in 0..12 {
+        assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x02, 0, "{i} queued");
+        hsi_edge(&mut cpu, if i % 2 == 0 { 0xFE } else { 0xFF });
+    }
+    // One in the holding registers, 11 in the FIFO: one more leaves 3 free.
+    hsi_edge(&mut cpu, 0xFE);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x02, 0x02);
+}
+
+#[test]
+fn half_full_raises_its_source_and_hsi0_raises_18() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    hsi_edge(&mut cpu, 0xFE);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 18 & 1, 1, "an HSI0 edge raises p18 even masked");
+    cpu.bus.write65(0x0C, 0x01, Space::Data);
+    for i in 0..9 {
+        hsi_edge(&mut cpu, if i % 2 == 0 { 0xFF } else { 0xFE });
+    }
+    let p = cpu.bus.x65.as_deref().unwrap().irq.pending;
+    assert_eq!((p >> 16 & 1, p >> 19 & 1), (1, 1), "half full (p16), data available (p19)");
+}
+
+/// H8: a read of 0x0D alone pops the FIFO; IOS b2 clears when it empties.
+#[test]
+fn lone_0x0d_read_pops() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x01, Space::Data);
+    hsi_edge(&mut cpu, 0xFE);
+    hsi_edge(&mut cpu, 0xFF);
+    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0xFE);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x04, 0x04, "the second capture moved up");
+    assert_eq!(cpu.bus.read65(0x0D, Space::Data), 0xFF);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x04, 0);
+}
+
+/// A capture's time tag is the master timer (32-state counts) at its edge.
+#[test]
+fn time_tags_are_32_states() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.write65(0x0C, 0x01, Space::Data);
+    cpu.bus.x65.as_deref_mut().unwrap().timer_states = 32 * 0x1234;
+    hsi_edge(&mut cpu, 0xFE);
+    let t = cpu.bus.read65w(0x0E, Space::Data);
+    assert!((0x1234..=0x1235).contains(&t), "{t:04x}");
+}
+
+/// The immediate A/D takes 174 states, echoes its channel in 0x04's low nibble and reads through
+/// `Periph::ad_sample`.
+#[test]
+fn immediate_ad_takes_174_states() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.periph.ad_inputs[11] = 0x2C5;
+    cpu.bus.write65(0x04, 0x0B, Space::Data);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x08, 0, "busy");
+    cpu.tick_halted(AD_STATES - 1);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x08, 0, "still busy");
+    cpu.tick_halted(1);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x08, 0x08);
+    assert_eq!(cpu.bus.read65(0x04, Space::Data) & 0x0F, 0x0B, "the channel echo");
+    let w = cpu.bus.read65w(0x04, Space::Data);
+    assert_eq!(w >> 6, 0x2C5, "left-justified 10 bits");
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().irq.pending >> 21 & 1, 1);
+}
+
+/// A timed conversion is started by HSO code 0x10 on the channel 0x07 names; its result is at
+/// bytes 0x07 and 0x0F; IOS b6 is 0 while it runs.
+#[test]
+fn timed_ad_reads_at_07_and_0f() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.periph.ad_inputs[3] = 0x155;
+    cpu.bus.write65(0x07, 0x03, Space::Data);
+    hso(&mut cpu, 0x0040, 0x10);
+    clock_to(&mut cpu, 0x0040);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x40, 0, "converting");
+    cpu.tick_halted(AD_STATES);
+    assert_eq!(cpu.bus.peek65(8, 0x0A) & 0x40, 0x40);
+    let r = (cpu.bus.read65(0x0F, Space::Data) as u16) << 2 | (cpu.bus.read65(0x07, Space::Data) >> 6) as u16;
+    assert_eq!(r, 0x155);
+}
+
+/// The 8061 internals stay idle on an 8065: its FIFO and pending register take nothing from an
+/// HSI edge, its A/D does not convert.
+#[test]
+fn periph_8061_internals_idle_on_an_8065() {
+    let mut cpu = irq_machine(&[NOP], &[NOP]);
+    cpu.bus.periph.hsi_mask = 0xFF;
+    hsi_edge(&mut cpu, 0xFE);
+    cpu.bus.write65(0x04, 0x02, Space::Data);
+    cpu.tick_halted(1000);
+    let p = &cpu.bus.periph;
+    assert_eq!((p.hsi_queued(), p.int_pending, p.hsi_capture_queue.len()), (0, 0, 0));
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().hsi.hold.map(|e| e.pins), Some(0xFE), "the 8065's FIFO took it");
+}
+
+/// V2.1 (P3M-69, -70, H5, H11): with the INT pin low and A/D channel 11 high, P3M's health
+/// verdict is empty over 2M instructions: no illegal opcode, no watchdog reset, the watchdog
+/// serviced, interrupts taken (`Stats65`). With the 112 healthy 8061 images that is 113 of 113.
+#[test]
+fn p3m_passes_the_health_verdict() {
+    let Some(rom) = common::required("P3MA/roms/P3M.bin") else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    cpu.bus.periph.ad_inputs[11] = 0x3FF;
+    cpu.bus.x65.as_deref_mut().unwrap().set_int_pin(false);
+    cpu.bus.x65.as_deref_mut().unwrap().irq.pending = 0;
+    for _ in 0..2_000_000 {
+        cpu.step();
+    }
+    assert_eq!(eec_emu::health::verdict(&cpu), Vec::<&str>::new());
+}

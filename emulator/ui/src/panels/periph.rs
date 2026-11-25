@@ -383,6 +383,10 @@ impl EecApp {
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
             .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))
+            .children(v.irq65.as_ref().map(|q| {
+                let (ch, r) = q.timed_ad;
+                theme::kv_tip("state-timed-ad", "Timed A/D", format!("{ch:X} {} = {r} ({r:03X})", labels.ad[ch as usize & 15]), glossary::text("state.Timed A/D"))
+            }))
             .child(match &v.irq65 {
                 Some(q) => {
                     let state = match (v.watchdog_enabled, q.watchdog_running) {

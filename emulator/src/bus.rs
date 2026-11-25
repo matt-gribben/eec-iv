@@ -100,6 +100,7 @@ impl Bus {
         self.rom_start = 0x2000;
         self.rom_end = 0xFFFF;
         self.x65 = Some(Box::new(Ext65::new(&banks)));
+        self.periph.capture_8065 = true;
         self.image = Some(info);
     }
 

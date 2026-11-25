@@ -325,6 +325,11 @@ pub struct Periph {
     /// Per-pin history of the latest HSI input edges (bounded), whatever drove them: the
     /// harness, a generator or the schedule. A display reads rates from it ([`HsoEdgeRing::rate`]).
     pub hsi_edges: [HsoEdgeRing; 8],
+    /// The machine is an 8065: HSI edges go to [`Periph::hsi_capture_queue`] for its own HSI
+    /// unit (D3), not to the 8061 FIFO.
+    pub capture_8065: bool,
+    /// HSI edges waiting for the 8065's HSI unit: (new levels, changed pins, machine state).
+    pub hsi_capture_queue: Vec<(u8, u8, u64)>,
 
     pub states: u64,
     /// Machine states per emulated second: the crystal's rate (a third of its frequency). It
@@ -392,6 +397,8 @@ impl Periph {
             hso_records: [HsoPinRecord::default(); 10],
             hso_edges: [HsoEdgeRing::default(); 10],
             hsi_edges: [HsoEdgeRing::default(); 8],
+            capture_8065: false,
+            hsi_capture_queue: Vec::new(),
             states: 0,
             states_per_second: DEFAULT_STATES_PER_SECOND,
             irq_blocked: false,
@@ -584,6 +591,11 @@ impl Periph {
                 ring.push(HsoEdge { state: at, high: new >> pin & 1 != 0 });
             }
         }
+        // An 8065 takes its captures from the queue (D3): no 8061 FIFO, pending bits or transfer.
+        if self.capture_8065 {
+            self.hsi_capture_queue.push((new, changed, at));
+            return;
+        }
         // FACT (SM 5-15, PDF 247): "Any transition on HSI0 or HSI1 will set a corresponding
         // interrupt pending bit ... even if the input is disable (masked)".
         for (pin, bit) in [(0u8, irq::HSI0), (1u8, irq::HSI1)] {
@@ -745,6 +757,24 @@ impl Periph {
         self.run_hsi_schedule();
     }
 
+    /// What lies outside the 8065 for `states` machine states: the clock count and the HSI
+    /// pins (generators, scheduled edges), whose edges go to the capture queue
+    /// ([`Periph::hsi_capture_queue`]). The 8061's own timer, FIFO, A/D and HSO file stay idle
+    /// on an 8065 (D5's handover ends in V2f).
+    pub fn tick_io(&mut self, states: u32) {
+        self.tick_unpowered(states);
+    }
+
+    /// The A/D input of channel `ch` now: the one read point of every conversion on either chip
+    /// (D3): channels 13-15 read 0, a held channel its held counts, else the harness input.
+    pub fn ad_sample(&self, ch: u8) -> u16 {
+        match self.ad_hold {
+            _ if ch >= 13 => 0,
+            Some((h, v)) if h == ch => v & 0x3FF,
+            _ => self.ad_inputs[ch as usize & 15] & 0x3FF,
+        }
+    }
+
     /// Advance peripherals by `states` machine states.
     pub fn tick(&mut self, states: u32) {
         self.states += states as u64;
@@ -767,11 +797,7 @@ impl Periph {
         if self.ad_busy > 0 {
             if self.ad_busy <= states {
                 self.ad_busy = 0;
-                self.ad_result = match self.ad_hold {
-                    _ if self.ad_channel >= 13 => 0,
-                    Some((ch, v)) if ch == self.ad_channel => v & 0x3FF,
-                    _ => self.ad_inputs[self.ad_channel as usize] & 0x3FF,
-                };
+                self.ad_result = self.ad_sample(self.ad_channel);
                 self.int_pending |= 1 << irq::AD_DONE;
                 self.io_status |= IOS_AD_READY;
             } else {
