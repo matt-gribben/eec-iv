@@ -3164,7 +3164,7 @@ label  = "FACT"
 src    = "t4j1-definition/profile-trace.md section 7: Raa, aligned VET1 Ra4 at 42 sites; run pw_1500: 6000 at 1500 rpm"
 
 [ram.cranking]
-name   = "Cranking"
+name   = "Cranking flag"
 addr   = "0x00E1"
 bit    = 7
 label  = "FACT"
@@ -3383,7 +3383,7 @@ label  = "FACT"
 src    = "t4j1-definition/profile-trace.md section 8: 1 WOT (0x7744), 0xFF closed (0x774B), 0 part throttle (aligned VET1 Rd0 at 17 sites)"
 
 [ram.wot]
-name   = "WOT"
+name   = "Wide-open throttle flag"
 addr   = "0x0024"
 bit    = 0
 label  = "FACT"

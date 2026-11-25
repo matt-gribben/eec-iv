@@ -892,6 +892,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("sig.EDF", "Electro-drive fan\nEngine cooling fan."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (HEDF)
     ("sig.HEDF", "High-speed electro-drive fan\nThe cooling fan's second speed."),
+    // 05-hardware-io/t4j1-definition/profile-trace.md §4 (HSO 7: Re8.6 running, Re8.5 in KOEO,
+    // swapped with DUCE 3, beside the fan on HSO 6; a fan output by that routing, INFERENCE)
+    ("sig.FAN2", "Second fan output\nAnother cooling-fan relay output."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (LUS)
     ("sig.LUS", "Lock-up solenoid\nLocks the transmission's torque converter."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (SBS)
