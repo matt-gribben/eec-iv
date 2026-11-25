@@ -1159,6 +1159,22 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Rules.** R-pace, R-ui, R-shots, R-trace, R-regress, R-library (no compiled-in table), R-words.
 - **Size.** About 350 lines of code, 300 of tests.
 
+- **Built** (`eecv-v2`, `f3d1a06`, 2026-11-25). As planned, with these notes:
+  - **C5 corrected.** RZASA-h1-7/-h1-8 predict D = 0x08 at 8:221C by reading 9:21B7
+    `a3,cf,8e,00,3a` as a short index (`[Rce-72]`, 1:AC1C). Its mode byte 0xCF is odd, so it is
+    a long index (`[Rce+008E]`, 1:AD1C, 0xA4CB in CBR2), as the notes' own rule says. With
+    bank-1 RAM kept (0xF310 = 1, DIVW sets V, 0xF2F8 = 0xFFFF, both FACT in the run) the frame
+    sends D = 0x7A (CBR2) / 0x64 (MPON) and C = 0x02. The test is
+    `rzasa_first_frame_follows_bank1_ram`; the research rows are not edited here.
+  - **H4's "register 0x54"** is a companion register index, not address 0x0F54 (which is in the
+    DUCE/HLOS window).
+  - **ATAFF's summary** changed since D20 was written ("Mondeo Mk2 2.5 V6 (Duratec 25), manual
+    (Europe, Genk-built 1996)"); `ataff_card_has_no_gap_text` checks the rule on D20's own text
+    and that RUTH's card has no "unknown" clause.
+  - **Session log.** An 8065 load is followed in the log by `set_lsi` with the model in use.
+  - **Shots 98-101 owed** (`shoot.sh` is macOS-only).
+  - Full release suite: every test but the known root-only one passes; clippy clean.
+
 ### V2b. The 40-source interrupt controller, the hold-offs and the 8065 IOS
 
 - **Goal.** P3, C6 and P2: interrupts are taken on the 8065 with HWREF's semantics, proved on unit
