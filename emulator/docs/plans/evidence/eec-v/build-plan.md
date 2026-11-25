@@ -1381,6 +1381,18 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   EEC-IV crystal ledgers), R-regress, R-words.
 - **Size.** About 300 lines of code, 250 of tests.
 
+- **Built** (`eecv-v2`, `77a55bf`, 2026-11-25). As planned, with these notes:
+  - The master timer is one count per 32 states from reset (`Ext65::master_timer`); word 0x06
+    no longer reads the shared 8061 timer. CBR2's run to 9:4259 needs 10M steps, because its
+    boot's timed wait (0:232D-2338) now runs at that rate.
+  - The external cost terms are as V2-R item 11 transcribes them (`cpu65::external_states`).
+  - `[machine]` keys are applied by the session at load (and kept by reset) and by eec-run; the
+    UI gets them through the session. No CONSUMERS row: `[machine]` is not a capability.
+  - **Not built:** the software-forced reset (HWREF §6-5.17: its mechanism is not in the notes),
+    0x1B bit 7 (CAM reservation), the alternate timer's HSI2 degree mode and HSI3 reset.
+  - **Shots 108-109 owed.** End-of-step suite folded into V2e's (a release run during V2d's
+    suite reused its binaries, so that run was discarded); green with V2e, clippy clean.
+
 ### V2e. HSO: the 32-slot CAM, the command codes and their interrupts
 
 - **Goal.** P6. Every traced family takes p30 (code 0x16) with no stimulus, at the tick gaps the
@@ -1458,6 +1470,22 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Rules.** R-pace, R-ui, R-shots, R-trace, R-regress, R-words.
 - **Size.** About 450 lines of code, 450 of tests.
 
+- **Built** (`eecv-v2`, `1247959`, 2026-11-25). As planned, with these notes:
+  - The holding buffer moves to the CAM each carousel turn and before a next command takes it,
+    so back-to-back writes both land.
+  - **Oracle as built** (`tests/eec_v_oracle.rs`): P3M, A4X2, VML0, BBS4, JJE1, XDT2, NGIC9A5 and
+    NGIC9AJ take p30 at the oracle's gap plus latency (188-190 ticks; NGIC 250.0 on average,
+    drift-free; NGIC p32 every 5,000), keep their watchdog over 2M instructions and take no timer
+    interrupt.
+  - **Left open:** RZASA (CBR2, MPON) takes its first ticks every 281 + latency, then its PATS
+    link's bit-banged HSOA frames (0:2436-24AA, I = 0) hold the tick off for up to 28,000 ticks
+    with no transceiver reply (V2-R item 10) and the watchdog resets once in 2M instructions.
+    NGIC's p31 runs at about 2,000 ticks from the start, not the oracle's early 6,000 phase.
+    Neither is asserted beyond what holds.
+  - Not built: manual-load slot reads and writes (no traced family uses them), the 16-wide pin
+    records (HSOA-F are in `Ext65::hso_exp`), the per-code oracle rows not listed above.
+  - **Shots 110-112 owed.** Suite with V2d green (one known root-only failure); clippy clean.
+
 ### V2f. HSI and A/D; P3M passes the health verdict
 
 - **Goal.** P7 and P8; p18 under HSI0 edges in the H7 families; V2.1.
@@ -1519,6 +1547,15 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   V2b states them (P3M mode now 10 of 10).
 - **Rules.** R-pace, R-ui, R-shots, R-trace, R-regress, R-words.
 - **Size.** About 350 lines of code, 350 of tests.
+
+- **Built** (`eecv-v2`, `11f7316`, 2026-11-25). As planned, with these notes:
+  - HSI0/HSI1 edges raise p18/p20 whatever the transition mask (as the 8061 does, SM 5-15;
+    INFERENCE for the 8065). HSI2/HSI3 second functions are not built.
+  - A/D arbitration (Table 6-17) is not modelled: each path runs on its own.
+  - V2.1 holds: `p3m_passes_the_health_verdict` (H5, H11). Oracle p18 under HSI0 edges: P3M,
+    A4X2, BBS4, JJE1, XDT2 take it; NGIC9A5 does not. VML0's HSI5 and CBR2's H12 rows are not run.
+  - The `0x100_v002` tenth result (P3M mode 10 of 10) is not checked: left open.
+  - The UI's HSI FIFO view in Inputs is not built (State shows the A/D); **shots 113-115 owed.**
 
 ### V2g. Companion stubs, ROM-write log and KAM: DUCE, HLOS, EBC/CART, X5, X6
 
