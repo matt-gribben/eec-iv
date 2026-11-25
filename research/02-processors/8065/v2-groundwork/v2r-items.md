@@ -130,9 +130,21 @@ these reasons (NGIC9-r9-1 to -r9-6).
 The reply-byte test after the link call always continues (1:B37E), so a missing reply shows only through the
 link-error and frame bits; sub-state 3 of table 1:99F2 is the immobilise call itself (1:B6DC); the down-counters
 are 0x15EE/0x15F0 (pats.md's 0x14EE/0x14F0 is a base error), in units of [Rce+30] = 35,156 ticks (0.1875 s at
-18 MHz) with loads 0x18, 0x10, 0x28 and 0x1E0. **The sub-state sequence from power-up with no reply, and so the
-time to immobilise, is not finished** (RZASA-r10-1 to -r10-4). CDAN Mustang images under blank KAM: consistent
+18 MHz) with loads 0x18, 0x10, 0x28 and 0x1E0 (RZASA-r10-1 to -r10-4). CDAN Mustang images under blank KAM: consistent
 with pats.md:283 (CDAN4-r10-1).
+
+**Review fix (2026-11-25): the immobilise is reached at once; the release is still open.** On CBR2 from a blank-KAM
+start, the first pass of the PATS task calls the SET helper 1:B787 on both branches of 1:B4D8, reply or not: through
+1:B6DC when R2D bit 5 is set, and through 1:B545 otherwise, because [0x08EC] is 0 and not 7, 4 or 8 (RZASA-r10-5).
+So a 2M run on CBR2 reaches the immobilised flag 0x1510 bit 7, which the injector gate 0:577C/0:5780 tests. RZASA-r10-2
+said 1:B545 needs state 4; it is reached for every state other than 7 and 8. The pats.md addresses 0x1510 and
+0x1045 stand: the displacements 0x90 and 0xC5 are signed (Rea = 0x1580, Re0 = 0x1080), so a reviewer's 0x1610 and
+0x1145 are wrong. What clears the flag again is open (RZASA-r10-6). The CLEAR helper 1:B79C has four callers. Under
+H13 the EEPROM reloads as zeros, which would clear F427 bit 4 and send each later pass to 1:B383. But a reload only
+happens when the shadow F420-F427 differs from its KAM image, and the write-back task 1:C157 (next in the list 1:A990
+after the PATS task) makes them equal after pass 1. The release then depends on the link routine 0:21B6's status bits
+(R36 bits 5 and 6, R45 bits 3, 5 and 6) with no reply, which is the remaining trace. The time the flag holds is therefore
+not a number yet; the plan delta below says what V2h's CBR2 verdict accepts until it is.
 
 ## Item 11. 8065 operand and stack costs
 
@@ -163,13 +175,13 @@ exact (8065-r11-1 to -r11-4). Proposed text for io-timing.md beside D2 (:1108), 
 | 7 | n/a: RZASA-style auto-load tick | n/a: RZASA-style auto-load tick |
 | 8 | applies: main range 0x07C2-0x0BFF, signature 0x0886/0x08C7/0x0A7C | applies: main range 0x074C-0x0BFF, signature 0x0830/0x0877/0x0AD8 |
 | 9 | n/a | n/a |
-| 10 | left to V5-R (v5r §2.1) | open: RZASA design; template r10-1 to -r10-4 |
+| 10 | left to V5-R (v5r §2.1) | open: RZASA design; template r10-1 to -r10-6 |
 | 11 | applies (processor) | applies (processor) |
 
 ## Open (ROM-decided), with leads
 
-1. RZASA PATS time to immobilise with no reply: the handlers of 1:99F2 and 1:9A04 from a blank-KAM start
-   (RZASA-r10-4).
+1. RZASA PATS with no reply: the flag is set on the first pass (RZASA-r10-5); what releases it needs 0:21B6's R36
+   and R45 bits with no reply, then the handlers 1:B5AF-1:B6B8 and 1:9A04 (RZASA-r10-6).
 2. RZASA register-argument DTC setter 0:F88D: bound the 15 call sites' R2a away from 0x0A00/04/06 (RZASA-r6-7).
 3. RZASA bank-9 expander loops (9:300E ... 9:BF3F) against H3 plus an LSI D echo (RZASA-r2-3).
 4. PYAF2: the DTC-record reader 1:BE27 and its p33 equivalent; its PATS timers and sub-states.
@@ -193,7 +205,8 @@ exact (8065-r11-1 to -r11-4). Proposed text for io-timing.md beside D2 (:1108), 
 | GW §c note "NGIC's first 250 ticks", V2e | "Confirm in V2 that this does not cut across the HSO0 injector slots" | answered: it is an auto-load of command 0x00 at Rb8 + 0x14; harmless in an idle run; with HSI0 edges in the first 250 ticks it can end an injector-0 pulse early (INFERENCE). Add the oracle rows in `oracle.tsv` | NGIC9-r7-2 to -r7-4 |
 | D14, V2g (P3MA ledger) | "if it finds a single range V2g gives P3MA's ledger `key_cycle` and its `[profile] kam`" | single range found: 0x089E-0x0BFF (top end INFERENCE from the RAM test; init-table presets from 8:20A8 not subtracted, so check them before writing the ledger); NGIC/N9X also single (0x0400-0x05FF); RZASA and CVAF1 two ranges; the others one main range plus islands (V4a) | P3M-r8-1 to -r8-3, NGIC9-r8-1, -r8-2 |
 | pats.md:167 (RZASA §2.2) | "Down-counters 0x14EE and 0x14F0" | 0x15EE and 0x15F0 ([Rea+6e]/[Rea+70], Rea = 0x1580); units of [Rce+30] = 35,156 ticks (0.1875 s at 18 MHz) | RZASA-r10-3 |
-| pats.md:311, V2-R item 10 | "how long after key-on the PCM immobilises with no transceiver reply" | still open (sub-state sequence not finished); the leads are in RZASA-r10-4 | RZASA-r10-1 to -r10-4 |
+| pats.md:311, V2-R item 10 | "how long after key-on the PCM immobilises with no transceiver reply" | partly answered (review fix): from blank KAM the first PATS pass sets 0x1510 bit 7 (1:B545 or 1:B6DC) whatever the reply; whether and when it is released is open, on 0:21B6's R36/R45 bits with no reply (RZASA-r10-6) | RZASA-r10-1 to -r10-6 |
+| V2h CBR2 2M verdict, oracle RZASA p0-7 (review fix) | "a 2M run on CBR2 may reach it" (V2-R item 10) | CBR2's verdict treats an immobilise reached through 1:B545 or 1:B6DC as expected (logged, not a failure) until RZASA-r10-6 is traced; the RZASA p0-7 oracle row is asserted on CBR2 only while 0x1510 bit 7 is clear, or with route (b) holding it clear | RZASA-r10-5, -r10-6; 0:577C-0:57AE |
 | strategy-catalog 12ND note | "banks 0 and 8 are all FF, so the census cannot place it" | add the loader's reason (no boot stub: the only FF FA slot is the self-jump bank-9 stub) and that no checksum loop exists without bank 0 | NGIC9-r9-1 to -r9-6 |
 | io-timing.md D2 (:1108), D3, V2d | "+ 4-5 per external operand or stack operation" (INFERENCE default) | exact SM values (see item 11's proposed text); D3's fallback is not needed | 8065-r11-1 to -r11-4 |
 | §1.3 corpus, D8 counts, V2-R | 51 banked images; content rule on 26 | PYAF2 is the 52nd image and the 27th content-rule match; give it V2-R oracle rows (v4r PYAF2 note and the PYAF2 rows here) | CVAF1-r3-3; PYAF2-r3-1, -r4-1, -r8-1 |

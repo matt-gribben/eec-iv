@@ -97,6 +97,11 @@ Every row is `follow-up`: no independent verifier pass has been made.
 |---|---|---|
 | 1. Injector and coil outputs | Injector channels are found for every family; NGIC9, NGICA2Z, N9XJ6 and N9XL1 use HSO0-5 (GW §c). Firing tables are found for every family except those four, which have no firing table in any common encoding. RUTH and PYAF2: HSO0-5, n = cylinder - 1. No family writes a per-cylinder index into a spark command (INFERENCE: a sweep of the 0x0D writes) | rom-evidence-v4r.md §1-§2; ATAFF-v4r.md §3; PYAF2-v4r.md §3 |
 | 2. KAM range | Signature and boot clear per family, so each range is an upper bound: the boot init-table presets are not yet subtracted. Single ranges for P3M (0x089E-0x0BFF) and NGIC/N9X (0x0400-0x05FF) | v2r-items.md item 8 |
-| 3. CDAN4's 36-1 crank input | **Open.** HSI0 event or tooth counting is traced only for RUTH and PYAF2 (one event per cylinder, wrap 6) | rom-evidence-v4r.md §2, §9 |
+| 3. CDAN4's 36-1 crank input | **Open.** HSI0 event or tooth counting is traced only for RUTH and PYAF2 (one event per cylinder, wrap 6). CDAN4's HSO8 pulse is SAW-coded and sent from the HSI0 path on each event (FTE1, rom-evidence-v4r.md §7), which leaves the HSI0 question itself open. V4c keeps `EcmCoil` until it is answered | rom-evidence-v4r.md §2, §7, §9 |
 | 4. DUCE channels, expander bits | DCO period tables are found for RUTH, PYAF2, CBR2/MPON, XDT2, RCX5 and A4X2. What each DCO drives is traced only for RUTH and PYAF2. The expander's external converter (LSI C:B data) is used by RUTH, PYAF2 and the RZASA-derived 256 KB families | rom-evidence-v4r.md §4-§5 |
 | 5. CCAQA cylinder count read site | **Open** | rom-evidence-v4r.md §9 |
+
+V4-R item 8 (the engine image's spark path, not a §5 item) is traced for FTE1, with LJC1 the same by byte compare:
+the base table is 1:3B6D, the commanded word is 0x138A and the output is HSO8, SAW-coded (rom-evidence-v4r.md §7,
+XF-v4-14 to -21). The other V4-R items still open, and the build step each one gates, are listed in
+rom-evidence-v4r.md §9.

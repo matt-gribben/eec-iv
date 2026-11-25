@@ -55,12 +55,13 @@ dispatcher (`8:2447`, `8:245B`). Byte R93 +1 per entry (`0:25C9 17,93`, the only
 GW H1) runs only on entries where R93 bits 0 and 1 are both clear after the increment (`0:25CB`, `0:25DD`), so
 every fourth tick (FACT).
 
-**Crystal (INFERENCE, moderate).** 1:251A is the cylinder count (it is 06, the firing table follows at
-[Rf4+9]) and also the tick-table selector. Read as a clock choice, the selected table matches NGIC's 24 MHz
-constants (first word 0x7A12, tick 250, p39 2000). The HLOS count supports 24 MHz too: 0x378E DUCE cycles is
-32.0 ms at 24 MHz (2.25 µs per cycle), the same 32.0 ms that RUTH and CDAN4 get from 0x29AB at 18 MHz. This
-is the RZASA crystal question (GW §d, K9) in another form: in this code family the "clock table" byte is the
-cylinder byte. CONFLICT with reading it as a pure clock select; host fact (the crystal) stays UNKNOWN.
+**Crystal (corrected by the review fix, 2026-11-25).** 1:251A is the tick-table selector, a clock-rate choice
+(INFERENCE, strong), not the cylinder count: every other read of it indexes a table that scales 18:21:24
+(8:2297, 8:2D5C, 9:AB11; 1:A09C, 1:9980), and RUTH runs the same select with 02 on a V6 (PYAF2-rv-1). Its value
+06 equals the cylinder count here, and the selected table matches NGIC's 24 MHz constants (first word 0x7A12,
+tick 250, p39 2000). This note first called it the cylinder byte and cited the HLOS count (0x378E = 32.0 ms at
+24 MHz) as support; XF-v4-9 shows the HLOS count proves no crystal (DNL0 and CBR2 fit neither rate), so that
+argument is dropped. The crystal fitted is a host fact and stays UNKNOWN (PYAF2-17).
 
 ## 2. A/D
 
@@ -88,7 +89,7 @@ not traced). Knock: not located in this pass (lead: the P0325/P0330 record sites
 
 | Item | Value | Label | Evidence |
 |---|---|---|---|
-| Cylinders | 6 | FACT (cal) | 1:251A = 06, read as a loop count at 8:2297, 8:2D5C, 9:AB11; spark events per cycle [Rfa+690] = 1:5A44 = 06 |
+| Cylinders | 6 | FACT (cal) | spark events per cycle [Rfa+690] = 1:5A44 = 06 and the six-entry firing table 1:2521. 1:251A = 06 is the clock-rate selector, used as a table index at 8:2297, 8:2D5C and 9:AB11 (halved at the first and last), not a loop count (PYAF2-rv-1) |
 | Firing order | 1-4-2-5-3-6 | FACT | 1:2521 = 01 04 02 05 03 06, repeated at 1:2527 |
 | Injector channel | HSO0-5, channel = cylinder - 1 | FACT | `0:5059` reads the firing entry into R82, `0:5067 decw R82`, `0:5069` R84 = 2n; open `0:51D6 55,20,82,0d` (0x20+n, auto), close `0:5205 b0,82,0d` in slot 2n; long pulses 0xA0+n (T) `0:4B9A` |
 | HSI0 event counter | Re9 +1 per HSI0 event (`0:3154 17,e9`), wrapped against [Rfa+690] = 6 (`0:315A`, `0:3164`) | FACT | so HSI0 is a per-cylinder-event (PIP-rate) input, not a tooth wheel: no 35/36 count appears on this path |
@@ -158,7 +159,7 @@ inside those (INFERENCE); the signature check that would bound it (RUTH's task 1
 |---|---|---|---|
 | §1.3 corpus, V2-R, D18, V4-R item 2 | 51 banked images, 14 groups; V2-R's six groups; D18's family list | add PYAF2 (one image, its own group): V2-R oracle rows (oracle.tsv here), V2h's verdict, V4-R item 2 | PYAF2-v4-1 to -8 |
 | V2a (D8 windows) | data-bank-1 RAM for RZASA | also for PYAF2 (ext A/D ch 8 writes 0xF23C; spark data at 0xF2E6-0xF30E; PATS state 0xF35C-0xF39A; the boot clears 0xF000-0xF403) | PYAF2-v4-12, -16, -28 |
-| V2d / K9 | crystal per family | PYAF2's tick table is selected by the cylinder byte; 250 ticks; 24 MHz INFERENCE from the HLOS count | PYAF2-v4-5, -20 |
+| V2d / K9 | crystal per family | PYAF2's tick table is selected by the clock-rate selector 1:251A = 06 (not the cylinder byte); 250 ticks, the 24 MHz-shaped table (INFERENCE); the HLOS count is not evidence (XF-v4-9); the crystal fitted stays a settable, logged host value | PYAF2-v4-5, PYAF2-rv-1; XF-v4-9 |
 | V4e | HLOS values per image | PYAF2: count 0x378E, ISC period 0x0153, ISC width 0x00AA, INJ PW 0, default output 0, control 0x0041 at boot | PYAF2-v4-20, -21 |
 | V4c / D18 | EcmCoil only if a family drives its own coils | PYAF2 is a one-pulse family like RUTH (PIP-rate HSI0, one HSO9 pulse per event): no EcmCoil. D18's question "integrated or external module" is a host fact for both; the ROM-decided answer is "one pulse per event" | PYAF2-v4-15, -17, -18 |
 | V2b / oracle | p31-34 per family | PYAF2 arms p31, p33, p34 (sites §1) and never p32 | PYAF2-v4-6, -7 |

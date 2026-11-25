@@ -58,7 +58,7 @@ RZASA	39	must	none	2250	gaps of about 2,250 ticks plus the handler's run time (r
 RZASA	32	must	none		armed from periodic-list task 8:FCF4 at timer + 6,474 and taken on the next dispatcher NOP (H10); list address 0xABC6 in word 0x02EE; word 0x02EA ([Rd2+6a]) = saved ASP, non-zero, until 8:3183 clears it	INFERENCE	RZASA-c2, RZASA-20, RZASA-42
 RZASA	31-33	must	any		every entry has stacked return address 8:3050 (taken only on the NOP at 8:304F, H10)	INFERENCE	RZASA-28, RZASA-76
 RZASA	18	must	H7 edges		count(18) > 0, or PC 0:24C2, or return address 0x2D5B pushed at 0:24C7	FACT	RZASA-15, RZASA-72
-RZASA	0-7	must	H7 edges with injector pulses (engine running)		count(p) > 0 at each start 0xA0+n (always T)	FACT	RZASA-36
+RZASA	0-7	must	H7 edges with injector pulses (engine running); CBR2: PATS flag 0x1510 bit 7 clear (it is set on the first PATS pass from blank KAM, v2r-items.md item 10)		count(p) > 0 at each start 0xA0+n (always T)	FACT	RZASA-36
 RZASA	31	must	H7 edges; signed byte 0x79 in 0x3D-0x7F (MPON 0x15-0x7F); then, once [0xF220] = 3, word 0x01A6 steps up by at least 0x7E (MPON 0x93) within one main pass, inside the flow input's calibrated range		byte 0x0639 = 3 and byte 0x0374 bit 7 show it is armed; 0x97 at timer + 3; the entry runs list 0xABC2 (MPON 0xAC52) = 8:FE44, 8:3183	INFERENCE	RZASA-h6-1, RZASA-h6-11, RZASA-h6-3, RZASA-42
 RZASA	31	must-not	none (no H7), or H7 with a steady HSI0 rate and steady analogue inputs		count(31) = 0; byte 0x79 is rewritten from the temperature input on every pass, so the boot preset 0x1E does not hold it off	INFERENCE	RZASA-h6-1, RZASA-h6-11
 RZASA	-	must	none (an M3-correct bus)		the first boot expander frame has D byte 0x08 (8:221C). A bus that does not keep data-bank-1 RAM writes at 0xF000-0xF4C1 gives 0x0A; a DIVW that does not set V on this overflow gives 0x0F	INFERENCE	RZASA-h1-10, RZASA-h1-8, RZASA-h1-2
@@ -80,7 +80,7 @@ NGIC9	32	must	none	5000	one per 5,000 ticks; word Re0 += 0x1388 per entry (8:774
 NGIC9	17	must	H4 lifted (reg 0x54 = 2, reg 0x50 = 0x10) and INT edges		count(17) > 0 once R99 bit 7 is set (8:AD18)	FACT	NGIC9-22
 NGIC9	17	must-not	none (H4)		count(17) = 0	FACT	NGIC9-22
 NGIC9	18	must-not	H7 edges		count(18) = 0 even with HSI0 edges: I/O mask bit 2 is never set	FACT	NGIC9-24
-NGIC9	18	must	H7 edges		HSI data serviced from inside p30: byte reads of 0x0D at 8:2FAD with R9F following the pins	FACT	NGIC9-39, NGIC9-80
+NGIC9	30	must	H7 edges		HSI data serviced from inside p30: byte reads of 0x0D at 8:2FAD with R9F following the pins	FACT	NGIC9-39, NGIC9-80
 NGIC9	0-16, 19-29, 33-39	must-not	any		count(p) = 0: default stub 8:34EC; the masks never enable them and no code writes a pending register after boot	FACT	NGIC9-07, NGIC9-17, NGIC9-24
 NGIC9	30	must	none		HSO command log: entries 1-250 of p30 each queue command 0x00 (channel 0, level 0, no T) at Rb8 + 0x14 by auto-load; from entry 251 the command is 0x2F or 0x0F (250 entries counted from reset)	FACT	NGIC9-r7-3
 NGIC9	-	must	none		HSO0 pin stays low for the whole idle run apart from the boot on/off pair at reset timer + 0x5E	INFERENCE	NGIC9-r7-4
@@ -96,7 +96,7 @@ NGICA2Z	32	must	none	5000	one per 5,000 ticks; word Re0 += 0x1388 per entry (8:7
 NGICA2Z	17	must	H4 lifted (reg 0x54 = 2, reg 0x50 = 0x10) and INT edges		count(17) > 0 once R99 bit 7 is set (8:AD24)	FACT	NGICA2Z-33, NGICA2Z-40
 NGICA2Z	17	must-not	none (H4)		count(17) = 0	FACT	NGICA2Z-33, NGICA2Z-40
 NGICA2Z	18	must-not	H7 edges		count(18) = 0 even with HSI0 edges: I/O mask bit 2 is never set	FACT	NGICA2Z-15
-NGICA2Z	18	must	H7 edges		HSI data serviced from inside p30: byte reads of 0x0D with R9F following the pins	INFERENCE	NGICA2Z-77
+NGICA2Z	30	must	H7 edges		HSI data serviced from inside p30: byte reads of 0x0D with R9F following the pins	INFERENCE	NGICA2Z-77
 NGICA2Z	0-16, 19-29, 33-39	must-not	any		count(p) = 0: default stub 8:34EC; masks never enable them; pending registers written only at boot	FACT	NGICA2Z-15, NGICA2Z-36
 NGICA2Z	30	must	none		as NGIC9: 250 entries queue command 0x00 at Rb8 + 0x14, then 0x2F/0x0F (250 entries counted from reset)	FACT	NGIC9-r7-3
 NGICA2Z	-	must	none		manual-load slots 0, 1, 2-13, 18, 20, 21 only	FACT	NGIC9-r7-1
@@ -162,7 +162,7 @@ N9XJ6	32	must	none	4375	count(32): one per 4,375 ticks (Re0 += 0x1117 at 8:6BAA)
 N9XJ6	17	must	H4 lifted (reg 0x54 = 2, reg 0x50 = 0x10)		R99 bit 7 set (8:9FE8)	FACT	N9XJ6-13
 N9XJ6	17	must-not	none (H4)		count(17) = 0	FACT	N9XJ6-13
 N9XJ6	18	must-not	H7 edges		count(18) = 0 even with HSI0 edges	INFERENCE	N9XJ6-08
-N9XJ6	18	must	H7 edges		HSI FIFO drained inside p30: byte reads of 0x0D at 8:2DA4 into Ra0, following the pins	FACT	N9XJ6-26
+N9XJ6	30	must	H7 edges		HSI FIFO drained inside p30: byte reads of 0x0D at 8:2DA4 into Ra0, following the pins	FACT	N9XJ6-26
 N9XJ6	0-16,19-29,33-39	must-not	any		count(p) = 0 (default stub; 0x12 = 0x0000; 0x08 only 0x00/0x02)	INFERENCE	N9XJ6-08
 N9XJ6	-	must	none		0x12 = 0x0000 and 0x16 = 0x01C0 outside the handlers	FACT	N9XJ6-06
 N9XJ6	-	must	none (H4)		0x08 = 0x00 outside the handlers	FACT	N9XJ6-06
@@ -178,14 +178,14 @@ N9XL1	32	must	none	4375	count(32): one per 4,375 ticks (Re0 += 0x1117 at 8:737E)
 N9XL1	17	must	H4 lifted (reg 0x54 = 2, reg 0x50 = 0x10)		R99 bit 7 set (8:A85A)	FACT	N9XL1-09
 N9XL1	17	must-not	none (H4)		count(17) = 0	FACT	N9XL1-09
 N9XL1	18	must-not	H7 edges		count(18) = 0 even with HSI0 edges	INFERENCE	N9XL1-06
-N9XL1	18	must	H7 edges		HSI FIFO drained inside p30: byte reads of 0x0D at 8:2F46 into R9F, following the pins	FACT	N9XL1-17
+N9XL1	30	must	H7 edges		HSI FIFO drained inside p30: byte reads of 0x0D at 8:2F46 into R9F, following the pins	FACT	N9XL1-17
 N9XL1	0-16,19-29,33-39	must-not	any		count(p) = 0 (default stub; 0x12 = 0x0000; 0x08 only 0x00/0x02)	INFERENCE	N9XL1-06
 N9XL1	-	must	none		0x12 = 0x0000 and 0x16 = 0x01C0 outside the handlers	FACT	N9XL1-05
 N9XL1	-	must	none (H4)		0x08 = 0x00 outside the handlers	FACT	N9XL1-05
 N9XL1	-	must	none		0x0C = 0xFB or 0xEB, 0x1A = 0x00	FACT	N9XL1-05
 ATAFF	-	must-not	none		no write to data-bank-1 RAM 0xF000-0xF4FF	INFERENCE	CVAF1-r3-4
 ATAFF	30	must	none	187	first entry at boot timer + 3; then gaps of 187 ticks plus entry latency, never shorter (base: the timer read at entry, 0:21C1); word 0x0214 = timer at each entry (0:21C1 stw R6,[Rd2+94], the only run-time writer; boot 8:23CF)	FACT	ATAFF-17, ATAFF-v4-4, ATAFF-v2-19, ATAFF-v2-54
-ATAFF	30	must	none (H1 met)		byte R94 +1 per completed tick, after the LSI loopback 0:2331-234A (0:2393, the only writer)	FACT	ATAFF-25, ATAFF-v4-6, ATAFF-v2-56
+ATAFF	30	must	none (H1 and Hx-W met)		byte R94 +1 per completed tick, after the LSI loopback 0:2331-234A (0:2393). The only writer under Hx-W: the word stores 0:33A5 stw R48,R95 and 0:33BB stw R4C,R93 go to bank-1 RAM 0x0194 and 0x0192; if the odd bit were ignored, 0:33A5 would write 0x94-0x95	INFERENCE	ATAFF-25, ATAFF-v4-6, ATAFF-v2-56, ATAFF-rv-1
 ATAFF	30	must	none		PC 0:21C8 (watchdog gate expired) never executed while every task ends within 254 ticks	INFERENCE	ATAFF-20
 ATAFF	30	must	H13 (0x0C80-0x0C9F reads 0x00)		the tick's bit-3 polls on 0x0C8A (0:243F, 0:2726) exit at once; R94 keeps counting. A reply with bit 3 set holds the tick with I = 0	FACT	ATAFF-43, ATAFF-44, ATAFF-v2-45, ATAFF-r3-1
 ATAFF	30	must	A/D model echoes the started channel in the low nibble of 0x04		task 4 ends (8:25E0-25E7); without the echo it retries for ever, the tick kicks stop after 255 ticks and the watchdog resets	FACT	ATAFF-v2-30
@@ -206,10 +206,10 @@ ATAFF	39	must	H7 edges, an injector close 65,536 or more ticks ahead (R5D bit 5 
 ATAFF	8, 10-16, 19-29, 31-38	must-not	any		count(p) = 0: default stub 1:8763 never executed; no mask write sets their bits	FACT	ATAFF-05, ATAFF-v4-1, ATAFF-v4-45, ATAFF-v2-01
 PYAF2	-	must	none		writes to data-bank-1 RAM 0xF000-0xF4FF occur (a boot clear of part of it, then run-time use)	INFERENCE	CVAF1-r3-4
 PYAF2	30	must	none	250	gaps of 250 ticks plus entry latency (re-arm 0x96 at timer + [Rea+56] = 1:B31E = 250, timer read at 0:2524)	FACT	PYAF2-14, PYAF2-v4-4, PYAF2-v4-9, PYAF2-v5-04
-PYAF2	30	must	none		byte R93 +1 per entry (0:25C9; every entry reaches it on a straight path from 0:251D)	INFERENCE	PYAF2-19, PYAF2-v4-5, PYAF2-v5-04
+PYAF2	30	must	none (Hx-W met)		byte R93 +1 per entry (0:25C9; every entry reaches it on a straight path from 0:251D)	INFERENCE	PYAF2-19, PYAF2-v4-5, PYAF2-v5-04
 PYAF2	30	must	none (H1 met)		PC 0:2605 (past the LSI loopback 0:25E3-2603) on the entries where R93 bits 0 and 1 are both 0 after the increment, i.e. every 4th tick (bit 0 set exits at 0:25CE, bit 1 set branches at 0:25E0)	FACT	PYAF2-19, PYAF2-20, PYAF2-v5-05
 PYAF2	30	must	H13 (0x0C80-0x0C9F reads 0x00)		the seven bit-3 polls on 0x0C8A/0x0C96 exit at once	FACT	PYAF2-40, PYAF2-r3-1
-PYAF2	39	must	none	2000	gaps of about 2,000 ticks plus the handler's run time to 0:2512 (first arm at boot 8:2561; every path of 0:24D6 reaches the re-arm 0x9F at timer + [Rea+9E] = 1:B366 = 2000); word 0x0190 non-zero while the periodic list runs	FACT	PYAF2-15, PYAF2-v4-5, PYAF2-v4-8, PYAF2-v5-01, PYAF2-v5-06
+PYAF2	39	must	none (Hx-W met, for the word-0x0190 part)	2000	gaps of about 2,000 ticks plus the handler's run time to 0:2512 (first arm at boot 8:2561; every path of 0:24D6 reaches the re-arm 0x9F at timer + [Rea+9E] = 1:B366 = 2000); word 0x0190 non-zero while the periodic list runs	FACT	PYAF2-15, PYAF2-v4-5, PYAF2-v4-8, PYAF2-v5-01, PYAF2-v5-06
 PYAF2	-	must	none		after the first mask pass: 0x0C = 0xC3, 0x1A = 0x00, 0x12 = 0x00FF; 0x16 = 0x8040 except for the one NOP at 8:2463	FACT	PYAF2-06, PYAF2-v5-02, PYAF2-v5-07
 PYAF2	31, 33, 34	must	any		every entry is taken on the NOP at 8:2463 (0x16 = 0x87C0, H10) and stacks return address 8:2464. Count not asserted: the arm gates (0x97 at 0:3C4D, 0x99 at 0:28EF and 9:7395, 0x9A at 0:972F and 0:A76D) are not traced	FACT	PYAF2-09, PYAF2-26, PYAF2-v5-07
 PYAF2	32	must-not	any		count(32) = 0: no 0x98 command anywhere in the image (byte search for b1 98 0d) and no store to the list word 0x1494	INFERENCE	PYAF2-24, PYAF2-25, PYAF2-v4-7

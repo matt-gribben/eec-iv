@@ -26,7 +26,7 @@ RZASA's direct-transceiver PATS, with a different RAM layout. RUTH's addresses d
 | p39 | handler 0:24D6; re-arm 0x9F at timer + [Rea+9E] = 1:B366 = 2000 ticks (0:2512-2518) | FACT | PYAF2-v5-06 |
 | p31-34 | the dispatcher loads R95 = 0x87C0, writes 0x16 = R95 under DI, `ei; nop; di`, then 0x16 = 0x8040 (8:2453-2465): p31-34 can be taken only on the NOP at 8:2463 (GW H10) | FACT | PYAF2-v5-07 |
 | Software HSO commands with interrupt | 0x96 (tick), 0x9F (p39), 0x97 (0:3C4D), 0x99 (0:28EF, 9:7395), 0x9A (0:972F, 0:A76D): p31, p33 and p34 are armed by code; whether each is reached in a plain run was not traced | FACT (sites) | PYAF2-v5-07 |
-| Tick-table / crystal | the tick table is picked by 1:251A = 06, which is also the cylinder byte; 250 ticks with 24 MHz constants (v4r). Crystal UNKNOWN (host), 24 MHz INFERENCE | INFERENCE | PYAF2-v5-04 |
+| Tick-table / crystal | the tick table is picked by 1:251A = 06, a clock-rate selector (it equals the cylinder count only in value, PYAF2-rv-1); 250 ticks with 24 MHz constants (v4r). Crystal UNKNOWN (host), 24 MHz INFERENCE | INFERENCE | PYAF2-v5-04, PYAF2-rv-1 |
 
 The §f.2 row for PYAF2 (assertions in `oracle.tsv`):
 
@@ -70,7 +70,7 @@ the code does not state (INFERENCE). Indices [0xF300]/[0xF302] were not traced.
 
 | Item | Value | Label |
 |---|---|---|
-| Cylinders | 6 (1:251A = 06, read as a loop count) | FACT (byte re-read) |
+| Cylinders | 6 (1:5A44 = 06 and the six-entry firing table; 1:251A = 06 is the clock-rate selector, a table index at 8:2297, 8:2D5C, 9:AB11, not a loop count: PYAF2-rv-1) | FACT (bytes re-read) |
 | Firing order, groups | 1-4-2-5-3-6 (1:2521, repeated); group byte of cylinder c at 1:252F + c (0:5062 `[R48+17]` with R48 = Rf4 + c): 1:2530-2535 = 00 00 00 02 02 02. v4r wrote "1:252F = 00 00 00 02 02 02", one byte early (1:252F is 00, the cylinder-0 slot) | FACT (bytes re-read; corrects v4r) |
 | Injectors | HSO0-5, channel = cylinder - 1; open 0x20 + n (0:51D6), close n in slot 2n (0:5205) | FACT (re-read) |
 | Crank input | HSI0 PIP to 0:3501, HSI6 CMP/CID to 0:302B, HSI7 to 1:D2CF (v4r) | FACT dispatch, INFERENCE names |

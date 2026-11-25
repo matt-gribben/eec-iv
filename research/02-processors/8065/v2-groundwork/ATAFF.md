@@ -112,7 +112,7 @@ LSI A checks and the H3 verdict are in ATAFF-40.
 | p30: entry gaps of 187 ticks plus entry latency, never shorter (the base is the entry time). First entry at boot timer + 3. Needs H1 to return | p18 with H7 (HSI0/6/7 edges). p0-5 at injector opens with T (running engine: H7 at cranking speed or above). p39 after an injector end 65,536 or more ticks ahead. p17 after the probe (H4 lifted, reg 0x54 = 2, reg 0x50 = 0x10) | every `d` priority (8, 10-16, 19-29, 31-38); p6 and p7 (masked); p9 (never raised); p17 under H4 | word **0x0214** = timer at entry (0:21C1 `stw R6,[Rd2+94]`, Rd2 = 0x0280); byte **R94** +1 per completed tick, after the loopback (0:2393, so it needs H1); PC 0:21C8 never executed while every task ends within 254 ticks (INFERENCE) | count(18), or a fetch at 0:2114 / the push of 0x27B3 at 0:2118. Not RAM written by the HSI body, because the tick runs that body too (0:22CD) |
 
 - **H rows.**
-  - Needed: H1, H2/H3 (§6), H4 (keeps p17 at 0), H6 (the `call 1f1c` at 8:F0A3), H7 (for p18, p0-5), H8, H9 (p39 and the injector scheduler).
+  - Needed: H1, H2/H3 (§6), H4 (keeps p17 at 0), H6 (the `call 1f1c` at 8:F0A3), H7 (for p18, p0-5), H8, H9 (p39 and the injector scheduler), and Hx-W (GW README §f.1): RUTH's word stores to odd registers go to bank-1 RAM 0x100 + (n - 1). Without it 0:33A5 `stw R48,R95` would overwrite the tick counter R94, so the R94 observable's "only writer" holds only under Hx-W (ATAFF-25, ATAFF-rv-1).
   - New (proposed): LSI D low-7 echo for the bank-9 exchanges, and an X1 reply for 0x0C8A that clears bit 3 (ATAFF-44).
 - **Proof 2.** HSO source p30 with no stimulus; HSI source p18 under H7, proved by count(18).
 
@@ -129,6 +129,7 @@ LSI A checks and the H3 verdict are in ATAFF-40.
 |---|---|---|---|
 | V2-R item 1 | "ATAFF from `ataff-def` if it has committed the rows (D10)" | `ataff-def` has committed engine facts (rom-scout, census, traces), but none of the GW §a-§f rows. This note supplies them; D10 can cite ATAFF.md/ATAFF.tsv. | ataff-def README §Status; ATAFF-04 to -44 |
 | V2-R, oracle | eight traced families plus six new | ATAFF's §f.2 row: p30 at 187; p6, p7 and p9 must-not; observables 0x0214 and R94 | ATAFF-17, -25, -32, -34 |
+| GW README §f.1, V2a (review fix) | ATAFF needs "H1, H2/H3, H4, H6, H7, H8, H9, H13, Hx-AD, Hx-D, Hx-ADE"; V2a's odd word-direct alias check names MPAL6 only | add Hx-W to ATAFF's needs and ATAFF to the Hx-W families; the R94 oracle row is INFERENCE with Hx-W in its stimulus, as PYAF2's R93 row; V2a's check also pins RUTH: after 0:33A5 `stw R48,R95`, byte 0x94 is unchanged and word 0x0194 = R48 | ATAFF-25, ATAFF-rv-1; PYAF2-19, -41 |
 | V2b/V2e (8065 IOS, HSO) | the expander model is the GW H3 rule | Add a settable LSI D rule (default: echo the low 7 bits) and an LSI B value. RUTH's bank-9 exchanges and its engine-running exchange 8:E416 need them; H3 alone does not cover them | ATAFF-41 |
 | V2g (X1 log) | 0x0C80-0x0C9F replies for NGIC9/CBR2 | RUTH's tick also polls 0x0C8A bit 3 with I = 0 (0:243F); the default reply must not hold bit 3 at 1 | ATAFF-43, -44 |
 | ataff-def rom-scout §1b | "HSI mask 0xC1 = HSI0, HSI6, HSI7 (bit 1 only if 1:3F04 != 0)" plus "[Rfa+50E] adds HSI6" | The `orb 0x40` on [Rfa+50E] is a no-op, because 0xC1 already has bit 6. The mask is 0xC1, or 0xC3 if 1:3F04 != 0 | ATAFF-11 |

@@ -61,7 +61,7 @@ The first eight rows are the 39 public EEC-V images plus P3M, traced on 2026-11-
 | NGICA2Z | 94 | 77 / 14 / 3 | 30 / 7 / 1 | 81 / 10 / 0 / 2 / 1 | 3 rows | 3 / 0 | 3 / 1 |
 | **Total** | **897** | 740 / 136 / 21 | 367 / 103 / 6 | 644 / 216 / 3 / 18 / 16 | 21 rows | 23 / 4 | 151 / 18 |
 
-**V2-R counts (2026-11-25).** The table above is as of 2026-11-22. This one counts the tables as they are now, recomputed by `tools/check_claims.py`. "V2-R rows" are the rows the V2-R, V4-R and V5-R runs added. The first-pass verifier columns do not apply to them.
+**V2-R counts (2026-11-25).** The table above is as of 2026-11-22. This one counts the tables as they are now, recomputed by `tools/check_claims.py`. "V2-R rows" are the rows the V2-R, V4-R and V5-R runs added, with the four rows of the review fix (ATAFF-rv-1, PYAF2-rv-1, RZASA-r10-5, -r10-6). The first-pass verifier columns do not apply to them. Of the 507 `follow-up` rows, 16 predate V2-R (the 2026-11-22 follow-up traces: CDAN4-h5-18 to -23, NGIC9-h2-10 to -12, NGIC9-h8-21, NGICA2Z-h8-2, P3M-h3-16, RZASA-h6-15, -h7-18, -h7-21, -h7-22), and 24 of the 515 V2-R rows are `confirmed` or `corrected` (ATAFF-v2/v5 21 + 1, PYAF2-v5-01, -02), so 491 V2-R rows have had no independent check.
 
 | Family | Claims now | FACT / INFERENCE / UNKNOWN | confirmed / corrected / disputed / critic / follow-up | V2-R rows |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ The first eight rows are the 39 public EEC-V images plus P3M, traced on 2026-11-
 | CDAN4 | 132 | 114 / 13 / 5 | 95 / 17 / 0 / 2 / 18 | 12 |
 | CDAN6 | 100 | 87 / 10 / 3 | 74 / 24 / 0 / 2 / 0 | 0 |
 | CQAB1 | 83 | 63 / 18 / 2 | 47 / 32 / 0 / 3 / 1 | 1 |
-| RZASA | 163 | 129 / 30 / 4 | 85 / 50 / 2 / 4 / 22 | 18 |
+| RZASA | 165 | 129 / 32 / 4 | 85 / 50 / 2 / 4 / 24 | 20 |
 | NGIC9 | 156 | 128 / 28 / 0 | 103 / 22 / 1 / 3 / 27 | 23 |
 | NGICA2Z | 95 | 78 / 14 / 3 | 81 / 10 / 0 / 2 / 2 | 1 |
 | CVAF1 | 58 | 49 / 9 / 0 | 0 / 0 / 0 / 0 / 58 | 58 |
@@ -78,10 +78,10 @@ The first eight rows are the 39 public EEC-V images plus P3M, traced on 2026-11-
 | MPAL6 | 40 | 34 / 6 / 0 | 0 / 0 / 0 / 0 / 40 | 40 |
 | N9XJ6 | 30 | 28 / 2 / 0 | 0 / 0 / 0 / 0 / 30 | 30 |
 | N9XL1 | 21 | 19 / 2 / 0 | 0 / 0 / 0 / 0 / 21 | 21 |
-| ATAFF | 191 | 156 / 35 / 0 | 21 / 1 / 0 / 0 / 169 | 191 |
-| PYAF2 | 90 | 71 / 19 / 0 | 2 / 1 / 0 / 0 / 87 | 90 |
+| ATAFF | 192 | 155 / 37 / 0 | 21 / 1 / 0 / 0 / 170 | 192 |
+| PYAF2 | 91 | 71 / 19 / 1 | 2 / 0 / 0 / 0 / 89 | 91 |
 | 8065 | 4 | 3 / 1 / 0 | 0 / 0 / 0 / 0 / 4 | 4 |
-| **Total** | **1,408** | 1,163 / 224 / 21 | 667 / 218 / 3 / 18 / 502 | 511 |
+| **Total** | **1,412** | 1,162 / 228 / 22 | 667 / 217 / 3 / 18 / 507 | 515 |
 
 "Corrected" in the final column means the row text was changed after a check, by the author, the verifier or this synthesis. It does not mean the row is still wrong. Every UNKNOWN row is a fact outside the ROM (§h).
 
@@ -288,7 +288,7 @@ This is what a correct V2 emulator must do on each family. Each row can be turne
 | Hx-AD | **The expander's external converter answers.** After LSO A = 0x40\|ch (0xE1 for ch 1), LSI A = 0xC0\|ch when done and LSI C:B carry the value of channel ch | ATAFF and PYAF2 (FACT); RZASA reads its flow input through the same registers (RZASA-h6-13); the other RZASA-derived 256 KB families by INFERENCE | without it RUTH and PYAF2 read MAF and every expander word as 0 (ATAFF-v4-10 to -17; PYAF2-v4r.md §2; rom-evidence-v4r.md §5) |
 | Hx-D | **LSI D echoes the LSO D byte written**, at least its low 7 bits (RZASA compares the low 5) | RZASA (with H7), ATAFF, PYAF2, N9XJ6, N9XL1 | RZASA's HSI-tree exchanges 0:2F88 and 0:306B loop for ever without it, and an idle run reaches none of them (RZASA-r2-1, -r2-2). RUTH's bank-9 exchanges (ATAFF-41), PYAF2 (PYAF2-36), N9XJ6 8:BF6E (N9XJ6-30), N9XL1 8:CC61 |
 | Hx-ADE | **The immediate A/D echoes the started channel** in the low nibble of 0x04 | ATAFF (task 4, 8:25E0-25E7); CCAQA's tick scan (the note below) | otherwise RUTH's task 4 retries for ever, the tick's kicks stop after 255 ticks and the watchdog resets (ATAFF-v2-30) |
-| Hx-W | **An odd word-direct register operand addresses bank-1 RAM** 0x100 + (n - 1) (HWREF Table 6-6), the same cells an indexed access reaches | CVAF1, JCOL, MPAL6, PYAF2, as RZASA's R3F (§b) | MPAL6's p39 loads ASP from word-direct Rf5, which the boot copy fills at indexed 0x01F4 (MPAL6-08); CVAF1's writes to R9 and Rd at 0:473B and 0:469D are RAM, not the pending register and the HSO command (CVAF1-25) |
+| Hx-W | **An odd word-direct register operand addresses bank-1 RAM** 0x100 + (n - 1) (HWREF Table 6-6), the same cells an indexed access reaches | CVAF1, JCOL, MPAL6, PYAF2, ATAFF, as RZASA's R3F (§b); CDAN4 FTE1 (XF-v4-15) | MPAL6's p39 loads ASP from word-direct Rf5, which the boot copy fills at indexed 0x01F4 (MPAL6-08); CVAF1's writes to R9 and Rd at 0:473B and 0:469D are RAM, not the pending register and the HSO command (CVAF1-25). RUTH: the word pair 0:33A2 `ldw R48,R93` / 0:33A5 `stw R48,R95` / 0:33BB `stw R4C,R93` is 0x0192/0x0194 here; if the odd bit were ignored instead (the emulator's `WordDirectA0::IgnoredEvenBank` variant), 0:33A5 would write 0x94-0x95 over the tick counter R94 (ATAFF-25, ATAFF-rv-1). The rpm word 8:4C88 `stw R34,R77` would sit on the flag bytes R76 and R77. PYAF2's R93 tick counter depends on it the same way (PYAF2-19, -41) |
 
 Conditions per V2-R family (from each note's §f.1):
 
@@ -297,7 +297,7 @@ Conditions per V2-R family (from each note's §f.1):
 | CVAF1, JCOL | H1, H2, H3, H4, H6 (0xE002), H7, H8, H9, H10, H13, Hx-W |
 | MPAL6 | H1 (the loopback runs on one tick in four), H2, H3, H4, H6, H7, H8, H9, H10, H13, Hx-W |
 | N9XJ6, N9XL1 | H2/H3, H4, H6, H8, Hx-D. H1 does not apply |
-| ATAFF | H1, H2/H3, H4, H6 (`call 1f1c` at 8:F0A3), H7, H8, H9, H13, Hx-AD, Hx-D, Hx-ADE |
+| ATAFF | H1, H2/H3, H4, H6 (`call 1f1c` at 8:F0A3), H7, H8, H9, H13, Hx-AD, Hx-D, Hx-ADE, Hx-W |
 | PYAF2 | H1 (every fourth tick), H3, H4, H6, H7, H8, H10, H13, Hx-AD, Hx-D, Hx-W |
 
 **H7 in a running-engine P3M test** (P3M-h3-1, -10, -12 to -16). Ra2 = ((11,250,703 div hi16(P<<n)) << n) >> 16. P is the rising-to-rising HSI0 period in ticks and n the normalise count. Task 0x6748 is in all three task lists and writes Ra2 on the pass after an accepted rising edge that came with R95.4 set. That is normally the second accepted rising edge after boot or a stall. The exception: if an edge is accepted after 0x060A has reached 0x333 but before task 0x6748's next pass, Ra2 is computed from that edge's period (about 0.8 s, Ra2 about 75) on the pass after the stall branch (P3M-h3-15). Ra2 is held between edges and cleared once no accepted rising edge has come for 0x333 timer units (about 0.80 s). In lists 0 and 1, Re0.7 clears only when P <= 9,344 ticks (Ra2 > 0x04B0) and the gates at 8:5CC8-5CD5 pass. While clear, it is set again when P >= 56,254 ticks (Ra2 < 0x00C8). In list 2, Re0.7 holds its value. The 0x272C exit (8:3EF4-3F1B) reruns the RAM clear and OR table, so Ra2 = 0 and Re0.7 = 1, and the module restarts at list 0 (P3M-h3-16). With no HSI0 edges, Ra2 = 0 and Re0.7 = 1 for the whole run.
@@ -325,10 +325,10 @@ Notation: `count(p) > 0` means taken at least once in the run; `count(p) = 0` me
 | **MPAL6** | p30: gaps of 250 ticks plus entry latency (base: 0:2250); the first entry about 3 ticks after 8:23B1. p39: gaps of 2,000 plus the run time (0:223F). Every p31/p33/p34 entry stacks 8:24D3 | p18 with H7; p0-7 at starts 0xA0+n; p17 after the probe. p31, p33, p34: count not asserted | every default priority (10-16, 19-29, 35-38); p32 (default stub, never armed); p8 and p9 (INFERENCE: cylinder count 1:5C4A = 8); p17 under H4 | byte **R70** +1 per entry (0:23C2, before the loopback); R70 passes 2 only if H1 answers | count(18), or 0:210B with the push of 0x2B17 at 0:2110 |
 | **N9XJ6** | p30: one per 219 ticks on average (drift-free, Rb8 += 0xDB at 8:2F2F); p31: one per 1,750 ticks for the whole run; p32: one per 4,375 ticks | p17 only after the probe | **p18**, even with HSI0 edges; p0-16, p19-29, p33-39 | word **Rb6** +1 per entry (8:2E11); byte **Rb5** +1 per body pass (8:3003); word 0x0AD8 = timer at entry; p31: word **Rd4** +1 per entry (8:435C) | count(18) = 0, and the FIFO drained inside p30 (byte reads of 0x0D at 8:2DA4, Ra0 following the pins) |
 | **N9XL1** | as N9XJ6 (219, 1,750 and 4,375 ticks) | p17 only after the probe | as N9XJ6 | **Rb6** +1 per entry (8:2FB3); **Rb5** +1 per body pass (8:32B0); **Rb8** += 0xDB (8:3183); word 0x0AD0 = timer at entry; p31: **Rd4** +1 (8:4A9D) | count(18) = 0, and byte reads of 0x0D at 8:2F46 with R9F following the pins |
-| **ATAFF** | p30: the first entry at boot timer + 3, then gaps of 187 ticks plus entry latency (base: 0:21C1). Needs H1, H13 and Hx-ADE to keep running | p18 with H7; p0-5 at each long-pulse start 0xA0+n; p39 after an injector close 65,536 or more ticks ahead (0x9F at timer + 10,000); p17 after the probe | every default priority (8, 10-16, 19-29, 31-38); p6 and p7 (masked, 0x12 = 0x023F); p9 (never raised, 1:3F04 = 00); p17 under H4 | word **0x0214** = timer at each entry (0:21C1); byte **R94** +1 per completed loopback (0:2393, needs H1) | count(18), or 0:2114, or the push of 0x27B3 at 0:2118 |
+| **ATAFF** | p30: the first entry at boot timer + 3, then gaps of 187 ticks plus entry latency (base: 0:21C1). Needs H1, H13 and Hx-ADE to keep running | p18 with H7; p0-5 at each long-pulse start 0xA0+n; p39 after an injector close 65,536 or more ticks ahead (0x9F at timer + 10,000); p17 after the probe | every default priority (8, 10-16, 19-29, 31-38); p6 and p7 (masked, 0x12 = 0x023F); p9 (never raised, 1:3F04 = 00); p17 under H4 | word **0x0214** = timer at each entry (0:21C1); byte **R94** +1 per completed loopback (0:2393, needs H1; "only writer" needs Hx-W and is INFERENCE, ATAFF-25) | count(18), or 0:2114, or the push of 0x27B3 at 0:2118 |
 | **PYAF2** | p30: gaps of 250 ticks plus entry latency (base: 0:2524). p39: gaps of about 2,000 ticks plus the run time to 0:2512 | p18 with H7; p0-5 on long injector pulses (INFERENCE); p17 after the probe. p31, p33, p34: taken only on the NOP at 8:2463, return address 8:2464; count not asserted | every default priority (8-16, 19-29, 35-38); p32 (no 0x98 anywhere, INFERENCE); p6, p7 (INFERENCE); p17 under H4 | byte **R93** +1 per entry (0:25C9; "only writer" is INFERENCE); PC **0:2605** past the loopback on every fourth entry (needs H1) | count(18), or 0:2409, or the push of 0x2FF8 at 0:240E |
 
-**The oracle file.** Every assertion above, for all fifteen families, is one row of [`oracle.tsv`](./oracle.tsv): 220 rows with the columns `family`, `priority`, `kind` (must or must-not), `stimulus`, `gap_ticks` (expected gap, blank if none), `observable`, `label` and `claim`. A priority cell can hold a list or ranges (`8, 10-16`) or `-` for a non-interrupt assertion. The two optional checks below (the CCAQA tick A/D scan and RZASA's first boot frame) are rows too. Proof 2 for the new families: p30 with no stimulus and p18 under H7 (CVAF1, JCOL, MPAL6, ATAFF, PYAF2); p30-32 and count(18) = 0 with edges (N9XJ6, N9XL1, as NGIC).
+**The oracle file.** Every assertion above, for all fifteen families, is one row of [`oracle.tsv`](./oracle.tsv): 220 rows with the columns `family`, `priority`, `kind` (must or must-not), `stimulus`, `gap_ticks` (expected gap, blank if none), `observable`, `label` and `claim`. A priority cell can hold a list or ranges (`8, 10-16`) or `-` for a non-interrupt assertion; it names the interrupt the assertion is about, so NGIC9's, NGICA2Z's, N9XJ6's and N9XL1's FIFO drain inside p30 is a priority-30 row, not a priority-18 row. The two optional checks below (the CCAQA tick A/D scan and RZASA's first boot frame) are rows too. Proof 2 for the new families: p30 with no stimulus and p18 under H7 (CVAF1, JCOL, MPAL6, ATAFF, PYAF2); p30-32 and count(18) = 0 with edges (N9XJ6, N9XL1, as NGIC).
 
 **CCAQA tick A/D scan with a stimulus** (optional test; CCAQA-h4-8, -h4-11, -h4-15, -h4-16, -h4-19). To open the gate (byte 0x1629 bit 5) the harness needs all of these: an HSI0 cylinder period of 2143-2999 ticks (A4X2) or 1940-2811 ticks (VML0); HSI5 at one pulse per 1125-2766 ticks (A4X2) or 1535-2766 ticks (VML0); ECT on ch8 with word 4747-11236; ACT on ch9 with word 20256-59562; closed loop for more than 10 s with both LAMBSE in 0x7334-0x8CCC; and load inside the window. The A/D model must also complete immediate conversions and echo the channel number in the low nibble of 0x04, or the tick spins at 8:f213 or 8:f21f with I = 0. The RAM test in task 0x38 (8:99e4) writes and reads back 0x1000-0x17FF under DI, so the RAM model must read back what was written.
 
@@ -597,7 +597,8 @@ The rows taken from the runs were not rewritten. Some of them name a register by
 "v4r" and "v5r" in a row name the V4-R and V5-R runs, whose notes are `ATAFF-v4r.md`, `PYAF2-v4r.md`, `ATAFF-v5r.md` and `PYAF2-v5r.md`.
 
 **Open after V2-R (ROM-decided, with leads in the notes).**
-- **No independent verifier pass on any V2-R row** (Method step 3). This is the first thing to run before V2h asserts these rows.
+- **No independent verifier pass on any V2-R row** (Method step 3): 491 of the 515 V2-R rows are `follow-up` (counts above). This is the first thing to run before V2h asserts these rows, starting with the claims `oracle.tsv` cites; `plan-deltas.md` choice 8 carries it to the re-baseline.
+- **V4-R items still open** (rom-evidence-v4r.md §9, with the step each gates): D18 (1) and (2) for every family but ATAFF and PYAF2 (V4c); the crank input and DCO roles (V4b, V4g); the gear schedule and downstream inputs (V4g); PATS internals (V4d); the stored-code tables (V4.4). Item 8 is traced for FTE1 (rom-evidence-v4r.md §7).
 - **CVAF1.**
   - p33's three arm sites under an idle harness: 0x0481 < 0x80 (9:53CD); R48 bit 0 with 0x047E < 0x80 (0:2939); 9:92C8.
   - How the periodic list is consumed across p39 entries (this fixes the p32 gap).
@@ -630,4 +631,4 @@ The rows taken from the runs were not rewritten. Some of them name a register by
 - on 0x0C8A;
 - what IOS bit 0 means for N9XL1's boot EI windows.
 
-Also the crystal: CVAF1, JCOL, MPAL6 and PYAF2 select the 24 MHz-shaped clock table, and RUTH the 18 MHz one (INFERENCE, strong).
+Also the crystal: CVAF1, JCOL, MPAL6 and PYAF2 select the 24 MHz-shaped clock tables, and RUTH the 18 MHz ones. That the selector byte is a clock-rate choice is INFERENCE, strong (the tables it indexes scale 18:21:24, and RUTH selects 18 MHz with 02 on a V6, PYAF2-rv-1). Which crystal is fitted is a host fact and stays open (PYAF2-17), so V2d keeps the crystal settable and logged per image, with the selected table as the default (`plan-deltas.md` conflict 7).
