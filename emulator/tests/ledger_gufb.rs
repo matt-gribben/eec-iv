@@ -311,7 +311,7 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(e.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
     let a = e.ad;
     // TAR and SCCS are optional in the format (EDIS E4 S6); GUFB names both.
-    assert_eq!([a.tar.unwrap(), a.vcal, a.vpwr, a.sccs.unwrap(), a.ego2, a.maf, a.tp, a.ect, a.act, a.nds, a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
+    assert_eq!([a.tar.unwrap(), a.vcal, a.vpwr, a.sccs.unwrap(), a.ego2.unwrap(), a.maf, a.tp, a.ect, a.act, a.nds.unwrap(), a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
     assert_eq!(e.driven_ad, 0x1FFF);
     // ISC is a pin since EDIS E4 S6 (an LSO bit or an HSO channel); GUFB's is LSO 3.
     assert_eq!((e.evr, e.isc), (eec_emu::ledger::Pin::Lso(2), eec_emu::ledger::Pin::Lso(3)));
@@ -327,7 +327,7 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(e.pips_per_rev, 4);
     // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.
     let i = &e.inputs;
-    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (Some(700), 512, Some(690), 704, 980));
+    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (Some(700), 512, Some(690), Some(704), Some(980)));
     assert_eq!(i.maf_zero_flow_counts, 117);
     assert_eq!(i.vpwr_volts_per_count.to_bits(), 0.02737f64.to_bits());
     assert_eq!(i.maf_vcal_ratio / i.vcal_counts as f64, 20.0);
@@ -739,12 +739,12 @@ fn cal_curves_equal_the_old_stub() {
 
 /// D1: `cal:` resolves through the registry's views exactly as through GUFB's view alone, and a
 /// build naming the wrong strategy for the catch code is refused on `strategy`. The library's cal
-/// ledgers are VET1's and T4J1's (their engine profiles), ANY1's (EDIS E4 S1) and GUFB's, in
-/// registry order; none but GUFB's changes an A9L build.
+/// ledgers are VET1's, T4J1's and ANTI's (their engine profiles), ANY1's (EDIS E4 S1) and
+/// GUFB's, in registry order; none but GUFB's changes an A9L build.
 #[test]
 fn cal_resolves_through_the_registry() {
     let views = common::library().cal_ledgers();
-    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "CZAW0-e708e5b1", "GUFB"], "the ledgers that declare cal");
+    assert_eq!(views.iter().map(|v| v.strategy).collect::<Vec<_>>(), ["50a1cbf8", "58665f2f", "CZAW0-e708e5b1", "GHAJ0", "GUFB"], "the ledgers that declare cal");
     let refs: Vec<&eec_emu::defs::Ledger> = views.iter().collect();
     let a = defs_set().build("a9l-stock", &refs).unwrap();
     let b = defs_set().build("a9l-stock", &[&common::gufb_cal()]).unwrap();

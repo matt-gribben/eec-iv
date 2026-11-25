@@ -258,7 +258,8 @@ fn declared_capability_needs_its_fields() {
         cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
     }
     // spout is the signal GUFB's `output` names (the_spark_signal_is_the_one_output_names).
-    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"] {
+    // ego2 and nds are optional (ego2_and_nds_are_optional), so they are not in this list.
+    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "vcal", "vpwr", "maf", "tp", "ect", "act", "ego1", "evp"] {
         cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
     }
     for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
@@ -1055,6 +1056,24 @@ fn tar_and_sccs_are_optional_with_their_counts() {
     let e = parse(&t).unwrap().profile.engine.unwrap();
     assert_eq!((e.ad.sccs, e.inputs.sccs_counts), (None, None));
     assert_eq!(e.driven_ad, 0x1FFF & !(1 << 0) & !(1 << 4));
+}
+
+/// EGO2 and NDS are optional too (ANTI: one HEGO and no neutral-drive input): without the signal
+/// and its `driven_ad` entry the profile has no channel for it, and without NDS no levels; the
+/// NDS levels without the signal are refused.
+#[test]
+fn ego2_and_nds_are_optional() {
+    let e = parse(text()).unwrap().profile.engine.unwrap();
+    assert_eq!((e.ad.ego2, e.ad.nds, e.inputs.nds_neutral_counts), (Some(5), Some(10), Some(704)));
+    let t = without_signal(text(), "ego2");
+    let e = parse(&t).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.ad.ego2, e.ad.ego1, e.ad.nds), (None, 11, Some(10)));
+    let t = without_signal(&t, "nds").replace("[\"nds\", 704], ", "");
+    refused(&t, "capability.engine", "signal.nds with plant.inputs.nds_neutral_counts");
+    let t = remove_key(&remove_key(&t, "plant.inputs", "nds_neutral_counts"), "plant.inputs", "nds_in_gear_counts");
+    let e = parse(&t).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!((e.ad.nds, e.inputs.nds_neutral_counts, e.inputs.nds_in_gear_counts), (None, None, None));
+    assert_eq!(e.driven_ad & (1 << 5 | 1 << 10), 0);
 }
 
 const BANKS_LINE: &str = "injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = \"FACT\"";

@@ -1609,9 +1609,13 @@ impl EngineSim {
         ad[ch.act] = prof.thermistor_counts(f_from_c(s.act_c));
         // NDS: neutral or clutch pressed, or in gear.
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
-        ad[ch.nds] = if in_gear { inp.nds_in_gear_counts } else { inp.nds_neutral_counts };
+        if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
+            ad[n] = if in_gear { gear } else { neutral };
+        }
         ad[ch.ego1] = inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
-        ad[ch.ego2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        if let Some(e2) = ch.ego2 {
+            ad[e2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+        }
         // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
         // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
         // 0x2F79-0x2FC2 logs a fault after 1 s of disagreement with the pump relay (FACT). With

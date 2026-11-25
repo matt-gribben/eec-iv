@@ -770,19 +770,20 @@ impl FpmMirror {
 }
 
 /// The sensors' A/D channels the plant drives. TAR and SCCS are optional: a strategy that
-/// converts neither (ANY1) names no signal for them.
+/// converts neither (ANY1) names no signal for them. So are EGO2 and NDS: a strategy with one
+/// HEGO and no neutral-drive input (ANTI) names neither.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlantAd {
     pub tar: Option<usize>,
     pub vcal: usize,
     pub vpwr: usize,
     pub sccs: Option<usize>,
-    pub ego2: usize,
+    pub ego2: Option<usize>,
     pub maf: usize,
     pub tp: usize,
     pub ect: usize,
     pub act: usize,
-    pub nds: usize,
+    pub nds: Option<usize>,
     pub ego1: usize,
     pub evp: usize,
 }
@@ -796,8 +797,9 @@ pub struct PlantInputs {
     pub vpwr_volts_per_count: f64,
     /// With `signal.sccs` only.
     pub sccs_counts: Option<u16>,
-    pub nds_neutral_counts: u16,
-    pub nds_in_gear_counts: u16,
+    /// With `signal.nds` only.
+    pub nds_neutral_counts: Option<u16>,
+    pub nds_in_gear_counts: Option<u16>,
     pub maf_vcal_ratio: f64,
     pub ego_inverted: bool,
     /// The MAF sensor's output below the curve (no flow), counts; 117 when the key is absent.
@@ -4760,7 +4762,11 @@ impl<'t> Walker<'t> {
                 }
             };
             let ad_names = ["vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
-            let ad: Vec<Option<u8>> = ad_names.iter().map(|n| pin_of(self, n, "ad")).collect();
+            // EGO2 and NDS are optional (a strategy with one HEGO and no neutral-drive input);
+            // a missing one reads as channel 0 here and is dropped below.
+            let ad: Vec<Option<u8>> = ad_names.iter().map(|&n| if matches!(n, "ego2" | "nds") && sig(n).is_none() { Some(0) } else { pin_of(self, n, "ad") }).collect();
+            let ego2_named = sig("ego2").is_some();
+            let nds_named = sig("nds").is_some();
             // TAR and SCCS are optional, each together with its resting count.
             let optional_ad = |w: &mut Walker, n: &str, count: Option<i64>| -> Option<Option<(usize, u16)>> {
                 match (sig(n).is_some(), count) {
@@ -4787,8 +4793,14 @@ impl<'t> Walker<'t> {
             let dad: Option<u16> = pl_dad.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "ad")).try_fold(0u16, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dad.is_some(), "plant.driven_ad naming signals on ad pins".into());
             need(self, c, pl_ppr.is_some(), "plant.pips_per_rev".into());
-            for (k, v) in [("vcal_counts", i_vcal), ("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
-                need(self, c, v.is_some(), format!("plant.inputs.{k}"));
+            need(self, c, i_vcal.is_some(), "plant.inputs.vcal_counts".into());
+            // The NDS levels go exactly with signal.nds.
+            for (k, v) in [("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
+                if nds_named {
+                    need(self, c, v.is_some(), format!("plant.inputs.{k}"));
+                } else {
+                    need(self, c, v.is_none(), format!("signal.nds with plant.inputs.{k}"));
+                }
             }
             need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
             need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
@@ -4855,12 +4867,12 @@ impl<'t> Walker<'t> {
                         vcal: a[0] as usize,
                         vpwr: a[1] as usize,
                         sccs: sccs.map(|t| t.0),
-                        ego2: a[2] as usize,
+                        ego2: ego2_named.then_some(a[2] as usize),
                         maf: a[3] as usize,
                         tp: a[4] as usize,
                         ect: a[5] as usize,
                         act: a[6] as usize,
-                        nds: a[7] as usize,
+                        nds: nds_named.then_some(a[7] as usize),
                         ego1: a[8] as usize,
                         evp: a[9] as usize,
                     },
@@ -4877,8 +4889,8 @@ impl<'t> Walker<'t> {
                         vcal_counts: i_vcal? as u16,
                         vpwr_volts_per_count: i_vpwr?,
                         sccs_counts: sccs.map(|t| t.1),
-                        nds_neutral_counts: i_ndsn? as u16,
-                        nds_in_gear_counts: i_ndsg? as u16,
+                        nds_neutral_counts: if nds_named { Some(i_ndsn? as u16) } else { None },
+                        nds_in_gear_counts: if nds_named { Some(i_ndsg? as u16) } else { None },
                         maf_vcal_ratio: i_ratio?,
                         ego_inverted: i_ego?,
                         ego_network: ego_network?,
