@@ -19,16 +19,16 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 67. 53 EEC-IV strategies (scheme-3 keys covering 113 images) and 14 EEC-V groups (covering 51 images).
+- **Rows:** 68. 53 EEC-IV strategies (scheme-3 keys covering 113 images) and 15 EEC-V groups (covering 52 images).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
   |---|---|---|---|
-  | FACT | 37 | 10 | 47 |
+  | FACT | 37 | 11 | 48 |
   | INFERENCE | 7 | 3 | 10 |
   | CONFLICT | 1 | 1 | 2 |
   | UNKNOWN | 8 | 0 | 8 |
-  | Total | 53 | 14 | 67 |
+  | Total | 53 | 15 | 68 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
@@ -36,7 +36,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 - **Rows.**
   - EEC-IV: one row per identity scheme 3 key in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (113 images, 53 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
-  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 51 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9.
+  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.
 - **Inputs.** Three surveys of 2026-11-20, merged here:
   - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);
   - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);
@@ -53,8 +53,8 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
 - **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups: `<NAME>/group.toml`), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 51 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 67 unique keys (53 v3, 14 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 51.
-- **Privacy.** Five EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL and ATAFF's RUTH), and two carry a tuner's contact string (MPON and JCOL). They were decoded offline and are not reproduced here.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 68 unique keys (53 v3, 15 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 52.
+- **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.
 
 ### Columns that are the same for every EEC-IV row
 
@@ -139,6 +139,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 65 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
 | 66 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | V1 core |
 | 67 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | V1 core |
+| 68 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | not run |
 
 ## Strategies
 
@@ -2271,6 +2272,43 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 - The file name is the pcmhacking.net poster's; the download URL was not recorded [CAT].
 - AU production September 1998 to September 2002 (search summary) [WP-AU].
 
+#### eecv-PYAF2
+
+**PYAF2**, EEC-V, 1 image: `PYAF2/roms/2L2AAC_PYAF246.256k.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | PYAF2 (VID text PYAF246.HEX, read as strategy PYAF2 plus calibration 46, as NGICA2Z is read; the Moates chart lists strategy PYAF2 with code SDQ2 [MC]) | INFERENCE | ROM, MC |
+| Catch codes | SDQ2 (by the part number only: obdtester gives 2L2A-12A650-AC as catchword SDQ2 [OBDT-ST]; no label or VID field gives a catch code) | INFERENCE | OBDT-ST, ROM |
+| Vehicle | Ford Explorer Sport Trac: the poster describes the truck read as '2002 Sport Trac 4.0 SOHC Auto', hardware code MP2-111 [EFI1]; the VID VIN field (9:FF80-FF90) reads '1FMZU67E...' [ROM], and the VIN table gives model code U67 as 'Ford Explorer Sport Trac; 4x2 ('01-'05)' [VIN]. INFERENCE: that position 8, E, is the light-truck engine code of the 4.0 SOHC 12V V6 (the decode [VIN]). Positions 12-17 are overwritten in the repo copy and never reproduced | FACT | EFI1, ROM, VIN |
+| Years | 2002 (the poster [EFI1]; VID 'Copyright Ford Motor Co. 2002' at 9:FF63 [ROM]) | FACT | EFI1, ROM |
+| Market | North America (VIN position 1 is 1: built in the USA) | INFERENCE | ROM, GK |
+| Engine code | 4.0 SOHC: the poster says '4.0 SOHC' [EFI1]. INFERENCE, that it is the V6: VIN position 8 is E, decoded as the light-truck code 'V6, 4.0 L, Multi-port EFI SOHC 12V' [ROM][VIN]; obdtester gives the part 2L2A-12A650-AC as '4.0L V6_SOHC' [OBDT-ST], a match through a part number read from the VID field '2L2AAC' (INFERENCE, as box_code); the engine family name, Cologne, is general knowledge [GK] | FACT | EFI1, ROM, VIN, OBDT-ST, GK |
+| Displacement (L) | 4.0 | FACT | EFI1, OBDT-ST |
+| Cylinders | UNKNOWN from the ROM (no group has a cylinder count from 8065 code yet); a V6 by the engine [EFI1] | UNKNOWN | ROM, EFI1 |
+| Valves | 12 (SOHC, 2 per cylinder): the VIN table row for code E reads 'Multi-port EFI SOHC 12V' [VIN] | INFERENCE | VIN |
+| Aspiration | naturally aspirated (the 4.0 SOHC V6 of the Explorer family was not supercharged or turbocharged; the VIN row names no charger) | INFERENCE | GK, VIN |
+| Fuel metering | UNKNOWN: no PYAF2 definition was found and the calibration was not decoded | UNKNOWN | MS, TP, EFI3 |
+| Transmission | automatic ('Auto' [EFI1]); the gearbox model is not given | FACT | EFI1 |
+| Part no. / module | 2L2A-12A650-AC: the VID hardware-id field reads '2L2AAC *' (FACT, bytes 9:FF14), read as prefix 2L2A plus suffix AC, as the CDAN4 and ATAFF fields are read; the poster writes '2L2A-12A550-AC' (verbatim; 12A550 read as a slip for 12A650) and hardware MP2-111 [EFI1]; obdtester lists 2L2A-12A650-AC as SDQ2, MP2-111 [OBDT-ST] | INFERENCE | ROM, EFI1, OBDT-ST |
+| Processor | 8065 | FACT | ROM, EV |
+| Banks | 4 banks: the supplied dump was 229376 bytes, 4 x 56 KB slots each holding 0x2000-0xFFFF of one bank, in file order bank 1, 8, 0, 9. The slot headers give it: slot 0 starts 27 FE 0C 20, the bank-1 header; slot 1 starts with the boot stub FF FA E7, which opens bank 8; slot 3 holds the VID PYAF246.HEX at FF06, so it is bank 9; slot 2 is bank 0. CVAF1's three images and ATAFF's RUTH open bank 1 with 27 FE 0C 20 and bank 8 with FF FA E7 and hold their VID at 9:FF06 [ROM]. image.rs rules 1-3 give the same order, and of the 24 orders only it and 1, 0, 8, 9 sum to zero. The repo copy puts each bank at 0x2000 of a 64 KB block in bank order 0, 1, 8, 9, the order of the other 256 KB images, FF below 0x2000; image.rs rules 1-3 give [0, 1, 8, 9] for it | FACT | ROM, EV, CAT |
+| Checksum | sums to zero under the detected map (download: file order 1, 8, 0, 9; repo copy: 0, 1, 8, 9): the loops at 8:B5A9-8:B5E7 sum 8:2000-FFFF, 1:2000-DFFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (a Python copy of the image.rs loop search, on the original and on the repo copy; the overwritten VIN bytes at 9:FF8B-FF90 are outside every summed range) [ROM] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | ROM, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet; not run) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: the window scan was not run on this image (no emulator run on 2026-11-25) | UNKNOWN | WS |
+| DUCE | UNKNOWN: not run, as dcl | UNKNOWN | WS |
+| PATS | UNKNOWN: the image was not traced; [PATS] covers the 2026-11-20 images only. VID byte 9:FF13 = 00 [ROM] | UNKNOWN | PATS, ROM |
+| Emulator support | not run: the repo copy meets image.rs rules 1-3 (bank map 0, 1, 8, 9) and its code checksum sums to zero by a Python copy of the loader's checks, so it should load on the EEC-V V1 core; tests/eec_v.rs proof 2 checks it on the next suite run | INFERENCE | EV, ROM |
+
+- Downloaded 2026-11-25 without a login from the EFIDynoTuning forum, attachment id=7792 of topic t=1295, served as '2002 4.0 sport trac 2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (229376 bytes, sha256 f69637729b338b38e8e7cfa0c15b69eb6f2456a5c206007a4f7f3e09f22ef8f4). A PCMflash (Scanmatik) read of the poster's 2002 Sport Trac; whether it is stock is not stated (the file name dates the read 2023-11-26) [EFI1].
+- The same poster attached a file of the same name in 2023 (t=952, id=5305, 224 KiB); it was not downloaded, so whether it is byte-identical is UNKNOWN [EFI2].
+- The VID VIN field (9:FF80-FF90) holds a full 17-character VIN. The repo copy overwrites positions 12-17 (the production sequence, 9:FF8B-FF90) with six '*' bytes (2A), outside every checksum range; nothing else differs from the FF-padded original [ROM].
+- Other VID bytes: 9:FF13 = 00; 'HR' at 9:FFA8; 9:FFFC-FFFF = D6 95 FF 91 [ROM].
+- Strategy coverage: the Moates chart lists PYAF2 for AYP0, CWE0, DVT0, ETN2, FFL2, JPC4, SBH2 and SDQ2 [MC]; obdtester's Sport Trac 4.0L V6_SOHC lists hold six of them (AYP0, CWE0, ETN2, FFL2, SBH2, SDQ2) as 2001-02 modules on MP2-111 to MP2-114 [OBDT-ST]; DVT0 and JPC4 are not there. CoreTuning has PYAF1 and PYAF7 (filed under 'Ranger 3.0L 2002') but no PYAF2 row [CT].
+- Other vehicles: the Moates chart lists PYAF2 also for JPC4 and DVT0 [MC], and CoreTuning files PYAF1 (JPC1-3) and PYAF7 under 'Ranger 3.0L 2002' [CT], so PYAF2 likely also serves the 3.0 OHV Ranger (INFERENCE). 4.0 SOHC describes this image's calibration (SDQ2), not every PYAF2 calibration.
+- Definitions: none for PYAF2 was found. Moates' EEC Editor list has .def files for the 4.0 SOHC strategies PCAG2, PCAG6, PYBD3, PYCL5, PYCL7 and QAAC5, 'edit only' [MS]; EFIDynoTuning makes PYCL4/PYCL7 xdf files for premium members only [EFI3][EFI2]; the TunerPro definition list has no Ford truck 4.0 entry [TP]. None was downloaded.
+- Also in t=1295: decipha's 'Stk_VMH3_convert.bin' (256 KiB), a 2001 Explorer Sport VMH3 manual calibration converted to PYCL4, so not a stock image; not imported [EFI1].
+
 ## Targets with no public image
 
 These are the user's targets. None has a public image, so none has a key or a row in the TSV. They are listed here so that a pick list can show them as entries with no ROM.
@@ -2363,7 +2401,7 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
 | 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
-| 22 | EEC-V checksums | all 51 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
+| 22 | EEC-V checksums | all 52 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN], PYAF2 added 2026-11-25 (a Python copy of the loader's checksum, not an emulator run) [ROM] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
 | 24 | AMOK | EEC-V 2.9 24V [CALR] | part prefix 93GB, which fits a late BOA [EVT] | Target, no image |
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
@@ -2434,7 +2472,7 @@ These files were left unchanged (this step writes only the catalogue). Their sta
 
 ## Sources
 
-Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 (the FMW, HT, GA-LPG, FPD, OBDT, WMP and EBM rows on 2026-11-23) and read as raw text unless the entry says 'search summary'.
+Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 (the FMW, HT, GA-LPG, FPD, OBDT, WMP and EBM rows on 2026-11-23; EFI1, EFI2, EFI3 and OBDT-ST on 2026-11-25) and read as raw text unless the entry says 'search summary'.
 
 ### Repo files
 
@@ -2508,7 +2546,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | WP-MUS | Wikipedia: Ford Mustang (fourth generation) | <https://en.wikipedia.org/wiki/Ford_Mustang_(fourth_generation)> | Search summary: 1996 GT SOHC 2V, Cobra DOHC 4V, 1996 V6 'new power train control module (PCM), the EEC-V', T-45 five-speed. |
 | WP-MAR | Wikipedia: Mercury Marauder | <https://en.wikipedia.org/wiki/Mercury_Marauder> | Search summary: 2003 revival, 302 hp 4.6 DOHC V8, 4R70W for 2003 and 4R75W for 2004, built at St. Thomas, Ontario. |
 | WP-DUR | Wikipedia: Ford Duratec V6 engine | <https://en.wikipedia.org/wiki/Ford_Duratec_V6_engine> | Search summary: Duratec 25, 2544 cc, 60° V6, introduced 1994, 170 hp; sequential multi-port injection. |
-| VIN | Wikibooks: Ford VIN codes | <https://en.wikibooks.org/wiki/Vehicle_Identification_Numbers_(VIN_codes)/Ford/VIN_Codes> | Raw rows for WMI 2ME (Mercury car), model codes M74/M75, engine codes W (4.6 SOHC 2V) and V (4.6 DOHC 4V), plant X (St. Thomas). The VINs in the VID blocks were decoded offline against this table; the decode is INFERENCE. |
+| VIN | Wikibooks: Ford VIN codes | <https://en.wikibooks.org/wiki/Vehicle_Identification_Numbers_(VIN_codes)/Ford/VIN_Codes> | Raw rows for WMI 2ME (Mercury car), model codes M74/M75, engine codes W (4.6 SOHC 2V) and V (4.6 DOHC 4V), plant X (St. Thomas). The VINs in the VID blocks were decoded offline against this table; the decode is INFERENCE. Read again on 2026-11-25 for PYAF2: the 'Engine codes for light trucks' row 'V6, 4.0 L, Multi-port EFI SOHC 12V', VIN code 'E', 'Ford Explorer ('97-'10), Mercury Mountaineer ('98-'10)…', and the model rows U67/U77 'Ford Explorer Sport Trac; 4x2 ('01-'05)' and '…; 4x4 ('01-'05)'. |
 | M64 | mercury64/EEC-IV_8061_PocketSim | <https://github.com/mercury64/EEC-IV_8061_PocketSim/tree/c4102a76e1ad5d4974609e1bb76e5c6e3cb02034> | Source of the mercury64 images; RZASA folder with RZASA_210517.xdf (categories 'Mass Air', 'Fuel Injector', '4 BANK Definition File FOR 256K 4BANK FILE'); A9L2 folder with GUFX_220418.xdf; BIGBERTHA folder with AHAC2_211230.xdf. |
 | SN | Stangnet thread 'EEC-V' | <https://stangnet.com/mustang-forums/threads/eec-v.778485/?amp=1> | Search summary: 'most of the 94-95 mustangs run on the EEC-IV … only the 3.8s did in 94 and 95'. |
 | FSF | fordscorpio forum: BOB wiring, PATS bypass | <https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Advice;action=display;num=1311583536> | Raw replies by one owner: #2 'there is NO BYPASS for PATS on an EECV management system … unless it is a really late one it will have a separate PATS Module'; #12 'Common BOA's are BABY, 1GAA and 1GAB / My BOB ECU is EXIT, (1996 year with separate PATS Module), and a 1998 I have as a spare (still with separate PATS Module), is TACK'. |
@@ -2523,3 +2561,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | OBDT | obdtester: Ford PCM YU7A-12A650-BHA | <http://www.obdtester.com/ford-ecu-update/f_series/5.4l/2000/YU7A-12A650-BHA> | 'Control unit catchword HIA0 Vehicle Ford F-series Model year 2000 Engine 5.4L Hardware type MLC-496'. |
 | WMP | Ford workshop manual, Puma 1998: identification codes | <https://workshop-manuals.com/ford/puma_1998_06.1997-12.2001/mechanical_repairs/1_general_information/100_service_information/100-01_identification_codes/description_and_operation/identification_codes/> | Ford of Europe VIN positions: '7 G Product Source Company', 'G Ford of Germany Own assembly', 'B Halewood/Genk/Sao Bernado', 'B Mondeo/Cougar', 'T 1996 V 1997 W 1998', and the month table (December is T in the 1996 column). |
 | EBM | Used-part listings of 97BB-12A650 engine computers | <https://rrr.lt/en/used-part/mar4723-97bb12a650aab-ford-mondeo-mk-ii-engine-control-unit-module> <https://www.ebay.de/itm/126050362213> | Search summary only (both refuse a direct fetch): 97BB-12A650-AAB and -ABB as Ford Mondeo Mk II engine control units; 97BB12A650JC as a Mondeo 1.8 diesel. |
+| EFI1 | EFIDynoTuning forum t=1295: 'Looking for an Explorer Sport 2001 4.0 bin file' | <http://forum.efidynotuning.com/viewtopic.php?t=1295> (attachment <http://forum.efidynotuning.com/download/file.php?id=7792)> | Raw page (2026-11-25). Post of 2026 Mar 15: 'Here is the bin file from my ... 2002 Sport Trac 4.0 SOHC Auto. It has a hardware code of MP2-111. 2L2A-12A550-AC. It was read with a Scanmatik with Oleg's PCMflash software.' Attachment '2002 4.0 sport trac 2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (224 KiB), served without a login. In the same thread decipha posts 'Stk_VMH3_convert.bin' (256 KiB, id=7765): 'Attached stock VMH3 file converted to PYCL4. VMH3 is a manual trans cal not an automatic trans cal.' (not imported). |
+| EFI2 | EFIDynoTuning forum t=952: 'Looking for PYCL4 bin and xdf files' | <http://forum.efidynotuning.com/viewtopic.php?t=952> | Raw page (2026-11-25): the same poster's 2023 thread about the same truck. Attachment '2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (224 KiB, id=5305; not downloaded, so whether it equals id=7792 is UNKNOWN). decipha: 'You have to be a premium member to request files to be created.' |
+| EFI3 | EFIDynoTuning forum t=440: 'Looking for PYCL4 or PYCL7 Strategy' | <http://forum.efidynotuning.com/viewtopic.php?t=440> | Raw page (2026-11-25): a Ranger owner with 'a stock read of PYCL4 and PYCL7' asks for an XDF; decipha: 'you have to become a premium member to get one made / released'. No free PYCL definition. |
+| OBDT-ST | obdtester: Explorer Sport Trac 4.0L V6 SOHC control units | <http://www.obdtester.com/ford-ecu-update/explorer_sport_trac/4.0l_v6_sohc/> | Per-year lists (2000-2004) of part number, catchword, model, model year, engine and hardware type. The 2002 list has the row '2L2A-12A650-AC', catchword 'SDQ2', 'Ford Explorer sport trac', '2002', '4.0L V6_SOHC', 'MP2-111'. |

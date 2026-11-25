@@ -206,7 +206,7 @@ fn repo_images_find_their_ledger_beside() {
         let dir = Path::new(&g.source).parent().unwrap();
         jobs.extend(g.members.iter().map(|m| (dir.join(&m.image), g.group.clone())));
     }
-    assert_eq!(jobs.len(), 164, "113 EEC-IV and 51 EEC-V member images");
+    assert_eq!(jobs.len(), 165, "113 EEC-IV and 52 EEC-V member images");
     let empty = RegistryLibrary(Registry::empty());
     let failures: Vec<String> = std::thread::scope(|s| {
         let chunks: Vec<&[(PathBuf, String)]> = jobs.chunks(jobs.len().div_ceil(8)).collect();

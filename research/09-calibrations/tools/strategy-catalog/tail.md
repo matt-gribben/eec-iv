@@ -90,7 +90,7 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
 | 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
-| 22 | EEC-V checksums | all 51 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
+| 22 | EEC-V checksums | all 52 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN], PYAF2 added 2026-11-25 (a Python copy of the loader's checksum, not an emulator run) [ROM] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
 | 24 | AMOK | EEC-V 2.9 24V [CALR] | part prefix 93GB, which fits a late BOA [EVT] | Target, no image |
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
