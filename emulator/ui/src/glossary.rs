@@ -1406,9 +1406,14 @@ mod tests {
     fn sources() -> Vec<(String, String)> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut out = Vec::new();
-        for sub in [dir.clone(), dir.join("panels")] {
+        let mut dirs = vec![dir];
+        while let Some(sub) = dirs.pop() {
             for e in std::fs::read_dir(&sub).expect("ui/src is readable").flatten() {
                 let p = e.path();
+                if p.is_dir() {
+                    dirs.push(p);
+                    continue;
+                }
                 let name = p.file_name().unwrap().to_string_lossy().to_string();
                 if p.extension().is_none_or(|x| x != "rs") || name == "glossary.rs" || name == "copy_lint.rs" {
                     continue;

@@ -1,0 +1,564 @@
+//! The commands a session answers, their wire form and the command log.
+
+use super::*;
+
+// ------------------------------------------------------------------------------ commands
+
+/// How long `run` runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RunLength {
+    /// Emulated seconds.
+    Seconds(f64),
+    Instructions(u64),
+}
+
+/// What the module is plugged into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlantKind {
+    /// Nothing reacts: every input is what `set_ad`, `set_hsi` and `set_pip_rpm` say.
+    None,
+    /// The strategy's bench: in-range sensors, BP pulses, the OCC and fuel-pump-monitor models.
+    Bench,
+    /// The engine simulator: crank signal, ignition feedback, every sensor.
+    Engine,
+}
+
+impl PlantKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            PlantKind::None => "none",
+            PlantKind::Bench => "bench",
+            PlantKind::Engine => "engine",
+        }
+    }
+}
+
+/// Engine controls to change; `None` leaves a control as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EngineSettings {
+    pub mode: Option<EngineMode>,
+    /// Target RPM while `hold` is on (a dyno), or the cranking target.
+    pub rpm: Option<f64>,
+    /// Hold RPM at `rpm` whatever the module does.
+    pub hold: Option<bool>,
+    /// Throttle opening, percent (0-100), as in routines.
+    pub throttle: Option<f64>,
+    /// Brake pedal, percent (0-100).
+    pub brake: Option<f64>,
+    /// 0 = neutral, 1-5.
+    pub gear: Option<u8>,
+    /// Roller speed with `hold` on, MPH.
+    pub mph: Option<f64>,
+    /// Ambient air, °C.
+    pub ambient: Option<f64>,
+    /// Coolant and intake air, °C (a cold start at this temperature, or a hot restart).
+    pub temperature: Option<f64>,
+    /// Multiplies the thermal model's time (warm-up, cool-down).
+    pub warmup_rate: Option<f64>,
+    /// The ignition module: `Auto` (from the profile's ignition selector) or a forced kind.
+    pub ignition: Option<IgnitionChoice>,
+    /// The module's spark output (SPOUT or SAW) disconnected.
+    pub spark_out_open: Option<bool>,
+    /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
+    pub coil_open: Option<u8>,
+    /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
+    /// the module never synchronises fuel.
+    pub signature_pip: Option<bool>,
+    /// Coolant alone, °C (after `temperature`): with `intake_air`, a hot restart.
+    pub coolant: Option<f64>,
+    /// Intake air alone, °C (after `temperature`).
+    pub intake_air: Option<f64>,
+}
+
+/// Where a routine comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RoutineSource {
+    /// Routine text (see `routine.rs` for the language).
+    Text(String),
+    /// A built-in routine by file name, with or without `.routine` (`koeo`, `city-drive`, ...).
+    Builtin(String),
+}
+
+/// A command. See `emulator/bench/README.md` for each one with an example.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits, snapshots and the
+    /// command log. `path` is the file as the front end was given it (the log records it, with a
+    /// hash of `image`); `info` shows its last component as the name.
+    Load { path: String, image: Vec<u8> },
+    Info,
+    /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
+    /// and the plant stay; a running engine stops.
+    Reset,
+    /// Power off and on keeping Keep-Alive Memory (the key-cycle profile's range).
+    KeyCycle,
+    /// Turn the ignition key (`off`, `acc`, `on`, `start`). START springs back to On, so it needs
+    /// exactly one release: `hold_s` (back after that many emulated seconds), `hold` (held until
+    /// the next key command), `release` ("running": back when the engine runs, or after `max_s`)
+    /// or `until` ("running": as `release`, and the command runs the machine until the key is
+    /// back). Off and Acc power the module off (they need a key-cycle profile).
+    Key { position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64> },
+    /// The start phase now; with `history`, its changes since the module last powered up.
+    Phase { history: bool },
+    Run(RunLength),
+    SetAd { channel: u8, counts: u16 },
+    SetHsi { pins: u8 },
+    /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
+    /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
+    SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
+    /// A square wave of `hz` on HSI pin `pin` (0 turns it off).
+    SetHsiWave { pin: u8, hz: f64 },
+    /// The inputs as set and as the module sees them.
+    Inputs,
+    /// The module's recent outputs: the last `last` LSO changes and HSO commands.
+    Outputs { last: Option<usize> },
+    Plant(PlantKind),
+    /// Change engine controls (and report the engine's state). Needs the engine plant.
+    Engine(EngineSettings),
+    Read { addr: u16, len: u16 },
+    ReadWord { addr: u16 },
+    /// Write RAM (0x0010 up to the ROM). Not recorded as an edit.
+    WriteRam { addr: u16, bytes: Vec<u8> },
+    /// Change ROM bytes (a calibration edit), recorded with the old bytes.
+    PokeCal { addr: u16, bytes: Vec<u8> },
+    Edits,
+    /// Undo the last `last` edits, or all of them.
+    UndoEdits { last: Option<usize> },
+    /// Save the session state under `name` (not [`CURRENT`], which `diff` uses for the machine).
+    Snapshot { name: String },
+    Restore { name: String },
+    DropSnapshot { name: String },
+    Snapshots,
+    /// RAM bytes (0x0000-0x1FFF) that differ between snapshot `a` and snapshot `b` (or the
+    /// current machine when `b` is `None`).
+    Diff { a: String, b: Option<String> },
+    Lookups,
+    /// Everything known about one table or curve the strategy reads (or the ledger defines), to
+    /// define it from: layout, raw cells, call sites with their code and argument sources, the
+    /// stores after each call, and a ledger entry template ([`crate::details`]). `kind` is needed
+    /// only where a table and a curve share the address.
+    LookupDetails { addr: u16, kind: Option<LookupKind> },
+    /// The lookups read since the last load, reset or key cycle that the verified definition does
+    /// not have (all of them with no definition), with each one's details when `details`.
+    Undefined { details: bool },
+    /// The built-in definition verified for the image's strategy: its tables and functions, and
+    /// how the image matched (verified, related to a verified strategy, or neither).
+    Definition,
+    TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
+    FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
+    Disassemble { addr: u16, count: u16 },
+    Readings,
+    /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
+    Codes,
+    /// Run a routine to the end (or `max_seconds` of emulated time).
+    Routine { source: RoutineSource, max_seconds: Option<f64> },
+    /// The command log: every state-changing command since the load.
+    Log,
+    /// Fit the CART at the DCL profile's page and plug in the host, then power the module on
+    /// again (the strategy sets the CART up only at start-up). `docs/plans/dcl.md` §5.
+    DclAttach,
+    /// Remove the CART and the host; the machine runs on.
+    DclDetach,
+    /// Echo Module ID, then Go CART; the host follows the frames to their rate.
+    DclHandshake,
+    /// A raw message: UART bytes (UART mode) or a block plan (CART mode).
+    DclSend(DclMessage),
+    /// One command (code, length nibble, 12-bit parameter) in two blocks.
+    DclCommand { code: u8, nibble: u8, param: u16 },
+    /// Command 81: change the CART rate.
+    DclBaud { baud: u32 },
+    /// PID values (command 41, then 21), one row of PIDs per frame (frame f uses row f % rows).
+    DclPids { rows: Vec<Vec<u8>> },
+    /// Trouble codes over DCL (command 26).
+    DclFaults,
+    /// The self-test over DCL (command 25 in every block: KOEO with the engine stopped, KOER with
+    /// it running), at most `max_blocks` blocks. `numberless`: what the host sends in a frame that
+    /// comes with no frame number (default hold; see [`Numberless`]).
+    DclKoeo { max_blocks: Option<usize>, numberless: Option<Numberless> },
+    /// The last `last` blocks the host recorded (a query).
+    DclFrames { last: Option<usize> },
+}
+
+/// A raw DCL message ([`Command::DclSend`]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DclMessage {
+    /// UART bytes sent at 2400 baud, then `listen_s` emulated seconds of listening.
+    Uart { bytes: Vec<u8>, listen_s: f64 },
+    /// IW1 of frames 0-3 (12-bit values, `None` = silent) and data rows (IW2 on, frame f uses row
+    /// f % rows), sent in `blocks` consecutive blocks; the host adds the parity nibble.
+    Block { words: [Option<u16>; 4], rows: Vec<Vec<Option<u16>>>, blocks: u8 },
+}
+
+/// The name `diff` uses for the machine as it is now; no snapshot may have it.
+pub const CURRENT: &str = "current";
+
+/// An identity for `info`: the versioned strategy key, the calibration id, the walk-free
+/// fingerprint and the verdict.
+pub(super) fn identity_value(id: &identity::Identity) -> Value {
+    map([
+        ("strategy", id.key().to_string().into()),
+        ("calibration", id.calibration.to_string().into()),
+        ("fingerprint", id.fingerprint.to_string().into()),
+        ("verdict", id.verdict.to_string().into()),
+    ])
+}
+
+/// How the built-in definitions matched (`tables::match_definition`): `verified` (the
+/// definition's name), `related` (the nearest verified strategy and how the code differs from
+/// it; the definition is not applied) or `none`, with the one-line description.
+pub(super) fn match_value(m: &DefinitionMatch) -> Value {
+    match m {
+        DefinitionMatch::Verified(d) => map([("kind", "verified".into()), ("definition", d.name.clone().into()), ("text", m.describe().into())]),
+        DefinitionMatch::Related { def, nearest, key, diff } => map([
+            ("kind", "related".into()),
+            ("definition", def.name.clone().into()),
+            ("nearest", nearest.clone().into()),
+            ("nearest_strategy", key.to_string().into()),
+            ("changed", diff.changed.into()),
+            ("changed_constant", diff.changed_constant.into()),
+            ("added", diff.only_a.into()),
+            ("missing", diff.only_b.into()),
+            ("similarity", diff.similarity().into()),
+            ("text", m.describe().into()),
+        ]),
+        DefinitionMatch::None => map([("kind", "none".into()), ("text", m.describe().into())]),
+    }
+}
+
+/// A 64-bit FNV-1a hash of `bytes`, as `"fnv1a64:<16 hex digits>"`. The command log records it
+/// with each `load` so a replay can check it has the same image. It detects a different or
+/// changed file; it is not a security check.
+pub fn image_hash(bytes: &[u8]) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("fnv1a64:{h:016x}")
+}
+
+/// Bytes as a list of numbers, as responses show them.
+pub(super) fn byte_list(bytes: &[u8]) -> Value {
+    Value::List(bytes.iter().map(|&b| Value::Int(b as i64)).collect())
+}
+
+impl Command {
+    /// The command as a request: `{"cmd": name, field: value, ...}` with the field names and value
+    /// forms the JSON front end parses (`emulator/bench`), so `parse(to_value(c)) == c`. `load`
+    /// gives the path as given and the image's [`image_hash`] instead of the bytes. Optional
+    /// fields appear only when set; addresses are `"0x...."` strings.
+    pub fn to_value(&self) -> Value {
+        let mut m: Vec<(String, Value)> = vec![("cmd".into(), self.name().into())];
+        let mut put = |k: &str, v: Value| m.push((k.to_string(), v));
+        match self {
+            Command::Load { path, image } => {
+                put("path", path.clone().into());
+                put("image_hash", image_hash(image).into());
+            }
+            Command::Info
+            | Command::Reset
+            | Command::KeyCycle
+            | Command::Inputs
+            | Command::Edits
+            | Command::Snapshots
+            | Command::Lookups
+            | Command::Definition
+            | Command::Readings
+            | Command::Codes
+            | Command::Log
+            | Command::DclAttach
+            | Command::DclDetach
+            | Command::DclHandshake
+            | Command::DclFaults => {}
+            Command::DclSend(DclMessage::Uart { bytes, listen_s }) => {
+                put("bytes", byte_list(bytes));
+                put("listen_s", Value::Num(*listen_s));
+            }
+            Command::DclSend(DclMessage::Block { words, rows, blocks }) => {
+                put("words", Value::List(words.iter().map(|w| (*w).into()).collect()));
+                put("rows", Value::List(rows.iter().map(|r| Value::List(r.iter().map(|w| (*w).into()).collect())).collect()));
+                put("blocks", (*blocks).into());
+            }
+            Command::DclCommand { code, nibble, param } => {
+                put("code", (*code).into());
+                put("nibble", (*nibble).into());
+                put("param", (*param).into());
+            }
+            Command::LookupDetails { addr, kind } => {
+                put("addr", hex(*addr));
+                if let Some(k) = kind {
+                    put("kind", k.name().into());
+                }
+            }
+            Command::Undefined { details } => put("details", (*details).into()),
+            Command::DclBaud { baud } => put("baud", (*baud).into()),
+            Command::DclPids { rows } => put("pids", Value::List(rows.iter().map(|r| Value::List(r.iter().map(|p| (*p).into()).collect())).collect())),
+            Command::DclKoeo { max_blocks, numberless } => {
+                if let Some(n) = max_blocks {
+                    put("max_blocks", (*n).into());
+                }
+                if let Some(h) = numberless {
+                    put("numberless", numberless_name(*h).into());
+                }
+            }
+            Command::DclFrames { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::Key { position, hold_s, hold, release, until, max_s } => {
+                put("position", position.name().into());
+                if let Some(s) = hold_s {
+                    put("hold_s", Value::Num(*s));
+                }
+                if *hold {
+                    put("hold", true.into());
+                }
+                if *release {
+                    put("release", RUNNING.into());
+                }
+                if *until {
+                    put("until", RUNNING.into());
+                }
+                if let Some(s) = max_s {
+                    put("max_s", Value::Num(*s));
+                }
+            }
+            Command::Phase { history } => {
+                if *history {
+                    put("history", true.into());
+                }
+            }
+            Command::Run(RunLength::Seconds(s)) => put("seconds", Value::Num(*s)),
+            Command::Run(RunLength::Instructions(n)) => put("instructions", (*n).into()),
+            Command::SetAd { channel, counts } => {
+                put("channel", (*channel).into());
+                put("counts", (*counts).into());
+            }
+            Command::SetHsi { pins } => put("pins", (*pins).into()),
+            Command::SetPipRpm { rpm, pips_per_rev } => {
+                put("rpm", Value::Num(*rpm));
+                if let Some(p) = pips_per_rev {
+                    put("pips_per_rev", (*p).into());
+                }
+            }
+            Command::SetHsiWave { pin, hz } => {
+                put("pin", (*pin).into());
+                put("hz", Value::Num(*hz));
+            }
+            Command::Outputs { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::Plant(kind) => put("plant", kind.name().into()),
+            Command::Engine(s) => {
+                if let Some(mode) = s.mode {
+                    put("mode", mode_name(mode).into());
+                }
+                let nums = [
+                    ("rpm", s.rpm),
+                    ("throttle", s.throttle),
+                    ("brake", s.brake),
+                    ("mph", s.mph),
+                    ("ambient", s.ambient),
+                    ("temperature", s.temperature),
+                    ("warmup_rate", s.warmup_rate),
+                ];
+                if let Some(h) = s.hold {
+                    put("hold", h.into());
+                }
+                if let Some(g) = s.gear {
+                    put("gear", g.into());
+                }
+                for (k, v) in nums {
+                    if let Some(x) = v {
+                        put(k, Value::Num(x));
+                    }
+                }
+                if let Some(i) = s.ignition {
+                    put("ignition", i.name().into());
+                }
+                if let Some(o) = s.spark_out_open {
+                    put("spark_out_open", o.into());
+                }
+                if let Some(c) = s.coil_open {
+                    put("coil_open", c.into());
+                }
+                if let Some(p) = s.signature_pip {
+                    put("signature_pip", p.into());
+                }
+                for (k, v) in [("coolant", s.coolant), ("intake_air", s.intake_air)] {
+                    if let Some(x) = v {
+                        put(k, Value::Num(x));
+                    }
+                }
+            }
+            Command::Read { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::ReadWord { addr } => put("addr", hex(*addr)),
+            Command::WriteRam { addr, bytes } | Command::PokeCal { addr, bytes } => {
+                put("addr", hex(*addr));
+                put("bytes", byte_list(bytes));
+            }
+            Command::UndoEdits { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::Snapshot { name } | Command::Restore { name } | Command::DropSnapshot { name } => put("name", name.clone().into()),
+            Command::Diff { a, b } => {
+                put("a", a.clone().into());
+                if let Some(b) = b {
+                    put("b", b.clone().into());
+                }
+            }
+            Command::TableCells { addr, rows, cols, signed } => {
+                put("addr", hex(*addr));
+                put("rows", (*rows).into());
+                put("cols", (*cols).into());
+                put("signed", (*signed).into());
+            }
+            Command::FunctionPoints { addr, word, x_signed, y_signed } => {
+                put("addr", hex(*addr));
+                put("word", (*word).into());
+                put("x_signed", (*x_signed).into());
+                put("y_signed", (*y_signed).into());
+            }
+            Command::Disassemble { addr, count } => {
+                put("addr", hex(*addr));
+                put("count", (*count).into());
+            }
+            Command::Routine { source, max_seconds } => {
+                match source {
+                    RoutineSource::Text(t) => put("text", t.clone().into()),
+                    RoutineSource::Builtin(b) => put("builtin", b.clone().into()),
+                }
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+        }
+        Value::Map(m)
+    }
+
+    /// Whether the command can change the session (the machine, the plant, inputs, edits or
+    /// snapshots). Only these go into the command log; the rest only read. `engine` with no
+    /// fields only reports.
+    pub fn changes_state(&self) -> bool {
+        match self {
+            Command::Engine(s) => *s != EngineSettings::default(),
+            Command::Info
+            | Command::Inputs
+            | Command::Outputs { .. }
+            | Command::Read { .. }
+            | Command::ReadWord { .. }
+            | Command::Edits
+            | Command::Snapshots
+            | Command::Diff { .. }
+            | Command::Lookups
+            | Command::LookupDetails { .. }
+            | Command::Undefined { .. }
+            | Command::Definition
+            | Command::TableCells { .. }
+            | Command::FunctionPoints { .. }
+            | Command::Disassemble { .. }
+            | Command::Readings
+            | Command::Codes
+            | Command::Log
+            | Command::Phase { .. }
+            | Command::DclFrames { .. } => false,
+            Command::Load { .. }
+            | Command::Reset
+            | Command::KeyCycle
+            | Command::Key { .. }
+            | Command::Run(_)
+            | Command::SetAd { .. }
+            | Command::SetHsi { .. }
+            | Command::SetPipRpm { .. }
+            | Command::SetHsiWave { .. }
+            | Command::Plant(_)
+            | Command::WriteRam { .. }
+            | Command::PokeCal { .. }
+            | Command::UndoEdits { .. }
+            | Command::Snapshot { .. }
+            | Command::Restore { .. }
+            | Command::DropSnapshot { .. }
+            | Command::Routine { .. }
+            // Every DCL command but `dcl_frames` runs the machine (or changes the link).
+            | Command::DclAttach
+            | Command::DclDetach
+            | Command::DclHandshake
+            | Command::DclSend(_)
+            | Command::DclCommand { .. }
+            | Command::DclBaud { .. }
+            | Command::DclPids { .. }
+            | Command::DclFaults
+            | Command::DclKoeo { .. } => true,
+        }
+    }
+
+    /// The command's name in the protocol.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Command::Load { .. } => "load",
+            Command::Info => "info",
+            Command::Reset => "reset",
+            Command::KeyCycle => "key_cycle",
+            Command::Key { .. } => "key",
+            Command::Phase { .. } => "phase",
+            Command::Run(_) => "run",
+            Command::SetAd { .. } => "set_ad",
+            Command::SetHsi { .. } => "set_hsi",
+            Command::SetPipRpm { .. } => "set_pip_rpm",
+            Command::SetHsiWave { .. } => "set_hsi_wave",
+            Command::Inputs => "inputs",
+            Command::Outputs { .. } => "outputs",
+            Command::Plant(_) => "plant",
+            Command::Engine(_) => "engine",
+            Command::Read { .. } => "read",
+            Command::ReadWord { .. } => "read_word",
+            Command::WriteRam { .. } => "write_ram",
+            Command::PokeCal { .. } => "poke_cal",
+            Command::Edits => "edits",
+            Command::UndoEdits { .. } => "undo_edits",
+            Command::Snapshot { .. } => "snapshot",
+            Command::Restore { .. } => "restore",
+            Command::DropSnapshot { .. } => "drop_snapshot",
+            Command::Snapshots => "snapshots",
+            Command::Diff { .. } => "diff",
+            Command::Lookups => "lookups",
+            Command::LookupDetails { .. } => "lookup_details",
+            Command::Undefined { .. } => "undefined",
+            Command::Definition => "definition",
+            Command::TableCells { .. } => "table_cells",
+            Command::FunctionPoints { .. } => "function_points",
+            Command::Disassemble { .. } => "disassemble",
+            Command::Readings => "readings",
+            Command::Codes => "codes",
+            Command::Routine { .. } => "routine",
+            Command::Log => "log",
+            Command::DclAttach => "dcl_attach",
+            Command::DclDetach => "dcl_detach",
+            Command::DclHandshake => "dcl_handshake",
+            Command::DclSend(_) => "dcl_send",
+            Command::DclCommand { .. } => "dcl_command",
+            Command::DclBaud { .. } => "dcl_baud",
+            Command::DclPids { .. } => "dcl_pids",
+            Command::DclFaults => "dcl_faults",
+            Command::DclKoeo { .. } => "dcl_koeo",
+            Command::DclFrames { .. } => "dcl_frames",
+        }
+    }
+}
+
+/// The protocol name of an engine mode.
+pub fn mode_name(m: EngineMode) -> &'static str {
+    match m {
+        EngineMode::Off => "off",
+        EngineMode::Crank => "crank",
+        EngineMode::Run => "run",
+    }
+}

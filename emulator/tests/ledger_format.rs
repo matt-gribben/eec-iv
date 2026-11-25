@@ -567,7 +567,8 @@ fn production_lines() -> Vec<(String, usize, String)> {
             let p = e.unwrap().path();
             if p.is_dir() {
                 walk(&p, out);
-            } else if p.extension().is_some_and(|x| x == "rs") {
+            } else if p.extension().is_some_and(|x| x == "rs") && p.file_name().is_none_or(|n| n != "tests.rs") {
+                // A module's tests.rs is its test module (`mod tests;`), not production code.
                 out.push(p);
             }
         }
@@ -756,15 +757,14 @@ fn every_profile_read_is_a_listed_consumer() {
         ("src/engine.rs", "attach", Capability::Bench, SIM),
         ("src/engine.rs", "drive_inputs", Capability::Engine, SIM),
         ("src/engine.rs", "drive_inputs", Capability::Bench, SIM),
-        ("src/session.rs", "owned_ports", Capability::Bench, SIM),
-        ("ui/src/machine.rs", "apply_inputs", Capability::Engine, SIM),
-        ("src/session.rs", "sto_line", Capability::SelfTest, "the STO line for its callers, \"session sto_blocks\" and \"session STO harvest\""),
-        ("src/session.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
-        ("src/session.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
-        ("src/session.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
-        ("src/session.rs", "info", Capability::Dashboard, "info reports the capability list (a9l_features, §6.5)"),
-        ("src/session.rs", "info", Capability::Bench, "info reports the capability list (a9l_features, §6.5)"),
-        ("src/session.rs", "info", Capability::Engine, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/runtime.rs", "owned_ports", Capability::Bench, SIM),
+        ("src/session/mod.rs", "sto_line", Capability::SelfTest, "the STO line for its callers, \"session sto_blocks\" and \"session STO harvest\""),
+        ("src/session/dcl_link.rs", "dcl_profile", Capability::Dcl, "the DCL profile for its callers, the session dcl_* commands, each with its gate comment"),
+        ("src/session/mod.rs", "info", Capability::KeyCycle, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session/mod.rs", "info", Capability::SelfTest, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session/mod.rs", "info", Capability::Dashboard, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session/mod.rs", "info", Capability::Bench, "info reports the capability list (a9l_features, §6.5)"),
+        ("src/session/mod.rs", "info", Capability::Engine, "info reports the capability list (a9l_features, §6.5)"),
         ("ui/src/instruments.rs", "render_dash", Capability::Engine, "the snapshot's engine state (s.engine), not a profile"),
         ("ui/src/copy_lint.rs", "stub_phase", Capability::Engine, "the copy lint's stub host's own engine (self.engine), not a profile"),
     ];

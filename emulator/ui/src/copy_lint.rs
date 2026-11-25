@@ -613,7 +613,8 @@ fn source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for p in entries {
         if p.is_dir() {
             source_files(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs") && p.file_name().is_some_and(|n| n != "copy_lint.rs") {
+        } else if p.extension().is_some_and(|x| x == "rs") && p.file_name().is_some_and(|n| n != "copy_lint.rs" && n != "tests.rs") {
+            // A module's tests.rs is its test module (`mod tests;`): never displayed.
             out.push(p);
         }
     }

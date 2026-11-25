@@ -1,0 +1,1385 @@
+//! The command layer: one [`Session`] owns a machine and answers [`Command`]s with plain data.
+//!
+//! Every front end (the `eec-bench` JSON CLI now; an MCP server and the UI later) drives the
+//! emulator through [`Session::execute`], so they cannot drift apart
+//! (`docs/plans/definition-workbench.md`, design principle 1). The core stays dependency-free:
+//! a [`Value`] is numbers, strings, lists and ordered maps, and the front end serialises it.
+//!
+//! What a session holds:
+//! - the loaded image (kept untouched) and the machine built from it ([`Cpu`]);
+//! - the plant: nothing, the strategy's bench, or the engine simulator ([`Plant`]);
+//! - a [`TableCursor`] that sees every instruction before it runs, so lookups are recorded;
+//! - the harness inputs (A/D counts, HSI pin levels, square waves such as PIP), which survive a
+//!   reset;
+//! - the calibration edits made with `poke_cal`, each with its old and new bytes;
+//! - a bounded history of the module's outputs (LSO port changes, HSO commands);
+//! - named snapshots of all of the above;
+//! - the command log: every state-changing command since the load, as [`Command::to_value`]
+//!   writes it, so a front end can save it and replay it into a fresh session.
+//!
+//! Invariants:
+//! - **The ROM in the machine is always the loaded image plus the edit record.** A reset rebuilds
+//!   the machine from the image and re-applies the edits; a snapshot carries the edit record with
+//!   it, so a restore puts the ROM and the record back together.
+//! - **Deterministic.** The same commands from the same image give identical responses. Maps keep
+//!   their insertion order, no response carries wall-clock time, and non-finite numbers become
+//!   [`Value::Null`]. The command log replayed from the same image gives the same machine.
+//! - **Errors are values.** A bad argument or a command that does not apply returns `Err(text)`;
+//!   nothing panics on input.
+//!
+//! Strategy guard: the image's identity ([`identity::identify`]) is computed once per load and
+//! matched against the session's strategy ledgers ([`Registry::match_image`]; none until the
+//! front end loads a library folder: no ledger is compiled in). Only a ledger verified for the image's strategy
+//! key applies; its profile's capabilities gate the strategy-specific features (the Keep-Alive
+//! Memory range for `key_cycle`, the module's readings and trouble codes, the bench and engine
+//! plants), so the RAM addresses and pins these features use are the ledger's for every image
+//! they apply to. A feature whose capability the image's ledger lacks is refused with one text
+//! (`Registry::refusal`). An image whose code is close to a ledger's strategy (a patched copy such
+//! as A9L2) is reported as related by `info` and `definition`, and gets none of them.
+//! A stub ledger (identity, members, vehicles and features, no capability) names the image's
+//! strategy and gates nothing; the definition match is computed as if it were absent. The
+//! queries [`Session::strategies_value`] and [`Session::strategy_value`] list and describe every
+//! strategy of the registry, with or without an image.
+//!
+//! The DCL link (`docs/plans/dcl.md`): with a DCL profile (`[dcl]`, capability `dcl`),
+//! `dcl_attach` fits the CART on the module and plugs a host into its wire ([`crate::dcl`]); the
+//! `dcl_*` commands then talk to the strategy as a tester would (handshake, raw messages,
+//! commands, PID values with their units, codes, KOEO and KOER, decoded through the profile). The link lives
+//! in the session state, so snapshots and replays carry it, and the client runs the machine
+//! through the same loop as `run` (plant, table cursor, output harvest).
+
+use crate::cpu::Cpu;
+use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
+use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionChoice};
+use crate::harness::{BenchPlant, InputModel};
+use crate::details::{self, LookupKind};
+use crate::identity;
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger, StrategyRef};
+use crate::library;
+use crate::machine_with_rom;
+pub use crate::runtime::{wave_half_period, CalEdit, Inputs, Plant, MAX_OUTPUT_HISTORY};
+use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack, HARVEST_EVERY};
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
+use crate::routine::{self, routine_poll_states, LogKind, RoutineClock, RoutineHost, RoutineRun, RunStatus, ROUTINE_POLL_SLACK_S};
+use crate::sto::StoBlock;
+use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
+use std::ops::RangeInclusive;
+use std::path::{Path, PathBuf};
+
+mod inspect;
+mod value;
+pub use value::*;
+mod command;
+pub use command::*;
+mod dcl_link;
+pub use dcl_link::*;
+mod helpers;
+pub use helpers::*;
+
+// ------------------------------------------------------------------------------ limits
+
+/// Longest single `run`, emulated seconds (about 3 minutes of wall time in a release build).
+pub const MAX_RUN_SECONDS: f64 = 3600.0;
+pub const MAX_RUN_INSTRUCTIONS: u64 = 2_000_000_000;
+/// Longest `read`, `write_ram` or `poke_cal`, bytes.
+pub const MAX_BYTES: usize = 4096;
+pub const MAX_DISASSEMBLE: u16 = 1000;
+pub const MAX_TABLE_DIM: u16 = 64;
+pub const MAX_SNAPSHOTS: usize = 64;
+/// A routine stops after this much emulated time unless the command gives `max_seconds`.
+pub const DEFAULT_ROUTINE_SECONDS: f64 = 1200.0;
+/// The generic PIP pulses per crankshaft revolution, for an image whose ledger says nothing about
+/// its engine ([`pips_per_rev_for`]): a V8's 4 (a 4-cylinder engine has 2, a V6 3). `set_pip_rpm`'s
+/// `pips_per_rev` overrides it.
+pub fn default_pips_per_rev() -> u8 {
+    4
+}
+
+/// PIP pulses per crankshaft revolution for a PIP generator on an image with `ledger`, for every
+/// front end: the engine profile's `pips_per_rev`; else half the ledger's `[features] cylinders`
+/// when it is a single count of 4, 6 or 8 (one PIP per cylinder per engine cycle, what the ROM's
+/// PIP count per cycle holds); else [`default_pips_per_rev`].
+// Gate: CONSUMERS[engine] "session set_pip_rpm default" (cylinders / 2, else 4, without an engine profile).
+pub fn pips_per_rev_for(ledger: Option<&StrategyLedger>) -> u8 {
+    if let Some(e) = ledger.and_then(|l| l.profile.engine.as_ref()) {
+        return e.pips_per_rev;
+    }
+    let cylinders = ledger.and_then(|l| l.description.feature("cylinders")).and_then(|f| f.v.as_deref()).and_then(|v| v.trim().parse::<u8>().ok());
+    match cylinders {
+        Some(c @ (4 | 6 | 8)) => c / 2,
+        _ => default_pips_per_rev(),
+    }
+}
+/// Highest square-wave frequency on an HSI pin, Hz (a PIP at 20,000 RPM with 16 pulses per
+/// revolution is 5,333 Hz).
+pub const MAX_WAVE_HZ: f64 = 10_000.0;
+/// `outputs` returns this many of each unless asked for more.
+pub const DEFAULT_OUTPUTS: usize = 100;
+/// Commands kept in the command log; past this the log is marked truncated.
+pub const MAX_LOG: usize = 100_000;
+/// The value of a `key` command's `release` and `until`: back to On once the engine runs.
+pub const RUNNING: &str = "running";
+/// How long START with `release` or `until` waits for the engine to run unless `max_s` says,
+/// emulated seconds (as a routine's `start`).
+pub const DEFAULT_START_MAX_S: f64 = 10.0;
+
+/// Half period, in machine states, of a PIP square wave for `rpm` with
+/// [`default_pips_per_rev`] pulses per revolution (0 = off), at `sps` states per second.
+pub fn pip_half_period(rpm: f64, sps: u64) -> u64 {
+    if rpm < 1.0 {
+        return 0;
+    }
+    wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64, sps)
+}
+
+/// The session's machine for the DCL client: each instruction runs as in `Session::advance`
+/// (the plant, then the table cursor, then the instruction, with the output harvest).
+struct Stepper<'a> {
+    st: &'a mut State,
+    profile: Option<&'a PhaseProfile>,
+    sto_line: Option<Pin>,
+    since_harvest: u64,
+}
+
+impl dcl::Machine for Stepper<'_> {
+    fn cpu(&mut self) -> &mut Cpu {
+        &mut self.st.cpu
+    }
+    /// One run slot ([`power::slot`]), so the key springs back, the module browns out and the
+    /// phase is sampled inside DCL commands as in `run`.
+    fn step_one(&mut self) {
+        let st = &mut *self.st;
+        let slot = {
+            let mut sampler = Sampler { tracker: &mut st.phase, profile: self.profile };
+            power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
+                st.cursor.observe(cpu);
+                cpu.step()
+            })
+        };
+        if slot.edge == Some(PowerEdge::On) {
+            after_power(st);
+            st.plant.power_on(&mut st.cpu);
+        }
+        if slot.event.is_some() {
+            self.since_harvest += 1;
+            if self.since_harvest >= HARVEST_EVERY {
+                self.since_harvest = 0;
+                harvest(st, self.sto_line);
+            }
+        }
+    }
+}
+
+/// The loaded image, as given.
+struct Image {
+    /// The file name (the last component of the path).
+    name: String,
+    /// The path as the `load` gave it (relative paths are relative to the front end's base).
+    path: String,
+    bytes: Vec<u8>,
+    /// Addresses the image's bytes are mapped to (inclusive).
+    first: u16,
+    last: u16,
+    /// File offset of `first`.
+    offset: usize,
+    /// The image's identity, computed once at load (`identity::identify`).
+    identity: identity::Identity,
+    /// The code the identity walk reached (instruction starts), for lookup details.
+    code: identity::CodeMap,
+    /// How the session's ledgers relate to it on the definition side: `Registry::match_image`,
+    /// or `Registry::related` when the verified ledger has no definition (a stub) or marks its
+    /// definition as known wrong for the image's member (`definition_differs`).
+    ledger_match: LedgerMatch,
+    /// The definition side of that match.
+    matched: DefinitionMatch,
+    /// The definition verified for the image's strategy, if any.
+    definition: Option<Definition>,
+    /// The ledger verified for the image's strategy: its profile gates the strategy-specific
+    /// features (see the module docs).
+    ledger: Option<&'static StrategyLedger>,
+    /// That ledger withholds its definition from this image (F14,
+    /// [`StrategyLedger::withholds_definition`]): `has(Definition)` is false although the ledger
+    /// declares it.
+    definition_withheld: bool,
+    /// Where that ledger (or EEC-V group) was found: beside the image's file, in the session's
+    /// ledgers, or nowhere ([`library::locate`]).
+    located: library::Located,
+    /// The start-phase profile from that ledger, or why there is none (no ledger, no `phase`
+    /// capability, or an entry that does not resolve). Built at load; a failure does not fail
+    /// the load.
+    phase_profile: Result<PhaseProfile, String>,
+}
+
+impl Image {
+    fn profile(&self) -> Option<&'static Profile> {
+        self.ledger.map(|l| &l.profile)
+    }
+
+    /// Whether the verified ledger declares `c` for this image: `definition` not where the
+    /// ledger withholds it (F14).
+    fn has(&self, c: Capability) -> bool {
+        self.profile().is_some_and(|p| p.has(c)) && !(c == Capability::Definition && self.definition_withheld)
+    }
+
+    /// PIP pulses per revolution for `set_pip_rpm` ([`pips_per_rev_for`]).
+    fn pips_per_rev(&self) -> u8 {
+        pips_per_rev_for(self.ledger)
+    }
+
+    /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
+        self.profile().and_then(|p| p.self_test.as_ref()).map(|t| t.sto_line)
+    }
+
+    fn contains(&self, addr: u16, len: usize) -> bool {
+        len > 0 && addr >= self.first && addr as usize + len - 1 <= self.last as usize
+    }
+}
+
+/// What a `load` makes: the image as given and the machine built from it. They exist together
+/// or not at all.
+struct Loaded {
+    image: Image,
+    state: State,
+}
+
+/// A machine, its plant and its history, driven by [`Command`]s.
+#[derive(Default)]
+pub struct Session {
+    /// The image and its machine, from the first `load` that succeeds. `execute` refuses every
+    /// other command before then ([`NO_IMAGE`]), so the commands reach it through
+    /// [`Session::loaded`], [`Session::img`] and [`Session::st`].
+    loaded: Option<Loaded>,
+    snapshots: Vec<(String, State)>,
+    /// State-changing commands since the load, as [`Command::to_value`] gives them. Not part of
+    /// a snapshot: a restore is itself a logged command.
+    log: Vec<Value>,
+    log_truncated: bool,
+    /// The strategy ledgers images are matched against; `None` is the built-in ones.
+    registry: Option<&'static Registry>,
+    /// The `ledgers` request that chose `registry` (a directory, or `dir: null` for none), logged
+    /// ahead of every `load` so a replay loads the same ledgers. `None` only for a session that
+    /// never chose: a plain [`Session::new`] or [`Session::with_registry`].
+    ledgers_request: Option<Value>,
+    /// The folder relative `load` paths resolve against when the session looks beside the image
+    /// for its ledger; `None` is the current directory.
+    base: Option<PathBuf>,
+    /// The grid point a routine is being polled at ([`RoutineClock::due`]), machine states: the
+    /// routine's clock ([`RoutineHost::now_s`]) while one runs. Every front end polls on the same
+    /// grid, so the same routine gives the same log in the bench and in the UI.
+    routine_now: Option<u64>,
+    /// Loads, resets and key cycles so far: a front end re-bases its time anchors when it changes.
+    restarts: u64,
+}
+
+const NO_IMAGE: &str = "no image loaded (send a load command first)";
+
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
+impl Session {
+    pub fn new() -> Session {
+        Session::default()
+    }
+
+    /// A session that matches images against `registry` (a plain session has no ledgers).
+    pub fn with_registry(registry: &'static Registry) -> Session {
+        Session { registry: Some(registry), ..Session::default() }
+    }
+
+    /// The folder a relative `load` path is relative to, for finding the ledger beside the
+    /// image (eec-bench's script folder). Not logged: a replay gives its own.
+    pub fn set_base(&mut self, base: &Path) {
+        self.base = Some(base.to_path_buf());
+    }
+
+    /// The strategy ledgers images are matched against.
+    pub fn registry(&self) -> &'static Registry {
+        self.registry.unwrap_or_else(Registry::empty)
+    }
+
+    /// The `ledgers` request: every `<dir>/*/ledger.toml` (`dir` relative to `base`), or no
+    /// ledgers with `None`. Only before the first `load`;
+    /// every later `load` logs it first (`dir: null` for none, so a replay that started with
+    /// another folder drops it), so a replay loads the same set. Responds with the
+    /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
+    pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
+        check(self.loaded.is_none(), || "load ledgers before the image".into())?;
+        let registry = match dir {
+            None => Registry::empty(),
+            Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
+        };
+        self.registry = dir.map(|_| registry);
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.map_or(Value::Null, Value::from))]));
+        let list = registry
+            .ledgers
+            .iter()
+            .map(|l| map([("key", l.key.to_string().into()), ("strategy", l.strategy.clone().into()), ("source", l.source.clone().into()), ("origin", l.origin.name().into())]))
+            .collect();
+        let groups = registry.groups.iter().map(|g| map([("group", g.group.clone().into()), ("strategy", g.strategy.clone().into()), ("source", g.source.clone().into())])).collect();
+        Ok(map([("ledgers", Value::List(list)), ("groups", Value::List(groups))]))
+    }
+
+    /// Matches images against `registry`, read from the library folder `dir`, and logs a
+    /// `ledgers` request for `dir` ahead of every later `load` as [`Session::load_ledgers`] does,
+    /// so a replay loads the same folder. eec-bench's default folder, which it reads tolerantly
+    /// ([`Registry::scan_dirs`]) and answers no request for.
+    pub fn use_library(&mut self, dir: &str, registry: &'static Registry) {
+        self.registry = Some(registry);
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.into())]));
+    }
+
+    /// Matches images against no ledgers, and logs a `ledgers` request with `dir: null` ahead of
+    /// every later `load`, so a replay of the log also has none whatever folder the replaying
+    /// session started with. eec-bench's `--no-ledgers`, an empty `EEC_LEDGERS_DIR`, or no
+    /// default folder found.
+    pub fn use_no_ledgers(&mut self) {
+        self.registry = None;
+        self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", Value::Null)]));
+    }
+
+    /// The `ledger` response (`docs/plans/ledger-format.md` §8): the verified ledger's key,
+    /// strategy, names, source, how the image matched, the member image it is, its capabilities,
+    /// conflicts and the whole file as a tree. With no verified ledger every field is null except
+    /// `match` (and `related`, the key of a related ledger), and `capabilities` is empty.
+    pub fn ledger_value(&self) -> Response {
+        let img = self.image().ok_or(NO_IMAGE)?;
+        let related = match &img.ledger_match {
+            LedgerMatch::Related { ledger, .. } => Value::Str(ledger.key.to_string()),
+            _ => Value::Null,
+        };
+        let Some(l) = img.ledger else {
+            return Ok(map([
+                ("key", Value::Null),
+                ("strategy", Value::Null),
+                ("short_name", Value::Null),
+                ("source", Value::Null),
+                ("origin", Value::Null),
+                ("match", match_value(&img.matched)),
+                ("related", related),
+                ("member", Value::Null),
+                ("capabilities", Value::List(Vec::new())),
+                ("conflicts", Value::Null),
+                ("file", Value::Null),
+            ]));
+        };
+        let member = l.member_for(&img.bytes, &img.identity.calibration.to_string()).map(|m| m.id.clone());
+        let summary = l.summary_value();
+        let get = |k: &str| summary.get(k).cloned().unwrap_or(Value::Null);
+        let mut out = vec![
+            ("key".to_string(), get("key")),
+            ("strategy".into(), get("strategy")),
+            ("short_name".into(), get("short_name")),
+            ("source".into(), get("source")),
+            ("origin".into(), get("origin")),
+        ];
+        // An extends ledger only (§4.21): every other response keeps its keys.
+        if let Some(x) = summary.get("extends") {
+            out.push(("extends".into(), x.clone()));
+        }
+        out.extend([
+            ("match".to_string(), match_value(&img.matched)),
+            ("related".into(), related),
+            ("member".into(), member.into()),
+            ("capabilities".into(), get("capabilities")),
+            ("conflicts".into(), get("conflicts")),
+            ("file".into(), get("file")),
+        ]);
+        Ok(Value::Map(out))
+    }
+
+    /// The `ledger_write` response (ledger-format.md §14.12): writes a ledger beside the loaded
+    /// image's file, the load path resolved against `base`, with [`library::write_ledger_for`]
+    /// over the session's ledgers: an extends ledger when they know the image's strategy (or
+    /// EEC-V group), else a base ledger (always, with `force_base`). Refused when the file is
+    /// not there or no longer holds the loaded bytes, and when a ledger is already beside it.
+    /// Not logged: it changes no session state.
+    pub fn write_ledger(&self, force_base: bool, base: &Path) -> Response {
+        let img = self.image().ok_or(NO_IMAGE)?;
+        let rom = base.join(&img.path);
+        let on_disk = std::fs::read(&rom).map_err(|e| format!("ledger_write needs the loaded image's file: {}: {e}", rom.display()))?;
+        check(on_disk == img.bytes, || format!("ledger_write: {} no longer holds the loaded image", rom.display()))?;
+        let w = library::write_ledger_for(&rom, &img.bytes, &library::RegistryLibrary(self.registry()), force_base)?;
+        Ok(map([("path", w.path.display().to_string().into()), ("form", w.form.name().into()), ("origin", Origin::Written.name().into())]))
+    }
+
+    /// The `strategies` response (ledger-format.md §14.9): every strategy of the session's
+    /// registry, ledgers then EEC-V groups, with the fields a strategy list shows. Needs no image.
+    pub fn strategies_value(&self) -> Response {
+        Ok(map([("strategies", Value::List(self.registry().strategies().map(|s| s.list_value()).collect()))]))
+    }
+
+    /// The `strategy` response (§14.9): one strategy of the session's registry, by strategy key
+    /// or EEC-V group id, with its members, vehicles, features and catalogue entry. Needs no image.
+    pub fn strategy_value(&self, key: &str) -> Response {
+        match self.registry().strategy(key) {
+            Some(s) => Ok(s.detail_value()),
+            None => Err(format!("no strategy {key} in the session's ledgers")),
+        }
+    }
+
+    /// The verified ledger's profile when it declares `c`; otherwise the refusal (§6.4) for
+    /// `what`, ending with `hint`.
+    fn need(&self, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
+        self.need_of(self.img(), c, what, hint)
+    }
+
+    /// [`Session::need`] for `img`, which `load` asks of before the session holds it.
+    fn need_of(&self, img: &Image, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
+        match img.profile() {
+            Some(p) if p.has(c) => Ok(p),
+            _ => Err(self.registry().refusal(c, what, &img.matched.describe(), hint)),
+        }
+    }
+
+    /// Runs one command. A state-changing command that succeeds is added to the command log
+    /// (a `load` starts a new log).
+    pub fn execute(&mut self, cmd: Command) -> Response {
+        let logged = cmd.changes_state().then(|| cmd.to_value());
+        let is_load = matches!(cmd, Command::Load { .. });
+        let r = self.dispatch(cmd);
+        if let (Ok(_), Some(v)) = (&r, logged) {
+            if is_load {
+                self.log.clear();
+                self.log_truncated = false;
+                self.log.extend(self.ledgers_request.clone());
+            }
+            if self.log.len() < MAX_LOG {
+                self.log.push(v);
+            } else {
+                self.log_truncated = true;
+            }
+        }
+        r
+    }
+
+    fn dispatch(&mut self, cmd: Command) -> Response {
+        if let Command::Load { path, image } = cmd {
+            return self.load(path, image);
+        }
+        if self.loaded.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        match cmd {
+            Command::Load { .. } => unreachable!("handled above"),
+            Command::Info => Ok(self.info()),
+            Command::Reset => self.reset(),
+            Command::KeyCycle => self.key_cycle().map(|()| map([("time_s", self.now_s().into())])),
+            Command::Key { position, hold_s, hold, release, until, max_s } => self.key_cmd(position, hold_s, hold, release, until, max_s),
+            Command::Phase { history } => self.phase_cmd(history),
+            Command::Run(len) => self.run(len),
+            Command::SetAd { channel, counts } => self.set_ad(channel, counts),
+            Command::SetHsi { pins } => self.set_hsi(pins),
+            Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
+            Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
+            Command::Inputs => Ok(self.inputs()),
+            Command::Outputs { last } => self.outputs(last),
+            Command::Plant(kind) => self.set_plant(kind),
+            Command::Engine(s) => self.engine_cmd(s),
+            Command::Read { addr, len } => self.read(addr, len),
+            Command::ReadWord { addr } => {
+                let w = self.st().cpu.bus.peek16(addr);
+                Ok(map([("addr", hex(addr)), ("value", w.into()), ("signed", (w as i16).into())]))
+            }
+            Command::WriteRam { addr, bytes } => self.write_ram(addr, bytes),
+            Command::PokeCal { addr, bytes } => self.poke_cal(addr, bytes),
+            Command::Edits => Ok(self.edits()),
+            Command::UndoEdits { last } => self.undo_edits(last),
+            Command::Snapshot { name } => self.snapshot(name),
+            Command::Restore { name } => self.restore(&name),
+            Command::DropSnapshot { name } => self.drop_snapshot(&name),
+            Command::Snapshots => Ok(self.snapshot_list()),
+            Command::Diff { a, b } => self.diff(&a, b.as_deref()),
+            Command::Lookups => Ok(self.lookups()),
+            Command::LookupDetails { addr, kind } => self.lookup_details(addr, kind).map(|d| d.value()),
+            Command::Undefined { details } => Ok(self.undefined(details)),
+            Command::Definition => Ok(self.definition()),
+            Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
+            Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
+            Command::Disassemble { addr, count } => self.disassemble(addr, count),
+            Command::Readings => self.readings_value(),
+            Command::Codes => self.codes_cmd(),
+            Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
+            Command::Log => Ok(self.log_value()),
+            Command::DclAttach => self.dcl_attach(),
+            Command::DclDetach => self.dcl_detach(),
+            Command::DclHandshake => self.dcl_handshake(),
+            Command::DclSend(m) => self.dcl_send(m),
+            Command::DclCommand { code, nibble, param } => self.dcl_command(code, nibble, param),
+            Command::DclBaud { baud } => self.dcl_baud(baud),
+            Command::DclPids { rows } => self.dcl_pids(rows),
+            Command::DclFaults => self.dcl_faults(),
+            Command::DclKoeo { max_blocks, numberless } => self.dcl_koeo(max_blocks, numberless),
+            Command::DclFrames { last } => self.dcl_frames(last),
+        }
+    }
+
+    /// The command log (see [`Command::Log`]).
+    pub fn log(&self) -> &[Value] {
+        &self.log
+    }
+
+    fn log_value(&self) -> Value {
+        map([("count", self.log.len().into()), ("truncated", self.log_truncated.into()), ("commands", Value::List(self.log.clone()))])
+    }
+
+    /// The image and its machine, for a command: `execute` has refused it without them.
+    fn loaded(&self) -> &Loaded {
+        self.loaded.as_ref().expect("checked by execute")
+    }
+
+    fn loaded_mut(&mut self) -> &mut Loaded {
+        self.loaded.as_mut().expect("checked by execute")
+    }
+
+    fn st(&self) -> &State {
+        &self.loaded().state
+    }
+
+    fn st_mut(&mut self) -> &mut State {
+        &mut self.loaded_mut().state
+    }
+
+    fn img(&self) -> &Image {
+        &self.loaded().image
+    }
+
+    /// The loaded image, if there is one (for what may be asked before a `load`).
+    fn image(&self) -> Option<&Image> {
+        self.loaded.as_ref().map(|l| &l.image)
+    }
+
+    /// The machine and its history, if an image is loaded.
+    fn state(&self) -> Option<&State> {
+        self.loaded.as_ref().map(|l| &l.state)
+    }
+
+    /// The machine, for front ends and tests that need more than the commands give.
+    pub fn cpu(&self) -> Option<&Cpu> {
+        self.state().map(|s| &s.cpu)
+    }
+
+    /// The same, to change what no command reaches (a front end's memory editor, a test's poke).
+    pub fn cpu_mut(&mut self) -> Option<&mut Cpu> {
+        self.loaded.as_mut().map(|l| &mut l.state.cpu)
+    }
+
+    /// The runtime every front end shares ([`Runtime`](crate::runtime::Runtime)): the machine,
+    /// its plant, inputs, outputs, STO record, power and phase history.
+    pub fn runtime(&self) -> Option<&State> {
+        self.state()
+    }
+
+    /// The same, for a front end that sets its inputs there and re-applies them
+    /// ([`crate::runtime::apply_inputs`]).
+    pub fn runtime_mut(&mut self) -> Option<&mut State> {
+        self.loaded.as_mut().map(|l| &mut l.state)
+    }
+
+    /// The loaded image's identity (one walk of its code at load).
+    pub fn identity(&self) -> Option<&identity::Identity> {
+        self.image().map(|i| &i.identity)
+    }
+
+    /// The code the identity walk reached, for lookup details.
+    pub fn code_map(&self) -> Option<&identity::CodeMap> {
+        self.image().map(|i| &i.code)
+    }
+
+    /// The start-phase profile, where the ledger declares one that resolves.
+    pub fn phase_profile(&self) -> Option<&PhaseProfile> {
+        self.image().and_then(|i| i.phase_profile.as_ref().ok())
+    }
+
+    /// Loads, resets and key cycles so far (a routine's key cycle among them).
+    pub fn restarts(&self) -> u64 {
+        self.restarts
+    }
+
+    /// Matches later loads against `registry` (a front end's library), without logging a
+    /// `ledgers` request.
+    pub fn set_registry(&mut self, registry: &'static Registry) {
+        self.registry = Some(registry);
+    }
+
+    /// The STO blocks decoded so far, as `codes` reports them; none without a self-test profile.
+    pub fn codes(&mut self) -> Vec<StoBlock> {
+        self.sto_blocks()
+    }
+
+    /// The engine simulator, while it is the plant.
+    pub fn engine(&self) -> Option<&EngineSim> {
+        match &self.state()?.plant {
+            Plant::Engine(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// The image as loaded with the current edits applied, in the loaded file's layout. With no
+    /// edits it is byte-identical to the file.
+    pub fn current_image(&self) -> Option<Vec<u8>> {
+        let Loaded { image: img, state: st } = self.loaded.as_ref()?;
+        let mut out = img.bytes.clone();
+        for a in img.first..=img.last {
+            out[img.offset + (a - img.first) as usize] = st.cpu.bus.mem[a as usize];
+        }
+        Some(out)
+    }
+
+    /// Emulated seconds since the machine was built (load or reset).
+    pub fn now_s(&self) -> f64 {
+        self.state().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / s.cpu.states_per_second() as f64)
+    }
+
+    // -------------------------------------------------------------------------- load, reset
+
+    fn load(&mut self, path: String, bytes: Vec<u8>) -> Response {
+        // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
+        // group): ledger-format.md §5.1.
+        let registry = self.registry();
+        let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
+        self.load_found(path, bytes, |bytes, id| {
+            let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry));
+            let strategy = located.strategy();
+            (located, strategy)
+        })
+    }
+
+    /// Loads an image whose strategy `find` locates from its bytes and identity: the session's
+    /// own lookup ([`Session::load`]), or a front end's (the UI's, which also looks in its user
+    /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
+    /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
+    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<StrategyRef<'static>>)) -> Response {
+        let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
+        check(!bytes.is_empty(), || "the image is empty".into())?;
+        let cpu = machine_with_rom(&bytes).map_err(|e| format!("cannot load {name}: {e}"))?;
+        // Bus::load_rom's mapping: a 64K file maps whole (its first 8K is under RAM and is not
+        // used); anything up to 56K maps at 0x2000; a 56K file with a short trailer maps its
+        // first 56K.
+        // A multi-bank 8065 file (112K or 256K) holds the boot bank, which is what the session
+        // reads, edits and exports, in one of its slots; the other banks are left as in the file.
+        let boot_slot = cpu.bus.image.as_ref().filter(|i| i.bank_map.len() > 1).and_then(|i| {
+            let slot = i.bank_map.iter().position(|&b| b == crate::image::BOOT_BANK)?;
+            Some((slot * i.slot_size, i.slot_size))
+        });
+        let (offset, len) = match (boot_slot, bytes.len()) {
+            (Some((start, 0x10000)), _) => (start + 0x2000, 0xE000),
+            (Some((start, _)), _) => (start, 0xE000),
+            (None, 0x10000) => (0x2000, 0xE000),
+            (None, n) if n <= 0xE000 => (0, n),
+            (None, _) => (0, 0xE000),
+        };
+        // Identity once per load: one walk of the code (about 0.2 s), shared by the identity and
+        // the definition match.
+        let map = identity::code_map(&cpu.bus);
+        let id = identity::identify_with(&cpu.bus, &map);
+        let registry = self.registry();
+        let (located, strategy) = find(&bytes, &id);
+        let ledger = match strategy {
+            Some(StrategyRef::Ledger(l)) => Some(l),
+            _ => None,
+        };
+        // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
+        // definition side as it is without it: related to the nearest other ledger, or none
+        // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
+        // it (`definition_differs`, §4.2, §5.2, F14): it is served no definition, and `info`'s
+        // capabilities leave `definition` out (`Image::has`).
+        let withheld = ledger.is_some_and(|l| l.withholds_definition(&bytes, &id.calibration.to_string()));
+        let ledger_match = match ledger {
+            Some(l) if l.definition.is_some() && !withheld => LedgerMatch::Verified(l),
+            _ => registry.related(&cpu.bus, &map, &id),
+        };
+        let matched = DefinitionMatch::from_ledger_match(&ledger_match);
+        let definition = matched.clone().verified();
+        let cursor = TableCursor::for_image(&cpu.bus);
+        let image = Image {
+            name,
+            path,
+            bytes,
+            first: 0x2000,
+            last: (0x2000 + len - 1) as u16,
+            offset,
+            identity: id,
+            code: map,
+            ledger_match,
+            matched,
+            definition,
+            ledger,
+            definition_withheld: withheld,
+            located,
+            phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
+        };
+        let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
+        let inputs = Inputs { pips_per_rev: image.pips_per_rev(), ..Inputs::default() };
+        // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
+        // without one it never powers off (nothing says which RAM would survive).
+        let power = ModulePower::new(self.kam_of(&image).ok());
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0 };
+        after_power(&mut st);
+        // The image and its machine replace the old ones together.
+        self.loaded = Some(Loaded { image, state: st });
+        self.snapshots.clear();
+        self.restarts += 1;
+        Ok(self.info())
+    }
+
+    fn reset(&mut self) -> Response {
+        let mut cpu = machine_with_rom(&self.img().bytes)?;
+        let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
+        // A reset rebuilds the machine, not its crystal.
+        cpu.bus.periph.states_per_second = st.cpu.states_per_second();
+        for e in &st.edits {
+            write_rom(&mut cpu, e.addr, &e.new);
+        }
+        if let Plant::Engine(e) = &mut st.plant {
+            e.key_off(&mut cpu);
+        }
+        // The CART is on the module: a new machine gets it back while the link is attached.
+        if let Some(l) = &st.link {
+            cpu.bus.attach_cart(l.page);
+        }
+        st.cpu = cpu;
+        // The key stays where it is (a RESET-pin reset does not turn it): with it Off or Acc the
+        // new machine stays unpowered. The machine's states restart, so a START hold and the run
+        // anchor go, and the power and phase histories start again (build plan D21).
+        st.power.rebuilt();
+        st.phase = PhaseTracker::default();
+        st.plant.set_supply(st.power.supply());
+        after_power(st);
+        self.restarts += 1;
+        Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
+    }
+
+    /// The Keep-Alive Memory range, where the key-cycle profile gives it.
+    fn kam(&self) -> Result<RangeInclusive<u16>, String> {
+        self.kam_of(self.img())
+    }
+
+    /// [`Session::kam`] for `img`, which `load` asks of before the session holds it.
+    fn kam_of(&self, img: &Image) -> Result<RangeInclusive<u16>, String> {
+        // Gate: CONSUMERS[key_cycle] "session key_cycle".
+        let p = self.need_of(img, Capability::KeyCycle, "key_cycle", "; use reset")?;
+        Ok(p.key_cycle.as_ref().expect("declared").kam.clone())
+    }
+
+    /// PIP pulses per revolution for `set_pip_rpm`: the loaded image's ([`Image::pips_per_rev`]).
+    fn pips_per_rev_default(&self) -> u8 {
+        self.image().map_or_else(default_pips_per_rev, Image::pips_per_rev)
+    }
+
+    /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
+    fn sto_line(&self) -> Option<Pin> {
+        self.image().and_then(Image::sto_line)
+    }
+
+    /// The legacy zero-time key cycle; refused while the key is Off or Acc (build plan D21),
+    /// before anything changes.
+    fn key_cycle(&mut self) -> Result<(), String> {
+        let kam = self.kam()?;
+        let st = self.st_mut();
+        check(st.power.key().vpwr(), || "Ignition off".into())?;
+        if let Plant::Engine(e) = &mut st.plant {
+            e.key_off(&mut st.cpu);
+        }
+        power::key_cycle(&mut st.cpu, &mut st.power, kam)?;
+        after_power(st);
+        self.restarts += 1;
+        Ok(())
+    }
+
+    fn info(&self) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let hooks = st.cursor.hooks();
+        let func_hook = |h: Option<tables::FuncHook>| h.map_or(Value::Null, |h| hex(h.entry));
+        map([
+            ("name", img.name.clone().into()),
+            ("size", img.bytes.len().into()),
+            ("rom_start", hex(st.cpu.bus.rom_start)),
+            ("rom_end", hex(st.cpu.bus.rom_end)),
+            ("image_first", hex(img.first)),
+            ("image_last", hex(img.last)),
+            (
+                "hooks",
+                map([
+                    ("table", hooks.table.map_or(Value::Null, |h| hex(h.pc))),
+                    ("byte_function", func_hook(hooks.byte_fn)),
+                    ("word_function", func_hook(hooks.word_fn)),
+                ]),
+            ),
+            // Gate: CONSUMERS[definition] "session info.definition".
+            ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
+            ("definition_match", match_value(&img.matched)),
+            ("a9l_features", [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine].iter().all(|c| img.has(*c)).into()),
+            ("ledger", img.ledger.map(|l| l.key.to_string()).into()),
+            ("ledger_source", img.located.source().into()),
+            ("ledger_state", img.located.state().into()),
+            ("capabilities", Capability::ALL.iter().filter(|c| img.has(**c)).map(|c| c.name()).collect::<Vec<_>>().into()),
+            ("identity", identity_value(&img.identity)),
+            ("dcl", link_value(st)),
+            ("plant", st.plant.kind().name().into()),
+            ("time_s", self.now_s().into()),
+            ("states", st.cpu.states.into()),
+            ("instructions", st.cpu.stats.instructions.into()),
+            ("pc", hex(st.cpu.pc)),
+            ("edits", st.edits.len().into()),
+            ("snapshots", self.snapshots.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().into()),
+        ])
+    }
+
+    // -------------------------------------------------------------------------- the key and the phase
+
+    /// The ignition key and the module's power.
+    pub fn power(&self) -> Option<&ModulePower> {
+        self.state().map(|s| &s.power)
+    }
+
+    /// The same, to change what no command sets (a test's brown-out threshold).
+    pub fn power_mut(&mut self) -> Option<&mut ModulePower> {
+        self.loaded.as_mut().map(|l| &mut l.state.power)
+    }
+
+    /// The `key` command: its fields as a release, the key turned, and for `until` the machine
+    /// run until the key springs back (the engine runs, or `max_s` passes). A START that did not
+    /// start the engine is reported (`started: false`), not refused, because the machine ran.
+    // Gate: CONSUMERS[key_cycle] "session key" (through RoutineHost::set_key: Off and Acc only).
+    fn key_cmd(&mut self, position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Response {
+        let rel = key_release(position, hold_s, hold, release, until, max_s)?;
+        let t0 = self.st().cpu.states;
+        RoutineHost::set_key(self, position, rel)?;
+        let mut out = self.key_status();
+        if until {
+            // The key may already be back: apply_key's gate hands it back at once when the engine
+            // runs, or when max_s is under one machine state. Then no time runs.
+            if let Some(power::Hold::UntilRunning { deadline }) = self.st().power.hold() {
+                // The key springs back at the gate once the deadline passes; the end is a backstop.
+                let second = self.st().cpu.states_per_second();
+                self.advance(RunLimit { end: Some(deadline + second), key_back: true, ..RunLimit::default() });
+            }
+            let st = self.st();
+            let started = st.plant.running();
+            let back = st.power.events().iter().rev().find_map(|e| match *e {
+                PowerEvent::Key { state, from: KeyPosition::Start, to: KeyPosition::On } if state >= t0 => Some(state),
+                _ => None,
+            });
+            let sps = st.cpu.states_per_second();
+            let crank_s = back.map(|b| (b - t0) as f64 / sps as f64);
+            let transitions: Vec<Value> = st.phase.since_state(t0).map(|&(s, p)| transition(s, p, sps)).collect();
+            out = self.key_status();
+            if let Value::Map(m) = &mut out {
+                m.push(("started".into(), started.into()));
+                m.push(("crank_s".into(), if started { crank_s.into() } else { Value::Null }));
+                m.push(("transitions".into(), Value::List(transitions)));
+                if !started {
+                    m.push(("reason".into(), format!("the engine did not run within {} s", max_s.unwrap_or(DEFAULT_START_MAX_S)).into()));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The `key` response: where the key is, the module's power, the starter and the phase now.
+    fn key_status(&self) -> Value {
+        let st = self.st();
+        let r = self.phase().expect("a state");
+        map([
+            ("position", st.power.key().name().into()),
+            ("module_on", st.power.module_on().into()),
+            ("starter", st.power.key().starter().into()),
+            ("phase", r.phase.name().into()),
+            ("time_s", self.now_s().into()),
+        ])
+    }
+
+    /// The `phase` command. Without the ledger's phase profile the phase comes from the engine
+    /// plant or the module's power, marked `estimated`.
+    // Gate: CONSUMERS[phase] "session phase" (Estimated without it).
+    fn phase_cmd(&self, history: bool) -> Response {
+        let img = self.img();
+        if let (true, Err(e)) = (img.has(Capability::Phase), &img.phase_profile) {
+            return Err(format!("phase: the phase profile does not resolve: {e}"));
+        }
+        let r = self.phase().expect("a state");
+        let mut v = phase_value(&r);
+        if history {
+            if let Value::Map(m) = &mut v {
+                let st = self.st();
+                let list = st.phase.since_power_on(&st.power, st.cpu.states_per_second()).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
+                m.push(("transitions".into(), Value::List(list)));
+            }
+        }
+        Ok(v)
+    }
+
+    // -------------------------------------------------------------------------- running
+
+    /// Runs slot by slot ([`power::slot`]: the plant, the key and the module's power, then the
+    /// table cursor and the instruction, or unpowered time) until `limit` says stop.
+    fn advance(&mut self, limit: RunLimit) -> RunTotals {
+        let Loaded { image, state: st } = self.loaded_mut();
+        let sto_line = image.sto_line();
+        st.advance(sto_line, image.phase_profile.as_ref().ok(), limit)
+    }
+
+    /// Runs `seconds` of emulated time, ending where [`ModulePower::run_end`] says (so runs
+    /// sliced finer end where one run would, as `harness::run_seconds_powered` does).
+    fn advance_seconds(&mut self, seconds: f64) -> RunTotals {
+        let st = self.st();
+        let end = st.power.run_end(st.cpu.states, seconds, st.cpu.states_per_second());
+        let t = self.advance(RunLimit { end: Some(end), ..RunLimit::default() });
+        let st = self.st_mut();
+        let left = st.cpu.states;
+        st.power.ran(left, end);
+        t
+    }
+
+    /// Runs until `limit` or `hook` says stop: a front end's run with its debugger
+    /// ([`Runtime::advance_with`]). Nothing without an image.
+    pub fn advance_with<H: StepHook>(&mut self, limit: RunLimit, hook: &mut H) -> RunTotals {
+        let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return RunTotals::default() };
+        let sto_line = image.sto_line();
+        st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, hook)
+    }
+
+    /// The machine state a routine's grid counts ([`RoutineClock`]): the peripherals' clock.
+    fn grid_states(&self) -> u64 {
+        self.state().map_or(0, |s| s.cpu.bus.periph.states)
+    }
+
+    /// Polls `run` if its grid point is due ([`RoutineClock::due`]), telling it the grid point's
+    /// time. Returns whether it polled. Every front end polls routines here.
+    pub fn poll_routine(&mut self, run: &mut RoutineRun, clock: &mut RoutineClock) -> bool {
+        match clock.due(self.grid_states()) {
+            Some(point) => {
+                self.routine_now = Some(point);
+                run.poll(self);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn run(&mut self, len: RunLength) -> Response {
+        let t = match len {
+            RunLength::Seconds(s) => {
+                check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+                self.advance_seconds(s)
+            }
+            RunLength::Instructions(n) => {
+                check(n > 0 && n <= MAX_RUN_INSTRUCTIONS, || format!("instructions must be 1 to {MAX_RUN_INSTRUCTIONS}"))?;
+                // Unpowered time runs no instructions (build plan D20).
+                check(self.st().power.module_on(), || "the ECU is unpowered; run by seconds".into())?;
+                self.advance(RunLimit { max: Some(n), ..RunLimit::default() })
+            }
+        };
+        let st = self.st();
+        let mut out = vec![
+            ("instructions", t.instructions.into()),
+            ("seconds", (t.states as f64 / st.cpu.states_per_second() as f64).into()),
+            ("watchdog_resets", t.watchdog_resets.into()),
+            ("illegal", t.illegal.into()),
+            ("first_illegal", t.first_illegal.map_or(Value::Null, |(a, op)| map([("addr", hex(a)), ("opcode", op.into())]))),
+            ("time_s", self.now_s().into()),
+            ("pc", hex(st.cpu.pc)),
+        ];
+        if t.stopped_unpowered {
+            out.push(("stopped", "unpowered".into()));
+        }
+        Ok(map_vec(out))
+    }
+
+    // -------------------------------------------------------------------------- inputs
+
+    fn set_ad(&mut self, channel: u8, counts: u16) -> Response {
+        check(channel < 16, || "channel must be 0-15".into())?;
+        check(counts <= 1023, || "counts must be 0-1023 (10-bit A/D)".into())?;
+        let st = self.st_mut();
+        st.inputs.ad[channel as usize] = counts;
+        st.inputs.ad_set |= 1 << channel;
+        let owned = st.plant.owned_ad() >> channel & 1 == 1;
+        apply_inputs(st);
+        let note = if owned {
+            Value::from("the plant drives this channel; the value is kept and used once the plant stops")
+        } else if channel >= 13 {
+            // FACT (Periph::ad_inputs): channels 13-15 read analog ground.
+            Value::from("channels 13-15 are not converted (they read analog ground)")
+        } else {
+            Value::Null
+        };
+        Ok(map([("channel", channel.into()), ("counts", counts.into()), ("applied", (!owned).into()), ("note", note)]))
+    }
+
+    fn set_hsi(&mut self, pins: u8) -> Response {
+        let st = self.st_mut();
+        st.inputs.hsi = pins;
+        st.inputs.hsi_set = true;
+        apply_inputs(st);
+        let driven = generator_pins(st);
+        Ok(map([
+            ("requested", pins.into()),
+            ("pins", st.cpu.bus.periph.hsi_pins().into()),
+            ("driven_elsewhere", driven.into()),
+        ]))
+    }
+
+    fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
+        check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
+        let ppr = pips_per_rev.unwrap_or_else(|| self.pips_per_rev_default());
+        let sps = self.st().cpu.states_per_second();
+        check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
+        let st = self.st_mut();
+        check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
+        // Below 1 RPM the wave is off, as before pips_per_rev existed.
+        let hz = if rpm < 1.0 { 0.0 } else { rpm / 60.0 * ppr as f64 };
+        st.inputs.wave_hz[0] = hz;
+        st.inputs.pips_per_rev = ppr;
+        apply_inputs(st);
+        Ok(map([("rpm", rpm.into()), ("pips_per_rev", ppr.into()), ("hz", hz.into()), ("half_period_states", wave_half_period(hz, sps).into())]))
+    }
+
+    fn set_hsi_wave(&mut self, pin: u8, hz: f64) -> Response {
+        check(pin < 8, || "pin must be 0-7 (HSI0-HSI7)".into())?;
+        check(hz.is_finite() && (0.0..=MAX_WAVE_HZ).contains(&hz), || format!("hz must be 0-{MAX_WAVE_HZ} (0 = off)"))?;
+        let st = self.st_mut();
+        check(st.plant.driven_hsi() >> pin & 1 == 0, || format!("the plant drives HSI{pin}; choose the plant none first"))?;
+        st.inputs.wave_hz[pin as usize] = hz;
+        apply_inputs(st);
+        let half = st.cpu.bus.periph.hsi_square_wave(pin);
+        Ok(map([("pin", pin.into()), ("hz", hz.into()), ("half_period_states", half.into())]))
+    }
+
+    fn inputs(&self) -> Value {
+        let st = self.st();
+        let p = &st.cpu.bus.periph;
+        let plant_pins = st.plant.driven_hsi();
+        let waves: Vec<Value> = (0..8u8)
+            .filter(|&pin| p.hsi_square_wave(pin) != 0)
+            .map(|pin| {
+                let half = p.hsi_square_wave(pin);
+                map([
+                    ("pin", pin.into()),
+                    ("hz", (p.states_per_second as f64 / (2.0 * half as f64)).into()),
+                    ("half_period_states", half.into()),
+                    ("source", if plant_pins >> pin & 1 == 1 { "plant" } else { "input" }.into()),
+                ])
+            })
+            .collect();
+        let ports: Vec<Value> = st.cpu.bus.input_ports.iter().map(|&(a, v)| map([("addr", hex(a)), ("value", v.into())])).collect();
+        let i = &st.inputs;
+        map([
+            ("plant", st.plant.kind().name().into()),
+            ("ad", p.ad_inputs.to_vec().into()),
+            ("ad_set", i.ad.to_vec().into()),
+            ("owned_ad", st.plant.owned_ad().into()),
+            ("hsi_pins", p.hsi_pins().into()),
+            ("hsi_set", i.hsi.into()),
+            ("owned_hsi", plant_pins.into()),
+            ("pip_rpm", (i.wave_hz[0] * 60.0 / i.pips_per_rev as f64).into()),
+            ("pips_per_rev", i.pips_per_rev.into()),
+            ("waves", Value::List(waves)),
+            ("wave_hz_set", i.wave_hz.to_vec().into()),
+            ("input_ports", Value::List(ports)),
+        ])
+    }
+
+    fn outputs(&mut self, last: Option<usize>) -> Response {
+        let n = last.unwrap_or(DEFAULT_OUTPUTS);
+        check(n <= MAX_OUTPUT_HISTORY, || format!("last must be 0-{MAX_OUTPUT_HISTORY}"))?;
+        let sto_line = self.sto_line();
+        let st = self.st_mut();
+        harvest(st, sto_line);
+        let sps = st.cpu.states_per_second() as f64;
+        let secs = |s: u64| Value::from(s as f64 / sps);
+        let o = &st.outputs;
+        let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
+        let hso: Vec<Value> = o
+            .hso
+            .iter()
+            .skip(o.hso.len().saturating_sub(n))
+            .map(|e| map([("t", secs(e.state)), ("cmd", e.cmd.into()), ("time", e.time.into())]))
+            .collect();
+        let p = &st.cpu.bus.periph;
+        Ok(map([
+            ("lso", p.lso.into()),
+            ("bidi", p.bidir_out.into()),
+            ("hso_pins", p.hso_pins.into()),
+            ("lso_total", o.lso_total.into()),
+            ("hso_total", o.hso_total.into()),
+            ("hso_lost", o.hso_lost.into()),
+            ("lso_changes", Value::List(lso)),
+            ("hso_commands", Value::List(hso)),
+        ]))
+    }
+
+    fn set_plant(&mut self, kind: PlantKind) -> Response {
+        const HINT: &str = "; use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead";
+        // Gate: CONSUMERS[bench] "session plant bench", CONSUMERS[engine] "session plant engine".
+        let profile = match kind {
+            PlantKind::None => None,
+            PlantKind::Bench => Some(self.need(Capability::Bench, "plant bench", HINT)?),
+            PlantKind::Engine => Some(self.need(Capability::Engine, "plant engine", HINT)?),
+        };
+        let ledger = self.img().ledger;
+        let st = self.st_mut();
+        if st.plant.kind() != kind {
+            match &mut st.plant {
+                Plant::Engine(e) => {
+                    // The engine leaves: stop its crank signal and road-speed pulses.
+                    e.key_off(&mut st.cpu);
+                    st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                }
+                // The bench leaves: its IDM heartbeat stops.
+                Plant::Bench(b) => b.leave(&mut st.cpu),
+                Plant::None => {}
+            }
+            // The plant's input ports go with it (the next plant sets its own on its first update).
+            let ports = st.plant.owned_ports();
+            st.cpu.bus.input_ports.retain(|(a, _)| !ports.contains(a));
+            st.plant = match kind {
+                PlantKind::None => Plant::None,
+                PlantKind::Bench => {
+                    let bench = profile.and_then(|p| p.bench.as_ref()).expect("declared");
+                    // The bench's in-range sensors (as the UI does); they can be moved afterwards.
+                    for &(ch, v) in &bench.koeo_ad {
+                        st.inputs.ad[ch] = v;
+                    }
+                    Plant::Bench(BenchPlant::from_profile(bench))
+                }
+                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.expect("declared")).expect("declared"))),
+            };
+            // The new plant learns where the key is (build plan D19).
+            st.plant.set_supply(st.power.supply());
+            apply_inputs(st);
+        }
+        Ok(map([
+            ("plant", kind.name().into()),
+            ("owned_ad", st.plant.owned_ad().into()),
+            ("owned_hsi", st.plant.owned_hsi().into()),
+        ]))
+    }
+
+    fn engine_cmd(&mut self, s: EngineSettings) -> Response {
+        let st = self.st_mut();
+        let Plant::Engine(e) = &mut st.plant else {
+            return Err("the plant is not the engine (send {\"cmd\":\"plant\",\"plant\":\"engine\"} first)".into());
+        };
+        // Nothing cranks or runs the engine with the ignition off (build plan D19).
+        if let Some(m) = s.mode {
+            power::engine_mode_allowed(st.power.key(), m)?;
+        }
+        apply_engine_settings(e, &st.cpu, &s)?;
+        let st = self.st();
+        let Plant::Engine(e) = &st.plant else { unreachable!("checked above") };
+        // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
+        // the module's commanded advance (on A9L, Saftot).
+        // Gate: CONSUMERS[dashboard] "session engine commanded spark".
+        Ok(engine_status(e, Some(DashboardReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
+    }
+
+    // -------------------------------------------------------------------------- module readings and codes
+
+    fn readings_value(&self) -> Response {
+        // Gate: CONSUMERS[dashboard] "session readings".
+        let p = self.need(Capability::Dashboard, "readings", "")?;
+        let d = p.dashboard.as_ref().expect("declared");
+        let phase = self.image().and_then(|i| i.phase_profile.as_ref().ok());
+        let r = DashboardReadings::read_with(d, phase, &self.st().cpu);
+        Ok(map([
+            ("rpm", r.rpm.into()),
+            ("cranking", r.cranking.into()),
+            ("underspeed", r.underspeed.into()),
+            ("synced", r.synced.into()),
+            // null where the profile maps no sequential-fuel flag (§4.13).
+            ("fuel_in_sync", if d.fuel_in_sync.is_some() { r.fuel_in_sync.into() } else { Value::Null }),
+            ("ect_f", r.ect_f.into()),
+            ("act_f", r.act_f.into()),
+            ("vbat", r.vbat.into()),
+            ("bp_inhg", r.bp_inhg.into()),
+            ("maf", r.maf.into()),
+            ("spark_adv", r.spark_adv.into()),
+            ("pw_ms", r.pw_ms.into()),
+            ("lambse1", r.lambse1.into()),
+            ("closed_loop", r.closed_loop.into()),
+            ("load", r.load.into()),
+            ("lugtmr", r.lugtmr.into()),
+        ]))
+    }
+
+    /// Decoded STO blocks; none without a self-test profile.
+    // Gate: CONSUMERS[self_test] "session sto_blocks".
+    fn sto_blocks(&mut self) -> Vec<StoBlock> {
+        let Some(line) = self.sto_line() else { return Vec::new() };
+        let order = self.image().and_then(Image::profile).and_then(|p| p.self_test.as_ref()).map_or([1, 2, 3], |t| t.fast_digit_order);
+        let st = self.st_mut();
+        harvest(st, Some(line));
+        sto_blocks(st, line, order)
+    }
+
+    fn codes_cmd(&mut self) -> Response {
+        // Gate: CONSUMERS[self_test] "session codes".
+        self.need(Capability::SelfTest, "codes", "")?;
+        let blocks: Vec<Value> = self
+            .sto_blocks()
+            .into_iter()
+            .map(|b| {
+                map([
+                    ("class", format!("{:?}", b.class).to_lowercase().into()),
+                    ("start_s", b.start.into()),
+                    ("end_s", b.end.into()),
+                    ("pulses", b.pulses.into()),
+                    ("codes", b.codes.into()),
+                ])
+            })
+            .collect();
+        Ok(map([("blocks", Value::List(blocks))]))
+    }
+
+    // -------------------------------------------------------------------------- routines
+
+    fn routine(&mut self, source: RoutineSource, max_seconds: Option<f64>) -> Response {
+        let text = match source {
+            RoutineSource::Text(t) => t,
+            RoutineSource::Builtin(name) => {
+                let file = if name.ends_with(".routine") { name.clone() } else { format!("{name}.routine") };
+                let found = routine::BUILTIN.iter().find(|(f, _)| *f == file).map(|(_, t)| t.to_string());
+                found.ok_or_else(|| {
+                    let names: Vec<&str> = routine::BUILTIN.iter().map(|(f, _)| f.trim_end_matches(".routine")).collect();
+                    format!("no built-in routine '{name}' (have: {})", names.join(", "))
+                })?
+            }
+        };
+        let r = routine::parse(&text).map_err(|e| format!("routine {e}"))?;
+        let max_s = max_seconds.unwrap_or(DEFAULT_ROUTINE_SECONDS);
+        check(max_s.is_finite() && max_s > 0.0 && max_s <= MAX_RUN_SECONDS, || format!("max_seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+        let t0 = self.now_s();
+        let end = t0 + max_s;
+        let mut run = RoutineRun::new(r);
+        // On the routine grid, as the UI runs it: poll at the start, then at every grid point.
+        let mut clock = RoutineClock::new(self.st().cpu.states_per_second());
+        self.poll_routine(&mut run, &mut clock);
+        while run.is_running() && self.now_s() < end {
+            let now = self.grid_states();
+            let step = routine_poll_states(self.st().cpu.states_per_second());
+            let at = self.st().cpu.states + clock.slice(now, step);
+            self.advance(RunLimit { end: Some(at), ..RunLimit::default() });
+            self.poll_routine(&mut run, &mut clock);
+        }
+        if run.is_running() {
+            run.end(self, RunStatus::Aborted(format!("did not finish within {max_s} s")));
+        }
+        self.routine_now = None;
+        let (status, reason) = match &run.status {
+            RunStatus::Finished => ("finished", Value::Null),
+            RunStatus::Aborted(why) => ("aborted", why.clone().into()),
+            RunStatus::Running => ("running", Value::Null),
+        };
+        let log: Vec<Value> = run
+            .log
+            .iter()
+            .map(|l| {
+                let kind = match l.kind {
+                    LogKind::Step => "step",
+                    LogKind::Info => "info",
+                    LogKind::Pass => "pass",
+                    LogKind::Fail => "fail",
+                };
+                map([("t", l.t.into()), ("line", l.line.into()), ("kind", kind.into()), ("text", l.text.clone().into())])
+            })
+            .collect();
+        Ok(map([
+            ("name", run.routine.name.clone().into()),
+            ("status", status.into()),
+            ("reason", reason),
+            ("passed", run.passed.into()),
+            ("failed", run.failed.into()),
+            ("seconds", (self.now_s() - t0).into()),
+            ("log", Value::List(log)),
+        ]))
+    }
+}
+
+/// Routines drive the session through the same paths as the commands.
+impl RoutineHost for Session {
+    /// The grid point the routine is polled at, while one runs; else now.
+    fn now_s(&self) -> f64 {
+        match (self.routine_now, self.state()) {
+            (Some(point), Some(st)) => point as f64 / st.cpu.states_per_second() as f64,
+            _ => Session::now_s(self),
+        }
+    }
+    fn poll_slack_s(&self) -> f64 {
+        ROUTINE_POLL_SLACK_S
+    }
+    fn engine(&mut self) -> Option<&mut EngineSim> {
+        match &mut self.loaded.as_mut()?.state.plant {
+            Plant::Engine(e) => Some(e),
+            _ => None,
+        }
+    }
+    // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
+    fn readings(&self) -> Option<DashboardReadings> {
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        let d = image.profile()?.dashboard.as_ref()?;
+        // An unpowered module has no readings (its RAM is lost), not zeros.
+        Some(state).filter(|s| s.power.module_on()).map(|s| DashboardReadings::read_with(d, image.phase_profile.as_ref().ok(), &s.cpu))
+    }
+    // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
+    fn set_sti(&mut self, grounded: bool) {
+        let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return };
+        let Some(t) = image.profile().and_then(|p| p.self_test.as_ref()) else { return };
+        st.inputs.hsi = t.apply_sti(&mut st.cpu.bus.periph, st.inputs.hsi, grounded);
+        st.inputs.ad_hold = st.cpu.bus.periph.ad_hold;
+        st.inputs.sti_grounded = grounded;
+        apply_inputs(st);
+    }
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle" (through the session key_cycle gate).
+    fn key_cycle(&mut self) -> Result<(), String> {
+        if self.loaded.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        Session::key_cycle(self)
+    }
+    // Gate: CONSUMERS[self_test] "RoutineHost::codes" (through sto_blocks).
+    fn codes(&mut self) -> Vec<StoBlock> {
+        if self.loaded.is_none() {
+            return Vec::new();
+        }
+        self.sto_blocks()
+    }
+    /// Turn the key through the one apply point ([`power::apply_key`]), then do the host's
+    /// housekeeping for the power edge it made (on the On edge: the output history, lookups and
+    /// inputs restart, and the plant lines up its output bookkeeping again). Off and Acc power the
+    /// module off, so they need the key-cycle profile's Keep-Alive Memory range. The `key`
+    /// command and routines both come here.
+    // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (Off and Acc only; On and Start need no KAM).
+    fn set_key(&mut self, position: KeyPosition, release: Release) -> Result<(), String> {
+        if self.loaded.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        if !position.vpwr() {
+            self.need(Capability::KeyCycle, "key", "; use reset")?;
+        }
+        let st = self.st_mut();
+        let applied = power::apply_key(&mut st.power, Some(&mut st.plant), &mut st.cpu, &KeyCommand { position, release })?;
+        if applied.edge == Some(PowerEdge::On) {
+            after_power(st);
+            st.plant.power_on(&mut st.cpu);
+        }
+        Ok(())
+    }
+    /// The start phase now: from the strategy's RAM through the ledger's phase profile, else the
+    /// engine plant's mode, else the module's power alone.
+    // Gate: CONSUMERS[phase] "RoutineHost::phase" (Estimated without it).
+    fn phase(&self) -> Option<PhaseReadout> {
+        let Loaded { image: img, state: st } = self.loaded.as_ref()?;
+        Some(phase::read(img.phase_profile.as_ref().ok(), &st.cpu, &st.power, st.plant.engine()))
+    }
+    /// The phase changes the session keeps, across power cycles, as (emulated seconds, phase).
+    fn phase_history(&self) -> Vec<(f64, StartPhase)> {
+        self.state().map_or_else(Vec::new, |st| st.phase.all(st.cpu.states_per_second()))
+    }
+}
+
+#[cfg(test)]
+mod tests;

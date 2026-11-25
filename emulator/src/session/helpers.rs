@@ -1,0 +1,268 @@
+//! Helpers the commands share: calibration writes, key releases, the phase and engine
+//! values, and the engine settings every front end applies.
+
+use super::*;
+
+// ------------------------------------------------------------------------------ helpers
+
+/// Whether the strategy searched the defined function `f` as the definition describes it: the
+/// same width and input sign, and the same output sign where the search's sign bit is known.
+/// The function counterpart of [`tables::confirmed`].
+pub(super) fn function_confirmed(f: &tables::FuncDef, h: &tables::FuncHit) -> bool {
+    h.word == (f.width == Width::Word) && h.x_signed == f.x_signed && h.y_signed.is_none_or(|y| y == f.y_signed)
+}
+
+/// Writes ROM bytes directly (the bus ignores the strategy's ROM writes; the tool may edit).
+pub(super) fn write_rom(cpu: &mut Cpu, addr: u16, bytes: &[u8]) {
+    cpu.bus.mem[addr as usize..addr as usize + bytes.len()].copy_from_slice(bytes);
+}
+
+/// A `key` command's release fields as a [`Release`]. START needs exactly one (none is left to
+/// [`power::apply_key`], whose refusal every host shares); the other positions take none.
+pub(super) fn key_release(position: KeyPosition, hold_s: Option<f64>, hold: bool, release: bool, until: bool, max_s: Option<f64>) -> Result<Release, String> {
+    let given = hold_s.is_some() as u8 + hold as u8 + release as u8 + until as u8;
+    if position != KeyPosition::Start {
+        check(given == 0 && max_s.is_none(), || format!("key: hold_s, hold, release, until and max_s go with start, not {}", position.name()))?;
+        return Ok(Release::None);
+    }
+    check(given <= 1, || "key: give one of hold_s, hold, release or until".into())?;
+    check(max_s.is_none() || release || until, || "key: max_s goes with release or until".into())?;
+    let max_s = max_s.unwrap_or(DEFAULT_START_MAX_S);
+    check(max_s.is_finite() && max_s > 0.0 && max_s <= MAX_RUN_SECONDS, || format!("key: max_s must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
+    Ok(match (hold_s, hold, release || until) {
+        (Some(s), _, _) => Release::For(s),
+        (_, true, _) => Release::Held,
+        (_, _, true) => Release::Running { max_s },
+        _ => Release::None,
+    })
+}
+
+/// One phase change as responses show it: `{t, phase}`, `t` in emulated seconds at `sps` states
+/// per second.
+pub(super) fn transition(state: u64, p: StartPhase, sps: u64) -> Value {
+    map([("t", (state as f64 / sps as f64).into()), ("phase", p.name().into())])
+}
+
+/// A phase reading as the `phase` command shows it.
+pub(super) fn phase_value(r: &PhaseReadout) -> Value {
+    let opt_i = |v: Option<i8>| v.map_or(Value::Null, Value::from);
+    let closed = r.closed_loop.as_ref().map_or(Value::Null, |g| {
+        let band = match g.band {
+            phase::TempBand::Hot => "hot",
+            phase::TempBand::Mid => "mid",
+            phase::TempBand::Cold => "cold",
+        };
+        let chain = g.chain.iter().map(|(reason, ok)| map([("reason", reason.name().into()), ("ok", (*ok).into())])).collect();
+        map([
+            ("band", band.into()),
+            ("atmr1", g.atmr1.into()),
+            ("atmr1_need", g.atmr1_need.into()),
+            ("atmr2", g.atmr2.into()),
+            ("atmr2_need", g.atmr2_need.into()),
+            ("timers_met", g.timers_met.into()),
+            ("ego_switches", g.ego_switches.into()),
+            ("ego_need", g.ego_need.into()),
+            ("chain", Value::List(chain)),
+        ])
+    });
+    map([
+        ("phase", r.phase.name().into()),
+        ("source", r.source.name().into()),
+        ("estimated", (r.source != phase::PhaseSource::Strategy).into()),
+        ("key", r.key.name().into()),
+        ("module_on", r.module_on.into()),
+        ("starter", r.key.starter().into()),
+        ("region", r.region.map(|g| g.name()).into()),
+        ("open_reason", r.open_reason.map(|o| o.name()).into()),
+        ("open_operands", r.open_operands.map_or(Value::Null, |(a, b)| map([("a", a.into()), ("b", b.into())]))),
+        ("pump_on", r.pump_on.into()),
+        ("prime_left_s", r.prime_left_s.into()),
+        ("after_start_left_s", r.after_start_left_s.into()),
+        ("closed_loop", closed),
+        ("iscflg", opt_i(r.isc_mode)),
+        ("start_ect_f", r.start_ect_f.into()),
+        ("putmr_s", r.putmr_s.into()),
+        ("tslpip_s", r.tslpip_s.into()),
+        ("atmr1", r.atmr1.into()),
+        ("atmr2", r.atmr2.into()),
+        ("apt", opt_i(r.apt)),
+        ("egosss", r.egosss.into()),
+        ("wrmego", r.wrmego.into()),
+        ("chkair", r.chkair.into()),
+        ("fmem", r.fmem.into()),
+        ("warm_up_cycle_counted", r.warm_up_cycle_counted.into()),
+        ("kam_error", r.kam_error.into()),
+    ])
+}
+
+/// The ignition as the session reports it: what it is and why, what the module asked for
+/// (`commanded_adv`, the dashboard's spark_adv; A9L's Saftot) against what it decoded and fired, and every model parameter
+/// with its label. Parameters labelled UNKNOWN are defaults, not measurements; `defaults` lists
+/// them. `unscoped` lists those a source states but no scope has checked yet.
+pub(super) fn ignition_status(e: &EngineSim, commanded: Option<f64>) -> Value {
+    let st = e.ignition_status();
+    let src = e.ignition_source();
+    let g = &e.cfg.geometry;
+    let params: Vec<Value> = st
+        .params
+        .iter()
+        .map(|p| map([("name", p.name.into()), ("value", p.value.into()), ("label", p.label.into()), ("source", p.source.into())]))
+        .collect();
+    let defaults: Vec<Value> = st.params.iter().filter(|p| p.label.starts_with("UNKNOWN")).map(|p| p.name.into()).collect();
+    let unscoped: Vec<Value> = st.params.iter().filter(|p| p.label == crate::ignition::UNSCOPED).map(|p| p.name.into()).collect();
+    // `selector` is the selector byte as read, absent when the profile has no selector;
+    // `hphidres` is GUFB's name for it, kept for readers of that key.
+    let selector_id = e.ignition_selector_id();
+    let mut v: Vec<(&str, Value)> = vec![("kind", st.kind.name().into()), ("choice", e.ctl.ignition.name().into()), ("from_calibration", src.from_calibration.into())];
+    if selector_id.is_some() {
+        v.push(("selector", src.selector.into()));
+    }
+    if selector_id == Some("hphidres") {
+        v.push(("hphidres", src.selector.into()));
+    }
+    v.extend([
+        ("pipsc", src.pipsc.into()),
+        ("pipsc_ignored", src.pipsc_ignored.into()),
+        ("cylinders", g.cylinders().into()),
+        ("pips_per_rev", g.pips_per_rev().into()),
+        ("firing_order", g.firing_order.clone().into()),
+        ("spark_only", (g.cylinders() as usize != e.fuelled_cylinders()).into()),
+        ("synced", st.synced.into()),
+        ("los", st.los.into()),
+        ("saw_us", st.saw_us.into()),
+        ("commanded_adv", commanded.into()),
+        ("decoded_adv", st.decoded_adv.into()),
+        ("fired_adv", st.fired_adv.into()),
+        ("landed_adv", e.out.spark_landed.into()),
+        ("msd", st.msd.into()),
+        ("msd_enabled", st.msd_enabled.into()),
+        ("bad_reads", st.bad_reads.into()),
+        ("rejects", st.rejects.into()),
+        ("missing", st.missing.into()),
+        ("coil_fires", st.coil_fires.into()),
+        ("coil_pins", st.coil_pins.into()),
+        ("los_fires", st.los_fires.into()),
+        ("misses", st.misses.into()),
+        ("idm_pulses", st.idm_pulses.into()),
+        ("cto_pulses", st.cto_pulses.into()),
+        ("spark_out_open", e.ctl.faults.spark_out_open.into()),
+        ("coil_open", e.ctl.faults.coil_open.into()),
+        ("defaults", Value::List(defaults)),
+        ("unscoped", Value::List(unscoped)),
+        ("params", Value::List(params)),
+    ]);
+    map_vec(v)
+}
+
+/// Checks `s` and applies it to the engine: the one place an engine command takes effect, for
+/// the session's `engine` command and the UI alike. Every value is checked before any is
+/// written, so a refused command changes nothing. `cpu` is the calibration that `coil_open` is
+/// checked against (the coils of the ignition this command leaves the engine with).
+pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -> Result<(), String> {
+    // The ranges routine steps are held to as well (`engine::Control`).
+    for (v, c) in [
+        (s.rpm, Control::Rpm),
+        (s.throttle, Control::Throttle),
+        (s.brake, Control::Brake),
+        (s.mph, Control::Mph),
+        (s.ambient, Control::Ambient),
+        (s.temperature, Control::Temperature),
+        (s.warmup_rate, Control::WarmupRate),
+    ] {
+        if let Some(x) = v {
+            c.check(x)?;
+        }
+    }
+    for (name, v) in [("coolant", s.coolant), ("intake_air", s.intake_air)] {
+        if let Some(x) = v {
+            // The temperature range, under its own name.
+            Control::Temperature.check(x).map_err(|err| err.replacen("temperature", name, 1))?;
+        }
+    }
+    if let Some(g) = s.gear {
+        check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
+    }
+    if let Some(c) = s.coil_open {
+        check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
+        // Against the ignition this command leaves the engine with, on the calibration now.
+        let kind = e.ignition_kind_on(s.ignition.unwrap_or(e.ctl.ignition), cpu);
+        let n = kind.coils();
+        let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
+        check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
+    }
+    if let Some(m) = s.mode {
+        e.set_mode(m);
+    }
+    if let Some(r) = s.rpm {
+        e.ctl.rpm = r;
+    }
+    if let Some(h) = s.hold {
+        e.ctl.hold_rpm = h;
+    }
+    if let Some(p) = s.throttle {
+        e.ctl.throttle = p / 100.0;
+    }
+    if let Some(p) = s.brake {
+        e.ctl.brake = p / 100.0;
+    }
+    if let Some(g) = s.gear {
+        e.ctl.gear = g;
+    }
+    if let Some(m) = s.mph {
+        e.ctl.mph = m;
+    }
+    if let Some(c) = s.ambient {
+        e.ctl.ambient_c = c;
+    }
+    if let Some(c) = s.temperature {
+        e.set_temperature(c);
+    }
+    if let Some(c) = s.coolant {
+        e.state.ect_c = c;
+    }
+    if let Some(c) = s.intake_air {
+        e.state.act_c = c;
+    }
+    if let Some(r) = s.warmup_rate {
+        e.ctl.warmup_rate = r;
+    }
+    if let Some(i) = s.ignition {
+        e.ctl.ignition = i;
+    }
+    if let Some(o) = s.spark_out_open {
+        e.ctl.faults.spark_out_open = o;
+    }
+    if let Some(c) = s.coil_open {
+        e.ctl.faults.coil_open = c;
+    }
+    if let Some(p) = s.signature_pip {
+        e.ctl.signature_pip = p;
+    }
+    Ok(())
+}
+
+pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
+    let s = &e.state;
+    map([
+        ("mode", mode_name(e.mode()).into()),
+        ("hold", e.ctl.hold_rpm.into()),
+        ("target_rpm", e.ctl.rpm.into()),
+        ("throttle", (e.ctl.throttle * 100.0).into()),
+        ("brake", (e.ctl.brake * 100.0).into()),
+        ("gear", e.ctl.gear.into()),
+        ("ambient", e.ctl.ambient_c.into()),
+        ("warmup_rate", e.ctl.warmup_rate.into()),
+        ("rpm", s.rpm.into()),
+        ("mph", s.mph.into()),
+        ("ect_c", s.ect_c.into()),
+        ("act_c", s.act_c.into()),
+        ("airflow_kgh", s.airflow_kgh.into()),
+        ("lambda", s.lambda.as_slice().to_vec().into()),
+        ("torque_nm", s.torque_nm.into()),
+        ("vbat", s.vbat.into()),
+        ("stalled", s.stalled.into()),
+        ("spark_adv", e.out.spark_adv.into()),
+        ("isc_duty", (e.out.isc_duty * 100.0).into()),
+        ("ignition", ignition_status(e, commanded)),
+    ])
+}
