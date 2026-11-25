@@ -29,6 +29,7 @@
 //! inputs follow its outputs by the traced loopback rule ([`LsiModel::Loopback`], D7).
 
 use crate::bus::Bus;
+use crate::companion::Hlos;
 use crate::image::BOOT_BANK;
 use crate::periph::Periph;
 use crate::periph::{HsiEvent, HsoEvent};
@@ -139,7 +140,8 @@ pub enum WindowKind {
     /// The CART/EBC companion at 0x0F00-0x0F3F, silent: reads 0x00, so its register 0x54 never
     /// reads 2 and the companion's interrupt stays masked (H4).
     Companion,
-    /// DUCE and HLOS at 0x0F40-0x0F7F: RAM until V2g models the HLOS countdown (D15); counted.
+    /// DUCE and HLOS at 0x0F40-0x0F7F: the registers read back as written (the duty-cycle
+    /// outputs read them), and the HLOS countdown follows its key and count writes (D15, V2g).
     DuceHlos,
 }
 
@@ -305,6 +307,8 @@ pub struct Ext65 {
     pub ad: Ad65,
     /// The external INT pin's level (a host input, pulled up); a rising edge raises priority 17.
     pub int_pin: bool,
+    /// The DUCE's HLOS countdown (D15, V2g).
+    pub hlos: Hlos,
     /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14). A read of 0x1B
     /// clears it (FACT: HWREF §6-5.17.3).
     pub watchdog_reset_flag: bool,
@@ -370,6 +374,7 @@ impl Ext65 {
             hsi: Hsi65::default(),
             ad: Ad65::default(),
             int_pin: true,
+            hlos: Hlos::default(),
             watchdog_reset_flag: false,
             watchdog_running: false,
             watchdog_count: 0,
@@ -394,6 +399,7 @@ impl Ext65 {
         // FIFO and holding registers empty, conversions stop (the edge mode is indeterminate:
         // kept).
         self.cam = Cam65::default();
+        self.hlos.reset();
         self.hsi.fifo.clear();
         self.hsi.hold = None;
         self.ad.immediate.busy = 0;
@@ -459,6 +465,7 @@ impl Ext65 {
         // FIFO, A/D and HSO file stay idle on an 8065).
         periph.tick_io(states);
         self.hsi_drain(periph);
+        self.hlos.tick(states as u64);
         // The A/D: each conversion reads its input at its end, through `ad_sample` (D3).
         if self.ad.immediate.run(states) {
             self.ad.immediate.result = periph.ad_sample(self.ad.immediate.channel);
@@ -840,6 +847,7 @@ impl Bus {
             0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
                 if window_at(addr) == Some(WindowKind::DuceHlos) {
+                    self.x65m().hlos.write(addr, v);
                     self.mem[addr as usize] = v;
                 }
             }

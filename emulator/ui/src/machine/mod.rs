@@ -1113,6 +1113,7 @@ impl Machine {
                 watchdog_count: x.watchdog_count,
                 watchdog_reset: x.watchdog_reset_flag,
                 timed_ad: (x.ad.timed.channel, x.ad.timed.result),
+                hlos: (x.hlos.count, x.hlos.armed, x.hlos.entries > 0),
             }),
         })
     }

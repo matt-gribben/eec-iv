@@ -39,6 +39,7 @@
 //!                      module showed), instead of HWREF Table 6-6
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
 //!   --int 0|1          the INT pin's level (a host input; P3M's H5 holds it low)
+//!   --windows          print the device-window access census (address, reads, writes)
 //! Host inputs for either kind:
 //!   --ad CH=VALUE      A/D channel CH (hex 0-F) reads VALUE (10-bit counts, decimal or 0x hex)
 use eec_emu::bus65::{LsiModel, WordDirectA0};
@@ -72,6 +73,7 @@ fn main() {
     let mut lsi: Option<LsiModel> = None;
     let mut ad_set: Vec<(usize, u16)> = Vec::new();
     let mut int_pin: Option<bool> = None;
+    let mut windows = false;
     let mut odd_word_even = false;
     let mut bank_map: Option<Vec<u8>> = None;
     let mut i = 2;
@@ -134,6 +136,7 @@ fn main() {
                 }
                 i += 1;
             }
+            "--windows" => windows = true,
             "--int" => {
                 int_pin = match args.get(i + 1).map(String::as_str) {
                     Some("0") => Some(false),
@@ -489,6 +492,16 @@ fn main() {
     if hso_full.is_some() {
         let at = problems.iter().position(|p| *p == "no-watchdog-kicks" || *p == "no-interrupts").unwrap_or(problems.len());
         problems.insert(at, "hso-log-full");
+    }
+    if let (true, Some(x)) = (windows, cpu.bus.x65.as_deref()) {
+        println!("device windows (address: reads, writes):");
+        let mut addrs: Vec<u16> = x.stats.windows.keys().map(|&(a, _)| a).collect();
+        addrs.dedup();
+        for a in addrs {
+            let n = |w: bool| x.stats.windows.get(&(a, w)).copied().unwrap_or(0);
+            println!("  {a:04x}: {} {}", n(false), n(true));
+        }
+        println!("HLOS: count {:#06x}, last written {:#06x}, entered {}", x.hlos.count, x.hlos.last_written, x.hlos.entries);
     }
     let top_pcs: Vec<_> = pc_hist.iter().map(|(&pc, &n)| (pc, n)).collect();
     let mut top: Vec<_> = top_pcs;

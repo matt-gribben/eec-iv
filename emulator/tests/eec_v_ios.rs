@@ -939,3 +939,83 @@ fn p3m_passes_the_health_verdict() {
     }
     assert_eq!(eec_emu::health::verdict(&cpu), Vec::<&str>::new());
 }
+
+// ------------------------------------------------------------------------- V2g: companions, KAM
+
+/// D15: each traced family writes the HLOS count the notes give (io-timing §2.8, CCAQA-81,
+/// CDAN6-83, CQAB1-72; P3M 0x15B3), and HLOS is never entered in a run.
+#[test]
+fn hlos_counts_are_the_roms() {
+    for (rel, count) in [("P3MA/roms/P3M.bin", 0x15B3), (A4X2, 0x29AB), ("CCAQA/roms/VML0.BIN", 0x29B5), (BBS4, 0x29AB), (JJE1, 0x29AB), (XDT2, 0x29AB)] {
+        let Some(mut cpu) = machine(rel) else { return };
+        if rel.starts_with("P3MA") {
+            cpu.bus.periph.ad_inputs[11] = 0x3FF; // H11
+        }
+        for _ in 0..2_000_000 {
+            cpu.step();
+        }
+        let h = cpu.bus.x65.as_deref().unwrap().hlos;
+        assert_eq!((h.last_written, h.entries), (count, 0), "{rel}: the count written, HLOS never entered");
+        assert!(!eec_emu::health::verdict(&cpu).contains(&"hlos-entered"));
+    }
+}
+
+/// A stop of the HLOS writes enters HLOS after count x 18 DUCE states (BBS4's count).
+#[test]
+fn hlos_counts_down_and_is_rewritten() {
+    let Some(mut cpu) = machine(BBS4) else { return };
+    for _ in 0..500_000 {
+        cpu.step();
+    }
+    let h = cpu.bus.x65.as_deref().unwrap().hlos;
+    assert!(h.armed && h.entries == 0 && h.count > 0, "{h:?}");
+    // The CPU halts: no more writes (the watchdog off, or it would reset the halted CPU first).
+    cpu.bus.periph.watchdog_enabled = false;
+    let left = h.count as u32;
+    cpu.tick_halted(left * 18 - 18);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().hlos.entries, 0);
+    cpu.tick_halted(36);
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().hlos.entries, 1);
+    assert!(eec_emu::health::verdict(&cpu).contains(&"hlos-entered"));
+}
+
+/// X4: the EBC/CART window never answers (H4): every read is 0 whatever was written.
+#[test]
+fn ebc_never_receives() {
+    let Some(mut cpu) = machine(NGIC9A5) else { return };
+    for a in 0x0F00..=0x0F3Fu16 {
+        cpu.bus.write65(a, 0x5A, Space::Data);
+        assert_eq!(cpu.bus.read65(a, Space::Data), 0, "{a:04x}");
+    }
+    cpu.bus.write65w(0x0F02, 0x2081, Space::Data);
+    assert_eq!(cpu.bus.read65w(0x0F02, Space::Data), 0);
+}
+
+/// X6 (D14): a key cycle on an 8065 keeps its register file 0x0024-0x03FF and the KAM range,
+/// and loses the rest of external RAM and the data-bank-1 RAM.
+#[test]
+fn key_cycle_keeps_the_8065_register_file() {
+    let Some(mut cpu) = machine(CBR2) else { return };
+    cpu.bus.mem[0x0130] = 0x11;
+    cpu.bus.mem[0x0350] = 0x22;
+    cpu.bus.mem[0x0500] = 0x33;
+    cpu.bus.mem[0x0900] = 0x44;
+    cpu.bus.mem[0x1500] = 0x55;
+    cpu.bus.x65.as_deref_mut().unwrap().bank1_ram.as_mut().unwrap()[0x10] = 0x66;
+    eec_emu::harness::key_cycle(&mut cpu, 0x0800..=0x0BFF);
+    let m = &cpu.bus.mem;
+    assert_eq!((m[0x0130], m[0x0350], m[0x0900]), (0x11, 0x22, 0x44), "the register banks and KAM kept");
+    assert_eq!((m[0x0500], m[0x1500]), (0, 0), "external RAM outside KAM lost");
+    assert_eq!(cpu.bus.x65.as_deref().unwrap().bank1_ram.as_ref().unwrap()[0x10], 0xFF);
+}
+
+/// The 8061 path is unchanged: RAM from 0x0002 to the ROM is lost but the KAM range.
+#[test]
+fn key_cycle_on_an_8061_is_unchanged() {
+    let Some(rom) = common::a9l_image() else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    cpu.bus.mem[0x0130] = 0x11;
+    cpu.bus.mem[0x0750] = 0x22;
+    eec_emu::harness::key_cycle(&mut cpu, 0x0700..=0x07FF);
+    assert_eq!((cpu.bus.mem[0x0130], cpu.bus.mem[0x0750]), (0, 0x22));
+}

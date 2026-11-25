@@ -334,6 +334,18 @@ impl EecApp {
             .child(theme::kv_tip("state-bidi", "BIDI (03)", format!("latch {:02X}  pins {:02X}", v.bidi_out, v.bidi), glossary::join(&glossary::sfr(0x03), glossary::text("state.latch"))).pt_1())
             .child(bidi_lamps)
             .children(duce)
+            .children(v.irq65.as_ref().map(|q| {
+                let (count, armed, entered) = q.hlos;
+                let text = match (armed, entered) {
+                    (_, true) => "Entered".to_string(),
+                    (false, _) => "Not armed".to_string(),
+                    (true, false) => format!("{count} cycles left"),
+                };
+                h_flex()
+                    .gap_2()
+                    .child(theme::kv_tip("state-hlos", "HLOS", text, glossary::text("state.HLOS")))
+                    .child(theme::indicator("Limp home", entered, theme::Role::Error).id("state-hlos-lamp").tooltip(theme::gloss("state.HLOS")))
+            }))
             .children(expander)
             .child(theme::section_tip("Timer and interrupts", "state-timer-section", glossary::text("state.Timer and interrupts")))
             .child(

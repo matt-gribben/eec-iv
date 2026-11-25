@@ -390,12 +390,7 @@ impl ModulePower {
     }
 
     fn power_down(&mut self, cpu: &mut Cpu, cause: OffCause) {
-        let rom_start = cpu.bus.rom_start;
-        for a in 0x0002..rom_start {
-            if !self.kam.as_ref().is_some_and(|k| k.contains(&a)) {
-                cpu.bus.mem[a as usize] = 0;
-            }
-        }
+        crate::harness::lose_ram(cpu, self.kam.as_ref());
         cpu.bus.periph.reset();
         cpu.bus.periph.int_mask = 0;
         cpu.bus.periph.int_pending = 0;

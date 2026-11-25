@@ -281,6 +281,8 @@ pub struct Irq65View {
     pub watchdog_reset: bool,
     /// The timed A/D's channel and last result (bytes 0x07/0x0F).
     pub timed_ad: (u8, u16),
+    /// The DUCE's HLOS countdown: its count, whether the ROM has armed it, whether it ran out.
+    pub hlos: (u16, bool, bool),
 }
 
 /// An 8065's I/O expander as the State pane draws it.

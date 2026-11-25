@@ -13,7 +13,8 @@ pub fn interrupts_taken(cpu: &Cpu) -> u64 {
 }
 
 /// The run's health problems, in this order: `illegal-opcode`, `watchdog-reset`,
-/// `lso-log-truncated`, `no-watchdog-kicks`, `no-interrupts`. Empty is healthy.
+/// `lso-log-truncated`, `no-watchdog-kicks`, `no-interrupts`, and on an 8065 `hlos-entered` (its
+/// DUCE's limp-home countdown ran out). Empty is healthy.
 pub fn verdict(cpu: &Cpu) -> Vec<&'static str> {
     let mut problems = Vec::new();
     if cpu.stats.illegal > 0 {
@@ -30,6 +31,9 @@ pub fn verdict(cpu: &Cpu) -> Vec<&'static str> {
     }
     if interrupts_taken(cpu) == 0 {
         problems.push("no-interrupts");
+    }
+    if cpu.bus.x65.as_deref().is_some_and(|x| x.hlos.entries > 0) {
+        problems.push("hlos-entered");
     }
     problems
 }

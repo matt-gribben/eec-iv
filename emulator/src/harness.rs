@@ -197,13 +197,33 @@ impl InputModel for BenchPlant {
 /// `kam` is the KAM address range (the key-cycle profile's).
 /// INFERENCE: RAM is modelled as cleared at power-up (really indeterminate).
 pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
+    lose_ram(cpu, Some(&kam));
+    cpu.reset();
+}
+
+/// What a power loss leaves of RAM, `kam` kept (D14, X6). An 8061 loses everything from 0x0002
+/// to the ROM. An 8065 keeps its on-chip register file 0x0024-0x03FF (the four register banks,
+/// held by KAVDD) and `kam`, and loses the rest of the external RAM and the data-bank-1 RAM
+/// (back to the file's 0xFF).
+pub fn lose_ram(cpu: &mut Cpu, kam: Option<&std::ops::RangeInclusive<u16>>) {
+    let kept = |a: u16| kam.is_some_and(|k| k.contains(&a));
+    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+        if let Some(r) = x.bank1_ram.as_mut() {
+            r.fill(0xFF);
+        }
+        for a in (0x0002..0x0024).chain(0x0400..0x2000) {
+            if !kept(a) {
+                cpu.bus.mem[a as usize] = 0;
+            }
+        }
+        return;
+    }
     let rom_start = cpu.bus.rom_start;
     for a in 0x0002..rom_start {
-        if !kam.contains(&a) {
+        if !kept(a) {
             cpu.bus.mem[a as usize] = 0;
         }
     }
-    cpu.reset();
 }
 
 /// Configure the inputs for a KOEO run with every sensor in range: STI grounded (the self-test
