@@ -9,6 +9,7 @@ Only the data rows of the trace CSVs are copied; every header line is written he
 standards.toml is written in the emulator's TOML subset (src/toml.rs): no arrays of tables, no
 dates, no dotted keys, single-line inline tables.
 """
+import hashlib
 import os
 import sys
 import tomllib
@@ -118,10 +119,14 @@ LIC_UK = ("legislation.gov.uk: Open Government Licence v3.0 (EU-derived text reu
 T = []
 
 
+OPS = "the regulation defines this cycle as a list of operations; these rows are computed from it (see note)"
+
+
 def trace(id, name, unit, src, lic, derived, cross_check=None, note=None, published=(), phases=(), built_from=None,
-          label="FACT"):
+          label="FACT", derived_text=OPS):
     T.append(dict(id=id, name=name, unit=unit, src=src, lic=lic, derived=derived, cross_check=cross_check, note=note,
-                  published=list(published), phases=list(phases), built_from=built_from, label=label))
+                  published=list(published), phases=list(phases), built_from=built_from, label=label,
+                  derived_text=derived_text))
 
 
 def pub(q, v, tol, label, src, text, known=None):
@@ -141,6 +146,7 @@ trace("us_udds", "EPA Urban Dynamometer Driving Schedule (UDDS, LA-4)", "mph", "
       phases=[{"name": "transient", "from_s": 0, "to_s": 505}, {"name": "stabilised", "from_s": 505, "to_s": 1369}])
 trace("us_ftp75_drive", "FTP-75 driving: UDDS 0-1369 s, then UDDS 0-505 s (the 600 s engine-off soak is not in the file)",
       "mph", "cfr86_135_12", LIC_US, True, cross_check=EPA + "ftpcol.txt",
+      derived_text="the UDDS seconds 0-1369 joined to the UDDS seconds 0-505 (40 CFR 86.135-12); see built_from",
       note="Built from the UDDS; identical to ftpcol.txt. The soak between t = 1369 and the hot start is the procedure's, never zero-speed rows.",
       published=[pub("dist_mi", 11, 0.5, "FACT", "fueleconomy", "11 mi"),
                  pub("dur_s", 1874, 0, "FACT", "fueleconomy", "UDDS 1369 s + 505 s (31.2 min with the 10 min soak)"),
@@ -191,12 +197,13 @@ trace("nedc_eudc", "EUDC extra-urban cycle (NEDC Part Two), manual gearbox", "km
       published=[pub("dur_s", 400, 0, "FACT", R83, "400 s"), pub("dist_km", 6.955, 0.0005, "FACT", R83, "6,955 km"),
                  pub("vavg_kmh", 62.6, 0.05, "FACT", R83, "62,6 km/h"), pub("vmax_kmh", 120, 0, "FACT", R83, "120 km/h")])
 trace("nedc_full", "NEDC Type I test from engine start (Euro 3 onward): 4 x ECE-15 + EUDC, manual gearbox", "kmh", R83, LIC_EU, True,
+      derived_text="four nedc_ece15 then nedc_eudc, joined (R83 Annex 4a 6.1); see built_from",
       published=[pub("dur_s", 1180, 0, "FACT", R83, "19 minutes and 40 seconds"),
                  pub("dist_km", 11.007, 0.001, "FACT", R83, "4,052 + 6,955 km", known=11.0282)],
       phases=[{"name": "urban (Part One)", "from_s": 0, "to_s": 780}, {"name": "extra-urban (Part Two)", "from_s": 780, "to_s": 1180}],
       built_from=[{"trace": "nedc_ece15", "repeat": 4}, {"trace": "nedc_eudc"}])
 trace("nedc_full_pre2000_40s", "NEDC with the 40 s idle after start-up (Euro 1, Euro 2): sampling starts at t = 40", "kmh",
-      "eu_91_441", LIC_EU, True,
+      "eu_91_441", LIC_EU, True, derived_text="40 s at zero then nedc_full (91/441/EEC Annex III 6.2.2); see built_from",
       note="DERIVED: 40 s idle, then nedc_full. 91/441/EEC Annex III 6.2.2 and 7.1; deleted by 98/69/EC (new types from 1 January 2000).",
       published=[pub("dur_s", 1220, 0, "FACT", "eu_91_441", "40 s idle + 19 min 40 s"),
                  pub("dist_km", 11.007, 0.001, "FACT", "eu_91_441", "4,052 + 6,955 km", known=11.0282)],
@@ -211,6 +218,7 @@ trace("nedc_eudc_auto", "EUDC, automatic-gearbox form", "kmh", R83, LIC_EU, True
       note="DERIVED as nedc_ece15_auto: 0 to 70 km/h in a straight line over t = 20..61.",
       published=[pub("dur_s", 400, 0, "FACT", R83, "400 s"), pub("vmax_kmh", 120, 0, "FACT", R83, "120 km/h")])
 trace("nedc_full_auto", "NEDC from engine start, automatic-gearbox form", "kmh", R83, LIC_EU, True, label="INFERENCE",
+      derived_text="four nedc_ece15_auto then nedc_eudc_auto, joined; see built_from",
       published=[pub("dur_s", 1180, 0, "FACT", R83, "19 minutes and 40 seconds")],
       phases=[{"name": "urban (Part One)", "from_s": 0, "to_s": 780}, {"name": "extra-urban (Part Two)", "from_s": 780, "to_s": 1180}],
       built_from=[{"trace": "nedc_ece15_auto", "repeat": 4}, {"trace": "nedc_eudc_auto"}])
@@ -310,7 +318,7 @@ for t in T:
            f"unit: {'mph' if t['unit'] == 'mph' else 'km/h'}, 1 Hz, {len(rows)} samples, t = {rows[0][0]}..{rows[-1][0]} s",
            f"source: {title}: {url}"]
     if t["derived"]:
-        hdr.append("derived: the regulation defines this cycle as a list of operations; these rows are computed from it (see note)")
+        hdr.append("derived: " + t["derived_text"])
     if t["cross_check"]:
         hdr.append(f"cross-check: {t['cross_check']}")
     for p in t["published"]:
@@ -366,7 +374,8 @@ for t in T:
     d = {"file": t["id"] + ".csv", "name": t["name"], "unit": t["unit"], "derived": t["derived"],
          "label": t["label"], "src": t["src"]}
     if t["derived"]:
-        d["derived_from"] = "the operation tables of the source; see the file's note"
+        d["derived_from"] = t["derived_text"]
+    d["rows_sha256"] = hashlib.sha256("".join(f"{tt},{v}\n" for tt, v in read_rows(os.path.join(EMIS, "traces", t["id"] + ".csv"))).encode()).hexdigest()
     d["published"] = t["published"]
     if t["phases"]:
         d["phases"] = t["phases"]
@@ -396,6 +405,22 @@ for r in L["limit"]:
             continue
         d[k] = v
     table("limit." + r["id"], d, out)
+out.append("# Euro 6 under WLTP: the same limits (459/2012 Annex I) on the WLTC from the 2017/1151 dates.")
+out.append("")
+WLTP_DATES = {"eu_euro6_m_n1i": ("2017-09-01", "2018-09-01"), "eu_euro6_n1ii": ("2018-09-01", "2019-09-01"),
+              "eu_euro6_n1iii": ("2018-09-01", "2019-09-01")}
+for base, (a, b) in WLTP_DATES.items():
+    r = dict([x for x in L["limit"] if x["id"] == base][0])
+    d = {k: v for k, v in r.items() if k not in ("id", "cycle", "note")}
+    d["standard"] = r["standard"] + " (WLTP)"
+    d["procedure"] = "wltc"
+    d["date_from"], d["date_all"] = a, b
+    d["src"] = "eu_459_2012; eu_2017_1151"
+    d["locator"] = ("values 459/2012 Annex I (715/2007 Table 2, PI columns); WLTP dates from the recital of 2017/1151: new "
+                    "type-approvals from 1 September 2017 (M1, M2, N1 class I) and 1 September 2018 (N1 class II, III, N2), new "
+                    "vehicles one year later")
+    d["note"] = "The UK retained 2017/1151 with the same dates (INFERENCE from the retained text's base, 02017R1151-20200125)."
+    table("limit." + base.replace("eu_euro6", "eu_euro6_wltp"), d, out)
 out.append("# ---------------------------------------------------------------------------------------- tier 2 bins")
 out.append("# 40 CFR 86.1811-04 Tables S04-1 and S04-2 (procedure ftp75, g/mi).")
 out.append("")

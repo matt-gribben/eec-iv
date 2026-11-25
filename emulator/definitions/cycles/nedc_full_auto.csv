@@ -1,7 +1,7 @@
 # cycle trace nedc_full_auto: NEDC from engine start, automatic-gearbox form
 # unit: km/h, 1 Hz, 1181 samples, t = 0..1180 s
 # source: UN Regulation No 83 (06 series, Suppl. 1), OJ L 42, 15.2.2012: https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:42012X0215(01)
-# derived: the regulation defines this cycle as a list of operations; these rows are computed from it (see note)
+# derived: four nedc_ece15_auto then nedc_eudc_auto, joined; see built_from
 # published: dur_s 1180 (FACT, un_r83: "19 minutes and 40 seconds")
 # licence: EUR-Lex: reuse with acknowledgement of the source (Commission Decision 2011/833/EU); the UNECE text is (c) United Nations, as published in OJ L 42, 15.2.2012.
 # format and checks: README.md and check.py in this folder; metadata: standards.toml [trace.nedc_full_auto]

@@ -1,7 +1,7 @@
 # cycle trace nedc_full_pre2000_40s: NEDC with the 40 s idle after start-up (Euro 1, Euro 2): sampling starts at t = 40
 # unit: km/h, 1 Hz, 1221 samples, t = 0..1220 s
 # source: Council Directive 91/441/EEC (Euro 1): https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:31991L0441
-# derived: the regulation defines this cycle as a list of operations; these rows are computed from it (see note)
+# derived: 40 s at zero then nedc_full (91/441/EEC Annex III 6.2.2); see built_from
 # published: dur_s 1220 (FACT, eu_91_441: "40 s idle + 19 min 40 s")
 # published: dist_km 11.007 (FACT, eu_91_441: "4,052 + 6,955 km"); this file gives 11.0282 (a known difference, see README.md)
 # note: DERIVED: 40 s idle, then nedc_full. 91/441/EEC Annex III 6.2.2 and 7.1; deleted by 98/69/EC (new types from 1 January 2000).

@@ -76,8 +76,8 @@ name = "MOT basic emissions test (a screen, not the pass limit)"
 steps = [
   { do = "condition", text = "engine hot, as uk_mot_non_cat; daily analyser leak test done", rpm = [2000, 3000], label = "FACT", src = "uk_mot_manual_s8" },
   { do = "check", text = "HC hang-up below 20 ppm", hc_ppm_max = 20, label = "FACT", src = "uk_mot_manual_s8" },
-  { do = "hold", rpm = [2500, 3000], read = ["co_pct", "hc_ppm", "lambda"], s = 30, text = "raise to 2,500-3,000 rpm and hold steady", label = "FACT", src = "uk_mot_manual_s8", note = "the hold time is the analyser's prompt (UNKNOWN); 30 s, the catalyst test's window, is INFERENCE" },
-  { do = "idle", rpm = [450, 1500], read = ["co_pct"], s = 30, text = "return to idle", label = "FACT", src = "uk_mot_manual_s8", note = "hold time INFERENCE, as above" },
+  { do = "hold", rpm = [2500, 3000], read = ["co_pct", "hc_ppm", "lambda"], text = "raise to 2,500-3,000 rpm and hold steady", label = "FACT", src = "uk_mot_manual_s8", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "the manual says to follow the analyser's prompts (UNKNOWN time); 30 s is the catalyst test's window" } },
+  { do = "idle", rpm = [450, 1500], read = ["co_pct"], text = "return to idle", label = "FACT", src = "uk_mot_manual_s8", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "as the fast-idle hold" } },
 ]
 limits = { co_pct_fast_idle = 0.2, hc_ppm_fast_idle = 200, lambda_min = 0.97, lambda_max = 1.03, co_pct_idle = 0.3, label = "FACT", src = "uk_mot_manual_s8" }
 pass_rule = { text = "passing ends the test; failing sends the vehicle to the catalyst test (specific or default) or, for some dates, the non-catalyst limits (flow.uk_mot)", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8; uk_mot_chart2; uk_mot_chart3" }
@@ -93,7 +93,7 @@ steps = [
   { do = "condition", text = "hold 2,000-3,000 rpm until the oil reaches the vehicle's minimum (default 60 C; Ford entries 80 C)", rpm = [2000, 3000], oil_c_min = 60, label = "FACT", src = "uk_mot_manual_s8; uk_mot_chart2; uk_is19" },
   { do = "check", text = "HC hang-up below 20 ppm", hc_ppm_max = 20, label = "FACT", src = "uk_mot_manual_s8" },
   { do = "hold", rpm = [2500, 3000], read = ["co_pct", "hc_ppm", "lambda"], s = 30, text = "fast idle at the vehicle's window; once stable, measured over a continuous 30 s; a failure schedules a repeat", label = "FACT", src = "uk_is19" },
-  { do = "idle", read = ["co_pct"], s = 30, text = "natural idle in the vehicle's rpm window", label = "FACT", src = "uk_is19", note = "the idle hold time is INFERENCE (the booklet gives it for fast idle only)" },
+  { do = "idle", read = ["co_pct"], text = "natural idle in the vehicle's rpm window", label = "FACT", src = "uk_is19", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "the booklet gives the 30 s window for fast idle only" } },
 ]
 pass_rule = { text = "both fast idle and idle must pass; an exact match found other than by model or engine code uses the lesser of the specific and default limits", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8; uk_is19" }
 specific_limits = "mot_ford"
@@ -185,6 +185,7 @@ test = "uk_mot_cat"
 class = "other petrol vehicle (passenger car of more than 6 seats, light goods vehicle up to 3,500 kg)"
 date_kind = "first_use"
 date_from = "2002-09-01"
+date_label = "INFERENCE"
 co_pct_fast_idle = 0.2
 hc_ppm_fast_idle = 200
 lambda_min = 0.97
@@ -615,6 +616,7 @@ rows = [
   { esc = 13, model_years = [1993, 9999], gvwr_lb_max = 6000, hc_ppm_idle = 100, co_pct_idle = 1.0, hc_ppm_fast_idle = 170, co_pct_fast_idle = 1.0 },
   { esc = 14, model_years = [1993, 9999], gvwr_lb = [6001, 8500], hc_ppm_idle = 100, co_pct_idle = 1.0, hc_ppm_fast_idle = 180, co_pct_fast_idle = 1.1, idle_rpm_max = 1200 },
 ]
+class_label = "INFERENCE"
 label = "FACT"
 src = "bar_tsi"
 note = "Values FACT; the class column was read from a flattened HTML table, so the row-to-class assignment is INFERENCE until checked against the page."

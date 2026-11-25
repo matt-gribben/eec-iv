@@ -27,7 +27,7 @@ It must end `failures 0; known differences 9`.
 | `nedc_*_auto.csv` | The automatic-gearbox form (straight-line accelerations) |
 | `nedc_eudc_lowpower_epa.csv` | The 90 km/h EUDC for low-powered vehicles (EPA's rendition) |
 | `wltc_class3b.csv`, `wltc_class3a.csv`, `wltc_class2.csv` | WLTC by class, km/h, 0-1800 |
-| `standards.toml` | Type approval: `[sources]`, `[trace.*]` (each CSV's metadata, published figures, phases, how it is built), `[tolerance.*]`, `[gears.*]`, `[procedure.*]` (the test as run: soaks, starts, idles, drives, bags, weighting), `[limit.*]` (166 rows) and `[tier2_bin.*]` (24) |
+| `standards.toml` | Type approval: `[sources]`, `[trace.*]` (each CSV's metadata, published figures, phases, how it is built), `[tolerance.*]`, `[gears.*]`, `[procedure.*]` (the test as run: soaks, starts, idles, drives, bags, weighting), `[limit.*]` (169 rows, three of them Euro 6 on the WLTC) and `[tier2_bin.*]` (24) |
 | `inservice.toml` | In-service tests: `[test.*]` (steps and pass rules), `[tier.*]` (limits by date and class), `[flow.*]` (which test a vehicle gets), `[table.*]` (the CSVs below) |
 | `mot_ford_limits.csv` | UK MOT vehicle-specific catalyst limits, the 204 Ford rows of the in-service booklet's Annex |
 | `asm_hc_ppm.csv`, `asm_co_pct.csv`, `asm_no_ppm.csv` | EPA ASM5015/ASM2525 cutpoints by equivalent test weight |
@@ -43,8 +43,11 @@ It must end `failures 0; known differences 9`.
 - **TOML.** Written in the emulator's TOML subset (`emulator/src/toml.rs`), so the emulator can
   read it with its own parser: `[a.b]` tables, single-line inline tables, arrays (which may span
   lines), no arrays of tables, no bare dates (dates are strings `YYYY` or `YYYY-MM-DD`), no
-  dotted keys. `check.py` enforces this.
-- **Labels and sources.** Each row has `label` and `src`; `src` is one or more `[sources]` keys
+  dotted keys. `check.py` lints for this; the emulator's own parse of every file is a Rust test
+  that arrives with the first code that reads the folder (plan step E2a).
+- **Labels and sources.** Each row has `label` and `src`; a value whose trust differs from its row's
+  carries its own label (`date_label`, `class_label`, `durability_label`, or an inline table with
+  `label` and `src`, such as a step's `hold`); `src` is one or more `[sources]` keys
   joined by `"; "`, and each source has a title and an https URL. `locator` (limits) gives the
   section or table. An absent pollutant key means no limit, never zero.
 - **Clocks.** Phase and bag boundaries are on the trace's own clock. Soaks are engine-off time
@@ -57,7 +60,8 @@ It must end `failures 0; known differences 9`.
 
 1. Both TOML files parse and keep to the subset.
 2. Every row has a valid label and resolvable sources.
-3. Every trace: header, column line, 1 Hz from 0, no negative speed; duration, distance, average
+3. Every trace: header, column line, 1 Hz from 0, no negative speed, the data rows equal to the
+   trace's `rows_sha256` (any edit fails until the hash is updated); duration, distance, average
    and top speed against each published figure (half a unit of the figure's last digit unless the
    source is exact).
 4. Phases inside their trace; the WLTC Table A1/13 checksums per phase and in total; and the
@@ -99,7 +103,8 @@ Re-verified against the downloaded primary texts while writing this folder: the 
 soak, hot start 10 minutes after the cold, the first 505 s; 86.135-12), the FTP bag weighting
 (0.43/0.57; 86.144-94), the US speed tolerance (2.0 mi/hr within 1.0 s; 1066.425), the R83
 tolerance (2 km/h), the WLTP tolerance (2.0 km/h within 1.0 s, at most 1 s per occasion, at most
-ten per cycle; UK Sub-Annex 6 and R154 Annex B6), the US06 bags (0-130 and 495-596 city, 130-495
+ten per cycle; UK Sub-Annex 6 and R154 Annex B6), the EU WLTP dates (2017/1151 recital: new
+types from 1 September 2017, new vehicles from 1 September 2018 for M1, M2 and N1 class I), the US06 bags (0-130 and 495-596 city, 130-495
 highway), the SC03 soak, the HWFET 15 s idle, the WLTC class rule, the 83/351/EEC test (four cycles,
 13 minutes, 40 s idle), the IM240 phase 2 (seconds 94-239) and shift schedule, and a sample of
 limits per region (Tier 0 LDV 0.41/3.4 g/mi; CA Tier 1 0.25/3.4/0.4 with its footnote marker;

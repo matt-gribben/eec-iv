@@ -22,8 +22,8 @@ unit = "mph"
 window_s = 1.0
 max_excursion_s = 2.0
 void_distance_error_mi = 0.05
-void_stalls = 1
-reject_stalls = 4
+stall_voids = true
+rejected_above_stalls = 3
 label = "FACT"
 src = "epa_im240; cfr51S_appE"
 note = "Driver's trace judged per 86.115-78(b); a distance error over 0.05 mi voids; a stall voids and gives a new test; more than 3 stalls rejects."
@@ -45,11 +45,10 @@ unit = "kmh"
 window_s = 1.0
 max_excursion_s = 1.0
 max_count = 10
-iwr_pct = [-2.0, 4.0]
-rmsse_kmh = 1.3
+indices = { iwr_pct = [-2.0, 4.0], rmsse_kmh = 1.3, label = "FACT", src = "au_adr111", note = "UN R154 Level 1A, Tolerance (3); the UK text's ranges are in Sub-Annex 7, not read (UNKNOWN for the UK text); the IWR and RMSSE formulas (Annex B7 para 7) were not read" }
 label = "FACT"
 src = "uk_1151_sub6; au_adr111"
-note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2) and (3): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; the IWR and RMSSE drive-trace indices (R154 Level 1A: IWR -2.0 to +4.0 %, RMSSE below 1.3 km/h) must also hold."
+note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; both texts also require the IWR and RMSSE drive-trace indices (indices)."
 
 [tolerance.ece15_1983]
 label = "UNKNOWN"
@@ -320,12 +319,14 @@ weighting = { formula = "Y (grams per test)", label = "FACT", src = "eu_83_351" 
 tolerance = "ece15_1983"
 gears_manual = "nedc_manual_ece15"
 gears_auto = "nedc_auto"
-label = "FACT"
+label = "INFERENCE"
 src = "eu_83_351; eu_88_76"
+note = "The test's shape is FACT (four cycles, 13 minutes, 40 s idle, cold start; each leg labels its own); that its cycle is the later ECE-15 of 91/441/EEC is INFERENCE, so the procedure as a whole is."
 
 [procedure.nedc_40s]
 name = "NEDC Type I with 40 s idle (Euro 1, Euro 2)"
-regions = ["EU", "UK", "AU"]
+regions = ["EU", "UK"]
+also = { region = "AU", label = "INFERENCE", src = "au_adr7900", note = "ADR 79/00 deems R83 to the 04 series equivalent; that its test kept the 40 s idle is inferred from R83/04's era (98/69/EC deleted it)" }
 legs = [
   { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "INFERENCE", src = "un_r83", note = "the later R83 6.3.1 soak (6 h at 20-30 C) is taken for the Euro 1/2 test" },
   { kind = "start", start = "cold", label = "FACT", src = "eu_91_441" },
@@ -343,7 +344,7 @@ gears_auto = "nedc_auto"
 low_power_trace = "nedc_eudc_lowpower_epa"
 label = "FACT"
 src = "eu_91_441; eu_94_12"
-note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994. Australia's ADR 79/00 (R83/04) using this form is INFERENCE."
+note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994."
 
 [procedure.nedc_cold]
 name = "NEDC Type I from engine start (Euro 3 to Euro 6b)"
@@ -404,7 +405,7 @@ gears_manual = "wltp"
 gears_auto = "us_auto"
 label = "FACT"
 src = "uk_1151_sub1; uk_1151_sub6; au_adr111"
-note = "The EU's WLTP dates come from the limits research (2017/1151); Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
+note = "EU dates (2017/1151 recital): new type-approvals from 1 September 2017 (M1, M2, N1 class I), new vehicles from 1 September 2018; Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
 
 [procedure.wltc_rde]
 name = "WLTP plus Real Driving Emissions"

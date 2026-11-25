@@ -130,7 +130,8 @@ that apply to it most directly.
    (VET1) lacks final drive and CdA, the Thunderbird (T4J1) lacks gears, axle, radius, mass, CdA.
    VET1's ledger names its 3-4 shift solenoid `ss34` (lso:1) and converter clutch `tcc` (dco:4).
 6. **The TOML subset** (`src/toml.rs`) refuses arrays of tables, dates, dotted keys, literal and
-   multi-line strings; `definitions/cycles/*.toml` are written in it (`check.py` enforces it).
+   multi-line strings; `definitions/cycles/*.toml` are written in it (`check.py` lints for it; the
+   Rust parse test arrives in E2a).
    `src/cycle.rs` is the combustion cycle (`ChenFlynn`, `FuelProps`): new code uses
    `drive_cycle`, never `cycle`, as its module name.
 7. **The UI.** The Routines tab (`ui/src/panels/routines.rs`: `render_routines` `:17`, list
@@ -160,34 +161,72 @@ that apply to it most directly.
 
 ### 2.1 Type approval (`standards.toml [procedure.*]`)
 
-| Procedure | Trace(s) | Regions and standards (limits rows) | An EEC-IV/EEC-V car's era |
-|---|---|---|---|
-| `ftp75` | `us_ftp75_drive` (+ 600 s soak) | US Tier 0, Tier 1, NLEV, Tier 2 bins (Tier 3/4 for contrast); California 1984-87, 1988, 1989-92, CA Tier 1, LEV I/II; **Australia ADR 37/00 (1 Feb 1986) and 37/01 (1997/1999), "US '75 FTP"**, in g/km | 1983-2003 US cars; Australian cars 1986-2002 |
-| `ftp72` | `us_udds` cold only (INFERENCE) | Australia ADR 27A-27C | before EEC-IV |
-| `ftp75_cold_minus7c` | as FTP-75 at -7 °C (INFERENCE legs) | US and CA cold CO 10.0/12.5 g/mi | MY1994 on |
-| `hwfet` | `us_hwfet` | fuel economy; CA HWFET NOx cap | all US |
-| `us06`, `sc03`, `us06_sc03`, `sftp_composite` | `us_us06`, `us_sc03` | US and CA SFTP (Tier 1 2000-04, LEV, Tier 2 4,000 mi) | late EEC-V |
-| `ece15x4` | 4 × ECE-15 after 40 s | EU R15-04 (83/351/EEC), 88/76/EEC, 89/458/EEC, g/test | European cars to 1992 |
-| `nedc_40s` | `nedc_full_pre2000_40s` (low-power EUDC to 1 Jul 1994) | Euro 1 (91/441), Euro 2 (94/12), N1 classes; **ADR 79/00 (2003/2004, R83/04, INFERENCE form)** | 1992-2000 European cars |
-| `nedc_cold` | `nedc_full` | Euro 3, Euro 4, Euro 5/6 (pre-WLTP); **ADR 79/01 (2005/06), 79/02 (2008/10), 79/03 (2013), 79/04 (2016)** | 2000 on |
-| `ece15x4_minus7c` | `nedc_full` 0-780 at -7 °C | EU Type VI (from 2002) | 2002 on |
-| `wltc` | `wltc_class3b/3a/2` | Euro 6 WLTP (EU 1 Sep 2017 new types, 1 Sep 2018 all), UK retained; **ADR 79/05 and 111/00 (1 Dec 2025 new models, 1 Jul 2028 all)** | modern comparison |
-| `wltc_rde` | WLTC part only | Euro 7, ADR 79/05 RDE (UNKNOWN on-road part) | modern comparison |
+Every fact below is a row in `definitions/cycles/` with its label and source; the Label and
+Sources columns repeat them (source keys from `standards.toml [sources]`, URLs listed after the
+table).
 
-The UK applied the EU directives for type approval (INFERENCE for the pre-2020 period; the
-retained 2017/1151 is FACT), so UK type approval is the EU rows. Australia's ADR mapping: ADR 37 =
-FTP-75 (FACT, department summary), ADR 79/00 = NEDC with the 40 s idle (INFERENCE, R83/04),
-ADR 79/01 onward = NEDC from start (FACT, ADR 79/01 text), ADR 79/05 = WLTP (FACT).
+| Procedure | Trace(s) | Regions and standards (limits rows) | Label | Sources |
+|---|---|---|---|---|
+| `ftp75` | `us_ftp75_drive` (+ 600 s soak) | US Tier 0, Tier 1, NLEV, Tier 2 bins (Tier 3/4 for contrast); California 1984-87, 1988, 1989-92, CA Tier 1, LEV I/II; **Australia ADR 37/00 (1 Feb 1986) and 37/01 (1997/1999), "US '75 FTP"**, in g/km | FACT (the ADR texts themselves not found: their deviations UNKNOWN) | cfr86_135_12, cfr86_144_94, carb_leviii_tp, cfr_2001_A, ccr_1960_1, au_summary_2024 |
+| `ftp72` | `us_udds` cold only | Australia ADR 27A-27C | INFERENCE (the 1972 text not read) | au_summary_2022 |
+| `ftp75_cold_minus7c` | as FTP-75 at -7 °C | US and CA cold CO 10.0/12.5 g/mi | limits FACT; legs INFERENCE (Subpart C not read) | cfr_2001_A, ccr_1960_1 |
+| `hwfet` | `us_hwfet` | fuel economy; CA HWFET NOx cap 1.33 × (2.00 × for LDT) | FACT | cfr1066_840, ccr_1960_1 |
+| `us06`, `sc03`, `us06_sc03`, `sftp_composite` | `us_us06`, `us_sc03` | US and CA SFTP (Tier 1 2000-04, LEV, Tier 2 4,000 mi); composite 0.35/0.28/0.37 | FACT | cfr86_159_08, cfr86_160_00, cfr_2005_S, carb_leviii_tp |
+| `ece15x4` | 4 × ECE-15 after 40 s | EU R15-04 (83/351/EEC), 88/76/EEC, 89/458/EEC, g/test | shape FACT (four cycles, 13 min, 40 s idle); the cycle being ECE-15 INFERENCE | eu_83_351, eu_88_76, eu_89_458 |
+| `nedc_40s` | `nedc_full_pre2000_40s` (low-power EUDC to 1 Jul 1994) | Euro 1 (91/441), Euro 2 (94/12), N1 classes (93/59, 96/69); **ADR 79/00 (2003/2004, R83/04)** | FACT for Euro 1; Euro 2 and ADR 79/00 keeping the 40 s INFERENCE | eu_91_441, eu_94_12, eu_93_59, eu_96_69, au_adr7900 |
+| `nedc_cold` | `nedc_full` | Euro 3, Euro 4, Euro 5/6 (pre-WLTP); **ADR 79/01 (2005/06), 79/02 (2008/10), 79/03 (2013), 79/04 (2016)** | FACT | eu_98_69, un_r83, eu_715_2007, eu_459_2012, au_adr7901-au_adr7904 |
+| `ece15x4_minus7c` | `nedc_full` 0-780 at -7 °C | EU Type VI (from 1 Jan 2002, new types) | FACT | eu_98_69 |
+| `wltc` | `wltc_class3b/3a/2` | Euro 6 on the WLTC (EU new types 1 Sep 2017, new vehicles 1 Sep 2018), UK retained; **ADR 79/05 and 111/00 (1 Dec 2025 new models, 1 Jul 2028 all)** | FACT (weighting INFERENCE: Sub-Annex 7 not read) | uk_1151_sub1, uk_1151_sub6, eu_2017_1151, au_adr111, au_adr7905 |
+| `wltc_rde` | WLTC part only | Euro 7, ADR 79/05 RDE | UNKNOWN (the on-road RDE part not read) | eu_2024_1257, au_adr7905 |
+
+The UK applied the EU directives for type approval (INFERENCE for the period before 2020; the
+retained 2017/1151 is FACT, uk_1151_sub1), so UK type approval is the EU rows. Australia: ADR 37 =
+FTP-75 (FACT, au_summary_2022), ADR 79/00 = NEDC with the 40 s idle (INFERENCE from R83/04's era,
+au_adr7900), ADR 79/01 onward = NEDC from engine start (FACT, ADR 79/01's text, au_adr7901), ADR
+79/05 = WLTP (FACT, au_adr7905, au_adr111).
+
+URLs of the keys above:
+- cfr86_135_12 https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.135-12
+- cfr86_144_94 https://www.law.cornell.edu/cfr/text/40/86.144-94
+- cfr86_159_08 https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.159-08
+- cfr86_160_00 https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.160-00
+- cfr1066_840 https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-1066/subpart-I/section-1066.840
+- cfr_2001_A https://www.govinfo.gov/content/pkg/CFR-2002-title40-vol15/pdf/CFR-2002-title40-vol15-part86-subpartA.pdf
+- cfr_2005_S https://www.govinfo.gov/content/pkg/CFR-2005-title40-vol19/pdf/CFR-2005-title40-vol19-part86-subpartS.pdf
+- ccr_1960_1 https://www.law.cornell.edu/regulations/california/13-CCR-1960.1
+- carb_leviii_tp https://ww2.arb.ca.gov/sites/default/files/2022-04/ldtps_2015%2BCP&2017%2BGHG_MY_leviii_12_21_ac.pdf
+- eu_83_351 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31983L0351
+- eu_88_76 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31988L0076
+- eu_89_458 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31989L0458
+- eu_91_441 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31991L0441
+- eu_93_59 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31993L0059
+- eu_94_12 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31994L0012
+- eu_96_69 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31996L0069
+- eu_98_69 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31998L0069
+- un_r83 https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:42012X0215(01)
+- eu_715_2007 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32007R0715
+- eu_459_2012 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32012R0459
+- eu_2017_1151 https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32017R1151
+- eu_2024_1257 https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32024R1257
+- uk_1151_sub1 https://www.legislation.gov.uk/eur/2017/1151/annex/Sub/1
+- uk_1151_sub6 https://www.legislation.gov.uk/eur/2017/1151/annex/Sub/6
+- au_summary_2022 https://www.infrastructure.gov.au/sites/default/files/documents/summary-of-emission-requirements-for-new-petrol-passenger-cars-in-australia-august2022.docx
+- au_summary_2024 https://www.infrastructure.gov.au/sites/default/files/documents/summary-noxious-exhaust-emission-limits-for-new-petrol-passenger-cars-in-australia-1972-to-present-january2024.pdf
+- au_adr7900 https://www.legislation.gov.au/F2005L04079/asmade/2005-12-15/text/original/pdf/1
+- au_adr7901 https://www.legislation.gov.au/F2005L04080/asmade/2005-12-15/text/original/pdf/1
+- au_adr7905 https://www.legislation.gov.au/F2024L00443/2025-11-20/2025-11-20/text/original/pdf
+- au_adr111 https://www.legislation.gov.au/F2024L00446/asmade/2024-04-15/text/original/epub/OEBPS/document_1/document_1.html
+- (au_adr7902-au_adr7904, cfr1066_801 and the rest: `standards.toml [sources]`.)
 
 ### 2.2 In service (`inservice.toml`)
 
-| Region | Tests | Choice |
-|---|---|---|
-| UK MOT | smoke; non-catalyst idle CO/HC (1975-92 bands); basic emissions test as a screen; catalyst test (vehicle-specific, default looser 1995-2002, default tight from 1 Sep 2002); 204 Ford Annex rows | `flow.uk_mot` by date of first use and class |
-| EU | roadworthiness idle CO (4.5/3.5 %); catalyst idle and high idle CO, λ 1 ± 0.03 | by first registration |
-| US federal | idle, two-speed idle, loaded, ASM5015/2525, IM240 (with its manual shift schedule), OBD (1996 on; not EEC-IV); the 1981-87 Ford restart | `flow.us_federal` by model year (high-enhanced model) |
-| California | ASM (VLT rows; default tables UNKNOWN), TSI (ESC 4-8, trucks 11-14), OBD | `flow.us_ca` by model year and area |
-| Australia | Victoria idle and high idle (Schedule 9, max over 30-60 s after 60 s), visible smoke (VIC, NSW, QLD) | `flow.au` by state; no periodic gas test found |
+| Region | Tests | Choice | Label | Sources (`inservice.toml [sources]`) |
+|---|---|---|---|---|
+| UK MOT | smoke; non-catalyst idle CO/HC (4.5 % / 1200 ppm from 1 Aug 1975, 3.5 % from 1 Aug 1986); basic emissions test as a screen (fast idle CO 0.2 %, HC 200 ppm, λ 0.97-1.03; idle CO 0.3 %); catalyst test (vehicle-specific; default 0.3 % / 0.5 % for 1995-2002, 0.2 % / 0.3 % from 1 Sep 2002); 204 Ford Annex rows | `flow.uk_mot` by date of first use and class | FACT (the basic test's hold times UNKNOWN, 30 s INFERENCE; the analysers' λ equation UNKNOWN) | uk_mot_manual_s8 (https://www.gov.uk/guidance/mot-inspection-manual-for-private-passenger-and-light-commercial-vehicles/8-nuisance), uk_mot_chart1-3, uk_is19 (https://assets.publishing.service.gov.uk/media/5a81bcf5ed915d74e6233d90/in-service-exhaust-emission-standards-for-road-vehicles-19th-edition.pdf) |
+| EU | roadworthiness idle CO (4.5 % before 1 Oct 1986, 3.5 % after); catalyst idle 0.5 % and high idle (2,000 rpm or more) 0.3 %, or 0.3 % and 0.2 % for row A/B vehicles (fallback 1 Jul 2002); λ 1 ± 0.03 | by first registration | FACT | eu_2009_40 (https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32009L0040), eu_2014_45 (https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32014L0045) |
+| US federal | idle and two-speed idle (HC 220 ppm, CO 1.2 % for 1981 on), loaded, ASM5015/2525 (cutpoints by ETW), IM240 (final 1983-95 LDV HC 0.80, CO 15.0, NOx 2.0 g/mi composite), OBD (1996 on; not EEC-IV); the 1981-87 Ford restart | `flow.us_federal` by model year (high-enhanced model) | FACT (ASM load rule INFERENCE) | cfr51S (https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-51/subpart-S), cfr85W, epa_asm, epa_im240 (https://webarchive.library.unt.edu/eot2008/20080925084134/http://epa.gov/otaq/regs/im/r00007.pdf) |
+| California | ASM (VLT rows; default Tables I and II UNKNOWN), TSI (ESC 4-8; trucks 11-14 with the class mapping INFERENCE), OBD (1996-99 with the tailpipe test, 2000 on alone) | `flow.us_ca` by model year and area | FACT (BAR-97 timers UNKNOWN) | ca_3340_42 (https://www.law.cornell.edu/regulations/california/16-CCR-3340.42), ca_3340_42_2, bar_manual, bar_tsi (https://www.bar.ca.gov/industry/tsi-cutpoints-table), bar_asm |
+| Australia | Victoria idle (CO 4.5 %, HC 600 ppm from 1 Feb 1986) and high idle (CO 1.0 %, HC 200 ppm), Schedule 9: the maximum over 30-60 s after 60 s; visible smoke for 10 s (VIC, NSW, QLD) | `flow.au` by state | FACT; no periodic gas test found (INFERENCE); NSW and QLD gas limits UNKNOWN | vic_epr_2021 (https://content.legislation.vic.gov.au/sites/default/files/2026-10/21-47sra011-authorised.pdf), nsw_clean_air_2022, qld_vss_2021 |
 
 ---
 
@@ -204,12 +243,16 @@ does not apply. A Rust test parses all of it and cross-checks durations and the 
 1 Hz trace is ample, no `engine.rs` step change, the same code in all four hosts, and the hold and
 free paths stay untouched. The driver state is `Clone` and lives in `RoutineRun`.
 
-**D3. Vehicle data reaches the plant as compiled rows, linked from the ledger (default).**
-`VEHICLES` beside `ENGINES` in `engine.rs`, one row per `definitions/vehicles/*.toml`, transcribed
-with a comment per value, and a test that each row equals its file (as `ENGINES` is checked
-against the engine files). The ledger links a vehicle as it links an engine: a new application
-fact `vehicle_def = { v = "<vehicle id>", label, src }` (`ledger.rs APPLICATION_FACTS` gains it,
-ledger-format §14.5). No link: the Mustang row, today's values, so every golden holds.
+**D3. Vehicle data reaches the plant as compiled rows, linked from the ledger (owner decision;
+default: rows).** `VEHICLES` beside `ENGINES` in `engine.rs`, one row per
+`definitions/vehicles/*.toml`, transcribed with a comment per value, and a test that each row
+equals its file (as `ENGINES` stands today for the engine files). The ledger links a vehicle as it
+links an engine: a new application fact `vehicle_def = { v = "<vehicle id>", label, src }`
+(`ledger.rs APPLICATION_FACTS` gains it, ledger-format §14.5). No link: the Mustang row, today's
+values, so every golden holds. **The alternative** the owner may prefer, given "nothing compiled
+in": the vehicle values written into each ledger's `[plant]` (a `[plant.vehicle]` table read at
+load, as `[plant.inputs]` is), with the vehicle files kept as the sourced record they are copied
+from. That needs no compiled table but copies the values into every ledger that shares a vehicle.
 
 **D4. Automatic gearboxes: an approximate gearbox now, with the ROM's own outputs (owner decision;
 default: E1b).** A converter coupling and hydraulic 1-2/2-3 shifts from vehicle data (INFERENCE
@@ -245,10 +288,12 @@ vehicles); fleet averages are never picked. California only by override. Overrid
 UN text and Australia's (ADR 111/00); the UK-retained 2017/1151 Sub-Annex 2 differs in places
 (`standards.toml [gears.wltp]`). The result records which text.
 
-**D10. The emissions model is an observer in `src/exhaust.rs`.** Its state lives on `EngineSim`
-outside `EngineState` and `EngineConfig` (session tests print `EngineState` whole; the config is a
-golden). Its parameters are compiled rows transcribed from hardware files' `[exhaust]` and engine
-files' `[model]` sections (D3's pattern), all INFERENCE.
+**D10. The emissions model is an observer in `src/exhaust.rs` (owner decision on where its
+parameters live; default: rows).** Its state lives on `EngineSim` outside `EngineState` and
+`EngineConfig` (session tests print `EngineState` whole; the config is a golden). Its parameters
+are compiled rows transcribed from hardware files' `[exhaust]` and engine files' `[model]`
+sections (D3's pattern), all INFERENCE. The alternative is a `[plant.exhaust]` table in each
+ledger, as for D3.
 
 **D11. Long runs.** The routine command's cap rises to `MAX_ROUTINE_SECONDS` 10,800 (an FTP with
 soak is 2,474 s; the SFTP composite runs three tests). `MAX_RUN_SECONDS` stays 3,600 for other
@@ -265,9 +310,15 @@ the ROM's own A/C cut-out output where the profile names one. SC03 and the A/C v
 the profile naming an A/C input.
 
 **D14. The comparison never judges (E6).** It reports "differs at matched points" with the
-numbers. Different behaviour off-cycle is not by itself unlawful (40 CFR 86.1803-01 and Reg
-715/2007 Art. 3(10) and 5(2) exempt engine protection, starting and conditions in the test
-procedure).
+numbers. Different behaviour off-cycle is not by itself unlawful. FACT: 40 CFR 86.1803-01 defines
+a defeat device as an auxiliary emission control device "that reduces the effectiveness of the
+emission control system under conditions which may reasonably be expected to be encountered in
+normal vehicle operation and use", and excludes one whose conditions are "substantially included"
+in the test procedures, one justified to protect against damage or accident, and one that does
+not go beyond the needs of engine starting (https://www.law.cornell.edu/cfr/text/40/86.1803-01);
+Regulation (EC) 715/2007 Art. 3(10) and 5(2) make the same exceptions
+(https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32007R0715). Carried over from
+research-model §9, not re-read here.
 
 ---
 
@@ -296,7 +347,11 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 
 - **Goal.** The plant drives the vehicle the strategy's ledger names: gears (any count), final
   drive, driveline efficiency, wheel radius, mass, CdA, Crr. A ledger with no vehicle link keeps
-  today's Mustang values, so A9L and ANY1 goldens do not move.
+  today's Mustang values. Two sub-commits: **E1a.1** the mechanism and GUFB's link to the Mustang
+  row (nothing moves anywhere); **E1a.2** VET1's and T4J1's links, which move every pinned driving
+  result on those two strategies, each moved test named. ANY1 stays unlinked (owner decision: its
+  ledger names "Explorer and Ranger" and four of its eight members drive a gearbox, so which
+  vehicle is INFERENCE; default unlinked, so ANY1's pinned results do not move).
 - **Research sub-step E1a-R (before code).** Fill the Explorer's final drive and CdA and the
   Thunderbird's gears, axle, tyres, mass and CdA from sources; where none is found, an INFERENCE
   value with its reasoning (for example CdA from a published Cd and frontal area from width ×
@@ -316,19 +371,25 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   - `src/defs.rs`: `VehicleDef` reads the optional `transmission`, `class`, `gvwr`, `reference_mass`.
   - `src/routine.rs`: `gear` parses 1..=9 and refuses at run time beyond the vehicle's count
     ("gear 6: the vehicle has 5 gears", a `Fail` line).
-  - Ledgers: `[application.all] vehicle_def` in GUFB (mustang-50-t5-1989), 50a1cbf8 VET1
-    (ford-explorer-40-auto-1994), CZAW0-e708e5b1 T4J1 (ford-thunderbird-sc-manual-1994), 58665f2f
-    ANY1 (the Explorer file, INFERENCE: the ledger names Explorer and Ranger; its four
-    gearbox-controlling members are automatics), each labelled with its source.
+  - Ledgers: `[application.all] vehicle_def` in GUFB (mustang-50-t5-1989) in E1a.1; in 50a1cbf8
+    VET1 (ford-explorer-40-auto-1994) and CZAW0-e708e5b1 T4J1 (ford-thunderbird-sc-manual-1994) in
+    E1a.2; each labelled with its source. Not in 58665f2f ANY1 (above).
   - Session: `engine_status` gains `vehicle {id, name, gears, mass_kg, transmission}`;
     `bench/README.md`.
 - **Tests added.** `defs_files.rs::every_vehicle_row_equals_its_file`; engine units
   `gear_count_follows_the_vehicle`, `explorer_road_load_coasts_down_sooner` (a coast-down from
   60 mph: deceleration in proportion to the row's road load within 2 %); `ledger_format`
   `vehicle_def_is_an_application_fact`; `session_a9l::engine_status_names_the_vehicle`.
-- **Tests changed (why).** `defs_files.rs::the_explorer_vehicle_lacks_only_its_unsourced_fields`
+- **Tests changed (why).** E1a.1: `defs_files.rs::the_explorer_vehicle_lacks_only_its_unsourced_fields`
   and the Thunderbird's (the fields E1a-R fills); `ledger_catalogue` if the catalogue cells move.
-  Goldens, `tfi_golden`, `engine_a9l`, `routines_a9l`: unchanged (GUFB links the Mustang row).
+  Goldens, `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l`, `engine_any1` (with its
+  `routines_any1_*`): unchanged (GUFB links the Mustang row; ANY1 is unlinked). E1a.2, because
+  VET1 and T4J1 now drive their own mass, gears and road load: in `tests/engine_vet1.rs` the
+  `routines_vet1_*` drive routines (`city_drive`, `highway`, `wot_pull`, and any other whose pinned
+  passes or failed lines depend on road speed or load) and in `tests/engine_t4j1.rs` the
+  `routines_t4j1_*` equivalents (`city_drive`, `highway`, `wot_pull`, `dyno_sweep` if its pins
+  move); each re-pinned as run, with the old and new numbers in the commit message. Idle, KOEO
+  and KOER tests must not move (the car is at rest): any that does is a finding, not a re-pin.
 - **UI.** Vehicle tab: the gear choice lists N and 1..=count from `vehicle()`; a "Vehicle" readout
   with the row's name. Glossary `readout.Vehicle`, `veh.Gear` (updated). Gating: unchanged (Engine
   capability). ui tests: `machine.rs` `vet1_gear_choice_has_four_gears`, `a9l_gear_choice_has_five`.
@@ -336,7 +397,8 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 - **Between sub-commits.** `cargo test -p eec-emu --lib engine`; `--test defs_files --test
   ledger_gufb --test ledger_format --test engine_a9l --test session_a9l`; `cargo test -p eec-ui --
   machine:: panels::engine glossary::`.
-- **Acceptance.** VET1 and T4J1 drive their own vehicles; A9L's goldens and runs byte-identical.
+- **Acceptance.** VET1 and T4J1 drive their own vehicles; A9L's and ANY1's goldens and runs
+  byte-identical; the only moved tests are the named E1a.2 drive pins.
 - **Rules.** R-trace, R-regress, R-gate, R-ui. **Size.** About 220 lines of code, 200 of tests,
   plus E1a-R.
 
@@ -426,7 +488,16 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   `vet1_follows_the_ece15_automatic_form`; `a_stall_voids_the_drive`;
   `no_distance_gives_no_value`; release-only `a9l_follows_the_udds`. UI:
   `a_drive_runs_the_same_in_any_slice`. copy_lint covers the new lines.
-- **Tests changed.** `routines.rs` built-in count (one more routine), the copy-lint set.
+- **Tests changed.** `routines.rs` built-in count (one more routine), the copy-lint set, and the
+  every-built-in coverage tests `engine_t4j1.rs::routines_t4j1_cover_every_builtin` and
+  `engine_vet1.rs::routines_vet1_cover_every_builtin` (each needs a `routine_on_t4j1("ece15.routine",
+  …)` / `routine_on_vet1(…)` test, pinned as run; release-only where the run is long). Every later
+  step that adds a built-in (E2b, E4a, E4b) adds the same two tests per routine.
+- **The stub.** Every new waiting step ends by itself on the copy-lint stub, whose engine never
+  moves: `drive` and `cycle` at the trace's end (violations counted, no wait for the car); `rev`
+  and `inspect` (E4b) at their modes' maximum times (the US idle mode timer, which resets while the
+  rpm is out of band, is bounded by the test's overall maximum, 145 s or 425 s); E2c's WOT sweep
+  by its step count. A stall or an immobile vehicle never extends a run.
 - **UI.** Routines tab header: Target, Speed and Violations readouts while a drive runs
   (driven indicators). Glossary `readout.Target`, `readout.Violations`, `sig.kph`, `term.Trace`,
   `term.ECE-15`. Gating: `Control::RoutineRunEngine`. Shot 99.
@@ -523,7 +594,8 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   `cold-co` (-7 °C FTP), `hwfet`, `us06`, `sc03` (A/C, gated), `sftp` (the composite: runs
   `ftp75`, `us06`, `sc03` and weighs them), `ece-r15` (4 × ECE-15, g/test), `nedc` (the 40 s form
   for standards that use it, else from start; automatic form for automatics), `type-vi` (-7 °C
-  urban), `wltp` (class from the vehicle). Each starts from a soaked state (D5), runs `cycle …
+  urban), `wltp` (class from the vehicle; its EU limits are the `eu_euro6_wltp_*` rows, Euro 6 on
+  the WLTC from the 2017/1151 dates). Each starts from a soaked state (D5), runs `cycle …
   standard auto`, and ends with the pass/fail lines. About lines name the regions (for example
   "Federal Test Procedure: US, California and Australia (ADR 37)").
 - **Files and symbols.** `drive_cycle::pick_standard(procedure, region, year, class)`;
@@ -679,13 +751,15 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 E4a's `ftp75`, `nedc` and `wltp` with distance, fuel, CO2 and economy, and E5. That runs every
 type-approval cycle for every region with measured quantities. HC, CO and NOx need E3a and E3b.
 
-**Separable:** E1b (automatics: VET1's own gearbox; without it an automatic drives as a manual),
+**Separable:** E1b (automatics: VET1's own gearbox; without it VET1 drives its own ratios as a
+manual, and E2a's VET1 test uses the manual ECE-15 table instead of the automatic form),
 E1c (A/C: only SC03 and the A/C comparison need it), E2c (WLTP gears for manuals), E4b (in-service
 tests), E6 (the comparison).
 
 **Decisions with defaults (answer any to change it):**
 1. Driver at the routine poll (D2).
-2. Vehicle data as compiled rows linked by `vehicle_def` (D3).
+2. Vehicle data as compiled rows linked by `vehicle_def`, or in each ledger's `[plant]` (D3); the
+   exhaust model's parameters the same way (D10). ANY1 unlinked to a vehicle (E1a).
 3. Approximate automatic now, with the ROM's 3-4 and converter clutch (D4).
 4. Soak by key where the profile has a key cycle, else stop/start; cold soak as a state (D5).
 5. Results in the standard's units, economy in the display units (D6).

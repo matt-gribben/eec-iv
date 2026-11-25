@@ -1,7 +1,7 @@
 # cycle trace us_ftp75_drive: FTP-75 driving: UDDS 0-1369 s, then UDDS 0-505 s (the 600 s engine-off soak is not in the file)
 # unit: mph, 1 Hz, 1875 samples, t = 0..1874 s
 # source: 40 CFR 86.135-12, dynamometer procedure: https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.135-12
-# derived: the regulation defines this cycle as a list of operations; these rows are computed from it (see note)
+# derived: the UDDS seconds 0-1369 joined to the UDDS seconds 0-505 (40 CFR 86.135-12); see built_from
 # cross-check: https://www.epa.gov/sites/default/files/2015-10/ftpcol.txt
 # published: dist_mi 11 (FACT, fueleconomy: "11 mi")
 # published: dur_s 1874 (FACT, fueleconomy: "UDDS 1369 s + 505 s (31.2 min with the 10 min soak)")

@@ -85,6 +85,7 @@ unit = "mph"
 derived = false
 label = "FACT"
 src = "cfr86_appI"
+rows_sha256 = "ded1000fc3195b388137d8e3b5c5fa086d5f458f4d4df6954011613b133fde95"
 published = [
   { q = "dist_mi", v = 7.5, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 7.5 miles" },
   { q = "dur_s", v = 1372, tol = 0, label = "FACT", src = "cfr86_appI", text = "table t = 0..1372" },
@@ -102,7 +103,8 @@ unit = "mph"
 derived = true
 label = "FACT"
 src = "cfr86_135_12"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "the UDDS seconds 0-1369 joined to the UDDS seconds 0-505 (40 CFR 86.135-12); see built_from"
+rows_sha256 = "a21528e5d59936584529fba23e4c4dfa85fe6fcea4496e7e1b111db024b1db1f"
 published = [
   { q = "dist_mi", v = 11, tol = 0.5, label = "FACT", src = "fueleconomy", text = "11 mi" },
   { q = "dur_s", v = 1874, tol = 0, label = "FACT", src = "fueleconomy", text = "UDDS 1369 s + 505 s (31.2 min with the 10 min soak)" },
@@ -125,6 +127,7 @@ unit = "mph"
 derived = false
 label = "FACT"
 src = "cfr600_appI"
+rows_sha256 = "78ce4f686529405c1720c2ecad9492f3758f771b09a9d57a70f119f277560b05"
 published = [
   { q = "dist_mi", v = 10.2, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 10.2 miles", known = 10.2567 },
   { q = "vavg_mph", v = 48.6, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "average speed of 48.6 mi/hr", known = 48.2668 },
@@ -142,6 +145,7 @@ unit = "mph"
 derived = false
 label = "FACT"
 src = "cfr86_appI"
+rows_sha256 = "11ed5b9aa91ee9c2c7d0e69d3bd378dd63e5957a0e6b514e7384a807fb39682b"
 published = [
   { q = "dist_mi", v = 8.0, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 8.0 miles" },
   { q = "vmax_mph", v = 80, tol = 0.5, label = "FACT", src = "fueleconomy", text = "top speed 80 mph" },
@@ -160,6 +164,7 @@ unit = "mph"
 derived = false
 label = "FACT"
 src = "cfr86_appI"
+rows_sha256 = "0ba59a0e10ae9fd12a75def3e792a014d34a80bd51e1b3354e0f5056ac80cba1"
 published = [
   { q = "dist_mi", v = 3.6, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 3.6 miles" },
   { q = "vmax_mph", v = 54.8, tol = 0.05, label = "FACT", src = "fueleconomy", text = "top speed 54.8 mph" },
@@ -173,6 +178,7 @@ unit = "mph"
 derived = false
 label = "FACT"
 src = "cfr51S_appE"
+rows_sha256 = "2a2304c05e3a459ae4106ccbc0179df8afed5492a7ceafb3fa1fbe020920e466"
 published = [
   { q = "dur_s", v = 239, tol = 0, label = "FACT", src = "cfr51S_appE", text = "table t = 0..239 (240 samples)" },
   { q = "dist_mi", v = 1.96, tol = 0.005, label = "INFERENCE", src = "dieselnet_im240", text = "1.96 mile route (secondary source)" },
@@ -190,7 +196,8 @@ unit = "kmh"
 derived = true
 label = "FACT"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "the regulation defines this cycle as a list of operations; these rows are computed from it (see note)"
+rows_sha256 = "e0037efc6e9822833e668b8d33a1c9e1a90be30262968fdb32a446824b1adb51"
 published = [
   { q = "dur_s", v = 195, tol = 0, label = "FACT", src = "un_r83", text = "195 s" },
   { q = "dist_km", v = 1.013, tol = 0.0005, label = "FACT", src = "un_r83", text = "theoretical distance covered per cycle: 1,013 km", known = 1.0183 },
@@ -204,7 +211,8 @@ unit = "kmh"
 derived = true
 label = "FACT"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "the regulation defines this cycle as a list of operations; these rows are computed from it (see note)"
+rows_sha256 = "d3ef825980536d47be0b1d042935d56738882b08720fc69b124c31c0079f2d37"
 published = [
   { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "un_r83", text = "400 s" },
   { q = "dist_km", v = 6.955, tol = 0.0005, label = "FACT", src = "un_r83", text = "6,955 km" },
@@ -219,7 +227,8 @@ unit = "kmh"
 derived = true
 label = "FACT"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "four nedc_ece15 then nedc_eudc, joined (R83 Annex 4a 6.1); see built_from"
+rows_sha256 = "18e8fba6dcb73774fd193e59a4e4277d47e514f7315f64f8c89ee9bf0556e4ef"
 published = [
   { q = "dur_s", v = 1180, tol = 0, label = "FACT", src = "un_r83", text = "19 minutes and 40 seconds" },
   { q = "dist_km", v = 11.007, tol = 0.001, label = "FACT", src = "un_r83", text = "4,052 + 6,955 km", known = 11.0282 },
@@ -240,7 +249,8 @@ unit = "kmh"
 derived = true
 label = "FACT"
 src = "eu_91_441"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "40 s at zero then nedc_full (91/441/EEC Annex III 6.2.2); see built_from"
+rows_sha256 = "a0974f31d7a7da89a181aab71f5ac23befa813efb8aca2a550e890b6b94f9669"
 published = [
   { q = "dur_s", v = 1220, tol = 0, label = "FACT", src = "eu_91_441", text = "40 s idle + 19 min 40 s" },
   { q = "dist_km", v = 11.007, tol = 0.001, label = "FACT", src = "eu_91_441", text = "4,052 + 6,955 km", known = 11.0282 },
@@ -262,7 +272,8 @@ unit = "kmh"
 derived = true
 label = "INFERENCE"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "the regulation defines this cycle as a list of operations; these rows are computed from it (see note)"
+rows_sha256 = "e07c976f04644530266b5e23a2bf3a0c543fe89cd6488c7b98144a31341a92a0"
 published = [
   { q = "dur_s", v = 195, tol = 0, label = "FACT", src = "un_r83", text = "195 s" },
   { q = "dist_km", v = 1.013, tol = 0.0005, label = "FACT", src = "un_r83", text = "1,013 km is the manual-gearbox figure", known = 1.0057 },
@@ -275,7 +286,8 @@ unit = "kmh"
 derived = true
 label = "INFERENCE"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "the regulation defines this cycle as a list of operations; these rows are computed from it (see note)"
+rows_sha256 = "e3243c52083656919f0289d1eebaa379aca4cc6944764c170c4811a7dd04181c"
 published = [
   { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "un_r83", text = "400 s" },
   { q = "vmax_kmh", v = 120, tol = 0, label = "FACT", src = "un_r83", text = "120 km/h" },
@@ -288,7 +300,8 @@ unit = "kmh"
 derived = true
 label = "INFERENCE"
 src = "un_r83"
-derived_from = "the operation tables of the source; see the file's note"
+derived_from = "four nedc_ece15_auto then nedc_eudc_auto, joined; see built_from"
+rows_sha256 = "0739a72b04cdaf39c648e1b1e4dc188a15949a7c49be284d67cee54573bafceb"
 published = [
   { q = "dur_s", v = 1180, tol = 0, label = "FACT", src = "un_r83", text = "19 minutes and 40 seconds" },
 ]
@@ -308,6 +321,7 @@ unit = "kmh"
 derived = false
 label = "INFERENCE"
 src = "eu_91_441"
+rows_sha256 = "c8d70a10acdc9656ec7f0a287e88426fbe25531772e98ded4eb5832acbd59f7a"
 published = [
   { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "eu_91_441", text = "400 s" },
   { q = "dist_km", v = 6.594, tol = 0.0005, label = "FACT", src = "eu_91_441", text = "6,594 km", known = 6.6091 },
@@ -322,6 +336,7 @@ unit = "kmh"
 derived = false
 label = "FACT"
 src = "uk_1151_sub1"
+rows_sha256 = "de8bec1c3ee07f8b7828b1d9b05d239051896cfc092057da7d312192dca18ae1"
 published = [
   { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
   { q = "checksum", v = 83758.6, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
@@ -341,6 +356,7 @@ unit = "kmh"
 derived = false
 label = "FACT"
 src = "uk_1151_sub1"
+rows_sha256 = "3295e12c1408c54d245d029686d622a57d12141a93cf0a2f128347aa58a0bc82"
 published = [
   { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
   { q = "checksum", v = 83496.9, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
@@ -359,6 +375,7 @@ unit = "kmh"
 derived = false
 label = "FACT"
 src = "uk_1151_sub1"
+rows_sha256 = "d98558a796b3bc313287f90ad82acd7435bff2b66984a32714fee746e35eaf5c"
 published = [
   { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
   { q = "checksum", v = 81536.9, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
@@ -394,8 +411,8 @@ unit = "mph"
 window_s = 1.0
 max_excursion_s = 2.0
 void_distance_error_mi = 0.05
-void_stalls = 1
-reject_stalls = 4
+stall_voids = true
+rejected_above_stalls = 3
 label = "FACT"
 src = "epa_im240; cfr51S_appE"
 note = "Driver's trace judged per 86.115-78(b); a distance error over 0.05 mi voids; a stall voids and gives a new test; more than 3 stalls rejects."
@@ -417,11 +434,10 @@ unit = "kmh"
 window_s = 1.0
 max_excursion_s = 1.0
 max_count = 10
-iwr_pct = [-2.0, 4.0]
-rmsse_kmh = 1.3
+indices = { iwr_pct = [-2.0, 4.0], rmsse_kmh = 1.3, label = "FACT", src = "au_adr111", note = "UN R154 Level 1A, Tolerance (3); the UK text's ranges are in Sub-Annex 7, not read (UNKNOWN for the UK text); the IWR and RMSSE formulas (Annex B7 para 7) were not read" }
 label = "FACT"
 src = "uk_1151_sub6; au_adr111"
-note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2) and (3): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; the IWR and RMSSE drive-trace indices (R154 Level 1A: IWR -2.0 to +4.0 %, RMSSE below 1.3 km/h) must also hold."
+note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; both texts also require the IWR and RMSSE drive-trace indices (indices)."
 
 [tolerance.ece15_1983]
 label = "UNKNOWN"
@@ -692,12 +708,14 @@ weighting = { formula = "Y (grams per test)", label = "FACT", src = "eu_83_351" 
 tolerance = "ece15_1983"
 gears_manual = "nedc_manual_ece15"
 gears_auto = "nedc_auto"
-label = "FACT"
+label = "INFERENCE"
 src = "eu_83_351; eu_88_76"
+note = "The test's shape is FACT (four cycles, 13 minutes, 40 s idle, cold start; each leg labels its own); that its cycle is the later ECE-15 of 91/441/EEC is INFERENCE, so the procedure as a whole is."
 
 [procedure.nedc_40s]
 name = "NEDC Type I with 40 s idle (Euro 1, Euro 2)"
-regions = ["EU", "UK", "AU"]
+regions = ["EU", "UK"]
+also = { region = "AU", label = "INFERENCE", src = "au_adr7900", note = "ADR 79/00 deems R83 to the 04 series equivalent; that its test kept the 40 s idle is inferred from R83/04's era (98/69/EC deleted it)" }
 legs = [
   { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "INFERENCE", src = "un_r83", note = "the later R83 6.3.1 soak (6 h at 20-30 C) is taken for the Euro 1/2 test" },
   { kind = "start", start = "cold", label = "FACT", src = "eu_91_441" },
@@ -715,7 +733,7 @@ gears_auto = "nedc_auto"
 low_power_trace = "nedc_eudc_lowpower_epa"
 label = "FACT"
 src = "eu_91_441; eu_94_12"
-note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994. Australia's ADR 79/00 (R83/04) using this form is INFERENCE."
+note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994."
 
 [procedure.nedc_cold]
 name = "NEDC Type I from engine start (Euro 3 to Euro 6b)"
@@ -776,7 +794,7 @@ gears_manual = "wltp"
 gears_auto = "us_auto"
 label = "FACT"
 src = "uk_1151_sub1; uk_1151_sub6; au_adr111"
-note = "The EU's WLTP dates come from the limits research (2017/1151); Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
+note = "EU dates (2017/1151 recital): new type-approvals from 1 September 2017 (M1, M2, N1 class I), new vehicles from 1 September 2018; Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
 
 [procedure.wltc_rde]
 name = "WLTP plus Real Driving Emissions"
@@ -3962,6 +3980,77 @@ label = "FACT"
 src = "au_adr7905"
 locator = "ADR 79/05 cl. 3.1.1-3.1.2; alternatives cl. 7.1 (R83/08), 7.3 (EU 2017/1151 Euro 6e), 7.4 (US Tier 3); summary table"
 note = "Units mg/km, PN #/km. Cycle per the summary table (R154 WLTP, R168 RDE)."
+
+# Euro 6 under WLTP: the same limits (459/2012 Annex I) on the WLTC from the 2017/1151 dates.
+
+[limit.eu_euro6_wltp_m_n1i]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012) (WLTP)"
+class = "M; N1 class I (RM<=1305 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2017-09-01"
+date_all = "2018-09-01"
+units = "mg/km (PN #/km)"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012; eu_2017_1151"
+locator = "values 459/2012 Annex I (715/2007 Table 2, PI columns); WLTP dates from the recital of 2017/1151: new type-approvals from 1 September 2017 (M1, M2, N1 class I) and 1 September 2018 (N1 class II, III, N2), new vehicles one year later"
+procedure = "wltc"
+note = "The UK retained 2017/1151 with the same dates (INFERENCE from the retained text's base, 02017R1151-20200125)."
+
+[limit.eu_euro6_wltp_n1ii]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012) (WLTP)"
+class = "N1 class II (1305<RM<=1760 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2018-09-01"
+date_all = "2019-09-01"
+units = "mg/km (PN #/km)"
+thc = 130.0
+co = 1810.0
+nox = 75.0
+nmhc = 90.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012; eu_2017_1151"
+locator = "values 459/2012 Annex I (715/2007 Table 2, PI columns); WLTP dates from the recital of 2017/1151: new type-approvals from 1 September 2017 (M1, M2, N1 class I) and 1 September 2018 (N1 class II, III, N2), new vehicles one year later"
+procedure = "wltc"
+note = "The UK retained 2017/1151 with the same dates (INFERENCE from the retained text's base, 02017R1151-20200125)."
+
+[limit.eu_euro6_wltp_n1iii]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012) (WLTP)"
+class = "N1 class III (RM>1760 kg); N2"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2018-09-01"
+date_all = "2019-09-01"
+units = "mg/km (PN #/km)"
+thc = 160.0
+co = 2270.0
+nox = 82.0
+nmhc = 108.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012; eu_2017_1151"
+locator = "values 459/2012 Annex I (715/2007 Table 2, PI columns); WLTP dates from the recital of 2017/1151: new type-approvals from 1 September 2017 (M1, M2, N1 class I) and 1 September 2018 (N1 class II, III, N2), new vehicles one year later"
+procedure = "wltc"
+note = "The UK retained 2017/1151 with the same dates (INFERENCE from the retained text's base, 02017R1151-20200125)."
 
 # ---------------------------------------------------------------------------------------- tier 2 bins
 # 40 CFR 86.1811-04 Tables S04-1 and S04-2 (procedure ftp75, g/mi).

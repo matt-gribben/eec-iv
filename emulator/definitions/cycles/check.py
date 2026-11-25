@@ -9,9 +9,10 @@ What it checks:
   2. Every row carries label = FACT, INFERENCE or UNKNOWN and a src whose keys are in [sources]
      (each source has an https URL).
   3. Every trace CSV: a '#' header, the column line time_s,speed_<unit>, 1 Hz from t = 0, no
-     negative speed; its duration, distance and speeds against the published figures in
-     [trace.*].published. A figure with `known` is a documented difference: it passes only while
-     the file gives exactly the pinned value, so a changed trace still fails.
+     negative speed, its data rows equal to [trace.*].rows_sha256 (any edit fails until the hash
+     is updated); its duration, distance and speeds against the published figures in
+     [trace.*].published. A figure with `known` is a documented difference, pinned to the value
+     the file gives.
   4. Phases inside the trace, WLTC phase checksums (the sum of the samples with from_s < t <= to_s,
      the first phase including t = 0), and built_from identities (the FTP drive = UDDS 0-1369 then
      0-505; the NEDC = 4 x ECE-15 + EUDC; the pre-2000 NEDC = 40 s idle + the NEDC).
@@ -21,6 +22,7 @@ Exit status 1 on any failure. Distances are trapezoidal integrals of the 1 Hz sa
 rectangular sum here, since every trace starts and ends at zero).
 """
 import csv
+import hashlib
 import math
 import os
 import re
@@ -120,8 +122,9 @@ def walk_labels(node, where, sources, need):
                         fail(f"{where}: src key {key!r} not in [sources]")
             elif node["label"] != "UNKNOWN":
                 fail(f"{where}: a {node['label']} row with no src")
-        if "durability_label" in node and node["durability_label"] not in LABELS:
-            fail(f"{where}: durability_label {node['durability_label']!r}")
+        for k in ("durability_label", "date_label", "class_label"):
+            if k in node and node[k] not in LABELS:
+                fail(f"{where}: {k} {node[k]!r}")
         for k, v in node.items():
             walk_labels(v, f"{where}.{k}", sources, False)
     elif isinstance(node, list):
@@ -160,13 +163,14 @@ def read_trace(path, unit):
     pts = []
     for row in csv.reader(body[1:]):
         pts.append((int(row[0]), float(row[1])))
+    digest = hashlib.sha256("".join(l + "\n" for l in body[1:]).encode()).hexdigest()
     for i, (t, v) in enumerate(pts):
         if t != i:
             fail(f"{os.path.basename(path)}: t = {t} at row {i} (not 1 Hz from 0)")
             break
         if v < 0 or not math.isfinite(v):
             fail(f"{os.path.basename(path)}: speed {v} at t = {t}")
-    return [v for _, v in pts]
+    return [v for _, v in pts], digest
 
 
 def stats(unit, v):
@@ -186,8 +190,11 @@ for tid, t in std["trace"].items():
     if t["file"] != tid + ".csv" or not os.path.exists(path):
         fail(f"[trace.{tid}]: file {t['file']!r} missing or misnamed")
         continue
-    v = read_trace(path, t["unit"])
+    v, digest = read_trace(path, t["unit"])
     traces[tid] = v
+    checked += 1
+    if digest != t.get("rows_sha256"):
+        fail(f"[trace.{tid}]: data rows differ from rows_sha256 (a changed trace: re-check it, then update the hash)")
     s = stats(t["unit"], v)
     print("%-24s %4d s  %8.4f km (%7.4f mi)  vmax %5.1f %s" % (tid, s["dur_s"], s["dist_km"], s["dist_mi"],
           s["vmax_kmh"] if t["unit"] == "kmh" else s["vmax_mph"], t["unit"]))
