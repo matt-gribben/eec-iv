@@ -447,6 +447,12 @@ VET1's chain timers 0x0134/0x0135/0x0136/0x013C sit 4 bytes higher than T4J1's 0
 - `revlimit_neutral`: hot, free in neutral, full throttle: 0x04E6 = 0x04E8 = 1190 ticks (7000 rpm,
   the pair 28000 / 28000) and no cut; the plant's own limit (6400 rpm, its stand-in `max_rpm`)
   holds the engine first. The in-gear pair is 24000 / 28000 (cut 6000 rpm) by the bytes (section 9).
+- `eng_no_cid` (tool `nocid.py`): `eng_hot_start` with the plant not driving CID (a copy of the
+  ledger whose `driven_hsi` leaves cid out). The engine starts and runs: closed loop from the
+  second sample, idle settling at 733-737 rpm, but R2E stays 0x00 (never synced), R2C.6 is set
+  from 20 s, and the stored-code bit for table index 32 of 0x2B1A (code 214, Ford's "cam
+  position sensor circuit failure", INFERENCE) is set at 0x07EB.0 (FACT for the bits). So CID is
+  needed for sequential phasing and for a clean code memory, and the plant drives it.
 
 ### 14.4 What the runs changed in the format
 
@@ -474,8 +480,6 @@ so the engine runs as naturally aspirated: part load holds, full load does not (
 ### 14.6 Still open
 
 - LSO 3, LSO 4, LSO 6, DUCE 4 and port 0x0930 bits 1-2: harness roles (the codes name none).
-- CID: the plant drives it (as for VET1) and the module syncs (R2E = 0xD0); a run without CID
-  was not taken.
 - The cranking fuel pattern; the writers of Rec.6, Rec.4, Rec.0 and R48.4 (the chain's guards).
 - The fast-mode pulse timings at 0x57FC-0x5815 in ms (the decoder reads them: 111 and single codes
   decode in the runs above).
