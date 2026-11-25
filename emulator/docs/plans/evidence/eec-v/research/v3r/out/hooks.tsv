@@ -1,0 +1,160 @@
+group	image	pattern	hit	entry	registers	walked	walked_call_sites
+NGIC9	12af-ngic9a5-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12af-ngic9a5-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12af-ngic9a5-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12be-ngic9b3-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12be-ngic9b3-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12be-ngic9b3-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12bf-ngic9be-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12bf-ngic9be-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12bf-ngic9be-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12cd-ngic9cf-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12cd-ngic9cf-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12cd-ngic9cf-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12fd-ngic9f9-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12fd-ngic9f9-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12fd-ngic9f9-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12vc-ngic9v7-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12vc-ngic9v7-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12vc-ngic9v7-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12wd-ngic9wg-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12wd-ngic9wg-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12wd-ngic9wg-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12ze-ngic9z4-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12ze-ngic9z4-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12ze-ngic9z4-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	22ab-ngic9aj-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	22ab-ngic9aj-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	22ab-ngic9aj-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGICA	22va-ngica2z-256k	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGICA	22va-ngica2z-256k	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGICA	22va-ngica2z-256k	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+CCAQA	a4x2	F61b	8:36f2	8:36f1	ptr=R36 input=R38 flags=Rb0	True	4
+CCAQA	a4x2	F61w	8:3755	8:3754	ptr=R36 input=R38 flags=Rb0	True	5
+CCAQA	a4x2	T61	8:3844	8:3843	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	29
+CDAN4	bbs4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	bbs4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	bbs4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	cca1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	cca1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	cca1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	ddx3	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	ddx3	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	ddx3	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	ddx4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	ddx4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	ddx4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	fte1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	fte1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	fte1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	ggl4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	ggl4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	ggl4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	gls0	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	gls0	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	gls0	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	hdd0	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	hdd0	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	hdd0	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	hpp4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	hpp4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	hpp4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	hyy1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	hyy1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	hyy1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN6	jje1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN6	jje1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN6	jje1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	jjt0	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	jjt0	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	jjt0	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	jpa1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	jpa1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	jpa1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	jzp4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	jzp4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	jzp4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	kff4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	kff4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	kff4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	kza1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	kza1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	kza1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	ljc1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	ljc1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	ljc1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	llx4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	llx4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	llx4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	nnc1	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	nnc1	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	nnc1	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	nyc0	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	nyc0	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	nyc0	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	pcl4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	pcl4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	pcl4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	rcx5	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	rcx5	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	rcx5	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CDAN4	spp5	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	spp5	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	spp5	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+CCAQA	vml0	F61b	8:36f2	8:36f1	ptr=R36 input=R38 flags=Rb0	True	4
+CCAQA	vml0	F61w	8:3755	8:3754	ptr=R36 input=R38 flags=Rb0	True	5
+CCAQA	vml0	T61	8:3844	8:3843	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	29
+CQAB1	xdt2	F61b	8:2ee7	8:2ee6	ptr=R36 input=R38 flags=Ra7	True	8
+CQAB1	xdt2	F61w	8:2f4a	8:2f49	ptr=R36 input=R38 flags=Ra7	True	6
+CQAB1	xdt2	T65	8:303a	8:3039	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	44
+CDAN4	zxa4	F61b	8:25a2	8:25a1	ptr=R36 input=R38 flags=Ra7	True	8
+CDAN4	zxa4	F61w	8:2605	8:2604	ptr=R36 input=R38 flags=Ra7	True	6
+CDAN4	zxa4	T65	8:26f5	8:26f4	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	45
+ATAFF	ruth	F61b	8:26c2	8:26c1	ptr=R36 input=R38 flags=R6e	True	15
+ATAFF	ruth	F61w	8:2725	8:2724	ptr=R36 input=R38 flags=R6e	True	11
+ATAFF	ruth	T65	8:2815	8:2814	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	55
+PYAF2	2l2aac-pyaf246	F61b	8:2885	8:2884	ptr=R36 input=R38 flags=Ra5	True	21
+PYAF2	2l2aac-pyaf246	F61w	8:28d1	8:28d0	ptr=R36 input=R38 flags=Ra5	True	29
+PYAF2	2l2aac-pyaf246	T65	8:2a10	8:2a0f	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	62
+RZAU1	cbr2	F61b	9:2b73	9:2b72	ptr=R36 input=R38 flags=Ra2	True	13
+RZAU1	cbr2	F61w	9:2bbf	9:2bbe	ptr=R36 input=R38 flags=Ra2	True	11
+RZAU1	cbr2	T65	9:2d02	9:2d01	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	60
+RZASA	mpon-200601b3b2	F61b	9:2c17	9:2c16	ptr=R36 input=R38 flags=Ra2	True	13
+RZASA	mpon-200601b3b2	F61w	9:2c63	9:2c62	ptr=R36 input=R38 flags=Ra2	True	11
+RZASA	mpon-200601b3b2	T65	9:2da6	9:2da5	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	60
+P3MA	p3m	F61b	8:5afe	8:5afe	ptr=R3a input=R3c flags=Ree	True	0
+P3MA	p3m	F61w	8:5b74	8:5b74	ptr=R3a input=R3c flags=Ree	True	0
+P3MA	p3m	T61	8:5c20	8:5c20	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	18
+NGIC9	12be-au3-ngic9b3	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12be-au3-ngic9b3	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12be-au3-ngic9b3	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGICA	12kd-updated-to-22ua-dedicated-lpg-wagon-ngica2x	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12nc-au1-ded-lpg-sedan-ford-updated-maybe-ngic9z4	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	F61b	8:466d	8:466c	ptr=R3a input=R3c flags=Rde	True	13
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	F61w	8:4717	8:4716	ptr=R3a input=R3c flags=Rde	True	35
+NGIC9	12xc-au3-vct-i6-auto-sedan-ngic9x8	T65	8:4a9d	8:4a9c	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	33
+CVAF1	dnl0-256k	F61b	9:2399	9:2398	ptr=R36 input=R38 flags=Ra3	True	12
+CVAF1	dnl0-256k	F61w	9:23e5	9:23e4	ptr=R36 input=R38 flags=Ra3	True	14
+CVAF1	dnl0-256k	T65	9:24a0	9:249f	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	64
+CVAF1	drosos-stock	F61b	9:2399	9:2398	ptr=R36 input=R38 flags=Ra3	True	12
+CVAF1	drosos-stock	F61w	9:23e5	9:23e4	ptr=R36 input=R38 flags=Ra3	True	14
+CVAF1	drosos-stock	T65	9:24a0	9:249f	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	64
+JCOL	jcol-170919c2-nw	F61b	9:2399	9:2398	ptr=R36 input=R38 flags=Ra3	True	12
+JCOL	jcol-170919c2-nw	F61w	9:23e5	9:23e4	ptr=R36 input=R38 flags=Ra3	True	14
+JCOL	jcol-170919c2-nw	T65	9:24a0	9:249f	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	62
+MPAL6	roger-stock	F61b	8:2898	8:2897	ptr=R36 input=R38 flags=Rcd	True	11
+MPAL6	roger-stock	F61w	8:28e4	8:28e3	ptr=R36 input=R38 flags=Rcd	True	1
+MPAL6	roger-stock	T65	8:299e	8:299d	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	51
+CVAF1	stock-read-cesar	F61b	9:2399	9:2398	ptr=R36 input=R38 flags=Ra3	True	12
+CVAF1	stock-read-cesar	F61w	9:23e5	9:23e4	ptr=R36 input=R38 flags=Ra3	True	14
+CVAF1	stock-read-cesar	T65	9:24a0	9:249f	row=R37 ncols=R38 tmp=R3a col=R35 base=R3c	True	64
+N9XJ6	wadc-updated-to-wade-n9xj6d7	F61b	8:3d6f	8:3d6e	ptr=R3a input=R3c flags=Rde	True	13
+N9XJ6	wadc-updated-to-wade-n9xj6d7	F61w	8:3e19	8:3e18	ptr=R3a input=R3c flags=Rde	True	33
+N9XJ6	wadc-updated-to-wade-n9xj6d7	T65	8:418b	8:418a	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	32
+N9XL1	wana-au1-n9xl1n6	F61b	8:449c	8:449b	ptr=R3a input=R3c flags=Rde	True	13
+N9XL1	wana-au1-n9xl1n6	F61w	8:4546	8:4545	ptr=R3a input=R3c flags=Rde	True	33
+N9XL1	wana-au1-n9xl1n6	T65	8:48cc	8:48cb	row=R3b ncols=R3c tmp=R3e col=R39 base=R40	True	32

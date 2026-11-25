@@ -1,0 +1,26 @@
+group	member	reference	same_walk_shape	walked_bytes_differing	by_role
+CDAN4	cca1	bbs4	True	572	{'imm': 572}
+CDAN4	ddx3	bbs4	True	4	{'imm': 4}
+CDAN4	ddx4	bbs4	True	0	{}
+CDAN4	fte1	bbs4	True	388	{'imm': 388}
+CDAN4	ggl4	bbs4	True	211	{'imm': 211}
+CDAN4	gls0	bbs4	True	581	{'imm': 581}
+CDAN4	hdd0	bbs4	True	581	{'imm': 581}
+CDAN4	hpp4	bbs4	True	211	{'imm': 211}
+CDAN4	hyy1	bbs4	True	611	{'imm': 611}
+CDAN4	jjt0	bbs4	True	614	{'imm': 614}
+CDAN4	jpa1	bbs4	True	578	{'imm': 578}
+CDAN4	jzp4	bbs4	True	4	{'imm': 4}
+CDAN4	kff4	bbs4	True	4	{'imm': 4}
+CDAN4	kza1	bbs4	True	611	{'imm': 611}
+CDAN4	ljc1	bbs4	True	388	{'imm': 388}
+CDAN4	llx4	bbs4	True	572	{'imm': 572}
+CDAN4	nnc1	bbs4	True	578	{'imm': 578}
+CDAN4	nyc0	bbs4	True	614	{'imm': 614}
+CDAN4	pcl4	bbs4	True	209	{'imm': 209}
+CDAN4	rcx5	bbs4	True	611	{'imm': 611}
+CDAN4	spp5	bbs4	True	611	{'imm': 611}
+CDAN4	zxa4	bbs4	True	209	{'imm': 209}
+CCAQA	vml0	a4x2	True	1	{'imm': 1}
+CVAF1	drosos-stock	dnl0-256k	True	0	{}
+CVAF1	stock-read-cesar	dnl0-256k	True	0	{}

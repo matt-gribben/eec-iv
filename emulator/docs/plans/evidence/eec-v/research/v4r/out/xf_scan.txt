@@ -1,0 +1,265 @@
+== CBR2
+  fire V8 1-3-7-2-6-5-4-8           1:2917
+  fire V8 1-3-7-2-6-5-4-8           1:2F74
+  fire V6 1-2-3-4-5-6               1:916B
+  fire V6 1-2-3-4-5-6               1:9C34
+  dco  0:236A table 0:CBED = 2C C3 01 32 F3 3C B0 2B 2E B0 2D 2F A0 2A 34 A0
+  dco  0:27E4 table 0:CBED = 2C C3 01 32 F3 3C B0 2B 2E B0 2D 2F A0 2A 34 A0
+  hcnt 0:57F1 R48,[R0+f61]  src 0:57ed ldw R48,[Rfe+2]
+  hsim 1:A628 orb Rc,[Rf2]
+  hsim 1:A766 an2b Rc,0
+  hsim 1:A7AE an2b Rc,0
+  hsim 1:A817 orb Rc,[Rf2]
+  hsim 8:23FA ldb Rc,R46
+  hcnt 8:8255 R3a,[R0+f61]  src 8:8251 ldw R3a,[Rfe+2]
+  dco  8:F684 table 8:F674 = AE 08 77 0E 87 13 0F 27 87 13 5B 11 76 0E A7 AD
+  hlos 8:F6C4 table 8:F6F0 = 69 0A 81 06 00 00 00 10 08 6F  count-byte R46,4
+  p0351 1:8D68 1:C6D4 1:C721 1:C77B
+  p0352 1:8D6A 1:C6BE 1:C70B 1:C765
+  p0353 1:8D6C 1:AE90 1:AE97 1:C6B2
+  p0354 1:8D6E 1:9009
+  p0355 1:8D70
+  p0356 1:33AC 1:8D72
+  p0357 1:8D74
+  p0358 1:8D76 1:D56A
+== MPON
+  fire V8 1-3-7-2-6-5-4-8           1:2917
+  fire V8 1-3-7-2-6-5-4-8           1:2F74
+  fire V6 1-2-3-4-5-6               1:91F5
+  fire V6 1-2-3-4-5-6               1:9CC4
+  dco  0:236A table 0:CBED = 2C C3 01 32 F3 3C B0 2B 2E B0 2D 2F A0 2A 34 A0
+  dco  0:27E4 table 0:CBED = 2C C3 01 32 F3 3C B0 2B 2E B0 2D 2F A0 2A 34 A0
+  hcnt 0:57F1 R48,[R0+f61]  src 0:57ed ldw R48,[Rfe+2]
+  hsim 1:4FDA ldb Rc,R1d
+  hsim 1:65F9 ldb Rc,Rc
+  hsim 1:6601 ldb Rc,R12
+  hsim 1:6609 ldb Rc,R1a
+  hsim 1:A6B8 orb Rc,[Rf2]
+  hsim 1:A7F6 an2b Rc,0
+  hsim 1:A83E an2b Rc,0
+  hsim 1:A8A7 orb Rc,[Rf2]
+  hsim 8:23FA ldb Rc,R46
+  hcnt 8:8255 R3a,[R0+f61]  src 8:8251 ldw R3a,[Rfe+2]
+  dco  8:F684 table 8:F674 = AE 08 77 0E 87 13 0F 27 87 13 5B 11 76 0E A7 AD
+  hlos 8:F6C4 table 8:F6F0 = 69 0A 81 06 00 00 00 10 08 6F  count-byte R46,4
+  p0351 1:8DF2 1:C764 1:C7B1 1:C80B
+  p0352 1:8DF4 1:C74E 1:C79B 1:C7F5
+  p0353 1:8DF6 1:AF20 1:AF27 1:C742
+  p0354 1:8DF8 1:9093
+  p0355 1:8DFA
+  p0356 1:87AE 1:8DFC
+  p0357 1:8DFE
+  p0358 1:8E00 1:D5FA
+== NGIC9A5
+  fire V6 1-2-3-4-5-6               1:81A3
+  hsim 1:2E18 orb Rc,R1
+  hsim 1:5DCC orb Rc,R1
+  hcnt 8:29B5 R4e,[R0+f61]  src 8:29b1 ldw R4e,ff00
+  hsim 8:329A an2b Rc,ef
+  hsim 8:3319 orb Rc,10
+  hsim 8:331F an2b Rc,ef
+  p0351 1:80D6
+  p0352 1:80D8
+  p0353 1:80DA
+  p0354 
+  p0355 
+  p0356 
+  p0357 
+  p0358 
+== NGICA2Z
+  fire V6 1-2-3-4-5-6               1:81A3
+  hsim 1:2E18 orb Rc,R1
+  hsim 1:5DCC orb Rc,R1
+  hcnt 8:29B5 R4e,[R0+f61]  src 8:29b1 ldw R4e,ff00
+  hsim 8:329A an2b Rc,ef
+  hsim 8:3319 orb Rc,10
+  hsim 8:331F an2b Rc,ef
+  p0351 1:80D6
+  p0352 1:80D8
+  p0353 1:80DA
+  p0354 
+  p0355 
+  p0356 
+  p0357 
+  p0358 
+== DNL0
+  fire V8 1-3-7-2-6-5-4-8           1:2A53
+  fire V8 1-3-7-2-6-5-4-8           1:3098
+  fire V6 1-2-3-4-5-6               1:925D
+  dco  0:2527 table 0:CBED = 28 79 20 0F 31 36 0C EF AA 04 30 36 06 EF 60 0C
+  hcnt 0:48C4 R48,[R0+f61]  src 0:48c0 ldw R48,[Rfe+2]
+  hsim 1:7C5C an2b Rc,R17
+  hsim 1:A36F an2b Rc,R0
+  hsim 1:A43B an2b Rc,R62
+  hsim 8:246E ldb Rc,R46
+  hcnt 8:7723 R3a,[R0+f61]  src 8:771f ldw R3a,[Rfe+2]
+  hlos 8:F77A table 8:F7A6 = 26 00 15 00 00 00 00 10 08 6F  count-byte R46,4
+  p0351 1:709E 1:8E76
+  p0352 1:70A6 1:8E78
+  p0353 1:8E7A 1:AAC6
+  p0354 1:8E7C
+  p0355 1:8E7E
+  p0356 1:8E80 1:A961 1:A9A0
+  p0357 1:8E82
+  p0358 1:8E84
+== JCOL
+  fire V8 1-3-7-2-6-5-4-8           1:2A53
+  fire V8 1-3-7-2-6-5-4-8           1:3098
+  fire V6 1-2-3-4-5-6               1:925D
+  dco  0:2527 table 0:CBED = 28 79 20 0F 31 36 0C EF AA 04 30 36 06 EF 60 0C
+  hcnt 0:48C4 R48,[R0+f61]  src 0:48c0 ldw R48,[Rfe+2]
+  hsim 1:7C5C an2b Rc,R17
+  hsim 1:A36F an2b Rc,R0
+  hsim 1:A43B an2b Rc,R62
+  hsim 8:246E ldb Rc,R46
+  hcnt 8:7723 R3a,[R0+f61]  src 8:771f ldw R3a,[Rfe+2]
+  hlos 8:F77A table 8:F7A6 = 26 00 15 00 00 00 00 10 08 6F  count-byte R46,4
+  p0351 1:709E 1:8E76
+  p0352 1:70A6 1:8E78
+  p0353 1:8E7A 1:AAC6
+  p0354 1:8E7C
+  p0355 1:8E7E
+  p0356 1:8E80 1:A961 1:A9A0
+  p0357 1:8E82
+  p0358 1:8E84
+== MPAL6
+  fire V8 1-3-7-2-6-5-4-8           1:2921
+  fire V6 1-2-3-4-5-6               1:95F9
+  dco  0:26E2 table 0:CBED = C7 E4 4C 3C B1 01 34 C7 E4 4F 34 30 8C 07 B3 E8
+  hcnt 0:4ACA R48,[R0+f61]  src 0:4ac6 ldw R48,[Rfe+2e]
+  hsim 1:A7B8 ldb Rc,[R0]
+  hsim 8:245A ldb Rc,R46
+  hcnt 8:64D0 R3a,[R0+f61]  src 8:64cc ldw R3a,[Rfe+2e]
+  hlos 8:F54E table 8:F57A = 00 00 00 00 00 00 00 10 08 6F  count-byte R46,4
+  p0351 1:9222
+  p0352 1:2C10 1:3CFE 1:3E92 1:9224
+  p0353 1:9226 1:AFCA
+  p0354 1:9228
+  p0355 1:922A
+  p0356 1:922C 1:ADCD 1:AE0C
+  p0357 1:922E
+  p0358 1:9230 1:A43D
+== N9XJ6
+  fire V6 1-2-3-4-5-6               1:7E47
+  hsim 1:2E1E orb Rc,R1
+  hsim 1:5B46 orb Rc,R1
+  hcnt 8:289E R4e,[R0+f61]  src 8:289a ldw R4e,ff00
+  hsim 8:2FF5 orb Rc,10
+  hsim 8:2FFA an2b Rc,ef
+  p0351 1:7D78
+  p0352 1:7D7A
+  p0353 1:7D7C
+  p0354 
+  p0355 
+  p0356 
+  p0357 
+  p0358 
+== N9XL1
+  fire V6 1-2-3-4-5-6               1:7F55
+  hsim 1:2DF8 orb Rc,R1
+  hsim 1:5C5A orb Rc,R1
+  hcnt 8:29FD R4e,[R0+f61]  src 8:29f9 ldw R4e,ff00
+  hsim 8:322B an2b Rc,ef
+  hsim 8:32A7 orb Rc,10
+  hsim 8:32AD an2b Rc,ef
+  p0351 1:7E88
+  p0352 1:7E8A
+  p0353 1:7E8C
+  p0354 
+  p0355 
+  p0356 
+  p0357 
+  p0358 
+== BBS4
+  fire V8 1-3-7-2-6-5-4-8           1:2E65
+  dco  1:672A table 1:CBED = 42 24 45 B1 01 F8 46 30 C2 0A 45 CF 01 F8 46 EF
+  hcnt 1:7BB0 R48,[R0+f61]  src 1:7bac ldw R48,[Rfe+2]
+  hsim 8:2446 ldb Rc,R46
+  hcnt 8:9436 R3a,[R0+f61]  src 8:9432 ldw R3a,[Rfe+2]
+  hlos 8:FB7D table 8:FBA8 = 21 00 12 00 D0 07 00 10 08 6F  count-byte R46,4
+  p0351 1:4CB8 1:5978 1:5F02
+  p0352 1:4CC0 1:597A 1:6BB7 1:7515
+  p0353 1:597C
+  p0354 1:597E 1:8BA5
+  p0355 
+  p0356 1:8AA7 1:8ABD 1:8B8B
+  p0357 
+  p0358 
+== FTE1
+  fire V8 1-3-7-2-6-5-4-8           1:2E65
+  dco  1:672A table 1:CBED = 42 24 45 B1 01 F8 46 30 C2 0A 45 CF 01 F8 46 EF
+  hcnt 1:7BB0 R48,[R0+f61]  src 1:7bac ldw R48,[Rfe+2]
+  hsim 8:2446 ldb Rc,R46
+  hcnt 8:9436 R3a,[R0+f61]  src 8:9432 ldw R3a,[Rfe+2]
+  hlos 8:FB7D table 8:FBA8 = 21 00 21 00 B8 0B 00 10 08 6F  count-byte R46,4
+  p0351 1:4CB8 1:5978 1:5F02
+  p0352 1:4CC0 1:597A 1:6BB7 1:7515
+  p0353 1:597C
+  p0354 1:597E 1:8BA5
+  p0355 
+  p0356 1:8AA7 1:8ABD 1:8B8B
+  p0357 
+  p0358 
+== JJE1
+  fire V8 1-3-7-2-6-5-4-8           1:2E65
+  dco  1:672A table 1:CBED = B1 01 F8 46 30 C2 0A 45 CF 01 F8 46 EF 86 04 20
+  hcnt 1:7BB0 R48,[R0+f61]  src 1:7bac ldw R48,[Rfe+2]
+  hsim 8:2446 ldb Rc,R46
+  hcnt 8:9432 R3a,[R0+f61]  src 8:942e ldw R3a,[Rfe+2]
+  hlos 8:FB79 table 8:FBA4 = CF 07 E1 04 3C 0F 00 10 08 6F  count-byte R46,4
+  p0351 1:4CB8 1:5978 1:5F02
+  p0352 1:4CC0 1:597A 1:6BB7 1:7515
+  p0353 1:597C
+  p0354 1:597E 1:8BA5
+  p0355 
+  p0356 1:8AA7 1:8ABD 1:8B8B
+  p0357 
+  p0358 
+== XDT2
+  fire V8 1-3-7-2-6-5-4-8           1:2FF5
+  hsim 1:47B8 ldb Rc,[R4c+0]
+  dco  1:6767 table 1:CBED = 06 10 08 EF 34 64 F0 10 08 EF 29 64 F0 AF E8 46
+  hcnt 1:7BFE R48,[R0+f61]  src 1:7bfa ldw R48,[Rfe+2]
+  hsim 8:2423 ldb Rc,R46
+  hcnt 8:A482 R3a,[R0+f61]  src 8:a47e ldw R3a,[Rfe+2]
+  dco  8:FB0E table 8:FAFE = 82 06 D9 0A 04 0D 46 10 00 00 D9 0A D9 0A D9 0A
+  hlos 8:FB43 table 8:FB6E = 3F 03 A0 01 25 03 00 10 08 6F  count-byte R46,4
+  p0351 1:4D2A 1:5A8A 1:FDF6
+  p0352 1:4D32 1:5A8C 1:6BF3 1:7563
+  p0353 1:5A8E
+  p0354 1:5A90 1:8E66
+  p0355 
+  p0356 1:8D72 1:8D84 1:8E2A 1:8E52
+  p0357 
+  p0358 
+== A4X2
+  fire V6 1-4-2-5-3-6               1:2DAF
+  dco  1:5BD4 table 1:CBED = FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+  hcnt 1:6B09 R48,[R0+f61]  src 1:6b05 ldw R48,[Rfe+2]
+  hsim 8:22E4 ldb Rc,R46
+  hcnt 8:9A06 R3a,[R0+f61]  src 8:9a02 ldw R3a,[Rfe+2]
+  dco  8:E960 table 8:E950 = E5 03 06 0D 04 0D 87 13 00 00 00 00 04 0D 35 82
+  hlos 8:E995 table 8:E9C0 = CF 07 4C 04 48 0D 00 10 08 6F  count-byte R46,4
+  p0351 
+  p0352 1:654D 1:679C 1:7060
+  p0353 
+  p0354 
+  p0355 
+  p0356 
+  p0357 1:75B6 1:75BC 1:75C2 1:75C8
+  p0358 1:7514 1:753C 1:75A4
+== VML0
+  fire V8 1-3-7-2-6-5-4-8           1:2DAF
+  dco  1:5BD4 table 1:CBED = FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF
+  hcnt 1:6B09 R48,[R0+f61]  src 1:6b05 ldw R48,[Rfe+2]
+  hsim 8:22E4 ldb Rc,R46
+  hcnt 8:9A06 R3a,[R0+f61]  src 8:9a02 ldw R3a,[Rfe+2]
+  hlos 8:E995 table 8:E9C0 = CF 07 E1 04 B8 0B 00 10 08 6F  count-byte R46,4
+  p0351 1:3782
+  p0352 1:654D 1:679C 1:7060
+  p0353 
+  p0354 
+  p0355 
+  p0356 
+  p0357 1:75B6 1:75BC 1:75C2 1:75C8
+  p0358 1:7514 1:753C 1:75A4

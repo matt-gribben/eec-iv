@@ -1,0 +1,868 @@
+{
+  "sha": "1027e802715988f450380705a98b27036f38dcbb",
+  "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/1027e802715988f450380705a98b27036f38dcbb",
+  "tree": [
+    {
+      "path": "0000",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d7f8de58463d8cda55dce4da9563d5d3c275e664",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/d7f8de58463d8cda55dce4da9563d5d3c275e664"
+    },
+    {
+      "path": "0000/0DDB.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ec18f793df9da653089fc634f88fac77aa44f942",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/ec18f793df9da653089fc634f88fac77aa44f942"
+    },
+    {
+      "path": "0000/0DDB.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d9deb012b1c803b1b5836e4765c359b1dff380e0",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d9deb012b1c803b1b5836e4765c359b1dff380e0"
+    },
+    {
+      "path": "0000/0DDB.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6def781d17d9542631f2d25ff94643b788b98f08",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/6def781d17d9542631f2d25ff94643b788b98f08"
+    },
+    {
+      "path": "0000/0DDB.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "7900a7c7adbbd2bd8ca528b9b2fbdd1dcb8cbf27",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/7900a7c7adbbd2bd8ca528b9b2fbdd1dcb8cbf27"
+    },
+    {
+      "path": "0000/0DDB_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2f36de2ba74cb601b301b633e967dbdb981531aa",
+      "size": 453934,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/2f36de2ba74cb601b301b633e967dbdb981531aa"
+    },
+    {
+      "path": "0A9L",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "41d6d2c58dbf72e120d25ab7383f640dd6cb59e8",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/41d6d2c58dbf72e120d25ab7383f640dd6cb59e8"
+    },
+    {
+      "path": "0A9L/A9L.BIN",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "bd97e56a84d0b3dba39c0cfae9a5e8532d7ee82e",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/bd97e56a84d0b3dba39c0cfae9a5e8532d7ee82e"
+    },
+    {
+      "path": "0A9L/A9L.lst",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a7e092e9adf6cdfb4ab6bec119692f908a38eeff",
+      "size": 853899,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/a7e092e9adf6cdfb4ab6bec119692f908a38eeff"
+    },
+    {
+      "path": "0A9L/A9L_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dd87440ffd0682dfdbf49714fae68694fb168a00",
+      "size": 1063532,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/dd87440ffd0682dfdbf49714fae68694fb168a00"
+    },
+    {
+      "path": "87DA",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4b41e1e18c514a8f605fd31cab0ea4b81d229999",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/4b41e1e18c514a8f605fd31cab0ea4b81d229999"
+    },
+    {
+      "path": "87DA/7DAC.256.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0693db11d7eec730a4b6a0f93e3ac64ee8d9c1e2",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0693db11d7eec730a4b6a0f93e3ac64ee8d9c1e2"
+    },
+    {
+      "path": "87DA/7DAC.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6aae91de4b7a18bf4b0b6590ce75d03a889c9ff1",
+      "size": 57343,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/6aae91de4b7a18bf4b0b6590ce75d03a889c9ff1"
+    },
+    {
+      "path": "87DA/7DAC.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "97e41e59d2f97d3948de7f1bbe820e39c8891438",
+      "size": 65535,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/97e41e59d2f97d3948de7f1bbe820e39c8891438"
+    },
+    {
+      "path": "87DA/7DAC.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "47950fd27f53e2f9a3549ee5557b675de988455c",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/47950fd27f53e2f9a3549ee5557b675de988455c"
+    },
+    {
+      "path": "87DA/7DBC.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8c264f2e881fb38e5dd17df3d2745e33895ae39a",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/8c264f2e881fb38e5dd17df3d2745e33895ae39a"
+    },
+    {
+      "path": "87DA/7DBC.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a50f7c58f399524357d202d4caf453b1af42f7fe",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/a50f7c58f399524357d202d4caf453b1af42f7fe"
+    },
+    {
+      "path": "87DA/7DBC.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4e8eb970c9cb8d47ed5bc239f368e8f693e0cbf0",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/4e8eb970c9cb8d47ed5bc239f368e8f693e0cbf0"
+    },
+    {
+      "path": "87DA/7DBC.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "c15e71855b23fe2227ead4fe4343e452b7608b97",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/c15e71855b23fe2227ead4fe4343e452b7608b97"
+    },
+    {
+      "path": "87DA/7DBC_cmt.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9175beabfb85ae6881586240860958abf446f04c",
+      "size": 9901,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/9175beabfb85ae6881586240860958abf446f04c"
+    },
+    {
+      "path": "87DA/7DBC_dir.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e8036b85cf9aefa0195a61fa6996582bb2fa8dc3",
+      "size": 10822,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e8036b85cf9aefa0195a61fa6996582bb2fa8dc3"
+    },
+    {
+      "path": "87DA/7DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "31422a00d755c2d3e6fe0ad9428ca7e179d60c0e",
+      "size": 472063,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/31422a00d755c2d3e6fe0ad9428ca7e179d60c0e"
+    },
+    {
+      "path": "87DA/dis-sad308",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "59fb1ff29022069778c4fa9b134b4f83097c2bd1",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/59fb1ff29022069778c4fa9b134b4f83097c2bd1"
+    },
+    {
+      "path": "87DA/dis-sad308/7DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0b154098736c5a1f6bc0b0a3dd0fd35fcbdb0ba0",
+      "size": 423959,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0b154098736c5a1f6bc0b0a3dd0fd35fcbdb0ba0"
+    },
+    {
+      "path": "87DA/dis-sad405",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "eb9b6f57ce44fccdd2998bcd67d9d84a8a49b1a1",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/eb9b6f57ce44fccdd2998bcd67d9d84a8a49b1a1"
+    },
+    {
+      "path": "87DA/dis-sad405/7DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3827c50071d6791a21814a1abd80ad78a240d654",
+      "size": 472081,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/3827c50071d6791a21814a1abd80ad78a240d654"
+    },
+    {
+      "path": "87DA/dis-sad406",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0a6aa60ba66bbcfaf80622eb9d2ffcd4e85383a1",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/0a6aa60ba66bbcfaf80622eb9d2ffcd4e85383a1"
+    },
+    {
+      "path": "87DA/dis-sad406/7DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6c7c04c1deb76db3cd193b92e7db526dc0c93976",
+      "size": 486691,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/6c7c04c1deb76db3cd193b92e7db526dc0c93976"
+    },
+    {
+      "path": "87DA/rf2.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6ce9d0fcc926a77d1462455e6b9bd5679ecdc422",
+      "size": 6850,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/6ce9d0fcc926a77d1462455e6b9bd5679ecdc422"
+    },
+    {
+      "path": "90DA",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9188673f65c17d90c1ea8dfd5f778cb61ce73341",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/9188673f65c17d90c1ea8dfd5f778cb61ce73341"
+    },
+    {
+      "path": "90DA/0DBF.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e89eb9fc9dd2620006924f547a36f4f48e440467",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e89eb9fc9dd2620006924f547a36f4f48e440467"
+    },
+    {
+      "path": "90DA/0DBF.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "642c67a9644b20e126f37f598a9f737a1953b6e8",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/642c67a9644b20e126f37f598a9f737a1953b6e8"
+    },
+    {
+      "path": "90DA/0DBF.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aaac852617d3d59b6f0ffb17f3bb9e45d1da65e6",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/aaac852617d3d59b6f0ffb17f3bb9e45d1da65e6"
+    },
+    {
+      "path": "90DA/0DBF.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "9652dae770c031bd392d84a39e2c8fbee58dfbdb",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/9652dae770c031bd392d84a39e2c8fbee58dfbdb"
+    },
+    {
+      "path": "90DA/0DBF_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4e0448692c424646c40e88273b9128044083558",
+      "size": 463792,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/f4e0448692c424646c40e88273b9128044083558"
+    },
+    {
+      "path": "91DA",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "288cd982ef5105d68ba13a7d4cf8dc1417800f25",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/288cd982ef5105d68ba13a7d4cf8dc1417800f25"
+    },
+    {
+      "path": "91DA/1DCD.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "224e415e936d6d7091bc12dd1e38c57cbf79665f",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/224e415e936d6d7091bc12dd1e38c57cbf79665f"
+    },
+    {
+      "path": "91DA/1DCD.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d18cd3f0711b24e17109d51a86f0dd08e4fb8c42",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d18cd3f0711b24e17109d51a86f0dd08e4fb8c42"
+    },
+    {
+      "path": "91DA/1DCD.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "24c083a978a528fce4c21df702a6138af1b0b740",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/24c083a978a528fce4c21df702a6138af1b0b740"
+    },
+    {
+      "path": "91DA/1DCD.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "68e2ea61da92733345f02c9a65d2861b70e2f8f5",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/68e2ea61da92733345f02c9a65d2861b70e2f8f5"
+    },
+    {
+      "path": "91DA/1DCD_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d935703f6a4a847c54a41abcb97c01cd14ca8788",
+      "size": 701652,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d935703f6a4a847c54a41abcb97c01cd14ca8788"
+    },
+    {
+      "path": "91DA/1DKD.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "25105665bbb93399d03b76ffe08a2b860856c4f1",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/25105665bbb93399d03b76ffe08a2b860856c4f1"
+    },
+    {
+      "path": "91DA/1DKD.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "122f873147bedd30b6e950c3c9a4010839abfe08",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/122f873147bedd30b6e950c3c9a4010839abfe08"
+    },
+    {
+      "path": "91DA/1DKD.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0b78ca84aceb632661820fb8f32f1e6c0ad29253",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0b78ca84aceb632661820fb8f32f1e6c0ad29253"
+    },
+    {
+      "path": "91DA/1DKD.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "cab66ed74b5628654734762cdab321176ffe31d5",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/cab66ed74b5628654734762cdab321176ffe31d5"
+    },
+    {
+      "path": "91DA/1DKD_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0755c6e553ae3608b972b2b269ea810e24b28899",
+      "size": 576542,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0755c6e553ae3608b972b2b269ea810e24b28899"
+    },
+    {
+      "path": "93DA",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f780319771606b9bb1fd413300112fe7704cc626",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/f780319771606b9bb1fd413300112fe7704cc626"
+    },
+    {
+      "path": "93DA/3DAC.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2277d0060277c3bb2396add1f2ce42a3fee4239d",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/2277d0060277c3bb2396add1f2ce42a3fee4239d"
+    },
+    {
+      "path": "93DA/3DAC.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3f150d092208afb598eabc4252bbd3e604fecca",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/b3f150d092208afb598eabc4252bbd3e604fecca"
+    },
+    {
+      "path": "93DA/3DAC.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "69283f935e32bf97bea16158bbd0666b2f5fd3e9",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/69283f935e32bf97bea16158bbd0666b2f5fd3e9"
+    },
+    {
+      "path": "93DA/3DAC.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "5a2e0e0f04fcdfd9cd4397e0d6b98e607df0449e",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/5a2e0e0f04fcdfd9cd4397e0d6b98e607df0449e"
+    },
+    {
+      "path": "93DA/3DBC-1.jpg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e7d49be8ee209271390fdc1885ba1fead99bf691",
+      "size": 5191207,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e7d49be8ee209271390fdc1885ba1fead99bf691"
+    },
+    {
+      "path": "93DA/3DBC-2.jpg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cd104985f9099c8124509ec0c19611ddac1025b0",
+      "size": 5583304,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/cd104985f9099c8124509ec0c19611ddac1025b0"
+    },
+    {
+      "path": "93DA/3DBC.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e12056ae545af1ddaad5bb03113c78baede21b0",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/3e12056ae545af1ddaad5bb03113c78baede21b0"
+    },
+    {
+      "path": "93DA/3DBC.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d4eac6596a24830ab6a40003ae56d610816a7ee",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/6d4eac6596a24830ab6a40003ae56d610816a7ee"
+    },
+    {
+      "path": "93DA/3DBC.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "46a230c381c676de826341ad6dbdcfc6ad10789c",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/46a230c381c676de826341ad6dbdcfc6ad10789c"
+    },
+    {
+      "path": "93DA/3DBC.bin",
+      "mode": "120000",
+      "type": "blob",
+      "sha": "7a5e12c583e61fc722c0970be93cd09af02b35b8",
+      "size": 12,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/7a5e12c583e61fc722c0970be93cd09af02b35b8"
+    },
+    {
+      "path": "93DA/3DBC_cmt.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4156c0b16d98454f17ec493417b19db649edf0cc",
+      "size": 9758,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/4156c0b16d98454f17ec493417b19db649edf0cc"
+    },
+    {
+      "path": "93DA/3DBC_dir.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "998e47bd5219406b7e5704d6c337bf7239dd0d0f",
+      "size": 8798,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/998e47bd5219406b7e5704d6c337bf7239dd0d0f"
+    },
+    {
+      "path": "93DA/3DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd72d23fc6f1db8c29379bde149b722719b5ba23",
+      "size": 651771,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/fd72d23fc6f1db8c29379bde149b722719b5ba23"
+    },
+    {
+      "path": "93DA/dis-sad308",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "dc9f92a73950a8e9cf369bcef8eedec982e987dc",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/dc9f92a73950a8e9cf369bcef8eedec982e987dc"
+    },
+    {
+      "path": "93DA/dis-sad308/3DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "39f951665be2ef560f8a9e466376c02ae688df94",
+      "size": 602131,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/39f951665be2ef560f8a9e466376c02ae688df94"
+    },
+    {
+      "path": "93DA/dis-sad405",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "5984ac4df81512edfde2cef3ad82d52130101cbe",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/5984ac4df81512edfde2cef3ad82d52130101cbe"
+    },
+    {
+      "path": "93DA/dis-sad405/3DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd72d23fc6f1db8c29379bde149b722719b5ba23",
+      "size": 651771,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/fd72d23fc6f1db8c29379bde149b722719b5ba23"
+    },
+    {
+      "path": "93DA/dis-sad406",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "accc52f9e4f77eaafa2f5e5c9b75901a3a79b1d4",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/accc52f9e4f77eaafa2f5e5c9b75901a3a79b1d4"
+    },
+    {
+      "path": "93DA/dis-sad406/3DBC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "87370d4ccb04e6e8b6bdce764c5374d7175b2263",
+      "size": 647893,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/87370d4ccb04e6e8b6bdce764c5374d7175b2263"
+    },
+    {
+      "path": "93DA/initial-memory-state.fods",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "485a1ad06a247c10576b79b32eec97371696b137",
+      "size": 65494,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/485a1ad06a247c10576b79b32eec97371696b137"
+    },
+    {
+      "path": "NGIC9",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9f1cd98dcbd5bfb512a55681d69a78a379f32b11",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/9f1cd98dcbd5bfb512a55681d69a78a379f32b11"
+    },
+    {
+      "path": "NGIC9/12AF_NGIC9A5.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f752838cb989e16072a7d40794840eaddce0c57d",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/f752838cb989e16072a7d40794840eaddce0c57d"
+    },
+    {
+      "path": "NGIC9/12BE_NGIC9B3.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d166068c1287ac18ea6af57a02806d9c23f3b72f",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d166068c1287ac18ea6af57a02806d9c23f3b72f"
+    },
+    {
+      "path": "NGIC9/12BF_NGIC9BE.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "36a92faa7f33b93c06e0112449bb69d613c696b1",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/36a92faa7f33b93c06e0112449bb69d613c696b1"
+    },
+    {
+      "path": "NGIC9/12CD_NGIC9CF.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "94b00865f3a144c10e55d209d09b480cd7ea88d7",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/94b00865f3a144c10e55d209d09b480cd7ea88d7"
+    },
+    {
+      "path": "NGIC9/12FD_NGIC9F9.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8ec0b740df67e6fb51a692ce22cec80c81e63a50",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/8ec0b740df67e6fb51a692ce22cec80c81e63a50"
+    },
+    {
+      "path": "NGIC9/12VC_NGIC9V7.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2d6515ab227145544b035925376de189e3e07091",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/2d6515ab227145544b035925376de189e3e07091"
+    },
+    {
+      "path": "NGIC9/12WD_NGIC9WG.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2f6af86e37c7803799928175e24883a602c58188",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/2f6af86e37c7803799928175e24883a602c58188"
+    },
+    {
+      "path": "NGIC9/12ZE_NGIC9Z4.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c931e2b928287bab1d6c6694165939f74667e534",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/c931e2b928287bab1d6c6694165939f74667e534"
+    },
+    {
+      "path": "NGIC9/22AB_NGIC9AJ.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "591a4e65e1735b64b1bd35b9337a30854f0d072b",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/591a4e65e1735b64b1bd35b9337a30854f0d072b"
+    },
+    {
+      "path": "NGIC9/22VA_NGICA2Z.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b338660383f89d1be2517ba9b4b86b8626d422bf",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/b338660383f89d1be2517ba9b4b86b8626d422bf"
+    },
+    {
+      "path": "NGIC9/BIN-DECODER.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c73bcd3d501fedba8a921c66fee45203088c2575",
+      "size": 2206,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/c73bcd3d501fedba8a921c66fee45203088c2575"
+    },
+    {
+      "path": "NGIC9/NGIC9.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f752838cb989e16072a7d40794840eaddce0c57d",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/f752838cb989e16072a7d40794840eaddce0c57d"
+    },
+    {
+      "path": "NGIC9/NGIC9_cmt.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cd71ba03c34c4d8d0203e22d24a1f9722718f2cf",
+      "size": 848,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/cd71ba03c34c4d8d0203e22d24a1f9722718f2cf"
+    },
+    {
+      "path": "NGIC9/NGIC9_dir.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "55466cea75d00fe97f126d5662b3ab9ba4f6585d",
+      "size": 40667,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/55466cea75d00fe97f126d5662b3ab9ba4f6585d"
+    },
+    {
+      "path": "NGIC9/NGIC9_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1573099a11fd8fbbd6f12746d2c3bf28b2cd3df",
+      "size": 1812703,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e1573099a11fd8fbbd6f12746d2c3bf28b2cd3df"
+    },
+    {
+      "path": "NGIC9/compare",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fd47d8446dc682cb9c024952f95186eda25c6663",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/fd47d8446dc682cb9c024952f95186eda25c6663"
+    },
+    {
+      "path": "NGIC9/compare/12AF_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d6939578317d4543e24936cc3cab823404fe523b",
+      "size": 1493489,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d6939578317d4543e24936cc3cab823404fe523b"
+    },
+    {
+      "path": "NGIC9/compare/12BE_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3085c8c05878b3c62df3987d66d189b8ce4744e9",
+      "size": 1493866,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/3085c8c05878b3c62df3987d66d189b8ce4744e9"
+    },
+    {
+      "path": "NGIC9/compare/12CD_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0908f8a700a9a665e1ef3ecdcb0cc83bffad8e93",
+      "size": 1494206,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0908f8a700a9a665e1ef3ecdcb0cc83bffad8e93"
+    },
+    {
+      "path": "NGIC9/compare/12FD_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1c9a4d30f5a935f2806913a737f6d48b76f55cf3",
+      "size": 1493866,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/1c9a4d30f5a935f2806913a737f6d48b76f55cf3"
+    },
+    {
+      "path": "NGIC9/compare/12VC_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e3fb042885de2d7baa1e76ba30d79a9d20d55c0e",
+      "size": 1494145,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e3fb042885de2d7baa1e76ba30d79a9d20d55c0e"
+    },
+    {
+      "path": "NGIC9/compare/12WD_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8d4720fed38985b5bae3ea423b48af5c6b65a6e0",
+      "size": 1494193,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/8d4720fed38985b5bae3ea423b48af5c6b65a6e0"
+    },
+    {
+      "path": "NGIC9/compare/12ZE_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d1a34952c3d1e71a982fd011eae6442e02d9d393",
+      "size": 1493946,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/d1a34952c3d1e71a982fd011eae6442e02d9d393"
+    },
+    {
+      "path": "NGIC9/compare/22AB_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cb618cc9950b72afd27bd9816c603fa606ceaa59",
+      "size": 1494193,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/cb618cc9950b72afd27bd9816c603fa606ceaa59"
+    },
+    {
+      "path": "NGIC9/compare/22VA_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1ff39c6b3fd0bc5db55781e8c339d4e69a892fd2",
+      "size": 1494010,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/1ff39c6b3fd0bc5db55781e8c339d4e69a892fd2"
+    },
+    {
+      "path": "NGIC9/dis-sad405",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "800bd14b38ab9b7536d27c67a68000586303d15b",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/800bd14b38ab9b7536d27c67a68000586303d15b"
+    },
+    {
+      "path": "NGIC9/dis-sad405/NGIC9_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e1573099a11fd8fbbd6f12746d2c3bf28b2cd3df",
+      "size": 1812703,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/e1573099a11fd8fbbd6f12746d2c3bf28b2cd3df"
+    },
+    {
+      "path": "NGIC9/dis-sad406",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "de2ce4bbd2bb01401b6d1d6554f1ca064006600d",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/de2ce4bbd2bb01401b6d1d6554f1ca064006600d"
+    },
+    {
+      "path": "NGIC9/dis-sad406/NGIC9_lst.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e0c11c74a2fb7ebb87f86ecd79c354da24fc004",
+      "size": 1877173,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/3e0c11c74a2fb7ebb87f86ecd79c354da24fc004"
+    },
+    {
+      "path": "NGIC9/notes",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "81ddb13cbd7693341d6caaa39122b6cac3ccfd9a",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/81ddb13cbd7693341d6caaa39122b6cac3ccfd9a"
+    },
+    {
+      "path": "NGIC9/notes/feature-bits.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7c8641b54a133d4aaafc78d69b9fd35022378850",
+      "size": 3633,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/7c8641b54a133d4aaafc78d69b9fd35022378850"
+    },
+    {
+      "path": "PADDING",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "529fb75b0369cec69e6531585e3835baaf17c5f3",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/529fb75b0369cec69e6531585e3835baaf17c5f3"
+    },
+    {
+      "path": "PADDING/padding.256k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7145947da44cf9920d9c5933187dc96540ecd5ad",
+      "size": 262144,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/7145947da44cf9920d9c5933187dc96540ecd5ad"
+    },
+    {
+      "path": "PADDING/padding.56k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "54ed21f5402097d844c8ea304464c13b498fbd88",
+      "size": 57344,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/54ed21f5402097d844c8ea304464c13b498fbd88"
+    },
+    {
+      "path": "PADDING/padding.64k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4d45d9bb04cf509b8418644bbce290baacb85ac3",
+      "size": 65536,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/4d45d9bb04cf509b8418644bbce290baacb85ac3"
+    },
+    {
+      "path": "PADDING/padding.8k.bin",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4033a70859495e76028b6ef104256ff854ea609",
+      "size": 8192,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/b4033a70859495e76028b6ef104256ff854ea609"
+    },
+    {
+      "path": "Tools",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e834f49f0aa74972f34a27db6c537f4fb338fb26",
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/trees/e834f49f0aa74972f34a27db6c537f4fb338fb26"
+    },
+    {
+      "path": "Tools/README.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "86ed9d3b9e82ac4a51395544938362af915f8801",
+      "size": 47,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/86ed9d3b9e82ac4a51395544938362af915f8801"
+    },
+    {
+      "path": "Tools/SAD.pdf",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3377969e66079bbb9a7162763005481c5a2ef611",
+      "size": 97089,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/3377969e66079bbb9a7162763005481c5a2ef611"
+    },
+    {
+      "path": "Tools/SADX_308.bin",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "0a1f03100874bbd3c4d7fd9d78fd7adec74f7ba8",
+      "size": 58020,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/0a1f03100874bbd3c4d7fd9d78fd7adec74f7ba8"
+    },
+    {
+      "path": "Tools/SADX_405.bin",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "fb64da31d5679b0762e32e7f8cf39e46c715ce0c",
+      "size": 65648,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/fb64da31d5679b0762e32e7f8cf39e46c715ce0c"
+    },
+    {
+      "path": "Tools/SADX_406.bin",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "fcf639adf8ded0347c70feaafd2a3fb249c79ad3",
+      "size": 74604,
+      "url": "https://api.github.com/repos/dantob/aus-eec/git/blobs/fcf639adf8ded0347c70feaafd2a3fb249c79ad3"
+    }
+  ],
+  "truncated": false
+}

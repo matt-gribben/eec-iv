@@ -1,0 +1,65 @@
+role	family	image	callee	inline_bytes	walked_sites	source
+7-byte record helper	ATAFF	RUTH	0:43cb	7	24	sandbox ret; hand trace V3R-21
+7-byte record helper	PYAF2	PYAF246	9:2d11	7	23	sandbox ret
+7-byte record helper	CDAN4	BBS4	8:4669	7	24	sandbox ret
+7-byte record helper	CDAN6	JJE1	8:4669	7	24	sandbox ret
+7-byte record helper	CQAB1	XDT2	8:484c	7	22	sandbox ret
+7-byte record helper	CVAF1	DNL0	9:606c	7	27	sandbox ret
+7-byte record helper	JCOL	JCOL	9:606c	7	27	sandbox ret
+7-byte record helper	MPAL6	ROGER	8:af3c	7	19	sandbox ret
+7-byte record helper	RZASA	MPON	9:6cb3	7	20	sandbox ret
+7-byte record helper	RZAU1	CBR2	9:6c0f	7	20	sandbox ret
+NGIC bank-0 record helper	NGIC9	NGIC9A5	0:42e8	6	28	sandbox ret; dantob #args; NGIC9-h2-2
+NGIC bank-0 record helper	NGIC9	NGIC9A5	0:42e5	4	26	sandbox ret; dantob #args; NGIC9-h2-3
+NGIC bank-0 record helper	NGICA	NGICA2Z	0:42e8	6	28	sandbox ret
+NGIC bank-0 record helper	NGICA	NGICA2Z	0:42e5	4	26	sandbox ret
+NGIC bank-0 record helper	N9XJ6	WADE	0:41f8	6	28	sandbox ret
+NGIC bank-0 record helper	N9XJ6	WADE	0:41f5	4	26	sandbox ret
+NGIC bank-0 record helper	N9XL1	N9XL1N6	0:42e9	6	28	sandbox ret
+NGIC bank-0 record helper	N9XL1	N9XL1N6	0:42e6	4	26	sandbox ret
+function lookup entry	ATAFF	RUTH	8:26aa 8:26b0 8:26b5 8:26ba 8:270d 8:2713 8:2718 8:271d	4	38 5 10 103 44 15 11 195	sandbox ret
+function lookup entry	CCAQA	A4X2	8:36da 8:36e0 8:36e5 8:36ea 8:373d 8:3743 8:3748 8:374d	4	28 6 10 58 18 6 7 96	sandbox ret
+function lookup entry	CDAN4	BBS4	8:258a 8:2590 8:2595 8:259a 8:25ed 8:25f3 8:25f8 8:25fd	4	34 6 12 77 28 8 14 152	sandbox ret
+function lookup entry	CDAN6	JJE1	8:258a 8:2590 8:2595 8:259a 8:25ed 8:25f3 8:25f8 8:25fd	4	34 6 12 77 28 8 14 152	sandbox ret
+function lookup entry	CQAB1	XDT2	8:2ecf 8:2ed5 8:2eda 8:2edf 8:2f32 8:2f38 8:2f3d 8:2f42	4	30 6 12 75 28 8 14 155	sandbox ret
+function lookup entry	NGIC9	NGIC9A5	8:4653 8:4659 8:465e 8:4663 8:46fd 8:4703 8:4708 8:470d	4	11 2 5 21 9 2 6 86	sandbox ret; dantob #args
+function lookup entry	NGICA	NGICA2Z	8:4653 8:4659 8:465e 8:4663 8:46fd 8:4703 8:4708 8:470d	4	11 2 5 21 9 2 6 86	sandbox ret
+function lookup entry	N9XJ6	WADE	8:3d55 8:3d5b 8:3d60 8:3d65 8:3dff 8:3e05 8:3e0a 8:3e0f	4	9 2 5 21 8 2 6 81	sandbox ret
+function lookup entry	N9XL1	N9XL1N6	8:4482 8:4488 8:448d 8:4492 8:452c 8:4532 8:4537 8:453c	4	13 2 5 21 8 2 6 84	sandbox ret
+function lookup entry	P3MA	P3M	8:5ad2 8:5ad7 8:5ada 8:5add 8:5b48 8:5b4d 8:5b50 8:5b53	4	22 5 6 48 12 4 3 67	sandbox ret
+calibration-word fetch	ATAFF	RUTH	8:7a23 8:7a88 8:7c08	2	76 1 128	sandbox ret
+calibration-word fetch	PYAF2	PYAF246	0:deb0 0:e07a 0:e13e	2	147 19 130	sandbox ret
+calibration-word fetch	CDAN4	BBS4	8:7a7e 8:7ae3 8:7c70	2	67 2 132	sandbox ret
+calibration-word fetch	CDAN6	JJE1	8:7a7a 8:7adf 8:7c6c	2	67 2 132	sandbox ret
+calibration-word fetch	CQAB1	XDT2	8:831c 8:8381 8:850e	2	66 2 126	sandbox ret
+calibration-word fetch	CVAF1	DNL0	0:fa8f 0:fc46 0:fd01	2	144 2 162	sandbox ret
+calibration-word fetch	JCOL	JCOL	0:fa8f 0:fc46 0:fd01	2	142 2 162	sandbox ret
+calibration-word fetch	MPAL6	ROGER	0:f97f 0:fb4a 0:fc0f	2	113 1 101	sandbox ret
+calibration-word fetch	RZASA	MPON	0:f887 0:fa6c 0:fb37	2	177 19 187	sandbox ret
+calibration-word fetch	RZAU1	CBR2	0:f886 0:fa6b 0:fb36	2	178 19 188	sandbox ret
+calibration-word fetch	NGIC9	NGIC9A5	0:4b7f 0:513b 0:5321 0:4b0e 0:4b13	2	21 64 24 1 1	sandbox ret; dantob #args
+calibration-word fetch	CCAQA	A4X2	8:34f2 8:85cf 8:862e 8:9b2d 8:d41a	2	18 42 1 7 10	sandbox ret
+calibration-word fetch	P3MA	P3M	8:3107 8:3457	2	20 2	sandbox ret
+count-prefixed copy	ATAFF	RUTH	8:7ec1	1	7	sandbox ret
+count-prefixed copy wrapper	ATAFF	RUTH	0:8525 0:87d5 0:8857 0:8961 0:898a 0:8994 0:89c7 0:8a7b	3 7 4 6 9 9 9 9	56 8 1 2 2 1 1 1	sandbox ret
+count-prefixed copy	PYAF2	PYAF246	0:de0d	1	6	sandbox ret
+count-prefixed copy wrapper	PYAF2	PYAF246	0:cb04 0:cb8c 0:cb9d 0:dc4b 0:dcd0 0:dd28	9 4 4 4 7 7	2 1 1 1 9 1	sandbox ret
+count-prefixed copy	CDAN4	BBS4	8:94d2	1	9	sandbox ret
+count-prefixed copy wrapper	CDAN4	BBS4	8:708d 8:74da 8:755a 8:75ea 8:75f3 8:7621 8:773d 8:7766 8:779c	3 7 4 6 9 9 6 9 9	65 8 1 1 1 1 1 2 1	sandbox ret
+count-prefixed copy	CQAB1	XDT2	8:a51e	1	9	sandbox ret
+count-prefixed copy wrapper	CQAB1	XDT2	8:792b 8:7d78 8:7df8 8:7e88 8:7e91 8:7ebf 8:7fdb 8:8004 8:803a	3 7 4 6 9 9 6 9 9	54 8 1 1 1 1 1 2 1	sandbox ret
+count-prefixed copy	CVAF1	DNL0	8:7827	1	6	sandbox ret
+count-prefixed copy wrapper	CVAF1	DNL0	0:e9be 0:ea4a 0:ea5d 0:eaef 0:eafb 0:f8d4 0:f94c	9 4 4 9 9 4 7	2 1 1 2 1 1 8	sandbox ret (0:eaef one site by slot)
+count-prefixed copy	MPAL6	ROGER	0:f8dc	1	6	sandbox ret
+count-prefixed copy wrapper	MPAL6	ROGER	0:e584 0:e60c 0:e61d 0:f72c 0:f7b1 0:f809	9 4 4 4 7 7	2 1 1 1 9 1	sandbox ret
+count-prefixed copy	RZASA	MPON	0:f7e4	1	6	sandbox ret
+count-prefixed copy wrapper	RZASA	MPON	0:e4a4 0:e52e 0:e53f 0:f60e 0:f69d 0:f6f5	9 4 4 4 7 7	2 1 1 1 9 1	sandbox ret
+count-prefixed copy	CCAQA	A4X2	8:9aa7	1	7	sandbox ret
+count-prefixed copy wrapper	CCAQA	A4X2	8:7bca 8:80d1 8:8144 8:8238 8:825d 8:8265 8:8291 8:833e	2	50 7 1 2 2 1 1 1	sandbox ret
+count-prefixed copy	P3MA	P3M	8:3226	1	1	sandbox ret
+count-prefixed copy wrapper	P3MA	P3M	8:38af	10	1	sandbox ret
+NGIC bank-0 self-test helper	NGIC9	NGIC9A5	0:420d 0:4258 0:4295 0:432d 0:435d 0:51cc	8 6 6 4 8 4	6 10 1 6 14 13	sandbox slot/ret; dantob #args
+returns to caller's caller	CVAF1	DNL0	8:e469	up	1	sandbox up
+returns to caller's caller	MPAL6	ROGER	8:c76c	up	1	sandbox up
+returns to caller's caller	NGIC9	NGIC9A5	8:8ea4	up	1	sandbox up
+returns to caller's caller	P3MA	P3M	8:2f38	up	1	sandbox up

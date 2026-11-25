@@ -1,0 +1,2 @@
+RUTH instructions 36531 bytes per bank {0: 34250, 1: 122, 8: 52001, 9: 28196} stops 3 gaps 801 gap bytes 6494
+#### 0:21c0 p30: 0 instructions
