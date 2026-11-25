@@ -1,0 +1,209 @@
+# UK MOT vehicle-specific catalyst-test limits, the 204 Ford rows of Annex Section I
+# source: DfT/DVSA, In-service exhaust emission standards for road vehicles, 19th edition: https://assets.publishing.service.gov.uk/media/5a81bcf5ed915d74e6233d90/in-service-exhaust-emission-standards-for-road-vehicles-19th-edition.pdf
+# units: CO % vol, HC ppm (hexane), lambda, rpm, oil temperature C; the test is inservice.toml [test.uk_mot_cat]
+# licence: Open Government Licence v3.0, Crown copyright
+group,engine,idle_co_max_pct,idle_rpm_min,idle_rpm_max,fast_co_max_pct,fast_hc_max_ppm,lambda_min,lambda_max,fast_rpm_min,fast_rpm_max,min_oil_c
+Ka Engine Type HCS / ENDURA-E,1.3l Engine Code JJ,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Ka Engine Type HCS / ENDURA-E,1.3l Engine Code J4,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Ka Engine Type DURATEC 8V,1.3l Engine Code A9,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Ka Engine Type DURATEC 8V,1.2l Engine Code AAA,0.3,700,800,0.2,200,0.97,1.03,2100,2700,80
+Ka Engine Type DURATEC 8V,1.2l Engine Code ABA,0.3,650,850,0.2,200,0.97,1.03,2100,2700,80
+Sport Ka Engine Type DURATEC 8V,1.6l Engine Code CD,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Street Ka Engine Type DURATEC 8V,1.6l Engine Code CDR,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Ka+ Engine Type DURATEC,1.2l Engine Code YSK,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Ka+ Engine Type DURATEC,1.2l Engine Code B2K,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Ka+ Engine Type DURATEC,1.5l Engine Code UEK,0.3,830,930,0.2,200,0.95,1.03,2800,3100,80
+Fiesta Engine Type HCS and HCS / ENDURA-E,1.1l Engine Code G6,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type HCS and HCS / ENDURA-E,1.3l Engine Code J6,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type HCS and HCS / ENDURA-E,1.3l Engine Code J4,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type HCS and HCS / ENDURA-E,1.3l Engine Code JJ,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type CVH and CVH / PTE,1.4l Engine Code F6 Manual,0.5,870,930,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type CVH and CVH / PTE,1.4l Engine Code F6 Automatic,0.5,800,900,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type CVH and CVH / PTE,1.4l Engine Code F4,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type CVH and CVH / PTE,1.6l Engine Code LJ,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type ZETEC,1.6l Engine Code L1,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type ZETEC,1.8l Engine Code RD,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type ZETEC,1.8l Engine Code RQ,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type ZETEC-S,1.25l Engine Code DH,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type ZETEC-S,1.4l Engine Code FH,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Fiesta Engine Type DURATEC 8V,1.3l Engine Code A9J,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.25l Engine Code FUJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.25l Engine Code SNJ,0.3,700,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.25l Engine Code STJ,0.3,700,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.4l Engine Code FXJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.4l Engine Code SPJ,0.3,700,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.4l Engine Code RTJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.5l Engine Code UEJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC 16V,Fiesta 1.6l Engine Code FYJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fiesta Engine Type DURATEC VI VCT,1.6l Engine Code HXJ,0.3,700,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC VI VCT,1.6l Engine Code U5J,0.3,700,800,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC-HE,2.0l Engine Code N4J,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC,1.0l Engine Code XMJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type DURATEC,1.0l Engine Code P4J,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type EcoBoost,1.0l Engine Code SFJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type EcoBoost,1.0l Engine Code M1J,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type EcoBoost,1.6l Engine Code JTJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Fiesta Engine Type EcoBoost,1.6l Engine code YYJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Fusion Engine Type DURATEC 16V,1.4l Engine Code FXJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Fusion Engine Type DURATEC 16V,1.6l Engine Code FYJ,0.3,700,800,0.2,200,0.97,1.03,2800,3100,80
+Puma Engine Type ZETEC-S,1.4l Engine Code FH,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Puma Engine Type ZETEC-S,1.6l Engine Code L1,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Puma Engine Type ZETEC-S,1.7l Engine Code MH,0.5,800,900,0.3,200,0.95,1.09,2800,3100,80
+B-Max Engine Type EcoBoost,1.0l Engine Code SFJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+B-Max Engine Type EcoBoost,1.0l Engine Code M1J,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+B-Max Engine Type EcoBoost,1.0l Engine Code YYJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+B-Max Engine Type DURATEC 16V,1.4l Engine Code SPJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+B-Max Engine Type DURATEC 16V,1.4l Engine Code RTJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+B-Max Engine Type DURATEC VI VCT,1.6l Engine Code IQJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Ecosport Engine Type EcoBoost,1.0l Engine Code YYJ,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Ecosport Engine Type EcoBoost,1.0l Engine Code M1J,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Ecosport Engine Type DURATEC 16V,1.5l Engine Code UEJ,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Escort/Orion Engine Type HCS and HCS / ENDURA-E,1.3l Engine Code J6,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type HCS and HCS / ENDURA-E,1.3l Engine Code J4,0.5,800,900,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type CVH and CVH / PTE,1.4l Engine Code F6 Manual,0.5,870,930,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type CVH and CVH / PTE,1.4l Engine Code F6 Automatic,0.5,800,900,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type CVH and CVH / PTE,1.4l Engine Code F4,0.5,840,900,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type CVH and CVH / PTE,1.6l Engine Code LJ,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type ZETEC and ZETEC-E,1.6l Engine Code L1,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type ZETEC and ZETEC-E,1.8l Engine Code RD,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type ZETEC and ZETEC-E,1.8l Engine Code RK,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type ZETEC and ZETEC-E,1.8l Engine Code RQ,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type DOHC 16V,2.0l Engine Code N7,0.5,900,1000,0.3,200,0.95,1.09,2800,3100,80
+Escort/Orion Engine Type DOHC (Cosworth),2.0l Engine Code N5*,0.5,800,950,0.3,200,0.95,1.09,2800,3100,80
+Focus Engine Type ZETEC-S,1.4l Engine Code FXD,0.5,680,800,0.3,200,0.95,1.09,2800,3100,80
+Focus Engine Type ZETEC-S,1.6l Engine Code FYD,0.5,680,800,0.3,200,0.95,1.09,2800,3100,80
+Focus Engine Type ZETEC-E,1.8l Engine Code EYD,0.5,680,800,0.3,200,0.95,1.09,2800,3100,80
+Focus Engine Type ZETEC-E,2.0l Engine Code EDD,0.5,680,800,0.3,200,0.95,1.09,2800,3100,80
+Focus Engine Type ZETEC-E,2.0l Engine Code ALD (ST170),0.3,800,900,0.2,200,0.97,1.03,2800,3100,80
+Focus Engine Type ZETEC-E,2.0l Engine Code HMD Turbo,0.3,800,900,0.2,200,0.95,1.03,2800,3100,80
+Focus Engine Type DURATEC VI VCT,1.6l Engine Code SID,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC 16V,1.4l Engine Code ASD,0.3,725,825,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC 16V,1.6l Engine Code HWD Manual,0.3,675,775,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC 16V,1.6l Engine Code HWD Automatic,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC 16V VCT,1.6l Engine Code HXD,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC-HE,1.8l Engine Code QQD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+2005MY Focus Engine Type DURATEC-HE,2.0l Engine Code AOD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+2006MY Focus Engine Type DURATEC-HE FFV,1.8l Engine code Q7D,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+2006MY Focus Engine Type DURATEC VCT 20V TURBO,2.5l Engine Code HYD,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type DURATEC 16V HPDC,1.6l Engine Code SHD Automatic,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type DURATEC 16V HPDC,1.6l Engine Code SHD Manual,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+Focus Vignale Engine Type DURATEC-HE,2.0l Engine Code AOD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+Focus Vignale Engine Type DURATEC 16V,1.6l Engine Code HWD Manual,0.3,675,775,0.2,200,0.97,1.03,2500,3000,80
+Focus RS Engine Type DURATEC 20V VCT Turbo,2.5l Engine Code JZD,0.3,620,720,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type DURATEC 16V VCT,1.6l Engine Code IQD,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type DURATEC 16V VCT,1.6l Engine Code PND,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type DURATEC 16V VCT,1.6l Engine Code XTD,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.0l Engine Code M1D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.0l Engine Code M2D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.0l Engine Code SFD,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.5l Engine Code M8D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.5l Engine Code M9D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.6l DI Engine Code JQD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.6l DI Engine Code JTD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,1.6l Engine Code YUD,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,2.0l Engine Code SFD,0.3,550,750,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type EcoBoost,2.3l Engine Code YVD,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type GDi 16V VCT,2.0l Engine Code MGD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type GDTi 16V VCT,1.5l Engine Code M8D,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type GDTi 16V VCT,1.5l Engine Code M9D,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Focus Engine Type GDTi 16V VCT,2.0l Engine Code R9D,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC 16V,1.6l Engine Code HWD,0.3,675,775,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC 16V VCT,1.6l Engine Code HXD,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC 16V VCT,1.6l Engine Code IQD,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC 16V VCT,1.6l Engine Code PND,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC 16V VCT,1.6l Engine Code XTD,0.3,700,900,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC-HE,1.8l Engine Code CSD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC-HE,1.8l Engine Code QQD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+C-Max Engine Type DURATEC-HE,2.0l Engine Code AOD,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type DURATEC-HE FFV,1.8l Engine Code Q7D,0.3,650,750,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type DURATEC 16V HPDC,1.6l Engine Code SHD,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type DURATEC VI VCT,1.6l Engine Code SID,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.0l Engine Code M1D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.0l Engine Code M2D,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.5l Engine Code M8D,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.5l Engine Code M9D,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.6l DI Engine Code JQD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+C-MAX Engine Type EcoBoost,1.6l DI Engine Code JTD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type DURATEC-HE,2.0l Engine Code AOW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type DURATEC-HE,2.0l Engine Code TNW,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type DURATEC-HE,2.3l Engine Code SEW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type DURATEC VCT 20V Turbo,2.5l Engine Code HUW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type DURATEC-HE FVV,2.0l Engine Code TBW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type EcoBoost,1.5l Engine Code UNC,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type EcoBoost,1.6l DI Engine Code JTW,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+S-MAX Engine Type EcoBoost,2.0l DI Engine Code R9C,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Sierra Engine Type CVH,1.6l Engine Code L6,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Sierra Engine Type ICVH,1.8l Engine Code R6,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Sierra Engine Type DOHC (Use engine code found on front of engine not on VIN plate),2.0l Engine Code N9C,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Sierra Engine Type DOHC (Cosworth),2.0l Engine Code N5*,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Sierra Engine Type V6,2.9l Engine Code B4,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type ZETEC,1.6l Engine Code L1,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type ZETEC,1.8l Engine Code RK Manual,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type ZETEC,1.8l Engine Code RK Automatic,0.5,660,760,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type ZETEC,2.0l Engine Code NG Manual,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type ZETEC,2.0l Engine Code NG Automatic,0.5,660,760,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type V6 DURATEC,2.5l Engine Code SE,0.5,670,770,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type V6 DURATEC,2.5l Engine Code SG,0.5,670,770,0.3,200,0.95,1.09,2800,3100,80
+Mondeo Engine Type DURATEC VI VCT,1.6l Engine Code RHB,0.3,700,800,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC VI VCT,1.6l Engine Code PNB,0.3,700,800,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC VCT 20V TURBO,2.5l Engine Code HUB,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC-FFV,2.0l Engine Code TBB,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC-HE,2.0l Engine Code AOB,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC-HE,2.0l Engine Code TNB,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type DURATEC-HE,2.3l Engine Code SEB,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+2000 MY Mondeo Engine Type DURATEC-HE,1.8l Engine Code CGB,0.5,675,725,0.3,200,0.95,1.09,2800,3100,80
+2000 MY Mondeo Engine Type DURATEC-HE,1.8l Engine Code CHB,0.5,675,725,0.3,200,0.95,1.09,2800,3100,80
+2000 MY Mondeo Engine Type DURATEC-HE,2.0l Engine Code CJB,0.5,675,725,0.3,200,0.95,1.09,2800,3100,80
+2000 MY Mondeo Engine Type DURATEC-HE SCi,1.8l Engine Code CFB,0.3,725,775,0.2,200,0.95,1.03,3800,4200,80
+2000 MY Mondeo Engine Type V6 DURATEC 24V,2.5l Engine Code LCB,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+2000 MY Mondeo Engine Type V6 DURATEC 24V,3.0l Engine Code MEB,0.5,670,770,0.3,200,0.95,1.03,2800,3100,80
+2000 MY Mondeo Engine Type V6 DURATEC 24V,3.0l Engine Code REB,0.3,670,770,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,1.0l DI Engine Code M1C,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,1.5l Engine Code UNC,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,1.6l DI Engine Code JTB,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,2.0l DI Engine Code TNB,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,2.0l DI Engine Code TPB,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Mondeo Engine Type EcoBoost,2.0l DI Engine Code R9C,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Probe Engine Type I4 16V,2.0l Engine Code FS,0.5,650,750,0.3,200,0.95,1.09,2800,3100,80
+Probe Engine Type V6 24V,2.5l Engine Code KL,0.5,600,700,0.3,200,0.95,1.09,2800,3100,80
+Cougar Engine Type ZETEC-E,2.0l Engine Code EDB Manual,0.5,830,930,0.3,200,0.95,1.09,2800,3100,80
+Cougar Engine Type ZETEC-E,2.0l Engine Code EDB Automatic,0.5,660,760,0.3,200,0.95,1.09,2800,3100,80
+Cougar Engine Type V6 DURATEC-VE,2.5l Engine Code LCB,0.5,675,775,0.3,200,0.95,1.09,2800,3100,80
+Cougar Engine Type V6 DURATEC-VE,2.5l Engine Code MAB,0.5,675,775,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type DOHC 8V,2.0l Engine Code N9D (Use engine code found on front of engine not on VIN plate),0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type DOHC 8V,2.0l Engine Code NS,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type DOHC 16V,2.0l Engine Code N3,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type DOHC 16V,2.3l Engine Code Y5,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type V6 12V,2.9l Engine Code BR,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Granada/Scorpio Engine Type V6 (Cosworth) 24V,2.9l Engine Code BO,0.5,675,775,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type DOHC 8V,2.0l Engine Code NS - less than 7 seat model,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type DOHC 16V,2.3l Engine Code Y5 - less than 7 seat model,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type CD-V6 24V,2.8l Engine Code AA - less than 7 seat model,0.5,650,750,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type CD-V6 24V,2.8l Engine Code AM - less than 7 seat model,0.5,650,750,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type CD-V6 24V,2.8l Engine Code AY - less than 7 seat model,0.5,650,750,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type DOHC,2.0l Engine Code ZVS - less than 7 seat model,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type DOHC,2.3l Engine Code E5S - less than 7 seat model,0.5,825,925,0.3,200,0.95,1.09,2800,3100,80
+Galaxy Engine Type DURATEC-HE,2.0l Engine Code AOW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type DURATEC-HE,2.3l Engine Code SEW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type DURATEC-HE,2.0l Engine Code TNW,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type DURATEC-HE FVV,2.0l Engine Code TBW,0.3,750,850,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type EcoBoost,1.5l Engine Code UNC,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type EcoBoost,1.6l DI Engine Code JTW,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Galaxy Engine Type EcoBoost,2.0l DI Engine Code R9C,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type DURATEC VCT 20V Turbo,2.5l Engine Code HYB,0.3,625,825,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type EcoBoost,1.5l Engine Code M8M,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type EcoBoost,1.5l Engine Code M9M,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type EcoBoost,1.5l Engine Code BNM,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type EcoBoost,1.6l DI Engine Code JQD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Kuga Engine Type EcoBoost,1.6l DI Engine Code JTD,0.3,650,850,0.2,200,0.97,1.03,2500,3000,80
+Maverick Engine Type OHC 12V,2.4l Engine Code KA,0.5,750,850,0.3,200,0.95,1.09,2800,3100,80
+Maverick Engine Type ZETEC-E 16V,2.0l Engine Code YF,0.5,700,800,0.3,200,0.95,1.03,2800,3100,80
+Maverick Engine Type DURATEC-V6,3.0l Engine Code AJ,0.5,700,800,0.3,200,0.95,1.03,2800,3100,80
+Transit / Tourneo Engine Type OHC,2.0l Engine Code NC,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Transit / Tourneo Engine Type DOHC 8V,2.0l Engine Code NS,0.5,825,975,0.3,200,0.95,1.09,2800,3100,80
+Transit / Tourneo Engine Type V6,2.9l Engine Code BR,0.5,850,950,0.3,200,0.95,1.09,2800,3100,80
+Transit / Tourneo Connect Engine Type ZETEC-E / DURATEC,1.8l Engine Code EYP,0.5,670,730,0.3,200,0.95,1.03,2800,3100,80
+Transit / Tourneo Connect Engine Type EcoBoost,1.0l DI Engine Code M2G,0.3,660,860,0.2,200,0.97,1.03,2500,3000,80
+Transit / Tourneo Engine Type DOHC 16V,2.3l Engine Code E5F,0.5,825,975,0.3,200,0.95,1.09,2800,3100,80
+Transit / Tourneo Engine Type DOHC DURATEC HE,2.3l Engine Code GZF,0.3,700,800,0.2,200,0.97,1.03,1950,2050,80
+Transit Courier Engine Type EcoBoost,1.0l Engine Code SFC,0.3,760,960,0.2,200,0.97,1.03,2500,3000,80

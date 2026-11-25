@@ -1,0 +1,416 @@
+# ---------------------------------------------------------------------------------------- tolerances
+# Speed-trace tolerance per regulation. above/below in the trace's unit; window_s: the band is
+# taken from the highest and lowest trace points within +/- window_s of each instant;
+# max_excursion_s: the longest excursion allowed on one occasion; max_count: excursions allowed
+# per test (absent: no count is set). A vehicle that cannot follow at full throttle is not in
+# violation (every text below says so in its own words).
+
+[tolerance.us_trace]
+above = 2.0
+below = 2.0
+unit = "mph"
+window_s = 1.0
+max_excursion_s = 2.0
+label = "FACT"
+src = "cfr1066_425; cfr86_115_78"
+note = "1066.425(b): 'The upper limit is 2.0 mi/hr higher than the highest point on the trace within 1.0 s of the given point in time'; variations beyond the limits 'are acceptable for up to 2.0 seconds on any occasion' when documented; a vehicle that cannot keep up at full power is not outside the limits; otherwise void the test."
+
+[tolerance.im240]
+above = 2.0
+below = 2.0
+unit = "mph"
+window_s = 1.0
+max_excursion_s = 2.0
+void_distance_error_mi = 0.05
+stall_voids = true
+rejected_above_stalls = 3
+label = "FACT"
+src = "epa_im240; cfr51S_appE"
+note = "Driver's trace judged per 86.115-78(b); a distance error over 0.05 mi voids; a stall voids and gives a new test; more than 3 stalls rejects."
+
+[tolerance.r83]
+above = 2.0
+below = 2.0
+unit = "kmh"
+window_s = 1.0
+max_excursion_s = 0.5
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a 6.1.3.4-6.1.3.5: +/- 2 km/h and +/- 1 s; larger speed excursions are accepted during phase changes for no more than 0,5 s each; a vehicle decelerating faster without its brakes follows 6.4.4.3. Here max_excursion_s is the phase-change allowance."
+
+[tolerance.wltp]
+above = 2.0
+below = 2.0
+unit = "kmh"
+window_s = 1.0
+max_excursion_s = 1.0
+max_count = 10
+indices = { iwr_pct = [-2.0, 4.0], rmsse_kmh = 1.3, label = "FACT", src = "au_adr111", note = "UN R154 Level 1A, Tolerance (3); the UK text's ranges are in Sub-Annex 7, not read (UNKNOWN for the UK text); the IWR and RMSSE formulas (Annex B7 para 7) were not read" }
+label = "FACT"
+src = "uk_1151_sub6; au_adr111"
+note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; both texts also require the IWR and RMSSE drive-trace indices (indices)."
+
+[tolerance.ece15_1983]
+label = "UNKNOWN"
+src = "eu_83_351"
+note = "83/351/EEC's tolerance text was not read. A routine uses r83 and says so (INFERENCE: 91/441/EEC kept the elementary urban cycle)."
+
+# ---------------------------------------------------------------------------------------- gears
+# Gear rules. A `table` rule gives the gear and clutch per operation on the trace clock (gear "N"
+# is neutral with the clutch engaged, "1-2" a two-second change at constant speed; clutch "out"
+# is the clutch disengaged). A `schedule` rule gives shift points. A `computed` rule names the
+# method that sets gears per vehicle. A `manufacturer` rule leaves the points to the vehicle's
+# own recommendation.
+
+[gears.nedc_manual_ece15]
+rule = "table"
+trace = "nedc_ece15"
+ops = [
+  { from_s = 0, to_s = 6, gear = "N", clutch = "in" },
+  { from_s = 6, to_s = 11, gear = "1", clutch = "out" },
+  { from_s = 11, to_s = 23, gear = "1", clutch = "in" },
+  { from_s = 23, to_s = 25, gear = "1", clutch = "in" },
+  { from_s = 25, to_s = 28, gear = "1", clutch = "out" },
+  { from_s = 28, to_s = 44, gear = "N", clutch = "in" },
+  { from_s = 44, to_s = 49, gear = "1", clutch = "out" },
+  { from_s = 49, to_s = 54, gear = "1", clutch = "in" },
+  { from_s = 54, to_s = 56, gear = "1-2", clutch = "out" },
+  { from_s = 56, to_s = 93, gear = "2", clutch = "in" },
+  { from_s = 93, to_s = 96, gear = "2", clutch = "out" },
+  { from_s = 96, to_s = 112, gear = "N", clutch = "in" },
+  { from_s = 112, to_s = 117, gear = "1", clutch = "out" },
+  { from_s = 117, to_s = 122, gear = "1", clutch = "in" },
+  { from_s = 122, to_s = 124, gear = "1-2", clutch = "out" },
+  { from_s = 124, to_s = 133, gear = "2", clutch = "in" },
+  { from_s = 133, to_s = 135, gear = "2-3", clutch = "out" },
+  { from_s = 135, to_s = 176, gear = "3", clutch = "in" },
+  { from_s = 176, to_s = 178, gear = "3-2", clutch = "out" },
+  { from_s = 178, to_s = 185, gear = "2", clutch = "in" },
+  { from_s = 185, to_s = 188, gear = "2", clutch = "out" },
+  { from_s = 188, to_s = 195, gear = "N", clutch = "in" },
+]
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a Table 1 gear column (PM = neutral, clutch engaged; K1, K2 = first or second gear, clutch disengaged), with 6.1.3.1: a vehicle whose first gear tops out below 15 km/h, or whose handbook says to start in second, uses second, third and fourth; 6.4.4: clutch disengaged below 10 km/h or at engine idle speed, brakes used if the deceleration is too slow. Transcribed in the cycle research; not re-read in this pass."
+
+[gears.nedc_manual_eudc]
+rule = "table"
+trace = "nedc_eudc"
+ops = [
+  { from_s = 0, to_s = 20, gear = "1", clutch = "out" },
+  { from_s = 20, to_s = 25, gear = "1", clutch = "in" },
+  { from_s = 25, to_s = 27, gear = "1-2", clutch = "out" },
+  { from_s = 27, to_s = 36, gear = "2", clutch = "in" },
+  { from_s = 36, to_s = 38, gear = "2-3", clutch = "out" },
+  { from_s = 38, to_s = 46, gear = "3", clutch = "in" },
+  { from_s = 46, to_s = 48, gear = "3-4", clutch = "out" },
+  { from_s = 48, to_s = 61, gear = "4", clutch = "in" },
+  { from_s = 61, to_s = 115, gear = "5", clutch = "in" },
+  { from_s = 115, to_s = 201, gear = "4", clutch = "in" },
+  { from_s = 201, to_s = 370, gear = "5", clutch = "in" },
+  { from_s = 370, to_s = 380, gear = "5", clutch = "out" },
+  { from_s = 380, to_s = 400, gear = "N", clutch = "in" },
+]
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a Table 2 gear column: 70 km/h and above in fifth; the 70 to 50 km/h deceleration 4 s in fifth then 4 s in fourth; the final deceleration from 50 km/h clutch disengaged (K5); overdrive the driver can switch is in action for Part Two (6.1.3.3); a gearbox of more than five gears uses the extra gears as the manufacturer recommends (Table 2 note)."
+
+[gears.nedc_auto]
+rule = "drive"
+traces = ["nedc_ece15_auto", "nedc_eudc_auto", "nedc_full_auto"]
+label = "FACT"
+src = "un_r83; eu_91_441"
+note = "R83 Annex 4a 6.1.3.2 (= 91/441/EEC Annex III 2.3.3): the highest gear (Drive); the gear-change points of Tables 1 and 2 do not apply; acceleration continues along the straight line from the end of each idle to the next steady speed."
+
+[gears.us_manual]
+rule = "manufacturer"
+label = "FACT"
+src = "cfr86_128_79; epa_ssguide"
+note = "86.128-79: shift 'in accordance with procedures which are representative of shift patterns that may reasonably be expected to be followed by vehicles in use'; accelerator released during each shift; decelerations in gear, clutch engaged; on decelerations to zero the clutch is depressed below 15 mph (24.1 km/h) or at roughness or imminent stall; idles under 1 min in gear with the clutch disengaged (the first idle and idles over 1 min may be in neutral, in gear at least 5 s before the idle ends). The FTP driver's guide puts the transmission in gear at t = 15 s."
+declutch_below_mph = 15.0
+
+[gears.us_auto]
+rule = "drive"
+label = "FACT"
+src = "cfr86_128_79"
+note = "Automatic transmissions are run in the manufacturer's recommended drive position; the vehicle's own shift logic picks the gears."
+
+[gears.im240_manual]
+rule = "schedule"
+trace = "us_im240"
+shifts = [
+  { t_s = 9.3, mph = 15, shift = "1-2" },
+  { t_s = 47.0, mph = 25, shift = "2-3" },
+  { t_s = 87.9, mph = 15, shift = "declutch" },
+  { t_s = 101.6, mph = 15, shift = "1-2" },
+  { t_s = 105.5, mph = 25, shift = "2-3" },
+  { t_s = 119.0, mph = 17, shift = "3-2" },
+  { t_s = 145.8, mph = 25, shift = "2-3" },
+  { t_s = 163.6, mph = 40, shift = "3-4" },
+  { t_s = 167.0, mph = 45, shift = "4-5" },
+  { t_s = 180.0, mph = 50, shift = "5-6" },
+  { t_s = 234.5, mph = 15, shift = "declutch" },
+]
+label = "FACT"
+src = "epa_im240"
+note = "EPA420-R-00-007: 'inspectors shall shift gears according to the following shift schedule' (speed and nominal cycle time). A five-speed gearbox stays in fifth at the 5-6 point (INFERENCE)."
+
+[gears.wltp]
+rule = "computed"
+text = "r154"
+texts = ["r154", "uk_2017_1151"]
+inputs = ["rated power and speed", "idle speed", "gear count and n/v per gear", "road load f0 f1 f2", "test mass", "full-load power curve from n_min_drive to n_max", "optional ASM up to 50 %"]
+label = "FACT"
+src = "au_adr111; uk_1151_sub2"
+note = "Gears and clutch per second from the vehicle's own data (UN R154 Annex B2; 2017/1151 Sub-Annex 2): SM = 10 %, kr = 1.03, n_min_drive 1.15 x n_idle for 1 to 2 and 0.9 x n_idle in second, n_idle + 0.125 x (n_rated - n_idle) above second, then the correction rules (a)-(f). The two texts differ in places (UK: rules re-checked three times, the (b) window searched backward; R154: (a) applied twice first, re-checked twice, the window searched forward); `text` picks one and the result records which."
+
+# ---------------------------------------------------------------------------------------- procedures
+# A test as the regulation runs it. legs run in order: soak (engine off), start, idle, drive (a
+# trace slice on its own clock), precondition. phases are what is sampled and reported (bags),
+# on the drive trace's clock. weighting turns phases into the reported figure. Results are in the
+# limit row's units (US g/mi; EU, UK and AU g/km; pre-Euro EU g/test).
+
+[procedure.ftp75]
+name = "FTP-75 (UDDS cold start, 10 min soak, hot start)"
+regions = ["US", "US-CA", "AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, max_s = 129600, ambient_c = [20, 30], label = "FACT", src = "cfr86_135_12; cfr1066_801" },
+  { kind = "start", start = "cold", label = "FACT", src = "cfr1066_425", note = "sampling starts before the engine; the driver's trace starts when the engine starts" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 0, to_s = 1369, label = "FACT", src = "cfr86_135_12" },
+  { kind = "soak", engine = "off", s = 600, label = "FACT", src = "cfr86_135_12", note = "the hot start follows the cold start by 10 minutes" },
+  { kind = "start", start = "hot", label = "FACT", src = "cfr86_135_12" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874, label = "FACT", src = "cfr86_135_12" },
+]
+phases = [
+  { name = "ct", trace = "us_ftp75_drive", from_s = 0, to_s = 505 },
+  { name = "s", trace = "us_ftp75_drive", from_s = 505, to_s = 1369 },
+  { name = "ht", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874 },
+]
+weighting = { formula = "0.43 x (Yct + Ys) / (Dct + Ds) + 0.57 x (Yht + Ys) / (Dht + Ds)", ct = 0.43, ht = 0.57, label = "FACT", src = "cfr86_144_94" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_135_12; cfr86_144_94; carb_leviii_tp; au_summary_2022"
+note = "California uses the same schedules (CARB's test procedures adopt 40 CFR 86 Subpart B and Appendix I). Australia's ADR 37/00 and 37/01 name the 'US '75 FTP'; their own texts were not found, so any difference from 40 CFR 86 (soak, weighting, tolerance) is UNKNOWN."
+
+[procedure.ftp72]
+name = "1972 FTP (UDDS cold start only)"
+regions = ["AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, ambient_c = [20, 30], label = "INFERENCE", src = "cfr86_135_12", note = "as the FTP-75 soak" },
+  { kind = "start", start = "cold", label = "INFERENCE", src = "au_summary_2022" },
+  { kind = "drive", trace = "us_udds", from_s = 0, to_s = 1369, label = "INFERENCE", src = "au_summary_2022" },
+]
+phases = [{ name = "udds", trace = "us_udds", from_s = 0, to_s = 1369 }]
+weighting = { formula = "Y / D", label = "INFERENCE", src = "au_summary_2022" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "INFERENCE"
+src = "au_summary_2022"
+note = "Only for ADR 27A-27C (1976-1985), which the department's summary says used the 'US '72 FTP'. That it is the UDDS from a cold start without the hot 505 s repeat is INFERENCE; the 1972 text was not read."
+
+[procedure.ftp75_cold_minus7c]
+name = "Cold CO: FTP at 20 F (-7 C)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, ambient_c = [-7, -7], label = "INFERENCE", src = "cfr_2001_A", note = "nominal 20 F; the Subpart C soak rules were not read" },
+  { kind = "start", start = "cold", label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 0, to_s = 1369, label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "soak", engine = "off", s = 600, label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "start", start = "hot", label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874, label = "INFERENCE", src = "cfr_2001_A" },
+]
+phases = [
+  { name = "ct", trace = "us_ftp75_drive", from_s = 0, to_s = 505 },
+  { name = "s", trace = "us_ftp75_drive", from_s = 505, to_s = 1369 },
+  { name = "ht", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874 },
+]
+weighting = { formula = "as ftp75", ct = 0.43, ht = 0.57, label = "INFERENCE", src = "cfr86_144_94" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "INFERENCE"
+src = "cfr_2001_A"
+note = "86.094-8(k) sets the CO standard 'as measured' under Subpart C; the Subpart C procedure was not read, so the legs are the FTP-75's at -7 C (INFERENCE). CO only."
+
+[procedure.hwfet]
+name = "Highway Fuel Economy Test"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "one HFET run", trace = "us_hwfet", from_s = 0, to_s = 765, label = "FACT", src = "cfr1066_840" },
+  { kind = "idle", s = 15, in_gear = true, label = "FACT", src = "cfr1066_840" },
+  { kind = "drive", trace = "us_hwfet", from_s = 0, to_s = 765, label = "FACT", src = "cfr1066_840" },
+]
+phases = [{ name = "hwfet", trace = "us_hwfet", from_s = 0, to_s = 765 }]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr1066_840" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr1066_840"
+note = "A fuel-economy test. California 1989-2003 caps HWFET NOx at 1.33 x the passenger-car FTP NOx standard (2.00 x for light trucks), 13 CCR 1960.1(e)(1) footnote 3."
+
+[procedure.us06]
+name = "US06 (aggressive driving)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "as 86.159-08(a)", label = "FACT", src = "cfr86_159_08" },
+  { kind = "idle", min_s = 60, max_s = 120, label = "FACT", src = "cfr86_159_08", note = "a 1 to 2 minute idle period that proceeds directly into the US06" },
+  { kind = "drive", trace = "us_us06", from_s = 0, to_s = 600, label = "FACT", src = "cfr86_159_08" },
+]
+phases = [
+  { name = "us06", trace = "us_us06", from_s = 0, to_s = 600 },
+  { name = "city", trace = "us_us06", from_s = 0, to_s = 130, also = { from_s = 495, to_s = 596 }, optional = true },
+  { name = "highway", trace = "us_us06", from_s = 130, to_s = 495, optional = true },
+]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr86_159_08" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_159_08; cfr1066_831"
+
+[procedure.sc03]
+name = "SC03 (air conditioning on)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "warmed-up stabilised condition, 86.132-00", label = "FACT", src = "cfr86_160_00" },
+  { kind = "soak", engine = "off", s = 600, min_s = 540, max_s = 660, label = "FACT", src = "cfr86_160_00; cfr1066_835" },
+  { kind = "start", start = "hot", ac = true, ambient_c = [35, 35], label = "FACT", src = "cfr86_160_00", note = "nominal 95 F, 100 grains of water per lb of dry air, 850 W/m2 solar load; in gear 15 s after start; engine off 2 s after the last deceleration" },
+  { kind = "drive", trace = "us_sc03", from_s = 0, to_s = 600, ac = true, label = "FACT", src = "cfr86_160_00" },
+]
+phases = [{ name = "sc03", trace = "us_sc03", from_s = 0, to_s = 600 }]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr86_160_00" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_160_00; cfr1066_835"
+
+[procedure.us06_sc03]
+name = "US06 and SC03, each against its own limit"
+regions = ["US", "US-CA"]
+parts = ["us06", "sc03"]
+label = "FACT"
+src = "cfr_2001_A; cfr_2005_S"
+
+[procedure.sftp_composite]
+name = "SFTP composite (FTP, US06, SC03)"
+regions = ["US", "US-CA"]
+parts = ["ftp75", "us06", "sc03"]
+weighting = { formula = "0.35 x FTP + 0.28 x US06 + 0.37 x SC03", ftp75 = 0.35, us06 = 0.28, sc03 = 0.37, label = "FACT", src = "cfr_2005_S; carb_leviii_tp" }
+label = "FACT"
+src = "cfr_2005_S; carb_leviii_tp"
+note = "86.1811-04 Table S04-5 note a; CARB LEV III TP equation 1 uses the same weights."
+
+[procedure.ece15x4]
+name = "ECE R15-04 urban test (4 x ECE-15 after 40 s idle), g/test"
+regions = ["EU", "UK"]
+legs = [
+  { kind = "soak", engine = "off", label = "UNKNOWN", src = "eu_83_351", note = "soak conditions not read" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_83_351" },
+  { kind = "idle", s = 40, sampled = false, label = "FACT", src = "eu_83_351", note = "6.2.2: 'The engine must be kept idling for a period of 40 seconds. The first cycle must begin at the end of the aforesaid period'" },
+  { kind = "drive", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820, label = "FACT", src = "eu_83_351", note = "'a test lasting a total of 13 minutes and comprising four cycles'; that the cycle is the later ECE-15 is INFERENCE" },
+]
+phases = [{ name = "urban", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820 }]
+weighting = { formula = "Y (grams per test)", label = "FACT", src = "eu_83_351" }
+tolerance = "ece15_1983"
+gears_manual = "nedc_manual_ece15"
+gears_auto = "nedc_auto"
+label = "INFERENCE"
+src = "eu_83_351; eu_88_76"
+note = "The test's shape is FACT (four cycles, 13 minutes, 40 s idle, cold start; each leg labels its own); that its cycle is the later ECE-15 of 91/441/EEC is INFERENCE, so the procedure as a whole is."
+
+[procedure.nedc_40s]
+name = "NEDC Type I with 40 s idle (Euro 1, Euro 2)"
+regions = ["EU", "UK"]
+also = { region = "AU", label = "INFERENCE", src = "au_adr7900", note = "ADR 79/00 deems R83 to the 04 series equivalent; that its test kept the 40 s idle is inferred from R83/04's era (98/69/EC deleted it)" }
+legs = [
+  { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "INFERENCE", src = "un_r83", note = "the later R83 6.3.1 soak (6 h at 20-30 C) is taken for the Euro 1/2 test" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_91_441" },
+  { kind = "drive", trace = "nedc_full_pre2000_40s", from_s = 0, to_s = 1220, label = "FACT", src = "eu_91_441" },
+]
+phases = [
+  { name = "urban", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820 },
+  { name = "extra-urban", trace = "nedc_full_pre2000_40s", from_s = 820, to_s = 1220 },
+]
+sampling_from_s = 40
+weighting = { formula = "Y / D over both parts", label = "FACT", src = "eu_91_441" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15; nedc_manual_eudc"
+gears_auto = "nedc_auto"
+low_power_trace = "nedc_eudc_lowpower_epa"
+label = "FACT"
+src = "eu_91_441; eu_94_12"
+note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994."
+
+[procedure.nedc_cold]
+name = "NEDC Type I from engine start (Euro 3 to Euro 6b)"
+regions = ["EU", "UK", "AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "FACT", src = "un_r83", note = "R83 Annex 4a 6.3.1: at least 6 h at 20-30 C until oil and coolant are within 2 K of the room" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_98_69; un_r83", note = "'The first cycle starts on the initiation of the engine start-up procedure'" },
+  { kind = "drive", trace = "nedc_full", from_s = 0, to_s = 1180, label = "FACT", src = "un_r83" },
+]
+phases = [
+  { name = "urban", trace = "nedc_full", from_s = 0, to_s = 780 },
+  { name = "extra-urban", trace = "nedc_full", from_s = 780, to_s = 1180 },
+]
+sampling_from_s = 0
+weighting = { formula = "Y / D over both parts", label = "FACT", src = "un_r83" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15; nedc_manual_eudc"
+gears_auto = "nedc_auto"
+label = "FACT"
+src = "eu_98_69; un_r83; au_adr7901"
+note = "98/69/EC deletes the 40 s idle for new types from 1 January 2000. ADR 79/01 (R83/05) states the same start rule."
+
+[procedure.ece15x4_minus7c]
+name = "Type VI: urban part at -7 C, CO and HC"
+regions = ["EU", "UK"]
+legs = [
+  { kind = "soak", engine = "off", ambient_c = [-7, -7], label = "FACT", src = "eu_98_69", note = "266 K" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_98_69", note = "from cranking" },
+  { kind = "drive", trace = "nedc_full", from_s = 0, to_s = 780, label = "FACT", src = "eu_98_69" },
+]
+phases = [{ name = "urban", trace = "nedc_full", from_s = 0, to_s = 780 }]
+weighting = { formula = "Y / D", label = "FACT", src = "eu_98_69" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15"
+gears_auto = "nedc_auto"
+label = "FACT"
+src = "eu_98_69"
+
+[procedure.wltc]
+name = "WLTP Type 1 (WLTC by class)"
+regions = ["EU", "UK", "AU"]
+class_traces = { "3b" = "wltc_class3b", "3a" = "wltc_class3a", "2" = "wltc_class2" }
+class_rule = { text = "power to mass in running order minus 75 kg: Class 2 above 22 and at most 34 W/kg, Class 3 above 34 W/kg; Class 3a below 120 km/h maximum speed, 3b at or above", label = "FACT", src = "uk_1151_sub1" }
+legs = [
+  { kind = "soak", engine = "off", label = "FACT", src = "uk_1151_sub6", note = "after preconditioning, at the Sub-Annex 6 2.2.2.2 ambient (not transcribed here)" },
+  { kind = "start", start = "cold", label = "FACT", src = "uk_1151_sub6" },
+  { kind = "drive", trace = "class", from_s = 0, to_s = 1800, label = "FACT", src = "uk_1151_sub1" },
+]
+phases = [
+  { name = "Low", from_s = 0, to_s = 589 },
+  { name = "Medium", from_s = 589, to_s = 1022 },
+  { name = "High", from_s = 1022, to_s = 1477 },
+  { name = "Extra High", from_s = 1477, to_s = 1800 },
+]
+weighting = { formula = "Y / D over the whole cycle", label = "INFERENCE", src = "uk_1151_sub6", note = "the Sub-Annex 7 calculation was not read" }
+tolerance = "wltp"
+gears_manual = "wltp"
+gears_auto = "us_auto"
+label = "FACT"
+src = "uk_1151_sub1; uk_1151_sub6; au_adr111"
+note = "EU dates (2017/1151 recital): new type-approvals from 1 September 2017 (M1, M2, N1 class I), new vehicles from 1 September 2018; Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
+
+[procedure.wltc_rde]
+name = "WLTP plus Real Driving Emissions"
+regions = ["EU", "AU"]
+parts = ["wltc"]
+label = "UNKNOWN"
+src = "eu_2024_1257; au_adr7905"
+note = "The RDE on-road procedure (UN R168) was not read and is not a dynamometer trace; a routine runs the WLTC part only and says so."

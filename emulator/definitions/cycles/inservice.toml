@@ -1,0 +1,709 @@
+# In-service (periodic and roadside) emissions tests for petrol light vehicles: the UK MOT, EU
+# roadworthiness testing, US federal inspection and maintenance (idle, two-speed idle, loaded,
+# ASM, IM240, OBD), California Smog Check (ASM, TSI, OBD) and the Australian states. Procedures
+# as steps, and the pass limits. Format and conventions: README.md in this folder. Checked by
+# check.py.
+#
+# Every row carries label = FACT (the source states it), INFERENCE (reasoned; the reason is in
+# note) or UNKNOWN, and src = one or more keys of [sources] separated by "; ". Values are in the
+# source's own unit: CO in % vol, HC in ppm as hexane (NDIR), NO in ppm, IM240 in g/mi.
+# Written in the emulator's TOML subset (src/toml.rs).
+#
+# test.*  : a procedure. steps run in order; a step names what is held (rpm band, speed, gear),
+#           for how long, and what is read. pass_rule says how readings become a verdict.
+# tier.*  : the limits one test applies to a class of vehicle, by date (first use, model year or
+#           manufacture, per date_kind). test names the test.
+# flow.*  : which test a vehicle gets, in order (the first rule that matches).
+# table.* : a CSV of per-vehicle or per-weight cutpoints in this folder.
+
+schema = "inservice/1"
+
+# ---------------------------------------------------------------------------------------- sources
+[sources]
+uk_mot_manual_s8 = { title = "DVSA MOT inspection manual, cars and passenger vehicles, section 8.2.1 (with Charts 1-3)", url = "https://www.gov.uk/guidance/mot-inspection-manual-for-private-passenger-and-light-commercial-vehicles/8-nuisance" }
+uk_mot_chart1 = { title = "MOT Chart 1, emissions limits for vehicles first used on or after 1 August 1975", url = "https://assets.publishing.service.gov.uk/media/5cf8f36eed915d736fe72a11/Chart_1._Emissions_limits_for_vehicles_first_used_on_or_after_1_August_1975.png" }
+uk_mot_chart2 = { title = "MOT Chart 2, passenger cars first used on or after 1 August 1992", url = "https://assets.publishing.service.gov.uk/media/5cf8f391e5274a5f19d6c583/Chart_2._Emissions_limits_of_passenger_cars_first_used_on_or_after_1_August_1992.png" }
+uk_mot_chart3 = { title = "MOT Chart 3, non-passenger cars first used on or after 1 August 1992", url = "https://assets.publishing.service.gov.uk/media/5cf8f3a340f0b664039dcfed/Chart_3._Emissions_limits_of_non-passenger_cars_first_used_on_or_after_1_August_1992.png" }
+uk_is19 = { title = "DfT/DVSA, In-service exhaust emission standards for road vehicles, 19th edition", url = "https://assets.publishing.service.gov.uk/media/5a81bcf5ed915d74e6233d90/in-service-exhaust-emission-standards-for-road-vehicles-19th-edition.pdf" }
+uk_getting_mot = { title = "GOV.UK, Getting an MOT", url = "https://www.gov.uk/getting-an-mot/when-to-get-an-mot" }
+eu_2014_45 = { title = "Directive 2014/45/EU, Annex I item 8.2.1", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32014L0045" }
+eu_2009_40 = { title = "Directive 2009/40/EC, Annex II item 8.2.1", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32009L0040" }
+cfr51S = { title = "40 CFR 51 Subpart S, with Appendices B, C and E", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-51/subpart-S" }
+cfr85W = { title = "40 CFR 85 Subpart W, OBD inspection", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-85/subpart-W" }
+epa_asm = { title = "EPA-AA-RSPD-IM-96-2 (July 1996), Acceleration Simulation Mode test procedures, emission standards, quality control requirements and equipment specifications (web archive)", url = "https://webarchive.library.unt.edu/eot2008/20080925084134/http://epa.gov/otaq/regs/im/asmfinal.pdf" }
+epa_asm_draft = { title = "EPA ASM revised draft test procedure (1/12/96), used for the acceleration rate only", url = "https://19january2021snapshot.epa.gov/sites/static/files/2016-06/documents/asm-revised-draft-test-procedures.pdf" }
+epa_im240 = { title = "EPA420-R-00-007 (April 2000), IM240 and Evap Technical Guidance (web archive)", url = "https://webarchive.library.unt.edu/eot2008/20080925084134/http://epa.gov/otaq/regs/im/r00007.pdf" }
+ca_3340_42 = { title = "16 CCR 3340.42, Smog Check emissions test methods and standards (Cornell LII)", url = "https://www.law.cornell.edu/regulations/california/16-CCR-3340.42" }
+ca_3340_42_2 = { title = "16 CCR 3340.42.2, OBD test methods (Cornell LII)", url = "https://www.law.cornell.edu/regulations/california/16-CCR-3340.42.2" }
+bar_manual = { title = "BAR Smog Check Manual (April 2025)", url = "https://www.bar.ca.gov/pdf/smog-check-manual.pdf" }
+bar_tsi = { title = "BAR Two-Speed Idle cutpoints table", url = "https://www.bar.ca.gov/industry/tsi-cutpoints-table" }
+bar_asm = { title = "BAR ASM cutpoint look-up", url = "https://www.bar.ca.gov/cutpoints" }
+au_summary_2024 = { title = "Dept of Infrastructure, Summary of noxious exhaust emission limits for new petrol passenger cars in Australia, 1972 to present", url = "https://www.infrastructure.gov.au/sites/default/files/documents/summary-noxious-exhaust-emission-limits-for-new-petrol-passenger-cars-in-australia-1972-to-present-january2024.pdf" }
+vic_epr_2021 = { title = "Victoria, Environment Protection Regulations 2021 (S.R. 47/2021), version 011, regs 136-138 and Schedule 9", url = "https://content.legislation.vic.gov.au/sites/default/files/2026-10/21-47sra011-authorised.pdf" }
+vic_vehicle_2013 = { title = "Victoria, Environment Protection (Vehicle Emissions) Regulations 2013 (S.R. 159/2013), FAOLEX copy", url = "https://faolex.fao.org/docs/pdf/vic158806.pdf" }
+nsw_clean_air_2022 = { title = "NSW, Protection of the Environment Operations (Clean Air) Regulation 2022, Part 4 (FAOLEX copy; official site refused scripted fetch)", url = "https://faolex.fao.org/docs/pdf/nsw217130.pdf" }
+qld_vss_2021 = { title = "Queensland, Transport Operations (Road Use Management - Vehicle Standards and Safety) Regulation 2021, Sch 1 Part 9", url = "https://www.legislation.qld.gov.au/view/whole/pdf/inforce/current/sl-2021-0114" }
+fors_1996 = { title = "FORS, Motor Vehicle Pollution in Australia: National In-Service Vehicle Emissions Study (May 1996)", url = "https://www.infrastructure.gov.au/sites/default/files/migrated/vehicles/environment/emission/files/natinservicestudy.pdf" }
+
+# ---------------------------------------------------------------------------------------- UK MOT
+[test.uk_mot_smoke]
+region = "UK"
+name = "MOT visible smoke check"
+steps = [
+  { do = "hold", rpm = [2500, 2500], s = 20, text = "about 2,500 rpm (or half the maximum if lower), about 20 s, then idle", label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "idle", text = "look for smoke", label = "FACT", src = "uk_mot_manual_s8" },
+]
+pass_rule = { text = "fail on dense blue or clearly visible black smoke for 5 s at idle, or excessive smoke on acceleration", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8" }
+label = "FACT"
+src = "uk_mot_manual_s8"
+
+[test.uk_mot_non_cat]
+region = "UK"
+name = "MOT non-catalyst test (natural idle CO and HC)"
+steps = [
+  { do = "condition", text = "engine hot (temperature gauge, cooling fan, hot hoses); if not, hold 2,000-3,000 rpm until it is", rpm = [2000, 3000], label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "check", text = "HC hang-up below 20 ppm before the probe goes in", hc_ppm_max = 20, label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "idle", min_s = 5, read = ["co_pct", "hc_ppm"], text = "normal idle, choke off, no significant electrical load; record once stable", label = "FACT", src = "uk_mot_manual_s8; uk_is19" },
+  { do = "hold", rpm = [2000, 2000], read = ["hc_ppm"], when = "idle CO passes and idle HC fails", text = "light throttle, HC re-checked at about 2,000 rpm; 1,200 ppm or less there passes HC", label = "FACT", src = "uk_mot_manual_s8" },
+]
+pass_rule = { text = "a limit must be exceeded continuously for at least 5 s to fail; two tailpipes are averaged", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8" }
+label = "FACT"
+src = "uk_mot_manual_s8; uk_is19"
+
+[test.uk_mot_bet]
+region = "UK"
+name = "MOT basic emissions test (a screen, not the pass limit)"
+steps = [
+  { do = "condition", text = "engine hot, as uk_mot_non_cat; daily analyser leak test done", rpm = [2000, 3000], label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "check", text = "HC hang-up below 20 ppm", hc_ppm_max = 20, label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "hold", rpm = [2500, 3000], read = ["co_pct", "hc_ppm", "lambda"], text = "raise to 2,500-3,000 rpm and hold steady", label = "FACT", src = "uk_mot_manual_s8", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "the manual says to follow the analyser's prompts (UNKNOWN time); 30 s is the catalyst test's window" } },
+  { do = "idle", rpm = [450, 1500], read = ["co_pct"], text = "return to idle", label = "FACT", src = "uk_mot_manual_s8", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "as the fast-idle hold" } },
+]
+limits = { co_pct_fast_idle = 0.2, hc_ppm_fast_idle = 200, lambda_min = 0.97, lambda_max = 1.03, co_pct_idle = 0.3, label = "FACT", src = "uk_mot_manual_s8" }
+pass_rule = { text = "passing ends the test; failing sends the vehicle to the catalyst test (specific or default) or, for some dates, the non-catalyst limits (flow.uk_mot)", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8; uk_mot_chart2; uk_mot_chart3" }
+label = "FACT"
+src = "uk_mot_manual_s8"
+note = "Lambda is 'the ratio of the mass of air/mass of fuel divided by 14.7' (uk_is19 note 2); which equation the analysers compute from the gases is UNKNOWN (Brettschneider is common practice, not sourced)."
+
+[test.uk_mot_cat]
+region = "UK"
+name = "MOT catalyst test (vehicle-specific or default limits)"
+steps = [
+  { do = "connect", text = "engine-speed and oil-temperature probes (oil probe in the dipstick tube)", label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "condition", text = "hold 2,000-3,000 rpm until the oil reaches the vehicle's minimum (default 60 C; Ford entries 80 C)", rpm = [2000, 3000], oil_c_min = 60, label = "FACT", src = "uk_mot_manual_s8; uk_mot_chart2; uk_is19" },
+  { do = "check", text = "HC hang-up below 20 ppm", hc_ppm_max = 20, label = "FACT", src = "uk_mot_manual_s8" },
+  { do = "hold", rpm = [2500, 3000], read = ["co_pct", "hc_ppm", "lambda"], s = 30, text = "fast idle at the vehicle's window; once stable, measured over a continuous 30 s; a failure schedules a repeat", label = "FACT", src = "uk_is19" },
+  { do = "idle", read = ["co_pct"], text = "natural idle in the vehicle's rpm window", label = "FACT", src = "uk_is19", hold = { s = 30, label = "INFERENCE", src = "uk_is19", note = "the booklet gives the 30 s window for fast idle only" } },
+]
+pass_rule = { text = "both fast idle and idle must pass; an exact match found other than by model or engine code uses the lesser of the specific and default limits", hold_s = 5, label = "FACT", src = "uk_mot_manual_s8; uk_is19" }
+specific_limits = "mot_ford"
+label = "FACT"
+src = "uk_mot_manual_s8; uk_is19"
+
+[tier.uk_mot_car_1975]
+test = "uk_mot_non_cat"
+class = "passenger car (at most 5 passenger seats, at most 2,500 kg gross)"
+date_kind = "first_use"
+date_from = "1975-08-01"
+date_to = "1986-07-31"
+co_pct_idle = 4.5
+hc_ppm_idle = 1200
+label = "FACT"
+src = "uk_is19"
+note = "Table 1. Before 1 August 1975: no gas test (smoke only)."
+
+[tier.uk_mot_car_1986]
+test = "uk_mot_non_cat"
+class = "passenger car (at most 5 passenger seats, at most 2,500 kg gross)"
+date_kind = "first_use"
+date_from = "1986-08-01"
+date_to = "1995-07-31"
+co_pct_idle = 3.5
+hc_ppm_idle = 1200
+label = "FACT"
+src = "uk_is19; uk_mot_chart1"
+note = "Table 1 rows 1/8/86-1/8/92 and 1/8/92-1/8/95 (a car not in the Annex). From 1 August 1992 the basic test comes first (flow.uk_mot)."
+
+[tier.uk_mot_car_cat_1995]
+test = "uk_mot_cat"
+class = "passenger car (at most 5 passenger seats, at most 2,500 kg gross)"
+date_kind = "first_use"
+date_from = "1995-08-01"
+date_to = "2002-08-31"
+co_pct_fast_idle = 0.3
+hc_ppm_fast_idle = 200
+lambda_min = 0.97
+lambda_max = 1.03
+fast_idle_rpm = [2500, 3000]
+co_pct_idle = 0.5
+idle_rpm = [450, 1500]
+label = "FACT"
+src = "uk_is19; uk_mot_chart2"
+note = "The default (looser) catalyst tier, for a car with no exact match. Table 1 prints the end date as '31/8/2'."
+
+[tier.uk_mot_car_cat_2002]
+test = "uk_mot_cat"
+class = "passenger car (at most 5 passenger seats, at most 2,500 kg gross)"
+date_kind = "first_use"
+date_from = "2002-09-01"
+co_pct_fast_idle = 0.2
+hc_ppm_fast_idle = 200
+lambda_min = 0.97
+lambda_max = 1.03
+fast_idle_rpm = [2500, 3000]
+co_pct_idle = 0.3
+idle_rpm = [450, 1500]
+label = "FACT"
+src = "uk_is19; uk_mot_manual_s8; uk_mot_chart2"
+note = "The default (tight) catalyst tier; the manual says 'first used on or after 1 September 2002'."
+
+[tier.uk_mot_other_1975]
+test = "uk_mot_non_cat"
+class = "other petrol vehicle (passenger car of more than 6 seats, light goods vehicle up to 3,500 kg)"
+date_kind = "first_use"
+date_from = "1975-08-01"
+date_to = "1986-07-31"
+co_pct_idle = 4.5
+hc_ppm_idle = 1200
+label = "FACT"
+src = "uk_is19"
+note = "Table 2. INFERENCE: an Explorer over 2,500 kg gross is tested under Table 2."
+
+[tier.uk_mot_other_1986]
+test = "uk_mot_non_cat"
+class = "other petrol vehicle (passenger car of more than 6 seats, light goods vehicle up to 3,500 kg)"
+date_kind = "first_use"
+date_from = "1986-08-01"
+co_pct_idle = 3.5
+hc_ppm_idle = 1200
+label = "FACT"
+src = "uk_is19; uk_mot_chart3"
+note = "Table 2, a vehicle not in the Annex; from 1 August 1994 a vehicle in the Annex uses its Annex values; from 1 July 2002 (Table 2) or 1 September 2002 (Chart 3) the tight default tier applies."
+
+[tier.uk_mot_other_cat_2002]
+test = "uk_mot_cat"
+class = "other petrol vehicle (passenger car of more than 6 seats, light goods vehicle up to 3,500 kg)"
+date_kind = "first_use"
+date_from = "2002-09-01"
+date_label = "INFERENCE"
+co_pct_fast_idle = 0.2
+hc_ppm_fast_idle = 200
+lambda_min = 0.97
+lambda_max = 1.03
+fast_idle_rpm = [2500, 3000]
+co_pct_idle = 0.3
+idle_rpm = [450, 1500]
+label = "FACT"
+src = "uk_mot_chart3; uk_is19"
+note = "Chart 3 starts it on 1 September 2002; booklet Table 2 prints 1/7/02. The current manual's chart is followed (INFERENCE)."
+
+[flow.uk_mot]
+region = "UK"
+rules = [
+  { first_used_before = "1975-08-01", tests = ["uk_mot_smoke"], label = "FACT", src = "uk_mot_manual_s8" },
+  { first_used_before = "1992-08-01", tests = ["uk_mot_smoke", "uk_mot_non_cat"], tiers = "uk_mot_car_1975; uk_mot_car_1986; uk_mot_other_1975; uk_mot_other_1986", label = "FACT", src = "uk_mot_chart1; uk_is19" },
+  { first_used_before = "1995-08-01", tests = ["uk_mot_smoke", "uk_mot_bet"], on_bet_fail = "uk_mot_cat with specific limits if the vehicle has an exact match, else uk_mot_non_cat at 3.5 % / 1200 ppm", label = "FACT", src = "uk_mot_chart2; uk_mot_chart3; uk_is19" },
+  { first_used_before = "2002-09-01", tests = ["uk_mot_smoke", "uk_mot_bet"], on_bet_fail = "uk_mot_cat with specific limits if matched, else tier uk_mot_car_cat_1995 (cars); other vehicles before 1 August 1994: uk_mot_non_cat", label = "FACT", src = "uk_mot_chart2; uk_mot_chart3" },
+  { first_used_before = "9999-12-31", tests = ["uk_mot_smoke", "uk_mot_bet"], on_bet_fail = "uk_mot_cat with specific limits if matched, else tier uk_mot_car_cat_2002 or uk_mot_other_cat_2002", label = "FACT", src = "uk_mot_chart2; uk_mot_chart3" },
+]
+label = "FACT"
+src = "uk_mot_manual_s8; uk_mot_chart1; uk_mot_chart2; uk_mot_chart3"
+note = "First MOT by the third anniversary of registration, then yearly (uk_getting_mot). The basic test is a screen: a 1995-2002 car with no exact match that fails it (for example idle CO 0.4 %) can still pass the default catalyst test (idle CO up to 0.5 %). A personal import with a maker's letter drops to the next lower standard; an older engine fitted before 1 September 2002 is tested to the engine's standard."
+
+[table.mot_ford]
+file = "mot_ford_limits.csv"
+key = ["group", "engine"]
+label = "FACT"
+src = "uk_is19"
+note = "The 204 Ford rows of the booklet's Annex Section I: idle CO, idle rpm window, fast-idle CO, HC and lambda, fast-idle rpm window, minimum oil temperature. Most EEC-IV-era Fords: idle CO 0.5 %, fast idle CO 0.3 %, HC 200 ppm, lambda 0.95-1.09, 2,800-3,100 rpm, oil 80 C."
+
+# ---------------------------------------------------------------------------------------- EU
+[test.eu_rwt_non_cat]
+region = "EU"
+name = "Roadworthiness test, no lambda-controlled catalyst: idle CO"
+steps = [
+  { do = "inspect", text = "exhaust and fitted emission equipment complete, no leaks", label = "FACT", src = "eu_2009_40" },
+  { do = "condition", text = "a reasonable period of engine conditioning, taking account of the manufacturer's recommendations", label = "FACT", src = "eu_2009_40" },
+  { do = "idle", read = ["co_pct"], text = "CO at idle, no load", label = "FACT", src = "eu_2009_40" },
+]
+pass_rule = { text = "CO at or below the manufacturer's value or the tier's", label = "FACT", src = "eu_2009_40; eu_2014_45" }
+label = "FACT"
+src = "eu_2009_40; eu_2014_45"
+note = "M1/N1: four years after first registration, then every two years at least. 2014/45/EU applies from 20 May 2018 and repeals 2009/40/EC. No HC limit in either directive (the UK's 1200 ppm is national, INFERENCE)."
+
+[test.eu_rwt_cat]
+region = "EU"
+name = "Roadworthiness test, lambda-controlled three-way catalyst: idle and high idle"
+steps = [
+  { do = "inspect", text = "as eu_rwt_non_cat", label = "FACT", src = "eu_2009_40" },
+  { do = "condition", text = "per the vehicle manufacturer's recommendations", label = "FACT", src = "eu_2009_40" },
+  { do = "idle", read = ["co_pct"], label = "FACT", src = "eu_2009_40" },
+  { do = "hold", rpm = [2000, 9999], read = ["co_pct", "lambda"], text = "high idle, no load, at least 2,000 rpm", label = "FACT", src = "eu_2009_40" },
+]
+pass_rule = { text = "CO at idle and at high idle at or below the tier; lambda 1 +/- 0.03 or the manufacturer's specification; Member States may use an OBD read-out instead", label = "FACT", src = "eu_2009_40; eu_2014_45" }
+label = "FACT"
+src = "eu_2009_40; eu_2014_45"
+note = "2014/45/EU does not state the high-idle speed (UNKNOWN there); national methods keep 2009/40's 2,000 rpm (INFERENCE)."
+
+[tier.eu_rwt_non_cat_pre1986]
+test = "eu_rwt_non_cat"
+date_kind = "first_use"
+date_to = "1986-09-30"
+co_pct_idle = 4.5
+label = "FACT"
+src = "eu_2009_40"
+note = "From the national 70/220/EEC date; manufacturer's value where given."
+
+[tier.eu_rwt_non_cat_1986]
+test = "eu_rwt_non_cat"
+date_kind = "first_use"
+date_from = "1986-10-01"
+co_pct_idle = 3.5
+label = "FACT"
+src = "eu_2009_40"
+
+[tier.eu_rwt_cat]
+test = "eu_rwt_cat"
+date_kind = "first_use"
+date_to = "2002-07-01"
+co_pct_idle = 0.5
+co_pct_fast_idle = 0.3
+lambda_min = 0.97
+lambda_max = 1.03
+label = "FACT"
+src = "eu_2009_40"
+
+[tier.eu_rwt_cat_row_ab]
+test = "eu_rwt_cat"
+date_kind = "first_use"
+date_from = "2002-07-02"
+co_pct_idle = 0.3
+co_pct_fast_idle = 0.2
+lambda_min = 0.97
+lambda_max = 1.03
+label = "FACT"
+src = "eu_2009_40"
+note = "Vehicles type-approved to row A or B of 70/220/EEC 5.3.1.4 (Euro 3 and 4, INFERENCE); 'after 1 July 2002' where that cannot be determined."
+
+# ---------------------------------------------------------------------------------------- US federal I/M
+[test.us_idle]
+region = "US"
+name = "Idle test"
+steps = [
+  { do = "condition", text = "as received, neutral or park, accessories off, normal operating temperature; probe at least 10 in into the tailpipe", label = "FACT", src = "cfr51S" },
+  { do = "idle", rpm = [350, 1100], max_s = 90, read = ["co_pct", "hc_ppm"], text = "mode timer runs while 350-1,100 rpm (reset if outside); analysis from 10 s; 5 s running average", label = "FACT", src = "cfr51S" },
+]
+pass_rule = { text = "fast pass before 30 s at HC 100 ppm and CO 0.5 % or less; pass at 30 s at or below the standards; pass at any point 30-90 s; fail at 90 s. A second chance (max 425 s): precondition 2,200-2,800 rpm for 180 s, then 1981-1987 Fords (and optionally 1988-89 Fords) shut off for no more than 10 s and restart, then the idle mode again. Void if CO + CO2 is below 6 % or the engine stalls.", fast_pass_hc_ppm = 100, fast_pass_co_pct = 0.5, average_s = 5, delay_s = 10, label = "FACT", src = "cfr51S" }
+ford_restart = { model_years = [1981, 1987], optional_model_years = [1988, 1989], off_s_max = 10, label = "FACT", src = "cfr51S" }
+label = "FACT"
+src = "cfr51S"
+note = "40 CFR 51 Subpart S Appendix B (I). Why the Ford restart exists is not stated (UNKNOWN)."
+
+[test.us_tsi]
+region = "US"
+name = "Two-speed idle test"
+steps = [
+  { do = "idle", rpm = [350, 1100], max_s = 90, read = ["co_pct", "hc_ppm"], label = "FACT", src = "cfr51S" },
+  { do = "hold", rpm = [2200, 2800], max_s = 180, read = ["co_pct", "hc_ppm"], text = "an excursion over 2 s (or over 6 s in total within 30 s of the final value) invalidates the value; over 10 s resets the timer", label = "FACT", src = "cfr51S" },
+]
+pass_rule = { text = "high-speed mode: fast pass before 30 s; pass at 30 s; pass any time 30-180 s; fail at 180 s. 1981-1987 Fords still over at 90 s: return to idle, shut off no more than 10 s, restart; the timer stops at 90 and resumes; pass/fail resumes at 100 s. Second-chance idle (max 145 s) if idle failed and high speed passed (Fords restart first).", label = "FACT", src = "cfr51S" }
+label = "FACT"
+src = "cfr51S"
+
+[test.us_loaded]
+region = "US"
+name = "Loaded steady-state test"
+steps = [
+  { do = "dyno", gear = "D (automatic), 2nd or 3rd (manual)", speed_mph_by_cyl = "4 or fewer: 22-25 mph at 2.8-4.1 bhp; 5-6: 29-32 mph at 6.8-8.4 bhp; 7 or more: 32-35 mph at 8.4-10.8 bhp", max_s = 90, read = ["co_pct", "hc_ppm"], label = "FACT", src = "cfr51S" },
+  { do = "idle", rpm = [350, 1100], max_s = 90, read = ["co_pct", "hc_ppm"], label = "FACT", src = "cfr51S" },
+]
+pass_rule = { text = "pass any time 30-90 s at or below the standards (no fast pass in the loaded mode); overall max 240 s; the timer resets on an excursion over 5 s (or 15 s in total)", label = "FACT", src = "cfr51S" }
+label = "FACT"
+src = "cfr51S"
+
+[test.us_asm]
+region = "US"
+name = "ASM5015 then ASM2525 (Acceleration Simulation Mode)"
+steps = [
+  { do = "condition", text = "accessories and switchable traction control off; queue over 20 min or engine off over 5 min: 60 s in an ASM mode; analyser zero, ambient and hang-up checks within 2 min", label = "FACT", src = "epa_asm" },
+  { do = "dyno", gear = "D (automatic), 2nd or 3rd (manual)", speed_mph = 15.0, speed_tol_mph = 1.0, settle_s = 5, max_s = 90, load = "the table's horsepower for 15 mph, constant torque across 14-16 mph", read = ["hc_ppm", "co_pct", "no_ppm"], label = "FACT", src = "epa_asm" },
+  { do = "dyno", gear = "as above", speed_mph = 25.0, speed_tol_mph = 1.0, settle_s = 5, max_s = 90, accel_mph_s = 3.3, read = ["hc_ppm", "co_pct", "no_ppm"], label = "FACT", src = "epa_asm; epa_asm_draft" },
+]
+pass_rule = { text = "from 25 s, pass as soon as the 10 s running averages of HC, CO and NO are all at or below the standards together (speed may not fall more than 0.5 mph in the window); fail at 90 s; overall max 290 s. Readings are multiplied by the dilution factor (capped at 3.0) and NO by the humidity factor.", from_s = 25, average_s = 10, label = "FACT", src = "epa_asm" }
+dilution = { formula = "X = CO2/(CO2+CO); CO2adj = X/(4.644+1.88 X) x 100; DCF = CO2adj/CO2meas, at most 3.0", label = "FACT", src = "epa_asm" }
+humidity = { formula = "Kh = 1/(1 - 0.0047 (H - 75)), H in grains of water per lb of dry air", label = "FACT", src = "epa_asm" }
+load_rule = { text = "default horsepower: HP5015 about ETW/250 and HP2525 about ETW/300", label = "INFERENCE", src = "epa_asm", note = "fitted to EPA's default tables (within about 5 %); not a sourced formula" }
+standards = ["asm_hc", "asm_co", "asm_no"]
+label = "FACT"
+src = "epa_asm"
+note = "Final standards for 1983-1995 LDV: HC column 1, CO column 21, NO column 41; start-up standards (first test cycle) for 1983-1990 LDV: columns 4, 23 and 43."
+
+[test.us_im240]
+region = "US"
+name = "IM240 transient test"
+steps = [
+  { do = "condition", text = "restarted at least 30 s before the cycle if it was shut off; accessories off; discretionary preconditioning: drive seconds 94-239", label = "FACT", src = "epa_im240" },
+  { do = "drive", trace = "us_im240", gears_manual = "im240_manual", tolerance = "im240", label = "FACT", src = "cfr51S; epa_im240" },
+]
+phases = [{ name = "composite", from_s = 0, to_s = 239 }, { name = "phase 2", from_s = 93, to_s = 239 }]
+pass_rule = { text = "a pollutant passes if its composite g/mi is at or below the composite standard, or its phase 2 g/mi at or below the phase 2 standard (phase 2 is seconds 94 to 239); fast pass on cumulative grams from 30 s; a vehicle below 180 F is not fast-failed and gets a second chance", label = "FACT", src = "epa_im240" }
+label = "FACT"
+src = "epa_im240; cfr51S"
+note = "Trace and tolerance: standards.toml [trace.us_im240], [tolerance.im240], [gears.im240_manual]. Full CVS mass sampling, g/mi."
+
+[test.us_obd]
+region = "US"
+name = "OBD-II inspection (MY1996 on)"
+steps = [
+  { do = "key_on_engine_off", text = "the MIL must light", label = "FACT", src = "cfr85W" },
+  { do = "run", text = "connect to the DLC; Mode $01 PID $01 readiness and MIL; if commanded on, Mode $03 codes", label = "FACT", src = "cfr85W" },
+]
+pass_rule = { text = "fail if the MIL is commanded on, does not light at key on, or is commanded on but not lit, or the DLC is missing; readiness: MY1996-2000 up to two unset monitors, MY2001 on up to one", label = "FACT", src = "cfr85W" }
+label = "FACT"
+src = "cfr85W; cfr51S"
+note = "An EEC-IV module has no J1979 OBD-II, so EEC-IV cars never get this test (INFERENCE); 1996-on EEC-V cars do."
+
+[tier.us_short_test]
+test = "us_idle; us_tsi; us_loaded"
+class = "1981 and later light-duty vehicles and trucks"
+date_kind = "model_year"
+date_from = "1981"
+co_pct_idle = 1.2
+hc_ppm_idle = 220
+co_pct_fast_idle = 1.2
+hc_ppm_fast_idle = 220
+label = "FACT"
+src = "cfr51S"
+note = "Appendix C: 'Hydrocarbons: 220 ppm as hexane', 'Carbon monoxide: 1.2%'. 51.351(f)(7)(vii) prints '220 gpm', a slip for ppm (INFERENCE)."
+
+[tier.us_im240_final_1983]
+test = "us_im240"
+class = "LDV"
+date_kind = "model_year"
+date_from = "1983"
+date_to = "1995"
+hc_gpm = 0.80
+co_gpm = 15.0
+nox_gpm = 2.0
+hc_gpm_phase2 = 0.50
+co_gpm_phase2 = 12.0
+nox_gpm_phase2 = 2.0
+label = "FACT"
+src = "epa_im240"
+
+[tier.us_im240_final_1996]
+test = "us_im240"
+class = "LDV (Tier 1)"
+date_kind = "model_year"
+date_from = "1996"
+hc_gpm = 0.60
+co_gpm = 10.0
+nox_gpm = 1.5
+hc_gpm_phase2 = 0.40
+co_gpm_phase2 = 8.0
+nox_gpm_phase2 = 1.5
+label = "FACT"
+src = "epa_im240"
+
+[tier.us_im240_final_1981]
+test = "us_im240"
+class = "LDV"
+date_kind = "model_year"
+date_from = "1981"
+date_to = "1982"
+hc_gpm = 0.80
+co_gpm = 30.0
+nox_gpm = 2.0
+hc_gpm_phase2 = 0.50
+co_gpm_phase2 = 24.0
+nox_gpm_phase2 = 2.0
+label = "FACT"
+src = "epa_im240"
+
+[tier.us_im240_startup_1983]
+test = "us_im240"
+class = "LDV, start-up standards (first two program years)"
+date_kind = "model_year"
+date_from = "1983"
+date_to = "1990"
+hc_gpm = 2.00
+co_gpm = 30.0
+nox_gpm = 3.0
+hc_gpm_phase2 = 1.25
+co_gpm_phase2 = 24.0
+nox_gpm_phase2 = 3.0
+label = "FACT"
+src = "epa_im240"
+
+[tier.us_im240_startup_1991]
+test = "us_im240"
+class = "LDV, start-up standards (first two program years)"
+date_kind = "model_year"
+date_from = "1991"
+date_to = "1995"
+hc_gpm = 1.20
+co_gpm = 20.0
+nox_gpm = 2.5
+hc_gpm_phase2 = 0.75
+co_gpm_phase2 = 16.0
+nox_gpm_phase2 = 2.5
+label = "FACT"
+src = "epa_im240"
+note = "Light-truck IM240 tables are in the guidance and not transcribed here (UNKNOWN in this file)."
+
+[flow.us_federal]
+region = "US"
+rules = [
+  { model_years = [1968, 1980], tests = ["us_idle"], label = "FACT", src = "cfr51S", note = "high-enhanced model program" },
+  { model_years = [1981, 1985], tests = ["us_tsi"], label = "FACT", src = "cfr51S" },
+  { model_years = [1986, 1995], tests = ["us_im240"], label = "FACT", src = "cfr51S" },
+  { model_years = [1996, 9999], tests = ["us_obd"], label = "FACT", src = "cfr51S", note = "OBD check of MY1996 on from 1 January 2002; it may replace the tailpipe test" },
+]
+label = "FACT"
+src = "cfr51S"
+note = "The high-enhanced model program of 51.351. State programs chose among idle, TSI, loaded, ASM and IM240 (INFERENCE), so each is its own routine."
+
+[table.asm_hc]
+file = "asm_hc_ppm.csv"
+key = ["etw_lb"]
+unit = "ppm as hexane"
+label = "FACT"
+src = "epa_asm"
+note = "Columns cN_5015 and cN_2525 are the guidance's column N for each mode, by equivalent test weight."
+
+[table.asm_co]
+file = "asm_co_pct.csv"
+key = ["etw_lb"]
+unit = "% vol"
+label = "FACT"
+src = "epa_asm"
+
+[table.asm_no]
+file = "asm_no_ppm.csv"
+key = ["etw_lb"]
+unit = "ppm"
+label = "FACT"
+src = "epa_asm"
+note = "The guidance's table title says '% NO' but its values (for example 725) are ppm (INFERENCE: a title slip)."
+
+# ---------------------------------------------------------------------------------------- California
+[test.ca_asm]
+region = "US-CA"
+name = "Smog Check ASM (50/15 and 25/25)"
+steps = [
+  { do = "dyno", gear = "normal drive position (automatic); 2nd gear (manual), other gears only to hold the analyser's rpm range", mode = "50/15", read = ["hc_ppm", "co_pct", "no_ppm"], label = "FACT", src = "bar_manual" },
+  { do = "dyno", gear = "as above", mode = "25/25", read = ["hc_ppm", "co_pct", "no_ppm"], label = "FACT", src = "bar_manual" },
+]
+pass_rule = { text = "per-vehicle (VLT row) pass and gross-polluter cutpoints; the EIS aborts if the ASM is restarted more than twice or the car cannot reach ASM speed", label = "FACT", src = "bar_manual; bar_asm" }
+timing = { label = "UNKNOWN", src = "bar_manual", note = "BAR-97's own timers were not retrieved; the EPA ASM timing (us_asm) is the INFERENCE default" }
+default_cutpoints = { label = "UNKNOWN", src = "ca_3340_42", note = "16 CCR Tables I and II (a vehicle not in the VLT) are images on LII and Justia" }
+examples = "ca_asm_ford"
+label = "FACT"
+src = "ca_3340_42; bar_manual; bar_asm"
+note = "1976-1999 petrol cars in enhanced areas (3340.42(a)(1)); compared with the VLT row-specific cutpoints since 31 March 2010. 1976-1995 cars also get the ignition timing (base timing within 3 degrees of the specification), fuel cap and low-pressure evaporative tests; 1996-1999 add the OBD test."
+
+[test.ca_tsi]
+region = "US-CA"
+name = "Smog Check two-speed idle"
+steps = [
+  { do = "hold", rpm = [2500, 2500], s = 30, read = ["hc_ppm", "co_pct"], text = "the 2,500 rpm test first, 30 s", label = "FACT", src = "bar_manual", note = "the rpm band is the analyser's (UNKNOWN)" },
+  { do = "idle", read = ["hc_ppm", "co_pct"], text = "as prompted by the analyser; the inspector must not load the engine to reach a testable idle", label = "FACT", src = "bar_manual", note = "idle duration UNKNOWN" },
+]
+pass_rule = { text = "both modes at or below the tier; a failure prompts conditioning and a second chance (UNKNOWN length)", label = "FACT", src = "bar_manual; bar_tsi" }
+label = "FACT"
+src = "ca_3340_42; bar_manual; bar_tsi"
+note = "1976-1999 petrol in all other areas (3340.42(a)(2)), and dyno-incompatible cars in enhanced areas. The tailpipe standards no longer apply to vehicles needing an OBD inspection, effective 9 March 2015 (bar_tsi)."
+
+[test.ca_obd]
+region = "US-CA"
+name = "Smog Check OBD (MY2000 on petrol; added to the tailpipe test for 1996-1999)"
+steps = [
+  { do = "key_on_engine_off", text = "MIL lit", label = "FACT", src = "bar_manual" },
+  { do = "run", text = "MIL off; read codes, readiness and software", label = "FACT", src = "ca_3340_42_2" },
+]
+pass_rule = { text = "fail on: MIL not lit at key on, lit or flashing while running, commanded on; any DTC reported; not yet sufficiently operated; no communication; inappropriate data; software not OEM or ARB-exempted; readiness: MY1996-1999 petrol more than one incomplete monitor, MY2000 on any incomplete monitor except EVAP", label = "FACT", src = "ca_3340_42_2" }
+label = "FACT"
+src = "ca_3340_42_2; bar_manual"
+note = "Whether the LII text has BAR's 2024 readiness changes is UNKNOWN."
+
+[tier.ca_tsi_esc4]
+test = "ca_tsi"
+class = "passenger car, ESC 4"
+date_kind = "model_year"
+date_from = "1975"
+date_to = "1980"
+hc_ppm_idle = 220
+co_pct_idle = 2.0
+hc_ppm_fast_idle = 180
+co_pct_fast_idle = 1.7
+co_co2_min_pct = 8.0
+idle_rpm_max = 1100
+gross_polluter = { hc_ppm_idle = 470, co_pct_idle = 4.5, hc_ppm_fast_idle = 430, co_pct_fast_idle = 4.2 }
+label = "FACT"
+src = "bar_tsi"
+
+[tier.ca_tsi_esc5]
+test = "ca_tsi"
+class = "passenger car, ESC 5"
+date_kind = "model_year"
+date_from = "1981"
+date_to = "1983"
+hc_ppm_idle = 120
+co_pct_idle = 1.5
+hc_ppm_fast_idle = 150
+co_pct_fast_idle = 1.5
+co_co2_min_pct = 8.0
+idle_rpm_max = 1100
+gross_polluter = { hc_ppm_idle = 270, co_pct_idle = 3.0, hc_ppm_fast_idle = 300, co_pct_fast_idle = 3.0 }
+label = "FACT"
+src = "bar_tsi"
+
+[tier.ca_tsi_esc6]
+test = "ca_tsi"
+class = "passenger car, ESC 6"
+date_kind = "model_year"
+date_from = "1984"
+date_to = "1986"
+hc_ppm_idle = 120
+co_pct_idle = 1.0
+hc_ppm_fast_idle = 150
+co_pct_fast_idle = 1.2
+co_co2_min_pct = 7.0
+idle_rpm_max = 1100
+gross_polluter = { hc_ppm_idle = 270, co_pct_idle = 2.5, hc_ppm_fast_idle = 300, co_pct_fast_idle = 2.7 }
+label = "FACT"
+src = "bar_tsi"
+
+[tier.ca_tsi_esc7]
+test = "ca_tsi"
+class = "passenger car, ESC 7"
+date_kind = "model_year"
+date_from = "1987"
+date_to = "1992"
+hc_ppm_idle = 120
+co_pct_idle = 1.0
+hc_ppm_fast_idle = 140
+co_pct_fast_idle = 1.0
+co_co2_min_pct = 7.0
+idle_rpm_max = 1100
+gross_polluter = { hc_ppm_idle = 270, co_pct_idle = 2.5, hc_ppm_fast_idle = 290, co_pct_fast_idle = 2.5 }
+label = "FACT"
+src = "bar_tsi"
+
+[tier.ca_tsi_esc8]
+test = "ca_tsi"
+class = "passenger car, ESC 8"
+date_kind = "model_year"
+date_from = "1993"
+hc_ppm_idle = 100
+co_pct_idle = 1.0
+hc_ppm_fast_idle = 130
+co_pct_fast_idle = 1.0
+co_co2_min_pct = 8.0
+idle_rpm_max = 1100
+gross_polluter = { hc_ppm_idle = 250, co_pct_idle = 2.5, hc_ppm_fast_idle = 280, co_pct_fast_idle = 2.5 }
+label = "FACT"
+src = "bar_tsi"
+
+[tier.ca_tsi_trucks]
+test = "ca_tsi"
+class = "light trucks, ESC 11-14"
+date_kind = "model_year"
+date_from = "1984"
+rows = [
+  { esc = 11, model_years = [1984, 1987], hc_ppm_idle = 150, co_pct_idle = 1.2, hc_ppm_fast_idle = 180, co_pct_fast_idle = 1.2 },
+  { esc = 12, model_years = [1988, 1992], hc_ppm_idle = 120, co_pct_idle = 1.0, hc_ppm_fast_idle = 180, co_pct_fast_idle = 1.0 },
+  { esc = 13, model_years = [1993, 9999], gvwr_lb_max = 6000, hc_ppm_idle = 100, co_pct_idle = 1.0, hc_ppm_fast_idle = 170, co_pct_fast_idle = 1.0 },
+  { esc = 14, model_years = [1993, 9999], gvwr_lb = [6001, 8500], hc_ppm_idle = 100, co_pct_idle = 1.0, hc_ppm_fast_idle = 180, co_pct_fast_idle = 1.1, idle_rpm_max = 1200 },
+]
+class_label = "INFERENCE"
+label = "FACT"
+src = "bar_tsi"
+note = "Values FACT; the class column was read from a flattened HTML table, so the row-to-class assignment is INFERENCE until checked against the page."
+
+[table.ca_asm_ford]
+file = "ca_asm_vlt_ford_examples.csv"
+key = ["year", "model", "cyl", "litres", "trans"]
+label = "FACT"
+src = "bar_asm"
+note = "BAR VLT row-specific ASM pass and gross-polluter cutpoints for 1986, 1990, 1993, 1995 and 1999 Mustangs (columns *gp are the gross-polluter cutpoints). BAR may raise or lower standards by 30 % or apply tolerances of HC 150 ppm, CO 1.50 %, NO 350 ppm."
+
+[flow.us_ca]
+region = "US-CA"
+rules = [
+  { model_years = [1976, 1999], area = "enhanced", tests = ["ca_asm"], label = "FACT", src = "ca_3340_42; bar_manual" },
+  { model_years = [1976, 1999], area = "basic or change of ownership", tests = ["ca_tsi"], label = "FACT", src = "ca_3340_42; bar_manual" },
+  { model_years = [1996, 1999], tests = ["ca_obd"], also = true, label = "FACT", src = "bar_manual" },
+  { model_years = [2000, 9999], tests = ["ca_obd"], label = "FACT", src = "ca_3340_42" },
+]
+label = "FACT"
+src = "ca_3340_42; bar_manual"
+
+# ---------------------------------------------------------------------------------------- Australia
+[test.au_vic_idle]
+region = "AU-VIC"
+name = "Victoria idle test (Schedule 9 Part A)"
+steps = [
+  { do = "condition", text = "normal operating temperature; accelerator not pressed; manual: neutral, clutch engaged; automatic: Drive, handbrake fully on; manual choke off; probe 35-50 cm into the tailpipe", gear_auto = "D", label = "FACT", src = "vic_epr_2021" },
+  { do = "idle", settle_s = 60, window_s = [30, 60], read = ["co_pct", "hc_ppm"], text = "record the maximum CO and total HC over a 30-60 s window starting no earlier than 60 s after probe insertion; several pipes are averaged", label = "FACT", src = "vic_epr_2021" },
+]
+pass_rule = { text = "the maximum over the window at or below the tier", statistic = "max", label = "FACT", src = "vic_epr_2021" }
+label = "FACT"
+src = "vic_epr_2021; vic_vehicle_2013"
+note = "An in-use offence standard ('must not ... use or permit to be used on a highway'), enforced at the roadside or on notice, not a periodic inspection (INFERENCE). The 2013 regulations held the same limits and method until 10 December 2023."
+
+[test.au_vic_high_idle]
+region = "AU-VIC"
+name = "Victoria high-idle test (Schedule 9 Part B)"
+steps = [
+  { do = "condition", text = "as au_vic_idle, but automatics in neutral or park, handbrake on", gear_auto = "N", label = "FACT", src = "vic_epr_2021" },
+  { do = "hold", rpm = [2500, 3000], settle_s = 60, window_s = [30, 60], read = ["co_pct", "hc_ppm"], text = "accelerator pressed, speed stabilised at 2,500-3,000 rpm; maximum over the window", label = "FACT", src = "vic_epr_2021" },
+]
+pass_rule = { text = "the maximum over the window at or below the tier", statistic = "max", label = "FACT", src = "vic_epr_2021" }
+label = "FACT"
+src = "vic_epr_2021"
+
+[test.au_smoke]
+region = "AU"
+name = "Visible smoke (Victoria, NSW, Queensland)"
+steps = [
+  { do = "observe", text = "smoke visible for a continuous 10 s or more is an offence (heat and condensation excepted); NSW assesses by observation method TM-31", s = 10, label = "FACT", src = "vic_epr_2021; nsw_clean_air_2022; qld_vss_2021" },
+]
+label = "FACT"
+src = "vic_epr_2021; nsw_clean_air_2022; qld_vss_2021"
+note = "No gas-analyser limit was found for NSW or Queensland (UNKNOWN). No periodic petrol gas-analyser inspection was found in any state (INFERENCE; no source states that none exists). The 1996 FORS study found the idle and 2,500 rpm tests correlated least with FTP results (fors_1996)."
+
+[tier.au_vic_1976]
+test = "au_vic_idle"
+class = "spark-ignition passenger cars and derivatives"
+date_kind = "manufacture"
+date_from = "1976-07-01"
+date_to = "1986-01-31"
+co_pct_idle = 4.5
+hc_ppm_idle = 1200
+label = "FACT"
+src = "vic_epr_2021"
+note = "Regulation 137."
+
+[tier.au_vic_1986]
+test = "au_vic_idle; au_vic_high_idle"
+class = "spark-ignition passenger cars and derivatives"
+date_kind = "manufacture"
+date_from = "1986-02-01"
+co_pct_idle = 4.5
+hc_ppm_idle = 600
+co_pct_fast_idle = 1.0
+hc_ppm_fast_idle = 200
+label = "FACT"
+src = "vic_epr_2021"
+note = "Regulation 138. 1 February 1986 is also ADR 37/00's start, the unleaded and catalyst era (au_summary_2024)."
+
+[flow.au]
+region = "AU"
+rules = [
+  { state = "VIC", tests = ["au_vic_idle", "au_vic_high_idle", "au_smoke"], label = "FACT", src = "vic_epr_2021" },
+  { state = "NSW", tests = ["au_smoke"], label = "FACT", src = "nsw_clean_air_2022" },
+  { state = "QLD", tests = ["au_smoke"], label = "FACT", src = "qld_vss_2021" },
+]
+label = "FACT"
+src = "vic_epr_2021; nsw_clean_air_2022; qld_vss_2021"
