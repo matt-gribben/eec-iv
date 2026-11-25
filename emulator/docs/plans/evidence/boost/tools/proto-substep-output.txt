@@ -1,0 +1,4 @@
+explicit 0.5 ms: max |err| p_im 6.71, p_c 6.95, p_em 3.85 kPa
+explicit 0.2 ms: max |err| p_im 2.51, p_c 2.09, p_em 1.14 kPa
+explicit 0.1 ms: max |err| p_im 1.25, p_c 0.51, p_em 0.45 kPa
+implicit 1 ms: max |err| p_im 1.22, p_c 3.38, p_em 8.36 kPa
