@@ -320,8 +320,8 @@ fn anti_phase_follows_a_hot_start() {
 }
 
 /// The rev limit, on the dyno (the plant's own speed limit, 6400 rpm, raised to 7500 for this
-/// test only): in state 2 the pair at 0xDAFA (27200 / 28000) puts the fuel-cut PIP period 0x03A2
-/// at 1838 ticks (6800 rpm at 2 PIPs per revolution) and the stage-2 period 0x03A0 at 1785 (7000
+/// test only): in state 2 the pair at 0xDAF2 (27200 / 28000) puts the fuel-cut PIP period 0x03A2
+/// at 1838 ticks (6800 rpm at 2 PIPs per revolution) and R60.0's period 0x03A0 at 1785 (7000
 /// rpm). Held at 6700 rpm ANTI fuels in full (Rae.0 clear); at 6900 rpm Rae.0 and Re5.2 are set
 /// and the fuel the plant gets falls by more than half (run revlimit_dyno: 1.86 to 0.73 g/s; the
 /// injectors still pulse once per cylinder per cycle, shorter); at 7100 rpm R60.0 (both periods
@@ -352,6 +352,111 @@ fn anti_rev_limit_on_the_dyno() {
     }
     assert!(full > 1.5, "fuel back after the cut: {full:.3} g/s");
     assert_eq!(stored_code_bits(&host), [0; 11], "no stored code");
+}
+
+/// The injector pulses each of HSO 0-3 ended over `secs`.
+fn pulses_over(host: &mut BenchHost, secs: f64) -> Vec<u64> {
+    let before: Vec<u64> = (0..4).map(|c| host.cpu.bus.periph.hso_records[c].clears).collect();
+    run(host, secs);
+    (0..4).map(|c| host.cpu.bus.periph.hso_records[c].clears - before[c]).collect()
+}
+
+/// ANTI.bin with `pokes` (address, byte) written into its calibration, on its own engine.
+fn host_poked(pokes: &[(u16, u8)]) -> Option<BenchHost> {
+    let mut rom = image()?;
+    for &(addr, v) in pokes {
+        rom[(addr - 0x2000) as usize] = v;
+    }
+    Some(BenchHost::new(machine_with_rom(&rom).unwrap(), engine()))
+}
+
+/// Rae.1, the limiter's second flag (0x60BC-0x60C2), is set only on a pass where the 6800 rpm test
+/// does not set Rae.0 (0x60B7 jumps past it) and R60.0 (both PIP periods below 0x03A0) is still
+/// set, or with R87.6 (road speed past 0xD882-0xD885, all 255: never). R60.0 clears when both
+/// periods are above 0x03A4 = 0x03A0 + [0xDB02], and [0xDB02] = 0, so in state 2 (0xDAF2: 6800 /
+/// 7000 rpm) Rae.1 needs one period at or above 1838 ticks right after one at or below 1785, a 3 %
+/// jump in one PIP: at a steady 7100 rpm it stays clear (anti_rev_limit_on_the_dyno). Its effect,
+/// run here with [0xDB02] poked to 100 (calibration changed for this test only, so 0x03A4 is 1885
+/// ticks, about 6630 rpm): back at 6700 rpm after 7100 rpm Rae.1 is set and Rae.0 clear, Re1.1
+/// toggles on every injection (0x71FA-0x71FD) and cuts the injection it is set for (0x721B), which
+/// in the firing order HSO 0, 2, 3, 1 always lands on HSO 0 and HSO 3 (cylinders 1 and 4), and the
+/// loop opens (R69.5 at 0x92B1, Rdb.4). At 6500 rpm R60.0 clears and all four fuel again.
+#[test]
+fn anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked() {
+    let Some(rom) = image() else { return };
+    assert_eq!((rom[0xDB02 - 0x2000], rom[0xDB03 - 0x2000]), (0, 0), "[0xDB02] = 0 as shipped");
+    let Some(mut host) = host_poked(&[(0xDB02, 100)]) else { return };
+    host.engine.cfg.max_rpm = 7500.0;
+    started_hot(&mut host);
+    run(&mut host, 25.0);
+    host.engine.ctl.throttle = 0.3;
+    host.engine.ctl.hold_rpm = true;
+    for (rpm, rae, open_loop, live) in [(6700.0, 0u8, false, [true; 4]), (7100.0, 1, false, [true; 4]), (6700.0, 2, true, [false, true, true, false]), (6500.0, 0, false, [true; 4])] {
+        host.engine.ctl.rpm = rpm;
+        run(&mut host, 2.0);
+        let mut re1 = [0u32; 2];
+        for _ in 0..200 {
+            host.run_seconds(0.0005);
+            re1[(host.cpu.bus.peek8(0xE1) >> 1 & 1) as usize] += 1;
+        }
+        let p = pulses_over(&mut host, 1.0);
+        let b = &host.cpu.bus;
+        eprintln!("{rpm} rpm: Rae {:02x} R60 {:02x} R69 {:02x} Rdb {:02x} 0x03A4 {} Re1.1 {re1:?} pulses {p:?} plant fuel {:.3} g/s", b.peek8(0xAE), b.peek8(0x60), b.peek8(0x69), b.peek8(0xDB), b.peek16(0x03A4), host.engine.state.fuel_gps);
+        assert_eq!((b.peek16(0x03A0), b.peek16(0x03A2), b.peek16(0x03A4)), (1785, 1838, 1885), "the state-2 periods and the poked hysteresis");
+        assert_eq!(b.peek8(0xAE) & 3, rae, "{rpm} rpm: Rae.0 / Rae.1");
+        assert_eq!((b.peek8(0x69) & 0x20 != 0, b.peek8(0xDB) & 0x10 != 0), (open_loop, open_loop), "{rpm} rpm: R69.5 and Rdb.4");
+        assert_eq!(p.iter().map(|&n| n > 0).collect::<Vec<_>>(), live, "{rpm} rpm: the injectors that pulse: {p:?}");
+        if rae == 2 {
+            assert!(re1[0] > 50 && re1[1] > 50, "Re1.1 toggles: {re1:?}");
+        }
+    }
+    assert_eq!(stored_code_bits(&host), [0; 11], "no stored code");
+}
+
+/// Rd8.7 (0x8BB3-0x8C13), the coil-fault fuel cut. With [0xCF70] = 1 and PIPsC 4 it compares the
+/// fault counters of codes 215 and 216 (0x017C + code index: 0x01A2, 0x01A3) with their store
+/// limits [0xDD24] = [0xDD25] = 100; past one it puts the coil's cylinder pair ([0xCF68] = 0x0401
+/// for coil A, [0xCF6A] = 0x0302 for coil B) in the word at 0x0474 ([R70 + 0xF4], the short offset
+/// signed: 0x0480 - 12) and sets Rd8.7, and the scheduler (0x7203-0x7210) cuts those injectors;
+/// Rd8.7 also opens the loop (0x92B7). The counters climb through 0x40F8 (codes 0x26, 0x27 from
+/// 0x3D57, 0x3D5E, run only for type byte 3 or 4, with CID in the HSI mask) when the coil's miss
+/// count 0x02C8 + coil (bumped at 0x6308 for a spark with no IDM edge since the last, Rd8.4) passes
+/// [0xDD36]; the step is [0xDD75] / [0xDD76]. As shipped [0xDD36] = 255 (a byte count never passes
+/// it) and both steps are 0 (0x4128 skips the count): an open coil sets nothing (first half). With
+/// [0xDD36] = 0 and both steps 10 (calibration changed for this test only) an open coil on the
+/// dyno at 1500 rpm stores its code (215 for coil A, 216 for coil B) and, once its counter passes
+/// 100, cuts its pair: HSO 0 and 3 (cylinders 1 and 4) for coil A, HSO 1 and 2 (3 and 2) for B.
+#[test]
+fn anti_an_open_coil_cuts_its_pair_only_with_the_gates_poked() {
+    let gates = [(0xDD36u16, 0u8), (0xDD75, 10), (0xDD76, 10)];
+    for (poked, coil, counter, index, pair, live) in [(false, 0u8, 0x01A2u16, 38usize, 0u16, [true; 4]), (true, 0, 0x01A2, 38, 0x0401, [false, true, true, false]), (true, 1, 0x01A3, 39, 0x0302, [true, false, false, true])] {
+        let Some(mut h) = host_poked(if poked { &gates } else { &[] }) else { return };
+        if !poked {
+            let b = &h.cpu.bus;
+            assert_eq!((b.peek8(0xCF70), b.peek8(0xDD36), b.peek8(0xDD75), b.peek8(0xDD76), b.peek16(0xCF68), b.peek16(0xCF6A)), (1, 255, 0, 0, 0x0401, 0x0302), "the gates as shipped");
+        }
+        started_hot(&mut h);
+        run(&mut h, 20.0);
+        h.engine.ctl.hold_rpm = true;
+        h.engine.ctl.rpm = 1500.0;
+        run(&mut h, 2.0);
+        h.engine.ctl.faults.coil_open = 1 << coil;
+        run(&mut h, 16.0);
+        let p = pulses_over(&mut h, 1.0);
+        let m = &h.cpu.bus;
+        let bits = stored_code_bits(&h);
+        eprintln!("poked {poked} coil {coil}: counter {} Rd8 {:02x} 0x0474 {:04x} R69 {:02x} pulses {p:?} stored {bits:?}", m.peek8(counter), m.peek8(0xD8), m.peek16(0x0474), m.peek8(0x69));
+        let mut want = vec![0u8; 11];
+        if poked {
+            want[index / 8] = 1 << (index % 8);
+            assert!(m.peek8(counter) > 100, "the code counter past its limit");
+        } else {
+            assert_eq!(m.peek8(counter), 0, "no count as shipped");
+        }
+        assert_eq!((m.peek8(0xD8) & 0x80 != 0, m.peek16(0x0474)), (poked, pair), "Rd8.7 and the pair");
+        assert_eq!(p.iter().map(|&n| n > 0).collect::<Vec<_>>(), live, "the injectors that pulse: {p:?}");
+        assert_eq!(bits, want, "code index {index} stored only when poked");
+    }
 }
 
 /// KOEO under the engine plant (key on, engine stopped) passes: 111, separator, 111. The plant's

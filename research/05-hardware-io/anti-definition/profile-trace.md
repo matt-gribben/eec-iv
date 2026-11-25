@@ -218,7 +218,7 @@ ch11 → 0x0114, ch12 → 0x0110. ch6 (MAF) is read on its own at 0x6D3D-0x6D47 
 | maf_vcal_ratio | **10240** (0x2800 at 0x6D77) | FACT |
 | vcal_counts | 512 | INFERENCE (as ANY1) |
 | vpwr_volts_per_count | 0.02722 | INFERENCE (0xDF at 512 counts, as ANY1) |
-| ego_inverted | true; with STI open the EGO lives in **559-1023** on ad11: 559-855 rich, ≥ 856 lean. With STI requested (below 559) the classifier still switches: < 428 rich, 428-558 lean, so a KOER on the plant drives the EGO in that lower pair | FACT (classifier 0x88F5) / INFERENCE (polarity naming) |
+| ego_inverted | true; with STI open the EGO lives in **559-1023** on ad11: 559-855 rich, ≥ 856 lean. With STI requested (below 559) the classifier still switches: < 428 rich, 428-558 lean, so a KOER that passes needs the EGO switching across 428 while STI holds ad11 below 559. **Corrected by run:** the plant's STI holds ad11 at one level for the whole KOER, so the EGO test sends **172** (run koer_engine: 172, 538), as T4J1's does on its shared EGO1/STI line | FACT (classifier 0x88F5) / INFERENCE (polarity naming) |
 | fpm | driven from the pump: 480 counts off, 1000 on ([bench] fpm_ad_counts, fpm_follows "fp"); only KOER reads it (0x4F1C, §0.8) | FACT (runs koeo_no_fpm, koeo_fpm_high, koer_engine, koer_engine_fpm_low) / INFERENCE (the levels) |
 | maf_zero_flow_counts | < 10 for KOEO ([0xDC90] = 640) | FACT (limit) |
 | MAP/BP | HSI2 ≈ 154 Hz sea level; key-on sample needs key on ≥ 5 s before PIP and 140-157 Hz (trace-4 §10); else BP = [0xD048] = 239 (29.9 inHg). The plant holds the bench's 152 Hz throughout (it has no manifold-pressure or boost output): the sample latches BP 229 with 0x0744.7 set and every start keeps it (run key_on_engine) | FACT (runs) |
@@ -262,9 +262,9 @@ byte compares, `jc` taken when a ≥ b):
 | 0x92A8 | Re9.2 set | warm_up, need wrmego |
 | 0x92AB | R25.6 set | air, need chkair (R25.6, set 0xB164/0xB21D: name INFERENCE) |
 | 0x92AE | R87.0 clear | limiter (VSS limit, thresholds 0xD882-0xD885 = 255, never set) |
-| 0x92B1 | Rae.1 clear | limiter (rev stage 2, §8) |
+| 0x92B1 | Rae.1 clear | limiter (the rev limit's cylinder-pair cut, §8) |
 | 0x92B4 | Re3.1 clear | lugging, clear ldflg |
-| 0x92B7 | Rd8.7 clear | other (set 0x8C07: [0x01A4] > [0xDD26] … with [0xCF6E]; role open) |
+| 0x92B7 | Rd8.7 clear | other (the coil-fault cut, §8; never set as calibrated. **Corrected:** with PIPsC 4 it reads 0x01A2 and 0x01A3 only; 0x01A4 / [0xDD26] / [0xCF6E] are read only for PIPsC above 4) |
 | 0x92BA | Rc1.5 clear | other, high VSS: set 0xB867 when 0x04EF > [0xC823] = 255, cleared < [0xC822] = 255: never |
 | 0x92BD | while **Re2.7**: fn **0xC8B2**(0x04EF) > timer **0x0140** (`jleu` fails) | high_load (Perload 0x031E ≥ fn 0xC92A(ECT) = 62259 flat, hysteresis [0xC7D6] = 983; 0xB7B1-0xB7D0) |
 | 0x92CD | while **Re2.6**: fn **0xC8BE**(0x04EF) > 0x0140 | high_load (Rdb.6: Perload ≥ fn 0xC946(Ra4) [52429 ≤ 2250 rpm … 24576 ≥ 6500 rpm], same hysteresis, and R26.2; 0xB7D3-0xB7FB) |
@@ -285,9 +285,11 @@ function's first Y byte (0xC8B3, 0xC8BF) as a scalar, which is exact here.
 |---|---|---|
 | PIP floor | Min_pip_dly 0x038C = [Rf0 + 0x1A + (PIPsC − 4)] = **[0xC01A] = 1667 ticks** (4.0 ms) = **7500 rpm** at 2 PIPs/rev (0x8DC6-0x8DDB ↔ A9L 0x3E55-0x3E6A); shorter PIPs dropped at 0x603B-0x6040 | FACT |
 | rev limit thresholds | 0x03A2 / 0x03A0 / 0x03A4 = 50,000,000 / rpm×4 (constant 762:61568 at 0x8C62/0x8C68 for PIPsC 4, 0x909C) of words [Rfc + 0x10 + 4·state] / [Rfc + 0x12 + 4·state] (0x9017-0x9040); state 0 R94.4, 1 R94.5, 3 Re1.7, else **2** | FACT |
-| words (DAEA…) | state 0: 28000/28000; 1: 28000/28000; **2: 27200/28000**; 3: 28000/28000; hysteresis [0xDB02] = 0 | FACT (bytes) |
+| words (DAEA…) | state 0: 28000/28000; 1: 28000/28000; **2 (0xDAF2): 27200/28000**; 3: 28000/28000; hysteresis [0xDB02] = 0 | FACT (bytes) |
 | fuel cut (Rae.0) | both PIP periods < 0x03A2: **6800 rpm** (state 2) (0x60AB-0x60B7); also forced by R87.3 or Reb.6 (overboost) | FACT (code); Rae.0 → fuel cut FACT per README overboost runs |
-| stage 2 (Rae.1) | R60.0 (both periods < 0x03A0: **7000 rpm**, cleared above 0x03A4) or R87.6; opens the loop | FACT (code); what else Rae.1 does: open **Run (§11):** at 7100 rpm on the dyno R60.0 is set but Rae.1 is not; what else Rae.1 needs: open |
+| R60.0 | set when both PIP periods are below 0x03A0 (**7000 rpm**), cleared when both are above 0x03A4 = 0x03A0 + [0xDB02] = 0x03A0 (0x6085-0x60A2) | FACT (code, bytes) |
+| cylinder-pair cut (Rae.1) | set at 0x60C2 only when the Rae.0 test fails (0x60B7 jumps past it) and R60.0 or R87.6 is set (0x60BC-0x60BF). R87.6 needs road speed past [0xD882] = 255 (0x9051-0x9087): never. With [0xDB02] = 0, R60.0 sets and clears at one period, so Rae.1 needs a PIP period at or above 0x03A2 while R60.0 is still set, that is one period at or below 0x03A0 followed by one at or above 0x03A2: in state 2 (1785 / 1838 ticks) a 3 % jump in one PIP; in states 0, 1, 3 (one threshold) it lasts one PIP as the speed falls through 7000 rpm. Its effect: at 0x71F4-0x71FD it toggles Re1.1 on every injection, and 0x721B cuts the injection with Re1.1 set (Re5.2), which in the order HSO 0, 2, 3, 1 always lands on **HSO 0 and HSO 3 (cylinders 1 and 4)**; at 0x92B1 it opens the loop | FACT (code); **Run (§11):** with [0xDB02] poked to 100 (0x03A4 = 1885 ticks) Rae.1 holds at 6700 rpm after 7100 rpm, HSO 0 and 3 stop, HSO 1 and 2 pulse, R69.5 and Rdb.4 set; at 6500 rpm all four fuel. Stock, at a steady 7100 rpm Rae.1 stays clear |
+| coil-fault cut (Rd8.7) | 0x8BB3-0x8C13, when [0xCF70] = 1: compares the fault counters of codes 215 (0x01A2) and 216 (0x01A3) (0x017C + code index, the counters 0x40F8 keeps) with their store limits [0xDD24] = [0xDD25] = 100 (and 217 (0x01A4) when PIPsC is above 4, 238 (0x01B3) when it is 8); past one it stores the coil's cylinder pair ([0xCF68] = 0x0401 coil A, [0xCF6A] = 0x0302 coil B) at **0x0474** ([R70 + 0xF4], the short offset signed: 0x0480 − 12) and sets Rd8.7; the scheduler (0x7203-0x7210) cuts the injectors of those cylinders, 0x92B7 opens the loop, 0x9559 takes the open-loop multiplier 0xDDFA and 0xA2C1 holds EGR off. The counters climb when 0x3D43-0x3D6C (type byte 3 or 4, CID in the HSI mask) finds the coil's miss count 0x02C8 + coil (bumped at 0x6308 for a spark with no IDM edge since the last, Rd8.4) past [0xDD36], by the step [0xDD75] / [0xDD76]. As calibrated **never**: [0xDD36] = 255 (a byte count never passes it) and both steps are 0 (0x4128 skips the count) | FACT (code, bytes); **Run (§11):** stock, an open coil sets nothing; with [0xDD36] = 0 and both steps 10 an open coil A stores 215 and cuts HSO 0 and 3, coil B stores 216 and cuts HSO 1 and 2 |
 | VSS limiter | R87.0, thresholds 0xD882-0xD885 = 255 (off) | FACT (README) |
 | spark clamp | 0..55° (§1) | FACT |
 
@@ -307,8 +309,8 @@ rpm/8 unit is A9L's (its Nubase 84 = 672 rpm), INFERENCE. **Run (§11):** the wa
 
 - **Engine (new file needed; no engine/1 file is a YB):** 4 cylinders (PIPsC), firing order 1-3-4-2
   (INFERENCE §1), about 1988 cm³ from Engdisp (§0.6), stoichiometry 14.64 (§0.5), one injector slope
-  18707 (≈ 32.1 lb/h on A9L's unit, INFERENCE), sequential injection, rev limit 6800 rpm fuel cut / 7000
-  rpm stage 2, PIP floor 7500 rpm, warm idle about 872 rpm, turbocharged (boost loop to about 1 bar,
+  18707 (≈ 32.1 lb/h on A9L's unit, INFERENCE), sequential injection, rev limit 6800 rpm fuel cut (R60.0 at 7000
+  rpm), PIP floor 7500 rpm, warm idle about 872 rpm, turbocharged (boost loop to about 1 bar,
   trace-4; plant has no boost model). Bore/stroke/rod etc. are not in the ROM: Cosworth YB
   (YBP small-turbo, T25) 90.82 × 76.95 mm = 1993 cm³ is general knowledge and needs sourcing.
 - **Vehicle:** Escort RS Cosworth (ledger [application.all], FACT from S-MS/S-XA/S-WP-ESC); the ROM
@@ -339,7 +341,9 @@ in `emulator/tests/engine_anti.rs` and `tests/ledger_anti.rs`. FACT unless marke
 | 7. Fuelpw unit, injector flow | pw_1500, pw_2500 | each injector high 2 × 0x032A + 0x0306 ticks (2515 = 2 × 1121 + 273; 1617 = 2 × 672 + 273); set order HSO 0, 2, 3, 1 |
 | | tests/engine_anti.rs anti_fuel_asked_is_fuel_delivered | the module's fuel is 0x04EA (= constant / Lambse: 0x04EA × Lambse is 2238 at every point) × the charge word 0x03DC, plus the transient term 0x04D0 × 4096 (0x6F16-0x6F2B). 0x03DC per gram of MAF air per intake is 9470-10680 between the points (11220 at hot idle): the module's own charge model. Corrected by it λ / Lambse is the same at four points within 0.5 % (1500 rpm within 3.5 %), so one linear slope; the plant's 3.75 g/s (INFERENCE) puts the mean at 1, every point within 6.5 %. The slope trim 0x0414 reads 0 (0x0174 = 0x0176 = 23539) |
 | 8. Desired idle | eng_hot_start, tests | the warm idle settles at a median of 872 rpm (Nubase 109 × 8) |
-| 9. Rev limit, Rae.1 | tests/engine_anti.rs anti_rev_limit_on_the_dyno (the plant's 6400 rpm limit raised) | 6700 rpm: no cut; 6900: Rae.0 and Re5.2 set, the plant's fuel falls from 1.86 to 0.73 g/s (the injectors still pulse, shorter); 7100: R60.0 set too, but **not Rae.1** (open); back at 6700 the cut clears |
+| 9. Rev limit, Rae.1 | tests/engine_anti.rs anti_rev_limit_on_the_dyno (the plant's 6400 rpm limit raised) | 6700 rpm: no cut; 6900: Rae.0 and Re5.2 set, the plant's fuel falls from 1.86 to 0.73 g/s (the injectors still pulse, shorter); 7100: R60.0 set too, not Rae.1 (the Rae.0 path skips it, §8); back at 6700 the cut clears |
+| | tests/engine_anti.rs anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked ([0xDB02] = 100, calibration changed for the run) | 6700 rpm after 7100: Rae.1 set, Rae.0 clear, Re1.1 toggling, HSO 0 and 3 (cylinders 1 and 4) not pulsing, R69.5 and Rdb.4 set; 6500 rpm: R60.0 clear, all four pulse |
+| Rd8.7 | tests/engine_anti.rs anti_an_open_coil_cuts_its_pair_only_with_the_gates_poked (one coil open at 1500 rpm on the dyno, 16 s) | stock: 0x01A2 stays 0, Rd8.7 clear, no code; with [0xDD36] = 0, [0xDD75] = [0xDD76] = 10: coil A stores 215, Rd8.7 set, 0x0474 = 0x0401, HSO 0 and 3 stop; coil B stores 216, 0x0474 = 0x0302, HSO 1 and 2 stop |
 | 10. Closed loop | cl_probe, eng_hot_start | Wrmego (Re9.2) at 20 s, the EGO count 0x024C at 1 at 15 s, R69.5 and Rdb.4 clear at 25 s; λ settles at 1.0 with Lambse 1.19 at hot idle (the charge word above) |
 | 11. Format | | STI on ad, OCC on hso and the dco pin space were added for VET1 and T4J1; this profile adds only that EGO2 and NDS are optional (`ledger.rs`, ledger-format.md). ANTI's pump monitor uses the bench fpm as VET1's and T4J1's, but on a channel that is not EGO2's, so the plant writes its on level too (`engine.rs`, generic on the ledger). The road-speed chain limits are flat: their first Y bytes are scalars |
 | 12. HSI2 / MAP | key_on_engine | 152 Hz from key-on: BP 0x0757 = 229 with 0x0744.7 set, kept by the start and a stall; MAP 0x02F8 stays 14716 (the plant has no manifold-pressure output) |
@@ -358,10 +362,12 @@ Other findings of the runs:
 
 ## Still open
 
-- What Rae.1 needs beyond R60.0 (it stayed clear at 7100 rpm), and the role of Rd8.7 (0x8C07).
 - The cold closed-throttle chain test at 0x9309 (Iscflg 0x015B = 1 and ECT below [0xC7CB] = 50) is
   not in the ledger's chain: the format has no equality guard, so the phase reads it as `other`.
-- The charge word 0x03DC against the MAF air (above): which terms move it.
+- The charge word 0x03DC against the MAF air (above): its writer is 0x6F0D (from 0x03C8, stored at
+  0x6ED7 after the filter 0x6DF5, and the filters 0x6DF1); which terms move it is not traced.
+- The cold closed-throttle test and the format: chain guards are bit flags only (`when` / `unless`), so
+  a guard on a byte value (Iscflg = 1) has no form yet.
 - The plant: no wall film (cold starts), no turbocharger and no MAP output (code 352 above the
   underboost gates, no boost at WOT).
 - Hardware (UNKNOWN by rule): what HSO 4, HSO 7, HSO 9, LSO 0, LSO 1, LSO 6 and BIDI 5 drive on the
