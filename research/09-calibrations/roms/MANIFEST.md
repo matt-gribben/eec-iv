@@ -50,6 +50,13 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
 | 1GAB | — | — | — | — | **Not found** — no public file. OE/VM **91GB-12A650-AB** family. Physical modules still in hobbyist hands (e.g. ford-board.de BOA thread mentions spare 1GAB). |
 | BABY | — | — | — | — | **Not found** — no public file. Part **91GB-12A650-AC**. Field units common on late BOA (L-reg / DE threads). |
 
+## Sierra/Scorpio 2.0 DOHC images (Scorpio 24v hunt, 2026-11-25)
+
+- 2 EEC-IV images added from a public Dropbox zip linked in tunerpro forum t=3325 (post of 2014-09-18; https://www.dropbox.com/scl/fi/hhl0ms8mx871tea67m7ns/allifound.zip?rlkey=3d4mmri5vyasu042esp3trzu7&dl=1, zip sha256 `302081dda7f59869e58debb910d88ad75c4835d9c50c4ec00af9549ee0adf715`):
+  - `../da984b60/roms/8BAB.bin`, 32768 B, sha256 `d64a1badfabbae10e9de47b974c8cad44c0aef85e46482c0f909a15c8d276e99` (trailer 9WNQX6).
+  - `../fa2e505b/roms/8BAC.bin`, 32768 B, sha256 `e2cbb3d13f30bb3aa237e94309b27fc923004e3a1c72083689d0048cf5e72662` (trailer 9WNQXD), with the poster's partial `8BAC.xdf` beside its ledger.
+- Both are 88BB-12A650-AB/-AC, EFI-SD130, Sierra/Scorpio 2.0 DOHC 88-90 by the xanthe list (INFERENCE that the files are those codes: file names). Each word-sums to 0 over 0x2000-0x9FFE. The zip's `2GGA.bin` is a byte copy of 8BAC and is not added. Ledgers written by the base-ledger writer, then given the sourced facts.
+
 ## Failed / unavailable public URLs (dump hunt 2026-08-03)
 
 | Target | Attempt | Result |
