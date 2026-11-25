@@ -106,8 +106,8 @@ fn pips_per_rev(l: &StrategyLedger, rom: &[u8]) -> u8 {
     cpu.bus.peek8(s.addr.unwrap()) / 2
 }
 
-/// Each ledger declares `definition` (ANTI that alone; VET1 and T4J1 since their engine profiles
-/// every capability ANY1 has, pinned in `engine_vet1.rs` and `engine_t4j1.rs`), with a code signature named after it and current
+/// Each ledger declares `definition` (and, since their engine profiles, every capability ANY1
+/// has, pinned in `engine_vet1.rs`, `engine_t4j1.rs` and `engine_anti.rs`), with a code signature named after it and current
 /// against its reference image (the image's reached code under this build's scheme), which is
 /// verified to it; its `scalar.pipsc` byte in the image equals its cylinders, so the UI's PIP
 /// control converts at the ROM's own rate.
@@ -119,9 +119,6 @@ fn each_new_definition_loads_with_its_signature() {
         assert_eq!(l.key.to_string(), d.key, "{}", d.strategy);
         // Named change per step: the list grows as a step declares a capability (VET1's profile).
         assert_eq!(l.profile.capabilities[0], Capability::Definition, "{}", d.strategy);
-        if d.catch == "ANTI" {
-            assert_eq!(l.profile.capabilities, [Capability::Definition], "{}", d.strategy);
-        }
         assert!(l.definition.is_some(), "{}", d.strategy);
         assert_eq!(l.reference_member().catch.as_deref(), Some(d.catch));
         assert_eq!(l.description.feature("cylinders").and_then(|f| f.v.as_deref()), Some(d.cylinders.to_string().as_str()), "{}", d.strategy);
@@ -172,7 +169,7 @@ fn definition_is_read_in_a_session(d: &Def) {
     assert_eq!(info.get("definition").and_then(Value::as_str), l.definition.as_ref().map(|x| x.name.as_str()), "{}", d.catch);
     let caps = info.get("capabilities").and_then(Value::as_list).unwrap();
     assert_eq!(caps[0], Value::Str("definition".into()), "{}", d.catch);
-    assert_eq!(caps.len() == 1, d.catch == "ANTI", "{}: {caps:?}", d.catch);
+    assert_eq!(caps.len(), 9, "{}: every capability but DCL: {caps:?}", d.catch);
     for &(channel, counts) in d.ad {
         s.execute(Command::SetAd { channel, counts }).unwrap();
     }

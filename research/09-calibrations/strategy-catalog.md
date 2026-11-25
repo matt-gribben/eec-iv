@@ -61,9 +61,9 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 - **Processor and banks:** 112 of 113 images are 8061 code in one bank and pass the `eec-run` health check (emulator README, M6). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).
 - **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.
 - **Emulator support:**
-  - GUFB is the only strategy with the full plant; ANY1 and VET1 (the 4.0 OHV) and T4J1 (CZAW0, the supercharged 3.8) run on their own engine profiles (native EDIS-6), each row says how far.
+  - GUFB is the only strategy with the full plant; ANY1 and VET1 (the 4.0 OHV) and T4J1 (CZAW0, the supercharged 3.8) run on their own engine profiles (native EDIS-6), and ANTI (GHAJ0, the Cosworth YB 2.0 turbo) on its own (native EDIS-4); each row says how far.
   - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.
-  - The other native EDIS strategies (GHAJ0, CZAW0's W4D2, CZAJL) have no plant profile.
+  - The other native EDIS strategies (CZAW0's W4D2, CZAJL) have no plant profile.
   - The A9L-only session commands refuse every other strategy, including the patched A9L2.
 
 ## Summary table
@@ -160,7 +160,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Cylinders | 4 | FACT | IGN |
 | Valves | UNKNOWN | UNKNOWN | WP-ESC |
 | Aspiration | turbocharged (Garrett T25) | FACT | XA, WP-ESC |
-| Fuel metering | MAF: fuel and spark follow A/D 6 once HSI2 has edges; with no edges on HSI2 it sends no injector pulses (the bare bench [SW]) | FACT | IGN, SW |
+| Fuel metering | MAF: fuel and spark follow A/D 6 once HSI2 has edges; with no edges on HSI2 it sends no injector pulses (the bare bench [SW]); four sequential injectors on HSO 0-3 (research/05-hardware-io/anti-definition/profile-trace.md) | FACT | IGN, SW |
 | Transmission | 5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units) | FACT | WP-ESC |
 | Part no. / module | ANTI = V95AB-12A650-AB, SMD-490 (COSY V95AB-12A650-AA; CARD V93AB-12A650-CA, SMD-190; QUIK SMD-190) | FACT | XA |
 | Processor | 8061 | FACT | GOLD, EMU |
@@ -170,7 +170,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | DCL / CART | 9600 group: DCL on; Go CART CCR 0x92 at 5a2c | FACT | DCL |
 | DUCE | used (0940-096E) | FACT | DCL |
 | PATS | list note 'PATS' on the ANTI row (the list says it 'can contain some errors'); no PATS routine identified in the ROM | FACT | XA, SCAN |
-| Emulator support | verified ledger: definition (its lookups confirmed on ANTI under the census's part-load run); no plant, self-test decode or dashboard; native EDIS-4 strategy with no plant profile; on the bench no fuel and spark held at 19° above 2500 RPM | FACT | EMU, ID |
+| Emulator support | verified ledger: definition (its lookups confirmed on ANTI under the census's part-load run), cal, labels, key cycle with KAM 0x0694-0x07FF (the key-on BP kept), self-test codes decoded from STO on LSO 5 with STI on ad11 (the EGO channel; KOEO starts at key-on below 559 counts), the KOEO bench (passes 111 with A/C low, the EDIS key-on IDM pulse, MAP at 152 Hz and OCC following the pump, the wastegate duty on HSO 6 and the canister purge on DUCE 2; the pump monitor on ad4 is calibrated off) and the dashboard (the module's own readings; closed loop read as its open-loop flag clear with every chain item passing), and the engine plant: native EDIS-4 from the type byte 0xCF36 (SAW on HSO 8, 2 PIPs per revolution), four sequential injectors on HSO 0-3, ISC and EVR on DUCE channels 0 and 1, MAP held at 152 Hz (latched as BP at key-on) and CID driven; on its own engine, the Cosworth YB 2.0 turbo (the plant has no boost model or MAP output: above its underboost test's gates ANTI stores code 352), it starts hot from the key alone or on the dyno (from the starter it floods at 20 C and below: the plant has no port wall film for its start fuel), syncs on CID with no stored code, idles hot at about 872 rpm, closes the loop with lambda within 3 % of 1, cuts fuel at 6800 rpm on the dyno and enters KOER with its engine ID 20; KOEO under the engine plant passes (111); and the start phase from its own flags and closed-loop chain | FACT | EMU, ID |
 
 - [PF2]: the ANTI module fixed a bug in the original (COSY) code; CARD fixes the same bug and changes a few wastegate table bytes.
 - [PF1]: sailorbob published a GHAJ0 definition with the ANTI code.
