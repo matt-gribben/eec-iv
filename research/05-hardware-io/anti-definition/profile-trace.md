@@ -61,10 +61,12 @@ run; **INFERENCE** = reasoned, reason given. The static pass made no emulator ru
 7. `scalar.ign_type` (0xCF36) is in `edis-native/drafts/GHAJ0.toml` but **not in the GHAJ0 ledger**;
    [plant.ignition] selector needs it moved in.
 8. **ad4 is the fuel-pump monitor's channel** (Re9.5 = ad4 ≥ 559 counts), not an EGO2 in this
-   calibration (one HEGO, [0xCF4B] = 1). **Corrected by run:** both checks that read Re9.5, the KOEO
-   step 0x44C9 (542/543) and the running check 0x2E64, run only when byte **[0xDB8B] = 1**; ANTI has
-   0, so ad4 is never tested (runs koeo_no_fpm, koeo_fpm_high: 111). The bench and the plant leave
-   it alone. OCC on an HSO pin (561 on hso:6) was added to the format for T4J1 (commit 6b8afa6).
+   calibration (one HEGO, [0xCF4B] = 1). **Corrected by run:** the KOEO step 0x44C9 (542/543) and
+   the running check 0x2E64 run only when byte **[0xDB8B] = 1**; ANTI has 0, so KOEO never tests ad4
+   (runs koeo_no_fpm, koeo_fpm_high: 111). The KOER step at **0x4F1C** is not gated: with the pump
+   on (R46.7) and Re9.5 clear it sets R92.3, and KOER sends **543** (run koer_engine_fpm_low: 172,
+   538, 543). So the plant drives ad4 from the pump ([bench] fpm, fpm_follows "fp", fpm_ad_counts
+   [480, 1000], the levels INFERENCE), and KOER sends 172 and 538 only (run koer_engine). OCC on an HSO pin (561 on hso:6) was added to the format for T4J1 (commit 6b8afa6).
 9. **Closed loop has a second gate after the chain:** the loop runs (and Rdb.4 clears) only with
    R69.5 clear, Re9.1 clear (no learned HEGO fault, KAM 0x0744.1) and **[0x024C] ≥ [0xC7C9] = 1**
    (§4; corrected by run: `cmpb; jnc 934b` takes the open path when the count is *below* 1, and the
@@ -114,7 +116,7 @@ ch11 → 0x0114, ch12 → 0x0110. ch6 (MAF) is read on its own at 0x6D3D-0x6D47 
 | vcal | ad:1 | FACT: Vmaf = 0x011A × 0x2800 / [0x010A] at 0x6D73-0x6D84 (↔ A9L 0x2DC7) |
 | vpwr | ad:2 | FACT: 0x0106 → Vbat byte **0x0337** (0x887B, 0x889B ↔ A9L Vbat 0x3C44); 0xDF at 512 counts (GHAJ0-ANTI.md §5): 1/16 V, INFERENCE as ANY1 |
 | occ | ad:3 | FACT: 0x0108 is A9L's OCC_Raw (0x45E5/0x45F4 ↔ A9L 0x7ABF-0x7ACB) |
-| fpm (ego2 slot) | ad:4 | FACT (code): 0x0116 runs through the classifier 0x88F5 at 0x8808-0x8813, which sets **Re9.5 when ad4 ≥ 559 counts**. KOEO step 0x44C9-0x44FD turns the pump on (R46.7, Rd7.0 holds it) and sends **543** if Re9.5 is clear, then off and sends **542** if Re9.5 is set: ad4 is the **fuel-pump monitor**. The EGO2 path (Egofl2 Re4.6, 0x8816-0x8839) is used only with two HEGOs; No_hegos **[0xCF4B] = 1** (bit 1 clear, 0x9694-0x9698 ↔ A9L 0x42E4). **Format gap:** `bench.fpm` must be a port_in pin (`ledger.rs:4471-4476`) **Run (§11):** both checks are gated by [0xDB8B] = 1 (0x44C9, 0x2E64) and ANTI has 0: never tested |
+| fpm (ego2 slot) | ad:4 | FACT (code): 0x0116 runs through the classifier 0x88F5 at 0x8808-0x8813, which sets **Re9.5 when ad4 ≥ 559 counts**. KOEO step 0x44C9-0x44FD turns the pump on (R46.7, Rd7.0 holds it) and sends **543** if Re9.5 is clear, then off and sends **542** if Re9.5 is set: ad4 is the **fuel-pump monitor**. The EGO2 path (Egofl2 Re4.6, 0x8816-0x8839) is used only with two HEGOs; No_hegos **[0xCF4B] = 1** (bit 1 clear, 0x9694-0x9698 ↔ A9L 0x42E4). **Format gap:** `bench.fpm` must be a port_in pin (`ledger.rs:4471-4476`) **Run (§11):** the KOEO step and the running check are gated by [0xDB8B] = 1 (0x44C9, 0x2E64) and ANTI has 0; the KOER step 0x4F1C (`jb B5,Re9` / `jnb B7,R46` → R92.3, code 543) is not, and KOER reads it (run koer_engine_fpm_low) |
 | maf | ad:6 | FACT |
 | tp | ad:7 | FACT: 0x0118 = A9L TPS_Raw (0x84EF ↔ A9L 0x3932), into Ra2 |
 | ect | ad:8 | FACT (code): 0x010C → thermistor fn 0xC1B0 (0x843B-0x8452) → **Ra7**; KOEO tests 0x010C with codes **117/118/116** (0x4328-0x4341), the ECT codes. Settles GHAJ0-ANTI.md's INFERENCE split |
@@ -197,7 +199,9 @@ ch11 → 0x0114, ch12 → 0x0110. ch6 (MAF) is read on its own at 0x6D3D-0x6D47 
 | KOEO ECT | 0x444E(A, B, code) sends code when [A] > [B]; encoded operands decoded by 0x4495 (bit 15 set: base register (hi & 0x70) >> 3 → Rf0..Rfe, plus the low 12 bits). ECT word 0x010C: **117** if below [0xDB8E] = 2560 (40 counts); **118** if above [0xDB90] = 59840 (935 counts); **116** if outside **[0xDBFE] = 4032 .. [0xDBFC] = 45888 (63-717 counts)** (0x473A range check) | FACT (code, bytes) |
 | KOEO ACT | word 0x010E: **112** below [0xDB80] = 2560 (40 counts); **113** above [0xDB82] = 59840 (935); **114** outside [0xDBF6] = 0 .. [0xDBF4] = 65280 (never) | FACT |
 | KOEO TP | 122/123 come from the fault bits 0x01D4.6/.7 (0x479B-0x47A5), set by the continuous range tests; no separate KOEO TP window found | FACT (code); which test sets the bits: open |
-| KOEO FPM | ad4 ≥ 559 counts with the pump on (else **543**), < 559 with it off (else **542**) (0x44C9-0x44FD) | FACT |
+| KOEO FPM | ad4 ≥ 559 counts with the pump on (else **543**), < 559 with it off (else **542**) (0x44C9-0x44FD); runs only when [0xDB8B] = 1, and ANTI has 0 | FACT |
+| KOER FPM | 0x4F1C: Re9.5 clear (ad4 < 559) with the pump on (R46.7) sets R92.3 → **543**; not gated by [0xDB8B] | FACT (code, run koer_engine_fpm_low) |
+| bench fpm | signal.fpm, follows fp, **[480, 1000]** counts: the monitor mirrors the pump relay (LSO 7), as VET1's and T4J1's | INFERENCE (the levels are hardware) |
 | KOEO 613/614 | 0x44BA-0x44C4: **614** when Rc9.5 (port 0x0930 bit 3), **613** when Rc9.4 is clear (port 0x0930 bit 2) | FACT (code); names UNKNOWN (Ford's 6xx are transmission/octane codes) |
 | OCC outputs | 0x459F/0x45BB + 5 inline bytes (code, mask, SFR or RAM word, limit index → [0xDB54 + 0x256 + idx]): **556** fuel pump R46.7 → lso:7 (limit 2304 = 36 counts); **561** boost duty word 0x02E0 → hso:6 when [0xC4EC] ≠ 0 (0xFF01: on) (limit 2304); **552** Re7.1 → hso:7 when [0x0419] ≠ 0 (limit 0); **551** Re6.7 → lso:1 when Rdf.7 (limit 0); **564** Rde.6 when Rdf.6; **563** Rde.5 → lso:0 when Rdf.5 (limits 0) | FACT (bytes). **Format gap:** `bench.occ_outputs` accepts only lso/bidi/port pins (`ledger.rs:4466`); 561 needs the OCC to follow hso:6 **Corrected by run:** **565** (canister purge, DCO2) comes from the DUCE output test 0x4643 (scalls 0x4527, 0x4552; inline code and DUCE offset 4); 551, 563 and 564 need Rdf bits 7, 5 and 6 (clear: Rdf = 0x18 in run duce_idle), 558 (EVR on DCO1, scall 0x454B) runs only with Rdf.4 clear (`jb B4,Rdf` at 0x4548; set here), and 552 needs [0x0419] ≠ 0. Runs koeo_occ_no_*: 556, 561, 565 |
 
@@ -213,7 +217,7 @@ ch11 → 0x0114, ch12 → 0x0110. ch6 (MAF) is read on its own at 0x6D3D-0x6D47 
 | vcal_counts | 512 | INFERENCE (as ANY1) |
 | vpwr_volts_per_count | 0.02722 | INFERENCE (0xDF at 512 counts, as ANY1) |
 | ego_inverted | true; with STI open the EGO lives in **559-1023** on ad11: 559-855 rich, ≥ 856 lean. With STI requested (below 559) the classifier still switches: < 428 rich, 428-558 lean, so a KOER on the plant drives the EGO in that lower pair | FACT (classifier 0x88F5) / INFERENCE (polarity naming) |
-| fpm | not driven: ANTI's pump-monitor checks are calibrated off ([0xDB8B] = 0, §0.8) | FACT (runs koeo_no_fpm, koeo_fpm_high) |
+| fpm | driven from the pump: 480 counts off, 1000 on ([bench] fpm_ad_counts, fpm_follows "fp"); only KOER reads it (0x4F1C, §0.8) | FACT (runs koeo_no_fpm, koeo_fpm_high, koer_engine, koer_engine_fpm_low) / INFERENCE (the levels) |
 | maf_zero_flow_counts | < 10 for KOEO ([0xDC90] = 640) | FACT (limit) |
 | MAP/BP | HSI2 ≈ 154 Hz sea level; key-on sample needs key on ≥ 5 s before PIP and 140-157 Hz (trace-4 §10); else BP = [0xD048] = 239 (29.9 inHg). The plant holds the bench's 152 Hz throughout (it has no manifold-pressure or boost output): the sample latches BP 229 with 0x0744.7 set and every start keeps it (run key_on_engine) | FACT (runs) |
 | nds | none: [0xCF43] = 0, ad10 unused | FACT |
@@ -323,6 +327,7 @@ in `emulator/tests/engine_anti.rs` and `tests/ledger_anti.rs`. FACT unless marke
 | | koeo_no_idm, koeo_ac_high, koeo_bp_90hz | 226, 539, 126 |
 | | koeo_maf_10, koeo_ect_40, koeo_ect_20, koeo_act_20 | 159, 116, 117, 112 (the windows of §5) |
 | | koeo_no_fpm, koeo_fpm_high | 111 both: the pump-monitor step is gated by [0xDB8B] = 1 (0x44C9) and ANTI has 0; so is the running check 0x2E64 |
+| | koer_engine_fpm_low | the bench's on level set to 480 (below 559): KOER sends 172, 538 and **543** (the ungated step 0x4F1C); with [480, 1000] it sends 172 and 538 (koer_engine) |
 | 2. KOEO and KOER entry | koeo_ad11_200 … _900 | KOEO at power-up for 200, 427, 429, 558 counts; none at 559, 700, 900 (R2A 0x44 against 0x04) |
 | | koer_engine | hot idle, STI grounded: R2A.5 set (KOER), slow block 10, **20** (the four-cylinder engine ID), 10, then 172 and 538 (STI holds the EGO channel; the goose not given) |
 | 3. KAM | tests/ledger_anti.rs anti_key_cycle_keeps_kam | 0x0694-0x07FF kept, 0x0016-0x0691 cleared, no KAM fault (R28.7), BP flag 0x0744.7 kept |
@@ -334,7 +339,7 @@ in `emulator/tests/engine_anti.rs` and `tests/ledger_anti.rs`. FACT unless marke
 | 8. Desired idle | eng_hot_start, tests | the warm idle settles at a median of 872 rpm (Nubase 109 × 8) |
 | 9. Rev limit, Rae.1 | tests/engine_anti.rs anti_rev_limit_on_the_dyno (the plant's 6400 rpm limit raised) | 6700 rpm: no cut; 6900: Rae.0 and Re5.2 set, the plant's fuel falls from 1.86 to 0.73 g/s (the injectors still pulse, shorter); 7100: R60.0 set too, but **not Rae.1** (open); back at 6700 the cut clears |
 | 10. Closed loop | cl_probe, eng_hot_start | Wrmego (Re9.2) at 20 s, the EGO count 0x024C at 1 at 15 s, R69.5 and Rdb.4 clear at 25 s; λ settles at 1.0 with Lambse 1.19 at hot idle (the charge word above) |
-| 11. Format | | STI on ad, OCC on hso and the dco pin space were added for VET1 and T4J1; this profile adds only that EGO2 and NDS are optional (`ledger.rs`, ledger-format.md). ANTI's pump monitor is calibrated off, so no FPM. The road-speed chain limits are flat: their first Y bytes are scalars |
+| 11. Format | | STI on ad, OCC on hso and the dco pin space were added for VET1 and T4J1; this profile adds only that EGO2 and NDS are optional (`ledger.rs`, ledger-format.md). ANTI's pump monitor uses the bench fpm as VET1's and T4J1's, but on a channel that is not EGO2's, so the plant writes its on level too (`engine.rs`, generic on the ledger). The road-speed chain limits are flat: their first Y bytes are scalars |
 | 12. HSI2 / MAP | key_on_engine | 152 Hz from key-on: BP 0x0757 = 229 with 0x0744.7 set, kept by the start and a stall; MAP 0x02F8 stays 14716 (the plant has no manifold-pressure output) |
 | | hold_4000, wot_dyno, tests anti_without_boost_logs_underboost_352 | with no turbo, above the underboost gates (Rpmx4 > [0xC4E8] = 11000 and R90 > [0xC4EA] = 19200) the boost error stays past [0xC4E6] = 4260: fault 0x42 (Reb.2, 0x7D0E; logged at 0x3F2F) stores **code 352** within 10 s at 4000 rpm, half throttle, and within 6 s of WOT at 3500 rpm. At WOT ANTI asks λ 0.94 at this (no-boost) load |
 | 13. Engine and vehicle | WebFetch of S-WIKI pages | engine `ford-cosworth-yb-2.0-turbo` (1993 cm³ FACT, bore and stroke the Pinto 2.0's INFERENCE, 16 valves, turbo FACT), vehicle `ford-escort-rs-cosworth-1994` (1275 kg, MT-75 FACT; ratios, axle, tyres UNKNOWN) |

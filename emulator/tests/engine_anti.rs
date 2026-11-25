@@ -8,7 +8,7 @@
 mod common;
 
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
-use eec_emu::ledger::{Capability, LedgerMatch, Pin, StrategyLedger};
+use eec_emu::ledger::{Capability, FpmLine, FpmMirror, LedgerMatch, Pin, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::phase::StartPhase;
 use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RoutineRun, RunStatus};
@@ -102,8 +102,9 @@ fn anti_ledger_loads_with_its_capabilities() {
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
 }
 
-/// The profile as traced: STI on ad11 (EGO1's channel) and STO on LSO 5; no pump monitor on the
-/// bench (ad4's checks are calibrated off, [0xDB8B] = 0) and no EGO2 (one HEGO); OCC following the pump, the wastegate duty on HSO 6 and the canister
+/// The profile as traced: STI on ad11 (EGO1's channel) and STO on LSO 5; the pump monitor on ad4
+/// following the pump at 480/1000 counts (read only in KOER, 0x4F1C) and no EGO2 (one HEGO); OCC
+/// following the pump, the wastegate duty on HSO 6 and the canister
 /// purge on DUCE 2; ISC on DUCE 0 and EVR on DUCE 1, no AM pair and no NDS; four sequential
 /// injectors on HSO 0-3 in one bank; the SAW on HSO 8 from the type byte 0xCF36 at 2 PIPs per
 /// revolution, the EDIS IDM resting high; MAP (HSI 2) and CID driven; and the engine link.
@@ -113,7 +114,7 @@ fn anti_profile_is_the_traced_one() {
     let t = p.self_test.as_ref().unwrap();
     assert_eq!((t.sto_line, t.sti_line, t.sti_ad(), t.mil_bit, t.fast_digit_order), (Pin::Lso(5), Pin::Ad(11), Some((11, 480)), Some(5), [2, 3, 1]));
     let b = p.bench.as_ref().unwrap();
-    assert!(b.fpm.is_none(), "no pump monitor");
+    assert_eq!(b.fpm, Some(FpmMirror { line: FpmLine::Ad { channel: 4, off: 480, on: 1000 }, follows: Pin::Lso(7) }), "the pump monitor on ad4");
     assert_eq!(b.occ_outputs, [Pin::Lso(7), Pin::Hso(6), Pin::Dco(2)]);
     assert_eq!((b.koeo_idm_half_period_states, b.koeo_idm_low_states, b.idm_hsi), (Some(1_310_400), Some(320), Some(7)));
     let e = p.engine.as_ref().unwrap();
@@ -150,8 +151,8 @@ fn koeo_bench(rom: &[u8], ad: Option<(u8, u16)>) -> Vec<u16> {
 
 /// KOEO on the bench passes: 111, separator, 111, with STI grounded on ad11 (480 counts), A/C
 /// low, the EDIS key-on IDM pulse on HSI 7, MAP at about 152 Hz on HSI 2, and OCC following the
-/// pump, the wastegate duty (HSO 6) and the canister purge (DUCE 2) (run koeo_bench); ad4, the pump monitor's channel, is not tested ([0xDB8B] = 0: runs
-/// koeo_no_fpm, koeo_fpm_high). One input off posts the code the ROM's windows give: MAF at 10 counts 159,
+/// pump, the wastegate duty (HSO 6) and the canister purge (DUCE 2) (run koeo_bench); KOEO does not
+/// test ad4, the pump monitor's channel ([0xDB8B] = 0: runs koeo_no_fpm, koeo_fpm_high). One input off posts the code the ROM's windows give: MAF at 10 counts 159,
 /// ECT at 40 counts 116 (outside 63-717) and at 20 counts 117, ACT at 20 counts 112.
 #[test]
 fn anti_koeo_passes_on_the_bench() {
@@ -367,7 +368,8 @@ fn anti_koeo_with_the_engine_plant() {
 }
 
 /// The key at On with the engine stopped, then a start and a warm idle, then a stop with the
-/// key left on: no code is stored, the pump (R46.7) is off and on with the engine, and BP 0x0757
+/// key left on: no code is stored, the pump (R46.7) is off and on with the engine and the pump
+/// monitor (ad4, word 0x0116) follows it at 480 and 1000 counts, and BP 0x0757
 /// is the MAP frequency sampled at key-on and latched (trace-4 section 1): the plant holds MAP at
 /// the bench's 152 Hz, which the sample takes as 229 (28.6 inHg on A9L's 1/8 inHg), with the KAM
 /// flag 0x0744.7 set; the start leaves it (run key_on_engine).
@@ -382,6 +384,7 @@ fn anti_key_on_latches_bp_and_stores_no_code() {
         assert_eq!(stored_code_bits(host), [0; 11], "{when}: no stored code");
         assert_eq!((b.peek8(0x0757), b.peek8(0x0744) & 0x80), (229, 0x80), "{when}: BP latched at key-on");
         assert_eq!(b.peek8(0x0046) >> 7 == 1, pump, "{when}: the pump");
+        assert_eq!(b.peek16(0x0116) >> 6, if pump { 1000 } else { 480 }, "{when}: the pump monitor");
     };
     check(&host, "key on 8 s", false);
     let r = run_text(&mut host, "start\nwait 30\n", 40.0);
@@ -394,17 +397,21 @@ fn anti_key_on_latches_bp_and_stores_no_code() {
 }
 
 /// KOER: with STI grounded on ad11 while the engine idles warm, the module enters the running
-/// self-test (VIP R2A bit 5) and sends the four-cylinder engine ID (20) (run koer_engine).
+/// self-test (VIP R2A bit 5) and sends the four-cylinder engine ID (20), then 172 and 538 but not
+/// 543: the KOER pump-monitor step 0x4F1C sees ad4 at 1000 counts with the pump on (run
+/// koer_engine; with ad4 at 480, run koer_engine_fpm_low, it sends 543).
 #[test]
 fn anti_koer_enters_and_sends_the_engine_id() {
     let Some(mut host) = host() else { return };
-    let r = run_text(&mut host, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nsti ground\nwait 20\n", 80.0);
+    let r = run_text(&mut host, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nsti ground\nwait 60\n", 120.0);
     assert_eq!(r.status, RunStatus::Finished);
     eprintln!("R2A {:02x} rpm {:.0}", host.cpu.bus.peek8(0x002A), host.engine.state.rpm);
     assert_eq!(host.cpu.bus.peek8(0x002A) & 0x20, 0x20, "KOER (R2A.5)");
     let blocks = host.codes();
     eprintln!("{blocks:?}");
     assert!(blocks.iter().any(|b| b.codes.contains(&20)), "engine ID 20: {blocks:?}");
+    let fast: Vec<u16> = blocks.iter().filter(|b| b.class == PulseClass::Fast).flat_map(|b| b.codes.iter().copied()).collect();
+    assert_eq!(fast, [172, 538], "no pump-monitor code (543): {blocks:?}");
 }
 
 /// The plant has no turbocharger, so above the underboost test's gates (Rpmx4 above [0xC4E8] =

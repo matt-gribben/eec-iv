@@ -1596,14 +1596,20 @@ impl EngineSim {
         let (ch, inp) = (&prof.ad, &prof.inputs);
         let s = &self.state;
         let c = &self.cfg;
-        // A pump monitor on a channel the plant drives, with the output it follows off: the
-        // line's off level (`fpm_ad_counts`), in place of what the plant puts there.
-        let fpm_off = match self.cfg.ledger.bench().fpm.as_ref() {
+        // A pump monitor on a channel the plant drives: with the output it follows off, the
+        // line's off level (`fpm_ad_counts`) in place of what the plant puts there; with it on,
+        // the on level, unless the channel is EGO2's (VET1's and T4J1's ad4), which then carries
+        // the sensor (ANTI's ad4 is the monitor alone).
+        let fpm_level = match self.cfg.ledger.bench().fpm.as_ref() {
             Some(f) => match f.line {
-                crate::ledger::FpmLine::Ad { channel, off, .. }
-                    if prof.driven_ad >> channel & 1 == 1 && !f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) =>
-                {
-                    Some((channel as usize, off))
+                crate::ledger::FpmLine::Ad { channel, off, on } if prof.driven_ad >> channel & 1 == 1 => {
+                    if !f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) {
+                        Some((channel as usize, off))
+                    } else if ch.ego2 != Some(channel as usize) {
+                        Some((channel as usize, on))
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             },
@@ -1640,8 +1646,8 @@ impl EngineSim {
         // ledger's EGO network); with it off it sits at the bench's off level (INFERENCE: the
         // board's network is hardware, UNKNOWN; the engine is stopped then, so the HEGO bit the
         // line also carries is not read).
-        if let Some((channel, off)) = fpm_off {
-            ad[channel] = off;
+        if let Some((channel, level)) = fpm_level {
+            ad[channel] = level;
         }
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
