@@ -15,6 +15,7 @@
 //! library folders at run time ([`crate::library`]). Ledgers are looked up by versioned strategy
 //! key ([`StrategyKey`]).
 
+pub use crate::addr::Addr;
 use std::fmt;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -141,38 +142,6 @@ const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect",
 const RESERVED_ENTRY_KEYS: [(&str, &str); 2] = [("offset", "workbench phase 4b"), ("equation", "workbench phase 4b")];
 
 // ------------------------------------------------------------------------------- value types
-
-/// A ROM or RAM address, optionally banked (`8:0x2155`, EEC-V).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Addr {
-    pub bank: Option<u8>,
-    pub addr: u16,
-}
-
-impl Addr {
-    /// Parses the canonical spelling: `0x` and four uppercase hex digits, optionally after
-    /// `<bank>:`.
-    pub fn parse(s: &str) -> Result<Addr, String> {
-        let (bank, a) = match s.split_once(':') {
-            Some((b, a)) => (Some(b.parse::<u8>().map_err(|_| format!("bad bank in address {s:?}"))?), a),
-            None => (None, s),
-        };
-        let hex = a.strip_prefix("0x").ok_or_else(|| format!("address {s:?} is not written 0xHHHH"))?;
-        if hex.len() != 4 || !hex.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)) {
-            return Err(format!("address {s:?} is not written 0xHHHH (four uppercase hex digits)"));
-        }
-        Ok(Addr { bank, addr: u16::from_str_radix(hex, 16).unwrap() })
-    }
-}
-
-impl fmt::Display for Addr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.bank {
-            Some(b) => write!(f, "{b}:0x{:04X}", self.addr),
-            None => write!(f, "0x{:04X}", self.addr),
-        }
-    }
-}
 
 /// A module pin (the spaces of `faults.md` `Pin`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -400,6 +369,8 @@ pub struct ScalarEntry {
     pub id: String,
     pub name: String,
     pub addr: Option<u16>,
+    /// The 8065 bank `addr` is in (`None`: the plain space; EEC-V T1).
+    pub bank: Option<u8>,
     pub region: Region,
     pub width: Option<Width>,
     pub signed: bool,
@@ -416,11 +387,20 @@ pub struct ScalarEntry {
     pub meta: Meta,
 }
 
+impl ScalarEntry {
+    /// Where the scalar is, when it has an address.
+    pub fn at(&self) -> Option<Addr> {
+        self.addr.map(|addr| Addr { bank: self.bank, addr })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlagEntry {
     pub id: String,
     pub name: String,
     pub addr: u16,
+    /// The 8065 bank `addr` is in (`None`: the plain space; EEC-V T1).
+    pub bank: Option<u8>,
     pub bit: u8,
     pub reference: Option<u8>,
     /// The XDF flag's title, for workbench phase 4b.
@@ -2245,7 +2225,7 @@ impl Registry {
                     bad.push(refusal(&gpath, "file", format!("{} is a strategy ledger too; a folder holds a ledger or an EEC-V group file, not both", path.display())));
                     continue;
                 }
-                let text = match std::fs::read_to_string(&gpath) {
+                let text = match crate::bounded::read_text_max(&gpath) {
                     Ok(t) => t,
                     Err(e) => {
                         bad.push(refusal(&gpath, "file", e.to_string()));
@@ -2265,14 +2245,14 @@ impl Registry {
                 }
                 continue;
             }
-            let text = match std::fs::read_to_string(&path) {
+            let text = match crate::bounded::read_text_max(&path) {
                 Ok(t) => t,
                 Err(e) => {
                     bad.push(refusal(&path, "file", e.to_string()));
                     continue;
                 }
             };
-            let sig = std::fs::read(d.join("code.sig")).unwrap_or_default();
+            let sig = crate::bounded::read_file_max(d.join("code.sig")).unwrap_or_default();
             match StrategyLedger::parse(&text, &path.display().to_string(), &sig) {
                 Ok(l) => {
                     if let Some(other) = added.iter().find(|o| o.key == l.key) {
@@ -3020,21 +3000,27 @@ impl<'t> Walker<'t> {
         }
     }
 
-    /// An address; banked ones are refused in 4a.
-    fn addr(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<u16> {
+    /// A calibration address, banked or not (`1:0x2132`, EEC-V T1).
+    fn cal_addr(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<Addr> {
         let s = self.str_(path, t, line, key, req)?;
         let l = line_of(t, key).unwrap_or(line);
         match Addr::parse(&s) {
-            Ok(Addr { bank: Some(_), .. }) => {
-                self.add(format!("{path}.{key}"), l, "banked addresses need EEC-V T1");
-                None
-            }
-            Ok(a) => Some(a.addr),
+            Ok(a) => Some(a),
             Err(e) => {
                 self.add(format!("{path}.{key}"), l, e);
                 None
             }
         }
+    }
+
+    /// A RAM address: common RAM, which every bank sees, so it takes no bank.
+    fn addr(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<u16> {
+        let a = self.cal_addr(path, t, line, key, req)?;
+        if a.bank.is_some() {
+            self.add(format!("{path}.{key}"), line_of(t, key).unwrap_or(line), "a RAM address is in common RAM, which every bank sees: write it with no bank");
+            return None;
+        }
+        Some(a.addr)
     }
 
     fn width(&mut self, path: &str, t: &Table, line: usize, key: &str, req: bool) -> Option<Width> {
@@ -3768,7 +3754,7 @@ impl<'t> Walker<'t> {
         for (id, t, line) in self.entries("table", false) {
             let path = format!("table.{id}");
             self.entry_keys(&path, t, &["addr", "name", "group", "signed", "scale", "unit", "decimals", "rows", "cols", "used_when", "xdf_title"]);
-            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let Addr { bank, addr } = self.cal_addr(&path, t, line, "addr", true).unwrap_or(Addr::plain(0));
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let group = self.group(&path, t, line);
             let signed = self.bool_(&path, t, line, "signed", true).unwrap_or(false);
@@ -3792,12 +3778,12 @@ impl<'t> Walker<'t> {
             let used_when = self.str_(&path, t, line, "used_when", true).unwrap_or_default();
             let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            if let Some(o) = tables.iter().find(|o| o.def.addr == addr) {
+            if let Some(o) = tables.iter().find(|o| o.def.addr == addr && o.def.bank == bank) {
                 let other = o.id.clone();
-                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("table.{other} is also at 0x{addr:04X}"));
+                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("table.{other} is also at {}", Addr { bank, addr }));
             }
             let notes = meta.note.clone().unwrap_or_default();
-            let def = TableDef { name, addr, group, signed, scale, unit, decimals, rows: row_axis, cols: col_axis, used_when, notes };
+            let def = TableDef { name, addr, bank, group, signed, scale, unit, decimals, rows: row_axis, cols: col_axis, used_when, notes };
             tables.push(TableEntry { id, def, rows, cols, xdf_title, meta });
         }
 
@@ -3813,7 +3799,7 @@ impl<'t> Walker<'t> {
                     "reference", "xdf_title",
                 ],
             );
-            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let Addr { bank, addr } = self.cal_addr(&path, t, line, "addr", true).unwrap_or(Addr::plain(0));
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let group = self.group(&path, t, line);
             let width = self.width(&path, t, line, "width", true).unwrap_or(Width::Byte);
@@ -3888,11 +3874,11 @@ impl<'t> Walker<'t> {
             }
             let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            if let Some(o) = functions.iter().find(|o| o.def.addr == addr) {
+            if let Some(o) = functions.iter().find(|o| o.def.addr == addr && o.def.bank == bank) {
                 let other = o.id.clone();
-                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("function.{other} is also at 0x{addr:04X}"));
+                self.add(format!("{path}.addr"), line_of(t, "addr").unwrap_or(line), format!("function.{other} is also at {}", Addr { bank, addr }));
             }
-            let def = FuncDef { name, addr, group, width, x_signed, y_signed, x_scale, x_name, x_unit, y_scale, y_unit, y_decimals };
+            let def = FuncDef { name, addr, bank, group, width, x_signed, y_signed, x_scale, x_name, x_unit, y_scale, y_unit, y_decimals };
             functions.push(FunctionEntry { id, def, definition, role, axes: axes_v, x_si, y_si, reference, xdf_title, meta });
         }
 
@@ -3913,7 +3899,8 @@ impl<'t> Walker<'t> {
                 },
             };
             let has_addr = t.get("addr").is_some() || value.is_none();
-            let addr = self.addr(&path, t, line, "addr", value.is_none());
+            let at = self.cal_addr(&path, t, line, "addr", value.is_none());
+            let (bank, addr) = (at.and_then(|a| a.bank), at.map(|a| a.addr));
             let region = match self.str_(&path, t, line, "region", false).as_deref() {
                 None | Some("calibration") => Region::Calibration,
                 Some("code") => Region::Code,
@@ -3946,7 +3933,7 @@ impl<'t> Walker<'t> {
             let raw = self.int(&path, t, line, "raw", false);
             let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            scalars.push(ScalarEntry { id, name, addr, region, width, signed, count, scale, unit, reference, value, raw, xdf_title, meta });
+            scalars.push(ScalarEntry { id, name, addr, bank, region, width, signed, count, scale, unit, reference, value, raw, xdf_title, meta });
         }
 
         // Flags.
@@ -3955,7 +3942,7 @@ impl<'t> Walker<'t> {
             let path = format!("flag.{id}");
             self.keys(&path, t, &["name", "addr", "bit", "reference", "xdf_title"], true);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
-            let addr = self.addr(&path, t, line, "addr", true).unwrap_or(0);
+            let Addr { bank, addr } = self.cal_addr(&path, t, line, "addr", true).unwrap_or(Addr::plain(0));
             let bit = self.bit(&path, t, line, true).unwrap_or(0);
             let reference = match self.int(&path, t, line, "reference", false) {
                 None => None,
@@ -3967,7 +3954,7 @@ impl<'t> Walker<'t> {
             };
             let xdf_title = self.str_(&path, t, line, "xdf_title", false);
             let meta = self.meta(&path, t, line);
-            flags.push(FlagEntry { id, name, addr, bit, reference, xdf_title, meta });
+            flags.push(FlagEntry { id, name, addr, bank, bit, reference, xdf_title, meta });
         }
 
         // RAM (two passes: sums refer to other entries).
@@ -5127,7 +5114,7 @@ impl<'t> Walker<'t> {
                 Value::Str(s) => match Addr::parse(&s) {
                     Ok(Addr { bank: None, addr }) => Some(addr),
                     Ok(_) => {
-                        w.add(format!("{p}.{key}"), lk(key), "banked addresses need EEC-V T1");
+                        w.add(format!("{p}.{key}"), lk(key), "the DCL and self-test models read the plain space; a banked address here waits for EEC-V V4a");
                         None
                     }
                     Err(e) => {

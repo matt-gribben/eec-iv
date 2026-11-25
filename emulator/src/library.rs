@@ -109,7 +109,7 @@ fn files_named(root: &Path, name: &str) -> Vec<PathBuf> {
 pub fn corpus_needles(root: &Path) -> Vec<Vec<u8>> {
     let mut out: Vec<Vec<u8>> = Vec::new();
     for sig in files_named(root, "code.sig") {
-        if let Some(b) = std::fs::read(&sig).ok().and_then(|b| b.get(8..72).map(<[u8]>::to_vec)) {
+        if let Some(b) = crate::bounded::read_file_max(&sig).ok().and_then(|b| b.get(8..72).map(<[u8]>::to_vec)) {
             out.push(b);
         }
     }
@@ -118,7 +118,7 @@ pub fn corpus_needles(root: &Path) -> Vec<Vec<u8>> {
         _ => None,
     };
     for file in files_named(root, "ledger.toml").into_iter().chain(files_named(root, "group.toml")) {
-        let Some(tree) = std::fs::read_to_string(&file).ok().and_then(|t| parse_toml(&t).ok()) else { continue };
+        let Some(tree) = crate::bounded::read_text_max(&file).ok().and_then(|t| parse_toml(&t).ok()) else { continue };
         out.extend(str_at(&tree, "identity", "key").or_else(|| str_at(&tree, "identity", "group")).map(String::into_bytes));
         if let Some(Value::Table(members)) = tree.get("members") {
             for m in &members.entries {
@@ -674,7 +674,7 @@ pub fn image_banks(image: &[u8]) -> Vec<(u8, [u8; 32])> {
 /// read; a missing image, or one whose banks cannot be told apart, is left out.
 pub fn shared_banks(g: &StrategyGroup) -> Vec<(u8, [u8; 32])> {
     let dir = Path::new(&g.source).parent().map_or_else(PathBuf::new, Path::to_path_buf);
-    let sets: Vec<Vec<(u8, [u8; 32])>> = g.members.iter().filter_map(|m| std::fs::read(dir.join(&m.image)).ok()).map(|b| image_banks(&b)).filter(|v| !v.is_empty()).collect();
+    let sets: Vec<Vec<(u8, [u8; 32])>> = g.members.iter().filter_map(|m| crate::bounded::read_file_max(dir.join(&m.image)).ok()).map(|b| image_banks(&b)).filter(|v| !v.is_empty()).collect();
     if sets.len() < 2 {
         return Vec::new();
     }
@@ -902,7 +902,7 @@ fn signature_bytes(text: &str, dir: &Path) -> Vec<u8> {
         Some(Value::Table(it)) => it.get("signature").and_then(Value::as_str).map(str::to_string),
         _ => None,
     });
-    name.and_then(|n| std::fs::read(dir.join(n)).ok()).unwrap_or_default()
+    name.and_then(|n| crate::bounded::read_file_max(dir.join(n)).ok()).unwrap_or_default()
 }
 
 /// The ledger or group file at `path`, read beside a ROM (`at`: [`Where::Library`] for a
@@ -955,7 +955,7 @@ fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<StrategyRef<
 /// Parses the file at `path`: an extends file, a group file (a name ending `group.toml`), else
 /// a ledger with the signature it names. Leaked: the caller caches it.
 fn parse_beside(path: &Path, at: Where) -> Result<Parsed, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = crate::bounded::read_text_max(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let group = path.file_name().is_some_and(|n| n.to_string_lossy().ends_with("group.toml"));
     parse_text(&text, path, group, at, Origin::Beside, || signature_bytes(&text, &rom_dir(path)))
 }
@@ -1119,7 +1119,7 @@ impl IndexEntry {
     /// Whether the file is still there and still names the entry's key (or group id, or for an
     /// extends file its parent).
     fn is_current(&self) -> bool {
-        let Some(tree) = std::fs::read_to_string(&self.path).ok().and_then(|t| parse_toml(&t).ok()) else { return false };
+        let Some(tree) = crate::bounded::read_text_max(&self.path).ok().and_then(|t| parse_toml(&t).ok()) else { return false };
         let Some(Value::Table(it)) = tree.get("identity") else { return false };
         let field = match self.kind {
             Kind::Ledger => "key",
@@ -1143,7 +1143,7 @@ impl Index {
     /// The index at `path`, its stale lines (a missing file, or one that no longer names the
     /// line's key) and unreadable lines skipped; empty when the file is missing.
     pub fn load(path: &Path) -> Index {
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let text = crate::bounded::read_text_max(path).unwrap_or_default();
         let entries = text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).filter_map(IndexEntry::parse).filter(IndexEntry::is_current).collect();
         Index { path: path.to_path_buf(), entries }
     }

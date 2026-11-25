@@ -8,6 +8,7 @@
 
 mod common;
 
+use eec_emu::addr::Addr;
 use eec_emu::cpu::Cpu;
 use eec_emu::identity::{self, CodeSignature};
 use eec_emu::ledger::{Capability, LedgerMatch, Registry, StrategyLedger};
@@ -90,7 +91,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     }
     let Some(rom) = image("ANY1") else { return };
     let mut s = Session::with_registry(reg);
-    let info = s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    let info = s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())));
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
@@ -170,10 +171,10 @@ fn any1_definition_is_confirmed_by_its_lookups() {
 fn any1_key_cycle_keeps_kam() {
     let Some(rom) = image("ANY1") else { return };
     let mut s = Session::with_registry(registry());
-    s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
     let read = |s: &mut Session, from: u16, to: u16| -> Vec<Value> {
-        let r = s.execute(Command::Read { addr: from, len: to - from + 1 }).unwrap();
+        let r = s.execute(Command::Read { addr: Addr::from(from), len: to - from + 1 }).unwrap();
         r.get("bytes").and_then(Value::as_list).unwrap().to_vec()
     };
     let kam = read(&mut s, 0x0700, 0x07FF);
@@ -213,7 +214,7 @@ fn a_member_whose_definition_differs_gets_no_definition() {
     for catch in MEMBERS {
         let Some(rom) = image(catch) else { return };
         let mut s = Session::with_registry(reg);
-        let info = s.execute(Command::Load { path: real(catch), image: rom }).unwrap();
+        let info = s.execute(Command::Load { path: real(catch), image: rom, layout: None }).unwrap();
         assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{catch}");
         let differs = DIFFERS.contains(&catch);
         let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str).unwrap().to_string();
@@ -281,7 +282,7 @@ fn a_copy_of_a_differing_member_gets_no_definition() {
         std::fs::write(&file, &rom).unwrap();
         let open = |state: &str| {
             let mut s = Session::with_registry(reg);
-            let info = s.execute(Command::Load { path: file.to_str().unwrap().into(), image: rom.clone() }).unwrap();
+            let info = s.execute(Command::Load { path: file.to_str().unwrap().into(), image: rom.clone(), layout: None }).unwrap();
             assert_eq!(info.get("ledger_state"), Some(&Value::Str(state.into())), "{catch}");
             assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())), "{catch}");
             let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str).unwrap().to_string();
@@ -323,7 +324,7 @@ fn readings(s: &mut Session) -> Value {
 fn any1_readings_follow_the_module() {
     let Some(rom) = image("ANY1") else { return };
     let mut s = Session::with_registry(registry());
-    s.execute(Command::Load { path: real("ANY1"), image: rom }).unwrap();
+    s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(eec_emu::session::PlantKind::None)).unwrap();
     // Run closed_loop's A/D (KAD, then ad6 0xA0 and ad7 0xC0); every other channel stays 0x200.
     for (ch, v) in [(1, 0x200), (2, 0x200), (3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {

@@ -116,10 +116,19 @@ impl fmt::Display for ParseError {
     }
 }
 
+/// The deepest nesting of arrays and inline tables a file may have (AGENTS.md: recursion
+/// depth limits in parsers). The ledgers nest two deep.
+pub const MAX_DEPTH: usize = 32;
+
+/// The largest file [`parse_toml`] parses: 16 MiB.
+pub const MAX_SOURCE_BYTES: usize = 16 << 20;
+
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
     line: usize,
+    /// Arrays and inline tables open around the current value.
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -255,8 +264,19 @@ impl<'a> Parser<'a> {
         match self.peek() {
             Some(b'"') => Ok(Value::Str(self.basic_string()?)),
             Some(b'\'') => self.err("literal (single-quoted) strings are not supported"),
-            Some(b'{') => self.inline_table(),
-            Some(b'[') => self.array(),
+            Some(b'{' | b'[') if self.depth >= MAX_DEPTH => self.err(format!("arrays and inline tables nest more than {MAX_DEPTH} deep")),
+            Some(b'{') => {
+                self.depth += 1;
+                let v = self.inline_table();
+                self.depth -= 1;
+                v
+            }
+            Some(b'[') => {
+                self.depth += 1;
+                let v = self.array();
+                self.depth -= 1;
+                v
+            }
             Some(b't') | Some(b'f') => {
                 let start = self.i;
                 while matches!(self.peek(), Some(c) if c.is_ascii_alphabetic()) {
@@ -404,7 +424,10 @@ fn table_at<'t>(root: &'t mut Table, path: &[String], line: usize) -> Result<&'t
 
 /// Parse the TOML subset. The first syntax error ends the parse.
 pub fn parse_toml(src: &str) -> Result<Table, ParseError> {
-    let mut p = Parser { s: src.as_bytes(), i: 0, line: 1 };
+    if src.len() > MAX_SOURCE_BYTES {
+        return Err(ParseError { line: 1, msg: format!("the file is larger than {MAX_SOURCE_BYTES} bytes") });
+    }
+    let mut p = Parser { s: src.as_bytes(), i: 0, line: 1, depth: 0 };
     let mut root = Table { explicit: true, ..Table::default() };
     let mut current: Vec<String> = Vec::new();
     loop {
@@ -441,4 +464,20 @@ pub fn parse_toml(src: &str) -> Result<Table, ParseError> {
         t.entries.push(Entry { key, quoted, value, line });
     }
     Ok(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nesting_past_the_depth_limit_is_refused() {
+        let ok = format!("a = {}1{}\n", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
+        assert!(parse_toml(&ok).is_ok());
+        let deep = format!("a = {}1{}\n", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
+        let e = parse_toml(&deep).unwrap_err();
+        assert!(e.msg.contains("nest more than 32 deep"), "{}", e.msg);
+        // A hostile depth stops at the limit instead of overflowing the stack.
+        assert!(parse_toml(&format!("a = {}", "[".repeat(100_000))).is_err());
+    }
 }

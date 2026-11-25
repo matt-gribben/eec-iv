@@ -49,7 +49,7 @@ pub fn load() -> Settings {
 }
 
 fn load_from(p: Option<&Path>) -> Settings {
-    p.and_then(|p| std::fs::read_to_string(p).ok()).map_or_else(Settings::default, |t| parse(&t))
+    p.and_then(|p| eec_emu::bounded::read_text(p, eec_emu::bounded::MAX_TEXT_BYTES).ok()).map_or_else(Settings::default, |t| parse(&t))
 }
 
 /// Saves `s`, creating the folder. Failures are ignored: the setting then lasts this session.

@@ -21,6 +21,7 @@
 //!
 //! [`TableCursor::observe`] must run before every instruction; it costs a few compares.
 
+use crate::addr::Addr;
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::decode::Kind;
@@ -399,6 +400,8 @@ impl Axis {
 pub struct TableDef {
     pub name: String,
     pub addr: u16,
+    /// The 8065 bank the table is in (`None`: the plain space; EEC-V T1).
+    pub bank: Option<u8>,
     pub group: Group,
     pub signed: bool,
     /// Engineering value = cell × `scale`.
@@ -420,9 +423,13 @@ impl TableDef {
     pub fn ncols(&self) -> usize {
         self.cols.labels.len()
     }
+    /// Where the table is: its bank and address.
+    pub fn at(&self) -> Addr {
+        Addr { bank: self.bank, addr: self.addr }
+    }
     /// Cell values in engineering units, row-major.
     pub fn read(&self, bus: &Bus) -> Vec<f64> {
-        read_cells(bus, self.addr, self.nrows() * self.ncols(), self.signed).into_iter().map(|v| v * self.scale).collect()
+        read_cells(bus, self.at(), self.nrows() * self.ncols(), self.signed).into_iter().map(|v| v * self.scale).collect()
     }
     /// Bilinear interpolation at a fractional row and column, as UTabLookUp does.
     pub fn interpolate(&self, cells: &[f64], row: f64, col: f64) -> f64 {
@@ -430,11 +437,12 @@ impl TableDef {
     }
 }
 
-/// `n` byte cells from `addr`.
-pub fn read_cells(bus: &Bus, addr: u16, n: usize, signed: bool) -> Vec<f64> {
+/// `n` byte cells from `at` (in its bank, [`Bus::peek_at`]).
+pub fn read_cells(bus: &Bus, at: impl Into<Addr>, n: usize, signed: bool) -> Vec<f64> {
+    let at = at.into();
     (0..n)
         .map(|i| {
-            let b = bus.peek8(addr.wrapping_add(i as u16));
+            let b = bus.peek_at(at.offset(i as u16));
             if signed { b as i8 as f64 } else { b as f64 }
         })
         .collect()
@@ -467,6 +475,8 @@ pub enum Width {
 pub struct FuncDef {
     pub name: String,
     pub addr: u16,
+    /// The 8065 bank the curve is in (`None`: the plain space; EEC-V T1).
+    pub bank: Option<u8>,
     pub group: Group,
     pub width: Width,
     pub x_signed: bool,
@@ -483,7 +493,7 @@ pub struct FuncDef {
 impl FuncDef {
     /// The curve's points in engineering units, X ascending.
     pub fn read(&self, bus: &Bus) -> Vec<(f64, f64)> {
-        read_function(bus, self.addr, self.width, self.x_signed, self.y_signed).into_iter().map(|(x, y)| (x * self.x_scale, y * self.y_scale)).collect()
+        read_function(bus, Addr { bank: self.bank, addr: self.addr }, self.width, self.x_signed, self.y_signed).into_iter().map(|(x, y)| (x * self.x_scale, y * self.y_scale)).collect()
     }
 
     /// Reads a function the strategy searched, with the signs its caller used.
@@ -518,7 +528,11 @@ impl FuncDef {
 }
 
 /// Raw (X, Y) pairs of a function at `addr`, X ascending.
-pub fn read_function(bus: &Bus, addr: u16, width: Width, x_signed: bool, y_signed: bool) -> Vec<(f64, f64)> {
+pub fn read_function(bus: &Bus, at: impl Into<Addr>, width: Width, x_signed: bool, y_signed: bool) -> Vec<(f64, f64)> {
+    let at = at.into();
+    // Unbanked words read as the CPU reads them (`peek16`, the 8061 odd-address rule); a banked
+    // curve's words are aligned in its bank.
+    let word = |a: Addr| if a.bank.is_none() { bus.peek16(a.addr) } else { u16::from_le_bytes([bus.peek_at(a), bus.peek_at(a.offset(1))]) };
     let (step, min) = match (width, x_signed) {
         (Width::Byte, false) => (2u16, 0i64),
         (Width::Byte, true) => (2, -128),
@@ -527,14 +541,14 @@ pub fn read_function(bus: &Bus, addr: u16, width: Width, x_signed: bool, y_signe
     };
     let mut pts = Vec::new();
     for i in 0..64u16 {
-        let a = addr.wrapping_add(i * step);
+        let a = at.offset(i * step);
         let (x, y) = match width {
             Width::Byte => {
-                let (x, y) = (bus.peek8(a), bus.peek8(a.wrapping_add(1)));
+                let (x, y) = (bus.peek_at(a), bus.peek_at(a.offset(1)));
                 (if x_signed { x as i8 as i64 } else { x as i64 }, if y_signed { y as i8 as f64 } else { y as f64 })
             }
             Width::Word => {
-                let (x, y) = (bus.peek16(a), bus.peek16(a.wrapping_add(2)));
+                let (x, y) = (word(a), word(a.offset(2)));
                 (if x_signed { x as i16 as i64 } else { x as i64 }, if y_signed { y as i16 as f64 } else { y as f64 })
             }
         };

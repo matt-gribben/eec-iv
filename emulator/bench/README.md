@@ -196,8 +196,10 @@ requests against, so it cannot disagree with what the parser accepts.
 
 ### load
 
-Load an image: 32 KB, 56 KB or 64 KB. A 56 KB file with a short trailer is mapped using its first
-56 KB. `load` clears the plant, inputs, edits, snapshots and the command log. Relative paths
+Load an image: 32 KB, 56 KB or 64 KB, or an 8065 (EEC-V) image of 112, 216, 224 or 256 KB. A 56
+KB file with a short trailer is mapped using its first 56 KB. A multi-bank image's banks are told
+apart by content; `bank_map` gives them instead, and 216 KB and 224 KB dumps (56 KB slots, one of
+them 48 KB in a 216 KB dump: `short_bank`) need it. `load` clears the plant, inputs, edits, snapshots and the command log. Relative paths
 resolve against the script's directory with `--script` (or the log's directory with
 `--replay`), otherwise against the working directory. The response is the same as `info`.
 
@@ -214,6 +216,8 @@ ledger of the image's key (or EEC-V group) is used. `info.ledger_source` and
 |---|---|
 | `path` | file to load |
 | `image_hash` | optional: the hash the command log records (`"fnv1a64:..."`). If the file's hash differs, the load is refused. |
+| `bank_map` | optional: the CPU bank of each file slot, in file order (`[0,1,8,9]`) |
+| `short_bank` | optional, with `bank_map`: a 216 KB dump's bank whose slot holds 0x2000-0xDFFF only |
 
 ```json
 {"cmd":"load","path":"A9L.bin"}
@@ -648,12 +652,13 @@ Writes RAM, from 0x0010 up to the start of the ROM. It refuses the zero register
 A calibration edit: changes ROM bytes in the emulator (never the file). The strategy sees the new
 values straight away. Each edit is recorded with its old and new bytes. Addresses outside the
 loaded image are refused: `info` gives the range as `image_first`-`image_last`, which for a 32 KB
-image is 0x2000-0x9FFF. The checksum is not corrected. The strategy's own ROM checksum test will
-see the change.
+image is 0x2000-0x9FFF. On an 8065 image `addr` may name a bank (`"1:0x2132"`; no bank is the
+boot bank); `info.bank_map` lists the banks. The checksum is not corrected (see `fix_checksum`).
+The strategy's own ROM checksum test will see the change.
 
 | Field | |
 |---|---|
-| `addr` | start address |
+| `addr` | start address, optionally `"<bank>:0x...."` |
 | `bytes` | 1-4096 bytes |
 
 | Response field | Meaning |
@@ -664,6 +669,36 @@ see the change.
 ```json
 {"cmd":"poke_cal","addr":"0x9574","bytes":"40 41"}
 {"ok":true,"cmd":"poke_cal","addr":"0x9574","old":[112,112],"new":[64,65],"edits":1}
+```
+
+### remap
+
+Puts a multi-bank image's banks in a new file order: the export (the UI's Save, a front end's
+`current_image`) writes each bank's slot in that order. The machine and the edits are unchanged.
+
+| Field | |
+|---|---|
+| `order` | each bank of the image once, in the new file order |
+
+```json
+{"cmd":"remap","order":[8,1]}
+{"ok":true,"cmd":"remap","bank_map":[8,1],"size":114688}
+```
+
+### fix_checksum
+
+Sets the word at `at` so the strategy's own code checksum (the summing loops found in its code)
+sums to zero again after edits. The word is the one a ledger or listing names (FIXSUM); the
+session does not choose it. It must be an even word inside a summed range. Recorded as an edit.
+8065 images only.
+
+| Field | |
+|---|---|
+| `at` | the word, optionally `"<bank>:0x...."` |
+
+```json
+{"cmd":"fix_checksum","at":"1:0x2004"}
+{"ok":true,"cmd":"fix_checksum","at":"1:0x2004","sum_before":"0x0001","old":"0x0000","new":"0xFFFF","edits":2}
 ```
 
 ### edits

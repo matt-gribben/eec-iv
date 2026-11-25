@@ -1154,7 +1154,7 @@ fn ui_key_log_replays_through_the_session() {
 
     // The export: `run {seconds}` up to each entry's state, then the entry.
     let mut s = Session::with_registry(crate::test_library::library());
-    s.execute(SessionCommand::Load { path: "A9L.bin".into(), image }).unwrap();
+    s.execute(SessionCommand::Load { path: "A9L.bin".into(), image, layout: None }).unwrap();
     s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
     let mut at = 0u64;
     let mut to = |s: &mut Session, state: u64| {
@@ -1344,7 +1344,7 @@ fn bench_and_ui_give_the_same_routine_log() {
         // eec-bench: load, the engine plant, the routine command.
         let mut s = Session::with_registry(crate::test_library::library());
         let bytes = std::fs::read(rom).unwrap();
-        s.execute(SessionCommand::Load { path: rom.display().to_string(), image: bytes.clone() }).unwrap();
+        s.execute(SessionCommand::Load { path: rom.display().to_string(), image: bytes.clone(), layout: None }).unwrap();
         s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
         let out = s.execute(SessionCommand::Routine { source: RoutineSource::Builtin(file.into()), max_seconds: None }).unwrap();
         let bench: Vec<(f64, usize, String, String)> = out

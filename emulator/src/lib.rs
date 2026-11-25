@@ -15,6 +15,8 @@
 //! Not yet modelled: 8065 interrupts, timers, HSO CAM, HSI FIFO and the I/O expander chip; exact
 //! per-mode state timing.
 
+pub mod addr;
+pub mod bounded;
 pub mod bus;
 pub mod bus65;
 pub mod cart;
@@ -56,5 +58,13 @@ pub use image::ImageInfo;
 pub fn machine_with_rom(image: &[u8]) -> Result<Cpu, String> {
     let mut bus = Bus::new();
     bus.load_rom(image)?;
+    Ok(Cpu::new(bus))
+}
+
+/// As [`machine_with_rom`], with an explicit bank layout for a multi-bank 8065 image (`None`:
+/// detected from the image).
+pub fn machine_with_layout(image: &[u8], layout: Option<&image::BankLayout>) -> Result<Cpu, String> {
+    let mut bus = Bus::new();
+    bus.load_rom_with_layout(image, layout)?;
     Ok(Cpu::new(bus))
 }

@@ -161,7 +161,7 @@ fn definition_is_read_in_a_session(d: &Def) {
     let ppr = pips_per_rev(l, &rom);
     assert_eq!(ppr, d.cylinders / 2, "{}", d.catch);
     let mut s = Session::with_registry(common::library());
-    let info = s.execute(Command::Load { path: real(d), image: rom }).unwrap();
+    let info = s.execute(Command::Load { path: real(d), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(d.key.into())), "{}", d.catch);
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{}", d.catch);
     let kind = info.get("definition_match").and_then(|m| m.get("kind")).and_then(Value::as_str);

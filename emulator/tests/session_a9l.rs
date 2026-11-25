@@ -3,6 +3,7 @@
 //! the same run as the harness gives directly (`docs/plans/definition-workbench.md`, phase 1).
 mod common;
 
+use eec_emu::addr::Addr;
 use eec_emu::cpu::Cpu;
 use eec_emu::engine::EngineMode;
 use eec_emu::harness;
@@ -21,7 +22,7 @@ fn ram(cpu: &Cpu) -> Vec<u8> {
 
 fn load(rom: &[u8]) -> Session {
     let mut s = common::session();
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.to_vec() }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.to_vec(), layout: None }).unwrap();
     s
 }
 
@@ -42,14 +43,14 @@ fn num(v: &Value, key: &str) -> f64 {
 /// The MAF backflow correction (0x9BA0) multiplies the air charge on every PIP, so an edit to
 /// it changes RAM at any running point. 0xA0 is ×1.25 (stock cells are near 0x80, ×1.0).
 fn maf_edit() -> Command {
-    Command::PokeCal { addr: 0x9BA0, bytes: vec![0xA0; 80] }
+    Command::PokeCal { addr: Addr::from(0x9BA0), bytes: vec![0xA0; 80] }
 }
 
 /// A script that touches every kind of command: inputs, the engine, memory, edits, snapshots,
 /// lookups, disassembly, readings, outputs, the definition, a routine and the log.
 fn script(rom: &[u8]) -> Vec<Command> {
     vec![
-        Command::Load { path: "A9L.bin".into(), image: rom.to_vec() },
+        Command::Load { path: "A9L.bin".into(), image: rom.to_vec(), layout: None },
         Command::Info,
         Command::SetAd { channel: 1, counts: 600 },
         Command::Plant(PlantKind::Engine),
@@ -75,7 +76,7 @@ fn script(rom: &[u8]) -> Vec<Command> {
         Command::Diff { a: "plain".into(), b: None },          // 19: unedited against unedited
         Command::Run(RunLength::Instructions(200_000)),
         Command::Lookups,                                      // 21
-        Command::Read { addr: 0x00A0, len: 32 },
+        Command::Read { addr: Addr::from(0x00A0), len: 32 },
         Command::ReadWord { addr: 0x00AE },
         Command::WriteRam { addr: 0x0300, bytes: vec![1, 2, 3] },
         Command::TableCells { addr: 0x9574, rows: 8, cols: 10, signed: false },
@@ -156,11 +157,11 @@ fn calibration_edits_undo_byte_for_byte() {
     assert_eq!(info.get("image_last").and_then(Value::as_str), Some("0x9FFF"), "32K image");
     // Outside the image: RAM, past the end of a 32K image, and straddling its end.
     for (addr, n) in [(0x1FFE, 4), (0x0200, 1), (0xA000, 1), (0x9FFE, 3), (0xFFFE, 2)] {
-        assert!(s.execute(Command::PokeCal { addr, bytes: vec![0; n] }).is_err(), "{addr:04x}+{n}");
+        assert!(s.execute(Command::PokeCal { addr: Addr::from(addr), bytes: vec![0; n] }).is_err(), "{addr:04x}+{n}");
     }
-    s.execute(Command::PokeCal { addr: 0x9574, bytes: vec![0; 80] }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x95A0, bytes: vec![0xFF; 40] }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x9FFE, bytes: vec![0x12, 0x34] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9574), bytes: vec![0; 80] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x95A0), bytes: vec![0xFF; 40] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9FFE), bytes: vec![0x12, 0x34] }).unwrap();
     s.execute(secs(0.5)).unwrap();
     s.execute(Command::Reset).unwrap();
     let edited = s.current_image().unwrap();
@@ -291,7 +292,7 @@ fn identity_and_the_a9l_gate() {
     // Another strategy (LA3) gets no A9L features, whatever its file is called.
     if let Some(la3) = common::rom("T23B/roms/openeec-la3-la3.bin") {
         let mut s = common::session();
-        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3 }).unwrap();
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: la3, layout: None }).unwrap();
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
         // The strategies with a bench profile, in registry order (ANY1 and GUFB since EDIS E4 S4).
         let bench = common::library().list_with(eec_emu::ledger::Capability::Bench);
@@ -361,7 +362,7 @@ fn s_routine(s: &mut Session, text: &str, max_seconds: f64) -> Value {
 fn a_guf1_image_gets_no_a9l_features() {
     let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") else { return };
     let mut s = common::session();
-    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9p.clone() }).unwrap();
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9p.clone(), layout: None }).unwrap();
     let id = identity::identify(&machine_with_rom(&a9p).unwrap().bus);
     assert_ne!(id.key(), common::gufb_key());
     assert_eq!(info.get("identity").and_then(|i| i.get("strategy")).and_then(Value::as_str), Some(id.key().to_string().as_str()));
@@ -378,7 +379,7 @@ fn a_guf1_image_gets_no_a9l_features() {
 fn a_patched_gufb_is_related_and_gets_no_a9l_features() {
     let Some(a9l2) = common::rom("e449c592/roms/A9L2_220405.bin") else { return };
     let mut s = common::session();
-    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9l2 }).unwrap();
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: a9l2, layout: None }).unwrap();
     assert_eq!(info.get("definition"), Some(&Value::Null));
     assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)));
     let m = info.get("definition_match").unwrap();
@@ -574,7 +575,7 @@ fn diff_counts_rom_bytes_after_a_poke() {
     let Some(rom) = common::a9l_image() else { return };
     let mut s = load(&rom);
     s.execute(Command::Snapshot { name: "stock".into() }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x9574, bytes: vec![0, 1, 2] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9574), bytes: vec![0, 1, 2] }).unwrap();
     let d = s.execute(Command::Diff { a: "stock".into(), b: None }).unwrap();
     assert_eq!(num(&d, "rom_bytes_differ"), 3.0);
     s.execute(Command::UndoEdits { last: None }).unwrap();
@@ -722,11 +723,11 @@ fn removing_the_plant_removes_its_input_port() {
         assert_eq!(ports.len(), 1, "{kind:?}: {ports:?}");
         assert_eq!(ports[0].get("addr").and_then(Value::as_str), Some("0x0930"));
         s.execute(Command::WriteRam { addr: 0x0930, bytes: vec![0xA5] }).unwrap();
-        let held = s.execute(Command::Read { addr: 0x0930, len: 1 }).unwrap();
+        let held = s.execute(Command::Read { addr: Addr::from(0x0930), len: 1 }).unwrap();
         assert_ne!(held.get("bytes"), Some(&Value::from(vec![0xA5u8])), "{kind:?}: the plant's port hides RAM");
         s.execute(Command::Plant(PlantKind::None)).unwrap();
         assert!(s.cpu().unwrap().bus.input_ports.is_empty(), "{kind:?}");
-        let read = s.execute(Command::Read { addr: 0x0930, len: 1 }).unwrap();
+        let read = s.execute(Command::Read { addr: Addr::from(0x0930), len: 1 }).unwrap();
         assert_eq!(read.get("bytes"), Some(&Value::from(vec![0xA5u8])), "{kind:?}");
         s.execute(secs(0.2)).unwrap();
         assert!(s.cpu().unwrap().bus.input_ports.is_empty(), "{kind:?}: nothing sets it again");
@@ -774,7 +775,7 @@ fn coil_open_bits_must_be_coils_the_ignition_has() {
     // for an EDIS-8 while the TFI is still fitted.
     let mut s = load(&rom);
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    s.execute(Command::PokeCal { addr: 0x9449, bytes: vec![1] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9449), bytes: vec![1] }).unwrap();
     let st = s.execute(engine(|e| e.coil_open = Some(8))).unwrap();
     assert_eq!(st.get("ignition").unwrap().get("kind").and_then(Value::as_str), Some("tfi"), "not swapped yet");
 }
@@ -793,7 +794,7 @@ fn engine_ignition_settings_and_status() {
     assert_eq!(num(ign, "pips_per_rev"), 4.0);
     let e = s.execute(engine(|e| e.coil_open = Some(16))).unwrap_err();
     assert!(e.contains("coil_open must be 0-15"), "{e}");
-    s.execute(Command::PokeCal { addr: 0x9449, bytes: vec![1] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9449), bytes: vec![1] }).unwrap();
     s.execute(secs(0.1)).unwrap();
     let st = s.execute(engine(|e| e.temperature = Some(88.0))).unwrap();
     let ign = st.get("ignition").unwrap();
@@ -838,7 +839,7 @@ fn spark_only_counts_cylinders_per_injector() {
     let bank_fire = Registry::from_ledgers(vec![l]);
     for (registry, tfi, edis6) in [(common::library(), false, true), (bank_fire, true, false)] {
         let mut s = Session::with_registry(registry);
-        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
         s.execute(secs(0.05)).unwrap();
         let ign = s.execute(engine(|_| {})).unwrap().get("ignition").unwrap().clone();
@@ -1142,7 +1143,7 @@ fn session_info_names_the_ledger_source() {
     let Some(rom) = common::a9l_image() else { return };
     let real = common::corpus().join("GUFB/roms/A9L.bin");
     let gufb_file = std::path::Path::new(&common::gufb().source).canonicalize().unwrap();
-    let info = |mut s: Session, path: &std::path::Path| s.execute(Command::Load { path: path.to_str().unwrap().into(), image: rom.clone() }).unwrap();
+    let info = |mut s: Session, path: &std::path::Path| s.execute(Command::Load { path: path.to_str().unwrap().into(), image: rom.clone(), layout: None }).unwrap();
     let field = |v: &Value, k: &str| v.get(k).cloned().unwrap_or(Value::Null);
     let source = |v: &Value| std::path::PathBuf::from(v.get("ledger_source").and_then(Value::as_str).unwrap()).canonicalize().unwrap();
     for s in [Session::new(), common::session()] {
@@ -1163,7 +1164,7 @@ fn session_info_names_the_ledger_source() {
     std::fs::copy(common::corpus().join("d444a58c/ledger.toml"), dir.join("ledger.toml")).unwrap();
     let mut s = common::session();
     s.set_base(&dir);
-    let i = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    let i = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(field(&i, "ledger_state"), Value::Str("mismatch".into()));
     assert_eq!(source(&i), dir.join("ledger.toml").canonicalize().unwrap());
     assert_eq!(field(&i, "ledger"), Value::Str(common::gufb_key().to_string()), "the library's ledger of the key is used");

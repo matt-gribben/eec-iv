@@ -12,7 +12,7 @@ pub struct Rom {
 impl Rom {
     pub fn from_path(path: PathBuf) -> Result<Rom, String> {
         let name = path.file_name().map_or_else(|| path.display().to_string(), |f| f.to_string_lossy().into_owned());
-        let image = std::fs::read(&path).map_err(|e| format!("Can't open {name}: {}", io_cause(&e)))?;
+        let image = eec_emu::bounded::read_file(&path, eec_emu::bounded::MAX_IMAGE_BYTES).map_err(|e| format!("Can't open {name}: {}", io_cause(&e)))?;
         Ok(Rom::from_bytes(Some(path), image))
     }
 

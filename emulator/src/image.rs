@@ -10,6 +10,10 @@
 //! - **8065, 2 banks:** 112 KB = 2 × 56 KB, each mapped at 0x2000-0xFFFF, CPU banks 1 and 8 in
 //!   either file order.
 //! - **8065, 4 banks:** 256 KB = 4 × 64 KB, CPU banks 0, 1, 8 and 9.
+//! - **8065, 4 short slots, with a bank map only** (plan §3.2 M4, build plan V3a): 224 KB = 4 ×
+//!   56 KB (each a bank's 0x2000-0xFFFF), and 216 KB = three 56 KB slots and one 48 KB slot
+//!   (0x2000-0xDFFF) that the [`BankLayout`] names; the missing bytes read 0xFF. Detection needs
+//!   whole banks, so without a map both sizes are refused.
 //!
 //! Banks are told apart by content, never by file slot:
 //! 1. bank 8 (the boot bank) has `FF FA` at 0x2000 followed by a jump that is not to itself;
@@ -49,7 +53,107 @@ pub struct ImageInfo {
     /// Code-derived checksum over the mapped banks (`Some(0)` = passes); `None` when the image
     /// has no recognised checksum loop.
     pub checksum: Option<u16>,
+    /// Where each bank's bytes are in the file, in file order: what an editor writes back and
+    /// an export reads ([`ImageInfo::slots`] of an 8061 image is its one mapped range).
+    pub slots: Vec<Slot>,
 }
+
+/// One file slot: the file bytes `offset..offset + len` hold `bank`'s 0x2000 upwards (`bank` is
+/// `None` on an 8061 image, whose one range is the plain space).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Slot {
+    pub bank: Option<u8>,
+    pub offset: usize,
+    pub len: usize,
+}
+
+impl Slot {
+    /// The last address the slot holds.
+    pub fn last(&self) -> u16 {
+        (0x2000 + self.len - 1) as u16
+    }
+
+    /// Whether the slot holds `len` bytes from `addr`.
+    pub fn holds(&self, addr: u16, len: usize) -> bool {
+        len > 0 && addr >= 0x2000 && addr as usize + len - 1 <= self.last() as usize
+    }
+}
+
+/// An explicit layout for a multi-bank image: the CPU bank of each file slot, in file order,
+/// and, for a 216 KB dump, the bank whose slot is 0x2000 short (it holds 0x2000-0xDFFF).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BankLayout {
+    pub map: Vec<u8>,
+    pub short: Option<u8>,
+}
+
+impl BankLayout {
+    pub fn new(map: Vec<u8>) -> BankLayout {
+        BankLayout { map, short: None }
+    }
+}
+
+/// Why an image does not load (or remap). Its `Display` is the message front ends show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LoadError {
+    /// No layout has this many bytes.
+    UnsupportedSize(usize),
+    /// A 216 or 224 KB dump, whose banks cannot be detected: `what` the slots are.
+    NeedsBankMap { size: usize, what: &'static str },
+    /// A 216 KB layout without its short bank.
+    NoShortBank { size: usize },
+    /// The short bank named is not in the map.
+    ShortBankNotMapped { short: u8, map: Vec<u8> },
+    /// A short bank given for an image that is not 216 KB.
+    ShortBankWrongSize { short: u8, size: usize },
+    /// A single-bank image given a map other than `[8]`.
+    MapDoesNotFitOneBank { size: usize, map: Vec<u8> },
+    /// A map with the wrong number of entries.
+    MapLength { map: Vec<u8>, banks: usize },
+    /// A map naming a bank twice or above 15.
+    MapBanks { map: Vec<u8> },
+    /// Detection found `boot` boot-bank slots and `one` bank-1 slots, not one of each.
+    CannotTellBanks { boot: usize, one: usize },
+    /// Detection found `vid` slots with a VID among banks 0 and 9, not one.
+    CannotTellBanks0And9 { vid: usize },
+    /// A map given for an 8061 image.
+    MapOn8061,
+    /// A remap order that is not a permutation of the image's banks.
+    RemapOrder { banks: Vec<u8>, order: Vec<u8> },
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LoadError::UnsupportedSize(n) => write!(f, "Unsupported ROM size: {n} bytes"),
+            LoadError::NeedsBankMap { size, what } => write!(f, "a {size}-byte image is {what}; give its bank map (detection needs whole banks)"),
+            LoadError::NoShortBank { size } => write!(f, "a {size}-byte image has one 48 KB slot (0x2000-0xDFFF); the bank layout must name its bank"),
+            LoadError::ShortBankNotMapped { short, map } => write!(f, "the short bank {short} is not in the bank map {map:?}"),
+            LoadError::ShortBankWrongSize { short, size } => write!(f, "a short bank ({short}) is only for a 221184-byte (216 KB) image, not {size} bytes"),
+            LoadError::MapDoesNotFitOneBank { size, map } => write!(f, "a {size}-byte image holds one bank; bank map {map:?} does not fit"),
+            LoadError::MapLength { map, banks } => write!(f, "bank map {map:?} has {} entries; the image has {banks} banks", map.len()),
+            LoadError::MapBanks { map } => write!(f, "bank map {map:?} names a bank twice or a bank above 15"),
+            LoadError::CannotTellBanks { boot, one } => {
+                let slots = |n: usize| if n == 1 { "1 slot looks".to_string() } else { format!("{n} slots look") };
+                write!(f, "cannot tell the banks apart: {} like the boot bank and {one} like bank 1; give a bank map", slots(*boot))
+            }
+            LoadError::CannotTellBanks0And9 { vid } => write!(f, "cannot tell banks 0 and 9 apart: {vid} of the other slots carry a VID at FF06; give a bank map"),
+            LoadError::MapOn8061 => write!(f, "a bank map is for 8065 (EEC-V) images"),
+            LoadError::RemapOrder { banks, order } => write!(f, "remap: the order must name each bank of the image once ({banks:?}), not {order:?}"),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+impl From<LoadError> for String {
+    fn from(e: LoadError) -> String {
+        e.to_string()
+    }
+}
+
+/// A 216 KB dump's short slot length: one bank's 0x2000-0xDFFF.
+pub const SHORT_SLOT: usize = 0xC000;
 
 impl ImageInfo {
     /// One line for logs: `8065, 2 banks (file slots 1,8), boot stub + bank-1 header; checksum 0`.
@@ -74,19 +178,53 @@ impl ImageInfo {
 /// read: that space is on-chip RAM and external RAM).
 pub type Banks = Vec<(u8, Vec<u8>)>;
 
-fn chunks(image: &[u8], slot: usize) -> Vec<Vec<u8>> {
-    image
-        .chunks(slot)
-        .map(|c| {
+/// Each slot's bank view (64 KB, 0x2000 upwards from the file, the rest 0xFF): `lens` are the
+/// slot lengths in file order.
+fn chunks(image: &[u8], lens: &[usize]) -> Vec<Vec<u8>> {
+    let mut at = 0;
+    lens.iter()
+        .map(|&n| {
+            let c = &image[at..at + n];
+            at += n;
             let mut m = vec![0xFFu8; 0x10000];
-            if slot == CHUNK_56K {
-                m[0x2000..].copy_from_slice(c);
-            } else {
+            if n == CHUNK_64K {
                 m[0x2000..].copy_from_slice(&c[0x2000..]);
+            } else {
+                m[0x2000..0x2000 + n].copy_from_slice(c);
             }
             m
         })
         .collect()
+}
+
+/// The slots of a flat (one-range) image as `Bus::load_rom` maps it.
+fn flat_slot(n: usize, bank: Option<u8>) -> Slot {
+    let (offset, len) = match n {
+        0x10000 => (0x2000, CHUNK_56K),
+        n if n <= CHUNK_56K => (0, n),
+        _ => (0, CHUNK_56K),
+    };
+    Slot { bank, offset, len }
+}
+
+/// The slot lengths of a multi-bank file of `n` bytes, given its layout where one is needed.
+fn slot_lens(n: usize, layout: Option<&BankLayout>) -> Result<Vec<usize>, LoadError> {
+    let need_map = |what: &'static str| LoadError::NeedsBankMap { size: n, what };
+    match (n, layout) {
+        (0x1C000, _) => Ok(vec![CHUNK_56K; 2]),
+        (0x40000, _) => Ok(vec![CHUNK_64K; 4]),
+        (0x38000, None) => Err(need_map("four 56 KB bank slots")),
+        (0x38000, Some(_)) => Ok(vec![CHUNK_56K; 4]),
+        (0x36000, None) => Err(need_map("three 56 KB bank slots and one 48 KB slot")),
+        (0x36000, Some(l)) => {
+            let short = l.short.ok_or(LoadError::NoShortBank { size: n })?;
+            let i = l.map.iter().position(|&b| b == short).ok_or_else(|| LoadError::ShortBankNotMapped { short, map: l.map.clone() })?;
+            let mut lens = vec![CHUNK_56K; 4];
+            lens[i] = SHORT_SLOT;
+            Ok(lens)
+        }
+        _ => Err(LoadError::UnsupportedSize(n)),
+    }
 }
 
 /// Rule 1: `FF FA` (nop; di) at 0x2000, then a jump that does not jump to itself.
@@ -140,18 +278,32 @@ fn is_8061_size(n: usize) -> bool {
 }
 
 /// Classify an image and return its banks (empty for 8061 images).
-pub fn classify(image: &[u8]) -> Result<(ImageInfo, Banks), String> {
-    classify_with_map(image, None)
+pub fn classify(image: &[u8]) -> Result<(ImageInfo, Banks), LoadError> {
+    classify_with_layout(image, None)
+}
+
+/// As [`classify_with_layout`] with a plain bank map (no short slot).
+pub fn classify_with_map(image: &[u8], bank_map: Option<&[u8]>) -> Result<(ImageInfo, Banks), LoadError> {
+    classify_with_layout(image, bank_map.map(|m| BankLayout::new(m.to_vec())).as_ref())
 }
 
 /// As [`classify`], but `bank_map` (one CPU bank per file slot, in file order) overrides
 /// detection for multi-bank images (plan §3.2 M4: "an explicit bank map overrides detection").
-pub fn classify_with_map(image: &[u8], bank_map: Option<&[u8]>) -> Result<(ImageInfo, Banks), String> {
+pub fn classify_with_layout(image: &[u8], layout: Option<&BankLayout>) -> Result<(ImageInfo, Banks), LoadError> {
     let n = image.len();
+    let bank_map = layout.map(|l| l.map.as_slice());
+    if let Some(s) = layout.and_then(|l| l.short) {
+        if n != 0x36000 {
+            return Err(LoadError::ShortBankWrongSize { short: s, size: n });
+        }
+    }
+    let lens = match n {
+        _ if is_8061_size(n) => Vec::new(),
+        _ => slot_lens(n, layout)?,
+    };
     let (slot, chunk_list) = match n {
-        0x1C000 => (CHUNK_56K, chunks(image, CHUNK_56K)),
-        0x40000 => (CHUNK_64K, chunks(image, CHUNK_64K)),
-        _ if is_8061_size(n) => {
+        _ if !lens.is_empty() => (*lens.iter().max().expect("slots"), chunks(image, &lens)),
+        _ => {
             let m = flat_view(image);
             if bank_map.is_none() && is_single_bank_8065(&m) {
                 let info = ImageInfo {
@@ -161,6 +313,7 @@ pub fn classify_with_map(image: &[u8], bank_map: Option<&[u8]>) -> Result<(Image
                     slot_size: n,
                     detected_by: "40 vectors to 0x205F and the reset code loads SP at R20".into(),
                     checksum: None,
+                    slots: vec![flat_slot(n, Some(BOOT_BANK))],
                 };
                 let mut info = info;
                 let banks = vec![(BOOT_BANK, m)];
@@ -169,47 +322,89 @@ pub fn classify_with_map(image: &[u8], bank_map: Option<&[u8]>) -> Result<(Image
             }
             if let Some(map) = bank_map {
                 if map != [BOOT_BANK] {
-                    return Err(format!("a {n}-byte image holds one bank; bank map {map:?} does not fit"));
+                    return Err(LoadError::MapDoesNotFitOneBank { size: n, map: map.to_vec() });
                 }
                 let banks = vec![(BOOT_BANK, m)];
                 let checksum = code_checksum(&banks).map(|(s, _)| s);
-                let info = ImageInfo { kind: CpuKind::I8065, size: n, bank_map: vec![BOOT_BANK], slot_size: n, detected_by: "bank map given".into(), checksum };
+                let info = ImageInfo { kind: CpuKind::I8065, size: n, bank_map: vec![BOOT_BANK], slot_size: n, detected_by: "bank map given".into(), checksum, slots: vec![flat_slot(n, Some(BOOT_BANK))] };
                 return Ok((info, banks));
             }
-            let info = ImageInfo { kind: CpuKind::I8061, size: n, bank_map: vec![], slot_size: 0, detected_by: "size and 8-vector layout".into(), checksum: None };
+            let info = ImageInfo { kind: CpuKind::I8061, size: n, bank_map: vec![], slot_size: 0, detected_by: "size and 8-vector layout".into(), checksum: None, slots: vec![flat_slot(n, None)] };
             return Ok((info, vec![]));
         }
-        _ => return Err(format!("Unsupported ROM size: {n} bytes")),
     };
 
     let (map, detected_by) = match bank_map {
         Some(m) => {
             if m.len() != chunk_list.len() {
-                return Err(format!("bank map {m:?} has {} entries; the image has {} banks", m.len(), chunk_list.len()));
+                return Err(LoadError::MapLength { map: m.to_vec(), banks: chunk_list.len() });
             }
             let mut seen = [false; 16];
             for &b in m {
                 if b > 15 || std::mem::replace(&mut seen[b as usize], true) {
-                    return Err(format!("bank map {m:?} names a bank twice or a bank above 15"));
+                    return Err(LoadError::MapBanks { map: m.to_vec() });
                 }
             }
             (m.to_vec(), "bank map given".to_string())
         }
         None => detect(&chunk_list)?,
     };
+    let mut at = 0;
+    let slots = map
+        .iter()
+        .zip(&lens)
+        .map(|(&b, &len)| {
+            let s = if len == CHUNK_64K { Slot { bank: Some(b), offset: at + 0x2000, len: CHUNK_56K } } else { Slot { bank: Some(b), offset: at, len } };
+            at += len;
+            s
+        })
+        .collect();
     let banks: Banks = map.iter().copied().zip(chunk_list).collect();
     let checksum = code_checksum(&banks).map(|(s, _)| s);
-    let info = ImageInfo { kind: CpuKind::I8065, size: n, bank_map: map, slot_size: slot, detected_by, checksum };
+    let info = ImageInfo { kind: CpuKind::I8065, size: n, bank_map: map, slot_size: slot, detected_by, checksum, slots };
     Ok((info, banks))
 }
 
+/// The file bytes of `info`'s image with each bank's mapped range read through `byte` (bank,
+/// address), in file order; bytes outside the mapped ranges (a 64 KB slot's first 8 KB, a
+/// trailer) keep `original`'s values.
+pub fn export(info: &ImageInfo, original: &[u8], byte: impl Fn(Option<u8>, u16) -> u8) -> Vec<u8> {
+    let mut out = original.to_vec();
+    for s in &info.slots {
+        for i in 0..s.len {
+            out[s.offset + i] = byte(s.bank, 0x2000 + i as u16);
+        }
+    }
+    out
+}
+
+/// The same banks in a new file order (`order`, a permutation of `info.bank_map`): each slot's
+/// file bytes moved whole, a 64 KB slot with its first 8 KB, a short slot at its own length.
+pub fn remap(info: &ImageInfo, image: &[u8], order: &[u8]) -> Result<(Vec<u8>, BankLayout), LoadError> {
+    let mut sorted_old = info.bank_map.clone();
+    let mut sorted_new = order.to_vec();
+    sorted_old.sort_unstable();
+    sorted_new.sort_unstable();
+    if info.bank_map.len() < 2 || sorted_old != sorted_new {
+        return Err(LoadError::RemapOrder { banks: info.bank_map.clone(), order: order.to_vec() });
+    }
+    let whole = |s: &Slot| if s.len == CHUNK_56K && info.slot_size == CHUNK_64K { (s.offset - 0x2000, CHUNK_64K) } else { (s.offset, s.len) };
+    let mut out = Vec::with_capacity(image.len());
+    for b in order {
+        let s = info.slots.iter().find(|s| s.bank == Some(*b)).expect("each bank has a slot");
+        let (from, n) = whole(s);
+        out.extend_from_slice(&image[from..from + n]);
+    }
+    let short = info.slots.iter().find(|s| s.len == SHORT_SLOT).and_then(|s| s.bank);
+    Ok((out, BankLayout { map: order.to_vec(), short }))
+}
+
 /// Rules 1-3. Returns the bank of each slot.
-fn detect(chunks: &[Vec<u8>]) -> Result<(Vec<u8>, String), String> {
+fn detect(chunks: &[Vec<u8>]) -> Result<(Vec<u8>, String), LoadError> {
     let boot: Vec<usize> = (0..chunks.len()).filter(|&i| is_boot_stub(&chunks[i])).collect();
     let one: Vec<usize> = (0..chunks.len()).filter(|&i| is_bank1_header(&chunks[i])).collect();
     if boot.len() != 1 || one.len() != 1 {
-        let slots = |n: usize| if n == 1 { "1 slot looks".to_string() } else { format!("{n} slots look") };
-        return Err(format!("cannot tell the banks apart: {} like the boot bank and {} like bank 1; give a bank map", slots(boot.len()), one.len()));
+        return Err(LoadError::CannotTellBanks { boot: boot.len(), one: one.len() });
     }
     let mut map = vec![0u8; chunks.len()];
     map[boot[0]] = 8;
@@ -220,7 +415,7 @@ fn detect(chunks: &[Vec<u8>]) -> Result<(Vec<u8>, String), String> {
     let rest: Vec<usize> = (0..chunks.len()).filter(|i| *i != boot[0] && *i != one[0]).collect();
     let vid: Vec<usize> = rest.iter().copied().filter(|&i| has_vid(&chunks[i])).collect();
     if vid.len() != 1 {
-        return Err(format!("cannot tell banks 0 and 9 apart: {} of the other slots carry a VID at FF06; give a bank map", vid.len()));
+        return Err(LoadError::CannotTellBanks0And9 { vid: vid.len() });
     }
     for &i in &rest {
         map[i] = if i == vid[0] { 9 } else { 0 };
@@ -311,7 +506,8 @@ mod tests {
     #[test]
     fn unsupported_sizes_are_named_plainly() {
         let e = classify(&vec![0xFF; 90_112]).unwrap_err();
-        assert_eq!(e, "Unsupported ROM size: 90112 bytes");
+        assert_eq!(e, LoadError::UnsupportedSize(90_112));
+        assert_eq!(e.to_string(), "Unsupported ROM size: 90112 bytes");
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! Skips without the research tree.
 mod common;
 
+use eec_emu::addr::Addr;
 use eec_emu::machine_with_rom;
 use eec_emu::session::{Command, RunLength, Session, Value};
 use eec_emu::{ledger::StrategyLedger, Cpu};
@@ -31,12 +32,12 @@ fn real() -> String {
 fn session() -> Option<Session> {
     let rom = image()?;
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     Some(s)
 }
 
 fn read(s: &mut Session, from: u16, to: u16) -> Vec<Value> {
-    let r = s.execute(Command::Read { addr: from, len: to - from + 1 }).unwrap();
+    let r = s.execute(Command::Read { addr: Addr::from(from), len: to - from + 1 }).unwrap();
     r.get("bytes").and_then(Value::as_list).unwrap().to_vec()
 }
 

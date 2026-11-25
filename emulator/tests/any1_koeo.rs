@@ -101,7 +101,7 @@ fn session_blocks(s: &mut Session) -> Vec<StoBlock> {
 fn any1_codes_through_the_session() {
     let Some(rom) = common::required(ROM) else { return };
     let mut s = Session::with_registry(common::library());
-    let info = s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     s.execute(Command::SetHsi { pins: STI_GROUNDED }).unwrap();
     s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
@@ -118,7 +118,7 @@ fn any1_codes_through_the_session() {
 fn any1_codes_through_a_routine() {
     let Some(rom) = common::required(ROM) else { return };
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     s.set_sti(true);
     s.execute(Command::Run(RunLength::Seconds(8.0))).unwrap();
     assert_fast(&RoutineHost::codes(&mut s));
@@ -160,7 +160,7 @@ fn bench_host_decodes_an_hso_line_from_key_on() {
 /// STI grounded, 15 s. Returns the last fast block's codes split at the separator.
 fn bench_koeo(path: &str, rom: Vec<u8>) -> (Vec<u16>, Vec<u16>) {
     let mut s = Session::with_registry(common::library());
-    let info = s.execute(Command::Load { path: path.into(), image: rom }).unwrap();
+    let info = s.execute(Command::Load { path: path.into(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{info:?}");
     s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     s.execute(Command::Run(RunLength::Seconds(5.0))).unwrap();
@@ -181,7 +181,7 @@ fn any1_koeo_on_the_bench_passes() {
     assert_eq!((b.koeo_hsi_low.as_slice(), b.idm_hsi, b.koeo_idm_half_period_states), (&[4u8][..], Some(7), Some(1250)));
     assert_eq!(b.koeo_ad, [(6, 16), (7, 176), (10, 256)]);
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: real(), image: rom.clone() }).unwrap();
+    s.execute(Command::Load { path: real(), image: rom.clone(), layout: None }).unwrap();
     let r = s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     assert_eq!(r.get("owned_hsi").and_then(Value::as_f64), Some(f64::from(1u8 << 4 | 1 << 7)), "{r:?}");
     assert_eq!(bench_koeo(&real(), rom), (vec![111], vec![111]));
@@ -217,7 +217,7 @@ fn any1_koeo_without_the_idm_heartbeat_reports_226() {
 fn the_koeo_routine_passes_on_any1() {
     let Some(rom) = common::required(ROM) else { return };
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
     let r = s.execute(Command::Routine { source: RoutineSource::Builtin("koeo".into()), max_seconds: None }).unwrap();

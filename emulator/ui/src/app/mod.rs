@@ -965,7 +965,7 @@ mod tests {
         assert!(kind == BannerKind::Info && text == "r.bin: 57345 bytes, first E000 mapped");
         // A banked 8065 image (112 or 256 KB) is decided from its mapping, not its size.
         for (size, map) in [(0x1C000, vec![1, 8]), (0x40000, vec![0, 1, 8, 9])] {
-            let info = eec_emu::image::ImageInfo { kind: eec_emu::CpuKind::I8065, size, bank_map: map, slot_size: 0x10000, detected_by: String::new(), checksum: None };
+            let info = eec_emu::image::ImageInfo { kind: eec_emu::CpuKind::I8065, size, bank_map: map, slot_size: 0x10000, detected_by: String::new(), checksum: None, slots: Vec::new() };
             assert!(rom_size_notice("r.bin", size, Some(&info)).is_none(), "size {size:#X}");
             assert!(rom_size_notice("r.bin", size, None).is_some(), "an unmapped {size:#X} still says so");
         }

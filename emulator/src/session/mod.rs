@@ -57,7 +57,8 @@ use crate::details::{self, LookupKind};
 use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger, StrategyRef};
 use crate::library;
-use crate::machine_with_rom;
+pub use crate::addr::Addr;
+pub use crate::image::BankLayout;
 pub use crate::runtime::{wave_half_period, CalEdit, Inputs, Plant, MAX_OUTPUT_HISTORY};
 use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack, HARVEST_EVERY};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
@@ -179,11 +180,15 @@ struct Image {
     /// The path as the `load` gave it (relative paths are relative to the front end's base).
     path: String,
     bytes: Vec<u8>,
-    /// Addresses the image's bytes are mapped to (inclusive).
+    /// The bank layout given at load (`None`: detected), kept for a reset; a `remap` replaces
+    /// it with the new file order.
+    layout: Option<BankLayout>,
+    /// The machine's mapping of `bytes`: the CPU kind, the bank map and where each bank's bytes
+    /// are in the file (in file order).
+    info: crate::image::ImageInfo,
+    /// The boot bank's (or an 8061 image's) mapped range, inclusive.
     first: u16,
     last: u16,
-    /// File offset of `first`.
-    offset: usize,
     /// The image's identity, computed once at load (`identity::identify`).
     identity: identity::Identity,
     /// The code the identity walk reached (instruction starts), for lookup details.
@@ -233,8 +238,25 @@ impl Image {
         self.profile().and_then(|p| p.self_test.as_ref()).map(|t| t.sto_line)
     }
 
-    fn contains(&self, addr: u16, len: usize) -> bool {
-        len > 0 && addr >= self.first && addr as usize + len - 1 <= self.last as usize
+    /// The file slot holding `bank` (`None` or 8: the plain space and the boot bank).
+    fn slot(&self, bank: Option<u8>) -> Option<&crate::image::Slot> {
+        let boot = Some(crate::image::BOOT_BANK);
+        let plain = |b: Option<u8>| b.is_none() || b == boot;
+        self.info.slots.iter().find(|s| s.bank == bank || (plain(s.bank) && plain(bank)))
+    }
+
+    /// Whether the image holds `len` bytes from `at`.
+    fn contains(&self, at: Addr, len: usize) -> bool {
+        self.slot(at.bank).is_some_and(|s| s.holds(at.addr, len))
+    }
+
+    /// The image's ranges, for refusals: `0x2000 to 0xFFFF` or `1:0x2000 to 1:0xFFFF, 8:...`.
+    fn ranges(&self) -> String {
+        let r = |s: &crate::image::Slot| match s.bank {
+            Some(b) if self.info.slots.len() > 1 => format!("{b}:0x2000 to {b}:0x{:04X}", s.last()),
+            _ => format!("0x2000 to 0x{:04X}", s.last()),
+        };
+        self.info.slots.iter().map(r).collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -243,6 +265,60 @@ impl Image {
 struct Loaded {
     image: Image,
     state: State,
+}
+
+/// Why a command on the image's memory (T1: `read`, `poke_cal`, `remap`, `fix_checksum`) is
+/// refused. Its `Display` is the response's error text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SessionError {
+    NoImage,
+    /// A byte count outside 1-`max`: the `len` of a read, the `bytes` of an edit.
+    Length { bytes: bool, max: usize },
+    /// A read past 0xFFFF.
+    PastEnd,
+    /// A bank the image does not hold.
+    NoBank(u8),
+    /// An address outside the image's banks.
+    NotInImage { what: &'static str, at: Addr, ranges: String },
+    /// The image does not load, or remap, with that layout.
+    Image(crate::image::LoadError),
+    /// The command is for 8065 images.
+    Not8065(&'static str),
+    /// No checksum loop in the image's code.
+    NoChecksumLoop,
+    /// The word is not one the checksum sums.
+    NotSummed(Addr),
+}
+
+impl std::fmt::Display for SessionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SessionError::NoImage => f.write_str(NO_IMAGE),
+            SessionError::Length { bytes: false, max } => write!(f, "len must be 1-{max}"),
+            SessionError::Length { bytes: true, max } => write!(f, "bytes must hold 1-{max} values"),
+            SessionError::PastEnd => f.write_str("the read runs past 0xFFFF"),
+            SessionError::NoBank(b) => write!(f, "the image has no bank {b}"),
+            SessionError::NotInImage { what, at, ranges } => write!(f, "{what}: {at} is outside the image ({ranges}; RAM is changed with write_ram)"),
+            SessionError::Image(e) => write!(f, "{e}"),
+            SessionError::Not8065(what) => write!(f, "{what}: the code checksum it keeps is an 8065 (EEC-V) image's"),
+            SessionError::NoChecksumLoop => f.write_str("fix_checksum: no checksum loop found in the image's code"),
+            SessionError::NotSummed(at) => write!(f, "fix_checksum: {at} is not an even word inside a range the checksum sums"),
+        }
+    }
+}
+
+impl std::error::Error for SessionError {}
+
+impl From<SessionError> for String {
+    fn from(e: SessionError) -> String {
+        e.to_string()
+    }
+}
+
+impl From<crate::image::LoadError> for SessionError {
+    fn from(e: crate::image::LoadError) -> SessionError {
+        SessionError::Image(e)
+    }
 }
 
 /// A machine, its plant and its history, driven by [`Command`]s.
@@ -461,8 +537,8 @@ impl Session {
     }
 
     fn dispatch(&mut self, cmd: Command) -> Response {
-        if let Command::Load { path, image } = cmd {
-            return self.load(path, image);
+        if let Command::Load { path, image, layout } = cmd {
+            return self.load(path, image, layout);
         }
         if self.loaded.is_none() {
             return Err(NO_IMAGE.into());
@@ -484,13 +560,15 @@ impl Session {
             Command::Outputs { last } => self.outputs(last),
             Command::Plant(kind) => self.set_plant(kind),
             Command::Engine(s) => self.engine_cmd(s),
-            Command::Read { addr, len } => self.read(addr, len),
+            Command::Read { addr, len } => self.read(addr, len).map_err(String::from),
+            Command::Remap { order } => self.remap(order).map_err(String::from),
+            Command::FixChecksum { at } => self.fix_checksum(at).map_err(String::from),
             Command::ReadWord { addr } => {
                 let w = self.st().cpu.bus.peek16(addr);
                 Ok(map([("addr", hex(addr)), ("value", w.into()), ("signed", (w as i16).into())]))
             }
             Command::WriteRam { addr, bytes } => self.write_ram(addr, bytes),
-            Command::PokeCal { addr, bytes } => self.poke_cal(addr, bytes),
+            Command::PokeCal { addr, bytes } => self.poke_cal(addr, bytes).map_err(String::from),
             Command::Edits => Ok(self.edits()),
             Command::UndoEdits { last } => self.undo_edits(last),
             Command::Snapshot { name } => self.snapshot(name),
@@ -627,11 +705,9 @@ impl Session {
     /// edits it is byte-identical to the file.
     pub fn current_image(&self) -> Option<Vec<u8>> {
         let Loaded { image: img, state: st } = self.loaded.as_ref()?;
-        let mut out = img.bytes.clone();
-        for a in img.first..=img.last {
-            out[img.offset + (a - img.first) as usize] = st.cpu.bus.mem[a as usize];
-        }
-        Some(out)
+        let bus = &st.cpu.bus;
+        // Each bank back to its own slot, in the file's (or the remap's) order.
+        Some(crate::image::export(&img.info, &img.bytes, |bank, a| bus.rom_at(Addr { bank: bank.filter(|&b| b != crate::image::BOOT_BANK), addr: a })))
     }
 
     /// Emulated seconds since the machine was built (load or reset).
@@ -641,12 +717,12 @@ impl Session {
 
     // -------------------------------------------------------------------------- load, reset
 
-    fn load(&mut self, path: String, bytes: Vec<u8>) -> Response {
+    fn load(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>) -> Response {
         // The ledger beside the image's file, else the session's ledger of its key (or EEC-V
         // group): ledger-format.md §5.1.
         let registry = self.registry();
         let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
-        self.load_found(path, bytes, |bytes, id| {
+        self.load_found(path, bytes, layout, |bytes, id| {
             let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry));
             let strategy = located.strategy();
             (located, strategy)
@@ -657,26 +733,17 @@ impl Session {
     /// own lookup ([`Session::load`]), or a front end's (the UI's, which also looks in its user
     /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
     /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
-    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<StrategyRef<'static>>)) -> Response {
+    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<StrategyRef<'static>>)) -> Response {
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
-        let cpu = machine_with_rom(&bytes).map_err(|e| format!("cannot load {name}: {e}"))?;
-        // Bus::load_rom's mapping: a 64K file maps whole (its first 8K is under RAM and is not
-        // used); anything up to 56K maps at 0x2000; a 56K file with a short trailer maps its
-        // first 56K.
-        // A multi-bank 8065 file (112K or 256K) holds the boot bank, which is what the session
-        // reads, edits and exports, in one of its slots; the other banks are left as in the file.
-        let boot_slot = cpu.bus.image.as_ref().filter(|i| i.bank_map.len() > 1).and_then(|i| {
-            let slot = i.bank_map.iter().position(|&b| b == crate::image::BOOT_BANK)?;
-            Some((slot * i.slot_size, i.slot_size))
-        });
-        let (offset, len) = match (boot_slot, bytes.len()) {
-            (Some((start, 0x10000)), _) => (start + 0x2000, 0xE000),
-            (Some((start, _)), _) => (start, 0xE000),
-            (None, 0x10000) => (0x2000, 0xE000),
-            (None, n) if n <= 0xE000 => (0, n),
-            (None, _) => (0, 0xE000),
-        };
+        let cpu = crate::machine_with_layout(&bytes, layout.as_ref()).map_err(|e| format!("cannot load {name}: {e}"))?;
+        // Bus::load_rom's mapping (`ImageInfo::slots`): a 64K file maps whole (its first 8K is
+        // under RAM and is not used); anything up to 56K maps at 0x2000; a 56K file with a short
+        // trailer maps its first 56K; a multi-bank 8065 file holds each bank's 0x2000 upwards in
+        // its own slot, and the session reads, edits and exports every bank there.
+        let info = cpu.bus.image.clone().expect("a loaded bus records its image");
+        let plain = info.slots.iter().find(|s| s.bank.is_none_or(|b| b == crate::image::BOOT_BANK)).copied();
+        let len = plain.map_or(0, |s| s.len);
         // Identity once per load: one walk of the code (about 0.2 s), shared by the identity and
         // the definition match.
         let map = identity::code_map(&cpu.bus);
@@ -709,9 +776,10 @@ impl Session {
             name,
             path,
             bytes,
+            layout,
+            info,
             first: 0x2000,
-            last: (0x2000 + len - 1) as u16,
-            offset,
+            last: (0x2000 + len.max(1) - 1) as u16,
             identity: id,
             code: map,
             ledger_match,
@@ -737,7 +805,7 @@ impl Session {
     }
 
     fn reset(&mut self) -> Response {
-        let mut cpu = machine_with_rom(&self.img().bytes)?;
+        let mut cpu = crate::machine_with_layout(&self.img().bytes, self.img().layout.as_ref())?;
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         // A reset rebuilds the machine, not its crystal.
         cpu.bus.periph.states_per_second = st.cpu.states_per_second();
@@ -818,6 +886,8 @@ impl Session {
             ("rom_end", hex(st.cpu.bus.rom_end)),
             ("image_first", hex(img.first)),
             ("image_last", hex(img.last)),
+            // The CPU bank of each file slot, in the export's order (empty on an 8061 image).
+            ("bank_map", Value::List(img.info.bank_map.iter().map(|&b| Value::from(b)).collect())),
             (
                 "hooks",
                 map([

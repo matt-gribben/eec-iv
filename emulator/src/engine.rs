@@ -1198,8 +1198,9 @@ impl EngineSim {
     fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
         let ign = &self.profile().ignition;
         let read = self.cfg.ignition_from_a9l_calibration;
-        let at = |a: Option<u16>| cpu.bus.peek8(a.expect("the engine profile's ignition scalars have addresses"));
-        let (selector, pipsc) = if read { (ign.selector.as_ref().map(|s| at(s.addr)), Some(at(ign.pips_per_cycle.addr))) } else { (None, None) };
+        // Each scalar in its own bank (EEC-V T1; the plain space on an 8061).
+        let at = |s: &crate::ledger::ScalarEntry| cpu.bus.peek_at(s.at().expect("the engine profile's ignition scalars have addresses"));
+        let (selector, pipsc) = if read { (ign.selector.as_ref().map(at), Some(at(&ign.pips_per_cycle))) } else { (None, None) };
         let cal_cyl = match pipsc {
             Some(n @ (4 | 6 | 8)) => n,
             Some(_) => 8,

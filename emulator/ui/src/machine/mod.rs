@@ -283,7 +283,7 @@ impl Machine {
         let path = rom.path.as_ref().map_or_else(|| rom.name.clone(), |p| p.display().to_string());
         let (registry, index) = (self.registry, &mut self.index);
         let mut found = None;
-        let loaded = self.session.load_found(path, rom.image.clone(), |_, id| {
+        let loaded = self.session.load_found(path, rom.image.clone(), None, |_, id| {
             let (strategy, f) = Machine::find_strategy(registry, index, &rom, id);
             let located = f.located.clone();
             found = Some((strategy, f));

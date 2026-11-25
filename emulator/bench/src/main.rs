@@ -106,13 +106,13 @@ fn main() {
         }
     }
     if let Some(path) = &rom {
-        let image = std::fs::read(path).unwrap_or_else(|e| {
+        let image = eec_emu::bounded::read_file(path, eec_emu::bounded::MAX_IMAGE_BYTES).unwrap_or_else(|e| {
             eprintln!("error: cannot read {}: {e}", path.display());
             exit(1)
         });
         // The command log records this path; an absolute one replays from any directory.
         let logged = std::path::absolute(path).unwrap_or_else(|_| path.clone());
-        let r = session.execute(Command::Load { path: logged.display().to_string(), image });
+        let r = session.execute(Command::Load { path: logged.display().to_string(), image, layout: None });
         let ok = r.is_ok();
         let _ = writeln!(out, "{}", response_json(Some("load"), None, &r));
         let _ = out.flush();

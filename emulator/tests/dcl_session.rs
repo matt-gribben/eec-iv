@@ -42,7 +42,7 @@ fn registry() -> &'static Registry {
 fn session(rel: &str) -> Option<Session> {
     let rom = common::required(rel)?;
     let mut s = Session::with_registry(registry());
-    s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: rel.into(), image: rom, layout: None }).unwrap();
     Some(s)
 }
 
@@ -423,7 +423,7 @@ fn refused_without_a_dcl_profile() {
     };
     let Some(rom) = common::required(A9L) else { return };
     let mut gufb_only = Session::with_registry(common::gufb_only());
-    gufb_only.execute(Command::Load { path: A9L.into(), image: rom }).unwrap();
+    gufb_only.execute(Command::Load { path: A9L.into(), image: rom, layout: None }).unwrap();
     let mut cases = vec![(gufb_only, "no strategy has one (verified: A9L (GUFB family))".to_string())];
     for rel in [A9L, ANTI] {
         let Some(mut s) = session(rel) else { return };
@@ -991,7 +991,7 @@ fn ram_list_stops_at_koeo_end() {
     let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[]).unwrap_or_else(|r| panic!("{r}"));
     let Some(rom) = common::required(X1L) else { return };
     let mut s = Session::with_registry(Registry::from_ledgers(vec![l]));
-    s.execute(Command::Load { path: X1L.into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: X1L.into(), image: rom, layout: None }).unwrap();
     ok(&mut s, Command::DclAttach);
     ok(&mut s, Command::DclHandshake);
     ok(&mut s, Command::DclBaud { baud: 2400 });

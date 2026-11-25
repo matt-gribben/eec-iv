@@ -237,6 +237,8 @@ impl RamVal {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RomVal {
     pub addr: u16,
+    /// The 8065 bank the value is in (`None`: the plain space; EEC-V T1).
+    pub bank: Option<u8>,
     pub width: Width,
     pub signed: bool,
     pub scale: f64,
@@ -246,7 +248,22 @@ pub struct RomVal {
 impl RomVal {
     pub fn raw_at(self, cpu: &Cpu, i: usize) -> i64 {
         let step = if self.width == Width::Word { 2 } else { 1 };
-        raw_of(cpu, self.addr.wrapping_add((i * step) as u16), self.width, self.signed)
+        let a = self.addr.wrapping_add((i * step) as u16);
+        match self.bank {
+            None => raw_of(cpu, a, self.width, self.signed),
+            Some(b) => {
+                let at = crate::addr::Addr::banked(b, a);
+                let v = match self.width {
+                    Width::Byte => cpu.bus.peek_at(at) as u16,
+                    Width::Word => u16::from_le_bytes([cpu.bus.peek_at(at), cpu.bus.peek_at(at.offset(1))]),
+                };
+                match (self.width, self.signed) {
+                    (Width::Byte, true) => v as u8 as i8 as i64,
+                    (Width::Word, true) => v as i16 as i64,
+                    _ => v as i64,
+                }
+            }
+        }
     }
 
     pub fn raw(self, cpu: &Cpu) -> i64 {
@@ -510,7 +527,7 @@ impl Resolve {
         let s = self.0.scalar(id).ok_or_else(|| format!("{what}: {target} names no entry"))?;
         let addr = s.addr.ok_or_else(|| format!("{what}: {target} has no addr (a value with no single address)"))?;
         let width = s.width.ok_or_else(|| format!("{what}: {target} has no width"))?;
-        Ok(RomVal { addr, width, signed: s.signed, scale: s.scale.unwrap_or(1.0), count: s.count })
+        Ok(RomVal { addr, bank: s.bank, width, signed: s.signed, scale: s.scale.unwrap_or(1.0), count: s.count })
     }
 
     fn operand(&self, what: &str, o: &ChainOperand) -> Result<Operand, String> {
@@ -1035,7 +1052,7 @@ mod tests {
         RamVal { addr, width, signed, scale }
     }
     fn rom(addr: u16, width: Width, signed: bool, scale: f64, count: usize) -> RomVal {
-        RomVal { addr, width, signed, scale, count }
+        RomVal { addr, bank: None, width, signed, scale, count }
     }
 
     /// T24: GUFB's profile has the addresses and bits of design §3.2, and its chain is the

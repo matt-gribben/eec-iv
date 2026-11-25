@@ -208,10 +208,10 @@ pub fn push_bounded<T>(q: &mut VecDeque<T>, v: T) {
     q.push_back(v);
 }
 
-/// One calibration edit: the bytes at `addr` were `old` and became `new`.
+/// One calibration edit: the bytes at `addr` (in its bank, EEC-V T1) were `old` and became `new`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CalEdit {
-    pub addr: u16,
+    pub addr: crate::addr::Addr,
     pub old: Vec<u8>,
     pub new: Vec<u8>,
 }

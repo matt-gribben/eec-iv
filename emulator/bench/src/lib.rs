@@ -12,10 +12,11 @@
 //! `help` prints it, so the two cannot drift. The future MCP server can reuse [`parse_command`],
 //! [`to_json`] and [`COMMANDS`].
 
+use eec_emu::bounded::{self, MAX_IMAGE_BYTES, MAX_LINE_BYTES};
 use eec_emu::bus65::LsiModel;
 use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::power::KeyPosition;
-use eec_emu::session::{image_hash, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
+use eec_emu::session::{image_hash, Addr, BankLayout, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -81,6 +82,8 @@ const fn f(name: &'static str, kind: &'static str, need: Need, about: &'static s
 use Need::{OneOf, Optional, Required};
 
 const ADDR: &str = "address: a number or a \"0x\" hex string";
+const BANK_ADDR: &str = "address: a number or a \"0x\" hex string, optionally in an 8065 bank as \"<bank>:0x....\" (\"1:0x2132\")";
+const BANKS: &str = "array of bank numbers 0-15, one per file slot in file order";
 const BYTES: &str = "bytes: an array of numbers or a hex string such as \"40 41\"";
 
 /// Every command, in the order the README documents them. `help` prints this table.
@@ -92,10 +95,12 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec {
         name: "load",
-        about: "Loads an image (32, 56 or 64 KB); clears the plant, inputs, edits, snapshots and the command log.",
+        about: "Loads an image (32, 56 or 64 KB; an 8065's 112, 216, 224 or 256 KB); clears the plant, inputs, edits, snapshots and the command log.",
         fields: &[
             f("path", "string", Required, "file to load; relative to the script (or replay file) directory, else the working directory"),
             f("image_hash", "string", Optional, "the file's hash as the command log writes it (\"fnv1a64:...\"); a different file is refused"),
+            f("bank_map", BANKS, Optional, "a multi-bank 8065 image's bank of each slot, instead of detecting it; 216 and 224 KB dumps need one"),
+            f("short_bank", "integer 0-15", Optional, "with bank_map, a 216 KB dump's bank whose slot holds 0x2000-0xDFFF only"),
         ],
     },
     CommandSpec { name: "info", about: "The image (identity, definition, hooks) and the machine.", fields: &[] },
@@ -176,7 +181,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "read",
         about: "Reads memory without side effects.",
-        fields: &[f("addr", ADDR, Required, "start"), f("len", "integer 1-4096", Optional, "bytes; default 1")],
+        fields: &[f("addr", BANK_ADDR, Required, "start"), f("len", "integer 1-4096", Optional, "bytes; default 1")],
     },
     CommandSpec { name: "read_word", about: "Reads a 16-bit little-endian word.", fields: &[f("addr", ADDR, Required, "address")] },
     CommandSpec {
@@ -187,7 +192,17 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "poke_cal",
         about: "A calibration edit: changes ROM bytes in the loaded image, recorded with the old bytes.",
-        fields: &[f("addr", ADDR, Required, "start"), f("bytes", BYTES, Required, "1-4096 bytes")],
+        fields: &[f("addr", BANK_ADDR, Required, "start"), f("bytes", BYTES, Required, "1-4096 bytes")],
+    },
+    CommandSpec {
+        name: "remap",
+        about: "Puts a multi-bank image's banks in a new file order for the export; the machine and the edits are unchanged.",
+        fields: &[f("order", BANKS, Required, "each bank of the image once, in the new file order")],
+    },
+    CommandSpec {
+        name: "fix_checksum",
+        about: "Sets the word at an address (the strategy's FIXSUM word) so its own code checksum sums to zero again; recorded as an edit.",
+        fields: &[f("at", BANK_ADDR, Required, "an even word inside a range the checksum sums")],
     },
     CommandSpec { name: "edits", about: "Lists the calibration edits.", fields: &[] },
     CommandSpec { name: "undo_edits", about: "Undoes edits, newest first.", fields: &[f("last", "integer", Optional, "how many; default all")] },
@@ -529,6 +544,23 @@ fn addr(v: &Json) -> Result<u16, String> {
     ranged(v, 0, 0xFFFF)
 }
 
+/// An address, optionally banked: `"1:0x2132"`, or a plain address as [`addr`] takes it.
+fn bank_addr(v: &Json) -> Result<Addr, String> {
+    match v.as_str().and_then(|s| s.split_once(':')) {
+        Some((b, a)) => {
+            let bank = b.trim().parse::<u8>().ok().filter(|&b| b <= eec_emu::addr::MAX_BANK).ok_or_else(|| format!("bank {b:?} must be 0-{}", eec_emu::addr::MAX_BANK))?;
+            Ok(Addr::banked(bank, addr(&Json::String(a.trim().to_string()))?))
+        }
+        None => addr(v).map(Addr::plain),
+    }
+}
+
+/// A list of bank numbers.
+fn banks(v: &Json) -> Result<Vec<u8>, String> {
+    let a = v.as_array().ok_or("must be an array of bank numbers")?;
+    a.iter().map(|b| ranged(b, 0, eec_emu::addr::MAX_BANK as i64)).collect()
+}
+
 fn byte(v: &Json) -> Result<u8, String> {
     ranged(v, 0, 0xFF)
 }
@@ -650,14 +682,19 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "load" => {
             let path = a.req("path", string)?;
             let full = base.join(&path);
-            let image = std::fs::read(&full).map_err(|e| format!("load: cannot read {}: {e}", full.display()))?;
+            let image = bounded::read_file(&full, MAX_IMAGE_BYTES).map_err(|e| format!("load: cannot read {}: {e}", full.display()))?;
             if let Some(want) = a.opt("image_hash", string)? {
                 let got = image_hash(&image);
                 if got != want {
                     return Err(format!("load: {} has image_hash {got}, but the request expects {want} (not the image the log was recorded with)", full.display()));
                 }
             }
-            Command::Load { path, image }
+            let layout = match (a.opt("bank_map", banks)?, a.opt("short_bank", |v| ranged(v, 0, eec_emu::addr::MAX_BANK as i64))?) {
+                (Some(map), short) => Some(BankLayout { map, short }),
+                (None, None) => None,
+                (None, Some(_)) => return Err("short_bank goes with bank_map".into()),
+            };
+            Command::Load { path, image, layout }
         }
         "info" => Command::Info,
         "reset" => Command::Reset,
@@ -704,10 +741,12 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             coolant: a.opt("coolant", num)?,
             intake_air: a.opt("intake_air", num)?,
         }),
-        "read" => Command::Read { addr: a.req("addr", addr)?, len: a.opt("len", u16v)?.unwrap_or(1) },
+        "read" => Command::Read { addr: a.req("addr", bank_addr)?, len: a.opt("len", u16v)?.unwrap_or(1) },
         "read_word" => Command::ReadWord { addr: a.req("addr", addr)? },
         "write_ram" => Command::WriteRam { addr: a.req("addr", addr)?, bytes: a.req("bytes", bytes)? },
-        "poke_cal" => Command::PokeCal { addr: a.req("addr", addr)?, bytes: a.req("bytes", bytes)? },
+        "poke_cal" => Command::PokeCal { addr: a.req("addr", bank_addr)?, bytes: a.req("bytes", bytes)? },
+        "remap" => Command::Remap { order: a.req("order", banks)? },
+        "fix_checksum" => Command::FixChecksum { at: a.req("at", bank_addr)? },
         "edits" => Command::Edits,
         "undo_edits" => Command::UndoEdits { last: a.opt("last", usizev)? },
         "snapshot" => Command::Snapshot { name: a.req("name", string)? },
@@ -884,16 +923,14 @@ pub struct Served {
 }
 
 /// The next line of `input` without its line ending: `None` at the end, `Some(Err(..))` for a
-/// line that is not UTF-8 (it is consumed, so reading carries on with the next one).
+/// line that is not UTF-8 or is longer than [`MAX_LINE_BYTES`] (it is consumed, so reading
+/// carries on with the next one).
 fn next_line(input: &mut impl BufRead, buf: &mut Vec<u8>) -> io::Result<Option<Result<String, String>>> {
-    buf.clear();
-    if input.read_until(b'\n', buf)? == 0 {
-        return Ok(None);
-    }
-    while matches!(buf.last(), Some(b'\n' | b'\r')) {
-        buf.pop();
-    }
-    Ok(Some(String::from_utf8(buf.clone()).map_err(|e| format!("the line is not UTF-8 text ({e}); requests must be UTF-8 JSON"))))
+    Ok(match bounded::read_line(input, buf, MAX_LINE_BYTES)? {
+        bounded::Line::End => None,
+        bounded::Line::TooLong => Some(Err(format!("the line is longer than {MAX_LINE_BYTES} bytes; a request is one JSON object per line"))),
+        bounded::Line::Read => Some(String::from_utf8(buf.clone()).map_err(|e| format!("the line is not UTF-8 text ({e}); requests must be UTF-8 JSON"))),
+    })
 }
 
 fn emit(output: &mut impl Write, s: &mut Served, r: &Json) -> io::Result<bool> {
@@ -1007,8 +1044,19 @@ mod tests {
     fn requests_map_to_commands() {
         assert_eq!(parse(json!({"cmd":"run","seconds":2})), Ok(Command::Run(RunLength::Seconds(2.0))));
         assert_eq!(parse(json!({"cmd":"run","instructions":1000})), Ok(Command::Run(RunLength::Instructions(1000))));
-        assert_eq!(parse(json!({"cmd":"read","addr":"0x9574","len":4})), Ok(Command::Read { addr: 0x9574, len: 4 }));
-        assert_eq!(parse(json!({"cmd":"poke_cal","addr":38260,"bytes":"40 41"})), Ok(Command::PokeCal { addr: 0x9574, bytes: vec![0x40, 0x41] }));
+        assert_eq!(parse(json!({"cmd":"read","addr":"0x9574","len":4})), Ok(Command::Read { addr: Addr::from(0x9574), len: 4 }));
+        assert_eq!(parse(json!({"cmd":"poke_cal","addr":38260,"bytes":"40 41"})), Ok(Command::PokeCal { addr: Addr::from(0x9574), bytes: vec![0x40, 0x41] }));
+    }
+
+    /// EEC-V V3a: banked addresses, the load's bank map and the remap and checksum commands.
+    #[test]
+    fn bench_takes_bank_options() {
+        assert_eq!(parse(json!({"cmd":"read","addr":"1:0x2132","len":2})), Ok(Command::Read { addr: Addr::banked(1, 0x2132), len: 2 }));
+        assert_eq!(parse(json!({"cmd":"poke_cal","addr":"9:0xFF06","bytes":[1]})), Ok(Command::PokeCal { addr: Addr::banked(9, 0xFF06), bytes: vec![1] }));
+        assert_eq!(parse(json!({"cmd":"remap","order":[8,1]})), Ok(Command::Remap { order: vec![8, 1] }));
+        assert_eq!(parse(json!({"cmd":"fix_checksum","at":"1:0x2004"})), Ok(Command::FixChecksum { at: Addr::banked(1, 0x2004) }));
+        assert!(parse(json!({"cmd":"read","addr":"16:0x2000"})).unwrap_err().contains("bank \"16\" must be 0-15"));
+        assert!(parse(json!({"cmd":"remap","order":[8,16]})).is_err());
         assert_eq!(parse(json!({"cmd":"write_ram","addr":"0x300","bytes":[1,"0x02"]})), Ok(Command::WriteRam { addr: 0x300, bytes: vec![1, 2] }));
         assert_eq!(parse(json!({"cmd":"diff","a":"x","b":"current"})), Ok(Command::Diff { a: "x".into(), b: None }));
         assert_eq!(parse(json!({"cmd":"set_hsi","pins":"0xF7"})), Ok(Command::SetHsi { pins: 0xF7 }));

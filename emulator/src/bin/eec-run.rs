@@ -38,6 +38,7 @@
 //!                      and below 0x24 reach the odd SFR byte alone (the behaviour the real P3M
 //!                      module showed), instead of HWREF Table 6-6
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
+//!   --short-bank 1     with --bank-map, a 216 KB dump's bank whose slot holds 0x2000-0xDFFF
 //!   --int 0|1          the INT pin's level (a host input; P3M's H5 holds it low)
 //!   --windows          print the device-window access census (address, reads, writes)
 //! Host inputs for either kind:
@@ -47,7 +48,7 @@ use eec_emu::harness::{self, BenchPlant, InputModel, Static};
 use eec_emu::ledger::{Pin, Profile, Registry, SelfTestProfile};
 use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
 use eec_emu::sto::PulseClass;
-use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
+use eec_emu::{Cpu, CpuKind, Event};
 use std::collections::HashMap;
 
 fn main() {
@@ -55,7 +56,7 @@ fn main() {
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
         eprintln!("                 [--hsi HEX] [--koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
-        eprintln!("                 8065 images: [--lsi MODEL] [--odd-word-even] [--bank-map 1,8]");
+        eprintln!("                 8065 images: [--lsi MODEL] [--odd-word-even] [--bank-map 1,8 [--short-bank 1]]");
         std::process::exit(2);
     }
     let mut steps: u64 = 5_000_000;
@@ -76,6 +77,7 @@ fn main() {
     let mut windows = false;
     let mut odd_word_even = false;
     let mut bank_map: Option<Vec<u8>> = None;
+    let mut short_bank: Option<u8> = None;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
@@ -112,6 +114,10 @@ fn main() {
             "--write-ledger" => write_ledger = true,
             "--prerun" => {
                 prerun = Some(args[i + 1].parse().expect("prerun seconds"));
+                i += 1;
+            }
+            "--short-bank" => {
+                short_bank = Some(u8::from_str_radix(args[i + 1].trim(), 16).expect("--short-bank: a hex bank, e.g. 1"));
                 i += 1;
             }
             "--bank-map" => {
@@ -173,20 +179,19 @@ fn main() {
         }
         i += 1;
     }
-    let image = match std::fs::read(&args[1]) {
+    let image = match eec_emu::bounded::read_file(&args[1], eec_emu::bounded::MAX_IMAGE_BYTES) {
         Ok(i) => i,
         Err(e) => {
             eprintln!("error: cannot read {}: {}", args[1], e);
             std::process::exit(1)
         }
     };
-    let loaded = match &bank_map {
-        Some(map) => {
-            let mut bus = eec_emu::Bus::new();
-            bus.load_rom_with_bank_map(&image, map).map(|_| Cpu::new(bus))
-        }
-        None => machine_with_rom(&image),
-    };
+    if short_bank.is_some() && bank_map.is_none() {
+        eprintln!("error: --short-bank goes with --bank-map");
+        std::process::exit(2);
+    }
+    let layout = bank_map.map(|map| eec_emu::image::BankLayout { map, short: short_bank });
+    let loaded = eec_emu::machine_with_layout(&image, layout.as_ref());
     let mut cpu = match loaded {
         Ok(c) => c,
         Err(e) => {

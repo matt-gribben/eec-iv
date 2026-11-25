@@ -100,7 +100,7 @@ fn anti_ledger_loads_with_its_capabilities() {
     let checked = common::references_equal_image(l, &rom);
     assert!(checked >= 60, "{checked} references checked");
     let mut s = Session::with_registry(reg);
-    let info = s.execute(Command::Load { path: real(), image: rom }).unwrap();
+    let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
 }
@@ -139,7 +139,7 @@ fn anti_profile_is_the_traced_one() {
 /// The KOEO codes of one bench session: the fast block's codes.
 fn koeo_bench(rom: &[u8], ad: Option<(u8, u16)>) -> Vec<u16> {
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: real(), image: rom.to_vec() }).unwrap();
+    s.execute(Command::Load { path: real(), image: rom.to_vec(), layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     if let Some((channel, counts)) = ad {
         s.execute(Command::SetAd { channel, counts }).unwrap();

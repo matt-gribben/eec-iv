@@ -86,6 +86,65 @@ impl Bus {
         Ok(())
     }
 
+    /// Load an image with an explicit [`BankLayout`](crate::image::BankLayout) (a bank map,
+    /// and a 216 KB dump's short bank), or by detection when `layout` is `None`.
+    pub fn load_rom_with_layout(&mut self, image: &[u8], layout: Option<&crate::image::BankLayout>) -> Result<(), String> {
+        match layout {
+            None => self.load_rom(image),
+            Some(l) => {
+                let (info, banks) = crate::image::classify_with_layout(image, Some(l))?;
+                if info.kind != CpuKind::I8065 {
+                    return Err(crate::image::LoadError::MapOn8061.into());
+                }
+                self.load_8065(info, banks);
+                Ok(())
+            }
+        }
+    }
+
+    /// The image byte at `at` (0x2000 upwards) with no side effects: an 8065 bank's ROM where
+    /// `at` names a bank (data-bank-1 RAM is not ROM: the image's own byte is read), else the
+    /// plain space (an 8061 image, or an 8065's boot bank). 0xFF where the image has no such bank.
+    pub fn rom_at(&self, at: crate::addr::Addr) -> u8 {
+        match (at.bank, self.x65.is_some()) {
+            (Some(b), true) => self.rom65(b, at.addr),
+            _ => self.mem[at.addr as usize],
+        }
+    }
+
+    /// A data read at `at` with no side effects, as the strategy would see it: an 8065 bank's
+    /// byte (through its windows and data-bank-1 RAM) where `at` names a bank, else
+    /// [`Bus::peek8`]. Ledger reads go through here, so a banked entry reads its own bank.
+    pub fn peek_at(&self, at: crate::addr::Addr) -> u8 {
+        match (at.bank, self.x65.is_some()) {
+            (Some(b), true) => self.peek65(b, at.addr),
+            _ => self.peek8(at.addr),
+        }
+    }
+
+    /// Whether the loaded image holds bank `bank` (an 8061 image holds bank 8 only, the plain
+    /// space).
+    pub fn has_image_bank(&self, bank: u8) -> bool {
+        match self.x65.as_deref() {
+            Some(x) => x.has_bank(bank),
+            None => bank == crate::image::BOOT_BANK,
+        }
+    }
+
+    /// Writes image bytes from `at` (a tool's edit; the strategy's own ROM writes are ignored):
+    /// the plain space and an 8065's boot bank in `mem`, another 8065 bank in its store.
+    pub fn write_rom_at(&mut self, at: crate::addr::Addr, bytes: &[u8]) {
+        let range = at.addr as usize..at.addr as usize + bytes.len();
+        match (at.bank, self.x65.as_deref_mut()) {
+            (Some(b), Some(x)) if b != crate::image::BOOT_BANK || !x.boot_in_mem => {
+                if let Some(m) = x.banks[b as usize & 0xF].as_mut() {
+                    std::sync::Arc::make_mut(m)[range].copy_from_slice(bytes);
+                }
+            }
+            _ => self.mem[range].copy_from_slice(bytes),
+        }
+    }
+
     fn load_8065(&mut self, info: ImageInfo, banks: crate::image::Banks) {
         for b in self.mem[..0x2000].iter_mut() {
             *b = 0;

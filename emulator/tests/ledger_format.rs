@@ -117,7 +117,8 @@ fn refusals_name_the_line_and_field() {
         // Syntax and value forms.
         (edit(t, "full   = 32", "full   = 0x20"), "file", "only decimal numbers", "full   = 0x20"),
         (edit(t, "addr       = \"0x9B30\"", "addr       = \"0x9b30\""), "function.injector_offset.addr", "not written 0xHHHH", "\"0x9b30\""),
-        (edit(t, "addr      = \"0x9664\"", "addr      = \"8:0x9664\""), "table.spark_egr.addr", "banked addresses need EEC-V T1", "8:0x9664"),
+        // A banked table loads (EEC-V T1); a RAM entry is in common RAM and takes no bank.
+        (edit(t, "[ram.rpmx4]\nname   = \"Rpmx4\"\naddr   = \"0x00AE\"", "[ram.rpmx4]\nname   = \"Rpmx4\"\naddr   = \"1:0x00AE\""), "ram.rpmx4.addr", "a RAM address is in common RAM", "1:0x00AE"),
         (edit(t, "pip      = { pin = \"hsi:0\"", "pip      = { pin = \"hsi:9\""), "signal.pip.pin", "hsi takes 0-7", "hsi:9"),
         // References.
         (edit(t, "rpm          = \"ram.rpmx4\"", "rpm          = \"ram.rpmx5\""), "readings.rpm", "names no entry", "ram.rpmx5"),
@@ -1873,11 +1874,11 @@ fn extends_json_only_when_extending() {
     assert_eq!(o.summary_value().get("extends").and_then(|e| e.get("parent_source")), Some(&Value::Null));
     let Some(rom) = common::a9l_image() else { return };
     let mut s = common::session();
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     let plain = s.ledger_value().unwrap();
     assert_eq!(keys(&plain), ["key", "strategy", "short_name", "source", "origin", "match", "related", "member", "capabilities", "conflicts", "file"]);
     let mut s = Session::with_registry(Registry::from_ledgers(vec![merged]));
-    s.execute(Command::Load { path: "A9L-copy.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L-copy.bin".into(), image: rom, layout: None }).unwrap();
     let v = s.ledger_value().unwrap();
     assert_eq!(keys(&v), ["key", "strategy", "short_name", "source", "origin", "extends", "match", "related", "member", "capabilities", "conflicts", "file"]);
     assert_eq!(v.get("member"), Some(&Value::Str("a9l-copy".into())));
@@ -1948,3 +1949,39 @@ fn word_direct_a0_from_the_ledger() {
     assert_eq!(p3ma.machine.word_direct_a0, Some(WordDirectA0::IgnoredEvenBank));
 }
 
+
+/// EEC-V T1 (V3a): tables, curves, scalars and flags take a bank (`1:0x2132`); a RAM entry is
+/// in common RAM and takes none.
+#[test]
+fn ledger_accepts_banked_addresses() {
+    let t = edit(text(), "[table.spark_base]\naddr      = \"0x9574\"", "[table.spark_base]\naddr      = \"1:0x9574\"");
+    let t = edit(&t, "[scalar.ol_time]\nname      = \"Ol_time\"\naddr      = \"0x9AA0\"", "[scalar.ol_time]\nname      = \"Ol_time\"\naddr      = \"1:0x9AA0\"");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    let def = l.definition.as_ref().unwrap();
+    let table = def.tables.iter().find(|x| x.addr == 0x9574).unwrap();
+    assert_eq!(table.at(), eec_emu::addr::Addr::banked(1, 0x9574));
+    let s = l.scalar("ol_time").unwrap();
+    assert_eq!(s.at(), Some(eec_emu::addr::Addr::banked(1, 0x9AA0)));
+    // The unbanked entries are unchanged.
+    assert!(def.tables.iter().filter(|x| x.addr != 0x9574).all(|x| x.bank.is_none()));
+    // A bank above 15 is refused with the address rule.
+    let bad = edit(text(), "[table.spark_base]\naddr      = \"0x9574\"", "[table.spark_base]\naddr      = \"16:0x9574\"");
+    let r = parse(&bad).unwrap_err();
+    assert!(r.to_string().contains("bad bank"), "{r}");
+}
+
+/// A banked table reads its own bank: on XDT2 (banks 8 and 1), a table at 1:0x3000 reads bank
+/// 1's bytes, not the boot bank's at the same address.
+#[test]
+fn banked_scalar_reads_its_bank() {
+    let Some(rom) = common::required("CQAB1/roms/XDT2.BIN") else { return };
+    let cpu = eec_emu::machine_with_rom(&rom).unwrap();
+    let t = edit(text(), "[table.spark_base]\naddr      = \"0x9574\"", "[table.spark_base]\naddr      = \"1:0x3000\"");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    let table = l.definition.as_ref().unwrap().tables.iter().find(|x| x.bank == Some(1)).unwrap().clone();
+    let n = table.nrows() * table.ncols();
+    let want: Vec<f64> = (0..n).map(|i| cpu.bus.rom65(1, 0x3000 + i as u16) as f64 * table.scale).collect();
+    let boot: Vec<f64> = (0..n).map(|i| cpu.bus.mem[0x3000 + i] as f64 * table.scale).collect();
+    assert_eq!(table.read(&cpu.bus), want);
+    assert_ne!(want, boot, "bank 1 and the boot bank differ there");
+}

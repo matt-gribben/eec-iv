@@ -594,7 +594,7 @@ fn session_with(rel: &str) -> Option<eec_emu::session::Session> {
     let bytes = common::required(rel)?;
     let reg: &'static eec_emu::ledger::Registry = Box::leak(Box::new(eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"))));
     let mut s = Session::with_registry(reg);
-    s.execute(Command::Load { path: common::corpus().join(rel).display().to_string(), image: bytes }).unwrap();
+    s.execute(Command::Load { path: common::corpus().join(rel).display().to_string(), image: bytes, layout: None }).unwrap();
     Some(s)
 }
 

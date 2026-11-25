@@ -12,9 +12,10 @@ pub(super) fn function_confirmed(f: &tables::FuncDef, h: &tables::FuncHit) -> bo
     h.word == (f.width == Width::Word) && h.x_signed == f.x_signed && h.y_signed.is_none_or(|y| y == f.y_signed)
 }
 
-/// Writes ROM bytes directly (the bus ignores the strategy's ROM writes; the tool may edit).
-pub(super) fn write_rom(cpu: &mut Cpu, addr: u16, bytes: &[u8]) {
-    cpu.bus.mem[addr as usize..addr as usize + bytes.len()].copy_from_slice(bytes);
+/// Writes ROM bytes directly, in `at`'s bank (the bus ignores the strategy's ROM writes; the
+/// tool may edit).
+pub(super) fn write_rom(cpu: &mut Cpu, at: Addr, bytes: &[u8]) {
+    cpu.bus.write_rom_at(at, bytes);
 }
 
 /// A `key` command's release fields as a [`Release`]. START needs exactly one (none is left to

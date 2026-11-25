@@ -72,7 +72,7 @@ fn notes_as_used_when(tables: &Value) -> Value {
 fn definition_from_the_ledger_matches_the_golden() {
     let Some(rom) = common::required(A9L) else { return };
     let mut s = common::session();
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     let d = s.execute(Command::Definition).unwrap();
     // One line per entry, so a change shows as one line.
     let mut out = String::new();
@@ -1023,7 +1023,7 @@ fn each_capability_gates_exactly_its_consumers() {
         let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c) && *c != Capability::Dcl).collect();
         let reg = registry_with(&keep);
         let mut s = Session::with_registry(reg);
-        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         let caps: Vec<&str> = info.get("capabilities").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
         assert_eq!(caps, keep.iter().map(|c| c.name()).collect::<Vec<_>>(), "without {cap}");
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "without {cap}");
@@ -1113,11 +1113,11 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
         (v.get("source").and_then(Value::as_str).unwrap().to_string(), v.get("estimated").and_then(Value::as_bool).unwrap())
     };
     let mut s = common::session();
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("strategy".to_string(), false));
     let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && *c != Capability::Dcl).collect();
     let mut s = Session::with_registry(registry_with(&keep));
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("power".to_string(), true));
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     assert_eq!(phase(&mut s), ("plant".to_string(), true));
@@ -1168,7 +1168,7 @@ fn no_ledger_disables_every_gated_control() {
     }
     for (name, rom) in images {
         let mut s = Session::new();
-        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(info.get("ledger"), Some(&Value::Null), "{name}");
         assert_eq!(info.get("capabilities"), Some(&Value::List(Vec::new())), "{name}");
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "{name}");
@@ -1198,7 +1198,7 @@ fn stub_ledger_disables_every_gated_control() {
     for (rel, key) in stubs {
         let Some(rom) = common::required(rel) else { return };
         let mut s = common::session();
-        let info = s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap_or_else(|e| panic!("{rel}: {e}"));
+        let info = s.execute(Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap_or_else(|e| panic!("{rel}: {e}"));
         assert_eq!(info.get("ledger"), Some(&Value::Str(key.into())), "{rel}");
         assert_eq!(info.get("capabilities"), Some(&Value::List(Vec::new())), "{rel}");
         assert_eq!(info.get("a9l_features"), Some(&Value::Bool(false)), "{rel}");
@@ -1226,7 +1226,7 @@ fn ledger_command_returns_the_file() {
     let l = gufb();
     let mut s = common::session();
     assert!(s.ledger_value().is_err(), "no image");
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     let v = s.ledger_value().unwrap();
     let Value::Map(m) = &v else { panic!("{v:?}") };
     let keys: Vec<&str> = m.iter().map(|(k, _)| k.as_str()).collect();
@@ -1249,7 +1249,7 @@ fn ledger_command_returns_the_file() {
     for (rel, related) in [("T23B/roms/openeec-la3-la3.bin", false), ("e449c592/roms/A9L2_220405.bin", true)] {
         let Some(rom) = common::required(rel) else { return };
         let mut s = Session::with_registry(common::gufb_only());
-        s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
+        s.execute(Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap();
         let v = s.ledger_value().unwrap();
         let Value::Map(m) = &v else { panic!() };
         for (k, x) in m {
@@ -1273,7 +1273,7 @@ fn ledger_member_is_the_image_file() {
     for m in &l.members {
         let Some(rom) = common::required(&common::member_path(&l.source, &m.image)) else { return };
         let mut s = common::session();
-        s.execute(Command::Load { path: "x.bin".into(), image: rom }).unwrap();
+        s.execute(Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap();
         assert_eq!(s.ledger_value().unwrap().get("member"), Some(&Value::Str(m.id.clone())), "{}", m.image);
     }
 }
@@ -1297,7 +1297,7 @@ fn a_directory_ledger_drives_the_session() {
     let list = r.get("ledgers").and_then(Value::as_list).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].get("origin"), Some(&Value::Str("library".into())));
-    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+    let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!(s.ledger_value().unwrap().get("short_name"), Some(&Value::Str("A9X".into())));
     // key_cycle is not declared in the directory's ledger, and no other ledger has it.
@@ -1308,7 +1308,7 @@ fn a_directory_ledger_drives_the_session() {
     assert_eq!(s.log()[0].get("dir"), Some(&Value::Str(".".into())));
     assert_eq!(s.load_ledgers(None, &root).unwrap_err(), "load ledgers before the image");
     // A second load keeps the directory's ledgers and logs them again first.
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     assert_eq!(s.log().iter().filter_map(|c| c.get("cmd").and_then(Value::as_str)).collect::<Vec<_>>(), ["ledgers", "load"]);
     std::fs::remove_dir_all(&root).unwrap();
 }
@@ -1326,7 +1326,7 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
     let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && *c != Capability::Dcl).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
         let mut s = Session::with_registry(reg);
-        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
         assert_eq!(r.get("pips_per_rev").and_then(Value::as_i64), Some(want));
         assert_eq!(r.get("hz").and_then(Value::as_f64), Some(1500.0 / 60.0 * want as f64));
@@ -1421,7 +1421,7 @@ fn strategy_commands_answer_without_an_image() {
 
     // With an image loaded they still answer, and nothing is logged by them.
     let Some(rom) = common::required(A9L) else { return };
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     let before = s.log().len();
     assert_eq!(s.strategies_value().unwrap(), v);
     s.strategy_value("v3-55916edcdf4a3345").unwrap();

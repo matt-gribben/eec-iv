@@ -213,7 +213,7 @@ fn phase_follows_any1_through_a_hot_start() {
 fn any1_high_load_window_opens_the_loop() {
     let Some(rom) = image() else { return };
     let mut s = Session::with_registry(common::library());
-    s.execute(Command::Load { path: common::corpus().join(rel()).to_string_lossy().into_owned(), image: rom }).unwrap();
+    s.execute(Command::Load { path: common::corpus().join(rel()).to_string_lossy().into_owned(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::None)).unwrap();
     for (ch, v) in [(1, 0x200), (2, 0x200), (3, 0x100), (4, 0x20), (6, 0xA0), (7, 0xC0), (8, 0x8C), (9, 0x268), (10, 0x100), (11, 0x20), (12, 0x60)] {
         s.execute(Command::SetAd { channel: ch, counts: v }).unwrap();

@@ -11,7 +11,7 @@ fn main() {
         eprintln!("usage: eec-dis <rom.bin> [[bank:]start_hex=2000] [count=64]");
         std::process::exit(2);
     }
-    let image = std::fs::read(&args[1]).unwrap_or_else(|e| {
+    let image = eec_emu::bounded::read_file(&args[1], eec_emu::bounded::MAX_IMAGE_BYTES).unwrap_or_else(|e| {
         eprintln!("{}: {}", args[1], e);
         std::process::exit(1)
     });

@@ -1754,6 +1754,38 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   regression byte-identical.
 - **Rules.** R-pace, R-ui, R-gate (the banked read sites), R-regress, R-words.
 - **Size.** About 450 lines of code, 300 of tests.
+- **Built** (`eecv-v2`, 2026-11-25), with these notes:
+  - `src/addr.rs`: one `Addr { bank, addr }` (with `AddrError`, `parse` for the ledger's canonical
+    form and `parse_loose`); `ledger::Addr` re-exports it. `Bus::peek_at` (a data read in a bank),
+    `rom_at` and `write_rom_at` (image bytes in a bank: the boot bank in `mem`, the others in
+    `Ext65.banks`), `has_image_bank`.
+  - Ledger: tables, functions, scalars and flags carry `bank`; `TableDef::read`,
+    `FuncDef::read`, `read_cells`/`read_function` (now `impl Into<Addr>`), the engine's ignition
+    scalars and phase `RomVal`s read through it; unbanked reads are unchanged (`peek8`/`peek16`).
+    A RAM entry with a bank is refused (common RAM); the DCL and self-test address fields keep a
+    refusal naming V4a.
+  - `image.rs`: `BankLayout { map, short }`, `ImageInfo.slots` (each bank's file range),
+    `export` and `remap`; 224 KB (four 56 KB slots) and 216 KB (one 48 KB slot, `short`) load
+    only with a layout. `LoadError` replaces the `String` errors there.
+  - Session: `load` takes `layout` (logged as `bank_map`/`short_bank`, kept for `reset`);
+    `read`/`poke_cal` take `Addr`; `CalEdit.addr` is an `Addr`; `current_image` writes every bank
+    back to its slot in file order; new `remap` and `fix_checksum` (the word is the caller's,
+    FIXSUM-style; never chosen by the session). `SessionError` types those four commands'
+    errors. `info.bank_map`. eec-run `--short-bank`; eec-bench `bank_map`, `short_bank`, banked
+    `addr` (`"1:0x2132"`), `remap`, `fix_checksum`. The expander model was already a command
+    (`set_lsi`, V2a).
+  - Bounded I/O (§0.6): `src/bounded.rs` (`read_file`/`read_text` with limits, `read_line`): the
+    bench's request lines (1 MiB), every image a front end opens (1 MiB), ledgers, routines and
+    settings (16 MiB); `toml::MAX_DEPTH` (32) and a 16 MiB source limit.
+  - Tests: `session_edits_bank_1_and_exports_in_file_order` (XDT2, BBS4, CBR2),
+    `a_216k_dump_loads_with_a_map` (RUTH rebuilt; equal banks, export at its own size, the
+    short slot's end), `a_224k_dump_loads_with_a_map` (NGIC9A5), **V3.4**
+    `bbs4_remap_export_reload_passes_its_checksum`, `ledger_accepts_banked_addresses`,
+    `banked_scalar_reads_its_bank`, `bench_takes_bank_options`, `addr`/`bounded`/`toml` unit
+    tests. Changed: the `refusals_name_the_line_and_field` case that pinned the T1 refusal now
+    pins the RAM-bank one; the round-trip test has samples for the new fields and commands.
+  - Not built here: the `1:0x2132` copy text in `details.rs` and Instruments (it needs the table
+    cursor on banks: V3d); the UI has no poke input to change.
 
 ### V3b. T2: identity on banked code; keys and signatures
 

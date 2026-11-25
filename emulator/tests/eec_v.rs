@@ -13,8 +13,9 @@
 //! with the corpus present, a missing image fails it (`common::required`).
 mod common;
 
+use eec_emu::addr::Addr;
 use eec_emu::bus65::{LsiModel, WordDirectA0};
-use eec_emu::image::{classify, classify_with_map, code_checksum, BOOT_BANK};
+use eec_emu::image::{classify, classify_with_map, code_checksum, BankLayout, BOOT_BANK};
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 use eec_emu::session::{Command, RunLength, Session};
 
@@ -391,8 +392,8 @@ fn a_session_code_edit_in_the_boot_bank_runs() {
     for rel in [P3M, BBS4] {
         let Some(rom) = common::required(rel) else { return };
         let mut s = Session::new();
-        s.execute(Command::Load { path: rel.into(), image: rom }).unwrap();
-        s.execute(Command::PokeCal { addr: 0x2000, bytes: vec![0x27, 0xFE] }).unwrap();
+        s.execute(Command::Load { path: rel.into(), image: rom, layout: None }).unwrap();
+        s.execute(Command::PokeCal { addr: Addr::from(0x2000), bytes: vec![0x27, 0xFE] }).unwrap();
         s.execute(Command::Reset).unwrap();
         s.execute(Command::Run(RunLength::Seconds(0.01))).unwrap();
         let cpu = s.cpu().unwrap();
@@ -409,10 +410,10 @@ fn a_session_exports_a_multi_bank_image_in_file_order() {
     for rel in [BBS4, XDT2, CBR2, P3M] {
         let Some(rom) = common::required(rel) else { return };
         let mut s = Session::new();
-        s.execute(Command::Load { path: rel.into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Load { path: rel.into(), image: rom.clone(), layout: None }).unwrap();
         assert!(s.current_image().unwrap() == rom, "{rel}: export without edits differs from the file");
         let before = s.cpu().unwrap().bus.mem[0x2010];
-        s.execute(Command::PokeCal { addr: 0x2010, bytes: vec![before ^ 0xFF] }).unwrap();
+        s.execute(Command::PokeCal { addr: Addr::from(0x2010), bytes: vec![before ^ 0xFF] }).unwrap();
         let out = s.current_image().unwrap();
         let diff: Vec<usize> = (0..rom.len()).filter(|&i| out[i] != rom[i]).collect();
         assert_eq!(diff.len(), 1, "{rel}: one edited byte, {} bytes differ", diff.len());
@@ -433,4 +434,127 @@ fn a_missing_image_fails_when_the_corpus_is_present() {
     let r = std::panic::catch_unwind(|| common::required("roms/public/eec-v/no-such-image.bin"));
     assert!(r.is_err());
     assert!(common::required(P3M).is_some());
+}
+
+// ------------------------------------------------------------------------------ V3a (T1, M4)
+
+const RUTH: &str = "ATAFF/roms/RUTH.bin";
+
+/// The 64 KB view of each bank of `cpu`'s image, from 0x2000 (the rest 0xFF).
+fn bank_views(cpu: &Cpu) -> Vec<(u8, Vec<u8>)> {
+    let info = cpu.bus.image.clone().unwrap();
+    let mut banks = info.bank_map.clone();
+    banks.sort_unstable();
+    banks.iter().map(|&b| (b, (0..0x10000u32).map(|a| if a < 0x2000 { 0xFF } else { cpu.bus.rom65(b, a as u16) }).collect())).collect()
+}
+
+/// A session edit in bank 1 lands in bank 1's file slot and in the machine's bank 1 (not in
+/// data-bank-1 RAM); bank-8 edits keep working beside it; export keeps the file order.
+#[test]
+fn session_edits_bank_1_and_exports_in_file_order() {
+    for rel in [XDT2, BBS4, CBR2] {
+        let Some(rom) = common::required(rel) else { return };
+        let mut s = Session::new();
+        s.execute(Command::Load { path: rel.into(), image: rom.clone(), layout: None }).unwrap();
+        let info = s.cpu().unwrap().bus.image.clone().unwrap();
+        let at = Addr::banked(1, 0x2010);
+        let before = s.cpu().unwrap().bus.rom65(1, 0x2010);
+        let r = s.execute(Command::PokeCal { addr: at, bytes: vec![before ^ 0x5A] }).unwrap();
+        assert_eq!(r.get("addr").and_then(|v| v.as_str()), Some("1:0x2010"), "{rel}");
+        assert_eq!(s.cpu().unwrap().bus.rom65(1, 0x2010), before ^ 0x5A, "{rel}: bank 1 holds the edit");
+        let read = s.execute(Command::Read { addr: at, len: 1 }).unwrap();
+        assert_eq!(read.get("bytes").and_then(|b| b.as_list()).map(|l| l.len()), Some(1));
+        let b8 = s.cpu().unwrap().bus.mem[0x2011];
+        s.execute(Command::PokeCal { addr: Addr::banked(8, 0x2011), bytes: vec![b8 ^ 0xFF] }).unwrap();
+        let out = s.current_image().unwrap();
+        let diff: Vec<usize> = (0..rom.len()).filter(|&i| out[i] != rom[i]).collect();
+        let slot_of = |bank: u8| info.slots.iter().find(|x| x.bank == Some(bank)).unwrap().offset;
+        let mut want = vec![slot_of(1) + 0x10, slot_of(8) + 0x11];
+        want.sort_unstable();
+        assert_eq!(diff, want, "{rel}: edits in their own slots");
+        // Undo puts both back; the export is the file again.
+        s.execute(Command::UndoEdits { last: None }).unwrap();
+        assert!(s.current_image().unwrap() == rom, "{rel}");
+        // A bank the image does not hold is refused by name.
+        let e = s.execute(Command::Read { addr: Addr::banked(5, 0x2000), len: 1 }).unwrap_err();
+        assert!(e.contains("no bank 5"), "{rel}: {e}");
+        let e = s.execute(Command::PokeCal { addr: Addr::banked(5, 0x2000), bytes: vec![0] }).unwrap_err();
+        assert!(e.contains("outside the image"), "{rel}: {e}");
+    }
+}
+
+/// M4: RUTH's 216 KB dump (banks 0, 8 and 9 at 0x2000-0xFFFF, bank 1 at 0x2000-0xDFFF, in the
+/// group file's order [0, 1, 8, 9]), rebuilt from the padded image, loads with its map and
+/// equals the padded image in every bank; without the map it is refused; export gives the
+/// dump back at its own size.
+#[test]
+fn a_216k_dump_loads_with_a_map() {
+    let Some(padded) = common::required(RUTH) else { return };
+    let mut dump = Vec::new();
+    for slot in 0..4 {
+        let bank = [0u8, 1, 8, 9][slot];
+        let end = if bank == 1 { 0xE000 } else { 0x10000 };
+        dump.extend_from_slice(&padded[slot * 0x10000 + 0x2000..slot * 0x10000 + end]);
+    }
+    assert_eq!(dump.len(), 221_184);
+    let e = classify(&dump).unwrap_err().to_string();
+    assert!(e.contains("give its bank map"), "{e}");
+    let layout = BankLayout { map: vec![0, 1, 8, 9], short: Some(1) };
+    let mut a = eec_emu::machine_with_layout(&dump, Some(&layout)).unwrap();
+    let b = machine_with_rom(&padded).unwrap();
+    assert_eq!(bank_views(&a), bank_views(&b), "the dump's banks equal the padded image's");
+    assert_eq!(a.bus.image.as_ref().unwrap().checksum, Some(0));
+    for _ in 0..100_000 {
+        a.step();
+    }
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "ruth-216k.bin".into(), image: dump.clone(), layout: Some(layout) }).unwrap();
+    assert!(s.current_image().unwrap() == dump, "export writes the dump at its own size");
+    let e = s.execute(Command::PokeCal { addr: Addr::banked(1, 0xE000), bytes: vec![0] }).unwrap_err();
+    assert!(e.contains("1:0x2000 to 1:0xDFFF"), "the short slot ends at 0xDFFF: {e}");
+}
+
+/// M4: four whole 56 KB slots (224 KB) load with a map and equal the 256 KB image's banks.
+#[test]
+fn a_224k_dump_loads_with_a_map() {
+    let Some(full) = common::required(NGIC9A5) else { return };
+    let map = machine_with_rom(&full).unwrap().bus.image.clone().unwrap().bank_map;
+    let dump: Vec<u8> = (0..4).flat_map(|s| full[s * 0x10000 + 0x2000..(s + 1) * 0x10000].to_vec()).collect();
+    assert_eq!(dump.len(), 229_376);
+    assert!(classify(&dump).is_err(), "detection needs whole banks");
+    let a = eec_emu::machine_with_layout(&dump, Some(&BankLayout::new(map))).unwrap();
+    assert_eq!(bank_views(&a), bank_views(&machine_with_rom(&full).unwrap()));
+    assert_eq!(a.bus.image.as_ref().unwrap().checksum, Some(0));
+}
+
+/// V3.4: BBS4 edited in bank 1, its banks remapped to [8, 1] and its FIXSUM-style word fixed
+/// (`fix_checksum` at the word the user names: here 1:0x2004, as dantob's NGIC9 directives name
+/// theirs), exported, reloads by detection to the same banks and passes its own checksum.
+#[test]
+fn bbs4_remap_export_reload_passes_its_checksum() {
+    let Some(rom) = common::required(BBS4) else { return };
+    let mut s = Session::new();
+    s.execute(Command::Load { path: BBS4.into(), image: rom.clone(), layout: None }).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.image.as_ref().unwrap().bank_map, vec![1, 8]);
+    let cal = Addr::banked(1, 0x3000);
+    let old = s.cpu().unwrap().bus.rom65(1, 0x3000);
+    s.execute(Command::PokeCal { addr: cal, bytes: vec![old.wrapping_add(1)] }).unwrap();
+    let edited = s.current_image().unwrap();
+    assert_ne!(classify(&edited).unwrap().0.checksum, Some(0), "the edit breaks the checksum");
+    let r = s.execute(Command::FixChecksum { at: Addr::banked(1, 0x2004) }).unwrap();
+    assert_ne!(r.get("sum_before").and_then(|v| v.as_str()), Some("0x0000"));
+    s.execute(Command::Remap { order: vec![8, 1] }).unwrap();
+    let out = s.current_image().unwrap();
+    assert_eq!(out.len(), rom.len());
+    let (info, _) = classify(&out).unwrap();
+    assert_eq!(info.bank_map, vec![8, 1], "reloads by detection in the new order");
+    assert_eq!(info.checksum, Some(0), "passes its own checksum after the fix-up");
+    let reloaded = machine_with_rom(&out).unwrap();
+    assert_eq!(reloaded.bus.rom65(1, 0x3000), old.wrapping_add(1));
+    assert_eq!(bank_views(&reloaded), bank_views(s.cpu().unwrap()), "the same banks");
+    // A word the checksum does not sum is refused.
+    let e = s.execute(Command::FixChecksum { at: Addr::banked(1, 0x2005) }).unwrap_err();
+    assert!(e.contains("not an even word"), "{e}");
+    let e = s.execute(Command::Remap { order: vec![8, 8] }).unwrap_err();
+    assert!(e.contains("each bank of the image once"), "{e}");
 }

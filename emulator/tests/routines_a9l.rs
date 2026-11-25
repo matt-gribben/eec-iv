@@ -213,7 +213,7 @@ fn start_with_the_ignition_off_aborts_at_once() {
     assert!(!host.power.module_on());
 
     let mut s = common::session();
-    s.execute(Command::Load { path: "A9L.bin".into(), image: rom }).unwrap();
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let v = s.execute(Command::Routine { source: RoutineSource::Text("key off\nstart\nwait 30\n".into()), max_seconds: None }).unwrap();
     assert_eq!((v.get("status"), v.get("reason")), (Some(&Value::from("aborted")), Some(&Value::from("Ignition off"))));
@@ -239,7 +239,7 @@ fn expect_phases_reaches_back_past_a_power_cycle() {
         assert_eq!((run.status, run.passed, run.failed), (RunStatus::Finished, 1, 0), "BenchHost: {text}");
 
         let mut s = common::session();
-        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone() }).unwrap();
+        s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
         let v = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: None }).unwrap();
         assert_eq!((v.get("status"), v.get("failed")), (Some(&Value::from("finished")), Some(&Value::from(0))), "session: {text}: {v:?}");

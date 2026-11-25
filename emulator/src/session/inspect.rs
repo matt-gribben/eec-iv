@@ -6,13 +6,21 @@ use super::*;
 impl Session {
     // -------------------------------------------------------------------------- memory
 
-    pub(super) fn read(&self, addr: u16, len: u16) -> Response {
+    pub(super) fn read(&self, at: Addr, len: u16) -> Result<Value, SessionError> {
         let n = len as usize;
-        check(n > 0 && n <= MAX_BYTES, || format!("len must be 1-{MAX_BYTES}"))?;
-        check(addr as usize + n - 1 <= 0xFFFF, || "the read runs past 0xFFFF".into())?;
+        if n == 0 || n > MAX_BYTES {
+            return Err(SessionError::Length { bytes: false, max: MAX_BYTES });
+        }
+        if at.addr as usize + n - 1 > 0xFFFF {
+            return Err(SessionError::PastEnd);
+        }
         let bus = &self.st().cpu.bus;
-        let bytes: Vec<u8> = (0..n).map(|i| bus.peek8(addr + i as u16)).collect();
-        Ok(map([("addr", hex(addr)), ("bytes", bytes.into())]))
+        if let Some(b) = at.bank.filter(|&b| !bus.has_image_bank(b)) {
+            return Err(SessionError::NoBank(b));
+        }
+        // A banked read sees what the strategy's data read from that bank sees.
+        let bytes: Vec<u8> = (0..n).map(|i| bus.peek_at(at.offset(i as u16))).collect();
+        Ok(map([("addr", at.to_string().into()), ("bytes", bytes.into())]))
     }
 
     pub(super) fn write_ram(&mut self, addr: u16, bytes: Vec<u8>) -> Response {
@@ -27,19 +35,62 @@ impl Session {
         Ok(map([("addr", hex(addr)), ("written", n.into())]))
     }
 
-    pub(super) fn poke_cal(&mut self, addr: u16, bytes: Vec<u8>) -> Response {
+    pub(super) fn poke_cal(&mut self, at: Addr, bytes: Vec<u8>) -> Result<Value, SessionError> {
         let n = bytes.len();
-        check(n > 0 && n <= MAX_BYTES, || format!("bytes must hold 1-{MAX_BYTES} values"))?;
+        if n == 0 || n > MAX_BYTES {
+            return Err(SessionError::Length { bytes: true, max: MAX_BYTES });
+        }
         let img = self.img();
-        check(img.contains(addr, n), || {
-            format!("poke_cal edits the loaded image only: 0x{:04X} to 0x{:04X} (RAM is changed with write_ram)", img.first, img.last)
-        })?;
+        if !img.contains(at, n) {
+            return Err(SessionError::NotInImage { what: "poke_cal edits the loaded image only", at, ranges: img.ranges() });
+        }
         let st = self.st_mut();
-        let old = st.cpu.bus.mem[addr as usize..addr as usize + n].to_vec();
-        write_rom(&mut st.cpu, addr, &bytes);
-        let v = map([("addr", hex(addr)), ("old", old.clone().into()), ("new", bytes.clone().into()), ("edits", (st.edits.len() + 1).into())]);
-        st.edits.push(CalEdit { addr, old, new: bytes });
+        let old: Vec<u8> = (0..n).map(|i| st.cpu.bus.rom_at(at.offset(i as u16))).collect();
+        write_rom(&mut st.cpu, at, &bytes);
+        let v = map([("addr", at.to_string().into()), ("old", old.clone().into()), ("new", bytes.clone().into()), ("edits", (st.edits.len() + 1).into())]);
+        st.edits.push(CalEdit { addr: at, old, new: bytes });
         Ok(v)
+    }
+
+    /// The image's banks in a new file order; the machine and the edits are unchanged.
+    pub(super) fn remap(&mut self, order: Vec<u8>) -> Result<Value, SessionError> {
+        let current = self.current_image().ok_or(SessionError::NoImage)?;
+        let img = self.img();
+        let (bytes, layout) = crate::image::remap(&img.info, &current, &order)?;
+        // The original bytes in the new order, so an export still writes the edits over them.
+        let (orig, _) = crate::image::remap(&img.info, &img.bytes, &order)?;
+        let (info, _) = crate::image::classify_with_layout(&bytes, Some(&layout))?;
+        let img = &mut self.loaded.as_mut().ok_or(SessionError::NoImage)?.image;
+        img.bytes = orig;
+        img.info = info;
+        img.layout = Some(layout);
+        Ok(map([("bank_map", Value::List(order.iter().map(|&b| Value::from(b)).collect())), ("size", bytes.len().into())]))
+    }
+
+    /// Sets the word at `at` so the strategy's code checksum (`image::code_checksum`, the loops
+    /// found in its own code) sums to zero, as an edit.
+    pub(super) fn fix_checksum(&mut self, at: Addr) -> Result<Value, SessionError> {
+        let img = self.img();
+        if !img.contains(at, 2) {
+            return Err(SessionError::NotInImage { what: "fix_checksum", at, ranges: img.ranges() });
+        }
+        let current = self.current_image().ok_or(SessionError::NoImage)?;
+        let (_, banks) = crate::image::classify_with_layout(&current, img.layout.as_ref())?;
+        if banks.is_empty() {
+            return Err(SessionError::Not8065("fix_checksum"));
+        }
+        let (sum, ranges) = crate::image::code_checksum(&banks).ok_or(SessionError::NoChecksumLoop)?;
+        let default_bank = if banks.len() > 1 { 1 } else { banks[0].0 };
+        let bank = at.bank.unwrap_or(crate::image::BOOT_BANK);
+        let summed = ranges.iter().any(|&(b, end)| b.unwrap_or(default_bank) == bank && at.addr >= 0x2000 && (at.addr - 0x2000) % 2 == 0 && at.addr <= end);
+        if !summed {
+            return Err(SessionError::NotSummed(at));
+        }
+        let bus = &self.st().cpu.bus;
+        let old = u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))]);
+        let new = old.wrapping_sub(sum);
+        let r = self.poke_cal(at, new.to_le_bytes().to_vec())?;
+        Ok(map([("at", at.to_string().into()), ("sum_before", hex(sum)), ("old", hex(old)), ("new", hex(new)), ("edits", r.get("edits").cloned().unwrap_or(Value::Null))]))
     }
 
     pub(super) fn edits(&self) -> Value {
@@ -47,7 +98,7 @@ impl Session {
             .st()
             .edits
             .iter()
-            .map(|e| map([("addr", hex(e.addr)), ("old", e.old.clone().into()), ("new", e.new.clone().into())]))
+            .map(|e| map([("addr", e.addr.to_string().into()), ("old", e.old.clone().into()), ("new", e.new.clone().into())]))
             .collect();
         map([("count", list.len().into()), ("edits", Value::List(list))])
     }

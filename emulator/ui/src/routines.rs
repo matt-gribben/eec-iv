@@ -86,7 +86,7 @@ impl Library {
                 .unwrap_or_default();
             files.sort();
             for p in files {
-                if let Ok(text) = std::fs::read_to_string(&p) {
+                if let Ok(text) = eec_emu::bounded::read_text(&p, eec_emu::bounded::MAX_TEXT_BYTES) {
                     let stem = p.file_stem().map_or(String::new(), |s| s.to_string_lossy().into_owned());
                     entries.push(Entry { name: name_of(&text, &stem), text, path: Some(p) });
                 }

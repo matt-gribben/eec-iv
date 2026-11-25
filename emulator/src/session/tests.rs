@@ -1,4 +1,5 @@
 use super::*;
+use crate::machine_with_rom;
 
 /// A synthetic 32K image with no Ford code (FF bytes throughout), enough to exercise the
 /// command layer without a ROM from the corpus.
@@ -8,7 +9,7 @@ fn synthetic() -> Vec<u8> {
 
 fn loaded() -> Session {
     let mut s = Session::new();
-    s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
+    s.execute(Command::Load { path: "synthetic".into(), image: synthetic(), layout: None }).unwrap();
     s
 }
 
@@ -18,8 +19,8 @@ fn every_command_but_load_needs_an_image() {
     for c in [Command::Info, Command::Run(RunLength::Instructions(10)), Command::Lookups, Command::Edits] {
         assert_eq!(s.execute(c), Err(NO_IMAGE.into()));
     }
-    assert!(s.execute(Command::Load { path: "empty".into(), image: vec![] }).is_err());
-    assert!(s.execute(Command::Load { path: "huge".into(), image: vec![0; 0x20000] }).is_err());
+    assert!(s.execute(Command::Load { path: "empty".into(), image: vec![], layout: None }).is_err());
+    assert!(s.execute(Command::Load { path: "huge".into(), image: vec![0; 0x20000], layout: None }).is_err());
 }
 
 #[test]
@@ -43,9 +44,9 @@ fn info_reports_the_mapping_and_no_a9l_features() {
 #[test]
 fn info_names_the_file_not_the_path() {
     let mut s = Session::new();
-    let i = s.execute(Command::Load { path: "../roms/x/A9L.bin".into(), image: synthetic() }).unwrap();
+    let i = s.execute(Command::Load { path: "../roms/x/A9L.bin".into(), image: synthetic(), layout: None }).unwrap();
     assert_eq!(i.get("name").and_then(Value::as_str), Some("A9L.bin"));
-    let i = s.execute(Command::Load { path: "C:\\roms\\T4M0.BIN".into(), image: synthetic() }).unwrap();
+    let i = s.execute(Command::Load { path: "C:\\roms\\T4M0.BIN".into(), image: synthetic(), layout: None }).unwrap();
     assert_eq!(i.get("name").and_then(Value::as_str), Some("T4M0.BIN"));
 }
 
@@ -111,7 +112,7 @@ fn the_log_keeps_state_changing_commands() {
     s.execute(Command::Info).unwrap(); // a query: not logged
     assert!(s.execute(Command::SetAd { channel: 2, counts: 7000 }).is_err()); // failed: not logged
     s.execute(Command::Run(RunLength::Instructions(100))).unwrap();
-    s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![1, 2] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x3000), bytes: vec![1, 2] }).unwrap();
     let log = s.execute(Command::Log).unwrap();
     let cmds = log.get("commands").and_then(Value::as_list).unwrap();
     let names: Vec<&str> = cmds.iter().map(|c| c.get("cmd").and_then(Value::as_str).unwrap()).collect();
@@ -120,7 +121,7 @@ fn the_log_keeps_state_changing_commands() {
     assert_eq!(cmds[0].get("image_hash").and_then(Value::as_str), Some(image_hash(&synthetic()).as_str()));
     assert_eq!(cmds[3], map([("cmd", "poke_cal".into()), ("addr", "0x3000".into()), ("bytes", vec![1u8, 2].into())]));
     assert_eq!(log.get("truncated"), Some(&Value::Bool(false)));
-    s.execute(Command::Load { path: "again".into(), image: synthetic() }).unwrap();
+    s.execute(Command::Load { path: "again".into(), image: synthetic(), layout: None }).unwrap();
     assert_eq!(s.log().len(), 1);
     // The hash tells images apart.
     assert_ne!(image_hash(&synthetic()), image_hash(&[0xFF; 0x8001]));
@@ -152,7 +153,7 @@ fn routines_are_bounded() {
 #[test]
 fn a9l_only_commands_refuse_other_images() {
     let mut s = Session::with_registry(crate::library::tests::library());
-    s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
+    s.execute(Command::Load { path: "synthetic".into(), image: synthetic(), layout: None }).unwrap();
     for c in [Command::KeyCycle, Command::Readings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
         let e = s.execute(c.clone()).unwrap_err();
         assert!(e.contains("A9L"), "{c:?}: {e}");
@@ -167,16 +168,16 @@ fn pokes_outside_the_image_are_refused_and_undo_restores_it() {
     let original = s.current_image().unwrap();
     assert_eq!(original, synthetic(), "unedited export is byte-identical");
     for (addr, len) in [(0x1FFF, 1), (0x0100, 2), (0xA000, 1), (0x9FFF, 2), (0xFFFF, 1)] {
-        let e = s.execute(Command::PokeCal { addr, bytes: vec![0; len] }).unwrap_err();
+        let e = s.execute(Command::PokeCal { addr: Addr::from(addr), bytes: vec![0; len] }).unwrap_err();
         assert!(e.contains("loaded image"), "{addr:04x}: {e}");
     }
-    assert!(s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![] }).is_err());
+    assert!(s.execute(Command::PokeCal { addr: Addr::from(0x3000), bytes: vec![] }).is_err());
     // Overlapping edits, then a reset (edits survive it), then undo.
-    s.execute(Command::PokeCal { addr: 0x3000, bytes: vec![1, 2, 3, 4] }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x3002, bytes: vec![9, 9, 9] }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x9FFF, bytes: vec![7] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x3000), bytes: vec![1, 2, 3, 4] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x3002), bytes: vec![9, 9, 9] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x9FFF), bytes: vec![7] }).unwrap();
     s.execute(Command::Reset).unwrap();
-    let read = s.execute(Command::Read { addr: 0x3000, len: 5 }).unwrap();
+    let read = s.execute(Command::Read { addr: Addr::from(0x3000), len: 5 }).unwrap();
     assert_eq!(read.get("bytes"), Some(&Value::from(vec![1u8, 2, 9, 9, 9])));
     assert_eq!(s.execute(Command::Edits).unwrap().get("count"), Some(&Value::Int(3)));
     assert_eq!(s.execute(Command::UndoEdits { last: Some(1) }).unwrap().get("remaining"), Some(&Value::Int(2)));
@@ -188,9 +189,9 @@ fn pokes_outside_the_image_are_refused_and_undo_restores_it() {
 #[test]
 fn restore_brings_the_edit_record_back_with_the_rom() {
     let mut s = loaded();
-    s.execute(Command::PokeCal { addr: 0x4000, bytes: vec![0xAA] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x4000), bytes: vec![0xAA] }).unwrap();
     s.execute(Command::Snapshot { name: "one".into() }).unwrap();
-    s.execute(Command::PokeCal { addr: 0x4001, bytes: vec![0xBB] }).unwrap();
+    s.execute(Command::PokeCal { addr: Addr::from(0x4001), bytes: vec![0xBB] }).unwrap();
     s.execute(Command::UndoEdits { last: None }).unwrap();
     s.execute(Command::Restore { name: "one".into() }).unwrap();
     let img = s.current_image().unwrap();
@@ -235,7 +236,7 @@ fn inputs_are_validated() {
     assert!(s.execute(Command::Run(RunLength::Seconds(f64::INFINITY))).is_err());
     assert!(s.execute(Command::Disassemble { addr: 0x2000, count: 0 }).is_err());
     assert!(s.execute(Command::TableCells { addr: 0xFFF0, rows: 4, cols: 8, signed: false }).is_err());
-    assert!(s.execute(Command::Read { addr: 0xFFFF, len: 2 }).is_err());
+    assert!(s.execute(Command::Read { addr: Addr::from(0xFFFF), len: 2 }).is_err());
     assert!(s.execute(Command::Routine { source: RoutineSource::Builtin("nope".into()), max_seconds: None }).unwrap_err().contains("koeo"));
     assert!(s.execute(Command::Routine { source: RoutineSource::Text("fly\n".into()), max_seconds: None }).unwrap_err().contains("line 1"));
 }
@@ -247,22 +248,22 @@ fn other_layouts_and_the_top_of_memory() {
     let mut big: Vec<u8> = (0..0x10000u32).map(|i| (i * 7) as u8).collect();
     big[0xFFFF] = 0xA0; // a 3-byte opcode (ldw) in the last byte
     let mut s = Session::new();
-    let i = s.execute(Command::Load { path: "64k".into(), image: big.clone() }).unwrap();
+    let i = s.execute(Command::Load { path: "64k".into(), image: big.clone(), layout: None }).unwrap();
     assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
     assert_eq!(s.current_image().unwrap(), big, "the first 8K (under RAM) comes back as in the file");
-    s.execute(Command::PokeCal { addr: 0xFFFF, bytes: vec![0x12] }).unwrap();
-    assert!(s.execute(Command::PokeCal { addr: 0xFFFF, bytes: vec![1, 2] }).is_err());
-    assert!(s.execute(Command::PokeCal { addr: 0x1FFF, bytes: vec![1] }).is_err(), "below the ROM, even in a 64K file");
+    s.execute(Command::PokeCal { addr: Addr::from(0xFFFF), bytes: vec![0x12] }).unwrap();
+    assert!(s.execute(Command::PokeCal { addr: Addr::from(0xFFFF), bytes: vec![1, 2] }).is_err());
+    assert!(s.execute(Command::PokeCal { addr: Addr::from(0x1FFF), bytes: vec![1] }).is_err(), "below the ROM, even in a 64K file");
     s.execute(Command::UndoEdits { last: None }).unwrap();
     assert_eq!(s.current_image().unwrap(), big);
     let d = s.execute(Command::Disassemble { addr: 0xFFFF, count: 2 }).unwrap();
     assert_eq!(d.get("instructions").and_then(Value::as_list).map(<[Value]>::len), Some(1));
-    s.execute(Command::Read { addr: 0xFFFF, len: 1 }).unwrap();
+    s.execute(Command::Read { addr: Addr::from(0xFFFF), len: 1 }).unwrap();
     s.execute(Command::TableCells { addr: 0xFFFF, rows: 1, cols: 1, signed: true }).unwrap();
     s.execute(Command::FunctionPoints { addr: 0xFFFE, word: true, x_signed: false, y_signed: false }).unwrap();
 
     let trailer: Vec<u8> = (0..0xE010u32).map(|i| (i * 3) as u8).collect();
-    let i = s.execute(Command::Load { path: "56k+16".into(), image: trailer.clone() }).unwrap();
+    let i = s.execute(Command::Load { path: "56k+16".into(), image: trailer.clone(), layout: None }).unwrap();
     assert_eq!(i.get("image_last").and_then(Value::as_str), Some("0xFFFF"));
     assert_eq!(s.current_image().unwrap(), trailer, "the trailer is kept");
 }

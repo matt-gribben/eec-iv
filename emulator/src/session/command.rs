@@ -82,10 +82,12 @@ pub enum RoutineSource {
 /// A command. See `emulator/bench/README.md` for each one with an example.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// Load an image (32K, 56K or 64K). Clears the plant, inputs, edits, snapshots and the
-    /// command log. `path` is the file as the front end was given it (the log records it, with a
-    /// hash of `image`); `info` shows its last component as the name.
-    Load { path: String, image: Vec<u8> },
+    /// Load an image (32K, 56K or 64K; an 8065's 112, 216, 224 or 256 KB). Clears the plant,
+    /// inputs, edits, snapshots and the command log. `path` is the file as the front end was
+    /// given it (the log records it, with a hash of `image`); `info` shows its last component as
+    /// the name. `layout` gives a multi-bank image's bank map (and a 216 KB dump's short bank)
+    /// instead of detecting it; 216 and 224 KB dumps need one.
+    Load { path: String, image: Vec<u8>, layout: Option<BankLayout> },
     Info,
     /// Power-on reset: the machine is rebuilt from the image with the edits re-applied. Inputs
     /// and the plant stay; a running engine stops.
@@ -118,12 +120,21 @@ pub enum Command {
     Plant(PlantKind),
     /// Change engine controls (and report the engine's state). Needs the engine plant.
     Engine(EngineSettings),
-    Read { addr: u16, len: u16 },
+    /// Read bytes; `addr` may name an 8065 bank (`1:0x2132`).
+    Read { addr: Addr, len: u16 },
     ReadWord { addr: u16 },
     /// Write RAM (0x0010 up to the ROM). Not recorded as an edit.
     WriteRam { addr: u16, bytes: Vec<u8> },
-    /// Change ROM bytes (a calibration edit), recorded with the old bytes.
-    PokeCal { addr: u16, bytes: Vec<u8> },
+    /// Change ROM bytes (a calibration edit), recorded with the old bytes; `addr` may name an
+    /// 8065 bank.
+    PokeCal { addr: Addr, bytes: Vec<u8> },
+    /// Put a multi-bank image's banks in a new file order (`order`, each bank once): the
+    /// export (`Session::current_image`) writes them so. The machine is unchanged.
+    Remap { order: Vec<u8> },
+    /// Set the word at `at` so the strategy's own code checksum sums to zero again after edits
+    /// (the FIXSUM word of a ledger or a listing; the session does not choose it). Recorded as an
+    /// edit.
+    FixChecksum { at: Addr },
     Edits,
     /// Undo the last `last` edits, or all of them.
     UndoEdits { last: Option<usize> },
@@ -254,10 +265,18 @@ impl Command {
         let mut m: Vec<(String, Value)> = vec![("cmd".into(), self.name().into())];
         let mut put = |k: &str, v: Value| m.push((k.to_string(), v));
         match self {
-            Command::Load { path, image } => {
+            Command::Load { path, image, layout } => {
                 put("path", path.clone().into());
                 put("image_hash", image_hash(image).into());
+                if let Some(l) = layout {
+                    put("bank_map", Value::List(l.map.iter().map(|&b| Value::from(b)).collect()));
+                    if let Some(s) = l.short {
+                        put("short_bank", s.into());
+                    }
+                }
             }
+            Command::Remap { order } => put("order", Value::List(order.iter().map(|&b| Value::from(b)).collect())),
+            Command::FixChecksum { at } => put("at", at.to_string().into()),
             Command::Info
             | Command::Reset
             | Command::KeyCycle
@@ -399,12 +418,16 @@ impl Command {
                 }
             }
             Command::Read { addr, len } => {
-                put("addr", hex(*addr));
+                put("addr", addr.to_string().into());
                 put("len", (*len).into());
             }
             Command::ReadWord { addr } => put("addr", hex(*addr)),
-            Command::WriteRam { addr, bytes } | Command::PokeCal { addr, bytes } => {
+            Command::WriteRam { addr, bytes } => {
                 put("addr", hex(*addr));
+                put("bytes", byte_list(bytes));
+            }
+            Command::PokeCal { addr, bytes } => {
+                put("addr", addr.to_string().into());
                 put("bytes", byte_list(bytes));
             }
             Command::UndoEdits { last } => {
@@ -487,6 +510,8 @@ impl Command {
             | Command::Plant(_)
             | Command::WriteRam { .. }
             | Command::PokeCal { .. }
+            | Command::Remap { .. }
+            | Command::FixChecksum { .. }
             | Command::UndoEdits { .. }
             | Command::Snapshot { .. }
             | Command::Restore { .. }
@@ -528,6 +553,8 @@ impl Command {
             Command::ReadWord { .. } => "read_word",
             Command::WriteRam { .. } => "write_ram",
             Command::PokeCal { .. } => "poke_cal",
+            Command::Remap { .. } => "remap",
+            Command::FixChecksum { .. } => "fix_checksum",
             Command::Edits => "edits",
             Command::UndoEdits { .. } => "undo_edits",
             Command::Snapshot { .. } => "snapshot",

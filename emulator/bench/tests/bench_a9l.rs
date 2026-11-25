@@ -189,6 +189,8 @@ fn every_command_round_trips_through_json() {
             C::ReadWord { .. } => "read_word",
             C::WriteRam { .. } => "write_ram",
             C::PokeCal { .. } => "poke_cal",
+            C::Remap { .. } => "remap",
+            C::FixChecksum { .. } => "fix_checksum",
             C::Edits => "edits",
             C::UndoEdits { .. } => "undo_edits",
             C::Snapshot { .. } => "snapshot",
@@ -227,6 +229,7 @@ fn every_command_round_trips_through_json() {
     let path = rom.to_str().unwrap();
     let requests = vec![
         json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes)}),
+        json!({"cmd":"load","path":path,"image_hash":image_hash(&bytes),"bank_map":[0,1,8,9],"short_bank":1}),
         json!({"cmd":"info"}),
         json!({"cmd":"reset"}),
         json!({"cmd":"key_cycle"}),
@@ -263,6 +266,9 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"engine","temperature":20,"coolant":90,"intake_air":35.5,"signature_pip":false}),
         json!({"cmd":"read","addr":"0x00A0","len":32}),
         json!({"cmd":"read","addr":38260}),
+        json!({"cmd":"read","addr":"1:0x2132","len":4}),
+        json!({"cmd":"remap","order":[8,1]}),
+        json!({"cmd":"fix_checksum","at":"1:0x2004"}),
         json!({"cmd":"read_word","addr":"0xAE"}),
         json!({"cmd":"write_ram","addr":"0x300","bytes":"01 02 ff"}),
         json!({"cmd":"poke_cal","addr":"0x9574","bytes":[64,"0x41"]}),
@@ -323,7 +329,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 52, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 54, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

@@ -284,8 +284,8 @@ fn stubs_change_no_gate() {
         let Some(rom) = common::required(path) else { return };
         let mut gufb_only = Session::with_registry(common::gufb_only());
         let mut dir = Session::with_registry(reg);
-        let a = gufb_only.execute(Command::Load { path: path.into(), image: rom.clone() }).unwrap();
-        let b = dir.execute(Command::Load { path: path.into(), image: rom }).unwrap();
+        let a = gufb_only.execute(Command::Load { path: path.into(), image: rom.clone(), layout: None }).unwrap();
+        let b = dir.execute(Command::Load { path: path.into(), image: rom, layout: None }).unwrap();
         assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
         assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
         assert_eq!(gate_view(&mut gufb_only, common::gufb_only()), gate_view(&mut dir, reg), "{path}");
@@ -297,7 +297,7 @@ fn stubs_change_no_gate() {
     // A9L2 keeps its related report.
     let Some(rom) = common::required(images[0].0) else { return };
     let mut dir = Session::with_registry(reg);
-    let info = dir.execute(Command::Load { path: "A9L2.bin".into(), image: rom }).unwrap();
+    let info = dir.execute(Command::Load { path: "A9L2.bin".into(), image: rom, layout: None }).unwrap();
     let m = info.get("definition_match").unwrap();
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
     assert_eq!(m.get("nearest").and_then(Value::as_str), Some("GUFB"));
