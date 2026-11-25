@@ -451,7 +451,7 @@ w(tail.rstrip("\n"))
 w("")
 w("## Sources")
 w("")
-w("Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 (the FMW, HT, GA-LPG, FPD, OBDT, WMP and EBM rows on 2026-11-23; EFI1, EFI2, EFI3 and OBDT-ST on 2026-11-25) and read as raw text unless the entry says 'search summary'.")
+w("Ids used in the TSV `sources` column and in the inline tags. Repo paths are relative to the repo root. Web pages were fetched on 2026-11-20 (the FMW, HT, GA-LPG, FPD, OBDT, WMP and EBM rows on 2026-11-23; the WM97, A24 and WECU rows on 2026-11-24; EFI1, EFI2, EFI3 and OBDT-ST on 2026-11-25) and read as raw text unless the entry says 'search summary'.")
 w("")
 for kind, title in (("repo", "Repo files"), ("run", "Runs and bytes read for this catalogue"), ("none", "No source"), ("web", "Web")):
     w(f"### {title}")
