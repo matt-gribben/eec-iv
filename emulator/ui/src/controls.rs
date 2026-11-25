@@ -563,7 +563,7 @@ wait 1
         });
         m.run(400_000, u64::MAX, || false);
         let bench = all(&m, false, false);
-        let bp = m.profile().unwrap().bench.as_ref().unwrap().bp_hsi as usize;
+        let bp = m.profile().unwrap().bench.as_ref().unwrap().bp.expect("A9L's bench has BP").hsi as usize;
         assert_eq!(bench.iter().find(|c| c.id == format!("hsi{bp}")).unwrap().by, Some(Driver::Bench));
         assert!(bench.iter().any(|c| c.id.starts_with("ad") && c.by == Some(Driver::Bench) && matches!(c.kind, Kind::Meter { .. })));
         assert!(bench.iter().find(|c| c.id == "hsi1").unwrap().kind.user_owned(), "KI stays the user's on the bench");

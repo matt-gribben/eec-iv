@@ -768,8 +768,11 @@ impl Machine {
     fn bench_presets(&mut self) {
         let Some(l) = self.ledger.clone() else { return };
         let Some(b) = l.profile.bench.as_ref() else { return };
-        for &(ch, v) in &b.koeo_ad {
-            self.ad_values[ch] = v;
+        // The A/D presets the UI shows and holds; a converter channel (EEC-V) is the bench's.
+        for &(input, v) in &b.koeo_ad {
+            if let eec_emu::ledger::AnalogIn::Ad(ch) = input {
+                self.ad_values[ch] = v;
+            }
         }
     }
 

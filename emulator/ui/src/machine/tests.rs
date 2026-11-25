@@ -628,7 +628,7 @@ fn engine_plant_runs_and_owns_its_pins() {
     m.set_inputs(|i| i.plant = Plant::Bench);
     let p = &m.cpu().unwrap().bus.periph;
     assert_eq!(p.hsi_scheduled(), 0);
-    assert_eq!(p.hsi_square_wave(profile.vss_hsi), 0);
+    assert_eq!(p.hsi_square_wave(profile.vss_hsi.expect("A9L's VSS")), 0);
     assert!(m.engine().is_none());
 }
 
@@ -716,7 +716,8 @@ fn a9l_koeo_without_the_bench_reports_output_faults() {
 fn reapplying_inputs_leaves_generators_and_their_pins_alone() {
     let Some(mut m) = a9l() else { return };
     let bench = crate::test_library::gufb().profile.bench.as_ref().unwrap();
-    let bp = bench.bp_hsi;
+    let bpw = bench.bp.expect("A9L's BP");
+    let bp = bpw.hsi;
     assert_eq!(m.generator_pins(), 1 << bp);
     m.run(100_000, u64::MAX, || false);
     let p = &m.cpu().unwrap().bus.periph;
@@ -727,7 +728,7 @@ fn reapplying_inputs_leaves_generators_and_their_pins_alone() {
     let p = &m.cpu().unwrap().bus.periph;
     assert_eq!(p.hsi_pins() >> bp & 1, level);
     assert_eq!(p.hsi_captures, captures, "no extra edges");
-    assert_eq!(p.hsi_square_wave(bp), bench.bp_half_period_states);
+    assert_eq!(p.hsi_square_wave(bp), bpw.half_period_states);
     // Grounding STI reaches the pin.
     m.set_inputs(|i| i.sti_grounded = true);
     assert_eq!(m.cpu().unwrap().bus.periph.hsi_pins() & 0x08, 0);
@@ -2052,7 +2053,8 @@ fn a9l_opened_over_any1_on_the_bench_gets_its_own_bench() {
     assert_eq!(m.owned_hsi(), 0, "A9L's bench owns no HSI line");
     assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (None, None));
     let want: Vec<_> = m.profile().unwrap().bench.as_ref().unwrap().koeo_ad.clone();
-    for (ch, v) in want {
+    for (input, v) in want {
+        let eec_emu::ledger::AnalogIn::Ad(ch) = input else { panic!("A9L's KOEO presets are A/D channels") };
         assert_eq!(m.ad_values[ch], v, "A9L's KOEO preset on A/D {ch}");
     }
     assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(7), 0, "no IDM heartbeat");

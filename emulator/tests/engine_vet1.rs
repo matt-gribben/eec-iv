@@ -102,9 +102,9 @@ fn vet1_profile_is_the_traced_one() {
     assert_eq!((t.sto_line, t.sti_line, t.sti_ad(), t.mil_bit, t.fast_digit_order), (Pin::Lso(5), Pin::Ad(11), Some((11, 480)), Some(5), [2, 3, 1]));
     let b = p.bench.as_ref().unwrap();
     assert_eq!(b.fpm.as_ref().map(|f| (f.line, f.follows)), Some((FpmLine::Ad { channel: 4, off: 480, on: 1000 }, Pin::Lso(7))));
-    assert_eq!(b.occ_outputs, [Pin::Lso(7), Pin::Dco(1), Pin::Dco(2), Pin::Lso(1), Pin::Dco(4)]);
+    assert_eq!(b.occ.as_ref().unwrap().outputs, [Pin::Lso(7), Pin::Dco(1), Pin::Dco(2), Pin::Lso(1), Pin::Dco(4)]);
     let e = p.engine.as_ref().unwrap();
-    assert_eq!((e.isc, e.evr, e.am1, e.am2), (Pin::Dco(0), Pin::Dco(1), None, None));
+    assert_eq!((e.isc, e.evr, e.am1, e.am2), (Pin::Dco(0), Some(Pin::Dco(1)), None, None));
     assert_eq!((e.inj_hso.as_slice(), e.inj_bank.as_slice(), e.spark_hso, e.pips_per_rev), (&[0u8, 1, 2, 3, 4, 5][..], &[0u8, 0, 0, 1, 1, 1][..], 8, 3));
     assert_eq!((e.ignition.output.as_str(), e.ignition.edis_from, e.ignition.selector.as_ref().and_then(|s| s.addr)), ("saw", Some(4), Some(0xC9FE)));
     assert_eq!(e.inputs.ego_network, Some((1071.0, 480.0)));

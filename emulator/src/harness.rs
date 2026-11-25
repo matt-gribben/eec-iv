@@ -98,7 +98,7 @@ impl BenchPlant {
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &BenchProfile) -> BenchPlant {
         let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_hso, mut occ_ports) = (0u8, 0u8, 0u8, 0u16, Vec::<(u16, u8)>::new());
-        for pin in &p.occ_outputs {
+        for pin in p.occ.iter().flat_map(|o| &o.outputs) {
             match *pin {
                 Pin::Lso(b) => occ_lso |= 1 << b,
                 Pin::Bidi(b) => occ_bidi |= 1 << b,
@@ -144,7 +144,7 @@ impl InputModel for BenchPlant {
     fn update(&mut self, cpu: &mut Cpu) {
         let p = self.profile.clone();
         let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
-        if self.occ {
+        if let (true, Some(o)) = (self.occ, p.occ.as_ref()) {
             // INFERENCE (bench model, validated only by emulation): a base plus a step per ON
             // output among the circuits the output-circuit check toggles. A9L posts a code if
             // OCC moves by less than 30 counts (limit @0x8F86+).
@@ -154,7 +154,7 @@ impl InputModel for BenchPlant {
             }
             n += (0..8u8).filter(|&ch| self.occ_dco >> ch & 1 == 1 && Pin::duce_duty(&cpu.bus, ch) > 0.0).count() as u32;
             n += (cpu.bus.periph.hso_pins & self.occ_hso).count_ones();
-            cpu.bus.periph.ad_inputs[p.occ_ad] = p.occ_base_counts + p.occ_step_counts * n as u16;
+            cpu.bus.periph.ad_inputs[o.ad] = o.base_counts + o.step_counts * n as u16;
         }
         if let (true, Some(f)) = (self.fpm, &p.fpm) {
             // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. Other
@@ -186,7 +186,10 @@ impl InputModel for BenchPlant {
             Some(FpmLine::Ad { channel, .. }) if self.fpm => 1 << channel,
             _ => 0,
         };
-        fpm | if self.occ { 1 << self.profile.occ_ad } else { 0 }
+        fpm | match self.profile.occ.as_ref() {
+            Some(o) if self.occ => 1 << o.ad,
+            _ => 0,
+        }
     }
 
     fn owned_hsi(&self) -> u8 {
@@ -235,12 +238,14 @@ pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut 
     let low = bench.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
     let pins = self_test.apply_sti(p, !low, true);
     p.set_hsi_pins(pins);
-    p.set_hsi_square_wave(bench.bp_hsi, bench.bp_half_period_states);
+    if let Some(bp) = bench.bp {
+        p.set_hsi_square_wave(bp.hsi, bp.half_period_states);
+    }
     if let (Some(pin), Some(half)) = (bench.idm_hsi, bench.koeo_idm_half_period_states) {
         p.set_hsi_pulse_wave(pin, half, bench.koeo_idm_low_states.unwrap_or(0));
     }
-    for &(ch, v) in &bench.koeo_ad {
-        p.ad_inputs[ch] = v;
+    for &(input, v) in &bench.koeo_ad {
+        input.put(cpu, v);
     }
 }
 
@@ -410,13 +415,9 @@ mod tests {
     /// or with neither, as GUFB's.
     fn bench(any1: bool) -> &'static BenchProfile {
         Box::leak(Box::new(BenchProfile {
-            bp_hsi: 2,
-            bp_half_period_states: 15_700,
-            koeo_ad: vec![(6, 16), (10, 256)],
-            occ_ad: 3,
-            occ_outputs: vec![Pin::Lso(7)],
-            occ_base_counts: 256,
-            occ_step_counts: 48,
+            bp: Some(crate::ledger::BenchBp { hsi: 2, half_period_states: 15_700 }),
+            koeo_ad: vec![(crate::ledger::AnalogIn::Ad(6), 16), (crate::ledger::AnalogIn::Ad(10), 256)],
+            occ: Some(crate::ledger::BenchOcc { ad: 3, outputs: vec![Pin::Lso(7)], base_counts: 256, step_counts: 48 }),
             fpm: Some(crate::ledger::FpmMirror { line: FpmLine::Port { addr: 0x0930, bit: 3 }, follows: Pin::Lso(7) }),
             koeo_hsi_low: if any1 { vec![4] } else { Vec::new() },
             koeo_idm_half_period_states: any1.then_some(1250),

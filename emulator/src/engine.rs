@@ -27,7 +27,7 @@
 
 use crate::cpu::Cpu;
 use crate::harness::{BenchPlant, InputModel};
-use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
+use crate::ledger::{AnalogIn, EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
 use crate::periph::{DEFAULT_STATES_PER_SECOND, HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord};
 use crate::power::Supply;
@@ -1115,12 +1115,14 @@ impl EngineSim {
         let (prof, bench) = (self.profile(), self.cfg.ledger.bench());
         let p = &mut cpu.bus.periph;
         let now = p.states;
-        for pin in [self.cfg.io.pip_hsi, self.cfg.io.idm_hsi, prof.vss_hsi] {
+        for pin in [Some(self.cfg.io.pip_hsi), Some(self.cfg.io.idm_hsi), prof.vss_hsi].into_iter().flatten() {
             p.set_hsi_square_wave(pin, 0);
         }
         p.clear_hsi_schedule(prof.driven_hsi);
-        if p.hsi_square_wave(prof.bp_hsi) != bench.bp_half_period_states {
-            p.set_hsi_square_wave(prof.bp_hsi, bench.bp_half_period_states);
+        if let Some(bp) = bench.bp {
+            if p.hsi_square_wave(bp.hsi) != bp.half_period_states {
+                p.set_hsi_square_wave(bp.hsi, bp.half_period_states);
+            }
         }
         self.vss_half = 0;
         self.last_state = now;
@@ -1444,11 +1446,13 @@ impl EngineSim {
                 ring.rate(now, isc_hso_window(sps)).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
             }),
             Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            // A device channel (RUTH's idle-air valve): the duty the module last wrote it.
+            Pin::Dev { addr, ch } => Pin::device_duty(&cpu.bus, addr, ch),
             _ => 0.0,
         };
         let evr = match prof.evr {
-            Pin::Lso(b) => duty(b, &mut self.lso_high),
-            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
+            Some(Pin::Lso(b)) => duty(b, &mut self.lso_high),
+            Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
         };
         self.lso_high = [0; 8];
@@ -1681,7 +1685,7 @@ impl EngineSim {
                 crate::ledger::FpmLine::Ad { channel, off, on } if prof.driven_ad >> channel & 1 == 1 => {
                     if !f.follows.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus) {
                         Some((channel as usize, off))
-                    } else if ch.ego2 != Some(channel as usize) {
+                    } else if ch.ego2 != Some(AnalogIn::Ad(channel as usize)) {
                         Some((channel as usize, on))
                     } else {
                         None
@@ -1691,29 +1695,33 @@ impl EngineSim {
             },
             None => None,
         };
-        let p = &mut cpu.bus.periph;
-        let ad = &mut p.ad_inputs;
+        // Each input's counts, then put on its A/D or converter channel.
+        let mut put: Vec<(AnalogIn, u16)> = Vec::with_capacity(16);
         if let (Some(c), Some(v)) = (ch.tar, inp.tar_counts) {
-            ad[c] = v;
+            put.push((AnalogIn::Ad(c), v));
         }
-        ad[ch.vcal] = inp.vcal_counts;
-        ad[ch.vpwr] = (s.vbat / inp.vpwr_volts_per_count).round().clamp(0.0, 1023.0) as u16;
+        if let (Some(c), Some(v)) = (ch.vcal, inp.vcal_counts) {
+            put.push((AnalogIn::Ad(c), v));
+        }
+        if let (Some(c), Some(per)) = (ch.vpwr, inp.vpwr_volts_per_count) {
+            put.push((AnalogIn::Ad(c), (s.vbat / per).round().clamp(0.0, 1023.0) as u16));
+        }
         if let (Some(c), Some(v)) = (ch.sccs, inp.sccs_counts) {
-            ad[c] = v;
+            put.push((AnalogIn::Ad(c), v));
         }
-        ad[ch.maf] = prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit);
+        put.push((ch.maf, prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit)));
         let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot - c.tp_closed) as f64;
-        ad[ch.tp] = tp.round() as u16;
-        ad[ch.ect] = prof.thermistor_counts(f_from_c(s.ect_c));
-        ad[ch.act] = prof.thermistor_counts(f_from_c(s.act_c));
+        put.push((ch.tp, tp.round() as u16));
+        put.push((ch.ect, prof.thermistor_counts(f_from_c(s.ect_c))));
+        put.push((ch.act, prof.thermistor_counts(f_from_c(s.act_c))));
         // NDS: neutral or clutch pressed, or in gear.
         let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
         if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
-            ad[n] = if in_gear { gear } else { neutral };
+            put.push((AnalogIn::Ad(n), if in_gear { gear } else { neutral }));
         }
-        ad[ch.ego1] = inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted);
+        put.push((ch.ego1, inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted)));
         if let Some(e2) = ch.ego2 {
-            ad[e2] = inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted);
+            put.push((e2, inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted)));
         }
         // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
         // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
@@ -1723,19 +1731,27 @@ impl EngineSim {
         // board's network is hardware, UNKNOWN; the engine is stopped then, so the HEGO bit the
         // line also carries is not read).
         if let Some((channel, level)) = fpm_level {
-            ad[channel] = level;
+            put.push((AnalogIn::Ad(channel), level));
         }
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).
-        ad[ch.evp] = (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16;
+        if let Some(e) = ch.evp {
+            put.push((AnalogIn::Ad(e), (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16));
+        }
+        let vss = prof.vss_hsi;
+        for (input, counts) in put {
+            input.put(cpu, counts);
+        }
 
-        // Road speed.
+        // Road speed, on its HSI pin where the profile has one.
         let hz = s.mph.max(0.0) / c.vss_mph_per_hz;
         let half = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
-        if half != self.vss_half {
-            p.retune_hsi_square_wave(prof.vss_hsi, half);
-            self.vss_half = half;
+        if let Some(pin) = vss {
+            if half != self.vss_half {
+                cpu.bus.periph.retune_hsi_square_wave(pin, half);
+                self.vss_half = half;
+            }
         }
     }
 }
@@ -2329,7 +2345,7 @@ mod tests {
     /// which does not write the key, still gets 117.
     #[test]
     fn maf_zero_flow_from_the_profile() {
-        let maf = gufb_engine().ad.maf;
+        let AnalogIn::Ad(maf) = gufb_engine().ad.maf else { panic!("GUFB's MAF is an A/D channel") };
         for (l, want) in [(gufb_with(|e| e.inputs.maf_zero_flow_counts = 16), 16), (crate::library::tests::gufb().clone(), 117)] {
             let (mut cpu, mut e) = dyno(&l);
             (e.ctl.hold_rpm, e.state.rpm, e.state.airflow_kgh) = (false, 0.0, 0.0);

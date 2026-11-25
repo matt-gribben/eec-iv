@@ -67,13 +67,18 @@ pub enum WordDirectA0 {
     IgnoredEvenBank,
 }
 
+/// The external converter's channels behind the expander (Hx-AD): `ext:0`-`ext:31`.
+pub const CONVERTER_CHANNELS: usize = 32;
+
 /// What the 8065 reads from its low-speed serial inputs (I/O expander bytes A-D at 0x15, 0x17,
 /// 0x19, 0x1D). The external expander chip is UNKNOWN (plan §3.4); the default is the rule the
 /// ROMs' own checks trace (build plan D7). A host setting, logged ([`Ext65::set_lsi_model`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LsiModel {
     /// LSI A = (LSO A & 0x7F), with bit 7 set unless (LSO A & 0x84) = 0x84; LSI D = the low
-    /// 7 bits of LSO D (Hx-D); LSI B and C read 0. LSI A meets every LSI A check the family notes
+    /// 7 bits of LSO D (Hx-D); LSI C:B = the external converter's value for the channel a
+    /// converter command names (Hx-AD: LSO A = 0x40 | ch, or 0xE1 for channel 1; ATAFF-v4r §2),
+    /// else 0. LSI A meets every LSI A check the family notes
     /// list in the eight traced families (H1-H3: 0xE4 → 0x64, 0xE5 → 0x65 in the low 7 bits,
     /// code|0x40 → code|0xC0, 0xE7 → 0x67, 0xE1 → 0xE1;
     /// `research/02-processors/8065/v2-groundwork/README.md` §f.1, CDAN4-67). The LSI D echo is
@@ -93,12 +98,21 @@ pub enum LsiModel {
 }
 
 impl LsiModel {
-    /// The bytes LSI A-D read with LSO A-D at `lso`.
-    pub fn inputs(&self, lso: [u8; 4]) -> [u8; 4] {
+    /// The bytes LSI A-D read with LSO A-D at `lso`, the external converter reporting
+    /// `converter` (channels 0-31, [`Ext65::converter`]).
+    pub fn inputs(&self, lso: [u8; 4], converter: &[u16; CONVERTER_CHANNELS]) -> [u8; 4] {
         match *self {
             LsiModel::Loopback => {
                 let a = lso[0] & 0x7F | if lso[0] & 0x84 == 0x84 { 0 } else { 0x80 };
-                [a, 0, 0, lso[3] & 0x7F]
+                // Hx-AD: a start command 0x40 | ch, or the re-read command 0xE1 of channel 1
+                // (RUTH's MAF on the PIP path), puts the channel's value in C (high) : B (low).
+                let ch = match lso[0] {
+                    c if c & 0xE0 == 0x40 => Some((c & 0x1F) as usize),
+                    0xE1 => Some(1),
+                    _ => None,
+                };
+                let [lo, hi] = ch.map_or(0, |c| converter[c]).to_le_bytes();
+                [a, lo, hi, lso[3] & 0x7F]
             }
             LsiModel::Fixed(v) => v,
             LsiModel::EchoA => [(lso[0] & 0x7F) | 0x80, 0xFF, 0xFF, 0xFF],
@@ -148,6 +162,10 @@ pub enum WindowKind {
     /// outputs read them), and the HLOS countdown follows its key and count writes (D15, V2g).
     DuceHlos,
 }
+
+/// The device window whose writes the engine plant can read back by channel ([`Ext65::dev_shadow`]).
+pub const DEVICE_WINDOW: u16 = 0x0C00;
+pub const DEVICE_WINDOW_LEN: usize = 0xA0;
 
 /// One device window ([`WINDOWS`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,6 +306,15 @@ pub struct Ext65 {
     pub lso_exp: [u8; 4],
     /// LSI A-D as the last expander refresh shifted them in ([`EXPANDER_REFRESH_STATES`]).
     pub lsi_in: [u8; 4],
+    /// What the external converter behind the expander reports per channel (Hx-AD), as the
+    /// word LSI C:B carries: set by the host (the engine plant's `ext:` inputs); 0 with none.
+    pub converter: [u16; CONVERTER_CHANNELS],
+    /// The device window 0x0C00-0x0C9F as the module last wrote it (reads still return the host
+    /// default, H13), and each channel's last low byte: a word written at an even address there
+    /// is (low byte, channel in the high byte), as RUTH's idle-air duty at 0x0C82 channel 2
+    /// (ATAFF-v5r §2.4). Read by the engine plant's `dev:` pins.
+    pub dev_shadow: [u8; DEVICE_WINDOW_LEN],
+    pub dev_channels: std::collections::BTreeMap<(u16, u8), u8>,
     /// Machine states since reset, for the expander refresh.
     pub expander_states: u64,
     /// Data-bank-1 RAM over [`BANK1_RAM`], where the image's bank 1 is 0xFF there (D8).
@@ -366,7 +393,10 @@ impl Ext65 {
             word_direct_a0: WordDirectA0::default(),
             lsi,
             lso_exp: [0; 4],
-            lsi_in: lsi.inputs([0; 4]),
+            lsi_in: lsi.inputs([0; 4], &[0; CONVERTER_CHANNELS]),
+            converter: [0; CONVERTER_CHANNELS],
+            dev_shadow: [0; DEVICE_WINDOW_LEN],
+            dev_channels: std::collections::BTreeMap::new(),
             expander_states: 0,
             bank1_ram,
             log,
@@ -428,7 +458,7 @@ impl Ext65 {
     /// Chooses the expander's input model (a host setting), logged; the inputs follow at once.
     pub fn set_lsi_model(&mut self, m: LsiModel) {
         self.lsi = m;
-        self.lsi_in = m.inputs(self.lso_exp);
+        self.lsi_in = m.inputs(self.lso_exp, &self.converter);
         self.log.push(HostNote::Lsi(m));
     }
 
@@ -447,7 +477,7 @@ impl Ext65 {
         let before = self.expander_states / EXPANDER_REFRESH_STATES;
         self.expander_states += states as u64;
         if self.expander_states / EXPANDER_REFRESH_STATES != before {
-            self.lsi_in = self.lsi.inputs(self.lso_exp);
+            self.lsi_in = self.lsi.inputs(self.lso_exp, &self.converter);
         }
         let counts_before = self.timer_states / MASTER_TIMER_STATES;
         let expired = self.watchdog_tick(states as u64);
@@ -850,6 +880,14 @@ impl Bus {
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
             0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
+                if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&addr) {
+                    let x = self.x65m();
+                    let i = (addr - DEVICE_WINDOW) as usize;
+                    x.dev_shadow[i] = v;
+                    if addr & 1 == 1 {
+                        x.dev_channels.insert((addr & !1, v), x.dev_shadow[i - 1]);
+                    }
+                }
                 if window_at(addr) == Some(WindowKind::DuceHlos) {
                     self.x65m().hlos.write(addr, v);
                     self.mem[addr as usize] = v;

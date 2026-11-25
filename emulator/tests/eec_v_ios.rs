@@ -7,7 +7,7 @@
 //! with the corpus present, a missing image fails it (`common::required`).
 mod common;
 
-use eec_emu::bus65::{window_at, HostNote, LsiModel, Space, WindowKind, BANK1_RAM, EXPANDER_REFRESH_STATES};
+use eec_emu::bus65::{CONVERTER_CHANNELS, window_at, HostNote, LsiModel, Space, WindowKind, BANK1_RAM, EXPANDER_REFRESH_STATES};
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 
 const BBS4: &str = "CDAN4/roms/BBS4.BIN";
@@ -48,7 +48,7 @@ fn run_to(cpu: &mut Cpu, bank: u8, pc: u16, via: Option<(u8, u16)>, limit: u64, 
 /// low 7 bits of LSO D (Hx-D); B and C read 0.
 #[test]
 fn loopback_meets_every_traced_lsi_check() {
-    let a = |lso: u8| LsiModel::Loopback.inputs([lso, 0x55, 0xAA, 0x0C])[0];
+    let a = |lso: u8| LsiModel::Loopback.inputs([lso, 0x55, 0xAA, 0x0C], &NO_CONVERTER)[0];
     // H1: the tick loopback.
     assert_eq!(a(0xE4), 0x64);
     // H2: 0xE5 gives low 7 bits 0x65; code|0x40 gives code|0xC0; 0xE7 gives 0x67; 0xE1 gives 0xE1.
@@ -58,12 +58,20 @@ fn loopback_meets_every_traced_lsi_check() {
     }
     assert_eq!(a(0xE7), 0x67);
     assert_eq!(a(0xE1), 0xE1);
-    assert_eq!(&LsiModel::Loopback.inputs([0xE4, 0x55, 0xAA, 0x0C])[1..], &[0, 0, 0x0C]);
+    assert_eq!(&LsiModel::Loopback.inputs([0xE4, 0x55, 0xAA, 0x0C], &NO_CONVERTER)[1..], &[0, 0, 0x0C]);
     // Hx-D and NGIC9's expander check (8:D153: LSO A = 0x70, LSO D = 0x10, both read back in
     // their low 7 bits).
-    let i = LsiModel::Loopback.inputs([0x70, 0, 0, 0x10]);
+    let i = LsiModel::Loopback.inputs([0x70, 0, 0, 0x10], &NO_CONVERTER);
     assert_eq!((i[0] & 0x7F, i[3] & 0x7F), (0x70, 0x10));
-    assert_eq!(LsiModel::Loopback.inputs([0, 0, 0, 0x90])[3], 0x10);
+    assert_eq!(LsiModel::Loopback.inputs([0, 0, 0, 0x90], &NO_CONVERTER)[3], 0x10);
+    // Hx-AD (ATAFF-v4r §2): a converter start 0x40 | ch is done at once (A = 0xC0 | ch) and
+    // C:B carry the channel's value; the MAF re-read 0xE1 reads channel 1; other commands 0.
+    let mut conv = NO_CONVERTER;
+    (conv[1], conv[2]) = (0x12C0, 0xABCD);
+    assert_eq!(LsiModel::Loopback.inputs([0x42, 0, 0, 0], &conv), [0xC2, 0xCD, 0xAB, 0]);
+    assert_eq!(LsiModel::Loopback.inputs([0x41, 0, 0, 0], &conv), [0xC1, 0xC0, 0x12, 0]);
+    assert_eq!(LsiModel::Loopback.inputs([0xE1, 0, 0, 0], &conv), [0xE1, 0xC0, 0x12, 0]);
+    assert_eq!(LsiModel::Loopback.inputs([0xE4, 0, 0, 0], &conv)[1..3], [0, 0]);
     // The names round-trip.
     for m in [LsiModel::Loopback, LsiModel::EchoA, LsiModel::Fixed([0xFF, 0, 0x7F, 1])] {
         assert_eq!(LsiModel::parse(&m.name()), Ok(m));
@@ -1025,3 +1033,6 @@ fn key_cycle_on_an_8061_is_unchanged() {
     eec_emu::harness::key_cycle(&mut cpu, 0x0700..=0x07FF);
     assert_eq!((cpu.bus.mem[0x0130], cpu.bus.mem[0x0750]), (0, 0x22));
 }
+
+/// No external converter values (the default with no plant).
+const NO_CONVERTER: [u16; CONVERTER_CHANNELS] = [0; CONVERTER_CHANNELS];

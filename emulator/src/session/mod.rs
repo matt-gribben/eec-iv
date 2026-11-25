@@ -1230,7 +1230,9 @@ impl Session {
                 Plant::Engine(e) => {
                     // The engine leaves: stop its crank signal and road-speed pulses.
                     e.key_off(&mut st.cpu);
-                    st.cpu.bus.periph.set_hsi_square_wave(e.cfg.ledger.engine().vss_hsi, 0);
+                    if let Some(vss) = e.cfg.ledger.engine().vss_hsi {
+                        st.cpu.bus.periph.set_hsi_square_wave(vss, 0);
+                    }
                 }
                 // The bench leaves: its IDM heartbeat stops.
                 Plant::Bench(b) => b.leave(&mut st.cpu),
@@ -1244,8 +1246,12 @@ impl Session {
                 PlantKind::Bench => {
                     let bench = profile.as_ref().and_then(|l| l.profile.bench.as_ref()).expect("declared");
                     // The bench's in-range sensors (as the UI does); they can be moved afterwards.
-                    for &(ch, v) in &bench.koeo_ad {
-                        st.inputs.ad[ch] = v;
+                    for &(input, v) in &bench.koeo_ad {
+                        match input {
+                            crate::ledger::AnalogIn::Ad(ch) => st.inputs.ad[ch] = v,
+                            // A converter channel is not an A/D input the UI holds: set it once.
+                            crate::ledger::AnalogIn::Ext(_) => input.put(&mut st.cpu, v),
+                        }
                     }
                     Plant::Bench(BenchPlant::from_profile(bench))
                 }
@@ -1277,7 +1283,7 @@ impl Session {
         // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
         // the module's commanded advance (on A9L, Saftot).
         // Gate: CONSUMERS[dashboard] "session engine commanded spark".
-        Ok(engine_status(e, Some(DashboardReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
+        Ok(engine_status(e, e.cfg.ledger.dashboard().map(|d| DashboardReadings::read_with(d, None, &st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- module readings and codes

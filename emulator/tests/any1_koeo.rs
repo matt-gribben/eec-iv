@@ -179,7 +179,8 @@ fn any1_koeo_on_the_bench_passes() {
     let Some(rom) = common::required(ROM) else { return };
     let b = any1().profile.bench.as_ref().expect("ANY1 declares bench");
     assert_eq!((b.koeo_hsi_low.as_slice(), b.idm_hsi, b.koeo_idm_half_period_states), (&[4u8][..], Some(7), Some(1250)));
-    assert_eq!(b.koeo_ad, [(6, 16), (7, 176), (10, 256)]);
+    use eec_emu::ledger::AnalogIn::Ad;
+    assert_eq!(b.koeo_ad, [(Ad(6), 16), (Ad(7), 176), (Ad(10), 256)]);
     let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom.clone(), layout: None }).unwrap();
     let r = s.execute(Command::Plant(PlantKind::Bench)).unwrap();

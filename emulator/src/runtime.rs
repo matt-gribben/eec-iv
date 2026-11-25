@@ -55,7 +55,7 @@ impl Plant {
     /// for the bench, see [`apply_inputs`]).
     pub fn driven_hsi(&self) -> u8 {
         match self {
-            Plant::Bench(b) => self.owned_hsi() | 1 << b.profile().bp_hsi,
+            Plant::Bench(b) => self.owned_hsi() | b.profile().bp.map_or(0, |bp| 1 << bp.hsi),
             _ => self.owned_hsi(),
         }
     }
@@ -460,8 +460,11 @@ pub fn apply_inputs(st: &mut Runtime) {
     for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
         *half = wave_half_period(hz, st.cpu.states_per_second());
     }
-    if let Plant::Bench(b) = &st.plant {
-        want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
+    if let Some(bp) = match &st.plant {
+        Plant::Bench(b) => b.profile().bp,
+        _ => None,
+    } {
+        want_half[bp.hsi as usize] = bp.half_period_states;
     }
     let p = &mut st.cpu.bus.periph;
     p.ad_hold = st.inputs.ad_hold;

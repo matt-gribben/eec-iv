@@ -1326,7 +1326,7 @@ impl RoutineHost for BenchHost {
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
     fn readings(&self) -> Option<DashboardReadings> {
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.power.module_on().then(|| DashboardReadings::read_with(self.engine.cfg.ledger.dashboard(), self.phase_profile.as_ref(), &self.cpu))
+        self.engine.cfg.ledger.dashboard().filter(|_| self.power.module_on()).map(|d| DashboardReadings::read_with(d, self.phase_profile.as_ref(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {

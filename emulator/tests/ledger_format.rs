@@ -235,8 +235,14 @@ fn declared_capability_needs_its_fields() {
     cases.push((edit(t, "cranking     = \"ram.cranking\"", "cranking     = \"ram.rpmx4\""), Capability::Dashboard, "readings.cranking to name a bit or flag entry".into()));
     // fpm and fpm_follows are optional together (VET1 has no pump-monitor check), so each
     // alone is the refusal here.
-    for key in ["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts"] {
-        cases.push((remove_key(t, "bench", key), Capability::Bench, format!("bench.{key}")));
+    cases.push((remove_key(t, "bench", "koeo_ad_counts"), Capability::Bench, "bench.koeo_ad_counts".into()));
+    // BP and OCC are optional since the RUTH engine profile (EEC-V), each group together or not
+    // at all, so one key alone is the refusal here; bench_bp_and_occ_are_optional covers none.
+    for key in ["bp", "bp_half_period_states"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, "bench.bp and bench.bp_half_period_states together, or neither".into()));
+    }
+    for key in ["occ", "occ_outputs", "occ_base_counts", "occ_step_counts"] {
+        cases.push((remove_key(t, "bench", key), Capability::Bench, "bench.occ, bench.occ_outputs, bench.occ_base_counts and bench.occ_step_counts together, or none".into()));
     }
     for key in ["fpm", "fpm_follows"] {
         cases.push((remove_key(t, "bench", key), Capability::Bench, "bench.fpm and bench.fpm_follows together, or neither".into()));
@@ -259,9 +265,17 @@ fn declared_capability_needs_its_fields() {
         cases.push((remove_key(t, "plant.ignition", key), Capability::Engine, format!("plant.ignition.{key}")));
     }
     // spout is the signal GUFB's `output` names (the_spark_signal_is_the_one_output_names).
-    // ego2 and nds are optional (ego2_and_nds_are_optional), so they are not in this list.
-    for s in ["pip", "idm", "spout", "vss", "isc", "evr", "am1", "am2", "inj1", "vcal", "vpwr", "maf", "tp", "ect", "act", "ego1", "evp"] {
+    // ego2 and nds are optional (ego2_and_nds_are_optional), so they are not in this list; nor
+    // are vss, bp, evr, vcal, vpwr and evp since the RUTH engine profile (EEC-V): an optional
+    // signal GUFB still names elsewhere is refused there (below).
+    for s in ["pip", "idm", "spout", "isc", "am1", "am2", "inj1", "maf", "tp", "ect", "act", "ego1"] {
         cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s}")));
+    }
+    cases.push((remove_key(t, "signals", "vss"), Capability::Engine, "plant.driven_hsi naming signals on hsi pins".into()));
+    cases.push((remove_key(t, "signals", "evp"), Capability::Engine, "plant.driven_ad naming signals on ad or ext pins".into()));
+    for s in ["vcal", "vpwr"] {
+        let input = if s == "vcal" { "vcal_counts" } else { "vpwr_volts_per_count" };
+        cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s} with plant.inputs.{input}")));
     }
     for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
         let no_role = remove_key(&remove_key(t, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
@@ -275,11 +289,13 @@ fn declared_capability_needs_its_fields() {
     for (text, c, what) in &cases {
         refused(text, &format!("capability.{}", c.name()), what);
     }
-    // engine needs bench and dashboard.
+    // engine needs bench; not dashboard since the RUTH engine profile (an engine whose readings
+    // are not mapped yet).
     let no_bench = edit(t, "\"dashboard\", \"bench\", \"engine\"", "\"dashboard\", \"engine\"");
     refused(&no_bench, "capability.engine", "the bench capability");
     let no_dash = edit(t, "\"self_test\", \"dashboard\", \"bench\"", "\"self_test\", \"bench\"");
-    refused(&no_dash, "capability.engine", "the dashboard capability");
+    let l = parse(&no_dash).unwrap_or_else(|r| panic!("{r}"));
+    assert!(l.profile.engine.is_some() && l.profile.dashboard.is_none());
     // An undeclared capability is absent even with its sections present, and missing entries are
     // then not refused.
     let partial = remove_key(&edit(t, "\"engine\", \"phase\"]", "\"engine\"]"), "phase", "fn018");
@@ -1026,7 +1042,13 @@ fn isc_may_be_an_hso_duty() {
     let dco = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dco:0\"")).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(dco.profile.engine.unwrap().isc, Pin::Dco(0));
     for pin in ["bidi:7", "ad:13", "port_out:0x092F.6"] {
-        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso, hso or dco pin");
+        refused(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\"")), "capability.engine", "engine needs signal.isc on an lso, hso, dco or dev pin");
+    }
+    // A device channel (RUTH's idle-air valve, EEC-V).
+    let dev = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dev:0x0C82.2\"")).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(dev.profile.engine.unwrap().isc, Pin::Dev { addr: 0x0C82, ch: 2 });
+    for pin in ["dev:0x0C83.2", "dev:0x2000.1", "dev:1:0x0C82.1", "dev:0x0C82"] {
+        assert!(parse(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\""))).is_err(), "{pin}");
     }
 }
 
@@ -1035,11 +1057,11 @@ fn isc_may_be_an_hso_duty() {
 fn evr_may_be_a_duce_channel() {
     use eec_emu::ledger::Pin;
     let evr = "evr      = { pin = \"lso:2\"";
-    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().evr, Pin::Lso(2));
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().evr, Some(Pin::Lso(2)));
     // GUFB's OCC outputs name evr: the bench counts a DUCE channel too.
     let no_occ = text();
     let dco = parse(&edit(no_occ, evr, "evr      = { pin = \"dco:1\"")).unwrap_or_else(|r| panic!("{r}"));
-    assert_eq!(dco.profile.engine.unwrap().evr, Pin::Dco(1));
+    assert_eq!(dco.profile.engine.unwrap().evr, Some(Pin::Dco(1)));
     refused(&edit(no_occ, evr, "evr      = { pin = \"hso:12\""), "capability.engine", "engine needs signal.evr on an lso or dco pin");
     refused(&edit(text(), evr, "evr      = { pin = \"dco:8\""), "signal.evr.pin", "dco takes 0-7");
 }
@@ -1076,7 +1098,7 @@ fn tar_and_sccs_are_optional_with_their_counts() {
         let e = parse(&t).unwrap_or_else(|r| panic!("{s}: {r}")).profile.engine.unwrap();
         assert_eq!((e.ad.tar, e.inputs.tar_counts), (None, None), "{s}");
         // The other channels keep their places.
-        assert_eq!((e.ad.vcal, e.ad.maf, e.ad.evp), (1, 6, 12));
+        assert_eq!((e.ad.vcal, e.ad.maf, e.ad.evp), (Some(1), eec_emu::ledger::AnalogIn::Ad(6), Some(12)));
     }
     let e = parse(&t).unwrap().profile.engine.unwrap();
     assert_eq!((e.ad.sccs, e.inputs.sccs_counts), (None, None));
@@ -1089,10 +1111,10 @@ fn tar_and_sccs_are_optional_with_their_counts() {
 #[test]
 fn ego2_and_nds_are_optional() {
     let e = parse(text()).unwrap().profile.engine.unwrap();
-    assert_eq!((e.ad.ego2, e.ad.nds, e.inputs.nds_neutral_counts), (Some(5), Some(10), Some(704)));
+    assert_eq!((e.ad.ego2, e.ad.nds, e.inputs.nds_neutral_counts), (Some(eec_emu::ledger::AnalogIn::Ad(5)), Some(10), Some(704)));
     let t = without_signal(text(), "ego2");
     let e = parse(&t).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
-    assert_eq!((e.ad.ego2, e.ad.ego1, e.ad.nds), (None, 11, Some(10)));
+    assert_eq!((e.ad.ego2, e.ad.ego1, e.ad.nds), (None, eec_emu::ledger::AnalogIn::Ad(11), Some(10)));
     let t = without_signal(&t, "nds").replace("[\"nds\", 704], ", "");
     refused(&t, "capability.engine", "signal.nds with plant.inputs.nds_neutral_counts");
     let t = remove_key(&remove_key(&t, "plant.inputs", "nds_neutral_counts"), "plant.inputs", "nds_in_gear_counts");
@@ -1984,4 +2006,40 @@ fn banked_scalar_reads_its_bank() {
     let boot: Vec<f64> = (0..n).map(|i| cpu.bus.mem[0x3000 + i] as f64 * table.scale).collect();
     assert_eq!(table.read(&cpu.bus), want);
     assert_ne!(want, boot, "bank 1 and the boot bank differ there");
+}
+
+/// Since the RUTH engine profile (EEC-V): the bench's BP wave and OCC are optional, each as a
+/// group; an engine may leave out VSS, BP, EVR, VCAL, VPWR and EVP; and a sensor may be a channel
+/// of an 8065's external converter (`ext:`), which the plant drives as the converter's word.
+#[test]
+fn bench_bp_and_occ_are_optional() {
+    use eec_emu::ledger::{AnalogIn, Pin};
+    let mut t = text().to_string();
+    for key in ["bp", "bp_half_period_states", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts"] {
+        t = remove_key(&t, "bench", key);
+    }
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.as_ref().unwrap();
+    assert_eq!((b.bp, b.occ.is_none()), (None, true));
+    // The engine without the 8061 inputs: drop them from the signals, driven lists and inputs.
+    for s in ["vss", "bp", "evr", "vcal", "vpwr", "evp"] {
+        t = remove_key(&t, "signals", s);
+    }
+    t = edit(&t, "driven_hsi     = { v = [\"pip\", \"bp\", \"vss\", \"idm\"]", "driven_hsi     = { v = [\"pip\", \"idm\"]");
+    t = edit(&t, "driven_ad      = { v = [\"tar\", \"vcal\", \"vpwr\", \"occ\", \"sccs\", \"ego2\", \"maf\", \"tp\", \"ect\", \"act\", \"nds\", \"ego1\", \"evp\"]", "driven_ad      = { v = [\"tar\", \"sccs\", \"ego2\", \"maf\", \"tp\", \"ect\", \"act\", \"nds\", \"ego1\"]");
+    for key in ["vcal_counts", "vpwr_volts_per_count", "maf_vcal_ratio"] {
+        t = remove_key(&t, "plant.inputs", key);
+    }
+    t = edit(&t, "koeo_ad_counts        = { v = [[\"tp\", 176], [\"nds\", 704], [\"evp\", 96]]", "koeo_ad_counts        = { v = [[\"tp\", 176], [\"nds\", 704]]");
+    // And the MAF on converter channel 1, as RUTH's.
+    t = edit(&t, "maf      = { pin = \"ad:6\"", "maf      = { pin = \"ext:1\"");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    let e = l.profile.engine.as_ref().unwrap();
+    assert_eq!((e.vss_hsi, e.bp_hsi, e.evr), (None, None, None));
+    assert_eq!((e.ad.vcal, e.ad.vpwr, e.ad.evp, e.ad.maf), (None, None, None, AnalogIn::Ext(1)));
+    assert_eq!((e.driven_ad & 1 << 6, e.driven_ext), (0, 1 << 1));
+    assert_eq!((e.inputs.vcal_counts, e.inputs.vpwr_volts_per_count, e.inputs.maf_vcal_ratio), (None, None, None));
+    // With no VCAL the MAF counts are the curve's X itself, up to the converter's word.
+    assert_eq!(e.maf_counts(0.0), e.inputs.maf_zero_flow_counts);
+    assert!(Pin::parse("ext:31").is_ok() && Pin::parse("ext:32").is_err());
 }

@@ -157,6 +157,53 @@ pub enum Pin {
     /// A duty-cycle output of the DUCE (the 81C65's duty-cycle unit): channel `n` takes its
     /// period at 0x0940 + 4n and its high time at 0x0942 + 4n, words in DUCE cycles (§4.11).
     Dco(u8),
+    /// An input of the external converter behind an 8065's I/O expander (`ext:<0-31>`): the
+    /// module reads it as the word LSI C:B after a converter command (Hx-AD; EEC-V).
+    Ext(u8),
+    /// A channel of a device behind an 8065's device window (`dev:0xHHHH.<ch>`): the module
+    /// writes the word at `addr` with the channel in its high byte and a duty (255 = full) in its
+    /// low byte, as RUTH's idle-air valve at 0x0C82 channel 2 (EEC-V; ATAFF-v5r §2.4).
+    Dev { addr: u16, ch: u8 },
+}
+
+/// An analogue input the plant drives: an A/D channel (`ad:<n>`) or a channel of the external
+/// converter behind an 8065's I/O expander (`ext:<n>`, Hx-AD).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AnalogIn {
+    Ad(usize),
+    Ext(usize),
+}
+
+impl AnalogIn {
+    /// The signal's pin as an analogue input: `ad:` or `ext:`.
+    pub fn of(pin: Pin) -> Option<AnalogIn> {
+        match pin {
+            Pin::Ad(n) => Some(AnalogIn::Ad(n as usize)),
+            Pin::Ext(n) => Some(AnalogIn::Ext(n as usize)),
+            _ => None,
+        }
+    }
+
+    /// The largest count the input carries: 10 bits on an A/D channel, the converter's word.
+    pub fn max_counts(self) -> u16 {
+        match self {
+            AnalogIn::Ad(_) => 1023,
+            AnalogIn::Ext(_) => u16::MAX,
+        }
+    }
+
+    /// Puts `counts` on the input (an A/D channel on an 8061 or 8065, a converter channel on an
+    /// 8065; a converter channel on an 8061 is ignored).
+    pub fn put(self, cpu: &mut Cpu, counts: u16) {
+        match self {
+            AnalogIn::Ad(n) => cpu.bus.periph.ad_inputs[n] = counts,
+            AnalogIn::Ext(n) => {
+                if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                    x.converter[n] = counts;
+                }
+            }
+        }
+    }
 }
 
 /// The DUCE's register block: channel `n`'s period word at `DUCE_BASE + 4n` (written as the
@@ -190,6 +237,18 @@ impl Pin {
             "lso" => Pin::Lso(num(7)?),
             "bidi" => Pin::Bidi(num(7)?),
             "dco" => Pin::Dco(num(7)?),
+            "ext" => Pin::Ext(num(31)?),
+            "dev" => {
+                let (a, c) = n.split_once('.').ok_or_else(|| format!("pin {s:?}: a device pin is dev:0xHHHH.<channel>"))?;
+                let a = Addr::parse(a)?;
+                if a.bank.is_some() || !(0x0C00..=0x0C9E).contains(&a.addr) || a.addr % 2 == 1 {
+                    return Err(format!("pin {s:?}: a device pin's word is even, in 0x0C00-0x0C9E"));
+                }
+                match c.parse::<u8>() {
+                    Ok(v) if c == v.to_string() => Pin::Dev { addr: a.addr, ch: v },
+                    _ => return Err(format!("pin {s:?}: the channel is 0-255")),
+                }
+            }
             "port_in" => {
                 let (addr, bit) = port()?;
                 Pin::PortIn { addr, bit }
@@ -199,7 +258,7 @@ impl Pin {
                 Pin::PortOut { addr, bit }
             }
             "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
-            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, port_in, port_out)")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, ext, dev, port_in, port_out)")),
         })
     }
 
@@ -211,6 +270,8 @@ impl Pin {
             Pin::Lso(_) => "lso",
             Pin::Bidi(_) => "bidi",
             Pin::Dco(_) => "dco",
+            Pin::Ext(_) => "ext",
+            Pin::Dev { .. } => "dev",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -219,8 +280,9 @@ impl Pin {
     /// The channel or bit number (for a port pin, the bit).
     pub fn number(self) -> u8 {
         match self {
-            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) => n,
+            Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) | Pin::Ext(n) => n,
             Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } => bit,
+            Pin::Dev { ch, .. } => ch,
         }
     }
 
@@ -231,10 +293,17 @@ impl Pin {
             Pin::Bidi(b) => bidi >> b & 1 == 1,
             Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
             Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
+            Pin::Dev { addr, ch } => Pin::device_duty(bus, addr, ch) > 0.0,
             // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
             Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
         }
+    }
+
+    /// A device channel's duty from the module's last write of it ([`Pin::Dev`]): the low byte
+    /// over 255; 0 before the first write, or on an 8061.
+    pub fn device_duty(bus: &Bus, addr: u16, ch: u8) -> f64 {
+        bus.x65.as_deref().and_then(|x| x.dev_channels.get(&(addr, ch))).map_or(0.0, |&d| f64::from(d) / 255.0)
     }
 
     /// DUCE channel `n`'s duty from its registers: the high time over the period (the period
@@ -251,6 +320,7 @@ impl fmt::Display for Pin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => write!(f, "{}:0x{addr:04X}.{bit}", self.space()),
+            Pin::Dev { addr, ch } => write!(f, "dev:0x{addr:04X}.{ch}"),
             p => write!(f, "{}:{}", p.space(), p.number()),
         }
     }
@@ -684,16 +754,12 @@ const OPTIONAL_READINGS: [&str; 1] = ["fuel_in_sync"];
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BenchProfile {
-    /// HSI pin of the BP square wave, and its half period in machine states.
-    pub bp_hsi: u8,
-    pub bp_half_period_states: u64,
-    /// In-range A/D counts for a KOEO run: (channel, counts).
-    pub koeo_ad: Vec<(usize, u16)>,
-    /// A/D channel of OCC, and the outputs it counts.
-    pub occ_ad: usize,
-    pub occ_outputs: Vec<Pin>,
-    pub occ_base_counts: u16,
-    pub occ_step_counts: u16,
+    /// The BP sensor's square wave; `None` for a module with no BP input (RUTH).
+    pub bp: Option<BenchBp>,
+    /// In-range input counts for a KOEO run: (A/D or converter channel, counts).
+    pub koeo_ad: Vec<(AnalogIn, u16)>,
+    /// The output current check; `None` for a module with no OCC input.
+    pub occ: Option<BenchOcc>,
     /// The fuel-pump monitor: its external input port and bit, and the output it follows;
     /// `None` for a strategy whose KOEO has no pump-monitor check (`fpm` and `fpm_follows`
     /// absent).
@@ -711,13 +777,34 @@ pub struct BenchProfile {
     pub idm_hsi: Option<u8>,
 }
 
-impl BenchProfile {
+/// The BP sensor's square wave on the bench and under the engine (§4.15).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BenchBp {
+    /// HSI pin of the BP square wave, and its half period in machine states.
+    pub hsi: u8,
+    pub half_period_states: u64,
+}
+
+/// The output current check (§4.15): an A/D channel whose counts rise with each output on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BenchOcc {
+    /// A/D channel of OCC, and the outputs it counts.
+    pub ad: usize,
+    pub outputs: Vec<Pin>,
+    pub base_counts: u16,
+    pub step_counts: u16,
+}
+
+impl BenchOcc {
     /// OCC counts for the outputs as they are now.
-    pub fn occ_counts(&self, cpu: &Cpu) -> u16 {
+    pub fn counts(&self, cpu: &Cpu) -> u16 {
         let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
-        let n = self.occ_outputs.iter().filter(|p| p.output_on(lso, bidi, &cpu.bus)).count() as u16;
-        self.occ_base_counts + self.occ_step_counts * n
+        let n = self.outputs.iter().filter(|p| p.output_on(lso, bidi, &cpu.bus)).count() as u16;
+        self.base_counts + self.step_counts * n
     }
+}
+
+impl BenchProfile {
 
     /// The fuel-pump-monitor port value for the outputs as they are now (0 without a monitor on
     /// a port).
@@ -760,17 +847,19 @@ impl FpmMirror {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlantAd {
     pub tar: Option<usize>,
-    pub vcal: usize,
-    pub vpwr: usize,
+    /// VCAL and VPWR: A/D channels on an EEC-IV; `None` for a module that has neither (RUTH).
+    pub vcal: Option<usize>,
+    pub vpwr: Option<usize>,
     pub sccs: Option<usize>,
-    pub ego2: Option<usize>,
-    pub maf: usize,
-    pub tp: usize,
-    pub ect: usize,
-    pub act: usize,
+    pub ego2: Option<AnalogIn>,
+    pub maf: AnalogIn,
+    pub tp: AnalogIn,
+    pub ect: AnalogIn,
+    pub act: AnalogIn,
     pub nds: Option<usize>,
-    pub ego1: usize,
-    pub evp: usize,
+    pub ego1: AnalogIn,
+    /// The EGR valve position input; `None` without EGR feedback.
+    pub evp: Option<usize>,
 }
 
 /// The module's input network and the resting values the plant drives (`[plant.inputs]`).
@@ -778,14 +867,18 @@ pub struct PlantAd {
 pub struct PlantInputs {
     /// With `signal.tar` only.
     pub tar_counts: Option<u16>,
-    pub vcal_counts: u16,
-    pub vpwr_volts_per_count: f64,
+    /// With `signal.vcal` only.
+    pub vcal_counts: Option<u16>,
+    /// With `signal.vpwr` only.
+    pub vpwr_volts_per_count: Option<f64>,
     /// With `signal.sccs` only.
     pub sccs_counts: Option<u16>,
     /// With `signal.nds` only.
     pub nds_neutral_counts: Option<u16>,
     pub nds_in_gear_counts: Option<u16>,
-    pub maf_vcal_ratio: f64,
+    /// MAF counts over VCAL's (the module's ratiometric MAF reading); with `signal.vcal` only,
+    /// so a MAF without VCAL reads its counts straight (RUTH's converter channel).
+    pub maf_vcal_ratio: Option<f64>,
     pub ego_inverted: bool,
     /// The MAF sensor's output below the curve (no flow), counts; 117 when the key is absent.
     pub maf_zero_flow_counts: u16,
@@ -881,19 +974,24 @@ impl PlantCurve {
 pub struct EngineProfile {
     pub pip_hsi: u8,
     pub idm_hsi: u8,
-    pub vss_hsi: u8,
-    pub bp_hsi: u8,
+    /// Road speed and barometric pressure on HSI pins; `None` for a module that reads neither
+    /// there (RUTH counts road speed in its device window and has no BP sensor).
+    pub vss_hsi: Option<u8>,
+    pub bp_hsi: Option<u8>,
     pub spark_hso: u8,
     /// HSO channel of each injector from 1, and the fuel-side bank it feeds.
     pub inj_hso: Vec<u8>,
     pub inj_bank: Vec<u8>,
-    /// HSI pins and A/D channels the plant drives (masks).
+    /// HSI pins, A/D channels and converter channels the plant drives (masks).
     pub driven_hsi: u8,
     pub driven_ad: u16,
+    pub driven_ext: u32,
     pub ad: PlantAd,
-    /// The EGR vacuum regulator's drive (`signal.evr`): an LSO bit or a DUCE channel.
-    pub evr: Pin,
-    /// The idle-air valve's drive: an LSO bit, an HSO channel or a DUCE channel (`signal.isc`).
+    /// The EGR vacuum regulator's drive (`signal.evr`): an LSO bit or a DUCE channel; `None`
+    /// without one.
+    pub evr: Option<Pin>,
+    /// The idle-air valve's drive: an LSO bit, an HSO channel, a DUCE channel or a device
+    /// channel (`signal.isc`).
     pub isc: Pin,
     /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each;
     /// `None` for a strategy that names neither (no thermactor air).
@@ -966,19 +1064,28 @@ impl EngineProfile {
     /// above it, 977. Those two are the plant sensor's, not the strategy's.
     pub fn maf_counts(&self, units: f64) -> u16 {
         let c = &self.maf;
-        let per_count = self.inputs.maf_vcal_ratio / self.inputs.vcal_counts as f64;
+        let per_count = match (self.inputs.maf_vcal_ratio, self.inputs.vcal_counts) {
+            (Some(r), Some(v)) => r / v as f64,
+            _ => 1.0,
+        };
+        let max = self.ad.maf.max_counts();
         for w in c.raw.windows(2) {
             let ((x0, y0), (x1, y1)) = ((c.x(w[0].0), c.y(w[0].1)), (c.x(w[1].0), c.y(w[1].1)));
             if y0 > y1 && units <= y0 && units >= y1 {
                 let x = x1 + (units - y1) * (x0 - x1) / (y0 - y1);
-                return (x / per_count).round().clamp(0.0, 1023.0) as u16;
+                return (x / per_count).round().clamp(0.0, f64::from(max)) as u16;
             }
         }
         let floor = c.raw.last().map_or(0.0, |p| c.y(p.1));
         if units < floor {
             self.inputs.maf_zero_flow_counts
         } else {
-            977
+            // Above the curve: its top X, as the sensor saturates (977 counts on the 8061's
+            // 1023-count scale before EEC-V; the curve's own top on a converter channel).
+            match self.ad.maf {
+                AnalogIn::Ad(_) => 977,
+                AnalogIn::Ext(_) => c.raw.first().map_or(max, |p| (c.x(p.0) / per_count).round().clamp(0.0, f64::from(max)) as u16),
+            }
         }
     }
 
@@ -2692,8 +2799,9 @@ impl LedgerRef {
     }
 
     /// `engine` requires `dashboard`.
-    pub fn dashboard(&self) -> &DashboardProfile {
-        self.0.profile.dashboard.as_ref().expect("engine requires dashboard")
+    /// The module's dashboard readings; `None` for an engine profile with none mapped (RUTH).
+    pub fn dashboard(&self) -> Option<&DashboardProfile> {
+        self.0.profile.dashboard.as_ref()
     }
 }
 
@@ -4759,21 +4867,43 @@ impl<'t> Walker<'t> {
         let bench = if has(Capability::Bench) {
             let c = Capability::Bench;
             need(self, c, has_bench, "[bench]".into());
-            let bp = b_bp.as_deref().and_then(|n| sig_pin(n, "hsi"));
-            need(self, c, bp.is_some(), "bench.bp naming a signal on an hsi pin".into());
-            need(self, c, b_half.is_some(), "bench.bp_half_period_states".into());
-            let koeo: Option<Vec<(usize, u16)>> = b_koeo.as_ref().and_then(|v| v.iter().map(|(n, k)| sig_pin(n, "ad").map(|ch| (ch as usize, *k as u16))).collect());
-            need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
-            let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
-            need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
+            // BP is optional, bp and its half period together (a module with no BP input).
+            let bp: Option<Option<BenchBp>> = match (b_bp.is_some(), b_half) {
+                (false, None) => Some(None),
+                (true, Some(half)) => {
+                    let hsi = b_bp.as_deref().and_then(|n| sig_pin(n, "hsi"));
+                    need(self, c, hsi.is_some(), "bench.bp naming a signal on an hsi pin".into());
+                    hsi.map(|hsi| Some(BenchBp { hsi, half_period_states: half as u64 }))
+                }
+                _ => {
+                    need(self, c, false, "bench.bp and bench.bp_half_period_states together, or neither".into());
+                    None
+                }
+            };
+            let koeo: Option<Vec<(AnalogIn, u16)>> = b_koeo.as_ref().and_then(|v| v.iter().map(|(n, k)| sig(n).and_then(|s| AnalogIn::of(s.pin)).map(|a| (a, *k as u16))).collect());
+            need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad or ext pins".into());
             // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE, HSO and
             // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
             let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
             let occ_output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
-            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(occ_output).collect());
-            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins".into());
-            need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
-            need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
+            // OCC is optional, its four keys together (a module with no output current check).
+            let occ: Option<Option<BenchOcc>> = match (b_occ.is_some(), b_occ_outputs.is_some(), b_base, b_step) {
+                (false, false, None, None) => Some(None),
+                (true, true, Some(base), Some(step)) => {
+                    let ad = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
+                    need(self, c, ad.is_some(), "bench.occ naming a signal on an ad pin".into());
+                    let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(occ_output).collect());
+                    need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins".into());
+                    match (ad, outs) {
+                        (Some(ad), Some(outputs)) => Some(Some(BenchOcc { ad: ad as usize, outputs, base_counts: base as u16, step_counts: step as u16 })),
+                        _ => None,
+                    }
+                }
+                _ => {
+                    need(self, c, false, "bench.occ, bench.occ_outputs, bench.occ_base_counts and bench.occ_step_counts together, or none".into());
+                    None
+                }
+            };
             // The pump monitor is optional, fpm and fpm_follows together.
             let fpm_mirror: Option<Option<FpmMirror>> = match (b_fpm.is_some(), b_fpm_follows.is_some()) {
                 (false, false) => Some(None),
@@ -4800,15 +4930,11 @@ impl<'t> Walker<'t> {
             let hsi_low: Option<Vec<u8>> = b_hsi_low.as_ref().map_or(Some(Vec::new()), |v| v.iter().map(|n| sig_pin(n, "hsi")).collect());
             let idm_hsi = b_idm_half.and_then(|_| sig_pin("idm", "hsi"));
             let idm_ok = b_idm_half.is_none() || idm_hsi.is_some();
-            match (bp, b_half, koeo, occ, outs, b_base, b_step, fpm_mirror, hsi_low, idm_ok) {
-                (Some(bp_hsi), Some(half), Some(koeo_ad), Some(occ_ad), Some(occ_outputs), Some(base), Some(step), Some(fpm), Some(koeo_hsi_low), true) => Some(BenchProfile {
-                    bp_hsi,
-                    bp_half_period_states: half as u64,
+            match (bp, koeo, occ, fpm_mirror, hsi_low, idm_ok) {
+                (Some(bp), Some(koeo_ad), Some(occ), Some(fpm), Some(koeo_hsi_low), true) => Some(BenchProfile {
+                    bp,
                     koeo_ad,
-                    occ_ad: occ_ad as usize,
-                    occ_outputs,
-                    occ_base_counts: base as u16,
-                    occ_step_counts: step as u16,
+                    occ,
                     fpm,
                     koeo_hsi_low,
                     koeo_idm_half_period_states: b_idm_half.map(|h| h as u64),
@@ -4823,8 +4949,9 @@ impl<'t> Walker<'t> {
         // engine
         let engine = if has(Capability::Engine) {
             let c = Capability::Engine;
+            // The dashboard is its own capability: an engine runs without the module's readings
+            // mapped (RUTH, EEC-V), and the Dashboard gate says so.
             need(self, c, has(Capability::Bench), "the bench capability".into());
-            need(self, c, has(Capability::Dashboard), "the dashboard capability".into());
             let pin_of = |w: &mut Walker, n: &str, space: &str| -> Option<u8> {
                 let p = sig_pin(n, space);
                 need(w, c, p.is_some(), format!("signal.{n} on an {space} pin"));
@@ -4838,8 +4965,10 @@ impl<'t> Walker<'t> {
             };
             let pip = pin_of(self, "pip", "hsi");
             let idm = pin_of(self, "idm", "hsi");
-            let vss = pin_of(self, "vss", "hsi");
-            let bp = pin_of(self, "bp", "hsi");
+            // VSS and BP are optional (a module that reads neither on an HSI pin); named, each is
+            // on one.
+            let vss = if sig("vss").is_some() { pin_of(self, "vss", "hsi").map(Some) } else { Some(None) };
+            let bp = if sig("bp").is_some() { pin_of(self, "bp", "hsi").map(Some) } else { Some(None) };
             // The spark signal is the one `output` names ("spout" or "saw"), by its name or an
             // alias (A9L's SAW is its SPOUT pin, §4.11); without `output` its own refusal stands.
             let spark = g_output.as_deref().and_then(|o| {
@@ -4847,8 +4976,8 @@ impl<'t> Walker<'t> {
                 need(self, c, p.is_some(), format!("signal.{o} on an hso pin"));
                 p
             });
-            let isc = pin_in(self, "isc", &["lso", "hso", "dco"], "an lso, hso or dco pin");
-            let evr = pin_in(self, "evr", &["lso", "dco"], "an lso or dco pin");
+            let isc = pin_in(self, "isc", &["lso", "hso", "dco", "dev"], "an lso, hso, dco or dev pin");
+            let evr = if sig("evr").is_some() { pin_in(self, "evr", &["lso", "dco"], "an lso or dco pin").map(Some) } else { Some(None) };
             // The thermactor pair is optional, both or neither.
             let (am1, am2) = match (sig("am1").is_some(), sig("am2").is_some()) {
                 (false, false) => (Some(None), Some(None)),
@@ -4863,11 +4992,27 @@ impl<'t> Walker<'t> {
                     (None, None)
                 }
             };
-            let ad_names = ["vcal", "vpwr", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"];
-            // EGO2 and NDS are optional (a strategy with one HEGO and no neutral-drive input);
-            // a missing one reads as channel 0 here and is dropped below.
-            let ad: Vec<Option<u8>> = ad_names.iter().map(|&n| if matches!(n, "ego2" | "nds") && sig(n).is_none() { Some(0) } else { pin_of(self, n, "ad") }).collect();
-            let ego2_named = sig("ego2").is_some();
+            // A/D-only inputs: VCAL, VPWR, NDS and EVP, each optional (an EEC-V module may have
+            // none of them); named, each is on an ad pin. A missing one reads as None.
+            let ad_only = |w: &mut Walker, n: &str| -> Option<Option<usize>> {
+                if sig(n).is_none() {
+                    Some(None)
+                } else {
+                    pin_of(w, n, "ad").map(|p| Some(p as usize))
+                }
+            };
+            let (vcal, vpwr, nds, evp) = (ad_only(self, "vcal"), ad_only(self, "vpwr"), ad_only(self, "nds"), ad_only(self, "evp"));
+            // The sensors on an ad pin or an ext pin (an 8065's external converter, Hx-AD);
+            // EGO2 is optional.
+            let analog = |w: &mut Walker, n: &str| -> Option<AnalogIn> {
+                let a = sig(n).and_then(|s| AnalogIn::of(s.pin));
+                need(w, c, a.is_some(), format!("signal.{n} on an ad or ext pin"));
+                a
+            };
+            let (maf_in, tp_in, ect_in, act_in, ego1_in) = (analog(self, "maf"), analog(self, "tp"), analog(self, "ect"), analog(self, "act"), analog(self, "ego1"));
+            let ego2_in = if sig("ego2").is_some() { analog(self, "ego2").map(Some) } else { Some(None) };
+            let vcal_named = sig("vcal").is_some();
+            let vpwr_named = sig("vpwr").is_some();
             let nds_named = sig("nds").is_some();
             // TAR and SCCS are optional, each together with its resting count.
             let optional_ad = |w: &mut Walker, n: &str, count: Option<i64>| -> Option<Option<(usize, u16)>> {
@@ -4892,10 +5037,23 @@ impl<'t> Walker<'t> {
             need(self, c, pl_cyls.as_ref().is_none_or(|v| v.len() == inj.len()), "plant.injector_cylinders with one entry per injector".into());
             let dhsi: Option<u8> = pl_dhsi.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "hsi")).try_fold(0u8, |m, p| p.map(|p| m | 1 << p)));
             need(self, c, dhsi.is_some(), "plant.driven_hsi naming signals on hsi pins".into());
-            let dad: Option<u16> = pl_dad.as_ref().and_then(|v| v.iter().map(|n| sig_pin(n, "ad")).try_fold(0u16, |m, p| p.map(|p| m | 1 << p)));
-            need(self, c, dad.is_some(), "plant.driven_ad naming signals on ad pins".into());
+            // The analogue inputs the plant drives: A/D channels and converter channels.
+            let driven: Option<(u16, u32)> = pl_dad.as_ref().and_then(|v| {
+                v.iter().map(|n| sig(n).and_then(|s| AnalogIn::of(s.pin))).try_fold((0u16, 0u32), |(a, e), p| match p? {
+                    AnalogIn::Ad(n) => Some((a | 1 << n, e)),
+                    AnalogIn::Ext(n) => Some((a, e | 1 << n)),
+                })
+            });
+            need(self, c, driven.is_some(), "plant.driven_ad naming signals on ad or ext pins".into());
             need(self, c, pl_ppr.is_some(), "plant.pips_per_rev".into());
-            need(self, c, i_vcal.is_some(), "plant.inputs.vcal_counts".into());
+            // VCAL's counts and the MAF ratio go with signal.vcal; the VPWR scale with signal.vpwr.
+            for (k, named, v) in [("vcal_counts", vcal_named, i_vcal.is_some()), ("maf_vcal_ratio", vcal_named, i_ratio.is_some()), ("vpwr_volts_per_count", vpwr_named, i_vpwr.is_some())] {
+                if named {
+                    need(self, c, v, format!("plant.inputs.{k}"));
+                } else {
+                    need(self, c, !v, format!("signal.{} with plant.inputs.{k}", if k == "vpwr_volts_per_count" { "vpwr" } else { "vcal" }));
+                }
+            }
             // The NDS levels go exactly with signal.nds.
             for (k, v) in [("nds_neutral_counts", i_ndsn), ("nds_in_gear_counts", i_ndsg)] {
                 if nds_named {
@@ -4904,8 +5062,6 @@ impl<'t> Walker<'t> {
                     need(self, c, v.is_none(), format!("signal.nds with plant.inputs.{k}"));
                 }
             }
-            need(self, c, i_vpwr.is_some(), "plant.inputs.vpwr_volts_per_count".into());
-            need(self, c, i_ratio.is_some(), "plant.inputs.maf_vcal_ratio".into());
             need(self, c, i_ego.is_some(), "plant.inputs.ego_inverted".into());
             let ego_network = match (i_ego_zero, i_ego_gain, pit.get("ego_zero_counts").is_some() || pit.get("ego_counts_per_volt").is_some()) {
                 (Some(z), Some(g), _) => Some(Some((z, g))),
@@ -4949,11 +5105,10 @@ impl<'t> Walker<'t> {
             let maf = curve(self, "maf.curve");
             let thermistor = curve(self, "thermistor.curve");
             let dead_time = curve(self, "injectors.dead_time");
-            let all_ad: Option<Vec<u8>> = ad.into_iter().collect();
             let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
             (|| {
-                let a = all_ad?;
                 let (tar, sccs) = (tar?, sccs?);
+                let (driven_ad, driven_ext) = driven?;
                 Some(EngineProfile {
                     pip_hsi: pip?,
                     idm_hsi: idm?,
@@ -4963,20 +5118,21 @@ impl<'t> Walker<'t> {
                     inj_hso: inj_hso?,
                     inj_bank: pl_banks.clone()?,
                     driven_hsi: dhsi?,
-                    driven_ad: dad?,
+                    driven_ad,
+                    driven_ext,
                     ad: PlantAd {
                         tar: tar.map(|t| t.0),
-                        vcal: a[0] as usize,
-                        vpwr: a[1] as usize,
+                        vcal: vcal?,
+                        vpwr: vpwr?,
                         sccs: sccs.map(|t| t.0),
-                        ego2: ego2_named.then_some(a[2] as usize),
-                        maf: a[3] as usize,
-                        tp: a[4] as usize,
-                        ect: a[5] as usize,
-                        act: a[6] as usize,
-                        nds: nds_named.then_some(a[7] as usize),
-                        ego1: a[8] as usize,
-                        evp: a[9] as usize,
+                        ego2: ego2_in?,
+                        maf: maf_in?,
+                        tp: tp_in?,
+                        ect: ect_in?,
+                        act: act_in?,
+                        nds: nds?,
+                        ego1: ego1_in?,
+                        evp: evp?,
                     },
                     evr: evr?,
                     isc: isc?,
@@ -4988,12 +5144,12 @@ impl<'t> Walker<'t> {
                     pips_per_rev: pl_ppr? as u8,
                     inputs: PlantInputs {
                         tar_counts: tar.map(|t| t.1),
-                        vcal_counts: i_vcal? as u16,
-                        vpwr_volts_per_count: i_vpwr?,
+                        vcal_counts: i_vcal.map(|v| v as u16),
+                        vpwr_volts_per_count: i_vpwr,
                         sccs_counts: sccs.map(|t| t.1),
                         nds_neutral_counts: if nds_named { Some(i_ndsn? as u16) } else { None },
                         nds_in_gear_counts: if nds_named { Some(i_ndsg? as u16) } else { None },
-                        maf_vcal_ratio: i_ratio?,
+                        maf_vcal_ratio: i_ratio,
                         ego_inverted: i_ego?,
                         ego_network: ego_network?,
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),

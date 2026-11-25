@@ -310,16 +310,20 @@ fn pins_and_constants_equal_the_frozen_rust() {
     let l = gufb();
     let e = engine_profile();
     // engine::pins on ecfc395.
-    assert_eq!((e.pip_hsi, e.bp_hsi, e.vss_hsi, e.idm_hsi), (0, 2, 6, 7));
+    assert_eq!((e.pip_hsi, e.bp_hsi, e.vss_hsi, e.idm_hsi), (0, Some(2), Some(6), 7));
     assert_eq!(e.driven_hsi, 1 << 0 | 1 << 2 | 1 << 6 | 1 << 7);
     assert_eq!(e.spark_hso, 5);
     assert_eq!(e.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
     let a = e.ad;
     // TAR and SCCS are optional in the format (EDIS E4 S6); GUFB names both.
-    assert_eq!([a.tar.unwrap(), a.vcal, a.vpwr, a.sccs.unwrap(), a.ego2.unwrap(), a.maf, a.tp, a.ect, a.act, a.nds.unwrap(), a.ego1, a.evp], [0x0, 0x1, 0x2, 0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC]);
-    assert_eq!(e.driven_ad, 0x1FFF);
+    // VCAL, VPWR and EVP are optional since the RUTH engine profile (EEC-V); the sensors are
+    // A/D channels or converter channels, GUFB's all A/D.
+    use eec_emu::ledger::AnalogIn::Ad;
+    assert_eq!([a.tar, a.vcal, a.vpwr, a.sccs, a.nds, a.evp], [Some(0x0), Some(0x1), Some(0x2), Some(0x4), Some(0xA), Some(0xC)]);
+    assert_eq!([a.ego2.unwrap(), a.maf, a.tp, a.ect, a.act, a.ego1], [Ad(0x5), Ad(0x6), Ad(0x7), Ad(0x8), Ad(0x9), Ad(0xB)]);
+    assert_eq!((e.driven_ad, e.driven_ext), (0x1FFF, 0));
     // ISC is a pin since EDIS E4 S6 (an LSO bit or an HSO channel); GUFB's is LSO 3.
-    assert_eq!((e.evr, e.isc), (eec_emu::ledger::Pin::Lso(2), eec_emu::ledger::Pin::Lso(3)));
+    assert_eq!((e.evr, e.isc), (Some(eec_emu::ledger::Pin::Lso(2)), eec_emu::ledger::Pin::Lso(3)));
     // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4 (pins since EDIS E4 S6).
     assert_eq!((e.am1, e.am2), (Some(eec_emu::ledger::Pin::Bidi(3)), Some(eec_emu::ledger::Pin::Bidi(4))));
     assert_eq!(e.inj_cylinders, None);
@@ -332,10 +336,10 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(e.pips_per_rev, 4);
     // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.
     let i = &e.inputs;
-    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (Some(700), 512, Some(690), Some(704), Some(980)));
+    assert_eq!((i.tar_counts, i.vcal_counts, i.sccs_counts, i.nds_neutral_counts, i.nds_in_gear_counts), (Some(700), Some(512), Some(690), Some(704), Some(980)));
     assert_eq!(i.maf_zero_flow_counts, 117);
-    assert_eq!(i.vpwr_volts_per_count.to_bits(), 0.02737f64.to_bits());
-    assert_eq!(i.maf_vcal_ratio / i.vcal_counts as f64, 20.0);
+    assert_eq!(i.vpwr_volts_per_count.unwrap().to_bits(), 0.02737f64.to_bits());
+    assert_eq!(i.maf_vcal_ratio.unwrap() / i.vcal_counts.unwrap() as f64, 20.0);
     assert!(i.ego_inverted);
     assert_eq!(l.function_for_role("maf.curve").unwrap().def.y_scale.to_bits(), 0.3168f64.to_bits());
     // Ignition: engine::a9l_cal.
@@ -349,12 +353,12 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
     // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, BenchPlant ports.
     let b = l.profile.bench.as_ref().unwrap();
-    assert_eq!(b.bp_hsi, 2);
-    assert_eq!(b.bp_half_period_states, 15_700);
-    assert_eq!(b.koeo_ad, [(0x7, 0x0B0), (0xA, 0x2C0), (0xC, 0x060)]);
-    assert_eq!(b.occ_ad, 3);
+    assert_eq!(b.bp, Some(eec_emu::ledger::BenchBp { hsi: 2, half_period_states: 15_700 }));
+    assert_eq!(b.koeo_ad, [(Ad(0x7), 0x0B0), (Ad(0xA), 0x2C0), (Ad(0xC), 0x060)]);
+    let occ = b.occ.as_ref().expect("GUFB's OCC");
+    assert_eq!(occ.ad, 3);
     assert_eq!(b.fpm.as_ref().map(|f| f.line), Some(eec_emu::ledger::FpmLine::Port { addr: 0x0930, bit: 2 }));
-    assert_eq!(b.occ_outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
+    assert_eq!(occ.outputs.iter().filter_map(|p| if let eec_emu::ledger::Pin::PortOut { addr, .. } = p { Some(*addr) } else { None }).collect::<Vec<_>>(), [0x092F; 2]);
     // Self-test: STO is LSO bit 5 (session.rs A9L_STO_BIT), STI is HSI 3 (a9l_pins::STI_GROUNDED
     // = 0xF7), the lamp is the STO line (ui labels mil_bit).
     let st = l.profile.self_test.as_ref().unwrap();
@@ -454,7 +458,7 @@ fn bench_models_equal_the_frozen_rust() {
         cpu.bus.periph.bidir_out = 0xE5 | bidi;
         cpu.bus.mem[0x092F] = 0xF9 | ext;
         let (want_occ, want_fpm) = (frozen::occ(&cpu), frozen::fpm(&cpu));
-        assert_eq!(b.occ_counts(&cpu), want_occ, "outputs {n:05b}");
+        assert_eq!(b.occ.as_ref().unwrap().counts(&cpu), want_occ, "outputs {n:05b}");
         assert_eq!(b.fpm_port_value(&cpu), want_fpm, "outputs {n:05b}");
         cpu.bus.periph.ad_inputs[3] = 0;
         common::bench().update(&mut cpu);
