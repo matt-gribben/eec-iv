@@ -17,3 +17,7 @@ ratio 2.6 2000 rpm WOT, 63 mm x 0.8 throttle: p_bi 99.6 p_im 159.6 kPa
 ratio 2.6 3000 rpm WOT, 63 mm x 0.8 throttle: p_bi 97.6 p_im 177.5 kPa
 ratio 2.6 4000 rpm WOT, 63 mm x 0.8 throttle: p_bi 94.3 p_im 188.1 kPa
 ratio 2.6 5000 rpm WOT, 63 mm x 0.8 throttle: p_bi 90.3 p_im 194.1 kPa
+# python3 -I review_d8_overrun.py <tools>
+valve 0.2: area 1.398e-05 m2; 800 rpm p_im 19.2 kPa (divider 19.2); 3000 rpm overrun p_im 9.1 kPa (divider 6.0), gap +3.2 kPa
+valve 0.3: area 1.917e-05 m2; 800 rpm p_im 24.1 kPa (divider 24.1); 3000 rpm overrun p_im 10.6 kPa (divider 7.8), gap +2.8 kPa
+valve 0.5: area 2.807e-05 m2; 800 rpm p_im 32.3 kPa (divider 32.3); 3000 rpm overrun p_im 13.0 kPa (divider 11.3), gap +1.7 kPa

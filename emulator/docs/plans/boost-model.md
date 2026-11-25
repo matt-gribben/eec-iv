@@ -9,9 +9,10 @@ is the pointer to re-find after the merge. This is a read-only plan: no cargo an
 was made for it.
 
 `edis-e4` moved on while this plan was written: eb4a3e5 and 0964496 (the T4J1 profile review)
-add seven T4J1 tests, change `t4j1_koeo_with_the_engine_plant` (codes 111, 10, 111) and
-`routines_t4j1_koeo` (now passing), and add the pump-monitor line to `drive_inputs`
-(`engine.rs`, after `physics`; the line numbers above it hold). B2's T4J1 test list is at
+add six T4J1 tests, change `t4j1_koeo_with_the_engine_plant` (codes 111, 10, 111) and
+`routines_t4j1_koeo` (now passing), and add the pump-monitor line to `drive_inputs` (`engine.rs`:
+one comment line at `for_ledger`, :968, so every `engine.rs` line cited below is one higher at
+0964496, and 23 more inside `drive_inputs`, after `physics`). B2's T4J1 test list is at
 0964496; the build re-checks it after the eecv-prep merge (B2).
 
 Sources (the evidence, copied into `docs/plans/evidence/boost/`):
@@ -25,7 +26,7 @@ Sources (the evidence, copied into `docs/plans/evidence/boost/`):
 - `code.md`: the code survey of the plant, ledger, UI and tests at 93c759f, and main's X2;
 - `tools/`: the read-only ROM scripts (run from the repository root with `python3 -I`), the
   prototype `model_proto.py` and its outputs `proto-output.txt`, `proto-substep-output.txt`, and
-  the D8 review checks `review_d8.py`, `review_d8_bore.py` (argument: the `tools/` folder) with
+  the D8 review checks `review_d8.py`, `review_d8_bore.py`, `review_d8_overrun.py` (argument: the `tools/` folder) with
   their output `review-d8-output.txt`.
 
 Also: `docs/plans/evidence/edis-e4/build-plan.md` (format and standing rules),
@@ -412,8 +413,12 @@ bypass is closed at each crank, which is physical.
   labelled in the file); for the 3.8 SC the bore is 63 mm (SF-BLOW, FACT), so 2.494e-3 m². Only
   the closed-throttle areas (idle valve and throttle leakage) are fitted: with the compressor or
   blower replaced by a pass-through, steady MAP at warm idle (800 rpm, closed throttle, the idle
-  valve at the legacy plant's warm-idle duty) and on a closed-throttle overrun at 3000 rpm equals
-  the legacy divider's within 2 kPa. So a charged engine idles where the NA plant idled it. The
+  valve at the legacy plant's warm-idle duty) equals the legacy divider's within 2 kPa. So a
+  charged engine idles where the NA plant idled it. A closed-throttle overrun at 3000 rpm is
+  reported beside the divider, not asserted: with one closed area the prototype pass-through
+  sits 1.7-3.2 kPa above the divider there (valve 0.5 to 0.2: the divider 11.3-6.0 kPa, the pass-through 13.0-9.1,
+  `tools/review_d8_overrun.py`), because the cylinder's pressure-ratio VE term falls at deep
+  vacuum and the divider has none (INFERENCE). The
   charged path's WOT breathing deliberately differs from the legacy divider, as engine-physics'
   EP3 boundary already allows (D3): the divider's WOT vacuum (0.941 baro at 800 rpm, 0.810 at
   3000, 0.739 at 4500; area 2.04 against 1.6e-4·rpm) is the legacy plant's shape, not a
@@ -590,9 +595,9 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     steady; explicit 0.1 ms sub-steps agree within 1.5 kPa (the D4 cross-check).
   - `passthrough_meets_the_legacy_divider`: a test-local `Passthrough` on 3.8 L and 2.0 L
     geometry with explicit idle-valve and leakage areas (constants in the test, found by the
-    test's own bisection) holds steady MAP at 800 rpm closed throttle and on a 3000 rpm
-    closed-throttle overrun within 2 kPa of the legacy divider at the same rpm and valve; no
-    engine row is read (no row has a `[boost]` in B1). The per-engine check of D8's idle rule
+    test's own bisection) holds steady MAP at 800 rpm closed throttle within 2 kPa of the
+    legacy divider at the same rpm and valve, and reports the 3000 rpm closed-throttle overrun
+    beside the divider's (no assert, D8); no engine row is read (no row has a `[boost]` in B1). The per-engine check of D8's idle rule
     is B2's (`t4j1_charged_path_idles_where_the_na_plant_did`) and B3's
     (`anti_charged_path_idles_where_the_na_plant_did`), where the `[boost]` data exists.
   - `defs_files.rs`: a `[boost]` section parses with labels; one without a label is refused.
@@ -650,9 +655,12 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     own run on an image patched before the machine is built (`machine_with_rom`, as
     `t4j1_full_load_mixture_is_its_wot_table` patches 0xE0D4): [0xE71A] and [0xE71C] = 0xFFFF
     with the enable [0xE718] left at 1, so every pass takes the clear at 0xD083 (`71 ef 46`):
-    `jc` at 0xD076 and `jnc` at 0xD07C test ≥, and neither word reaches 0xFFFF (0x037C only
-    through the overflow saturation at 0x8488/0x849D, air far above the MAF's 3556-count top;
-    R9A = TP − closed, 0x797E-0x7986, at most 0xFFC0). At 60 % throttle and 3000 rpm LSO 4 is
+    `jc` at 0xD076 and `jnc` at 0xD07C test ≥, so only a word at 0xFFFF would set it. 0x037C is
+    air in units where 7169 is Load 1.0, so 0xFFFF is Load 9.1, far above the MAF's 3556-count
+    top; each path into its store at 0x84A3 (the 0x037E copy at 0x8467, the cranking path
+    0x8435-0x845F, the product at 0x8470-0x849D) reaches 0xFFFF only by an overflow
+    saturation. R9A = TP − closed (0x797E-0x7986, clamped at 0); its top is not traced
+    (INFERENCE: an A/D reading below 0xFFFF). At 60 % throttle and 3000 rpm LSO 4 is
     off on every sample and the bypass follows vacuum alone. Not by a zero enable: [0xE718] = 0
     returns at 0xD069 (`df 1b`, je 0xD086 ret) before either write, so R46.4 keeps its last
     state (FACT, bytes; R46 reaches the pins unmasked, 0x593C-0x5949), which after a 100 %
@@ -664,9 +672,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
   - `defs_files`/`engine_any1.rs:41`: the 3.8 SC row equals its `[boost]`.
   - `t4j1_charged_path_idles_where_the_na_plant_did` (D8's idle rule on the 3.8 SC row): with the
     blower replaced by the pass-through, steady MAP at 800 rpm warm idle (the idle valve at the
-    legacy plant's warm-idle duty) and on a 3000 rpm closed-throttle overrun within 2 kPa of the
-    legacy divider; at 3000 rpm WOT the pass-through's MAP is reported beside the divider's
-    0.810 baro (no assert: the WOT throttle is the 63 mm bore's, D8).
+    legacy plant's warm-idle duty) within 2 kPa of the legacy divider; the 3000 rpm
+    closed-throttle overrun and 3000 rpm WOT are reported beside the divider's (no assert: D8).
 - **Tests changed (why: T4J1 now has a supercharger).** The list is `engine_t4j1.rs` at
   `edis-e4` 0964496. B2's first action, before code: list the file's tests on the branch after
   the eecv-prep merge and compare with this list; a test not named here is classified (named
@@ -674,7 +681,7 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
   reads WOT load, open loop or the full-load mixture is a finding: stop and report.
   - Named moves:
     - `engine_natural`'s T4J1 hash (dropped, T4J1 is charged).
-    - `routines_t4j1_wot_pull`: failing lines [16, 17, 19] → [19]. Line 16 (5500 rpm) and line 17
+    - `routines_t4j1_wot_pull`: failing lines [16, 17, 19] → [19], and the passing count (2) rises with them, pinned as run (as `routines_t4j1_koeo` went 0 → 1). Line 16 (5500 rpm) and line 17
       (airflow > 400) are expected to pass; line 19 (λ 0.75-0.98) is expected to keep failing for
       the ROM's own reason, reading about 0.65 instead of 0.749: with the load past the 1.05
       axis, Lambse is 0xE0D4's last row, 83/128 = 0.648 from 4000 rpm up. Pinned as run.
@@ -780,8 +787,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
     boost above baro; `wastegate_shut` at 4500 rpm gives ≥ target + 40 kPa; MAF counts below 2951
     and MAF load below 57344 at the early target.
   - `anti_charged_path_idles_where_the_na_plant_did`: D8's idle rule on `ANTI_TURBO` with the
-    compressor replaced by the pass-through (800 rpm warm idle and a 3000 rpm closed-throttle
-    overrun within 2 kPa of the legacy divider).
+    compressor replaced by the pass-through (800 rpm warm idle within 2 kPa of the legacy
+    divider; the 3000 rpm closed-throttle overrun reported beside it).
   - `anti_duty_reaches_the_actuator`: with [0xD448] poked (B0 item 3 decides the values), the
     plant's measured share equals the ROM's commanded duty within 1 % over 1 s.
   - `ledger_format`: `boost_solenoid` on `hso`.
