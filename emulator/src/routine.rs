@@ -57,7 +57,6 @@ use crate::cpu::{Cpu, Event};
 use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
 use crate::harness::{self, InputModel, RunSummary};
-use crate::periph::STATES_PER_SECOND;
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release};
 use crate::sto::{PulseClass, StoBlock};
@@ -1219,7 +1218,7 @@ impl BenchHost {
     /// module's power, then an instruction or unpowered time, then the phase sample). The run ends
     /// where [`ModulePower::run_end`] says, so runs sliced finer end where one run would.
     pub fn run_seconds(&mut self, seconds: f64) -> RunSummary {
-        let end = self.power.run_end(self.cpu.states, seconds);
+        let end = self.power.run_end(self.cpu.states, seconds, self.cpu.states_per_second());
         let mut s = RunSummary::default();
         while self.cpu.states < end {
             let mut sampler = Sampler { tracker: &mut self.phase, profile: self.phase_profile.as_ref() };
@@ -1253,7 +1252,7 @@ impl BenchHost {
 /// engine without one).
 impl RoutineHost for BenchHost {
     fn now_s(&self) -> f64 {
-        self.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64
+        self.cpu.bus.periph.states as f64 / self.cpu.states_per_second() as f64
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         Some(&mut self.engine)
@@ -1311,7 +1310,7 @@ impl RoutineHost for BenchHost {
         Some(phase::read(self.phase_profile.as_ref(), &self.cpu, &self.power, Some(&self.engine)))
     }
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.phase.all()
+        self.phase.all(self.cpu.states_per_second())
     }
 }
 

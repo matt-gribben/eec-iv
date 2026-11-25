@@ -19,7 +19,7 @@
 //! A code is its digits, each digit being a run of pulses.  A one-digit code reads as digit×10,
 //! so the separator (a single pulse) reads as 10.
 
-use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
+use crate::periph::{HsoEvent, PortChange};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PulseClass {
@@ -91,21 +91,22 @@ impl StoBlock {
     }
 }
 
-fn secs(state: u64) -> f64 {
-    state as f64 / STATES_PER_SECOND as f64
+fn secs(state: u64, sps: u64) -> f64 {
+    state as f64 / sps as f64
 }
 
 /// Extract ON pulses of `bit` from a port change log.  `initial` is the port value before the
-/// first logged change; `end_state` closes a pulse that is still ON.
-pub fn pulses(log: &[PortChange], bit: u8, initial: u8, end_state: u64) -> Vec<Pulse> {
+/// first logged change; `end_state` closes a pulse that is still ON. `sps` is the machine's states
+/// per second.
+pub fn pulses(log: &[PortChange], bit: u8, initial: u8, end_state: u64, sps: u64) -> Vec<Pulse> {
     assert!(bit < 8, "port bit must be 0-7");
     let m = 1u8 << bit;
     let mut on = initial & m != 0;
     let mut start = 0u64;
     let mut out = Vec::new();
     let push = |s: u64, e: u64, out: &mut Vec<Pulse>| {
-        let width = secs(e.saturating_sub(s));
-        out.push(Pulse { start: secs(s), width, class: PulseClass::of_width(width) });
+        let width = secs(e.saturating_sub(s), sps);
+        out.push(Pulse { start: secs(s, sps), width, class: PulseClass::of_width(width) });
     };
     for ch in log.iter().take_while(|c| c.state <= end_state) {
         let now = ch.value & m != 0;
@@ -141,12 +142,13 @@ pub fn hso_changes(log: &[HsoEvent], ch: u8, level: &mut bool, out: &mut Vec<Por
 }
 
 /// ON pulses of HSO channel `ch` from its commands in `log` at machine states `from..=to`, the
-/// line low at `from` (an HSO pin is low after reset); `to` closes a pulse still on.
-pub fn pulses_from_hso(log: &[HsoEvent], ch: u8, from: u64, to: u64) -> Vec<Pulse> {
+/// line low at `from` (an HSO pin is low after reset); `to` closes a pulse still on. `sps` is the
+/// machine's states per second.
+pub fn pulses_from_hso(log: &[HsoEvent], ch: u8, from: u64, to: u64, sps: u64) -> Vec<Pulse> {
     let mut changes = Vec::new();
     let in_range: Vec<HsoEvent> = log.iter().filter(|e| e.state >= from && e.state <= to).cloned().collect();
     hso_changes(&in_range, ch, &mut false, &mut changes);
-    pulses(&changes, 0, 0, to)
+    pulses(&changes, 0, 0, to, sps)
 }
 
 fn finish_code(digits: &mut Vec<u16>, codes: &mut Vec<u16>, order: [u8; 3]) {
@@ -235,6 +237,7 @@ pub fn decode_ordered(pulses: &[Pulse], order: [u8; 3]) -> Vec<StoBlock> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::periph::DEFAULT_STATES_PER_SECOND;
 
     /// Build a log from (on_seconds, off_seconds) pairs starting at `t0`.
     fn train(t0: f64, cells: &[(f64, f64)]) -> Vec<PortChange> {
@@ -279,7 +282,7 @@ mod tests {
     fn decodes_fast_and_slow_blocks() {
         let mut log = train(1.0, &encode(&[11, 10, 11], 0.005, 12.0));
         log.extend(train(5.0, &encode(&[11, 11, 10, 11, 11], 0.5, 18.0)));
-        let p = pulses(&log, 5, 0, 1_000_000_000);
+        let p = pulses(&log, 5, 0, 1_000_000_000, DEFAULT_STATES_PER_SECOND);
         let b = decode(&p);
         assert_eq!(b.len(), 2);
         assert_eq!(b[0].class, PulseClass::Fast);
@@ -293,21 +296,21 @@ mod tests {
     fn decodes_multi_code_list_and_three_digit_codes() {
         let codes = [22, 23, 34, 67, 79, 81, 10, 15];
         let log = train(0.5, &encode(&codes, 0.005, 12.0));
-        let b = decode(&pulses(&log, 5, 0, 1_000_000_000));
+        let b = decode(&pulses(&log, 5, 0, 1_000_000_000, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].codes, codes.to_vec());
         let log = train(0.5, &encode(&[111, 10, 111], 0.5, 18.0));
-        assert_eq!(decode(&pulses(&log, 5, 0, 1_000_000_000))[0].codes, vec![111, 10, 111]);
+        assert_eq!(decode(&pulses(&log, 5, 0, 1_000_000_000, DEFAULT_STATES_PER_SECOND))[0].codes, vec![111, 10, 111]);
     }
 
     #[test]
     fn late_edges_and_level() {
         // every edge up to 1 ms late still decodes
         let cells: Vec<(f64, f64)> = encode(&[23, 10, 15], 0.005, 12.0).into_iter().map(|(on, off)| (on + 0.001, off + 0.001)).collect();
-        let b = decode(&pulses(&train(0.0, &cells), 5, 0, 1_000_000_000));
+        let b = decode(&pulses(&train(0.0, &cells), 5, 0, 1_000_000_000, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].codes, vec![23, 10, 15]);
         // a pulse still on at the end becomes a Level
         let log = vec![PortChange { state: 0, value: 0x20 }];
-        let b = decode(&pulses(&log, 5, 0, 10_000_000));
+        let b = decode(&pulses(&log, 5, 0, 10_000_000, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].class, PulseClass::Level);
     }
 
@@ -320,7 +323,7 @@ mod tests {
         let sent = [591, 211, 225, 395, 262, 655, 565, 10, 125];
         let mut log = train(4.26, &encode(&sent, 0.005, 12.0));
         log.extend(train(9.0, &encode(&[159, 121], 0.5, 18.0)));
-        let p = pulses(&log, 5, 0, u64::MAX);
+        let p = pulses(&log, 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND);
         let b = decode_ordered(&p, [2, 3, 1]);
         assert_eq!(b[0].class, PulseClass::Fast);
         assert_eq!(b[0].codes, [159, 121, 522, 539, 226, 565, 556, 10, 512]);
@@ -329,7 +332,7 @@ mod tests {
         assert_eq!(decode_ordered(&p, [1, 2, 3]), decode(&p));
         assert_eq!(decode(&p)[0].codes, sent);
         // Two-digit codes are as sent.
-        let p = pulses(&train(0.0, &encode(&[23, 10, 15], 0.005, 12.0)), 5, 0, u64::MAX);
+        let p = pulses(&train(0.0, &encode(&[23, 10, 15], 0.005, 12.0)), 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND);
         assert_eq!(decode_ordered(&p, [2, 3, 1])[0].codes, [23, 10, 15]);
     }
 
@@ -362,11 +365,11 @@ mod tests {
             assert_eq!((r.state, r.high), (e.state, e.value == 1));
         }
         // The pulses: two, each from a rising to a falling change.
-        let ps = pulses_from_hso(&p.hso_log, 9, 0, p.states);
+        let ps = pulses_from_hso(&p.hso_log, 9, 0, p.states, DEFAULT_STATES_PER_SECOND);
         assert_eq!(ps.len(), 2);
         assert_eq!(ps[0].start, edges[0].state as f64 / 5e6);
         // From a state after the first rise, the line is taken low there: one pulse.
-        assert_eq!(pulses_from_hso(&p.hso_log, 9, edges[1].state, p.states).len(), 1);
+        assert_eq!(pulses_from_hso(&p.hso_log, 9, edges[1].state, p.states, DEFAULT_STATES_PER_SECOND).len(), 1);
     }
 
     #[test]
@@ -374,11 +377,11 @@ mod tests {
         // 7,000 hyper pulses then one fast pulse: no digit accounting for hyper pulses
         let mut log = train(0.0, &vec![(0.002, 0.002); 7_000]);
         log.extend(train(100.0, &[(0.005, 0.005)]));
-        let b = decode(&pulses(&log, 5, 0, u64::MAX));
+        let b = decode(&pulses(&log, 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b.last().unwrap().codes, vec![10]);
         // a 6-digit fast "code" (six digits of 8) saturates instead of overflowing
         let digits: Vec<(f64, f64)> = (0..6).flat_map(|_| vec![(0.005, 0.005); 8].into_iter().chain([(0.005, 0.020)])).collect();
-        let b = decode(&pulses(&train(0.0, &digits), 5, 0, u64::MAX));
+        let b = decode(&pulses(&train(0.0, &digits), 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].codes, vec![u16::MAX]);
     }
 }

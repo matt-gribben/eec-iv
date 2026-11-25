@@ -342,7 +342,7 @@ impl EecApp {
         // What sits left of the counters (they give way to it).
         let (mut vehicle, mut routine) = (false, false);
         let mut bar = bar
-            .child(item("status.Time", "Time", emulated_time(cpu.states), 11))
+            .child(item("status.Time", "Time", emulated_time(cpu.states, cpu.states_per_second() as f64), 11))
             .child(
                 div()
                     .id("eff")

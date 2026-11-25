@@ -665,13 +665,13 @@ mod tests {
     /// the first read, after a stall); a TFI reads "SPOUT".
     #[test]
     fn spark_output_names_the_edis_saw_before_the_first_read() {
-        let fresh = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
+        let fresh = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status(eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
         assert_eq!(fresh.saw_us, None);
         assert_eq!(spark_output(&fresh), "SAW -- = --");
         let mut read = fresh.clone();
         (read.saw_us, read.decoded_adv) = (Some(1100.0), Some(17.03));
         assert_eq!(spark_output(&read), "SAW 1100.0 µs = 17.03°");
-        let mut tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status();
+        let mut tfi = Ignition::new(IgnitionKind::Tfi, TfiParams::default()).status(eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
         assert_eq!(spark_output(&tfi), "SPOUT = --");
         // Never a negative zero.
         tfi.decoded_adv = Some(-0.001);
@@ -689,7 +689,7 @@ mod tests {
         let get = |label: &str| own.iter().find(|r| r.label == label).unwrap_or_else(|| panic!("{label}")).engine.clone();
         assert_eq!(get("Torque"), format!("0 {}", crate::units::torque_nm().unit));
         assert_eq!(get("Ignition"), "TFI");
-        let mut st = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status();
+        let mut st = Ignition::Edis(Box::new(EdisModel::new(EdisParams::new(EdisVariant::Edis8)))).status(eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
         (st.synced, st.los, st.msd, st.misses) = (false, false, true, 2);
         assert_eq!(ignition_state(&st), "No sync, Multi-spark, 2 misfired");
     }
@@ -736,7 +736,7 @@ mod tests {
         m.set_inputs(|i| i.plant = Plant::Engine);
         // Running, so spark and λ have values.
         m.engine_mut().expect("the engine").set_mode(eec_emu::engine::EngineMode::Crank);
-        m.run(4 * eec_emu::periph::STATES_PER_SECOND, u64::MAX, || false);
+        m.run(4 * eec_emu::periph::DEFAULT_STATES_PER_SECOND, u64::MAX, || false);
         m
     }
 

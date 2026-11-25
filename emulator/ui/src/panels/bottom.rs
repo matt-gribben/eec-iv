@@ -3,7 +3,6 @@
 
 use crate::app::{BottomTab, EecApp};
 use crate::glossary;
-use crate::run_loop::SECS_PER_STATE;
 use crate::theme;
 use crate::panels::toolbar::group;
 use gpui_kit::component::checkbox::Checkbox;
@@ -195,7 +194,7 @@ impl EecApp {
         range
             .filter_map(|i| {
                 let (time, cmd, state) = self.machine.hso_event(i)?;
-                let ms = state as f64 * SECS_PER_STATE * 1000.0;
+                let ms = state as f64 / self.machine.states_per_second() as f64 * 1000.0;
                 Some(Self::mono_row(i, "hso", format!("{i:>6}  {state:>14}  {ms:>12.3}  {time:04X}  {hex:>3}  {cmd:08b}", hex = format!("{cmd:02X}"))))
             })
             .collect()

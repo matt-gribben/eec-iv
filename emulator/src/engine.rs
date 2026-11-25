@@ -29,16 +29,16 @@ use crate::cpu::Cpu;
 use crate::harness::{A9lBench, InputModel};
 use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
-use crate::periph::{HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord, STATES_PER_SECOND};
+use crate::periph::{DEFAULT_STATES_PER_SECOND, HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord};
 use crate::power::Supply;
 use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
 
-const SPS: f64 = STATES_PER_SECOND as f64;
-
-/// The window an idle-air valve on an HSO channel is measured over: 50 ms, whole cycles from the
-/// channel's edge ring (8 cycles at ANY1's 160 Hz).
-const ISC_HSO_WINDOW: u64 = STATES_PER_SECOND / 20;
+/// The window an idle-air valve on an HSO channel is measured over: 50 ms at `sps` states per
+/// second, whole cycles from the channel's edge ring (8 cycles at ANY1's 160 Hz).
+fn isc_hso_window(sps: f64) -> u64 {
+    (sps / 20.0) as u64
+}
 
 /// Ended pulses kept per injector signal for bank-fire fuel (more than one engine cycle's worth
 /// at any speed the strategies run: two scheduled pulses per cycle and their extra ones).
@@ -923,6 +923,9 @@ pub struct EngineSim {
     am_on: bool,
     /// Vehicle speed, m/s.
     speed_ms: f64,
+    /// The machine's states per second, from the CPU at every [`InputModel::update`]: every
+    /// conversion between machine states and the plant's seconds, rpm and Hz uses it.
+    sps: f64,
     /// Smoothed fuel mass flow per bank, g/s.
     fuel_bank_gps: PerBank,
     /// λ per bank per step, for the exhaust transport delay (newest at `exh_head`).
@@ -992,6 +995,7 @@ impl EngineSim {
             pulse_overruns: 0,
             am_on: false,
             speed_ms: 0.0,
+            sps: DEFAULT_STATES_PER_SECOND as f64,
             fuel_bank_gps: PerBank::new(banks),
             exh_ring: vec![PerBank::new(banks); EXH_RING],
             exh_head: 0,
@@ -1232,8 +1236,9 @@ impl EngineSim {
     }
 
     fn step(&mut self, cpu: &mut Cpu, now: u64) {
+        let sps = self.sps;
         self.select_ignition(cpu);
-        let dt = STEP_STATES as f64 / SPS;
+        let dt = STEP_STATES as f64 / sps;
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
         self.run_mode(dt);
@@ -1287,14 +1292,14 @@ impl EngineSim {
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
         let mut cid = Vec::new();
-        match self.crank.begin(now, end, self.state.rpm, g, &shape) {
+        match self.crank.begin(now, end, self.state.rpm, g, &shape, self.sps) {
             Some(w) => {
                 self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
                 if self.profile().cid_hsi.is_some() {
                     cid_edges(&mut self.cid_next, &w, &mut cid);
                 }
             }
-            None => self.ignition.idle(now, end, &mut self.ign_out),
+            None => self.ignition.idle(now, end, &mut self.ign_out, self.sps),
         }
         self.apply_ignition(cpu);
         if let Some(pin) = self.profile().cid_hsi {
@@ -1332,18 +1337,19 @@ impl EngineSim {
 
     /// What the ignition is doing.
     pub fn ignition_status(&self) -> IgnitionStatus {
-        self.ignition.status()
+        self.ignition.status(self.sps)
     }
 
     /// Spark advance, injector pulses, IDM and output duty cycles since the last step.
     fn measure(&mut self, cpu: &mut Cpu, now: u64, dt: f64) {
+        let sps = self.sps;
         // Spark: the module's spark output, through the ignition module.
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
         let ch = self.cfg.io.spark_hso as usize;
         let p = &cpu.bus.periph;
         let so = SparkOut { record: &p.hso_records[ch], edges: &p.hso_edges[ch] };
-        let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults };
+        let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults, sps };
         self.ignition.measure(so, &self.crank, &self.cfg.geometry, m, &mut self.ign_out);
         self.apply_ignition(cpu);
         let p = &mut cpu.bus.periph;
@@ -1362,7 +1368,7 @@ impl EngineSim {
         // make the count of pulses in the cycle jump between one, two and three.
         let prof = self.profile();
         let dead = prof.injector_dead_time(self.state.vbat);
-        let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * SPS } else { f64::MAX };
+        let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
         for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
@@ -1374,13 +1380,13 @@ impl EngineSim {
             if pulses != 0 {
                 self.out.inj_pulses += pulses;
                 self.seen_clears[ch] = r.clears;
-                self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / SPS * 1e3;
+                self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / sps * 1e3;
             }
             open += high;
             self.seen_high[ch] = r.high_states;
             if let Some(cylinders) = &prof.inj_cylinders {
                 let cfg = &self.cfg;
-                let grams = |width: u64| cfg.injector_grams((width as f64 / SPS - dead).max(0.0));
+                let grams = |width: u64| cfg.injector_grams((width as f64 / sps - dead).max(0.0));
                 let log = &mut self.pulse_logs[cyl];
                 if !log.read(&p.hso_edges[ch], &r, pulses, high, grams) {
                     self.pulse_overruns += 1;
@@ -1396,7 +1402,7 @@ impl EngineSim {
             // at a time, as before.
             let cfg = &self.cfg;
             let log = &mut self.pulse_logs[cyl];
-            if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / SPS - dead).max(0.0))) {
+            if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / sps - dead).max(0.0))) {
                 self.pulse_overruns += 1;
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
@@ -1433,7 +1439,7 @@ impl EngineSim {
         let isc = match prof.isc {
             Pin::Lso(b) => duty(b, &mut self.lso_high),
             Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
-                ring.rate(now, ISC_HSO_WINDOW).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
+                ring.rate(now, isc_hso_window(sps)).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))
             }),
             Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
@@ -1466,6 +1472,7 @@ impl EngineSim {
     }
 
     fn physics(&mut self, dt: f64) {
+        let sps = self.sps;
         // The idle-air valve's opening: its flow at the duty, as a share of full open (the
         // profile's `[plant] isc_flow`; in proportion to the duty without it).
         let valve = self.profile().isc_flow_share(self.out.isc_duty);
@@ -1559,9 +1566,9 @@ impl EngineSim {
         // the mean-value figure for that advance.
         let mbt = 25.0 + 15.0 * (1.0 - s.map_ratio);
         let n_cyl = self.cyl_spark.len().max(1);
-        let cycle_states = if running { 120.0 / s.rpm * SPS } else { 0.0 };
-        let fresh = (1.5 * cycle_states).max(0.1 * SPS) as u64;
-        let any_recent = (0.1 * SPS).max(1.5 * cycle_states / n_cyl as f64) as u64;
+        let cycle_states = if running { 120.0 / s.rpm * sps } else { 0.0 };
+        let fresh = (1.5 * cycle_states).max(0.1 * sps) as u64;
+        let any_recent = (0.1 * sps).max(1.5 * cycle_states / n_cyl as f64) as u64;
         let fired = self.cyl_spark.iter().flatten().filter(|&&(t, _)| now.saturating_sub(t) < fresh).count();
         let m = (n_cyl / 4).clamp(1, RECENT_SPARKS);
         let recent: Vec<(u64, f64)> = self.recent_sparks.iter().rev().take(m).copied().collect();
@@ -1658,6 +1665,7 @@ impl EngineSim {
     }
 
     fn drive_inputs(&mut self, cpu: &mut Cpu) {
+        let sps = self.sps;
         let prof = self.cfg.ledger.engine();
         let (ch, inp) = (&prof.ad, &prof.inputs);
         let s = &self.state;
@@ -1722,7 +1730,7 @@ impl EngineSim {
 
         // Road speed.
         let hz = s.mph.max(0.0) / c.vss_mph_per_hz;
-        let half = if hz > 0.5 { (SPS / (2.0 * hz)).round() as u64 } else { 0 };
+        let half = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
         if half != self.vss_half {
             p.retune_hsi_square_wave(prof.vss_hsi, half);
             self.vss_half = half;
@@ -1732,6 +1740,7 @@ impl EngineSim {
 
 impl InputModel for EngineSim {
     fn update(&mut self, cpu: &mut Cpu) {
+        self.sps = cpu.states_per_second() as f64;
         let now = cpu.bus.periph.states;
         if !self.attached || now < self.last_state {
             if now < self.last_state {
@@ -1883,6 +1892,8 @@ impl A9lReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The default machine rate these tests run at.
+    const SPS: f64 = DEFAULT_STATES_PER_SECOND as f64;
 
     /// The mixture curve: unchanged on λ 0.5 to 1.6 and at the catch; past the catch the rich side
     /// is continuous at λ 0.5 and falls to nothing at the rich burn limit.
@@ -2108,7 +2119,7 @@ mod tests {
     #[test]
     fn isc_duty_from_an_hso_channel() {
         let (mut cpu, mut e) = dyno(gufb_with(|e| e.isc = Pin::Hso(9)));
-        let period = STATES_PER_SECOND / 160;
+        let period = DEFAULT_STATES_PER_SECOND / 160;
         run_with(&mut cpu, &mut e, 0.6, &|_, _| Vec::new());
         assert_eq!(e.out.isc_duty, 0.0, "0 %: the pin low, no edges");
         for duty in [0.40, 0.99] {
@@ -2140,7 +2151,7 @@ mod tests {
         let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
         assert_eq!(e.fuelled_cylinders(), 6);
         // 1500 RPM: one revolution is 40 ms, 200,000 states; a 3 ms pulse.
-        let (rev, width) = (STATES_PER_SECOND * 60 / 1500, 15_000);
+        let (rev, width) = (DEFAULT_STATES_PER_SECOND * 60 / 1500, 15_000);
         run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
         let want = 6.0 * pulse_grams(&e, width);
         assert!(want > 0.0);
@@ -2170,7 +2181,7 @@ mod tests {
         }));
         // A 2.2 ms scheduled pulse, which ends 1,000 states into a step, and a 0.6 ms one that
         // starts 200 states after it and ends in the same step.
-        let (rev, width, extra) = (STATES_PER_SECOND * 60 / 1500, 11_000, 3_000);
+        let (rev, width, extra) = (DEFAULT_STATES_PER_SECOND * 60 / 1500, 11_000, 3_000);
         run_with(&mut cpu, &mut e, 0.5, &wave(6, rev, width));
         let steady = e.fuel_step[0];
         let (one, short) = (pulse_grams(&e, width), pulse_grams(&e, extra));
@@ -2274,7 +2285,7 @@ mod tests {
             (e.am1, e.am2) = (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 }));
         });
         let (mut cpu, mut e) = dyno(l);
-        let fuel = wave(6, STATES_PER_SECOND * 60 / 1500, 15_000);
+        let fuel = wave(6, DEFAULT_STATES_PER_SECOND * 60 / 1500, 15_000);
         let fuel = move |from, to| {
             let mut out = fuel(from, to);
             out.extend(out.clone().into_iter().map(|(_, at, high)| (7, at, high)));

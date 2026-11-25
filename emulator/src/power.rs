@@ -20,7 +20,6 @@ use std::ops::RangeInclusive;
 use crate::cpu::{Cpu, Event};
 use crate::engine::EngineMode;
 use crate::harness::InputModel;
-use crate::periph::STATES_PER_SECOND;
 use crate::phase::Sampler;
 
 /// Machine states that pass per run slot while the module is unpowered (24 µs, 10 I/O timer
@@ -278,13 +277,13 @@ impl ModulePower {
     /// length is `seconds` rounded to the nearest state, so this holds exactly for slices that are
     /// whole numbers of states (any whole number of microseconds, for one), whatever their binary rounding; slices
     /// shorter than a state each add their own rounding. The host records the run with
-    /// [`ModulePower::ran`].
-    pub fn run_end(&self, now: u64, seconds: f64) -> u64 {
+    /// [`ModulePower::ran`]. `sps` is the machine's states per second.
+    pub fn run_end(&self, now: u64, seconds: f64, sps: u64) -> u64 {
         let from = match self.last_run {
             Some((left, nominal)) if left == now => nominal,
             _ => now,
         };
-        from + states(seconds)
+        from + states(seconds, sps)
     }
 
     /// A timed run asked to end at `nominal` left the machine at `left`.
@@ -307,9 +306,9 @@ impl ModulePower {
     }
 
     /// Move the key at machine state `now`. START needs a release, which becomes a hold in
-    /// machine states; leaving START drops the hold. The supply changes at the next
-    /// [`ModulePower::gate`].
-    pub fn set_key(&mut self, to: KeyPosition, release: Release, now: u64) -> Result<(), String> {
+    /// machine states (`sps` per second, the machine's rate); leaving START drops the hold. The
+    /// supply changes at the next [`ModulePower::gate`].
+    pub fn set_key(&mut self, to: KeyPosition, release: Release, now: u64, sps: u64) -> Result<(), String> {
         let key = match to {
             KeyPosition::Off => Key::Off,
             KeyPosition::Acc => Key::Acc,
@@ -317,8 +316,8 @@ impl ModulePower {
             KeyPosition::Start => Key::Start(match release {
                 Release::None => return Err(START_NEEDS_RELEASE.into()),
                 Release::Held => Hold::Held,
-                Release::For(s) if s.is_finite() && s >= 0.0 => Hold::Until(now + states(s)),
-                Release::Running { max_s } if max_s.is_finite() && max_s > 0.0 => Hold::UntilRunning { deadline: now + states(max_s) },
+                Release::For(s) if s.is_finite() && s >= 0.0 => Hold::Until(now + states(s, sps)),
+                Release::Running { max_s } if max_s.is_finite() && max_s > 0.0 => Hold::UntilRunning { deadline: now + states(max_s, sps) },
                 Release::For(s) | Release::Running { max_s: s } => return Err(format!("START hold {s} s is not a time")),
             }),
         };
@@ -452,7 +451,7 @@ pub fn apply_key(power: &mut ModulePower, mut model: Option<&mut dyn InputModel>
         }
     }
     let from = power.key();
-    power.set_key(cmd.position, cmd.release, cpu.states)?;
+    power.set_key(cmd.position, cmd.release, cpu.states, cpu.states_per_second())?;
     if let Some(m) = model.as_deref_mut() {
         m.set_supply(power.supply());
     }
@@ -475,10 +474,10 @@ pub fn engine_mode_allowed(key: KeyPosition, mode: EngineMode) -> Result<(), Str
     }
 }
 
-/// `seconds` of machine time in states, rounded to the nearest state (a decimal such as 0.043 s
-/// is 214999.99... states in binary).
-fn states(seconds: f64) -> u64 {
-    (seconds * STATES_PER_SECOND as f64).round() as u64
+/// `seconds` of machine time in states at `sps` states per second, rounded to the nearest state
+/// (a decimal such as 0.043 s is 214999.99... states in binary at 5 MHz).
+fn states(seconds: f64, sps: u64) -> u64 {
+    (seconds * sps as f64).round() as u64
 }
 
 /// Why [`key_cycle`] is refused: the key is Off or Acc.
@@ -673,7 +672,7 @@ mod tests {
             let mut p = ModulePower::new(Some(KAM));
             let mut now = 0;
             for &s in slices {
-                now = p.run_end(now, s);
+                now = p.run_end(now, s, crate::periph::DEFAULT_STATES_PER_SECOND);
                 p.ran(now, now);
             }
             now

@@ -38,8 +38,9 @@ pub const TIMER_PRESCALE: u32 = 12;
 pub const WATCHDOG_STATES: u64 = 49_152;
 /// A/D conversion time in machine states (Ford: 176).
 pub const AD_STATES: u32 = 176;
-/// Machine states per second: 15 MHz crystal, 3 clocks per state.
-pub const STATES_PER_SECOND: u64 = 5_000_000;
+/// Machine states per second with a 15 MHz crystal (3 clocks per state): the rate a machine runs
+/// at unless it is given another ([`Periph::states_per_second`]).
+pub const DEFAULT_STATES_PER_SECOND: u64 = 5_000_000;
 
 /// HSI FIFO depth.  FACT (SM 5-13, PDF 245): "11x24-bit word FIFO stack" plus a separate
 /// holding buffer.  Whether the total is 11 or 12 events is UNKNOWN; we hold 11 + 1.
@@ -314,6 +315,10 @@ pub struct Periph {
     pub hsi_edges: [HsoEdgeRing; 8],
 
     pub states: u64,
+    /// Machine states per emulated second: the crystal's rate (a third of its frequency). It
+    /// converts states to world time (seconds, rpm, Hz) and back; the ROM's behaviour in states
+    /// does not depend on it. [`DEFAULT_STATES_PER_SECOND`] unless set; a reset keeps it.
+    pub states_per_second: u64,
 
     /// Tool switch, not hardware: while set, no interrupt is ever taken (pending bits still
     /// collect). The strategy-identity sandbox (`identity::call_arguments`) sets it so that a
@@ -376,6 +381,7 @@ impl Periph {
             hso_edges: [HsoEdgeRing::default(); 10],
             hsi_edges: [HsoEdgeRing::default(); 8],
             states: 0,
+            states_per_second: DEFAULT_STATES_PER_SECOND,
             irq_blocked: false,
             cart: None,
         };
@@ -768,7 +774,7 @@ impl Periph {
             }
         }
         if let Some(c) = self.cart.as_deref_mut() {
-            c.advance(self.states, &mut self.int_pending);
+            c.advance(self.states, self.states_per_second, &mut self.int_pending);
         }
     }
 
@@ -875,6 +881,18 @@ impl Default for Periph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// V2-0: a machine runs at 5,000,000 states per second (a 15 MHz crystal, 3 clocks per
+    /// state) unless it is given another rate, and a power-up reset keeps the rate it was given.
+    #[test]
+    fn timebase_defaults_to_five_million() {
+        assert_eq!(Periph::new().states_per_second, 5_000_000);
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        assert_eq!(cpu.states_per_second(), DEFAULT_STATES_PER_SECOND);
+        cpu.bus.periph.states_per_second = 6_000_000;
+        cpu.reset();
+        assert_eq!(cpu.states_per_second(), 6_000_000, "a reset keeps the crystal");
+    }
 
     #[test]
     fn hsi_fifo_order_pop_on_data_read_and_overflow() {

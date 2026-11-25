@@ -24,7 +24,7 @@ use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, StrategyLedger, Strat
 use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::routine::RoutineHost;
 use eec_emu::harness::{A9lBench, HSO_STO_LOG_LIMIT, InputModel, Static};
-use eec_emu::periph::{HSO_CAM_DEPTH, HsoEntry, PortChange, STATES_PER_SECOND};
+use eec_emu::periph::{DEFAULT_STATES_PER_SECOND, HSO_CAM_DEPTH, HsoEntry, PortChange};
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release, Supply};
 use eec_emu::session::{self, Command as SessionCommand, EngineSettings, DEFAULT_START_MAX_S, MAX_LOG};
@@ -343,19 +343,20 @@ impl Inputs {
 }
 
 /// Half period in machine states of the PIP square wave for `rpm` (0 = off), at
-/// [`DEFAULT_PIPS_PER_REV`].
+/// [`DEFAULT_PIPS_PER_REV`], at the default machine rate.
 #[cfg(test)]
 pub fn pip_half_period(rpm: f32) -> u64 {
-    pip_half_period_at(rpm, DEFAULT_PIPS_PER_REV)
+    pip_half_period_at(rpm, DEFAULT_PIPS_PER_REV, DEFAULT_STATES_PER_SECOND)
 }
 
-/// Half period in machine states of the PIP square wave for `rpm` (0 = off) at `pips_per_rev`.
-pub fn pip_half_period_at(rpm: f32, pips_per_rev: f64) -> u64 {
+/// Half period in machine states of the PIP square wave for `rpm` (0 = off) at `pips_per_rev`,
+/// on a machine of `sps` states per second.
+pub fn pip_half_period_at(rpm: f32, pips_per_rev: f64, sps: u64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
     let pips_per_sec = rpm as f64 / 60.0 * pips_per_rev;
-    (STATES_PER_SECOND as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
+    (sps as f64 / pips_per_sec / 2.0).round().max(1.0) as u64
 }
 
 struct StoCache {
@@ -374,14 +375,17 @@ pub struct TraceEntry {
     pub instr: Instr,
 }
 
-/// Machine states between two polls of a running routine (20 ms emulated).
-pub const ROUTINE_POLL_STATES: u64 = STATES_PER_SECOND / 50;
+/// Machine states between two polls of a running routine (20 ms emulated) on a machine of `sps`
+/// states per second.
+pub fn routine_poll_states(sps: u64) -> u64 {
+    sps / 50
+}
 
 /// A grid-polled routine's slack on its deadlines ([`RoutineHost::poll_slack_s`]), seconds: far
 /// more than the rounding of a time near an hour (1e-12 s), far less than a machine state.
 const ROUTINE_POLL_SLACK_S: f64 = 1e-9;
 
-/// When a running routine is polled: on a fixed grid of [`ROUTINE_POLL_STATES`] from its first
+/// When a running routine is polled: on a fixed grid of [`routine_poll_states`] from its first
 /// poll, whatever runs the machine in between. A routine's steps (STI, the throttle, the key)
 /// act at a poll, so polling wherever a run happened to stop (a frame's budget, a wall-clock
 /// deadline, a test's slice) moved them by up to a slice and changed what the engine and the
@@ -389,17 +393,31 @@ const ROUTINE_POLL_SLACK_S: f64 = 1e-9;
 /// point ([`RoutineClock::slice`]) and the routine is polled only once it is reached
 /// ([`RoutineClock::due`]), at the first instruction boundary at or after it, and told the grid
 /// point's time ([`Machine::routine_now`]), so a wait of whole grid steps ends on its own point.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoutineClock {
     next: Option<u64>,
+    /// The grid's step, machine states.
+    step: u64,
+}
+
+impl Default for RoutineClock {
+    /// The grid at the default machine rate.
+    fn default() -> RoutineClock {
+        RoutineClock::new(DEFAULT_STATES_PER_SECOND)
+    }
 }
 
 impl RoutineClock {
+    /// A clock for a machine of `sps` states per second, not started.
+    pub fn new(sps: u64) -> RoutineClock {
+        RoutineClock { next: None, step: routine_poll_states(sps) }
+    }
+
     /// States to run from `now` without passing the next grid point, at most `max`.
     pub fn slice(&self, now: u64, max: u64) -> u64 {
         match self.next {
             Some(n) if n > now => max.min(n - now),
-            _ => max.min(ROUTINE_POLL_STATES),
+            _ => max.min(self.step),
         }
     }
 
@@ -408,14 +426,14 @@ impl RoutineClock {
     /// (a reset) starts the grid again.
     pub fn due(&mut self, now: u64) -> Option<u64> {
         match self.next {
-            Some(n) if now < n && n - now <= ROUTINE_POLL_STATES => None,
+            Some(n) if now < n && n - now <= self.step => None,
             Some(n) if now >= n => {
-                let point = n + (now - n) / ROUTINE_POLL_STATES * ROUTINE_POLL_STATES;
-                self.next = Some(point + ROUTINE_POLL_STATES);
+                let point = n + (now - n) / self.step * self.step;
+                self.next = Some(point + self.step);
                 Some(point)
             }
             _ => {
-                self.next = Some(now + ROUTINE_POLL_STATES);
+                self.next = Some(now + self.step);
                 Some(now)
             }
         }
@@ -867,7 +885,10 @@ impl Machine {
     /// power and phase histories start again (build plan D21).
     pub fn reset(&mut self) -> Result<(), String> {
         let Some(l) = self.loaded.as_mut() else { return Err("no ROM loaded".into()) };
+        // A reset rebuilds the machine, not its crystal.
+        let sps = l.cpu.states_per_second();
         l.cpu = machine_with_rom(&l.rom.image)?;
+        l.cpu.bus.periph.states_per_second = sps;
         self.power.rebuilt();
         self.phase = PhaseTracker::default();
         self.after_swap();
@@ -977,6 +998,12 @@ impl Machine {
     /// The loaded ROM.
     pub fn rom(&self) -> Option<&Rom> {
         self.loaded.as_ref().map(|l| &l.rom)
+    }
+
+    /// Machine states per emulated second: the loaded machine's rate, else the default. Every
+    /// conversion between states and seconds, rpm or Hz in the UI uses it.
+    pub fn states_per_second(&self) -> u64 {
+        self.cpu().map_or(DEFAULT_STATES_PER_SECOND, |c| c.states_per_second())
     }
 
     pub fn has_rom(&self) -> bool {
@@ -1179,7 +1206,7 @@ impl Machine {
             power::engine_mode_allowed(self.power.key(), m)?;
         }
         session::apply_engine_settings(e, cpu, &s)?;
-        let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
+        let t_s = self.run_states as f64 / self.states_per_second() as f64;
         self.record(LoggedCommand { t_s, origin, cmd: SessionCommand::Engine(s).to_value() });
         Ok(())
     }
@@ -1191,7 +1218,7 @@ impl Machine {
     /// (build plan D4). A refused command changes and logs nothing.
     pub fn key_command(&mut self, k: KeyCommand, origin: Origin) -> Result<(), String> {
         self.turn_key(k)?;
-        let t_s = self.run_states as f64 / STATES_PER_SECOND as f64;
+        let t_s = self.run_states as f64 / self.states_per_second() as f64;
         self.push_log(LoggedCommand { t_s, origin, cmd: key_log_command(&k).to_value() });
         Ok(())
     }
@@ -1224,7 +1251,7 @@ impl Machine {
     /// The start-phase changes since the ECU last powered up, as (emulated seconds, phase), oldest
     /// first: what the phase strip times its passed chips from.
     pub fn phase_since_power_on(&self) -> Vec<(f64, StartPhase)> {
-        self.phase.since_power_on(&self.power)
+        self.phase.since_power_on(&self.power, self.states_per_second())
     }
 
     /// Adds `c` to the log, coalescing pad commands ([`PAD_COALESCE_S`]).
@@ -1294,7 +1321,7 @@ impl Machine {
 
     /// Half period of the PIP square wave for `rpm` at [`Machine::pips_per_rev`].
     pub fn pip_half_period(&self, rpm: f32) -> u64 {
-        pip_half_period_at(rpm, self.pips_per_rev())
+        pip_half_period_at(rpm, self.pips_per_rev(), self.states_per_second())
     }
 
     /// HSI pins the plant drives itself (scheduled edges or its own generators).
@@ -1553,7 +1580,7 @@ impl Machine {
         let key = (self.sto_edges.len(), self.sto_gap, now / STO_REFRESH_STATES);
         if self.sto_cache.as_ref().is_none_or(|c| c.key != key) {
             // As harness::sto_blocks: stop at an overflow and drop the block it cut short.
-            let mut blocks = sto::decode_ordered(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now)), order);
+            let mut blocks = sto::decode_ordered(&sto::pulses(&self.sto_edges, bit, 0, self.sto_gap.unwrap_or(now), self.states_per_second()), order);
             if self.sto_gap.is_some() {
                 blocks.pop();
             }
@@ -1566,7 +1593,7 @@ impl Machine {
     /// 80 s), or an HSO line lost commands, so codes after this many emulated seconds are not
     /// decoded.
     pub fn sto_log_full_at(&self) -> Option<f64> {
-        Some(self.sto_gap? as f64 / STATES_PER_SECOND as f64)
+        Some(self.sto_gap? as f64 / self.states_per_second() as f64)
     }
 
     pub fn set_ad(&mut self, ch: usize, value: u16) {
@@ -1790,7 +1817,7 @@ fn key_log_command(k: &KeyCommand) -> SessionCommand {
 impl RoutineHost for Machine {
     fn now_s(&self) -> f64 {
         let states = self.routine_now.or(self.cpu().map(|c| c.bus.periph.states));
-        states.map_or(0.0, |s| s as f64 / STATES_PER_SECOND as f64)
+        states.map_or(0.0, |s| s as f64 / self.states_per_second() as f64)
     }
     fn poll_slack_s(&self) -> f64 {
         ROUTINE_POLL_SLACK_S
@@ -1823,7 +1850,7 @@ impl RoutineHost for Machine {
         Machine::phase(self)
     }
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.phase.all()
+        self.phase.all(self.states_per_second())
     }
 }
 
@@ -2166,6 +2193,30 @@ pub(crate) mod tests {
     }
 
     /// The openEEC A9L image from the research corpus (tests skip only if the corpus is absent).
+    /// V2-0: the UI converts at the machine's rate. At 6,000,000 states per second the PIP
+    /// generator set to 1500 rpm reads 1500 rpm on its pin (the generator's half period and the
+    /// pin's measured rate both use the rate), the run clock counts that machine's seconds, and a
+    /// reset keeps the rate.
+    #[test]
+    fn the_ui_converts_at_the_machines_rate() {
+        let Some(mut m) = a9l() else { return };
+        m.cpu_mut().unwrap().bus.periph.states_per_second = 6_000_000;
+        assert_eq!(m.states_per_second(), 6_000_000);
+        m.set_inputs(|i| {
+            i.plant = Plant::None;
+            i.pip_rpm = 1500.0;
+        });
+        assert!(m.pip_generated(), "the PIP generator drives HSI0");
+        m.run(6_000_000, u64::MAX, || false);
+        let crate::controls::Kind::Pulse(act) = crate::controls::hsi_pin(&m, 0, false).kind else { panic!("HSI0 is a pulse pin") };
+        let (hz, _) = act.rate.expect("the PIP generator's rate");
+        let rpm = hz * 60.0 / m.pips_per_rev();
+        assert!((rpm - 1500.0).abs() < 1.0, "the generator at 1500 rpm reads {rpm} rpm");
+        assert_eq!(crate::run_loop::emulated_time(6_000_000, m.states_per_second() as f64), "1.000 s");
+        m.reset().unwrap();
+        assert_eq!(m.states_per_second(), 6_000_000, "a reset keeps the crystal");
+    }
+
     fn a9l() -> Option<Machine> {
         let path = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../research/09-calibrations/GUFB/roms/A9L.bin"));
         // Skip only without the research tree; with it, a missing image fails the test.
@@ -2372,7 +2423,7 @@ pub(crate) mod tests {
         m.set_inputs(|i| i.plant = Plant::Engine);
         m.engine_command(EngineSettings::default(), Origin::Ui).unwrap();
         assert!(m.log.is_empty(), "nothing to change, nothing logged");
-        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 4, u64::MAX, || false);
         m.engine_command(throttle(25.0), Origin::Ui).unwrap();
         assert_eq!(m.engine().unwrap().ctl.throttle, 0.25);
         assert_eq!(m.log.len(), 1);
@@ -2387,7 +2438,7 @@ pub(crate) mod tests {
         assert_eq!((m.engine().unwrap().ctl.throttle, m.log.len()), (0.25, 1));
         // A reset keeps the log's clock running; loading a ROM starts a new log.
         m.reset().unwrap();
-        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 4, u64::MAX, || false);
         m.engine_command(throttle(5.0), Origin::Ui).unwrap();
         assert!((m.log[1].t_s - 0.5).abs() < 1e-4, "{:?}", m.log);
         m.load(spin_rom()).unwrap();
@@ -2404,7 +2455,7 @@ pub(crate) mod tests {
         m.set_inputs(|i| i.plant = Plant::Engine);
         let throttle = |p: f64| EngineSettings { throttle: Some(p), ..EngineSettings::default() };
         // One pad command per 2 ms of emulated time: 50 of them span 98 ms.
-        let step = STATES_PER_SECOND / 500;
+        let step = DEFAULT_STATES_PER_SECOND / 500;
         for i in 0..50 {
             m.engine_command(throttle(i as f64), Origin::Pad).unwrap();
             m.run(step, u64::MAX, || false);
@@ -2493,7 +2544,7 @@ pub(crate) mod tests {
             if !run.is_running() {
                 break;
             }
-            routine_step(m, &mut run, &mut clock, ROUTINE_POLL_STATES);
+            routine_step(m, &mut run, &mut clock, routine_poll_states(DEFAULT_STATES_PER_SECOND));
         }
         for l in &run.log {
             eprintln!("{file} {:7.2}s L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
@@ -2816,26 +2867,26 @@ pub(crate) mod tests {
     #[test]
     fn key_power_edges_keep_the_generation() {
         let Some(mut m) = a9l_engine() else { return };
-        m.run(STATES_PER_SECOND / 2, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 2, u64::MAX, || false);
         let (g, cycles) = (m.generation, m.power.power_cycles());
         m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
         assert!(!m.power.module_on());
         assert!(m.readings().is_none(), "no readings while unpowered");
         assert_eq!(m.key_cycle().unwrap_err(), "Ignition off", "a key cycle from Off has no meaning");
         assert!(!m.power.module_on(), "the refused key cycle changed nothing");
-        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 4, u64::MAX, || false);
         m.key_command(key(KeyPosition::Start, Release::Held), Origin::Ui).unwrap();
         assert!(m.power.module_on() && m.power.key() == KeyPosition::Start);
         assert_eq!(m.engine().unwrap().mode(), eec_emu::engine::EngineMode::Crank, "the starter turns");
         assert_eq!(m.power.power_cycles(), cycles + 1, "one power-on edge");
-        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::On, Release::None), Origin::Ui).unwrap();
         assert_eq!(m.power.power_cycles(), cycles + 1, "On from Start is no edge");
         assert_eq!(m.generation, g, "power edges do not bump the generation");
         // Through the routine host: the same edges, unlogged (build plan D22).
         let logged = m.log.len();
         RoutineHost::set_key(&mut m, KeyPosition::Acc, Release::None).unwrap();
-        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 10, u64::MAX, || false);
         RoutineHost::set_key(&mut m, KeyPosition::On, Release::None).unwrap();
         assert_eq!((m.power.power_cycles(), m.generation, m.log.len()), (cycles + 2, g, logged));
         // The legacy key cycle keeps its bump.
@@ -2851,7 +2902,7 @@ pub(crate) mod tests {
     fn unpowered_time_passes_and_steps_return_at_once() {
         use eec_emu::routine::{self, RunStatus, RoutineRun};
         let Some(mut m) = a9l_engine() else { return };
-        m.run(STATES_PER_SECOND / 10, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 10, u64::MAX, || false);
         m.key_command(key(KeyPosition::Off, Release::None), Origin::Ui).unwrap();
         let ran = m.cpu().unwrap().stats.instructions;
         let (s0, t0) = (states(&m), m.run_states);
@@ -2894,7 +2945,7 @@ pub(crate) mod tests {
     fn key_commands_apply_and_log() {
         use eec_emu::session::Value;
         let Some(mut m) = a9l_engine() else { return };
-        m.run(STATES_PER_SECOND / 4, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 4, u64::MAX, || false);
         let e = m.key_command(key(KeyPosition::Start, Release::None), Origin::Ui).unwrap_err();
         assert_eq!(e, power::START_NEEDS_RELEASE);
         assert!(m.log.is_empty() && m.power.key() == KeyPosition::On);
@@ -2911,7 +2962,7 @@ pub(crate) mod tests {
         assert_eq!(m.log.len(), 4, "{:?}", m.log);
         // A pad press and release 50 ms apart.
         m.key_command(key(KeyPosition::Start, Release::Held), Origin::Pad).unwrap();
-        m.run(STATES_PER_SECOND / 20, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 20, u64::MAX, || false);
         m.key_command(key(KeyPosition::On, Release::None), Origin::Pad).unwrap();
         assert_eq!(m.log.len(), 6, "{:?}", m.log);
         assert_eq!(m.log[4].cmd.get("hold"), Some(&Value::Bool(true)));
@@ -2934,7 +2985,7 @@ pub(crate) mod tests {
     /// `d / 5e6`. The session rounds a run's length to the nearest state, so the run is exactly
     /// `d` states however the division rounds in binary.
     fn seconds_for(d: u64) -> f64 {
-        d as f64 / STATES_PER_SECOND as f64
+        d as f64 / DEFAULT_STATES_PER_SECOND as f64
     }
 
     /// The session command a logged key entry is (the inverse of the log's form, checked).
@@ -2965,7 +3016,7 @@ pub(crate) mod tests {
         let image = m.rom().unwrap().image.clone();
         let mut slice = 0u64;
         let mut run_for = |m: &mut Machine, secs: f64| {
-            let end = states(m) + (secs * STATES_PER_SECOND as f64) as u64;
+            let end = states(m) + (secs * DEFAULT_STATES_PER_SECOND as f64) as u64;
             while states(m) < end {
                 // Frame-like slices of uneven lengths.
                 slice = (slice * 7 + 123_457) % 900_001 + 1;
@@ -3004,7 +3055,7 @@ pub(crate) mod tests {
             }
         };
         for c in &m.log {
-            to(&mut s, (c.t_s * STATES_PER_SECOND as f64).round() as u64);
+            to(&mut s, (c.t_s * DEFAULT_STATES_PER_SECOND as f64).round() as u64);
             s.execute(replayed_key(&c.cmd)).unwrap();
         }
         to(&mut s, states(&m));
@@ -3167,7 +3218,7 @@ pub(crate) mod tests {
         assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench), m.gate(Control::Dashboard)), (Ok(()), Ok(()), Ok(()), Ok(())));
         assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
         m.break_on.watchdog = false;
-        m.run(u64::MAX, 2 * STATES_PER_SECOND, || false);
+        m.run(u64::MAX, 2 * DEFAULT_STATES_PER_SECOND, || false);
         let ram = |m: &Machine, r: std::ops::RangeInclusive<u16>| r.map(|a| m.cpu().unwrap().bus.peek8(a)).collect::<Vec<u8>>();
         let kam = ram(&m, 0x0700..=0x07FF);
         assert!(kam.iter().any(|&b| b != 0), "the module has written its KAM");
@@ -3208,7 +3259,7 @@ pub(crate) mod tests {
         assert_eq!(m.plant(), Plant::Engine);
         assert_eq!(m.pips_per_rev(), 3.0);
         m.break_on.watchdog = false;
-        m.run(STATES_PER_SECOND / 5, u64::MAX, || false);
+        m.run(DEFAULT_STATES_PER_SECOND / 5, u64::MAX, || false);
         let e = m.engine().expect("the engine");
         let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
         assert_eq!(got, ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open"]);
@@ -3238,8 +3289,8 @@ pub(crate) mod tests {
         let shown = |label: &str| own.iter().find(|r| r.label == label).map(|r| r.engine.clone()).unwrap_or_else(|| panic!("no {label} readout"));
         // ISC: the readout is the plant's duty, and that follows HSO 8 over its whole cycles.
         let p = &m.cpu().unwrap().bus.periph;
-        let (hz, hso8) = p.hso_edges[8].rate(p.states, STATES_PER_SECOND / 20).expect("HSO 8 is pulsing");
-        assert!((hz * STATES_PER_SECOND as f64 - 160.0).abs() < 1.0, "ISC at 160 Hz: {}", hz * STATES_PER_SECOND as f64);
+        let (hz, hso8) = p.hso_edges[8].rate(p.states, DEFAULT_STATES_PER_SECOND / 20).expect("HSO 8 is pulsing");
+        assert!((hz * DEFAULT_STATES_PER_SECOND as f64 - 160.0).abs() < 1.0, "ISC at 160 Hz: {}", hz * DEFAULT_STATES_PER_SECOND as f64);
         let isc: f64 = shown("ISC duty").trim_end_matches(" %").parse().unwrap();
         assert!(isc > 0.0 && isc < 100.0 && (e.out.isc_duty - hso8).abs() < 0.03, "ISC {isc} %, plant {}, HSO 8 {hso8}", e.out.isc_duty);
         // Fuel: both banks, three cylinders per pulse.
@@ -3390,7 +3441,7 @@ pub(crate) mod tests {
         // rich pass there is a timing coincidence, not pinned).
         let mut richest = f64::MAX;
         while run.is_running() {
-            routine_step(&mut m, &mut run, &mut clock, ROUTINE_POLL_STATES);
+            routine_step(&mut m, &mut run, &mut clock, routine_poll_states(DEFAULT_STATES_PER_SECOND));
             let e = m.engine().expect("the engine");
             if run.log.iter().all(|l| l.line < 12) && e.mode() == EngineMode::Run && e.state.mode_s > 1.0 && e.state.lambda.mean() > 0.0 {
                 richest = richest.min(e.state.lambda.mean());
@@ -3411,11 +3462,11 @@ pub(crate) mod tests {
         let (opened, cycles) = (m.cpu().unwrap().states, m.power.power_cycles());
         let mut last = putmr(&m);
         let mut restart = None;
-        while restart.is_none() && m.cpu().unwrap().states < opened + 6 * STATES_PER_SECOND {
+        while restart.is_none() && m.cpu().unwrap().states < opened + 6 * DEFAULT_STATES_PER_SECOND {
             assert_eq!(m.run(10_000, u64::MAX, || false).stop, None);
             let now = putmr(&m);
             if now < last {
-                restart = Some((m.cpu().unwrap().states - opened) as f64 / STATES_PER_SECOND as f64);
+                restart = Some((m.cpu().unwrap().states - opened) as f64 / DEFAULT_STATES_PER_SECOND as f64);
             }
             last = now;
         }
@@ -3490,9 +3541,9 @@ pub(crate) mod tests {
     #[test]
     fn the_routine_clock_keeps_its_grid() {
         let mut c = RoutineClock::default();
-        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.slice(1000, 1_000_000), routine_poll_states(DEFAULT_STATES_PER_SECOND));
         assert_eq!(c.due(1000), Some(1000));
-        assert_eq!(c.slice(1000, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.slice(1000, 1_000_000), routine_poll_states(DEFAULT_STATES_PER_SECOND));
         assert_eq!(c.slice(61_000, 1_000_000), 40_000);
         assert_eq!(c.slice(61_000, 7), 7);
         assert_eq!(c.due(100_999), None);
@@ -3501,7 +3552,7 @@ pub(crate) mod tests {
         assert_eq!(c.due(450_000), Some(401_000), "late: the last point reached, and the next is after it");
         assert_eq!(c.slice(450_000, 1_000_000), 51_000);
         assert_eq!(c.due(5), Some(5), "a reset");
-        assert_eq!(c.slice(5, 1_000_000), ROUTINE_POLL_STATES);
+        assert_eq!(c.slice(5, 1_000_000), routine_poll_states(DEFAULT_STATES_PER_SECOND));
     }
 
     /// F14 in the UI: KIP0, LAG0, M3Y and RAT1, whose axes differ from ANY1.bin's, open with no
@@ -3556,7 +3607,7 @@ pub(crate) mod tests {
         }
         run_sliced(&mut m, 10.0, 100_000);
         let p = &m.cpu().unwrap().bus.periph;
-        let pip = crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.expect("the PIP generator").0;
+        let pip = crate::controls::Activity::of(&p.hsi_edges[0], p.states, p.states_per_second).rate.expect("the PIP generator").0;
         assert!((pip - 75.0).abs() < 1.0, "{pip} Hz");
         let d = m.definition.as_ref().unwrap();
         let t = d.table_at(0xD0EE).expect("table 0xD0EE");
@@ -3566,7 +3617,7 @@ pub(crate) mod tests {
         assert_eq!(eec_emu::tables::confirmed(t, &m.cursor), Some(true), "{hit:?}");
         assert!(d.functions.iter().any(|f| m.cursor.get_fn(f.addr).is_some()), "a defined curve is read");
         for ch in [5, 6, 7] {
-            let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states);
+            let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states, p.states_per_second);
             assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
         }
     }
@@ -3639,7 +3690,7 @@ pub(crate) mod tests {
         assert_eq!((m.hsi_driver(4), m.hsi_driver(7)), (Some(Driver::Bench), Some(Driver::Bench)));
         let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
-        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states, p.states_per_second).rate.expect("IDM toggles");
         assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
         for i in [4, 7] {
             let c = crate::controls::hsi_pin(&m, i, false);
@@ -3796,7 +3847,7 @@ pub(crate) mod tests {
         run_sliced(&mut m, 1.0, 100_000);
         let p = &m.cpu().unwrap().bus.periph;
         assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
-        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.expect("IDM toggles");
+        let (hz, _) = crate::controls::Activity::of(&p.hsi_edges[7], p.states, p.states_per_second).rate.expect("IDM toggles");
         assert!((hz - 2000.0).abs() < 20.0, "IDM at {hz} Hz");
         run_sliced(&mut m, 2.0, 800_000);
         let run = run_routine(&mut m, "koeo.routine");

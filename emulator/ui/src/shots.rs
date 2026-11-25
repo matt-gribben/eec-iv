@@ -735,15 +735,15 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
     run_until(&mut s, 2.0, "cranking", |a| phase(a) == Some(StartPhase::Crank));
     s.shot(out, "50-dash-crank", win);
     // Through the crank, a frame at a time: every HSO channel that switches with a period up to
-    // MAX_PERIOD is lit with its rate. (A9L fires its injectors every PIP while cranking, 13.3 Hz
+    // `max_period` is lit with its rate. (A9L fires its injectors every PIP while cranking, 13.3 Hz
     // at 200 rpm, so they are lit at any window; the slow cases are the unit tests'.)
     let hso = |a: &EecApp| {
         let p = &a.machine.cpu().expect("ROM").bus.periph;
         (0..crate::controls::HSO_CHANNELS)
             .map(|ch| {
                 let r = &p.hso_edges[ch];
-                let act = crate::controls::Activity::of(r, p.states);
-                (ch, r.last_period().filter(|&t| t <= crate::controls::MAX_PERIOD), act.lit && act.rate.is_some())
+                let act = crate::controls::Activity::of(r, p.states, p.states_per_second);
+                (ch, r.last_period().filter(|&t| t <= crate::controls::max_period(p.states_per_second)), act.lit && act.rate.is_some())
             })
             .collect::<Vec<_>>()
     };
@@ -759,7 +759,7 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
         }
         let chans = s.app(|a, _, _| hso(a));
         if frames == 0 {
-            let periods: Vec<String> = chans.iter().filter_map(|(ch, t, _)| t.map(|t| format!("HSO{ch} {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / t as f64))).collect();
+            let periods: Vec<String> = chans.iter().filter_map(|(ch, t, _)| t.map(|t| format!("HSO{ch} {:.2} Hz", eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64 / t as f64))).collect();
             println!("crank: {}", periods.join(", "));
         }
         let unlit: Vec<usize> = chans.iter().filter(|(_, t, lit)| t.is_some() && !lit).map(|c| c.0).collect();
@@ -1035,7 +1035,8 @@ fn koeo(kind: ThemeKind, rom: &Path, out: &mut Out) {
 /// the second rise on, HSI0 is lit with its rate on every frame across several periods, where a
 /// fixed 0.5 s window would lose the rate between rises (55, Inputs).
 fn slow_pip(kind: ThemeKind, rom: &Path, out: &mut Out) {
-    use crate::controls::{Activity, Kind, MAX_PERIOD, RATE_WINDOW};
+    use crate::controls::{Activity, Kind, max_period, rate_window};
+    use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     let mut s = Session::launch(kind, rom);
     s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
     s.scroll("periph", 0., -100.);
@@ -1057,12 +1058,12 @@ fn slow_pip(kind: ThemeKind, rom: &Path, out: &mut Out) {
             Kind::Pulse(act) => act,
             k => panic!("HSI0 under the PIP generator: {k:?}"),
         };
-        (act, ring.last_period(), ring.rate(p.states, RATE_WINDOW).is_some())
+        (act, ring.last_period(), ring.rate(p.states, rate_window(p.states_per_second)).is_some())
     };
     let period = s.app(|a, _, _| pin(a).1).expect("HSI0 has a period");
-    assert!(period > RATE_WINDOW / 2 && period <= MAX_PERIOD, "a period of {period} states: slower than half the least window, at most MAX_PERIOD");
-    println!("slow PIP: {:.2} Hz", eec_emu::periph::STATES_PER_SECOND as f64 / period as f64);
-    let frames = (3 * period / (eec_emu::periph::STATES_PER_SECOND * crate::run_loop::TICK.as_millis() as u64 / 1000)) as usize;
+    assert!(period > rate_window(DEFAULT_STATES_PER_SECOND) / 2 && period <= max_period(DEFAULT_STATES_PER_SECOND), "a period of {period} states: slower than half the least window, at most max_period");
+    println!("slow PIP: {:.2} Hz", eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64 / period as f64);
+    let frames = (3 * period / (eec_emu::periph::DEFAULT_STATES_PER_SECOND * crate::run_loop::TICK.as_millis() as u64 / 1000)) as usize;
     let mut fixed_missed = 0;
     for f in 0..frames {
         let (act, _, fixed): (Activity, _, _) = s.app(|a, _, _| pin(a));
@@ -1587,7 +1588,7 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         run_paused(&mut s, 10.0);
         let (pips, pip) = s.app(|a, _, _| {
             let p = &a.machine.cpu().unwrap().bus.periph;
-            (a.machine.pips_per_rev(), crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.map(|r| r.0))
+            (a.machine.pips_per_rev(), crate::controls::Activity::of(&p.hsi_edges[0], p.states, p.states_per_second).rate.map(|r| r.0))
         });
         assert_eq!(pips, 3.0, "64: 3 PIPs per revolution");
         assert!(pip.is_some_and(|hz| (hz - 75.0).abs() < 1.0), "64: 1500 rpm is 75 Hz: {pip:?}");
@@ -1670,7 +1671,7 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
         a.speed = Speed::X10;
         a.rebase_clock();
     });
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
     while secs(&mut s) < 70.0 {
         s.run(0.5);
     }
@@ -1678,7 +1679,7 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
     // slow row shows whole codes.
     let quiet = |s: &mut Session| {
         s.app(|a, _, _| {
-            let now = a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64;
+            let now = a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64;
             a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Slow).is_none_or(|b| now - b.end >= PulseClass::Slow.code_gap().unwrap_or(0.0))
         })
     };
@@ -1743,7 +1744,7 @@ fn edis_bench(kind: ThemeKind, out: &mut Out) {
     s.scroll("periph", 0., -100.);
     let (drivers, ac, idm) = s.app(|a, _, _| {
         let p = &a.machine.cpu().expect("ROM").bus.periph;
-        ((a.machine.hsi_driver(4), a.machine.hsi_driver(7)), p.hsi_pins() >> 4 & 1, crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.map(|r| r.0))
+        ((a.machine.hsi_driver(4), a.machine.hsi_driver(7)), p.hsi_pins() >> 4 & 1, crate::controls::Activity::of(&p.hsi_edges[7], p.states, p.states_per_second).rate.map(|r| r.0))
     });
     assert_eq!((drivers, ac), ((Some(Driver::Bench), Some(Driver::Bench)), 0), "80: A/C held low by the bench");
     assert!(idm.is_some_and(|hz| (hz - 2000.0).abs() < 20.0), "80: IDM at 2 kHz: {idm:?}");
@@ -1779,7 +1780,7 @@ fn edis_dashboard(kind: ThemeKind, out: &mut Out) {
         a.rebase_clock();
         cx.notify();
     });
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
     while secs(&mut s) < 25.0 {
         s.run(0.25);
     }
@@ -1810,7 +1811,7 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
     s.click_segment("vehicle-select", 2, PLANT_SEG_W);
     assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "83: Engine by a click");
     s.app(|a, _, _| a.start_engine());
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64);
     while secs(&mut s) < 8.0 {
         s.run(0.25);
     }
@@ -1924,7 +1925,7 @@ fn edis_phases(kind: ThemeKind, out: &mut Out) {
 
 /// Emulated seconds since the launch.
 fn emulated_s(s: &mut Session) -> f64 {
-    s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64)
+    s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64)
 }
 
 /// Runs at 10x until the routine the app runs has ended (at most `wall` seconds of wall time),
@@ -2119,7 +2120,7 @@ fn vet1_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "92: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("92: the engine");
@@ -2183,7 +2184,7 @@ fn t4j1_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "94: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("94: the engine");
@@ -2247,7 +2248,7 @@ fn anti_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::DEFAULT_STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "96: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("96: the engine");

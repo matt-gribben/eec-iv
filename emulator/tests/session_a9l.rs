@@ -8,7 +8,7 @@ use eec_emu::engine::EngineMode;
 use eec_emu::harness;
 use eec_emu::identity;
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::phase::{Bit, ClosedTest, PhaseProfile, StartPhase};
 use eec_emu::power::{KeyPosition, OffCause, PowerEvent};
 use eec_emu::routine::RoutineHost;
@@ -222,7 +222,7 @@ fn an_engine_run_by_commands_matches_the_harness() {
     let hso = outs.get("hso_commands").and_then(Value::as_list).unwrap();
     assert_eq!(hso.len(), cpu.bus.periph.hso_log.len(), "every HSO command");
     for (got, want) in hso.iter().zip(&cpu.bus.periph.hso_log) {
-        let t = want.state as f64 / STATES_PER_SECOND as f64;
+        let t = want.state as f64 / DEFAULT_STATES_PER_SECOND as f64;
         assert_eq!((got.get("t"), got.get("cmd"), got.get("time")), (Some(&Value::from(t)), Some(&Value::from(want.cmd)), Some(&Value::from(want.time))));
     }
     assert_eq!(num(&outs, "lso"), cpu.bus.periph.lso as f64);
@@ -530,7 +530,7 @@ fn inputs_survive_reset_and_key_cycle() {
         let p = &s.cpu().unwrap().bus.periph;
         assert_eq!(p.ad_inputs[9], 333, "{what}: A/D");
         assert_eq!(p.hsi_pins() & 0x08, 0, "{what}: STI grounded");
-        assert_eq!(p.hsi_square_wave(0), eec_emu::session::pip_half_period(900.0), "{what}: PIP");
+        assert_eq!(p.hsi_square_wave(0), eec_emu::session::pip_half_period(900.0, p.states_per_second), "{what}: PIP");
         assert_eq!(p.hsi_square_wave(5), 125_000, "{what}: HSI5 wave");
     };
     check(&s, "before");

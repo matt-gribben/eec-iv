@@ -334,11 +334,11 @@ mod tests {
     use super::{Let, Press, Starter, held, step};
     use crate::machine::tests::a9l_engine;
     use crate::machine::{Machine, Origin};
-    use eec_emu::periph::STATES_PER_SECOND;
+    use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     use eec_emu::power::{KeyCommand, KeyPosition, Release};
 
     fn run(m: &mut Machine, s: f64) {
-        m.run((s * STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
+        m.run((s * DEFAULT_STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
     }
 
     fn key(m: &Machine) -> KeyPosition {

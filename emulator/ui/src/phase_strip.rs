@@ -18,7 +18,6 @@
 use crate::glossary;
 use crate::machine::Machine;
 use crate::theme::{self, Tokens};
-use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::phase::{OpenLoopReason, PhaseReadout, PhaseSource, Region, StartPhase};
 use gpui_kit::component::h_flex;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -270,7 +269,7 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
 // power's, and the strip says so).
 pub fn of(m: &Machine) -> Option<StripModel> {
     let r = m.phase()?;
-    let now = m.cpu()?.states as f64 / STATES_PER_SECOND as f64;
+    let now = m.cpu()?.states as f64 / m.states_per_second() as f64;
     let overrun = m.engine().is_some_and(|e| e.state.starter_overrun);
     Some(model(&r, &m.phase_since_power_on(), now, overrun))
 }
@@ -612,11 +611,11 @@ mod tests {
     #[test]
     fn the_machines_strip_follows_the_key() {
         use crate::machine::Origin;
-        use eec_emu::periph::STATES_PER_SECOND;
+        use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
         use eec_emu::power::{KeyCommand, Release};
         let Some(mut m) = crate::machine::tests::a9l_engine() else { return };
         let run = |m: &mut crate::machine::Machine, s: f64| {
-            m.run((s * STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
+            m.run((s * DEFAULT_STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
         };
         let key = |m: &mut crate::machine::Machine, position, release| m.key_command(KeyCommand { position, release }, Origin::Ui).unwrap();
         key(&mut m, KeyPosition::Off, Release::None);
@@ -647,7 +646,7 @@ mod tests {
     #[test]
     fn any1_phase_strip_follows_a_hot_start() {
         use crate::machine::Origin;
-        use eec_emu::periph::STATES_PER_SECOND;
+        use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
         use eec_emu::power::{KeyCommand, Release};
         let Some(mut m) = crate::machine::tests::any1_edis6_machine() else { return };
         let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
@@ -655,7 +654,7 @@ mod tests {
         m.break_on.watchdog = false;
         let run = |m: &mut crate::machine::Machine, s: f64| {
             for _ in 0..(s / 0.05).round() as usize {
-                m.run((0.05 * STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
+                m.run((0.05 * DEFAULT_STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
             }
         };
         let key = |m: &mut crate::machine::Machine, position, release| m.key_command(KeyCommand { position, release }, Origin::Ui).unwrap();

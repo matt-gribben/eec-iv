@@ -164,7 +164,7 @@ impl Bus {
     /// the corpus uses), in its hardware-reset state at the current machine state. Its registers
     /// then answer instead of the RAM under them, and it raises the external interrupt.
     pub fn attach_cart(&mut self, page: u16) {
-        self.periph.cart = Some(Box::new(crate::cart::Cart::new(page, self.periph.states)));
+        self.periph.cart = Some(Box::new(crate::cart::Cart::new(page, self.periph.states, self.periph.states_per_second)));
     }
 
     /// Take the CART off the bus.

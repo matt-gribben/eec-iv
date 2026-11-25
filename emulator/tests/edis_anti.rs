@@ -22,7 +22,7 @@ use eec_emu::harness::InputModel;
 use eec_emu::ignition::{EdisVariant, IgnitionKind};
 use eec_emu::ledger::StrategyLedger;
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::tables::TableCursor;
 
 /// ANTI's strategy key.
@@ -73,7 +73,7 @@ fn engine() -> EngineSim {
 
 /// Runs for `secs`, the plant updating the inputs and the cursor watching every instruction.
 fn run(cpu: &mut Cpu, e: &mut EngineSim, cursor: &mut TableCursor, secs: f64) {
-    let end = cpu.states + (secs * STATES_PER_SECOND as f64) as u64;
+    let end = cpu.states + (secs * DEFAULT_STATES_PER_SECOND as f64) as u64;
     while cpu.states < end {
         e.update(cpu);
         cursor.observe(cpu);
@@ -133,7 +133,7 @@ fn hso8_pulses(cpu: &Cpu, from: u64) -> (Vec<f64>, u64) {
     let mut out = Vec::new();
     for i in (from - first) as usize..edges.len() {
         if !edges[i].high && i > 0 && edges[i - 1].high {
-            out.push((edges[i].state - edges[i - 1].state) as f64 * 1e6 / STATES_PER_SECOND as f64);
+            out.push((edges[i].state - edges[i - 1].state) as f64 * 1e6 / DEFAULT_STATES_PER_SECOND as f64);
         }
     }
     (out, ring.total())

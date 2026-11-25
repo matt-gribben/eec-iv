@@ -1235,7 +1235,7 @@ fn the_sandbox_takes_no_interrupts() {
 fn executed(bus: &Bus, seconds: u64) -> BTreeSet<u16> {
     let mut cpu = Cpu::new(bus.clone());
     let mut seen = BTreeSet::new();
-    let end = seconds * eec_emu::periph::STATES_PER_SECOND;
+    let end = seconds * eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     while cpu.states < end {
         Static.update(&mut cpu);
         seen.insert(cpu.pc);

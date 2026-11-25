@@ -16,7 +16,7 @@ use eec_emu::engine::EngineSim;
 use eec_emu::harness::{self, Static, HSO_STO_LOG_LIMIT};
 use eec_emu::ledger::{Pin, Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::{HsoEvent, STATES_PER_SECOND};
+use eec_emu::periph::{HsoEvent, DEFAULT_STATES_PER_SECOND};
 use eec_emu::routine::{BenchHost, RoutineHost};
 use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
 use eec_emu::sto::{PulseClass, StoBlock};
@@ -70,7 +70,7 @@ fn any1_koeo_with_sti_only_reports_its_seven_codes() {
     let slow = blocks_of(&blocks).1.expect("a slow block");
     assert_eq!(&slow.codes[..3], &[159, 121, 522], "{blocks:?}");
     // As sent, without the profile's order.
-    let raw = eec_emu::sto::decode(&eec_emu::sto::pulses_from_hso(&cpu.bus.periph.hso_log, 9, 0, cpu.bus.periph.states));
+    let raw = eec_emu::sto::decode(&eec_emu::sto::pulses_from_hso(&cpu.bus.periph.hso_log, 9, 0, cpu.bus.periph.states, cpu.states_per_second()));
     assert_eq!(blocks_of(&raw).0.codes, [591, 211, 225, 395, 262, 655, 565, 10, 125]);
 }
 
@@ -137,7 +137,7 @@ fn bench_host_decodes_an_hso_line_from_key_on() {
     assert_eq!(host.cpu.bus.periph.hso_log_limit, HSO_STO_LOG_LIMIT);
     host.run_seconds(0.1);
     // A slow code 12 on HSO 9 (A9L drives no HSO 9): 0.5 s cells, commands every 1 ms.
-    let ms = STATES_PER_SECOND / 1000;
+    let ms = DEFAULT_STATES_PER_SECOND / 1000;
     let mut t = host.cpu.states;
     for (on, off) in [(500, 2000), (500, 500), (500, 4000)] {
         for (n, cmd) in [(on, 0x19u8), (off, 0x09)] {

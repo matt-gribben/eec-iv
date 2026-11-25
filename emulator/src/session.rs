@@ -57,7 +57,7 @@ use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger};
 use crate::library;
 use crate::machine_with_rom;
-use crate::periph::{HsoEvent, PortChange, STATES_PER_SECOND};
+use crate::periph::{HsoEvent, PortChange};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 use crate::routine::{self, LogKind, RoutineHost, RoutineRun, RunStatus};
@@ -784,20 +784,20 @@ pub const RUNNING: &str = "running";
 pub const DEFAULT_START_MAX_S: f64 = 10.0;
 
 /// Half period, in machine states, of a PIP square wave for `rpm` with
-/// [`default_pips_per_rev`] pulses per revolution (0 = off).
-pub fn pip_half_period(rpm: f64) -> u64 {
+/// [`default_pips_per_rev`] pulses per revolution (0 = off), at `sps` states per second.
+pub fn pip_half_period(rpm: f64, sps: u64) -> u64 {
     if rpm < 1.0 {
         return 0;
     }
-    wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64)
+    wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64, sps)
 }
 
-/// Half period, in machine states, of a square wave of `hz` (0 = off).
-pub fn wave_half_period(hz: f64) -> u64 {
+/// Half period, in machine states, of a square wave of `hz` (0 = off), at `sps` states per second.
+pub fn wave_half_period(hz: f64, sps: u64) -> u64 {
     if hz.is_nan() || hz <= 0.0 {
         return 0;
     }
-    (STATES_PER_SECOND as f64 / hz / 2.0).round().max(1.0) as u64
+    (sps as f64 / hz / 2.0).round().max(1.0) as u64
 }
 
 // ------------------------------------------------------------------------------ state
@@ -1492,7 +1492,7 @@ impl Session {
 
     /// Emulated seconds since the machine was built (load or reset).
     pub fn now_s(&self) -> f64 {
-        self.state().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64)
+        self.state().map_or(0.0, |s| s.cpu.bus.periph.states as f64 / s.cpu.states_per_second() as f64)
     }
 
     // -------------------------------------------------------------------------- load, reset
@@ -1573,6 +1573,8 @@ impl Session {
     fn reset(&mut self) -> Response {
         let mut cpu = machine_with_rom(&self.img().bytes)?;
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
+        // A reset rebuilds the machine, not its crystal.
+        cpu.bus.periph.states_per_second = st.cpu.states_per_second();
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
         }
@@ -1695,7 +1697,8 @@ impl Session {
             // runs, or when max_s is under one machine state. Then no time runs.
             if let Some(power::Hold::UntilRunning { deadline }) = self.st().power.hold() {
                 // The key springs back at the gate once the deadline passes; the end is a backstop.
-                self.advance(RunLimit { end: Some(deadline + STATES_PER_SECOND), key_back: true, ..RunLimit::default() });
+                let second = self.st().cpu.states_per_second();
+                self.advance(RunLimit { end: Some(deadline + second), key_back: true, ..RunLimit::default() });
             }
             let st = self.st();
             let started = st.plant.running();
@@ -1703,8 +1706,9 @@ impl Session {
                 PowerEvent::Key { state, from: KeyPosition::Start, to: KeyPosition::On } if state >= t0 => Some(state),
                 _ => None,
             });
-            let crank_s = back.map(|b| (b - t0) as f64 / STATES_PER_SECOND as f64);
-            let transitions: Vec<Value> = st.phase.since_state(t0).map(|&(s, p)| transition(s, p)).collect();
+            let sps = st.cpu.states_per_second();
+            let crank_s = back.map(|b| (b - t0) as f64 / sps as f64);
+            let transitions: Vec<Value> = st.phase.since_state(t0).map(|&(s, p)| transition(s, p, sps)).collect();
             out = self.key_status();
             if let Value::Map(m) = &mut out {
                 m.push(("started".into(), started.into()));
@@ -1744,7 +1748,7 @@ impl Session {
         if history {
             if let Value::Map(m) = &mut v {
                 let st = self.st();
-                let list = st.phase.since_power_on(&st.power).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
+                let list = st.phase.since_power_on(&st.power, st.cpu.states_per_second()).into_iter().map(|(t, p)| map([("t", t.into()), ("phase", p.name().into())])).collect();
                 m.push(("transitions".into(), Value::List(list)));
             }
         }
@@ -1816,7 +1820,7 @@ impl Session {
     /// sliced finer end where one run would, as `harness::run_seconds_powered` does).
     fn advance_seconds(&mut self, seconds: f64) -> RunTotals {
         let st = self.st();
-        let end = st.power.run_end(st.cpu.states, seconds);
+        let end = st.power.run_end(st.cpu.states, seconds, st.cpu.states_per_second());
         let t = self.advance(RunLimit { end: Some(end), ..RunLimit::default() });
         let st = self.st_mut();
         let left = st.cpu.states;
@@ -1840,7 +1844,7 @@ impl Session {
         let st = self.st();
         let mut out = vec![
             ("instructions", t.instructions.into()),
-            ("seconds", (t.states as f64 / STATES_PER_SECOND as f64).into()),
+            ("seconds", (t.states as f64 / st.cpu.states_per_second() as f64).into()),
             ("watchdog_resets", t.watchdog_resets.into()),
             ("illegal", t.illegal.into()),
             ("first_illegal", t.first_illegal.map_or(Value::Null, |(a, op)| map([("addr", hex(a)), ("opcode", op.into())]))),
@@ -1890,6 +1894,7 @@ impl Session {
     fn set_pip_rpm(&mut self, rpm: f64, pips_per_rev: Option<u8>) -> Response {
         check(rpm.is_finite() && (0.0..=20_000.0).contains(&rpm), || "rpm must be 0-20000 (0 = off)".into())?;
         let ppr = pips_per_rev.unwrap_or_else(|| self.pips_per_rev_default());
+        let sps = self.st().cpu.states_per_second();
         check((1..=16).contains(&ppr), || "pips_per_rev must be 1-16 (a V8 has 4, a V6 3, a four-cylinder 2)".into())?;
         let st = self.st_mut();
         check(st.plant.driven_hsi() & 1 == 0, || "the plant drives PIP (HSI0); use the engine command instead".into())?;
@@ -1898,7 +1903,7 @@ impl Session {
         st.inputs.wave_hz[0] = hz;
         st.inputs.pips_per_rev = ppr;
         apply_inputs(st);
-        Ok(map([("rpm", rpm.into()), ("pips_per_rev", ppr.into()), ("hz", hz.into()), ("half_period_states", wave_half_period(hz).into())]))
+        Ok(map([("rpm", rpm.into()), ("pips_per_rev", ppr.into()), ("hz", hz.into()), ("half_period_states", wave_half_period(hz, sps).into())]))
     }
 
     fn set_hsi_wave(&mut self, pin: u8, hz: f64) -> Response {
@@ -1922,7 +1927,7 @@ impl Session {
                 let half = p.hsi_square_wave(pin);
                 map([
                     ("pin", pin.into()),
-                    ("hz", (STATES_PER_SECOND as f64 / (2.0 * half as f64)).into()),
+                    ("hz", (p.states_per_second as f64 / (2.0 * half as f64)).into()),
                     ("half_period_states", half.into()),
                     ("source", if plant_pins >> pin & 1 == 1 { "plant" } else { "input" }.into()),
                 ])
@@ -1952,7 +1957,8 @@ impl Session {
         let sto_line = self.sto_line();
         let st = self.st_mut();
         harvest(st, sto_line);
-        let secs = |s: u64| Value::from(s as f64 / STATES_PER_SECOND as f64);
+        let sps = st.cpu.states_per_second() as f64;
+        let secs = |s: u64| Value::from(s as f64 / sps);
         let o = &st.outputs;
         let lso: Vec<Value> = o.lso.iter().skip(o.lso.len().saturating_sub(n)).map(|c| map([("t", secs(c.state)), ("value", c.value.into())])).collect();
         let hso: Vec<Value> = o
@@ -2142,7 +2148,7 @@ impl Session {
             .map(|(n, s)| {
                 map([
                     ("name", n.clone().into()),
-                    ("time_s", (s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64).into()),
+                    ("time_s", (s.cpu.bus.periph.states as f64 / s.cpu.states_per_second() as f64).into()),
                     ("plant", s.plant.kind().name().into()),
                     ("edits", s.edits.len().into()),
                 ])
@@ -2166,7 +2172,7 @@ impl Session {
             })
             .collect();
         let rom_differ = (0x2000usize..=0xFFFF).filter(|&i| ba.mem[i] != bb.mem[i]).count();
-        let t = |s: &State| s.cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64;
+        let t = |s: &State| s.cpu.bus.periph.states as f64 / s.cpu.states_per_second() as f64;
         Ok(map([
             ("a", a.into()),
             ("b", b.unwrap_or("current").into()),
@@ -2184,7 +2190,8 @@ impl Session {
     fn lookups(&self) -> Value {
         let (img, st) = (self.img(), self.st());
         let def = img.definition.as_ref();
-        let secs = |state: u64| Value::from(state as f64 / STATES_PER_SECOND as f64);
+        let sps = st.cpu.states_per_second() as f64;
+        let secs = |state: u64| Value::from(state as f64 / sps);
         let tables: Vec<Value> = st
             .cursor
             .tables()
@@ -2393,7 +2400,7 @@ impl Session {
         let st = self.st_mut();
         harvest(st, Some(line));
         let now = st.cpu.bus.periph.states;
-        let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now)), order);
+        let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), st.cpu.states_per_second()), order);
         if st.sto.gap.is_some() {
             blocks.pop();
         }
@@ -2935,15 +2942,16 @@ impl Session {
                 check(c.uart_mode(), || "dcl_send: bytes go out in UART mode, and the link is in CART mode (send words)".into())?;
                 check(!bytes.is_empty() && bytes.len() <= MAX_DCL_BYTES, || format!("dcl_send: 1 to {MAX_DCL_BYTES} bytes"))?;
                 check(listen_s.is_finite() && (0.0..=MAX_DCL_LISTEN_S).contains(&listen_s), || format!("dcl_send: listen_s must be 0 to {MAX_DCL_LISTEN_S}"))?;
+                let sps = self.st().cpu.states_per_second();
                 let (reply, err) = self.with_dcl(|d, m| {
                     let seen = d.host.uart_rx.len();
                     if let Err(e) = d.send_uart(m, &bytes) {
                         return (Vec::new(), Some(e));
                     }
-                    d.run_for(m, (listen_s * STATES_PER_SECOND as f64) as u64);
+                    d.run_for(m, (listen_s * sps as f64) as u64);
                     (d.host.uart_rx[seen..].to_vec(), None)
                 });
-                let reply = reply.iter().map(|&(at, b)| map([("time_s", (at as f64 / STATES_PER_SECOND as f64).into()), ("byte", b.into())])).collect();
+                let reply = reply.iter().map(|&(at, b)| map([("time_s", (at as f64 / sps as f64).into()), ("byte", b.into())])).collect();
                 let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
                 Ok(map_vec(vec![o, m, ("mode", "uart".into()), ("sent", bytes.len().into()), ("reply", Value::List(reply)), ("time_s", self.now_s().into())]))
             }
@@ -3313,7 +3321,7 @@ impl RoutineHost for Session {
     }
     /// The phase changes the session keeps, across power cycles, as (emulated seconds, phase).
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
-        self.state().map_or_else(Vec::new, |st| st.phase.all())
+        self.state().map_or_else(Vec::new, |st| st.phase.all(st.cpu.states_per_second()))
     }
 }
 
@@ -3370,9 +3378,10 @@ fn key_release(position: KeyPosition, hold_s: Option<f64>, hold: bool, release: 
     })
 }
 
-/// One phase change as responses show it: `{t, phase}`, `t` in emulated seconds.
-fn transition(state: u64, p: StartPhase) -> Value {
-    map([("t", (state as f64 / STATES_PER_SECOND as f64).into()), ("phase", p.name().into())])
+/// One phase change as responses show it: `{t, phase}`, `t` in emulated seconds at `sps` states
+/// per second.
+fn transition(state: u64, p: StartPhase, sps: u64) -> Value {
+    map([("t", (state as f64 / sps as f64).into()), ("phase", p.name().into())])
 }
 
 /// A phase reading as the `phase` command shows it.
@@ -3443,7 +3452,7 @@ fn apply_inputs(st: &mut State) {
     let owned_hsi = st.plant.owned_hsi();
     let mut want_half = [0u64; 8];
     for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
-        *half = wave_half_period(hz);
+        *half = wave_half_period(hz, st.cpu.states_per_second());
     }
     if let Plant::Bench(b) = &st.plant {
         want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
@@ -3778,7 +3787,7 @@ mod tests {
         let mut s = loaded();
         let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(3) }).unwrap();
         assert_eq!(r.get("hz"), Some(&Value::Num(75.0)));
-        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), wave_half_period(75.0));
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), wave_half_period(75.0, s.cpu().unwrap().states_per_second()));
         assert!(s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: Some(0) }).is_err());
         s.execute(Command::SetHsiWave { pin: 6, hz: 100.0 }).unwrap();
         assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(6), 25_000);
@@ -3927,7 +3936,7 @@ mod tests {
         assert_eq!(s.cpu().unwrap().bus.periph.ad_inputs[2], 700);
         assert!(s.execute(Command::SetPipRpm { rpm: f64::NAN, pips_per_rev: None }).is_err());
         s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
-        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), pip_half_period(1500.0));
+        assert_eq!(s.cpu().unwrap().bus.periph.hsi_square_wave(0), pip_half_period(1500.0, s.cpu().unwrap().states_per_second()));
         s.execute(Command::SetHsi { pins: 0xF7 }).unwrap();
         // HSI0 runs the PIP generator, so only the other pins follow the request.
         assert_eq!(s.cpu().unwrap().bus.periph.hsi_pins() & 0xFE, 0xF6);

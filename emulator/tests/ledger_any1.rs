@@ -12,7 +12,7 @@ use eec_emu::cpu::Cpu;
 use eec_emu::identity::{self, CodeSignature};
 use eec_emu::ledger::{Capability, LedgerMatch, Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::session::{Command, RunLength, Session, Value};
 use eec_emu::tables::{self, TableCursor};
 
@@ -108,7 +108,7 @@ fn any1_references_equal_its_image() {
 
 /// Runs `cpu` for `secs` with the table cursor observing.
 fn run(cpu: &mut Cpu, cursor: &mut TableCursor, secs: f64) {
-    let end = cpu.states + (secs * STATES_PER_SECOND as f64) as u64;
+    let end = cpu.states + (secs * DEFAULT_STATES_PER_SECOND as f64) as u64;
     while cpu.states < end {
         cursor.observe(cpu);
         cpu.step();
@@ -120,7 +120,7 @@ fn run(cpu: &mut Cpu, cursor: &mut TableCursor, secs: f64) {
 /// line high (STI open), for 6 s. Returns the cursor.
 fn lookups_1500(rom: &[u8]) -> TableCursor {
     let mut cpu = machine_with_rom(rom).unwrap();
-    let sps = STATES_PER_SECOND as f64;
+    let sps = DEFAULT_STATES_PER_SECOND as f64;
     let p = &mut cpu.bus.periph;
     p.ad_inputs[8] = 0x100;
     p.ad_inputs[9] = 0x180;

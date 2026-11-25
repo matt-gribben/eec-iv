@@ -55,7 +55,7 @@ fn folder(path: &str) -> String {
 fn dynamic(bus: &Bus, map: &CodeMap) -> (usize, usize) {
     let mut cpu = Cpu::new(bus.clone());
     let mut seen = BTreeSet::new();
-    let end = cpu.states + 2 * eec_emu::periph::STATES_PER_SECOND;
+    let end = cpu.states + 2 * eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     while cpu.states < end {
         Static.update(&mut cpu);
         seen.insert(cpu.pc);

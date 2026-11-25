@@ -134,6 +134,12 @@ impl Cpu {
         self.bus.kind()
     }
 
+    /// Machine states per emulated second ([`crate::periph::Periph::states_per_second`]).
+    #[inline]
+    pub fn states_per_second(&self) -> u64 {
+        self.bus.periph.states_per_second
+    }
+
     pub fn sp(&self) -> u16 {
         if self.bus.x65.is_some() {
             return self.bus.mem[0x20] as u16 | (self.bus.mem[0x21] as u16) << 8;

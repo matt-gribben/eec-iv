@@ -9,7 +9,7 @@ use eec_emu::engine::{EngineMode, EngineSim};
 use eec_emu::harness::{run_seconds_sampled, InputModel};
 use eec_emu::ledger::{Registry, StrategyLedger};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Region, Sampler, StartPhase};
 use eec_emu::phase::TempBand;
 use eec_emu::power::{self, apply_key, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
@@ -21,7 +21,7 @@ fn profile() -> PhaseProfile {
 }
 
 fn secs(states: u64) -> f64 {
-    states as f64 / STATES_PER_SECOND as f64
+    states as f64 / DEFAULT_STATES_PER_SECOND as f64
 }
 
 /// A machine, its power and its phase history, run together.

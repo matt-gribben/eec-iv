@@ -11,7 +11,7 @@ use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
 use eec_emu::ledger::{Capability, FpmLine, FpmMirror, LedgerMatch, Pin, StrategyLedger};
 use eec_emu::cpu::{Cpu, Event};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::power;
 use eec_emu::phase::StartPhase;
 use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RoutineRun, RunStatus};
@@ -342,7 +342,7 @@ fn injections(host: &mut BenchHost, secs: f64) -> Injections {
     let rec = |h: &BenchHost| -> Vec<(u64, u64)> { (0..4).map(|c| (h.cpu.bus.periph.hso_records[c].clears, h.cpu.bus.periph.hso_records[c].high_states)).collect() };
     let before = rec(host);
     let (mut main, mut kept, mut topup) = (0, 0, 0);
-    let end = host.power.run_end(host.cpu.states, secs);
+    let end = host.power.run_end(host.cpu.states, secs, host.cpu.states_per_second());
     while host.cpu.states < end {
         let slot = power::slot(&mut host.cpu, &mut host.engine, &mut host.power, None, |cpu: &mut Cpu| {
             match cpu.pc {
@@ -358,7 +358,7 @@ fn injections(host: &mut BenchHost, secs: f64) -> Injections {
     host.power.ran(host.cpu.states, end);
     let after = rec(host);
     let pulses: [u64; 4] = std::array::from_fn(|c| after[c].0 - before[c].0);
-    let width_ms = std::array::from_fn(|c| (after[c].1 - before[c].1) as f64 / STATES_PER_SECOND as f64 * 1e3 / pulses[c].max(1) as f64);
+    let width_ms = std::array::from_fn(|c| (after[c].1 - before[c].1) as f64 / DEFAULT_STATES_PER_SECOND as f64 * 1e3 / pulses[c].max(1) as f64);
     Injections { pulses, width_ms, main, kept, topup }
 }
 

@@ -29,7 +29,6 @@
 
 use crate::cart::{Cart, WireEvent};
 use crate::cpu::Cpu;
-use crate::periph::STATES_PER_SECOND;
 use std::collections::VecDeque;
 use std::fmt;
 
@@ -748,8 +747,11 @@ impl Machine for Cpu {
     }
 }
 
-/// Emulated time limit for one block (17 slots × 16 frames at 2400 baud is 2.72 s).
-const BLOCK_LIMIT: u64 = 4 * STATES_PER_SECOND;
+/// Emulated time limit for one block (17 slots × 16 frames at 2400 baud is 2.72 s): 4 s in states
+/// at `sps` states per second.
+fn block_limit(sps: u64) -> u64 {
+    4 * sps
+}
 
 /// What the client watches to tell that the module restarted its link while blocks were
 /// expected: the CART was in CART mode and is now in UART mode (the strategy re-initialised; every
@@ -878,7 +880,8 @@ impl Dcl {
         let c = Self::cart(m.cpu())?;
         c.host_set_baud(UART_BAUD);
         c.host_send_uart(bytes);
-        if self.run_until(m, STATES_PER_SECOND, |_, c| !c.host_uart_busy()) {
+        let second = m.cpu().states_per_second();
+        if self.run_until(m, second, |_, c| !c.host_uart_busy()) {
             Ok(())
         } else {
             Err(DclError::Timeout("the UART message to go out"))
@@ -892,7 +895,8 @@ impl Dcl {
         for _ in 0..3 {
             let seen = self.host.uart_rx.len();
             self.send_uart(m, &ECHO_MODULE_ID)?;
-            if self.run_until(m, STATES_PER_SECOND, |h, _| h.uart_rx.len() > seen) {
+            let second = m.cpu().states_per_second();
+            if self.run_until(m, second, |h, _| h.uart_rx.len() > seen) {
                 return Ok(self.host.uart_rx[seen].1);
             }
         }
@@ -926,7 +930,8 @@ impl Dcl {
         for b in order {
             Self::cart(m.cpu())?.host_set_baud(b);
             let garbled = self.host.garbled;
-            let limit = 2 * 17 * 24 * STATES_PER_SECOND / b as u64 + STATES_PER_SECOND / 100;
+            let second = m.cpu().states_per_second();
+            let limit = 2 * 17 * 24 * second / b as u64 + second / 100;
             let mut synced = false;
             let mut found = false;
             let syncs = self.host.syncs;
@@ -957,7 +962,7 @@ impl Dcl {
         let mark = Restart::mark(Self::cart(m.cpu())?);
         let ids: Vec<u64> = plans.into_iter().map(|p| self.host.queue(p)).collect();
         let last = *ids.last().expect("at least one plan");
-        let limit = BLOCK_LIMIT * (ids.len() as u64 + 2);
+        let limit = block_limit(m.cpu().states_per_second()) * (ids.len() as u64 + 2);
         self.wait_block(m, last, limit, mark)?;
         Ok(ids.iter().map(|&n| self.host.block_of_plan(n).cloned().expect("completed")).collect())
     }
@@ -1123,7 +1128,8 @@ impl Dcl {
                 queued += 1;
             }
             let Some(&next) = ids.front() else { break };
-            self.wait_block(m, next, BLOCK_LIMIT * 2, mark)?;
+            let limit = block_limit(m.cpu().states_per_second()) * 2;
+            self.wait_block(m, next, limit, mark)?;
             ids.pop_front();
             let b = self.host.block_of_plan(next).cloned().expect("completed");
             let done = stop(&b, m.cpu());

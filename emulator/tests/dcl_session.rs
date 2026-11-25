@@ -1097,7 +1097,7 @@ fn power_with_kam(s: &mut Session) -> &mut ModulePower {
 fn dcl_refused_while_unpowered() {
     let Some(mut s) = connected(&ZA0_S) else { return };
     let now = s.cpu().unwrap().states;
-    power_with_kam(&mut s).set_key(KeyPosition::Off, Release::None, now).unwrap();
+    power_with_kam(&mut s).set_key(KeyPosition::Off, Release::None, now, eec_emu::periph::DEFAULT_STATES_PER_SECOND).unwrap();
     run(&mut s, 0.01);
     assert!(!s.power().unwrap().module_on());
     let states = s.cpu().unwrap().states;
@@ -1129,7 +1129,7 @@ fn dcl_time_springs_the_key_back() {
     run(&mut s, 1.0);
     let t0 = s.cpu().unwrap().states;
     // START with no engine is refused at the apply point; the hold itself is what is tested.
-    s.power_mut().unwrap().set_key(KeyPosition::Start, Release::For(0.2), t0).unwrap();
+    s.power_mut().unwrap().set_key(KeyPosition::Start, Release::For(0.2), t0, eec_emu::periph::DEFAULT_STATES_PER_SECOND).unwrap();
     ok(&mut s, Command::DclSend(DclMessage::Uart { bytes: ECHO_MODULE_ID.to_vec(), listen_s: 1.0 }));
     let p = s.power().unwrap();
     assert_eq!(p.key(), KeyPosition::On);

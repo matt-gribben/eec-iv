@@ -1059,7 +1059,7 @@ impl EecApp {
         // The routine drives the key from here: a starter the window holds is let go first.
         self.starter_let(Let::Routine);
         self.routine = Some(RoutineRun::new(r));
-        self.routine_clock = RoutineClock::default();
+        self.routine_clock = RoutineClock::new(self.machine.states_per_second());
         self.routine_gen = self.machine.generation;
         if !self.running() {
             self.start_run();
@@ -1346,7 +1346,7 @@ impl EecApp {
             self.show_toasts(window, cx);
             return;
         }
-        let budget = self.pacer.budget(self.speed, dt);
+        let budget = self.pacer.budget(self.speed, dt, self.machine.states_per_second() as f64);
         let deadline = now + FRAME_BUDGET;
         let out = if self.routine_running() {
             // Polled after the slider copy above, so a plant switch made by Run keeps the
@@ -1409,7 +1409,7 @@ impl EecApp {
 
     /// Effective speed (emulated / wall time), while running.
     pub(crate) fn effective_speed(&self) -> Option<f64> {
-        if self.running() { self.meter.ratio() } else { None }
+        if self.running() { self.meter.ratio(self.machine.states_per_second() as f64) } else { None }
     }
 
     /// Toasts watchdog resets that did not stop the run, at most once per [`WD_TOAST_EVERY`].

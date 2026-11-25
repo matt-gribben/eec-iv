@@ -19,7 +19,6 @@ use crate::phase_strip::{self, StripModel};
 use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::A9lReadings;
 use eec_emu::power::KeyPosition;
-use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::button::Button;
@@ -71,6 +70,8 @@ struct Snap {
     can_run: bool,
     can_step: bool,
     states: u64,
+    /// The machine's states per second.
+    sps: u64,
     definition: Option<Definition>,
     cursor: TableCursor,
     module: Option<A9lReadings>,
@@ -253,6 +254,7 @@ impl Instruments {
             can_run: m.enabled(Command::RunPause),
             can_step: m.enabled(Command::Step),
             states: cpu.map_or(0, |c| c.bus.periph.states),
+            sps: m.states_per_second(),
             definition,
             cursor: m.cursor.clone(),
             module,
@@ -316,7 +318,7 @@ fn found_rows(h: &Hit) -> usize {
 }
 
 fn ago(snap: &Snap, state: u64) -> String {
-    let s = snap.states.saturating_sub(state) as f64 / STATES_PER_SECOND as f64;
+    let s = snap.states.saturating_sub(state) as f64 / snap.sps as f64;
     if s < 0.5 { "now".into() } else { format!("{s:.1} s ago") }
 }
 
@@ -983,7 +985,7 @@ impl Instruments {
                     }
                     _ => (format!("{:.2}", h.row), format!("{:.2}", h.col)),
                 };
-                let stale = s.states.saturating_sub(h.state) > STATES_PER_SECOND;
+                let stale = s.states.saturating_sub(h.state) > s.sps;
                 h_flex()
                     .id("table-live")
                     .gap_3()
@@ -1359,7 +1361,7 @@ impl Instruments {
             (Some(x), Some(y), Some(hh)) => h_flex()
                 .id("curve-live")
                 .gap_3()
-                .child(live_state(s.states.saturating_sub(hh.state) <= STATES_PER_SECOND))
+                .child(live_state(s.states.saturating_sub(hh.state) <= s.sps))
                 .child(div().id("curve-lookup").font_family(theme::mono()).child(format!("{}  →  {}", axis_reading(&x_name, &x_unit, &fmt_num(x)), with_unit(&fixed(y, y_dec.max(1)), &y_unit))).tooltip(theme::gloss("ins.lookup")))
                 .child(div().id("curve-reads").font_family(theme::mono()).text_color(muted).child(format!("{}, {} reads", ago(s, hh.state), hh.count)).tooltip(theme::gloss("ins.reads"))),
             _ => h_flex().id("curve-not-read").text_color(muted).child("Not read since reset").tooltip(theme::gloss("ins.Not read since reset")),

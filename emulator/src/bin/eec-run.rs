@@ -41,7 +41,6 @@ use eec_emu::bus65::{LsiModel, WordDirectA0};
 use eec_emu::harness::{self, A9lBench, InputModel, Static};
 use eec_emu::ledger::{Pin, Profile, Registry, SelfTestProfile};
 use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
-use eec_emu::periph::STATES_PER_SECOND;
 use eec_emu::sto::PulseClass;
 use eec_emu::{machine_with_rom, Cpu, CpuKind, Event};
 use std::collections::HashMap;
@@ -268,7 +267,9 @@ fn main() {
     if let Some(p) = hsi {
         cpu.bus.periph.set_hsi_pins(p);
     }
-    let end_states = seconds.map(|s| start_states + (s * STATES_PER_SECOND as f64) as u64);
+    // The machine's rate converts --seconds to states, and states back to seconds below.
+    let sps = cpu.states_per_second() as f64;
+    let end_states = seconds.map(|s| start_states + (s * sps) as u64);
     if end_states.is_some() {
         steps = u64::MAX;
     }
@@ -320,9 +321,11 @@ fn main() {
             _ => {}
         }
     }
-    let ms = cpu.states as f64 * 3.0 / 15.0e6 * 1000.0;
+    let ms = cpu.states as f64 / sps * 1000.0;
+    // Three crystal clocks per state.
+    let crystal_mhz = 3.0 * sps / 1e6;
     println!("--- summary ---");
-    println!("instructions: {}   machine states: {}  (~{:.1} ms of 8061 time @ 15 MHz)", cpu.stats.instructions, cpu.states, ms);
+    println!("instructions: {}   machine states: {}  (~{:.1} ms of 8061 time @ {crystal_mhz} MHz)", cpu.stats.instructions, cpu.states, ms);
     println!("final PC {}  SP {:04x}  PSW {:04x}", show(at(&cpu)), cpu.sp(), cpu.psw());
     if is65 {
         println!("interrupts: none taken (the 8065 interrupt controller is not modelled)");
@@ -354,7 +357,7 @@ fn main() {
             st.lsi_reads
         );
     }
-    let t0 = start_states as f64 / STATES_PER_SECOND as f64;
+    let t0 = start_states as f64 / sps;
     let blocks = match &sto {
         Some(t) => {
             let blocks = harness::sto_blocks_on(&cpu, t, key_on);
@@ -382,7 +385,7 @@ fn main() {
     // A code is complete once the decoder's next-code gap has passed after it.
     if let Some(b) = blocks.iter().rev().find(|b| b.class.code_gap().is_some()) {
         let gap = b.class.code_gap().unwrap_or(0.0);
-        let run_end = cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64;
+        let run_end = cpu.bus.periph.states as f64 / sps;
         if run_end - b.end < gap {
             println!("  note: the run ended {:.2} s after the last pulse; the last code may be cut off", run_end - b.end);
         }
@@ -391,7 +394,7 @@ fn main() {
         println!(
             "  warning: LSO change log full ({} entries) at {:.3} s; nothing after that was decoded",
             cpu.bus.periph.lso_log_limit,
-            at as f64 / STATES_PER_SECOND as f64 - t0
+            at as f64 / sps - t0
         );
     }
     // An HSO STO line's log, which only an HSO line decodes from.
@@ -400,7 +403,7 @@ fn main() {
         println!(
             "  warning: HSO command log full ({} entries) at {:.3} s; nothing after that was decoded",
             cpu.bus.periph.hso_log_limit,
-            at as f64 / STATES_PER_SECOND as f64 - t0
+            at as f64 / sps - t0
         );
     }
     if odd_report {

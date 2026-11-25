@@ -7,7 +7,7 @@ mod common;
 use eec_emu::cpu::Cpu;
 use eec_emu::dcl::{vp, Dcl, Plan, Token};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use std::path::PathBuf;
 
 #[allow(unused_imports)]
@@ -27,7 +27,7 @@ pub fn machine(rel: &str) -> Option<Cpu> {
 
 /// Run from reset to `secs` seconds of ECU time, servicing the host.
 pub fn boot(cpu: &mut Cpu, dcl: &mut Dcl, secs: f64) {
-    let target = (secs * STATES_PER_SECOND as f64) as u64;
+    let target = (secs * DEFAULT_STATES_PER_SECOND as f64) as u64;
     dcl.run_for(cpu, target.saturating_sub(cpu.states));
 }
 

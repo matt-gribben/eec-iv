@@ -12,7 +12,6 @@
 use crate::cpu::{Cpu, Event};
 use crate::engine::EngineSim;
 use crate::ledger::{BenchProfile, FpmLine, Pin, SelfTestProfile};
-use crate::periph::STATES_PER_SECOND;
 use crate::phase::Sampler;
 use crate::power::{self, ModulePower, PowerEdge, Supply};
 use crate::sto::{self, StoBlock};
@@ -234,7 +233,7 @@ pub struct RunSummary {
 
 /// Run for `seconds` of emulated time, updating inputs through `model` before each instruction.
 pub fn run_seconds(cpu: &mut Cpu, model: &mut dyn InputModel, seconds: f64) -> RunSummary {
-    let end = cpu.states + (seconds * STATES_PER_SECOND as f64) as u64;
+    let end = cpu.states + (seconds * cpu.states_per_second() as f64) as u64;
     let mut s = RunSummary::default();
     while cpu.states < end {
         model.update(cpu);
@@ -259,7 +258,7 @@ pub fn run_seconds_powered<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M,
 /// ends where [`ModulePower::run_end`] says, so back-to-back runs end where one run of their total
 /// length would.
 pub fn run_seconds_sampled<M: InputModel + ?Sized>(cpu: &mut Cpu, model: &mut M, power: &mut ModulePower, mut phase: Option<&mut Sampler<'_>>, seconds: f64) -> RunSummary {
-    let end = power.run_end(cpu.states, seconds);
+    let end = power.run_end(cpu.states, seconds, cpu.states_per_second());
     let mut s = RunSummary::default();
     while cpu.states < end {
         let slot = power::slot(cpu, model, power, phase.as_deref_mut(), Cpu::step);
@@ -290,7 +289,7 @@ pub fn sto_blocks(cpu: &Cpu, bit: u8) -> Vec<StoBlock> {
 fn sto_blocks_ordered(cpu: &Cpu, bit: u8, order: [u8; 3]) -> Vec<StoBlock> {
     let p = &cpu.bus.periph;
     let end = p.lso_log_truncated_at.unwrap_or(p.states);
-    let mut blocks = sto::decode_ordered(&sto::pulses(&p.lso_log, bit, 0, end), order);
+    let mut blocks = sto::decode_ordered(&sto::pulses(&p.lso_log, bit, 0, end, p.states_per_second), order);
     if p.lso_log_truncated_at.is_some() {
         blocks.pop();
     }
@@ -313,7 +312,7 @@ pub fn sto_blocks_on(cpu: &Cpu, t: &SelfTestProfile, from: u64) -> Vec<StoBlock>
         Pin::Hso(ch) => {
             let full = p.hso_log.len() >= p.hso_log_limit;
             let end = if full { p.hso_log.last().map_or(p.states, |e| e.state) } else { p.states };
-            let mut blocks = sto::decode_ordered(&sto::pulses_from_hso(&p.hso_log, ch, from, end), t.fast_digit_order);
+            let mut blocks = sto::decode_ordered(&sto::pulses_from_hso(&p.hso_log, ch, from, end, p.states_per_second), t.fast_digit_order);
             if full {
                 blocks.pop();
             }
@@ -343,7 +342,7 @@ mod tests {
     /// A slow code train on HSO channel 9, written straight into the core's HSO log: the
     /// commands every 1 ms that a strategy like ANY1 sends (0x19 on, 0x09 off).
     fn hso_train(cpu: &mut Cpu, codes: &[(u32, u32)]) {
-        let ms = STATES_PER_SECOND / 1000;
+        let ms = cpu.states_per_second() / 1000;
         let mut t = 0u64;
         for &(on_ms, off_ms) in codes {
             for _ in 0..on_ms {
@@ -457,11 +456,11 @@ mod tests {
         assert_eq!((all.len(), all[0].codes.as_slice()), (1, &[12, 23, 23][..]));
         assert_eq!(sto_log_full_at(&cpu, &t), None);
         // From a later state only what follows it is decoded.
-        let from = cpu.bus.periph.hso_log.iter().find(|e| e.state >= 7 * STATES_PER_SECOND).unwrap().state;
+        let from = cpu.bus.periph.hso_log.iter().find(|e| e.state >= 7 * cpu.states_per_second()).unwrap().state;
         assert_eq!(sto_blocks_on(&cpu, &t, from)[0].codes, [23, 23]);
         // A log that filled after the first code (before the block ended): the block it cut
         // short is dropped.
-        let keep = cpu.bus.periph.hso_log.iter().position(|e| e.state >= 6 * STATES_PER_SECOND).unwrap();
+        let keep = cpu.bus.periph.hso_log.iter().position(|e| e.state >= 6 * cpu.states_per_second()).unwrap();
         cpu.bus.periph.hso_log.truncate(keep);
         cpu.bus.periph.hso_log_limit = keep;
         assert!(sto_blocks_on(&cpu, &t, 0).is_empty());

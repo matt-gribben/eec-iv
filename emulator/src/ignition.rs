@@ -13,10 +13,9 @@
 //! Research: `research/05-hardware-io/engine-sim-a9l.md` §5.5 (TFI decode),
 //! `research/05-hardware-io/edis.md` (EDIS), `emulator/docs/plans/ignition-edis.md` (the plan).
 
-use crate::periph::{HsoEdgeRing, HsoPinRecord, STATES_PER_SECOND};
+use crate::periph::{HsoEdgeRing, HsoPinRecord};
 use std::collections::VecDeque;
 
-const SPS: f64 = STATES_PER_SECOND as f64;
 
 // ------------------------------------------------------------------------------ geometry
 
@@ -181,6 +180,8 @@ pub struct Window {
     dps_before: f64,
     /// The crank started turning at `now` (it was stopped).
     pub started: bool,
+    /// The machine's states per second, which the window's states mean.
+    pub sps: f64,
 }
 
 impl Window {
@@ -264,7 +265,7 @@ impl Crank {
     /// Start a step from `now` to `end` at `rpm`: rescale the pending PIP edge (so the angle is
     /// continuous) or, if the crank was stopped, start with a PIP rising now. `None` while the
     /// crank does not turn.
-    pub fn begin(&mut self, now: u64, end: u64, rpm: f64, g: &EngineGeometry, shape: &PipShape) -> Option<Window> {
+    pub fn begin(&mut self, now: u64, end: u64, rpm: f64, g: &EngineGeometry, shape: &PipShape, sps: f64) -> Option<Window> {
         if rpm <= 0.0 {
             if self.next.is_some() {
                 self.angle = self.angle_at(now);
@@ -274,7 +275,7 @@ impl Crank {
             self.dps = 0.0;
             return None;
         }
-        let spp = SPS * 60.0 / (rpm * g.pips_per_rev()); // states per PIP
+        let spp = sps * 60.0 / (rpm * g.pips_per_rev()); // states per PIP
         let next = match self.next {
             Some((at, level)) if at > now && self.spp > 0.0 => (now + ((at - now) as f64 * spp / self.spp).round() as u64, level),
             Some(e) => e,
@@ -287,7 +288,7 @@ impl Crank {
         self.angle = self.edge_angle(next.1, g, shape);
         self.at = next.0;
         let theta_now = self.angle_at(now);
-        Some(Window { now, end, theta_now, theta_end: self.angle_at(end), dps: self.dps, dps_before, started: dps_before == 0.0 })
+        Some(Window { now, end, theta_now, theta_end: self.angle_at(end), dps: self.dps, dps_before, started: dps_before == 0.0, sps })
     }
 
     /// Every PIP edge before `end`, in order: `f(state, rising, event, angle)`. Each edge is
@@ -639,19 +640,20 @@ impl EdisParams {
         }
     }
 
-    fn clock_states(&self) -> u64 {
-        (self.clock_us * SPS / 1e6).round().max(1.0) as u64
+    fn clock_states(&self, sps: f64) -> u64 {
+        (self.clock_us * sps / 1e6).round().max(1.0) as u64
     }
 
     /// Decode a SAW `width_states` long (machine states) as the module does: count the 4 µs
     /// clock while it is high, then advance = (1536 − 4·count) / 25.6, i.e. marker 6 − (count >> 6)
     /// plus (count & 63)/64 of a tooth (research edis.md §3.2).
-    pub fn decode(&self, width_states: u64, msd_enabled: bool, rpm: f64) -> SawRead {
-        let count = width_states / self.clock_states();
+    /// `sps` is the machine's states per second.
+    pub fn decode(&self, width_states: u64, msd_enabled: bool, rpm: f64, sps: f64) -> SawRead {
+        let count = width_states / self.clock_states(sps);
         if count == 0 {
             return SawRead::Missing;
         }
-        let width_us = width_states as f64 * 1e6 / SPS;
+        let width_us = width_states as f64 * 1e6 / sps;
         if (width_us - self.msd_code_us).abs() <= self.msd_code_tol_us {
             return SawRead::EnableCode;
         }
@@ -919,7 +921,8 @@ impl EdisModel {
 
     /// Read points that have passed: read the accumulator (SAW high time since the last read),
     /// decode it and decide how the next cylinder event fires. Nothing is read before sync.
-    pub fn measure(&mut self, saw: &HsoEdgeRing, now: u64, rpm: f64, faults: Faults) {
+    /// `sps` is the machine's states per second.
+    pub fn measure(&mut self, saw: &HsoEdgeRing, now: u64, rpm: f64, faults: Faults, sps: f64) {
         let SyncState::Synced { run, .. } = &mut self.sync else { return };
         while let Some(&(t, k)) = run.pending_reads.front() {
             if t > now {
@@ -931,8 +934,8 @@ impl EdisModel {
                 self.incomplete += 1;
             }
             run.last_read_state = t;
-            run.saw.last_width_us = Some(high as f64 * 1e6 / SPS);
-            let read = self.p.decode(high, run.saw.msd_enabled, rpm);
+            run.saw.last_width_us = Some(high as f64 * 1e6 / sps);
+            let read = self.p.decode(high, run.saw.msd_enabled, rpm, sps);
             match read {
                 SawRead::Missing => self.missing += 1,
                 SawRead::Invalid => self.rejects += 1,
@@ -950,7 +953,7 @@ impl EdisModel {
     /// With `idm_per_spark`, a multi-spark event pulses IDM once per spark, `msd_spacing_deg`
     /// apart at `dps` degrees per state (at least one pulse width apart).
     #[allow(clippy::too_many_arguments)]
-    fn fire(&mut self, t: u64, dps: f64, k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
+    fn fire(&mut self, t: u64, dps: f64, sps: f64, k: u64, d: Decision, g: &EngineGeometry, faults: Faults, out: &mut IgnOut) {
         let half = (g.cylinders() / 2).max(1) as u64;
         let order = self.p.variant.drive_order();
         let coil = order[(k % half) as usize % order.len()];
@@ -967,7 +970,7 @@ impl EdisModel {
         }
         self.fired = Some(d.adv);
         out.sparks.push(SparkEvent { state: t, cyl: g.cyl_of_event(k), partner: Some(g.cyl_of_event(k + half)), coil, adv_deg: d.adv, sparks: d.sparks, los: d.los });
-        let width = (self.p.idm_us * SPS / 1e6).round() as u64;
+        let width = (self.p.idm_us * sps / 1e6).round() as u64;
         let pulses = if self.p.idm_per_spark { d.sparks.max(1) as u64 } else { 1 };
         let spacing = if dps > 0.0 { (self.p.msd_spacing_deg / dps).round() as u64 } else { 0 }.max(width + 1);
         for i in 0..pulses {
@@ -982,7 +985,7 @@ impl EdisModel {
             self.lose_sync();
         }
         self.idm_rest(w.now, out);
-        let rpm = w.dps * SPS / 6.0;
+        let rpm = w.dps * w.sps / 6.0;
         // The crank turns: the heartbeat stops, and sync will come at the first tooth after the
         // gap, from where the crank is now. The gap passes the sensor once per revolution at
         // `gap_btdc` before cylinder 1's TDC.
@@ -1052,18 +1055,18 @@ impl EdisModel {
             run.next_fire_k += 1;
         }
         for (t, k, d) in fires {
-            self.fire(t, w.dps, k, d, g, faults, out);
+            self.fire(t, w.dps, w.sps, k, d, g, faults, out);
         }
     }
 
     /// Key on, engine stopped: the IDM heartbeat.
-    pub fn idle(&mut self, now: u64, end: u64, out: &mut IgnOut) {
+    pub fn idle(&mut self, now: u64, end: u64, out: &mut IgnOut, sps: f64) {
         if !matches!(self.sync, SyncState::Stopped { .. }) {
             self.lose_sync();
         }
         self.idm_rest(now, out);
-        let period = (self.p.idm_koeo_period_ms * 1e-3 * SPS).round() as u64;
-        let width = (self.p.idm_koeo_us * 1e-6 * SPS).round() as u64;
+        let period = (self.p.idm_koeo_period_ms * 1e-3 * sps).round() as u64;
+        let width = (self.p.idm_koeo_us * 1e-6 * sps).round() as u64;
         let mut t = match self.sync {
             SyncState::Stopped { koeo_next: Some(t) } => t,
             _ => now + period,
@@ -1075,7 +1078,8 @@ impl EdisModel {
         self.sync = SyncState::Stopped { koeo_next: Some(t) };
     }
 
-    pub fn params(&self) -> Vec<Param> {
+    /// Every parameter, with times in µs at `sps` states per second.
+    pub fn params(&self, sps: f64) -> Vec<Param> {
         let p = &self.p;
         let d = "UNKNOWN (default)";
         let u = UNSCOPED;
@@ -1104,7 +1108,7 @@ impl EdisModel {
             Param { name: "idm_per_spark", value: p.idm_per_spark as u8 as f64, label: d, source: "no source; scope item 7 (IDM per burst)" },
             Param { name: "idm_inverted", value: p.idm_inverted as u8 as f64, label: d, source: "no source; scope item 8 (IDM polarity)" },
             Param { name: "idm_koeo_period_ms", value: p.idm_koeo_period_ms, label: u, source: "DAI: 64 µs every 262.144 ms; scope item 8" },
-            Param { name: "idm_delay_us", value: p.idm_delay as f64 * 1e6 / SPS, label: d, source: "INFERENCE" },
+            Param { name: "idm_delay_us", value: p.idm_delay as f64 * 1e6 / sps, label: d, source: "INFERENCE" },
         ]
     }
 }
@@ -1217,6 +1221,8 @@ pub struct Moment {
     pub now: u64,
     pub rpm: f64,
     pub faults: Faults,
+    /// The machine's states per second.
+    pub sps: f64,
 }
 
 impl Ignition {
@@ -1254,7 +1260,7 @@ impl Ignition {
     pub fn measure(&mut self, so: SparkOut, crank: &Crank, g: &EngineGeometry, m: Moment, out: &mut IgnOut) {
         match self {
             Ignition::Tfi(t) => t.measure(so.record, crank, g, m.now, m.faults, out),
-            Ignition::Edis(e) => e.measure(so.edges, m.now, m.rpm, m.faults),
+            Ignition::Edis(e) => e.measure(so.edges, m.now, m.rpm, m.faults, m.sps),
         }
     }
 
@@ -1266,14 +1272,15 @@ impl Ignition {
         }
     }
 
-    /// A window with the crank stopped (key on).
-    pub fn idle(&mut self, now: u64, end: u64, out: &mut IgnOut) {
+    /// A window with the crank stopped (key on), at `sps` states per second.
+    pub fn idle(&mut self, now: u64, end: u64, out: &mut IgnOut, sps: f64) {
         if let Ignition::Edis(e) = self {
-            e.idle(now, end, out);
+            e.idle(now, end, out, sps);
         }
     }
 
-    pub fn status(&self) -> IgnitionStatus {
+    /// The module's state; its parameters' times in µs at `sps` states per second.
+    pub fn status(&self, sps: f64) -> IgnitionStatus {
         match self {
             Ignition::Tfi(t) => IgnitionStatus {
                 kind: IgnitionKind::Tfi,
@@ -1320,7 +1327,7 @@ impl Ignition {
                     misses: e.misses,
                     idm_pulses: e.idm_pulses,
                     cto_pulses: (e.p.variant == EdisVariant::Edis4).then_some(e.cto_pulses),
-                    params: e.params(),
+                    params: e.params(sps),
                 }
             }
         }
@@ -1330,6 +1337,8 @@ impl Ignition {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The default machine rate these tests run at.
+    const SPS: f64 = crate::periph::DEFAULT_STATES_PER_SECOND as f64;
     use crate::periph::HsoEdge;
 
     /// Runs the crank and ignition in 1 ms windows over `span` (machine states).
@@ -1337,7 +1346,7 @@ mod tests {
         let shape = ign.shape(true);
         let mut now = span.start;
         while now < span.end {
-            if let Some(w) = crank.begin(now, now + 5_000, rpm, g, &shape) {
+            if let Some(w) = crank.begin(now, now + 5_000, rpm, g, &shape, SPS) {
                 ign.schedule(crank, &w, g, &shape, Faults::default(), out);
             }
             now += 5_000;
@@ -1377,7 +1386,7 @@ mod tests {
                 let rec = HsoPinRecord { last_set: t, sets: out.sparks.len() as u64 + 1000 + adv as u64, ..HsoPinRecord::default() };
                 let mut o = IgnOut::default();
                 let so = SparkOut { record: &rec, edges: &HsoEdgeRing::default() };
-                ign.measure(so, &crank, &g, Moment { now: t, rpm, faults: Faults::default() }, &mut o);
+                ign.measure(so, &crank, &g, Moment { now: t, rpm, faults: Faults::default(), sps: SPS }, &mut o);
                 let s = o.sparks.last().expect("a firing");
                 assert!((s.adv_deg - adv).abs() < 0.01, "N={n}: placed {adv}, decoded {}", s.adv_deg);
                 assert_eq!(s.cyl, g.cyl_of_event(k + 1), "N={n}: the cylinder after the reference PIP");
@@ -1418,7 +1427,7 @@ mod tests {
         let mut now = 0;
         let mut rises = Vec::new();
         for (i, rpm) in [800.0, 800.0, 3000.0, 1000.0, 6000.0].iter().cycle().take(400).enumerate() {
-            let w = crank.begin(now, now + 5_000, *rpm, &g, &shape).unwrap();
+            let w = crank.begin(now, now + 5_000, *rpm, &g, &shape, SPS).unwrap();
             if i > 0 {
                 assert!((w.theta_now - crank.angle_at(now)).abs() < 1e-9);
             }
@@ -1469,8 +1478,8 @@ mod tests {
         let mut saws = Vec::new();
         let mut now = 0;
         while (now as f64) < secs * SPS {
-            m.measure(&ring, now, rpm, faults);
-            let w = crank.begin(now, now + 5_000, rpm, &g, &shape).unwrap();
+            m.measure(&ring, now, rpm, faults, SPS);
+            let w = crank.begin(now, now + 5_000, rpm, &g, &shape, SPS).unwrap();
             let mut o = IgnOut::default();
             m.schedule(&mut crank, &w, &g, &shape, faults, &mut o);
             for &(at, line, level) in &o.edges {
@@ -1499,7 +1508,7 @@ mod tests {
     #[test]
     fn saw_decodes_at_the_patent_points() {
         let p = EdisParams::new(EdisVariant::Edis6);
-        let adv = |w: f64| match p.decode(us(w), false, 800.0) {
+        let adv = |w: f64| match p.decode(us(w), false, 800.0, SPS) {
             SawRead::Valid { adv, msd: false } => adv,
             r => panic!("{w} µs: {r:?}"),
         };
@@ -1507,9 +1516,9 @@ mod tests {
         assert!((adv(793.6) - 29.0).abs() < 0.1, "793.6 µs: {}", adv(793.6));
         assert_eq!(adv(1536.0), 0.0);
         assert_eq!(adv(1792.0), -10.0);
-        assert_eq!(p.decode(us(1900.0), false, 800.0), SawRead::Invalid, "between the windows");
-        assert_eq!(p.decode(us(40.0), false, 800.0), SawRead::Invalid);
-        assert_eq!(p.decode(0, false, 800.0), SawRead::Missing);
+        assert_eq!(p.decode(us(1900.0), false, 800.0, SPS), SawRead::Invalid, "between the windows");
+        assert_eq!(p.decode(us(40.0), false, 800.0, SPS), SawRead::Invalid);
+        assert_eq!(p.decode(0, false, 800.0, SPS), SawRead::Missing);
     }
 
     /// The edges of the valid window and of the enable code: 64 and 1792 µs are in, a count
@@ -1517,15 +1526,15 @@ mod tests {
     #[test]
     fn valid_window_and_enable_code_edges() {
         let p = EdisParams::new(EdisVariant::Edis8);
-        let valid = |w: f64| matches!(p.decode(us(w), false, 800.0), SawRead::Valid { .. });
+        let valid = |w: f64| matches!(p.decode(us(w), false, 800.0, SPS), SawRead::Valid { .. });
         assert!(valid(64.0) && valid(1792.0));
-        assert_eq!(p.decode(us(60.0), false, 800.0), SawRead::Invalid, "one count short of 64 µs");
-        assert_eq!(p.decode(us(1796.0), false, 800.0), SawRead::Invalid, "one count past 1792 µs (A9L's own upper clip)");
+        assert_eq!(p.decode(us(60.0), false, 800.0, SPS), SawRead::Invalid, "one count short of 64 µs");
+        assert_eq!(p.decode(us(1796.0), false, 800.0, SPS), SawRead::Invalid, "one count past 1792 µs (A9L's own upper clip)");
         for code in [1984.0, 2112.0] {
-            assert_eq!(p.decode(us(code), false, 800.0), SawRead::EnableCode, "{code}");
+            assert_eq!(p.decode(us(code), false, 800.0, SPS), SawRead::EnableCode, "{code}");
         }
         for not_code in [1980.0, 2116.0] {
-            assert_ne!(p.decode(us(not_code), false, 800.0), SawRead::EnableCode, "{not_code}");
+            assert_ne!(p.decode(us(not_code), false, 800.0, SPS), SawRead::EnableCode, "{not_code}");
         }
     }
 
@@ -1534,7 +1543,7 @@ mod tests {
     #[test]
     fn saw_is_quantised_to_the_4_us_clock() {
         let p = EdisParams::new(EdisVariant::Edis8);
-        let adv = |w: f64| match p.decode(us(w), false, 800.0) {
+        let adv = |w: f64| match p.decode(us(w), false, 800.0, SPS) {
             SawRead::Valid { adv, .. } => adv,
             r => panic!("{w} µs: {r:?}"),
         };
@@ -1555,19 +1564,19 @@ mod tests {
     fn plus_2048_decodes_as_multi_spark_after_the_enable_code() {
         let mut p = EdisParams::new(EdisVariant::Edis8);
         for code in [1990.0, 2048.0, 2110.0] {
-            assert_eq!(p.decode(us(code), false, 200.0), SawRead::EnableCode, "{code}");
+            assert_eq!(p.decode(us(code), false, 200.0, SPS), SawRead::EnableCode, "{code}");
         }
-        match p.decode(us(2048.0 + 793.6), true, 900.0) {
+        match p.decode(us(2048.0 + 793.6), true, 900.0, SPS) {
             SawRead::Valid { adv, msd: true } => assert!((adv - 29.0).abs() < 0.1),
             r => panic!("{r:?}"),
         }
-        assert_eq!(p.decode(us(2048.0 + 793.6), false, 900.0), SawRead::Invalid, "no enable code first");
-        assert_eq!(p.decode(us(2048.0 + 793.6), true, 1500.0), SawRead::Invalid, "above the RPM limit");
+        assert_eq!(p.decode(us(2048.0 + 793.6), false, 900.0, SPS), SawRead::Invalid, "no enable code first");
+        assert_eq!(p.decode(us(2048.0 + 793.6), true, 1500.0, SPS), SawRead::Invalid, "above the RPM limit");
         p.msd_counter = MsdCounter::Saturate;
-        assert_eq!(p.decode(us(2048.0 + 793.6), true, 900.0), SawRead::Invalid, "a saturating counter cannot read it");
+        assert_eq!(p.decode(us(2048.0 + 793.6), true, 900.0, SPS), SawRead::Invalid, "a saturating counter cannot read it");
         // End to end at 900 RPM: the code first, then +2048 µs SAWs.
         let r = run_edis(EdisVariant::Edis8, 900.0, 1.0, 30.0, &|k| Some(if k < 8 { 2048.0 } else { 2048.0 + 793.6 }), Faults::default());
-        let st = Ignition::Edis(Box::new(r.m.clone())).status();
+        let st = Ignition::Edis(Box::new(r.m.clone())).status(SPS);
         assert!(st.msd && st.msd_enabled && !st.los, "{st:?}");
         let last = r.out.sparks.last().unwrap();
         assert!((last.adv_deg - 29.0625).abs() < 1e-9 && last.sparks == 3, "{last:?}");
@@ -1664,7 +1673,7 @@ mod tests {
         let firing: Vec<u8> = r.out.sparks.iter().take(6).map(|s| s.coil).collect();
         let a = firing.iter().position(|&c| c == 0).unwrap();
         assert_eq!(firing[a..a + 3], [0, 2, 1], "drive order A, C, B");
-        let fires = Ignition::Edis(Box::new(r.m.clone())).status().coil_fires;
+        let fires = Ignition::Edis(Box::new(r.m.clone())).status(SPS).coil_fires;
         assert_eq!(fires.len(), 3);
         assert!(fires.iter().all(|&n| (n as i64 - 20).abs() <= 1), "each coil once per rev (20 revs): {fires:?}");
         // Timed at TDC − advance: the crank angle at each firing, from the PIP that follows it.
@@ -1843,7 +1852,7 @@ mod tests {
         let mut out = IgnOut::default();
         let mut now = 0;
         while now < 2_000_000 {
-            m.idle(now, now + 5_000, &mut out);
+            m.idle(now, now + 5_000, &mut out, SPS);
             now += 5_000;
         }
         let edges: Vec<(u64, bool)> = out.edges.iter().map(|e| (e.0, e.2)).collect();
@@ -1861,7 +1870,7 @@ mod tests {
     /// UNKNOWN behaviour is reported as a default.
     #[test]
     fn unscoped_and_default_parameters_are_labelled() {
-        let params = EdisModel::new(EdisParams::new(EdisVariant::Edis6)).params();
+        let params = EdisModel::new(EdisParams::new(EdisVariant::Edis6)).params(SPS);
         let with = |label: &str| params.iter().filter(|p| p.label == label).map(|p| p.name).collect::<Vec<_>>();
         assert_eq!(with(UNSCOPED), ["read_atdc", "valid_min_us", "valid_max_us", "msd_code_us", "idm_us", "idm_koeo_period_ms"]);
         let defaults = with("UNKNOWN (default)");
@@ -1878,7 +1887,7 @@ mod tests {
         let mut out = IgnOut::default();
         let mut now = 0;
         while now < 5_000_000 {
-            m.idle(now, now + 5_000, &mut out);
+            m.idle(now, now + 5_000, &mut out, SPS);
             now += 5_000;
         }
         let rises: Vec<u64> = out.edges.iter().filter(|e| e.2).map(|e| e.0).collect();

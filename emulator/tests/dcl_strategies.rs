@@ -7,7 +7,7 @@ use eec_emu::cart::{LostReason, WireEvent};
 use eec_emu::cpu::Cpu;
 use eec_emu::dcl::{cmd, DclError, Dcl, MapEntry};
 use eec_emu::machine_with_rom;
-use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 
 /// FACT (window-scan.md, `probe`): DZA1's DCL configuration byte (0x03 at 0xE61D) says "start in
 /// CART mode": its start-up writes CCR 0x90 (reset, interrupt, CART, 2400) and it never answers
@@ -78,7 +78,7 @@ fn dc_and_lux0_never_start_the_cart() {
         let mut d = Dcl::new();
         boot(&mut cpu, &mut d, 2.0);
         assert!(d.echo_module_id(&mut cpu).is_err(), "{img}");
-        d.run_for(&mut cpu, STATES_PER_SECOND);
+        d.run_for(&mut cpu, DEFAULT_STATES_PER_SECOND);
         let s = &cpu.bus.cart().unwrap().stats;
         assert_eq!((s.ccr_writes, s.interrupts, s.words_sent, s.bytes_sent), (0, 0, 0, 0), "{img}: {s:?}");
         // The interrupt is off (CCR bit 4 clear), so the CART never raises the external interrupt
@@ -99,7 +99,7 @@ fn dc_and_lux0_never_start_the_cart() {
     assert_eq!(s.soft_resets, 0);
     assert!(s.interrupts > 5 && s.words_sent > 5, "{s:?}");
     assert_eq!(d.detect_baud(&mut cpu), Ok(2400));
-    d.run_for(&mut cpu, 7 * STATES_PER_SECOND);
+    d.run_for(&mut cpu, 7 * DEFAULT_STATES_PER_SECOND);
     let b = d.host.blocks.back().expect("a block");
     for f in &b.frames {
         assert_eq!((f.flr, f.tcr), (Some(8), Some(0x0003)), "{}", f.carthost_line(b.index as i64));
@@ -130,7 +130,7 @@ fn dc_and_lux0_never_start_the_cart() {
 }
 
 fn trace(cpu: &mut Cpu, secs: f64) -> (u64, Vec<u8>) {
-    let end = (secs * STATES_PER_SECOND as f64) as u64;
+    let end = (secs * DEFAULT_STATES_PER_SECOND as f64) as u64;
     let mut h: u64 = 0xcbf29ce484222325;
     while cpu.states < end {
         cpu.step();

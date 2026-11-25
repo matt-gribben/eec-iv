@@ -30,7 +30,6 @@ use crate::cpu::Cpu;
 use crate::decode::{AOp, AluOp, Instr, Kind, LdKind, Size, UnOp};
 use crate::identity::{CodeMap, Identity};
 use crate::ledger::{FunctionEntry, RamEntry, RamLoc, StrategyLedger, TableEntry};
-use crate::periph::STATES_PER_SECOND;
 use crate::session::{hex, Value};
 use crate::tables::{self, Definition, TableCursor, Width};
 use crate::toml::{Entry as TomlEntry, Value as TomlValue};
@@ -251,7 +250,7 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
         calibration: id.calibration.to_string(),
         ledger: s.ledger.map(|l| (l.key.to_string(), l.strategy.clone(), l.source.clone())),
         entry: None,
-        time_s: cpu.bus.periph.states as f64 / STATES_PER_SECOND as f64,
+        time_s: cpu.bus.periph.states as f64 / cpu.states_per_second() as f64,
         count: 0,
         last_s: None,
         cols: None,
@@ -267,7 +266,8 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
         entry_code: Vec::new(),
         template: String::new(),
     };
-    let secs = |state: u64| state as f64 / STATES_PER_SECOND as f64;
+    let sps = cpu.states_per_second() as f64;
+    let secs = |state: u64| state as f64 / sps;
     let hooks = s.cursor.hooks();
     let hook = match kind {
         LookupKind::Table => {

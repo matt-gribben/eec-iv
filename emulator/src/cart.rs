@@ -38,8 +38,9 @@
 //! # Time
 //! FACT (HWREF §16-3.2.3, Table 16-4): the CART runs from its own 4.9152 MHz crystal; baud =
 //! 2400 × 2^(CCR bits 0-1), so one bit is exactly 2048 >> n crystal cycles. The model keeps time
-//! in crystal cycles derived from the CPU state count (5,000,000 states per second,
-//! [`crate::periph::STATES_PER_SECOND`]): crystal = states × 4,915,200 / 5,000,000, rounded down,
+//! in crystal cycles derived from the CPU state count at the machine's rate
+//! ([`crate::periph::Periph::states_per_second`], 5,000,000 by default): crystal = states ×
+//! 4,915,200 / states per second, rounded down,
 //! and an event at crystal cycle c happens at the first CPU state at or after it. Integer
 //! arithmetic only, so two runs from the same state give the same result. The CPU sees the CART
 //! at instruction granularity: a register access happens at the state count reached by the end
@@ -47,8 +48,6 @@
 //! which its time passes.
 
 use std::collections::VecDeque;
-
-use crate::periph::STATES_PER_SECOND;
 
 /// CART crystal. FACT (HWREF Table 16-1, §16-3.2.3): 4.9152 MHz ± 200 Hz.
 pub const XTAL_HZ: u64 = 4_915_200;
@@ -61,14 +60,14 @@ pub const IW_COUNT: usize = 15;
 /// Bound on the host event queue; older events are dropped and counted.
 pub const EVENT_LIMIT: usize = 65_536;
 
-/// Crystal cycles reached by CPU state `states` (rounded down).
-pub fn xtal_at(states: u64) -> u64 {
-    (states as u128 * XTAL_HZ as u128 / STATES_PER_SECOND as u128) as u64
+/// Crystal cycles reached by CPU state `states` at `sps` CPU states per second (rounded down).
+pub fn xtal_at(states: u64, sps: u64) -> u64 {
+    (states as u128 * XTAL_HZ as u128 / sps as u128) as u64
 }
 
-/// First CPU state at or after crystal cycle `xtal`.
-pub fn states_at(xtal: u64) -> u64 {
-    (xtal as u128 * STATES_PER_SECOND as u128).div_ceil(XTAL_HZ as u128) as u64
+/// First CPU state at or after crystal cycle `xtal`, at `sps` CPU states per second.
+pub fn states_at(xtal: u64, sps: u64) -> u64 {
+    (xtal as u128 * sps as u128).div_ceil(XTAL_HZ as u128) as u64
 }
 
 /// Baud rate selected by CCR bits 0-1. FACT (HWREF Table 16-3, Table 16-4).
@@ -289,6 +288,9 @@ pub struct Cart {
     sc: u8,
     /// CPU state count at the last [`Cart::advance`].
     last_states: u64,
+    /// The CPU's states per second, which converts between its states and this crystal's
+    /// cycles: the machine's rate when attached, refreshed at every [`Cart::advance`].
+    sps: u64,
     /// CPU state at which the next event falls due (0 = recompute).
     next_due: u64,
     int_request: bool,
@@ -301,7 +303,7 @@ pub struct Cart {
 impl Cart {
     /// A CART on `page` (0x0900 for mask option "A", 0x0F00 for "D", 0x1200 for "C"), in its
     /// hardware-reset state at CPU state `states`.
-    pub fn new(page: u16, states: u64) -> Cart {
+    pub fn new(page: u16, states: u64, sps: u64) -> Cart {
         let mut c = Cart {
             page: page & 0xFF00,
             flr_bit3_fixed: false,
@@ -316,6 +318,7 @@ impl Cart {
             test_mode: false,
             sc: 0,
             last_states: states,
+            sps,
             next_due: 0,
             int_request: false,
             frame: Frame { phase: Phase::Uart, start: 0, bit: bit_xtal(2400) },
@@ -323,7 +326,7 @@ impl Cart {
             host: HostPort::new(),
             stats: CartStats::default(),
         };
-        c.host.uart_free_at = xtal_at(states);
+        c.host.uart_free_at = xtal_at(states, sps);
         c.hardware_reset();
         c
     }
@@ -334,7 +337,7 @@ impl Cart {
     }
 
     fn now(&self) -> u64 {
-        xtal_at(self.last_states)
+        xtal_at(self.last_states, self.sps)
     }
 
     /// Current baud rate (CCR bits 0-1).
@@ -400,7 +403,7 @@ impl Cart {
     /// earlier than the on edge.
     pub fn rebase(&mut self, states: u64) {
         self.last_states = states;
-        self.host.uart_free_at = self.host.uart_free_at.max(xtal_at(states));
+        self.host.uart_free_at = self.host.uart_free_at.max(xtal_at(states, self.sps));
         self.next_due = 0;
     }
 
@@ -698,7 +701,7 @@ impl Cart {
     }
 
     fn lose(&mut self, xtal: u64, byte: u8, reason: LostReason) {
-        self.emit(WireEvent::HostByteLost { at: states_at(xtal), byte, reason });
+        self.emit(WireEvent::HostByteLost { at: states_at(xtal, self.sps), byte, reason });
     }
 
     // ------------------------------------------------------------------------------- time
@@ -711,18 +714,19 @@ impl Cart {
     /// UNKNOWN: whether the 8061 input is edge or level sensitive for a pulse of about 1 µs
     /// (HWREF §16-3.2.12: 4 to 5 crystal cycles). Choice: each pulse sets the pending bit once.
     #[inline]
-    pub fn advance(&mut self, states: u64, int_pending: &mut u8) {
+    pub fn advance(&mut self, states: u64, sps: u64, int_pending: &mut u8) {
         self.last_states = states;
+        self.sps = sps;
         if self.next_due != 0 && states < self.next_due && !self.int_request {
             return;
         }
-        self.run_events(xtal_at(states));
+        self.run_events(xtal_at(states, sps));
         if self.int_request {
             self.int_request = false;
             *int_pending |= 1 << crate::periph::irq::EXT_INT;
         }
         self.next_due = match self.next_event() {
-            Some(t) => states_at(t).max(1),
+            Some(t) => states_at(t, self.sps).max(1),
             None => u64::MAX,
         };
     }
@@ -790,7 +794,7 @@ impl Cart {
                 self.uart.tx = None;
                 self.stats.bytes_sent += 1;
                 self.host.uart_free_at = self.host.uart_free_at.max(end);
-                let at = states_at(end);
+                let at = states_at(end, self.sps);
                 let baud = self.baud();
                 if self.host.baud == baud {
                     self.emit(WireEvent::EcuByte { at, baud, byte: b });
@@ -846,7 +850,7 @@ impl Cart {
                     self.resr = 0;
                     self.csr_err = 0;
                     let baud = baud_of_bit(self.frame.bit);
-                    let at = states_at(end);
+                    let at = states_at(end, self.sps);
                     if self.host.baud == baud {
                         self.emit(WireEvent::Sync { at, baud });
                     } else {
@@ -972,7 +976,7 @@ impl Cart {
         if end > t {
             return;
         }
-        let at = states_at(end);
+        let at = states_at(end, self.sps);
         let Phase::Slot { io, .. } = self.frame.phase else { unreachable!("slot_event runs in a slot") };
         if let SlotIo::Tx { word } = io {
             // INFERENCE: a host word armed for a transmit slot collides with the CART's word. The
@@ -1022,7 +1026,7 @@ impl Cart {
         let flr = self.sc;
         let tcr = self.tcr;
         let baud = baud_of_bit(self.frame.bit);
-        self.emit(WireEvent::FrameEnd { at: states_at(at), flr, tcr, baud });
+        self.emit(WireEvent::FrameEnd { at: states_at(at, self.sps), flr, tcr, baud });
         self.stats.frames += 1;
         self.sc = 0x0F;
         self.tcr = 0x8000;
@@ -1053,7 +1057,7 @@ fn baud_of_bit(bit: u64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::periph::STATES_PER_SECOND;
+    use crate::periph::DEFAULT_STATES_PER_SECOND;
 
     const PAGE: u16 = 0x0900;
 
@@ -1063,29 +1067,29 @@ mod tests {
         let mut s = c.last_states;
         while s < states {
             s = (s + 7).min(states);
-            c.advance(s, &mut p);
+            c.advance(s, DEFAULT_STATES_PER_SECOND, &mut p);
         }
         p
     }
 
     fn ms(x: f64) -> u64 {
-        (x * STATES_PER_SECOND as f64 / 1000.0) as u64
+        (x * DEFAULT_STATES_PER_SECOND as f64 / 1000.0) as u64
     }
 
     #[test]
     fn time_base_is_exact_crystal_cycles() {
         // One second of CPU states is exactly one second of crystal.
-        assert_eq!(xtal_at(STATES_PER_SECOND), XTAL_HZ);
-        assert_eq!(states_at(XTAL_HZ), STATES_PER_SECOND);
+        assert_eq!(xtal_at(DEFAULT_STATES_PER_SECOND, DEFAULT_STATES_PER_SECOND), XTAL_HZ);
+        assert_eq!(states_at(XTAL_HZ, DEFAULT_STATES_PER_SECOND), DEFAULT_STATES_PER_SECOND);
         // A 2400-baud bit is 2048 crystal cycles; 24 of them is a 10 ms slot (HWREF Table 16-4).
         assert_eq!(bit_xtal(2400), 2048);
-        assert_eq!(states_at(SLOT_BITS * bit_xtal(2400)), 50_000);
-        assert_eq!(states_at(SLOT_BITS * bit_xtal(19200)), 6_250);
+        assert_eq!(states_at(SLOT_BITS * bit_xtal(2400), DEFAULT_STATES_PER_SECOND), 50_000);
+        assert_eq!(states_at(SLOT_BITS * bit_xtal(19200), DEFAULT_STATES_PER_SECOND), 6_250);
     }
 
     #[test]
     fn hardware_reset_frame_is_15_slots_then_17_slot_frames_without_interrupts() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         assert!(!c.uart_mode());
         assert_eq!(c.peek(0x0927), Some(0x0F));
         assert_eq!(c.peek(0x0921), Some(0x80));
@@ -1113,7 +1117,7 @@ mod tests {
 
     #[test]
     fn word_store_to_csr_sets_the_ccr_from_the_high_byte() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         // stw 0x9898,[0928]: low byte to 0928 (dropped), high byte to 0929.
         assert!(c.cpu_write(0x0928, 0x11));
         assert_eq!(c.stats.ccr_writes, 0);
@@ -1130,7 +1134,7 @@ mod tests {
 
     #[test]
     fn ccr_without_reset_does_not_change_mode_or_restart() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x93); // reset, CART, interrupt, 19200
         run(&mut c, ms(5.0));
         let frames = c.stats.frames;
@@ -1144,7 +1148,7 @@ mod tests {
 
     #[test]
     fn csr_reports_the_latched_mode_after_a_bit_3_change_without_reset() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x98); // reset into UART mode, INT on, 2400
         assert_eq!(c.csr(), 0x06, "UART, transmit empty");
         // X1L command 80 in the UART branch: CCR 0x40 (pause, interrupt off, bit 3 clear).
@@ -1152,7 +1156,7 @@ mod tests {
         assert!(c.uart_mode());
         assert_eq!(c.csr(), 0x46, "still UART: bit 2 set with transmit-empty, pause echoed");
         // CART mode with bit 3 written without the reset: bit 2 stays 0 and bits 0-1 read 0.
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x93);
         c.cpu_write(0x0929, 0x1B);
         assert!(!c.uart_mode());
@@ -1161,7 +1165,7 @@ mod tests {
 
     #[test]
     fn pause_set_in_the_last_slot_pauses_after_the_end_of_frame_interrupt() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x93); // reset, CART, INT on, 19200
         assert_eq!(run(&mut c, ms(18.8)), 1 << 4);
         // Frame 2: idle 18.75-20, sync 20-21.25, IW0 21.25-22.5, IW1 22.5-23.75 (the last).
@@ -1189,7 +1193,7 @@ mod tests {
 
     #[test]
     fn cart_frame_timing_interrupt_and_tcr_reset() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x93); // software reset: CART mode, INT on, 19200
         // First frame after the reset: 15 IW slots (no idle or sync) = 15 x 1.25 ms, then INT.
         assert_eq!(c.peek(0x0926), Some(0x00), "SC 0 straight after the reset");
@@ -1220,7 +1224,7 @@ mod tests {
 
     #[test]
     fn host_words_land_in_receive_slots_and_ecu_words_reach_the_host() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.host_set_baud(19200);
         c.cpu_write(0x0929, 0x93);
         run(&mut c, ms(18.8));
@@ -1237,7 +1241,7 @@ mod tests {
         let mut seen = Vec::new();
         while s < end {
             s += 50;
-            c.advance(s, &mut p);
+            c.advance(s, DEFAULT_STATES_PER_SECOND, &mut p);
             for e in c.host_take_events() {
                 if let WireEvent::EcuWord { slot: 0, word, .. } = e {
                     assert_eq!(word, 0xA000);
@@ -1256,7 +1260,7 @@ mod tests {
 
     #[test]
     fn uart_receive_full_hold_and_overrun() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x98); // UART, INT on, 2400
         c.host_send_uart(&[0x11, 0x22, 0x33, 0x44]);
         // One character: 11 bits at 2400 = 4.583 ms.
@@ -1286,7 +1290,7 @@ mod tests {
 
     #[test]
     fn uart_transmit_two_bit_wait_and_empty_interrupt() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x98);
         c.cpu_write(0x0901, 0x01);
         assert_eq!(c.csr() & 0x02, 0, "transmit buffer full");
@@ -1304,7 +1308,7 @@ mod tests {
 
     #[test]
     fn pause_stops_frames_and_clearing_it_resumes() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x93);
         run(&mut c, ms(18.8));
         c.cpu_write(0x0929, 0x40); // command 0x80: pause, interrupt off
@@ -1321,7 +1325,7 @@ mod tests {
 
     #[test]
     fn first_level_81c62_minimum_of_eight_slots_and_tmcr_override() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.flr_bit3_fixed = true;
         c.cpu_write(0x0927, 2);
         assert_eq!(c.peek(0x0927), Some(0x0A));
@@ -1341,7 +1345,7 @@ mod tests {
     /// requested while the UART is idle lets the next character in and pauses after it.
     #[test]
     fn uart_pause_requested_while_idle_takes_effect_after_the_next_character() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0929, 0x98); // reset into UART mode, INT on, 2400
         // X1L command 80 in its UART branch: CCR 0x40 (pause, INT off), no reset, line idle.
         c.cpu_write(0x0929, 0x40);
@@ -1366,7 +1370,7 @@ mod tests {
     /// with no INT pulse.
     #[test]
     fn reset_into_uart_mode_clears_both_buffers_without_an_interrupt() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0901, 0x12);
         c.cpu_write(0x0903, 0x34);
         c.cpu_write(0x0929, 0x98); // reset into UART mode, INT on, 2400
@@ -1375,7 +1379,7 @@ mod tests {
         assert_eq!(run(&mut c, ms(10.0)), 0, "no INT");
         assert_eq!(c.stats.interrupts, 0);
         // A reset into CART mode leaves the IW registers alone (UNKNOWN; the model's choice).
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.cpu_write(0x0903, 0x34);
         c.cpu_write(0x0929, 0x93);
         assert_eq!(c.peek(0x0903), Some(0x34));
@@ -1386,7 +1390,7 @@ mod tests {
     #[test]
     fn a_host_word_at_another_baud_is_a_silent_slot() {
         for (host, want) in [(2400, None), (9600, None), (19200, Some(0xB001u16))] {
-            let mut c = Cart::new(PAGE, 0);
+            let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
             c.host_set_baud(host);
             c.cpu_write(0x0929, 0x93); // reset, CART, INT on, 19200
             run(&mut c, ms(18.8));
@@ -1415,7 +1419,7 @@ mod tests {
 
     #[test]
     fn a_clone_mid_frame_runs_on_identically() {
-        let mut c = Cart::new(PAGE, 0);
+        let mut c = Cart::new(PAGE, 0, DEFAULT_STATES_PER_SECOND);
         c.host_set_baud(19200);
         c.cpu_write(0x0929, 0x93);
         run(&mut c, ms(18.8));

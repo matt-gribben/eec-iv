@@ -16,7 +16,6 @@ use std::collections::VecDeque;
 use crate::cpu::Cpu;
 use crate::engine::{EngineMode, EngineSim};
 use crate::ledger::{ChainGuard, ChainOperand, ChainSpecTest, DashboardProfile, RamLoc, StrategyLedger};
-use crate::periph::STATES_PER_SECOND;
 use crate::power::{KeyPosition, ModulePower, PowerEvent};
 use crate::tables::{FuncDef, TableDef, Width};
 
@@ -983,24 +982,24 @@ impl PhaseTracker {
 
     /// The changes since the module last powered up (the last On event `power` keeps; all of
     /// them when it has none), as (emulated seconds, phase). The session's `phase` command with
-    /// history.
-    pub fn since_power_on(&self, power: &ModulePower) -> Vec<(f64, StartPhase)> {
+    /// history. `sps` is the machine's states per second.
+    pub fn since_power_on(&self, power: &ModulePower, sps: u64) -> Vec<(f64, StartPhase)> {
         let on = power.events().iter().rev().find_map(|e| match e {
             PowerEvent::On { state } => Some(*state),
             _ => None,
         });
-        Self::seconds(self.since_state(on.unwrap_or(0)))
+        Self::seconds(self.since_state(on.unwrap_or(0)), sps)
     }
 
     /// Every change kept (at most [`HISTORY_LIMIT`], across power cycles), as (emulated seconds,
     /// phase). Every routine host's `phase_history`, which `expect phases` cuts at the routine's
-    /// start.
-    pub fn all(&self) -> Vec<(f64, StartPhase)> {
-        Self::seconds(self.history.iter())
+    /// start. `sps` is the machine's states per second.
+    pub fn all(&self, sps: u64) -> Vec<(f64, StartPhase)> {
+        Self::seconds(self.history.iter(), sps)
     }
 
-    fn seconds<'a>(it: impl Iterator<Item = &'a (u64, StartPhase)>) -> Vec<(f64, StartPhase)> {
-        it.map(|&(s, p)| (s as f64 / STATES_PER_SECOND as f64, p)).collect()
+    fn seconds<'a>(it: impl Iterator<Item = &'a (u64, StartPhase)>, sps: u64) -> Vec<(f64, StartPhase)> {
+        it.map(|&(s, p)| (s as f64 / sps as f64, p)).collect()
     }
 }
 

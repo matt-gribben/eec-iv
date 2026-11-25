@@ -108,7 +108,7 @@ fn first_frame_after_go_cart_is_the_reset_frame() {
         assert!(f.slots.iter().all(|s| *s == dcl::Slot::Silent), "{:?}", f.slots);
         // Its IW0 (a silent receive slot) ends one slot after the reset: no idle or sync slot
         // comes before it.
-        let slot = 24 * eec_emu::periph::STATES_PER_SECOND / s.baud as u64;
+        let slot = 24 * eec_emu::periph::DEFAULT_STATES_PER_SECOND / s.baud as u64;
         let t = f.at - reset;
         assert!(t.abs_diff(slot) < slot / 4, "{}: reset frame's IW0 ended {t} states after the reset, want {slot}", s.path);
     }
@@ -153,7 +153,7 @@ fn pid_values_equal_the_ram_their_table_entries_name() {
         let mut checked = 0;
         let mut nonzero = std::collections::BTreeSet::new();
         let mut seen = d.host.frames_closed;
-        let end = cpu.states + 20 * eec_emu::periph::STATES_PER_SECOND;
+        let end = cpu.states + 20 * eec_emu::periph::DEFAULT_STATES_PER_SECOND;
         while d.host.queued() > 0 || d.host.current().is_some_and(|b| b.plan.is_some()) {
             assert!(cpu.states < end, "{}: blocks did not complete", s.path);
             cpu.step();
@@ -398,7 +398,7 @@ fn sync_armed_host(cpu: &mut Cpu, token: Token, secs: u64) -> SyncHostRun {
     let mut last_id = 0xFu8;
     let mut predicted = 0u8;
     let mut out = Vec::new();
-    let end = cpu.states + secs * eec_emu::periph::STATES_PER_SECOND;
+    let end = cpu.states + secs * eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     while cpu.states < end {
         cpu.step();
         let c = cpu.bus.cart_mut().unwrap();
@@ -459,7 +459,7 @@ fn koeo_at_19200_depends_on_how_the_host_arms_its_words() {
         assert!(c.uart_mode() && c.stats.soft_resets > resets, "{}: CART back in UART mode", s.path);
         // The handshake works again.
         let mut d = Dcl::new();
-        d.run_for(&mut cpu, eec_emu::periph::STATES_PER_SECOND);
+        d.run_for(&mut cpu, eec_emu::periph::DEFAULT_STATES_PER_SECOND);
         assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}", s.path);
         assert_eq!(d.go_cart(&mut cpu), Ok(19200), "{}", s.path);
 
@@ -530,7 +530,7 @@ fn connected_at(p: &Phase) -> Option<(Cpu, Dcl)> {
         cpu.bus.periph.ad_inputs[11] = v;
     }
     let mut d = Dcl::new();
-    let sps = eec_emu::periph::STATES_PER_SECOND;
+    let sps = eec_emu::periph::DEFAULT_STATES_PER_SECOND;
     d.run_for(&mut cpu, 2 * sps + (p.k as f64 * 7.919e-3 * sps as f64) as u64);
     assert_eq!(d.echo_module_id(&mut cpu), Ok(0x01), "{}", p.s.path);
     assert_eq!(d.go_cart(&mut cpu), Ok(p.s.baud), "{}", p.s.path);
