@@ -295,6 +295,8 @@ def sum_ign(r):
 
 def sum_dcl(r):
     v = r["dcl"][0]
+    if r["dcl"][1] == U:
+        return "UNKNOWN"
     if v.startswith("9600"):
         return "9600"
     if v.startswith("19200"):
@@ -317,6 +319,8 @@ def sum_emu(r):
         return "full"
     if v.startswith("EEC-V V1"):
         return "V1 core"
+    if v.startswith("not run"):
+        return "not run"
     return "load and run" + (" (2-D only)" if "2-D table discovery only" in v else "")
 
 def sum_cyl(r):

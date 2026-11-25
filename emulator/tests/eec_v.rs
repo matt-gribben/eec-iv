@@ -1,7 +1,7 @@
 //! EEC-V (8065) phase V1 proofs on the public images (`docs/plans/eec-v.md` §5, V1 row):
 //! - proof 2: the loader maps all 52 public EEC-V images and P3M; the code-derived checksum sums
 //!   to 0 for 52 of 52 (39 at the proof, 2026-11-20; 11 pcmhacking images and RUTH, padded to 256 KB, added 2026-11-23;
-//!   PYAF2's 2L2AAC_PYAF246, padded to 256 KB in file order [1, 8, 0, 9], added 2026-11-25);
+//!   PYAF2's 2L2AAC_PYAF246, a [1, 8, 0, 9] 4 x 56 KB dump padded to 256 KB as [0, 1, 8, 9], added 2026-11-25);
 //!   XDT2 (file order [8, 1]) and A4X2 (sjmp reset stub) are detected;
 //! - proof 3: BBS4, XDT2, NGIC9A5 and CBR2 run from reset through banking to the I/O-expander
 //!   poll, with no illegal opcode and no fetch outside code;

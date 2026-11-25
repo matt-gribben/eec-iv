@@ -139,7 +139,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 65 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | V1 core |
 | 66 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | V1 core |
 | 67 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | V1 core |
-| 68 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | no | load and run |
+| 68 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | not run |
 
 ## Strategies
 
@@ -2280,8 +2280,8 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 |---|---|---|---|
 | Strategy name | PYAF2 (VID text PYAF246.HEX, read as strategy PYAF2 plus calibration 46, as NGICA2Z is read; the Moates chart lists strategy PYAF2 with code SDQ2 [MC]) | INFERENCE | ROM, MC |
 | Catch codes | SDQ2 (by the part number only: obdtester gives 2L2A-12A650-AC as catchword SDQ2 [OBDT-ST]; no label or VID field gives a catch code) | INFERENCE | OBDT-ST, ROM |
-| Vehicle | Ford Explorer Sport Trac, as the poster describes the truck read: '2002 Sport Trac 4.0 SOHC Auto', hardware code MP2-111 [EFI1]. The VIN in the VID block (9:FF80-FF90) agrees: position 8 is E, the light-truck engine code of the 4.0 SOHC 12V V6 [VIN] (INFERENCE, the decode), position 10 is 2 (model year 2002) [GK]; positions 12-17 are overwritten in the repo copy and never reproduced | FACT | EFI1, ROM, VIN, GK |
-| Years | 2002 (the poster [EFI1]; VID 'Copyright Ford Motor Co. 2002' at 9:FF63 [ROM]; VIN year code 2 [GK]) | FACT | EFI1, ROM, GK |
+| Vehicle | Ford Explorer Sport Trac, as the poster describes the truck read: '2002 Sport Trac 4.0 SOHC Auto', hardware code MP2-111 [EFI1]. The VIN in the VID block (9:FF80-FF90) agrees: position 8 is E, the light-truck engine code of the 4.0 SOHC 12V V6 [VIN] (INFERENCE, the decode); positions 12-17 are overwritten in the repo copy and never reproduced | FACT | EFI1, ROM, VIN |
+| Years | 2002 (the poster [EFI1]; VID 'Copyright Ford Motor Co. 2002' at 9:FF63 [ROM]) | FACT | EFI1, ROM |
 | Market | North America (VIN position 1 is 1: built in the USA) | INFERENCE | ROM, GK |
 | Engine code | 4.0 SOHC V6 (Cologne): the poster says '4.0 SOHC' [EFI1]; VIN engine code E [VIN]; obdtester gives the part 2L2A-12A650-AC as '4.0L V6_SOHC' [OBDT-ST] | FACT | EFI1, VIN, OBDT-ST |
 | Displacement (L) | 4.0 | FACT | EFI1, OBDT-ST |
@@ -2292,13 +2292,13 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | Transmission | automatic ('Auto' [EFI1]); the gearbox model is not given | FACT | EFI1 |
 | Part no. / module | 2L2A-12A650-AC: the VID hardware-id field reads '2L2AAC *' (FACT, bytes 9:FF14), read as prefix 2L2A plus suffix AC, as the CDAN4 and ATAFF fields are read; the poster writes '2L2A-12A550-AC' (verbatim; 12A550 read as a slip for 12A650) and hardware MP2-111 [EFI1]; obdtester lists 2L2A-12A650-AC as SDQ2, MP2-111 [OBDT-ST] | INFERENCE | ROM, EFI1, OBDT-ST |
 | Processor | 8065 | FACT | ROM, EV |
-| Banks | 4 banks: the supplied dump was 229376 bytes, 4 x 56 KB slots each holding 0x2000-0xFFFF of one bank, in file order bank 1, 8, 0, 9 (bank 1 header 27 FE 0C 20 in slot 0, boot stub FF FA E7 in slot 1, the VID PYAF246.HEX at 9:FF06 in slot 3; the order is INFERENCE, a strong one: image.rs rules 1-3 give it, and of the 24 orders only it and 1, 0, 8, 9 sum to zero). The repo copy keeps that file order and puts each slot at 0x2000 of a 64 KB block, FF below 0x2000 | FACT | ROM, EV, CAT |
-| Checksum | sums to zero under bank order 1, 8, 0, 9: the loops at 8:B5A9-8:B5E7 sum 8:2000-FFFF, 1:2000-DFFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (a Python copy of the image.rs loop search, on the original and on the repo copy; the overwritten VIN bytes at 9:FF8B-FF90 are outside every summed range) [ROM] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | ROM, CAT |
+| Banks | 4 banks: the supplied dump was 229376 bytes, 4 x 56 KB slots each holding 0x2000-0xFFFF of one bank, in file order bank 1, 8, 0, 9 (bank 1 header 27 FE 0C 20 in slot 0, boot stub FF FA E7 in slot 1, the VID PYAF246.HEX at 9:FF06 in slot 3; the order is INFERENCE, a strong one: image.rs rules 1-3 give it, and of the 24 orders only it and 1, 0, 8, 9 sum to zero). The repo copy puts each bank at 0x2000 of a 64 KB block in bank order 0, 1, 8, 9, the order of the other 256 KB images, FF below 0x2000; image.rs rules 1-3 give [0, 1, 8, 9] for it | FACT | ROM, EV, CAT |
+| Checksum | sums to zero under the detected map (download: file order 1, 8, 0, 9; repo copy: 0, 1, 8, 9): the loops at 8:B5A9-8:B5E7 sum 8:2000-FFFF, 1:2000-DFFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (a Python copy of the image.rs loop search, on the original and on the repo copy; the overwritten VIN bytes at 9:FF8B-FF90 are outside every summed range) [ROM] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | ROM, CAT |
 | Ignition | UNKNOWN in the ROM (no 8065 HSO model yet; not run) | UNKNOWN | EV |
 | DCL / CART | UNKNOWN: the window scan was not run on this image (no emulator run on 2026-11-25) | UNKNOWN | WS |
 | DUCE | UNKNOWN: not run, as dcl | UNKNOWN | WS |
 | PATS | UNKNOWN: the image was not traced; [PATS] covers the 2026-11-20 images only. VID byte 9:FF13 = 00 [ROM] | UNKNOWN | PATS, ROM |
-| Emulator support | not run: the repo copy meets image.rs rules 1-3 (bank map 1, 8, 0, 9) and its code checksum sums to zero by a Python copy of the loader's checks, so it should load on the EEC-V V1 core; tests/eec_v.rs proof 2 checks it on the next suite run | INFERENCE | EV, ROM |
+| Emulator support | not run: the repo copy meets image.rs rules 1-3 (bank map 0, 1, 8, 9) and its code checksum sums to zero by a Python copy of the loader's checks, so it should load on the EEC-V V1 core; tests/eec_v.rs proof 2 checks it on the next suite run | INFERENCE | EV, ROM |
 
 - Downloaded 2026-11-25 without a login from the EFIDynoTuning forum, attachment id=7792 of topic t=1295, served as '2002 4.0 sport trac 2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (229376 bytes, sha256 f69637729b338b38e8e7cfa0c15b69eb6f2456a5c206007a4f7f3e09f22ef8f4). A read of a running truck with PCMflash; whether it is stock is not stated (the file name dates the read 2023-11-26) [EFI1].
 - The same poster attached a file of the same name in 2023 (t=952, id=5305, 224 KiB); it was not downloaded, so whether it is byte-identical is UNKNOWN [EFI2].
