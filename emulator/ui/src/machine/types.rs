@@ -169,17 +169,12 @@ pub struct RunOutcome {
 }
 
 /// Breakpoints as a 64K bitmap per bank: the per-instruction check is a shift and a mask.
+#[derive(Default)]
 pub struct Breakpoints {
     /// A 64K bitmap per program bank that holds a breakpoint (an 8061 and a one-bank image use
     /// bank 8, the boot bank, which is the fetch bank there).
     pub(super) banks: [Option<Box<[u64; 1024]>>; 16],
     pub(super) count: usize,
-}
-
-impl Default for Breakpoints {
-    fn default() -> Self {
-        Breakpoints { banks: Default::default(), count: 0 }
-    }
 }
 
 /// The bank a one-bank image (every 8061) fetches from.

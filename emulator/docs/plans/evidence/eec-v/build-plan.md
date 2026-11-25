@@ -1315,6 +1315,15 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Rules.** R-pace, R-ui, R-shots, R-regress, R-words.
 - **Size.** About 500 lines of ui code, 200 of tests.
 
+- **Built** (`eecv-v2`, `6728dbb`, `4fe9cd1`, 2026-11-25). As planned, with these notes:
+  - The listing shows one bank at a time (`Listing::bank`); it follows the fetch bank when the
+    PC is shown exactly (a pause or a step), and a running listing in another bank waits.
+  - The register grid's changed bytes are tracked in bank 0 only; banks 1-3 show no highlight.
+  - The Memory tab's bank choice offers the image's ROM banks; 0x0100-0x03FF reads the common
+    space (the register-bank view is the CPU column's choice).
+  - The breakpoint test uses 1:B393 (the target of `8:2155 rombank 1; call b393`).
+  - **Shots 104-107 owed.** Full release suite green but the known root-only test; clippy clean.
+
 ### V2d. The 8065 clock: master and alternate timers, the watchdog in the tick path, the crystal key
 
 - **Goal.** P4 and the rest of P5; one 8065 clock; D6's ledger key.
