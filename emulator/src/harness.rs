@@ -87,6 +87,8 @@ pub struct A9lBench {
     occ_bidi: u8,
     /// DUCE channels (bit n = channel n), on with a non-zero high time.
     occ_dco: u8,
+    /// HSO output pins (bit n = HSO n), on while the pin is high.
+    occ_hso: u16,
     occ_ports: Vec<(u16, u8)>,
     /// The profile's `koeo_hsi_low` lines as a mask (bit n = HSIn).
     rest_low: u8,
@@ -95,12 +97,13 @@ pub struct A9lBench {
 impl A9lBench {
     /// Both models on, as `p` describes them.
     pub fn from_profile(p: &'static BenchProfile) -> A9lBench {
-        let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_ports) = (0u8, 0u8, 0u8, Vec::<(u16, u8)>::new());
+        let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_hso, mut occ_ports) = (0u8, 0u8, 0u8, 0u16, Vec::<(u16, u8)>::new());
         for pin in &p.occ_outputs {
             match *pin {
                 Pin::Lso(b) => occ_lso |= 1 << b,
                 Pin::Bidi(b) => occ_bidi |= 1 << b,
                 Pin::Dco(n) => occ_dco |= 1 << n,
+                Pin::Hso(n) if n <= 9 => occ_hso |= 1 << n,
                 Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => match occ_ports.iter_mut().find(|(a, _)| *a == addr) {
                     Some((_, m)) => *m |= 1 << bit,
                     None => occ_ports.push((addr, 1 << bit)),
@@ -109,7 +112,7 @@ impl A9lBench {
             }
         }
         let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_ports, rest_low }
+        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
     }
 
     pub fn profile(&self) -> &'static BenchProfile {
@@ -121,16 +124,17 @@ impl A9lBench {
         self.rest_low
     }
 
-    /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states), while `idm`.
-    pub fn idm_wave(&self) -> Option<(u8, u64)> {
+    /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states, low time in
+    /// states or 0 for a square wave), while `idm`.
+    pub fn idm_wave(&self) -> Option<(u8, u64, u64)> {
         let p = self.profile;
-        if self.idm { Some((p.idm_hsi?, p.koeo_idm_half_period_states?)) } else { None }
+        if self.idm { Some((p.idm_hsi?, p.koeo_idm_half_period_states?, p.koeo_idm_low_states.unwrap_or(0))) } else { None }
     }
 
     /// The bench leaves the module (another plant, or none): its IDM generator stops, since the
     /// pin's next owner may never retune it (an engine drives IDM by scheduled edges).
     pub fn leave(&self, cpu: &mut Cpu) {
-        if let Some((pin, _)) = self.idm_wave() {
+        if let Some((pin, _, _)) = self.idm_wave() {
             cpu.bus.periph.set_hsi_square_wave(pin, 0);
         }
     }
@@ -149,6 +153,7 @@ impl InputModel for A9lBench {
                 n += (cpu.bus.peek8(addr) & mask).count_ones();
             }
             n += (0..8u8).filter(|&ch| self.occ_dco >> ch & 1 == 1 && Pin::duce_duty(&cpu.bus, ch) > 0.0).count() as u32;
+            n += (cpu.bus.periph.hso_pins & self.occ_hso).count_ones();
             cpu.bus.periph.ad_inputs[p.occ_ad] = p.occ_base_counts + p.occ_step_counts * n as u16;
         }
         if let (true, Some(f)) = (self.fpm, &p.fpm) {
@@ -166,11 +171,12 @@ impl InputModel for A9lBench {
             // FACT (ANY1 run koeo_ac_on): 539 with HSI 4 high; INFERENCE: the bench's A/C is off.
             periph.set_hsi_pins(periph.hsi_pins() & !self.rest_low);
         }
-        if let Some((pin, half)) = self.idm_wave() {
+        if let Some((pin, half, low)) = self.idm_wave() {
             // FACT (ANY1 runs koeo_pass, koeo_idm_1k): a 2 kHz square wave is inside the
             // heartbeat window 130 ± 127 µs; the module's real heartbeat is UNKNOWN (hardware).
-            if periph.hsi_square_wave(pin) != half {
-                periph.set_hsi_square_wave(pin, half);
+            // A profile with a low time drives a pulse train instead (T4J1 reads the low time).
+            if periph.hsi_square_wave(pin) != half || periph.hsi_pulse_low(pin) != low {
+                periph.set_hsi_pulse_wave(pin, half, low);
             }
         }
     }
@@ -184,7 +190,7 @@ impl InputModel for A9lBench {
     }
 
     fn owned_hsi(&self) -> u8 {
-        self.rest_low | self.idm_wave().map_or(0, |(pin, _)| 1 << pin)
+        self.rest_low | self.idm_wave().map_or(0, |(pin, _, _)| 1 << pin)
     }
 }
 
@@ -211,7 +217,7 @@ pub fn koeo_inputs(bench: &BenchProfile, self_test: &SelfTestProfile, cpu: &mut 
     p.set_hsi_pins(pins);
     p.set_hsi_square_wave(bench.bp_hsi, bench.bp_half_period_states);
     if let (Some(pin), Some(half)) = (bench.idm_hsi, bench.koeo_idm_half_period_states) {
-        p.set_hsi_square_wave(pin, half);
+        p.set_hsi_pulse_wave(pin, half, bench.koeo_idm_low_states.unwrap_or(0));
     }
     for &(ch, v) in &bench.koeo_ad {
         p.ad_inputs[ch] = v;
@@ -394,6 +400,7 @@ mod tests {
             fpm: Some(crate::ledger::FpmMirror { line: FpmLine::Port { addr: 0x0930, bit: 3 }, follows: Pin::Lso(7) }),
             koeo_hsi_low: if any1 { vec![4] } else { Vec::new() },
             koeo_idm_half_period_states: any1.then_some(1250),
+            koeo_idm_low_states: None,
             idm_hsi: any1.then_some(7),
         }))
     }
@@ -408,7 +415,7 @@ mod tests {
         let mut cpu = Cpu::new(Bus::new());
         cpu.bus.periph.set_hsi_pins(0xFF);
         let mut b = A9lBench::from_profile(p);
-        assert_eq!((b.rest_low_hsi(), b.owned_hsi(), b.idm_wave()), (1 << 4, 1 << 4 | 1 << 7, Some((7, 1250))));
+        assert_eq!((b.rest_low_hsi(), b.owned_hsi(), b.idm_wave()), (1 << 4, 1 << 4 | 1 << 7, Some((7, 1250, 0))));
         let edges = cpu.bus.periph.hsi_edges[7].total();
         for _ in 0..100 {
             b.update(&mut cpu);

@@ -816,7 +816,7 @@ fn values_the_consumers_cannot_use_are_refused() {
     let thermistor = "reference  = [[255, 236], [232, 236], [224, 251], [209, 10], [184, 23], [73, 67], [37, 90], [20, 111], [13, 127], [0, 127]]";
     let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
     let cases: Vec<(String, &str, &str)> = vec![
-        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi, dco or port pins"),
+        (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins"),
         (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin"),
         (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
         (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
@@ -862,6 +862,17 @@ fn edis_from_needs_a_selector() {
     refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = 256,"), "plant.ignition.edis_from", "256 is outside 1-255");
     let r = refused(&edit(t, EDIS_FROM_1, "edis_from      = { v = \"4\","), "plant.ignition.edis_from", "v is an integer");
     assert!(r.problems.iter().all(|p| p.field != "plant.ignition.selector"), "{r}");
+}
+
+/// `idm_inverted` (T4J1: its IDM handler times the low part of each pulse) is a boolean, false
+/// without the key; the EDIS model's IDM line then rests high and pulses low.
+#[test]
+fn idm_inverted_is_a_boolean_and_off_without_it() {
+    let t = text();
+    assert!(!parse(t).unwrap().profile.engine.unwrap().ignition.idm_inverted, "GUFB");
+    let key = |v: &str| edit(t, EDIS_FROM_1, &format!("idm_inverted   = {{ v = {v}, label = \"FACT\", src = \"t4j1-definition/profile-trace.md\" }}\n{EDIS_FROM_1}"));
+    assert!(parse(&key("true")).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap().ignition.idm_inverted);
+    refused(&key("1"), "plant.ignition.idm_inverted", "v is true or false");
 }
 
 /// The selector scalar must carry its reference member's byte (§4.7 makes `reference` optional
@@ -1169,6 +1180,13 @@ fn koeo_idm_needs_an_idm_signal_on_an_hsi_pin() {
     assert!(p.reason.starts_with(&format!("line {}: ", line_of(&off_hsi, "koeo_idm_half_period_states"))), "{r}");
     refused(&bench_with(&idm("0")), "bench.koeo_idm_half_period_states", "0 is outside 1-");
     refused(&bench_with(&idm("\"2 kHz\"")), "bench.koeo_idm_half_period_states", "v is an integer");
+    // A low time makes the heartbeat a pulse train (T4J1's key-on IDM); it needs the half period.
+    let lowt = |v: &str| format!("koeo_idm_low_states = {{ v = {v}, {src} }}");
+    let l = parse(&bench_with(&format!("{}\n{}", idm("1310400"), lowt("320")))).unwrap_or_else(|r| panic!("{r}"));
+    let b = l.profile.bench.unwrap();
+    assert_eq!((b.koeo_idm_half_period_states, b.koeo_idm_low_states, b.idm_hsi), (Some(1_310_400), Some(320), Some(7)));
+    refused(&bench_with(&lowt("320")), "bench.koeo_idm_low_states", "needs bench.koeo_idm_half_period_states");
+    refused(&bench_with(&format!("{}\n{}", idm("1250"), lowt("0"))), "bench.koeo_idm_low_states", "0 is outside 1-");
     // Every line held low is a signal on an hsi pin.
     refused(&bench_with(&low("[\"fp\"]")), "bench.koeo_hsi_low", "signal.fp is not on an hsi pin");
     refused(&bench_with(&low("[\"nope\"]")), "bench.koeo_hsi_low", "no signal 'nope'");

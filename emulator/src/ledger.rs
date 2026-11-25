@@ -257,6 +257,8 @@ impl Pin {
             Pin::Bidi(b) => bidi >> b & 1 == 1,
             Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
             Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
+            // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
+            Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
         }
     }
@@ -717,6 +719,10 @@ pub struct BenchProfile {
     /// Half period of the KOEO IDM heartbeat in machine states (`koeo_idm_half_period_states`),
     /// and the `idm` signal's HSI pin it is driven on; both `None` without the key (GUFB).
     pub koeo_idm_half_period_states: Option<u64>,
+    /// With `koeo_idm_half_period_states`: the heartbeat's low time in machine states
+    /// (`koeo_idm_low_states`), a pulse train low for this long and high for the half period;
+    /// `None` for a square wave.
+    pub koeo_idm_low_states: Option<u64>,
     pub idm_hsi: Option<u8>,
 }
 
@@ -829,6 +835,9 @@ pub struct IgnitionProfile {
     pub edis_from: Option<u8>,
     /// 4, 6 or 8 give EDIS-4/6/8; any other value gives 8.
     pub pips_per_cycle: ScalarEntry,
+    /// `idm_inverted`: the EDIS module's IDM line rests high and pulses low (false without the
+    /// key: it rests low and pulses high).
+    pub idm_inverted: bool,
 }
 
 impl IgnitionProfile {
@@ -4197,7 +4206,7 @@ impl<'t> Walker<'t> {
         self.keys(
             "bench",
             bt,
-            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "fpm_ad_counts", "koeo_hsi_low", "koeo_idm_half_period_states"],
+            &["bp", "bp_half_period_states", "koeo_ad_counts", "occ", "occ_outputs", "occ_base_counts", "occ_step_counts", "fpm", "fpm_follows", "fpm_ad_counts", "koeo_hsi_low", "koeo_idm_half_period_states", "koeo_idm_low_states"],
             false,
         );
         let sig_ref = |w: &mut Walker, sec: &str, t: &Table, line: usize, key: &str| -> Option<String> {
@@ -4268,6 +4277,10 @@ impl<'t> Walker<'t> {
         let b_fpm_follows = names_field(self, "bench", bt, bline, "fpm_follows");
         let b_hsi_low = names_field(self, "bench", bt, bline, "koeo_hsi_low");
         let b_idm_half = if bt.get("koeo_idm_half_period_states").is_some() { self.field_int("bench", bt, bline, "koeo_idm_half_period_states", 1, i64::MAX) } else { None };
+        let b_idm_low = if bt.get("koeo_idm_low_states").is_some() { self.field_int("bench", bt, bline, "koeo_idm_low_states", 1, i64::MAX) } else { None };
+        if bt.get("koeo_idm_low_states").is_some() && bt.get("koeo_idm_half_period_states").is_none() {
+            self.add("bench.koeo_idm_low_states", line_of(bt, "koeo_idm_low_states").unwrap_or(bline), "needs bench.koeo_idm_half_period_states");
+        }
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
@@ -4366,7 +4379,18 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle"], false);
+        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted"], false);
+        let g_idm_inverted = if pgt.get("idm_inverted").is_some() {
+            match self.field("plant.ignition", pgt, pgline, "idm_inverted", false).and_then(|f| f.v.clone()) {
+                Some(Value::Bool(b)) => b,
+                _ => {
+                    self.add("plant.ignition.idm_inverted", line_of(pgt, "idm_inverted").unwrap_or(pgline), "v is true or false");
+                    false
+                }
+            }
+        } else {
+            false
+        };
         for r in ["expected_cylinders", "saw_formula"] {
             if let Some(l) = line_of(pgt, r) {
                 self.add(format!("plant.ignition.{r}"), l, format!("'{r}' is reserved (EDIS E4)"));
@@ -4638,11 +4662,12 @@ impl<'t> Walker<'t> {
             need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad pins".into());
             let occ = b_occ.as_deref().and_then(|n| sig_pin(n, "ad"));
             need(self, c, occ.is_some(), "bench.occ naming a signal on an ad pin".into());
-            // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE and port
-            // bits (a DUCE channel is on with a non-zero high time).
+            // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE, HSO and
+            // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
             let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
-            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(output).collect());
-            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco or port pins".into());
+            let occ_output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            let outs: Option<Vec<Pin>> = b_occ_outputs.as_ref().and_then(|v| v.iter().map(occ_output).collect());
+            need(self, c, outs.is_some(), "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins".into());
             need(self, c, b_base.is_some(), "bench.occ_base_counts".into());
             need(self, c, b_step.is_some(), "bench.occ_step_counts".into());
             // The pump monitor is optional, fpm and fpm_follows together.
@@ -4683,6 +4708,7 @@ impl<'t> Walker<'t> {
                     fpm,
                     koeo_hsi_low,
                     koeo_idm_half_period_states: b_idm_half.map(|h| h as u64),
+                    koeo_idm_low_states: b_idm_half.and(b_idm_low).map(|l| l as u64),
                     idm_hsi,
                 }),
                 _ => None,
@@ -4858,7 +4884,7 @@ impl<'t> Walker<'t> {
                         ego_network: ego_network?,
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                     },
-                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc? },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted },
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,

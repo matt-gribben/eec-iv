@@ -1066,6 +1066,12 @@ impl EngineSim {
             p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
         }
         self.ignition = Ignition::new(kind, self.cfg.tfi);
+        let idm_inverted = self.profile().ignition.idm_inverted;
+        if let Ignition::Edis(e) = &mut self.ignition {
+            // The profile's IDM polarity (`[plant.ignition] idm_inverted`): T4J1 times the low
+            // part of each pulse, so its EDIS line rests high and pulses low.
+            e.p.idm_inverted = idm_inverted;
+        }
         self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
         self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
         self.recent_sparks.clear();
