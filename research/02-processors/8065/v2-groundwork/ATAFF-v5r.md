@@ -262,6 +262,10 @@ The switch is cal byte **1:2067 = 01** (PATS on), read at 8:238E (boot), 0:47D4 
 - **Crank input: PIP on HSI0**, 6 per cycle; **CID on HSI6**; **IDM on HSI7** (period word 0x162E, edge count
   byte 0x1620, flag R7E bit 3; compared with 1:6865 x 6 / 2 at 0:2BAC-2BCA). The edge polarity used by 0:2879 is not
   decided in the handler (it takes every IDM FIFO entry), so `idm_inverted` is a host choice (INFERENCE, as ANTI).
+- **Corrected 2026-11-25:** the 1997-2000 Mondeo workshop manual has no separate ignition module on the
+  2.5: the PCM decodes the 36-1 crank sensor into PIP and triggers the coil pairs (FACT, quotes in
+  `research/05-hardware-io/ataff-definition/ignition-hardware.md`). The EDIS-6 function is inside the PCM
+  and the 8065 drives it over PIP, SAW and IDM (INFERENCE). The original reading follows.
 - **Ignition kind: an external EDIS-6 module, not integrated (D18 for ATAFF).** One spark output (HSO8 SAW),
   no per-coil HSO, no coil codes set through the helpers scanned (0:8525, 8:7C08: 183 sites, none P035x), the
   0x0C8x driver bytes 0x9B-0x9F not traced to coils. FACT for the outputs found, INFERENCE for "no coil driver".

@@ -208,6 +208,7 @@ Manual, most likely the Ford MTX-75 five-speed. Label: **INFERENCE (moderate)**.
 | `trace-2.md` | Batch 2, transmission, idle and other, by routine |
 | `trace-3.md` | Batch 3, spark and ignition: final spark, base spark, torque model, knock, misfire, gates |
 | `definitions-draft.toml` | The merged draft entries in ledger syntax. A draft for EEC-V V3 that no loader reads. |
+| `ignition-hardware.md` | What the 1997-2000 Mondeo workshop manual (303-07B 2.5L, 303-14) and a Haynes-derived text say about the ignition hardware: the PCM decodes the 36-1 crank sensor into PIP and triggers the wasted-spark coil pairs, with no separate module; quotes and sources |
 
 The engine and car files: `emulator/definitions/engines/ford-duratec-2.5-24v-v6.toml` and
 `emulator/definitions/vehicles/mondeo-2.5-v6-mtx75-1997.toml`. They hold placeholder values for

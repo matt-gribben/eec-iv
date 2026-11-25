@@ -143,7 +143,11 @@ Each phase's acceptance adds RUTH, with PYAF2 where the same check applies:
   - The host side of the coils is a logged default. RUTH's owner calls the module "internal coil
     drivers (no EDIS module)" (eectuning t=20343, FACT that the post says so), so the default is
     a module-internal coil stage driven from the one pulse per event, with the EDIS-6 module as
-    the alternative.
+    the alternative. **Settled 2026-11-25:** the Mondeo workshop manual (303-07B 2.5L, 303-14)
+    has the PCM decode the 36-1 crank sensor into PIP and trigger the coil pairs, with no
+    separate module (`research/05-hardware-io/ataff-definition/ignition-hardware.md`). The
+    8065 still talks EDIS (PIP, SAW, IDM) to that internal stage, so the plant models it as
+    EDIS-6 with `saw_counter = "restart"`; no `EcmCoil` is needed for RUTH.
   - The PATS route is (c) by default (1:2067 = 00, checksum rebalanced in 1:2000-9FFF), with (b)
     as a tested alternative; the immobilised flag is R60 bit 3.
   - PYAF2 needs a delay-from-PIP pulse kind with its own on-time before it can get an `engine`
@@ -272,8 +276,10 @@ RUTH can run by then, so its profile is traced by running it, not only from the 
   - **Spark.** RUTH drives an EDIS-6 SAW on HSO 8 with multi-spark: ten 2048 µs codes while
     cranking, then SAW + 2048 µs (3.33 ms = 10° at idle). While cranking it sends a SAW after
     both PIP edges, two per cylinder event, so a summing accumulator would never see the code.
-    `[plant.ignition] saw_counter = "restart"` (new) reads the last pulse. INFERENCE: RUTH's
-    ignition stage is inside the module and counts per pulse.
+    `[plant.ignition] saw_counter = "restart"` (new) reads the last pulse. RUTH's ignition
+    stage is inside the PCM (FACT, Mondeo workshop manual 303-07B and 303-14:
+    `research/05-hardware-io/ataff-definition/ignition-hardware.md`); that it counts per pulse
+    is INFERENCE from the run.
   - **Supply on ext:8** (new `vpwr` on an `ext` pin). The filtered word 0x1238 (1.75 × the
     channel) gates the MAF (below 88 in its high byte RUTH fuels from its throttle air 0x0352,
     3× rich at idle) and the OBD monitors (at least 160). Read as volts × 16 those are 5.5 V
@@ -924,7 +930,9 @@ integrated-ignition". CDAN4 drives one pulse on HSO8 and has no per-coil HSO out
 :266; CDAN4-46, INFERENCE), which points to an external module there. Other families point the
 other way: CVAF1 lists eight coil-primary codes P0351-P0358 (`CVAF1/group.toml:71`), JCOL carries
 the same table (`JCOL/group.toml:57`), MPAL6 has one coil-primary code per coil, P0351-P0360
-(`MPAL6/group.toml:55`), all INFERENCE; ATAFF's ignition is UNKNOWN (eec-v.md:322). V4-R item 2
+(`MPAL6/group.toml:55`), all INFERENCE; ATAFF's ignition stage is inside the PCM (Mondeo workshop manual, 2026-11-25:
+`research/05-hardware-io/ataff-definition/ignition-hardware.md`), but its 8065 drives it with
+the EDIS signals, so it needs no `EcmCoil` either. V4-R item 2
 asks the question for every banked family from the ROM (item 1's coil channels, the P035x tables,
 the crank input). If any family drives its own coils, `EcmCoil` is built in V4c and V4.2 runs on
 that family's image (36-1 or its traced crank input, plus cam). Only if the trace over all families

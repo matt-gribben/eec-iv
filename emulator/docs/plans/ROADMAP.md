@@ -107,8 +107,10 @@ The ones that matter most:
   operands in 8065 keys, giving one key per group.
 - **RUTH's ignition (settled by a run, 2026-11-25):** its owner describes "internal coil
   drivers (no EDIS module)"; the run shows an EDIS-6 SAW protocol with multi-spark on HSO 8,
-  read by a stage that counts the last pulse (`saw_counter = "restart"`), so the EDIS function
-  sits inside the module. The plant models it as EDIS-6 with that counter.
+  read by a stage that counts the last pulse (`saw_counter = "restart"`). The Mondeo workshop
+  manual confirms it: the PCM decodes the 36-1 crank sensor into PIP and triggers the coil
+  pairs, with no separate module (`research/05-hardware-io/ataff-definition/ignition-hardware.md`).
+  The plant models it as EDIS-6 with that counter.
 
 ## 4. Rules for agents
 
