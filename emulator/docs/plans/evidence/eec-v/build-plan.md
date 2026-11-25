@@ -264,6 +264,26 @@ RUTH can run by then, so its profile is traced by running it, not only from the 
   commanded word 0x121E in 0.25°, a decode offset of -0.156°, and 550-1250 rpm excluded or the
   +2048 µs multi-spark offset modelled) and V5.4 (start and idle with PATS satisfied), and takes
   the shots. V5a's "Waiting for `ataff-def`" paragraph is void: `ataff-def` has committed.
+- **Started early** (`eecv-v2`, 2026-11-25, owner request: RUTH loads in the UI and runs on the
+  engine plant). Built and tested: `tests/ruth.rs` `ruth_starts_idles_and_closes_the_loop` (a
+  warm key start with no hold, idle on its own fuel and spark, closed loop near λ 1) and the UI's
+  `ruth_runs_on_its_engine_in_the_ui` (the Vehicle tab's key start, 30 s at idle). That proves
+  V5.4 with PATS route (c). What the runs settled, each in the ledger with its source:
+  - **Spark.** RUTH drives an EDIS-6 SAW on HSO 8 with multi-spark: ten 2048 µs codes while
+    cranking, then SAW + 2048 µs (3.33 ms = 10° at idle). While cranking it sends a SAW after
+    both PIP edges, two per cylinder event, so a summing accumulator would never see the code.
+    `[plant.ignition] saw_counter = "restart"` (new) reads the last pulse. INFERENCE: RUTH's
+    ignition stage is inside the module and counts per pulse.
+  - **Supply on ext:8** (new `vpwr` on an `ext` pin). The filtered word 0x1238 (1.75 × the
+    channel) gates the MAF (below 88 in its high byte RUTH fuels from its throttle air 0x0352,
+    3× rich at idle) and the OBD monitors (at least 160). Read as volts × 16 those are 5.5 V
+    and 10 V. INFERENCE.
+  - **HEGO polarity inverted:** with straight volts RUTH enriched in closed loop. FACT from the
+    run for the polarity; the stage is hardware.
+  - **Injector flow 2.33 g/s** in the Duratec file's new `[injectors]`, fitted to RUTH's
+    target-AFR word 0x120C (about AFR × 2304, INFERENCE).
+  - **Open:** `[readings]`, `[self_test]`, `[phase]`, V5.3 (spark follows its table), the rev and
+    fuel cuts, both banks' loops separately, RUTH's own HEGO switch point, and the shots.
 
 ### 0.6 AGENTS.md: the findings each build fixes (owner decision, interleave)
 

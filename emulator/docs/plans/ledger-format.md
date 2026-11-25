@@ -708,6 +708,15 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
   pin (`saw`, `mil`, `tps`, `fp-relay`), the ledger carries it in `aliases`. Aliases are not
   held to the name pattern, so a dashed `faults.md` name such as `fp-relay` is an alias.
 
+**8065 pin kinds** (EEC-V, built with RUTH's engine profile):
+- `ext:N` (0-31): a channel of the external converter an 8065 reads through the expander
+  (Hx-AD, LSO A = 0x40 | N), the value a 16-bit word (a 10-bit reading × 64). RUTH's MAF is
+  `ext:1`, its HEGOs `ext:2` and `ext:3`, its supply `ext:8`.
+- `dev:0xHHHH.C`: channel C of a device behind the 8065's window 0x0C00-0x0C9F, the byte the
+  strategy writes to it with C in the high byte (RUTH's idle air is `dev:0x0C82.2`).
+- The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
+  or an `ext` pin; `isc` may be a `dev` channel.
+
 `display` is the UI pin label.
 - `Labels` takes, for each pin, the `display` of the first signal on that pin.
 - A pin with no signal (or a signal with no `display`) gets the generic name (`AD13`, `HSI4`,
@@ -900,6 +909,9 @@ but `fuel_in_sync`.
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
+| `pats_switch` (optional) | `scalar.<id>` (mapping), a byte scalar with an address | absent | RUTH: `scalar.pats_enable` (1:2067), FACT |
+| `pats_off` (with `pats_switch`) | field, 0-255 | absent | RUTH: 0 (route (c) of ATAFF-v5r §2.1), FACT |
+| `pats_balance` (optional, with `pats_switch`) | field, an address (`"1:0x9FFE"`) | absent | RUTH: the checksum balance word, FACT |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
@@ -924,6 +936,12 @@ but `fuel_in_sync`.
   on its HSI pin, high for one crank revolution and low for the next, rising 20° after
   cylinder 1's compression TDC (`EngineProfile.cid_hsi`, `engine.rs` `cid_edges`; the position
   is INFERENCE, the cam sensor's place being hardware). Without it no CID is driven.
+- **The immobiliser** (`pats_*`, EEC-V): the plant has no transponder, so a strategy that
+  immobilises without one names its switch. When the engine plant is chosen and the switch
+  byte is not `pats_off`, the session pokes it to `pats_off` and, with `pats_balance`,
+  rebalances the checksum at that word; the response names it (`"pats_off"`). Without the keys
+  nothing is poked.
+- `driven_ad` may name signals on `ext` pins; the plant writes those to the converter.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
   Images with no engine profile keep 4 (§10.4).
 
@@ -932,13 +950,13 @@ but `fuel_in_sync`.
 | Key | GUFB | Label | Replaces |
 |---|---|---|---|
 | `tar_counts` (with `signal.tar` only) | 700 | FACT (< 654 arms accel enrichment) | `engine.rs:1287` |
-| `vcal_counts` | 512 | FACT | `engine.rs:1288` |
-| `vpwr_volts_per_count` | `{ v = 0.02737, unit = "V" }` | FACT (engine-sim §6.4) | `engine.rs:1289` |
+| `vcal_counts` (with `signal.vcal` only) | 512 | FACT | `engine.rs:1288` |
+| `vpwr_volts_per_count` (with `signal.vpwr` only) | `{ v = 0.02737, unit = "V" }` | FACT (engine-sim §6.4); RUTH `0.000427` on `ext:8`, INFERENCE (its MAF and monitor gates read as volts × 16) | `engine.rs:1289` |
 | `sccs_counts` (with `signal.sccs` only) | 690 | INFERENCE | `engine.rs:1290` |
 | `nds_neutral_counts`, `nds_in_gear_counts` | 704, 980 | FACT window 556-951, INFERENCE points | `engine.rs:1297-1298` |
 | `maf_vcal_ratio` | 10240 (0x2800) | FACT (Vmaf = MAF_raw × 0x2800 / VCAL_raw) | the `/ 20.0` in `maf_counts` (10240 / 512) |
 | `ego_inverted` | true | FACT direction (rich < 855 counts), INFERENCE polarity | `EngineConfig.ego_inverted` default |
-| `maf_zero_flow_counts` (optional, 0-1023) | absent: 117 | the MAF sensor's output with no flow; ANY1's KOEO posts 159 above 20 counts (FACT, ANY1.md §9.4) | the literal 117 in `maf_counts` |
+| `maf_zero_flow_counts` (optional, 0-65535: an `ext` MAF reads the converter word) | absent: 117 | the MAF sensor's output with no flow; ANY1's KOEO posts 159 above 20 counts (FACT, ANY1.md §9.4) | the literal 117 in `maf_counts` |
 | `ego_zero_counts`, `ego_counts_per_volt` (optional, both or neither) | absent: the stage line 1367 − 1137 × V | the EGO input network: counts at 0 V and counts per volt, falling with the voltage when `ego_inverted` (rising otherwise), clamped to 0-1000. VET1 `1071`, `480`: INFERENCE (the network is hardware), bounded by its ROM (trip 0.45 V at 855 counts; a rich sensor must stay above 559 counts, where ad11 is the self-test request) | `engine::ego_counts` |
 
 - **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
@@ -954,10 +972,16 @@ but `fuel_in_sync`.
   plant.inputs.ego_counts_per_volt together, or neither"). Without both the plant keeps its stage
   line, so GUFB's and ANY1's goldens do not move. VET1 needs its own: it reads STI on ad11, the
   EGO1 channel, below 559 counts, where the stage line puts a rich sensor (about 400 counts).
+- **VCAL and VPWR are optional** (EEC-V): RUTH has no VCAL (its MAF reads straight, no
+  `maf_vcal_ratio`), and reads its supply on `ext:8`. Each scale or count goes with its signal.
+  The plant writes VPWR as the battery volts over `vpwr_volts_per_count`, clamped to the pin's
+  range (1023 on `ad`, 65535 on `ext`). Through `ext`, the EGO network's line is clamped to the
+  converter word instead of 0-1000.
 - **EGO2 and NDS are optional** (ANTI profile): ANTI has one HEGO ([0xCF4B] = 1) and no neutral-drive input ([0xCF43] = 0), so it names neither signal; without `nds` the two NDS levels are left out too (refused when present without it), and the plant writes neither channel.
 
 The plant curves are not keys here. The engine reads the `reference` of the functions whose
-roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
+roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`. The dead time is optional:
+with no function in that role (RUTH) the plant takes none.
 
 **The engine's pins** (EDIS E4 S6).
 - **The spark output** is the signal `[plant.ignition] output` names, `spout` or `saw`, matched
@@ -980,6 +1004,7 @@ roles are `maf.curve`, `thermistor.curve` and `injectors.dead_time`.
 | `selector` | `scalar.<id>` (mapping), a byte scalar with an address and a `reference` | no | `"scalar.hphidres"` | FACT |
 | `edis_from` | field, integer 1-255 | with `selector` only | 1 (A9L listing 0x2AE6: `cmpb R0,[Rf8+19]; je 2b4e`, any non-zero Hphidres takes the SAW path) | FACT |
 | `pips_per_cycle` | `scalar.<id>` (mapping) | yes | `"scalar.pipsc"`: 4, 6 or 8 give EDIS-4/6/8; any other value gives 8 | FACT |
+| `saw_counter` | field, `"accumulate"` or `"restart"` | no (absent: `"accumulate"`) | (absent): the EDIS SAW accumulator sums the high time between reads (FACT [P874]). RUTH `"restart"`: it sends a SAW after both PIP edges while cranking (the 2048 µs multi-spark code included), so the stage it drives must read the last pulse, or the code never registers | INFERENCE (emulator run; RUTH's stage is in the module) |
 | `idm_inverted` | field, `true` or `false` | no (absent: false) | (absent): the EDIS model's IDM line rests low and pulses high. T4J1 `true`: its IDM handler times the low part of each pulse (512 µs running, 64 µs at key-on), so the line rests high and pulses low | FACT (T4J1's handler 0x51F6 and table 0xFDEA) |
 
 - **The kind.** `output` is what the reference member's calibration drives. With a `selector`,
@@ -2286,6 +2311,13 @@ Facts only (Form D). Every key is optional.
   catalogue's `engine_code` cell for GUFB is UNKNOWN), so the link is INFERENCE.
 - ANY1 (58665f2f) links `ford-cologne-4.0-ohv-1993` (FACT: the 4.0 of the 1993-94 Explorer and
   Ranger is the pushrod Cologne V6, `research/05-hardware-io/engine-4.0-ohv.md` §1).
+
+
+**The plant's injectors.** An engine with a compiled row keeps that row's injectors. One without
+(the Duratec 2.5 V6 of RUTH) gives them in its file's `[injectors]`: `low_flow` and `flow`
+(g/s) and `breakpoint` (g), all three or none. The plant finds the file by walking up from the
+ledger to `emulator/definitions/engines/<id>.toml` (bounded read; a missing or refused file
+falls back to the first compiled row).
 
 ### 14.6 `[catalogue]`: the strategy's place on the catalogue page
 

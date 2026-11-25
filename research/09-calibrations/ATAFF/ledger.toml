@@ -952,16 +952,19 @@ width      = "word"
 x_signed   = false
 y_signed   = true
 x_name     = "Thermistor A/D"
-x_scale    = 1
-x_unit     = ""
+x_scale    = "1/64"
+x_unit     = "A/D counts"
 y_scale    = 0.125
 y_unit     = "°F"
 y_decimals = 1
+role       = "thermistor.curve"
+axes       = "as_role"
+y_si       = "degF"
 reference  = [[65535, 64181], [58752, 65326], [57408, 65462], [55488, 56], [51200, 246], [43392, 478], [25280, 898], [17600, 1112], [11904, 1330], [8000, 1546], [5376, 1762], [3584, 1990], [2240, 2266], [1728, 2432], [0, 2432]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
 src        = "trace-2.md section 1; census row 1:20c6; called at 8:35ed,8:37bf,8:c71c; 15 pairs read from the image to the X minimum"
-note       = "Three callers: 8:37BF (task 5, input [0x036E] = A/D channel 8, result asrw 3 to [0x14CC]; the same routine writes Rc5, ECT, at 8:38B6-38F4), 8:35ED (task 6, [0x0370] = channel 9, asrw 3 to [0x14C8]; the routine writes Rc6, ACT, at 8:3677-36E0), 8:C71C (task 82, [0x0364] = channel 0, stored unshifted to [0x14D0], filtered into 0x12B0). Y x 1/8 reads as °F: about 90 °F at mid-scale and 213 °F at 0.46 V (INFERENCE, Ford ECT sensor curve, general knowledge). Input: A/D word of the sensor (0x036E = channel 8 on the ECT path 8:37BB, 0x0370 = channel 9 on the ACT path 8:35E9, 0x0364 = channel 0 at 8:C71C)."
+note       = "X in A/D counts: the 8065 converter's 10-bit result sits left-justified in the word the routine reads (periph65 low/high bytes), so word / 64 = counts (INFERENCE). Three callers: 8:37BF (task 5, input [0x036E] = A/D channel 8, result asrw 3 to [0x14CC]; the same routine writes Rc5, ECT, at 8:38B6-38F4), 8:35ED (task 6, [0x0370] = channel 9, asrw 3 to [0x14C8]; the routine writes Rc6, ACT, at 8:3677-36E0), 8:C71C (task 82, [0x0364] = channel 0, stored unshifted to [0x14D0], filtered into 0x12B0). Y x 1/8 reads as °F: about 90 °F at mid-scale and 213 °F at 0.46 V (INFERENCE, Ford ECT sensor curve, general knowledge). Input: A/D word of the sensor (0x036E = channel 8 on the ECT path 8:37BB, 0x0370 = channel 9 on the ACT path 8:35E9, 0x0364 = channel 0 at 8:C71C)."
 
 [function.f_2162]
 addr       = "1:0x2162"
@@ -1258,14 +1261,16 @@ y_signed   = false
 x_name     = "MAF signal"
 x_scale    = 1
 x_unit     = "A/D counts"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = 0.1
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
 reference  = [[65535, 6806], [62198, 5807], [58925, 4922], [55651, 4142], [52378, 3459], [49759, 2976], [47140, 2545], [44521, 2162], [41902, 1823], [39283, 1525], [36664, 1264], [34046, 1038], [31427, 842], [28808, 675], [27498, 601], [26189, 533], [24879, 470], [23570, 413], [22260, 362], [20951, 314], [19642, 272], [18332, 233], [17023, 199], [15713, 168], [13094, 117], [10476, 77], [7857, 48], [5238, 27], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md A1; listing 8:3294-8:32E3, 0:331C-0:33BB, 8:248B-8:24AF; P1101 sites 0:6938, 8:322A (rom-scout dtc-sites.txt); call sites 8:32d8 (census.tsv row 1:22a8, 29 pairs, X falls to the type minimum); input 0x0046 = the word read from the A/D at 8:32BF-8:32D4 (also stored 0x0376); the same word feeds the interrupt-level walk of this curve at 0:331C"
-note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit not traced (raw air-flow counts)."
+note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit not traced (raw air-flow counts): 0.1 kg/h per count is INFERENCE, so the top of the curve (6806) reads 681 kg/h, above the 2.5 V6's rated-power air flow of about 550 kg/h (125 kW at a 0.30 kg/kWh specific fuel use and 14.7:1). The engine plant's injector flow (definitions/engines/ford-duratec-2.5-24v-v6.toml) is fitted with this unit, so the product of the two is what the run checks."
 
 [function.f_2320]
 addr       = "1:0x2320"
@@ -11581,5 +11586,80 @@ field_labels = { name = "INFERENCE", used_when = "INFERENCE" }
 src       = "trace-2.md section 11; census row 1:77a0; looked up at 0:a250"
 note      = "0:A250 (2814, 4 columns, 8.8) for mode byte [Re6+5A] 2 or 3, offset [Rfe+1FE]: cell x 32 to word [0x16F6] and + the offset to [0x16F8] (0:A255-A267). Role: not traced yet. Index type 8.8; 6 x 4 cells, first row [11, 11, 11, 11]."
 
+# ------------------------------------------------------------------------------- engine profile
+# RUTH on the engine plant (EEC-V; research research/02-processors/8065/v2-groundwork/ATAFF-v5r.md sections 2.1-2.5 and research/02-processors/8065/v2-groundwork/ATAFF-v4r.md sections 2-3). The
+# wiring is the ROM's (FACT where those notes say so); the host side (sensor scales, the IDM
+# polarity, the KOEO presets) is INFERENCE, as for every EEC-IV profile before it.
+
+[scalar.pipsc]
+name      = "PIPs per cycle"
+addr      = "1:0x4834"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 6
+label     = "FACT"
+src       = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: the PIP counter Rcc wraps at [Rfa+10] = 1:4834 (0:2861-2878)"
+
+[scalar.pats_enable]
+name      = "PATS enable"
+addr      = "1:0x2067"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: read at 8:238E (boot), 0:47D4 (task) and 0:3AEB (fuel gate); 01 = PATS on"
+
+[signals]
+pip  = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: PIP on HSI0, 6 per cycle (0:28D5-0:2A24)" }
+cid  = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: one level re-phases Rcc to 6, the other to 3 (0:27E5-0:283F); the name is INFERENCE" }
+idm  = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: period word 0x162E, edge count 0x1620 (0:2879-0:289F); IDM-type feedback is INFERENCE" }
+saw  = { pin = "hso:8", display = "SAW", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: one pulse per event on HSO8, set 0x28 slot 0x11, clear 0x08 slot 0x13 (0:3118-31C6)" }
+inj1 = { pin = "hso:0", display = "INJ1", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: channel = cylinder - 1 (0:3AF4, open 0:3D0B, close 0:3D3A)" }
+inj2 = { pin = "hso:1", display = "INJ2", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3" }
+inj3 = { pin = "hso:2", display = "INJ3", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3" }
+inj4 = { pin = "hso:3", display = "INJ4", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3" }
+inj5 = { pin = "hso:4", display = "INJ5", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3" }
+inj6 = { pin = "hso:5", display = "INJ6", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3" }
+tp   = { pin = "ad:3", display = "TP", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: internal channel 3, four samples per pass averaged into 0x0388 (8:456C-8:4585); the name is INFERENCE" }
+ect  = { pin = "ad:8", display = "ECT", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: channel 8 to 0x036E, P0117/P0118 sites 8:3808, 8:3827" }
+act  = { pin = "ad:9", display = "ACT", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: channel 9 to 0x0370, P0112/P0113 sites 8:3616, 8:3635" }
+maf  = { pin = "ext:1", display = "MAF", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: external converter channel 1 (0x41 at 8:3294; 0xE1 on the PIP path, 0:2991) into 0x0376" }
+ego1 = { pin = "ext:2", display = "HEGO1", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: external channel 2 into 0x01A0, fast-scanned (0:2EC1); upstream bank 1 is INFERENCE" }
+ego2 = { pin = "ext:3", display = "HEGO2", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: external channel 3 into 0x01A8; upstream bank 2 is INFERENCE" }
+vpwr = { pin = "ext:8", display = "VPWR", label = "INFERENCE", src = "emulator run 2026-11-25: external channel 8 (word 0x0378, research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2) is scaled into the filtered word 0x1238 (8:3F4F-3F7C, measured 1.75 x the channel); its high byte gates the MAF (below 1:317B = 88, R61 bit 2 makes 0x0352, the throttle air, replace the MAF air, 8:3077-30A5) and the OBD monitors (at least 1:6700 = 160: 8:C43E, 8:CD6C, 8:EACF). Read as supply volts x 16 the gates are 5.5 V and 10 V, so the channel is the battery supply" }
+isc  = { pin = "dev:0x0C82.2", display = "ISC", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.4: R9A = R73 x 255 x 2 >> 16 written as word 0x0C82 with channel 2 in the high byte (0:26FE-276B, 8:7088-7092); what the device drives is hardware (UNKNOWN)" }
+
+[bench]
+koeo_ad_counts = { v = [["tp", 176], ["ect", 633], ["act", 633]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles); ECT and ACT at 68 F through RUTH's own thermistor curve 1:20C6 (word 40546 / 64 = 633 counts)" }
+
+[plant]
+injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.5: group bytes 1:2BBF = 00 00 00 02 02 02 (FACT); one fuel bank per group is INFERENCE" }
+driven_hsi     = { v = ["pip", "cid", "idm"], label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.5: HSI mask 0xC1" }
+driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr"], label = "FACT", src = "the inputs above" }
+pips_per_rev   = { v = 3, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: 6 PIPs per cycle (1:4834)" }
+pats_switch    = "scalar.pats_enable"
+pats_off       = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB)" }
+pats_balance   = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum loop 8:7E43, research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1), inside the FF fill 1:8766-9FFF that no census entry names; that nothing reads it is INFERENCE" }
+
+[plant.inputs]
+ego_inverted         = { v = true, label = "INFERENCE", src = "emulator run 2026-11-25: with the sensor volts going straight into the converter, RUTH added fuel in closed loop (R60 bit 4 clear) while the HEGO read rich (pulse 0xC5 to 0x147, lambda 0.78 to 0.60); inverted, it closes the loop between lambda 0.95 and 1.0. The polarity is RUTH's; the stage that inverts is hardware (UNKNOWN)" }
+maf_zero_flow_counts = { v = 7488, label = "INFERENCE", src = "the 0.57 V of the EEC-IV profiles' resting MAF (117 counts) in RUTH's converter word: 117 x 64; above the out-of-range limit 1:7832 = 0x12C0 (research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2)" }
+ego_zero_counts      = { v = 65472, label = "INFERENCE", src = "inverted: 0 V reads the top of the converter word (1023 x 64), each volt 13094 lower; RUTH's switch point was not traced" }
+vpwr_volts_per_count = { v = 0.000427, label = "INFERENCE", src = "signal.vpwr: word 0x1238 = 1.75 x the channel read as volts x 4096 gives 4096 / 1.75 = 2341 counts per supply volt (a 5.6:1 divider into the 0-5 V converter)" }
+ego_counts_per_volt  = { v = 13094, label = "INFERENCE", src = "1023 x 64 / 5 V, the converter word per volt under that reading" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: the SAW on HSO8 is the only spark output" }
+pips_per_cycle = "scalar.pipsc"
+idm_inverted   = { v = true, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: the handler takes every IDM FIFO entry, so the polarity is a host choice, as ANTI's" }
+saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-11-25: while cranking RUTH sends a SAW after every PIP edge, rising and falling, including the 2048 us multi-spark code, so two pulses fall between reads; a counter that summed them would never see the code. The ignition stage is inside the module (no separate EDIS module), so it reads the last pulse" }
+
+[machine]
+states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md section f: RUTH selects the 18 MHz clock tables (INFERENCE, strong); 18 MHz / 3" }
+
 [profile]
-capabilities = ["definition"]
+capabilities = ["definition", "bench", "engine"]

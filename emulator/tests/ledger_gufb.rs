@@ -319,7 +319,8 @@ fn pins_and_constants_equal_the_frozen_rust() {
     // VCAL, VPWR and EVP are optional since the RUTH engine profile (EEC-V); the sensors are
     // A/D channels or converter channels, GUFB's all A/D.
     use eec_emu::ledger::AnalogIn::Ad;
-    assert_eq!([a.tar, a.vcal, a.vpwr, a.sccs, a.nds, a.evp], [Some(0x0), Some(0x1), Some(0x2), Some(0x4), Some(0xA), Some(0xC)]);
+    assert_eq!([a.tar, a.vcal, a.sccs, a.nds, a.evp], [Some(0x0), Some(0x1), Some(0x4), Some(0xA), Some(0xC)]);
+    assert_eq!(a.vpwr, Some(eec_emu::ledger::AnalogIn::Ad(0x2)));
     assert_eq!([a.ego2.unwrap(), a.maf, a.tp, a.ect, a.act, a.ego1], [Ad(0x5), Ad(0x6), Ad(0x7), Ad(0x8), Ad(0x9), Ad(0xB)]);
     assert_eq!((e.driven_ad, e.driven_ext), (0x1FFF, 0));
     // ISC is a pin since EDIS E4 S6 (an LSO bit or an HSO channel); GUFB's is LSO 3.
@@ -376,15 +377,16 @@ fn plant_curves_equal_the_frozen_constants() {
     let e = engine_profile();
     assert_eq!(e.maf.raw, frozen::MAF_CURVE.to_vec());
     assert_eq!(e.thermistor.raw.iter().map(|&(x, y)| (x as u8, y as u8 as i8)).collect::<Vec<_>>(), frozen::THERMISTOR.to_vec());
-    assert_eq!(e.dead_time.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), frozen::INJ_OFFSET.to_vec());
+    let dead = e.dead_time.as_ref().expect("GUFB's dead time");
+    assert_eq!(dead.raw.iter().map(|&(x, y)| (x as u8, y as u8)).collect::<Vec<_>>(), frozen::INJ_OFFSET.to_vec());
     // (address, width, x signed, y signed, x scale, y scale) of tables::a9l() on ecfc395.
-    let want = [(&e.maf, 0x8DE2, Word, false, false, 1.0 / 4096.0, 0.3168), (&e.thermistor, 0x8DB0, Byte, false, true, 4.0, 2.0), (&e.dead_time, 0x9B30, Byte, false, false, 1.0 / 16.0, 0.03125)];
+    let want = [(&e.maf, 0x8DE2, Word, false, false, 1.0 / 4096.0, 0.3168), (&e.thermistor, 0x8DB0, Byte, false, true, 4.0, 2.0), (dead, 0x9B30, Byte, false, false, 1.0 / 16.0, 0.03125)];
     for (c, addr, w, xs, ys, xk, yk) in want {
         assert_eq!((c.addr, c.width, c.x_signed, c.y_signed), (addr, w, xs, ys), "0x{addr:04X}");
         assert_eq!((c.x_scale.to_bits(), c.y_scale.to_bits()), (f64::to_bits(xk), f64::to_bits(yk)), "0x{addr:04X}");
     }
     // The dead time is in ms (0.03125 ms = 31.25 µs).
-    assert_eq!(e.dead_time.y_scale * e.dead_time.y_si_factor, 31.25e-6);
+    assert_eq!(dead.y_scale * dead.y_si_factor, 31.25e-6);
 }
 
 /// The curve helpers over the profile give exactly what the frozen engine.rs functions give, over

@@ -2635,3 +2635,43 @@ fn ruth_opens_in_the_ui_with_its_definitions() {
     assert!(defined >= 40, "{defined} of {} lookups land on defined tables", seen.len());
     assert!(seen.iter().all(|(a, h)| crate::instruments::at(m.banked(), h.bank, *a).starts_with("1:")));
 }
+
+/// RUTH on its own engine in the Vehicle tab: Engine, hot, the key to Start until it runs, then
+/// 30 s at idle on its own fuel and spark, never stalled: an EDIS-6 at 3 PIPs per revolution
+/// with the multi-spark SAW accepted (no LOS), six injectors pulsing on HSO 0-5 and the SAW on
+/// HSO 8 (`ruth::ruth_starts_idles_and_closes_the_loop` runs it on into closed loop).
+#[test]
+fn ruth_runs_on_its_engine_in_the_ui() {
+    use eec_emu::engine::EngineMode;
+    use eec_emu::ignition::{EdisVariant, IgnitionKind};
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    assert_eq!(m.plant(), Plant::Engine);
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    let slice = m.states_per_second() / 50;
+    for i in 0..(35 * 50) {
+        let out = m.run(slice, u64::MAX, || false);
+        assert_eq!(out.stop, None, "no breakpoints, illegal opcodes or watchdog resets");
+        if i >= 5 * 50 {
+            let e = m.engine().expect("the engine");
+            assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 600.0, "{:.2} s: {:?} at {:.0} rpm", i as f64 / 50.0, e.mode(), e.state.rpm);
+        }
+    }
+    let e = m.engine().expect("the engine");
+    assert_eq!(e.ignition.kind(), IgnitionKind::Edis(EdisVariant::Edis6));
+    assert_eq!((m.pips_per_rev(), e.fuelled_cylinders()), (3.0, 6));
+    let st = e.ignition.status(m.states_per_second() as f64);
+    assert!(!st.los && st.msd_enabled, "{st:?}");
+    for ch in [0, 1, 2, 3, 4, 5, 8] {
+        let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
+        assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
+    }
+}

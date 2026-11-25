@@ -847,9 +847,11 @@ impl FpmMirror {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlantAd {
     pub tar: Option<usize>,
-    /// VCAL and VPWR: A/D channels on an EEC-IV; `None` for a module that has neither (RUTH).
+    /// VCAL: an A/D channel on an EEC-IV; `None` for a module that has none.
     pub vcal: Option<usize>,
-    pub vpwr: Option<usize>,
+    /// The supply voltage: an A/D channel on an EEC-IV, a converter channel on an 8065 that
+    /// reads it through the external converter; `None` for a module that reads neither.
+    pub vpwr: Option<AnalogIn>,
     pub sccs: Option<usize>,
     pub ego2: Option<AnalogIn>,
     pub maf: AnalogIn,
@@ -900,6 +902,18 @@ impl PlantInputs {
             None => crate::engine::ego_counts(volts, inverted),
         }
     }
+
+    /// [`PlantInputs::ego_counts`] on `input`: an A/D channel as that, a converter channel
+    /// (Hx-AD, EEC-V) through the network clamped to the converter's word.
+    pub fn ego_counts_for(&self, volts: f64, inverted: bool, input: AnalogIn) -> u16 {
+        match (input, self.ego_network) {
+            (AnalogIn::Ext(_), Some((zero, gain))) => {
+                let c = if inverted { zero - gain * volts } else { zero + gain * volts };
+                c.round().clamp(0.0, f64::from(input.max_counts())) as u16
+            }
+            _ => self.ego_counts(volts, inverted),
+        }
+    }
 }
 
 /// `[plant.ignition]`.
@@ -918,6 +932,10 @@ pub struct IgnitionProfile {
     /// `idm_inverted`: the EDIS module's IDM line rests high and pulses low (false without the
     /// key: it rests low and pulses high).
     pub idm_inverted: bool,
+    /// `saw_counter = "restart"`: the ignition stage's SAW counter starts again at each SAW
+    /// rising edge, so it reads the last pulse between reads (`"accumulate"`, the default, sums
+    /// them as the EDIS module does).
+    pub saw_restart: bool,
 }
 
 impl IgnitionProfile {
@@ -969,6 +987,17 @@ impl PlantCurve {
     }
 }
 
+/// PATS route (c) for the engine plant (EEC-V; ATAFF-v5r §2.1): the calibration byte that
+/// arms the immobiliser, the value that disarms it, and the word that rebalances the code
+/// checksum after the change. The session writes them as edits when the engine plant starts
+/// ([`crate::session`]), so they show in its edit list and undo like any other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PatsOff {
+    pub switch: crate::addr::Addr,
+    pub value: u8,
+    pub balance: Option<crate::addr::Addr>,
+}
+
 /// The engine plant's profile (§4.16).
 #[derive(Clone, Debug, PartialEq)]
 pub struct EngineProfile {
@@ -1012,7 +1041,12 @@ pub struct EngineProfile {
     pub ignition: IgnitionProfile,
     pub maf: PlantCurve,
     pub thermistor: PlantCurve,
-    pub dead_time: PlantCurve,
+    /// The injectors' dead time against battery voltage (role `injectors.dead_time`); `None`
+    /// for a module whose dead-time curve is not traced (RUTH): the plant then takes none.
+    pub dead_time: Option<PlantCurve>,
+    /// The immobiliser switched off for the engine plant (PATS route c, EEC-V); `None` for a
+    /// module with no immobiliser or none to switch.
+    pub pats_off: Option<PatsOff>,
 }
 
 impl EngineProfile {
@@ -1091,7 +1125,7 @@ impl EngineProfile {
 
     /// Injector dead time at `vbat` volts, seconds.
     pub fn injector_dead_time(&self, vbat: f64) -> f64 {
-        let c = &self.dead_time;
+        let Some(c) = &self.dead_time else { return 0.0 };
         let top = match c.width {
             Width::Byte => 255.0,
             Width::Word => 65535.0,
@@ -4496,7 +4530,7 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance"], false);
         let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
             None => None,
             Some(f) => match &f.v {
@@ -4547,6 +4581,42 @@ impl<'t> Walker<'t> {
         let pl_dhsi = names_field(self, "plant", plt, plline, "driven_hsi");
         let pl_dad = names_field(self, "plant", plt, plline, "driven_ad");
         let pl_ppr = if plt.get("pips_per_rev").is_some() { self.field_int("plant", plt, plline, "pips_per_rev", 1, 12) } else { None };
+        // PATS route (c): a byte scalar that arms the immobiliser, the value that disarms it and
+        // the checksum's balancing word, the first two together.
+        let pl_pats_switch = if plt.get("pats_switch").is_some() {
+            let r = self.str_("plant", plt, plline, "pats_switch", false);
+            match r {
+                Some(r) if r.starts_with("scalar.") && exists(&r) => Some(r["scalar.".len()..].to_string()),
+                Some(r) => {
+                    self.add("plant.pats_switch", line_of(plt, "pats_switch").unwrap_or(plline), format!("{r:?} names no scalar"));
+                    None
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        let pl_pats_off = if plt.get("pats_off").is_some() { self.field_int("plant", plt, plline, "pats_off", 0, 255).map(|v| v as u8) } else { None };
+        let pl_pats_balance = if plt.get("pats_balance").is_some() {
+            match self.field("plant", plt, plline, "pats_balance", false).and_then(|f| f.v.as_ref().and_then(Value::as_str).map(str::to_string)) {
+                Some(s) => match crate::addr::Addr::parse(&s) {
+                    Ok(a) => Some(a),
+                    Err(e) => {
+                        self.add("plant.pats_balance", line_of(plt, "pats_balance").unwrap_or(plline), format!("v: {e}"));
+                        None
+                    }
+                },
+                None => {
+                    self.add("plant.pats_balance", line_of(plt, "pats_balance").unwrap_or(plline), "v is an address, [bank:]0xHHHH");
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        if plt.get("pats_switch").is_some() != plt.get("pats_off").is_some() || (plt.get("pats_balance").is_some() && plt.get("pats_switch").is_none()) {
+            self.add("plant.pats_switch", line_of(plt, "pats_switch").unwrap_or(plline), "pats_switch and pats_off together (pats_balance only with them)");
+        }
         let (pit, piline) = match plt.get("inputs") {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
@@ -4559,7 +4629,8 @@ impl<'t> Walker<'t> {
         let i_sccs = counts(self, "sccs_counts");
         let i_ndsn = counts(self, "nds_neutral_counts");
         let i_ndsg = counts(self, "nds_in_gear_counts");
-        let i_maf0 = counts(self, "maf_zero_flow_counts");
+        // The MAF's resting output: A/D counts, or a converter word (an ext MAF, EEC-V).
+        let i_maf0 = if pit.get("maf_zero_flow_counts").is_some() { self.field_int("plant.inputs", pit, piline, "maf_zero_flow_counts", 0, 65535) } else { None };
         let num_field = |w: &mut Walker, key: &str| -> Option<f64> {
             pit.get(key)?;
             let f = w.field("plant.inputs", pit, piline, key, true)?;
@@ -4591,7 +4662,18 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted"], false);
+        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted", "saw_counter"], false);
+        let g_saw_restart = match pgt.get("saw_counter") {
+            None => false,
+            Some(_) => match self.field("plant.ignition", pgt, pgline, "saw_counter", false).and_then(|f| f.v.clone()) {
+                Some(Value::Str(s)) if s == "accumulate" => false,
+                Some(Value::Str(s)) if s == "restart" => true,
+                _ => {
+                    self.add("plant.ignition.saw_counter", line_of(pgt, "saw_counter").unwrap_or(pgline), "v is \"accumulate\" or \"restart\"");
+                    false
+                }
+            },
+        };
         let g_idm_inverted = if pgt.get("idm_inverted").is_some() {
             match self.field("plant.ignition", pgt, pgline, "idm_inverted", false).and_then(|f| f.v.clone()) {
                 Some(Value::Bool(b)) => b,
@@ -4992,8 +5074,8 @@ impl<'t> Walker<'t> {
                     (None, None)
                 }
             };
-            // A/D-only inputs: VCAL, VPWR, NDS and EVP, each optional (an EEC-V module may have
-            // none of them); named, each is on an ad pin. A missing one reads as None.
+            // A/D-only inputs: VCAL, NDS and EVP, each optional (an EEC-V module may have none
+            // of them); named, each is on an ad pin. A missing one reads as None.
             let ad_only = |w: &mut Walker, n: &str| -> Option<Option<usize>> {
                 if sig(n).is_none() {
                     Some(None)
@@ -5001,7 +5083,7 @@ impl<'t> Walker<'t> {
                     pin_of(w, n, "ad").map(|p| Some(p as usize))
                 }
             };
-            let (vcal, vpwr, nds, evp) = (ad_only(self, "vcal"), ad_only(self, "vpwr"), ad_only(self, "nds"), ad_only(self, "evp"));
+            let (vcal, nds, evp) = (ad_only(self, "vcal"), ad_only(self, "nds"), ad_only(self, "evp"));
             // The sensors on an ad pin or an ext pin (an 8065's external converter, Hx-AD);
             // EGO2 is optional.
             let analog = |w: &mut Walker, n: &str| -> Option<AnalogIn> {
@@ -5011,6 +5093,8 @@ impl<'t> Walker<'t> {
             };
             let (maf_in, tp_in, ect_in, act_in, ego1_in) = (analog(self, "maf"), analog(self, "tp"), analog(self, "ect"), analog(self, "act"), analog(self, "ego1"));
             let ego2_in = if sig("ego2").is_some() { analog(self, "ego2").map(Some) } else { Some(None) };
+            // VPWR is optional, on an ad or ext pin.
+            let vpwr = if sig("vpwr").is_some() { analog(self, "vpwr").map(Some) } else { Some(None) };
             let vcal_named = sig("vcal").is_some();
             let vpwr_named = sig("vpwr").is_some();
             let nds_named = sig("nds").is_some();
@@ -5104,7 +5188,20 @@ impl<'t> Walker<'t> {
             };
             let maf = curve(self, "maf.curve");
             let thermistor = curve(self, "thermistor.curve");
-            let dead_time = curve(self, "injectors.dead_time");
+            // Optional: a module whose dead-time curve is not traced takes none.
+            let dead_time = if functions.iter().any(|f| f.role.as_deref() == Some("injectors.dead_time")) { curve(self, "injectors.dead_time").map(Some) } else { Some(None) };
+            let pats_off: Option<Option<PatsOff>> = match pl_pats_switch.as_deref() {
+                None => Some(None),
+                Some(id) => {
+                    let s = scalars.iter().find(|s| s.id == id && s.addr.is_some() && s.width == Some(Width::Byte));
+                    need(self, c, s.is_some(), "plant.pats_switch naming a byte scalar with an address".into());
+                    need(self, c, pl_pats_off.is_some(), "plant.pats_off".into());
+                    match (s, pl_pats_off) {
+                        (Some(s), Some(value)) => Some(Some(PatsOff { switch: crate::addr::Addr { bank: s.bank, addr: s.addr.unwrap() }, value, balance: pl_pats_balance })),
+                        _ => None,
+                    }
+                }
+            };
             let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
             (|| {
                 let (tar, sccs) = (tar?, sccs?);
@@ -5154,10 +5251,11 @@ impl<'t> Walker<'t> {
                         ego_network: ego_network?,
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                     },
-                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart },
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,
+                    pats_off: pats_off?,
                 })
             })()
         } else {

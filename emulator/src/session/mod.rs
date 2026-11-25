@@ -1261,10 +1261,26 @@ impl Session {
             st.plant.set_supply(st.power.supply());
             apply_inputs(st);
         }
+        // PATS route (c) for the engine (EEC-V): the immobiliser's switch to its off value and the
+        // checksum rebalanced, as edits (listed by `edits`, undone by `undo_edits`), once.
+        let pats = if kind == PlantKind::Engine { profile.as_ref().and_then(|l| l.profile.engine.as_ref()).and_then(|e| e.pats_off) } else { None };
+        let mut pats_edit = Value::Null;
+        if let Some(p) = pats {
+            if self.st().cpu.bus.rom_at(p.switch) != p.value {
+                self.poke_cal(p.switch, vec![p.value])?;
+                let balanced = match p.balance {
+                    Some(b) => self.fix_checksum(b)?.get("new").cloned().unwrap_or(Value::Null),
+                    None => Value::Null,
+                };
+                pats_edit = map([("switch", p.switch.to_string().into()), ("value", p.value.into()), ("balance", balanced)]);
+            }
+        }
+        let st = self.st();
         Ok(map([
             ("plant", kind.name().into()),
             ("owned_ad", st.plant.owned_ad().into()),
             ("owned_hsi", st.plant.owned_hsi().into()),
+            ("pats_off", pats_edit),
         ]))
     }
 

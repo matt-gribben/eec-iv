@@ -80,6 +80,8 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "cm3" => ("m3", 1e-6, 0.0),
         "L" => ("m3", 1e-3, 0.0),
         "kg" => ("kg", 1.0, 0.0),
+        "g" => ("kg", 1e-3, 0.0),
+        "mg" => ("kg", 1e-6, 0.0),
         "W" => ("W", 1.0, 0.0),
         "kW" => ("W", 1e3, 0.0),
         "hp" => ("W", 745.699_871_582_270_2, 0.0),
@@ -92,6 +94,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "bar*s2/m2" => ("Pa*s2/m2", 1e5, 0.0),
         "kg*m2" => ("kg*m2", 1.0, 0.0),
         "kg/s" => ("kg/s", 1.0, 0.0),
+        "g/s" => ("kg/s", 1e-3, 0.0),
         "kg/h" => ("kg/s", 1.0 / 3600.0, 0.0),
         "lb/h" => ("kg/s", LB / 3600.0, 0.0),
         "lb/min" => ("kg/s", LB / 60.0, 0.0),
@@ -922,6 +925,9 @@ pub struct EngineDef {
     pub wiebe_m: f64,
     pub heat_mult: f64,
     pub knock_tau_mult: f64,
+    /// `[injectors]`: the two-slope injector model the plant fuels with, when the file gives
+    /// it (the engines whose plant constants come from their file, not a compiled row).
+    pub injectors: Option<InjectorDef>,
     /// The checked file (after any overrides), for every other field and its label.
     pub doc: Doc,
 }
@@ -950,8 +956,8 @@ impl EngineDef {
         "model.knock_tau_mult",
     ];
 
-    /// Fields read when present.
-    pub const OPTIONAL: [&'static str; 1] = ["geometry.bank_of_cylinder"];
+    /// Fields read when present (the three injector fields together).
+    pub const OPTIONAL: [&'static str; 4] = ["geometry.bank_of_cylinder", "injectors.low_flow", "injectors.flow", "injectors.breakpoint"];
 
     pub fn from_doc(doc: &Doc) -> Result<EngineDef, Refusal> {
         if doc.schema != Schema::Engine {
@@ -994,6 +1000,16 @@ impl EngineDef {
         let wiebe_m = n.num("model.wiebe_m", "1");
         let heat_mult = n.positive("model.heat_mult", "1");
         let knock_tau_mult = n.positive("model.knock_tau_mult", "1");
+        let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
+        let injectors = if ["injectors.low_flow", "injectors.flow", "injectors.breakpoint"].iter().any(|p| given(p)) {
+            let (low, flow, bp) = (n.positive("injectors.low_flow", "kg/s"), n.positive("injectors.flow", "kg/s"), n.num("injectors.breakpoint", "kg"));
+            if bp < 0.0 {
+                n.pr.add("injectors.breakpoint", "must not be negative");
+            }
+            Some(InjectorDef { low_flow_kg_s: low, flow_kg_s: flow, breakpoint_kg: bp })
+        } else {
+            None
+        };
         let def = EngineDef {
             id: doc.id.clone(),
             name: doc.string("name").unwrap_or(&doc.id).to_string(),
@@ -1014,15 +1030,64 @@ impl EngineDef {
             wiebe_m,
             heat_mult,
             knock_tau_mult,
+            injectors,
             doc: doc.clone(),
         };
         n.done(def)
+    }
+
+    /// The engine file `id` for a ledger at `near` (its `ledger.toml`): the first
+    /// `emulator/definitions/engines/<id>.toml` or `definitions/engines/<id>.toml` up the
+    /// folders from it, read within [`crate::bounded::MAX_TEXT_BYTES`] and parsed. This is how
+    /// an engine with no compiled row reaches the plant (the boost plan's D1 path).
+    pub fn find_for(near: &std::path::Path, id: &str) -> Result<EngineDef, EngineFileError> {
+        let file = format!("{id}.toml");
+        let path = near
+            .ancestors()
+            .flat_map(|a| [a.join("emulator/definitions/engines").join(&file), a.join("definitions/engines").join(&file)])
+            .find(|p| p.is_file())
+            .ok_or_else(|| EngineFileError::Missing { file: file.clone(), near: near.to_path_buf() })?;
+        let text = crate::bounded::read_text(&path, crate::bounded::MAX_TEXT_BYTES).map_err(|error| EngineFileError::Read { path: path.clone(), error })?;
+        let doc = Doc::parse(&text, &path.display().to_string()).map_err(EngineFileError::Refused)?;
+        EngineDef::from_doc(&doc).map_err(EngineFileError::Refused)
     }
 
     /// Total displacement, m³.
     pub fn displacement_m3(&self) -> f64 {
         std::f64::consts::PI / 4.0 * self.bore_m * self.bore_m * self.stroke_m * self.cylinders as f64
     }
+}
+
+/// Why [`EngineDef::find_for`] has no engine file.
+#[derive(Debug)]
+pub enum EngineFileError {
+    /// No `<id>.toml` in a definitions folder above the ledger.
+    Missing { file: String, near: std::path::PathBuf },
+    /// The file could not be read (or is over the size limit).
+    Read { path: std::path::PathBuf, error: std::io::Error },
+    /// The file was read and refused.
+    Refused(Refusal),
+}
+
+impl std::fmt::Display for EngineFileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EngineFileError::Missing { file, near } => write!(f, "no engine file {file} above {}", near.display()),
+            EngineFileError::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            EngineFileError::Refused(r) => write!(f, "{r}"),
+        }
+    }
+}
+
+impl std::error::Error for EngineFileError {}
+
+/// An engine file's `[injectors]`: the plant's two-slope injector (the low flow for the first
+/// `breakpoint` of each pulse, then `flow`), SI.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InjectorDef {
+    pub low_flow_kg_s: f64,
+    pub flow_kg_s: f64,
+    pub breakpoint_kg: f64,
 }
 
 /// The parts fitted to the engine (§3, §6.3). SI; each curve on its role's axes ([`CURVE_ROLES`]).

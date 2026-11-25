@@ -3,9 +3,12 @@
 //! V3: its ledger carries the static census's definitions (115 tables, 466 functions, every one
 //! in bank 1), the session matches the image to it, and a run reads the tables it names in
 //! their bank, with the column counts the definitions give.
+//!
+//! Engine: its profile drives the engine plant. RUTH cranks, starts and idles on its own fuel
+//! and spark, and closes the loop on its HEGOs.
 mod common;
 
-use eec_emu::session::{Command, RunLength, Session};
+use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
 use std::collections::BTreeMap;
 
 fn ruth() -> Option<Session> {
@@ -49,4 +52,68 @@ fn ruth_reads_its_defined_tables_in_bank_1() {
         }
     }
     assert!(matched >= 40, "{matched} of {} lookups are defined tables", seen.len());
+}
+
+/// The engine plant's status, read as numbers.
+struct Status(Value);
+
+impl Status {
+    fn of(s: &mut Session) -> Status {
+        Status(s.execute(Command::Engine(Default::default())).unwrap())
+    }
+    fn num(&self, k: &str) -> f64 {
+        self.0.get(k).and_then(Value::as_f64).unwrap_or_else(|| panic!("{k}"))
+    }
+    fn lambda(&self) -> f64 {
+        let l = self.0.get("lambda").and_then(Value::as_list).unwrap();
+        l.iter().filter_map(Value::as_f64).sum::<f64>() / l.len() as f64
+    }
+    fn stalled(&self) -> bool {
+        self.0.get("stalled").and_then(Value::as_bool).unwrap()
+    }
+    fn ignition(&self, k: &str) -> &Value {
+        self.0.get("ignition").and_then(|i| i.get(k)).unwrap_or_else(|| panic!("ignition.{k}"))
+    }
+}
+
+#[test]
+fn ruth_profile_reads_its_supply_and_its_spark_stage() {
+    if common::required("ATAFF/roms/RUTH.bin").is_none() {
+        return;
+    }
+    let held = common::library().by_key("v3-f0e22827c84a6637".parse().unwrap()).expect("RUTH's ledger");
+    let e = held.profile.engine.as_ref().expect("RUTH's engine profile");
+    assert_eq!(e.ad.vpwr, Some(eec_emu::ledger::AnalogIn::Ext(8)));
+    assert!(e.ignition.saw_restart && e.inputs.ego_inverted);
+}
+
+/// A warm start with no RPM hold: the PATS route of the profile lets RUTH fuel; it sends the
+/// multi-spark code while cranking, then multi-spark SAWs the plant's EDIS-6 accepts, idles on
+/// its own, and closes the loop on its HEGOs near lambda 1.
+#[test]
+fn ruth_starts_idles_and_closes_the_loop() {
+    let Some(mut s) = ruth() else { return };
+    let r = s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert!(r.get("pats_off").is_some(), "{r:?}");
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n";
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    s.execute(Command::Run(RunLength::Seconds(7.0))).unwrap();
+    let st = Status::of(&mut s);
+    assert!(!st.stalled() && (600.0..1000.0).contains(&st.num("rpm")), "{:?}", st.0);
+    assert_eq!(st.ignition("los").as_bool(), Some(false), "the SAWs are accepted");
+    assert_eq!(st.ignition("msd_enabled").as_bool(), Some(true), "the 2048 us code was read while cranking");
+    assert_eq!(st.ignition("rejects").as_i64(), Some(0));
+    assert!((0.7..1.0).contains(&st.lambda()), "open loop, warm: {}", st.lambda());
+    // Closed loop comes about a minute after the start.
+    s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
+    let mut lambda = Vec::new();
+    for _ in 0..10 {
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        let st = Status::of(&mut s);
+        assert!(!st.stalled() && (600.0..1000.0).contains(&st.num("rpm")), "{:?}", st.0);
+        lambda.push(st.lambda());
+    }
+    let mean = lambda.iter().sum::<f64>() / lambda.len() as f64;
+    assert!((0.92..1.04).contains(&mean), "closed loop: lambda {lambda:?}");
 }

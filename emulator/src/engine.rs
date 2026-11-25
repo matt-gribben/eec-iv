@@ -433,6 +433,50 @@ impl EngineConstants {
     }
 }
 
+/// The engine the plant runs for a ledger: a compiled [`ENGINES`] row for an engine that has one,
+/// else the linked engine file (`definitions/engines/<id>.toml`) when it gives `[injectors]`,
+/// else the first row as the stand-in. The file path is the boost plan's D1 (the plant's
+/// constants from the engine file at load time); it starts with RUTH's Duratec 2.5, which has
+/// no row, so every engine with a row runs exactly as before.
+pub struct PlantEngine {
+    pub geometry: EngineGeometry,
+    pub injector_low_gps: f64,
+    pub injector_gps: f64,
+    pub injector_breakpoint_g: f64,
+}
+
+impl PlantEngine {
+    pub fn for_ledger(l: &StrategyLedger) -> PlantEngine {
+        let ids: Vec<&str> = l.description.applications.iter().filter_map(|a| a.engine()).collect();
+        let row = ids.iter().find_map(|id| ENGINES.iter().find(|(e, _)| e == id));
+        let file = || {
+            ids.iter().find_map(|id| {
+                let d = crate::defs::EngineDef::find_for(std::path::Path::new(&l.source), id).ok()?;
+                let inj = d.injectors?;
+                Some(PlantEngine {
+                    geometry: EngineGeometry {
+                        firing_order: d.firing_order.iter().map(|&c| c as u8).collect(),
+                        // The file numbers banks from 1, the plant from 0; one bank without the key.
+                        bank_of: d.bank_of_cylinder.as_ref().map_or_else(|| vec![0; d.cylinders as usize], |b| b.iter().map(|&n| n.saturating_sub(1) as u8).collect()),
+                        displacement_l: d.displacement_m3() * 1e3,
+                    },
+                    injector_low_gps: inj.low_flow_kg_s * 1e3,
+                    injector_gps: inj.flow_kg_s * 1e3,
+                    injector_breakpoint_g: inj.breakpoint_kg * 1e3,
+                })
+            })
+        };
+        match row {
+            Some((_, k)) => PlantEngine::row(k),
+            None => file().unwrap_or_else(|| PlantEngine::row(&ENGINES[0].1)),
+        }
+    }
+
+    fn row(k: &EngineConstants) -> PlantEngine {
+        PlantEngine { geometry: k.geometry(), injector_low_gps: k.injector_low_gps, injector_gps: k.injector_gps, injector_breakpoint_g: k.injector_breakpoint_g }
+    }
+}
+
 /// The engines the plant has constants for, by engine definition id.
 pub const ENGINES: &[(&str, EngineConstants)] = &[
     (
@@ -519,10 +563,10 @@ impl EngineConfig {
     pub fn for_ledger(l: LedgerRef) -> EngineConfig {
         let held = l.clone();
         let p = held.engine();
-        let k = EngineConstants::for_ledger(l.ledger());
+        let k = PlantEngine::for_ledger(l.ledger());
         EngineConfig {
             ledger: l,
-            geometry: k.geometry(),
+            geometry: k.geometry,
             io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
             ignition_from_a9l_calibration: true,
@@ -1182,8 +1226,10 @@ impl EngineSim {
             p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
         }
         self.ignition = Ignition::new(kind, self.cfg.tfi);
-        let idm_inverted = self.profile().ignition.idm_inverted;
+        let (idm_inverted, saw_restart) = (self.profile().ignition.idm_inverted, self.profile().ignition.saw_restart);
         if let Ignition::Edis(e) = &mut self.ignition {
+            // `[plant.ignition] saw_counter`.
+            e.p.saw_restart = saw_restart;
             // The profile's IDM polarity (`[plant.ignition] idm_inverted`): T4J1 times the low
             // part of each pulse, so its EDIS line rests high and pulses low.
             e.p.idm_inverted = idm_inverted;
@@ -1704,7 +1750,7 @@ impl EngineSim {
             put.push((AnalogIn::Ad(c), v));
         }
         if let (Some(c), Some(per)) = (ch.vpwr, inp.vpwr_volts_per_count) {
-            put.push((AnalogIn::Ad(c), (s.vbat / per).round().clamp(0.0, 1023.0) as u16));
+            put.push((c, (s.vbat / per).round().clamp(0.0, c.max_counts() as f64) as u16));
         }
         if let (Some(c), Some(v)) = (ch.sccs, inp.sccs_counts) {
             put.push((AnalogIn::Ad(c), v));
@@ -1719,9 +1765,9 @@ impl EngineSim {
         if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
             put.push((AnalogIn::Ad(n), if in_gear { gear } else { neutral }));
         }
-        put.push((ch.ego1, inp.ego_counts(s.ego_v.bank_or_last(0), c.ego_inverted)));
+        put.push((ch.ego1, inp.ego_counts_for(s.ego_v.bank_or_last(0), c.ego_inverted, ch.ego1)));
         if let Some(e2) = ch.ego2 {
-            put.push((e2, inp.ego_counts(s.ego_v.bank_or_last(1), c.ego_inverted)));
+            put.push((e2, inp.ego_counts_for(s.ego_v.bank_or_last(1), c.ego_inverted, e2)));
         }
         // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
         // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
@@ -2195,7 +2241,7 @@ mod tests {
     fn an_extra_pulse_adds_only_its_own_fuel() {
         let (mut cpu, mut e) = dyno(&gufb_with(|e| {
             bank_fire(e);
-            e.dead_time.y_scale /= 4.0;
+            e.dead_time.as_mut().expect("GUFB's dead time").y_scale /= 4.0;
         }));
         // A 2.2 ms scheduled pulse, which ends 1,000 states into a step, and a 0.6 ms one that
         // starts 200 states after it and ends in the same step.

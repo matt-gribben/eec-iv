@@ -57,9 +57,11 @@ Everything below is on `main`, except where marked.
      data, and no compiled rows.
    - `.claude/workflows/eecv-plan-rebaseline.js` stays as the recipe if the plan has to be
      re-baselined again.
-2. **EEC-V V2 then V3** (`.claude/workflows/plan-steps.js` with the plan's V2 and V3 step ids):
+2. **EEC-V V2 then V3: done 2026-11-25** (branch `eecv-v2`):
    - V2: RUTH boots and stays in its main loop with no watchdog restart.
    - V3: RUTH's definitions load in the UI.
+   - Started early at the owner's request: RUTH starts, idles and closes the loop on the engine
+     plant, in the core and the UI (build plan §0.5, "Started early").
 3. **Boost** (`boost-model.md` B0-B6):
    - a turbo with ANTI's own wastegate loop;
    - a Roots supercharger for T4J1;
@@ -103,9 +105,10 @@ The ones that matter most:
 - **EEC-V D11** (build-plan §6 question 4): one group with several identity keys (CDAN4 gives
   12). The default keeps today's identity scheme with a tie rule; the alternative masks immediate
   operands in 8065 keys, giving one key per group.
-- **To check from RUTH's ROM:** its owner describes it as "internal coil drivers (no EDIS
-  module)", while the static trace saw an EDIS-style SAW on HSO 8. The EEC-V re-baseline and V4
-  settle which ignition path it needs.
+- **RUTH's ignition (settled by a run, 2026-11-25):** its owner describes "internal coil
+  drivers (no EDIS module)"; the run shows an EDIS-6 SAW protocol with multi-spark on HSO 8,
+  read by a stage that counts the last pulse (`saw_counter = "restart"`), so the EDIS function
+  sits inside the module. The plant models it as EDIS-6 with that counter.
 
 ## 4. Rules for agents
 

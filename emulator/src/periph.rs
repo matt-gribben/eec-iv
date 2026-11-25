@@ -189,6 +189,16 @@ impl HsoEdgeRing {
     /// edge needed to know it (false if older edges were overwritten and the level at `from` is
     /// therefore a guess). The pin is taken as low before its first edge.
     pub fn high_between(&self, from: u64, to: u64) -> (u64, bool) {
+        self.high_in(from, to, false)
+    }
+
+    /// As [`HsoEdgeRing::high_between`], but a rising edge inside the window starts the count
+    /// again: the high time of the window's last pulse only.
+    pub fn last_high_between(&self, from: u64, to: u64) -> (u64, bool) {
+        self.high_in(from, to, true)
+    }
+
+    fn high_in(&self, from: u64, to: u64, restart: bool) -> (u64, bool) {
         if to <= from {
             return (0, true);
         }
@@ -207,6 +217,9 @@ impl HsoEdgeRing {
             }
             if level {
                 high += e.state - t;
+            }
+            if restart && e.high && !level {
+                high = 0;
             }
             t = e.state;
             level = e.high;
@@ -1137,6 +1150,19 @@ mod tests {
         let (h, known) = r.high_between(1_005, 1_030);
         assert!(known);
         assert_eq!(h, 5 + 10, "high 1000-1010 (5 of it in the window) and 1020-1030");
+    }
+
+    #[test]
+    fn hso_edge_ring_can_measure_only_the_last_pulse_in_a_window() {
+        let mut r = HsoEdgeRing::default();
+        // Pulses 100-300 and 500-600: the sum is 300, the last pulse 100.
+        for (s, h) in [(100, true), (300, false), (500, true), (600, false)] {
+            r.push(HsoEdge { state: s, high: h });
+        }
+        assert_eq!(r.last_high_between(0, 1_000), (100, true));
+        assert_eq!(r.last_high_between(0, 400), (200, true), "one pulse: as the sum");
+        assert_eq!(r.last_high_between(200, 550), (50, true), "a pulse spanning the end is cut there");
+        assert_eq!(r.last_high_between(200, 450), (100, true), "a pulse spanning the start is kept with no rise after it");
     }
 
     #[test]

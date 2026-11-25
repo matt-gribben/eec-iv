@@ -588,6 +588,12 @@ pub struct EdisParams {
     /// Crank degrees between repeated sparks; they end by TDC. UNKNOWN (default one tooth).
     pub msd_spacing_deg: f64,
     pub msd_counter: MsdCounter,
+    /// The SAW counter starts again at each SAW rising edge, so a read sees the window's last
+    /// pulse rather than the sum of its pulses. FACT [P874]: the module's accumulator sums the
+    /// high time between reads and is cleared only at the read (false, the default). A profile
+    /// sets it (`[plant.ignition] saw_counter = "restart"`) for an ignition stage its strategy
+    /// sends more than one SAW per cylinder event, which a summing counter would reject.
+    pub saw_restart: bool,
     /// IDM pulse per firing, µs. FACT [DAI]: 512 µs.
     pub idm_us: f64,
     /// With multi-spark, one IDM pulse per spark (`msd_spacing_deg` apart) instead of one per
@@ -633,6 +639,7 @@ impl EdisParams {
             msd_counter: MsdCounter::Wrap,
             idm_us: 512.0,
             idm_per_spark: false,
+            saw_restart: false,
             idm_inverted: false,
             idm_koeo_us: 64.0,
             idm_koeo_period_ms: 262.144,
@@ -929,7 +936,11 @@ impl EdisModel {
                 break;
             }
             run.pending_reads.pop_front();
-            let (high, known) = if faults.spark_out_open { (0, true) } else { saw.high_between(run.last_read_state, t) };
+            let (high, known) = match (faults.spark_out_open, self.p.saw_restart) {
+                (true, _) => (0, true),
+                (false, false) => saw.high_between(run.last_read_state, t),
+                (false, true) => saw.last_high_between(run.last_read_state, t),
+            };
             if !known {
                 self.incomplete += 1;
             }
@@ -1104,6 +1115,7 @@ impl EdisModel {
             Param { name: "msd_max_sparks", value: p.msd_max_sparks as f64, label: d, source: "P676 4; DAI 3" },
             Param { name: "msd_spacing_deg", value: p.msd_spacing_deg, label: d, source: "not in any source" },
             Param { name: "msd_counter_wraps", value: (p.msd_counter == MsdCounter::Wrap) as u8 as f64, label: d, source: "P676 wraps bit 9; P874 saturates" },
+            Param { name: "saw_restart", value: p.saw_restart as u8 as f64, label: if p.saw_restart { "INFERENCE" } else { d }, source: "P874: the accumulator sums between reads; a profile can restart it per pulse" },
             Param { name: "idm_us", value: p.idm_us, label: u, source: "DAI: 512 µs per firing; scope item 8" },
             Param { name: "idm_per_spark", value: p.idm_per_spark as u8 as f64, label: d, source: "no source; scope item 7 (IDM per burst)" },
             Param { name: "idm_inverted", value: p.idm_inverted as u8 as f64, label: d, source: "no source; scope item 8 (IDM polarity)" },
