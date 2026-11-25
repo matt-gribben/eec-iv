@@ -44,7 +44,8 @@ usable slice.
   `engine_vet1::routines_vet1_cover_every_builtin` and
   `engine_t4j1::routines_t4j1_cover_every_builtin` (look for `routine_on_<id>("<file>"`). A step
   that adds a built-in adds one test per new routine
-  in each of the four files in the same sub-commit; the coverage tests themselves are not edited.
+  in each of the four files in the same sub-commit; the coverage tests themselves are not edited
+  (the one possible exception is E4a's conditional `run_builtin` change, which names itself).
   The helpers keep their call text and signatures; their cap becomes `routine::run_cap(&parsed)`
   (E2a), at least 900 s, so every existing call, pinned `Finished` under 900 s, runs exactly as
   before.
@@ -95,7 +96,8 @@ usable slice.
   `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l` and the 112-of-113
   `eec_iv_regression` stay byte-identical unless the step names the test and says why. The one
   standing exception is R-builtins: `routines_a9l.rs` and the three `engine_*.rs` files gain one
-  test per new built-in; every existing test in them keeps its body and its pinned outcome.
+  test per new built-in; every existing test in them keeps its body and its pinned outcome,
+  apart from the changes E1a.2, E1b, E2a (`run_cap`) and E4a (conditional) name.
 - **R-gate.** A step that adds a profile read updates in the same sub-commit the gate comments,
   `ledger::CONSUMERS` and the `mechanism` allowlist of `every_profile_read_is_a_listed_consumer`
   (`tests/ledger_format.rs`), and runs `--test ledger_format`.
@@ -309,7 +311,10 @@ NOx, tailpipe λ, catalyst temperatures.
 **D8. The standard is picked from the vehicle, with an override.** Region from the ledger's
 `market` (US → US federal; Europe → EU; Australia → AU; a UK market → EU type approval and the
 MOT); year = the first year in `years` (INFERENCE parse of free text: "88-93", "1993-94 [MS]");
-class from the ledger's `[plant.vehicle]` (`class`, masses, D3) and the engine's displacement.
+class from the ledger's `[plant.vehicle]` (`class`, masses, D3) and the engine's displacement; a
+ledger without `[plant.vehicle]` (GHAJ0, ANY1 and the rest) takes the passenger-car class of its
+region (US LDV, EU M1, AU MA) with the fallback vehicle's 1,550 kg (INFERENCE, labelled in the
+JSON), so GHAJ0 still resolves `eu_euro1_m1`.
 Class predicates follow each row's `class` text: the R15-04 rows by reference-mass band, the
 88/76/EEC rows by displacement (both may apply to one car; the newer date wins). The pick is the
 newest limit row of the procedure whose all-new-vehicles date (`date_all`, else `date_from` for
@@ -340,7 +345,12 @@ are a `[plant.exhaust]` table in each ledger (R-gate), copied with `from` from t
 a test (D3's pattern). That is research-model §8 "Integration constraints" item 1 as written. Only
 the Mustang hardware file has an `[exhaust]` section today, so E3a fills VET1's and T4J1's tables
 with INFERENCE values and their reasons; a ledger without `[plant.exhaust]` has no exhaust model,
-and its Exhaust readouts are disabled with their tooltip (R-ui). **The alternative:** compiled
+and its Exhaust readouts are disabled with their tooltip (R-ui). On such a profile a `cycle`
+still reports its measured quantities (distance, fuel, CO2 from fuel, economy); its HC, CO and
+NOx are `NO_VALUE` with one `Info` line (`gases: no exhaust model`) and no gas lamps, and an
+`inspect` (E4b) logs its gas readings as `NO_VALUE` with the same line and no pass or fail. Both
+are results (R-results), so ANY1's R-builtins tests pin them as run with no `Fail` from them.
+**The alternative:** compiled
 rows in `exhaust.rs`, which go against research-model §8.1 and leave every new strategy without a
 catalyst until a code change (D3 says why `ENGINES` is no precedent).
 
@@ -530,8 +540,10 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   "A/C"; GUFB, VET1, T4J1 as their code reads it) and any cut-out output, into `[plant]` (a new
   optional `ac_input` and `ac_cutout` signal pair), with sources (R-trace).
 - **Files and symbols.** `EngineControls.ac: bool`; `engine.rs` drives the input pin and adds
-  compressor torque (INFERENCE, a hardware file `[accessories] ac_load_nm` with its reasoning);
-  `ledger.rs` `[plant] ac_input`, `ac_cutout` (R-gate); routine verb `ac on|off`.
+  compressor torque (INFERENCE: a hardware file `[accessories] ac_load_nm` with its reasoning,
+  copied into the ledger as `[plant] ac_load_nm` with `from`, as D3 copies the vehicle, since
+  nothing reads `definitions/` at run time); `ledger.rs` `[plant] ac_input`, `ac_cutout`,
+  `ac_load_nm` (R-gate); routine verb `ac on|off`.
 - **Tests added.** `ac_request_reaches_the_module` per profile that names it;
   `compressor_loads_the_idle` (the ROM's idle response pinned as run); `no_ac_input_refuses_ac`
   (routine `Fail` line "ac: no A/C input").
@@ -557,8 +569,9 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
     the rule's gear and clutch; N at every stop (§1 item 4); shifts through N with the plant's
     clutch rule. If shifts cost violations in the tests, the smallest plant addition is a
     driver-set clutch rate (`EngineControls.clutch_rate`), decided by those tests.
-  - Gear rules: `nedc_manual_*` tables; the IM240 schedule; `us_manual`: the vehicle file's
-    `upshift_mph` or, if absent, the IM240 schedule's speeds 15/25/40/45 mph (INFERENCE stand-in:
+  - Gear rules: `nedc_manual_*` tables; the IM240 schedule; `us_manual`: the vehicle's
+    `upshift_mph` (a vehicle-file field, copied into `[plant.vehicle]` with the rest, D3) or, if
+    absent, the IM240 schedule's speeds 15/25/40/45 mph (INFERENCE stand-in:
     the only manual schedule EPA publishes); automatics: lever D.
   - Excursions (from `[tolerance.*]`): an excursion is a maximal run outside the band
     (highest/lowest trace point within ± window, ± above/below). US: valid if every excursion is
@@ -868,7 +881,9 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   margin either way in 5th. The retard itself costs torque, so the variant opens the throttle and
   its Load rises: the test first runs Epc, reads its steady rpm and Load, then sets Apc's road
   load by bisection on the plant (at most six short runs, starting from 334 N) until Apc's
-  steady Load is within 0.01 of Epc's. Both start from the same warm snapshot (ECT 88 °C), so
+  steady Load falls in Epc's 0.05 Load bin, nearest its centre; if no road load gets there the
+  test fails, never passes with nothing matched. Both start from the same warm snapshot (ECT 88
+  °C), so
   the ECT bins agree. Same gear either side of the gate does not do this: 38 and 42 mph in 4th
   share the 1,400-1,600 rpm bin only by chance (1,401 and 1,549 rpm, 38.6 and 42.1 N·m).
   E6 needs E4b's `road_load_n` and its `road-load` verb; if E4b is not built first, E6 adds the
