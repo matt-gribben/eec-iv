@@ -1,0 +1,464 @@
+//! The runtime every front end shares: the machine, its plant and everything that runs with it
+//! ([`Runtime`]), the one stepping loop ([`Runtime::advance`]), the output and STO harvest, the
+//! power-on housekeeping and the harness inputs. The session (`session.rs`) answers commands over
+//! it and the desktop UI drives it frame by frame, so the two cannot drift apart
+//! (`docs/code-quality-findings.md` Part 1 issue 2; EEC-V build plan V2-0b).
+
+use std::collections::VecDeque;
+
+use crate::cpu::{Cpu, Event};
+use crate::dcl::Dcl;
+use crate::engine::EngineSim;
+use crate::harness::{BenchPlant, InputModel};
+use crate::ledger::Pin;
+use crate::periph::{HsoEvent, PortChange};
+use crate::phase::{PhaseProfile, PhaseTracker, Sampler};
+use crate::power::{self, KeyPosition, ModulePower, PowerEdge};
+use crate::session::{default_pips_per_rev, PlantKind};
+use crate::sto;
+use crate::tables::TableCursor;
+
+/// LSO changes and HSO commands kept for `outputs`, each (the newest are kept). A9L's software
+/// PWM changes the LSO port about 1,300 times per emulated second; a held engine at 2000 RPM
+/// fires about 1,300 HSO commands per second.
+pub const MAX_OUTPUT_HISTORY: usize = 16_384;
+/// The LSO log is moved into the STO record at least this often (instructions), so it never
+/// fills (it records ~1,300 software-PWM changes per emulated second on A9L).
+pub const HARVEST_EVERY: u64 = 1_000_000;
+
+/// Half period, in machine states, of a square wave of `hz` (0 = off), at `sps` states per second.
+pub fn wave_half_period(hz: f64, sps: u64) -> u64 {
+    if hz.is_nan() || hz <= 0.0 {
+        return 0;
+    }
+    (sps as f64 / hz / 2.0).round().max(1.0) as u64
+}
+
+/// The model run before every instruction. Concrete, so commands can reach the engine controls.
+#[derive(Clone)]
+pub enum Plant {
+    None,
+    Bench(BenchPlant),
+    Engine(Box<EngineSim>),
+}
+
+impl Plant {
+    pub fn kind(&self) -> PlantKind {
+        match self {
+            Plant::None => PlantKind::None,
+            Plant::Bench(_) => PlantKind::Bench,
+            Plant::Engine(_) => PlantKind::Engine,
+        }
+    }
+
+    /// HSI pins the plant drives, including the bench's BP generator (which the session runs
+    /// for the bench, see [`apply_inputs`]).
+    pub fn driven_hsi(&self) -> u8 {
+        match self {
+            Plant::Bench(b) => self.owned_hsi() | 1 << b.profile().bp_hsi,
+            _ => self.owned_hsi(),
+        }
+    }
+
+    /// External input ports (`Bus::input_ports`) the plant sets: the bench profile's fuel-pump
+    /// monitor port (the engine simulator includes the bench model). They must go when the plant
+    /// does, or the strategy keeps reading the plant's last value.
+    pub fn owned_ports(&self) -> &'static [u16] {
+        match self {
+            Plant::None => &[],
+            Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
+            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
+        }
+    }
+}
+
+/// The plant as the run slot and the key's apply point see it: each call goes to the bench or
+/// the engine; with no plant the defaults apply (no battery, nothing to crank).
+impl InputModel for Plant {
+    #[inline]
+    fn update(&mut self, cpu: &mut Cpu) {
+        match self {
+            Plant::None => {}
+            Plant::Bench(b) => b.update(cpu),
+            Plant::Engine(e) => e.update(cpu),
+        }
+    }
+
+    fn owned_ad(&self) -> u16 {
+        match self {
+            Plant::None => 0,
+            Plant::Bench(b) => b.owned_ad(),
+            Plant::Engine(e) => e.owned_ad(),
+        }
+    }
+
+    fn owned_hsi(&self) -> u8 {
+        match self {
+            Plant::None => 0,
+            Plant::Bench(b) => b.owned_hsi(),
+            Plant::Engine(e) => e.owned_hsi(),
+        }
+    }
+
+    fn set_supply(&mut self, supply: power::Supply) {
+        match self {
+            Plant::None => {}
+            Plant::Bench(b) => b.set_supply(supply),
+            Plant::Engine(e) => e.set_supply(supply),
+        }
+    }
+
+    #[inline]
+    fn vpwr(&self) -> Option<f64> {
+        match self {
+            Plant::None => None,
+            Plant::Bench(b) => b.vpwr(),
+            Plant::Engine(e) => e.vpwr(),
+        }
+    }
+
+    #[inline]
+    fn running(&self) -> bool {
+        match self {
+            Plant::None => false,
+            Plant::Bench(b) => b.running(),
+            Plant::Engine(e) => e.running(),
+        }
+    }
+
+    fn can_crank(&self) -> bool {
+        match self {
+            Plant::None => false,
+            Plant::Bench(b) => b.can_crank(),
+            Plant::Engine(e) => e.can_crank(),
+        }
+    }
+
+    fn power_on(&mut self, cpu: &mut Cpu) {
+        match self {
+            Plant::None => {}
+            Plant::Bench(b) => b.power_on(cpu),
+            Plant::Engine(e) => e.power_on(cpu),
+        }
+    }
+
+    #[inline]
+    fn engine(&self) -> Option<&EngineSim> {
+        match self {
+            Plant::Engine(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+/// Harness inputs. They outlive the machine: a reset or key cycle re-applies them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inputs {
+    /// A/D counts per channel (0-1023). Channels the plant drives ignore their entry.
+    pub ad: [u16; 16],
+    /// HSI pin levels (bit n = HSIn, 1 = high). Pins a generator or the plant drives ignore it.
+    pub hsi: u8,
+    /// Square wave per HSI pin, Hz; 0 = off. Pin 0 is PIP (`set_pip_rpm`).
+    pub wave_hz: [f64; 8],
+    /// PIP pulses per revolution the last `set_pip_rpm` used (to show the PIP wave as RPM).
+    pub pips_per_rev: u8,
+    /// A/D channels the user set (`set_ad`), and whether the user set the HSI pins (`set_hsi`):
+    /// `dcl_attach` leaves those inputs as they are.
+    pub ad_set: u16,
+    pub hsi_set: bool,
+    /// An A/D channel held at fixed counts (an STI grounded on an A/D line), over the plant.
+    pub ad_hold: Option<(u8, u16)>,
+}
+
+impl Default for Inputs {
+    fn default() -> Inputs {
+        // The power-on values of `Periph` (A/D mid-scale, every pin high).
+        Inputs { ad: [0x200; 16], hsi: 0xFF, wave_hz: [0.0; 8], pips_per_rev: default_pips_per_rev(), ad_set: 0, hsi_set: false, ad_hold: None }
+    }
+}
+
+/// The module's recent outputs, moved out of the core's logs at every harvest.
+#[derive(Clone, Debug, Default)]
+pub struct OutputHistory {
+    /// LSO port changes (every bit), newest last.
+    pub lso: VecDeque<PortChange>,
+    /// HSO commands as they fired, newest last.
+    pub hso: VecDeque<HsoEvent>,
+    /// Totals since the last load, reset or key cycle (including those no longer kept).
+    pub lso_total: u64,
+    pub hso_total: u64,
+    /// Core HSO counter at the last harvest, to count commands the core log could not hold.
+    pub hso_fired_seen: u64,
+    pub hso_lost: u64,
+}
+
+impl OutputHistory {
+    pub fn after_power(hso_fired: u64) -> OutputHistory {
+        OutputHistory { hso_fired_seen: hso_fired, ..OutputHistory::default() }
+    }
+}
+
+pub fn push_bounded<T>(q: &mut VecDeque<T>, v: T) {
+    if q.len() >= MAX_OUTPUT_HISTORY {
+        q.pop_front();
+    }
+    q.push_back(v);
+}
+
+/// One calibration edit: the bytes at `addr` were `old` and became `new`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CalEdit {
+    pub addr: u16,
+    pub old: Vec<u8>,
+    pub new: Vec<u8>,
+}
+
+/// The STO line's edges, moved out of the core's LSO or HSO log after every run.
+#[derive(Clone, Debug, Default)]
+pub struct StoTrack {
+    pub edges: Vec<PortChange>,
+    pub level: bool,
+    /// Where the core log overflowed inside one harvest interval (should not happen).
+    pub gap: Option<u64>,
+}
+
+/// The machine and everything that runs with it, for every front end: the CPU, the plant, the
+/// table cursor, the harness inputs, the STO record, the output history, the calibration edits,
+/// the DCL link, the key and the module's power, and the start-phase history. Everything a
+/// session's snapshot holds.
+#[derive(Clone)]
+pub struct Runtime {
+    pub cpu: Cpu,
+    pub plant: Plant,
+    pub cursor: TableCursor,
+    pub inputs: Inputs,
+    pub sto: StoTrack,
+    pub outputs: OutputHistory,
+    pub edits: Vec<CalEdit>,
+    /// The DCL link, while attached (`dcl_attach`).
+    pub link: Option<DclLink>,
+    /// The ignition key and the module's power (with the run anchor, `ModulePower::run_end`).
+    pub power: ModulePower,
+    /// The start-phase history, sampled as the machine runs.
+    pub phase: PhaseTracker,
+}
+
+/// The DCL link: the CART's page and the host at the other end of its wire (the host keeps its
+/// record of the frames, so snapshots and replays carry it).
+#[derive(Clone)]
+pub struct DclLink {
+    pub page: u16,
+    pub row_limit: usize,
+    pub client: Dcl,
+}
+
+impl DclLink {
+    /// A host that has seen nothing yet, storing the profile's PID row size.
+    pub fn fresh_client(&self) -> Dcl {
+        Dcl { row_limit: self.row_limit, ..Dcl::new() }
+    }
+}
+
+/// What a stretch of running did.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RunTotals {
+    pub instructions: u64,
+    pub states: u64,
+    pub illegal: u64,
+    pub watchdog_resets: u64,
+    pub first_illegal: Option<(u16, u8)>,
+    /// An instruction-bounded run stopped because the module lost power.
+    pub stopped_unpowered: bool,
+}
+
+/// When [`Runtime::advance`] stops.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RunLimit {
+    /// At this machine state.
+    pub end: Option<u64>,
+    /// After this many executed instructions; also at a power-off edge (unpowered slots run no
+    /// instructions, so the run would never end).
+    pub max: Option<u64>,
+    /// Once the key is no longer in START (it sprang back).
+    pub key_back: bool,
+}
+
+impl Runtime {
+    /// The one stepping loop every front end runs: slot by slot ([`power::slot`]: the plant, the
+    /// key and the module's power, then the table cursor and the instruction, or unpowered time,
+    /// then the phase sample), harvesting the outputs at least every [`HARVEST_EVERY`]
+    /// instructions and at the end, until `limit` says stop. `sto_line` is the self-test
+    /// profile's STO line and `profile` the phase profile.
+    pub fn advance(&mut self, sto_line: Option<Pin>, profile: Option<&PhaseProfile>, limit: RunLimit) -> RunTotals {
+        let st = self;
+        let start = st.cpu.states;
+        let mut t = RunTotals::default();
+        let mut since_harvest = 0u64;
+        loop {
+            if limit.end.is_some_and(|e| st.cpu.states >= e) || limit.max.is_some_and(|m| t.instructions >= m) || limit.key_back && st.power.key() != KeyPosition::Start {
+                break;
+            }
+            // The same order as harness::run_seconds (and the UI): the plant, then the cursor
+            // (read-only), then the instruction.
+            let slot = {
+                let mut sampler = Sampler { tracker: &mut st.phase, profile };
+                power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
+                    st.cursor.observe(cpu);
+                    cpu.step()
+                })
+            };
+            if let Some(event) = slot.event {
+                match event {
+                    Event::Illegal { addr, op } => {
+                        t.illegal += 1;
+                        t.first_illegal.get_or_insert((addr, op));
+                    }
+                    Event::WatchdogReset => t.watchdog_resets += 1,
+                    _ => {}
+                }
+                // An attached DCL host follows the wire while the module runs (and drains the CART).
+                if let (Some(l), Some(c)) = (st.link.as_mut(), st.cpu.bus.cart_mut()) {
+                    l.client.host.service(c);
+                }
+                t.instructions += 1;
+                since_harvest += 1;
+                if since_harvest >= HARVEST_EVERY {
+                    since_harvest = 0;
+                    harvest(st, sto_line);
+                }
+            }
+            match slot.edge {
+                Some(PowerEdge::On) => {
+                    after_power(st);
+                    st.plant.power_on(&mut st.cpu);
+                }
+                Some(PowerEdge::Off(_)) if limit.max.is_some() => {
+                    t.stopped_unpowered = true;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        harvest(st, sto_line);
+        t.states = st.cpu.states - start;
+        t
+    }
+}
+
+/// After a load, reset or key cycle: the STO record, the output history and the lookups
+/// restart, inputs re-apply.
+pub fn after_power(st: &mut Runtime) {
+    let p = &mut st.cpu.bus.periph;
+    p.clear_lso_log();
+    p.hso_log.clear();
+    st.outputs = OutputHistory::after_power(p.hso_fired);
+    st.sto = StoTrack::default();
+    st.cursor.clear();
+    // The DCL host starts again with the module: it drops what the CART queued before.
+    if let Some(l) = &mut st.link {
+        if let Some(c) = st.cpu.bus.cart_mut() {
+            c.host_take_events();
+        }
+        l.client = l.fresh_client();
+    }
+    apply_inputs(st);
+}
+
+
+/// Pins driven by a square-wave generator or by the plant (their level entries do nothing).
+pub fn generator_pins(st: &Runtime) -> u8 {
+    let p = &st.cpu.bus.periph;
+    (0..8u8).filter(|&pin| p.hsi_square_wave(pin) != 0).fold(st.plant.owned_hsi(), |m, pin| m | 1 << pin)
+}
+
+/// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
+/// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
+/// rate changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
+/// rest-low lines are its own (`BenchPlant::owned_hsi`), so they are left to it. With unchanged
+/// inputs it changes nothing.
+pub fn apply_inputs(st: &mut Runtime) {
+    let owned_ad = st.plant.owned_ad();
+    let owned_hsi = st.plant.owned_hsi();
+    let mut want_half = [0u64; 8];
+    for (half, &hz) in want_half.iter_mut().zip(&st.inputs.wave_hz) {
+        *half = wave_half_period(hz, st.cpu.states_per_second());
+    }
+    if let Plant::Bench(b) = &st.plant {
+        want_half[b.profile().bp_hsi as usize] = b.profile().bp_half_period_states;
+    }
+    let p = &mut st.cpu.bus.periph;
+    p.ad_hold = st.inputs.ad_hold;
+    for (ch, (input, &v)) in p.ad_inputs.iter_mut().zip(&st.inputs.ad).enumerate() {
+        if owned_ad >> ch & 1 == 0 {
+            *input = v;
+        }
+    }
+    for pin in 0..8u8 {
+        if owned_hsi >> pin & 1 == 1 {
+            continue; // the plant runs this pin
+        }
+        let half = want_half[pin as usize];
+        if p.hsi_square_wave(pin) != half {
+            p.retune_hsi_square_wave(pin, half);
+        }
+    }
+    let gen = generator_pins(st);
+    let p = &mut st.cpu.bus.periph;
+    let cur = p.hsi_pins();
+    p.set_hsi_pins((cur & gen) | (st.inputs.hsi & !gen));
+}
+
+/// Moves the core's LSO and HSO logs into the output history and the STO line's edges (from the
+/// self-test profile: an LSO bit, or an HSO channel's commands) into the STO record, then
+/// empties both core logs. Runs at least every [`HARVEST_EVERY`] instructions, so neither core
+/// log fills (the LSO log holds 100,000 changes, the HSO log 10,000 commands). If the HSO log did
+/// fill (`hso_lost` grew), an HSO line's record stops at its last logged command.
+// Gate: CONSUMERS[self_test] "session STO harvest" (no STO record without a self-test profile).
+pub fn harvest(st: &mut Runtime, sto: Option<Pin>) {
+    let p = &mut st.cpu.bus.periph;
+    let out = &mut st.outputs;
+    for ch in &p.lso_log {
+        push_bounded(&mut out.lso, *ch);
+    }
+    out.lso_total += p.lso_log.len() as u64;
+    out.hso_total += p.hso_log.len() as u64;
+    let fired = p.hso_fired.saturating_sub(out.hso_fired_seen);
+    let lost = fired.saturating_sub(p.hso_log.len() as u64);
+    out.hso_lost = out.hso_lost.saturating_add(lost);
+    out.hso_fired_seen = p.hso_fired;
+    if let Some(Pin::Hso(ch)) = sto {
+        if st.sto.gap.is_none() {
+            sto::hso_changes(&p.hso_log, ch, &mut st.sto.level, &mut st.sto.edges);
+            if lost > 0 {
+                st.sto.gap = Some(p.hso_log.last().map_or(p.states, |e| e.state));
+            }
+        }
+    }
+    for e in p.hso_log.drain(..) {
+        push_bounded(&mut out.hso, e);
+    }
+    if let Some(Pin::Lso(bit)) = sto {
+        let m = 1u8 << bit;
+        for ch in &p.lso_log {
+            let on = ch.value & m != 0;
+            if on != st.sto.level {
+                st.sto.edges.push(PortChange { state: ch.state, value: ch.value & m });
+                st.sto.level = on;
+            }
+        }
+        if st.sto.gap.is_none() {
+            st.sto.gap = p.lso_log_truncated_at;
+        }
+    }
+    p.clear_lso_log();
+}
+
+/// The bit of an STO record's edges that carries the line: the LSO bit as logged, bit 0 for an
+/// HSO line ([`sto::hso_changes`]).
+pub fn sto_edge_bit(line: Pin) -> u8 {
+    match line {
+        Pin::Lso(b) => b,
+        _ => 0,
+    }
+}
+

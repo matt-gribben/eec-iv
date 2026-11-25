@@ -36,6 +36,7 @@ pub mod periph;
 pub mod phase;
 pub mod power;
 pub mod routine;
+pub mod runtime;
 pub mod session;
 pub mod sha256;
 pub mod sto;
