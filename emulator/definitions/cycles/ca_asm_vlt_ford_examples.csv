@@ -1,0 +1,12 @@
+# California BAR VLT row-specific ASM pass and gross-polluter (gp) cutpoints, Ford Mustang examples: HC ppm, CO %, NO ppm per mode
+# source: BAR ASM cutpoint look-up: https://www.bar.ca.gov/cutpoints (row data from https://www.bar.ca.gov/api/cutpoints/getcutpointsdetail?vltRowId=<vlt_row>&weight=0)
+# the test is inservice.toml [test.ca_asm]
+# licence: California state publication; facts only (copyright status not checked)
+year,make,model,cyl,litres,trans,etw_lb,vlt_row,hc5015,co5015,nox5015,hc2525,co2525,nox2525,hc5015gp,co5015gp,nox5015gp,hc2525gp,co2525gp,nox2525gp
+1986,FORD,MUSTANG,4,2.3,Manual,3000,18329,97,0.59,804,79,0.45,685,313,2.35,2170,263,2.15,1970
+1986,FORD,MUSTANG,8,5,Manual,3000,18332,97,0.59,804,79,0.45,685,313,2.35,2170,263,2.15,1970
+1990,FORD,MUSTANG,4,2.3,Manual,3000,21967,85,0.54,807,67,0.45,746,296,2.26,2014,246,2.15,1814
+1990,FORD,MUSTANG,8,5,Manual,3000,21970,85,0.54,807,67,0.45,746,296,2.26,2014,246,2.15,1814
+1993,FORD,MUSTANG,8,5,Manual,3375,24668,60,0.35,488,41,0.34,543,272,2.0,1923,222,1.98,1723
+1995,FORD,MUSTANG,8,5,Manual,3625,26370,59,0.34,484,34,0.32,498,270,1.99,1912,220,1.96,1712
+1999,FORD,MUSTANG,8,4.6,Automatic/Manual,3625,28742,52,0.49,424,36,0.46,711,270,1.99,1912,220,1.96,1712

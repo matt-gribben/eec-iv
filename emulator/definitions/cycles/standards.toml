@@ -1,0 +1,4344 @@
+# Emissions type-approval tests for petrol light-duty vehicles: speed traces, test procedures and
+# pollutant limits. United States (federal and California), the EU and UNECE (which the UK applied
+# for type approval), and Australia. In-service tests (MOT, I/M, Smog Check, state tests) are in
+# inservice.toml. Format and conventions: README.md in this folder. Checked by check.py.
+#
+# Every row carries label = FACT (the source states it), INFERENCE (reasoned; the reason is in
+# note) or UNKNOWN (not established), and src = one or more keys of [sources] separated by "; ".
+# Values are in the source's own unit. An absent pollutant key means no limit, never zero.
+# Written in the emulator's TOML subset (src/toml.rs): no arrays of tables, no dates (dates are
+# strings, YYYY or YYYY-MM-DD), single-line inline tables.
+
+schema = "standards/1"
+
+# ---------------------------------------------------------------------------------------- sources
+[sources]
+cfr86_appI = { title = "40 CFR 86 Appendix I, urban dynamometer schedules (UDDS (a), US06 (g), SC03 (h))", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/appendix-Appendix%20I%20to%20Part%2086" }
+cfr600_appI = { title = "40 CFR 600 Appendix I, Highway Fuel Economy Driving Schedule", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-Q/part-600/appendix-Appendix%20I%20to%20Part%20600" }
+cfr51S_appE = { title = "40 CFR 51 Subpart S Appendix E, Transient Test Driving Cycle (IM240)", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-51/subpart-S/appendix-Appendix%20E%20to%20Subpart%20S%20of%20Part%2051" }
+epa_dds = { title = "EPA, Dynamometer Drive Schedules (the .txt renditions used as cross-checks)", url = "https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules" }
+epa_ssguide = { title = "EPA ssguide.txt, shift-schedule guidance (labelled Draft Guidance)", url = "https://www.epa.gov/sites/default/files/2015-10/ssguide.txt" }
+fueleconomy = { title = "fueleconomy.gov (DOE/EPA), Detailed Test Information", url = "https://www.fueleconomy.gov/feg/fe_test_schedules.shtml" }
+cfr1066_801 = { title = "40 CFR 1066.801, applicability and general provisions (duty cycles)", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-1066/subpart-I/section-1066.801" }
+cfr1066_425 = { title = "40 CFR 1066.425, following the specified driving schedule (Cornell LII copy)", url = "https://www.law.cornell.edu/cfr/text/40/1066.425" }
+cfr1066_831 = { title = "40 CFR 1066.831, exhaust emission test procedures for aggressive driving (US06)", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-1066/subpart-I/section-1066.831" }
+cfr1066_835 = { title = "40 CFR 1066.835, exhaust emission test procedure for SC03 emissions", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-1066/subpart-I/section-1066.835" }
+cfr1066_840 = { title = "40 CFR 1066.840, highway fuel economy test procedure", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-1066/subpart-I/section-1066.840" }
+cfr86_115_78 = { title = "40 CFR 86.115-78, EPA urban dynamometer driving schedules", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.115-78" }
+cfr86_128_79 = { title = "40 CFR 86.128-79, transmissions", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.128-79" }
+cfr86_135_12 = { title = "40 CFR 86.135-12, dynamometer procedure", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.135-12" }
+cfr86_144_94 = { title = "40 CFR 86.144-94, calculations; exhaust emissions (Cornell LII copy)", url = "https://www.law.cornell.edu/cfr/text/40/86.144-94" }
+cfr86_159_08 = { title = "40 CFR 86.159-08, exhaust emission test procedures for US06 emissions", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.159-08" }
+cfr86_160_00 = { title = "40 CFR 86.160-00, exhaust emission test procedure for SC03 emissions", url = "https://www.ecfr.gov/current/title-40/chapter-I/subchapter-C/part-86/subpart-B/section-86.160-00" }
+carb_leviii_tp = { title = "CARB, California 2015 and Subsequent Model Criteria Pollutant Exhaust Emission Standards and Test Procedures (as amended 9 Sept 2021)", url = "https://ww2.arb.ca.gov/sites/default/files/2022-04/ldtps_2015%2BCP&2017%2BGHG_MY_leviii_12_21_ac.pdf" }
+epa_im240 = { title = "EPA420-R-00-007 (April 2000), IM240 and Evap Technical Guidance (web archive)", url = "https://webarchive.library.unt.edu/eot2008/20080925084134/http://epa.gov/otaq/regs/im/r00007.pdf" }
+dieselnet_im240 = { title = "DieselNet, IM240 (secondary source)", url = "https://dieselnet.com/standards/cycles/im240.php" }
+un_r83 = { title = "UN Regulation No 83 (06 series, Suppl. 1), OJ L 42, 15.2.2012", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:42012X0215(01)" }
+uk_1151_sub1 = { title = "Reg (EU) 2017/1151 Annex XXI Sub-Annex 1 (WLTC), UK retained version", url = "https://www.legislation.gov.uk/eur/2017/1151/annex/Sub/1" }
+uk_1151_sub2 = { title = "Reg (EU) 2017/1151 Annex XXI Sub-Annex 2 (gear selection), UK retained version", url = "https://www.legislation.gov.uk/eur/2017/1151/annex/Sub/2" }
+uk_1151_sub6 = { title = "Reg (EU) 2017/1151 Annex XXI Sub-Annex 6 (Type 1 test procedure), UK retained version", url = "https://www.legislation.gov.uk/eur/2017/1151/annex/Sub/6" }
+au_adr111 = { title = "ADR 111/00, Advanced Emission Control for Light Vehicles (UN R154 text in Appendix A)", url = "https://www.legislation.gov.au/F2024L00446/asmade/2024-04-15/text/original/epub/OEBPS/document_1/document_1.html" }
+au_summary_2022 = { title = "Dept of Infrastructure, Summary of emission requirements for new petrol passenger cars in Australia (Aug 2022)", url = "https://www.infrastructure.gov.au/sites/default/files/documents/summary-of-emission-requirements-for-new-petrol-passenger-cars-in-australia-august2022.docx" }
+cfr_2001_A = { title = "40 CFR 86 Subpart A, 7-1-01 edition (govinfo)", url = "https://www.govinfo.gov/content/pkg/CFR-2002-title40-vol15/pdf/CFR-2002-title40-vol15-part86-subpartA.pdf" }
+cfr_2005_R = { title = "40 CFR 86 Subpart R, 7-1-05 edition (govinfo)", url = "https://www.govinfo.gov/content/pkg/CFR-2005-title40-vol19/pdf/CFR-2005-title40-vol19-part86-subpartR.pdf" }
+cfr_2005_S = { title = "40 CFR 86 Subpart S, 7-1-05 edition (govinfo)", url = "https://www.govinfo.gov/content/pkg/CFR-2005-title40-vol19/pdf/CFR-2005-title40-vol19-part86-subpartS.pdf" }
+cfr_86_1811_17 = { title = "40 CFR 86.1811-17, Tier 3 (Cornell LII)", url = "https://www.law.cornell.edu/cfr/text/40/86.1811-17" }
+cfr_86_1811_27 = { title = "40 CFR 86.1811-27, Tier 4 (Cornell LII)", url = "https://www.law.cornell.edu/cfr/text/40/86.1811-27" }
+epa_tier4_rule = { title = "EPA final rule, multi-pollutant emissions standards MY2027 and later", url = "https://www.epa.gov/regulations-emissions-vehicles-and-engines/final-rule-multi-pollutant-emissions-standards-model" }
+ccr_1960_1 = { title = "13 CCR 1960.1 (Cornell LII)", url = "https://www.law.cornell.edu/regulations/california/13-CCR-1960.1" }
+ccr_1961 = { title = "13 CCR 1961, LEV II (Cornell LII)", url = "https://www.law.cornell.edu/regulations/california/13-CCR-1961" }
+eu_83_351 = { title = "Council Directive 83/351/EEC", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31983L0351" }
+eu_88_76 = { title = "Council Directive 88/76/EEC", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31988L0076" }
+eu_89_458 = { title = "Council Directive 89/458/EEC", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31989L0458" }
+eu_91_441 = { title = "Council Directive 91/441/EEC (Euro 1)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31991L0441" }
+eu_93_59 = { title = "Council Directive 93/59/EEC", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31993L0059" }
+eu_94_12 = { title = "Directive 94/12/EC (Euro 2)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31994L0012" }
+eu_96_69 = { title = "Directive 96/69/EC", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:31996L0069" }
+eu_98_69 = { title = "Directive 98/69/EC (Euro 3 and 4)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31998L0069" }
+eu_715_2007 = { title = "Regulation (EC) No 715/2007 (Euro 5 and 6)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32007R0715" }
+eu_459_2012 = { title = "Commission Regulation (EU) No 459/2012", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32012R0459" }
+eu_2017_1151 = { title = "Commission Regulation (EU) 2017/1151 (WLTP)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:32017R1151" }
+eu_2024_1257 = { title = "Regulation (EU) 2024/1257 (Euro 7)", url = "https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32024R1257" }
+uk_is19 = { title = "DfT/DVSA, In-service exhaust emission standards for road vehicles, 19th edition", url = "https://assets.publishing.service.gov.uk/media/5a81bcf5ed915d74e6233d90/in-service-exhaust-emission-standards-for-road-vehicles-19th-edition.pdf" }
+uk_mot_manual_s8 = { title = "DVSA MOT inspection manual, section 8 Nuisance", url = "https://www.gov.uk/guidance/mot-inspection-manual-for-private-passenger-and-light-commercial-vehicles/8-nuisance" }
+au_summary_2024 = { title = "Dept of Infrastructure, Summary of noxious exhaust emission limits for new petrol passenger cars, 1972 to present (Jan 2024)", url = "https://www.infrastructure.gov.au/sites/default/files/documents/summary-noxious-exhaust-emission-limits-for-new-petrol-passenger-cars-in-australia-1972-to-present-january2024.pdf" }
+au_circular_37_1_1 = { title = "Circular 37-1-1, certification procedure for ADR 37", url = "https://www.infrastructure.gov.au/sites/default/files/migrated/vehicles/vehicle_regulation/files/37-1-1.pdf" }
+au_cves_2001 = { title = "DoTRS, Comparative Vehicle Emissions Study (Feb 2001)", url = "https://www.infrastructure.gov.au/sites/default/files/documents/Comparative_Vehicle_Emmissions_study_full_report.doc" }
+au_adr7900 = { title = "ADR 79/00 (F2005L04079)", url = "https://www.legislation.gov.au/F2005L04079/asmade/2005-12-15/text/original/pdf/1" }
+au_adr7901 = { title = "ADR 79/01 (F2005L04080)", url = "https://www.legislation.gov.au/F2005L04080/asmade/2005-12-15/text/original/pdf/1" }
+au_adr7902 = { title = "ADR 79/02 (F2005L04081)", url = "https://www.legislation.gov.au/F2005L04081/asmade/2005-12-15/text/original/pdf/1" }
+au_adr7903 = { title = "ADR 79/03 (F2011L02015)", url = "https://www.legislation.gov.au/F2011L02015/asmade/2011-10-04/text/original/pdf/1" }
+au_adr7904 = { title = "ADR 79/04 (F2011L02016)", url = "https://www.legislation.gov.au/F2011L02016/asmade/2011-10-05/text/original/pdf/1" }
+au_adr7905 = { title = "ADR 79/05 (F2024L00443)", url = "https://www.legislation.gov.au/F2024L00443/2025-11-20/2025-11-20/text/original/pdf" }
+
+# ---------------------------------------------------------------------------------------- traces
+# One per CSV in this folder. published: the source's own figures, checked by check.py; a
+# `known` value is a documented difference, pinned to the value the file gives. phases: on the
+# trace clock; a WLTC checksum is the sum of the samples with from_s < t <= to_s (the first
+# phase includes t = 0). built_from: the file equals these pieces joined end to end, each joint
+# sample shared (idle_s = N is N seconds at zero).
+
+[trace.us_udds]
+file = "us_udds.csv"
+name = "EPA Urban Dynamometer Driving Schedule (UDDS, LA-4)"
+unit = "mph"
+derived = false
+label = "FACT"
+src = "cfr86_appI"
+published = [
+  { q = "dist_mi", v = 7.5, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 7.5 miles" },
+  { q = "dur_s", v = 1372, tol = 0, label = "FACT", src = "cfr86_appI", text = "table t = 0..1372" },
+  { q = "vmax_mph", v = 56, tol = 1.0, label = "FACT", src = "fueleconomy", text = "top speed 56 mph" },
+]
+phases = [
+  { name = "transient", from_s = 0, to_s = 505 },
+  { name = "stabilised", from_s = 505, to_s = 1369 },
+]
+
+[trace.us_ftp75_drive]
+file = "us_ftp75_drive.csv"
+name = "FTP-75 driving: UDDS 0-1369 s, then UDDS 0-505 s (the 600 s engine-off soak is not in the file)"
+unit = "mph"
+derived = true
+label = "FACT"
+src = "cfr86_135_12"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dist_mi", v = 11, tol = 0.5, label = "FACT", src = "fueleconomy", text = "11 mi" },
+  { q = "dur_s", v = 1874, tol = 0, label = "FACT", src = "fueleconomy", text = "UDDS 1369 s + 505 s (31.2 min with the 10 min soak)" },
+  { q = "vavg_mph", v = 21.2, tol = 0.05, label = "FACT", src = "fueleconomy", text = "21.2 mph" },
+]
+phases = [
+  { name = "bag 1, cold transient", from_s = 0, to_s = 505 },
+  { name = "bag 2, stabilised", from_s = 505, to_s = 1369 },
+  { name = "bag 3, hot transient", from_s = 1369, to_s = 1874 },
+]
+built_from = [
+  { trace = "us_udds", from_s = 0, to_s = 1369 },
+  { trace = "us_udds", from_s = 0, to_s = 505 },
+]
+
+[trace.us_hwfet]
+file = "us_hwfet.csv"
+name = "EPA Highway Fuel Economy Driving Schedule (HWFET)"
+unit = "mph"
+derived = false
+label = "FACT"
+src = "cfr600_appI"
+published = [
+  { q = "dist_mi", v = 10.2, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 10.2 miles", known = 10.2567 },
+  { q = "vavg_mph", v = 48.6, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "average speed of 48.6 mi/hr", known = 48.2668 },
+  { q = "vmax_mph", v = 60.0, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "maximum speed of 60.0 mi/hr", known = 59.9 },
+  { q = "dist_mi", v = 10.3, tol = 0.05, label = "FACT", src = "fueleconomy", text = "10.3 mi" },
+  { q = "vavg_mph", v = 48.3, tol = 0.05, label = "FACT", src = "fueleconomy", text = "48.3 mph" },
+  { q = "vmax_mph", v = 60, tol = 0.5, label = "FACT", src = "fueleconomy", text = "top speed 60 mph" },
+  { q = "dur_s", v = 765, tol = 0, label = "FACT", src = "fueleconomy", text = "12.75 min" },
+]
+
+[trace.us_us06]
+file = "us_us06.csv"
+name = "US06 Supplemental FTP (aggressive driving)"
+unit = "mph"
+derived = false
+label = "FACT"
+src = "cfr86_appI"
+published = [
+  { q = "dist_mi", v = 8.0, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 8.0 miles" },
+  { q = "vmax_mph", v = 80, tol = 0.5, label = "FACT", src = "fueleconomy", text = "top speed 80 mph" },
+  { q = "dur_s", v = 600, tol = 0, label = "FACT", src = "cfr86_159_08", text = "a single, 600 second test" },
+]
+phases = [
+  { name = "city, first part", from_s = 0, to_s = 130 },
+  { name = "highway", from_s = 130, to_s = 495 },
+  { name = "city, second part", from_s = 495, to_s = 596 },
+]
+
+[trace.us_sc03]
+file = "us_sc03.csv"
+name = "SC03 Supplemental FTP (air conditioning)"
+unit = "mph"
+derived = false
+label = "FACT"
+src = "cfr86_appI"
+published = [
+  { q = "dist_mi", v = 3.6, tol = 0.05, label = "FACT", src = "cfr1066_801", text = "about 3.6 miles" },
+  { q = "vmax_mph", v = 54.8, tol = 0.05, label = "FACT", src = "fueleconomy", text = "top speed 54.8 mph" },
+  { q = "dur_s", v = 600, tol = 0, label = "FACT", src = "cfr86_160_00", text = "a single, 600 second test" },
+]
+
+[trace.us_im240]
+file = "us_im240.csv"
+name = "IM240 transient inspection-and-maintenance cycle"
+unit = "mph"
+derived = false
+label = "FACT"
+src = "cfr51S_appE"
+published = [
+  { q = "dur_s", v = 239, tol = 0, label = "FACT", src = "cfr51S_appE", text = "table t = 0..239 (240 samples)" },
+  { q = "dist_mi", v = 1.96, tol = 0.005, label = "INFERENCE", src = "dieselnet_im240", text = "1.96 mile route (secondary source)" },
+  { q = "vmax_mph", v = 56.7, tol = 0.05, label = "INFERENCE", src = "dieselnet_im240", text = "max 56.7 mph (secondary source)" },
+]
+phases = [
+  { name = "phase 1", from_s = 0, to_s = 93 },
+  { name = "phase 2", from_s = 93, to_s = 239 },
+]
+
+[trace.nedc_ece15]
+file = "nedc_ece15.csv"
+name = "ECE-15 elementary urban cycle (NEDC Part One unit), manual gearbox"
+unit = "kmh"
+derived = true
+label = "FACT"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 195, tol = 0, label = "FACT", src = "un_r83", text = "195 s" },
+  { q = "dist_km", v = 1.013, tol = 0.0005, label = "FACT", src = "un_r83", text = "theoretical distance covered per cycle: 1,013 km", known = 1.0183 },
+  { q = "vavg_kmh", v = 19, tol = 0.5, label = "FACT", src = "un_r83", text = "average speed 19 km/h" },
+]
+
+[trace.nedc_eudc]
+file = "nedc_eudc.csv"
+name = "EUDC extra-urban cycle (NEDC Part Two), manual gearbox"
+unit = "kmh"
+derived = true
+label = "FACT"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "un_r83", text = "400 s" },
+  { q = "dist_km", v = 6.955, tol = 0.0005, label = "FACT", src = "un_r83", text = "6,955 km" },
+  { q = "vavg_kmh", v = 62.6, tol = 0.05, label = "FACT", src = "un_r83", text = "62,6 km/h" },
+  { q = "vmax_kmh", v = 120, tol = 0, label = "FACT", src = "un_r83", text = "120 km/h" },
+]
+
+[trace.nedc_full]
+file = "nedc_full.csv"
+name = "NEDC Type I test from engine start (Euro 3 onward): 4 x ECE-15 + EUDC, manual gearbox"
+unit = "kmh"
+derived = true
+label = "FACT"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 1180, tol = 0, label = "FACT", src = "un_r83", text = "19 minutes and 40 seconds" },
+  { q = "dist_km", v = 11.007, tol = 0.001, label = "FACT", src = "un_r83", text = "4,052 + 6,955 km", known = 11.0282 },
+]
+phases = [
+  { name = "urban (Part One)", from_s = 0, to_s = 780 },
+  { name = "extra-urban (Part Two)", from_s = 780, to_s = 1180 },
+]
+built_from = [
+  { trace = "nedc_ece15", repeat = 4 },
+  { trace = "nedc_eudc" },
+]
+
+[trace.nedc_full_pre2000_40s]
+file = "nedc_full_pre2000_40s.csv"
+name = "NEDC with the 40 s idle after start-up (Euro 1, Euro 2): sampling starts at t = 40"
+unit = "kmh"
+derived = true
+label = "FACT"
+src = "eu_91_441"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 1220, tol = 0, label = "FACT", src = "eu_91_441", text = "40 s idle + 19 min 40 s" },
+  { q = "dist_km", v = 11.007, tol = 0.001, label = "FACT", src = "eu_91_441", text = "4,052 + 6,955 km", known = 11.0282 },
+]
+phases = [
+  { name = "idle (not sampled)", from_s = 0, to_s = 40 },
+  { name = "urban (Part One)", from_s = 40, to_s = 820 },
+  { name = "extra-urban (Part Two)", from_s = 820, to_s = 1220 },
+]
+built_from = [
+  { idle_s = 40 },
+  { trace = "nedc_full" },
+]
+
+[trace.nedc_ece15_auto]
+file = "nedc_ece15_auto.csv"
+name = "ECE-15, automatic-gearbox form"
+unit = "kmh"
+derived = true
+label = "INFERENCE"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 195, tol = 0, label = "FACT", src = "un_r83", text = "195 s" },
+  { q = "dist_km", v = 1.013, tol = 0.0005, label = "FACT", src = "un_r83", text = "1,013 km is the manual-gearbox figure", known = 1.0057 },
+]
+
+[trace.nedc_eudc_auto]
+file = "nedc_eudc_auto.csv"
+name = "EUDC, automatic-gearbox form"
+unit = "kmh"
+derived = true
+label = "INFERENCE"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "un_r83", text = "400 s" },
+  { q = "vmax_kmh", v = 120, tol = 0, label = "FACT", src = "un_r83", text = "120 km/h" },
+]
+
+[trace.nedc_full_auto]
+file = "nedc_full_auto.csv"
+name = "NEDC from engine start, automatic-gearbox form"
+unit = "kmh"
+derived = true
+label = "INFERENCE"
+src = "un_r83"
+derived_from = "the operation tables of the source; see the file's note"
+published = [
+  { q = "dur_s", v = 1180, tol = 0, label = "FACT", src = "un_r83", text = "19 minutes and 40 seconds" },
+]
+phases = [
+  { name = "urban (Part One)", from_s = 0, to_s = 780 },
+  { name = "extra-urban (Part Two)", from_s = 780, to_s = 1180 },
+]
+built_from = [
+  { trace = "nedc_ece15_auto", repeat = 4 },
+  { trace = "nedc_eudc_auto" },
+]
+
+[trace.nedc_eudc_lowpower_epa]
+file = "nedc_eudc_lowpower_epa.csv"
+name = "EUDC for low-powered vehicles (90 km/h), EPA rendition"
+unit = "kmh"
+derived = false
+label = "INFERENCE"
+src = "eu_91_441"
+published = [
+  { q = "dur_s", v = 400, tol = 0, label = "FACT", src = "eu_91_441", text = "400 s" },
+  { q = "dist_km", v = 6.594, tol = 0.0005, label = "FACT", src = "eu_91_441", text = "6,594 km", known = 6.6091 },
+  { q = "vavg_kmh", v = 59.3, tol = 0.05, label = "FACT", src = "eu_91_441", text = "59,3 km/h", known = 59.482 },
+  { q = "vmax_kmh", v = 90, tol = 0, label = "FACT", src = "eu_91_441", text = "90 km/h" },
+]
+
+[trace.wltc_class3b]
+file = "wltc_class3b.csv"
+name = "WLTC Class 3b"
+unit = "kmh"
+derived = false
+label = "FACT"
+src = "uk_1151_sub1"
+published = [
+  { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
+  { q = "checksum", v = 83758.6, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
+  { q = "vmax_kmh", v = 131.3, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Table A1/12 maximum" },
+]
+phases = [
+  { name = "Low", from_s = 0, to_s = 589, checksum = 11140.3 },
+  { name = "Medium", from_s = 589, to_s = 1022, checksum = 17121.2 },
+  { name = "High", from_s = 1022, to_s = 1477, checksum = 25782.2 },
+  { name = "Extra High", from_s = 1477, to_s = 1800, checksum = 29714.9 },
+]
+
+[trace.wltc_class3a]
+file = "wltc_class3a.csv"
+name = "WLTC Class 3a"
+unit = "kmh"
+derived = false
+label = "FACT"
+src = "uk_1151_sub1"
+published = [
+  { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
+  { q = "checksum", v = 83496.9, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
+]
+phases = [
+  { name = "Low", from_s = 0, to_s = 589, checksum = 11140.3 },
+  { name = "Medium", from_s = 589, to_s = 1022, checksum = 16995.7 },
+  { name = "High", from_s = 1022, to_s = 1477, checksum = 25646.0 },
+  { name = "Extra High", from_s = 1477, to_s = 1800, checksum = 29714.9 },
+]
+
+[trace.wltc_class2]
+file = "wltc_class2.csv"
+name = "WLTC Class 2"
+unit = "kmh"
+derived = false
+label = "FACT"
+src = "uk_1151_sub1"
+published = [
+  { q = "dur_s", v = 1800, tol = 0, label = "FACT", src = "uk_1151_sub1", text = "Low 589 + Medium 433 + High 455 + Extra High 323 s" },
+  { q = "checksum", v = 81536.9, tol = 0.05, label = "FACT", src = "uk_1151_sub1", text = "Table A1/13 total" },
+]
+phases = [
+  { name = "Low", from_s = 0, to_s = 589, checksum = 11162.2 },
+  { name = "Medium", from_s = 589, to_s = 1022, checksum = 17054.3 },
+  { name = "High", from_s = 1022, to_s = 1477, checksum = 24450.6 },
+  { name = "Extra High", from_s = 1477, to_s = 1800, checksum = 28869.8 },
+]
+
+# ---------------------------------------------------------------------------------------- tolerances
+# Speed-trace tolerance per regulation. above/below in the trace's unit; window_s: the band is
+# taken from the highest and lowest trace points within +/- window_s of each instant;
+# max_excursion_s: the longest excursion allowed on one occasion; max_count: excursions allowed
+# per test (absent: no count is set). A vehicle that cannot follow at full throttle is not in
+# violation (every text below says so in its own words).
+
+[tolerance.us_trace]
+above = 2.0
+below = 2.0
+unit = "mph"
+window_s = 1.0
+max_excursion_s = 2.0
+label = "FACT"
+src = "cfr1066_425; cfr86_115_78"
+note = "1066.425(b): 'The upper limit is 2.0 mi/hr higher than the highest point on the trace within 1.0 s of the given point in time'; variations beyond the limits 'are acceptable for up to 2.0 seconds on any occasion' when documented; a vehicle that cannot keep up at full power is not outside the limits; otherwise void the test."
+
+[tolerance.im240]
+above = 2.0
+below = 2.0
+unit = "mph"
+window_s = 1.0
+max_excursion_s = 2.0
+void_distance_error_mi = 0.05
+void_stalls = 1
+reject_stalls = 4
+label = "FACT"
+src = "epa_im240; cfr51S_appE"
+note = "Driver's trace judged per 86.115-78(b); a distance error over 0.05 mi voids; a stall voids and gives a new test; more than 3 stalls rejects."
+
+[tolerance.r83]
+above = 2.0
+below = 2.0
+unit = "kmh"
+window_s = 1.0
+max_excursion_s = 0.5
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a 6.1.3.4-6.1.3.5: +/- 2 km/h and +/- 1 s; larger speed excursions are accepted during phase changes for no more than 0,5 s each; a vehicle decelerating faster without its brakes follows 6.4.4.3. Here max_excursion_s is the phase-change allowance."
+
+[tolerance.wltp]
+above = 2.0
+below = 2.0
+unit = "kmh"
+window_s = 1.0
+max_excursion_s = 1.0
+max_count = 10
+iwr_pct = [-2.0, 4.0]
+rmsse_kmh = 1.3
+label = "FACT"
+src = "uk_1151_sub6; au_adr111"
+note = "UK-retained 2017/1151 Sub-Annex 6 2.6.8.3.1 and UN R154 Annex B6 2.6.8.3 (ADR 111/00), Type 1 Tolerance (2) and (3): 2.0 km/h within +/- 1.0 s, never exceeded for more than 1 s on one occasion, no more than ten such deviations per cycle; the IWR and RMSSE drive-trace indices (R154 Level 1A: IWR -2.0 to +4.0 %, RMSSE below 1.3 km/h) must also hold."
+
+[tolerance.ece15_1983]
+label = "UNKNOWN"
+src = "eu_83_351"
+note = "83/351/EEC's tolerance text was not read. A routine uses r83 and says so (INFERENCE: 91/441/EEC kept the elementary urban cycle)."
+
+# ---------------------------------------------------------------------------------------- gears
+# Gear rules. A `table` rule gives the gear and clutch per operation on the trace clock (gear "N"
+# is neutral with the clutch engaged, "1-2" a two-second change at constant speed; clutch "out"
+# is the clutch disengaged). A `schedule` rule gives shift points. A `computed` rule names the
+# method that sets gears per vehicle. A `manufacturer` rule leaves the points to the vehicle's
+# own recommendation.
+
+[gears.nedc_manual_ece15]
+rule = "table"
+trace = "nedc_ece15"
+ops = [
+  { from_s = 0, to_s = 6, gear = "N", clutch = "in" },
+  { from_s = 6, to_s = 11, gear = "1", clutch = "out" },
+  { from_s = 11, to_s = 23, gear = "1", clutch = "in" },
+  { from_s = 23, to_s = 25, gear = "1", clutch = "in" },
+  { from_s = 25, to_s = 28, gear = "1", clutch = "out" },
+  { from_s = 28, to_s = 44, gear = "N", clutch = "in" },
+  { from_s = 44, to_s = 49, gear = "1", clutch = "out" },
+  { from_s = 49, to_s = 54, gear = "1", clutch = "in" },
+  { from_s = 54, to_s = 56, gear = "1-2", clutch = "out" },
+  { from_s = 56, to_s = 93, gear = "2", clutch = "in" },
+  { from_s = 93, to_s = 96, gear = "2", clutch = "out" },
+  { from_s = 96, to_s = 112, gear = "N", clutch = "in" },
+  { from_s = 112, to_s = 117, gear = "1", clutch = "out" },
+  { from_s = 117, to_s = 122, gear = "1", clutch = "in" },
+  { from_s = 122, to_s = 124, gear = "1-2", clutch = "out" },
+  { from_s = 124, to_s = 133, gear = "2", clutch = "in" },
+  { from_s = 133, to_s = 135, gear = "2-3", clutch = "out" },
+  { from_s = 135, to_s = 176, gear = "3", clutch = "in" },
+  { from_s = 176, to_s = 178, gear = "3-2", clutch = "out" },
+  { from_s = 178, to_s = 185, gear = "2", clutch = "in" },
+  { from_s = 185, to_s = 188, gear = "2", clutch = "out" },
+  { from_s = 188, to_s = 195, gear = "N", clutch = "in" },
+]
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a Table 1 gear column (PM = neutral, clutch engaged; K1, K2 = first or second gear, clutch disengaged), with 6.1.3.1: a vehicle whose first gear tops out below 15 km/h, or whose handbook says to start in second, uses second, third and fourth; 6.4.4: clutch disengaged below 10 km/h or at engine idle speed, brakes used if the deceleration is too slow. Transcribed in the cycle research; not re-read in this pass."
+
+[gears.nedc_manual_eudc]
+rule = "table"
+trace = "nedc_eudc"
+ops = [
+  { from_s = 0, to_s = 20, gear = "1", clutch = "out" },
+  { from_s = 20, to_s = 25, gear = "1", clutch = "in" },
+  { from_s = 25, to_s = 27, gear = "1-2", clutch = "out" },
+  { from_s = 27, to_s = 36, gear = "2", clutch = "in" },
+  { from_s = 36, to_s = 38, gear = "2-3", clutch = "out" },
+  { from_s = 38, to_s = 46, gear = "3", clutch = "in" },
+  { from_s = 46, to_s = 48, gear = "3-4", clutch = "out" },
+  { from_s = 48, to_s = 61, gear = "4", clutch = "in" },
+  { from_s = 61, to_s = 115, gear = "5", clutch = "in" },
+  { from_s = 115, to_s = 201, gear = "4", clutch = "in" },
+  { from_s = 201, to_s = 370, gear = "5", clutch = "in" },
+  { from_s = 370, to_s = 380, gear = "5", clutch = "out" },
+  { from_s = 380, to_s = 400, gear = "N", clutch = "in" },
+]
+label = "FACT"
+src = "un_r83"
+note = "R83 Annex 4a Table 2 gear column: 70 km/h and above in fifth; the 70 to 50 km/h deceleration 4 s in fifth then 4 s in fourth; the final deceleration from 50 km/h clutch disengaged (K5); overdrive the driver can switch is in action for Part Two (6.1.3.3); a gearbox of more than five gears uses the extra gears as the manufacturer recommends (Table 2 note)."
+
+[gears.nedc_auto]
+rule = "drive"
+traces = ["nedc_ece15_auto", "nedc_eudc_auto", "nedc_full_auto"]
+label = "FACT"
+src = "un_r83; eu_91_441"
+note = "R83 Annex 4a 6.1.3.2 (= 91/441/EEC Annex III 2.3.3): the highest gear (Drive); the gear-change points of Tables 1 and 2 do not apply; acceleration continues along the straight line from the end of each idle to the next steady speed."
+
+[gears.us_manual]
+rule = "manufacturer"
+label = "FACT"
+src = "cfr86_128_79; epa_ssguide"
+note = "86.128-79: shift 'in accordance with procedures which are representative of shift patterns that may reasonably be expected to be followed by vehicles in use'; accelerator released during each shift; decelerations in gear, clutch engaged; on decelerations to zero the clutch is depressed below 15 mph (24.1 km/h) or at roughness or imminent stall; idles under 1 min in gear with the clutch disengaged (the first idle and idles over 1 min may be in neutral, in gear at least 5 s before the idle ends). The FTP driver's guide puts the transmission in gear at t = 15 s."
+declutch_below_mph = 15.0
+
+[gears.us_auto]
+rule = "drive"
+label = "FACT"
+src = "cfr86_128_79"
+note = "Automatic transmissions are run in the manufacturer's recommended drive position; the vehicle's own shift logic picks the gears."
+
+[gears.im240_manual]
+rule = "schedule"
+trace = "us_im240"
+shifts = [
+  { t_s = 9.3, mph = 15, shift = "1-2" },
+  { t_s = 47.0, mph = 25, shift = "2-3" },
+  { t_s = 87.9, mph = 15, shift = "declutch" },
+  { t_s = 101.6, mph = 15, shift = "1-2" },
+  { t_s = 105.5, mph = 25, shift = "2-3" },
+  { t_s = 119.0, mph = 17, shift = "3-2" },
+  { t_s = 145.8, mph = 25, shift = "2-3" },
+  { t_s = 163.6, mph = 40, shift = "3-4" },
+  { t_s = 167.0, mph = 45, shift = "4-5" },
+  { t_s = 180.0, mph = 50, shift = "5-6" },
+  { t_s = 234.5, mph = 15, shift = "declutch" },
+]
+label = "FACT"
+src = "epa_im240"
+note = "EPA420-R-00-007: 'inspectors shall shift gears according to the following shift schedule' (speed and nominal cycle time). A five-speed gearbox stays in fifth at the 5-6 point (INFERENCE)."
+
+[gears.wltp]
+rule = "computed"
+text = "r154"
+texts = ["r154", "uk_2017_1151"]
+inputs = ["rated power and speed", "idle speed", "gear count and n/v per gear", "road load f0 f1 f2", "test mass", "full-load power curve from n_min_drive to n_max", "optional ASM up to 50 %"]
+label = "FACT"
+src = "au_adr111; uk_1151_sub2"
+note = "Gears and clutch per second from the vehicle's own data (UN R154 Annex B2; 2017/1151 Sub-Annex 2): SM = 10 %, kr = 1.03, n_min_drive 1.15 x n_idle for 1 to 2 and 0.9 x n_idle in second, n_idle + 0.125 x (n_rated - n_idle) above second, then the correction rules (a)-(f). The two texts differ in places (UK: rules re-checked three times, the (b) window searched backward; R154: (a) applied twice first, re-checked twice, the window searched forward); `text` picks one and the result records which."
+
+# ---------------------------------------------------------------------------------------- procedures
+# A test as the regulation runs it. legs run in order: soak (engine off), start, idle, drive (a
+# trace slice on its own clock), precondition. phases are what is sampled and reported (bags),
+# on the drive trace's clock. weighting turns phases into the reported figure. Results are in the
+# limit row's units (US g/mi; EU, UK and AU g/km; pre-Euro EU g/test).
+
+[procedure.ftp75]
+name = "FTP-75 (UDDS cold start, 10 min soak, hot start)"
+regions = ["US", "US-CA", "AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, max_s = 129600, ambient_c = [20, 30], label = "FACT", src = "cfr86_135_12; cfr1066_801" },
+  { kind = "start", start = "cold", label = "FACT", src = "cfr1066_425", note = "sampling starts before the engine; the driver's trace starts when the engine starts" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 0, to_s = 1369, label = "FACT", src = "cfr86_135_12" },
+  { kind = "soak", engine = "off", s = 600, label = "FACT", src = "cfr86_135_12", note = "the hot start follows the cold start by 10 minutes" },
+  { kind = "start", start = "hot", label = "FACT", src = "cfr86_135_12" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874, label = "FACT", src = "cfr86_135_12" },
+]
+phases = [
+  { name = "ct", trace = "us_ftp75_drive", from_s = 0, to_s = 505 },
+  { name = "s", trace = "us_ftp75_drive", from_s = 505, to_s = 1369 },
+  { name = "ht", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874 },
+]
+weighting = { formula = "0.43 x (Yct + Ys) / (Dct + Ds) + 0.57 x (Yht + Ys) / (Dht + Ds)", ct = 0.43, ht = 0.57, label = "FACT", src = "cfr86_144_94" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_135_12; cfr86_144_94; carb_leviii_tp; au_summary_2022"
+note = "California uses the same schedules (CARB's test procedures adopt 40 CFR 86 Subpart B and Appendix I). Australia's ADR 37/00 and 37/01 name the 'US '75 FTP'; their own texts were not found, so any difference from 40 CFR 86 (soak, weighting, tolerance) is UNKNOWN."
+
+[procedure.ftp72]
+name = "1972 FTP (UDDS cold start only)"
+regions = ["AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, ambient_c = [20, 30], label = "INFERENCE", src = "cfr86_135_12", note = "as the FTP-75 soak" },
+  { kind = "start", start = "cold", label = "INFERENCE", src = "au_summary_2022" },
+  { kind = "drive", trace = "us_udds", from_s = 0, to_s = 1369, label = "INFERENCE", src = "au_summary_2022" },
+]
+phases = [{ name = "udds", trace = "us_udds", from_s = 0, to_s = 1369 }]
+weighting = { formula = "Y / D", label = "INFERENCE", src = "au_summary_2022" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "INFERENCE"
+src = "au_summary_2022"
+note = "Only for ADR 27A-27C (1976-1985), which the department's summary says used the 'US '72 FTP'. That it is the UDDS from a cold start without the hot 505 s repeat is INFERENCE; the 1972 text was not read."
+
+[procedure.ftp75_cold_minus7c]
+name = "Cold CO: FTP at 20 F (-7 C)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 43200, ambient_c = [-7, -7], label = "INFERENCE", src = "cfr_2001_A", note = "nominal 20 F; the Subpart C soak rules were not read" },
+  { kind = "start", start = "cold", label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 0, to_s = 1369, label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "soak", engine = "off", s = 600, label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "start", start = "hot", label = "INFERENCE", src = "cfr_2001_A" },
+  { kind = "drive", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874, label = "INFERENCE", src = "cfr_2001_A" },
+]
+phases = [
+  { name = "ct", trace = "us_ftp75_drive", from_s = 0, to_s = 505 },
+  { name = "s", trace = "us_ftp75_drive", from_s = 505, to_s = 1369 },
+  { name = "ht", trace = "us_ftp75_drive", from_s = 1369, to_s = 1874 },
+]
+weighting = { formula = "as ftp75", ct = 0.43, ht = 0.57, label = "INFERENCE", src = "cfr86_144_94" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "INFERENCE"
+src = "cfr_2001_A"
+note = "86.094-8(k) sets the CO standard 'as measured' under Subpart C; the Subpart C procedure was not read, so the legs are the FTP-75's at -7 C (INFERENCE). CO only."
+
+[procedure.hwfet]
+name = "Highway Fuel Economy Test"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "one HFET run", trace = "us_hwfet", from_s = 0, to_s = 765, label = "FACT", src = "cfr1066_840" },
+  { kind = "idle", s = 15, in_gear = true, label = "FACT", src = "cfr1066_840" },
+  { kind = "drive", trace = "us_hwfet", from_s = 0, to_s = 765, label = "FACT", src = "cfr1066_840" },
+]
+phases = [{ name = "hwfet", trace = "us_hwfet", from_s = 0, to_s = 765 }]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr1066_840" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr1066_840"
+note = "A fuel-economy test. California 1989-2003 caps HWFET NOx at 1.33 x the passenger-car FTP NOx standard (2.00 x for light trucks), 13 CCR 1960.1(e)(1) footnote 3."
+
+[procedure.us06]
+name = "US06 (aggressive driving)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "as 86.159-08(a)", label = "FACT", src = "cfr86_159_08" },
+  { kind = "idle", min_s = 60, max_s = 120, label = "FACT", src = "cfr86_159_08", note = "a 1 to 2 minute idle period that proceeds directly into the US06" },
+  { kind = "drive", trace = "us_us06", from_s = 0, to_s = 600, label = "FACT", src = "cfr86_159_08" },
+]
+phases = [
+  { name = "us06", trace = "us_us06", from_s = 0, to_s = 600 },
+  { name = "city", trace = "us_us06", from_s = 0, to_s = 130, also = { from_s = 495, to_s = 596 }, optional = true },
+  { name = "highway", trace = "us_us06", from_s = 130, to_s = 495, optional = true },
+]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr86_159_08" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_159_08; cfr1066_831"
+
+[procedure.sc03]
+name = "SC03 (air conditioning on)"
+regions = ["US", "US-CA"]
+legs = [
+  { kind = "precondition", text = "warmed-up stabilised condition, 86.132-00", label = "FACT", src = "cfr86_160_00" },
+  { kind = "soak", engine = "off", s = 600, min_s = 540, max_s = 660, label = "FACT", src = "cfr86_160_00; cfr1066_835" },
+  { kind = "start", start = "hot", ac = true, ambient_c = [35, 35], label = "FACT", src = "cfr86_160_00", note = "nominal 95 F, 100 grains of water per lb of dry air, 850 W/m2 solar load; in gear 15 s after start; engine off 2 s after the last deceleration" },
+  { kind = "drive", trace = "us_sc03", from_s = 0, to_s = 600, ac = true, label = "FACT", src = "cfr86_160_00" },
+]
+phases = [{ name = "sc03", trace = "us_sc03", from_s = 0, to_s = 600 }]
+weighting = { formula = "Y / D", label = "FACT", src = "cfr86_160_00" }
+tolerance = "us_trace"
+gears_manual = "us_manual"
+gears_auto = "us_auto"
+label = "FACT"
+src = "cfr86_160_00; cfr1066_835"
+
+[procedure.us06_sc03]
+name = "US06 and SC03, each against its own limit"
+regions = ["US", "US-CA"]
+parts = ["us06", "sc03"]
+label = "FACT"
+src = "cfr_2001_A; cfr_2005_S"
+
+[procedure.sftp_composite]
+name = "SFTP composite (FTP, US06, SC03)"
+regions = ["US", "US-CA"]
+parts = ["ftp75", "us06", "sc03"]
+weighting = { formula = "0.35 x FTP + 0.28 x US06 + 0.37 x SC03", ftp75 = 0.35, us06 = 0.28, sc03 = 0.37, label = "FACT", src = "cfr_2005_S; carb_leviii_tp" }
+label = "FACT"
+src = "cfr_2005_S; carb_leviii_tp"
+note = "86.1811-04 Table S04-5 note a; CARB LEV III TP equation 1 uses the same weights."
+
+[procedure.ece15x4]
+name = "ECE R15-04 urban test (4 x ECE-15 after 40 s idle), g/test"
+regions = ["EU", "UK"]
+legs = [
+  { kind = "soak", engine = "off", label = "UNKNOWN", src = "eu_83_351", note = "soak conditions not read" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_83_351" },
+  { kind = "idle", s = 40, sampled = false, label = "FACT", src = "eu_83_351", note = "6.2.2: 'The engine must be kept idling for a period of 40 seconds. The first cycle must begin at the end of the aforesaid period'" },
+  { kind = "drive", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820, label = "FACT", src = "eu_83_351", note = "'a test lasting a total of 13 minutes and comprising four cycles'; that the cycle is the later ECE-15 is INFERENCE" },
+]
+phases = [{ name = "urban", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820 }]
+weighting = { formula = "Y (grams per test)", label = "FACT", src = "eu_83_351" }
+tolerance = "ece15_1983"
+gears_manual = "nedc_manual_ece15"
+gears_auto = "nedc_auto"
+label = "FACT"
+src = "eu_83_351; eu_88_76"
+
+[procedure.nedc_40s]
+name = "NEDC Type I with 40 s idle (Euro 1, Euro 2)"
+regions = ["EU", "UK", "AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "INFERENCE", src = "un_r83", note = "the later R83 6.3.1 soak (6 h at 20-30 C) is taken for the Euro 1/2 test" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_91_441" },
+  { kind = "drive", trace = "nedc_full_pre2000_40s", from_s = 0, to_s = 1220, label = "FACT", src = "eu_91_441" },
+]
+phases = [
+  { name = "urban", trace = "nedc_full_pre2000_40s", from_s = 40, to_s = 820 },
+  { name = "extra-urban", trace = "nedc_full_pre2000_40s", from_s = 820, to_s = 1220 },
+]
+sampling_from_s = 40
+weighting = { formula = "Y / D over both parts", label = "FACT", src = "eu_91_441" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15; nedc_manual_eudc"
+gears_auto = "nedc_auto"
+low_power_trace = "nedc_eudc_lowpower_epa"
+label = "FACT"
+src = "eu_91_441; eu_94_12"
+note = "91/441/EEC Annex III 6.2.2 and 7.1: 40 s idle, sampling from the first urban cycle. Euro 2 (94/12/EC) keeping it is INFERENCE (98/69/EC deletes it). Vehicles of at most 30 kW and 130 km/h drove the 90 km/h EUDC until 1 July 1994. Australia's ADR 79/00 (R83/04) using this form is INFERENCE."
+
+[procedure.nedc_cold]
+name = "NEDC Type I from engine start (Euro 3 to Euro 6b)"
+regions = ["EU", "UK", "AU"]
+legs = [
+  { kind = "soak", engine = "off", min_s = 21600, max_s = 129600, ambient_c = [20, 30], label = "FACT", src = "un_r83", note = "R83 Annex 4a 6.3.1: at least 6 h at 20-30 C until oil and coolant are within 2 K of the room" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_98_69; un_r83", note = "'The first cycle starts on the initiation of the engine start-up procedure'" },
+  { kind = "drive", trace = "nedc_full", from_s = 0, to_s = 1180, label = "FACT", src = "un_r83" },
+]
+phases = [
+  { name = "urban", trace = "nedc_full", from_s = 0, to_s = 780 },
+  { name = "extra-urban", trace = "nedc_full", from_s = 780, to_s = 1180 },
+]
+sampling_from_s = 0
+weighting = { formula = "Y / D over both parts", label = "FACT", src = "un_r83" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15; nedc_manual_eudc"
+gears_auto = "nedc_auto"
+label = "FACT"
+src = "eu_98_69; un_r83; au_adr7901"
+note = "98/69/EC deletes the 40 s idle for new types from 1 January 2000. ADR 79/01 (R83/05) states the same start rule."
+
+[procedure.ece15x4_minus7c]
+name = "Type VI: urban part at -7 C, CO and HC"
+regions = ["EU", "UK"]
+legs = [
+  { kind = "soak", engine = "off", ambient_c = [-7, -7], label = "FACT", src = "eu_98_69", note = "266 K" },
+  { kind = "start", start = "cold", label = "FACT", src = "eu_98_69", note = "from cranking" },
+  { kind = "drive", trace = "nedc_full", from_s = 0, to_s = 780, label = "FACT", src = "eu_98_69" },
+]
+phases = [{ name = "urban", trace = "nedc_full", from_s = 0, to_s = 780 }]
+weighting = { formula = "Y / D", label = "FACT", src = "eu_98_69" }
+tolerance = "r83"
+gears_manual = "nedc_manual_ece15"
+gears_auto = "nedc_auto"
+label = "FACT"
+src = "eu_98_69"
+
+[procedure.wltc]
+name = "WLTP Type 1 (WLTC by class)"
+regions = ["EU", "UK", "AU"]
+class_traces = { "3b" = "wltc_class3b", "3a" = "wltc_class3a", "2" = "wltc_class2" }
+class_rule = { text = "power to mass in running order minus 75 kg: Class 2 above 22 and at most 34 W/kg, Class 3 above 34 W/kg; Class 3a below 120 km/h maximum speed, 3b at or above", label = "FACT", src = "uk_1151_sub1" }
+legs = [
+  { kind = "soak", engine = "off", label = "FACT", src = "uk_1151_sub6", note = "after preconditioning, at the Sub-Annex 6 2.2.2.2 ambient (not transcribed here)" },
+  { kind = "start", start = "cold", label = "FACT", src = "uk_1151_sub6" },
+  { kind = "drive", trace = "class", from_s = 0, to_s = 1800, label = "FACT", src = "uk_1151_sub1" },
+]
+phases = [
+  { name = "Low", from_s = 0, to_s = 589 },
+  { name = "Medium", from_s = 589, to_s = 1022 },
+  { name = "High", from_s = 1022, to_s = 1477 },
+  { name = "Extra High", from_s = 1477, to_s = 1800 },
+]
+weighting = { formula = "Y / D over the whole cycle", label = "INFERENCE", src = "uk_1151_sub6", note = "the Sub-Annex 7 calculation was not read" }
+tolerance = "wltp"
+gears_manual = "wltp"
+gears_auto = "us_auto"
+label = "FACT"
+src = "uk_1151_sub1; uk_1151_sub6; au_adr111"
+note = "The EU's WLTP dates come from the limits research (2017/1151); Australia from 1 December 2025 (new models) and 1 July 2028 (all) via ADR 79/05 and ADR 111/00."
+
+[procedure.wltc_rde]
+name = "WLTP plus Real Driving Emissions"
+regions = ["EU", "AU"]
+parts = ["wltc"]
+label = "UNKNOWN"
+src = "eu_2024_1257; au_adr7905"
+note = "The RDE on-road procedure (UN R168) was not read and is not a dynamometer trace; a routine runs the WLTC part only and says so."
+
+# ---------------------------------------------------------------------------------------- limits
+# One per region x standard x class x durability x kind (limits notes, carried over). procedure
+# names a [procedure.*] (or "unknown"). limit_kind: cert, cop (conformity of production),
+# in_use or fleet_avg (a fleet average is not a pass/fail limit for one vehicle). date_kind:
+# model_year, new_types or all_new; date_optional = true where the law says Member States "may".
+# The UK MOT rows live in inservice.toml.
+
+[limit.us_t0_ldv]
+region = "US"
+standard = "Tier 0"
+class = "LDV"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1990"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 3.4
+nox = 1.0
+label = "FACT"
+src = "cfr_2001_A"
+locator = "40 CFR 86.090-8(a)(1)(i)-(iii); useful life 86.090-2 (LDV 5 y/50,000 mi); Table A94-2 Tier 0 row in 86.094-8"
+note = "Evaporative 2.0 g/test (86.090-8(b))."
+
+[limit.us_t0_ldv_pre1990]
+region = "US"
+standard = "Tier 0 (MY1981-1989)"
+class = "LDV"
+durability = "5y/50000mi"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1981"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 3.4
+nox = 1.0
+label = "INFERENCE"
+src = "cfr_2001_A"
+locator = "carry-back of 86.090-8; the 1981-1989 sections are not in the retrieved CFR edition"
+note = "CA 1960.1(a) quotes 0.41 THC / 3.4 CO / 1.0 NOx as its 1981 50k PC primary row, which is consistent."
+
+[limit.us_t0_ldt_le3750]
+region = "US"
+standard = "Tier 0"
+class = "LDT LVW<=3750lb"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1990"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 10.0
+nox = 1.2
+idle_co_pct = 0.5
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.090-9(a)(1)(i)(A),(ii)(A),(ii)(B),(iii)(A); useful life 86.090-2 (LDT engine family 11 y/120,000 mi)"
+note = "Idle CO is % of exhaust gas flow at curb idle, measured per Subpart P (86.090-9(a)(2))."
+
+[limit.us_t0_ldt_gt3750]
+region = "US"
+standard = "Tier 0"
+class = "LDT LVW>3750lb"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1990"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 10.0
+nox = 1.7
+idle_co_pct = 0.5
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.090-9(a)(1)(iii)(B); Tables A94-9/A94-15 Tier 0 rows"
+note = "NOx averaging allowed with a family cap of 2.3 g/mi (86.090-9(a)(1)(iii)(C))."
+
+[limit.us_t0_ldt_pre1990]
+region = "US"
+standard = "Tier 0 LDT (MY1985-1989)"
+class = "LDT"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1985"
+procedure = "ftp75"
+units = "g/mi"
+label = "UNKNOWN"
+src = "cfr_2001_A"
+locator = "86.085-9..86.088-9 not in the retrieved edition"
+note = "The 2.3 g/mi NOx family cap in 86.090-9 hints (INFERENCE) at an earlier 2.3 g/mi LDT NOx standard."
+
+[limit.us_t1_ldv_int]
+region = "US"
+standard = "Tier 1"
+class = "LDV"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 3.4
+nox = 0.4
+nmhc = 0.25
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-8 Tables A94-1..A94-6 (intermediate useful life); phase-in LDV/LLDT 40/80/100 % 1994/1995/after 1995; HLDT 0/0/50/100 % 1994-after 1996"
+note = "Intermediate-life PM 0.08 g/mi (Table A94-5)."
+
+[limit.us_t1_ldv_full]
+region = "US"
+standard = "Tier 1"
+class = "LDV"
+durability = "10y/100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.2
+nox = 0.6
+nmhc = 0.31
+pm = 0.1
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-8 Tables A94-1..A94-6 (full useful life); useful life 86.094-2"
+
+[limit.us_t1_ldt1_int]
+region = "US"
+standard = "Tier 1"
+class = "LDT1 (LLDT LVW 0-3750)"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+co = 3.4
+nox = 0.4
+nmhc = 0.25
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-7..A94-9 (intermediate useful life); phase-in LDV/LLDT 40/80/100 % 1994/1995/after 1995; HLDT 0/0/50/100 % 1994-after 1996"
+
+[limit.us_t1_ldt1_full]
+region = "US"
+standard = "Tier 1"
+class = "LDT1 (LLDT LVW 0-3750)"
+durability = "10y/100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 4.2
+nox = 0.6
+nmhc = 0.31
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-7..A94-9 (full useful life); useful life 86.094-2"
+note = "Full-life THC 0.80 applies at 11 y/120,000 mi (Table A94-9 footnote 1)."
+
+[limit.us_t1_ldt2_int]
+region = "US"
+standard = "Tier 1"
+class = "LDT2 (LLDT LVW 3751-5750)"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.4
+nox = 0.7
+nmhc = 0.32
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-7..A94-9 (intermediate useful life); phase-in LDV/LLDT 40/80/100 % 1994/1995/after 1995; HLDT 0/0/50/100 % 1994-after 1996"
+
+[limit.us_t1_ldt2_full]
+region = "US"
+standard = "Tier 1"
+class = "LDT2 (LLDT LVW 3751-5750)"
+durability = "10y/100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 5.5
+nox = 0.97
+nmhc = 0.4
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-7..A94-9 (full useful life); useful life 86.094-2"
+note = "Full-life THC 0.80 applies at 11 y/120,000 mi (Table A94-9 footnote 1)."
+
+[limit.us_t1_ldt3_int]
+region = "US"
+standard = "Tier 1"
+class = "LDT3 (HLDT ALVW 3751-5750)"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+date_all = "1997"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.4
+nox = 0.7
+nmhc = 0.32
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-13..A94-15 (intermediate useful life); phase-in LDV/LLDT 40/80/100 % 1994/1995/after 1995; HLDT 0/0/50/100 % 1994-after 1996"
+
+[limit.us_t1_ldt3_full]
+region = "US"
+standard = "Tier 1"
+class = "LDT3 (HLDT ALVW 3751-5750)"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+date_all = "1997"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 6.4
+nox = 0.98
+nmhc = 0.46
+pm = 0.1
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-13..A94-15 (full useful life); useful life 86.094-2"
+
+[limit.us_t1_ldt4_int]
+region = "US"
+standard = "Tier 1"
+class = "LDT4 (HLDT ALVW >5750)"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+date_all = "1997"
+procedure = "ftp75"
+units = "g/mi"
+co = 5.0
+nox = 1.1
+nmhc = 0.39
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-13..A94-15 (intermediate useful life); phase-in LDV/LLDT 40/80/100 % 1994/1995/after 1995; HLDT 0/0/50/100 % 1994-after 1996"
+
+[limit.us_t1_ldt4_full]
+region = "US"
+standard = "Tier 1"
+class = "LDT4 (HLDT ALVW >5750)"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+date_all = "1997"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.8
+co = 7.3
+nox = 1.53
+nmhc = 0.56
+pm = 0.12
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9 Tables A94-13..A94-15 (full useful life); useful life 86.094-2"
+
+[limit.us_coldco_ldv_ldt1]
+region = "US"
+standard = "Cold CO"
+class = "LDV; LLDT LVW<=3750"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1996"
+procedure = "ftp75_cold_minus7c"
+units = "g/mi"
+co = 10.0
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-8(k)(1), 86.094-9(k)(1), 86.096-8(k); Table A94-16 40/80/100 % for 1994/1995/after 1995"
+note = "Nominal 20 F (-7 C) per Subpart C; gasoline only."
+
+[limit.us_coldco_ldt2_hldt]
+region = "US"
+standard = "Cold CO"
+class = "LLDT LVW>3750; HLDT"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1994"
+date_all = "1997"
+procedure = "ftp75_cold_minus7c"
+units = "g/mi"
+co = 12.5
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.094-9(k)(1),(2); 86.096-9(k)(1),(2)"
+
+[limit.us_sftp_t1_ldv_int]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDV; LDT1"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2000"
+date_all = "2002"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 0.65
+co_sc03 = 3.0
+co_us06 = 9.0
+co_composite = 3.4
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-8(e) Table A00-2; 86.000-9 Table A00-4; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldv_full]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDV; LDT1"
+durability = "10y/100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2000"
+date_all = "2002"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 0.91
+co_sc03 = 3.7
+co_us06 = 11.1
+co_composite = 4.2
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-8(e) Table A00-2; 86.000-9 Table A00-4; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt2_int]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT2"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2000"
+date_all = "2002"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 1.02
+co_sc03 = 3.9
+co_us06 = 11.6
+co_composite = 4.4
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-4; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt2_full]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT2"
+durability = "10y/100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2000"
+date_all = "2002"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 1.37
+co_sc03 = 4.9
+co_us06 = 14.6
+co_composite = 5.5
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-4; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt3_int]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT3"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2002"
+date_all = "2004"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 1.02
+co_sc03 = 3.9
+co_us06 = 11.6
+co_composite = 4.4
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-6; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt3_full]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT3"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2002"
+date_all = "2004"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 1.44
+co_sc03 = 5.6
+co_us06 = 16.9
+co_composite = 6.4
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-6; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt4_int]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT4"
+durability = "5y/50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2002"
+date_all = "2004"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 1.49
+co_sc03 = 4.4
+co_us06 = 13.2
+co_composite = 5.0
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-6; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_sftp_t1_ldt4_full]
+region = "US"
+standard = "Tier 1 SFTP"
+class = "LDT4"
+durability = "11y/120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2002"
+date_all = "2004"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 2.09
+co_sc03 = 6.4
+co_us06 = 19.3
+co_composite = 7.3
+label = "FACT"
+src = "cfr_2001_A"
+locator = "86.000-9 Table A00-6; phase-in 40/80/100 % over the three years from date_from"
+note = "NMHC+NOx composite = 0.35 FTP + 0.28 US06 + 0.37 SC03 (86.1811-04 Table S04-5 note a). CO stand-alone per cycle, or optional composite."
+
+[limit.us_nlev_ldv_ldt1_tlev_5k]
+region = "US"
+standard = "NLEV TLEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 3.4
+nox = 0.4
+nmog = 0.125
+hcho = 0.015
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-1; R99-8"
+note = "R99-8 first weight row prints '3751'; its values equal the 0-3750 row of R99-9, read as 0-3750 (INFERENCE)."
+
+[limit.us_nlev_ldv_ldt1_lev_5k]
+region = "US"
+standard = "NLEV LEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 3.4
+nox = 0.2
+nmog = 0.075
+hcho = 0.015
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-1; R99-8"
+note = "R99-8 first weight row prints '3751'; its values equal the 0-3750 row of R99-9, read as 0-3750 (INFERENCE)."
+
+[limit.us_nlev_ldv_ldt1_ulev_5k]
+region = "US"
+standard = "NLEV ULEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 1.7
+nox = 0.2
+nmog = 0.04
+hcho = 0.008
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-1; R99-8"
+note = "R99-8 first weight row prints '3751'; its values equal the 0-3750 row of R99-9, read as 0-3750 (INFERENCE)."
+
+[limit.us_nlev_ldv_ldt1_tlev_10k]
+region = "US"
+standard = "NLEV TLEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.2
+nox = 0.6
+nmog = 0.156
+hcho = 0.018
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-2; R99-9"
+
+[limit.us_nlev_ldv_ldt1_lev_10k]
+region = "US"
+standard = "NLEV LEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.2
+nox = 0.3
+nmog = 0.09
+hcho = 0.018
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-2; R99-9"
+
+[limit.us_nlev_ldv_ldt1_ulev_10k]
+region = "US"
+standard = "NLEV ULEV"
+class = "LDV; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 2.1
+nox = 0.3
+nmog = 0.055
+hcho = 0.011
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-2; R99-9"
+
+[limit.us_nlev_ldt2_tlev_5k]
+region = "US"
+standard = "NLEV TLEV"
+class = "LLDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.4
+nox = 0.7
+nmog = 0.16
+hcho = 0.018
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-8"
+
+[limit.us_nlev_ldt2_lev_5k]
+region = "US"
+standard = "NLEV LEV"
+class = "LLDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.4
+nox = 0.4
+nmog = 0.1
+hcho = 0.018
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-8"
+
+[limit.us_nlev_ldt2_ulev_5k]
+region = "US"
+standard = "NLEV ULEV"
+class = "LLDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 2.2
+nox = 0.4
+nmog = 0.05
+hcho = 0.009
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-8"
+
+[limit.us_nlev_ldt2_tlev_10k]
+region = "US"
+standard = "NLEV TLEV"
+class = "LLDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 5.5
+nox = 0.9
+nmog = 0.2
+hcho = 0.023
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-9"
+
+[limit.us_nlev_ldt2_lev_10k]
+region = "US"
+standard = "NLEV LEV"
+class = "LLDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 5.5
+nox = 0.5
+nmog = 0.13
+hcho = 0.023
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-9"
+
+[limit.us_nlev_ldt2_ulev_10k]
+region = "US"
+standard = "NLEV ULEV"
+class = "LLDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1999"
+procedure = "ftp75"
+units = "g/mi"
+co = 2.8
+nox = 0.5
+nmog = 0.07
+hcho = 0.013
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 / 86.1709-99 Table R99-9"
+
+[limit.us_nlev_fleet_nmog_ldv_ldt1]
+region = "US"
+standard = "NLEV fleet NMOG"
+class = "LDV; LLDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2001"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.075
+label = "FACT"
+src = "cfr_2005_R"
+locator = "Table R99-16 (All States Trading Region, 2001 and later)"
+note = "Northeast Trading Region (Table R99-15): 1999 0.148, 2000 0.095."
+
+[limit.us_nlev_fleet_nmog_ldt2]
+region = "US"
+standard = "NLEV fleet NMOG"
+class = "LLDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2001"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.1
+label = "FACT"
+src = "cfr_2005_R"
+locator = "Table R99-16"
+note = "Northeast Trading Region (Table R99-15): 1999 0.190, 2000 0.124."
+
+[limit.us_nlev_sftp_lev_ldv_ldt1]
+region = "US"
+standard = "NLEV LEV/ULEV SFTP"
+class = "LDV; LDT1"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2001"
+date_all = "2003"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 2.7
+co_us06 = 8.0
+nmhc_nox_us06 = 0.14
+nmhc_nox_sc03 = 0.2
+label = "FACT"
+src = "cfr_2005_R"
+locator = "86.1708-99 Table R99-7.2; phase-in (e)(2)(i) 2001-2003"
+note = "TLEVs and Tier 1 vehicles use Table R99-7.1, which equals the Tier 1 SFTP rows."
+
+[limit.us_t2_fleet_nox]
+region = "US"
+standard = "Tier 2 fleet NOx"
+class = "Tier 2 LDV/LDT/MDPV"
+durability = "10y/120000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2009"
+procedure = "ftp75"
+units = "g/mi"
+nox = 0.07
+label = "FACT"
+src = "cfr_2005_S"
+locator = "86.1811-04(d)(1)(i); phase-in S04-7 (LDV/LLDT 25/50/75/100 % 2004-2007), S04-8 (HLDT/MDPV 50/100 % 2008/2009)"
+note = "Per-vehicle limits are the bins (tier2_bin table). Useful life 86.1805-04(a): LDV/LDT1/LDT2 10 y/120,000 mi; HLDT/MDPV 11 y/120,000 mi; optional 15 y/150,000 mi (b)."
+
+[limit.us_t2_sftp_4k_ldv]
+region = "US"
+standard = "Tier 2 SFTP (4000 mi)"
+class = "LDV; LDT1"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 2.7
+co_us06 = 8.0
+nmhc_nox_us06 = 0.14
+nmhc_nox_sc03 = 0.2
+label = "FACT"
+src = "cfr_2005_S"
+locator = "86.1811-04 Table S04-4"
+note = "Full-life SFTP standards are derived by the formula in 86.1811-04(f)(2)."
+
+[limit.us_t2_sftp_4k_ldt2]
+region = "US"
+standard = "Tier 2 SFTP (4000 mi)"
+class = "LDT2"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 3.5
+co_us06 = 10.5
+nmhc_nox_us06 = 0.25
+nmhc_nox_sc03 = 0.27
+label = "FACT"
+src = "cfr_2005_S"
+locator = "86.1811-04 Table S04-4"
+note = "Full-life SFTP standards are derived by the formula in 86.1811-04(f)(2)."
+
+[limit.us_t2_sftp_4k_ldt3]
+region = "US"
+standard = "Tier 2 SFTP (4000 mi)"
+class = "LDT3"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 3.5
+co_us06 = 10.5
+nmhc_nox_us06 = 0.4
+nmhc_nox_sc03 = 0.31
+label = "FACT"
+src = "cfr_2005_S"
+locator = "86.1811-04 Table S04-4"
+note = "Full-life SFTP standards are derived by the formula in 86.1811-04(f)(2)."
+
+[limit.us_t2_sftp_4k_ldt4]
+region = "US"
+standard = "Tier 2 SFTP (4000 mi)"
+class = "LDT4"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 4.0
+co_us06 = 11.8
+nmhc_nox_us06 = 0.6
+nmhc_nox_sc03 = 0.44
+label = "FACT"
+src = "cfr_2005_S"
+locator = "86.1811-04 Table S04-4"
+note = "Full-life SFTP standards are derived by the formula in 86.1811-04(f)(2)."
+
+[limit.us_t3_fleet]
+region = "US"
+standard = "Tier 3 fleet NMOG+NOx"
+class = "LDV/LDT/MDPV"
+durability = "15y/150000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2017"
+date_all = "2025"
+procedure = "ftp75"
+units = "g/mi"
+nmog_nox = 0.03
+nmog_nox_sftp = 0.05
+label = "FACT"
+src = "cfr_86_1811_17"
+locator = "86.1811-17 Table 1 to (b)(2); footnote 1: 0.026 g/mi for 120,000 mi/10 y LDV/LDT1 test groups"
+note = "SFTP value is the US06/SC03 composite fleet average. Per-vehicle FELs are bins 160..0 (Table 2)."
+
+[limit.us_t3_per_vehicle]
+region = "US"
+standard = "Tier 3 per-vehicle"
+class = "LDV/LDT/MDPV"
+durability = "15y/150000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2017"
+date_all = "2025"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.2
+pm = 0.003
+hcho = 0.004
+pm_us06 = 0.006
+label = "FACT"
+src = "cfr_86_1811_17"
+locator = "86.1811-17 Table 1 to (b)(2); bins Table 2 ((b)(4)(i)); cold CO (g)(1) 10.0 LDV/LDT1, 12.5 LDT2-4"
+note = "CO 4.2 is the Bin 160 FTP CO; lower bins are tighter (Bin 125 2.1; Bin 70/50 1.7; Bin 30/20 1.0)."
+
+[limit.us_t4_fleet]
+region = "US"
+standard = "Tier 4 fleet NMOG+NOx"
+class = "light-duty program vehicles"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2027"
+date_all = "2032"
+procedure = "ftp75"
+units = "mg/mi"
+nmog_nox = 15.0
+label = "FACT"
+src = "cfr_86_1811_27"
+locator = "86.1811-27 Table 1 to (b)(2), footnote b; phase-in Table 3 to (b)(6)(i): 25/23/21/19/17/15 mg/mi for 2027-2032"
+note = "Bins apply on FTP, US06, SC03 and HFET (Table 2 to (b)(4)(ii)). At -7 C, fleet NMOG+NOx is 300 mg/mi ((c)(3)(i)). Final rule published 18 Apr 2024 (FR doc 2024-06214)."
+
+[limit.us_t4_per_vehicle]
+region = "US"
+standard = "Tier 4 per-vehicle"
+class = "light-duty program vehicles"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2027"
+date_all = "2032"
+procedure = "ftp75"
+units = "mg/mi (PM, HCHO); g/mi (CO)"
+co = 1.7
+pm = 0.5
+co_us06 = 9.6
+hcho = 4.0
+label = "FACT"
+src = "cfr_86_1811_27"
+locator = "86.1811-27 Table 1 to (b)(2), footnotes c-e; -7 C PM 0.5 mg/mi (c)(3)(ii), CO 10.0 g/mi (c)(3)(iii)"
+note = "PM applies on FTP and US06 (not SC03/HFET). HCHO on FTP only. Units are mixed exactly as the source states them."
+
+[limit.ca_1984_pc]
+region = "US-CA"
+standard = "CA 1984-1987"
+class = "PC"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1984"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 7.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 0.7
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(1); fn 3 parenthesised HC = total HC; fn 5 optional set"
+note = "100k options: Opt 1 0.39/7.0/1.0; Opt 2 0.46/8.3/1.0."
+
+[limit.ca_1984_ldt_eiw0_3999]
+region = "US-CA"
+standard = "CA 1984-1987"
+class = "LDT EIW 0-3999"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1984"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 9.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 1.0
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(1)"
+
+[limit.ca_1984_ldt_eiw4000_5999]
+region = "US-CA"
+standard = "CA 1984-1987"
+class = "LDT EIW 4000-5999"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1984"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.5
+co = 9.0
+nox = 1.0
+nmhc = 0.5
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(1)"
+note = "Option 1 at 100k: 0.50/9.0/1.5."
+
+[limit.ca_1988_pc]
+region = "US-CA"
+standard = "CA 1988"
+class = "PC"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1988"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 7.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 0.7
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(2)"
+
+[limit.ca_1988_ldt_lvw0_3750]
+region = "US-CA"
+standard = "CA 1988"
+class = "LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1988"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 9.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 1.0
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(2)"
+
+[limit.ca_1988_ldt_lvw3751_5750]
+region = "US-CA"
+standard = "CA 1988"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1988"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.5
+co = 9.0
+nox = 1.0
+nmhc = 0.5
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(d)(2)"
+
+[limit.ca_1989_pc]
+region = "US-CA"
+standard = "CA 1989-1992"
+class = "PC"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1989"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 7.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 0.7
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(e)(1); fn 3 HWFET NOx <= 1.33x PC standard (2.00x LDT); fn 4 in-use NOx 0.55 for the 0.4 standard"
+
+[limit.ca_1989_ldt_lvw0_3750]
+region = "US-CA"
+standard = "CA 1989-1992"
+class = "LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1989"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.41
+co = 9.0
+nox = 0.4
+nmhc = 0.39
+nox_optional = 0.7
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(e)(1); fn 7: optional NOx 1.0 for MY1989"
+
+[limit.ca_1989_ldt_lvw3751_5750]
+region = "US-CA"
+standard = "CA 1989-1992"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1989"
+procedure = "ftp75"
+units = "g/mi"
+thc = 0.5
+co = 9.0
+nox = 1.0
+nmhc = 0.5
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(e)(1)"
+note = "Option 1 at 100k: 0.50/9.0/1.5."
+
+[limit.ca_tier1_pc_ldt1_50k]
+region = "US-CA"
+standard = "CA Tier 1"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1993"
+date_all = "1995"
+procedure = "ftp75"
+units = "g/mi"
+co = 3.4
+nox = 0.4
+nmhc = 0.25
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(f)(2) (1995-2003); (f)(1) 1993-94 phase-in; source cells carry footnote markers (0.4^4)"
+
+[limit.ca_tier1_pc_ldt1_100k]
+region = "US-CA"
+standard = "CA Tier 1"
+class = "PC; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1993"
+date_all = "1995"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.2
+nox = 0.6
+nmhc = 0.31
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(f)(2); NOx cells 0.6^9 / 0.97^9: fn 9 = 100k NOx applies from MY1996"
+
+[limit.ca_tier1_ldt2_50k]
+region = "US-CA"
+standard = "CA Tier 1"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1993"
+date_all = "1995"
+procedure = "ftp75"
+units = "g/mi"
+co = 4.4
+nox = 0.7
+nmhc = 0.32
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(f)(2) (1995-2003); (f)(1) 1993-94 phase-in; source cells carry footnote markers (0.4^4)"
+
+[limit.ca_tier1_ldt2_100k]
+region = "US-CA"
+standard = "CA Tier 1"
+class = "LDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1993"
+date_all = "1995"
+procedure = "ftp75"
+units = "g/mi"
+co = 5.5
+nox = 0.97
+nmhc = 0.4
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(f)(2); NOx cells 0.6^9 / 0.97^9: fn 9 = 100k NOx applies from MY1996"
+
+[limit.ca_lev1_pc_ldt1_tlev_5k]
+region = "US-CA"
+standard = "CA LEV I TLEV"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 3.4
+nox = 0.4
+nmog = 0.125
+hcho_mg = 15
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_pc_ldt1_tlev_10k]
+region = "US-CA"
+standard = "CA LEV I TLEV"
+class = "PC; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.2
+nox = 0.6
+nmog = 0.156
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_pc_ldt1_lev_5k]
+region = "US-CA"
+standard = "CA LEV I LEV"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 3.4
+nox = 0.2
+nmog = 0.075
+hcho_mg = 15
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_pc_ldt1_lev_10k]
+region = "US-CA"
+standard = "CA LEV I LEV"
+class = "PC; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.2
+nox = 0.3
+nmog = 0.09
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_pc_ldt1_ulev_5k]
+region = "US-CA"
+standard = "CA LEV I ULEV"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 1.7
+nox = 0.2
+nmog = 0.04
+hcho_mg = 8
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_pc_ldt1_ulev_10k]
+region = "US-CA"
+standard = "CA LEV I ULEV"
+class = "PC; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 2.1
+nox = 0.3
+nmog = 0.055
+hcho_mg = 11
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_tlev_5k]
+region = "US-CA"
+standard = "CA LEV I TLEV"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.4
+nox = 0.7
+nmog = 0.16
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_tlev_10k]
+region = "US-CA"
+standard = "CA LEV I TLEV"
+class = "LDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 5.5
+nox = 0.9
+nmog = 0.2
+hcho_mg = 23
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_lev_5k]
+region = "US-CA"
+standard = "CA LEV I LEV"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.4
+nox = 0.4
+nmog = 0.1
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_lev_10k]
+region = "US-CA"
+standard = "CA LEV I LEV"
+class = "LDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 5.5
+nox = 0.5
+nmog = 0.13
+hcho_mg = 23
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_ulev_5k]
+region = "US-CA"
+standard = "CA LEV I ULEV"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 2.2
+nox = 0.4
+nmog = 0.05
+hcho_mg = 9
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_lev1_ldt2_ulev_10k]
+region = "US-CA"
+standard = "CA LEV I ULEV"
+class = "LDT LVW 3751-5750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1992"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 2.8
+nox = 0.5
+nmog = 0.07
+hcho_mg = 13
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(1) table; HCHO from (e)(3)"
+note = "TLEV allowed through MY2003; LEV/ULEV through MY2006. Note 8 to (g)(1) adds a 50 F test."
+
+[limit.ca_fleet_nmog_pc_ldt1_1994]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1994"
+date_to = "1994"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.25
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1994]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1994"
+date_to = "1994"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.32
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_1995]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1995"
+date_to = "1995"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.231
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1995]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1995"
+date_to = "1995"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.295
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_1996]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1996"
+date_to = "1996"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.225
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1996]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1996"
+date_to = "1996"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.287
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_1997]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1997"
+date_to = "1997"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.202
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1997]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1997"
+date_to = "1997"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.26
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_1998]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1998"
+date_to = "1998"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.157
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1998]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1998"
+date_to = "1998"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.205
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_1999]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1999"
+date_to = "1999"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.113
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_1999]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "1999"
+date_to = "1999"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.15
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_2000]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2000"
+date_to = "2000"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.073
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_ldt2_2000]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2000"
+date_to = "2000"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.099
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(g)(2) table"
+
+[limit.ca_fleet_nmog_pc_ldt1_2001]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2001"
+date_to = "2001"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.07
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2001]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2001"
+date_to = "2001"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.098
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2002]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2002"
+date_to = "2002"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.068
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2002]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2002"
+date_to = "2002"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.095
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2003]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2003"
+date_to = "2003"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.062
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2003]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2003"
+date_to = "2003"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.093
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2004]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2004"
+date_to = "2004"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.053
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2004]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2004"
+date_to = "2004"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.085
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2005]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2005"
+date_to = "2005"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.049
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2005]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2005"
+date_to = "2005"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.076
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2006]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2006"
+date_to = "2006"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.046
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2006]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2006"
+date_to = "2006"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.062
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2007]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2007"
+date_to = "2007"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.043
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2007]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2007"
+date_to = "2007"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.055
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2008]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2008"
+date_to = "2008"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.04
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2008]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2008"
+date_to = "2008"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.05
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2009]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2009"
+date_to = "2009"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.038
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2009]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2009"
+date_to = "2009"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.047
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_pc_ldt1_2010]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2010"
+date_to = "2014"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.035
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_fleet_nmog_ldt2_2010]
+region = "US-CA"
+standard = "CA fleet NMOG"
+class = "LDT LVW 3751-5750 (LDT 3751 LVW-8500 GVW from 2001)"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "fleet_avg"
+date_kind = "model_year"
+date_from = "2010"
+date_to = "2014"
+procedure = "ftp75"
+units = "g/mi"
+nmog = 0.043
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(b)(1)(A) table; 2010 value applies 2010-2014"
+
+[limit.ca_sftp_lev_4k_pc_ldt1]
+region = "US-CA"
+standard = "CA LEV/ULEV/SULEV SFTP"
+class = "PC; LDT LVW 0-3750"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2001"
+date_all = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 2.7
+co_us06 = 8.0
+nmhc_nox_us06 = 0.14
+nmhc_nox_sc03 = 0.2
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(r) table; phase-in (r)(9)a: PC/LDT 25/50/85/100 % for 2001/2002/2003/2004"
+
+[limit.ca_sftp_lev_4k_ldt2]
+region = "US-CA"
+standard = "CA LEV/ULEV/SULEV SFTP"
+class = "LDT LVW 3751-5750"
+durability = "4000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2001"
+date_all = "2004"
+procedure = "us06_sc03"
+units = "g/mi"
+co_sc03 = 3.5
+co_us06 = 10.5
+nmhc_nox_us06 = 0.25
+nmhc_nox_sc03 = 0.27
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(r) table; phase-in (r)(9)a: PC/LDT 25/50/85/100 % for 2001/2002/2003/2004"
+
+[limit.ca_sftp_tier1_pc_ldt1_5k]
+region = "US-CA"
+standard = "CA SFTP (non-LEV)"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2001"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 0.65
+co_sc03 = 3.0
+co_us06 = 9.0
+co_composite = 3.4
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(q) table (LDT 3751-5750 rows not extracted)"
+note = "Same values as federal Tier 1 SFTP."
+
+[limit.ca_sftp_tier1_pc_ldt1_10k]
+region = "US-CA"
+standard = "CA SFTP (non-LEV)"
+class = "PC; LDT LVW 0-3750"
+durability = "100000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2001"
+procedure = "sftp_composite"
+units = "g/mi"
+nmhc_nox = 0.91
+co_sc03 = 3.7
+co_us06 = 11.1
+co_composite = 4.2
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(q) table (LDT 3751-5750 rows not extracted)"
+note = "Same values as federal Tier 1 SFTP."
+
+[limit.ca_coldco_pc_ldt1]
+region = "US-CA"
+standard = "CA cold CO"
+class = "PC; LDT LVW 0-3750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+procedure = "ftp75_cold_minus7c"
+units = "g/mi"
+co = 10.0
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(p) table"
+
+[limit.ca_coldco_ldt2]
+region = "US-CA"
+standard = "CA cold CO"
+class = "LDT LVW 3751-5750"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "1996"
+procedure = "ftp75_cold_minus7c"
+units = "g/mi"
+co = 12.5
+label = "FACT"
+src = "ccr_1960_1"
+locator = "13 CCR 1960.1(p) table"
+
+[limit.ca_lev2_lev_5k]
+region = "US-CA"
+standard = "CA LEV II LEV"
+class = "PC; LDT <=8500 GVWR"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 3.4
+nox = 0.05
+nmog = 0.075
+hcho_mg = 15
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_lev_option_1_5k]
+region = "US-CA"
+standard = "CA LEV II LEV Option 1"
+class = "PC; LDT <=8500 GVWR"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 3.4
+nox = 0.07
+nmog = 0.075
+hcho_mg = 15
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_ulev_5k]
+region = "US-CA"
+standard = "CA LEV II ULEV"
+class = "PC; LDT <=8500 GVWR"
+durability = "50000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 1.7
+nox = 0.05
+nmog = 0.04
+hcho_mg = 8
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_lev_12k]
+region = "US-CA"
+standard = "CA LEV II LEV"
+class = "PC; LDT <=8500 GVWR"
+durability = "120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.2
+nox = 0.07
+pm = 0.01
+nmog = 0.09
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_lev_option_1_12k]
+region = "US-CA"
+standard = "CA LEV II LEV Option 1"
+class = "PC; LDT <=8500 GVWR"
+durability = "120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 4.2
+nox = 0.1
+pm = 0.01
+nmog = 0.09
+hcho_mg = 18
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_ulev_12k]
+region = "US-CA"
+standard = "CA LEV II ULEV"
+class = "PC; LDT <=8500 GVWR"
+durability = "120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 2.1
+nox = 0.07
+pm = 0.01
+nmog = 0.055
+hcho_mg = 11
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.ca_lev2_sulev_12k]
+region = "US-CA"
+standard = "CA LEV II SULEV"
+class = "PC; LDT <=8500 GVWR"
+durability = "120000mi"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "model_year"
+date_from = "2004"
+date_all = "2007"
+procedure = "ftp75"
+units = "g/mi (HCHO mg/mi)"
+co = 1.0
+nox = 0.02
+pm = 0.01
+nmog = 0.01
+hcho_mg = 4
+label = "FACT"
+src = "ccr_1961"
+locator = "13 CCR 1961(a)(1) table; phase-in (b)(2) 25/50/75/100 % for 2004-2007; SFTP via (a)(7) = 1960.1(r)"
+note = "150,000 mi optional with the 120,000 mi values."
+
+[limit.eu_r1504_rw0_1020]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 0-1020 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 58.0
+hc_nox = 19.0
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw1020_1250]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 1020-1250 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 67.0
+hc_nox = 20.5
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw1250_1470]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 1250-1470 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 76.0
+hc_nox = 22.0
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw1470_1700]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 1470-1700 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 84.0
+hc_nox = 23.5
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw1700_1930]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 1700-1930 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 93.0
+hc_nox = 25.0
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw1930_2150]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 1930-2150 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 101.0
+hc_nox = 26.5
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_r1504_rw2150_up]
+region = "EU"
+standard = "ECE R15-04 (83/351/EEC)"
+class = "M1 reference mass 2150-up kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+procedure = "ece15x4"
+units = "g/test"
+co = 110.0
+hc_nox = 28.0
+label = "FACT"
+src = "eu_83_351"
+locator = "83/351/EEC Annex I 5.2.1.1.4 table"
+note = "Application dates not extracted (UNKNOWN)."
+
+[limit.eu_8876_gt2000]
+region = "EU"
+standard = "88/76/EEC"
+class = "M1 petrol >2000 cm3"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1988-10-01"
+date_all = "1989-10-01"
+date_optional = true
+procedure = "ece15x4"
+units = "g/test"
+co = 25.0
+nox = 3.5
+hc_nox = 6.5
+label = "FACT"
+src = "eu_88_76"
+locator = "88/76/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex 5.2.1.1.4 table"
+note = "Art. 2 says Member States 'may' refuse or prohibit from these dates, so they are optional, not mandatory. UK application dates UNKNOWN."
+
+[limit.eu_8876_1400_2000]
+region = "EU"
+standard = "88/76/EEC"
+class = "M1 petrol 1400-2000 cm3"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1991-10-01"
+date_all = "1993-10-01"
+date_optional = true
+procedure = "ece15x4"
+units = "g/test"
+co = 30.0
+hc_nox = 8.0
+label = "FACT"
+src = "eu_88_76"
+locator = "88/76/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex 5.2.1.1.4 table"
+note = "Art. 2 says Member States 'may' refuse or prohibit from these dates, so they are optional, not mandatory. UK application dates UNKNOWN."
+
+[limit.eu_8876_lt1400]
+region = "EU"
+standard = "88/76/EEC"
+class = "M1 petrol <1400 cm3"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1990-10-01"
+date_all = "1991-10-01"
+date_optional = true
+procedure = "ece15x4"
+units = "g/test"
+co = 45.0
+nox = 6.0
+hc_nox = 15.0
+label = "FACT"
+src = "eu_88_76"
+locator = "88/76/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex 5.2.1.1.4 table"
+note = "Art. 2 says Member States 'may' refuse or prohibit from these dates, so they are optional, not mandatory. UK application dates UNKNOWN. For <1400 cm3, 89/458/EEC set CO 19 / HC+NOx 5 g/test (COP 22 / 5.8), new types 1992-07-01, all 1992-12-31."
+
+[limit.eu_euro1_m1]
+region = "EU"
+standard = "Euro 1 (91/441/EEC)"
+class = "M1 <=6 seats, <=2500 kg"
+durability = "80000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1992-07-01"
+date_all = "1992-12-31"
+procedure = "nedc_40s"
+units = "g/km"
+co = 2.72
+hc_nox = 0.97
+label = "FACT"
+src = "eu_91_441"
+locator = "91/441/EEC Art. 2(2),(3); Annex I 5.3.1.4; Type V 80 000 km (Annex VIII)"
+note = "Type II idle CO for vehicles not subject to Type I: <=3.5 % at setting, <=4.5 % across adjustment range (5.3.2.2)."
+
+[limit.eu_euro1_m1_cop]
+region = "EU"
+standard = "Euro 1 COP (91/441/EEC)"
+class = "M1 <=6 seats, <=2500 kg"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cop"
+date_kind = "new_types"
+date_from = "1992-07-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 3.16
+hc_nox = 1.13
+label = "FACT"
+src = "eu_91_441"
+locator = "91/441/EEC Annex I 7.1.1.1"
+
+[limit.eu_euro1_n1_i]
+region = "EU"
+standard = "Euro 1 (93/59/EEC)"
+class = "N1 class I (RW<=1250 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1993-10-01"
+date_all = "1994-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 2.72
+hc_nox = 0.97
+label = "FACT"
+src = "eu_93_59"
+locator = "93/59/EEC Annex item 8 (5.3.1.4 table, footnotes 2-3); Art. 2 dates"
+note = "M vehicles with >6 seats or >2500 kg max mass use these N1 limits (footnote 3). An Explorer-class M1 would fall here (INFERENCE)."
+
+[limit.eu_euro1_n1_ii]
+region = "EU"
+standard = "Euro 1 (93/59/EEC)"
+class = "N1 class II (1250<RW<=1700 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1993-10-01"
+date_all = "1994-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 5.17
+hc_nox = 1.4
+label = "FACT"
+src = "eu_93_59"
+locator = "93/59/EEC Annex item 8 (5.3.1.4 table, footnotes 2-3); Art. 2 dates"
+note = "M vehicles with >6 seats or >2500 kg max mass use these N1 limits (footnote 3). An Explorer-class M1 would fall here (INFERENCE)."
+
+[limit.eu_euro1_n1_iii]
+region = "EU"
+standard = "Euro 1 (93/59/EEC)"
+class = "N1 class III (RW>1700 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1993-10-01"
+date_all = "1994-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 6.9
+hc_nox = 1.7
+label = "FACT"
+src = "eu_93_59"
+locator = "93/59/EEC Annex item 8 (5.3.1.4 table, footnotes 2-3); Art. 2 dates"
+note = "M vehicles with >6 seats or >2500 kg max mass use these N1 limits (footnote 3). An Explorer-class M1 would fall here (INFERENCE)."
+
+[limit.eu_euro2_m1]
+region = "EU"
+standard = "Euro 2 (94/12/EC)"
+class = "M1 <=6 seats, <=2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1996-01-01"
+date_all = "1997-01-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 2.2
+hc_nox = 0.5
+label = "FACT"
+src = "eu_94_12"
+locator = "94/12/EC Art. 2(2),(3); Annex item 3 (5.3.1.4)"
+
+[limit.eu_euro2_n1_i]
+region = "EU"
+standard = "Euro 2 (96/69/EC)"
+class = "N1 class I (RW<=1250 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1997-01-01"
+date_all = "1997-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 2.2
+hc_nox = 0.5
+label = "FACT"
+src = "eu_96_69"
+locator = "96/69/EC Annex (5.3.1.4 table, petrol columns); Art. 2(2),(3)"
+
+[limit.eu_euro2_n1_ii]
+region = "EU"
+standard = "Euro 2 (96/69/EC)"
+class = "N1 class II (1250<RW<=1700 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1998-01-01"
+date_all = "1998-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 4.0
+hc_nox = 0.6
+label = "FACT"
+src = "eu_96_69"
+locator = "96/69/EC Annex (5.3.1.4 table, petrol columns); Art. 2(2),(3)"
+
+[limit.eu_euro2_n1_iii]
+region = "EU"
+standard = "Euro 2 (96/69/EC)"
+class = "N1 class III (RW>1700 kg); M >6 seats or >2500 kg"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1998-01-01"
+date_all = "1998-10-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 5.0
+hc_nox = 0.7
+label = "FACT"
+src = "eu_96_69"
+locator = "96/69/EC Annex (5.3.1.4 table, petrol columns); Art. 2(2),(3)"
+
+[limit.eu_euro3_m1_n1i]
+region = "EU"
+standard = "Euro 3 (98/69/EC row A)"
+class = "M1 <=2500 kg; N1 class I (RW<=1305 kg)"
+durability = "80000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2000-01-01"
+date_all = "2001-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.2
+co = 2.3
+nox = 0.15
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row A(2000)"
+note = "Type V 80 000 km."
+
+[limit.eu_euro3_n1ii]
+region = "EU"
+standard = "Euro 3 (98/69/EC row A)"
+class = "N1 class II (1305<RW<=1760 kg); M >2500 kg"
+durability = "80000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2001-01-01"
+date_all = "2002-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.25
+co = 4.17
+nox = 0.18
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row A(2000)"
+note = "M vehicles >2500 kg follow the N1 class by reference mass and the later dates (Art. 2, footnotes 6-7)."
+
+[limit.eu_euro3_n1iii]
+region = "EU"
+standard = "Euro 3 (98/69/EC row A)"
+class = "N1 class III (RW>1760 kg); M >2500 kg"
+durability = "80000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2001-01-01"
+date_all = "2002-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.29
+co = 5.22
+nox = 0.21
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row A(2000)"
+note = "M vehicles >2500 kg follow the N1 class by reference mass and the later dates (Art. 2, footnotes 6-7)."
+
+[limit.eu_euro4_m1_n1i]
+region = "EU"
+standard = "Euro 4 (98/69/EC row B)"
+class = "M1 <=2500 kg; N1 class I (RW<=1305 kg)"
+durability = "100000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2005-01-01"
+date_all = "2006-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.1
+co = 1.0
+nox = 0.08
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row B(2005)"
+note = "In-service conformity 5 y/100 000 km from 2005 (98/69 section 8 text); Type V distance not re-read."
+
+[limit.eu_euro4_n1ii]
+region = "EU"
+standard = "Euro 4 (98/69/EC row B)"
+class = "N1 class II (1305<RW<=1760 kg); M >2500 kg"
+durability = "100000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2006-01-01"
+date_all = "2007-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.13
+co = 1.81
+nox = 0.1
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row B(2005)"
+note = "M vehicles >2500 kg follow the N1 class by reference mass and the later dates (Art. 2, footnotes 6-7)."
+
+[limit.eu_euro4_n1iii]
+region = "EU"
+standard = "Euro 4 (98/69/EC row B)"
+class = "N1 class III (RW>1760 kg); M >2500 kg"
+durability = "100000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2006-01-01"
+date_all = "2007-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.16
+co = 2.27
+nox = 0.11
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Art. 2; Annex I 5.3.1.4 row B(2005)"
+note = "M vehicles >2500 kg follow the N1 class by reference mass and the later dates (Art. 2, footnotes 6-7)."
+
+[limit.eu_type6_m1]
+region = "EU"
+standard = "Type VI -7 C (98/69/EC)"
+class = "M1 <=6 seats, <=2500 kg; N1 class I"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2002-01-01"
+procedure = "ece15x4_minus7c"
+units = "g/km"
+thc = 1.8
+co = 15.0
+label = "FACT"
+src = "eu_98_69"
+locator = "98/69/EC Annex I 5.3.5.2; footnote 8 (new types from 1 Jan 2002)"
+note = "780 s urban part only at 266 K, sampling from cranking."
+
+[limit.eu_type6_ii]
+region = "EU"
+standard = "Type VI -7 C (715/2007 Table 4)"
+class = "N1 class II"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2009-09-01"
+procedure = "ece15x4_minus7c"
+units = "g/km"
+thc = 2.7
+co = 24.0
+label = "FACT"
+src = "eu_715_2007"
+locator = "715/2007 Annex I Table 4"
+note = "Date is the Euro 5 new-type date (INFERENCE); 98/69 footnote 9 promised class II/III limits by 2003 but they were not extracted."
+
+[limit.eu_type6_iii]
+region = "EU"
+standard = "Type VI -7 C (715/2007 Table 4)"
+class = "N1 class III"
+durability = "none"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2009-09-01"
+procedure = "ece15x4_minus7c"
+units = "g/km"
+thc = 3.2
+co = 30.0
+label = "FACT"
+src = "eu_715_2007"
+locator = "715/2007 Annex I Table 4"
+note = "Date is the Euro 5 new-type date (INFERENCE); 98/69 footnote 9 promised class II/III limits by 2003 but they were not extracted."
+
+[limit.eu_euro5_m_n1i]
+region = "EU"
+standard = "Euro 5 (715/2007 Table 1)"
+class = "M; N1 class I (RM<=1305 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2009-09-01"
+date_all = "2011-01-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 5.0
+label = "FACT"
+src = "eu_715_2007"
+locator = "715/2007 Art. 10(2),(3) (N1 II/III one year later); Annex I Table 1 PI columns"
+note = "PM applies to PI direct injection only. 4.5 mg/km under the PMP protocol (459/2012)."
+
+[limit.eu_euro5_n1ii]
+region = "EU"
+standard = "Euro 5 (715/2007 Table 1)"
+class = "N1 class II (1305<RM<=1760 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2010-09-01"
+date_all = "2012-01-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 130.0
+co = 1810.0
+nox = 75.0
+nmhc = 90.0
+pm = 5.0
+label = "FACT"
+src = "eu_715_2007"
+locator = "715/2007 Art. 10(2),(3) (N1 II/III one year later); Annex I Table 1 PI columns"
+note = "PM applies to PI direct injection only. 4.5 mg/km under the PMP protocol (459/2012)."
+
+[limit.eu_euro5_n1iii]
+region = "EU"
+standard = "Euro 5 (715/2007 Table 1)"
+class = "N1 class III (RM>1760 kg); N2"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2010-09-01"
+date_all = "2012-01-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 160.0
+co = 2270.0
+nox = 82.0
+nmhc = 108.0
+pm = 5.0
+label = "FACT"
+src = "eu_715_2007"
+locator = "715/2007 Art. 10(2),(3) (N1 II/III one year later); Annex I Table 1 PI columns"
+note = "PM applies to PI direct injection only. 4.5 mg/km under the PMP protocol (459/2012)."
+
+[limit.eu_euro6_m_n1i]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012)"
+class = "M; N1 class I (RM<=1305 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2014-09-01"
+date_all = "2015-09-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012"
+locator = "459/2012 Annex I replacing 715/2007 Table 2 (PI columns); dates 715/2007 Art. 10(4),(5)"
+note = "PM/PN apply to PI direct injection only; PN 6.0e12 option for 3 years (note 3). WLTP (2017/1151): new types from 2017-09-01, all from 2018-09-01 (M1, M2, N1 I); N1 II/III one year later."
+
+[limit.eu_euro6_n1ii]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012)"
+class = "N1 class II (1305<RM<=1760 kg)"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2015-09-01"
+date_all = "2016-09-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 130.0
+co = 1810.0
+nox = 75.0
+nmhc = 90.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012"
+locator = "459/2012 Annex I replacing 715/2007 Table 2 (PI columns); dates 715/2007 Art. 10(4),(5)"
+note = "PM/PN apply to PI direct injection only; PN 6.0e12 option for 3 years (note 3). WLTP (2017/1151): new types from 2017-09-01, all from 2018-09-01 (M1, M2, N1 I); N1 II/III one year later."
+
+[limit.eu_euro6_n1iii]
+region = "EU"
+standard = "Euro 6 (715/2007 Table 2 as amended by 459/2012)"
+class = "N1 class III (RM>1760 kg); N2"
+durability = "160000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2015-09-01"
+date_all = "2016-09-01"
+procedure = "nedc_cold"
+units = "mg/km (PN #/km)"
+thc = 160.0
+co = 2270.0
+nox = 82.0
+nmhc = 108.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_459_2012"
+locator = "459/2012 Annex I replacing 715/2007 Table 2 (PI columns); dates 715/2007 Art. 10(4),(5)"
+note = "PM/PN apply to PI direct injection only; PN 6.0e12 option for 3 years (note 3). WLTP (2017/1151): new types from 2017-09-01, all from 2018-09-01 (M1, M2, N1 I); N1 II/III one year later."
+
+[limit.eu_euro7_m1_n1i]
+region = "EU"
+standard = "Euro 7 (2024/1257 Annex I Table 1)"
+class = "M1; N1 class I (MRO<=1280 kg)"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2026-11-29"
+date_all = "2027-11-29"
+procedure = "wltc_rde"
+units = "mg/km (PN10 #/km)"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "eu_2024_1257"
+locator = "2024/1257 Annex I Table 1 PI columns; application-date article, paragraphs 4 (new types) and 5 (all new M1/N1)"
+note = "PN counts particles >= 10 nm (PN10). N1 II/III values as Euro 6 with MRO splits 1280/1735 kg (not given separate rows)."
+
+[limit.au_adr27]
+region = "AU"
+standard = "ADR 27A/27B/27C"
+class = "petrol passenger car"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "all_new"
+date_from = "1976-07-01"
+procedure = "ftp72"
+units = "g/km"
+thc = 2.1
+co = 24.2
+nox = 1.9
+label = "FACT"
+src = "au_summary_2024"
+locator = "Department summary table (Dec 2023): 27A 1/7/1976, 27B 1/1/1982, 27C 1/1/1983, US '72 FTP"
+
+[limit.au_adr3700]
+region = "AU"
+standard = "ADR 37/00"
+class = "petrol passenger car and derivatives"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "all_new"
+date_from = "1986-02-01"
+procedure = "ftp75"
+units = "g/km"
+thc = 0.93
+co = 9.3
+nox = 1.93
+label = "FACT"
+src = "au_summary_2024"
+locator = "Department summary table (US '75 FTP)"
+note = "Date conflict: Administrator's Circular 37-1-1 (June 1985) says vehicles made on or after 1 Jan 1986 must comply (optional from 1 Jul 1985). Primary ADR 37/00 text not retrieved."
+
+[limit.au_adr3701]
+region = "AU"
+standard = "ADR 37/01"
+class = "petrol passenger car and derivatives"
+durability = "80000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "1997-01-01"
+date_all = "1999-01-01"
+procedure = "ftp75"
+units = "g/km"
+thc = 0.26
+co = 2.1
+nox = 0.63
+evap_g_test = 2.0
+label = "FACT"
+src = "au_summary_2024"
+locator = "Department summary table; 80 000 km durability and 2 g evaporative limit from the Comparative Vehicle Emissions Study (DoTRS, Feb 2001)"
+note = "Primary ADR 37/01 text not retrieved."
+
+[limit.au_adr3600]
+region = "AU"
+standard = "ADR 36/00"
+class = "heavier 4WD and light commercial (before 2003)"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "all_new"
+procedure = "unknown"
+units = "unknown"
+label = "UNKNOWN"
+src = "au_cves_2001"
+locator = "Comparative Vehicle Emissions Study: limits 'expressed in different units'; no catalyst or evap requirement; covered by ADR 79/00 from 2003"
+
+[limit.au_adr7900]
+region = "AU"
+standard = "ADR 79/00 (Euro 2, UN R83/04)"
+class = "M1, N1 <=3.5 t GVM"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2003-01-01"
+date_all = "2004-01-01"
+procedure = "nedc_40s"
+units = "g/km"
+co = 2.2
+hc_nox = 0.5
+label = "FACT"
+src = "au_adr7900"
+locator = "ADR 79/00 cl. 2.2.3-2.2.4, 6.1"
+note = "Summary splits HC 0.25 / NOx 0.25 'indicative only'. N1 classes take R83/04 class limits (INFERENCE)."
+
+[limit.au_adr7901]
+region = "AU"
+standard = "ADR 79/01 (Euro 3, UN R83/05 row A)"
+class = "M1, N1 <=3.5 t GVM"
+durability = "80000km"
+durability_label = "INFERENCE"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2005-01-01"
+date_all = "2006-01-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.2
+co = 2.3
+nox = 0.15
+label = "FACT"
+src = "au_adr7901"
+locator = "ADR 79/01 cl. 2.2.1-2.2.2, 6.2.1"
+
+[limit.au_adr7902]
+region = "AU"
+standard = "ADR 79/02 (Euro 4, UN R83/05 row B)"
+class = "M1, N1 <=3.5 t GVM"
+durability = "5y/100000km"
+durability_label = "FACT"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2008-07-01"
+date_all = "2010-07-01"
+procedure = "nedc_cold"
+units = "g/km"
+thc = 0.1
+co = 1.0
+nox = 0.08
+label = "FACT"
+src = "au_adr7902"
+locator = "ADR 79/02 cl. 2.2, 4.1.1"
+
+[limit.au_adr7903]
+region = "AU"
+standard = "ADR 79/03 (Euro 5 core, UN R83/06)"
+class = "M, N <=3.5 t GVM"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2013-11-01"
+procedure = "nedc_cold"
+units = "mg/km"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+label = "FACT"
+src = "au_adr7903"
+locator = "ADR 79/03 cl. 2.2 (new models only), 5.4, 6.1; summary table"
+note = "Units mg/km. PM 5 mg/km allowed on the old R83/05 protocol (cl. 5.4). PM applies to PI-DI only."
+
+[limit.au_adr7904]
+region = "AU"
+standard = "ADR 79/04 (Euro 5, UN R83/06)"
+class = "M, N <=3.5 t GVM"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "all_new"
+date_all = "2016-11-01"
+procedure = "nedc_cold"
+units = "mg/km"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+label = "FACT"
+src = "au_adr7904"
+locator = "ADR 79/04 cl. 2.2, 6.1; summary table"
+note = "Units mg/km."
+
+[limit.au_adr7905]
+region = "AU"
+standard = "ADR 79/05 (Euro 6: UN R83/08, R154, R168)"
+class = "M, N <=3.5 t GVM"
+durability = "unknown"
+durability_label = "UNKNOWN"
+limit_kind = "cert"
+date_kind = "new_types"
+date_from = "2025-12-01"
+date_all = "2028-07-01"
+procedure = "wltc_rde"
+units = "mg/km"
+thc = 100.0
+co = 1000.0
+nox = 60.0
+nmhc = 68.0
+pm = 4.5
+pn = 600000000000.0
+label = "FACT"
+src = "au_adr7905"
+locator = "ADR 79/05 cl. 3.1.1-3.1.2; alternatives cl. 7.1 (R83/08), 7.3 (EU 2017/1151 Euro 6e), 7.4 (US Tier 3); summary table"
+note = "Units mg/km, PN #/km. Cycle per the summary table (R154 WLTP, R168 RDE)."
+
+# ---------------------------------------------------------------------------------------- tier 2 bins
+# 40 CFR 86.1811-04 Tables S04-1 and S04-2 (procedure ftp75, g/mi).
+
+[tier2_bin.bin11_full_ldv]
+bin = 11
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.9
+nmog = 0.28
+co = 7.3
+hcho = 0.032
+pm = 0.12
+note = "MDPV only; deleted end MY2008"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin11_int_ldv]
+bin = 11
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.6
+nmog = 0.195
+co = 5.0
+hcho = 0.022
+pm = 0.12
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin10_full_ldv]
+bin = 10
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.6
+nmog = 0.156
+co = 4.2
+hcho = 0.018
+pm = 0.08
+note = "deleted end MY2006 (MY2008 HLDT/MDPV); optional NMOG 0.280 (int 0.195) for qualifying LDT4/MDPV"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin10_full_hldt]
+bin = 10
+life = "full"
+vehicle = "HLDT/MDPV"
+nox = 0.6
+nmog = 0.23
+co = 6.4
+hcho = 0.027
+pm = 0.08
+note = "deleted end MY2006 (MY2008 HLDT/MDPV); optional NMOG 0.280 (int 0.195) for qualifying LDT4/MDPV"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin10_int_ldv]
+bin = 10
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.4
+nmog = 0.125
+co = 3.4
+hcho = 0.015
+pm = 0.08
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin10_int_hldt]
+bin = 10
+life = "intermediate_50000mi"
+vehicle = "HLDT/MDPV"
+nox = 0.4
+nmog = 0.16
+co = 4.4
+hcho = 0.018
+pm = 0.08
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin9_full_ldv]
+bin = 9
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.3
+nmog = 0.09
+co = 4.2
+hcho = 0.018
+pm = 0.06
+note = "deleted end MY2006 (MY2008 HLDT/MDPV); optional NMOG 0.130 (int 0.100) for qualifying LDT2"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin9_full_hldt]
+bin = 9
+life = "full"
+vehicle = "HLDT/MDPV"
+nox = 0.3
+nmog = 0.18
+co = 4.2
+hcho = 0.018
+pm = 0.06
+note = "deleted end MY2006 (MY2008 HLDT/MDPV); optional NMOG 0.130 (int 0.100) for qualifying LDT2"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin9_int_ldv]
+bin = 9
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.2
+nmog = 0.075
+co = 3.4
+hcho = 0.015
+pm = 0.06
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin9_int_hldt]
+bin = 9
+life = "intermediate_50000mi"
+vehicle = "HLDT/MDPV"
+nox = 0.2
+nmog = 0.14
+co = 3.4
+hcho = 0.015
+pm = 0.06
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin8_full_ldv]
+bin = 8
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.2
+nmog = 0.125
+co = 4.2
+hcho = 0.018
+pm = 0.02
+note = "higher NMOG deleted end MY2008"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin8_full_hldt]
+bin = 8
+life = "full"
+vehicle = "HLDT/MDPV"
+nox = 0.2
+nmog = 0.156
+co = 4.2
+hcho = 0.018
+pm = 0.02
+note = "higher NMOG deleted end MY2008"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin8_int_ldv]
+bin = 8
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.14
+nmog = 0.1
+co = 3.4
+hcho = 0.015
+pm = 0.02
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin8_int_hldt]
+bin = 8
+life = "intermediate_50000mi"
+vehicle = "HLDT/MDPV"
+nox = 0.14
+nmog = 0.125
+co = 3.4
+hcho = 0.015
+pm = 0.02
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin7_full_ldv]
+bin = 7
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.15
+nmog = 0.09
+co = 4.2
+hcho = 0.018
+pm = 0.02
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin7_int_ldv]
+bin = 7
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.11
+nmog = 0.075
+co = 3.4
+hcho = 0.015
+pm = 0.02
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin6_full_ldv]
+bin = 6
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.1
+nmog = 0.09
+co = 4.2
+hcho = 0.018
+pm = 0.01
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin6_int_ldv]
+bin = 6
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.08
+nmog = 0.075
+co = 3.4
+hcho = 0.015
+pm = 0.01
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin5_full_ldv]
+bin = 5
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.07
+nmog = 0.09
+co = 4.2
+hcho = 0.018
+pm = 0.01
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin5_int_ldv]
+bin = 5
+life = "intermediate_50000mi"
+vehicle = "LDV/LLDT"
+nox = 0.05
+nmog = 0.075
+co = 3.4
+hcho = 0.015
+pm = 0.01
+note = "full-life PM also applies at intermediate life"
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin4_full_ldv]
+bin = 4
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.04
+nmog = 0.07
+co = 2.1
+hcho = 0.011
+pm = 0.01
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin3_full_ldv]
+bin = 3
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.03
+nmog = 0.055
+co = 2.1
+hcho = 0.011
+pm = 0.01
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin2_full_ldv]
+bin = 2
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.02
+nmog = 0.01
+co = 2.1
+hcho = 0.004
+pm = 0.01
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
+
+[tier2_bin.bin1_full_ldv]
+bin = 1
+life = "full"
+vehicle = "LDV/LLDT"
+nox = 0.0
+nmog = 0.0
+co = 0.0
+hcho = 0.0
+pm = 0.0
+src = "cfr_2005_S"
+locator = "86.1811-04 Tables S04-1 / S04-2"
+units = "g/mi"
+label = "FACT"
+procedure = "ftp75"
