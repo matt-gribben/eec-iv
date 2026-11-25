@@ -1142,16 +1142,16 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let d = s.draw(s.main)["disasm"];
     s.click((d[0] as f32 + 200., d[1] as f32 + 28. + 18. * 3. + 9.));
     let sel = s.app(|a, _, _| a.disasm_sel).expect("a click selects the row");
-    assert_ne!(sel, pc);
+    assert_ne!(sel.1, pc);
     let f9 = |s: &mut Session| {
         s.cx.update_window(s.main, |_, w, cx| w.dispatch_keystroke(Keystroke::parse("f9").expect("keystroke"), cx)).expect("main window");
         s.cx.run_until_parked();
     };
     f9(&mut s);
-    assert!(s.app(|a, _, _| a.machine.breakpoints.contains(sel)), "F9 set a breakpoint on the selected row");
+    assert!(s.app(|a, _, _| a.machine.breakpoints.contains_at(sel.0, sel.1)), "F9 set a breakpoint on the selected row");
     s.snap(out, "37-disasm-selected-breakpoint", main);
     f9(&mut s);
-    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains(sel)), "F9 again cleared it");
+    assert!(s.app(|a, _, _| !a.machine.breakpoints.contains_at(sel.0, sel.1)), "F9 again cleared it");
     s.app(|a, _, _| a.disasm_sel = None);
     f9(&mut s);
     assert!(s.app(|a, _, _| a.machine.breakpoints.contains(pc) && a.machine.breakpoints.len() == 1), "F9 with no row selected: the PC");
