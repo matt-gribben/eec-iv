@@ -436,7 +436,8 @@ fn t4j1_desired_idle_is_the_roms() {
     assert!(rpm > cold as f64 * 16.0 + 200.0, "the engine above the ROM's target: {rpm:.0} rpm");
 }
 
-/// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (with fn
+/// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (on the
+/// ledger's axes, 0x0320 / 32768 and RPM past the last column, 97 and 90 give 0.743; with fn
 /// 0xE08A of ECT, fn 0xE00E of ACT and the ramp 0x015A all 1.0 here; 0x8A4F-0x8ABD, stored to
 /// Lambse1 0x02D8 and Lambse2 0x02DA). At wot-pull's L19 point (5445 rpm in second) the module asks
 /// λ 0.742 and the plant delivers it within 1.5 %; the same run with every cell of 0xE0D4 at 128
@@ -465,6 +466,13 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
         asked.push(l1);
     }
     assert!((asked[0] - 0.742).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
+    // The cell itself, on the ledger's axes (INFERENCE): 0x0320 = 16112 is load 0.492, between
+    // the rows at 0.45 and 0.60, and 5445 rpm is past the last column (5000 rpm).
+    let cell = |row: usize| f64::from(rom[0xE0D4 + 10 * row + 9 - 0x2000]);
+    let f = (16112.0 / 32768.0 - 0.45) / 0.15;
+    let want = (cell(3) + f * (cell(4) - cell(3))) / 128.0;
+    eprintln!("cell rows 3-4, last column: {} {} -> {want:.3}", cell(3), cell(4));
+    assert!((want - asked[0]).abs() < 0.005, "the cell {want:.3} against Lambse {:.3}", asked[0]);
 }
 
 /// KOER's 411 and 538 on the koer routine are its timing, written for ANY1's prompt. T4J1 raises
@@ -474,9 +482,9 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
 /// logs 538 when no rpm rise follows in its window (about 91 s). The routine's goose at about
 /// 66 s (64 s after the idle rises, ANY1's prompt) leaves the engine coming down from about
 /// 5700 rpm at the 411 check, and falls before the prompt, so 538. With no goose the codes are
-/// 172 and 538; with the goose 0.5 s after T4J1's prompt they are 172 and 225 (knock not sensed
-/// on the goose: the plant drives no knock sensor). 172 is the EGO1-on-STI line
-/// ([`routines_t4j1_koer`]).
+/// 172 and 538; with the goose (60 % for 1 s) from 1 s after T4J1's prompt begins they are 172
+/// and 225 (knock not sensed on the goose: the plant drives no knock sensor). 172 is the
+/// EGO1-on-STI line ([`routines_t4j1_koer`]).
 #[test]
 fn t4j1_koer_goose_at_its_own_prompt() {
     let koer = |goose: bool| {
@@ -526,10 +534,11 @@ fn t4j1_koer_goose_at_its_own_prompt() {
 ///   drive (Re7.7) and R24.1 (RPM below 800 rpm and up, 0xD1FA-0xD21B): the warm idle. Its 1 s timer 0x0130
 ///   stops at [0xE74B] + [0xE74C] = 120 (0xD23F-0xD256) and the guard opens the loop only above
 ///   [0xE74B] = 120, so on this calibration it never does.
-/// - Re4.2 (0x9EC1-0x9F21): an ignition fault count for a coil pair (bytes 0x0187-0x0189 and
-///   0x0194, cleared by the IDM handler at 0x5297-0x52B7) above [0xFF11..] = 100; the pair's
-///   cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) go to 0x052A and their injectors
-///   are skipped (0x6EF6-0x6F03). Clear on the plant, every count 0.
+/// - Re4.2 (0x9EC1-0x9F21): a coil's fault counter (bytes 0x0187-0x0189, and 0x0194 with 8 PIPs a
+///   cycle: the counters of codes 215, 216, 217 and 238) at its limit [0xFF11..] = 100; the
+///   coil's cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) go to 0x052A and their
+///   injectors are skipped (0x6EF6-0x6F03) ([`t4j1_an_open_coil_cuts_its_pair`]). Clear on the
+///   plant with every coil sound, every counter 0.
 #[test]
 fn t4j1_chain_guards_are_the_roms() {
     let Some(rom) = image() else { return };
@@ -557,6 +566,7 @@ fn t4j1_chain_guards_are_the_roms() {
         let (load, l2) = (m.peek16(0x031E), m.peek16(0x0320));
         assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.01, "0x0320 {l2} follows Load {load}");
         assert_eq!(m.peek8(0xEC) & 0x41, 0, "Rec.6 and Rec.0 clear at full throttle");
+        assert!(m.periph.ad_inputs[4] >= 559 && m.peek8(0x46) & 0x80 != 0, "ad4 {} (EGO2, rich) still reads the pump on", m.periph.ad_inputs[4]);
         peak = peak.max(l2);
         if rec4.is_none() && m.peek8(0xEC) & 0x10 != 0 {
             rec4 = Some(i as f64 * 0.5);
@@ -566,6 +576,35 @@ fn t4j1_chain_guards_are_the_roms() {
     eprintln!("full throttle: Rec.4 from {rec4:?} s, 0x0320 peak {peak}, 0x0138 {}", h.cpu.bus.peek8(0x0138));
     assert!(rec4.is_some() && peak < 33751, "Rec.4 set, 0x0320 below Rec.6's 33751");
     assert!(h.cpu.bus.peek8(0x0138) >= 32, "the high-load timer past [0xDDDF]");
+    assert_eq!(stored_code_bits(&h), [0; 11], "no stored code through the pull");
+}
+
+/// Re4.2, run: an open coil primary. The PIP handler counts a spark with no IDM pulse since the
+/// last one into byte 0x0200 + the coil (0x65A6-0x65E5); the 1 s check 0x3C6E-0x3C8D compares
+/// each count with its limit and calls the fault counter 0x404B with code index 33, 34 or 35
+/// (codes 215, 216, 217 of table 0x2B1A), whose counters are bytes 0x0166 + index, 0x0187-0x0189.
+/// At [0xFF11..0xFF13] = 100 the code is stored, and Re4.2 (0x9EC1-0x9F21) puts the pair's
+/// cylinders in 0x052A and skips their injectors. With one of the plant's coils open at a warm
+/// idle all of this happens within 1 s (the engine then stalls on four cylinders).
+#[test]
+fn t4j1_an_open_coil_cuts_its_pair() {
+    // (the plant's coil, 0x0200 count, fault counter, code index, the pair's cylinders)
+    for (coil, count, counter, index, pair) in [(0u8, 0x0200u16, 0x0187u16, 33usize, 0x0501u16), (1, 0x0202, 0x0189, 35, 0x0602), (2, 0x0201, 0x0188, 34, 0x0304)] {
+        let Some(mut h) = host() else { return };
+        started_hot(&mut h);
+        run(&mut h, 20.0);
+        assert_eq!((h.cpu.bus.peek8(0xE4) & 0x04, stored_code_bits(&h)), (0, vec![0; 11]), "no fault before");
+        h.engine.ctl.faults.coil_open = 1 << coil;
+        run(&mut h, 1.0);
+        let m = &h.cpu.bus;
+        let bits = stored_code_bits(&h);
+        eprintln!("coil {coil}: count {} counter {} Re4 {:02x} 052A {:04x} stored {bits:?}", m.peek8(count), m.peek8(counter), m.peek8(0xE4), m.peek16(0x052A));
+        assert!(m.peek8(count) > 0 && m.peek8(counter) >= 100, "the IDM miss count and the fault counter");
+        assert_eq!((m.peek8(0xE4) & 0x04, m.peek16(0x052A)), (0x04, pair), "Re4.2 and the pair cut");
+        let mut want = vec![0u8; 11];
+        want[index / 8] = 1 << (index % 8);
+        assert_eq!(bits, want, "code index {index} stored");
+    }
 }
 
 /// Cranking (Re1.7) opens all six injectors together, about 32 ms at −7 °C and 37 ms at 20 °C at
@@ -735,5 +774,6 @@ fn routines_t4j1_cover_every_builtin() {
         assert!(src.contains(&format!("routine_on_t4j1(\"{file}\"")), "{file} has no test");
     }
 }
+
 
 

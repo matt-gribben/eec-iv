@@ -3439,8 +3439,8 @@ name   = "Re4.2"
 addr   = "0x00E4"
 bit    = 2
 label  = "FACT"
-src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F3; set at 0x9F15 (0x9EC1-0x9F21, only when [0xE70C] = 1) when a coil pair's count, byte 0x0187, 0x0188 or (with more than 4 PIPs a cycle, [0xE6F6] = 6) 0x0189, is above its limit [0xFF11..0xFF13] = 100 (0x0194 against [0xFF1E] only with 8); the counts are cleared by the IDM handler (0x5297-0x52B7); test t4j1_chain_guards_are_the_roms: clear on the plant, every count 0"
-note   = "An ignition fault on a coil pair: the pair's cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6, FACT) go to 0x052A and their injectors are skipped (0x6EF6-0x6F03), and the loop opens. The chain reads it as reason other; 'coil pair' is INFERENCE from the companion cylinders of the firing order."
+src    = "t4j1-definition/profile-trace.md section 8: the chain's test at 0x88F3; set at 0x9F15 (0x9EC1-0x9F21, only when [0xE70C] = 1) when a coil's fault counter, byte 0x0187, 0x0188 or (with more than 4 PIPs a cycle, [0xE6F6] = 6) 0x0189, is above its limit [0xFF11..0xFF13] = 100 (0x0194 against [0xFF1E] only with 8). The counters are those of codes 215, 216, 217 and 238 (bytes 0x0166 + code index 33, 34, 35, 46 of table 0x2B1A, raised by the fault counter 0x404B when the 1 s check 0x3C6E-0x3C8D finds a coil's count of sparks with no IDM pulse, bytes 0x0200-0x0203 counted by the PIP handler 0x65A6-0x65E5, above its limit); tests t4j1_chain_guards_are_the_roms (clear with every coil sound) and t4j1_an_open_coil_cuts_its_pair (an open coil: within 1 s the counter passes 100, the code is stored and Re4.2 set)"
+note   = "A failed coil: its two cylinders (words 0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) go to 0x052A, their injectors are skipped (0x6EF6-0x6F03) and the loop opens. The chain reads it as reason other."
 
 [ram.vss_limit]
 name   = "VSS limiter"

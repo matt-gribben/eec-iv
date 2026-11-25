@@ -255,7 +255,7 @@ Re2.4 (0x895D). Flag roles below are FACT where a writer is cited, else INFERENC
 | # | Test (open loop when …) | Addr | Writer / meaning |
 |---|---|---|---|
 | 1 | R24.0 set | 0x88F0 | WOT: TP R9A > [0xEF52]+[0xEF4E] (0x772C-0x7747, Rd6 = 1); `reason throttle` |
-| 2 | Re4.2 set | 0x88F3 | 0x9EC1-0x9F21 (only when [0xE70C] = 1): set at 0x9F15 when a coil pair's count is above its limit, byte 0x0187 / 0x0188 against [0xFF11] / [0xFF12] = 100, 0x0189 against [0xFF13] = 100 with more than 4 PIPs a cycle ([0xE6F6] = 6), 0x0194 against [0xFF1E] only with 8; else cleared (0x9F1A). The counts are cleared by the IDM handler (0x5297-0x52B7). The pair's cylinder word (0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) goes to 0x052A and those two injectors are skipped (0x6EF6-0x6F03): an ignition fault on a coil pair (the pairing INFERENCE, the code FACT); `other`. Run: clear on the plant, every count 0 (test `t4j1_chain_guards_are_the_roms`) |
+| 2 | Re4.2 set | 0x88F3 | 0x9EC1-0x9F21 (only when [0xE70C] = 1): set at 0x9F15 when a coil's fault counter is at its limit, byte 0x0187 / 0x0188 against [0xFF11] / [0xFF12] = 100, 0x0189 against [0xFF13] = 100 with more than 4 PIPs a cycle ([0xE6F6] = 6), 0x0194 against [0xFF1E] only with 8; else cleared (0x9F1A). These are the counters of codes 215, 216, 217, 238 (0x0166 + code index 33, 34, 35, 46 of 0x2B1A): the PIP handler counts a spark with no IDM pulse since the last into byte 0x0200 + coil (0x65A6-0x65E5, Re0.4 set by the IDM handler at 0x5215), the 1 s check 0x3C6E-0x3C8D compares each with its limit, and the fault counter 0x404B raises the code's counter by [Rfe + index + 0x21B] on a fault pass (down by 1 otherwise) and stores the code at [Rfe + index + 0x1C4]. The coil's cylinder word (0xE710-0xE714: 1 and 5, 4 and 3, 2 and 6) goes to 0x052A and those two injectors are skipped (0x6EF6-0x6F03): a failed coil; `other`. Run: clear with every coil sound (test `t4j1_chain_guards_are_the_roms`); with one of the plant's coils open the counter passes 100 within 1 s, the code (215, 217 or 216) is stored and Re4.2 set (test `t4j1_an_open_coil_cuts_its_pair`) |
 | 3 | Ref.2 clear | 0x88F6 | warm-up timer 0x7662 (0x8805-0x8812): start ECT Rac ≥ [0xE6E9] = 85 (170 °F): ≥ 10 s since start ([0xDDCD]); Rac > [0xE6EA] = 28 (56 °F): ≥ 50 s ([0xDDCE]) and [0x00C8] ≥ 0; else [0x00C7] ≥ 0 and [0x00C8] ≥ 2; `warm_up` |
 | 4 | R25.6 clear | 0x88F9 | 0xA7F3: always set when [0xE722] = 0 (no thermactor); `air` |
 | 5 | Re7.2 set | 0x88FC | 0x8678: limiter on word 0x0290 (output-shaft/vehicle speed) above [0xEF54..0xEF5C] = 40000 (never on this cal); `limiter` |
@@ -445,7 +445,8 @@ VET1's chain timers 0x0134/0x0135/0x0136/0x013C sit 4 bytes higher than T4J1's 0
   rich (FACT; `ego_inverted = true`).
 - `eng_hot_start`, `idle_neutral`: hot start on the plant (88 °C, dyno 700 rpm, then free): closed
   loop at once, λ near 1 on both banks, idle settling at 730-750 rpm with the module's desired idle
-  0x015C (RPM / 16) at 45, 720 rpm, warm in neutral (FACT; the rpm unit of [0xE74E] = 88 is not
+  0x015C (RPM / 16) at 45, 720 rpm, warm in neutral (still falling then: 44, 704 rpm, once the
+  after-start adder has gone, section 9) (FACT; the rpm unit of [0xE74E] = 88 is not
   needed: 0x015C is the module's own target). No stored code, R2E = 0xD0 (synced).
 - `idle_neutral_rest_low`: the same with the plant's IDM resting low (before
   `[plant.ignition] idm_inverted`): the stored-code bit for table index 48 (0x0241, code 241) is
@@ -503,11 +504,15 @@ prints the values quoted).
   against [0xFDA6] = 1000 (250 rpm) at about 73 s (0x4B51-0x4B6D: 411; the limit address comes
   inline as 0xF07A, resolved through Rfe at 0x456D-0x4584), prompts for the goose with a 0.4 s
   STO pulse at 75.4 s and logs 538 at about 91 s when no rise came. No goose: 172, 538. The goose
-  0.5 s after the prompt: 172, 225 (225: knock not sensed on the goose; the plant drives no
+  (60 % for 1 s) from 1 s after the prompt begins: 172, 225 (225: knock not sensed on the goose; the plant drives no
   knock sensor). The koer routine's goose at about 66 s (written for ANY1's prompt) gives 411
   (the engine still coming down from it at the check) and 538 (none in T4J1's window).
 - `t4j1_chain_guards_are_the_roms`: the guards of section 8 rows 2, 10-12 and 14 at a 160 s warm
-  idle and through a full-throttle pull in second.
+  idle and through a full-throttle pull in second (ad4 stays at 559 counts and above with the
+  pump on and EGO2 rich, and no code is stored).
+- `t4j1_an_open_coil_cuts_its_pair`: Re4.2 (section 8 row 2) with each of the plant's three coils
+  open at a warm idle. The plant's coils A, B and C are the ROM's codes 215 (cylinders 1 and 5),
+  217 (2 and 6) and 216 (4 and 3).
 - `t4j1_cranks_on_all_six_then_runs_sequential`: the cranking fuel pattern. While Re1.7 (cranking)
   all six injectors open together (31.9 ms at −7 °C, 37.5 ms at 20 °C, 200 rpm); once it clears,
   one injector per PIP in the firing order 1-4-2-5-3-6, before the CID sync (R2E = 0xD0 later).
@@ -518,9 +523,4 @@ prints the values quoted).
 - The fast-mode pulse timings at 0x57FC-0x5815 in ms (the decoder reads them: 111 and single codes
   decode in the runs above).
 - The hot-air fuel term (0x0384 against 0x05A8) in the plant.
-- What counts up the bytes 0x0187-0x0189 and 0x0194 behind Re4.2. They are cleared by the IDM
-  handler (0x5297-0x52B7) and read only at 0x9EC1-0x9F21; no direct or R72-indexed write was found
-  by a scan of the listing. The IDM window path beside them fills 0x018A-0x018F (0x5343-0x53DD,
-  table 0x533E) and the per-coil-pair bytes 0x0204-0x0206 (0x52ED-0x5337). On the plant they stay 0
-  (run).
 - Vehicle facts not in the ROM: gear and axle ratios, tyres, mass, VSS pulses per mile.
