@@ -297,7 +297,7 @@ fn blank_cpu() -> eec_emu::Cpu {
 /// `read_with` gives the inverse of the plain mapping on the same RAM, both ways.
 #[test]
 fn an_inverted_flag_reads_the_inverse() {
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     use eec_emu::ledger::split_invert;
     assert_eq!(split_invert("!ram.olflg"), (true, "ram.olflg"));
     assert_eq!(split_invert("ram.clflg"), (false, "ram.clflg"));
@@ -310,9 +310,9 @@ fn an_inverted_flag_reads_the_inverse() {
     let mut cpu = blank_cpu();
     for v in [0u8, 1] {
         cpu.bus.write8(0x0210, v);
-        let (p, i) = (A9lReadings::read_with(pd, None, &cpu), A9lReadings::read_with(id, None, &cpu));
+        let (p, i) = (DashboardReadings::read_with(pd, None, &cpu), DashboardReadings::read_with(id, None, &cpu));
         assert_eq!((p.closed_loop, i.closed_loop), (v != 0, v == 0), "Clflg {v}");
-        assert_eq!(A9lReadings { closed_loop: p.closed_loop, ..i }, p, "only the inverted role differs");
+        assert_eq!(DashboardReadings { closed_loop: p.closed_loop, ..i }, p, "only the inverted role differs");
     }
 }
 
@@ -336,17 +336,17 @@ fn bang_is_refused_on_a_number_role() {
 /// still name a flag.
 #[test]
 fn fuel_in_sync_is_optional() {
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     let l = parse(&remove_key(text(), "readings", "fuel_in_sync")).unwrap_or_else(|r| panic!("{r}"));
     let d = l.profile.dashboard.as_ref().expect("dashboard without fuel_in_sync");
     assert_eq!(d.fuel_in_sync, None);
     assert!(d.entry("fuel_in_sync").is_none() && d.entry("synced").is_some());
     let mut cpu = blank_cpu();
     cpu.bus.write8(0x002E, 0xC0);
-    let r = A9lReadings::read_with(d, None, &cpu);
+    let r = DashboardReadings::read_with(d, None, &cpu);
     assert_eq!((r.synced, r.fuel_in_sync), (true, false));
     let full = parse(text()).unwrap();
-    assert!(A9lReadings::read_with(full.profile.dashboard.as_ref().unwrap(), None, &cpu).fuel_in_sync, "GUFB maps R2E.7");
+    assert!(DashboardReadings::read_with(full.profile.dashboard.as_ref().unwrap(), None, &cpu).fuel_in_sync, "GUFB maps R2E.7");
     refused(
         &edit(text(), "fuel_in_sync = \"ram.fuel_in_sync\"", "fuel_in_sync = \"ram.rpmx4\""),
         "capability.dashboard",
@@ -606,6 +606,30 @@ fn code_of(l: &str) -> &str {
     l
 }
 
+/// V2-0b (AGENTS.md rule 4): no production name carries a strategy's catch code. `A9lBench` is
+/// `BenchPlant`, `A9lReadings` is `DashboardReadings`, `Command::A9lReadings` is
+/// `Command::Readings` (the wire still accepts `a9l_readings`) and `--a9l-koeo` is `--koeo`.
+#[test]
+fn no_strategy_names_in_production_items() {
+    let mut bad = Vec::new();
+    for (file, n, line) in production_lines() {
+        let code = code_of(&line);
+        let mut rest = code;
+        while let Some(at) = rest.find("A9l") {
+            let before = &rest[..at];
+            if !before.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                bad.push(format!("{file}:{n}: {}", line.trim()));
+                break;
+            }
+            rest = &rest[at + 3..];
+        }
+        if code.contains("--a9l-") {
+            bad.push(format!("{file}:{n}: {}", line.trim()));
+        }
+    }
+    assert!(bad.is_empty(), "strategy names in production items:\n{}", bad.join("\n"));
+}
+
 /// N1: no production code names an item that was once generated from the GUFB ledger or a
 /// wrapper over a compiled-in GUFB (all deleted: nothing is compiled in, `ledger-beside-rom.md`
 /// D7), and no UI string literal names A9L except the developer default ROM path.
@@ -613,7 +637,7 @@ fn code_of(l: &str) -> &str {
 fn no_hard_coded_a9l_in_production() {
     const FORBIDDEN: [&str; 25] = [
         "EngineConfig::default(",
-        "A9lBench::default(",
+        "BenchPlant::default(",
         "A9L_KAM",
         "a9l_pins::",
         "a9l_cal::",
@@ -629,8 +653,8 @@ fn no_hard_coded_a9l_in_production() {
         "gufb::GUFB",
         "IoMap::a9l(",
         "EngineSim::a9l(",
-        "A9lBench::new(",
-        "A9lReadings::read(",
+        "BenchPlant::new(",
+        "DashboardReadings::read(",
         "tables::a9l(",
         "a9l_koeo_inputs(",
         "builtin_gufb(",
@@ -1263,7 +1287,7 @@ fn the_ego_network_is_optional_and_paired() {
 /// level the followed output asks for; an engine plant that drives the channel itself keeps it.
 #[test]
 fn the_pump_monitor_may_be_an_ad_channel() {
-    use eec_emu::harness::{A9lBench, InputModel};
+    use eec_emu::harness::{BenchPlant, InputModel};
     use eec_emu::ledger::FpmLine;
     let sig = "fpm      = { pin = \"port_in:0x0930.2\"";
     let counts = "fpm_follows           = { v = \"fp\", label = \"INFERENCE\", src = \"harness.rs\" }\nfpm_ad_counts         = { v = [480, 1000], label = \"INFERENCE\", src = \"vet1-definition/profile-trace.md\" }";
@@ -1280,7 +1304,7 @@ fn the_pump_monitor_may_be_an_ad_channel() {
     refused(&edit(&with_counts(&ad), "v = [480, 1000]", "v = [480]"), "bench.fpm_ad_counts", "v is [off, on], two counts 0-1023");
     // The bench model: the pump (LSO 7) off, then on.
     let b: &'static _ = Box::leak(Box::new(b));
-    let mut bench = A9lBench::from_profile(b);
+    let mut bench = BenchPlant::from_profile(b);
     let mut cpu = eec_emu::Cpu::new(eec_emu::Bus::new());
     assert_eq!(bench.owned_ad() >> 14 & 1, 1);
     bench.update(&mut cpu);

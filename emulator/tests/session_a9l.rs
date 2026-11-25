@@ -67,7 +67,7 @@ fn script(rom: &[u8]) -> Vec<Command> {
         Command::Restore { name: "running".into() },
         maf_edit(),
         secs(0.5),
-        Command::A9lReadings,                                  // 14
+        Command::Readings,                                  // 14
         Command::Diff { a: "plain".into(), b: None },          // 15: edited against unedited
         Command::Restore { name: "running".into() },
         Command::Edits,                                        // 17: the restore took the edit away
@@ -229,7 +229,7 @@ fn an_engine_run_by_commands_matches_the_harness() {
     let se = s.engine().unwrap();
     assert_eq!(se.state.rpm.to_bits(), e.state.rpm.to_bits());
     assert_eq!(se.mode(), EngineMode::Run);
-    let r = s.execute(Command::A9lReadings).unwrap();
+    let r = s.execute(Command::Readings).unwrap();
     assert!((num(&r, "rpm") - 2000.0).abs() < 20.0, "{r:?}");
 }
 
@@ -330,8 +330,8 @@ fn refuses_a9l_features(s: &mut Session, what: &str) {
         assert!(e.contains(&format!("not {}", common::library().list_with(c))), "{what}: {e}");
     }
     assert!(s.execute(Command::KeyCycle).is_err(), "{what}: key_cycle");
-    let e = s.execute(Command::A9lReadings).unwrap_err();
-    assert!(e.contains(&format!("not {}", common::library().list_with(eec_emu::ledger::Capability::Dashboard))), "{what}: a9l_readings: {e}");
+    let e = s.execute(Command::Readings).unwrap_err();
+    assert!(e.contains(&format!("not {}", common::library().list_with(eec_emu::ledger::Capability::Dashboard))), "{what}: readings: {e}");
     assert!(s.execute(Command::Codes).is_err(), "{what}: codes");
     assert_eq!(s.execute(Command::Info).unwrap().get("plant").and_then(Value::as_str), Some("none"), "{what}");
     // A routine runs without a plant, but its steps that read A9L's RAM or decode A9L's STO

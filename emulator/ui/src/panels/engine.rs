@@ -11,7 +11,7 @@ use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
 use crate::units;
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use eec_emu::session::EngineSettings;
 use eec_emu::Cpu;
@@ -446,7 +446,7 @@ impl EecApp {
 
 /// One ECU state lamp: its label, its reading role (§4.13), the reading that lights it, and its
 /// role.
-pub type EcuLamp = (&'static str, &'static str, fn(&A9lReadings) -> bool, theme::Role);
+pub type EcuLamp = (&'static str, &'static str, fn(&DashboardReadings) -> bool, theme::Role);
 
 /// The ECU's state lamps in the Vehicle header.
 pub const ECU_LAMPS: [EcuLamp; 5] = [
@@ -555,10 +555,10 @@ pub struct Readout {
 /// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
 /// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
 /// values are `NO_VALUE`; with no dashboard profile, the ECU's.
-pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>, Vec<Readout>) {
+pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Readout>, Vec<Readout>) {
     let none = || NO_VALUE.to_string();
     let eng = |v: &dyn Fn(&EngineSim) -> String| e.map_or_else(none, v);
-    let ecu = |v: &dyn Fn(&A9lReadings) -> String| r.map_or_else(none, v);
+    let ecu = |v: &dyn Fn(&DashboardReadings) -> String| r.map_or_else(none, v);
     // Both values, compared with `tol` where both exist.
     let cmp = |ev: Option<f64>, rv: Option<f64>, tol: Tolerance| match (ev, rv) {
         (Some(a), Some(b)) => disagrees(a, b, tol),
@@ -617,7 +617,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> (Vec<Readout>
 
 /// The readouts: the first group with Engine and ECU columns (an ECU value that disagrees with
 /// the engine's in WARN), the second with the engine's own values.
-fn render_readouts(e: Option<&EngineSim>, r: Option<&A9lReadings>) -> Div {
+fn render_readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> Div {
     let c = theme::tok().c;
     let (first, second) = readouts(e, r);
     let none = |v: &str| v == NO_VALUE;
@@ -657,7 +657,7 @@ mod tests {
     use super::{Tolerance, disagrees, hot_settings, ignition_state, readouts, spark_output, switch_settings};
     use crate::machine::{Machine, Origin, Plant, Rom};
     use crate::theme::NO_VALUE;
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     use eec_emu::ignition::{EdisModel, EdisParams, EdisVariant, Ignition, IgnitionKind, TfiParams};
     use std::path::PathBuf;
 
@@ -745,7 +745,7 @@ mod tests {
     /// is flagged on its own row only.
     #[test]
     fn readouts_flag_the_rows_that_disagree() {
-        let (a, b) = readouts(None, Some(&A9lReadings::default()));
+        let (a, b) = readouts(None, Some(&DashboardReadings::default()));
         assert!(a.iter().chain(&b).all(|r| r.engine == NO_VALUE && !r.warn), "{a:?}");
         assert!(a.iter().any(|r| r.ecu != NO_VALUE), "the ECU still reads without an engine");
         assert!(readouts(None, None).0.iter().all(|r| r.ecu == NO_VALUE));
@@ -754,26 +754,26 @@ mod tests {
         let e = m.engine().expect("the engine");
         // The ECU reading exactly what the engine shows.
         let lam = e.state.lambda.iter().copied().filter(|l| *l > 0.0).collect::<Vec<_>>();
-        let same = A9lReadings {
+        let same = DashboardReadings {
             rpm: e.state.rpm,
             ect_f: e.state.ect_c * 1.8 + 32.0,
             maf: (e.state.airflow_kgh / e.cfg.maf_kgh_per_unit).round() as u16,
             spark_adv: e.out.spark_adv.unwrap_or(0.0),
             lambse1: if lam.is_empty() { 1.0 } else { lam.iter().sum::<f64>() / lam.len() as f64 },
-            ..A9lReadings::default()
+            ..DashboardReadings::default()
         };
-        let warned = |r: &A9lReadings| readouts(Some(e), Some(r)).0.into_iter().filter(|x| x.warn).map(|x| x.label).collect::<Vec<_>>();
+        let warned = |r: &DashboardReadings| readouts(Some(e), Some(r)).0.into_iter().filter(|x| x.warn).map(|x| x.label).collect::<Vec<_>>();
         assert_eq!(warned(&same), Vec::<&str>::new());
-        assert_eq!(warned(&A9lReadings { rpm: same.rpm + 51.0, ..same.clone() }), ["RPM"]);
-        assert_eq!(warned(&A9lReadings { rpm: same.rpm + 49.0, ..same.clone() }), Vec::<&str>::new());
-        assert_eq!(warned(&A9lReadings { ect_f: same.ect_f - 3.5, ..same.clone() }), ["ECT"]);
-        assert_eq!(warned(&A9lReadings { ect_f: same.ect_f - 2.5, ..same.clone() }), Vec::<&str>::new(), "ECT within 3 °F");
-        assert_eq!(warned(&A9lReadings { maf: same.maf + 200, ..same.clone() }), ["MAF"]);
+        assert_eq!(warned(&DashboardReadings { rpm: same.rpm + 51.0, ..same.clone() }), ["RPM"]);
+        assert_eq!(warned(&DashboardReadings { rpm: same.rpm + 49.0, ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&DashboardReadings { ect_f: same.ect_f - 3.5, ..same.clone() }), ["ECT"]);
+        assert_eq!(warned(&DashboardReadings { ect_f: same.ect_f - 2.5, ..same.clone() }), Vec::<&str>::new(), "ECT within 3 °F");
+        assert_eq!(warned(&DashboardReadings { maf: same.maf + 200, ..same.clone() }), ["MAF"]);
         assert!(e.out.spark_adv.is_some() && !lam.is_empty() && e.state.rpm > 300.0, "the engine runs");
-        assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv + 2.5, ..same.clone() }), ["Spark"]);
-        assert_eq!(warned(&A9lReadings { spark_adv: same.spark_adv - 1.5, ..same.clone() }), Vec::<&str>::new());
-        assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.05, ..same.clone() }), ["λ 1/2"]);
-        assert_eq!(warned(&A9lReadings { lambse1: same.lambse1 + 0.02, ..same.clone() }), Vec::<&str>::new(), "λ within 0.03");
-        assert_eq!(warned(&A9lReadings { maf: (same.maf as f64 * 1.03).round() as u16, ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&DashboardReadings { spark_adv: same.spark_adv + 2.5, ..same.clone() }), ["Spark"]);
+        assert_eq!(warned(&DashboardReadings { spark_adv: same.spark_adv - 1.5, ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&DashboardReadings { lambse1: same.lambse1 + 0.05, ..same.clone() }), ["λ 1/2"]);
+        assert_eq!(warned(&DashboardReadings { lambse1: same.lambse1 + 0.02, ..same.clone() }), Vec::<&str>::new(), "λ within 0.03");
+        assert_eq!(warned(&DashboardReadings { maf: (same.maf as f64 * 1.03).round() as u16, ..same.clone() }), Vec::<&str>::new());
     }
 }

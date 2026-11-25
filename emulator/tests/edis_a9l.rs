@@ -6,7 +6,7 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim, IgnitionChoice};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::harness;
 use eec_emu::ignition::{EdisVariant, IgnitionKind};
 use eec_emu::machine_with_rom;
@@ -26,7 +26,7 @@ fn a9l_with(hphidres: u8, pipsc: u8) -> Option<Cpu> {
     Some(machine_with_rom(&rom).unwrap())
 }
 
-fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> A9lReadings {
+fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> DashboardReadings {
     let s = harness::run_seconds(cpu, e, secs);
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
     common::readings(cpu)

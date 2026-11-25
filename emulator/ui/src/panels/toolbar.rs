@@ -355,7 +355,7 @@ impl EecApp {
             let r = self.machine.readings();
             let lam = e.state.lambda.iter().next().copied().filter(|l| *l > 0.0).map_or(NO_VALUE.to_string(), |l| format!("{l:.2}"));
             let target = r.as_ref().map_or(NO_VALUE.to_string(), |r| format!("{:.2}", r.lambse1));
-            let ecu = |f: &dyn Fn(&eec_emu::engine::A9lReadings) -> String| r.as_ref().map_or(NO_VALUE.to_string(), f);
+            let ecu = |f: &dyn Fn(&eec_emu::engine::DashboardReadings) -> String| r.as_ref().map_or(NO_VALUE.to_string(), f);
             bar = bar.child(
                 h_flex()
                     .id("vehicle-strip")
@@ -610,7 +610,7 @@ pub fn group(n: u64) -> String {
 
 /// The status bar's Spark: the ECU's commanded advance with one decimal and never a negative
 /// zero, or `--` with no readings (the module unpowered, or no dashboard profile).
-pub(crate) fn status_spark(r: Option<&eec_emu::engine::A9lReadings>) -> String {
+pub(crate) fn status_spark(r: Option<&eec_emu::engine::DashboardReadings>) -> String {
     r.map_or(NO_VALUE.to_string(), |r| format!("{}°", theme::fixed(r.spark_adv, 1)))
 }
 
@@ -670,8 +670,8 @@ mod tests {
     #[test]
     fn status_spark_has_no_negative_zero() {
         use super::status_spark;
-        use eec_emu::engine::A9lReadings;
-        let r = |spark_adv| A9lReadings { spark_adv, ..Default::default() };
+        use eec_emu::engine::DashboardReadings;
+        let r = |spark_adv| DashboardReadings { spark_adv, ..Default::default() };
         assert_eq!(status_spark(Some(&r(-0.0))), "0.0°");
         assert_eq!(status_spark(Some(&r(-0.04))), "0.0°");
         assert_eq!(status_spark(Some(&r(-2.5))), "-2.5°");

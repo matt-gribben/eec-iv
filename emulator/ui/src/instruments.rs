@@ -17,7 +17,7 @@ use crate::units;
 use crate::key_switch::{self, Let, Press};
 use crate::phase_strip::{self, StripModel};
 use eec_emu::details::{self, LookupKind};
-use eec_emu::engine::A9lReadings;
+use eec_emu::engine::DashboardReadings;
 use eec_emu::power::KeyPosition;
 use eec_emu::tables::{self, Definition, FuncDef, FuncHit, Hit, TableCursor};
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -74,7 +74,7 @@ struct Snap {
     sps: u64,
     definition: Option<Definition>,
     cursor: TableCursor,
-    module: Option<A9lReadings>,
+    module: Option<DashboardReadings>,
     /// The module's MAF reading in its entry's unit (kg/h on A9L).
     module_maf: Option<(f64, String)>,
     /// The strategy's stoichiometric A/F (`scalar.stoich`), when its ledger gives one.
@@ -531,7 +531,7 @@ enum EcuMode {
 /// The ECU's mode from its readings: Crank while its cranking flag is set, Underspeed while only
 /// its underspeed flag is set, Run when neither is set and it sees the engine turning. `None`
 /// with no dashboard profile, or with the engine stopped.
-fn ecu_mode(r: Option<&A9lReadings>) -> Option<EcuMode> {
+fn ecu_mode(r: Option<&DashboardReadings>) -> Option<EcuMode> {
     let r = r?;
     if r.cranking {
         Some(EcuMode::Crank)
@@ -1429,8 +1429,8 @@ mod tests {
 
     #[test]
     fn ecu_mode_follows_the_strategy_flags() {
-        use eec_emu::engine::A9lReadings;
-        let r = |cranking, underspeed, rpm| A9lReadings { cranking, underspeed, rpm, ..Default::default() };
+        use eec_emu::engine::DashboardReadings;
+        let r = |cranking, underspeed, rpm| DashboardReadings { cranking, underspeed, rpm, ..Default::default() };
         assert_eq!(ecu_mode(None), None);
         assert_eq!(ecu_mode(Some(&r(true, true, 180.0))), Some(EcuMode::Crank));
         assert_eq!(ecu_mode(Some(&r(false, true, 250.0))), Some(EcuMode::Underspeed));

@@ -6,7 +6,7 @@
 //! session is used, so the ledger beside it is found. Skips without the research tree.
 mod common;
 
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim};
 use eec_emu::ledger::{Capability, FpmLine, LedgerMatch, Pin, StrategyLedger};
 use eec_emu::machine_with_rom;
 use eec_emu::phase::StartPhase;
@@ -58,7 +58,7 @@ fn run(host: &mut BenchHost, secs: f64) {
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
 }
 
-fn readings(host: &BenchHost) -> A9lReadings {
+fn readings(host: &BenchHost) -> DashboardReadings {
     host.readings().expect("the module is powered")
 }
 

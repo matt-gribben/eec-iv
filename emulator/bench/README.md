@@ -164,7 +164,7 @@ log: rerun the log to reproduce it (see "Command log and replay").
   describe them all.
 - **Capabilities.** A ledger's profile lists what it lets the emulator do: `key_cycle` (the
   Keep-Alive Memory range), `self_test` (the STO and STI lines: `codes`), `dashboard` (the
-  module's RAM readings: `a9l_readings`), `bench` and `engine` (the plants), and `definition`,
+  module's RAM readings: `readings`), `bench` and `engine` (the plants), and `definition`,
   `cal`, `labels`, `phase` and `dcl` (the DCL link: the `dcl_*` commands). `info` lists the image's under `capabilities`; `a9l_features` is
   `true` when it has all of `key_cycle`, `self_test`, `dashboard`, `bench` and `engine` (GUFB:
   A9L, the 1989-93 Mustang 5.0, and the other GUFB images such as A9M). A command whose
@@ -889,7 +889,9 @@ Disassembles instructions, in the same syntax as the SAD listings in the researc
 {"ok":true,"cmd":"disassemble","instructions":[{"addr":"0x56EC","bytes":"a0 a6 30","text":"ldw   R30,Ra6"},{"addr":"0x56EF","bytes":"a0 a8 32","text":"ldw   R32,Ra8"},{"addr":"0x56F2","bytes":"ad 0a 34","text":"ldzbw R34,a"}]}
 ```
 
-### a9l_readings
+### readings
+
+Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.
 
 The strategy's own view of the engine, read from its RAM through the dashboard profile (needs one).
 The GUFB (A9L) entries and their scalings are in its ledger, from the research corpus
@@ -912,8 +914,8 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | `lugtmr` | the load-management spark blend, 0-32 |
 
 ```json
-{"cmd":"a9l_readings"}
-{"ok":true,"cmd":"a9l_readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0}
+{"cmd":"readings"}
+{"ok":true,"cmd":"readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0}
 ```
 
 ### codes
@@ -1226,7 +1228,7 @@ because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the 
 {"cmd":"run","seconds":9}
 {"cmd":"snapshot","name":"base"}
 {"cmd":"run","seconds":0.5}
-{"cmd":"a9l_readings","id":"stock"}
+{"cmd":"readings","id":"stock"}
 {"cmd":"snapshot","name":"stock"}
 {"cmd":"restore","name":"base"}
 {"cmd":"lookups"}
@@ -1235,7 +1237,7 @@ because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the 
 {"cmd":"poke_cal","addr":"0x95DE","bytes":[156]}
 {"cmd":"poke_cal","addr":"0x95E8","bytes":[148]}
 {"cmd":"run","seconds":0.5}
-{"cmd":"a9l_readings","id":"edited"}
+{"cmd":"readings","id":"edited"}
 {"cmd":"diff","a":"stock"}
 ```
 

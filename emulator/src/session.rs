@@ -50,8 +50,8 @@
 
 use crate::cpu::{Cpu, Event};
 use crate::dcl::{self, BlockRec, Dcl, DclError, Numberless, Plan, Slot, Token};
-use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
-use crate::harness::{A9lBench, InputModel};
+use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionChoice};
+use crate::harness::{BenchPlant, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
 use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger};
@@ -328,7 +328,7 @@ pub enum Command {
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
-    A9lReadings,
+    Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
     /// Run a routine to the end (or `max_seconds` of emulated time).
@@ -444,7 +444,7 @@ impl Command {
             | Command::Snapshots
             | Command::Lookups
             | Command::Definition
-            | Command::A9lReadings
+            | Command::Readings
             | Command::Codes
             | Command::Log
             | Command::DclAttach
@@ -646,7 +646,7 @@ impl Command {
             | Command::TableCells { .. }
             | Command::FunctionPoints { .. }
             | Command::Disassemble { .. }
-            | Command::A9lReadings
+            | Command::Readings
             | Command::Codes
             | Command::Log
             | Command::Phase { .. }
@@ -717,7 +717,7 @@ impl Command {
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
             Command::Disassemble { .. } => "disassemble",
-            Command::A9lReadings => "a9l_readings",
+            Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
             Command::Log => "log",
@@ -806,7 +806,7 @@ pub fn wave_half_period(hz: f64, sps: u64) -> u64 {
 #[derive(Clone)]
 pub enum Plant {
     None,
-    Bench(A9lBench),
+    Bench(BenchPlant),
     Engine(Box<EngineSim>),
 }
 
@@ -1409,7 +1409,7 @@ impl Session {
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
-            Command::A9lReadings => self.a9l_readings(),
+            Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
             Command::Log => Ok(self.log_value()),
@@ -2012,7 +2012,7 @@ impl Session {
                     for &(ch, v) in &bench.koeo_ad {
                         st.inputs.ad[ch] = v;
                     }
-                    Plant::Bench(A9lBench::from_profile(bench))
+                    Plant::Bench(BenchPlant::from_profile(bench))
                 }
                 PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.expect("declared")).expect("declared"))),
             };
@@ -2042,7 +2042,7 @@ impl Session {
         // The engine's ledger declares a dashboard (engine requires it): its spark_adv reading is
         // the module's commanded advance (on A9L, Saftot).
         // Gate: CONSUMERS[dashboard] "session engine commanded spark".
-        Ok(engine_status(e, Some(A9lReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
+        Ok(engine_status(e, Some(DashboardReadings::read_with(e.cfg.ledger.dashboard(), None, &st.cpu).spark_adv)))
     }
 
     // -------------------------------------------------------------------------- memory
@@ -2365,12 +2365,12 @@ impl Session {
 
     // -------------------------------------------------------------------------- module readings and codes
 
-    fn a9l_readings(&self) -> Response {
-        // Gate: CONSUMERS[dashboard] "session a9l_readings".
-        let p = self.need(Capability::Dashboard, "a9l_readings", "")?;
+    fn readings_value(&self) -> Response {
+        // Gate: CONSUMERS[dashboard] "session readings".
+        let p = self.need(Capability::Dashboard, "readings", "")?;
         let d = p.dashboard.as_ref().expect("declared");
         let phase = self.image().and_then(|i| i.phase_profile.as_ref().ok());
-        let r = A9lReadings::read_with(d, phase, &self.st().cpu);
+        let r = DashboardReadings::read_with(d, phase, &self.st().cpu);
         Ok(map([
             ("rpm", r.rpm.into()),
             ("cranking", r.cranking.into()),
@@ -3263,11 +3263,11 @@ impl RoutineHost for Session {
         }
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
-    fn readings(&self) -> Option<A9lReadings> {
+    fn readings(&self) -> Option<DashboardReadings> {
         let Loaded { image, state } = self.loaded.as_ref()?;
         let d = image.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        Some(state).filter(|s| s.power.module_on()).map(|s| A9lReadings::read_with(d, image.phase_profile.as_ref().ok(), &s.cpu))
+        Some(state).filter(|s| s.power.module_on()).map(|s| DashboardReadings::read_with(d, image.phase_profile.as_ref().ok(), &s.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
@@ -3445,7 +3445,7 @@ fn generator_pins(st: &State) -> u8 {
 /// Pushes the inputs into the machine, as the UI does: A/D values on channels the plant does not
 /// drive, the square waves (PIP and any other pin, and the bench's BP; retuned only when their
 /// rate changes), and the pin levels on pins no generator drives. The bench's IDM heartbeat and
-/// rest-low lines are its own (`A9lBench::owned_hsi`), so they are left to it. With unchanged
+/// rest-low lines are its own (`BenchPlant::owned_hsi`), so they are left to it. With unchanged
 /// inputs it changes nothing.
 fn apply_inputs(st: &mut State) {
     let owned_ad = st.plant.owned_ad();
@@ -3862,7 +3862,7 @@ mod tests {
     fn a9l_only_commands_refuse_other_images() {
         let mut s = Session::with_registry(crate::library::tests::library());
         s.execute(Command::Load { path: "synthetic".into(), image: synthetic() }).unwrap();
-        for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
+        for c in [Command::KeyCycle, Command::Readings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
             let e = s.execute(c.clone()).unwrap_err();
             assert!(e.contains("A9L"), "{c:?}: {e}");
         }

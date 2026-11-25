@@ -18,12 +18,12 @@ use crate::controls::Driver;
 use crate::gates::{self, Control};
 use crate::labels::{self, Labels};
 use eec_emu::details::{self, LookupKind};
-use eec_emu::engine::{A9lReadings, EngineSim};
+use eec_emu::engine::{DashboardReadings, EngineSim};
 use eec_emu::identity::{CodeMap, Identity};
 use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, StrategyLedger, StrategyRef};
 use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::routine::RoutineHost;
-use eec_emu::harness::{A9lBench, HSO_STO_LOG_LIMIT, InputModel, Static};
+use eec_emu::harness::{BenchPlant, HSO_STO_LOG_LIMIT, InputModel, Static};
 use eec_emu::periph::{DEFAULT_STATES_PER_SECOND, HSO_CAM_DEPTH, HsoEntry, PortChange};
 use eec_emu::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
 use eec_emu::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, Release, Supply};
@@ -238,7 +238,7 @@ pub enum Plant {
 /// The input model the machine runs before every instruction (concrete, so the UI can reach the
 /// engine's controls and readouts).
 enum Model {
-    Bench(A9lBench),
+    Bench(BenchPlant),
     Engine(Box<EngineSim>),
 }
 
@@ -1299,7 +1299,7 @@ impl Machine {
     }
 
     /// HSI pins driven by a generator or by the plant (their switches have no effect): the
-    /// plant's own pins (on the bench its rest-low lines and IDM heartbeat, `A9lBench::owned_hsi`),
+    /// plant's own pins (on the bench its rest-low lines and IDM heartbeat, `BenchPlant::owned_hsi`),
     /// the PIP control's generator and the bench's BP wave.
     // Gate: CONSUMERS[bench] "ui bench plant" (the BP wave's pin).
     pub fn generator_pins(&self) -> u8 {
@@ -1349,7 +1349,7 @@ impl Machine {
             let profile = self.profile();
             self.model = match plant {
                 Plant::None => None,
-                Plant::Bench => profile.and_then(|p| p.bench.as_ref()).map(|b| Model::Bench(A9lBench::from_profile(b))),
+                Plant::Bench => profile.and_then(|p| p.bench.as_ref()).map(|b| Model::Bench(BenchPlant::from_profile(b))),
                 Plant::Engine => self.ledger.and_then(EngineSim::for_ledger).map(|e| Model::Engine(Box::new(e))),
             };
             // The new plant learns where the key is (build plan D19).
@@ -1429,12 +1429,12 @@ impl Machine {
     }
 
     /// The module's own readings, where the dashboard profile gives them.
-    pub fn readings(&self) -> Option<A9lReadings> {
+    pub fn readings(&self) -> Option<DashboardReadings> {
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
         self.gate(Control::Dashboard).ok()?;
         let d = self.profile()?.dashboard.as_ref()?;
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.cpu().filter(|_| self.power.module_on()).map(|c| A9lReadings::read_with(d, self.phase_profile.as_ref(), c))
+        self.cpu().filter(|_| self.power.module_on()).map(|c| DashboardReadings::read_with(d, self.phase_profile.as_ref(), c))
     }
 
     /// The ledger's blend relation over the table at `addr`, where the dashboard profile allows
@@ -1826,7 +1826,7 @@ impl RoutineHost for Machine {
         self.engine_mut()
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
-    fn readings(&self) -> Option<A9lReadings> {
+    fn readings(&self) -> Option<DashboardReadings> {
         Machine::readings(self)
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": nothing without a self-test profile.
@@ -2484,7 +2484,7 @@ pub(crate) mod tests {
     /// it; then switch clicks and the PIP slider must not disturb the pins the engine drives.
     #[test]
     fn engine_plant_runs_and_owns_its_pins() {
-        use eec_emu::engine::{A9lReadings, EngineMode};
+        use eec_emu::engine::{DashboardReadings, EngineMode};
         let Some(mut m) = a9l() else { return };
         m.set_inputs(|i| i.plant = Plant::Engine);
         assert_eq!(m.plant(), Plant::Engine);
@@ -2504,7 +2504,7 @@ pub(crate) mod tests {
         });
         assert_eq!(m.cpu().unwrap().bus.periph.hsi_square_wave(0), 0);
         run_sliced(&mut m, 3.0, 800_000);
-        let r = A9lReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), None, m.cpu().unwrap());
+        let r = DashboardReadings::read_with(crate::test_library::gufb().profile.dashboard.as_ref().unwrap(), None, m.cpu().unwrap());
         assert!((r.rpm - 700.0).abs() < 5.0 && r.synced, "{r:?}");
         // A key cycle stops the engine with the power; temperatures are kept.
         m.key_cycle().unwrap();

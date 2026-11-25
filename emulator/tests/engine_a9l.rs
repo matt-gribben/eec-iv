@@ -4,7 +4,7 @@
 mod common;
 
 use eec_emu::cpu::Cpu;
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
 use eec_emu::sto::PulseClass;
@@ -13,13 +13,13 @@ fn f(c: f64) -> f64 {
     c * 1.8 + 32.0
 }
 
-fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> A9lReadings {
+fn run(cpu: &mut Cpu, e: &mut EngineSim, secs: f64) -> DashboardReadings {
     let s = harness::run_seconds(cpu, e, secs);
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
     common::readings(cpu)
 }
 
-fn show(e: &EngineSim, r: &A9lReadings) {
+fn show(e: &EngineSim, r: &DashboardReadings) {
     eprintln!(
         "sim rpm {:5.0} ect {:5.1}F act {:5.1}F air {:5.1} vb {:4.1} adv {:?} pw {:.3} | rom rpm {:5.0} crank {} sync {}/{} ect {:5.1} act {:5.1} vb {:4.2} bp {:4.1} maf {} adv {:4.1} pw {:.3} lam {:.3}",
         e.state.rpm, f(e.state.ect_c), f(e.state.act_c), e.state.airflow_kgh, e.state.vbat, e.out.spark_adv, e.out.inj_pw_ms[0],

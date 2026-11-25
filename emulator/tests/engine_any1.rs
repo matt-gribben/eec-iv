@@ -8,7 +8,7 @@
 mod common;
 
 use eec_emu::defs::{Doc, Value};
-use eec_emu::engine::{A9lReadings, ENGINES, EngineMode, EngineSim};
+use eec_emu::engine::{DashboardReadings, ENGINES, EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::ledger::StrategyLedger;
 use eec_emu::machine_with_rom;
@@ -83,7 +83,7 @@ fn run(host: &mut BenchHost, secs: f64) {
     assert_eq!(s.watchdog_resets + s.illegal, 0, "no watchdog resets or illegal opcodes");
 }
 
-fn readings(host: &BenchHost) -> A9lReadings {
+fn readings(host: &BenchHost) -> DashboardReadings {
     host.readings().expect("the module is powered")
 }
 

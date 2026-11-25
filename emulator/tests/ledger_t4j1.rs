@@ -75,7 +75,7 @@ fn t4j1_readings_follow_the_module() {
     s.execute(Command::SetHsiWave { pin: 2, hz: 159.0 }).unwrap();
     s.execute(Command::SetPipRpm { rpm: 2000.0, pips_per_rev: Some(3) }).unwrap();
     s.execute(Command::Run(RunLength::Seconds(10.0))).unwrap();
-    let r = s.execute(Command::A9lReadings).unwrap();
+    let r = s.execute(Command::Readings).unwrap();
     let num = |k: &str| match r.get(k) {
         Some(Value::Num(x)) => *x,
         Some(Value::Int(x)) => *x as f64,
@@ -105,7 +105,7 @@ fn t4j1_readings_follow_the_module() {
 /// fault Ref.1 after them.
 #[test]
 fn t4j1_dashboard_closed_loop_is_the_phases() {
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     use eec_emu::phase::PhaseProfile;
     let l = t4j1();
     let d = l.profile.dashboard.as_ref().expect("T4J1's dashboard");
@@ -120,8 +120,8 @@ fn t4j1_dashboard_closed_loop_is_the_phases() {
     };
     set(&mut cpu, ph.olflg.addr, ph.olflg.bit, false);
     set(&mut cpu, ph.wrmego.addr, ph.wrmego.bit, false);
-    assert!(A9lReadings::read_with(d, None, &cpu).closed_loop, "the flag alone reads closed");
-    assert!(!A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, "the warm-up item fails: open");
+    assert!(DashboardReadings::read_with(d, None, &cpu).closed_loop, "the flag alone reads closed");
+    assert!(!DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop, "the warm-up item fails: open");
     let mut x: u32 = 0x1234_5678;
     for _ in 0..200 {
         for a in 0x0010..0x0800u16 {
@@ -130,6 +130,6 @@ fn t4j1_dashboard_closed_loop_is_the_phases() {
             x ^= x << 5;
             cpu.bus.mem[a as usize] = x as u8;
         }
-        assert_eq!(A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
+        assert_eq!(DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
     }
 }

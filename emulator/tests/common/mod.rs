@@ -57,7 +57,7 @@ pub fn member_path(source: &str, image: &str) -> String {
 // ------------------------------------------------------------------------------------- ledgers
 
 use eec_emu::engine::{EngineConfig, EngineSim};
-use eec_emu::harness::A9lBench;
+use eec_emu::harness::BenchPlant;
 use eec_emu::identity::StrategyKey;
 use eec_emu::ledger::{LedgerRef, Registry, StrategyLedger};
 use eec_emu::session::Session;
@@ -113,8 +113,8 @@ pub fn engine() -> EngineSim {
 }
 
 /// GUFB's bench models (OCC and FPM).
-pub fn bench() -> A9lBench {
-    A9lBench::from_profile(gufb_ref().bench())
+pub fn bench() -> BenchPlant {
+    BenchPlant::from_profile(gufb_ref().bench())
 }
 
 /// GUFB's Keep-Alive Memory range (its key-cycle profile).
@@ -149,8 +149,8 @@ pub fn a9l_definition() -> eec_emu::tables::Definition {
 }
 
 /// The readings GUFB's dashboard profile names.
-pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::A9lReadings {
-    eec_emu::engine::A9lReadings::read_with(gufb_ref().dashboard(), None, cpu)
+pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::DashboardReadings {
+    eec_emu::engine::DashboardReadings::read_with(gufb_ref().dashboard(), None, cpu)
 }
 
 /// A registry of GUFB alone (the set the emulator once had compiled in), for tests that compare

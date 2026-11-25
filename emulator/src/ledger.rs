@@ -102,10 +102,10 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "eec-run --prerun"]),
     (
         Capability::SelfTest,
-        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --a9l-koeo"],
+        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --koeo"],
     ),
-    (Capability::Dashboard, &["session a9l_readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
-    (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --a9l-koeo"]),
+    (Capability::Dashboard, &["session readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
+    (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --koeo"]),
     (
         Capability::Engine,
         &["session plant engine", "session set_pip_rpm default", "EngineSim::for_ledger", "ui Vehicle: Engine", "ui Start", "ui routine Run", "ui PIP pulses per revolution", "ui tachometer red zone"],

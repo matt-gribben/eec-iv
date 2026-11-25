@@ -306,9 +306,9 @@ fn a_copy_of_a_differing_member_gets_no_definition() {
     }
 }
 
-/// Reads `a9l_readings` and returns its map.
+/// Reads `readings` and returns its map.
 fn readings(s: &mut Session) -> Value {
-    s.execute(Command::A9lReadings).unwrap()
+    s.execute(Command::Readings).unwrap()
 }
 
 /// S5 (F3, F11; emulator change 7): ANY1's dashboard follows the module. No plant, a PIP square
@@ -372,7 +372,7 @@ fn any1_readings_follow_the_module() {
 /// reading is `PhaseProfile::closed_loop`, and with R98.2 set it is open either way.
 #[test]
 fn any1_dashboard_closed_loop_is_the_phases() {
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     use eec_emu::phase::PhaseProfile;
     let l = any1(registry());
     let d = l.profile.dashboard.as_ref().expect("ANY1's dashboard");
@@ -386,11 +386,11 @@ fn any1_dashboard_closed_loop_is_the_phases() {
     };
     set(&mut cpu, olflg.addr, olflg.bit, false);
     set(&mut cpu, wrmego.addr, wrmego.bit, false);
-    assert!(A9lReadings::read_with(d, None, &cpu).closed_loop, "the flag alone reads closed");
-    assert!(!A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, "the warm-up item fails: open");
+    assert!(DashboardReadings::read_with(d, None, &cpu).closed_loop, "the flag alone reads closed");
+    assert!(!DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop, "the warm-up item fails: open");
     assert_eq!(ph.dashboard_closed_loop(d, &cpu), Some(false));
     set(&mut cpu, olflg.addr, olflg.bit, true);
-    assert!(!A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop && !A9lReadings::read_with(d, None, &cpu).closed_loop, "R98.2 set: open");
+    assert!(!DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop && !DashboardReadings::read_with(d, None, &cpu).closed_loop, "R98.2 set: open");
     // Any RAM: the reading is the phase's.
     let mut x: u32 = 0x1234_5678;
     for _ in 0..200 {
@@ -400,6 +400,6 @@ fn any1_dashboard_closed_loop_is_the_phases() {
             x ^= x << 5;
             cpu.bus.mem[a as usize] = x as u8;
         }
-        assert_eq!(A9lReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
+        assert_eq!(DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
     }
 }

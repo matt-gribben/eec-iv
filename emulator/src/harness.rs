@@ -72,7 +72,7 @@ impl InputModel for Static {
 /// output-circuit check toggles, the fuel-pump monitor follows the pump, the profile's rest-low
 /// HSI lines are held low, and the IDM heartbeat runs on its HSI pin.
 #[derive(Clone, Debug)]
-pub struct A9lBench {
+pub struct BenchPlant {
     /// OCC follows the tested actuators. Without it A9L's KOEO posts 81/82/84/85/87.
     pub occ: bool,
     /// The fuel-pump monitor follows the pump. Without it A9L's KOEO posts 96 (or 95).
@@ -93,9 +93,9 @@ pub struct A9lBench {
     rest_low: u8,
 }
 
-impl A9lBench {
+impl BenchPlant {
     /// Both models on, as `p` describes them.
-    pub fn from_profile(p: &'static BenchProfile) -> A9lBench {
+    pub fn from_profile(p: &'static BenchProfile) -> BenchPlant {
         let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_hso, mut occ_ports) = (0u8, 0u8, 0u8, 0u16, Vec::<(u16, u8)>::new());
         for pin in &p.occ_outputs {
             match *pin {
@@ -111,7 +111,7 @@ impl A9lBench {
             }
         }
         let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        A9lBench { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
+        BenchPlant { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
     }
 
     pub fn profile(&self) -> &'static BenchProfile {
@@ -139,7 +139,7 @@ impl A9lBench {
     }
 }
 
-impl InputModel for A9lBench {
+impl InputModel for BenchPlant {
     fn update(&mut self, cpu: &mut Cpu) {
         let p = self.profile;
         let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
@@ -413,7 +413,7 @@ mod tests {
         let p = bench(true);
         let mut cpu = Cpu::new(Bus::new());
         cpu.bus.periph.set_hsi_pins(0xFF);
-        let mut b = A9lBench::from_profile(p);
+        let mut b = BenchPlant::from_profile(p);
         assert_eq!((b.rest_low_hsi(), b.owned_hsi(), b.idm_wave()), (1 << 4, 1 << 4 | 1 << 7, Some((7, 1250, 0))));
         let edges = cpu.bus.periph.hsi_edges[7].total();
         for _ in 0..100 {
@@ -439,7 +439,7 @@ mod tests {
         let q = &cpu.bus.periph;
         assert_eq!((q.hsi_pins(), q.hsi_square_wave(2), q.hsi_square_wave(7)), (!(1 << 3 | 1 << 4), 15_700, 1250));
         // GUFB's: nothing owned, nothing held, no heartbeat.
-        let g = A9lBench::from_profile(bench(false));
+        let g = BenchPlant::from_profile(bench(false));
         assert_eq!((g.rest_low_hsi(), g.owned_hsi(), g.idm_wave()), (0, 0, None));
         let mut cpu = Cpu::new(Bus::new());
         koeo_inputs(bench(false), &profile(Pin::Lso(5)), &mut cpu);

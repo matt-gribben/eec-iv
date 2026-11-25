@@ -1,5 +1,5 @@
 //! P6 (eec-run half): the command-line runner's capability gates (`CONSUMERS`: "eec-run
-//! --prerun" for key_cycle, "eec-run --a9l-koeo" for self_test and bench). An image with no
+//! --prerun" for key_cycle, "eec-run --koeo" for self_test and bench). An image with no
 //! verified ledger is refused with exit code 2 and the gate's text; the verified A9L runs.
 mod common;
 
@@ -18,15 +18,15 @@ fn eec_run_refuses_koeo_and_prerun_without_their_profiles() {
         return;
     }
     let a9p = common::corpus().join(A9P);
-    let (code, err) = eec_run(&a9p, &["--a9l-koeo", "--seconds", "0.05"]);
+    let (code, err) = eec_run(&a9p, &["--koeo", "--seconds", "0.05"]);
     assert_eq!(code, 2, "{err}");
-    assert!(err.contains("--a9l-koeo needs a bench and a self-test profile"), "{err}");
-    let (code, err) = eec_run(&a9p, &["--a9l-koeo", "--prerun", "0.05", "--seconds", "0.05"]);
+    assert!(err.contains("--koeo needs a bench and a self-test profile"), "{err}");
+    let (code, err) = eec_run(&a9p, &["--koeo", "--prerun", "0.05", "--seconds", "0.05"]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("--prerun needs a key-cycle profile"), "{err}");
     // The verified A9L has every profile and runs.
     let a9l = common::corpus().join(A9L);
-    let (code, err) = eec_run(&a9l, &["--a9l-koeo", "--prerun", "0.05", "--seconds", "0.05"]);
+    let (code, err) = eec_run(&a9l, &["--koeo", "--prerun", "0.05", "--seconds", "0.05"]);
     assert_eq!(code, 0, "{err}");
 }
 

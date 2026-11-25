@@ -340,7 +340,7 @@ impl RoutineHost for StubHost {
     fn engine(&mut self) -> Option<&mut EngineSim> {
         self.engine.as_mut()
     }
-    fn readings(&self) -> Option<eec_emu::engine::A9lReadings> {
+    fn readings(&self) -> Option<eec_emu::engine::DashboardReadings> {
         None
     }
     fn set_sti(&mut self, _: bool) {}

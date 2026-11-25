@@ -6,7 +6,7 @@
 //! migration pass.
 mod common;
 
-use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::machine_with_rom;
 use eec_emu::power::{KeyPosition, Release};
@@ -158,7 +158,7 @@ fn engine_profile() -> &'static eec_emu::ledger::EngineProfile {
 /// `ecfc395`), frozen here as literals so the ledger is compared with the values and the code it
 /// replaced, not with wrappers that now read the ledger itself.
 mod frozen {
-    use eec_emu::engine::A9lReadings;
+    use eec_emu::engine::DashboardReadings;
     use eec_emu::Cpu;
 
     pub const THERMISTOR: [(u8, i8); 10] = [(255, -20), (232, -20), (224, -5), (209, 10), (184, 23), (73, 67), (37, 90), (20, 111), (13, 127), (0, 127)];
@@ -227,12 +227,12 @@ mod frozen {
         240.0 * 31.25e-6
     }
 
-    /// `A9lReadings::read` as it was written by hand.
-    pub fn readings(cpu: &Cpu) -> A9lReadings {
+    /// `DashboardReadings::read` as it was written by hand.
+    pub fn readings(cpu: &Cpu) -> DashboardReadings {
         let b = &cpu.bus;
         let ra1 = b.peek8(0xA1);
         let r2e = b.peek8(0x2E);
-        A9lReadings {
+        DashboardReadings {
             rpm: b.peek16(0xAE) as f64 / 4.0,
             cranking: ra1 & 0x80 != 0,
             underspeed: ra1 & 0x04 != 0,
@@ -252,7 +252,7 @@ mod frozen {
         }
     }
 
-    /// The hand-written `A9lBench` OCC model: 0x100 + 0x30 per ON output among LSO b7, LSO b2,
+    /// The hand-written `BenchPlant` OCC model: 0x100 + 0x30 per ON output among LSO b7, LSO b2,
     /// BIDI b1 and external port 0x092F b1 and b2.
     pub fn occ(cpu: &Cpu) -> u16 {
         let lso = cpu.bus.periph.lso;
@@ -342,7 +342,7 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!((sel.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
     // KAM: harness::A9L_KAM.
     assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
-    // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, A9lBench ports.
+    // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, BenchPlant ports.
     let b = l.profile.bench.as_ref().unwrap();
     assert_eq!(b.bp_hsi, 2);
     assert_eq!(b.bp_half_period_states, 15_700);
@@ -412,7 +412,7 @@ fn fill_ram(cpu: &mut eec_emu::Cpu, seed: u64) {
 }
 
 /// The dashboard readings through the ledger equal the frozen
-/// hand-written `A9lReadings::read` on many RAM patterns (signs, flags and sums exercised).
+/// hand-written `DashboardReadings::read` on many RAM patterns (signs, flags and sums exercised).
 #[test]
 fn readings_equal_the_frozen_rust() {
     let Some(mut cpu) = a9l_cpu() else { return };
@@ -426,14 +426,14 @@ fn readings_equal_the_frozen_rust() {
             s => fill_ram(&mut cpu, s),
         }
         let want = frozen::readings(&cpu);
-        let got = A9lReadings::read_with(d, None, &cpu);
+        let got = DashboardReadings::read_with(d, None, &cpu);
         assert_eq!(format!("{got:?}"), format!("{want:?}"), "pattern {seed}");
         assert_eq!(got.pw_ms.to_bits(), want.pw_ms.to_bits());
         assert_eq!(got.lambse1.to_bits(), want.lambse1.to_bits());
     }
 }
 
-/// The bench models through the ledger, and `A9lBench`, equal the frozen hand-written models for
+/// The bench models through the ledger, and `BenchPlant`, equal the frozen hand-written models for
 /// every combination of the five outputs they count, and the KOEO inputs equal the frozen ones.
 #[test]
 fn bench_models_equal_the_frozen_rust() {
@@ -991,7 +991,7 @@ fn registry_with(keep: &[Capability]) -> &'static Registry {
 const GATED: [(Capability, &str, &str); 5] = [
     (Capability::KeyCycle, "key_cycle", "a key-cycle"),
     (Capability::SelfTest, "codes", "a self-test"),
-    (Capability::Dashboard, "a9l_readings", "a dashboard"),
+    (Capability::Dashboard, "readings", "a dashboard"),
     (Capability::Bench, "plant bench", "a bench"),
     (Capability::Engine, "plant engine", "an engine"),
 ];
@@ -1000,7 +1000,7 @@ fn gated_command(c: Capability) -> Command {
     match c {
         Capability::KeyCycle => Command::KeyCycle,
         Capability::SelfTest => Command::Codes,
-        Capability::Dashboard => Command::A9lReadings,
+        Capability::Dashboard => Command::Readings,
         Capability::Bench => Command::Plant(PlantKind::Bench),
         Capability::Engine => Command::Plant(PlantKind::Engine),
         c => panic!("{c} is not gated"),

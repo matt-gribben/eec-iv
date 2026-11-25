@@ -54,7 +54,7 @@
 //! and the command line.
 
 use crate::cpu::{Cpu, Event};
-use crate::engine::{A9lReadings, Control, EngineMode, EngineSim, IgnitionChoice};
+use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionChoice};
 use crate::ignition::{Faults, IgnitionKind};
 use crate::harness::{self, InputModel, RunSummary};
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseSource, PhaseTracker, Sampler, StartPhase};
@@ -577,7 +577,7 @@ pub trait RoutineHost {
     /// The engine simulator, if it is the vehicle.
     fn engine(&mut self) -> Option<&mut EngineSim>;
     /// The module's own view, from its RAM through the dashboard profile (`None` without one).
-    fn readings(&self) -> Option<A9lReadings>;
+    fn readings(&self) -> Option<DashboardReadings>;
     /// Ground or open STI (the self-test profile's pin; nothing without one).
     fn set_sti(&mut self, grounded: bool);
     fn key_cycle(&mut self) -> Result<(), String>;
@@ -1258,9 +1258,9 @@ impl RoutineHost for BenchHost {
         Some(&mut self.engine)
     }
     // Gate: CONSUMERS[dashboard] "RoutineHost::readings".
-    fn readings(&self) -> Option<A9lReadings> {
+    fn readings(&self) -> Option<DashboardReadings> {
         // An unpowered module has no readings (its RAM is lost), not zeros.
-        self.power.module_on().then(|| A9lReadings::read_with(self.engine.cfg.ledger.dashboard(), self.phase_profile.as_ref(), &self.cpu))
+        self.power.module_on().then(|| DashboardReadings::read_with(self.engine.cfg.ledger.dashboard(), self.phase_profile.as_ref(), &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {
@@ -1522,7 +1522,7 @@ mod tests {
         fn engine(&mut self) -> Option<&mut EngineSim> {
             Some(&mut self.engine)
         }
-        fn readings(&self) -> Option<A9lReadings> {
+        fn readings(&self) -> Option<DashboardReadings> {
             None
         }
         fn set_sti(&mut self, _: bool) {}
@@ -1660,7 +1660,7 @@ mod tests {
             fn engine(&mut self) -> Option<&mut EngineSim> {
                 None
             }
-            fn readings(&self) -> Option<A9lReadings> {
+            fn readings(&self) -> Option<DashboardReadings> {
                 None
             }
             fn set_sti(&mut self, _: bool) {}

@@ -253,7 +253,7 @@ fn gate_view(s: &mut Session, reg: &Registry) -> Vec<String> {
         format!("{:?}", info.get("a9l_features")),
         format!("{:?}", s.execute(Command::Definition).map(|d| d.get("match").cloned())),
     ];
-    for c in [Command::KeyCycle, Command::A9lReadings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
+    for c in [Command::KeyCycle, Command::Readings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
         out.push(format!("{:?}", s.execute(c)));
     }
     for line in &mut out {
@@ -307,7 +307,7 @@ fn stubs_change_no_gate() {
     let any1 = reg.by_key(ANY1_KEY.parse().unwrap()).unwrap();
     for (c, cmd) in [
         (Capability::KeyCycle, Command::KeyCycle),
-        (Capability::Dashboard, Command::A9lReadings),
+        (Capability::Dashboard, Command::Readings),
         (Capability::SelfTest, Command::Codes),
         (Capability::Engine, Command::Plant(PlantKind::Engine)),
         (Capability::Bench, Command::Plant(PlantKind::Bench)),

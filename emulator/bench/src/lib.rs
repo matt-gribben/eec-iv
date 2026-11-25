@@ -235,7 +235,7 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "Disassembles instructions (SAD listing syntax).",
         fields: &[f("addr", ADDR, Required, "start"), f("count", "integer 1-1000", Optional, "instructions; default 20")],
     },
-    CommandSpec { name: "a9l_readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile).", fields: &[] },
+    CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
         name: "routine",
@@ -328,6 +328,15 @@ pub fn command_spec(name: &str) -> Option<&'static CommandSpec> {
 
 fn any_spec(name: &str) -> Option<&'static CommandSpec> {
     command_spec(name).or_else(|| LEDGER_COMMANDS.iter().chain(STRATEGY_COMMANDS).find(|c| c.name == name))
+}
+
+/// A command's name as [`COMMANDS`] lists it: older names still accepted on the wire map to their
+/// current one (`a9l_readings` is `readings`).
+fn canonical_name(name: &str) -> &str {
+    match name {
+        "a9l_readings" => "readings",
+        n => n,
+    }
 }
 
 fn command_names() -> String {
@@ -627,6 +636,7 @@ fn plant(v: &Json) -> Result<PlantKind, String> {
 pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
     let map = request.as_object().ok_or("a request must be a JSON object like {\"cmd\":\"info\"}")?;
     let cmd = map.get("cmd").and_then(Json::as_str).ok_or_else(|| format!("missing \"cmd\" (one of: {})", command_names()))?;
+    let cmd = canonical_name(cmd);
     let spec = command_spec(cmd).filter(|s| s.name != "help").ok_or_else(|| format!("unknown command '{cmd}' (one of: {}; send {{\"cmd\":\"help\"}} for their fields)", command_names()))?;
     let mut a = Args::new(spec, map);
     a.no_unknown_fields()?;
@@ -719,7 +729,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             y_signed: a.opt("y_signed", boolean)?.unwrap_or(false),
         },
         "disassemble" => Command::Disassemble { addr: a.req("addr", addr)?, count: a.opt("count", u16v)?.unwrap_or(20) },
-        "a9l_readings" => Command::A9lReadings,
+        "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {
             a.one_of("text", "builtin")?;

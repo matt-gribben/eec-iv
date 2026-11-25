@@ -7,9 +7,9 @@
 //!   --odd-report   list instructions that made odd-address word accesses or wrote into the ROM window
 //!   --seconds S    run for S seconds of emulated time instead of a step count
 //!   --hsi HEX      drive the HSI pins (bit n = HSIn, 1 = high; default FF)
-//!   --a9l-koeo     the strategy's KOEO bench: STI grounded, in-range sensors, BP pulses, OCC/FPM
+//!   --koeo     the strategy's KOEO bench: STI grounded, in-range sensors, BP pulses, OCC/FPM
 //!                  models (needs a bench and a self-test profile)
-//!   --prerun S     (with --a9l-koeo) first run S seconds with STI open, then key-cycle keeping
+//!   --prerun S     (with --koeo) first run S seconds with STI open, then key-cycle keeping
 //!                  Keep-Alive Memory, so the strategy sees a valid KAM signature (needs a
 //!                  key-cycle profile)
 //!   --sto-bit N    LSO bit carrying STO for the decoded-codes summary (default: the self-test
@@ -38,7 +38,7 @@
 //!                      module showed), instead of HWREF Table 6-6
 //!   --bank-map 1,8     CPU bank held by each file slot, overriding detection
 use eec_emu::bus65::{LsiModel, WordDirectA0};
-use eec_emu::harness::{self, A9lBench, InputModel, Static};
+use eec_emu::harness::{self, BenchPlant, InputModel, Static};
 use eec_emu::ledger::{Pin, Profile, Registry, SelfTestProfile};
 use eec_emu::library::{locate_probe, Located, Probe, RegistryLibrary};
 use eec_emu::sto::PulseClass;
@@ -49,7 +49,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: eec-run <rom.bin> [--steps N | --seconds S] [--trace N] [--no-watchdog] [--odd-report]");
-        eprintln!("                 [--hsi HEX] [--a9l-koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
+        eprintln!("                 [--hsi HEX] [--koeo [--prerun S]] [--sto-bit N] [--ledgers DIR | --no-ledgers] [--write-ledger]");
         eprintln!("                 8065 images: [--lsi-echo] [--odd-word-even] [--bank-map 1,8]");
         std::process::exit(2);
     }
@@ -59,7 +59,7 @@ fn main() {
     let mut odd_report = false;
     let mut seconds: Option<f64> = None;
     let mut hsi: Option<u8> = None;
-    let mut a9l_koeo = false;
+    let mut koeo_bench = false;
     let mut sto_bit: Option<u8> = None;
     let mut ledgers: Option<String> = None;
     let mut no_ledgers = false;
@@ -112,7 +112,7 @@ fn main() {
             }
             "--lsi-echo" => lsi_echo = true,
             "--odd-word-even" => odd_word_even = true,
-            "--a9l-koeo" => a9l_koeo = true,
+            "--koeo" => koeo_bench = true,
             "--no-watchdog" => wd = false,
             "--odd-report" => odd_report = true,
             a => {
@@ -212,15 +212,15 @@ fn main() {
         })
     };
     // Gate: CONSUMERS[key_cycle] "eec-run --prerun", CONSUMERS[self_test] "eec-run --sto-bit",
-    // Gate: CONSUMERS[self_test] "eec-run --a9l-koeo", CONSUMERS[bench] "eec-run --a9l-koeo".
+    // Gate: CONSUMERS[self_test] "eec-run --koeo", CONSUMERS[bench] "eec-run --koeo".
     let kam = profile.and_then(|p| p.key_cycle.as_ref()).map(|k| k.kam.clone());
     if prerun.is_some() && kam.is_none() {
         eprintln!("--prerun needs a key-cycle profile");
         std::process::exit(2);
     }
     let koeo = profile.and_then(|p| Some((p.bench.as_ref()?, p.self_test.as_ref()?)));
-    if a9l_koeo && koeo.is_none() {
-        eprintln!("--a9l-koeo needs a bench and a self-test profile");
+    if koeo_bench && koeo.is_none() {
+        eprintln!("--koeo needs a bench and a self-test profile");
         std::process::exit(2);
     }
     // The STO line: --sto-bit N (an LSO bit) overrides the self-test profile's line, and keeps
@@ -260,9 +260,9 @@ fn main() {
         );
     }
     let start_states = cpu.states;
-    if let (true, Some((bench, self_test))) = (a9l_koeo, koeo) {
+    if let (true, Some((bench, self_test))) = (koeo_bench, koeo) {
         harness::koeo_inputs(bench, self_test, &mut cpu);
-        model = Box::new(A9lBench::from_profile(bench));
+        model = Box::new(BenchPlant::from_profile(bench));
     }
     if let Some(p) = hsi {
         cpu.bus.periph.set_hsi_pins(p);

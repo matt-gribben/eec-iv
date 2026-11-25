@@ -26,7 +26,7 @@
 //! matters.
 
 use crate::cpu::Cpu;
-use crate::harness::{A9lBench, InputModel};
+use crate::harness::{BenchPlant, InputModel};
 use crate::ledger::{EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
 use crate::periph::{DEFAULT_STATES_PER_SECOND, HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord};
@@ -879,7 +879,7 @@ pub struct EngineSim {
     pub ctl: EngineControls,
     pub state: EngineState,
     pub out: EngineOutputs,
-    bench: A9lBench,
+    bench: BenchPlant,
     /// The ignition module. Chosen at every step from [`EngineControls::ignition`] and the
     /// calibration; a different kind or cylinder count starts the crank over.
     pub ignition: Ignition,
@@ -974,7 +974,7 @@ impl EngineSim {
             // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
             // stay low under the engine too (F12).
             bench: {
-                let mut b = A9lBench::from_profile(cfg.ledger.bench());
+                let mut b = BenchPlant::from_profile(cfg.ledger.bench());
                 b.idm = false;
                 b
             },
@@ -1820,10 +1820,10 @@ impl InputModel for EngineSim {
 }
 
 /// The strategy's own view of the engine, read from its RAM through a dashboard profile
-/// ([`A9lReadings::read_with`]). Used to check the simulator against what the module computes,
+/// ([`DashboardReadings::read_with`]). Used to check the simulator against what the module computes,
 /// and for display. The field notes give the GUFB (A9L) entries.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct A9lReadings {
+pub struct DashboardReadings {
     /// Rpmx4 (0xAE) / 4.
     pub rpm: f64,
     /// Ra1.7.
@@ -1858,7 +1858,7 @@ pub struct A9lReadings {
     pub lugtmr: u8,
 }
 
-impl A9lReadings {
+impl DashboardReadings {
     /// The readings a dashboard profile names, read from the module's RAM. Every flag goes
     /// through [`DashboardProfile::flag`](crate::ledger::DashboardProfile::flag), so a role mapped
     /// with `!` reads inverted and a role the profile leaves out reads false. `closed_loop` mapped
@@ -1866,9 +1866,9 @@ impl A9lReadings {
     /// resolves) reads with no closed-loop flag also needs every closed-loop chain item to pass
     /// ([`PhaseProfile::dashboard_closed_loop`](crate::phase::PhaseProfile::dashboard_closed_loop)),
     /// as the phase does.
-    pub fn read_with(p: &crate::ledger::DashboardProfile, phase: Option<&crate::phase::PhaseProfile>, cpu: &Cpu) -> A9lReadings {
+    pub fn read_with(p: &crate::ledger::DashboardProfile, phase: Option<&crate::phase::PhaseProfile>, cpu: &Cpu) -> DashboardReadings {
         use crate::ledger::read_ram;
-        A9lReadings {
+        DashboardReadings {
             rpm: read_ram(&p.rpm, cpu),
             cranking: p.flag("cranking", cpu),
             underspeed: p.flag("underspeed", cpu),
