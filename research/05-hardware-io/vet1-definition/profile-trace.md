@@ -413,6 +413,9 @@ out at 77.2 °C.
 **Top-up pulses (FACT, run).** Synced on CID, VET1 adds a short second pulse to a cylinder whose
 fuel rose after its main pulse (a tip-in: 6.1 ms then 1.3 ms on HSO 4 about 20 ms apart at
 850 rpm). The plant took only each injector's latest pulse, so on a throttle ramp from idle it
-saw the top-ups alone, λ ran to 4 and the engine stalled. It now adds the pulses that ended less
-than half a cycle before the latest one (engine.rs `measure`); GUFB's and ANY1's tests are
-unchanged.
+saw the top-ups alone, λ ran to 4 and the engine stalled. It now adds the main pulse when the
+latest one is a top-up out of the injector's rhythm: less than half a cycle after it and less than
+half the gap before it (engine.rs `measure`). Pulses in a steady rhythm (once a cycle, or the
+simultaneous pulses of a crank) still count one at a time, so GUFB's and ANY1's tests and every
+GUFB and ANY1 shot are unchanged (a first rule, any pulse within half a cycle, moved GUFB's crank
+and 24 of its shots).

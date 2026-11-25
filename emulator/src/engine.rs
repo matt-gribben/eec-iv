@@ -1241,9 +1241,9 @@ impl EngineSim {
         let p = &mut cpu.bus.periph;
         // Injectors: the latest pulse of each injector. Fuel per engine cycle is taken from
         // each injector's latest pulse (open time less the dead time, at the injector's static
-        // flow), with any pulse that ended less than half a cycle before it (a top-up for the
-        // same intake event), or nothing if it has had no pulse for one and a half cycles (fuel
-        // cut).
+        // flow), with the pulse before it when the latest is a top-up out of the injector's
+        // rhythm (the same intake event), or nothing if it has had no pulse for one and a half
+        // cycles (fuel cut).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
         //
@@ -1280,9 +1280,12 @@ impl EngineSim {
                 self.fuel_step[bank] += cylinders[cyl] as f64 * log.cycle_grams(now, cycle); // per engine cycle
                 continue;
             }
-            // A pulse that ended less than half a cycle before the latest one fed the same intake
-            // event: a second, shorter pulse right after the main one (VET1 in sequential sync
-            // tops a cylinder up so on a tip-in) adds to it rather than replacing it.
+            // A pulse that came out of the injector's rhythm fed the same intake event as the one
+            // before it: a second pulse less than half a cycle after the main one, and less than
+            // half the gap between the main one and the pulse before that (VET1 in sequential sync
+            // tops a cylinder up so on a tip-in), adds to it rather than replacing it. Pulses that
+            // keep a steady rhythm (once a cycle, or the simultaneous pulses of a crank) count one
+            // at a time, as before.
             let cfg = &self.cfg;
             let log = &mut self.pulse_logs[cyl];
             if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / SPS - dead).max(0.0))) {
@@ -1291,8 +1294,15 @@ impl EngineSim {
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
-                let same_event = log.ended.iter().filter(|&&(clear, _)| clear < r.last_clear && ((r.last_clear - clear) as f64) < 0.5 * cycle);
-                let topped_up: f64 = same_event.map(|&(_, g)| g).sum();
+                let n = log.ended.len();
+                let topped_up = match (n >= 3).then(|| (log.ended[n - 1].0, log.ended[n - 2], log.ended[n - 3].0)) {
+                    Some((last, (main, main_grams), before)) if last == r.last_clear => {
+                        let gap = last.saturating_sub(main) as f64;
+                        let rhythm = main.saturating_sub(before) as f64;
+                        if gap < 0.5 * cycle && gap < 0.5 * rhythm { main_grams } else { 0.0 }
+                    }
+                    _ => 0.0,
+                };
                 self.fuel_step[bank] += grams + topped_up; // per engine cycle
             }
         }
