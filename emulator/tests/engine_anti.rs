@@ -9,7 +9,10 @@ mod common;
 
 use eec_emu::engine::{A9lReadings, EngineMode, EngineSim};
 use eec_emu::ledger::{Capability, FpmLine, FpmMirror, LedgerMatch, Pin, StrategyLedger};
+use eec_emu::cpu::{Cpu, Event};
 use eec_emu::machine_with_rom;
+use eec_emu::periph::STATES_PER_SECOND;
+use eec_emu::power;
 use eec_emu::phase::StartPhase;
 use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RoutineRun, RunStatus};
 use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
@@ -319,14 +322,69 @@ fn anti_phase_follows_a_hot_start() {
     assert!(!phases.contains(&AfterStart), "{phases:?}");
 }
 
+/// What the injector scheduler did over a run: each of HSO 0-3's pulses and mean width, and how
+/// often the scheduler took its three paths.
+#[derive(Debug)]
+struct Injections {
+    pulses: [u64; 4],
+    width_ms: [f64; 4],
+    /// 0x724F: Re5.2 clear, the main injection scheduled (0x74E9 / 0x750E).
+    main: u64,
+    /// 0x7266: Re5.2 set (or no pulse asked), the start time kept in the cylinder's slot instead.
+    kept: u64,
+    /// 0x734E: the top-up path 0x72EF schedules a pulse (0x7444).
+    topup: u64,
+}
+
+/// Run `secs` as [`BenchHost::run_seconds`] does (without the phase sampler), counting the
+/// scheduler's paths and the pulses on HSO 0-3.
+fn injections(host: &mut BenchHost, secs: f64) -> Injections {
+    let rec = |h: &BenchHost| -> Vec<(u64, u64)> { (0..4).map(|c| (h.cpu.bus.periph.hso_records[c].clears, h.cpu.bus.periph.hso_records[c].high_states)).collect() };
+    let before = rec(host);
+    let (mut main, mut kept, mut topup) = (0, 0, 0);
+    let end = host.power.run_end(host.cpu.states, secs);
+    while host.cpu.states < end {
+        let slot = power::slot(&mut host.cpu, &mut host.engine, &mut host.power, None, |cpu: &mut Cpu| {
+            match cpu.pc {
+                0x724F => main += 1,
+                0x7266 => kept += 1,
+                0x734E => topup += 1,
+                _ => {}
+            }
+            cpu.step()
+        });
+        assert!(!matches!(slot.event, Some(Event::Illegal { .. }) | Some(Event::WatchdogReset)), "no watchdog resets or illegal opcodes");
+    }
+    host.power.ran(host.cpu.states, end);
+    let after = rec(host);
+    let pulses: [u64; 4] = std::array::from_fn(|c| after[c].0 - before[c].0);
+    let width_ms = std::array::from_fn(|c| (after[c].1 - before[c].1) as f64 / STATES_PER_SECOND as f64 * 1e3 / pulses[c].max(1) as f64);
+    Injections { pulses, width_ms, main, kept, topup }
+}
+
 /// The rev limit, on the dyno (the plant's own speed limit, 6400 rpm, raised to 7500 for this
-/// test only): in state 2 the pair at 0xDAF2 (27200 / 28000) puts the fuel-cut PIP period 0x03A2
-/// at 1838 ticks (6800 rpm at 2 PIPs per revolution) and R60.0's period 0x03A0 at 1785 (7000
-/// rpm). Held at 6700 rpm ANTI fuels in full (Rae.0 clear); at 6900 rpm Rae.0 and Re5.2 are set
-/// and the fuel the plant gets falls by more than half (this test's output: 1.86 to 0.73 g/s; the
-/// injectors still pulse once per cylinder per cycle, shorter); at 7100 rpm R60.0 (both periods
-/// below 0x03A0) is set too. Back at 6700 rpm the cut clears and the fuel returns. The throttle is
-/// held at 30 %, below the underboost test's TP threshold ([0xC4EA]), so no code is stored.
+/// test only), and what its fuel cut does. In state 2 the pair at 0xDAF2 (27200 / 28000) puts
+/// the fuel-cut PIP period 0x03A2 at 1838 ticks (6800 rpm at 2 PIPs per revolution) and R60.0's
+/// period 0x03A0 at 1785 (7000 rpm).
+///
+/// Rae.0 is read only at 0x721E: it sets Re5.2, and 0x724C then skips the main injection
+/// (0x74E9 / 0x750E) and keeps the start time in the cylinder's slot (0x7266). The pulse last
+/// delivered at each firing position, 0x04D2-0x04D9 (written at 0x7665 on the main path only),
+/// stays as it was at the cut. The top-up path 0x72EF (queued at each PIP by 0x64B8 while R2e.6
+/// and Re6.0 are set; Re6.0 is set when [0xC7A8] (1) is not 0, 0x99B7-0x99C2) still runs: when the
+/// asked pulse 0x032A is more than [0xC7B4] / 32768 (36012: 1.099) times the delivered one
+/// (0x7353-0x73BC) it schedules a pulse at the kept start time (0x7324-0x7350), its width the
+/// excess but at least 0x04CA = [0xC7B2] (262) x 0xCB73 >> 16 = 208 (0x99C5-0x99CD; 0x73C6),
+/// fitted to the time left by 0x73D9. Rae.0 does not open the loop (0x92B1 tests Rae.1), so
+/// Lambse falls while the EGO reads lean and 0x032A climbs. So the cut is total until 0x032A
+/// passes the threshold, then every injector gets one shorter pulse each cycle (this test's
+/// output, run rev_limit.log: about half the width and 40 % of the fuel).
+///
+/// The test: at 6700 rpm the main path fuels in full; at 7100 rpm (Rae.0, Re5.2 and R60.0) no
+/// pulse while 0x032A is below the threshold, then one top-up a cycle on each injector; at 6900
+/// rpm Rae.0 without R60.0, still the top-up; back at 6700 rpm the main path and the fuel return.
+/// The throttle is held at 30 %, below the underboost test's TP threshold ([0xC4EA]), so no code
+/// is stored.
 #[test]
 fn anti_rev_limit_on_the_dyno() {
     let Some(mut host) = host() else { return };
@@ -335,22 +393,72 @@ fn anti_rev_limit_on_the_dyno() {
     run(&mut host, 25.0);
     host.engine.ctl.throttle = 0.3;
     host.engine.ctl.hold_rpm = true;
-    let mut full = 0.0;
-    for (rpm, cut, r60) in [(6700.0, false, false), (6900.0, true, false), (7100.0, true, true), (6700.0, false, false)] {
-        host.engine.ctl.rpm = rpm;
-        run(&mut host, 3.0);
-        let b = &host.cpu.bus;
-        let (rae, re5, fuel) = (b.peek8(0x00AE), b.peek8(0x00E5), host.engine.state.fuel_gps);
-        eprintln!("{rpm} rpm: Rae {rae:02x}, Re5 {re5:02x}, R60 {:02x}, Ra4 {}, plant fuel {fuel:.3} g/s, pulse {:.2} ms", b.peek8(0x60), b.peek16(0xA4), host.engine.out.inj_pw_ms[0]);
-        assert_eq!((b.peek16(0x03A0), b.peek16(0x03A2)), (1785, 1838), "the state-2 PIP periods");
-        assert_eq!((rae & 1 != 0, re5 & 4 != 0, b.peek8(0x60) & 1 != 0), (cut, cut, r60), "{rpm} rpm");
-        if !cut {
-            full = fuel;
-        } else {
-            assert!(fuel < full * 0.5, "{rpm} rpm: the cut takes more than half the fuel: {fuel:.3} against {full:.3} g/s");
+    let flags = |h: &BenchHost| {
+        let b = &h.cpu.bus;
+        (b.peek8(0x00AE) & 1 != 0, b.peek8(0x00E5) & 4 != 0, b.peek8(0x60) & 1 != 0)
+    };
+    let delivered = |h: &BenchHost| -> [u16; 4] { std::array::from_fn(|i| h.cpu.bus.peek16(0x04D2 + 2 * i as u16)) };
+    let ratio = host.cpu.bus.peek16(0xC7B4) as u32;
+    assert_eq!((host.cpu.bus.peek8(0xC7A8), ratio, host.cpu.bus.peek16(0x04CA)), (1, 36012, 208), "the top-up's enable, threshold and least width");
+    let below = |h: &BenchHost| (h.cpu.bus.peek16(0x032A) as u32) * 32768 <= delivered(h).iter().map(|&d| d as u32 * ratio).min().unwrap();
+    let per_cycle = |rpm: f64, n: u64| (n as f64 - rpm / 120.0).abs() <= 2.0;
+
+    // 6700 rpm: no cut, the main path, one full pulse a cycle.
+    host.engine.ctl.rpm = 6700.0;
+    run(&mut host, 3.0);
+    assert_eq!((host.cpu.bus.peek16(0x03A0), host.cpu.bus.peek16(0x03A2)), (1785, 1838), "the state-2 PIP periods");
+    assert_eq!(flags(&host), (false, false, false), "6700 rpm");
+    let i = injections(&mut host, 1.0);
+    let full = host.engine.state.fuel_gps;
+    eprintln!("6700 rpm: {i:?}, plant fuel {full:.3} g/s");
+    assert!(i.main > 0 && i.kept == 0 && i.topup == 0, "{i:?}");
+    assert!(i.pulses.iter().all(|&n| per_cycle(6700.0, n)), "{i:?}");
+    let full_ms = i.width_ms[0];
+    assert!(full > 1.5, "{full:.3} g/s");
+
+    // 7100 rpm: the cut. No pulse while 0x032A is below the threshold, the delivered pulses frozen.
+    host.engine.ctl.rpm = 7100.0;
+    run(&mut host, 0.1);
+    assert_eq!((flags(&host).0, flags(&host).1), (true, true), "7100 rpm: Rae.0 and Re5.2");
+    let frozen = delivered(&host);
+    let lambse = |h: &BenchHost| h.readings().map(|r| format!("Lambse {:.3}, closed loop {}", r.lambse1, r.closed_loop)).unwrap_or_default();
+    let at_cut = lambse(&host);
+    let mut total = 0;
+    while below(&host) {
+        let i = injections(&mut host, 0.1);
+        if below(&host) {
+            assert!(i.main == 0 && i.kept > 0 && i.topup == 0 && i.pulses == [0; 4], "7100 rpm, 0x032A {:#06x} below the threshold: {i:?}", host.cpu.bus.peek16(0x032A));
+            total += 1;
         }
+        assert!(host.now_s() < 200.0 && total < 50, "0x032A reaches the threshold");
     }
-    assert!(full > 1.5, "fuel back after the cut: {full:.3} g/s");
+    eprintln!("7100 rpm: no pulse for {total} x 0.1 s, then 0x032A {:#06x} against 0x04D2 {frozen:04x?}; {at_cut} at the cut, {} now", host.cpu.bus.peek16(0x032A), lambse(&host));
+    assert!(total >= 2, "the cut is total for a while: {total} x 0.1 s");
+
+    // Then one top-up a cycle on every injector, at the kept start times, shorter.
+    for (rpm, r60) in [(7100.0, true), (6900.0, false)] {
+        host.engine.ctl.rpm = rpm;
+        run(&mut host, 1.0);
+        let i = injections(&mut host, 1.0);
+        let fuel = host.engine.state.fuel_gps;
+        eprintln!("{rpm} rpm: {i:?}, plant fuel {fuel:.3} g/s");
+        assert_eq!(flags(&host), (true, true, r60), "{rpm} rpm");
+        assert_eq!(delivered(&host), frozen, "{rpm} rpm: 0x04D2-0x04D9 stay as at the cut");
+        assert!(i.main == 0 && i.kept > 0 && i.topup == i.kept, "{rpm} rpm: every kept injection topped up: {i:?}");
+        assert!(i.pulses.iter().all(|&n| per_cycle(rpm, n)), "{rpm} rpm: {i:?}");
+        assert!(i.width_ms.iter().all(|&w| w > 0.35 * full_ms && w < 0.65 * full_ms), "{rpm} rpm: the top-up about half the width: {i:?} against {full_ms:.2} ms");
+        assert!(fuel < full * 0.5, "{rpm} rpm: the cut takes more than half the fuel: {fuel:.3} against {full:.3} g/s");
+    }
+
+    // Back at 6700 rpm the cut clears and the main path fuels again.
+    host.engine.ctl.rpm = 6700.0;
+    run(&mut host, 3.0);
+    assert_eq!(flags(&host), (false, false, false), "6700 rpm again");
+    let i = injections(&mut host, 1.0);
+    let fuel = host.engine.state.fuel_gps;
+    eprintln!("6700 rpm: {i:?}, plant fuel {fuel:.3} g/s");
+    assert!(i.main > 0 && i.topup == 0 && i.pulses.iter().all(|&n| per_cycle(6700.0, n)), "{i:?}");
+    assert!(fuel > 1.5, "fuel back after the cut: {fuel:.3} g/s");
     assert_eq!(stored_code_bits(&host), [0; 11], "no stored code");
 }
 
