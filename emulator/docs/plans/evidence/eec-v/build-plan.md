@@ -1,10 +1,13 @@
 # EEC-V V2-V5 build plan: interrupts and peripherals, banked identity and tables, the EEC-V plant, and the BOB and Mondeo targets, in the emulator and the desktop UI
 
-**When.** The owner's order of 2026-11-24: "schedule V2->V5 after E4". V2, V3, V4 and V5 of
-`emulator/docs/plans/eec-v.md` §5 build in that order, straight after the EDIS E4 branch
-(`edis-e4`) merges into main. They go before the faults build (`faults.md` F0-FE) and the library
-view (`library-view.md`). That answers the faults plan's open question (`faults.md:1392`,
-"sequencing against v2-groundwork"): V2 goes first, and faults builds on it.
+**Read §0 first.** It re-baselines this plan on 2026-11-25 (E4 done, main's explicit state
+machines, the early research, RUTH as the lead target, the owner's build order, AGENTS.md). Where
+§0 and older text below disagree, §0 wins.
+
+**When.** The owner's order of 2026-11-25 (§0.2): V2, V3, then the boost build, then V4, the RUTH
+full build and V5; the emissions build after V5. All of it before the faults build (`faults.md`
+F0-FE) and the library view (`library-view.md`). That answers the faults plan's open question
+(`faults.md:1392`, "sequencing against v2-groundwork"): V2 goes first, and faults builds on it.
 
 **Baselines.** Main is `f5d7b00` (ledger beside the ROM merged); this plan was written on branch
 `eecv-build` at that commit. `[main]` marks a line on f5d7b00. `[e4]` marks a line on `edis-e4` at
@@ -35,6 +38,294 @@ file named without a folder (`app.rs`, `machine.rs`, `panels/…`) is under `ui/
 is `research/02-processors/8065/v2-groundwork/README.md`; "<FAMILY>-<n>" is a claim row in that
 family's `.tsv` there.
 **Labels.** FACT (a source, a `file:line`, a ROM address or run output), INFERENCE, UNKNOWN.
+
+---
+
+## 0. Re-baseline of 2026-11-25 (read first)
+
+### 0.1 Baseline
+
+- **Code.** The plan now builds on main after the 2026-11-25 integration, which holds:
+  - EDIS E4 S1-S10;
+  - the ANY1, VET1, T4J1 and ANTI engine profiles;
+  - main's explicit state machines X1-X8 (`emulator/docs/plans/explicit-state.md`);
+  - AGENTS.md and `emulator/docs/code-quality-findings.md`;
+  - PYAF2;
+  - RUTH's static evidence (`research/05-hardware-io/ataff-definition/`);
+  - the Scorpio 24v hunt report (`research/09-calibrations/roms/wanted-scorpio-24v.md`).
+
+  `[main]` and `[e4]` pointers below are pointers to the symbol named beside them: re-find each
+  with `git grep` before editing.
+- **E4 pointers re-found** (edis-e4 at a3a55a8, the profiles' last review; positions move again
+  at the integration merge):
+
+  | Symbol | Was | Now |
+  |---|---|---|
+  | `IgnitionProfile` | `src/ledger.rs:663` | `:829` |
+  | `edis_from_rule` | `:689` | `:858` |
+  | `SelfTestProfile.sto_line` | `:510-515` | `:536` |
+  | the `hso_tick_us` refusal | `:4114` | `:4402-4403` |
+  | `read_calibration` | `src/engine.rs:824-827` | `:1120` |
+  | `pulses_from_hso` | `src/sto.rs:129-135` | `:145` |
+
+  `Labels.hso` is still `ui/src/labels.rs:18`. The `ENGINES` table is `src/engine.rs:437`, and
+  `PhaseProfile` is `src/phase.rs:437` (with `closed_loop` at `:623`). E4's tests are
+  `tests/{edis,engine}_{a9l,any1,anti,t4j1,vet1}.rs`, `ledger_{any1,vet1,t4j1,anti}.rs` and
+  `key_any1.rs`.
+
+  E4 as built has `[plant.ignition]` with `output` (spout or saw), an optional `selector`,
+  `edis_from` and `pips_per_cycle`. It also has the PIP control from `pips_per_rev()`, routine
+  polling on a fixed grid, the tach red zone from the profile's rev limit, `scalar.stoich`
+  (Target AFR, gated), the phase strip and `PhaseProfile::closed_loop`.
+- **Explicit state.** Every step that changes engine mode, run state, the loaded image, EDIS
+  sync, the key's START hold, CART mode, the DCL host or the HSI holding register does it through
+  main's X1-X8 types (`RunState`, the `EngineSim` mode, the image/machine `Option`, `SyncState`,
+  the key's START hold, the CART mode and slots, the DCL host state, the HSI holding register).
+  Never through a new bool or a duplicated field.
+- **Step V2-0** keeps only its code part: the runtime timebase, and a re-check of the `[e4]`
+  pointers on the merged tree. The plan-level re-baseline it described is this section. V2-0
+  also gains the AGENTS.md items assigned to it in §0.6 (as **V2-0b**).
+
+### 0.2 Build order (owner, 2026-11-25)
+
+1. **V2:** V2-0, V2-0b, V2a-V2h. V2-R is done (§0.4).
+2. **V3:** V3a-V3e. V3-R is done.
+3. **The boost build** (`emulator/docs/plans/boost-model.md`, B0-B6), which also moves the engine
+   constants out of the code into definition files (§0.6). V4 takes from it:
+   - the data-driven engine constants (`EngineConfig` from engine and vehicle definitions, no
+     `ENGINES` rows for new engines);
+   - manifold pressure as a state;
+   - the generic torque path.
+
+   V4 needs no turbo or supercharger for RUTH or PYAF2.
+4. **V4:** V4a-V4h. V4-R is done.
+5. **The RUTH full build** (§0.5). V5-R is done for what can be traced statically; the rest is
+   run in that build.
+6. **V5:** V5a. V5b waits for a BOB dump; V5c waits for scope captures from a car.
+7. **The emissions build** (`emulator/docs/plans/emissions-cycles.md`) comes after V5. Then the
+   faults build and the library view.
+
+The ordered list of step ids is at the end of §3 ("Build order").
+
+### 0.3 RUTH is the lead target; PYAF2 is the second image
+
+RUTH (ATAFF, `research/09-calibrations/ATAFF/roms/RUTH.bin`: 1997 Mondeo 2.5 V6 Duratec, EEC-V
+8065, hardware MLF427) is the owner's next target. It is the closest public stand-in for the
+owner's end-goal engine, the Cosworth 2.9 24v. BOB is EEC-V, sequential, EDIS-6, catch code EXIT,
+strategy ABAR0, a two-bank 112 KB layout, and no public dump. PYAF2
+(`research/09-calibrations/PYAF2/`, 2002 Explorer Sport Trac 4.0 SOHC, MP2-111) is the second
+V6 image.
+
+Each phase's acceptance adds RUTH, with PYAF2 where the same check applies:
+
+- **V2 (V2h).**
+  - RUTH runs over 2M instructions from reset with no watchdog reset. That covers the expander
+    with H3, the LSI D echo (Hx-D) and the converter reply (Hx-AD), the 40-source controller, the
+    clock with RUTH's 18 MHz-shaped table, HSO with p30 at 187 ticks, HSI and A/D (the immediate
+    A/D echo, Hx-ADE), and the 0x0C80 device window with bit 3 of 0x0C8A clear (H13).
+  - RUTH meets every row of its §f.2 oracle in `research/02-processors/8065/v2-groundwork/oracle.tsv`.
+  - The same holds for PYAF2: p30 at 250, p39 at about 2,000, p32 must not appear.
+  - Shot: RUTH running in the UI's State view.
+- **V3.**
+  - RUTH gets a key (no walked byte in 1:E000-FFFF).
+  - Its group becomes `research/09-calibrations/ATAFF/ledger.toml` (V3c), and
+    `research/05-hardware-io/ataff-definition/definitions-draft.toml` moves into it.
+  - `eec-dis` and the identity walk model 0:43CB's seven inline bytes.
+  - RUTH's tables show in Instruments through the 8065 table hook (V3d; `find_hooks` accepts any
+    `jb` and the `adcb` 2-D shape).
+  - PYAF2 gets its key and opens with its group's ledger.
+- **V4.**
+  - RUTH runs on the engine plant from its own outputs: the injectors on HSO0-5; the spark pulse
+    (one pulse per event at cylinder rate, FACT from the ROM; `[plant.ignition] output = "saw"`,
+    no selector, `pips_per_cycle` = scalar at 1:4834 = 06); the idle-air valve through the 0x0C80
+    device (word 0x0C82, channel 2, pin kind `dev:0c82:<ch>`); and its expander inputs (MAF ext 1,
+    HO2S ext 2/3, knock ext 6, pin kind `ext:<ch>`).
+  - The host side of the coils is a logged default. RUTH's owner calls the module "internal coil
+    drivers (no EDIS module)" (eectuning t=20343, FACT that the post says so), so the default is
+    a module-internal coil stage driven from the one pulse per event, with the EDIS-6 module as
+    the alternative.
+  - The PATS route is (c) by default (1:2067 = 00, checksum rebalanced in 1:2000-9FFF), with (b)
+    as a tested alternative; the immobilised flag is R60 bit 3.
+  - PYAF2 needs a delay-from-PIP pulse kind with its own on-time before it can get an `engine`
+    capability. Until then PYAF2 runs the bench only.
+- **Room for BOB.** V3a's loader takes the two-bank 112 KB layout of the EXIT reports ("the first
+  0x2000 of each bank is null data") through a `[machine] bank_map`, so a future EXIT dump loads
+  without a code change (V5b).
+
+### 0.4 The early research (V2-R to V5-R, done 2026-11-25)
+
+- **Outputs:**
+  - per-family notes and claim tables in `research/02-processors/8065/v2-groundwork/` (CVAF1,
+    JCOL, MPAL6, N9XJ6, N9XL1, ATAFF, PYAF2, `v2r-items.md`, ATAFF-v4r/-v5r, PYAF2-v4r/-v5r);
+  - `oracle.tsv`;
+  - `emulator/docs/plans/evidence/eec-v/key-census.md`;
+  - `research/05-hardware-io/boards/eec-v/rom-evidence-v4r.{md,tsv}`;
+  - the 108 rows of `plan-deltas.md` (97 from the notes, 11 from the review fixes).
+- **Every row of `plan-deltas.md` is adopted** as an amendment to the step it names, except
+  where §0.4's choices below decide between two rows. Each step's build agent reads the rows for
+  its step before building:
+
+  | Step | Delta rows (numbered in table order) |
+  |---|---|
+  | V2-0 / V2d (clock, crystal per image) | 1, 9, 16, 29, 45, 64, 73 |
+  | V2a | 5, 6, 31, 33, 62, 65, 72, 77, 89, 95, 98, 105 |
+  | V2b | 11, 18, 19, 22, 30, 76 |
+  | V2e | 3, 7, 8, 17, 18, 22, 28, 30, 39, 40 |
+  | V2f | 34, 62, 66 |
+  | V2g | 12, 23, 32, 41 |
+  | V2h | 3, 8, 13, 35, 94, 99, 108 |
+  | V3 | 14, 37, 55, 56 |
+  | V3a | 58 |
+  | V3b | 47, 49, 50, 51, 53 |
+  | V3c | 48 |
+  | V3d | 52, 56, 104 |
+  | V3e | 55 |
+  | V4b | 63, 67, 77, 84, 89, 100, 101, 102, 103, 104, 105, 107 |
+  | V4c | 60, 75, 96, 106 |
+  | V4d | 70, 97, 107 |
+  | V4e | 61, 69, 74, 107 |
+  | V4g | 67, 78, 107 |
+  | V5a and the RUTH build | 68, 77, 78, 81, 83, 84, 85, 89, 90, 91, 92, 93 |
+  | Decisions | D7: 33, 65, 77. D8: 31, 32, 46, 72, 80, 89, 90, 95. D9: 35, 79. D10: 47. D11: 48. D12: 81. D14: 41, 70, 87. D15: 88. D13: 102. D18: 60, 71, 75, 106 |
+  | Docs (§4) | eec-v.md 1, 4, 8, 36, 57; GW 10, 37-40, 59; pats.md 42-43; ataff-def rom-scout 24-25; strategy catalogue 44; io-timing 45 |
+
+- **Counts.** Every count of 51 banked images (§1.3, D8, D10, V2h, V3b) becomes 52 with PYAF2.
+  The D8 content rule holds on 27, and PYAF2 is a seventh new oracle group.
+- **Choices between delta rows** (plan-deltas.md "Conflicts"):
+  1. **Names.** The expander's converter reply is **Hx-AD**: on LSO A = 0x40|ch, or 0xE1, LSI C:B
+     carry the value of channel `ch`. The LSI D echo is **Hx-D**: the low 7 bits of the LSO D
+     written. Hx-ADE (the immediate A/D echoes the started channel in the low nibble of 0x04) and
+     Hx-W (an odd word-direct register addresses bank-1 RAM 0x100 + (n - 1)) keep their names.
+     All four are harness conditions in V2a and V2f, beside H1-H13.
+  2. **D7's default.** LSI B-D read 0 unless set, or unless Hx-AD answers a converter code. With
+     no plant value, the converter reply is 0 (RUTH reads MAF = 0, which V2 accepts). The
+     emulator's current fixed 0xFF model goes.
+  3. **Pin kinds:**
+     - `int:<ch>` is the 8065 A/D;
+     - `ext:<ch>` is an expander converter channel;
+     - `dev:<addr>:<ch>` is an output written through a device window.
+  4. **D11** (one group, several keys) is an owner question (§6 question 4).
+  5. **V3-R item 2 is done:** the listing is in `web/dl-dantob/`.
+  6. **Crystal per image** (conflict 7). The review fix's reading is adopted: the calibration
+     selector is a clock-rate choice (2/4/6 = 18/21/24 MHz, INFERENCE, strong; PYAF2-rv-1), not a
+     cylinder byte. V2d keeps the crystal a settable host value, logged per image, defaulting to
+     the rate of the table the selector picks. PYAF2-v4r's cylinder-byte reading and HLOS argument
+     are withdrawn (row 97 as amended). RZASA-47 is re-checked in V2d against the same three
+     first words (row 2).
+  7. **Verifier pass before V2h** (conflict 8). Adopted: before V2h, run GW Method step 3's
+     verifier over the V2-R, V4-R and V5-R rows, first those `oracle.tsv` cites, with
+     `check_claims.py --cal` at `research/09-calibrations`. V2h asserts only rows whose claims are
+     `confirmed` or `corrected`, or names each `follow-up` row it trusts.
+  8. **E4's `IgnitionProfile` without a selector** (row 102). E4 already takes the selector as
+     optional; V4b adds `pips_per_cycle` from a code byte or a fixed value, as RUTH's row needs.
+
+### 0.5 The RUTH full build (between V4 and V5a)
+
+RUTH can run by then, so its profile is traced by running it, not only from the bytes.
+
+- **Inputs.**
+  - `research/05-hardware-io/ataff-definition/`:
+    - a census of 488 lookups;
+    - 581 draft entries, 345 of them with roles not yet traced;
+    - traces 1-3;
+    - the engine verdict.
+  - ATAFF-v4r and ATAFF-v5r.
+  - The Duratec engine file and the Mondeo vehicle file.
+- **Do:**
+  1. Validate the census, the draft definitions (address, dimensions, element size and sign, axis
+     binding, scale) and the engine verdict by running RUTH, and correct them.
+  2. Trace the 345 open roles, the units, the flag writers, the catalyst monitor enables, the A/D
+     and expander channel map, every output and what it drives, the dashboard RAM, the
+     closed-loop and phase chain with its thresholds, the idle targets, fuel scaling (base fuel
+     constant, injector slope, stoich), the IMRC switch rpm and the rev and fuel cuts.
+  3. Trace the OBD-II and self-test path through the EBC stub (KOEO and KOER entry, the code
+     store) as far as the stub allows. Record what needs the EBC register map as UNKNOWN, bounded
+     by the code.
+  4. Write RUTH's complete engine profile in its ledger, each value labelled with its source:
+     - `[readings]`;
+     - `[self_test]`, where supported;
+     - `[bench]`, `[plant]`, `[plant.inputs]` and `[plant.ignition]`;
+     - `[phase]`: RUTH's three composite chain items take the nearest E4 reason, or a generic
+       `strategy` reason, stated in `src`;
+     - pins and labels;
+     - the engine and vehicle links;
+     - `[profile.pats]`.
+  5. Fix the engine and vehicle files where the run disagrees, and settle the displacement
+     CONFLICT if the ROM holds a constant.
+  6. Add a README section, "RUTH and the Cosworth 2.9 24v (BOA/BOB)": what transfers to a BOB
+     profile and what will differ, each row labelled.
+- **Tests:**
+  - `tests/engine_ruth.rs`: starts, idles, closes the loop on both banks, the rev and fuel cuts;
+  - `tests/ledger_ruth.rs`: the readings against RAM, and the phase;
+  - every built-in routine as run.
+- **UI.** RUTH opens through its ledger with every capability it proves, with glossary terms for
+  its new signals, capability gating, and shots in both themes.
+- **V5a then** only switches on what this build proved, adds V5.3 (spark follows its table:
+  commanded word 0x121E in 0.25°, a decode offset of -0.156°, and 550-1250 rpm excluded or the
+  +2048 µs multi-spark offset modelled) and V5.4 (start and idle with PATS satisfied), and takes
+  the shots. V5a's "Waiting for `ataff-def`" paragraph is void: `ataff-def` has committed.
+
+### 0.6 AGENTS.md: the findings each build fixes (owner decision, interleave)
+
+AGENTS.md is the owner's non-negotiable architecture rule. The owner chose (2026-11-25) to fix
+`code-quality-findings.md` area by area, in the build that touches each area, not in a separate
+pass. Every step adds no new violation. These items belong to this plan's steps (the full table
+is in `code-quality-findings.md`, "Where each finding is fixed"):
+
+- **V2-0b. One runtime layer and generic names.** This is a new sub-step after V2-0, because
+  every V2 step otherwise changes both front ends.
+  - `ui/src/machine.rs` composes `Session` (or a shared runtime controller): one stepping loop,
+    one `RoutineHost`, `PhaseTracker`, `ModulePower`, plant and STO tracking (Part 1 issue 2).
+  - `session.rs`, `machine.rs` and `app.rs` are split into submodules along the way (Part 1
+    improvement 1, for those files).
+  - Renames (Part 2 §4):
+    - `A9lBench` → `BenchPlant`;
+    - `A9lReadings` → `DashboardReadings`;
+    - `Command::A9lReadings` → `Command::Readings`, keeping the `"a9l_readings"` wire alias;
+    - `--a9l-koeo` → `--koeo`.
+  - `DEFAULT_ROM` and `DEFAULT_PIPS_PER_REV`/`DEFAULT_STI_PIN` come out of production defaults
+    (from the profile, or a dev-only example flag) (Part 2 §1).
+  - **Acceptance:**
+    - eec-bench and the UI give identical routine logs on GUFB and ANY1 for the same script;
+    - every golden is unchanged;
+    - no `A9l` in a public production name (a test greps for it).
+- **V2b.** The 8061/8065 split becomes type-safe: a tagged CPU core, so 8065-only state exists only
+  in the 8065 variant and the `.expect("8065")` calls go (Part 1 improvement 3).
+- **V3a.** Bounded line and file reads in eec-bench and the UI, and a `MAX_DEPTH` in
+  `toml::Parser` (Part 1 issue 3). `SessionError` and `LoadError` replace `Result<_, String>` on
+  the commands T1 changes (Part 1 improvement 2).
+- **V3b.** The identity walker's heuristics take the 8065 rules of key-census.md (odd word
+  registers, SKIP and RETEI no longer "unusual" in 8065 code, the overrun guard) (Part 2 §2,
+  `identity.rs`).
+- **V3c.** These items ride on the ledger and groups rework:
+  - `Arc` replaces every `Box::leak` in `ledger.rs`, `library.rs` and `labels.rs` (Part 1
+    issue 1).
+  - `ledger.rs` is split into `ledger/{types,profile,parser,registry,format}.rs` (Part 1
+    improvement 1).
+  - `LedgerError` (Part 1 improvement 2).
+  - `REPO_LEDGERS` is used only as a dev default (Part 2 §1).
+  - Ledgers become optional overlays (Part 2 §3): KAM range, STO line, STI pin, CART page and a
+    generic bench or engine plant can be set by hand on an unknown or modified ROM. The gates
+    then read "capability available", not "ledger verified".
+- **V3d.** `find_hooks` becomes pattern-driven across 8061 and 8065 (any `jb`, the `adcb` 2-D
+  shape, every bank, the data bank rule), with no single-strategy byte sequence (Part 2 §2,
+  `tables.rs`).
+- **The boost build** (between V3 and V4) owns the engine constants:
+  - `EngineConfig::for_ledger`'s engine values come from the engine definition file: geometry
+    with no `v8_a9l` default, injectors, thermostat, throttle, MAF, stoich in `cycle.rs`, and the
+    rev limit;
+  - no compiled `ENGINES` rows for new engines (Part 2 §1).
+- **V4a.** The bench's FPM and OCC models become profile data (Part 2 §2, `harness.rs`).
+- **V4b.** The vehicle constants come from the vehicle definition file the ledger names: gears,
+  final drive, mass, CdA, crr, wheel radius and VSS scale (Part 2 §1). RUTH runs on its Mondeo,
+  VET1 on its Explorer and T4J1 on its Thunderbird; A9L keeps its Mustang values through its
+  vehicle file. Phase predicates and VIP bit indices move from `phase.rs` constants into the
+  phase profile (Part 2 §2).
+- **V4c.** `ignition_from_a9l_calibration` becomes the generic, profile-driven ignition read
+  (Part 2 §1 and §4).
+- **The emissions build** (after V5) owns the built-in routines tuned to A9L: each routine's
+  expectations come from the profile or are named per strategy in test data (Part 2 §1,
+  `routines/*.routine`).
 
 ---
 
@@ -1826,6 +2117,46 @@ Nothing here builds until a BOB dump exists. When it does, in this order:
    54, connector-104.md:77) as ledger data; V4h's 104-pin face draws them like any other ledger,
    with no BOB column or label in the UI; its shots.
 
+### Build order (owner, 2026-11-25; §0.2)
+
+One step id per line, in build order. "done" marks research the early run covered.
+
+```
+V2-R     done (2026-11-25, §0.4)
+V2-0     runtime timebase; [e4] pointers re-checked on the merged tree
+V2-0b    one runtime layer (Machine composes Session) and generic names (§0.6)
+V2a      expander (H3, Hx-D, Hx-AD), window defaults, CPU column
+V2b      40-source interrupt controller, hold-offs, 8065 IOS; type-safe 8061/8065 core
+V2c      the bank in the UI
+V2d      8065 clock, watchdog, crystal per image
+V2e      HSO
+V2f      HSI and A/D (Hx-ADE); P3M health
+V2g      companion stubs, ROM-write log, KAM
+V2h      8065 verdict on all 52 banked images; RUTH and PYAF2 acceptance (§0.3)
+V3-R     done (2026-11-25, §0.4)
+V3a      bank:addr everywhere; bounded I/O; typed session errors; the 112 KB two-bank map
+V3b      identity on banked code (8065 walker rules); RUTH and PYAF2 keys
+V3c      group files become ledgers (ATAFF/ledger.toml with RUTH's definitions); Arc registries; ledgers as overlays
+V3d      tables on banks (pattern-driven find_hooks); RUTH in Instruments
+V3e      eec-dis against the listing (0:43CB, 0:42E8 inline bytes); V3 docs
+BOOST    boost-model.md B0-B6; engine constants data-driven
+V4-R     done (2026-11-25, §0.4)
+V4a      [machine] keys, KAM ranges, PATS/OBD/HLOS capabilities; bench models as profile data
+V4b      engine profile on an EEC-V image; vehicle files drive the plant; phase predicates as data
+V4c      ignition: one pulse per event, host coil stage default, generic ignition read
+V4d      PATS routes; RUTH route (c), (b) tested
+V4e      DUCE and HLOS (RUTH and PYAF2 HLOS values)
+V4f      D1 codes from RAM
+V4g      downstream lambda, EGR, gearbox inputs
+V4h      pinout view (60-pin and 104-pin faces)
+RUTH     the RUTH full build (§0.5)
+V5-R     done for the static part (2026-11-25); the rest is in RUTH
+V5a      RUTH as a full profile in the UI; V5.3 and V5.4
+V5b      WAITING: a BOB (EXIT) dump
+V5c      WAITING: scope captures from a car
+EMISSIONS  emissions-cycles.md E1-E6 (after V5)
+```
+
 ### V5c. Scope captures (EDIS E6): waiting for a car
 
 V5.5 narrows the UNKNOWN EDIS and BOB parameters from real captures. It waits for them. Host facts
@@ -1941,7 +2272,7 @@ sources.
 
 ## 6. For the owner
 
-Three questions; each has a default the build follows if there is no answer. (The pinout view is
+Four questions; each has a default the build follows if there is no answer. (The pinout view is
 not a question: D16.)
 
 1. **The crystal key in V2 or V4?** V2d builds `[machine] states_per_second` with the runtime
@@ -1962,6 +2293,17 @@ not a question: D16.)
    The 8065 KAM rule reaches the UI in V2 on P3M where V2-R traces P3M's KAM range (D14). The
    alternative opens `[machine]` on group
    files in V2. **Default: as planned; no V2 shot quotes world time on a group image.**
+4. **One group, several keys (D11; key-census.md §1.2).** Under today's identity scheme, which
+   hashes every walked byte, CDAN4 gives 12 keys and CCAQA gives 2. Every difference is an
+   immediate operand.
+   - **(a)** Keep the scheme: 12 CDAN4 ledgers and 2 CCAQA ledgers, with a tie rule (the class
+     holding the reference image BBS4 keeps the folder).
+   - **(b)** For 8065 code only, hash walked instructions with their immediate operand bytes
+     masked, and put those bytes in the calibration id. That gives one key per group, and the
+     V6/V8 difference becomes calibration. 8061 keys stay byte-identical.
+
+   **Default: (a)**, because it changes no identity design. (b) is the cleaner model if the owner
+   wants one ledger per group.
 
 ---
 

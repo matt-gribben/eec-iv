@@ -120,3 +120,34 @@ To serve as a **general-purpose EEC simulator, debugger, and decompiler**, the c
    * Move `VIP_KOEO`/`VIP_KOER` bit indices and phase predicates out of `src/phase.rs` constants into data-driven profile definitions.
 4. **Rename Strategy-Specific Public Symbols:**
    * Rename `A9lBench` → `BenchPlant`, `A9lReadings` → `DashboardReadings`, `Command::A9lReadings` → `Command::Readings` (keeping a deprecated `"a9l_readings"` wire alias if needed), and `--a9l-koeo` → `--koeo`.
+
+---
+
+## Where each finding is fixed (owner decision 2026-11-25: interleaved, no separate pass)
+
+Each build fixes the findings in the area it touches, and every build adds no new violation of
+AGENTS.md. The build order is in `emulator/docs/plans/ROADMAP.md`: EEC-V V2 → V3 → boost → V4 →
+the RUTH build → V5 → emissions. The steps named here carry these items in their plans:
+`evidence/eec-v/build-plan.md` §0.6, `boost-model.md` and `emissions-cycles.md`.
+
+| Finding | Fixed in | What "fixed" means |
+|---|---|---|
+| Part 1 issue 1: `Box::leak` registries (`ledger.rs`, `library.rs`, `labels.rs`) | EEC-V V3c | `Arc` for registries, ledgers, groups, extends files, labels, profiles; reload drops the old ones |
+| Part 1 issue 2: `Machine` duplicates `Session` | EEC-V V2-0b | the UI composes `Session` (or one shared runtime controller): one stepping loop, `RoutineHost`, `PhaseTracker`, `ModulePower`, plant and STO tracking; bench and UI routine logs identical |
+| Part 1 issue 3: unbounded I/O and TOML recursion | EEC-V V3a | byte caps on line, ROM and ledger reads; `MAX_DEPTH` in `toml::Parser`; opt-in root confinement for agent paths |
+| Part 1 improvement 1: god modules | `session.rs`, `machine.rs`, `app.rs`: V2-0b; `ledger.rs`: V3c | the submodule splits the finding lists |
+| Part 1 improvement 2: stringly-typed errors | `SessionError`/`LoadError`: V3a; `LedgerError`: V3c | typed error enums on the paths those steps change; wire text unchanged |
+| Part 1 improvement 3: 8061/8065 invariants | EEC-V V2b | a tagged CPU core; 8065-only state only in the 8065 variant; no `.expect("8065")` |
+| Part 2 §1: `DEFAULT_ROM` (A9L.bin) in the UI | EEC-V V2-0b | no production default ROM (a dev or example flag only) |
+| Part 2 §1: `REPO_LEDGERS` | EEC-V V3c | a dev default only; production reads library folders and the user index |
+| Part 2 §1: Mustang engine constants in `EngineConfig::for_ledger`; `v8_a9l` geometry; `stoich = 14.64` in `cycle.rs` | boost (between V3 and V4) | engine values from the engine definition file; no compiled `ENGINES` row for a new engine; no V8 default |
+| Part 2 §1: Mustang vehicle constants (T5 ratios, final drive, mass, CdA, crr) | EEC-V V4b | vehicle values from the vehicle definition file the ledger names; A9L keeps its values through its own vehicle file |
+| Part 2 §1: `ignition_from_a9l_calibration` | EEC-V V4c | a generic, profile-driven ignition read |
+| Part 2 §1: `DEFAULT_PIPS_PER_REV`, `DEFAULT_STI_PIN` | EEC-V V2-0b | from the profile, or a generic configurable default |
+| Part 2 §1: built-in routines tuned to A9L/Mustang | emissions (after V5) | each routine's expectations from the profile, or named per strategy in test data |
+| Part 2 §2: `find_hooks` byte patterns (`tables.rs`) | EEC-V V3d | pattern-driven hooks across 8061 and 8065 (any `jb`, the `adcb` 2-D shape, every bank, the data bank rule) |
+| Part 2 §2: `VIP_KOEO`/`VIP_KOER` and phase predicates (`phase.rs`) | EEC-V V4b | bit indices and predicates in the phase profile |
+| Part 2 §2: identity walker heuristics (`identity.rs`) | EEC-V V3b | the 8065 rules of `evidence/eec-v/key-census.md`; 8061 keys byte-identical |
+| Part 2 §2: FPM/OCC bench assumptions (`harness.rs`) | EEC-V V4a | bench models from profile data |
+| Part 2 §3: ledger gating of general features | EEC-V V3c | ledgers are optional overlays; KAM range, STO line, STI pin, CART page and a generic plant can be set by hand on any ROM |
+| Part 2 §4: `A9lBench`, `A9lReadings`, `Command::A9lReadings`/`"a9l_readings"`, `--a9l-koeo` | EEC-V V2-0b | `BenchPlant`, `DashboardReadings`, `Command::Readings` (wire alias kept), `--koeo`; a test greps production code for `A9l` |
