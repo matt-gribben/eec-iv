@@ -2572,3 +2572,35 @@ fn trace_shows_mb() {
     assert!(shown.iter().all(|s| s.len() == 6 && s.as_bytes()[1] == b':'), "{shown:?}");
 }
 
+
+/// EEC-V V3d: Instruments on a banked image. NGIC9A5 with PATS off (cal byte 1:0x20C3 = 0, as
+/// `research/06-diagnostics/pats.md` §1 does; with it on every PIP edge is dropped) runs 10 s at
+/// 1500 rpm and looks up 1:0x2132 in data bank 1. Instruments names it `1:2132`, and Copy details
+/// starts "# Table 1:0x2132". A one-bank image keeps the plain `XXXX`.
+#[test]
+fn instruments_on_a_banked_image() {
+    let path = corpus().join("NGIC9/roms/12AF_NGIC9A5.256k.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    assert!(m.banked());
+    m.cpu_mut().unwrap().bus.write_rom_at(eec_emu::addr::Addr::banked(1, 0x20C3), &[0]);
+    m.set_inputs(|i| {
+        i.plant = Plant::None;
+        i.pip_rpm = 1500.0;
+    });
+    let sps = m.states_per_second();
+    m.begin_run();
+    m.run(sps * 10, u64::MAX, || false);
+    let hit = m.cursor().get(0x2132).expect("the lookup of 1:0x2132");
+    assert_eq!(hit.bank, Some(1));
+    assert_eq!(crate::instruments::at(m.banked(), hit.bank, 0x2132), "1:2132");
+    let text = m.lookup_details(eec_emu::details::LookupKind::Table, 0x2132).unwrap();
+    assert!(text.starts_with("# Table 1:0x2132"), "{}", text.lines().next().unwrap_or(""));
+    // Every table the cursor saw is named with its bank.
+    assert!(m.cursor().tables().iter().all(|(a, h)| crate::instruments::at(m.banked(), h.bank, *a).starts_with(&format!("{:X}:", h.bank.unwrap()))));
+    // One bank: no prefix, whatever the hit says.
+    assert_eq!(crate::instruments::at(false, Some(8), 0x2132), "2132");
+}

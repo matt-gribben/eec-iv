@@ -44,7 +44,8 @@ fn run_to(cpu: &mut Cpu, bank: u8, pc: u16, via: Option<(u8, u16)>, limit: u64, 
     panic!("{rel}: {bank:x}:{pc:04x} not reached in {limit} steps (now at {:x}:{:04x})", cpu.fetch_bank(), cpu.pc);
 }
 
-/// H1-H3 (README §f.1, CDAN4-67): the rule answers every traced LSI A check; B-D read 0.
+/// H1-H3 (README §f.1, CDAN4-67): the rule answers every traced LSI A check; LSI D echoes the
+/// low 7 bits of LSO D (Hx-D); B and C read 0.
 #[test]
 fn loopback_meets_every_traced_lsi_check() {
     let a = |lso: u8| LsiModel::Loopback.inputs([lso, 0x55, 0xAA, 0x0C])[0];
@@ -57,7 +58,12 @@ fn loopback_meets_every_traced_lsi_check() {
     }
     assert_eq!(a(0xE7), 0x67);
     assert_eq!(a(0xE1), 0xE1);
-    assert_eq!(&LsiModel::Loopback.inputs([0xE4, 0x55, 0xAA, 0x0C])[1..], &[0, 0, 0]);
+    assert_eq!(&LsiModel::Loopback.inputs([0xE4, 0x55, 0xAA, 0x0C])[1..], &[0, 0, 0x0C]);
+    // Hx-D and NGIC9's expander check (8:D153: LSO A = 0x70, LSO D = 0x10, both read back in
+    // their low 7 bits).
+    let i = LsiModel::Loopback.inputs([0x70, 0, 0, 0x10]);
+    assert_eq!((i[0] & 0x7F, i[3] & 0x7F), (0x70, 0x10));
+    assert_eq!(LsiModel::Loopback.inputs([0, 0, 0, 0x90])[3], 0x10);
     // The names round-trip.
     for m in [LsiModel::Loopback, LsiModel::EchoA, LsiModel::Fixed([0xFF, 0, 0x7F, 1])] {
         assert_eq!(LsiModel::parse(&m.name()), Ok(m));

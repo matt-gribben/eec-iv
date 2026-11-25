@@ -2073,7 +2073,7 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 | DCL / CART | no access to the CART control registers (class 'no'); 0C00-0C9F device UNKNOWN | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B2C8 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
-| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. CBR2 fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open); its dispatcher unit tests pass | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. CBR2 passes the 8065 health verdict over 2M instructions from reset since V3d's LSI D echo (tests/eec_v_verdict.rs); its dispatcher unit tests pass | FACT | EV |
 
 - The VID block holds a 17-character VIN; it is not reproduced here.
 - [MC] lists CBR2 under RZAU0 and has no MRA0 row. That entry is for the CBR2 calibration, not for this image. The folder name RZASA is not a source.
@@ -2107,7 +2107,7 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 | DCL / CART | no access to the CART control registers (class 'no') | FACT | DCL, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used | FACT | DCL, WS |
 | PATS | PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1 | FACT | PATS, ROM |
-| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. MPON fails the 8065 health verdict over 2M instructions from reset: watchdog reset; its ticks are held off by PATS frames sent with interrupts off (tests/eec_v_verdict.rs; open) | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. MPON passes the 8065 health verdict over 2M instructions from reset since V3d's LSI D echo (tests/eec_v_verdict.rs) | FACT | EV |
 
 - A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.
 - The VID block holds a 17-character VIN; it is not reproduced here.
@@ -2260,7 +2260,7 @@ Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, b
 | DCL / CART | 'no' by the window-scan rule: no access to the CART control registers in an idle run of the window-scan tool on this image (its CBR2 control row equals the committed scan-8065.tsv row) | FACT | RUN, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used (mask option D(0F)) | FACT | RUN, WS |
 | PATS | a PATS fault code, no traced PATS design. P1260 is in the bank-1 DTC table at 1:91CC (the run of DTC words 1:91B6-1:9355), which holds no U1451 and no PATS B-code. None of the three traced designs is present: no NGIC9 reader of 1:20C3 (9b f0 63 00), no RZASA SET/CLEAR helper, CRC init 0x3791 or report header 41 93 06, no CDAN switch site, query header 43 97 or callback compare 99 7f 3b (the RZASA CRC-poly bytes 08 84 occur three times, none as a CRC instruction). 9:FF13 = 00, which is not a PATS switch in any traced image [PATS]. Which code sets P1260, and what it cuts, is not traced | FACT | ROM, PATS, RUN |
-| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. Roger_Stock fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open) | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. Roger_Stock passes the 8065 health verdict over 2M instructions from reset since V3d's LSI D echo (tests/eec_v_verdict.rs) | FACT | EV |
 
 - The VID block holds a 17-character VIN at 9:FF80-9:FF90; it is not reproduced here. Decoded [VIN]: WMI 1FT, series X17 = F-150 Super Cab Styleside 2WD ('97-'03) (INFERENCE, read by position from a flattened table), engine L = Triton 5.4 SOHC 16V, plant K = Kansas City Assembly; model-year character = 2000 [GK].
 - The VID copyright reads 'Copyright Ford Motor Co. 2002' while the part and VIN are 2000-01: the module carries a later calibration (INFERENCE) [ROM].
@@ -2366,7 +2366,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 | DCL / CART | UNKNOWN: the window scan was not run on this image (no emulator run on 2026-11-25) | UNKNOWN | WS |
 | DUCE | UNKNOWN: not run, as dcl | UNKNOWN | WS |
 | PATS | UNKNOWN: the image was not traced; [PATS] covers the 2026-11-20 images only. VID byte 9:FF13 = 00 [ROM] | UNKNOWN | PATS, ROM |
-| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. PYAF246 loads with its bank map and a zero code checksum, then fails the 8065 health verdict over 2M instructions from reset: watchdog reset (tests/eec_v_verdict.rs; open) | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. PYAF246 loads with its bank map and a zero code checksum, and passes the 8065 health verdict over 2M instructions from reset since V3d's LSI D echo (tests/eec_v_verdict.rs) | FACT | EV |
 
 - Downloaded 2026-11-25 without a login from the EFIDynoTuning forum, attachment id=7792 of topic t=1295, served as '2002 4.0 sport trac 2L2AAC_PYAF246-20231126-183736 11-26-23.bin' (229376 bytes, sha256 f69637729b338b38e8e7cfa0c15b69eb6f2456a5c206007a4f7f3e09f22ef8f4). A PCMflash (Scanmatik) read of the poster's 2002 Sport Trac; whether it is stock is not stated (the file name dates the read 2023-11-26) [EFI1].
 - The same poster attached a file of the same name in 2023 (t=952, id=5305, 224 KiB); it was not downloaded, so whether it is byte-identical is UNKNOWN [EFI2].

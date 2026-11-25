@@ -648,6 +648,11 @@ impl Session {
         self.state().map(|s| &s.cpu)
     }
 
+    /// The table cursor: every lookup the strategy made since the last load, reset or key cycle.
+    pub fn cursor(&self) -> Option<&TableCursor> {
+        self.state().map(|s| &s.cursor)
+    }
+
     /// The same, to change what no command reaches (a front end's memory editor, a test's poke).
     pub fn cpu_mut(&mut self) -> Option<&mut Cpu> {
         self.loaded.as_mut().map(|l| &mut l.state.cpu)

@@ -72,11 +72,15 @@ pub enum WordDirectA0 {
 /// ROMs' own checks trace (build plan D7). A host setting, logged ([`Ext65::set_lsi_model`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LsiModel {
-    /// LSI A = (LSO A & 0x7F), with bit 7 set unless (LSO A & 0x84) = 0x84; LSI B-D read 0. It
-    /// meets every LSI A check the family notes list in the eight traced families (H1-H3:
-    /// 0xE4 → 0x64, 0xE5 → 0x65 in the low 7 bits, code|0x40 → code|0xC0, 0xE7 → 0x67,
-    /// 0xE1 → 0xE1; `research/02-processors/8065/v2-groundwork/README.md` §f.1, CDAN4-67).
-    /// Strategy-neutral: a rule, not a table.
+    /// LSI A = (LSO A & 0x7F), with bit 7 set unless (LSO A & 0x84) = 0x84; LSI D = the low
+    /// 7 bits of LSO D (Hx-D); LSI B and C read 0. LSI A meets every LSI A check the family notes
+    /// list in the eight traced families (H1-H3: 0xE4 → 0x64, 0xE5 → 0x65 in the low 7 bits,
+    /// code|0x40 → code|0xC0, 0xE7 → 0x67, 0xE1 → 0xE1;
+    /// `research/02-processors/8065/v2-groundwork/README.md` §f.1, CDAN4-67). The LSI D echo is
+    /// GW's Hx-D (RZASA, ATAFF, PYAF2, N9XJ6 and N9XL1 exchanges) and NGIC9's expander check
+    /// `8:D153`, which sends LSO A = 0x70 and LSO D = 0x10 and waits with no limit for LSI A and
+    /// LSI D to read them back in their low 7 bits (EEC-V V3d). Strategy-neutral: a rule, not a
+    /// table.
     #[default]
     Loopback,
     /// Fixed input levels, as if every input were held (`fixed:FF,FF,FF,FF` is all pulled high;
@@ -94,7 +98,7 @@ impl LsiModel {
         match *self {
             LsiModel::Loopback => {
                 let a = lso[0] & 0x7F | if lso[0] & 0x84 == 0x84 { 0 } else { 0x80 };
-                [a, 0, 0, 0]
+                [a, 0, 0, lso[3] & 0x7F]
             }
             LsiModel::Fixed(v) => v,
             LsiModel::EchoA => [(lso[0] & 0x7F) | 0x80, 0xFF, 0xFF, 0xFF],

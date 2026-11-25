@@ -9,7 +9,7 @@
 
 use crate::app::{self as app, EecApp, Nav, OpenInstruments, RunPause, StepOnce, move_sel};
 use crate::gates::Control;
-use crate::machine::{Command, LampAnchor};
+use crate::machine::{Command, LampAnchor, Loc};
 use crate::gauge::Gauge;
 use crate::glossary;
 use crate::theme::{self, NO_VALUE, Tokens, fixed};
@@ -65,6 +65,8 @@ pub struct Instruments {
 /// What a frame needs from the machine, copied out so rendering does not hold the app borrowed.
 struct Snap {
     has_rom: bool,
+    /// The image has more than one bank: table and curve addresses carry theirs (`1:2132`).
+    banked: bool,
     /// The run state for the chip and the transport buttons.
     run: app::RunState,
     can_run: bool,
@@ -204,7 +206,7 @@ impl Instruments {
                 }
                 Some(Sel::Found(a)) => {
                     if let Some(h) = m.cursor().get(a) {
-                        cells = tables::read_cells(&cpu.bus, a, found_rows(&h) * h.ncols.max(1) as usize, false);
+                        cells = tables::read_cells(&cpu.bus, eec_emu::addr::Addr { bank: h.bank, addr: a }, found_rows(&h) * h.ncols.max(1) as usize, false);
                     }
                 }
                 None => {}
@@ -250,6 +252,7 @@ impl Instruments {
         let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
         Some(Snap {
             has_rom: cpu.is_some(),
+            banked: m.banked(),
             run: app.run,
             can_run: m.enabled(Command::RunPause),
             can_step: m.enabled(Command::Step),
@@ -313,6 +316,12 @@ fn copy_button(kind: LookupKind, addr: u16, cx: &mut Context<Instruments>) -> St
 }
 
 /// Rows to show for a table found only by its lookups: the highest row read, plus one.
+/// A table's or curve's address as Instruments shows it: `b:XXXX` with its data bank on a
+/// multi-bank image, `XXXX` on one bank.
+pub(crate) fn at(banked: bool, bank: Option<u8>, addr: u16) -> String {
+    Loc { bank: bank.filter(|_| banked), addr }.to_string()
+}
+
 fn found_rows(h: &Hit) -> usize {
     h.max_row as usize + 1
 }
@@ -876,7 +885,7 @@ impl Instruments {
             if selected {
                 sel_child = Some(n);
             }
-            list = list.child(list_item(("found-table", k), format!("{a:04X}  {}+ × {}", found_rows(&h), h.ncols), true, None, selected).tooltip(theme::gloss("ins.found table")).on_click(cx.listener(
+            list = list.child(list_item(("found-table", k), format!("{}  {}+ × {}", at(s.banked, h.bank, a), found_rows(&h), h.ncols), true, None, selected).tooltip(theme::gloss("ins.found table")).on_click(cx.listener(
                 move |this, _: &ClickEvent, window, cx| {
                     this.table = Some(Sel::Found(a));
                     window.focus(&this.tables_focus, cx);
@@ -913,7 +922,7 @@ impl Instruments {
                 let Some(h) = s.cursor.get(a) else { return out };
                 let n = h.ncols.max(1) as usize;
                 (
-                    format!("Table {a:04X}"),
+                    format!("Table {}", at(s.banked, h.bank, a)),
                     a,
                     n,
                     "Row".into(),
@@ -929,6 +938,11 @@ impl Instruments {
             None => return out.child(div().text_color(muted).child("No table")),
         };
         let hit = s.cursor.get(addr);
+        let def_bank = match self.table {
+            Some(Sel::Defined(i)) => s.definition.as_ref().and_then(|d| d.tables.get(i)).and_then(|t| t.bank),
+            _ => None,
+        };
+        let shown_at = at(s.banked, def_bank.or(hit.and_then(|h| h.bank)), addr);
         let stoich = s.stoich.filter(|_| is_lambda);
         let show_afr = stoich.is_some() && self.afr;
         let shown = |v: f64| match stoich {
@@ -949,7 +963,7 @@ impl Instruments {
             .gap_3()
             .items_center()
             .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
-            .when(defined, |d| d.child(span("ins.addr", format!("{addr:04X}"))))
+            .when(defined, |d| d.child(span("ins.addr", shown_at)))
             .child(span("ins.size", if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(div().id("ins.unit").font_family(theme::mono()).text_color(muted).child(unit.clone()).tooltip(theme::tip(unit_about))));
         // A λ table offers the AFR view; without the strategy's stoichiometric ratio the toggle
@@ -1201,7 +1215,7 @@ impl Instruments {
             if selected {
                 sel_child = Some(n);
             }
-            list = list.child(list_item(("found-func", k), format!("{a:04X}  {}", if fh.word { "word" } else { "byte" }), true, None, selected).tooltip(theme::gloss("ins.found curve")).on_click(cx.listener(
+            list = list.child(list_item(("found-func", k), format!("{}  {}", at(s.banked, fh.bank, a), if fh.word { "word" } else { "byte" }), true, None, selected).tooltip(theme::gloss("ins.found curve")).on_click(cx.listener(
                 move |this, _: &ClickEvent, window, cx| {
                     this.func = Some(Sel::Found(a));
                     window.focus(&this.funcs_focus, cx);
@@ -1220,10 +1234,16 @@ impl Instruments {
     /// with a toast in this window.
     pub(crate) fn copy_details(&mut self, kind: LookupKind, addr: u16, window: &mut Window, cx: &mut Context<Self>) {
         let Some(app) = self.app.upgrade() else { return };
-        let note = match app.read(cx).machine.lookup_details(kind, addr) {
+        let m = &app.read(cx).machine;
+        let bank = match kind {
+            LookupKind::Function => m.cursor().get_fn(addr).and_then(|h| h.bank),
+            _ => m.cursor().get(addr).and_then(|h| h.bank),
+        };
+        let shown = at(m.banked(), bank, addr);
+        let note = match m.lookup_details(kind, addr) {
             Ok(text) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
-                Notification::info(format!("Copied {addr:04X} details"))
+                Notification::info(format!("Copied {shown} details"))
             }
             Err(e) => Notification::error(e),
         };
@@ -1253,7 +1273,7 @@ impl Instruments {
         };
         let (title, addr, x_label, y_label, y_dec) = match (self.func, def) {
             (Some(Sel::Defined(_)), Some(f)) => (f.name.clone(), f.addr, name_and_unit(&f.x_name, &xc.unit), yc.unit.clone(), f.y_decimals),
-            (Some(Sel::Found(a)), _) => (format!("Curve {a:04X}"), a, "X raw".to_string(), "Y raw".to_string(), 0),
+            (Some(Sel::Found(a)), _) => (format!("Curve {}", at(s.banked, s.cursor.get_fn(a).and_then(|h| h.bank), a)), a, "X raw".to_string(), "Y raw".to_string(), 0),
             _ => return out.child(div().text_color(muted).child("No curve")),
         };
         // The axes' definitions: input and output, and the input's term where the glossary has it.
@@ -1384,7 +1404,7 @@ impl Instruments {
             h_flex()
                 .gap_3()
                 .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
-                .when(def.is_some(), |d| d.child(span("ins.addr", format!("{addr:04X}"))))
+                .when(def.is_some(), |d| d.child(span("ins.addr", at(s.banked, def.and_then(|f| f.bank).or(s.cursor.get_fn(addr).and_then(|h| h.bank)), addr))))
                 .child(span("ins.points", format!("{} points", pts.len())))
                 .child(div().flex_1())
                 .child(copy_button(LookupKind::Function, addr, cx)),

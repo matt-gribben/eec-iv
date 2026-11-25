@@ -3,8 +3,8 @@
 //! catalogued banked image, 2M instructions each with no stimulus, and the device-window census
 //! (V2.5). Both are written as checked files under `docs/plans/evidence/eec-v/`
 //! (`v2-verdict.tsv`, `window-census.tsv`); `EEC_V_WRITE=1` rewrites them, otherwise the run must
-//! match them. The families in [`PROVEN`] must pass; the others (CBR2, MPON, Roger_Stock, N9XL1N6,
-//! PYAF246 at V2h) are recorded, not asserted (the plan's V2h note).
+//! match them. The families in [`PROVEN`] must pass; the others (N9XL1N6 since V3d; CBR2, MPON,
+//! Roger_Stock and PYAF246 too at V2h) are recorded, not asserted (the plan's V2h and V3d notes).
 mod common;
 
 use eec_emu::{machine_with_rom, CpuKind};
@@ -12,8 +12,9 @@ use std::path::PathBuf;
 
 const INSTRUCTIONS: u64 = 2_000_000;
 
-/// Families whose every image passes the verdict in V2.
-const PROVEN: [&str; 11] = ["ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CVAF1", "JCOL", "N9XJ6", "NGIC9", "NGICA", "P3MA"];
+/// Families whose every image passes the verdict: V2's eleven, and MPAL6, PYAF2, RZASA and RZAU1
+/// since the LSI D echo (Hx-D, V3d).
+const PROVEN: [&str; 15] = ["ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CVAF1", "JCOL", "MPAL6", "N9XJ6", "NGIC9", "NGICA", "P3MA", "PYAF2", "RZASA", "RZAU1"];
 
 fn catalog() -> Vec<String> {
     let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("the catalogue");

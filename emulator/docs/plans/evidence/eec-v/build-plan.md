@@ -702,7 +702,8 @@ or a change to a design or rule the owner set.
 
 **D7. The expander: the traced H3 rule as the default.**
 - **What.** A new `LsiModel::Loopback`: LSI A = (LSO A & 0x7F), with bit 7 set unless
-  (LSO A & 0x84) = 0x84; LSI B-D read 0 unless set. It is the default for every image with
+  (LSO A & 0x84) = 0x84; LSI B-D read 0 unless set (V3d adds Hx-D: LSI D reads the low 7 bits
+  of LSO D; see V3d's built note). It is the default for every image with
   expansion enabled. `Fixed`, `EchoA` stay as overrides. The model is chosen per machine and
   logged once in the session log and eec-run's report. Overrides: session command and JSON
   (`lsi_model`), eec-run `--lsi` (`loopback`, `echo`, `fixed:AA,BB,CC,DD`; `--lsi-echo` kept as an
@@ -1984,6 +1985,46 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 - **Acceptance.** V3.2; 8061 table discovery unchanged (its tests pass as they are).
 - **Rules.** R-pace, R-ui, R-shots, R-regress, R-words. **Size.** About 250 lines of code, 150 of
   tests.
+- **Built** (`eecv-v2`, 2026-11-25), with these notes:
+  - `find_hooks` scans every bank the image holds; `TableHook` and `FuncHook` carry their code
+    bank and `observe` matches it against `Cpu::fetch_bank`. The 8065 2-D routine shape is
+    `5c r n t | 74 c t | b4 00 t+1 | 64 t base` (NGIC9 8:4A9D), and the 1-D search accepts any
+    `jb`. `Hit` and `FuncHit` record the data bank of the lookup (`bank_for(Space::Data)`: SFR
+    0x11's low nibble, bank 8 with expansion off). `read_cells` and the session's table cells
+    and function points read through `Addr` in that bank. `Details` has a `bank` field and its
+    text heads "# Table 1:0x2132". Instruments shows `b:XXXX` in the found lists, the titles,
+    the defined address spans and the Copy details toast on a multi-bank image (`at` in
+    `ui/src/instruments.rs`).
+  - **R-trace: why NGIC9A5 never reached 1:2132.** Sub 8:5A09 returns while R7D bit 7 (stalled)
+    is set. Two causes stacked:
+    1. The background task list at 1:84B4 (walked by 8:2616 through `[0x601]`) stopped at entry
+       0x26, Sub 8:CDDF. It calls the expander check 8:D146, which loops with no limit until
+       LSI D echoes LSO D (`8:D153-8:D181`). The default `LsiModel::Loopback` read LSI D as 0,
+       so the task that clears R7D bit 7 (8:AC43, entry 5 on the next pass) never ran again.
+       **Hx-D is now in the default**: LSI D = LSO D & 0x7F (D7 named Hx-D for V2a; it was not
+       built). `loopback_meets_every_traced_lsi_check` checks it.
+    2. NGIC9's PATS is on (cal byte 1:20C3 = 01) and drops every PIP edge while `R9E.b6` is set
+       (`research/06-diagnostics/pats.md` §1). The PIP alone never gives engine speed, so the V3.2
+       test and ui `instruments_on_a_banked_image` turn PATS off as pats.md does, 1:0x20C3 = 0,
+       through the banked poke (V3a). Shot 124 needs the same patch.
+    3. This also traces the R7D bit 7 writer that V2.3 proof 3 lacked (V2h note): task 8:AC43
+       (1:84BE, entry 5 of the list) sets bit 7 at 8:AC70 while the engine speed `[0x610]` is at
+       or below cal word 1:20AE, and clears it at 8:ACA3 or 8:ACB5 once `[0x617]` (counted up at
+       8:3B14 while `[0x610]` is above cal word 1:20AC) reaches cal byte 1:20B2 (Rf0 = 0x2060 in data bank 1, pats.md §1). With no PIP it
+       stays set, which proof 3's self-test path needs; the companion receive protocol is still
+       untraced.
+  - Tests added: `ngic9a5_lookup_at_1_2132_with_its_data_bank`, `table_cursor_reads_the_data_bank`
+    and `banked_hooks_are_found_per_family` (`tests/eec_v_identity.rs`); ui
+    `machine::tests::instruments_on_a_banked_image`. The 8061 table and details tests
+    (`tables_a9l`, `details_a9l`, lib `tables`) pass unchanged.
+  - **Hx-D moves the V2 verdict from 48 to 52 of 53.** CBR2 (RZAU1), MPON (RZASA), Roger_Stock
+    (MPAL6) and PYAF246 (PYAF2) no longer take watchdog resets, and their families join `PROVEN`
+    in `tests/eec_v_verdict.rs`. N9XL1N6 still enters HLOS (untraced). NGIC's p30 count rises from
+    1,841-1,896 to 2,049-2,146 in 2M instructions, because its background task list now runs
+    through. `v2-verdict.tsv` and `window-census.tsv` are rewritten (`EEC_V_WRITE=1`), and the
+    four families' `emulator_support` cells say so.
+  - **Open:** shots 124-125 owed (R-shots: `shoot.sh` is macOS-only).
+
 ### V3e. eec-dis against the listing; the remaining imports; V3 docs
 
 - **Goal.** V3.3; the eecanalyzer folders eec-v.md:367-373 lists that are still not imported

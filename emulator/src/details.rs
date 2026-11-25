@@ -197,6 +197,8 @@ pub struct CallSite {
 pub struct Details {
     pub kind: LookupKind,
     pub addr: u16,
+    /// The bank the strategy read it in (an 8065 image; EEC-V V3d), shown as `1:0x2132`.
+    pub bank: Option<u8>,
     pub image: String,
     pub strategy: String,
     pub calibration: String,
@@ -243,6 +245,7 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
     let cpu = s.cpu;
     let id = s.identity;
     let mut d = Details {
+        bank: None,
         kind,
         addr,
         image: s.image.to_string(),
@@ -286,7 +289,9 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
                 d.position = Some((h.row, h.col));
             }
             let (rows, cols) = d.defined_dims.unwrap_or((d.rows_seen.unwrap_or(1), d.cols.unwrap_or(1).max(1) as usize));
-            d.cells = (0..rows).map(|r| (0..cols).map(|c| cpu.bus.peek8(addr.wrapping_add((r * cols + c) as u16)) as u16).collect()).collect();
+            d.bank = hit.and_then(|h| h.bank).or(e.and_then(|e| e.def.bank));
+            let at = crate::addr::Addr { bank: d.bank, addr };
+            d.cells = (0..rows).map(|r| (0..cols).map(|c| cpu.bus.peek_at(at.offset((r * cols + c) as u16)) as u16).collect()).collect();
             hooks.table.map(|h| h.pc)
         }
         LookupKind::Function => {
@@ -312,9 +317,17 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
             }
             let width = if word { Width::Word } else { Width::Byte };
             // Raw unsigned pairs as stored (X descending), where `read_function` stops.
-            let n = tables::read_function(&cpu.bus, addr, width, x_signed, y_signed.unwrap_or(false)).len();
+            d.bank = hit.and_then(|h| h.bank).or(e.and_then(|e| e.def.bank));
+            let bank = d.bank;
+            let n = tables::read_function(&cpu.bus, crate::addr::Addr { bank, addr }, width, x_signed, y_signed.unwrap_or(false)).len();
             let step = if word { 4u16 } else { 2 };
-            let raw = |a: u16| if word { cpu.bus.peek16(a) } else { cpu.bus.peek8(a) as u16 };
+            let peek = |a: u16| cpu.bus.peek_at(crate::addr::Addr { bank, addr: a });
+            let raw = |a: u16| match (bank, word) {
+                (None, true) => cpu.bus.peek16(a),
+                (None, false) => cpu.bus.peek8(a) as u16,
+                (Some(_), true) => u16::from_le_bytes([peek(a), peek(a.wrapping_add(1))]),
+                (Some(_), false) => peek(a) as u16,
+            };
             d.cells = (0..n as u16).map(|i| addr.wrapping_add(i * step)).map(|a| vec![raw(a), raw(a.wrapping_add(step / 2))]).collect();
             if word { hooks.word_fn } else { hooks.byte_fn }.map(|h| h.entry)
         }
@@ -1006,7 +1019,7 @@ impl Details {
             LookupKind::Table => "Table",
             LookupKind::Function => "Curve",
         };
-        let _ = writeln!(t, "# {kind} 0x{:04X}\n", self.addr);
+        let _ = writeln!(t, "# {kind} {}\n", crate::addr::Addr { bank: self.bank, addr: self.addr });
         let _ = writeln!(t, "- Strategy key: {}", self.strategy);
         let _ = writeln!(t, "- Calibration id: {}", self.calibration);
         let _ = writeln!(t, "- Image: {}", self.image);
@@ -1028,7 +1041,7 @@ impl Details {
         }
         let _ = writeln!(t, "- Emulated time: {:.3} s", self.time_s);
         let _ = writeln!(t, "\n## Layout (FACT: the run's lookup record and the ROM)\n");
-        let _ = writeln!(t, "- Address: 0x{:04X}", self.addr);
+        let _ = writeln!(t, "- Address: {}", crate::addr::Addr { bank: self.bank, addr: self.addr });
         match self.kind {
             LookupKind::Table => {
                 let _ = writeln!(t, "- Kind: 2-D table of byte cells, row-major (bilinear lookup)");
@@ -1184,6 +1197,7 @@ impl Details {
         m(vec![
             ("kind", self.kind.name().into()),
             ("addr", hex(self.addr)),
+            ("bank", self.bank.map_or(Value::Null, Value::from)),
             ("strategy", self.strategy.clone().into()),
             ("calibration", self.calibration.clone().into()),
             ("image", self.image.clone().into()),

@@ -126,3 +126,88 @@ fn every_banked_image_gets_a_key() {
     // (key-census.md §1.2); the rest are one each.
     assert!(all.len() >= 16 && all.len() <= 40, "{} keys", all.len());
 }
+
+// ------------------------------------------------------------------- V3d (T3): tables on banks
+
+/// The lookup routines of every family are found by their pattern in their own bank
+/// (key-census.md §3.1): the 2-D routine in the adcb shape (most families) or the 8061 shape
+/// (CCAQA, P3M), and both 1-D searches (PYAF2's with its `jb B3`).
+#[test]
+fn banked_hooks_are_found_per_family() {
+    for (rel, bank, pc) in [
+        ("NGIC9/roms/12AF_NGIC9A5.256k.bin", 8u8, 0x4A9Du16),
+        ("CDAN4/roms/BBS4.BIN", 8, 0x26F5),
+        ("CQAB1/roms/XDT2.BIN", 8, 0x303A),
+        ("CVAF1/roms/DNL0_256k.bin", 9, 0x24A0),
+        ("RZAU1/roms/CBR2.bin", 9, 0x2D02),
+        ("CCAQA/roms/A4X2.BIN", 8, 0x3844),
+        ("ATAFF/roms/RUTH.bin", 8, 0x2815),
+        ("PYAF2/roms/2L2AAC_PYAF246.256k.bin", 8, 0x2A10),
+        ("P3MA/roms/P3M.bin", 8, 0x5C20),
+    ] {
+        let Some(rom) = common::required(rel) else { return };
+        let cpu = machine_with_rom(&rom).unwrap();
+        let h = eec_emu::tables::find_hooks(&cpu.bus);
+        let t = h.table.unwrap_or_else(|| panic!("{rel}: no 2-D routine"));
+        assert_eq!((t.bank, t.pc), (bank, pc), "{rel}");
+        assert!(h.byte_fn.is_some() && h.word_fn.is_some(), "{rel}: {h:?}");
+    }
+}
+
+/// V3.2: NGIC9A5 looks up its volumetric-efficiency table at 1:0x2132 (12 columns, sub 8:5A09,
+/// key-census.md §3.2) through the routine at 8:4A9D, and the cursor records it in data bank 1
+/// with the cells bank 1 holds there.
+///
+/// Sub 8:5A09 runs only once R7D bit 7 (stalled) is clear, which needs engine speed from the PIP,
+/// and NGIC9's PATS drops every PIP edge while it is on (`research/06-diagnostics/pats.md` §1:
+/// R9E bit 6). So the test turns PATS off as that page does, cal byte 1:0x20C3 = 0, through the
+/// banked poke (V3a). The expander check at 8:D153 needs the LSI D echo (Hx-D) for the
+/// background task list that clears R7D bit 7 to run at all.
+#[test]
+fn ngic9a5_lookup_at_1_2132_with_its_data_bank() {
+    use eec_emu::session::{Command, RunLength, Session};
+    let Some(rom) = common::required("NGIC9/roms/12AF_NGIC9A5.256k.bin") else { return };
+    let mut s = Session::new();
+    s.execute(Command::Load { path: "NGIC9A5.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::PokeCal { addr: eec_emu::addr::Addr::banked(1, 0x20C3), bytes: vec![0] }).unwrap();
+    s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(10.0))).unwrap();
+    let cursor = s.cursor().expect("loaded");
+    let hit = cursor.get(0x2132).unwrap_or_else(|| panic!("no lookup of 0x2132: {:?}", cursor.tables().iter().map(|(a, h)| (format!("{a:04X}"), h.bank)).collect::<Vec<_>>()));
+    assert_eq!((hit.bank, hit.ncols), (Some(1), 12));
+    let cpu = s.cpu().unwrap();
+    let cells = eec_emu::tables::read_cells(&cpu.bus, eec_emu::addr::Addr::banked(1, 0x2132), 12, false);
+    let bank1: Vec<f64> = (0..12).map(|i| cpu.bus.rom65(1, 0x2132 + i) as f64).collect();
+    assert_eq!(cells, bank1, "the cells come from bank 1");
+    let details = s.execute(Command::LookupDetails { addr: 0x2132, kind: None }).unwrap();
+    assert_eq!(details.get("bank").and_then(|b| b.as_i64()), Some(1));
+    let text = s.lookup_details(0x2132, None).unwrap().text();
+    assert!(text.starts_with("# Table 1:0x2132"), "{}", &text[..40.min(text.len())]);
+}
+
+/// V3d: the cursor records a lookup in its data bank (the low nibble of SFR 0x11 with expansion
+/// on, bank 8 with it off; key-census.md §3.3), and `read_cells` reads the bank it is given.
+#[test]
+fn table_cursor_reads_the_data_bank() {
+    use eec_emu::addr::Addr;
+    use eec_emu::tables::{TableCursor, find_hooks, read_cells};
+    let Some(rom) = common::required("NGIC9/roms/12AF_NGIC9A5.256k.bin") else { return };
+    let mut cpu = machine_with_rom(&rom).unwrap();
+    let t = find_hooks(&cpu.bus).table.expect("NGIC9A5's 2-D routine");
+    assert_eq!(t.bank, 8, "the routine is in the boot bank, which also runs with expansion off");
+    for (expand, select, want) in [(true, 0x01, 1u8), (true, 0x09, 9), (false, 0x01, 8)] {
+        let mut c = TableCursor::for_image(&cpu.bus);
+        let x = cpu.bus.x65.as_deref_mut().unwrap();
+        (x.expand, x.bank_select, x.fetch_bank, x.rombank) = (expand, select, t.bank, None);
+        cpu.pc = t.pc;
+        cpu.bus.write16(t.base as u16, 0x2132);
+        cpu.bus.write8(t.ncols as u16, 12);
+        c.observe(&cpu);
+        assert_eq!(c.get(0x2132).map(|h| h.bank), Some(Some(want)), "expand {expand}, SFR 0x11 = {select:#04x}");
+    }
+    let cells = |bank| read_cells(&cpu.bus, Addr::banked(bank, 0x2132), 12, false);
+    for bank in [1u8, 8] {
+        assert_eq!(cells(bank), (0..12).map(|i| cpu.bus.rom65(bank, 0x2132 + i) as f64).collect::<Vec<_>>(), "bank {bank}");
+    }
+    assert_ne!(cells(1), cells(8), "banks 1 and 8 differ at 0x2132");
+}

@@ -137,7 +137,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec {
         name: "set_lsi",
         about: "Sets the 8065 I/O expander's input model (a host setting).",
-        fields: &[f("lsi_model", "loopback, echo or fixed:AA,BB,CC,DD", Required, "loopback (the default): LSI A follows LSO A by the traced rule")],
+        fields: &[f("lsi_model", "loopback, echo or fixed:AA,BB,CC,DD", Required, "loopback (the default): LSI A follows LSO A by the traced rule, LSI D echoes the low 7 bits of LSO D")],
     },
     CommandSpec {
         name: "set_pip_rpm",

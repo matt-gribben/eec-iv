@@ -31,9 +31,13 @@ use crate::ledger::{LedgerMatch, Registry};
 // ------------------------------------------------------------------------- lookup hooks
 
 /// UTabLookUp: `ml3b Rt,Rn,Rr; ad2b Rt,Rc; jnc +2; incb Rt+1; ad2w Rb,Rt` with the table base in
-/// Rb, the column count in Rn, and 8.8 positions in Rc:Rc-1 (column) and Rr:Rr-1 (row).
+/// Rb, the column count in Rn, and 8.8 positions in Rc:Rc-1 (column) and Rr:Rr-1 (row). The
+/// 8065 families fold the carry into `adcb Rt+1,R0` in place of `jnc +2; incb Rt+1`
+/// (key-census.md §3.1); both shapes are the same routine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TableHook {
+    /// The code bank of `pc` (8 on an 8061, whose one space is bank 8).
+    pub bank: u8,
     pub pc: u16,
     pub col: u8,
     pub row: u8,
@@ -45,6 +49,8 @@ pub struct TableHook {
 /// Rp points at the function on entry and at the bracketing pair when the search ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FuncHook {
+    /// The code bank of the routine (8 on an 8061).
+    pub bank: u8,
     /// The compare that starts each search step (the routine's entry).
     pub entry: u16,
     /// The `sjmp` back to `entry` (a pass through `entry` from here is not a new lookup).
@@ -68,51 +74,75 @@ pub struct Hooks {
     pub word_fn: Option<FuncHook>,
 }
 
-/// The ROM as mapped (rom_start to 0xFFFF).
-fn rom_bytes(bus: &Bus) -> (u16, Vec<u8>) {
+/// Each code bank's ROM from `rom_start` to 0xFFFF: the one plain space on an 8061 (bank 8),
+/// every bank the image holds on an 8065.
+fn rom_banks(bus: &Bus) -> Vec<(u8, u16, Vec<u8>)> {
     let start = bus.rom_start;
-    (start, (start as u32..=0xFFFF).map(|a| bus.peek8(a as u16)).collect())
+    match bus.x65.as_deref() {
+        None => vec![(crate::image::BOOT_BANK, start, (start as u32..=0xFFFF).map(|a| bus.peek8(a as u16)).collect())],
+        Some(x) => (0..16u8).filter(|&b| x.has_bank(b)).map(|b| (b, start, (start as u32..=0xFFFF).map(|a| bus.rom65(b, a as u16)).collect())).collect(),
+    }
 }
 
-/// Finds the lookup routines in the loaded image. Each is reported only if its pattern occurs
-/// exactly once.
+/// Finds the lookup routines in the loaded image, over every code bank (EEC-V V3d: the 8065
+/// families keep them in bank 8 or 9). Each is reported only if its pattern occurs exactly once
+/// in the image. Pattern-driven, for any strategy: the 2-D routine in either carry shape, the
+/// 1-D searches with any `jb` testing the input sign (PYAF2 tests `B3,RA5`, the others `B5`).
 pub fn find_hooks(bus: &Bus) -> Hooks {
-    let (start, rom) = rom_bytes(bus);
-    let at = |i: usize| start.wrapping_add(i as u16);
+    let banks = rom_banks(bus);
     let mut table = Vec::new();
-    for i in 0..rom.len().saturating_sub(14) {
-        let b = &rom[i..i + 14];
-        // ml3b Rt,Rn,Rr is 5c r n t (A9L: 5c 33 34 36) | 74 c t | d3 02 | 17 t+1 | 64 t base
-        if b[0] == 0x5C && b[4] == 0x74 && b[6] == b[3] && b[7] == 0xD3 && b[8] == 0x02 && b[9] == 0x17 && b[10] == b[3].wrapping_add(1) && b[11] == 0x64 && b[12] == b[3] {
-            table.push(TableHook { pc: at(i), row: b[1], ncols: b[2], col: b[5], base: b[13] });
-        }
-    }
-    let funcs = |op: u8, step: u8| {
-        let mut v = Vec::new();
-        for i in 0..rom.len().saturating_sub(19) {
-            let b = &rom[i..i + 19];
-            // cmp Rin,[Rp+step] | jb Bx,flags,+4 | jc +10 | sjmp +2 | jge +6 | ad2w Rp,step | sjmp entry
-            if b[0] == op && b[2] == step && b[4] == 0x3D && b[6] == 0x04 && b[7..13] == [0xDB, 0x0A, 0x20, 0x02, 0xD6, 0x06] && b[13] == 0x65 && b[14] == step && b[15] == 0x00 && b[16] == b[1] && b[17..19] == [0x27, 0xED] {
-                let (flags, x_bit) = (b[5], b[4] & 7);
-                // The output sign is tested after the search: the next `jb Bk,flags` with k != x_bit.
-                let tail = &rom[i + 19..(i + 64).min(rom.len())];
-                let y_bit = tail.windows(2).find(|w| w[0] & 0xF8 == 0x38 && w[1] == flags && w[0] & 7 != x_bit).map(|w| w[0] & 7);
-                v.push(FuncHook { entry: at(i), loop_back: at(i + 17), end: at(i + 19), ptr: b[1], input: b[3], word: op == 0x8B, flags, x_signed_bit: x_bit, y_signed_bit: y_bit });
+    let mut byte_fn = Vec::new();
+    let mut word_fn = Vec::new();
+    for (bank, start, rom) in &banks {
+        let (bank, start) = (*bank, *start);
+        let at = |i: usize| start.wrapping_add(i as u16);
+        for i in 0..rom.len().saturating_sub(14) {
+            let b = &rom[i..i + 14];
+            // ml3b Rt,Rn,Rr is 5c r n t (A9L: 5c 33 34 36) | 74 c t | d3 02 | 17 t+1 | 64 t base
+            let jnc_shape = b[7] == 0xD3 && b[8] == 0x02 && b[9] == 0x17 && b[10] == b[3].wrapping_add(1) && b[11] == 0x64 && b[12] == b[3];
+            // ... | 74 c t | b4 00 t+1 | 64 t base (adcb Rt+1,R0)
+            let adcb_shape = b[7] == 0xB4 && b[8] == 0x00 && b[9] == b[3].wrapping_add(1) && b[10] == 0x64 && b[11] == b[3];
+            if b[0] == 0x5C && b[4] == 0x74 && b[6] == b[3] {
+                if jnc_shape {
+                    table.push(TableHook { bank, pc: at(i), row: b[1], ncols: b[2], col: b[5], base: b[13] });
+                } else if adcb_shape {
+                    table.push(TableHook { bank, pc: at(i), row: b[1], ncols: b[2], col: b[5], base: b[12] });
+                }
             }
         }
-        v
-    };
-    let byte_fn = funcs(0x9B, 2);
-    let word_fn = funcs(0x8B, 4);
+        let funcs = |op: u8, step: u8, out: &mut Vec<FuncHook>| {
+            for i in 0..rom.len().saturating_sub(19) {
+                let b = &rom[i..i + 19];
+                // cmp Rin,[Rp+step] | jb Bx,flags,+4 | jc +10 | sjmp +2 | jge +6 | ad2w Rp,step | sjmp entry
+                if b[0] == op && b[2] == step && b[4] & 0xF8 == 0x38 && b[6] == 0x04 && b[7..13] == [0xDB, 0x0A, 0x20, 0x02, 0xD6, 0x06] && b[13] == 0x65 && b[14] == step && b[15] == 0x00 && b[16] == b[1] && b[17..19] == [0x27, 0xED] {
+                    let (flags, x_bit) = (b[5], b[4] & 7);
+                    // The output sign is tested after the search: the next `jb Bk,flags` with k != x_bit.
+                    let tail = &rom[i + 19..(i + 64).min(rom.len())];
+                    let y_bit = tail.windows(2).find(|w| w[0] & 0xF8 == 0x38 && w[1] == flags && w[0] & 7 != x_bit).map(|w| w[0] & 7);
+                    out.push(FuncHook { bank, entry: at(i), loop_back: at(i + 17), end: at(i + 19), ptr: b[1], input: b[3], word: op == 0x8B, flags, x_signed_bit: x_bit, y_signed_bit: y_bit });
+                }
+            }
+        };
+        funcs(0x9B, 2, &mut byte_fn);
+        funcs(0x8B, 4, &mut word_fn);
+    }
     fn one<T>(v: Vec<T>) -> Option<T> {
         if v.len() == 1 { v.into_iter().next() } else { None }
     }
     Hooks { table: one(table), byte_fn: one(byte_fn), word_fn: one(word_fn) }
 }
 
+/// The bank a lookup routine's unprefixed table reads go to: the data bank (the low nibble of
+/// SFR 0x11 while expansion is on, else bank 8; key-census.md §3.3); `None` on an 8061.
+fn data_bank(cpu: &Cpu) -> Option<u8> {
+    cpu.bus.x65.as_deref().map(|x| x.bank_for(crate::bus65::Space::Data))
+}
+
 /// The latest lookup of one 2-D table.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
+    /// The bank the table was read in (the data bank of the lookup; `None` on an 8061).
+    pub bank: Option<u8>,
     /// Fractional row and column positions (row 0 = the first breakpoint).
     pub row: f64,
     pub col: f64,
@@ -128,6 +158,8 @@ pub struct Hit {
 /// The latest search of one 1-D function.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FuncHit {
+    /// The bank the function was read in (`None` on an 8061).
+    pub bank: Option<u8>,
     /// Raw input (byte or word, as the function stores X).
     pub input: u16,
     pub word: bool,
@@ -185,14 +217,14 @@ impl TableCursor {
     pub fn observe(&mut self, cpu: &Cpu) {
         let pc = cpu.pc;
         if let Some(h) = self.hooks.table {
-            if pc == h.pc {
+            if pc == h.pc && cpu.fetch_bank() == h.bank {
                 self.record_table(cpu, h);
             }
         }
         for h in [self.hooks.byte_fn, self.hooks.word_fn].into_iter().flatten() {
-            if pc == h.entry && self.last_pc != h.loop_back {
+            if pc == h.entry && self.last_pc != h.loop_back && cpu.fetch_bank() == h.bank {
                 self.enter_fn(cpu, h);
-            } else if pc == h.end {
+            } else if pc == h.end && cpu.fetch_bank() == h.bank {
                 self.record_fn(cpu, h);
             }
         }
@@ -248,9 +280,10 @@ impl TableCursor {
         // The table routine is entered by a call (through a short entry such as UTabLu16), so
         // the top of the stack is the caller's return address.
         let ret = b.peek16(cpu.sp());
+        let bank = data_bank(cpu);
         match self.hits.iter_mut().find(|(a, _)| *a == table) {
-            Some((_, hit)) => *hit = Hit { row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
-            None => self.hits.push((table, Hit { row, col, ncols, max_row, state, count: 1 })),
+            Some((_, hit)) => *hit = Hit { bank, row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
+            None => self.hits.push((table, Hit { bank, row, col, ncols, max_row, state, count: 1 })),
         }
         self.add_caller(table, ret);
     }
@@ -271,7 +304,8 @@ impl TableCursor {
         let f = b.peek8(h.flags as u16);
         let x_signed = f >> h.x_signed_bit & 1 == 1;
         let y_signed = h.y_signed_bit.map(|k| f >> k & 1 == 1);
-        let hit = |count| FuncHit { input, word: h.word, x_signed, y_signed, state, count };
+        let bank = data_bank(cpu);
+        let hit = |count| FuncHit { bank, input, word: h.word, x_signed, y_signed, state, count };
         match self.fn_hits.iter_mut().find(|(a, _)| *a == start) {
             Some((_, old)) => *old = hit(old.count + 1),
             None => self.fn_hits.push((start, hit(1))),
@@ -498,7 +532,7 @@ impl FuncDef {
 
     /// Reads a function the strategy searched, with the signs its caller used.
     pub fn read_found(bus: &Bus, addr: u16, hit: &FuncHit) -> Vec<(f64, f64)> {
-        read_function(bus, addr, if hit.word { Width::Word } else { Width::Byte }, hit.x_signed, hit.y_signed.unwrap_or(false))
+        read_function(bus, Addr { bank: hit.bank, addr }, if hit.word { Width::Word } else { Width::Byte }, hit.x_signed, hit.y_signed.unwrap_or(false))
     }
 
     /// The raw input of a search ([`FuncHit::input`]) in engineering units.

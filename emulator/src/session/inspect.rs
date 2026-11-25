@@ -253,7 +253,8 @@ impl Session {
         details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger.as_deref(), definition_withheld: img.definition_withheld, image: &img.name }
     }
 
-    pub(super) fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {
+    /// The details of the table or curve at `addr` (the `lookup_details` command's).
+    pub fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {
         details::details(&self.details_scope(), addr, kind)
     }
 
@@ -343,14 +344,17 @@ impl Session {
         check((1..=MAX_TABLE_DIM).contains(&rows) && (1..=MAX_TABLE_DIM).contains(&cols), || format!("rows and cols must be 1-{MAX_TABLE_DIM}"))?;
         let n = rows as usize * cols as usize;
         check(addr as usize + n - 1 <= 0xFFFF, || "the table runs past 0xFFFF".into())?;
-        let cells = tables::read_cells(&self.st().cpu.bus, addr, n, signed);
+        // In the bank the strategy read it in (EEC-V V3d), where it has been looked up.
+        let bank = self.st().cursor.get(addr).and_then(|h| h.bank);
+        let cells = tables::read_cells(&self.st().cpu.bus, Addr { bank, addr }, n, signed);
         let grid: Vec<Value> = cells.chunks(cols as usize).map(|r| Value::List(r.iter().map(|&c| Value::Int(c as i64)).collect())).collect();
         Ok(map([("addr", hex(addr)), ("rows", rows.into()), ("cols", cols.into()), ("signed", signed.into()), ("cells", Value::List(grid))]))
     }
 
     pub(super) fn function_points(&self, addr: u16, word: bool, x_signed: bool, y_signed: bool) -> Value {
         let width = if word { Width::Word } else { Width::Byte };
-        let pts = tables::read_function(&self.st().cpu.bus, addr, width, x_signed, y_signed);
+        let bank = self.st().cursor.get_fn(addr).and_then(|h| h.bank);
+        let pts = tables::read_function(&self.st().cpu.bus, Addr { bank, addr }, width, x_signed, y_signed);
         let list: Vec<Value> = pts.iter().map(|&(x, y)| Value::List(vec![Value::Int(x as i64), Value::Int(y as i64)])).collect();
         map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
     }
