@@ -82,7 +82,7 @@ impl Session {
         let (sum, ranges) = crate::image::code_checksum(&banks).ok_or(SessionError::NoChecksumLoop)?;
         let default_bank = if banks.len() > 1 { 1 } else { banks[0].0 };
         let bank = at.bank.unwrap_or(crate::image::BOOT_BANK);
-        let summed = ranges.iter().any(|&(b, end)| b.unwrap_or(default_bank) == bank && at.addr >= 0x2000 && (at.addr - 0x2000) % 2 == 0 && at.addr <= end);
+        let summed = ranges.iter().any(|&(b, end)| b.unwrap_or(default_bank) == bank && at.addr >= 0x2000 && (at.addr - 0x2000).is_multiple_of(2) && at.addr <= end);
         if !summed {
             return Err(SessionError::NotSummed(at));
         }

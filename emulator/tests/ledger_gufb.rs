@@ -280,11 +280,16 @@ fn definition_equals_the_frozen_rust() {
     let mut out = format!("name {:?}\nstrategies {:?}\nreferences {:?}\n", got.name, got.strategies, got.references.iter().map(|r| (&r.name, r.key)).collect::<Vec<_>>());
     for t in &got.tables {
         assert!(!t.notes.is_empty() && t.used_when.len() < t.notes.len(), "{}: a short used_when, the long text in notes", t.name);
+        assert_eq!(t.bank, None, "{}: GUFB is 8061 code", t.name);
         let frozen = eec_emu::tables::TableDef { used_when: t.notes.clone(), notes: String::new(), ..t.clone() };
         let line = format!("table {frozen:?}\n");
-        out += &line.replacen(", notes: \"\"", "", 1);
+        // The bank (EEC-V V3a) is None on every 8061 entry; the golden predates it.
+        out += &line.replacen(", notes: \"\"", "", 1).replacen(" bank: None,", "", 1);
     }
-    got.functions.iter().for_each(|f| out += &format!("function {f:?}\n"));
+    for f in &got.functions {
+        assert_eq!(f.bank, None, "{}: GUFB is 8061 code", f.name);
+        out += &format!("function {f:?}\n").replacen(" bank: None,", "", 1);
+    }
     golden("a9l-definition-rust.txt", &out);
     assert_eq!(got.references, vec![common::gufb_signature()]);
 }
