@@ -78,10 +78,10 @@ The first eight rows are the 39 public EEC-V images plus P3M, traced on 2026-11-
 | MPAL6 | 40 | 34 / 6 / 0 | 0 / 0 / 0 / 0 / 40 | 40 |
 | N9XJ6 | 30 | 28 / 2 / 0 | 0 / 0 / 0 / 0 / 30 | 30 |
 | N9XL1 | 21 | 19 / 2 / 0 | 0 / 0 / 0 / 0 / 21 | 21 |
-| ATAFF | 192 | 155 / 37 / 0 | 21 / 1 / 0 / 0 / 170 | 192 |
+| ATAFF | 192 | 154 / 38 / 0 | 21 / 1 / 0 / 0 / 170 | 192 |
 | PYAF2 | 91 | 71 / 19 / 1 | 2 / 0 / 0 / 0 / 89 | 91 |
 | 8065 | 4 | 3 / 1 / 0 | 0 / 0 / 0 / 0 / 4 | 4 |
-| **Total** | **1,412** | 1,162 / 228 / 22 | 667 / 217 / 3 / 18 / 507 | 515 |
+| **Total** | **1,412** | 1,161 / 229 / 22 | 667 / 217 / 3 / 18 / 507 | 515 |
 
 "Corrected" in the final column means the row text was changed after a check, by the author, the verifier or this synthesis. It does not mean the row is still wrong. Every UNKNOWN row is a fact outside the ROM (§h).
 

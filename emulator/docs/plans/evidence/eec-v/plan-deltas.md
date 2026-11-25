@@ -5,7 +5,7 @@ the step and the note it comes from. These are proposals for the re-baseline run
 `eec-v.md` are not edited here. Rows are in note order. Where two notes propose different things for
 the same text, both rows stay; the conflicts are listed first. The review-fix commit (2026-11-25) changed two rows in
 place (the V2-R item 10 carry row and PYAF2-v4r's V2d/K9 row, both re-copied from their notes), added conflicts 7 and 8,
-and added the rows of the last section, each copied from the note it names.
+and added the rows of the last section, each copied from the Plan deltas table of the note it names, except the oracle-priority row, whose source is the README paragraph on `oracle.tsv`.
 
 ## Conflicts and choices for the re-baseline
 
