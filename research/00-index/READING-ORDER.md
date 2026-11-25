@@ -108,7 +108,7 @@ Master overview: [`../README.md`](../README.md).
 | 8 | [`05-hardware-io/a9l-definition/README.md`](../05-hardware-io/a9l-definition/README.md) — every A9L calibration lookup traced, run and defined in the GUFB ledger (137 of 139 census rows; the other two are RAM) |
 | 9 | [`09-calibrations/hw-requirements/README.md`](../09-calibrations/hw-requirements/README.md) — what hardware each public strategy drives and reads; strategy/module compatibility |
 | 10 | [`05-hardware-io/edis-native/ANY1.md`](../05-hardware-io/edis-native/ANY1.md) + [`ANY1-vs-BOA.md`](../05-hardware-io/edis-native/ANY1-vs-BOA.md) — ANY1 (58665f2f), the native EDIS-6 strategy chosen for the EDIS E4 profile; its ledger [`09-calibrations/58665f2f/ledger.toml`](../09-calibrations/58665f2f/ledger.toml) |
-| 11 | [`05-hardware-io/boards/eec-v/blank-96bp/README.md`](../05-hardware-io/boards/eec-v/blank-96bp/README.md) — the owner's blank EEC-V module 96BP-12A650-AA (MLE-126, 104-pin) and its programming research |
+| 11 | [`05-hardware-io/boards/eec-v/blank-96bp/README.md`](../05-hardware-io/boards/eec-v/blank-96bp/README.md) — the part number 96BP-12A650-AA (reported as a blank EEC-V module, MLE-126, 104-pin) and research on programming such a module |
 
 **Anti-substitution:** Do not use ANTI/GHAJ0 (Escort RS Cosworth I4) or EXIT/AMOK as BOA stand-ins. See MANIFEST.
 

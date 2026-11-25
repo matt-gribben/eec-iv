@@ -148,7 +148,7 @@ Aligned with [technical-notes.md](./technical-notes.md) §1.3 and expanded for c
 
 ### 4.4 Acquisition note for priority dumps
 
-See [`../09-calibrations/roms/MANIFEST.md`](../09-calibrations/roms/MANIFEST.md): public URLs not found; private TwEECer 1GAA dumps historically existed; path is owner J3 read from EMA-100. Until then, emulator development is **ISA-first**, dump-bring-up **opportunistic**.
+See [`../09-calibrations/roms/MANIFEST.md`](../09-calibrations/roms/MANIFEST.md): public URLs not found; private TwEECer 1GAA dumps historically existed; path is a J3 dump from an EMA-100 owner, or a J3 read of an EMA-100 if one is obtained (none is held). Until then, emulator development is **ISA-first**, dump-bring-up **opportunistic**.
 
 ---
 

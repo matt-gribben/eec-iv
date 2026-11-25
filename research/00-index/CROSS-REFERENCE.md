@@ -67,7 +67,7 @@ Paths are relative to `research/`.
 | TFI PIP/SPOUT / EDIS SAW | `05-hardware-io/` | `01-eec-iv-system/` ignition section |
 | Injectors / ISC / EGR / FP | `05-hardware-io/` | LOS tables in `01-eec-iv-system/tables.md` |
 | 60-pin harness examples | `01-eec-iv-system/tables.md` §9 | `05-hardware-io/tables.md` |
-| Board-level hardware (module families, custom ICs, crystals, connectors, ROM demand) | `05-hardware-io/boards/eec-iv/README.md`, `05-hardware-io/boards/eec-v/README.md` | owner's blank module 96BP-12A650-AA: `05-hardware-io/boards/eec-v/blank-96bp/` |
+| Board-level hardware (module families, custom ICs, crystals, connectors, ROM demand) | `05-hardware-io/boards/eec-iv/README.md`, `05-hardware-io/boards/eec-v/README.md` | part number 96BP-12A650-AA (reported as a blank EEC-V module): `05-hardware-io/boards/eec-v/blank-96bp/` |
 | Native EDIS strategies (ANY1, CZAJL/DZA1, CZAW0, GHAJ0/ANTI, VET1) | `05-hardware-io/edis-native/README.md` | `edis-native/ANY1.md`, `ANY1-vs-BOA.md`; ledger `09-calibrations/58665f2f/ledger.toml` |
 
 ### Diagnostics
@@ -181,7 +181,7 @@ Legend: **K** = known (cited in corpus) · **P** = partial · **U** = unknown / 
 
 **Related non-targets (do not confuse):** EXIT (BOB), AMOK (EEC-V 2.9 24V), ANTI/GHAJ0 (Escort RS Cosworth I4 — Moates lists GHAJ0; passionford has historical ANTI bin+def), A9L/GUFB (US Mustang — ISA reference only).
 
-**Acquisition status (2026-08-03 dump hunt):** Public **1GAA/1GAB/BABY** binaries still **missing** (web, GitHub, archive.org CDX). **FACT:** private TwEECer J3 dumps of **1GAA** existed (eectuning t=17477, t=21282) but were never hosted; size/sha256 unknown. Path remains physical EMA-100 J3 read. Full query log + owner leads: `09-calibrations/roms/MANIFEST.md`. Emulator ISA work can use public **A9L/GUFB** until any BOA dump lands.
+**Acquisition status (2026-08-03 dump hunt):** Public **1GAA/1GAB/BABY** binaries still **missing** (web, GitHub, archive.org CDX). **FACT:** private TwEECer J3 dumps of **1GAA** existed (eectuning t=17477, t=21282) but were never hosted; size/sha256 unknown. Path remains a J3 read of a physical EMA-100, if one is obtained (none is held). Full query log + owner leads: `09-calibrations/roms/MANIFEST.md`. Emulator ISA work can use public **A9L/GUFB** until any BOA dump lands.
 
 ---
 

@@ -1,4 +1,6 @@
-# 96BP-12A650-AA / "P001": how Ford programmed blank engine modules, and what that means for this one
+# 96BP-12A650-AA / "P001": how Ford programmed blank engine modules, and what that means for this part number
+
+**Note (2026-11-24):** this is research on a part number. No module of this part number is held here; "this module", "this box", "this blank" and "this unit" below mean a module of this part number.
 
 **Status:** research only, 2026-11-21. Nothing in the repository was changed. Raw downloads are in `dl/` next to this file.
 
@@ -224,7 +226,7 @@ What decides compatibility, using the limits in `09-calibrations/hw-requirements
 
 ---
 
-## 10. Physical checks that settle most of the above
+## 10. Physical checks that settle most of the above, on a module of this part number if one is obtained
 
 1. **Connector pin count:** 60 or 104.
 2. **The full label:** any box code (SMx-, MLx-, LPE-), any catch code, and where "P001" sits.

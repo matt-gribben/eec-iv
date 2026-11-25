@@ -36,7 +36,7 @@ This folder is oriented toward **peripheral models** (not CPU ISA). Cross-link p
 | [j3-service-port.md](./j3-service-port.md) | J3/MBus protocol, bus modes, ROM dump procedures (8763 vs 87C66), checksum, emulation and live-data routes |
 | [edis-native/](./edis-native/README.md) | Native EDIS strategies (ANY1, GHAJ0/ANTI, VET1, CZAW0, CZAJL/DZA1): how each selects and emits the SAW, and what an engine plant needs from them; draft ledger entries |
 | [boards/eec-iv/](./boards/eec-iv/README.md) | EEC-IV (8061) boards: module families, a transcribed board schematic, the Ford custom ICs, and what each public strategy requires of its board (crystal, channels, companion chip) |
-| [boards/eec-v/](./boards/eec-v/README.md) | EEC-V and crossover (8065) boards: families, chipset, the 104-pin connector, ROM evidence, and the owner's blank module 96BP-12A650-AA ([blank-96bp/](./boards/eec-v/blank-96bp/README.md)) |
+| [boards/eec-v/](./boards/eec-v/README.md) | EEC-V and crossover (8065) boards: families, chipset, the 104-pin connector, ROM evidence, and the part number 96BP-12A650-AA ([blank-96bp/](./boards/eec-v/blank-96bp/README.md)) |
 
 ## Related folders
 
