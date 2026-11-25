@@ -309,7 +309,9 @@ mod tests {
         assert_eq!(rows[2].note, corpus.join("d444a58c/ledger.toml").display().to_string(), "the file in the tooltip");
         assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+");
         let p3ma_m = open("P3MA/roms/P3M.bin");
-        assert!(!p3ma_m.verdict_ok);
+        // 8065 code has a key since EEC-V V3b: the identity verdict is ok, and P3MA's stub
+        // ledger (no capability) is matched by it.
+        assert!(p3ma_m.verdict_ok);
         let p3ma = identity_rows(&p3ma_m);
         assert!(p3ma[4..].iter().all(|r| r.value == NO_VALUE && r.note.starts_with("No ")), "{p3ma:?}");
         // Written beside a copy, with the library: the parent's vehicle covers the new member.
@@ -332,7 +334,7 @@ mod tests {
 
     /// An EEC-V image opened by its own path with the library matches its group: the chip and the
     /// card name the group, and every gated control and capability row gives the capability's
-    /// reason, not "Unknown strategy" (the 8061 walk of 8065 code is not ok).
+    /// reason, not "Unknown strategy" (8065 code has an ok identity since EEC-V V3b).
     #[test]
     fn eec_v_group_names_each_missing_capability() {
         use crate::machine::Rom;
@@ -341,7 +343,7 @@ mod tests {
             let mut m = crate::test_library::machine();
             m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
             assert!(matches!(m.strategy, Some(StrategyRef::Group(_))), "{rel}");
-            assert!(!m.verdict_ok && m.profile().is_none(), "{rel}");
+            assert!(m.verdict_ok && m.profile().is_none(), "{rel}");
             for c in Control::ALL {
                 assert_eq!(m.gate(c), Err(tooltip(c.capability())), "{rel} {c:?}");
             }

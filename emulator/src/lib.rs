@@ -32,6 +32,7 @@ pub mod engine;
 pub mod health;
 pub mod harness;
 pub mod identity;
+pub mod identity65;
 pub mod ignition;
 pub mod image;
 pub mod ledger;

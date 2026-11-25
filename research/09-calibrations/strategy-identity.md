@@ -78,8 +78,9 @@ other addresses (section 5).
   old id belonged to; it cannot tell all strategies apart on its own.
 - **Verdict.** `Ok`, or `Unknown(why)` when a path from reset ends at an opcode the 8061 does not
   have, the reset path runs into fill or off the end of memory, or the walk reaches fewer than
-  1,000 instructions. FACT: every image is `Ok` except P3M (8065 code); random, blank (00 or FF)
-  and patterned images are `Unknown`, also with A9L's reset stub and vectors in front.
+  1,000 instructions. FACT: every image is `Ok` (P3M too since EEC-V V3b: 8065 code is walked by
+  banks, section 7); random, blank (00 or FF) and patterned images are `Unknown`, also with A9L's
+  reset stub and vectors in front.
 - **Indirect jumps.** FACT: the 8061 has no indirect jump or call instruction. EEC-IV code jumps
   indirectly by pushing an address and executing `ret`. The walk follows:
   - constants pushed as return addresses (A9L `push 2151` in the background loop at 0x215d);
@@ -178,7 +179,7 @@ naming ids, so a regenerated golden file cannot hide a change in it.
 | 6c2c1f41 | KID2/JOY0 | @83a4 | |
 | 961446d3 | KID2/L2L | @7564 | |
 | 75ea4256 | KID2/SUB2 | @97e2 | |
-| f2952ea2 | KID2/P3M | @331c | 8065 code: the walk stops at an opcode the 8061 does not have; verdict `Unknown`, so this id means little. Since EEC-V V1 (2026-11-20) the image loads as an 8065 machine, which moved the id from e4338850; identity on 8065 code is EEC-V V3 work. |
+| ec264d6d | KID2/P3M | @331c | 8065 code, walked by banks since EEC-V V3b (section 7); verdict `Ok`. Its 8061-walk ids were e4338850 (before EEC-V V1) and f2952ea2 (V1 to V3a, verdict `Unknown`). |
 | ec0c42cf | openeec-M0M2 | | |
 | ecd7f4b6 | openeec-SD8A/8SD | @5868 | |
 | b35a6967 | openeec-X1L | @2de6 | |
@@ -276,6 +277,42 @@ Each image was run 12 s on the A9L engine simulation (held at 2000 RPM after cra
   with period 1, 2 or 4) and the code calls into it: A9L-family code calls a console at 0xD006, so
   random bytes there walk as code. FACT: none of the 113 real images is affected; their junk is
   fill-like or the id agrees with the 32 KB copy.
+
+## 7. 8065 (EEC-V) code: the walk by banks (EEC-V V3b)
+
+`src/identity65.rs`. An 8065 image's code is in up to four banks (0, 1, 8, 9) and moves between
+them with the ROMBANK prefix, so its walk keeps each instruction as (bank, address):
+
+- **Seeds:** the reset address 8:2000 and the 40 vector words (0x2010 + 2p) of every bank the
+  image holds (an interrupt vectors through the bank it is taken in, `cpu65::take65`).
+- **Flow:** a taken branch, jump or call with a ROMBANK prefix goes to that bank; one without
+  stays. A call's fall-through stays in the caller's bank, after the callee's inline arguments.
+- **Inline arguments:** each callee runs once on a copy of the machine (the 8065 core,
+  interrupts and the watchdog off), entered through its call site; it returns past n bytes, or
+  drops its return address (the caller does not continue). Kept per callee: in the corpus no
+  8065 helper's argument count depends on its caller (`emulator/docs/plans/evidence/eec-v/key-census.md`).
+- **Pushed code addresses:** `push #imm` into a bank's code range is walked on trial and kept
+  when it meets no undefined opcode, overlaps no reached code and reaches at least 4
+  instructions.
+- **Hashes:** the strategy id hashes every reached instruction by (bank, address, bytes) in bank
+  order, the 80 vector bytes of each bank and the inline-argument sites; the calibration id every
+  other byte of each bank from 0x2000. The file order of the banks enters neither, so a remapped
+  image keeps both (`tests/eec_v_identity.rs` `remapped_image_keeps_its_key`). The code signature
+  is written in its banked form (`EECSIG` version 2, a bank byte per entry); 8061 signatures stay
+  version 1.
+
+FACT (`tests/eec_v_identity.rs`, 2026-11-25): the 12 NGIC9 members share one key, the 2 NGICA
+members another, the 3 CVAF1 members a third; JCOL (code patches over CVAF1), CBR2 and MPON each
+have their own; every one of the 52 banked images and P3M gets an `Ok` verdict. CDAN4's 23
+members give 9 keys (the immediates the walk reaches differ by pair); CCAQA's A4X2 and VML0 differ
+(one walked immediate, 8:21C1).
+
+FACT (limitation): the walk follows no routine pointer read from a ROM record list
+(`push <ret>; push Rx; ret` with Rx loaded byte by byte, NGIC9 8:4D21) and no task table, so its
+reach is smaller than a hand-seeded listing's: 8,020 instructions on NGIC9A5 against the 21,789
+starts of dantob's listing, 2,906 on RUTH, about 2,300-2,600 on CBR2, MPON, CVAF1, MPAL6 and
+PYAF2. The key stays deterministic; an equal key says the walked program is equal, not every
+byte of code (key-census.md §1.4).
 
 ## Cross-links
 

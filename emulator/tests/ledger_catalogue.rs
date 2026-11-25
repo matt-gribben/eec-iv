@@ -277,7 +277,7 @@ fn stubs_change_no_gate() {
         ("e449c592/roms/A9L2_220405.bin", "v3-e449c592a23508e6"),
         ("d444a58c/roms/A9P.BIN", "v3-d444a58c98536afc"),
         ("T23B/roms/openeec-la3-la3.bin", "v3-a6b72125109aee48"),
-        ("P3MA/roms/P3M.bin", "v3-f2952ea2fa7fa1cd"),
+        ("P3MA/roms/P3M.bin", "v3-ec264d6d87750ae6"),
     ];
     let reg = catalogue();
     for (path, key) in images {

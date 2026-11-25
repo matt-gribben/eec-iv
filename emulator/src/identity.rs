@@ -393,6 +393,9 @@ pub struct CodeMap {
     /// Jump-table cells the walk read whose value is the address of reached code: (cell
     /// address, entry), by cell address. Not program (see the module docs).
     pub table_cells: Vec<(u16, u16)>,
+    /// An 8065 image's walk over all its banks ([`crate::identity65`]); the flags above then
+    /// describe the boot bank only.
+    pub banked: Option<std::sync::Arc<crate::identity65::Walk65>>,
 }
 
 impl CodeMap {
@@ -478,6 +481,9 @@ const MIN_PROGRAM: usize = 1000;
 
 /// [`identify`] with a code map already walked.
 pub fn identify_with(bus: &Bus, map: &CodeMap) -> Identity {
+    if let Some(w) = &map.banked {
+        return identify65(bus, map, w);
+    }
     let mut s = Fnv::new();
     for a in map.starts() {
         let ins = decode(a, |x| bus.peek8(x));
@@ -563,6 +569,69 @@ pub fn identify_with(bus: &Bus, map: &CodeMap) -> Identity {
     }
 }
 
+/// The identity of an 8065 image from its banked walk (EEC-V V3b; [`crate::identity65`]):
+/// the strategy id hashes every reached instruction by (bank, address) in bank order, each
+/// bank's 40 vector words and the inline-argument sites; the calibration id hashes every other
+/// byte of each bank from 0x2000. The file order of the banks enters neither.
+fn identify65(bus: &Bus, map: &CodeMap, w: &crate::identity65::Walk65) -> Identity {
+    use crate::identity65::bytes;
+    let mut s = Fnv::new();
+    s.byte(0x65);
+    for (&(b, a), &n) in &w.starts {
+        s.byte(b);
+        s.word(a);
+        for x in bytes(bus, b, a, n as u16) {
+            s.byte(x);
+        }
+    }
+    s.byte(0xA1);
+    for &b in &w.banks {
+        s.byte(b);
+        for x in bytes(bus, b, 0x2010, 0x50) {
+            s.byte(x);
+        }
+    }
+    s.byte(0xA2);
+    for &(at, n) in &w.arg_sites {
+        let b = at.bank.expect("banked");
+        let len = w.starts[&(b, at.addr)] as u16;
+        s.byte(b);
+        s.word(at.addr);
+        s.byte(n);
+        for x in bytes(bus, b, at.addr.wrapping_add(len), n as u16) {
+            s.byte(x);
+        }
+    }
+    let mut c = Fnv::new();
+    let mut data_bytes = 0;
+    for &b in &w.banks {
+        for a in 0x2000..=0xFFFFu32 {
+            let a = a as u16;
+            if !w.is_program(b, a) {
+                c.byte(b);
+                c.word(a);
+                c.byte(bus.rom65(b, a));
+                data_bytes += 1;
+            }
+        }
+    }
+    let verdict = if w.instructions() < MIN_PROGRAM { Verdict::Unknown(format!("only {} instructions reached", w.instructions())) } else { Verdict::Ok };
+    Identity {
+        scheme: IDENTITY_SCHEME,
+        strategy: StrategyId(s.0),
+        calibration: CalibrationId(c.0),
+        verdict,
+        fingerprint: fingerprint(bus),
+        code_bytes: w.code_bytes(),
+        instructions: w.instructions(),
+        data_range: (0x2000, 0xFFFF),
+        data_bytes,
+        data_above: 0,
+        checksum_end: None,
+        stats: map.stats.clone(),
+    }
+}
+
 /// The interrupt vector bytes (8 words).
 const VECTORS: std::ops::Range<u16> = 0x2010..0x2020;
 
@@ -614,6 +683,8 @@ impl CodeDiff {
 /// One reached instruction, as a [`CodeSignature`] keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SigEntry {
+    /// The bank (8 on an 8061, whose one space is bank 8).
+    pub bank: u8,
     pub addr: u16,
     /// FNV-1a of the instruction's bytes, folded to 32 bits.
     pub bytes: u32,
@@ -640,10 +711,30 @@ impl fmt::Debug for CodeSignature {
 }
 
 const SIG_MAGIC: &[u8; 8] = b"EECSIG\x00\x01";
+/// Version 2: each entry carries its bank (an 8065 image's signature).
+const SIG_MAGIC_BANKED: &[u8; 8] = b"EECSIG\x00\x02";
 
 impl CodeSignature {
     /// The reached code of the image on `bus`.
     pub fn of(bus: &Bus, map: &CodeMap, name: &str, key: StrategyKey) -> CodeSignature {
+        if let Some(w) = &map.banked {
+            // Every bank, in bank order (not file order, so a remapped image keeps it).
+            let entries = w
+                .starts
+                .iter()
+                .map(|(&(bank, a), &n)| {
+                    let ins = crate::identity65::instr(bus, bank, a);
+                    let mut b = Fnv::new();
+                    for x in crate::identity65::bytes(bus, bank, a, n as u16) {
+                        b.byte(x);
+                    }
+                    let mut s = Fnv::new();
+                    s.bytes(format!("{} {} {:?} {:?}", ins.len, ins.signed, ins.rombank, without_constant(ins.kind)).as_bytes());
+                    SigEntry { bank, addr: a, bytes: b.fold(), shape: s.fold() }
+                })
+                .collect();
+            return CodeSignature { name: name.into(), key, entries };
+        }
         let entries = map
             .starts()
             .map(|a| {
@@ -654,22 +745,27 @@ impl CodeSignature {
                 }
                 let mut s = Fnv::new();
                 s.bytes(format!("{} {} {:?}", ins.len, ins.signed, without_constant(ins.kind)).as_bytes());
-                SigEntry { addr: a, bytes: b.fold(), shape: s.fold() }
+                SigEntry { bank: crate::image::BOOT_BANK, addr: a, bytes: b.fold(), shape: s.fold() }
             })
             .collect();
         CodeSignature { name: name.into(), key, entries }
     }
 
     /// Binary form: magic, scheme (u32), id (u64), name length (u8) and name, entry count
-    /// (u32), then per entry addr (u16), bytes (u32), shape (u32); little-endian.
+    /// (u32), then per entry addr (u16), bytes (u32), shape (u32); little-endian. Version 2
+    /// (any entry outside bank 8) puts the bank (u8) before each entry's address.
     pub fn to_bytes(&self) -> Vec<u8> {
-        let mut v = SIG_MAGIC.to_vec();
+        let banked = self.entries.iter().any(|e| e.bank != crate::image::BOOT_BANK);
+        let mut v = if banked { SIG_MAGIC_BANKED.to_vec() } else { SIG_MAGIC.to_vec() };
         v.extend_from_slice(&self.key.scheme.to_le_bytes());
         v.extend_from_slice(&self.key.id.0.to_le_bytes());
         v.push(self.name.len() as u8);
         v.extend_from_slice(self.name.as_bytes());
         v.extend_from_slice(&(self.entries.len() as u32).to_le_bytes());
         for e in &self.entries {
+            if banked {
+                v.push(e.bank);
+            }
             v.extend_from_slice(&e.addr.to_le_bytes());
             v.extend_from_slice(&e.bytes.to_le_bytes());
             v.extend_from_slice(&e.shape.to_le_bytes());
@@ -678,7 +774,8 @@ impl CodeSignature {
     }
 
     pub fn from_bytes(b: &[u8]) -> Option<CodeSignature> {
-        let mut p = b.strip_prefix(SIG_MAGIC)?;
+        let banked = b.starts_with(SIG_MAGIC_BANKED);
+        let mut p = if banked { b.strip_prefix(SIG_MAGIC_BANKED)? } else { b.strip_prefix(SIG_MAGIC)? };
         let mut take = |n: usize| -> Option<&[u8]> {
             let (h, t) = (p.get(..n)?, p.get(n..)?);
             p = t;
@@ -691,8 +788,9 @@ impl CodeSignature {
         let count = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
         let mut entries = Vec::with_capacity(count);
         for _ in 0..count {
+            let bank = if banked { take(1)?[0] } else { crate::image::BOOT_BANK };
             let e = take(10)?;
-            entries.push(SigEntry { addr: u16::from_le_bytes([e[0], e[1]]), bytes: u32::from_le_bytes(e[2..6].try_into().ok()?), shape: u32::from_le_bytes(e[6..10].try_into().ok()?) });
+            entries.push(SigEntry { bank, addr: u16::from_le_bytes([e[0], e[1]]), bytes: u32::from_le_bytes(e[2..6].try_into().ok()?), shape: u32::from_le_bytes(e[6..10].try_into().ok()?) });
         }
         take(1).is_none().then_some(CodeSignature { name, key: StrategyKey { scheme, id: StrategyId(id) }, entries })
     }
@@ -701,9 +799,9 @@ impl CodeSignature {
 /// Compares two signatures (see [`CodeDiff`]; `a` is the first).
 pub fn compare_signatures(a: &CodeSignature, b: &CodeSignature) -> CodeDiff {
     let mut d = CodeDiff::default();
-    let bm: HashMap<u16, SigEntry> = b.entries.iter().map(|e| (e.addr, *e)).collect();
+    let bm: HashMap<(u8, u16), SigEntry> = b.entries.iter().map(|e| ((e.bank, e.addr), *e)).collect();
     for ea in &a.entries {
-        match bm.get(&ea.addr) {
+        match bm.get(&(ea.bank, ea.addr)) {
             Some(eb) if eb.bytes == ea.bytes => d.same += 1,
             Some(eb) => {
                 d.changed += 1;
@@ -712,8 +810,8 @@ pub fn compare_signatures(a: &CodeSignature, b: &CodeSignature) -> CodeDiff {
             None => d.only_a += 1,
         }
     }
-    let am: BTreeSet<u16> = a.entries.iter().map(|e| e.addr).collect();
-    d.only_b = b.entries.iter().filter(|e| !am.contains(&e.addr)).count();
+    let am: BTreeSet<(u8, u16)> = a.entries.iter().map(|e| (e.bank, e.addr)).collect();
+    d.only_b = b.entries.iter().filter(|e| !am.contains(&(e.bank, e.addr))).count();
     d
 }
 
@@ -787,8 +885,11 @@ pub fn call_arguments(bus: &Bus, site: u16) -> Option<(u8, bool)> {
     }
 }
 
-/// Runs the static walk on the image on `bus`.
+/// Runs the static walk on the image on `bus` (an 8065 image: [`code_map65`]).
 pub fn code_map(bus: &Bus) -> CodeMap {
+    if bus.x65.is_some() {
+        return code_map65(bus);
+    }
     let mut w = Walker::new(bus);
     w.run();
     let mut stats = std::mem::take(&mut w.stats);
@@ -837,7 +938,43 @@ pub fn code_map(bus: &Bus) -> CodeMap {
             }
         }
     }
-    CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect() }
+    CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect(), banked: None }
+}
+
+/// The banked walk of an 8065 image ([`crate::identity65::walk`]), with the boot bank's part as
+/// the plain map (what the lookup details and the table hooks read).
+fn code_map65(bus: &Bus) -> CodeMap {
+    let w = crate::identity65::walk(bus);
+    let boot = crate::image::BOOT_BANK;
+    let mut flags = vec![0u8; 0x10000];
+    for (&(b, a), &n) in w.starts.range((boot, 0)..=(boot, 0xFFFF)) {
+        debug_assert_eq!(b, boot);
+        flags[a as usize] |= START;
+        for i in 0..n as u32 {
+            flags[(a as u32 + i).min(0xFFFF) as usize] |= CODE;
+        }
+    }
+    for a in 0x2010..0x2060usize {
+        flags[a] |= STRUCT;
+    }
+    let mut arg_sites = Vec::new();
+    for &(at, n) in w.arg_sites.iter().filter(|(at, _)| at.bank == Some(boot)) {
+        arg_sites.push((at.addr, n));
+        let len = w.starts[&(boot, at.addr)] as u16;
+        for i in 0..n as u16 {
+            flags[at.addr.wrapping_add(len + i) as usize] |= STRUCT;
+        }
+    }
+    let stats = WalkStats {
+        vectors: w.banks.len() * 40,
+        pushed: w.pushed_kept,
+        rejected: w.pushed_refused,
+        arg_sites: w.arg_sites.len(),
+        arg_bytes: w.arg_sites.iter().map(|&(_, n)| n as usize).sum(),
+        illegal_stops: w.illegal_stops,
+        ..WalkStats::default()
+    };
+    CodeMap { flags, stats, arg_sites, table_cells: Vec::new(), banked: Some(std::sync::Arc::new(w)) }
 }
 
 // ------------------------------------------------------------------------- the walker

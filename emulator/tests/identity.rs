@@ -354,7 +354,8 @@ fn one_id_never_spans_two_checksum_routines() {
 }
 
 /// The walk-free fingerprint agrees within every strategy (so it can re-find a strategy's images
-/// after a scheme change), and every verdict is `ok` except P3M's (8065 code).
+/// after a scheme change), and every verdict is `ok` (P3M's too: 8065 code is walked by banks
+/// since EEC-V V3b).
 #[test]
 fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
     let got = all_ids();
@@ -371,7 +372,7 @@ fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
     let paths: BTreeSet<u64> = got.values().map(|i| i.fingerprint.reset_path).collect();
     assert_eq!(paths.len(), 39, "distinct reset paths");
     let unknown: Vec<&str> = got.iter().filter(|(_, i)| !i.verdict.is_ok()).map(|(p, _)| p.as_str()).collect();
-    assert_eq!(unknown, ["P3MA/roms/P3M.bin"]);
+    assert!(unknown.is_empty(), "{unknown:?}");
     assert!(got.values().all(|i| i.scheme == IDENTITY_SCHEME));
 }
 
@@ -1008,14 +1009,15 @@ fn strategy_keys_print_and_parse_with_their_scheme() {
 
 // ------------------------------------------------------------------------- verdict
 
-/// Images that are not 8061 programs get `Verdict::Unknown`: P3M (8065 code), junk, and blank
-/// or patterned ROMs. Real 8061 images, including the 8 KB aa.bin, are `Ok`. Each input is
-/// pinned to the branch of the verdict that decides it, with the walk statistic behind it.
+/// Images that are not programs get `Verdict::Unknown`: junk, and blank or patterned ROMs. Real
+/// 8061 images, including the 8 KB aa.bin, are `Ok`; so is P3M, whose 8065 code is walked by
+/// banks (EEC-V V3b, `identity65`). Each input is pinned to the branch of the verdict that
+/// decides it, with the walk statistic behind it.
 #[test]
 fn non_programs_get_an_unknown_verdict() {
     let p3m = id("P3MA/roms/P3M.bin");
-    assert!(p3m.stats.illegal_stops > 0, "{:?}", p3m.stats);
-    assert!(matches!(p3m.verdict, Verdict::Unknown(_)));
+    assert_eq!(p3m.verdict, Verdict::Ok, "{:?}", p3m.stats);
+    assert!(p3m.instructions > 2000, "{}", p3m.instructions);
     let a9l = id("GUFB/roms/A9L.bin");
     assert_eq!(a9l.stats.illegal_stops, 0);
     assert_eq!(a9l.verdict, Verdict::Ok);

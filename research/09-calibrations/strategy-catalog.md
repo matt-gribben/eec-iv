@@ -119,7 +119,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 45 | [`v3-3d849aa6`](#v3-3d849aa6486cfac6) | BAN1 | 2 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
 | 46 | [`v3-6c2c1f41`](#v3-6c2c1f41dfb491a4) | UNKNOWN (JOY0) | 1 | UNKNOWN | UNKNOWN | 8 (F) | TFI | 19200 | load and run |
 | 47 | [`v3-75ea4256`](#v3-75ea42562a29174f) | UNKNOWN (SUB2) | 1 | UNKNOWN | UNKNOWN | 6 (F) | TFI | 19200 | load and run |
-| 48 | [`v3-f2952ea2`](#v3-f2952ea2fa7fa1cd) | P3MA | 1 | Thunderbird 5.0 (8065 code) | FACT | UNKNOWN (U) | UNKNOWN | code (not run) | load and run |
+| 48 | [`v3-ec264d6d`](#v3-ec264d6d87750ae6) | P3MA | 1 | Thunderbird 5.0 (8065 code) | FACT | UNKNOWN (U) | UNKNOWN | code (not run) | load and run |
 | 49 | [`v3-c50e18b9`](#v3-c50e18b93ebbafe5) | UNKNOWN (0DDB) | 1 | Australian Falcon, model UNKNOWN | FACT | 6 (I) | TFI | none | load and run |
 | 50 | [`v3-ab468791`](#v3-ab46879191442a0f) | 87DA | 2 | EA Falcon 3.9 MPFI | FACT | 6 (F) | TFI | none | load and run |
 | 51 | [`v3-e03e313f`](#v3-e03e313fd374ed16) | 90DA | 1 | EB Falcon 3.9 auto | INFERENCE | 6 (I) | TFI | none | load and run |
@@ -1772,7 +1772,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 - mercury64 KID2 image.
 
-#### v3-f2952ea2fa7fa1cd
+#### v3-ec264d6d87750ae6
 
 **P3MA**, EEC-IV, 1 image: `P3MA/roms/P3M.bin`.
 

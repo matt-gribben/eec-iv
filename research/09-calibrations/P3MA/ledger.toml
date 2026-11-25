@@ -7,19 +7,19 @@ schema = "ledger/1"
 # tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-f2952ea2fa7fa1cd"
+key        = "v3-ec264d6d87750ae6"
 strategy   = "P3MA"
 short_name = "P3MA"
 reference  = "mercury64-p3m"
 label      = "FACT"
-src        = "emulator/tests/data/identity-golden.tsv rows 106"
+src        = "emulator/tests/data/identity-golden.tsv row 106 (the 8065 walk by banks, EEC-V V3b; the 8061 walk gave v3-f2952ea2fa7fa1cd)"
 
 [members.mercury64-p3m]
 catch              = "P3M"
 image              = "roms/P3M.bin"
 size               = 57344
 sha256             = "9f71e2791b2c5e5cd9324fc0eef8c86603bffab4c201e850f02cd03d37a393a6"
-calibration        = "404e87553bdb80d5"
+calibration        = "7d6f13c04f54b5ce"
 fingerprint        = "ck@331c-reset1144e953d611e1f2"
 definition_checked = false
 label              = "FACT"

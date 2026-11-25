@@ -805,7 +805,9 @@ fn no_ledger_disables_every_gated_control() {
         ("A9P", Rom::from_bytes(None, read("d444a58c/roms/A9P.BIN")), true),
         ("A9L2", Rom::from_bytes(None, read("e449c592/roms/A9L2_220405.bin")), true),
         ("spin", spin_rom(), false),
-        ("XDT2", Rom::from_bytes(None, read("CQAB1/roms/XDT2.BIN")), false),
+        // 8065 code has an ok identity since EEC-V V3b, so with no ledger its gates name each
+        // capability, as an unknown 8061 strategy's do.
+        ("XDT2", Rom::from_bytes(None, read("CQAB1/roms/XDT2.BIN")), true),
     ];
     let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
     let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();

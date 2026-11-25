@@ -1844,6 +1844,28 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   images pass as they are, golden rows byte-identical but row 106); P3M opens with P3MA's ledger.
 - **Rules.** R-pace, R-ui, R-shots, R-regress (the tests named), R-catalogue, R-trace, R-words.
 - **Size.** About 400 lines of code, 250 of tests.
+- **Built** (`eecv-v2`, 2026-11-25), with these notes:
+  - `src/identity65.rs`: the walk by banks (seeds: 8:2000 and the 40 vectors of every bank;
+    ROMBANK transfers; inline arguments by a per-callee sandbox on the 8065 core; pushed code
+    addresses on trial). `identity::code_map` hands 8065 images to it (`CodeMap::banked`; the
+    plain flags are the boot bank's), `identify_with` hashes it (`identify65`). The 8061 walk's
+    "unusual instruction" heuristics are not used on 8065 code at all. `SigEntry.bank`; the
+    signature is written as `EECSIG` version 2 when any entry is outside bank 8.
+  - **V3.1** (`tests/eec_v_identity.rs`): NGIC9 12 → 1 key, NGICA 2 → 1 (not NGIC9's), CVAF1
+    3 → 1, JCOL its own, CBR2 ≠ MPON, P3M's key is P3MA's, a remapped BBS4 and NGIC9A5 keep key,
+    calibration id and signature, and all 53 get `Ok` with at least 2,000 instructions; 28 keys
+    in all (CDAN4 9).
+  - Reach (delta row 58): no record-list or task-table rule, so the smaller reach is accepted
+    and said in `research/09-calibrations/strategy-identity.md` §7 (NGIC9A5 8,020 instructions
+    against the listing's 21,789 starts; RUTH 2,906).
+  - P3M rekeyed `v3-ec264d6d87750ae6` (calibration `7d6f13c04f54b5ce`, verdict ok): golden row
+    106, `P3MA/ledger.toml`, `tests/ledger_catalogue.rs`, the catalogue regenerated. The other
+    places plan V3b listed (`data.py`, `report.py`, `hw-requirements.tsv`, `strategies.md`) no
+    longer hold the old key on this branch; the run records keep it (V3c's alias resolves it).
+  - Tests changed: `tests/identity.rs` (P3M's verdict is ok; the Unknown list is empty),
+    `ui/src/gates.rs` (P3M and the EEC-V group card: `verdict_ok` true),
+    `no_ledger_disables_every_gated_control` (XDT2: each capability's tooltip).
+  - `library.rs` group lookup is unchanged here (groups become ledgers in V3c). **Shot 121 owed.**
 
 ### V3c. Group files become ledgers; the base-ledger writer; the card and the gates
 
