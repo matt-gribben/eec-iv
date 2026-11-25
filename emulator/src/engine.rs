@@ -203,10 +203,11 @@ fn f_from_c(c: f64) -> f64 {
 /// The camshaft signal's edges in window `w`, each once: high from cylinder 1's TDC +
 /// [`CID_RISE_ATDC`] for 360 degrees, low for the next 360 (cylinder 1's TDC is at crank angle 0
 /// mod 720, `EngineGeometry::tdc`). The first window, or one after the crank angle moved on by
-/// more than half a cam turn, starts at the next edge ahead.
+/// more than half a cam turn or went back (a new geometry starts the crank over at 0), starts
+/// at the next edge ahead.
 fn cid_edges(next: &mut Option<(f64, bool)>, w: &Window, out: &mut Vec<(u64, bool)>) {
     let (mut angle, mut level) = match *next {
-        Some((a, l)) if a >= w.theta_now - 360.0 => (a, l),
+        Some((a, l)) if a >= w.theta_now - 360.0 && a <= w.theta_now + 720.0 => (a, l),
         _ => {
             let n = ((w.theta_now - CID_RISE_ATDC) / 360.0).ceil();
             (CID_RISE_ATDC + 360.0 * n, (n as i64).rem_euclid(2) == 0)
@@ -1061,6 +1062,7 @@ impl EngineSim {
                 self.cfg.geometry = g;
             }
             self.crank.restart();
+            self.cid_next = None;
             p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
         }
         self.ignition = Ignition::new(kind, self.cfg.tfi);

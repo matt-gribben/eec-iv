@@ -280,7 +280,7 @@ Run thresholds (FACT, 0x78B3-0x793C, A9L 0x3786-0x37D8 aligned; Rfa = 0xD50C):
 | Item | Value | Label |
 |---|---|---|
 | Engine | **ford-cologne-4.0-ohv-1993** fits: 6 cylinders, firing order 1-4-2-5-3-6, banks 1-3/4-6 (ROM bytes 0xC8B3, 0xC8AB, FACT), the same Engdisp 7473 (FACT bytes, 3958 cm³ INFERENCE), same Vpiptm, tkyon2, warm-timer, crank-limit structure as ANY1 | INFERENCE that it is the same engine (the ROM cannot name it); the application facts (1994 Explorer 4.0) say it is the 4.0 OHV. The 4.0 SOHC came in 1997 (outside the target year) |
-| Engine file change | reused for VET1 (same engine); its name now says "strategies ANY1 and VET1" and its note gives VET1's ROM facts. No VET1 injector row: the injectors are the engine's hardware, VET1's high slope [0xC3EA] = 12017 is ANY1's (2.599 g/s), and open loop the plant's λ is what VET1 commands within 1.1 % at 20 °C, 1000-3500 rpm; the small hot pulses (2.3-3.6 ms at 88 °C, 1000-2000 rpm) come out 2.2-2.7 % rich, the gap between VET1's rule below the breakpoint and the engine's two-slope split (test `vet1_fuel_asked_is_fuel_delivered`, band 3 %) | resolved for the band; a VET1 injector rule in the plant is open |
+| Engine file change | reused for VET1 (same engine); its name now says "strategies ANY1 and VET1" and its note gives VET1's ROM facts. No VET1 injector row: the injectors are the engine's hardware, VET1's high slope [0xC3EA] = 12017 is ANY1's (2.599 g/s), and open loop the plant's λ is what VET1 commands within 1.1 % at 20 °C, 1000-3500 rpm; the small hot pulses (2.3-3.6 ms at 88 °C, 1000-2000 rpm) come out 2.2-2.7 % rich (test `vet1_fuel_asked_is_fuel_delivered`, band 3 %). INFERENCE, not settled: the gap between VET1's rule below the breakpoint and the engine's two-slope split, or a hot fuel term outside Lambse (a 3.7 ms pulse at 20 °C is 1 % lean) | resolved for the band; the cause is open |
 | Injectors | 19.69 / 20.63 lb/h (A9L unit) below/above the breakpoint | INFERENCE (unit) |
 | Transmission | automatic: trans type **[0xCA0B] = 4** (> 3, A9L's manual codes are ≤ 3); [0xCA0C] = 2 enables the 3-4 shift solenoid (lso:1) and the converter clutch (DCO4) and the TP × speed tables 0xD026-0xD0BC, 0xBEE0, 0xBF44 (shift schedule, INFERENCE) | FACT (bytes, code); A4LD is INFERENCE (1994 Explorer automatic) |
 | Vehicle file | `emulator/definitions/vehicles/ford-explorer-40-auto-1994.toml`: the A4LD's ratios 2.474/1.474/1.000/0.750 (FACT, sources in the file), tyre 235/75R15 (radius 0.367 m, INFERENCE), mass 1838 kg (INFERENCE, Limited trim's curb weight); final drive and drag area UNKNOWN (no source fetched). The engine plant does not read vehicle files | resolved as far as sources go |
@@ -403,6 +403,12 @@ the demand sits near 2400-2600 (Rb2 about 60 %) and the engine idles at 790-796 
 start idles at 795 rpm with no dip (tests `vet1_hot_key_start_idles`,
 `vet1_starts_idles_and_closes_the_loop`). The residual trim says the plant still needs about a
 third more valve air at 800 rpm hot than the base expects; the module's own adaptation covers it.
+
+**Cold warm-up (FACT, run `cold_warmup`, driver `tools/cold_warmup.py`).** From the key at −7 °C
+with the warm-up at 10x the module holds its own idle target from about 25 s (800-850 rpm, the
+error 0x014C under 60, 0x0438 at +900 inside its clip, 19-21 kg/h); the plant warms its coolant by
+the air taken, so 80 °C comes at about 131 s and the cold-start routine's 120 s wait (L12) times
+out at 77.2 °C.
 
 **Top-up pulses (FACT, run).** Synced on CID, VET1 adds a short second pulse to a cylinder whose
 fuel rose after its main pulse (a tip-in: 6.1 ms then 1.3 ms on HSO 4 about 20 ms apart at

@@ -208,7 +208,9 @@ fn vet1_starts_idles_and_closes_the_loop() {
 /// fuel into a pulse by its own rule (fuel / 0x0176 above the breakpoint [0xC382], fuel / 0x0174
 /// less 0x017A below it; profile-trace.md section 3), not ANY1's two-slope split: at 20 °C every
 /// point is within 1.1 %, while the small hot pulses (2.3-3.6 ms at 88 °C, 1000-2000 rpm) come
-/// out 2.2-2.7 % rich, the gap between the two rules below the breakpoint. What
+/// out 2.2-2.7 % rich. Which term makes that is not settled (INFERENCE: the gap between the two
+/// rules below the breakpoint, or a hot fuel term outside Lambse; a 3.7 ms pulse at 20 °C is 1 %
+/// lean, so pulse size alone does not explain it). What
 /// it commands is Lambse with its own trim of the slope word: 0x0176 is 15120 with the air at
 /// 20 °C and lower hot (13464 at 1000 rpm), and the fuel is that much more than Lambse asks.
 #[test]
@@ -290,12 +292,17 @@ fn vet1_hot_key_start_idles() {
 /// CID on HSI 6 (`[plant] driven_hsi` names it), the handler 0x64DF finds Synctr at PIPsC x 32 on
 /// each rise and sets Synflg R2E.6 and Sync_up_fuel R2E.4 (0x653C), Fuel_in_sync R2E.7 follows
 /// (0x7022); KAM 0x0758 (the bits of the code table 0x2A56) holds nothing and the MIL (LSO 5)
-/// is off. With CID undriven the module stored 214 (CID circuit) and lit the MIL.
+/// is off. With CID undriven the module stored 214 (CID circuit) and lit the MIL. Through the
+/// 20 s TAD (LSO 0) and TAB (LSO 4) stay off: their routines are calibrated off ([0xD7D4],
+/// [0xCA15], [0xC0FA], [0xCAEA] = 0; profile-trace.md section 6).
 #[test]
 fn vet1_syncs_on_cid_with_no_codes() {
     let Some(mut host) = host() else { return };
     started_hot(&mut host);
-    run(&mut host, 20.0);
+    for _ in 0..80 {
+        run(&mut host, 0.25);
+        assert_eq!(host.cpu.bus.periph.lso & 0x11, 0, "TAD and TAB off");
+    }
     let r = readings(&host);
     let b = &host.cpu.bus;
     assert_eq!(b.peek8(0x002E) & 0xD0, 0xD0, "Synflg, Sync_up_fuel and Fuel_in_sync (R2E bits 6, 4, 7)");
@@ -406,9 +413,10 @@ fn routines_vet1_edis_los() {
 
 /// The −7 °C start, the fast idle and the closed loop pass. L12 `wait until ect >= 80 timeout
 /// 120` times out at 77.2 °C: the plant warms its coolant by the air the engine takes (about
-/// 240 W per kg/h, engine.rs), and VET1 now holds its own cold idle on a valve that flows by
-/// `[plant] isc_flow`, with less air than the proportional valve gave. L15 and L16 (λ and the
-/// warm idle once the loop closes) pass after it.
+/// 240 W per kg/h, engine.rs), and on the valve of `[plant] isc_flow` VET1 holds its own idle
+/// target through the warm-up (800-850 rpm from about 25 s, the RPM error 0x014C under 60, the
+/// integrator 0x0438 at +900, inside its clip; 19-21 kg/h), reaching 80 °C at about 131 s (run
+/// cold_warmup). L15 and L16 (λ and the warm idle once the loop closes) pass after it.
 #[test]
 fn routines_vet1_cold_start() {
     routine_on_vet1("cold-start.routine", 5, &[12]);
@@ -505,4 +513,25 @@ fn routines_vet1_cover_every_builtin() {
     for (file, _) in routine::BUILTIN {
         assert!(src.contains(&format!("routine_on_vet1(\"{file}\"")), "{file} has no test");
     }
+}
+
+/// CID follows the crank through a change of ignition: idling synced, an EDIS-4 (four
+/// cylinders: the crank starts over at angle 0, and the six-cylinder calibration stops on it),
+/// back to the calibration's EDIS-6 and the key to Start: the module syncs on CID again.
+#[test]
+fn vet1_resyncs_after_an_ignition_change() {
+    let Some(mut host) = host() else { return };
+    started_hot(&mut host);
+    run(&mut host, 10.0);
+    assert_eq!(host.cpu.bus.peek8(0x002E) & 0x40, 0x40, "synced");
+    let r = run_text(&mut host, "ignition edis-4\nwait 3\nignition auto\nwait 2\nstart\n", 30.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    let mut t = 0.0;
+    while host.cpu.bus.peek8(0x002E) & 0x40 == 0 {
+        run(&mut host, 0.25);
+        t += 0.25;
+        assert!(t <= 10.0, "synced again within 10 s (mode {:?}, {:.0} rpm)", host.engine.ctl.mode, host.engine.state.rpm);
+    }
+    assert_eq!(host.engine.ctl.mode, EngineMode::Run);
+    eprintln!("synced again {t} s after the restart");
 }
