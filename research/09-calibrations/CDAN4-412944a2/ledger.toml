@@ -1,0 +1,111 @@
+schema = "ledger/1"
+
+# Strategy ledger for CDAN4-412944a2 (8065 code), converted from the EEC-V group file CDAN4/group.toml
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3c, D11): a stub ledger (ledger-format.md
+# section 14.7) with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then
+# regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-412944a27953db18"
+strategy   = "CDAN4-412944a2"
+reference  = "eecanalyzer-ggl4"
+aliases    = ["eecv-CDAN4"]
+signature  = "code.sig"
+short_name = "CDAN4-412944a2"
+label      = "FACT"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it; key: the 8065 walk by banks (EEC-V V3b), emulator/examples/eecv_identities.rs"
+
+[members.eecanalyzer-ggl4]
+catch  = "GGL4"
+image  = "roms/GGL4.BIN"
+size   = 114688
+sha256 = "489cd7c22333d01f6fe84ba2571ffa7e234bf08a730f25192abc5b3752f59162"
+calibration        = "f1bff63a85c7292e"
+fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 132 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-hpp4]
+catch  = "HPP4"
+image  = "roms/HPP4.BIN"
+size   = 114688
+sha256 = "ac0b28f5f5a0759576e7bc88b0924f7f9492ed6ef6573a10a7d6f2d8acc733a5"
+calibration        = "e978d53f4aaeec2c"
+fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 135 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-pcl4]
+catch  = "PCL4"
+image  = "roms/PCL4.BIN"
+size   = 114688
+sha256 = "4ece3caeb62c2ce4517141ebfd10e80ffac95dcad14999393ed7ff9453a29c82"
+calibration        = "6ef28f11727d4178"
+fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 146 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[members.eecanalyzer-zxa4]
+catch  = "ZXA4"
+image  = "roms/ZXA4.BIN"
+size   = 114688
+sha256 = "552a93bcfd85b6d05aefb6009e8e37c02ec15ea5daa385657cc2e25bd74b2311"
+calibration        = "799205088fcd8b9c"
+fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 149 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[sources]
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MCD = "Moates CDAN4 page: https://shop.moates.net/pages/96-97-mustang-3-8l-4-6l-2v-gt-4-6l-4v-cobra-town-car-thunderbird-etc-cdan4-strategy"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-GK = "General knowledge: no fetched source"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-CDX = "CDAN4 definition workbook: https://www.eecanalyzer.net/index.php/free-strategies-calibrations (file 'CDAN4', 61.52 KB)"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-TP = "TunerPro bin definitions: https://tunerpro.net/downloadBinDefs.htm"
+S-WP-MUS = "Wikipedia: Ford Mustang (fourth generation): https://en.wikipedia.org/wiki/Ford_Mustang_(fourth_generation)"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+
+[application.all]
+summary = "'96-97 Mustang 3.8/4.6, T-Bird/Cougar"
+vehicle = { v = "Ford Mustang (3.8 V6, GT 4.6 2V, Cobra 4.6 4V) and Ford Thunderbird / Mercury Cougar (4.6, 3.8), per catch code; the strategy also covers Crown Victoria, Grand Marquis and Town Car", label = "FACT", src = "S-FS1, S-CT, S-MX, S-MS, S-MCD" }
+years = { v = "1996-97", label = "FACT", src = "S-MS, S-MC, S-FS1" }
+market = { v = "US (Federal and California emissions variants)", label = "INFERENCE", src = "S-FS1" }
+engine_code = { label = "UNKNOWN", src = "S-FS1, S-MCD" }
+displacement = { v = "3.8 or 4.6, per catch code", label = "FACT", src = "S-FS1, S-CT" }
+valves = { v = "4.6 GT 2 per cylinder; 4.6 Cobra 4 per cylinder; 3.8 UNKNOWN", label = "FACT", src = "S-MCD" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "manual or automatic, per catch code; '4R70W 4 speed automatic transmission or Tremec 5 speed manual'", label = "FACT", src = "S-FS1, S-MCD" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "2 (112 KB, file order bank 1 then bank 8)", label = "FACT", src = "S-EV" }
+checksum = { v = "sums to zero under the real bank order (bank 8 2000-FFFF plus bank 1 2000-FEFF) [EV][CDX] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CDX, S-CAT" }
+box_code = { v = "part numbers F6ZF-, F6PF-, F6SF-, F7ZF-, F7SF-12A650-xx; hardware ML2-334/334A (automatic GT, Cobra, 4.6 Thunderbird/Cougar), ML2-335 (manual GT), ML2-304/304A and ML2-309/309A (3.8)", label = "FACT", src = "S-FS1" }
+cylinders = { v = "6 (3.8 V6) or 8 (4.6 V8)", label = "FACT", src = "S-MCD, S-FS1" }
+ignition = { v = "vendor text: 'EDIS coil packs backed by a 36-1 crank trigger wheel'; not yet confirmed in the ROM (open question 13)", label = "FACT", src = "S-MCD, S-EV" }
+fuel_metering = { v = "MAF and sequential injection ('sequential injection for up to 8 injectors, MAF air metering', vendor text); the definition has MAF_HI_ER/MAF_LO_ER scalars", label = "FACT", src = "S-MCD, S-CDX" }
+dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
+pats = { v = "PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F", label = "FACT", src = "S-PATS, S-ROM" }
+
+[profile]
+capabilities = []

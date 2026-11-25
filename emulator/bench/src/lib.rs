@@ -325,7 +325,7 @@ pub const LEDGER_COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "ledger", about: "The strategy ledger verified for the image: key, names, source, match, member, capabilities, conflicts and the file.", fields: &[] },
     CommandSpec {
         name: "ledger_write",
-        about: "Writes a ledger beside the loaded image's file (<stem>.ledger.toml, or .group.toml for 8065 code): one that extends the session's ledger for the image's strategy (or EEC-V group), else a base ledger from the image's bytes. Refused when a ledger is already beside the image. Responds with its path, form (base, group or extends) and origin (written). Not logged.",
+        about: "Writes a ledger beside the loaded image's file (<stem>.ledger.toml, with <stem>.code.sig for a base ledger; 8065 code too since EEC-V V3c): one that extends the session's ledger for the image's strategy, else a base ledger from the image's bytes. Refused when a ledger is already beside the image. Responds with its path, form (base, group or extends) and origin (written). Not logged.",
         fields: &[f("force_base", "true or false", Optional, "write a base ledger even when the session's ledgers know the strategy; default false")],
     },
 ];
@@ -334,11 +334,11 @@ pub const LEDGER_COMMANDS: &[CommandSpec] = &[
 /// answered by the session outside [`Command`], need no image and are not logged; `help` lists
 /// them under `strategy_commands`.
 pub const STRATEGY_COMMANDS: &[CommandSpec] = &[
-    CommandSpec { name: "strategies", about: "Every strategy the session's ledgers know (ledgers, then EEC-V groups): key, names, family, capabilities, member count, vehicle, years, cylinders and ignition.", fields: &[] },
+    CommandSpec { name: "strategies", about: "Every strategy the session's ledgers know (the EEC-V groups are ledgers since EEC-V V3c; a group file beside a ROM is listed after them): key, names, family, capabilities, member count, vehicle, years, cylinders and ignition.", fields: &[] },
     CommandSpec {
         name: "strategy",
         about: "One strategy in full: identity, members, vehicles (applications), ECU features, catalogue entry, sources and conflicts.",
-        fields: &[f("key", "string", Required, "a strategy key (v3-...) or an EEC-V group id (eecv-...)")],
+        fields: &[f("key", "string", Required, "a strategy key (v3-...), or an alias a ledger declares (an old EEC-V group id, eecv-...)")],
     },
 ];
 

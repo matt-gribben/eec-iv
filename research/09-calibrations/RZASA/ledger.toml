@@ -1,0 +1,83 @@
+schema = "ledger/1"
+
+# Strategy ledger for RZASA (8065 code), converted from the EEC-V group file RZASA/group.toml
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3c, D11): a stub ledger (ledger-format.md
+# section 14.7) with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then
+# regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-f95bdfb3a1c83572"
+strategy   = "RZASA"
+reference  = "mercury64-mpon-200601b3b2"
+aliases    = ["eecv-RZASA"]
+signature  = "code.sig"
+short_name = "RZASA"
+label      = "FACT"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it; key: the 8065 walk by banks (EEC-V V3b), emulator/examples/eecv_identities.rs"
+
+[members.mercury64-mpon-200601b3b2]
+image  = "roms/MPON_200601b3b2.bin"
+size   = 262144
+sha256 = "be726e18383b746d2a08b0c761f85d6e1bb995ebe11beae7b136e14f022cd308"
+calibration        = "32ea6d361c19d17c"
+fingerprint        = "ck@none-reset8bfacb619c4e4d32"
+definition_checked = false
+label  = "FACT"
+src    = "roms/public/catalog.tsv row 153 (size, sha256); in the group by the census, S-EVC"
+
+[sources]
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-VIN = "Wikibooks: Ford VIN codes: https://en.wikibooks.org/wiki/Vehicle_Identification_Numbers_(VIN_codes)/Ford/VIN_Codes"
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-WP-MAR = "Wikipedia: Mercury Marauder: https://en.wikipedia.org/wiki/Mercury_Marauder"
+S-GK = "General knowledge: no fetched source"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-M64 = "mercury64/EEC-IV_8061_PocketSim: https://github.com/mercury64/EEC-IV_8061_PocketSim/tree/c4102a76e1ad5d4974609e1bb76e5c6e3cb02034"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-DT = "dantob/aus-eec at 1027e80: https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+
+[application.all]
+summary = "2003-04 Mercury Marauder 4.6 DOHC"
+vehicle = { v = "Mercury Marauder (strategy RZASA = '2003-2004 Marauder' [MC]; 'MARAUDER 4.6L 2003/2004' [CT]); this image a 2003 Marauder by the VIN in the VID block (INFERENCE)", label = "FACT", src = "S-MC, S-CT, S-VIN" }
+years = { v = "2003-04 for the strategy [MC][CT]; this image 2003 (JHM1 is a 2003 Marauder [CT][FS1]; the VIN agrees)", label = "FACT", src = "S-MC, S-CT, S-FS1, S-VIN" }
+market = { v = "North America (built in Canada)", label = "INFERENCE", src = "S-VIN, S-WP-MAR" }
+engine_code = { v = "VIN engine code V (4.6 DOHC 4V)", label = "INFERENCE", src = "S-VIN" }
+displacement = { v = "4.6", label = "FACT", src = "S-CT" }
+valves = { v = "4 per cylinder (DOHC)", label = "INFERENCE", src = "S-VIN, S-WP-MAR" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "automatic: 4R70W for 2003, 4R75W for 2004 (search summary)", label = "INFERENCE", src = "S-WP-MAR" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "4 banks, 256 KB (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows several orders)", label = "FACT", src = "S-EV" }
+checksum = { v = "sums to zero under the real bank order [EV] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CAT" }
+box_code = { v = "3U7A-12A650-AMB, HW MPC-188 (FS1 JHM1; the VID field 3U7AAMB agrees); other RZASA catch codes CRD0/1 = 3W3A-12A650-CA/CB (2003, HW MPC-198), MAV0/1/2 = 4W3A-12A650-BA/BB/BC (2004, HW MPC-19D)", label = "FACT", src = "S-ROM, S-FS1, S-MC" }
+cylinders = { v = "8", label = "INFERENCE", src = "S-GK" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { v = "MAF: the RZASA definition has 'Mass Air' and 'Fuel Injector' categories", label = "INFERENCE", src = "S-M64" }
+dcl = { v = "no access to the CART control registers (class 'no')", label = "FACT", src = "S-DCL, S-WS" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
+pats = { v = "PATS in the PCM, always on (no calibration switch). Bank-1 task 1:B358 drives the key transceiver over a bit-banged line: TX on HSO channel 0x0A, RX on 0x0C8C bit 1, CRC-16. RAM 0x1510 bit 7 = immobilised: it cuts the injectors (0:5780), drops output bit R54.0 and zeroes the bank-9 limit input 0x1045. Eight B-codes (B1213, B1342, B1600, B1601, B1602, B1681, B2103, B2431), no P1260. VID byte 9:FF13 = 00 is not read. Emulator: hold 0x1510 bit 7 = 0, 0x1045 = 0x80 and R54 bit 0 = 1", label = "FACT", src = "S-PATS, S-ROM" }
+
+[catalogue]
+family = "EEC-V"
+row = 63
+section = "eecv"
+strategy_name = { v = "RZASA (VID text RZASAM5.HEX)", label = "FACT", src = "S-ROM, S-M64, S-MS" }
+catch_codes = { v = "JHM1: the VID text RZASAM5 and part field 3U7AAMB match the CoreTuning row 'MARAUDER, 4.6L, 2003, RZASAM5, JHM1' and the FS1 JHM1 part 3U7A-12A650-AMB; a tuner edited this VID ([EV] §4). MPON_200601b3b2 is a file name", label = "INFERENCE", src = "S-ROM, S-CT, S-FS1, S-EV" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. MPON fails the 8065 health verdict over 2M instructions from reset: watchdog reset; its ticks are held off by PATS frames sent with interrupts off (tests/eec_v_verdict.rs; open)", label = "FACT", src = "S-EV" }
+census = "9313 instructions (differs from CBR2 in every bank)"
+notes = [
+  "A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.",
+  "The VID block holds a 17-character VIN; it is not reproduced here.",
+]
+
+[profile]
+capabilities = []

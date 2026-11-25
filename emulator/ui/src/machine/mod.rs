@@ -223,9 +223,21 @@ impl Machine {
             Some(l) => l,
             None => &plain,
         };
+        // An old `<stem>.group.toml` beside the ROM becomes `<stem>.ledger.toml` first (EEC-V V3c,
+        // D11), where the app writes beside ROMs at all (it has an index).
+        let converted = match (index.is_some(), path) {
+            (true, Some(p)) => library::convert_beside_group(p, &rom.image, lib).unwrap_or_else(|e| {
+                eprintln!("{}: the group file beside it was not converted: {e}", p.display());
+                None
+            }),
+            _ => None,
+        };
         let located = library::locate_probe(path, &probe, lib);
         let mut strategy = located.strategy();
         let mut found = Found { sha256: probe.sha256.clone(), ..Found::of(located) };
+        if converted.is_some() && found.state == LedgerState::Beside {
+            found.state = LedgerState::Written;
+        }
         let (Some(index), Some(path)) = (index.as_mut(), path) else { return (strategy, found) };
         match library::ledger_to_write(&found.located, &rom.image, &rom.name) {
             None => {}

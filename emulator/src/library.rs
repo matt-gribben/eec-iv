@@ -409,28 +409,6 @@ fn comment_text(name: &str) -> String {
 fn base_from(w: &Walked, name: &str, stem: &str, size: usize) -> Result<LedgerText, String> {
     let shown = comment_text(name);
     let mut t = String::from("schema = \"ledger/1\"\n\n");
-    if w.is_8065() {
-        let short8: String = w.sha256.chars().take(8).collect();
-        let short_name = if stem.chars().all(|c| c.is_ascii_alphanumeric()) { stem.to_string() } else { short8.clone() };
-        let id = member_id(stem, &[]);
-        t.push_str(&format!("# Written by eec-emu beside {shown} from the image alone (ledger-format.md §14.12): 8065 code has\n"));
-        t.push_str("# no strategy key yet, so this is an EEC-V group-style file named by the image's sha256.\n\n");
-        t.push_str("[identity]\n");
-        t.push_str(&format!("group      = {}\n", q(&format!("eecv-{short8}"))));
-        t.push_str(&format!("strategy   = {}\n", q(&short8)));
-        t.push_str(&format!("short_name = {}\n", q(&short_name)));
-        t.push_str("label      = \"FACT\"\n");
-        t.push_str("src        = \"the first 8 hex digits of the image's sha256 (computed by eec-emu); 8065 code has no strategy key\"\n\n");
-        group_member(&mut t, &id, name, size, w);
-        t.push_str(UNKNOWN_APPLICATION);
-        t.push_str("[features]\n");
-        let processor = if w.info.bank_map.len() == 1 { format!("8065 code in a {} single-bank image", size_text(size)) } else { "8065".to_string() };
-        fact_line(&mut t, "processor", &processor, "eec-emu image classification");
-        let banks: Vec<String> = w.info.bank_map.iter().map(|b| format!("{b:x}")).collect();
-        fact_line(&mut t, "banks", &format!("{} ({}, file slots hold banks [{}]; {})", w.info.bank_map.len(), size_text(size), banks.join(", "), w.info.detected_by), "eec-emu image classification");
-        fact_line(&mut t, "checksum", &checksum_8065(w), "eec-emu code checksum");
-        return Ok(LedgerText { form: Form::Group, stem: stem.to_string(), group_style: true, text: t, sig: None });
-    }
     if !w.id.verdict.is_ok() {
         return Err(format!("no ledger is written for an image whose identity verdict is not ok ({})", w.id.verdict));
     }
@@ -452,12 +430,22 @@ fn base_from(w: &Walked, name: &str, stem: &str, size: usize) -> Result<LedgerTe
     ledger_member(&mut t, &id, name, size, w);
     t.push_str(UNKNOWN_APPLICATION);
     t.push_str("[features]\n");
-    fact_line(&mut t, "processor", "8061", "eec-emu image classification");
-    fact_line(&mut t, "banks", &format!("1 ({} image)", size_text(size)), "eec-emu image classification");
-    fact_line(&mut t, "checksum", &checksum_8061(w), "eec-emu identity checksum table");
-    fact_line(&mut t, "lookups", &lookups_text(&w.cpu.bus), "eec-emu lookup-routine patterns");
+    if w.is_8065() {
+        // 8065 code has a key since EEC-V V3b, so its base ledger is a ledger and a signature
+        // (V3c), not the group-style file of before.
+        let processor = if w.info.bank_map.len() == 1 { format!("8065 code in a {} single-bank image", size_text(size)) } else { "8065".to_string() };
+        fact_line(&mut t, "processor", &processor, "eec-emu image classification");
+        let banks: Vec<String> = w.info.bank_map.iter().map(|b| format!("{b:x}")).collect();
+        fact_line(&mut t, "banks", &format!("{} ({}, file slots hold banks [{}]; {})", w.info.bank_map.len(), size_text(size), banks.join(", "), w.info.detected_by), "eec-emu image classification");
+        fact_line(&mut t, "checksum", &checksum_8065(w), "eec-emu code checksum");
+    } else {
+        fact_line(&mut t, "processor", "8061", "eec-emu image classification");
+        fact_line(&mut t, "banks", &format!("1 ({} image)", size_text(size)), "eec-emu image classification");
+        fact_line(&mut t, "checksum", &checksum_8061(w), "eec-emu identity checksum table");
+        fact_line(&mut t, "lookups", &lookups_text(&w.cpu.bus), "eec-emu lookup-routine patterns");
+    }
     t.push_str("\n[profile]\ncapabilities = []\n");
-    let calls = table_calls_comment(w);
+    let calls = if w.is_8065() { String::new() } else { table_calls_comment(w) };
     if !calls.is_empty() {
         t.push('\n');
         t.push_str(&calls);
@@ -466,9 +454,9 @@ fn base_from(w: &Walked, name: &str, stem: &str, size: usize) -> Result<LedgerTe
 }
 
 /// The base ledger of an image (§14.12), from its bytes alone: a pure function. `file_name` is
-/// the image's file name (its stem names the files). An 8061 image gets a ledger and its code
-/// signature; an 8065 image a group-style file. Refused for an image that does not load, and
-/// for an 8061 image whose identity verdict is not ok (nothing is written for those).
+/// the image's file name (its stem names the files). The image gets a ledger and its code
+/// signature (an 8065 image too since EEC-V V3c). Refused for an image that does not load, or
+/// whose identity verdict is not ok (nothing is written for those).
 pub fn base_ledger(image: &[u8], file_name: &str) -> Result<LedgerText, String> {
     let (name, stem) = names(file_name)?;
     base_from(&Walked::new(image)?, &name, &stem, image.len())
@@ -610,6 +598,93 @@ pub fn write_ledger_for(rom: &Path, image: &[u8], lib: &dyn Library, force_base:
     };
     let path = write_beside(rom, &lt).map_err(|e| e.to_string())?;
     Ok(Written { path, form: lt.form })
+}
+
+/// EEC-V V3c, D11 rule (b): an old `<stem>.group.toml` beside `rom` (a copy of a library group,
+/// or the group-style base file this program wrote for 8065 code before V3c, perhaps filled in by
+/// hand) becomes `<stem>.ledger.toml`, when there is no `<stem>.ledger.toml` and no
+/// `<stem>.group.toml.old` yet:
+/// - an extends file of the library ledger of the image's key, when there is one;
+/// - else a base ledger with the image's key (and `<stem>.code.sig`), aliasing the old group id,
+///   and keeping the old file's `[sources]`, `[application.*]`, `[features]` and `[catalogue]`
+///   where it has them.
+///
+/// The old file is renamed `<stem>.group.toml.old`: never deleted, never overwritten. Returns
+/// the ledger written and the old file's new path, or `None` when there was nothing to convert.
+/// A write that fails puts the old file back.
+pub fn convert_beside_group(rom: &Path, image: &[u8], lib: &dyn Library) -> Result<Option<(PathBuf, PathBuf)>, String> {
+    let name = rom.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or_else(|| format!("{} is not an image file", rom.display()))?;
+    let (name, stem) = names(&name)?;
+    let dir = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let (group, ledger, old) = (dir.join(format!("{stem}.group.toml")), dir.join(format!("{stem}.ledger.toml")), dir.join(format!("{stem}.group.toml.old")));
+    if !group.is_file() || ledger.exists() || old.exists() {
+        return Ok(None);
+    }
+    let text = crate::bounded::read_text_max(&group).map_err(|e| format!("{}: {e}", group.display()))?;
+    let tree = parse_toml(&text).map_err(|e| format!("{}: line {}: {}", group.display(), e.line, e.msg))?;
+    let old_id = tree.get("identity").and_then(|i| match i {
+        crate::toml::Value::Table(t) => t.get("group").or_else(|| t.get("extends")).and_then(|v| v.as_str()).map(str::to_string),
+        _ => None,
+    });
+    let w = Walked::new(image)?;
+    let lt = match lib.by_key(w.id.key()) {
+        Some(p) => extends_from(&w, &name, &stem, image.len(), StrategyRef::Ledger(p))?,
+        None => {
+            let mut lt = base_from(&w, &name, &stem, image.len())?;
+            if let Some(id) = old_id.as_deref().filter(|g| g.starts_with("eecv-")) {
+                lt.text = lt.text.replacen("\nstrategy   = ", &format!("\naliases    = [{}]\nstrategy   = ", q(id)), 1);
+            }
+            lt.text = keep_hand_filled(&lt.text, &text);
+            lt
+        }
+    };
+    std::fs::rename(&group, &old).map_err(|e| format!("{}: {e}", group.display()))?;
+    match write_beside(rom, &lt) {
+        Ok(path) => Ok(Some((path, old))),
+        Err(e) => {
+            let _ = std::fs::rename(&old, &group);
+            Err(e.to_string())
+        }
+    }
+}
+
+/// `written` (a base ledger's text) with the old group file's own `[sources]`,
+/// `[application.*]`, `[features]` and `[catalogue]` sections in place of the generated ones,
+/// where the old file has them: what a person filled in by hand is kept.
+fn keep_hand_filled(written: &str, old: &str) -> String {
+    let sections = |t: &str| -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = vec![(String::new(), String::new())];
+        for line in t.split_inclusive('\n') {
+            if line.starts_with('[') && !line.starts_with("[[") {
+                out.push((line.trim_end().to_string(), line.to_string()));
+            } else {
+                out.last_mut().expect("one").1.push_str(line);
+            }
+        }
+        out
+    };
+    let kept = |h: &str| h == "[sources]" || h == "[features]" || h == "[catalogue]" || h.starts_with("[application.");
+    let old_s: Vec<(String, String)> = sections(old).into_iter().filter(|(h, _)| kept(h)).collect();
+    let has = |want: &dyn Fn(&str) -> bool| old_s.iter().any(|(h, _)| want(h));
+    let mut out = String::new();
+    let mut placed = false;
+    for (h, body) in sections(written) {
+        let replaced = (h == "[sources]" && has(&|x| x == "[sources]")) || (h == "[features]" && has(&|x| x == "[features]")) || (h.starts_with("[application.") && has(&|x| x.starts_with("[application.")));
+        if replaced {
+            if !placed {
+                for (_, b) in &old_s {
+                    out.push_str(b);
+                    if !b.ends_with("\n\n") {
+                        out.push('\n');
+                    }
+                }
+                placed = true;
+            }
+            continue;
+        }
+        out.push_str(&body);
+    }
+    out
 }
 
 /// The ledger to write beside the image `file_name` (bytes `image`) after [`locate`] found

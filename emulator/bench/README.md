@@ -159,9 +159,10 @@ log: rerun the log to reproduce it (see "Command log and replay").
   `research/09-calibrations` holds a ledger for every public EEC-IV strategy: GUFB's, and stub
   ledgers for the others, which name the strategy and describe its vehicles and ECU features but
   declare no capability, so they enable nothing (X1L's and CBAZA's add a `[dcl]` profile and
-  declare only `dcl`). It also holds the EEC-V groups as interim
-  `group.toml` files, which are never matched to an image. `strategies` and `strategy` list and
-  describe them all.
+  declare only `dcl`). Since EEC-V V3c it also holds a stub ledger for every EEC-V strategy key
+  (the groups became ledgers keyed by the 8065 walk; CDAN4 and CCAQA, whose members give
+  several keys, have one ledger per key in `<GROUP>-<key8>` folders), each with its `code.sig`
+  and its old group id as an alias. `strategies` and `strategy` list and describe them all.
 - **Capabilities.** A ledger's profile lists what it lets the emulator do: `key_cycle` (the
   Keep-Alive Memory range), `self_test` (the STO and STI lines: `codes`), `dashboard` (the
   module's RAM readings: `readings`), `bench` and `engine` (the plants), and `definition`,
@@ -1041,9 +1042,9 @@ given and the image's `image_hash`. It takes no fields.
 These three are answered beside `help` (`help` lists them under `ledger_commands`).
 
 `ledgers` loads strategy ledgers: every `<dir>/*/ledger.toml` (each folder
-named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`), and the
-EEC-V group files `<dir>/*/group.toml`, which are listed under `groups` and never matched. They
-replace the session's ledgers. `dir` resolves like `load` paths; `null` or no `dir` gives none.
+named after its strategy, with its `code.sig` unless the ledger declares no capability or only `dcl`). Since
+EEC-V V3c a library holds no group files; `groups` lists only old `group.toml` files, which are never
+matched. They replace the session's ledgers. `dir` resolves like `load` paths; `null` or no `dir` gives none.
 It is allowed only before the first `load` (otherwise "load ledgers before the image"), and every
 later `load` logs it first. A bad file refuses the whole request, listing every problem.
 `eec-bench --ledgers DIR` sends it before anything else, with `DIR` made absolute so the log
@@ -1070,10 +1071,9 @@ so a patched A9L2 shows its stub's `key` and GUFB as `related`.
 ```
 
 `ledger_write` writes a ledger beside the loaded image's file (`docs/plans/ledger-format.md`
-§14.12): `<stem>.ledger.toml` that extends the session's ledger for the image's strategy key (or
-an EEC-V group with a member of the image's sha256, as `<stem>.group.toml`), else a base ledger
-computed from the image's bytes, with its `<stem>.code.sig` (an 8065 image: a group-style
-`<stem>.group.toml`, no signature). `force_base: true` writes a base ledger even when the
+§14.12): `<stem>.ledger.toml` that extends the session's ledger for the image's strategy key, else
+a base ledger computed from the image's bytes, with its `<stem>.code.sig` (an 8065 image too since
+EEC-V V3c). `force_base: true` writes a base ledger even when the
 strategy is known. The load path is resolved against the bench's base folder; the request is
 refused when that file is gone or no longer holds the loaded bytes, when a ledger is already
 beside the image (its own file, even one that does not match, or a `ledger.toml` there that
@@ -1100,12 +1100,12 @@ Every fact in their responses (a vehicle, a year range, an ECU feature) is
 `v` gives each side as `A [src] | B [src]`, an UNKNOWN fact has no `v`, and `src` names the
 ledger's `[sources]` ids (`S-MS, S-CT`). A missing fact is `null`.
 
-`strategies` takes no fields. It lists the ledgers in registry order, then the EEC-V groups:
+`strategies` takes no fields. It lists the ledgers in registry order, then any old EEC-V group files:
 
 | Response field | Meaning |
 |---|---|
-| `key` | the strategy key (`v3-...`), or the group id (`eecv-...`) |
-| `form` | `ledger`, or `group` for an EEC-V group (never matched to an image) |
+| `key` | the strategy key (`v3-...`), or an old group file's id (`eecv-...`) |
+| `form` | `ledger`, or `group` for an old EEC-V group file (never matched to an image) |
 | `strategy`, `short_name` | the ledger's folder name and short name |
 | `family` | `EEC-IV` or `EEC-V` |
 | `source`, `origin` | where the file was read from, and how (`library`: from a ledger folder) |

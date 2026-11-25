@@ -1237,7 +1237,10 @@ but the ledger does not define, and none will be added: the loader refuses unkno
 ### 4.21 Extends ledgers (2026-11-23)
 
 An extends ledger names a strategy ledger (or an EEC-V group file) as its parent and adds one
-image's member entry, or a few. It lives beside its ROM, never in a library folder. The
+image's member entry, or a few. The parent may be named by its key or by one of its
+`[identity] aliases` (EEC-V V3c): an old group id a ledger replaced (`eecv-NGIC9`) or an earlier
+key of its strategy (P3MA's 8061-walk key). `Registry::strategy` resolves both; an alias must be
+a `v3-` key or an `eecv-` id and must not be the ledger's own key. It lives beside its ROM, never in a library folder. The
 beside-ROM lookup writes it when the library already knows the image's strategy
 (`ledger-beside-rom.md` D4, D5).
 
@@ -2405,6 +2408,17 @@ regenerated golden file. The folders are not renamed.
 
 ### 14.8 EEC-V groups (interim, until EEC-V V3)
 
+**Ended in EEC-V V3c (2026-11-25).** 8065 code has a scheme-3 key since V3b (the walk by banks,
+`research/09-calibrations/strategy-identity.md` §7), so each group became a stub ledger with
+that key, its `code.sig` (`[identity] signature`) and its group id in `[identity] aliases`
+(`research/09-calibrations/tools/strategy-catalog/eecv_ledgers.py`). Where a group's members give
+several keys (CDAN4 9, CCAQA 2), each other key has its own `<GROUP>-<key8>` ledger with its
+images moved beside it (the group's `MOVED.tsv`); those ledgers have no `[catalogue]`, and the
+catalogue joins them to the group's row by the alias. A library holds no group file any more; the
+parser keeps the form below to read an old `<stem>.group.toml` beside a ROM, which the app
+converts on open (§14.12, D11 of the EEC-V build plan). The rest of this section is the record of
+the interim form.
+
 8065 code has no scheme-3 identity yet, so the EEC-V groups of the catalogue (8 at the import, 14
 since 2026-11-23, 15 since 2026-11-25) have no key.
 **Decision: an interim file the loader accepts but never matches to an image.**
@@ -2523,10 +2537,18 @@ it; nothing writes one without an explicit request (the UI's open-ROM flow is
 (pure functions of the image's bytes and file name); `library::write_beside` writes it.
 
 **Files.** For an image `S.bin`, in its own folder:
-- `S.ledger.toml` and `S.code.sig`: a base ledger of an 8061 image;
-- `S.ledger.toml`: an extends ledger (§4.21) of a library ledger with the image's key;
-- `S.group.toml`: a group-style base file of an 8065 image, or an extends file of an EEC-V
-  group with a member of the image's sha256.
+- `S.ledger.toml` and `S.code.sig`: a base ledger (of an 8065 image too since EEC-V V3c, keyed by
+  the walk by banks);
+- `S.ledger.toml`: an extends ledger (§4.21) of a library ledger with the image's key.
+
+Before EEC-V V3c an 8065 image got `S.group.toml` (a group-style base file, or an extends file of
+an EEC-V group). Such an old file is converted when the app opens the ROM
+(`library::convert_beside_group`): when there is no `S.ledger.toml` and no `S.group.toml.old`, it
+writes `S.ledger.toml` (an extends file when the image's key names a library ledger; else a base
+ledger with `S.code.sig`, the old group id as an alias, and the old file's `[sources]`,
+`[application.*]`, `[features]` and `[catalogue]` kept) and renames the old file
+`S.group.toml.old`, never deleting or overwriting it. With `S.group.toml.old` already there,
+nothing is converted and the group file is read as a group, as before.
 
 The signature is written before the ledger, so a ledger never names a missing signature. A file
 that is already there is never overwritten: nothing is written then. A ledger is "already beside"

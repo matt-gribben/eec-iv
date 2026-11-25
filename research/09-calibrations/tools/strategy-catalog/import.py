@@ -5,7 +5,9 @@ Writes, under research/09-calibrations/:
   - <NAME>/ledger.toml, a stub ledger, for every EEC-IV key except GUFB;
   - the description block ([sources], [application.all], [features], [catalogue]) into
     GUFB/ledger.toml, between the BEGIN and END marker comments, leaving the rest of the file as it was;
-  - <NAME>/group.toml for every EEC-V group.
+  - <NAME>/group.toml for every EEC-V group: since EEC-V V3c an intermediate form only, which
+    eecv_ledgers.py beside this file turns into <NAME>/ledger.toml (one per strategy key) with
+    the keys and signatures of the 8065 walk (emulator/examples/eecv_identities.rs).
 Format: emulator/docs/plans/ledger-format.md section 14. After the import the ledgers are the source of
 the catalogue (gen.py reads them); data.py is read by nothing else. An existing file or GUFB block is
 left alone unless --force is given.

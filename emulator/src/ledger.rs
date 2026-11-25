@@ -1748,7 +1748,9 @@ impl StrategyLedger {
     pub fn with_parent(child: &ExtendsFile, parent: &StrategyLedger) -> Result<StrategyLedger, Refusal> {
         let ExtendsMembers::Ledger(members) = &child.members else { return Err(child.kind_refusal(&parent.source, "ledger")) };
         let parent_ids: Vec<String> = parent.members.iter().map(|m| m.id.clone()).collect();
-        let pr = child.merge_problems(&parent.key.to_string(), &parent.source, parent.extends.as_ref(), &parent_ids, &parent.sources, &parent.description.applications);
+        // An extends file may name the parent by an alias (an old group id or key, §4.21).
+        let p_key = if parent.aliases.contains(&child.extends) { child.extends.clone() } else { parent.key.to_string() };
+        let pr = child.merge_problems(&p_key, &parent.source, parent.extends.as_ref(), &parent_ids, &parent.sources, &parent.description.applications);
         if !pr.is_empty() {
             return Err(child.refusal(pr));
         }
@@ -1781,6 +1783,7 @@ impl StrategyLedger {
             origin: child.origin,
             extends: Some(child.extension(ParentState::Missing)),
             key,
+            aliases: Vec::new(),
             strategy: short.clone(),
             name: None,
             short_name: short,
@@ -1871,6 +1874,9 @@ pub struct StrategyLedger {
     /// `Some` for an extends ledger (§4.21): merged with its parent, or an orphan.
     pub extends: Option<Extension>,
     pub key: StrategyKey,
+    /// Other names an extends file may give this ledger (`[identity] aliases`, §4.21): an EEC-V
+    /// group id the ledger replaced (`eecv-NGIC9`, EEC-V V3c) or an earlier key of its strategy.
+    pub aliases: Vec<String>,
     pub strategy: String,
     pub name: Option<String>,
     pub short_name: String,
@@ -2348,6 +2354,10 @@ impl Registry {
     /// A strategy of this registry by key: a ledger's `v3-…` key or a group's `eecv-…` id.
     pub fn strategy(&self, key: &str) -> Option<StrategyRef<'_>> {
         if let Some(l) = key.parse::<StrategyKey>().ok().and_then(|k| self.by_key(k)) {
+            return Some(StrategyRef::Ledger(l));
+        }
+        // An alias: an old group id or an earlier key a ledger replaced (§4.21).
+        if let Some(l) = self.ledgers.iter().find(|l| l.aliases.iter().any(|a| a == key)) {
             return Some(StrategyRef::Ledger(l));
         }
         self.groups.iter().find(|g| g.group == key).map(StrategyRef::Group)
@@ -3623,8 +3633,15 @@ impl<'t> Walker<'t> {
                 (&EMPTY_TABLE, 1)
             }
         };
-        self.keys("identity", it, &["key", "strategy", "name", "short_name", "signature", "reference"], true);
+        self.keys("identity", it, &["key", "aliases", "strategy", "name", "short_name", "signature", "reference"], true);
         let key_s = self.str_("identity", it, iline, "key", true);
+        let aliases = self.strings("identity", it, iline, "aliases").unwrap_or_default();
+        for a in &aliases {
+            let ok = a.parse::<StrategyKey>().is_ok() || a.strip_prefix("eecv-").is_some_and(|g| !g.is_empty() && g.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+            if !ok || key_s.as_deref() == Some(a.as_str()) {
+                self.add("identity.aliases", line_of(it, "aliases").unwrap_or(iline), format!("alias {a:?} is not another key (v3-...) or an EEC-V group id (eecv-...)"));
+            }
+        }
         let strategy = self.str_("identity", it, iline, "strategy", true).unwrap_or_default();
         let name = self.str_("identity", it, iline, "name", false);
         let short_name = self.str_("identity", it, iline, "short_name", true).unwrap_or_default();
@@ -5043,6 +5060,7 @@ impl<'t> Walker<'t> {
             },
             extends: None,
             key: key?,
+            aliases,
             strategy,
             name,
             short_name,

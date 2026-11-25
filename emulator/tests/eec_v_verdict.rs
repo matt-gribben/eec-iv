@@ -77,7 +77,8 @@ fn every_banked_image_passes_the_8065_verdict() {
         for (a, r, w) in &o.windows {
             census.push_str(&format!("{}\t{a:04X}\t{r}\t{w}\n", o.rel));
         }
-        let family = o.rel.split('/').next().unwrap();
+        // A ledger split off a group by its key (EEC-V V3c, D11) is `<GROUP>-<key8>`.
+        let family = o.rel.split('/').next().unwrap().split('-').next().unwrap();
         if PROVEN.contains(&family) && !o.verdict.is_empty() {
             failures.push(format!("{}: {v}", o.rel));
         }

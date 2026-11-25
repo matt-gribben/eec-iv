@@ -87,7 +87,8 @@ fn profile_side(l: &StrategyLedger) -> String {
 }
 
 /// E5: the research directory loads; it holds a ledger for each of the 55 EEC-IV keys of the
-/// golden file, with exactly its images as members, and the 15 EEC-V groups; GUFB's capabilities
+/// golden file, with exactly its images as members, and the 24 EEC-V ledgers the 15 groups
+/// became (EEC-V V3c: one per key, each a stub with a signature and its group's id as alias); GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; ANY1 declares
 /// a subset of E4's capabilities, with a signature, a definition and its profile parts following
 /// its list; T4J1, VET1 and ANTI likewise, with every capability ANY1 has; no other ledger declares a capability, has a profile, a definition or a
@@ -99,11 +100,19 @@ fn catalogue_ledgers_load() {
     let gold = golden();
     let keys: BTreeSet<String> = gold.iter().map(|g| g.1.clone()).collect();
     assert_eq!(keys.len(), 55);
-    assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
-    assert_eq!(reg.ledgers.len(), 55, "one ledger per key");
-    assert_eq!(reg.groups.len(), 15);
+    let is_eecv = |l: &StrategyLedger| !keys.contains(&l.key.to_string());
+    assert_eq!(reg.ledgers.iter().filter(|l| !is_eecv(l)).map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
+    assert_eq!(reg.ledgers.len(), 55 + 24, "one ledger per key");
+    assert!(reg.groups.is_empty(), "every group file became a ledger (EEC-V V3c)");
+    let eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).collect();
+    for l in &eecv {
+        assert!(l.profile.capabilities.is_empty() && l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
+        assert!(l.aliases.len() == 1 && l.aliases[0].starts_with("eecv-"), "{}: {:?}", l.source, l.aliases);
+    }
+    // One catalogue row per group: the ledger in the group's own folder.
+    assert_eq!(eecv.iter().filter(|l| l.description.catalogue.is_some()).count(), 15);
     assert_eq!(
-        reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
+        eecv.iter().map(|l| l.aliases[0].as_str()).collect::<BTreeSet<_>>(),
         [
             "eecv-ATAFF", "eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-CVAF1", "eecv-JCOL", "eecv-MPAL6", "eecv-N9XJ6", "eecv-N9XL1", "eecv-NGIC9",
             "eecv-NGICA", "eecv-PYAF2", "eecv-RZASA", "eecv-RZAU1"
@@ -165,7 +174,7 @@ fn catalogue_ledgers_load() {
     let is_profiled = |l: &StrategyLedger| profiled.iter().any(|p| p.key == l.key);
 
     // Every other ledger is a stub, but X1L and CBAZA declare dcl and nothing else.
-    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key() && l.key != any1.key && !is_profiled(l)) {
+    for l in reg.ledgers.iter().filter(|l| l.key != common::gufb_key() && l.key != any1.key && !is_profiled(l) && !is_eecv(l)) {
         let p = &l.profile;
         let dcl = DCL_KEYS.contains(&l.key.to_string().as_str());
         let def = DEF_KEYS.contains(&l.key.to_string().as_str());
@@ -213,8 +222,18 @@ fn catalogue_ledgers_load() {
     assert_eq!(reg.cal_ledgers().len(), 5, "GUFB, ANY1, VET1, T4J1 and ANTI");
 
     // Members: exactly the golden rows of the key, with their calibration and fingerprint; size
-    // and sha256 checked against the image when the corpus is present.
-    for l in &reg.ledgers {
+    // and sha256 checked against the image when the corpus is present. An EEC-V ledger's members
+    // (no golden rows) are checked against the 8065 walk of each image (EEC-V V3b).
+    if common::corpus().is_dir() {
+        for l in &eecv {
+            for m in &l.members {
+                let rom = common::required(&common::member_path(&l.source, &m.image)).unwrap();
+                let id = eec_emu::identity::identify(&eec_emu::machine_with_rom(&rom).unwrap().bus);
+                assert_eq!((id.key(), id.calibration.to_string(), id.fingerprint.to_string()), (l.key, m.calibration.clone(), m.fingerprint.clone()), "{} {}", l.source, m.id);
+            }
+        }
+    }
+    for l in reg.ledgers.iter().filter(|l| !is_eecv(l)) {
         let mut want: Vec<_> = gold.iter().filter(|g| g.1 == l.key.to_string()).map(|g| (g.0.clone(), g.2.clone(), g.3.clone())).collect();
         let mut have: Vec<_> = l.members.iter().map(|m| (common::member_path(&l.source, &m.image), m.calibration.clone(), m.fingerprint.clone())).collect();
         want.sort();
@@ -348,25 +367,24 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (167 members: 115 EEC-IV, 52 EEC-V).
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (167 members: 115 EEC-IV, 52 EEC-V; the
+/// EEC-V ledgers are the ones whose key is not in the golden file).
 #[test]
 fn images_live_beside_their_ledgers() {
     if !common::corpus().is_dir() {
         return;
     }
     let reg = catalogue();
+    let golden_keys: BTreeSet<String> = golden().iter().map(|g| g.1.clone()).collect();
     let mut members = Vec::new();
-    for l in &reg.ledgers {
+    let mut ledgers: Vec<&StrategyLedger> = reg.ledgers.iter().collect();
+    ledgers.sort_by_key(|l| !golden_keys.contains(&l.key.to_string()));
+    for l in &ledgers {
         for m in &l.members {
             members.push((common::member_path(&l.source, &m.image), m.size, m.sha256.clone().unwrap_or_else(|| panic!("{} {}: no sha256", l.source, m.id))));
         }
     }
-    let eec_iv = members.len();
-    for g in &reg.groups {
-        for m in &g.members {
-            members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
-        }
-    }
+    let eec_iv = ledgers.iter().filter(|l| golden_keys.contains(&l.key.to_string())).map(|l| l.members.len()).sum::<usize>();
     assert_eq!((eec_iv, members.len() - eec_iv), (115, 52));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");

@@ -1,0 +1,84 @@
+schema = "ledger/1"
+
+# Strategy ledger for CCAQA (8065 code), converted from the EEC-V group file CCAQA/group.toml
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3c, D11): a stub ledger (ledger-format.md
+# section 14.7) with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then
+# regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-40c062781e60c23c"
+strategy   = "CCAQA"
+reference  = "eecanalyzer-a4x2"
+aliases    = ["eecv-CCAQA"]
+signature  = "code.sig"
+short_name = "CCAQA"
+label      = "FACT"
+src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt); the name from the VID text, S-ROM, as [catalogue] strategy_name gives it; key: the 8065 walk by banks (EEC-V V3b), emulator/examples/eecv_identities.rs"
+
+[members.eecanalyzer-a4x2]
+catch  = "A4X2"
+image  = "roms/A4X2.BIN"
+size   = 114688
+sha256 = "4b8564c78fad1342cfaceab42eb6cf956271ac512b96513b2b585b409638b3c3"
+calibration        = "cc80b2c9ffc238ec"
+fingerprint        = "ck@none-reset664299912fa43741"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 125 (size, sha256); in the group by the census, S-EVC; catch code from the file name"
+
+[sources]
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-MC = "Moates Strategies-to-Bins chart: http://web.archive.org/web/20180820113057/http://support.moates.net:80/wp-content/uploads/2013/01/Strategies-to-Bins-Chart.xls"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-GK = "General knowledge: no fetched source"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-DCL = "DCL by strategy: research/06-diagnostics/dcl-research/dcl-by-strategy.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-SCAN = "Catalogue ROM runs (2026-11-20): research/09-calibrations/strategy-catalog.md, section 'How the ROM columns were measured'"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-SN = "Stangnet thread 'EEC-V': https://stangnet.com/mustang-forums/threads/eec-v.778485/?amp=1"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+
+[application.all]
+summary = "'94-95 Mustang 3.8 / T-Bird 4.6"
+vehicle = { v = "A4X2: Ford Mustang 3.8; VML0: Ford Thunderbird / Mercury Cougar 4.6", label = "FACT", src = "S-FS1, S-CT, S-MC, S-MS" }
+years = { v = "1994-95", label = "FACT", src = "S-MS, S-MC, S-FS1" }
+market = { v = "US", label = "INFERENCE", src = "S-FS1" }
+engine_code = { label = "UNKNOWN", src = "S-MS, S-MC, S-CT" }
+displacement = { v = "A4X2 3.8; VML0 4.6", label = "FACT", src = "S-FS1, S-CT" }
+valves = { label = "UNKNOWN", src = "S-MS, S-CT" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
+transmission = { v = "A4X2 manual; VML0 UNKNOWN", label = "FACT", src = "S-FS1" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
+banks = { v = "2 (112 KB, [1, 8]); reset stub FF FA 23 2B (sjmp)", label = "FACT", src = "S-EV" }
+checksum = { v = "sums to zero under the real bank order [EV] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EV, S-CAT" }
+box_code = { v = "A4X2 = F4ZF-12A650-CC, HW ML1-111 & ML1-112; VML0 = F4WF-12A650-FA, HW ML1-101; FS1 labels both 'FD-F11/FD-F12 (EEC-V)'", label = "FACT", src = "S-FS1" }
+cylinders = { v = "A4X2 6; VML0 8", label = "INFERENCE", src = "S-GK" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { label = "UNKNOWN", src = "S-MS, S-FS1" }
+dcl = { v = "'unclear' by the rule: 0900-09FF and 1200-12FF used as RAM; the only 0F00/0F01 (CART or EBC) accesses among the EEC-V images (bank 1 813a-8147)", label = "FACT", src = "S-DCL, S-WS" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
+pats = { v = "no PATS code: neither image holds the P1260/U1451 table words, the PATS query header 43 97, the retry cycler or the fuel-cut gate that CDAN4 has, and there is no VID block. Emulator: nothing needed", label = "FACT", src = "S-PATS, S-ROM" }
+
+[catalogue]
+family = "EEC-V"
+row = 58
+section = "eecv"
+strategy_name = { v = "CCAQA", label = "FACT", src = "S-EA, S-MS, S-MC" }
+catch_codes = { v = "A4X2, VML0", label = "FACT", src = "S-FS1, S-MC" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. A4X2 and VML0 pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
+census = "4467 instructions (identical in both)"
+notes = [
+  "A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].",
+  "The two images differ by 4,893 bytes in bank 1 and 11 in bank 8 [ROM].",
+]
+
+[profile]
+capabilities = []

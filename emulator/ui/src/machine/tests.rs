@@ -2352,11 +2352,11 @@ fn open_writes_base_with_no_library() {
     let _ = std::fs::remove_dir_all(other);
 }
 
-/// An EEC-V image copied to a folder of its own: with the library, a group-style extends
-/// file of its group (by its sha256) is written; with none, a group-style base file. Either
-/// is read back beside the ROM, and the index records it.
+/// An EEC-V image copied to a folder of its own (EEC-V V3c): with the library, an extends file of
+/// the ledger of its key is written; with none, a base ledger and its code signature. Either is
+/// read back beside the ROM, and the index records it.
 #[test]
-fn open_writes_group_files_for_an_eecv_copy() {
+fn open_writes_ledger_files_for_an_eecv_copy() {
     let from = corpus().join("NGIC9/roms/12AF_NGIC9A5.256k.bin");
     for (tag, with_library) in [("eecv-lib", true), ("eecv-base", false)] {
         let dir = temp_dir(tag);
@@ -2367,11 +2367,13 @@ fn open_writes_group_files_for_an_eecv_copy() {
         m.set_index(Some(&index));
         m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
         assert_eq!(m.found.state, LedgerState::Written, "{tag}");
-        assert!(matches!(m.found.located, Located::BesideGroup { .. }), "{tag}");
-        let text = std::fs::read_to_string(dir.join("NGIC9A5.group.toml")).unwrap();
-        assert_eq!(text.contains("extends = \"eecv-NGIC9\""), with_library, "{tag}: {text}");
-        let want = if with_library { "beside\textends\teecv-NGIC9\t" } else { "beside\tgroup\t" };
-        assert!(std::fs::read_to_string(&index).unwrap().lines().any(|l| l.starts_with(want)), "{tag}");
+        assert!(matches!(m.found.located, Located::Beside { .. }), "{tag}");
+        let text = std::fs::read_to_string(dir.join("NGIC9A5.ledger.toml")).unwrap();
+        let ngic9 = crate::test_library::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap().key.to_string();
+        assert_eq!(text.contains(&format!("extends = \"{ngic9}\"")), with_library, "{tag}: {text}");
+        assert_eq!(dir.join("NGIC9A5.code.sig").is_file(), !with_library, "{tag}");
+        let want = if with_library { format!("beside\textends\t{ngic9}\t") } else { format!("beside\tledger\t{ngic9}\t") };
+        assert!(std::fs::read_to_string(&index).unwrap().lines().any(|l| l.starts_with(&want)), "{tag}");
         assert!(crate::gates::identity_rows(&m)[0].value != crate::theme::NO_VALUE, "{tag}");
         m.load(Rom::from_path(rom).unwrap()).unwrap();
         assert_eq!(m.found.state, LedgerState::Beside, "{tag}: read back");

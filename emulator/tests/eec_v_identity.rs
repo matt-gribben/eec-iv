@@ -20,7 +20,7 @@ fn members(folder: &str) -> Vec<String> {
         return vec![];
     }
     let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("the catalogue");
-    text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0] == "eec-v" && f[1].starts_with(&format!("{folder}/"))).map(|f| f[1].to_string()).collect()
+    text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 5 && f[0] == "eec-v" && (f[1].starts_with(&format!("{folder}/")) || f[1].starts_with(&format!("{folder}-")))).map(|f| f[1].to_string()).collect()
 }
 
 fn keys(folder: &str) -> BTreeSet<StrategyKey> {

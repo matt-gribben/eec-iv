@@ -19,7 +19,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 70. 55 EEC-IV strategies (scheme-3 keys covering 115 images) and 15 EEC-V groups (covering 52 images).
+- **Rows:** 70. 55 EEC-IV strategies (scheme-3 keys covering 115 images) and 15 EEC-V groups (covering 52 images, with 24 keys).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
@@ -36,7 +36,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 - **Rows.**
   - EEC-IV: one row per identity scheme 3 key in [identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) (115 images, 55 keys). The key and image list come from that file; the checksum column comes from [catalog.tsv](roms/public/catalog.tsv).
-  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.
+  - EEC-V: since EEC-V V3b 8065 code has a scheme-3 key (the walk by banks, [strategy-identity.md](strategy-identity.md) §7), and since V3c each group is a ledger with that key; CDAN4's members give 9 keys and CCAQA's 2, so those groups have one ledger per key (the others in `<GROUP>-<key8>` folders, each listed in the group's `MOVED.tsv`), joined here in one row per group. The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in [scan-all.txt](../../emulator/docs/plans/evidence/eec-v/scan-all.txt), the bank hashes in [survey.txt](../../emulator/docs/plans/evidence/eec-v/survey.txt), and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.
 - **Inputs.** Three surveys of 2026-11-20, merged here:
   - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);
   - the web for EEC-IV (Moates, CoreTuning, xanthefin, OpenEEC, passionford, Falcon lists);
@@ -52,8 +52,8 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `fuel_metering`: the label grades the air-metering claim. The bench injector pattern in the same cell is always FACT for the bench and INFERENCE for the car (see [How the ROM columns were measured](#how-the-rom-columns-were-measured)).
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
-- **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups: `<NAME>/group.toml`), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 70 unique keys (55 v3, 15 eecv), that every label cell is one of the four labels, and that the image lists total 115 and 52.
+- **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups too, since EEC-V V3c), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 70 unique keys (55 EEC-IV, 15 EEC-V, all v3), that every label cell is one of the four labels, and that the image lists total 115 and 52.
 - **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.
 
 ### Columns that are the same for every EEC-IV row
@@ -127,21 +127,21 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`v3-da984b60`](#v3-da984b6021ad34ff) | UNKNOWN (8BAB) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAB | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | load and run (no tables) |
 | 55 | [`v3-fa2e505b`](#v3-fa2e505b2173d10e) | UNKNOWN (8BAC) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAC | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | loads; health check fails |
-| 56 | [`eecv-CDAN4`](#eecv-cdan4) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
-| 57 | [`eecv-CDAN6`](#eecv-cdan6) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
-| 58 | [`eecv-CCAQA`](#eecv-ccaqa) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | load and run |
-| 59 | [`eecv-CQAB1`](#eecv-cqab1) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 60 | [`eecv-NGIC9`](#eecv-ngic9) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | load and run |
-| 61 | [`eecv-NGICA`](#eecv-ngica) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | load and run |
-| 62 | [`eecv-RZAU1`](#eecv-rzau1) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 63 | [`eecv-RZASA`](#eecv-rzasa) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 64 | [`eecv-ATAFF`](#eecv-ataff) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
-| 65 | [`eecv-CVAF1`](#eecv-cvaf1) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
-| 66 | [`eecv-JCOL`](#eecv-jcol) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
-| 67 | [`eecv-MPAL6`](#eecv-mpal6) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
-| 68 | [`eecv-N9XJ6`](#eecv-n9xj6) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
-| 69 | [`eecv-N9XL1`](#eecv-n9xl1) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
-| 70 | [`eecv-PYAF2`](#eecv-pyaf2) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
+| 56 | [`v3-d50c1fc97fe0f353`](#v3-d50c1fc97fe0f353) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
+| 57 | [`v3-758eee0d5218bb71`](#v3-758eee0d5218bb71) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
+| 58 | [`v3-40c062781e60c23c`](#v3-40c062781e60c23c) | CCAQA | 2 | '94-95 Mustang 3.8 / T-Bird 4.6 | FACT | A4X2 6; VML0 8 (I) | UNKNOWN | unclear | load and run |
+| 59 | [`v3-d32e92c01d1f1671`](#v3-d32e92c01d1f1671) | CQAB1 | 1 | 1997 Explorer 5.0 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 60 | [`v3-e8e5f8f0b72b8ca7`](#v3-e8e5f8f0b72b8ca7) | NGIC9 | 12 | AU Falcon 4.0 I6 (2000-02) | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 61 | [`v3-2914dbc5d617b7ef`](#v3-2914dbc5d617b7ef) | NGICA | 2 | AU Falcon ute and wagon, dedicated LPG | INFERENCE | 6 (F) | UNKNOWN | no | load and run |
+| 62 | [`v3-c6fc97674234430c`](#v3-c6fc97674234430c) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 63 | [`v3-f95bdfb3a1c83572`](#v3-f95bdfb3a1c83572) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 64 | [`v3-f0e22827c84a6637`](#v3-f0e22827c84a6637) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
+| 65 | [`v3-e686aab3ae9757de`](#v3-e686aab3ae9757de) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
+| 66 | [`v3-e49f24e61203fb9a`](#v3-e49f24e61203fb9a) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
+| 67 | [`v3-7755a0a61ba0cdc5`](#v3-7755a0a61ba0cdc5) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
+| 68 | [`v3-76ae39429127a901`](#v3-76ae39429127a901) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
+| 69 | [`v3-3b9dbef434d9015c`](#v3-3b9dbef434d9015c) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
+| 70 | [`v3-933d8cfbf9d47419`](#v3-933d8cfbf9d47419) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
 
 ## Strategies
 
@@ -1805,9 +1805,9 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 
 ### EEC-V (8065) groups
 
-#### eecv-CDAN4
+#### v3-d50c1fc97fe0f353
 
-**CDAN4**, EEC-V, 23 images: `CDAN4/roms/BBS4.BIN`, `CDAN4/roms/CCA1.BIN`, `CDAN4/roms/DDX3.BIN`, `CDAN4/roms/DDX4.BIN`, `CDAN4/roms/FTE1.BIN`, `CDAN4/roms/GGL4.BIN`, `CDAN4/roms/GLS0.BIN`, `CDAN4/roms/HDD0.BIN`, `CDAN4/roms/HPP4.BIN`, `CDAN4/roms/HYY1.BIN`, `CDAN4/roms/JJT0.BIN`, `CDAN4/roms/JPA1.BIN`, `CDAN4/roms/JZP4.BIN`, `CDAN4/roms/KFF4.BIN`, `CDAN4/roms/KZA1.BIN`, `CDAN4/roms/LJC1.BIN`, `CDAN4/roms/LLX4.BIN`, `CDAN4/roms/NNC1.BIN`, `CDAN4/roms/NYC0.BIN`, `CDAN4/roms/PCL4.BIN`, `CDAN4/roms/RCX5.BIN`, `CDAN4/roms/SPP5.BIN`, `CDAN4/roms/ZXA4.BIN`.
+**CDAN4**, EEC-V, 23 images: `CDAN4/roms/BBS4.BIN`, `CDAN4-27fd33b0/roms/CCA1.BIN`, `CDAN4/roms/DDX3.BIN`, `CDAN4/roms/DDX4.BIN`, `CDAN4-1ade4466/roms/FTE1.BIN`, `CDAN4-412944a2/roms/GGL4.BIN`, `CDAN4-120cc056/roms/GLS0.BIN`, `CDAN4-120cc056/roms/HDD0.BIN`, `CDAN4-412944a2/roms/HPP4.BIN`, `CDAN4-fe9d20a4/roms/HYY1.BIN`, `CDAN4-503778bd/roms/JJT0.BIN`, `CDAN4-94f2d081/roms/JPA1.BIN`, `CDAN4/roms/JZP4.BIN`, `CDAN4/roms/KFF4.BIN`, `CDAN4-fe9d20a4/roms/KZA1.BIN`, `CDAN4-1ade4466/roms/LJC1.BIN`, `CDAN4-27fd33b0/roms/LLX4.BIN`, `CDAN4-94f2d081/roms/NNC1.BIN`, `CDAN4-503778bd/roms/NYC0.BIN`, `CDAN4-412944a2/roms/PCL4.BIN`, `CDAN4-9bc45948/roms/RCX5.BIN`, `CDAN4-9bc45948/roms/SPP5.BIN`, `CDAN4-412944a2/roms/ZXA4.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 6828 instructions: bank 1 3052, bank 8 3776; ROMBANK 1:31, 8:12, 15:3 (identical in all 23).
 
@@ -1872,7 +1872,7 @@ Per catch code:
 - The TunerPro CDAN4 XDF is for 256 KB '0189' files, not these 112 KB files (search summary) [TP].
 - The manual gearbox is 'Tremec' in [MCD] and 'Borg-Warner T-45' in [WP-MUS] (search summary); whether these are one unit under two names is UNKNOWN.
 
-#### eecv-CDAN6
+#### v3-758eee0d5218bb71
 
 **CDAN6**, EEC-V, 1 image: `CDAN6/roms/JJE1.BIN`.
 
@@ -1905,9 +1905,9 @@ Census grouping (FACT, [EVC][ROM]): 6847 instructions, bank 8 3795 (differs from
 - Bank 1 is 66.8 % equal to the nearest CDAN4 image (LJC1/FTE1) [ROM].
 - [CT] gives JJE1 as CDAN6E5, which matches the VID text, with 'Crown Vic, 4.6L, 1996'. [FS1] gives the same catch code to the 1996 Lincoln Town Car 4.6. [MC] lists JJE1 under CDAN6 with no vehicle data.
 
-#### eecv-CCAQA
+#### v3-40c062781e60c23c
 
-**CCAQA**, EEC-V, 2 images: `CCAQA/roms/A4X2.BIN`, `CCAQA/roms/VML0.BIN`.
+**CCAQA**, EEC-V, 2 images: `CCAQA/roms/A4X2.BIN`, `CCAQA-50155a0f/roms/VML0.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 
@@ -1938,7 +1938,7 @@ Census grouping (FACT, [EVC][ROM]): 4467 instructions (identical in both).
 - A forum post says the 1994-95 3.8 Mustangs ran EEC-V and the 5.0s did not (search summary) [SN]. The ROM is 8065 two-bank code [EV].
 - The two images differ by 4,893 bytes in bank 1 and 11 in bank 8 [ROM].
 
-#### eecv-CQAB1
+#### v3-d32e92c01d1f1671
 
 **CQAB1**, EEC-V, 1 image: `CQAB1/roms/XDT2.BIN`.
 
@@ -1970,7 +1970,7 @@ Census grouping (FACT, [EVC][ROM]): 6782 instructions; 7 ROMBANK sites target ba
 
 - [MS] lists only 'cqab1.def (edit only)'. Siblings XDT0/1/3 are also 1997 Explorer 5.0 automatic [FS1]; [MC] puts XDT3 under CQAB2.
 
-#### eecv-NGIC9
+#### v3-e8e5f8f0b72b8ca7
 
 **NGIC9**, EEC-V, 12 images: `NGIC9/roms/12AF_NGIC9A5.256k.bin`, `NGIC9/roms/12BE_NGIC9B3.256k.bin`, `NGIC9/roms/12BF_NGIC9BE.256k.bin`, `NGIC9/roms/12CD_NGIC9CF.256k.bin`, `NGIC9/roms/12FD_NGIC9F9.256k.bin`, `NGIC9/roms/12VC_NGIC9V7.256k.bin`, `NGIC9/roms/12WD_NGIC9WG.256k.bin`, `NGIC9/roms/12ZE_NGIC9Z4.256k.bin`, `NGIC9/roms/22AB_NGIC9AJ.256k.bin`, `NGIC9/roms/12BE AU3 (NGIC9B3).bin`, `NGIC9/roms/12NC AU1 Ded LPG Sedan-FORD UPDATED maybe(NGIC9Z4).bin`, `NGIC9/roms/12XC AU3 VCT I6 Auto Sedan(NGIC9X8).bin`.
 
@@ -2010,7 +2010,7 @@ Census grouping (FACT, [EVC][ROM]): banks 0 and 8 byte-identical in all twelve (
 - 12ND checksum, CONFLICT with membership: the code sum 8:2000-FFFF + 1:2000-9FFF + 0:2000-FFFF + 9:2000-FEFF with 12ND's banks 1 and 9 is 2A09 on the banks 0 and 8 of every NGIC9 image (all twelve are identical), and AC3E on NGICA's; no image in the corpus gives 0000. Every NGIC9 bank 1 sums to AB60 over 1:2000-9FFF and 12ND's to D569, so the whole gap is in bank 1. Two readings, neither shown: bank 1 was changed after the checksum was balanced, or the car's banks 0 and 8 were an NGIC9 code level not in the corpus that keeps the table layout [RUN].
 - 12ND vehicle: its fuel bytes are the dedicated-LPG pattern (FACT, above); SPUD lists '12ND | | Automatic | LPG' [SPUD]; dantob lists '12ND ?? ?? ?? ??' [DT]. 'AU2 1Tonner' (a Series II cab chassis) and '9-2001' come from the file name only, and no source places dedicated LPG on a one-tonner. Its file name says 'updated to 12ZE', but the bytes are not 12ZE: VID NGIC9N6 / 1R23ND, and bank 1 differs from 12ZE's in 1601 bytes [ROM]. The dedicated LPG Falcon was launched as 'available only with an automatic transmission' [GA-LPG], though dantob lists 12MC as a dedicated-LPG manual [DT].
 
-#### eecv-NGICA
+#### v3-2914dbc5d617b7ef
 
 **NGICA**, EEC-V, 2 images: `NGICA/roms/22VA_NGICA2Z.256k.bin`, `NGICA/roms/12KD(updated to 22UA) Dedicated LPG Wagon(NGICA2X).bin`.
 
@@ -2045,7 +2045,7 @@ Census grouping (FACT, [EVC][ROM]): census counts match NGIC9, but code banks di
 - Per catch code [DT] BIN-DECODER.txt: 12KD lpg 4.0 auto, 'dedicated LPG wagon/ute? probably 3.23:1'; 22UA lpg 4.0 auto, no axle or body; 22VA lpg 4.0 auto 3.23:1 dedicated LPG ute. [SPUD] lists all three as Automatic, I6.
 - GoAuto, July 2000: 'The LPG-powered newcomers will be offered in Forte and Futura sedan and wagon configuration, and also in Falcon S sedan guise', 'available only with an automatic transmission' [GA-LPG].
 
-#### eecv-RZAU1
+#### v3-c6fc97674234430c
 
 **RZAU1**, EEC-V, 1 image: `RZAU1/roms/CBR2.bin`.
 
@@ -2079,7 +2079,7 @@ Census grouping (FACT, [EVC][ROM]): 9171 instructions; code in all four banks (b
 - [MC] lists CBR2 under RZAU0 and has no MRA0 row. That entry is for the CBR2 calibration, not for this image. The folder name RZASA is not a source.
 - [FS1] lists both MRA0 and CBR2 (4W7A-12A650-ACC, HW MPC-195) for the 2004 Crown Victoria and Grand Marquis 4.6.
 
-#### eecv-RZASA
+#### v3-f95bdfb3a1c83572
 
 **RZASA**, EEC-V, 1 image: `RZASA/roms/MPON_200601b3b2.bin`.
 
@@ -2112,7 +2112,7 @@ Census grouping (FACT, [EVC][ROM]): 9313 instructions (differs from CBR2 in ever
 - A tuner edited the VID text (a contact string replaces the copyright), so whether the image is stock is UNKNOWN [EV] §4.
 - The VID block holds a 17-character VIN; it is not reproduced here.
 
-#### eecv-ATAFF
+#### v3-f0e22827c84a6637
 
 **ATAFF**, EEC-V, 1 image: `ATAFF/roms/RUTH.bin`.
 
@@ -2155,7 +2155,7 @@ Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, b
 - Cal byte 1:25CC = 02 selects the 18 MHz crystal table here (1:857E of 1:857E/85DA/8636, scaled 18 : 21 : 24, INFERENCE); the RZASA notes read the same byte as a cylinder count, which it is not in RUTH [ATD].
 - The lookup census found 488 calibration lookup structures at 547 call sites; each has a draft entry (466 functions, 115 tables) in ataff-definition/definitions-draft.toml, which no loader reads until EEC-V V3 [ATD].
 
-#### eecv-CVAF1
+#### v3-e686aab3ae9757de
 
 **CVAF1**, EEC-V, 3 images: `CVAF1/roms/DNL0_256k.bin`, `CVAF1/roms/Drosos_Stock.bin`, `CVAF1/roms/Stock_Read_Cesar.bin`.
 
@@ -2197,7 +2197,7 @@ Per catch code:
 - The pcmhacking image JCOL_170919c2_NW is CVAF1 code with tuner patches (INFERENCE: VID text CVAF1XX.HEX and a small diff). Its banks 0 and 8 differ from these three by 193 and 168 bytes, so the census puts it in a group of its own, eecv-JCOL [EVC][ROM].
 - CVAF1 is also one of the eecanalyzer EEC-V folders not imported [EA]; Moates lists 'CVAF1.def (edit only)' [MS].
 
-#### eecv-JCOL
+#### v3-e49f24e61203fb9a
 
 **CVAF1 with patched code**, EEC-V, 1 image: `JCOL/roms/JCOL_170919c2_NW.bin`.
 
@@ -2232,7 +2232,7 @@ Census grouping (FACT, [EVC][ROM]): 8535 instructions: bank 0 4937, bank 1 44, b
 - VID block (FACT [ROM]): 9:FF05 = FE (stock FF); 9:FF06 'CVAF1XX.HEX*'; 9:FF13-FF1B FF; at 9:FF63 a tuner's contact text dated 20170610 in place of the copyright, from the same tuner as RZASA's MPON image [EV] §4; 9:FF80-FF90 a 17-character VIN (check digit valid), not reproduced here; 9:FF9A-FF9D and 9:FFFC-FFFD changed. Bank 1 differs from every stock CVAF1 image by 3767-4137 bytes (a tune).
 - The stock CVAF1 images are the group eecv-CVAF1. Whether anything else in this image is stock is UNKNOWN, as for RZASA's MPON [EV] §4.
 
-#### eecv-MPAL6
+#### v3-7755a0a61ba0cdc5
 
 **MPAL6**, EEC-V, 1 image: `MPAL6/roms/Roger_Stock.bin`.
 
@@ -2268,7 +2268,7 @@ Census grouping (FACT, [EVC][ROM]): 7780 instructions: bank 0 5829, bank 1 44, b
 - CoreTuning lists 51 MPAL6 rows: 2000 5.4L E Series (17), Excursion (6), Expedition (4), Navigator (3), Truck (17), and 2001 Truck (4) [CT]. The Moates chart lists 48 MPAL6 catch codes, HIA0 among them, with no vehicle columns filled [MC].
 - FS1 pages for HIA0: oem-engine-computer-programmed-updated-2000-ford-truck-yu7a-12a650-bha-hia0.html and the matching 2001 page [FS1].
 
-#### eecv-N9XJ6
+#### v3-76ae39429127a901
 
 **N9XJ6**, EEC-V, 1 image: `N9XJ6/roms/WADC (updated to WADE)(N9XJ6D7).bin`.
 
@@ -2303,7 +2303,7 @@ Census grouping (FACT, [EVC][ROM]): 6475 instructions, bank 8 6348; code in bank
 - The file name says the box was WADC and was updated to WADE (INFERENCE, from the file name only); the VID hardware-id WR2ADE agrees with WADE [ROM][CAT].
 - No list names N9XJ6 (Moates, CoreTuning, dantob) [MS][CT][DT]; the download URL was not recorded [CAT].
 
-#### eecv-N9XL1
+#### v3-3b9dbef434d9015c
 
 **N9XL1**, EEC-V, 1 image: `N9XL1/roms/WANA AU1 (N9XL1N6).bin`.
 
@@ -2340,7 +2340,7 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 - The file name is the pcmhacking.net poster's; the download URL was not recorded [CAT].
 - AU production September 1998 to September 2002 (search summary) [WP-AU].
 
-#### eecv-PYAF2
+#### v3-933d8cfbf9d47419
 
 **PYAF2**, EEC-V, 1 image: `PYAF2/roms/2L2AAC_PYAF246.256k.bin`.
 

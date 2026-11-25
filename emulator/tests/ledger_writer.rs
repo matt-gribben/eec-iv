@@ -6,7 +6,7 @@
 mod common;
 
 use eec_emu::identity::{self, CodeSignature};
-use eec_emu::ledger::{Capability, ExtendsFile, LedgerMatch, Registry, StrategyGroup, StrategyLedger, StrategyRef, Where};
+use eec_emu::ledger::{Capability, ExtendsFile, LedgerMatch, Registry, StrategyLedger, StrategyRef, Where};
 use eec_emu::library::{base_ledger, write_beside, write_ledger_for, Form, RegistryLibrary, WriteError};
 use std::path::{Path, PathBuf};
 
@@ -156,29 +156,32 @@ fn unknown_image_base_ledger() {
     assert_eq!(l.strategy, id.strategy.to_string()[..8]);
 }
 
+/// Since EEC-V V3c an 8065 image gets what an 8061 image gets: with no library a base ledger
+/// keyed by the 8065 walk and its code signature; with the library an extends file of the
+/// ledger of its key (NGIC9's, which replaced the group).
 #[test]
-fn eecv_image_writes_a_group_style_file() {
+fn eecv_image_writes_a_ledger_and_signature() {
     let t = TempDir::new("eecv");
     let Some((rom, bytes)) = t.copy("NGIC9/roms/12AF_NGIC9A5.256k.bin", "12AF_NGIC9A5.256k.bin") else { return };
     let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
-    assert_eq!((w.form, t.files()), (Form::Group, vec!["12AF_NGIC9A5.256k.bin".to_string(), "12AF_NGIC9A5.256k.group.toml".into()]), "no code.sig for 8065 code");
-    let g = StrategyGroup::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
-    let sha = eec_emu::sha256::hex(&bytes);
-    assert_eq!((g.group.clone(), g.strategy.clone(), g.short_name.clone()), (format!("eecv-{}", &sha[..8]), sha[..8].to_string(), sha[..8].to_string()), "the stem is not letters and digits");
-    assert_eq!((g.members.len(), g.members[0].sha256.as_str(), g.members[0].image.as_str()), (1, sha.as_str(), "12AF_NGIC9A5.256k.bin"));
-    assert_eq!(g.description.feature("processor").and_then(|f| f.v.as_deref()), Some("8065"));
-    let checksum = g.description.feature("checksum").and_then(|f| f.v.clone()).unwrap();
+    assert_eq!((w.form, t.files()), (Form::Base, vec!["12AF_NGIC9A5.256k.bin".to_string(), "12AF_NGIC9A5.256k.code.sig".into(), "12AF_NGIC9A5.256k.ledger.toml".into()]));
+    let l = reload(&w.path);
+    let id = identity::identify(&eec_emu::machine_with_rom(&bytes).unwrap().bus);
+    assert_eq!((l.key, l.members.len(), l.members[0].sha256.clone()), (id.key(), 1, Some(eec_emu::sha256::hex(&bytes))));
+    assert_eq!(l.signature.as_ref().map(|s| s.key), Some(id.key()));
+    assert_eq!(l.description.feature("processor").and_then(|f| f.v.as_deref()), Some("8065"));
+    let checksum = l.description.feature("checksum").and_then(|f| f.v.clone()).unwrap();
     assert!(checksum.starts_with("sums to zero under the detected bank order"), "{checksum}");
 
-    // With the library, the group whose member has this sha256 is extended.
+    // With the library, the ledger of the image's key is extended.
     let t = TempDir::new("eecv-lib");
     let Some((rom, bytes)) = t.copy("NGIC9/roms/12AF_NGIC9A5.256k.bin", "NGIC9A5.bin") else { return };
     let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
-    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Extends, "NGIC9A5.group.toml"));
+    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Extends, "NGIC9A5.ledger.toml"));
     let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
-    let parent = common::library().groups.iter().find(|g| g.group == "eecv-NGIC9").unwrap();
-    let merged = StrategyGroup::with_parent(&child, parent).unwrap();
-    assert_eq!((merged.members[0].id.as_str(), merged.members[0].sha256.as_str()), ("ngic9a5", sha.as_str()));
+    let parent = common::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap();
+    let merged = StrategyLedger::with_parent(&child, parent).unwrap();
+    assert_eq!((merged.key, merged.members[0].id.as_str()), (parent.key, "ngic9a5"));
 }
 
 #[test]
@@ -280,40 +283,33 @@ fn lookups_feature_names_the_hooks() {
 }
 
 #[test]
-fn group_style_base_is_named_by_a_plain_stem() {
+fn eecv_base_is_named_by_its_key() {
     let Some(bytes) = common::rom("NGIC9/roms/12AF_NGIC9A5.256k.bin") else { return };
     let lt = base_ledger(&bytes, "NGIC9A5.bin").unwrap();
-    let g = StrategyGroup::parse(&lt.text, "NGIC9A5.group.toml").unwrap();
-    assert_eq!((lt.form, lt.file_name(), lt.sig_name(), g.short_name.as_str()), (Form::Group, "NGIC9A5.group.toml".to_string(), None, "NGIC9A5"));
-    let _ = StrategyRef::Group(&g);
+    let l = StrategyLedger::parse_with(&lt.text, &lt.file_name(), lt.sig.as_deref().unwrap(), Where::Beside).unwrap();
+    let key8: String = l.key.id.to_string().chars().take(8).collect();
+    assert_eq!((lt.form, lt.file_name(), lt.sig_name(), l.short_name.as_str()), (Form::Base, "NGIC9A5.ledger.toml".to_string(), Some("NGIC9A5.code.sig".to_string()), key8.as_str()));
+    let _ = StrategyRef::Ledger(&l);
 }
 
-/// Every member image of the repository's ledgers and groups gives a base ledger (or group-style
-/// file) that loads with no refusal, keyed as its library ledger is. (An 8061 image whose identity
-/// verdict is not ok would get nothing; the repository has none, P3M being 8065 code.)
+/// Every member image of the repository's ledgers (the EEC-V ones included since V3c) gives a
+/// base ledger that loads with no refusal, keyed as its library ledger is. (An image whose
+/// identity verdict is not ok would get nothing; the repository has none.)
 #[test]
 fn every_corpus_image_gives_a_loadable_base_ledger() {
     if !common::corpus().is_dir() {
         return;
     }
     let lib = common::library();
-    let mut images: Vec<(String, Option<String>)> = lib.ledgers.iter().flat_map(|l| l.members.iter().map(|m| (common::member_path(&l.source, &m.image), Some(l.key.to_string())))).collect();
-    images.extend(lib.groups.iter().flat_map(|g| g.members.iter().map(|m| (common::member_path(&g.source, &m.image), None))));
+    let images: Vec<(String, Option<String>)> = lib.ledgers.iter().flat_map(|l| l.members.iter().map(|m| (common::member_path(&l.source, &m.image), Some(l.key.to_string())))).collect();
     assert!(images.len() >= 164, "{}", images.len());
     let check = |(rel, key): &(String, Option<String>)| {
         let bytes = common::rom(rel).unwrap();
         let name = rel.rsplit('/').next().unwrap();
         let lt = base_ledger(&bytes, name).unwrap_or_else(|e| panic!("{rel}: {e}"));
-        match lt.form {
-            Form::Group => {
-                let g = StrategyGroup::parse(&lt.text, &lt.file_name()).unwrap_or_else(|r| panic!("{rel}: {r}\n{}", lt.text));
-                assert_eq!(g.members[0].sha256, eec_emu::sha256::hex(&bytes), "{rel}");
-            }
-            _ => {
-                let l = StrategyLedger::parse_with(&lt.text, &lt.file_name(), lt.sig.as_deref().unwrap(), Where::Beside).unwrap_or_else(|r| panic!("{rel}: {r}\n{}", lt.text));
-                assert_eq!(Some(l.key.to_string()), *key, "{rel}");
-            }
-        }
+        assert_eq!(lt.form, Form::Base, "{rel}: 8065 images too since EEC-V V3c");
+        let l = StrategyLedger::parse_with(&lt.text, &lt.file_name(), lt.sig.as_deref().unwrap(), Where::Beside).unwrap_or_else(|r| panic!("{rel}: {r}\n{}", lt.text));
+        assert_eq!(Some(l.key.to_string()), *key, "{rel}");
     };
     let n = images.len().div_ceil(8);
     std::thread::scope(|sc| {
@@ -337,11 +333,10 @@ fn only_an_immediate_load_is_a_constant() {
     assert_eq!(line, "# call at 0x49E2 to 0x36EA: a table in RAM at 0x0040, columns not a constant");
 }
 
-/// P3M is 8065 code in a single-bank image, and its scheme-3 key is the P3MA stub's: with the
-/// library it gets an extends ledger of P3MA (matched by key whatever the verdict), and with no
-/// library a group-style base file.
+/// P3M is 8065 code in a single-bank image, and its key is the P3MA stub's: with the library it
+/// gets an extends ledger of P3MA, and with no library a base ledger of its own key.
 #[test]
-fn p3m_extends_its_stub_or_gets_a_group_style_file() {
+fn p3m_extends_its_stub_or_gets_a_base_ledger() {
     let t = TempDir::new("p3m");
     let Some((rom, bytes)) = t.copy("P3MA/roms/P3M.bin", "P3M.bin") else { return };
     let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
@@ -351,7 +346,7 @@ fn p3m_extends_its_stub_or_gets_a_group_style_file() {
     assert_eq!(StrategyLedger::with_parent(&child, p3ma).unwrap().key, p3ma.key);
     std::fs::remove_file(&w.path).unwrap();
     let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
-    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Group, "P3M.group.toml"));
-    let g = StrategyGroup::parse(&std::fs::read_to_string(&w.path).unwrap(), "P3M.group.toml").unwrap();
-    assert_eq!((g.short_name.as_str(), g.description.feature("processor").and_then(|f| f.v.as_deref())), ("P3M", Some("8065 code in a 56 KB single-bank image")));
+    assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Base, "P3M.ledger.toml"));
+    let l = reload(&w.path);
+    assert_eq!((l.key, l.description.feature("processor").and_then(|f| f.v.as_deref())), (p3ma.key, Some("8065 code in a 56 KB single-bank image")));
 }

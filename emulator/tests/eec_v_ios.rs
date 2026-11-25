@@ -946,7 +946,7 @@ fn p3m_passes_the_health_verdict() {
 /// CDAN6-83, CQAB1-72; P3M 0x15B3), and HLOS is never entered in a run.
 #[test]
 fn hlos_counts_are_the_roms() {
-    for (rel, count) in [("P3MA/roms/P3M.bin", 0x15B3), (A4X2, 0x29AB), ("CCAQA/roms/VML0.BIN", 0x29B5), (BBS4, 0x29AB), (JJE1, 0x29AB), (XDT2, 0x29AB)] {
+    for (rel, count) in [("P3MA/roms/P3M.bin", 0x15B3), (A4X2, 0x29AB), ("CCAQA-50155a0f/roms/VML0.BIN", 0x29B5), (BBS4, 0x29AB), (JJE1, 0x29AB), (XDT2, 0x29AB)] {
         let Some(mut cpu) = machine(rel) else { return };
         if rel.starts_with("P3MA") {
             cpu.bus.periph.ad_inputs[11] = 0x3FF; // H11

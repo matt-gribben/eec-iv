@@ -332,18 +332,19 @@ mod tests {
         assert_eq!(caps(&rows), "------");
     }
 
-    /// An EEC-V image opened by its own path with the library matches its group: the chip and the
-    /// card name the group, and every gated control and capability row gives the capability's
-    /// reason, not "Unknown strategy" (8065 code has an ok identity since EEC-V V3b).
+    /// An EEC-V image opened by its own path with the library matches its ledger (the groups are
+    /// ledgers since EEC-V V3c): the chip and the card name it, the Ledger row says where it came
+    /// from, and every gated control and capability row gives the capability's reason (the
+    /// ledgers are stubs), not "Unknown strategy".
     #[test]
-    fn eec_v_group_names_each_missing_capability() {
+    fn eec_v_ledger_card() {
         use crate::machine::Rom;
         let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
         for rel in ["CQAB1/roms/XDT2.BIN", "NGIC9/roms/12BE_NGIC9B3.256k.bin"] {
             let mut m = crate::test_library::machine();
             m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
-            assert!(matches!(m.strategy, Some(StrategyRef::Group(_))), "{rel}");
-            assert!(m.verdict_ok && m.profile().is_none(), "{rel}");
+            assert!(matches!(m.strategy, Some(StrategyRef::Ledger(l)) if l.aliases.iter().any(|a| a.starts_with("eecv-"))), "{rel}");
+            assert!(m.verdict_ok && m.profile().is_some_and(|p| p.capabilities.is_empty()), "{rel}");
             for c in Control::ALL {
                 assert_eq!(m.gate(c), Err(tooltip(c.capability())), "{rel} {c:?}");
             }
@@ -367,15 +368,12 @@ mod tests {
             let v = vehicle_text(StrategyRef::Ledger(l), "");
             assert!(!v.contains(';') && !v.contains("UNKNOWN"), "{}: {v}", l.strategy);
         }
-        for g in &lib.groups {
-            let v = vehicle_text(StrategyRef::Group(g), "");
-            assert!(!v.contains(';') && !v.to_lowercase().contains("unknown"), "{}: {v}", g.group);
-        }
+        assert!(lib.groups.is_empty(), "the EEC-V groups are ledgers since EEC-V V3c");
     }
 
     /// D20: a clause that says "unknown" in any case is dropped, the rest kept (commas inside
     /// parentheses survive); only a summary with nothing else gives the empty value. RUTH's card
-    /// (ATAFF's group file) has no gap text.
+    /// (ATAFF's ledger) has no gap text.
     #[test]
     fn ataff_card_has_no_gap_text() {
         assert_eq!(known_clauses("Mondeo Mk2 (Europe, Genk-built 1996), engine unknown"), "Mondeo Mk2 (Europe, Genk-built 1996)");
@@ -383,8 +381,8 @@ mod tests {
         assert_eq!(known_clauses("Unknown vehicle, unknown engine"), NO_VALUE);
         assert_eq!(known_clauses("1994 Ford Explorer 4.0 OHV V6, automatic"), "1994 Ford Explorer 4.0 OHV V6, automatic");
         let lib = crate::test_library::library();
-        let ataff = lib.groups.iter().find(|g| g.short_name == "ATAFF").expect("ATAFF's group file");
-        let v = vehicle_text(StrategyRef::Group(ataff), "");
+        let ataff = lib.ledgers.iter().find(|l| l.short_name == "ATAFF").expect("ATAFF's ledger");
+        let v = vehicle_text(StrategyRef::Ledger(ataff), "");
         assert!(v.starts_with("Mondeo Mk2") && v.contains("(Europe, Genk-built 1996)") && !v.to_lowercase().contains("unknown"), "{v}");
     }
 }

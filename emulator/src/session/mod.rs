@@ -381,7 +381,8 @@ impl Session {
     /// ledgers with `None`. Only before the first `load`;
     /// every later `load` logs it first (`dir: null` for none, so a replay that started with
     /// another folder drops it), so a replay loads the same set. Responds with the
-    /// ledgers and the EEC-V group files (ledger-format.md §14.8), or every refusal.
+    /// ledgers (the EEC-V groups are ledgers since EEC-V V3c; `groups` lists only old group files
+    /// read beside ROMs), or every refusal.
     pub fn load_ledgers(&mut self, dir: Option<&str>, base: &Path) -> Response {
         check(self.loaded.is_none(), || "load ledgers before the image".into())?;
         let registry = match dir {

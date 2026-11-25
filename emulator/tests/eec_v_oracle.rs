@@ -10,7 +10,7 @@ use eec_emu::{machine_with_rom, Cpu, Event};
 const IMAGES: [(&str, &str, f64); 10] = [
     ("P3MA/roms/P3M.bin", "P3M", 188.0),
     ("CCAQA/roms/A4X2.BIN", "CCAQA", 187.0),
-    ("CCAQA/roms/VML0.BIN", "CCAQA", 187.0),
+    ("CCAQA-50155a0f/roms/VML0.BIN", "CCAQA", 187.0),
     ("CDAN4/roms/BBS4.BIN", "CDAN4", 187.0),
     ("CDAN6/roms/JJE1.BIN", "CDAN6", 187.0),
     ("CQAB1/roms/XDT2.BIN", "CQAB1", 187.0),

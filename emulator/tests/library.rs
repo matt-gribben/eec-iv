@@ -5,8 +5,8 @@
 
 mod common;
 
-use eec_emu::ledger::{Registry, StrategyGroup, StrategyRef};
-use eec_emu::library::{base_ledger, default_folder_in, image_banks, locate, repo_folder_from, shares_banks, write_beside, Index, IndexLibrary, Kind, Library, Located, RegistryLibrary, Scope, LEDGERS_ENV};
+use eec_emu::ledger::{Registry, StrategyLedger, StrategyRef};
+use eec_emu::library::{base_ledger, default_folder_in, locate, repo_folder_from, write_beside, Index, IndexLibrary, Kind, Library, Located, RegistryLibrary, Scope, LEDGERS_ENV};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -262,9 +262,11 @@ fn index_round_trip_and_stale_entries_are_skipped() {
     let back = Index::load(&index);
     assert_eq!(back.entries(), ix.entries());
     let lib_lines = back.entries().iter().filter(|e| e.scope == Scope::Library).count();
-    assert_eq!(lib_lines, common::library().ledgers.len() + common::library().groups.len());
-    let ngic9 = back.entries().iter().find(|e| e.key == "eecv-NGIC9").unwrap();
-    assert_eq!((ngic9.kind, ngic9.banks.is_empty()), (Kind::Group, false), "a library group line holds its shared banks");
+    assert_eq!(lib_lines, common::library().ledgers.len());
+    // The EEC-V groups are ledgers since EEC-V V3c: NGIC9's line is a ledger line under its key.
+    let ngic9_key = common::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap().key.to_string();
+    let ngic9 = back.entries().iter().find(|e| e.key == ngic9_key).unwrap();
+    assert_eq!(ngic9.kind, Kind::Ledger);
     let beside: Vec<&Path> = back.entries().iter().filter(|e| e.scope == Scope::Beside).map(|e| e.path.as_path()).collect();
     let canon = |p: PathBuf| p.canonicalize().unwrap();
     assert_eq!(beside, [canon(b.join("A9L.ledger.toml")), canon(a.join("A9L.ledger.toml"))], "one line per file, the last recorded last");
@@ -331,59 +333,37 @@ fn index_prefers_library_then_beside_and_never_an_extends_line() {
     assert_eq!(m.ledger().unwrap().profile.capabilities, common::gufb().profile.capabilities);
 }
 
-/// EEC-V tier 2 (D13): with every member's sha256 removed from a copy of the library, each
-/// member of a group whose members share code banks (NGIC9, NGICA, CVAF1) finds its own group
-/// by those banks, and no member finds two groups. CDAN4 and CCAQA members share no bank and
-/// find none, nor does the unknown-layout NGIC9N6 image.
+/// Since EEC-V V3c the EEC-V groups are ledgers keyed by the 8065 walk: every member image, opened
+/// by its real path or as bytes with no path, finds its own ledger (by the ledger beside it, or
+/// by its key in the library), and no member finds another's; the unknown-layout NGIC9N6 image
+/// (no code banks) finds none.
 #[test]
-fn eecv_tiers_match_every_member_to_its_own_group_only() {
+fn eecv_images_find_their_own_ledger_by_key() {
     if !common::corpus().is_dir() {
         return;
     }
     let reg = common::library();
-    let stripped: Vec<StrategyGroup> = reg
-        .groups
-        .iter()
-        .map(|g| {
-            let mut g = g.clone();
-            for m in &mut g.members {
-                m.sha256 = String::new();
+    let lib = RegistryLibrary(reg);
+    let eecv = reg.ledgers.iter().filter(|l| l.aliases.iter().any(|a| a.starts_with("eecv-")));
+    let mut n = 0;
+    for l in eecv {
+        let dir = Path::new(&l.source).parent().unwrap();
+        for m in &l.members {
+            let path = dir.join(&m.image);
+            let bytes = std::fs::read(&path).unwrap();
+            for rom in [Some(path.as_path()), None] {
+                let found = locate(rom, &bytes, &lib);
+                assert_eq!(found.strategy().map(|s| s.key()), Some(l.key.to_string()), "{} ({:?})", m.image, rom.is_some());
             }
-            g
-        })
-        .collect();
-    let with_banks: Vec<&str> = stripped.iter().filter(|g| !g.shared_banks.is_empty()).map(|g| g.group.as_str()).collect();
-    assert_eq!(with_banks, ["eecv-CVAF1", "eecv-NGIC9", "eecv-NGICA"], "the groups with shared code banks");
-    let lib = RegistryLibrary(Registry::from_parts(Vec::new(), stripped.clone()));
-    for g in &reg.groups {
-        let dir = Path::new(&g.source).parent().unwrap();
-        for m in &g.members {
-            let bytes = std::fs::read(dir.join(&m.image)).unwrap();
-            let banks = image_banks(&bytes);
-            let sha = eec_emu::sha256::hex(&bytes);
-            let hits: Vec<&str> = stripped.iter().filter(|s| shares_banks(s, &banks)).map(|s| s.group.as_str()).collect();
-            let found = lib.group_for(&sha, &banks).map(|f| f.group.as_str());
-            if with_banks.contains(&g.group.as_str()) {
-                assert_eq!(hits, [g.group.as_str()], "{}", m.image);
-                assert_eq!(found, Some(g.group.as_str()), "{}", m.image);
-            } else {
-                assert!(hits.is_empty() && found.is_none(), "{}: {hits:?}", m.image);
-            }
-            // Tier 1 on the real library.
-            assert_eq!(RegistryLibrary(reg).group_for(&sha, &banks).map(|f| f.group.as_str()), Some(g.group.as_str()));
+            n += 1;
         }
     }
+    assert_eq!(n, 52);
     let n6 = common::corpus().join("roms/public/unknown-layout/pcmhacking/12ND = 9-2001 LPG Dedicated AU2 1Tonner Auto updated to 12ZE (NGIC9N6).bin");
     let bytes = std::fs::read(n6).unwrap();
-    assert!(lib.group_for(&eec_emu::sha256::hex(&bytes), &image_banks(&bytes)).is_none());
-    assert!(RegistryLibrary(reg).group_for(&eec_emu::sha256::hex(&bytes), &image_banks(&bytes)).is_none());
+    assert!(locate(None, &bytes, &lib).strategy().is_none());
 }
 
-/// What the UI writes after a lookup ([`eec_emu::library::ledger_to_write`]): nothing when a
-/// ledger is beside the ROM, an extends ledger of the library strategy (after a shared file of
-/// another strategy too), else a base ledger. Held in memory ([`eec_emu::library::in_memory`]),
-/// each parses as written would, with the origin `memory`: the base with no profile, the extends
-/// merged with the library's GUFB.
 #[test]
 fn ledger_to_write_and_in_memory_follow_the_lookup() {
     use eec_emu::ledger::Origin;
@@ -411,4 +391,82 @@ fn ledger_to_write_and_in_memory_follow_the_lookup() {
     assert_eq!((e.origin, e.short_name.as_str()), (Origin::Memory, "A9L"));
     assert!(e.profile.engine.is_some(), "GUFB's profile");
     assert!(!t.0.join("A9L.ledger.toml").exists(), "nothing written");
+}
+
+// ------------------------------------------------------- old beside group files (EEC-V V3c, D11)
+
+/// A copy of NGIC9A5 in a fresh folder, with `group` (if any) as `NGIC9A5.group.toml` beside it.
+fn ngic9a5_with_group(tag: &str, group: Option<&str>) -> Option<(TempDir, PathBuf, Vec<u8>)> {
+    let bytes = common::rom("NGIC9/roms/12AF_NGIC9A5.256k.bin")?;
+    let t = TempDir::new(tag);
+    let rom = t.0.join("NGIC9A5.bin");
+    std::fs::write(&rom, &bytes).unwrap();
+    if let Some(g) = group {
+        std::fs::write(t.0.join("NGIC9A5.group.toml"), g).unwrap();
+    }
+    Some((t, rom, bytes))
+}
+
+const OLD_LIBRARY_COPY: &str = "schema = \"ledger/1\"\n\n[identity]\ngroup = \"eecv-NGIC9\"\nstrategy = \"NGIC9\"\nshort_name = \"NGIC9\"\nlabel = \"FACT\"\nsrc = \"a copy\"\n";
+
+/// An old copy of a library group beside a ROM converts on open into an extends file of the
+/// ledger of the image's key (NGIC9's), and the old file is kept aside as `.group.toml.old`.
+#[test]
+fn old_beside_group_file_converts_on_open() {
+    let Some((t, rom, bytes)) = ngic9a5_with_group("conv-matched", Some(OLD_LIBRARY_COPY)) else { return };
+    let lib = RegistryLibrary(common::library());
+    let (written, old) = eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().expect("converted");
+    assert_eq!((written.file_name().unwrap(), old.file_name().unwrap()), (std::ffi::OsStr::new("NGIC9A5.ledger.toml"), std::ffi::OsStr::new("NGIC9A5.group.toml.old")));
+    assert!(!t.0.join("NGIC9A5.group.toml").exists());
+    assert_eq!(std::fs::read_to_string(&old).unwrap(), OLD_LIBRARY_COPY, "the old file is kept as it was");
+    let ngic9 = common::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap();
+    let found = locate(Some(&rom), &bytes, &lib);
+    assert!(matches!(found, Located::Beside { .. }), "{found:?}");
+    assert_eq!(found.strategy().map(|s| s.key()), Some(ngic9.key.to_string()));
+}
+
+/// A group-style base file the writer made before V3c for an unknown 8065 image (named by its
+/// sha256), filled in by hand, converts to a base ledger with the image's key and `code.sig`:
+/// the hand-filled application is kept, and the old group id is an alias that a child extends
+/// file can still name.
+#[test]
+fn unmatched_eecv_base_file_converts_to_a_base_ledger() {
+    let Some(bytes) = common::rom("NGIC9/roms/12AF_NGIC9A5.256k.bin") else { return };
+    let sha8 = &eec_emu::sha256::hex(&bytes)[..8];
+    let old = format!(
+        "schema = \"ledger/1\"\n\n[identity]\ngroup = \"eecv-{sha8}\"\nstrategy = \"{sha8}\"\nshort_name = \"{sha8}\"\nlabel = \"FACT\"\nsrc = \"sha256\"\n\n[sources]\nS-ME = \"my notes\"\n\n[application.all]\nsummary = \"Falcon AU 4.0 (hand-filled)\"\nvehicle = {{ v = \"Ford Falcon AU\", label = \"FACT\", src = \"S-ME\" }}\n"
+    );
+    let Some((t, rom, bytes)) = ngic9a5_with_group("conv-unmatched", Some(&old)) else { return };
+    let (written, _) = eec_emu::library::convert_beside_group(&rom, &bytes, &RegistryLibrary(Registry::empty())).unwrap().expect("converted");
+    assert!(t.0.join("NGIC9A5.code.sig").is_file());
+    let text = std::fs::read_to_string(&written).unwrap();
+    let l = StrategyLedger::parse_with(&text, &written.display().to_string(), &std::fs::read(t.0.join("NGIC9A5.code.sig")).unwrap(), eec_emu::ledger::Where::Beside).unwrap_or_else(|r| panic!("{r}\n{text}"));
+    let id = eec_emu::identity::identify(&eec_emu::machine_with_rom(&bytes).unwrap().bus);
+    assert_eq!((l.key, l.aliases.clone()), (id.key(), vec![format!("eecv-{sha8}")]));
+    assert_eq!(l.description.applications[0].summary, "Falcon AU 4.0 (hand-filled)", "the hand-filled application is kept");
+    let reg = Registry::from_parts(vec![l], Vec::new());
+    assert!(matches!(reg.strategy(&format!("eecv-{sha8}")), Some(StrategyRef::Ledger(_))), "the old id resolves");
+}
+
+/// Nothing is converted when the old file was already kept aside once (the group file is then
+/// read as a group, as before V3c), or when a ledger is already beside the ROM: the per-image
+/// ledger wins, and the group file stays untouched.
+#[test]
+fn converted_group_file_is_kept_aside() {
+    let Some((t, rom, bytes)) = ngic9a5_with_group("conv-aside", Some(OLD_LIBRARY_COPY)) else { return };
+    std::fs::write(t.0.join("NGIC9A5.group.toml.old"), "an earlier conversion").unwrap();
+    let lib = RegistryLibrary(common::library());
+    assert!(eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().is_none());
+    assert_eq!(std::fs::read_to_string(t.0.join("NGIC9A5.group.toml.old")).unwrap(), "an earlier conversion", "never overwritten");
+    assert!(t.0.join("NGIC9A5.group.toml").is_file());
+}
+
+#[test]
+fn ledger_beside_wins_over_group_beside() {
+    let Some((t, rom, bytes)) = ngic9a5_with_group("conv-ledger-wins", Some(OLD_LIBRARY_COPY)) else { return };
+    write_beside(&rom, &base_ledger(&bytes, "NGIC9A5.bin").unwrap()).unwrap();
+    let lib = RegistryLibrary(Registry::empty());
+    assert!(eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().is_none());
+    assert!(t.0.join("NGIC9A5.group.toml").is_file(), "left as it is");
+    assert!(matches!(locate(Some(&rom), &bytes, &lib), Located::Beside { .. }));
 }

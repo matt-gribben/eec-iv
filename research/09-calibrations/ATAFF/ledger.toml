@@ -1,0 +1,102 @@
+schema = "ledger/1"
+
+# Strategy ledger for ATAFF (8065 code), converted from the EEC-V group file ATAFF/group.toml
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3c, D11): a stub ledger (ledger-format.md
+# section 14.7) with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then
+# regenerate the catalogue with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-f0e22827c84a6637"
+strategy   = "ATAFF"
+reference  = "eecforum-ruth"
+aliases    = ["eecv-ATAFF"]
+signature  = "code.sig"
+short_name = "ATAFF"
+label      = "INFERENCE"
+src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evidence/eec-v/scan-all.txt): no bank matches any other image, S-RUN; the name from the VID text ATAFFE2.HEX, S-ROM, as [catalogue] strategy_name gives it; key: the 8065 walk by banks (EEC-V V3b), emulator/examples/eecv_identities.rs"
+
+[members.eecforum-ruth]
+catch  = "RUTH"
+image  = "roms/RUTH.bin"
+size   = 262144
+sha256 = "8df03a521bca9a0d1b0d0824a7ac61dd5aa87bc987ef1f565f354f803236c12e"
+calibration        = "f1305d08bbb6b573"
+fingerprint        = "ck@none-resetf9ae7fbae604e226"
+definition_checked = false
+label  = "FACT"
+field_labels = { catch = "INFERENCE" }
+src    = "roms/public/catalog.tsv row 165 (size, sha256; padded by the repo with FF from a 221184-byte dump, sha256 e247ad26f7837860499105ea732271b80a5af6004a0e3ca4c6be95d279b05b3b), S-CAT; in its own group by the census, S-EVC; catch code from the folder and file name only"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-RD = "Public ROM README: research/09-calibrations/roms/public/README.md"
+S-WS = "Window scan: research/06-diagnostics/dcl-research/window-scan.md"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVC = "EEC-V census: emulator/docs/plans/evidence/eec-v/scan-all.txt"
+S-PATS = "PATS trace: research/06-diagnostics/pats.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-RUN = "Runs on the 2026-11-23 EEC-V images: not in the repo (runs of 2026-11-23 for the new group ledgers)"
+S-GK = "General knowledge: no fetched source"
+S-MS = "Moates: Ford strategies supported: https://shop.moates.net/pages/ford-strategies-supported"
+S-MX = "Moates: box code to strategy cross reference: https://shop.moates.net/pages/ford-box-code-strategy-vehicle-cross-reference and https://support.moates.net/ford-box-code-strategy-cross-reference/"
+S-CT = "CoreTuning strategy list: https://www.coretuning.net/StrategyList/StrategyList.csv"
+S-FS1 = "FS1 product pages: https://www.fs1inc.com/ (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html)"
+S-WMP = "Ford workshop manual, Puma 1998: identification codes: https://workshop-manuals.com/ford/puma_1998_06.1997-12.2001/mechanical_repairs/1_general_information/100_service_information/100-01_identification_codes/description_and_operation/identification_codes/"
+S-EBM = "Used-part listings of 97BB-12A650 engine computers: https://rrr.lt/en/used-part/mar4723-97bb12a650aab-ford-mondeo-mk-ii-engine-control-unit-module https://www.ebay.de/itm/126050362213"
+S-ATD = "ATAFF definition: research/05-hardware-io/ataff-definition/"
+S-WM97 = "Ford workshop manual, Mondeo 1997 (08.1996-09.2000): https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/ (303-01B engine 2.5L specifications and description, 303-04B, 303-07B, 303-14, 308-03 manual transaxle, 307-01, 100-01 identification codes)"
+S-A24 = "auto24parts: 97BB-12A650-MF listing: https://auto24parts.com/en_GB/p/ECU-ENGINE-CONTROLLER-FORD-MONDEO-2.5-V6-97BB-12A650-MF%2C-97BB12A650MF%2C-RARE-/43966"
+S-WECU = "WorldECU: 97BB-12A650-JC listing: http://www.worldecu.com/en/Ecu-engine-controller-ford-mondeo-18-td-97bb-12a650-jc-97bb12a650jc-dune"
+
+[application.all]
+summary = "Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996)"
+vehicle = { v = "Ford Mondeo (second generation) 2.5 V6, 5-door, built at Genk. The VID's VIN field (9:FF80, where the RZASA, RZAU1 and MPAL6 images hold a 17-character VIN) holds 11 characters that read as positions 7-17 of a Ford of Europe VIN: 7 = G (Ford of Germany own assembly), 8 = B (Halewood/Genk/Sao Bernado; Genk for a Ford of Germany car), 9 = B (Mondeo/Cougar; the Cougar came later), 10 = A (5-door body [WM97]), 11 = T (1996), 12 = T, 13-17 serial (not reproduced). The hardware-id field 97BB is the 12A650 prefix of Mondeo Mk2 engine computers [EBM] (search summary; both listings refuse a direct fetch); FS1 also lists 97BB-12A650 parts for the 1997-98 US Contour and Mystique. The 2.5 V6 is INFERENCE from the ROM's six cylinders [ATD]: the Duratec 25 is the only six-cylinder engine of the Mondeo Mk2 range", label = "INFERENCE", src = "S-ROM, S-WMP, S-WM97, S-EBM, S-FS1, S-ATD" }
+years = { v = "1996 (VID copyright: the date of the software, not the car's build year)", label = "FACT", src = "S-ROM", note = "The VIN field's year letter T is 1996 and its month letter T is December in the 1996 column of the S-WMP table (INFERENCE: built December 1996, so likely a 1997 model-year Mk2). Hardware prefix 97BB: design year 1997 (INFERENCE)." }
+market = { v = "Europe (a Ford of Europe VIN, Ford of Germany own assembly at Genk)", label = "INFERENCE", src = "S-ROM, S-WMP" }
+engine_code = { v = "SEA: Duratec 25, 2.5 24V 60-degree V6, from 1997 MY [WM97]", label = "INFERENCE", src = "S-ATD, S-WM97, S-A24, S-CT", note = "The six cylinders are FACT from the ROM (cal bytes 1:3716 = 06, 1:4834 = 06, 1:482A = 0x00C0; injector interrupts HSO0-5 enabled at 8:2482), the firing order 1-4-2-5-3-6 (1:2BB0) is the Duratec 25 order and rules out the Zetec (1-3-4-2), and the HSO8 spark output rules out the 1.8 TD [ATD]. That six cylinders make a Duratec 25 is INFERENCE from the Mondeo Mk2 range. Web, INFERENCE (medium): 97BB-12A650-MF, same design level M, is listed as a Mondeo 2.5 V6 module with the word RARE in its title and part-number field [A24], read as its catch code (INFERENCE from the listing template [A24][WECU]), which shares RUTH's initial R. Against: no source names ATAFF, RUTH or 97BB-12A650-ME; the 97BB prefix also covers 1.8 Zetec, 1.8 TD and US 2.0 modules [EBM][FS1]; the only 1997 Mondeo 2.5 strategy in CoreTuning is KHAI5 [CT]." }
+displacement = { v = "2.5", label = "INFERENCE", src = "S-WM97, S-ATD", note = "From the engine, not the ROM: no displacement constant was traced. The 1997 manual gives 2543 cm3 (2499 from 99.75 MY) [WM97]; other sources give 2544 and 2495 (emulator/definitions/engines/ford-duratec-2.5-24v-v6.toml)." }
+valves = { v = "4 per cylinder (24 valves, four camshafts, two timing chains)", label = "INFERENCE", src = "S-WM97, S-ATD", note = "FACT for the Duratec 25 [WM97]; INFERENCE that RUTH runs that engine." }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-WM97, S-ATD", note = "The manual's 2.5 engine description lists no turbocharger [WM97]; the ROM has MAF fault codes (P0102/P0103, P1100/P1101) and no MAP codes (P0105-P0108) [ATD]." }
+transmission = { v = "manual, most likely the MTX-75 five-speed", label = "INFERENCE", src = "S-ATD, S-WM97", note = "Moderate. One transmission-type byte decides it: 1:36F4 = 02, and every branch on it puts 02 on the side with no automatic inputs (range-sensor test P1705 only for 3 or more at 0:690A; the automatic gear byte only for 4 or more at 9:7ECB, a digital input 0x074A bit 0 below that; clutch test P0704 eligible only below 4 at 9:65BA but off, 1:373F = 00). The automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic (CD4E-style) code is present as shared family code. Gear set A, INFERENCE (weak): the points at 1:78D6 (190/120/80/57/42) divided by the MTX-75 set A ratios give 55.6/56.2/55.2/55.4/54.8, by the sports set B1 55.6/56.2/53.9/51.2/49.2 [WM97]; what the points are was not traced [ATD]. The vehicle file takes set A on this reading." }
+engine = { v = "ford-duratec-2.5-24v-v6", label = "INFERENCE", src = "S-ATD, S-WM97, S-A24" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT, S-ROM" }
+banks = { v = "4 banks, 256 KB as padded (bank order [0, 1, 8, 9]: INFERENCE, a strong one, per [EV] conflict K7; the checksum alone allows 8 orders); code in banks 0, 8 and 9, calibration in bank 1, VID at 9:FF06. The supplied dump was 221184 bytes: banks 0, 8, 9 as 56 KB and bank 1 as 48 KB (1:2000-DFFF); the repo copy puts each bank at 0x2000 of a 64 KB slot, so 1:E000-FFFF is FF from the padding", label = "FACT", src = "S-EV, S-ROM, S-CAT, S-RD" }
+checksum = { v = "sums to zero under [0, 1, 8, 9]: the loop at 8:7E43 sums 8:2000-FFFF, 1:2000-9FFF, 0:2000-FFFF and 9:2000-FEFF to 0000 (cksum2.py and a direct word sum; tests/eec_v.rs proof 2 covers it); the padded 1:E000-FFFF is outside the summed range [RUN][ROM] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-RUN, S-ROM, S-CAT" }
+box_code = { v = "97BB-12A650-ME: the VID hardware-id field reads '97BBME *' (FACT, bytes 9:FF14), read as prefix 97BB plus suffix ME, as the CDAN4 and CDAN6 VID part fields are their FS1 part numbers; hardware type UNKNOWN; no listing for the -ME suffix was found; 97BB-12A650-MF, the same design level M, is listed as a Mondeo 2.5 V6 module with the word RARE in its title and part-number field, read as its catch code (INFERENCE from the listing template [A24][WECU])", label = "INFERENCE", src = "S-ROM, S-FS1, S-EBM, S-A24" }
+cylinders = { v = "6 (three cal settings: 1:3716 = 06 picks the 6-cylinder rpm numerator at 8:4C38, 1:4834 = 06 wraps the firing index at 0:39E4, 1:482A = 0x00C0; the code enables six injector interrupts, HSO0-5, with the mask 0x023F at 8:2482 ldw R12,23f, which also sets HSO9, whose routine 0:2C38 is off by 1:3F04 = 00, where CDAN4 and CCAQA write 0x02FF; firing order 1-4-2-5-3-6 at 1:2BB0, again at 1:2C3D; two groups of three, 1:2BBF = 00 00 00 02 02 02 with group count 1:3717 = 02, which are the two banks by INFERENCE [ATD])", label = "FACT", src = "S-ATD, S-ROM" }
+ignition = { v = "EDIS-6, strong INFERENCE: one spark-angle pulse on HSO8 (slots 0x11/0x13, 0:3079-31C0), width 0x604 (1540 us) less 6.4 us per count (25.6 us per degree), 0x504 when the underspeed flag R5F bit 2 is set; a low-speed block switched on by 1:3EF0 = 01 makes the word exactly 0x0800 and sets R6C bit 6 when the crank flag R5F bit 7 is set, or when R6C bit 6 is clear and R77 is below 1:3EEC = 0x0898, and adds 0x800 to the word while R6C bit 6 is set and R77 is below 1:3EEE = 0x1388 (0:30B7-0:30DB; 550 and 1250 rpm, INFERENCE from R77 = rpm x 4); what the receiver does with these words is not traced yet: the constants and paths are FACT and match Ford's SAW coding. No per-coil driver output was found. Whether the EDIS function is a separate module, and the coil count, are UNKNOWN (hardware); the manual gives waste-spark coil pairs [WM97]. HSO9 is off (1:3F04 = 00, 0:2C38) [ATD]", label = "INFERENCE", src = "S-ATD, S-ROM, S-WM97" }
+fuel_metering = { v = "MAF, strong INFERENCE: P0102/P0103 and P1100/P1101 in the fault-code table, P1101 set at 0:6938 and 8:322A, no MAP codes (P0105-P0108); air per cylinder = flow / (rpm x cylinders) at 9:8B0B; MAF transfer pairs at 1:22A8, walked at 0:3320-0:3369. Sequential injection on HSO0-5, channel = cylinder - 1 (FACT, 0:3D0B and 0:3D3A) [ATD]", label = "INFERENCE", src = "S-ATD, S-ROM" }
+injection = { v = "sequential: one injector per cylinder on HSO0-5, channel = cylinder - 1 (open 0:3D0B ad3b Rd,Rb2,20; close 0:3D3A); the fuel cut at 0:3AD0-3AF1 stops the injectors above the limit at 1:6450 = 1:6452 = 0x1B58 (7000 rpm; the rpm unit is INFERENCE)", label = "FACT", src = "S-ATD, S-ROM" }
+transmission_control = { v = "none in this calibration (INFERENCE): the transmission-type byte 1:36F4 = 02 takes every branch without automatic inputs and the automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic code (P0731-P0734, P0741, shift solenoids at 8:A16B and 8:A1D1, gear-to-solenoid tables 1:2102 and 1:2132) is present as shared family code, and task 81's gear-indexed lookups run whatever the gearbox (FACT); what their outputs do on a manual car is not traced", label = "INFERENCE", src = "S-ATD, S-ROM" }
+lookups = { v = "byte functions 8:26BA/26AA/26B5/26B0 and word functions 8:271D/270D/2718/2713 (unsigned, x signed, y signed, both), 4 inline bytes read by 8:276E (word 1 bits 13-15 pick Rf0+2n, bits 0-12 the offset; word 2 the input address); register entry 8:26C1 (byte) and 8:2724 (word), R36 = function, R38 = input; 2-D byte tables 8:2814/280F (8.8 indexes) and 8:2802/27FD (4.4), R3C = table, R38 = columns, row-major, bilinear, no header; calibration bases copied at 8:F062 from 8:2062 (Rf0 = 2060 ... Rfe = 63F4, bank 1)", label = "FACT", src = "S-ATD, S-ROM" }
+dcl = { v = "'no' by the window-scan rule in one idle start-up run (5,964,877 instructions, 180 watchdog resets, 2026-11-23): no access to the CART control registers was seen; the only CART-range accesses are 1220/1222, on a page also used as RAM. The run kept restarting and never reached 0:5A1D, the EBC helper that statically uses 0F00/0F01 (the EBC on an 81C66, as the PATS query uses it)", label = "FACT", src = "S-RUN, S-WS, S-ROM" }
+duce = { v = "DUCE/HLOS window 0F40-0F6E used (DCO0-7 at 0F40-0F5E and HLOS 0F61-0F6E written by start-up code)", label = "FACT", src = "S-RUN, S-WS" }
+pats = { v = "PATS by a query to a separate module, in CDAN4's design (INFERENCE by the match below; the code paths are FACT from a static trace, nothing has run). Query descriptor 1:7F3A = 8E 52 43 97 00 91 BE 35 (header 43 97, callback 0:35BE); the callback reads EBC register 0x00 through helper 0:5A1D (0F00/0F01), accepts 00, 01 or 7F into 0x08F6 and clears 0x08AA bit 4; retry cycler 72/52/32 at 0:4D7C; state 0x08F4 (0-4, CDAN transitions at 0:4806-0:495E, timeout 0x400, wait cal [Rf6+1A] = 1:36F8 = 500, first-poll cal [Rf0+8] = 1:2068 = 8); verdict 0x08F5 sent in descriptor 1:7F33 = 8C 02 41 93 21 F5 08; P1260 and U1451 words at 1:7B52/1:7B54. Unlike CDAN4, the switch is cal byte 1:2067 ([Rf0+7]; Rf0 = 0x2060 from the table at 8:2062, loaded at 8:F062), read at 8:238E (boot), 0:47D4 (task head) and 0:3AEB (cut gate); it is 01, so PATS is on. R60 bit 3 is set at 0:48A4 (the task), 0:47EF (when R58 bit 7 is set, which also sets the counter to 4 at 0:4802) and 8:2397 (boot). Boot keeps it set when the start counter 0x08F7 is 4 or more, else clears it and counts up; authorising (0:4859-0:485C) clears R60 bit 3 and the counter. With R60 bit 3 set and the switch on, the gate at 0:3AE5-0:3AF1 sets R82 bit 6 (R60 bit 2 also sets it). INFERENCE: R60 bit 3 is the immobilised flag, and the image can start immobilised after 4 starts without an answer if 0x08F7 survives power-off. What R82 bit 6 stops, what R58 bit 7 means and whether 0x08F7 is in KAM are not traced. VID byte 9:FF13 = 00; its readers were not traced. Emulator (untested): patch 1:2067 to 00 and restore the zero code checksum, or hold 0x08F6 = 0x7F and 0x08F7 = 0", label = "INFERENCE", src = "S-PATS, S-ROM" }
+
+[catalogue]
+family = "EEC-V"
+row = 64
+section = "eecv"
+strategy_name = { v = "ATAFF (VID text ATAFFE2.HEX; read as strategy ATAFF plus calibration E2, as NGICA2Z is read; no source lists ATAFF)", label = "INFERENCE", src = "S-ROM" }
+catch_codes = { v = "RUTH (from the folder and the file name; no label, listing or VID field gives it. It has the shape of a Ford of Europe catch code, a four-letter word like RARE on the -MF module [A24] and DUNE on the 1.8 TD -JC module [WECU], so it is less likely to be only the uploader's name for the dump)", label = "INFERENCE", src = "S-RD, S-CAT, S-A24, S-WECU" }
+emulator_support = { v = "EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. RUTH passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs)", label = "FACT", src = "S-EV" }
+census = "5472 instructions: bank 0 3083, bank 1 44, bank 8 909, bank 9 1436; ROMBANK 0:47, 1:81, 8:10, 9:7; code in banks 0, 8 and 9 (sha prefixes bank 0 6a589cea, bank 8 b858f100; bank 9 code 9:2000-FEFF e0cba898); no bank matches any other EEC-V image [EVC][RUN]"
+notes = [
+  "Owner-supplied from eecforum; the download URL was not recorded [RD]. The dump held bank 1 only to 1:DFFF; 1:A000-DFFF of the dump is all FF, which supports the INFERENCE that the missing 8 KB was blank on the module [RD][ROM].",
+  "The VID VIN field (9:FF80) holds 11 characters padded with spaces, not the 17 the RZASA, RZAU1 and MPAL6 images hold; it reads as a Ford of Europe VIN without its first six characters [ROM][WMP]. The serial is not reproduced here.",
+  "9:FF95 holds '*0R0' (FACT, bytes); its meaning is UNKNOWN. 9:FFFD-FFFF = 11 D4 91 [ROM].",
+  "The nearest existing banks are far off: bank 0 differs from NGIC9 12AF in 37342 bytes, bank 8 from NGICA 22VA in 56000, bank 9 from NGIC9 12ZE in 28802 [RUN].",
+  "CoreTuning lists strategy ATAN0 for the 1998 Contour, Mondeo and Mystique 2.0 and 2.5 [CT]; ATAFF shares the AT prefix but no list names it. Moates offers ATAN0.def only [MS].",
+  "A European-market EEC-V image with the CDAN-style PATS query; [PATS] section 4 leaves open whether European modules use SCP [ROM].",
+  "The census's 8061 reset-path walk stops at 8:21E5 (a ROMBANK prefix, 0x10) after 151 instructions; a boot through banking to the I/O-expander poll has not been tested for RUTH [EVC].",
+  "Engine traced statically on 2026-11-24 (nothing run) [ATD]: six cylinders, firing order 1-4-2-5-3-6, sequential injectors on HSO0-5, one EDIS-style spark pulse on HSO8, MAF. Verdict: the owner's 'Mondeo 2.5 V6' is supported (INFERENCE). Apart from the HSO0-5 interrupt mask, every six-cylinder fact is a calibration value read by generic 4/6/8-cylinder code.",
+  "Other ROM facts [ATD]: upstream HO2S tests for both banks (P1131/P1132 and P1151/P1152; the bank-2 tests run because the group count 1:3717 = 02 gates them at 0:5D42-0:5D57 and 0:5E08-0:5E12, so they read the cylinder-group byte again and are not separate evidence); catalyst monitor call sites P0420 (0:94E8) and P0430 (0:9500), whose enable (R89 bit 0 at 0:94DF; 1:273A compares at 0:951E and 0:95BB) is not traced yet; an intake-runner (IMRC) monitor, P1512-P1520, P1537 and P1538 at 8:EC77, reading one runner input (1:236D = 00); one knock sensor (only P0325/P0326 are set, INFERENCE); a 7000 rpm fuel cut (1:6450), near the manual's 6925 rpm speed limit [WM97].",
+  "Oxygen sensors: cal byte 1:273A = 00 forces the downstream lack-of-switch tests P1137, P1138, P1157 and P1158 to their clear path (states 5 and 6 at 0:5D5A-0:5D89 and 0:5E3D-0:5E72, verdict 0:5FBA-0:601D), so this calibration runs no downstream HO2S test (FACT) [ATD]. So no downstream sensor is fitted: two HO2S, one per bank (INFERENCE), as the manual gives [WM97]. Reading the values of 1:273A as 0 none, 1 or 2 downstream sensors, 3 another mode is INFERENCE from its uses (about 25 compare sites).",
+  "Cal byte 1:25CC = 02 selects the 18 MHz crystal table here (1:857E of 1:857E/85DA/8636, scaled 18 : 21 : 24, INFERENCE); the RZASA notes read the same byte as a cylinder count, which it is not in RUTH [ATD].",
+  "The lookup census found 488 calibration lookup structures at 547 call sites; each has a draft entry (466 functions, 115 tables) in ataff-definition/definitions-draft.toml, which no loader reads until EEC-V V3 [ATD].",
+]
+
+[profile]
+capabilities = []

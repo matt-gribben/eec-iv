@@ -33,7 +33,7 @@ fam = [r[1] for r in rows]
 assert fam.count("EEC-IV") == 55 and fam.count("EEC-V") == 15, (fam.count("EEC-IV"), fam.count("EEC-V"))
 for r in rows:
     k, f = r[0], r[1]
-    assert re.fullmatch(r"v3-[0-9a-f]{16}", k) if f == "EEC-IV" else k.startswith("eecv-"), k
+    assert re.fullmatch(r"v3-[0-9a-f]{16}", k), k
 
 label_cols = [i for i, c in enumerate(header) if c.endswith("_label")]
 for i in label_cols:
