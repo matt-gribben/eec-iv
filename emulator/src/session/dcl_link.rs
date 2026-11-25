@@ -314,9 +314,9 @@ pub(super) fn reply_value(b: &BlockRec, kind: Option<DclReply>) -> Value {
 impl Session {
     /// The DCL profile for its callers, the `dcl_*` commands (each names its gate site), or the
     /// §6.4 refusal for `what`.
-    pub(super) fn dcl_profile(&self, what: &str) -> Result<&'static DclProfile, String> {
-        let p = self.need(Capability::Dcl, what, "")?;
-        Ok(p.dcl.as_ref().expect("declared with the capability"))
+    pub(super) fn dcl_profile(&self, what: &str) -> Result<DclProfile, String> {
+        let l = self.need(Capability::Dcl, what, "")?;
+        Ok(l.profile.dcl.clone().expect("declared with the capability"))
     }
 
     /// The attached link's CART, or the refusal for `what`.
@@ -330,7 +330,7 @@ impl Session {
 
     /// The link must be in CART mode (after the handshake), and not paused.
     pub(super) fn dcl_cart_mode(&self, what: &str) -> Result<u32, String> {
-        let p = self.dcl_profile(what)?;
+        let p = &self.dcl_profile(what)?;
         let c = self.dcl_cart(what)?;
         check(!c.uart_mode(), || format!("{what}: the link is in UART mode (send dcl_handshake first)"))?;
         check(!dcl::is_paused(c), || format!("{what}: {}", pause_text(p, &self.st().cpu)))?;
@@ -366,7 +366,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_attach".
     pub(super) fn dcl_attach(&mut self) -> Response {
-        let p = self.dcl_profile("dcl_attach")?;
+        let p = &self.dcl_profile("dcl_attach")?;
         self.dcl_powered("dcl_attach")?;
         check(self.st().link.is_none(), || "dcl_attach: the DCL link is already attached".into())?;
         self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
@@ -411,7 +411,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_handshake".
     pub(super) fn dcl_handshake(&mut self) -> Response {
-        let p = self.dcl_profile("dcl_handshake")?;
+        let p = &self.dcl_profile("dcl_handshake")?;
         self.dcl_powered("dcl_handshake")?;
         let c = self.dcl_cart("dcl_handshake")?;
         // CART mode with a CCR the strategy wrote (not the hardware-reset 0x00, which start-up
@@ -451,7 +451,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_send".
     pub(super) fn dcl_send(&mut self, msg: DclMessage) -> Response {
-        let p = self.dcl_profile("dcl_send")?;
+        let p = &self.dcl_profile("dcl_send")?;
         self.dcl_powered("dcl_send")?;
         let c = self.dcl_cart("dcl_send")?;
         match msg {
@@ -497,7 +497,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_command".
     pub(super) fn dcl_command(&mut self, code: u8, nibble: u8, param: u16) -> Response {
-        let p = self.dcl_profile("dcl_command")?;
+        let p = &self.dcl_profile("dcl_command")?;
         self.dcl_powered("dcl_command")?;
         self.dcl_cart_mode("dcl_command")?;
         check(nibble <= 0xF && param <= 0x0FFF, || "dcl_command: nibble is 0-15 and param 0-4095".into())?;
@@ -566,7 +566,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_baud".
     pub(super) fn dcl_baud(&mut self, baud: u32) -> Response {
-        let p = self.dcl_profile("dcl_baud")?;
+        let p = &self.dcl_profile("dcl_baud")?;
         self.dcl_powered("dcl_baud")?;
         self.dcl_cart_mode("dcl_baud")?;
         let bits = crate::ledger::DCL_RATES.iter().position(|&b| b == baud).ok_or_else(|| format!("dcl_baud: baud is 2400, 4800, 9600 or 19200, not {baud}"))? as u8;
@@ -582,7 +582,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_pids".
     pub(super) fn dcl_pids(&mut self, rows: Vec<Vec<u8>>) -> Response {
-        let p = self.dcl_profile("dcl_pids")?;
+        let p = &self.dcl_profile("dcl_pids")?;
         self.dcl_powered("dcl_pids")?;
         self.dcl_cart_mode("dcl_pids")?;
         check(rows.iter().any(|r| !r.is_empty()), || "dcl_pids: no PID in the map".into())?;
@@ -636,7 +636,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_faults".
     pub(super) fn dcl_faults(&mut self) -> Response {
-        let p = self.dcl_profile("dcl_faults")?;
+        let p = &self.dcl_profile("dcl_faults")?;
         self.dcl_powered("dcl_faults")?;
         let baud = self.dcl_cart_mode("dcl_faults")?;
         let r = self.with_dcl(|d, m| d.read_faults(m));
@@ -662,7 +662,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_koeo".
     pub(super) fn dcl_koeo(&mut self, max_blocks: Option<usize>, numberless: Option<Numberless>) -> Response {
-        let p = self.dcl_profile("dcl_koeo")?;
+        let p = &self.dcl_profile("dcl_koeo")?;
         self.dcl_powered("dcl_koeo")?;
         let baud = self.dcl_cart_mode("dcl_koeo")?;
         let koer = self.dcl_predict(p, "dcl_koeo")?;
@@ -758,7 +758,7 @@ impl Session {
 
     // Gate: CONSUMERS[dcl] "session dcl_frames".
     pub(super) fn dcl_frames(&self, last: Option<usize>) -> Response {
-        let p = self.dcl_profile("dcl_frames")?;
+        let p = &self.dcl_profile("dcl_frames")?;
         self.dcl_cart("dcl_frames")?;
         let n = last.unwrap_or(1);
         check((1..=MAX_DCL_FRAMES).contains(&n), || format!("dcl_frames: last must be 1 to {MAX_DCL_FRAMES}"))?;

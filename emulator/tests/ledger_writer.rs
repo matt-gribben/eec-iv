@@ -76,7 +76,7 @@ fn walk(image: &[u8]) -> (eec_emu::Cpu, identity::CodeMap, identity::Identity) {
 fn round_trip_public_image_in_temp() {
     let t = TempDir::new("a9p");
     let Some((rom, bytes)) = t.copy("d444a58c/roms/A9P.BIN", "A9P.BIN") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap();
     assert_eq!((w.form, w.path.clone()), (Form::Base, t.0.join("A9P.ledger.toml")));
     assert_eq!(t.files(), ["A9P.BIN", "A9P.code.sig", "A9P.ledger.toml"]);
     let l = reload(&w.path);
@@ -103,7 +103,7 @@ fn round_trip_public_image_in_temp() {
 fn round_trip_gufb_image_as_base() {
     let t = TempDir::new("gufb-base");
     let Some((rom, bytes)) = t.copy("GUFB/roms/A9L.bin", "A9L.bin") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), true).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), true).unwrap();
     assert_eq!(w.form, Form::Base, "force_base");
     let l = reload(&w.path);
     assert_eq!(l.key, common::gufb_key());
@@ -117,7 +117,7 @@ fn round_trip_gufb_image_as_base() {
 fn extends_for_a_known_key() {
     let t = TempDir::new("extends");
     let Some((rom, bytes)) = t.copy("GUFB/roms/A9L.bin", "A9L-copy.bin") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), false).unwrap();
     assert_eq!((w.form, t.files()), (Form::Extends, vec!["A9L-copy.bin".to_string(), "A9L-copy.ledger.toml".into()]), "no code.sig for an extends ledger");
     let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
     assert_eq!(child.extends, common::gufb_key().to_string());
@@ -129,7 +129,7 @@ fn extends_for_a_known_key() {
 
     // A file named as a GUFB member's id gets another id, so the merge is not refused.
     let Some((rom, bytes)) = t.copy("GUFB/roms/A9M.BIN", "A9M.BIN") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), false).unwrap();
     let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
     assert!(common::gufb().member("a9m").is_some());
     assert_eq!(child.members.ids(), ["a9m-2"]);
@@ -149,7 +149,7 @@ fn unknown_image_base_ledger() {
     let (_, _, id) = walk(&bytes);
     assert!(id.verdict.is_ok());
     assert_ne!(id.key(), common::gufb_key());
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), false).unwrap();
     assert_eq!(w.form, Form::Base, "no library ledger has the key");
     let l = reload(&w.path);
     assert_eq!(l.key, id.key());
@@ -163,7 +163,7 @@ fn unknown_image_base_ledger() {
 fn eecv_image_writes_a_ledger_and_signature() {
     let t = TempDir::new("eecv");
     let Some((rom, bytes)) = t.copy("NGIC9/roms/12AF_NGIC9A5.256k.bin", "12AF_NGIC9A5.256k.bin") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap();
     assert_eq!((w.form, t.files()), (Form::Base, vec!["12AF_NGIC9A5.256k.bin".to_string(), "12AF_NGIC9A5.256k.code.sig".into(), "12AF_NGIC9A5.256k.ledger.toml".into()]));
     let l = reload(&w.path);
     let id = identity::identify(&eec_emu::machine_with_rom(&bytes).unwrap().bus);
@@ -176,7 +176,7 @@ fn eecv_image_writes_a_ledger_and_signature() {
     // With the library, the ledger of the image's key is extended.
     let t = TempDir::new("eecv-lib");
     let Some((rom, bytes)) = t.copy("NGIC9/roms/12AF_NGIC9A5.256k.bin", "NGIC9A5.bin") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), false).unwrap();
     assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Extends, "NGIC9A5.ledger.toml"));
     let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
     let parent = common::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap();
@@ -190,7 +190,7 @@ fn nothing_written_for_a_bad_verdict_or_unloadable_image() {
     for (name, bytes) in [("FF.bin", vec![0xFF; 0x8000]), ("one.bin", vec![0x00]), ("empty.bin", Vec::new())] {
         let rom = t.0.join(name);
         std::fs::write(&rom, &bytes).unwrap();
-        let e = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap_err();
+        let e = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap_err();
         assert!(!e.is_empty(), "{name}");
         assert!(base_ledger(&bytes, name).is_err(), "{name}");
     }
@@ -212,7 +212,7 @@ fn never_overwrites() {
     let first = write_beside(&rom, &lt).unwrap();
     let text = std::fs::read_to_string(&first).unwrap();
     assert_eq!(write_beside(&rom, &lt), Err(WriteError::Exists(first.clone())));
-    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), true).unwrap_err();
+    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), true).unwrap_err();
     assert_eq!(e, format!("a ledger is already beside the image: {}", first.display()));
     assert_eq!(std::fs::read_to_string(&first).unwrap(), text, "unchanged");
 }
@@ -225,17 +225,17 @@ fn shared_ledger_of_another_strategy_is_passed_over() {
     let t = TempDir::new("shared");
     let Some((rom, bytes)) = t.copy("GUFB/roms/A9L.bin", "A9L.bin") else { return };
     std::fs::copy(common::corpus().join("d444a58c/ledger.toml"), t.0.join("ledger.toml")).unwrap();
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap();
     assert_eq!((w.form, w.path), (Form::Base, t.0.join("A9L.ledger.toml")));
     let t = TempDir::new("shared-gufb");
     let Some((rom, bytes)) = t.copy("GUFB/roms/A9L.bin", "A9L.bin") else { return };
     std::fs::copy(common::corpus().join("GUFB/ledger.toml"), t.0.join("ledger.toml")).unwrap();
     std::fs::copy(common::corpus().join("GUFB/code.sig"), t.0.join("code.sig")).unwrap();
-    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap_err();
+    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap_err();
     assert_eq!(e, format!("a ledger is already beside the image: {}", t.0.join("ledger.toml").display()));
     // A repository image: its strategy folder's ledger is beside it (`roms/../ledger.toml`).
     let repo = common::corpus().join("GUFB/roms/A9L.bin");
-    let e = write_ledger_for(&repo, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap_err();
+    let e = write_ledger_for(&repo, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap_err();
     assert!(e.starts_with("a ledger is already beside the image: ") && e.ends_with("GUFB/ledger.toml"), "{e}");
 }
 
@@ -251,7 +251,7 @@ fn read_only_folder_is_reported() {
     }
     let lt = base_ledger(&bytes, "A9P.BIN").unwrap();
     assert_eq!(write_beside(&rom, &lt), Err(WriteError::ReadOnly(t.0.clone())));
-    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap_err();
+    let e = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap_err();
     assert_eq!(e, format!("cannot write beside the image: {} is read-only", t.0.display()));
     assert_eq!(t.files(), ["A9P.BIN"]);
 }
@@ -339,13 +339,13 @@ fn only_an_immediate_load_is_a_constant() {
 fn p3m_extends_its_stub_or_gets_a_base_ledger() {
     let t = TempDir::new("p3m");
     let Some((rom, bytes)) = t.copy("P3MA/roms/P3M.bin", "P3M.bin") else { return };
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(common::library()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((common::library()).clone()), false).unwrap();
     assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Extends, "P3M.ledger.toml"));
     let child = ExtendsFile::parse(&std::fs::read_to_string(&w.path).unwrap(), &w.path.display().to_string()).unwrap();
     let p3ma = common::library().ledgers.iter().find(|l| l.strategy == "P3MA").unwrap();
     assert_eq!(StrategyLedger::with_parent(&child, p3ma).unwrap().key, p3ma.key);
     std::fs::remove_file(&w.path).unwrap();
-    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary(Registry::empty()), false).unwrap();
+    let w = write_ledger_for(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone()), false).unwrap();
     assert_eq!((w.form, w.path.file_name().unwrap().to_str().unwrap()), (Form::Base, "P3M.ledger.toml"));
     let l = reload(&w.path);
     assert_eq!((l.key, l.description.feature("processor").and_then(|f| f.v.as_deref())), (p3ma.key, Some("8065 code in a 56 KB single-bank image")));

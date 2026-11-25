@@ -220,7 +220,7 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
 #[test]
 fn sensor_curves_match_the_stock_rom_tables() {
     let Some(rom) = common::a9l_image() else { return };
-    let e = common::gufb_ref().engine();
+    let e = common::gufb().profile.engine.as_ref().expect("GUFB declares engine");
     let at = |cpu_addr: usize| cpu_addr - 0x2000;
     for (i, &(x, y)) in e.thermistor.raw.iter().enumerate() {
         let o = at(0x8DB0) + 2 * i;

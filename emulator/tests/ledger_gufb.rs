@@ -144,7 +144,7 @@ fn repo_library_loads() {
     }
 }
 
-fn gufb() -> &'static StrategyLedger {
+fn gufb() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(common::gufb_key()).unwrap()
 }
 
@@ -616,8 +616,10 @@ fn phase_flags_match_the_plan() {
 /// ledger's `cal:` curves can be compared with it after the stub was deleted.
 mod old_stub {
     use eec_emu::defs::{Axes, Ledger, LedgerCurve, Width};
-    pub static LEDGER: Ledger = Ledger { catch: "A9L", strategy: "GUFB", curves: &CURVES };
-    static CURVES: [LedgerCurve; 5] = [
+    pub fn ledger() -> Ledger<'static> {
+        Ledger { catch: "A9L", strategy: "GUFB", curves: CURVES.to_vec() }
+    }
+    static CURVES: [LedgerCurve<'static>; 5] = [
         LedgerCurve {
             addr: 0x8DE2,
             role: "maf.curve",
@@ -713,10 +715,10 @@ fn si_points(c: &eec_emu::defs::LedgerCurve) -> (Vec<f64>, Vec<f64>) {
 #[test]
 fn cal_curves_equal_the_old_stub() {
     let a9l_ledger = common::gufb_cal();
-    let (old, new) = (&old_stub::LEDGER, &a9l_ledger);
+    let (old, new) = (&old_stub::ledger(), &a9l_ledger);
     assert_eq!((new.catch, new.strategy), (old.catch, old.strategy));
     assert_eq!(new.curves.len(), old.curves.len());
-    for o in old.curves {
+    for o in &old.curves {
         let n = new.curve_at(o.addr).unwrap_or_else(|| panic!("no curve at 0x{:04X}", o.addr));
         assert_eq!((n.role, n.axes, n.width, n.y_signed, n.raw), (o.role, o.axes, o.width, o.y_signed, o.raw), "0x{:04X}", o.addr);
         assert_eq!(n.x_scale.to_bits(), o.x_scale.to_bits(), "0x{:04X}", o.addr);
@@ -730,7 +732,7 @@ fn cal_curves_equal_the_old_stub() {
             assert_eq!(ny, oy, "0x{:04X} y", o.addr);
         }
     }
-    let (o, n) = (defs_set().build("a9l-stock", &[&old_stub::LEDGER]).unwrap(), defs_set().build("a9l-stock", &[&a9l_ledger]).unwrap());
+    let (o, n) = (defs_set().build("a9l-stock", &[&old_stub::ledger()]).unwrap(), defs_set().build("a9l-stock", &[&a9l_ledger]).unwrap());
     let (oh, nh) = (&o.hardware, &n.hardware);
     for (name, a, b) in [("maf", &oh.maf, &nh.maf), ("idle_air", &oh.idle_air, &nh.idle_air), ("bp", &oh.bp, &nh.bp), ("thermistor", &oh.thermistor, &nh.thermistor)] {
         assert_eq!(a, b, "{name}");
@@ -983,7 +985,7 @@ use eec_emu::session::PlantKind;
 const CAPS_LINE: &str = "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]";
 
 /// A registry holding only the GUFB ledger with the capabilities `keep` declares.
-fn registry_with(keep: &[Capability]) -> &'static Registry {
+fn registry_with(keep: &[Capability]) -> std::sync::Arc<Registry> {
     let text = common::gufb_text();
     assert_eq!(text.matches(CAPS_LINE).count(), 1);
     let names: Vec<String> = keep.iter().map(|c| format!("\"{}\"", c.name())).collect();
@@ -1027,7 +1029,7 @@ fn each_capability_gates_exactly_its_consumers() {
         };
         let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c) && *c != Capability::Dcl).collect();
         let reg = registry_with(&keep);
-        let mut s = Session::with_registry(reg);
+        let mut s = Session::with_registry((reg).clone());
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         let caps: Vec<&str> = info.get("capabilities").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
         assert_eq!(caps, keep.iter().map(|c| c.name()).collect::<Vec<_>>(), "without {cap}");
@@ -1121,7 +1123,7 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("strategy".to_string(), false));
     let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && *c != Capability::Dcl).collect();
-    let mut s = Session::with_registry(registry_with(&keep));
+    let mut s = Session::with_registry((registry_with(&keep)).clone());
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("power".to_string(), true));
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
@@ -1130,7 +1132,7 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     use eec_emu::phase::PhaseSource;
     use eec_emu::routine::{BenchHost, RoutineHost};
     assert_eq!(RoutineHost::phase(&s).unwrap().source, PhaseSource::Plant);
-    let bench = |l: &'static StrategyLedger| BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(l).unwrap());
+    let bench = |l: &std::sync::Arc<StrategyLedger>| BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(l).unwrap());
     assert_eq!(bench(common::gufb()).phase().unwrap().source, PhaseSource::Strategy);
     assert_eq!(bench(&registry_with(&keep).ledgers[0]).phase().unwrap().source, PhaseSource::Plant);
     // The fuel pump is read through the phase profile only: not available when estimated.
@@ -1253,7 +1255,7 @@ fn ledger_command_returns_the_file() {
     // GUFB alone: in the whole library LA3 and A9L2 verify to their stubs.
     for (rel, related) in [("T23B/roms/openeec-la3-la3.bin", false), ("e449c592/roms/A9L2_220405.bin", true)] {
         let Some(rom) = common::required(rel) else { return };
-        let mut s = Session::with_registry(common::gufb_only());
+        let mut s = Session::with_registry((common::gufb_only()).clone());
         s.execute(Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap();
         let v = s.ledger_value().unwrap();
         let Value::Map(m) = &v else { panic!() };
@@ -1330,7 +1332,7 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
     let l = StrategyLedger::parse(&text, &common::gufb().source, common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
     let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && *c != Capability::Dcl).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
-        let mut s = Session::with_registry(reg);
+        let mut s = Session::with_registry((reg).clone());
         s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         let r = s.execute(Command::SetPipRpm { rpm: 1500.0, pips_per_rev: None }).unwrap();
         assert_eq!(r.get("pips_per_rev").and_then(Value::as_i64), Some(want));
@@ -1386,7 +1388,7 @@ fn cal_views_need_the_cal_capability() {
 /// key. They are queries: loading an image and asking again logs nothing.
 #[test]
 fn strategy_commands_answer_without_an_image() {
-    let mut s = Session::with_registry(common::gufb_only());
+    let mut s = Session::with_registry((common::gufb_only()).clone());
     let v = s.strategies_value().unwrap();
     let list = v.get("strategies").and_then(Value::as_list).unwrap();
     assert_eq!(list.len(), 1);

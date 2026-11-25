@@ -53,7 +53,7 @@ const LUG_FULL: u16 = 0xCE87;
 /// The fixed offset of ANY1's SAW encoding against the EDIS decode, degrees.
 const OFFSET: f64 = 4.0 / 25.6;
 
-fn any1() -> &'static StrategyLedger {
+fn any1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
 }
 

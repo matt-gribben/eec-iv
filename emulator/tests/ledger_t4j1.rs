@@ -12,7 +12,7 @@ use eec_emu::{ledger::StrategyLedger, Cpu};
 /// T4J1's strategy key.
 const T4J1: &str = "v3-e708e5b1cf7b8d36";
 
-fn t4j1() -> &'static StrategyLedger {
+fn t4j1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(T4J1.parse().unwrap()).expect("the T4J1 ledger")
 }
 
@@ -31,7 +31,7 @@ fn real() -> String {
 
 fn session() -> Option<Session> {
     let rom = image()?;
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     Some(s)
 }

@@ -12,7 +12,7 @@ use eec_emu::{ledger::StrategyLedger, Cpu};
 /// ANTI's strategy key.
 const ANTI: &str = "v3-39262206ff495d80";
 
-fn anti() -> &'static StrategyLedger {
+fn anti() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(ANTI.parse().unwrap()).expect("the ANTI ledger")
 }
 
@@ -31,7 +31,7 @@ fn real() -> String {
 
 fn session() -> Option<Session> {
     let rom = image()?;
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     Some(s)
 }

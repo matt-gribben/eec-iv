@@ -246,7 +246,7 @@ fn main() {
         },
     };
     if write_ledger {
-        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &RegistryLibrary(registry), false) {
+        match eec_emu::library::write_ledger_for(std::path::Path::new(&args[1]), &image, &RegistryLibrary(registry.clone()), false) {
             Ok(w) => {
                 println!("ledger written ({}): {}", w.form.name(), w.path.display());
                 std::process::exit(0)
@@ -263,13 +263,13 @@ fn main() {
     let ledger = {
         let map = eec_emu::identity::code_map(&cpu.bus);
         let id = eec_emu::identity::identify_with(&cpu.bus, &map);
-        let located = locate_probe(Some(std::path::Path::new(&args[1])), &Probe::with_identity(&image, &id), &RegistryLibrary(registry));
+        let located = locate_probe(Some(std::path::Path::new(&args[1])), &Probe::with_identity(&image, &id), &RegistryLibrary(registry.clone()));
         if let Located::Mismatch { reason, .. } | Located::MismatchStop { reason, .. } = &located {
             eprintln!("note: the ledger beside the image is not used: {reason}");
         }
         located.ledger()
     };
-    if let Some(l) = ledger {
+    if let Some(l) = &ledger {
         println!("ledger: {} ({})", l.title(), l.key);
         l.machine.apply(&mut cpu);
         // The command line's choice wins over the ledger's.
@@ -277,7 +277,7 @@ fn main() {
             x.word_direct_a0 = WordDirectA0::IgnoredEvenBank;
         }
     }
-    let profile: Option<&'static Profile> = if is65 { None } else { ledger.map(|l| &l.profile) };
+    let profile: Option<&Profile> = if is65 { None } else { ledger.as_ref().map(|l| &l.profile) };
     // Gate: CONSUMERS[key_cycle] "eec-run --prerun", CONSUMERS[self_test] "eec-run --sto-bit",
     // Gate: CONSUMERS[self_test] "eec-run --koeo", CONSUMERS[bench] "eec-run --koeo".
     let kam = profile.and_then(|p| p.key_cycle.as_ref()).map(|k| k.kam.clone());

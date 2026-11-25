@@ -24,7 +24,7 @@ impl EecApp {
         self.cancel_routine("ROM opened");
         match self.machine.load(rom) {
             Ok(()) => {
-                self.labels = self.machine.labels;
+                self.labels = self.machine.labels.clone();
                 self.ad_sliders_stale = true; // the bench may have set sensor values
                 self.run = RunState::Paused;
                 self.banner = None;

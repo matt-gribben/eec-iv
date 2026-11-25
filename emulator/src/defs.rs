@@ -1310,24 +1310,24 @@ pub enum Axes {
 
 /// One ROM function a hardware curve can reference with `cal:`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LedgerCurve {
+pub struct LedgerCurve<'a> {
     pub addr: u16,
     /// The hardware path it stands in for, e.g. `maf.curve`.
-    pub role: &'static str,
+    pub role: &'a str,
     /// How its axes relate to the role's.
     pub axes: Axes,
-    pub name: &'static str,
+    pub name: &'a str,
     pub width: Width,
     pub y_signed: bool,
     /// Raw (X, Y) pairs as stored in the ROM (X descending, ending at the minimum X).
-    pub raw: &'static [(u16, u16)],
+    pub raw: &'a [(u16, u16)],
     pub x_scale: f64,
-    pub x_unit: &'static str,
+    pub x_unit: &'a str,
     pub y_scale: f64,
-    pub y_unit: &'static str,
+    pub y_unit: &'a str,
 }
 
-impl LedgerCurve {
+impl LedgerCurve<'_> {
     /// Scaled points, X ascending.
     pub fn points(&self) -> (Vec<f64>, Vec<f64>) {
         let mut x = Vec::with_capacity(self.raw.len());
@@ -1347,20 +1347,21 @@ impl LedgerCurve {
 
 /// What a strategy's calibration says about the parts: the `cal:` view of one strategy ledger
 /// (`ledger::Registry::cal_ledgers`), for its reference member's catch code.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Ledger {
+/// It borrows the registry it was made from (`'a`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ledger<'a> {
     /// Catch code, as written in `cal:<catch>`.
-    pub catch: &'static str,
-    pub strategy: &'static str,
-    pub curves: &'static [LedgerCurve],
+    pub catch: &'a str,
+    pub strategy: &'a str,
+    pub curves: Vec<LedgerCurve<'a>>,
 }
 
-impl Ledger {
-    pub fn curve_at(&self, addr: u16) -> Option<&'static LedgerCurve> {
+impl<'a> Ledger<'a> {
+    pub fn curve_at(&self, addr: u16) -> Option<&LedgerCurve<'a>> {
         self.curves.iter().find(|c| c.addr == addr)
     }
 
-    pub fn curve_for(&self, role: &str) -> Option<&'static LedgerCurve> {
+    pub fn curve_for(&self, role: &str) -> Option<&LedgerCurve<'a>> {
         self.curves.iter().find(|c| c.role == role)
     }
 }
@@ -1711,17 +1712,18 @@ S-A = "x"
 
     #[test]
     fn ledger_resolves_by_address_and_role() {
-        let maf = crate::library::tests::gufb_cal().curve_at(0x8DE2).unwrap();
+        let cal = crate::library::tests::gufb_cal();
+        let maf = cal.curve_at(0x8DE2).unwrap();
         assert_eq!(maf.role, "maf.curve");
-        assert_eq!(crate::library::tests::gufb_cal().curve_for("bp.curve").unwrap().addr, 0x8C78);
+        assert_eq!(cal.curve_for("bp.curve").unwrap().addr, 0x8C78);
         let (x, y) = maf.points();
         assert_eq!(x[0], 0.0);
         assert!((y[0] - 43.0 * 0.3168).abs() < 1e-12);
         // Thermistor Y is signed: (255, 0xEC) is −20 × 2 °F = −40 °F at the top of the counts.
-        let (_, ty) = crate::library::tests::gufb_cal().curve_for("thermistor.curve").unwrap().points();
+        let (_, ty) = cal.curve_for("thermistor.curve").unwrap().points();
         assert_eq!(*ty.last().unwrap(), -40.0);
         // ISC: 0.25 lb/min needs 39 % duty (plan §4.2, fn9256 read backwards).
-        let isc = crate::library::tests::gufb_cal().curve_for("idle_air.curve").unwrap();
+        let isc = cal.curve_for("idle_air.curve").unwrap();
         let (ix, iy) = isc.points();
         let c = Curve { origin: Origin::Part, label: Label::Fact, x_unit: "lb/min".into(), y_unit: "%".into(), x: ix, y: iy };
         assert!((c.eval(0.25) - 39.0).abs() < 0.05, "{}", c.eval(0.25));

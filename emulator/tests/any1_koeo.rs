@@ -31,7 +31,7 @@ const SEVEN: [u16; 7] = [159, 121, 522, 539, 226, 565, 556];
 /// STI (HSI 3) grounded, every other pin high.
 const STI_GROUNDED: u8 = 0xF7;
 
-fn any1() -> &'static StrategyLedger {
+fn any1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
 }
 
@@ -100,7 +100,7 @@ fn session_blocks(s: &mut Session) -> Vec<StoBlock> {
 #[test]
 fn any1_codes_through_the_session() {
     let Some(rom) = common::required(ROM) else { return };
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     s.execute(Command::SetHsi { pins: STI_GROUNDED }).unwrap();
@@ -117,7 +117,7 @@ fn any1_codes_through_the_session() {
 #[test]
 fn any1_codes_through_a_routine() {
     let Some(rom) = common::required(ROM) else { return };
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     s.set_sti(true);
     s.execute(Command::Run(RunLength::Seconds(8.0))).unwrap();
@@ -132,7 +132,7 @@ fn bench_host_decodes_an_hso_line_from_key_on() {
     let Some(rom) = common::a9l_image() else { return };
     let text = common::gufb_text().replacen("sto      = { pin = \"lso:5\"", "sto      = { pin = \"hso:9\"", 1).replacen("mil          = \"signal.sto\"\n", "", 1);
     let l = StrategyLedger::parse(&text, &common::gufb().source, common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
-    let reg: &'static Registry = Registry::from_ledgers(vec![l]);
+    let reg: std::sync::Arc<Registry> = Registry::from_ledgers(vec![l]);
     let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), EngineSim::for_ledger(&reg.ledgers[0]).unwrap());
     assert_eq!(host.cpu.bus.periph.hso_log_limit, HSO_STO_LOG_LIMIT);
     host.run_seconds(0.1);
@@ -159,7 +159,7 @@ fn bench_host_decodes_an_hso_line_from_key_on() {
 /// it), the bench plant, 5 s to write the KAM, a key cycle (without it the memory code is 512),
 /// STI grounded, 15 s. Returns the last fast block's codes split at the separator.
 fn bench_koeo(path: &str, rom: Vec<u8>) -> (Vec<u16>, Vec<u16>) {
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     let info = s.execute(Command::Load { path: path.into(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{info:?}");
     s.execute(Command::Plant(PlantKind::Bench)).unwrap();
@@ -180,7 +180,7 @@ fn any1_koeo_on_the_bench_passes() {
     let b = any1().profile.bench.as_ref().expect("ANY1 declares bench");
     assert_eq!((b.koeo_hsi_low.as_slice(), b.idm_hsi, b.koeo_idm_half_period_states), (&[4u8][..], Some(7), Some(1250)));
     assert_eq!(b.koeo_ad, [(6, 16), (7, 176), (10, 256)]);
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom.clone(), layout: None }).unwrap();
     let r = s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     assert_eq!(r.get("owned_hsi").and_then(Value::as_f64), Some(f64::from(1u8 << 4 | 1 << 7)), "{r:?}");
@@ -216,7 +216,7 @@ fn any1_koeo_without_the_idm_heartbeat_reports_226() {
 #[test]
 fn the_koeo_routine_passes_on_any1() {
     let Some(rom) = common::required(ROM) else { return };
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Bench)).unwrap();
     s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();

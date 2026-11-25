@@ -19,7 +19,8 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::defs::Refusal;
 use crate::identity::StrategyKey;
-use crate::ledger::{ExtendsFile, ExtendsMembers, Origin, Registry, StrategyGroup, StrategyLedger, StrategyRef, Where};
+use crate::ledger::{ExtendsFile, ExtendsMembers, Origin, Registry, Strategy, StrategyGroup, StrategyLedger, StrategyRef, Where};
+use std::sync::Arc;
 use crate::toml::{parse_toml, Table, Value};
 
 /// The ledger folder's path below a repository root.
@@ -593,7 +594,7 @@ pub fn write_ledger_for(rom: &Path, image: &[u8], lib: &dyn Library, force_base:
         other => other.parent(),
     };
     let lt = match parent.filter(|_| !force_base) {
-        Some(p) => extends_from(&w, &name, &stem, image.len(), p)?,
+        Some(p) => extends_from(&w, &name, &stem, image.len(), p.as_ref())?,
         None => base_from(&w, &name, &stem, image.len())?,
     };
     let path = write_beside(rom, &lt).map_err(|e| e.to_string())?;
@@ -628,7 +629,7 @@ pub fn convert_beside_group(rom: &Path, image: &[u8], lib: &dyn Library) -> Resu
     });
     let w = Walked::new(image)?;
     let lt = match lib.by_key(w.id.key()) {
-        Some(p) => extends_from(&w, &name, &stem, image.len(), StrategyRef::Ledger(p))?,
+        Some(p) => extends_from(&w, &name, &stem, image.len(), StrategyRef::Ledger(&p))?,
         None => {
             let mut lt = base_from(&w, &name, &stem, image.len())?;
             if let Some(id) = old_id.as_deref().filter(|g| g.starts_with("eecv-")) {
@@ -696,7 +697,7 @@ pub fn ledger_to_write(found: &Located, image: &[u8], file_name: &str) -> Option
     match found {
         Located::Beside { .. } | Located::BesideGroup { .. } | Located::MismatchStop { .. } => None,
         Located::Mismatch { then, .. } => ledger_to_write(then, image, file_name),
-        Located::InLibrary { parent } => Some(extends_ledger(image, file_name, *parent)),
+        Located::InLibrary { parent } => Some(extends_ledger(image, file_name, parent.as_ref())),
         Located::Unknown => Some(base_ledger(image, file_name)),
     }
 }
@@ -771,37 +772,37 @@ fn is_member(g: &StrategyGroup, sha256: &str) -> bool {
 /// Where [`locate`] looks for an image's strategy once no ledger beside the ROM gave it.
 pub trait Library {
     /// The ledger of strategy `key`.
-    fn by_key(&self, key: StrategyKey) -> Option<&'static StrategyLedger>;
+    fn by_key(&self, key: StrategyKey) -> Option<Arc<StrategyLedger>>;
     /// The EEC-V group the image is a member of (its sha256), else the group whose shared banks
     /// it holds (`docs/plans/ledger-beside-rom.md` D13).
-    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<&'static StrategyGroup>;
+    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<Arc<StrategyGroup>>;
     /// The ledger or group an extends file names (`v3-…` or `eecv-…`): never an extends file
     /// itself.
-    fn parent(&self, extends: &str) -> Option<StrategyRef<'static>>;
+    fn parent(&self, extends: &str) -> Option<Strategy>;
     /// The library's own strategy read from the file at `canonical`, so a file both beside a ROM
     /// and in a library folder is one strategy (D20).
-    fn by_source(&self, canonical: &Path) -> Option<StrategyRef<'static>>;
+    fn by_source(&self, canonical: &Path) -> Option<Strategy>;
 }
 
 /// A [`Library`] of one registry: the session, eec-bench, eec-run and the tests.
-#[derive(Clone, Copy, Debug)]
-pub struct RegistryLibrary(pub &'static Registry);
+#[derive(Clone, Debug)]
+pub struct RegistryLibrary(pub Arc<Registry>);
 
 impl Library for RegistryLibrary {
-    fn by_key(&self, key: StrategyKey) -> Option<&'static StrategyLedger> {
-        self.0.by_key(key)
+    fn by_key(&self, key: StrategyKey) -> Option<Arc<StrategyLedger>> {
+        self.0.by_key(key).cloned()
     }
 
-    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<&'static StrategyGroup> {
+    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<Arc<StrategyGroup>> {
         let gs = &self.0.groups;
-        gs.iter().find(|g| is_member(g, image_sha)).or_else(|| gs.iter().find(|g| shares_banks(g, banks)))
+        gs.iter().find(|g| is_member(g, image_sha)).or_else(|| gs.iter().find(|g| shares_banks(g, banks))).cloned()
     }
 
-    fn parent(&self, extends: &str) -> Option<StrategyRef<'static>> {
+    fn parent(&self, extends: &str) -> Option<Strategy> {
         self.0.strategy(extends)
     }
 
-    fn by_source(&self, canonical: &Path) -> Option<StrategyRef<'static>> {
+    fn by_source(&self, canonical: &Path) -> Option<Strategy> {
         self.0.by_source(canonical)
     }
 }
@@ -811,10 +812,10 @@ impl Library for RegistryLibrary {
 pub enum Located {
     /// A ledger beside the ROM that verifies against the image (the image's key is its key):
     /// a ledger, an extends ledger merged with its parent, or an orphan (its parent not found).
-    Beside { ledger: &'static StrategyLedger, path: PathBuf },
+    Beside { ledger: Arc<StrategyLedger>, path: PathBuf },
     /// An EEC-V group file beside the ROM that the image is a member of (or shares the code
     /// banks of).
-    BesideGroup { group: &'static StrategyGroup, path: PathBuf },
+    BesideGroup { group: Arc<StrategyGroup>, path: PathBuf },
     /// A shared file beside the ROM (`ledger.toml` or `group.toml`) that does not verify or does
     /// not load, so it is not used; `then` is what the lookup found after it.
     Mismatch { path: PathBuf, reason: String, then: Box<Located> },
@@ -823,7 +824,7 @@ pub enum Located {
     MismatchStop { path: PathBuf, reason: String },
     /// No ledger beside the ROM; the library holds the image's strategy (by key), else its EEC-V
     /// group (by sha256 or by shared banks).
-    InLibrary { parent: StrategyRef<'static> },
+    InLibrary { parent: Strategy },
     /// Nothing found.
     Unknown,
 }
@@ -831,29 +832,29 @@ pub enum Located {
 impl Located {
     /// The strategy found: beside the ROM, in the library, or after a shared file that did not
     /// match.
-    pub fn strategy(&self) -> Option<StrategyRef<'static>> {
+    pub fn strategy(&self) -> Option<Strategy> {
         match self {
-            Located::Beside { ledger, .. } => Some(StrategyRef::Ledger(ledger)),
-            Located::BesideGroup { group, .. } => Some(StrategyRef::Group(group)),
+            Located::Beside { ledger, .. } => Some(Strategy::Ledger(ledger.clone())),
+            Located::BesideGroup { group, .. } => Some(Strategy::Group(group.clone())),
             Located::Mismatch { then, .. } => then.strategy(),
-            Located::InLibrary { parent } => Some(*parent),
+            Located::InLibrary { parent } => Some(parent.clone()),
             Located::MismatchStop { .. } | Located::Unknown => None,
         }
     }
 
     /// The strategy ledger found ([`Located::strategy`] when it is a ledger, not a group): its
     /// profile gates the strategy-specific features.
-    pub fn ledger(&self) -> Option<&'static StrategyLedger> {
+    pub fn ledger(&self) -> Option<Arc<StrategyLedger>> {
         match self.strategy() {
-            Some(StrategyRef::Ledger(l)) => Some(l),
+            Some(Strategy::Ledger(l)) => Some(l),
             _ => None,
         }
     }
 
     /// The library strategy to extend when nothing is beside the ROM.
-    fn parent(&self) -> Option<StrategyRef<'static>> {
+    fn parent(&self) -> Option<Strategy> {
         match self {
-            Located::InLibrary { parent } => Some(*parent),
+            Located::InLibrary { parent } => Some(parent.clone()),
             _ => None,
         }
     }
@@ -877,7 +878,7 @@ impl Located {
     pub fn source(&self) -> Option<String> {
         match self {
             Located::Beside { path, .. } | Located::BesideGroup { path, .. } | Located::Mismatch { path, .. } | Located::MismatchStop { path, .. } => Some(path.display().to_string()),
-            Located::InLibrary { parent } => Some(parent.source().to_string()),
+            Located::InLibrary { parent } => Some(parent.as_ref().source().to_string()),
             Located::Unknown => None,
         }
     }
@@ -913,11 +914,11 @@ pub fn locate_probe(rom: Option<&Path>, probe: &Probe, lib: &dyn Library) -> Loc
             // after its strategy (D10).
             let at = if path.parent() == Some(dir.as_path()) { Where::Beside } else { Where::Library };
             let reason = match read_beside(&path, at, lib) {
-                Ok(s) => match verify(s, probe, &path) {
+                Ok(s) => match verify(s.as_ref(), probe, &path) {
                     Ok(()) => {
                         return match s {
-                            StrategyRef::Ledger(ledger) => Located::Beside { ledger, path },
-                            StrategyRef::Group(group) => Located::BesideGroup { group, path },
+                            Strategy::Ledger(ledger) => Located::Beside { ledger, path },
+                            Strategy::Group(group) => Located::BesideGroup { group, path },
                         };
                     }
                     Err(r) => r,
@@ -931,12 +932,12 @@ pub fn locate_probe(rom: Option<&Path>, probe: &Probe, lib: &dyn Library) -> Loc
 }
 
 fn in_library(probe: &Probe, lib: &dyn Library) -> Located {
-    let found = probe.key.and_then(|k| lib.by_key(k)).map(StrategyRef::Ledger).or_else(|| lib.group_for(&probe.sha256, &probe.banks).map(StrategyRef::Group));
+    let found = probe.key.and_then(|k| lib.by_key(k)).map(Strategy::Ledger).or_else(|| lib.group_for(&probe.sha256, &probe.banks).map(Strategy::Group));
     found.map_or(Located::Unknown, |parent| Located::InLibrary { parent })
 }
 
 /// Whether the strategy read from `path` is the image's.
-fn verify(s: StrategyRef<'static>, probe: &Probe, path: &Path) -> Result<(), String> {
+fn verify(s: StrategyRef<'_>, probe: &Probe, path: &Path) -> Result<(), String> {
     match (s, probe.key) {
         (StrategyRef::Ledger(l), Some(k)) if l.key == k => Ok(()),
         (StrategyRef::Ledger(l), Some(k)) => Err(format!("{} is the ledger of {}, and the image's strategy key is {k}", path.display(), l.key)),
@@ -950,17 +951,23 @@ fn verify(s: StrategyRef<'static>, probe: &Probe, path: &Path) -> Result<(), Str
 type Stamp = (PathBuf, Option<std::time::SystemTime>, u64);
 
 /// A file read beside a ROM, parsed once per [`Stamp`].
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Parsed {
-    Strategy(StrategyRef<'static>),
-    Extends(&'static ExtendsFile),
+    Strategy(Strategy),
+    Extends(Arc<ExtendsFile>),
 }
 
 type ParseCache = HashMap<(Stamp, bool), Result<Parsed, String>>;
-type MergeCache = HashMap<(Stamp, usize), Result<StrategyRef<'static>, String>>;
+/// Merged extends files by stamp and parent (the parent's address), each with the parent it was
+/// merged with: held, so that address names the same parent while the entry lives.
+type MergeCache = HashMap<(Stamp, usize), (Option<Strategy>, Result<Strategy, String>)>;
+
+/// Most entries either cache keeps; a full cache is emptied (the files are read again).
+const MAX_CACHED: usize = 256;
 
 /// The process-wide caches of files read beside ROMs (D20): parsed files by stamp, and extends
-/// files merged with a parent by stamp and parent. A file read again unchanged leaks nothing new.
+/// files merged with a parent by stamp and parent. A file read again unchanged is parsed once;
+/// the caches hold `Arc`s and are bounded, so nothing outlives them.
 fn caches() -> &'static Mutex<(ParseCache, MergeCache)> {
     static C: OnceLock<Mutex<(ParseCache, MergeCache)>> = OnceLock::new();
     C.get_or_init(|| Mutex::new((HashMap::new(), HashMap::new())))
@@ -984,7 +991,7 @@ fn signature_bytes(text: &str, dir: &Path) -> Vec<u8> {
 /// strategy folder's own file): the library's own strategy when `lib` holds the file, else the
 /// file parsed (once per stamp), an extends file merged with its parent from `lib` or made an
 /// orphan. The origin is [`Origin::Beside`] for a file the library does not hold.
-fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<StrategyRef<'static>, String> {
+fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<Strategy, String> {
     let canonical = std::fs::canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if let Some(s) = lib.by_source(&canonical) {
         return Ok(s);
@@ -996,7 +1003,11 @@ fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<StrategyRef<
         Some(p) => p,
         None => {
             let p = parse_beside(path, at);
-            caches().lock().unwrap_or_else(|e| e.into_inner()).0.insert((stamp.clone(), at == Where::Library), p.clone());
+            let mut c = caches().lock().unwrap_or_else(|e| e.into_inner());
+            if c.0.len() >= MAX_CACHED {
+                c.0.clear();
+            }
+            c.0.insert((stamp.clone(), at == Where::Library), p.clone());
             p
         }
     }?;
@@ -1004,31 +1015,57 @@ fn read_beside(path: &Path, at: Where, lib: &dyn Library) -> Result<StrategyRef<
         Parsed::Strategy(s) => return Ok(s),
         Parsed::Extends(x) => x,
     };
-    let parent = lib.parent(&x.extends).filter(|p| match p {
-        StrategyRef::Ledger(l) => l.extends.is_none(),
-        StrategyRef::Group(g) => g.extends.is_none(),
-    });
-    let addr = match parent {
-        Some(StrategyRef::Ledger(l)) => l as *const StrategyLedger as usize,
-        Some(StrategyRef::Group(g)) => g as *const StrategyGroup as usize,
+    let parent = top_parent(lib, &x.extends);
+    let addr = match &parent {
+        Some(Strategy::Ledger(l)) => Arc::as_ptr(l) as usize,
+        Some(Strategy::Group(g)) => Arc::as_ptr(g) as usize,
         None => 0,
     };
-    if let Some(m) = caches().lock().unwrap_or_else(|e| e.into_inner()).1.get(&(stamp.clone(), addr)).cloned() {
+    if let Some((_, m)) = caches().lock().unwrap_or_else(|e| e.into_inner()).1.get(&(stamp.clone(), addr)).cloned() {
         return m;
     }
-    let merged = match (parent, &x.members) {
-        (Some(StrategyRef::Ledger(p)), _) => StrategyLedger::with_parent(x, p).map(|l| StrategyRef::Ledger(Box::leak(Box::new(l)))),
-        (Some(StrategyRef::Group(p)), _) => StrategyGroup::with_parent(x, p).map(|g| StrategyRef::Group(Box::leak(Box::new(g)))),
-        (None, ExtendsMembers::Ledger(_)) => StrategyLedger::orphan(x).map(|l| StrategyRef::Ledger(Box::leak(Box::new(l)))),
-        (None, ExtendsMembers::Group(_)) => StrategyGroup::orphan(x).map(|g| StrategyRef::Group(Box::leak(Box::new(g)))),
+    let merged = merge(&x, parent.as_ref(), None);
+    let mut c = caches().lock().unwrap_or_else(|e| e.into_inner());
+    if c.1.len() >= MAX_CACHED {
+        c.1.clear();
     }
-    .map_err(refusal_text);
-    caches().lock().unwrap_or_else(|e| e.into_inner()).1.insert((stamp, addr), merged.clone());
+    c.1.insert((stamp, addr), (parent, merged.clone()));
     merged
 }
 
+/// The parent an extends file names, when it is not an extends file itself (one level, §4.21).
+fn top_parent(lib: &dyn Library, extends: &str) -> Option<Strategy> {
+    lib.parent(extends).filter(|p| match p {
+        Strategy::Ledger(l) => l.extends.is_none(),
+        Strategy::Group(g) => g.extends.is_none(),
+    })
+}
+
+/// `x` merged with `parent`, or made an orphan; with `origin` when given.
+fn merge(x: &ExtendsFile, parent: Option<&Strategy>, origin: Option<Origin>) -> Result<Strategy, String> {
+    match (parent, &x.members) {
+        (Some(Strategy::Ledger(p)), _) => StrategyLedger::with_parent(x, p).map(|mut l| {
+            l.origin = origin.unwrap_or(l.origin);
+            Strategy::Ledger(Arc::new(l))
+        }),
+        (Some(Strategy::Group(p)), _) => StrategyGroup::with_parent(x, p).map(|mut g| {
+            g.origin = origin.unwrap_or(g.origin);
+            Strategy::Group(Arc::new(g))
+        }),
+        (None, ExtendsMembers::Ledger(_)) => StrategyLedger::orphan(x).map(|mut l| {
+            l.origin = origin.unwrap_or(l.origin);
+            Strategy::Ledger(Arc::new(l))
+        }),
+        (None, ExtendsMembers::Group(_)) => StrategyGroup::orphan(x).map(|mut g| {
+            g.origin = origin.unwrap_or(g.origin);
+            Strategy::Group(Arc::new(g))
+        }),
+    }
+    .map_err(refusal_text)
+}
+
 /// Parses the file at `path`: an extends file, a group file (a name ending `group.toml`), else
-/// a ledger with the signature it names. Leaked: the caller caches it.
+/// a ledger with the signature it names. The caller caches it.
 fn parse_beside(path: &Path, at: Where) -> Result<Parsed, String> {
     let text = crate::bounded::read_text_max(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let group = path.file_name().is_some_and(|n| n.to_string_lossy().ends_with("group.toml"));
@@ -1036,56 +1073,33 @@ fn parse_beside(path: &Path, at: Where) -> Result<Parsed, String> {
 }
 
 /// Parses `text`, the file at `path` (read or not yet written): an extends file, a group file
-/// (`group`), else a ledger with the signature `sig` gives. Leaked.
+/// (`group`), else a ledger with the signature `sig` gives.
 fn parse_text(text: &str, path: &Path, group: bool, at: Where, origin: Origin, sig: impl FnOnce() -> Vec<u8>) -> Result<Parsed, String> {
     let source = path.display().to_string();
     if crate::ledger::extends_of(text).is_some() {
-        return ExtendsFile::parse(text, &source).map(|x| Parsed::Extends(Box::leak(Box::new(x)))).map_err(refusal_text);
+        return ExtendsFile::parse(text, &source).map(|x| Parsed::Extends(Arc::new(x))).map_err(refusal_text);
     }
     if group {
         let mut g = StrategyGroup::parse_with(text, &source, at).map_err(refusal_text)?;
         g.origin = origin;
         g.shared_banks = shared_banks(&g);
-        return Ok(Parsed::Strategy(StrategyRef::Group(Box::leak(Box::new(g)))));
+        return Ok(Parsed::Strategy(Strategy::Group(Arc::new(g))));
     }
     let mut l = StrategyLedger::parse_with(text, &source, &sig(), at).map_err(refusal_text)?;
     l.origin = origin;
-    Ok(Parsed::Strategy(StrategyRef::Ledger(Box::leak(Box::new(l)))))
+    Ok(Parsed::Strategy(Strategy::Ledger(Arc::new(l))))
 }
 
 /// The ledger `lt`, made for the ROM `rom` whose folder could not be written, held in memory
 /// for this process only ([`Origin::Memory`]): parsed as if written beside it, an extends ledger
-/// merged with its parent from `lib` (or an orphan). Each call parses (and leaks) it again.
-pub fn in_memory(rom: &Path, lt: &LedgerText, lib: &dyn Library) -> Result<StrategyRef<'static>, String> {
+/// merged with its parent from `lib` (or an orphan). Each call parses it again; the caller
+/// holds the result for as long as it needs it.
+pub fn in_memory(rom: &Path, lt: &LedgerText, lib: &dyn Library) -> Result<Strategy, String> {
     let path = rom_dir(&std::path::absolute(rom).unwrap_or_else(|_| rom.to_path_buf())).join(lt.file_name());
     let sig = lt.sig.clone().unwrap_or_default();
     match parse_text(&lt.text, &path, lt.group_style, Where::Beside, Origin::Memory, || sig)? {
         Parsed::Strategy(s) => Ok(s),
-        Parsed::Extends(x) => {
-            let parent = lib.parent(&x.extends).filter(|p| match p {
-                StrategyRef::Ledger(l) => l.extends.is_none(),
-                StrategyRef::Group(g) => g.extends.is_none(),
-            });
-            let merged = match (parent, &x.members) {
-                (Some(StrategyRef::Ledger(p)), _) => StrategyLedger::with_parent(x, p).map(|mut l| {
-                    l.origin = Origin::Memory;
-                    StrategyRef::Ledger(Box::leak(Box::new(l)))
-                }),
-                (Some(StrategyRef::Group(p)), _) => StrategyGroup::with_parent(x, p).map(|mut g| {
-                    g.origin = Origin::Memory;
-                    StrategyRef::Group(Box::leak(Box::new(g)))
-                }),
-                (None, ExtendsMembers::Ledger(_)) => StrategyLedger::orphan(x).map(|mut l| {
-                    l.origin = Origin::Memory;
-                    StrategyRef::Ledger(Box::leak(Box::new(l)))
-                }),
-                (None, ExtendsMembers::Group(_)) => StrategyGroup::orphan(x).map(|mut g| {
-                    g.origin = Origin::Memory;
-                    StrategyRef::Group(Box::leak(Box::new(g)))
-                }),
-            };
-            merged.map_err(refusal_text)
-        }
+        Parsed::Extends(x) => merge(&x, top_parent(lib, &x.extends).as_ref(), Some(Origin::Memory)),
     }
 }
 
@@ -1281,46 +1295,46 @@ impl Index {
 /// ledgers and group files the index records beside ROMs (read on demand, cached by stamp).
 /// Extends files are never parents.
 pub struct IndexLibrary {
-    pub registry: &'static Registry,
+    pub registry: Arc<Registry>,
     pub index: Index,
 }
 
 impl IndexLibrary {
     /// The file at `path` as a strategy that is not an extends file.
-    fn read(&self, path: &Path) -> Option<StrategyRef<'static>> {
+    fn read(&self, path: &Path) -> Option<Strategy> {
         let at = if path.file_name().is_some_and(|n| n == "ledger.toml" || n == "group.toml") { Where::Library } else { Where::Beside };
-        read_beside(path, at, &RegistryLibrary(self.registry)).ok().filter(|s| Kind::of(*s) != Kind::Extends)
+        read_beside(path, at, &RegistryLibrary(self.registry.clone())).ok().filter(|s| Kind::of(s.as_ref()) != Kind::Extends)
     }
 }
 
 impl Library for IndexLibrary {
-    fn by_key(&self, key: StrategyKey) -> Option<&'static StrategyLedger> {
-        self.registry.by_key(key).or_else(|| {
+    fn by_key(&self, key: StrategyKey) -> Option<Arc<StrategyLedger>> {
+        self.registry.by_key(key).cloned().or_else(|| {
             self.index.beside(Kind::Ledger, &key.to_string()).find_map(|p| match self.read(p) {
-                Some(StrategyRef::Ledger(l)) if l.key == key => Some(l),
+                Some(Strategy::Ledger(l)) if l.key == key => Some(l),
                 _ => None,
             })
         })
     }
 
-    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<&'static StrategyGroup> {
-        RegistryLibrary(self.registry).group_for(image_sha, banks).or_else(|| {
-            let gs: Vec<&'static StrategyGroup> = self.index.beside_of(Kind::Group).filter_map(|p| match self.read(p) {
-                Some(StrategyRef::Group(g)) => Some(g),
+    fn group_for(&self, image_sha: &str, banks: &[(u8, [u8; 32])]) -> Option<Arc<StrategyGroup>> {
+        RegistryLibrary(self.registry.clone()).group_for(image_sha, banks).or_else(|| {
+            let gs: Vec<Arc<StrategyGroup>> = self.index.beside_of(Kind::Group).filter_map(|p| match self.read(p) {
+                Some(Strategy::Group(g)) => Some(g),
                 _ => None,
             }).collect();
-            gs.iter().find(|g| is_member(g, image_sha)).or_else(|| gs.iter().find(|g| shares_banks(g, banks))).copied()
+            gs.iter().find(|g| is_member(g, image_sha)).or_else(|| gs.iter().find(|g| shares_banks(g, banks))).cloned()
         })
     }
 
-    fn parent(&self, extends: &str) -> Option<StrategyRef<'static>> {
+    fn parent(&self, extends: &str) -> Option<Strategy> {
         self.registry.strategy(extends).or_else(|| {
             let kind = if extends.starts_with("eecv-") { Kind::Group } else { Kind::Ledger };
-            self.index.beside(kind, extends).find_map(|p| self.read(p)).filter(|s| s.key() == extends)
+            self.index.beside(kind, extends).find_map(|p| self.read(p)).filter(|s| s.as_ref().key() == extends)
         })
     }
 
-    fn by_source(&self, canonical: &Path) -> Option<StrategyRef<'static>> {
+    fn by_source(&self, canonical: &Path) -> Option<Strategy> {
         self.registry.by_source(canonical)
     }
 }
@@ -1330,11 +1344,12 @@ impl Library for IndexLibrary {
 #[cfg(test)]
 pub(crate) mod tests {
     use crate::ledger::{Registry, StrategyLedger};
+    use std::sync::Arc;
     use std::sync::OnceLock;
 
     /// The repository's ledger folder, loaded once with [`Registry::load_dir`].
-    pub(crate) fn library() -> &'static Registry {
-        static REG: OnceLock<&'static Registry> = OnceLock::new();
+    pub(crate) fn library() -> &'static Arc<Registry> {
+        static REG: OnceLock<Arc<Registry>> = OnceLock::new();
         REG.get_or_init(|| {
             let dir = super::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).expect("the repository's ledger folder");
             Registry::load_dir(&dir).unwrap_or_else(|rs| panic!("{}", rs.iter().map(|r| r.to_string()).collect::<String>()))
@@ -1342,12 +1357,12 @@ pub(crate) mod tests {
     }
 
     /// The GUFB (A9L) ledger of [`library`].
-    pub(crate) fn gufb() -> &'static StrategyLedger {
+    pub(crate) fn gufb() -> &'static Arc<StrategyLedger> {
         library().ledgers.iter().find(|l| l.strategy == "GUFB").expect("the GUFB ledger")
     }
 
     /// GUFB's `cal:` view.
-    pub(crate) fn gufb_cal() -> crate::defs::Ledger {
+    pub(crate) fn gufb_cal() -> crate::defs::Ledger<'static> {
         library().cal_ledgers().into_iter().find(|l| l.strategy == "GUFB").expect("GUFB declares cal")
     }
 

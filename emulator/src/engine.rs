@@ -517,7 +517,8 @@ impl EngineConfig {
     /// ([`EngineConstants::for_ledger`]); the remaining engine, hardware and vehicle values are
     /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
     pub fn for_ledger(l: LedgerRef) -> EngineConfig {
-        let p = l.engine();
+        let held = l.clone();
+        let p = held.engine();
         let k = EngineConstants::for_ledger(l.ledger());
         EngineConfig {
             ledger: l,
@@ -1005,23 +1006,22 @@ impl EngineSim {
 
     /// The engine for a strategy whose ledger declares `engine`; `None` otherwise.
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
-    pub fn for_ledger(l: &'static StrategyLedger) -> Option<EngineSim> {
-        LedgerRef::new(l).map(|r| {
-            let mut e = EngineSim::new(EngineConfig::for_ledger(r));
+    pub fn for_ledger(l: &std::sync::Arc<StrategyLedger>) -> Option<EngineSim> {
+        LedgerRef::new(l.clone()).map(|r| {
             // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
             // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
             // writes in between would make the line flicker.
-            if let Some(crate::ledger::FpmLine::Ad { channel, .. }) = r.bench().fpm.as_ref().map(|f| f.line) {
-                if r.engine().driven_ad >> channel & 1 == 1 {
-                    e.bench.fpm = false;
-                }
+            let fpm_driven = matches!(r.bench().fpm.as_ref().map(|f| f.line), Some(crate::ledger::FpmLine::Ad { channel, .. }) if r.engine().driven_ad >> channel & 1 == 1);
+            let mut e = EngineSim::new(EngineConfig::for_ledger(r));
+            if fpm_driven {
+                e.bench.fpm = false;
             }
             e
         })
     }
 
     /// The engine profile it runs on.
-    fn profile(&self) -> &'static EngineProfile {
+    fn profile(&self) -> &EngineProfile {
         self.cfg.ledger.engine()
     }
 
@@ -1225,7 +1225,7 @@ impl EngineSim {
     }
 
     /// The id of the profile's ignition selector scalar (A9L: `hphidres`), if it has one.
-    pub fn ignition_selector_id(&self) -> Option<&'static str> {
+    pub fn ignition_selector_id(&self) -> Option<&str> {
         self.profile().ignition.selector.as_ref().map(|s| s.id.as_str())
     }
 
@@ -1367,7 +1367,8 @@ impl EngineSim {
         // each pulse less its own dead time, averaged over the last cycle with weights that rise
         // and fall with a pulse's age ([`PulseLog::cycle_grams`]), so a change of RPM does not
         // make the count of pulses in the cycle jump between one, two and three.
-        let prof = self.profile();
+        let held = self.cfg.ledger.clone();
+        let prof = held.engine();
         let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
@@ -1921,7 +1922,7 @@ mod tests {
     /// Returns the fuel per bank per cycle and the plant's bank count.
     fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
-        let gufb = LedgerRef::new(crate::library::tests::gufb()).unwrap();
+        let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(gufb) });
         e.ctl.ignition = ignition;
         e.ctl.hold_rpm = true;
@@ -1955,12 +1956,12 @@ mod tests {
         }
         assert!(!edis_from_rule(None, 1), "no byte read, no EDIS");
         // Through the engine: GUFB with edis_from 4, on a blank calibration with PIPsC 6.
-        let mut l = crate::library::tests::gufb().clone();
+        let mut l = StrategyLedger::clone(crate::library::tests::gufb());
         let ign = &mut l.profile.engine.as_mut().unwrap().ignition;
         ign.edis_from = Some(4);
         let (hph, pipsc) = (ign.selector.as_ref().unwrap().addr.unwrap() as usize, ign.pips_per_cycle.addr.unwrap() as usize);
-        let l: &'static crate::ledger::StrategyLedger = Box::leak(Box::new(l));
-        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l).unwrap()));
+        let l = std::sync::Arc::new(l);
+        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()));
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         cpu.bus.mem[pipsc] = 6;
         for (byte, want) in [(0u8, IgnitionKind::Tfi), (3, IgnitionKind::Tfi), (4, IgnitionKind::Edis(EdisVariant::Edis6)), (0xFF, IgnitionKind::Edis(EdisVariant::Edis6))] {
@@ -1968,7 +1969,7 @@ mod tests {
             assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "selector {byte:#04x}");
         }
         // The calibration not read: TFI whatever the bytes.
-        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) });
+        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()) });
         assert_eq!(off.ignition_kind_on(IgnitionChoice::Auto, &cpu), IgnitionKind::Tfi);
     }
 
@@ -1978,7 +1979,7 @@ mod tests {
     #[test]
     fn mode_changes_follow_the_transition_table() {
         use EngineMode::{Crank, Off, Run};
-        let gufb = LedgerRef::new(crate::library::tests::gufb()).unwrap();
+        let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
         let mut e = EngineSim::new(EngineConfig::for_ledger(gufb));
         let at = |e: &EngineSim| (e.mode(), e.state.mode_s, e.state.stalled);
         assert_eq!(at(&e), (Off, 0.0, false), "a new engine is off");
@@ -2038,10 +2039,10 @@ mod tests {
 
     /// A copy of GUFB's ledger with `edit` applied to its engine profile: a synthetic profile for
     /// the plant's profile-driven paths.
-    fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> &'static StrategyLedger {
-        let mut l = crate::library::tests::gufb().clone();
+    fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> std::sync::Arc<StrategyLedger> {
+        let mut l = StrategyLedger::clone(crate::library::tests::gufb());
         edit(l.profile.engine.as_mut().unwrap());
-        Box::leak(Box::new(l))
+        std::sync::Arc::new(l)
     }
 
     /// GUFB's profile with two injector signals, HSO 6 and 7, one per bank, each fuelling three
@@ -2053,9 +2054,9 @@ mod tests {
     /// The engine on `l` alone (a blank ROM that never runs), on the dyno at 1500 RPM with the
     /// calibration not read, the battery held at its charging volts (so the dead time is one
     /// value), attached at state 0.
-    fn dyno(l: &'static StrategyLedger) -> (Cpu, EngineSim) {
+    fn dyno(l: &std::sync::Arc<StrategyLedger>) -> (Cpu, EngineSim) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
-        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()) };
+        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()) };
         let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
         let mut e = EngineSim::new(cfg);
         (e.ctl.hold_rpm, e.ctl.rpm, e.state.rpm) = (true, 1500.0, 1500.0);
@@ -2119,7 +2120,7 @@ mod tests {
     /// cranking duty (FACT, ANY1.md section 8.7).
     #[test]
     fn isc_duty_from_an_hso_channel() {
-        let (mut cpu, mut e) = dyno(gufb_with(|e| e.isc = Pin::Hso(9)));
+        let (mut cpu, mut e) = dyno(&gufb_with(|e| e.isc = Pin::Hso(9)));
         let period = DEFAULT_STATES_PER_SECOND / 160;
         run_with(&mut cpu, &mut e, 0.6, &|_, _| Vec::new());
         assert_eq!(e.out.isc_duty, 0.0, "0 %: the pin low, no edges");
@@ -2149,7 +2150,7 @@ mod tests {
     /// one pulse's grams per cycle; the other bank, with no pulse, none.
     #[test]
     fn bank_fire_pulses_each_fuel_their_cylinders() {
-        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
         assert_eq!(e.fuelled_cylinders(), 6);
         // 1500 RPM: one revolution is 40 ms, 200,000 states; a 3 ms pulse.
         let (rev, width) = (DEFAULT_STATES_PER_SECOND * 60 / 1500, 15_000);
@@ -2160,7 +2161,7 @@ mod tests {
         assert_eq!(e.fuel_step[1], 0.0);
         assert_eq!(e.pulse_overruns, 0);
         // Without the key the same pulses give the latest pulse once per cycle, one cylinder.
-        let (mut cpu, mut a) = dyno(gufb_with(|p| (p.inj_hso, p.inj_bank) = (vec![6, 7], vec![0, 1])));
+        let (mut cpu, mut a) = dyno(&gufb_with(|p| (p.inj_hso, p.inj_bank) = (vec![6, 7], vec![0, 1])));
         assert_eq!(a.fuelled_cylinders(), 2);
         run_with(&mut cpu, &mut a, 0.5, &wave(6, rev, width));
         assert!((a.fuel_step[0] - want / 6.0).abs() < 1e-12 * want);
@@ -2176,7 +2177,7 @@ mod tests {
     /// curve is scaled to a quarter (0.23 ms).
     #[test]
     fn an_extra_pulse_adds_only_its_own_fuel() {
-        let (mut cpu, mut e) = dyno(gufb_with(|e| {
+        let (mut cpu, mut e) = dyno(&gufb_with(|e| {
             bank_fire(e);
             e.dead_time.y_scale /= 4.0;
         }));
@@ -2222,7 +2223,7 @@ mod tests {
     /// place of two whenever the RPM changed (0.52 and 1.46 of the revolutions turned here).
     #[test]
     fn bank_fire_fuel_is_smooth_through_rpm_changes() {
-        let (mut cpu, mut e) = dyno(gufb_with(bank_fire));
+        let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
         let width = 15_000;
         let g = 3.0 * pulse_grams(&e, width);
         // (state, crank revolutions) at each step's start; edges not yet applied.
@@ -2285,7 +2286,7 @@ mod tests {
             bank_fire(e);
             (e.am1, e.am2) = (Some(Pin::Lso(0)), Some(Pin::PortOut { addr: 0x092F, bit: 4 }));
         });
-        let (mut cpu, mut e) = dyno(l);
+        let (mut cpu, mut e) = dyno(&l);
         let fuel = wave(6, DEFAULT_STATES_PER_SECOND * 60 / 1500, 15_000);
         let fuel = move |from, to| {
             let mut out = fuel(from, to);
@@ -2315,8 +2316,8 @@ mod tests {
             (e.ad.tar, e.ad.sccs, e.inputs.tar_counts, e.inputs.sccs_counts) = (None, None, None, None);
             e.driven_ad &= !(1 << tar | 1 << sccs);
         });
-        for (l, want) in [(l, (333, 444)), (crate::library::tests::gufb(), (700, 690))] {
-            let (mut cpu, mut e) = dyno(l);
+        for (l, want) in [(l, (333, 444)), (crate::library::tests::gufb().clone(), (700, 690))] {
+            let (mut cpu, mut e) = dyno(&l);
             (cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]) = (333, 444);
             run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
             assert_eq!((cpu.bus.periph.ad_inputs[tar], cpu.bus.periph.ad_inputs[sccs]), want);
@@ -2329,8 +2330,8 @@ mod tests {
     #[test]
     fn maf_zero_flow_from_the_profile() {
         let maf = gufb_engine().ad.maf;
-        for (l, want) in [(gufb_with(|e| e.inputs.maf_zero_flow_counts = 16), 16), (crate::library::tests::gufb(), 117)] {
-            let (mut cpu, mut e) = dyno(l);
+        for (l, want) in [(gufb_with(|e| e.inputs.maf_zero_flow_counts = 16), 16), (crate::library::tests::gufb().clone(), 117)] {
+            let (mut cpu, mut e) = dyno(&l);
             (e.ctl.hold_rpm, e.state.rpm, e.state.airflow_kgh) = (false, 0.0, 0.0);
             e.set_mode(EngineMode::Off);
             run_with(&mut cpu, &mut e, 0.05, &|_, _| Vec::new());
@@ -2341,7 +2342,7 @@ mod tests {
 
     /// The GUFB (A9L) ledger's engine profile, read at run time.
     fn gufb_engine() -> &'static EngineProfile {
-        LedgerRef::new(crate::library::tests::gufb()).unwrap().engine()
+        crate::library::tests::gufb().profile.engine.as_ref().expect("GUFB declares engine")
     }
 
     #[test]

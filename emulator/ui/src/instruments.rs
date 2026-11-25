@@ -240,7 +240,7 @@ impl Instruments {
             ign_los: e.ignition_status().los,
             stoich: e.cfg.stoich,
         });
-        let ledger = m.ledger;
+        let ledger = m.ledger.as_ref();
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
         let module = m.readings();
         let module_maf = match (m.profile().and_then(|p| p.dashboard.as_ref()), cpu, &module) {

@@ -30,8 +30,8 @@ const A9L: &str = "GUFB/roms/A9L.bin";
 const ANTI: &str = "GHAJ0/roms/ANTI.bin";
 
 /// The research ledgers, loaded once.
-fn registry() -> &'static Registry {
-    static R: OnceLock<&'static Registry> = OnceLock::new();
+fn registry() -> &'static std::sync::Arc<Registry> {
+    static R: OnceLock<std::sync::Arc<Registry>> = OnceLock::new();
     R.get_or_init(|| {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations");
         Registry::load_dir(&root).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()))
@@ -41,7 +41,7 @@ fn registry() -> &'static Registry {
 /// A session over the research ledgers with `rel` loaded; `None` without the corpus.
 fn session(rel: &str) -> Option<Session> {
     let rom = common::required(rel)?;
-    let mut s = Session::with_registry(registry());
+    let mut s = Session::with_registry((registry()).clone());
     s.execute(Command::Load { path: rel.into(), image: rom, layout: None }).unwrap();
     Some(s)
 }
@@ -422,7 +422,7 @@ fn refused_without_a_dcl_profile() {
         ]
     };
     let Some(rom) = common::required(A9L) else { return };
-    let mut gufb_only = Session::with_registry(common::gufb_only());
+    let mut gufb_only = Session::with_registry((common::gufb_only()).clone());
     gufb_only.execute(Command::Load { path: A9L.into(), image: rom, layout: None }).unwrap();
     let mut cases = vec![(gufb_only, "no strategy has one (verified: A9L (GUFB family))".to_string())];
     for rel in [A9L, ANTI] {
@@ -503,8 +503,8 @@ fn deterministic_and_carried_by_snapshots() {
 #[test]
 fn profile_tables_are_the_same_in_every_member() {
     for key in ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"] {
-        let l: &StrategyLedger = registry().strategy(key).map(|s| match s {
-            eec_emu::ledger::StrategyRef::Ledger(l) => l,
+        let l = registry().strategy(key).map(|s| match s {
+            eec_emu::ledger::Strategy::Ledger(l) => l,
             _ => panic!("{key} is a group"),
         }).unwrap();
         let p = l.profile.dcl.as_ref().unwrap();
@@ -555,7 +555,7 @@ fn a_failure_after_running_is_logged_with_its_outcome() {
 #[test]
 fn every_cbaza_member_answers_at_the_profile_rates() {
     let l = match registry().strategy("v3-55916edcdf4a3345").unwrap() {
-        eec_emu::ledger::StrategyRef::Ledger(l) => l,
+        eec_emu::ledger::Strategy::Ledger(l) => l,
         _ => unreachable!(),
     };
     assert_eq!(l.members.len(), 9);
@@ -990,7 +990,7 @@ fn ram_list_stops_at_koeo_end() {
     let text = text.replacen(from, "koeo_end      = { v = \"0x0386\",", 1);
     let l = StrategyLedger::parse(&text, "research/09-calibrations/b35a6967/ledger.toml", &[]).unwrap_or_else(|r| panic!("{r}"));
     let Some(rom) = common::required(X1L) else { return };
-    let mut s = Session::with_registry(Registry::from_ledgers(vec![l]));
+    let mut s = Session::with_registry((Registry::from_ledgers(vec![l])).clone());
     s.execute(Command::Load { path: X1L.into(), image: rom, layout: None }).unwrap();
     ok(&mut s, Command::DclAttach);
     ok(&mut s, Command::DclHandshake);

@@ -592,8 +592,8 @@ fn an_external_operand_costs_five_more_states() {
 fn session_with(rel: &str) -> Option<eec_emu::session::Session> {
     use eec_emu::session::{Command, Session};
     let bytes = common::required(rel)?;
-    let reg: &'static eec_emu::ledger::Registry = Box::leak(Box::new(eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"))));
-    let mut s = Session::with_registry(reg);
+    let reg = eec_emu::ledger::Registry::load_dir(&common::corpus()).unwrap_or_else(|r| panic!("{r:?}"));
+    let mut s = Session::with_registry((reg).clone());
     s.execute(Command::Load { path: common::corpus().join(rel).display().to_string(), image: bytes, layout: None }).unwrap();
     Some(s)
 }

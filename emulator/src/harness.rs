@@ -80,7 +80,8 @@ pub struct BenchPlant {
     /// The bench drives the profile's IDM heartbeat (`koeo_idm_half_period_states`). Off inside
     /// `EngineSim`, whose ignition model owns IDM. Without it ANY1's KOEO posts 226.
     pub idm: bool,
-    profile: &'static BenchProfile,
+    /// Its own copy of the strategy's bench profile, shared by its clones.
+    profile: std::sync::Arc<BenchProfile>,
     /// The profile's OCC outputs as masks: LSO bits, BIDI bits, and external port bits.
     occ_lso: u8,
     occ_bidi: u8,
@@ -95,7 +96,7 @@ pub struct BenchPlant {
 
 impl BenchPlant {
     /// Both models on, as `p` describes them.
-    pub fn from_profile(p: &'static BenchProfile) -> BenchPlant {
+    pub fn from_profile(p: &BenchProfile) -> BenchPlant {
         let (mut occ_lso, mut occ_bidi, mut occ_dco, mut occ_hso, mut occ_ports) = (0u8, 0u8, 0u8, 0u16, Vec::<(u16, u8)>::new());
         for pin in &p.occ_outputs {
             match *pin {
@@ -111,11 +112,11 @@ impl BenchPlant {
             }
         }
         let rest_low = p.koeo_hsi_low.iter().fold(0u8, |m, &pin| m | 1 << pin);
-        BenchPlant { occ: true, fpm: true, idm: true, profile: p, occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
+        BenchPlant { occ: true, fpm: true, idm: true, profile: std::sync::Arc::new(p.clone()), occ_lso, occ_bidi, occ_dco, occ_hso, occ_ports, rest_low }
     }
 
-    pub fn profile(&self) -> &'static BenchProfile {
-        self.profile
+    pub fn profile(&self) -> &BenchProfile {
+        &self.profile
     }
 
     /// HSI lines the bench holds low (bit n = HSIn): 0 for GUFB.
@@ -126,7 +127,7 @@ impl BenchPlant {
     /// The IDM heartbeat as the bench drives it: (HSI pin, half period in states, low time in
     /// states or 0 for a square wave), while `idm`.
     pub fn idm_wave(&self) -> Option<(u8, u64, u64)> {
-        let p = self.profile;
+        let p = &self.profile;
         if self.idm { Some((p.idm_hsi?, p.koeo_idm_half_period_states?, p.koeo_idm_low_states.unwrap_or(0))) } else { None }
     }
 
@@ -141,7 +142,7 @@ impl BenchPlant {
 
 impl InputModel for BenchPlant {
     fn update(&mut self, cpu: &mut Cpu) {
-        let p = self.profile;
+        let p = self.profile.clone();
         let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
         if self.occ {
             // INFERENCE (bench model, validated only by emulation): a base plus a step per ON

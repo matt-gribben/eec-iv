@@ -231,6 +231,7 @@ fn the_ignition_research_carries_current_strategy_keys() {
         assert_eq!(f[1], IDENTITY_SCHEME.to_string(), "{line}");
         key.insert(f[0].to_string(), format!("v{}-{}", f[1], f[2]));
     }
+    let aliases: std::collections::HashMap<String, String> = common::library().ledgers.iter().flat_map(|l| l.aliases.iter().filter(|a| a.starts_with("v3-")).map(|a| (a.clone(), l.key.to_string()))).collect();
     let moved = common::moved();
     let dir = format!("{root}/research/05-hardware-io/edis-research");
     let mut tsvs = 0;
@@ -246,13 +247,17 @@ fn the_ignition_research_carries_current_strategy_keys() {
             let f: Vec<&str> = line.split('\t').collect();
             let now = moved.get(&format!("public/eec-iv/{}", f[1])).unwrap_or_else(|| panic!("{}: {} is not in MOVED.tsv", path.display(), f[1]));
             let want = key.get(now).unwrap_or_else(|| panic!("{}: {} is not in the golden file", path.display(), f[1]));
-            assert_eq!(f[0], want, "{}: {}", path.display(), f[1]);
+            // A run record of an earlier key the strategy's ledger keeps as an alias (P3M's
+            // 8061-walk key, EEC-V V3b/V3c) still names the strategy.
+            let current = aliases.get(f[0]).map_or(f[0], String::as_str);
+            assert_eq!(current, want, "{}: {}", path.display(), f[1]);
             rows += 1;
         }
         assert_eq!(rows, 113, "{}", path.display());
     }
     assert_eq!(tsvs, 6);
-    let shorts: BTreeSet<String> = key.values().map(|k| k[..11].to_string()).collect();
+    // Current keys, and earlier keys a ledger keeps as aliases (the run records stay as run).
+    let shorts: BTreeSet<String> = key.values().chain(aliases.keys()).map(|k| k[..11].to_string()).collect();
     // The scan report is the 2026-11-19 snapshot; ignition-by-strategy.md later moved 91DA/93DA from
     // its UNKNOWN list into the TFI table (one more row).
     for (note, want_rows) in [

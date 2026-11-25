@@ -1254,13 +1254,13 @@ impl BenchHost {
     // Gate: CONSUMERS[key_cycle] "RoutineHost::set_key" (the KAM range Off and Acc need).
     pub fn new(mut cpu: Cpu, engine: EngineSim) -> BenchHost {
         cpu.bus.periph.lso_log_limit = 5_000_000;
-        let l = engine.cfg.ledger.ledger();
+        let l = engine.cfg.ledger.ledger().clone();
         // Gate: CONSUMERS[self_test] "RoutineHost::codes" (the log its HSO line decodes from).
         if l.profile.self_test.as_ref().is_some_and(|t| t.sto_hso().is_some()) {
             cpu.bus.periph.hso_log_limit = cpu.bus.periph.hso_log_limit.max(harness::HSO_STO_LOG_LIMIT);
         }
         let power = ModulePower::new(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()));
-        let phase_profile = PhaseProfile::from_ledger(l).ok();
+        let phase_profile = PhaseProfile::from_ledger(&l).ok();
         let key_on = cpu.states;
         BenchHost { cpu, engine, power, phase: PhaseTracker::default(), phase_profile, key_on }
     }
@@ -1339,7 +1339,7 @@ impl RoutineHost for BenchHost {
     /// changes.
     // Gate: CONSUMERS[key_cycle] "RoutineHost::key_cycle".
     fn key_cycle(&mut self) -> Result<(), String> {
-        let l = self.engine.cfg.ledger.ledger();
+        let l = self.engine.cfg.ledger.ledger().clone();
         let Some(k) = l.profile.key_cycle.as_ref() else {
             return Err(format!("key cycle needs a key-cycle profile, and {} has none", l.title()));
         };

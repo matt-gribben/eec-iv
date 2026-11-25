@@ -19,6 +19,7 @@ pub use crate::addr::Addr;
 use std::fmt;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::OnceLock;
 
 use crate::bus::Bus;
@@ -2098,7 +2099,7 @@ impl StrategyLedger {
     }
 
     /// The `cal:` view of this ledger's curves (§9), borrowing from it.
-    fn cal_curves(&'static self) -> Vec<LedgerCurve> {
+    fn cal_curves(&self) -> Vec<LedgerCurve<'_>> {
         self.functions
             .iter()
             .filter_map(|f| {
@@ -2144,15 +2145,15 @@ pub fn tree_value(t: &Table) -> session::Value {
 #[derive(Clone, Debug)]
 pub enum LedgerMatch {
     /// The image runs the ledger's strategy (same key).
-    Verified(&'static StrategyLedger),
+    Verified(Arc<StrategyLedger>),
     /// Not verified, but the image's code is close to the ledger's (a patched copy). Nothing
     /// of the ledger applies.
-    Related { ledger: &'static StrategyLedger, nearest: String, key: StrategyKey, diff: CodeDiff },
+    Related { ledger: Arc<StrategyLedger>, nearest: String, key: StrategyKey, diff: CodeDiff },
     None,
 }
 
 impl LedgerMatch {
-    pub fn verified(&self) -> Option<&'static StrategyLedger> {
+    pub fn verified(&self) -> Option<&Arc<StrategyLedger>> {
         match self {
             LedgerMatch::Verified(l) => Some(l),
             _ => None,
@@ -2160,14 +2161,16 @@ impl LedgerMatch {
     }
 }
 
-/// The ledgers a session knows, in folder order (none until a library folder is loaded).
+/// The ledgers a session knows, in folder order (none until a library folder is loaded). Held
+/// in an `Arc` and shared: its ledgers are `Arc`s too, so a session or a UI keeps the one it
+/// matched while a reload replaces the registry, and nothing is leaked (AGENTS.md).
 #[derive(Debug)]
 pub struct Registry {
-    pub ledgers: Vec<StrategyLedger>,
-    /// Interim EEC-V group files (§14.8), in folder order. Kept apart from `ledgers`, so nothing
-    /// that matches images or gates a feature can see them.
-    pub groups: Vec<StrategyGroup>,
-    cal: OnceLock<Vec<Vec<LedgerCurve>>>,
+    pub ledgers: Vec<Arc<StrategyLedger>>,
+    /// EEC-V group files (§14.8): since EEC-V V3c only old ones read beside ROMs; a library
+    /// folder holds none. Kept apart from `ledgers`, so nothing that matches images or gates a
+    /// feature can see them.
+    pub groups: Vec<Arc<StrategyGroup>>,
     /// The canonical path of every ledger's and group's source, ledgers first (`None` for a
     /// source that does not resolve), for [`Registry::by_source`].
     canon: OnceLock<Vec<Option<PathBuf>>>,
@@ -2175,37 +2178,37 @@ pub struct Registry {
 
 impl Registry {
     fn new(ledgers: Vec<StrategyLedger>) -> Registry {
-        Registry { ledgers, groups: Vec::new(), cal: OnceLock::new(), canon: OnceLock::new() }
+        Registry { ledgers: ledgers.into_iter().map(Arc::new).collect(), groups: Vec::new(), canon: OnceLock::new() }
     }
 
-    /// A registry of `ledgers` and `groups`, leaked. Tests build one with groups changed.
-    pub fn from_parts(ledgers: Vec<StrategyLedger>, groups: Vec<StrategyGroup>) -> &'static Registry {
+    /// A registry of `ledgers` and `groups`. Tests build one with groups changed.
+    pub fn from_parts(ledgers: Vec<StrategyLedger>, groups: Vec<StrategyGroup>) -> Arc<Registry> {
         let mut reg = Registry::new(ledgers);
-        reg.groups = groups;
-        Box::leak(Box::new(reg))
+        reg.groups = groups.into_iter().map(Arc::new).collect();
+        Arc::new(reg)
     }
 
     /// The ledger or group of this registry read from the file at `canonical` (a canonical
     /// path), so a file read beside a ROM that a library folder also holds is the library's own
     /// strategy, not a second copy (`docs/plans/ledger-beside-rom.md` D20).
-    pub fn by_source(&self, canonical: &Path) -> Option<StrategyRef<'_>> {
+    pub fn by_source(&self, canonical: &Path) -> Option<Strategy> {
         let canon = self.canon.get_or_init(|| self.ledgers.iter().map(|l| l.source.as_str()).chain(self.groups.iter().map(|g| g.source.as_str())).map(|s| std::fs::canonicalize(s).ok()).collect());
         let i = canon.iter().position(|c| c.as_deref() == Some(canonical))?;
         Some(match self.ledgers.get(i) {
-            Some(l) => StrategyRef::Ledger(l),
-            None => StrategyRef::Group(&self.groups[i - self.ledgers.len()]),
+            Some(l) => Strategy::Ledger(l.clone()),
+            None => Strategy::Group(self.groups[i - self.ledgers.len()].clone()),
         })
     }
 
-    /// A registry of exactly `ledgers`, leaked so sessions can hold `&'static` references.
-    pub fn from_ledgers(ledgers: Vec<StrategyLedger>) -> &'static Registry {
-        Box::leak(Box::new(Registry::new(ledgers)))
+    /// A registry of exactly `ledgers`.
+    pub fn from_ledgers(ledgers: Vec<StrategyLedger>) -> Arc<Registry> {
+        Arc::new(Registry::new(ledgers))
     }
 
     /// A registry with no ledger: a session or a UI machine before any library is loaded.
-    pub fn empty() -> &'static Registry {
-        static REG: OnceLock<Registry> = OnceLock::new();
-        REG.get_or_init(|| Registry::new(Vec::new()))
+    pub fn empty() -> Arc<Registry> {
+        static REG: OnceLock<Arc<Registry>> = OnceLock::new();
+        REG.get_or_init(|| Arc::new(Registry::new(Vec::new()))).clone()
     }
 
     /// Every `root/*/ledger.toml` (folders in name order, each with its `code.sig` when it has
@@ -2276,21 +2279,19 @@ impl Registry {
     /// Every ledger and group file of `root` ([`Registry::read_folder`]). One bad file refuses
     /// the call, listing every problem: the explicit `--ledgers` folder, the `ledgers` command
     /// and the tests load this way.
-    pub fn load_dir(root: &Path) -> Result<&'static Registry, Vec<Refusal>> {
+    pub fn load_dir(root: &Path) -> Result<Arc<Registry>, Vec<Refusal>> {
         let (added, groups, bad) = Registry::read_folder(root);
         if !bad.is_empty() {
             return Err(bad);
         }
-        let mut reg = Registry::new(added);
-        reg.groups = groups;
-        Ok(Box::leak(Box::new(reg)))
+        Ok(Registry::from_parts(added, groups))
     }
 
     /// The ledgers and group files of every root, in the order given, skipping and reporting
     /// what does not load: a bad file, and a key (or group id) already taken from an earlier
     /// root, which keeps the first. The UI's library folders and the default folder of
     /// eec-bench and eec-run load this way.
-    pub fn scan_dirs(roots: &[std::path::PathBuf]) -> (&'static Registry, Vec<Refusal>) {
+    pub fn scan_dirs(roots: &[std::path::PathBuf]) -> (Arc<Registry>, Vec<Refusal>) {
         let mut ledgers: Vec<StrategyLedger> = Vec::new();
         let mut groups: Vec<StrategyGroup> = Vec::new();
         let mut bad = Vec::new();
@@ -2311,20 +2312,18 @@ impl Registry {
                 }
             }
         }
-        let mut reg = Registry::new(ledgers);
-        reg.groups = groups;
-        (Box::leak(Box::new(reg)), bad)
+        (Registry::from_parts(ledgers, groups), bad)
     }
 
-    pub fn by_key(&self, key: StrategyKey) -> Option<&StrategyLedger> {
+    pub fn by_key(&self, key: StrategyKey) -> Option<&Arc<StrategyLedger>> {
         self.ledgers.iter().find(|l| l.key == key)
     }
 
     /// How the ledgers relate to the image on `bus` (one walk already done: `map`, `id`).
     /// `diff` counts the image as side `a` and the ledger's reference as side `b`.
-    pub fn match_image(&'static self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
+    pub fn match_image(&self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
         if let Some(l) = self.by_key(id.key()) {
-            return LedgerMatch::Verified(l);
+            return LedgerMatch::Verified(l.clone());
         }
         self.related(bus, map, id)
     }
@@ -2334,7 +2333,7 @@ impl Registry {
     /// identity verdict is not ok or no ledger is that close. Ledgers with no signature (stubs,
     /// §14.7) are never related. The session uses it alone for an image whose verified ledger
     /// has no definition, so a stub leaves the definition match as it was without it.
-    pub fn related(&'static self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
+    pub fn related(&self, bus: &Bus, map: &CodeMap, id: &Identity) -> LedgerMatch {
         if !id.verdict.is_ok() {
             return LedgerMatch::None;
         }
@@ -2345,45 +2344,46 @@ impl Registry {
             let diff = identity::compare_signatures(&mine, sig);
             let s = diff.similarity();
             if s >= RELATED_SIMILARITY && best.as_ref().is_none_or(|(b, _)| s > *b) {
-                best = Some((s, LedgerMatch::Related { ledger: l, nearest: sig.name.clone(), key: sig.key, diff }));
+                best = Some((s, LedgerMatch::Related { ledger: l.clone(), nearest: sig.name.clone(), key: sig.key, diff }));
             }
         }
         best.map_or(LedgerMatch::None, |(_, m)| m)
     }
 
     /// A strategy of this registry by key: a ledger's `v3-…` key or a group's `eecv-…` id.
-    pub fn strategy(&self, key: &str) -> Option<StrategyRef<'_>> {
+    /// A strategy of this registry by key: a ledger's `v3-…` key, an alias a ledger declares, or
+    /// an old group file's `eecv-…` id.
+    pub fn strategy(&self, key: &str) -> Option<Strategy> {
         if let Some(l) = key.parse::<StrategyKey>().ok().and_then(|k| self.by_key(k)) {
-            return Some(StrategyRef::Ledger(l));
+            return Some(Strategy::Ledger(l.clone()));
         }
         // An alias: an old group id or an earlier key a ledger replaced (§4.21).
         if let Some(l) = self.ledgers.iter().find(|l| l.aliases.iter().any(|a| a == key)) {
-            return Some(StrategyRef::Ledger(l));
+            return Some(Strategy::Ledger(l.clone()));
         }
-        self.groups.iter().find(|g| g.group == key).map(StrategyRef::Group)
+        self.groups.iter().find(|g| g.group == key).map(|g| Strategy::Group(g.clone()))
     }
 
     /// Every strategy: the ledgers in registry order, then the groups.
     pub fn strategies(&self) -> impl Iterator<Item = StrategyRef<'_>> {
-        self.ledgers.iter().map(StrategyRef::Ledger).chain(self.groups.iter().map(StrategyRef::Group))
+        self.ledgers.iter().map(|l| StrategyRef::Ledger(l)).chain(self.groups.iter().map(|g| StrategyRef::Group(g)))
     }
 
-    /// The `cal:` views (§9): one per ledger that declares `cal`, in registry order.
+    /// The `cal:` views (§9): one per ledger that declares `cal`, in registry order. Each
+    /// borrows this registry.
     // Gate: CONSUMERS[cal] "defs::DefSet::build through Registry::cal_ledgers".
-    pub fn cal_ledgers(&'static self) -> Vec<Ledger> {
-        let curves = self.cal.get_or_init(|| self.ledgers.iter().map(|l| if l.profile.has(Capability::Cal) { l.cal_curves() } else { Vec::new() }).collect());
+    pub fn cal_ledgers(&self) -> Vec<Ledger<'_>> {
         self.ledgers
             .iter()
-            .zip(curves)
-            .filter(|(l, _)| l.profile.has(Capability::Cal))
-            .map(|(l, c)| Ledger { catch: l.reference_member().catch.as_deref().unwrap_or(""), strategy: l.strategy.as_str(), curves: c.as_slice() })
+            .filter(|l| l.profile.has(Capability::Cal))
+            .map(|l| Ledger { catch: l.reference_member().catch.as_deref().unwrap_or(""), strategy: l.strategy.as_str(), curves: l.cal_curves() })
             .collect()
     }
 
     /// The ledgers declaring `c`, as refusal texts list them: `GUFB (A9L)`, joined with ", " and
     /// " or " before the last; empty when none does.
     pub fn list_with(&self, c: Capability) -> String {
-        let names: Vec<String> = self.ledgers.iter().filter(|l| l.profile.has(c)).map(StrategyLedger::title).collect();
+        let names: Vec<String> = self.ledgers.iter().filter(|l| l.profile.has(c)).map(|l| l.title()).collect();
         match names.len() {
             0 => String::new(),
             1 => names[0].clone(),
@@ -2392,11 +2392,47 @@ impl Registry {
     }
 }
 
-/// A strategy of a registry (§14.9): a ledger, or an interim EEC-V group file.
+/// A strategy of a registry (§14.9), borrowed: a ledger, or an EEC-V group file.
 #[derive(Clone, Copy, Debug)]
 pub enum StrategyRef<'a> {
     Ledger(&'a StrategyLedger),
     Group(&'a StrategyGroup),
+}
+
+/// A strategy held: what a session, a UI machine or a lookup keeps of the ledger (or group file)
+/// it matched. Shared with the registry it came from, so it outlives a reload of that registry
+/// and is freed with its last holder.
+#[derive(Clone, Debug)]
+pub enum Strategy {
+    Ledger(Arc<StrategyLedger>),
+    Group(Arc<StrategyGroup>),
+}
+
+impl Strategy {
+    /// The borrowed form, for everything that only reads it.
+    pub fn as_ref(&self) -> StrategyRef<'_> {
+        match self {
+            Strategy::Ledger(l) => StrategyRef::Ledger(l),
+            Strategy::Group(g) => StrategyRef::Group(g),
+        }
+    }
+
+    /// The ledger, when it is one.
+    pub fn ledger(&self) -> Option<&Arc<StrategyLedger>> {
+        match self {
+            Strategy::Ledger(l) => Some(l),
+            Strategy::Group(_) => None,
+        }
+    }
+
+    /// The same strategy: the same ledger or group in memory.
+    pub fn same(&self, other: &Strategy) -> bool {
+        match (self, other) {
+            (Strategy::Ledger(a), Strategy::Ledger(b)) => Arc::ptr_eq(a, b),
+            (Strategy::Group(a), Strategy::Group(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
 }
 
 /// A catalogue fact as a response value: `{ v, label, src, note }`, `null` for an absent key;
@@ -2631,38 +2667,39 @@ impl<'a> StrategyRef<'a> {
 }
 
 /// A ledger that declares `engine` (and so `bench` and `dashboard`), as the engine simulator
-/// holds it. `Copy`; its `Debug` is the key only, so `EngineConfig`'s stays short.
-#[derive(Clone, Copy)]
-pub struct LedgerRef(&'static StrategyLedger);
+/// holds it: shared with its registry. Its `Debug` is the key only, so `EngineConfig`'s stays
+/// short.
+#[derive(Clone)]
+pub struct LedgerRef(Arc<StrategyLedger>);
 
 impl LedgerRef {
     /// `None` when `l` does not declare `engine`.
-    pub fn new(l: &'static StrategyLedger) -> Option<LedgerRef> {
+    pub fn new(l: Arc<StrategyLedger>) -> Option<LedgerRef> {
         l.profile.engine.is_some().then_some(LedgerRef(l))
     }
 
-    pub fn ledger(self) -> &'static StrategyLedger {
-        self.0
+    pub fn ledger(&self) -> &Arc<StrategyLedger> {
+        &self.0
     }
 
-    pub fn engine(self) -> &'static EngineProfile {
+    pub fn engine(&self) -> &EngineProfile {
         self.0.profile.engine.as_ref().expect("a LedgerRef's ledger declares engine")
     }
 
     /// `engine` requires `bench`.
-    pub fn bench(self) -> &'static BenchProfile {
+    pub fn bench(&self) -> &BenchProfile {
         self.0.profile.bench.as_ref().expect("engine requires bench")
     }
 
     /// `engine` requires `dashboard`.
-    pub fn dashboard(self) -> &'static DashboardProfile {
+    pub fn dashboard(&self) -> &DashboardProfile {
         self.0.profile.dashboard.as_ref().expect("engine requires dashboard")
     }
 }
 
 impl PartialEq for LedgerRef {
     fn eq(&self, other: &LedgerRef) -> bool {
-        std::ptr::eq(self.0, other.0)
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 

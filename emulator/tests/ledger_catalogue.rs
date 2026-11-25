@@ -45,7 +45,7 @@ fn research() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations")
 }
 
-fn catalogue() -> &'static Registry {
+fn catalogue() -> std::sync::Arc<Registry> {
     Registry::load_dir(&research()).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()))
 }
 
@@ -104,7 +104,7 @@ fn catalogue_ledgers_load() {
     assert_eq!(reg.ledgers.iter().filter(|l| !is_eecv(l)).map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     assert_eq!(reg.ledgers.len(), 55 + 24, "one ledger per key");
     assert!(reg.groups.is_empty(), "every group file became a ledger (EEC-V V3c)");
-    let eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).collect();
+    let eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).map(|l| &**l).collect();
     for l in &eecv {
         assert!(l.profile.capabilities.is_empty() && l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
         assert!(l.aliases.len() == 1 && l.aliases[0].starts_with("eecv-"), "{}: {:?}", l.source, l.aliases);
@@ -153,7 +153,7 @@ fn catalogue_ledgers_load() {
     }
 
     // VET1, T4J1 and ANTI: likewise verified ledgers whose profile parts follow their lists.
-    let profiled: Vec<&StrategyLedger> = PROFILE_KEYS.iter().map(|(n, k)| reg.by_key(k.parse().unwrap()).unwrap_or_else(|| panic!("the {n} ledger"))).collect();
+    let profiled: Vec<&StrategyLedger> = PROFILE_KEYS.iter().map(|(n, k)| &**reg.by_key(k.parse().unwrap()).unwrap_or_else(|| panic!("the {n} ledger"))).collect();
     for (l, (name, _)) in profiled.iter().zip(PROFILE_KEYS) {
         let p = &l.profile;
         assert!(!p.capabilities.is_empty() && p.capabilities.iter().all(|c| E4_CAPS.contains(c)), "{name} declares {:?}", p.capabilities);
@@ -301,13 +301,13 @@ fn stubs_change_no_gate() {
     let reg = catalogue();
     for (path, key) in images {
         let Some(rom) = common::required(path) else { return };
-        let mut gufb_only = Session::with_registry(common::gufb_only());
-        let mut dir = Session::with_registry(reg);
+        let mut gufb_only = Session::with_registry((common::gufb_only()).clone());
+        let mut dir = Session::with_registry((reg).clone());
         let a = gufb_only.execute(Command::Load { path: path.into(), image: rom.clone(), layout: None }).unwrap();
         let b = dir.execute(Command::Load { path: path.into(), image: rom, layout: None }).unwrap();
         assert_eq!(a.get("ledger"), Some(&Value::Null), "{path}");
         assert_eq!(b.get("ledger"), Some(&Value::Str(key.into())), "{path}");
-        assert_eq!(gate_view(&mut gufb_only, common::gufb_only()), gate_view(&mut dir, reg), "{path}");
+        assert_eq!(gate_view(&mut gufb_only, common::gufb_only()), gate_view(&mut dir, &reg), "{path}");
         let l = dir.ledger_value().unwrap();
         assert_eq!(l.get("key"), Some(&Value::Str(key.into())), "{path}");
         assert_eq!(l.get("capabilities"), Some(&Value::List(Vec::new())), "{path}");
@@ -315,7 +315,7 @@ fn stubs_change_no_gate() {
     }
     // A9L2 keeps its related report.
     let Some(rom) = common::required(images[0].0) else { return };
-    let mut dir = Session::with_registry(reg);
+    let mut dir = Session::with_registry((reg).clone());
     let info = dir.execute(Command::Load { path: "A9L2.bin".into(), image: rom, layout: None }).unwrap();
     let m = info.get("definition_match").unwrap();
     assert_eq!(m.get("kind").and_then(Value::as_str), Some("related"));
@@ -377,7 +377,7 @@ fn images_live_beside_their_ledgers() {
     let reg = catalogue();
     let golden_keys: BTreeSet<String> = golden().iter().map(|g| g.1.clone()).collect();
     let mut members = Vec::new();
-    let mut ledgers: Vec<&StrategyLedger> = reg.ledgers.iter().collect();
+    let mut ledgers: Vec<&StrategyLedger> = reg.ledgers.iter().map(|l| &**l).collect();
     ledgers.sort_by_key(|l| !golden_keys.contains(&l.key.to_string()));
     for l in &ledgers {
         for m in &l.members {

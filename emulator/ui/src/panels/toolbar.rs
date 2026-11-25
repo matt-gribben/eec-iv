@@ -67,7 +67,7 @@ impl EecApp {
         let muted = theme::muted();
         // The ROM chip: name, size and strategy (when known), the full path in its tooltip; a
         // click opens the identity card.
-        let rom = self.machine.rom().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.map(|_| self.labels.name).or(self.machine.strategy.map(|s| s.short_name()))));
+        let rom = self.machine.rom().map(|r| (r.name.clone(), rom_size(r.image.len()), self.machine.ledger.as_ref().map(|_| self.labels.name.to_string()).or(self.machine.strategy.as_ref().map(|s| s.as_ref().short_name().to_string()))));
         let mark = crate::gates::chip_mark(self.machine.found.state).map(|t| (t, self.machine.found.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()));
         let card = crate::gates::identity_rows(&self.machine);
         let card_open = self.identity_open;

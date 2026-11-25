@@ -29,13 +29,13 @@ impl EecApp {
     /// frequency and duty from the pin's edge ring); the STI pin a lamp of its level while
     /// grounded (with the routine's mark and tooltip while a routine grounds it). A pin switching
     /// at crank rate is never drawn as a switch or as a level.
-    fn hsi_row(&self, i: usize, name: &'static str, cx: &mut Context<Self>) -> AnyElement {
+    fn hsi_row(&self, i: usize, name: SharedString, cx: &mut Context<Self>) -> AnyElement {
         let h = theme::tok().row_ctrl;
         let c = controls::hsi_pin(&self.machine, i, self.routine_drives_sti());
-        let about = glossary::pin(Port::Hsi, i, name);
+        let about = glossary::pin(Port::Hsi, i, &name);
         let control = match c.kind {
             Kind::Pulse(a) => {
-                let row = theme::pulse(("hsi", i), name, a, c.by, h, &about);
+                let row = theme::pulse(("hsi", i), name.clone(), a, c.by, h, &about);
                 // The tooltip shots rest on HSI pin 0 while the engine drives it.
                 return if i == 0 { theme::probe(row, "@hsi-0") } else { row }.into_any_element();
             }
@@ -63,7 +63,7 @@ impl EecApp {
         theme::pin(("hsi", i), control, name, h, about).into_any_element()
     }
 
-    pub(crate) fn render_hsi(&mut self, labels: &'static Labels, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_hsi(&mut self, labels: &Labels, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let has_rom = self.has_rom();
         // Gate: CONSUMERS[self_test] "ui STI switch".
@@ -95,7 +95,7 @@ impl EecApp {
             .gap_1()
             .w_full()
             .child(theme::section_tip("HSI inputs", "hsi-section", glossary::text("inputs.HSI inputs")))
-            .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, labels.hsi[i], cx))))
+            .child(h_flex().flex_wrap().children((0..8usize).map(|i| self.hsi_row(i, SharedString::from(labels.hsi.0[i].clone()), cx))))
             // The shots click the switch here.
             .child(div().h(px(t.row_ctrl)).flex().items_center().child(theme::probe(div().flex_none().child(sti), "@sti")))
     }

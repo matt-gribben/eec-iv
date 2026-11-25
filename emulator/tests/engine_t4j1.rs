@@ -18,7 +18,7 @@ use eec_emu::sto::PulseClass;
 /// T4J1's strategy key.
 const T4J1: &str = "v3-e708e5b1cf7b8d36";
 
-fn t4j1() -> &'static StrategyLedger {
+fn t4j1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(T4J1.parse().unwrap()).expect("the T4J1 ledger")
 }
 
@@ -96,7 +96,7 @@ fn t4j1_ledger_loads_with_its_capabilities() {
     assert!(matches!(reg.match_image(&cpu.bus, &map, &id), LedgerMatch::Verified(v) if v.key == l.key));
     let checked = common::references_equal_image(l, &rom);
     assert!(checked >= 60, "{checked} references checked");
-    let mut s = Session::with_registry(reg);
+    let mut s = Session::with_registry((reg).clone());
     let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
@@ -140,7 +140,7 @@ fn t4j1_profile_is_the_traced_one() {
 fn t4j1_koeo_passes_on_the_bench() {
     let Some(rom) = image() else { return };
     let koeo = |ad: Option<(u8, u16)>| -> Vec<u16> {
-        let mut s = Session::with_registry(common::library());
+        let mut s = Session::with_registry((common::library()).clone());
         s.execute(Command::Load { path: real(), image: rom.clone(), layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Bench)).unwrap();
         if let Some((channel, counts)) = ad {

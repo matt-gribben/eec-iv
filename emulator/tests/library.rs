@@ -5,7 +5,7 @@
 
 mod common;
 
-use eec_emu::ledger::{Registry, StrategyLedger, StrategyRef};
+use eec_emu::ledger::{Registry, Strategy, StrategyLedger, StrategyRef};
 use eec_emu::library::{base_ledger, default_folder_in, locate, repo_folder_from, write_beside, Index, IndexLibrary, Kind, Library, Located, RegistryLibrary, Scope, LEDGERS_ENV};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -131,7 +131,7 @@ fn copy_gufb(dir: &Path, name: &str) {
 #[test]
 fn beside_file_order_is_stem_then_folder_then_roms_parent() {
     let Some(rom) = a9l() else { return };
-    let empty = RegistryLibrary(Registry::empty());
+    let empty = RegistryLibrary((Registry::empty()).clone());
     let t = TempDir::new("beside-order");
     let roms = t.0.join("GUFB/roms");
     std::fs::create_dir_all(&roms).unwrap();
@@ -163,7 +163,7 @@ fn beside_file_order_is_stem_then_folder_then_roms_parent() {
 #[test]
 fn per_image_mismatch_stops_and_shared_mismatch_continues() {
     let Some(a9p) = common::rom("d444a58c/roms/A9P.BIN") else { return };
-    let lib = RegistryLibrary(common::library());
+    let lib = RegistryLibrary((common::library()).clone());
     let t = TempDir::new("mismatch");
     let path = t.0.join("A9P.BIN");
     std::fs::write(&path, &a9p).unwrap();
@@ -172,11 +172,11 @@ fn per_image_mismatch_stops_and_shared_mismatch_continues() {
     let Located::Mismatch { path: p, reason, then } = &l else { panic!("{l:?}") };
     assert_eq!(p, &t.0.join("ledger.toml"));
     assert!(reason.contains("is the ledger of v3-2c550ab8f545f046, and the image's strategy key is v3-d444a58c98536afc"), "{reason}");
-    assert!(matches!(**then, Located::InLibrary { parent: StrategyRef::Ledger(l) } if l.strategy == "d444a58c"), "{then:?}");
+    assert!(matches!(&**then, Located::InLibrary { parent: Strategy::Ledger(l) } if l.strategy == "d444a58c"), "{then:?}");
     assert_eq!(l.state(), "mismatch");
-    assert_eq!(l.ledger().map(|l| l.strategy.as_str()), Some("d444a58c"), "the library's ledger is used");
+    assert_eq!(l.ledger().map(|l| l.strategy.clone()).as_deref(), Some("d444a58c"), "the library's ledger is used");
     // With an empty library, nothing after it.
-    let e = locate(Some(&path), &a9p, &RegistryLibrary(Registry::empty()));
+    let e = locate(Some(&path), &a9p, &RegistryLibrary((Registry::empty()).clone()));
     assert!(matches!(&e, Located::Mismatch { then, .. } if matches!(**then, Located::Unknown)), "{e:?}");
     assert!(e.ledger().is_none());
     // The image's own file: the lookup stops, even though the library knows the strategy.
@@ -207,7 +207,8 @@ fn repo_images_find_their_ledger_beside() {
         jobs.extend(g.members.iter().map(|m| (dir.join(&m.image), g.group.clone())));
     }
     assert_eq!(jobs.len(), 167, "115 EEC-IV and 52 EEC-V member images");
-    let empty = RegistryLibrary(Registry::empty());
+    let empty = RegistryLibrary((Registry::empty()).clone());
+    let empty = &empty;
     let failures: Vec<String> = std::thread::scope(|s| {
         let chunks: Vec<&[(PathBuf, String)]> = jobs.chunks(jobs.len().div_ceil(8)).collect();
         let handles: Vec<_> = chunks
@@ -217,7 +218,7 @@ fn repo_images_find_their_ledger_beside() {
                     let mut bad = Vec::new();
                     for (path, key) in chunk {
                         let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-                        let l = locate(Some(path), &bytes, &empty);
+                        let l = locate(Some(path), &bytes, empty);
                         let ok = match &l {
                             Located::Beside { ledger, .. } => &ledger.key.to_string() == key,
                             Located::BesideGroup { group, .. } => &group.group == key,
@@ -305,19 +306,19 @@ fn index_prefers_library_then_beside_and_never_an_extends_line() {
     ix.record_beside(Kind::Extends, &key.to_string(), &xpath);
     ix.record_beside(Kind::Ledger, &key.to_string(), &written);
     // With the repository library: the library's GUFB.
-    let lib = IndexLibrary { registry: common::library(), index: ix.clone() };
-    assert!(std::ptr::eq(lib.by_key(key).unwrap(), common::gufb()));
-    assert!(matches!(lib.parent(&key.to_string()), Some(StrategyRef::Ledger(l)) if std::ptr::eq(l, common::gufb())));
+    let lib = IndexLibrary { registry: common::library().clone(), index: ix.clone() };
+    assert!(std::sync::Arc::ptr_eq(&lib.by_key(key).unwrap(), common::gufb_arc()));
+    assert!(matches!(lib.parent(&key.to_string()), Some(Strategy::Ledger(l)) if std::sync::Arc::ptr_eq(&l, common::gufb_arc())));
     // With no library folder: the base ledger beside the copy, never the extends file.
     let lib = IndexLibrary { registry: Registry::empty(), index: ix.clone() };
     let l = lib.by_key(key).expect("the recorded base ledger");
     assert_eq!((l.strategy.as_str(), l.extends.is_none()), ("2c550ab8", true));
-    assert!(matches!(lib.parent(&key.to_string()), Some(StrategyRef::Ledger(p)) if std::ptr::eq(p, l)));
+    assert!(matches!(lib.parent(&key.to_string()), Some(Strategy::Ledger(p)) if std::sync::Arc::ptr_eq(&p, &l)));
     // A third copy, located through that library: the index's base ledger is its parent.
     let third = t.0.join("third/A9L.bin");
     std::fs::create_dir_all(third.parent().unwrap()).unwrap();
     std::fs::write(&third, &rom).unwrap();
-    assert!(matches!(locate(Some(&third), &rom, &lib), Located::InLibrary { parent: StrategyRef::Ledger(p) } if std::ptr::eq(p, l)));
+    assert!(matches!(locate(Some(&third), &rom, &lib), Located::InLibrary { parent: Strategy::Ledger(p) } if std::sync::Arc::ptr_eq(&p, &l)));
     // Only the extends line: nothing.
     let mut only_ext = Index::load(&t.0.join("ledger-index-2"));
     only_ext.record_beside(Kind::Extends, &key.to_string(), &xpath);
@@ -328,7 +329,7 @@ fn index_prefers_library_then_beside_and_never_an_extends_line() {
     assert_eq!(o.state(), "orphan", "{o:?}");
     assert!(o.ledger().unwrap().profile.capabilities.is_empty());
     // With the library, the same file merges with GUFB.
-    let m = locate(Some(&ext.join("A9L.bin")), &rom, &RegistryLibrary(common::library()));
+    let m = locate(Some(&ext.join("A9L.bin")), &rom, &RegistryLibrary((common::library()).clone()));
     assert_eq!(m.state(), "beside");
     assert_eq!(m.ledger().unwrap().profile.capabilities, common::gufb().profile.capabilities);
 }
@@ -343,7 +344,7 @@ fn eecv_images_find_their_own_ledger_by_key() {
         return;
     }
     let reg = common::library();
-    let lib = RegistryLibrary(reg);
+    let lib = RegistryLibrary((reg).clone());
     let eecv = reg.ledgers.iter().filter(|l| l.aliases.iter().any(|a| a.starts_with("eecv-")));
     let mut n = 0;
     for l in eecv {
@@ -353,7 +354,7 @@ fn eecv_images_find_their_own_ledger_by_key() {
             let bytes = std::fs::read(&path).unwrap();
             for rom in [Some(path.as_path()), None] {
                 let found = locate(rom, &bytes, &lib);
-                assert_eq!(found.strategy().map(|s| s.key()), Some(l.key.to_string()), "{} ({:?})", m.image, rom.is_some());
+                assert_eq!(found.strategy().map(|s| s.as_ref().key()), Some(l.key.to_string()), "{} ({:?})", m.image, rom.is_some());
             }
             n += 1;
         }
@@ -369,8 +370,8 @@ fn ledger_to_write_and_in_memory_follow_the_lookup() {
     use eec_emu::ledger::Origin;
     use eec_emu::library::{in_memory, ledger_to_write, Form};
     let Some(rom) = a9l() else { return };
-    let lib = RegistryLibrary(common::library());
-    let empty = RegistryLibrary(Registry::empty());
+    let lib = RegistryLibrary((common::library()).clone());
+    let empty = RegistryLibrary((Registry::empty()).clone());
     let t = TempDir::new("to-write");
     let path = t.0.join("A9L.bin");
     std::fs::write(&path, &rom).unwrap();
@@ -384,10 +385,10 @@ fn ledger_to_write_and_in_memory_follow_the_lookup() {
     assert_eq!(ledger_to_write(&after, &rom, "A9L.bin").unwrap().unwrap().form, Form::Extends, "past a shared file of another strategy");
     assert!(ledger_to_write(&locate(Some(&repo_ledgers().join("GUFB/roms/A9L.bin")), &rom, &lib), &rom, "A9L.bin").is_none(), "a ledger beside it");
 
-    let StrategyRef::Ledger(b) = in_memory(&path, &base, &empty).unwrap() else { panic!("a ledger") };
+    let Strategy::Ledger(b) = in_memory(&path, &base, &empty).unwrap() else { panic!("a ledger") };
     assert_eq!((b.origin, b.short_name.as_str(), b.profile.capabilities.len()), (Origin::Memory, "2c550ab8", 0));
     assert!(b.source.ends_with("A9L.ledger.toml"), "{}", b.source);
-    let StrategyRef::Ledger(e) = in_memory(&path, &ext, &lib).unwrap() else { panic!("a ledger") };
+    let Strategy::Ledger(e) = in_memory(&path, &ext, &lib).unwrap() else { panic!("a ledger") };
     assert_eq!((e.origin, e.short_name.as_str()), (Origin::Memory, "A9L"));
     assert!(e.profile.engine.is_some(), "GUFB's profile");
     assert!(!t.0.join("A9L.ledger.toml").exists(), "nothing written");
@@ -414,7 +415,7 @@ const OLD_LIBRARY_COPY: &str = "schema = \"ledger/1\"\n\n[identity]\ngroup = \"e
 #[test]
 fn old_beside_group_file_converts_on_open() {
     let Some((t, rom, bytes)) = ngic9a5_with_group("conv-matched", Some(OLD_LIBRARY_COPY)) else { return };
-    let lib = RegistryLibrary(common::library());
+    let lib = RegistryLibrary((common::library()).clone());
     let (written, old) = eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().expect("converted");
     assert_eq!((written.file_name().unwrap(), old.file_name().unwrap()), (std::ffi::OsStr::new("NGIC9A5.ledger.toml"), std::ffi::OsStr::new("NGIC9A5.group.toml.old")));
     assert!(!t.0.join("NGIC9A5.group.toml").exists());
@@ -422,7 +423,7 @@ fn old_beside_group_file_converts_on_open() {
     let ngic9 = common::library().ledgers.iter().find(|l| l.strategy == "NGIC9").unwrap();
     let found = locate(Some(&rom), &bytes, &lib);
     assert!(matches!(found, Located::Beside { .. }), "{found:?}");
-    assert_eq!(found.strategy().map(|s| s.key()), Some(ngic9.key.to_string()));
+    assert_eq!(found.strategy().map(|s| s.as_ref().key()), Some(ngic9.key.to_string()));
 }
 
 /// A group-style base file the writer made before V3c for an unknown 8065 image (named by its
@@ -437,7 +438,7 @@ fn unmatched_eecv_base_file_converts_to_a_base_ledger() {
         "schema = \"ledger/1\"\n\n[identity]\ngroup = \"eecv-{sha8}\"\nstrategy = \"{sha8}\"\nshort_name = \"{sha8}\"\nlabel = \"FACT\"\nsrc = \"sha256\"\n\n[sources]\nS-ME = \"my notes\"\n\n[application.all]\nsummary = \"Falcon AU 4.0 (hand-filled)\"\nvehicle = {{ v = \"Ford Falcon AU\", label = \"FACT\", src = \"S-ME\" }}\n"
     );
     let Some((t, rom, bytes)) = ngic9a5_with_group("conv-unmatched", Some(&old)) else { return };
-    let (written, _) = eec_emu::library::convert_beside_group(&rom, &bytes, &RegistryLibrary(Registry::empty())).unwrap().expect("converted");
+    let (written, _) = eec_emu::library::convert_beside_group(&rom, &bytes, &RegistryLibrary((Registry::empty()).clone())).unwrap().expect("converted");
     assert!(t.0.join("NGIC9A5.code.sig").is_file());
     let text = std::fs::read_to_string(&written).unwrap();
     let l = StrategyLedger::parse_with(&text, &written.display().to_string(), &std::fs::read(t.0.join("NGIC9A5.code.sig")).unwrap(), eec_emu::ledger::Where::Beside).unwrap_or_else(|r| panic!("{r}\n{text}"));
@@ -445,7 +446,7 @@ fn unmatched_eecv_base_file_converts_to_a_base_ledger() {
     assert_eq!((l.key, l.aliases.clone()), (id.key(), vec![format!("eecv-{sha8}")]));
     assert_eq!(l.description.applications[0].summary, "Falcon AU 4.0 (hand-filled)", "the hand-filled application is kept");
     let reg = Registry::from_parts(vec![l], Vec::new());
-    assert!(matches!(reg.strategy(&format!("eecv-{sha8}")), Some(StrategyRef::Ledger(_))), "the old id resolves");
+    assert!(matches!(reg.strategy(&format!("eecv-{sha8}")), Some(Strategy::Ledger(_))), "the old id resolves");
 }
 
 /// Nothing is converted when the old file was already kept aside once (the group file is then
@@ -455,7 +456,7 @@ fn unmatched_eecv_base_file_converts_to_a_base_ledger() {
 fn converted_group_file_is_kept_aside() {
     let Some((t, rom, bytes)) = ngic9a5_with_group("conv-aside", Some(OLD_LIBRARY_COPY)) else { return };
     std::fs::write(t.0.join("NGIC9A5.group.toml.old"), "an earlier conversion").unwrap();
-    let lib = RegistryLibrary(common::library());
+    let lib = RegistryLibrary((common::library()).clone());
     assert!(eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().is_none());
     assert_eq!(std::fs::read_to_string(t.0.join("NGIC9A5.group.toml.old")).unwrap(), "an earlier conversion", "never overwritten");
     assert!(t.0.join("NGIC9A5.group.toml").is_file());
@@ -465,7 +466,7 @@ fn converted_group_file_is_kept_aside() {
 fn ledger_beside_wins_over_group_beside() {
     let Some((t, rom, bytes)) = ngic9a5_with_group("conv-ledger-wins", Some(OLD_LIBRARY_COPY)) else { return };
     write_beside(&rom, &base_ledger(&bytes, "NGIC9A5.bin").unwrap()).unwrap();
-    let lib = RegistryLibrary(Registry::empty());
+    let lib = RegistryLibrary((Registry::empty()).clone());
     assert!(eec_emu::library::convert_beside_group(&rom, &bytes, &lib).unwrap().is_none());
     assert!(t.0.join("NGIC9A5.group.toml").is_file(), "left as it is");
     assert!(matches!(locate(Some(&rom), &bytes, &lib), Located::Beside { .. }));

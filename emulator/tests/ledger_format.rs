@@ -1615,7 +1615,7 @@ fn flatten(prefix: &str, v: &eec_emu::session::Value, out: &mut Vec<String>) {
 #[test]
 fn stub_ledger_matches_the_golden() {
     let reg = eec_emu::ledger::Registry::load_dir(std::path::Path::new("tests/data/ledgers")).unwrap_or_else(|e| panic!("{e:?}"));
-    let s = eec_emu::session::Session::with_registry(reg);
+    let s = eec_emu::session::Session::with_registry((reg).clone());
     let v = s.strategy_value("v3-55916edcdf4a3345").unwrap();
     let mut lines = Vec::new();
     flatten("", &v, &mut lines);
@@ -1877,7 +1877,7 @@ fn extends_json_only_when_extending() {
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     let plain = s.ledger_value().unwrap();
     assert_eq!(keys(&plain), ["key", "strategy", "short_name", "source", "origin", "match", "related", "member", "capabilities", "conflicts", "file"]);
-    let mut s = Session::with_registry(Registry::from_ledgers(vec![merged]));
+    let mut s = Session::with_registry((Registry::from_ledgers(vec![merged])).clone());
     s.execute(Command::Load { path: "A9L-copy.bin".into(), image: rom, layout: None }).unwrap();
     let v = s.ledger_value().unwrap();
     assert_eq!(keys(&v), ["key", "strategy", "short_name", "source", "origin", "extends", "match", "related", "member", "capabilities", "conflicts", "file"]);

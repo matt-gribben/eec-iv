@@ -17,7 +17,7 @@ fn a9l_with(hphidres: u8, pipsc: u8) -> Option<Cpu> {
     let mut rom = common::a9l_image()?;
     let at = |addr: u16| addr as usize - 0x2000; // the 32 KB image maps at 0x2000
     // The selector (Hphidres) and PIPs per cycle (PIPsC), where GUFB's engine profile names them.
-    let ign = &common::gufb_ref().engine().ignition;
+    let ign = &common::gufb().profile.engine.as_ref().expect("GUFB declares engine").ignition;
     let (hph, pipsc_at) = (ign.selector.as_ref().unwrap().addr.unwrap(), ign.pips_per_cycle.addr.unwrap());
     assert_eq!((hph, pipsc_at), (0x9449, 0x9E61), "frozen: Hphidres and PIPsC");
     assert_eq!((rom[at(hph)], rom[at(pipsc_at)]), (0, 8), "stock A9L: TFI, 8 PIPs per cycle");

@@ -245,7 +245,7 @@ pub const LEDGERS_REFUSED: &str = "Some ledgers did not load";
 /// it is set (for a session only; never saved), read with [`Registry::scan_dirs`]: a file that
 /// does not load is skipped and reported on stderr. The folders read, and whether any file was
 /// skipped.
-pub fn library_registry(folders: &[PathBuf]) -> (&'static eec_emu::ledger::Registry, Vec<PathBuf>, bool) {
+pub fn library_registry(folders: &[PathBuf]) -> (std::sync::Arc<eec_emu::ledger::Registry>, Vec<PathBuf>, bool) {
     let mut roots = folders.to_vec();
     if let Some(d) = std::env::var_os(eec_emu::library::LEDGERS_ENV).filter(|d| !d.is_empty()).map(PathBuf::from)
         && !roots.contains(&d)
@@ -381,7 +381,7 @@ pub struct EecApp {
     toasts: Vec<Toast>,
     /// Toasts shown so far (the screenshot harness checks the count).
     pub(crate) toasts_shown: u64,
-    pub(crate) labels: &'static Labels,
+    pub(crate) labels: std::sync::Arc<Labels>,
     /// The settings remembered across launches; saved whole when one changes.
     pub(crate) settings: Settings,
     /// The split between the columns and the bottom panel.
@@ -586,7 +586,7 @@ impl EecApp {
             banner: None,
             toasts: if refused { vec![Toast { kind: BannerKind::Warning, text: LEDGERS_REFUSED.into() }] } else { Vec::new() },
             toasts_shown: 0,
-            labels: &labels::GENERIC,
+            labels: labels::generic(),
             // The theme is the one installed (the harness applies its own).
             settings,
             split: cx.new(|_| ResizableState::default()),

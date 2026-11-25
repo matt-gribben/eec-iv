@@ -17,7 +17,7 @@ use eec_emu::sto::PulseClass;
 /// VET1's strategy key.
 const VET1: &str = "v3-50a1cbf89b0f2180";
 
-fn vet1() -> &'static StrategyLedger {
+fn vet1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(VET1.parse().unwrap()).expect("the VET1 ledger")
 }
 
@@ -86,7 +86,7 @@ fn vet1_ledger_loads_with_its_capabilities() {
     assert!(matches!(reg.match_image(&cpu.bus, &map, &id), LedgerMatch::Verified(v) if v.key == l.key));
     let checked = common::references_equal_image(l, &rom);
     assert!(checked >= 56, "{checked} references checked");
-    let mut s = Session::with_registry(reg);
+    let mut s = Session::with_registry((reg).clone());
     let info = s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
     assert_eq!(info.get("capabilities"), Some(&Value::List(["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec())));
@@ -130,7 +130,7 @@ fn vet1_profile_is_the_traced_one() {
 fn vet1_koeo_passes_on_the_bench() {
     let Some(rom) = image() else { return };
     let koeo = |ad: Option<(u8, u16)>| -> Vec<u16> {
-        let mut s = Session::with_registry(common::library());
+        let mut s = Session::with_registry((common::library()).clone());
         s.execute(Command::Load { path: real(), image: rom.clone(), layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Bench)).unwrap();
         if let Some((channel, counts)) = ad {

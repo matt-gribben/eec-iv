@@ -61,17 +61,22 @@ use eec_emu::harness::BenchPlant;
 use eec_emu::identity::StrategyKey;
 use eec_emu::ledger::{LedgerRef, Registry, StrategyLedger};
 use eec_emu::session::Session;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 /// The repository's ledgers ([`corpus`]), read once at run time with the strict loader. No
 /// ledger is compiled into the emulator; tests read the files as the tools do.
-pub fn library() -> &'static Registry {
-    static REG: OnceLock<&'static Registry> = OnceLock::new();
+pub fn library() -> &'static Arc<Registry> {
+    static REG: OnceLock<Arc<Registry>> = OnceLock::new();
     REG.get_or_init(|| Registry::load_dir(&corpus()).unwrap_or_else(|rs| panic!("{}", rs.iter().map(|r| r.to_string()).collect::<String>())))
 }
 
 /// The GUFB (A9L) ledger of [`library`].
-pub fn gufb() -> &'static StrategyLedger {
+pub fn gufb() -> &'static std::sync::Arc<StrategyLedger> {
+    gufb_arc()
+}
+
+/// The GUFB ledger of [`library`], shared.
+pub fn gufb_arc() -> &'static Arc<StrategyLedger> {
     library().ledgers.iter().find(|l| l.strategy == "GUFB").expect("the GUFB ledger")
 }
 
@@ -82,7 +87,7 @@ pub fn gufb_key() -> StrategyKey {
 
 /// GUFB as the engine simulator holds it.
 pub fn gufb_ref() -> LedgerRef {
-    LedgerRef::new(gufb()).expect("GUFB declares engine")
+    LedgerRef::new(gufb_arc().clone()).expect("GUFB declares engine")
 }
 
 /// The GUFB ledger file's text, read once.
@@ -99,7 +104,7 @@ pub fn gufb_sig() -> &'static [u8] {
 
 /// A session that matches images against [`library`].
 pub fn session() -> Session {
-    Session::with_registry(library())
+    Session::with_registry(library().clone())
 }
 
 /// GUFB's engine configuration on the default vehicle.
@@ -134,7 +139,7 @@ pub fn koeo_inputs(cpu: &mut eec_emu::Cpu) {
 }
 
 /// GUFB's `cal:` view ([`Registry::cal_ledgers`] of [`library`]).
-pub fn gufb_cal() -> eec_emu::defs::Ledger {
+pub fn gufb_cal() -> eec_emu::defs::Ledger<'static> {
     library().cal_ledgers().into_iter().find(|l| l.strategy == "GUFB").expect("GUFB declares cal")
 }
 
@@ -155,9 +160,9 @@ pub fn readings(cpu: &eec_emu::Cpu) -> eec_emu::engine::DashboardReadings {
 
 /// A registry of GUFB alone (the set the emulator once had compiled in), for tests that compare
 /// a strategy's own ledger with GUFB's.
-pub fn gufb_only() -> &'static Registry {
-    static REG: OnceLock<&'static Registry> = OnceLock::new();
-    REG.get_or_init(|| Registry::from_ledgers(vec![gufb().clone()]))
+pub fn gufb_only() -> &'static Arc<Registry> {
+    static REG: OnceLock<Arc<Registry>> = OnceLock::new();
+    REG.get_or_init(|| Registry::from_ledgers(vec![StrategyLedger::clone(gufb())]))
 }
 
 /// Every function and scalar `reference` of `l` is `rom`'s bytes (the check of

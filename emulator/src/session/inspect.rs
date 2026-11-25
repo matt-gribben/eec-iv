@@ -250,7 +250,7 @@ impl Session {
     /// ledger withholds its definition from the image (F14).
     pub(super) fn details_scope(&self) -> details::Scope<'_> {
         let (img, st) = (self.img(), self.st());
-        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger, definition_withheld: img.definition_withheld, image: &img.name }
+        details::Scope { cpu: &st.cpu, cursor: &st.cursor, code: &img.code, identity: &img.identity, ledger: img.ledger.as_deref(), definition_withheld: img.definition_withheld, image: &img.name }
     }
 
     pub(super) fn lookup_details(&self, addr: u16, kind: Option<LookupKind>) -> Result<details::Details, String> {

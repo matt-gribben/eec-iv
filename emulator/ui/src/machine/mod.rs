@@ -21,7 +21,8 @@ use eec_emu::details::{self, LookupKind};
 use eec_emu::engine::{DashboardReadings, EngineSim};
 use eec_emu::harness::InputModel;
 use eec_emu::identity::Identity;
-use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, StrategyLedger, StrategyRef};
+use eec_emu::ledger::{LedgerMatch, Pin, Profile, Registry, Strategy, StrategyLedger};
+use std::sync::Arc;
 use eec_emu::library::{self, Index, IndexLibrary, Library, Located, RegistryLibrary};
 use eec_emu::periph::{DEFAULT_STATES_PER_SECOND, HSO_CAM_DEPTH, HsoEntry};
 use eec_emu::phase::{PhaseReadout, StartPhase};
@@ -75,12 +76,12 @@ pub struct Machine {
     /// Channels an input model owns ([`Machine::owned_ad`]) are driven by the model instead.
     pub ad_values: [u16; 16],
     /// Pin names for the loaded ROM.
-    pub labels: &'static Labels,
+    pub labels: Arc<Labels>,
     /// The ledger verified for the loaded image's strategy: its profile gates the plants, key
     /// cycles, STI, codes and readings.
-    pub ledger: Option<&'static StrategyLedger>,
+    pub ledger: Option<Arc<StrategyLedger>>,
     /// The loaded image's strategy: [`Machine::ledger`], or an EEC-V group (identity only).
-    pub strategy: Option<StrategyRef<'static>>,
+    pub strategy: Option<Strategy>,
     /// How the strategy was found at the last load (the identity card).
     pub found: Found,
     /// The image's identity verdict is ok (otherwise every gated control is "Unknown strategy").
@@ -112,7 +113,7 @@ pub struct Machine {
     skip_bp_at: Option<(u8, u16)>,
     /// The ledgers images are matched against: none until the app's library folders are loaded
     /// ([`Machine::set_library`]).
-    registry: &'static Registry,
+    registry: Arc<Registry>,
     /// The library folders `registry` was read from (the identity card's Library row).
     library_roots: Vec<PathBuf>,
     /// The user index ([`Machine::set_index`]). With it, an open also looks there for the
@@ -146,7 +147,7 @@ impl Default for Machine {
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
-            labels: &labels::GENERIC,
+            labels: labels::generic(),
             ledger: None,
             strategy: None,
             found: Found::default(),
@@ -178,20 +179,20 @@ impl Default for Machine {
 impl Machine {
     /// A machine that matches images against `registry`.
     #[cfg(test)]
-    pub fn with_registry(registry: &'static Registry) -> Machine {
-        let mut m = Machine { registry, ..Machine::default() };
+    pub fn with_registry(registry: Arc<Registry>) -> Machine {
+        let mut m = Machine { registry: registry.clone(), ..Machine::default() };
         m.session.set_registry(registry);
         m
     }
 
     /// Matches the next loaded image against `registry`, read from the library folders `roots`;
     /// the index (if any) records its ledgers in place of the last scan's.
-    pub fn set_library(&mut self, registry: &'static Registry, roots: Vec<PathBuf>) {
-        self.registry = registry;
-        self.session.set_registry(registry);
+    pub fn set_library(&mut self, registry: Arc<Registry>, roots: Vec<PathBuf>) {
+        self.registry = registry.clone();
+        self.session.set_registry(registry.clone());
         self.library_roots = roots;
         if let Some(i) = self.index.as_mut() {
-            i.record_library(registry);
+            i.record_library(&registry);
             if let Err(e) = i.save() {
                 eprintln!("{e}");
             }
@@ -214,11 +215,11 @@ impl Machine {
     /// ledger beside it gets one written there (extending the library's, else a base ledger), or
     /// held in memory when its folder cannot be written; what was read or written is recorded.
     /// Nothing here fails the load.
-    fn find_strategy(registry: &'static Registry, index: &mut Option<Index>, rom: &Rom, id: &Identity) -> (Option<StrategyRef<'static>>, Found) {
+    fn find_strategy(registry: &Arc<Registry>, index: &mut Option<Index>, rom: &Rom, id: &Identity) -> (Option<Strategy>, Found) {
         let probe = library::Probe::with_identity(&rom.image, id);
         let path = rom.path.as_deref();
-        let indexed = index.as_ref().map(|i| IndexLibrary { registry, index: i.clone() });
-        let plain = RegistryLibrary(registry);
+        let indexed = index.as_ref().map(|i| IndexLibrary { registry: registry.clone(), index: i.clone() });
+        let plain = RegistryLibrary(registry.clone());
         let lib: &dyn Library = match &indexed {
             Some(l) => l,
             None => &plain,
@@ -272,8 +273,8 @@ impl Machine {
                 Err(e) => eprintln!("{e}"),
             },
         }
-        if let (Some(s), Some(file)) = (strategy, found.beside_file()) {
-            index.record_beside(library::Kind::of(s), &s.key(), file);
+        if let (Some(s), Some(file)) = (&strategy, found.beside_file()) {
+            index.record_beside(library::Kind::of(s.as_ref()), &s.as_ref().key(), file);
             if let Err(e) = index.save() {
                 eprintln!("{e}");
             }
@@ -288,17 +289,17 @@ impl Machine {
         let bench_was = self.plant() == Plant::Bench;
         // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets, when the bench profile
         // changes with the image).
-        let bench_profile_was = self.profile().and_then(|p| p.bench.as_ref());
+        let ledger_was = self.ledger.clone().filter(|l| l.profile.bench.is_some());
         // The lookup routines, the definition, the labels and the profile come from the image's
         // code (one walk of it, `identity::identify`), not its file name, so any EEC-IV ROM gets a
         // live table view and only a verified strategy gets its ledger's names and profile.
         let path = rom.path.as_ref().map_or_else(|| rom.name.clone(), |p| p.display().to_string());
-        let (registry, index) = (self.registry, &mut self.index);
+        let (registry, index) = (self.registry.clone(), &mut self.index);
         let mut found = None;
         let loaded = self.session.load_found(path, rom.image.clone(), None, |_, id| {
-            let (strategy, f) = Machine::find_strategy(registry, index, &rom, id);
+            let (strategy, f) = Machine::find_strategy(&registry, index, &rom, id);
             let located = f.located.clone();
-            found = Some((strategy, f));
+            found = Some((strategy.clone(), f));
             (located, strategy)
         });
         if let Err(e) = loaded {
@@ -307,19 +308,16 @@ impl Machine {
         let (strategy, found) = found.expect("the session asks for the strategy");
         self.strategy = strategy;
         self.found = found;
-        self.ledger = match self.strategy {
-            Some(StrategyRef::Ledger(l)) => Some(l),
-            _ => None,
-        };
+        self.ledger = self.strategy.as_ref().and_then(|s| s.ledger().cloned());
         let id = self.session.identity().expect("loaded");
         self.verdict_ok = id.verdict.is_ok();
         // Gate: CONSUMERS[labels] "ui Labels".
-        self.labels = labels::for_ledger(self.ledger);
+        self.labels = labels::for_ledger(self.ledger.as_ref());
         // Gate: CONSUMERS[definition] "ui instruments tables and curves". Not for an image the
         // ledger withholds its definition from (F14), as the session decides it.
-        self.definition_withheld = self.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
-        self.definition = match self.ledger {
-            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l)).verified(),
+        self.definition_withheld = self.ledger.as_ref().is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
+        self.definition = match &self.ledger {
+            Some(l) if l.definition.is_some() && !self.definition_withheld => DefinitionMatch::from_ledger_match(&LedgerMatch::Verified(l.clone())).verified(),
             _ => None,
         };
         // Units as the UI writes them ("°BTDC").
@@ -348,8 +346,7 @@ impl Machine {
         }
         // The bench's KOEO presets apply when the bench starts, and when it becomes another
         // strategy's bench; reopening the same strategy keeps the values the user set.
-        let bench_now = self.profile().and_then(|p| p.bench.as_ref());
-        let same_bench = matches!((bench_profile_was, bench_now), (Some(a), Some(b)) if std::ptr::eq(a, b));
+        let same_bench = matches!((&ledger_was, &self.ledger), (Some(a), Some(b)) if Arc::ptr_eq(a, b));
         if self.plant() == Plant::Bench && (!bench_was || !same_bench) {
             self.bench_presets();
         }
@@ -506,8 +503,8 @@ impl Machine {
     }
 
     /// The verified ledger's profile.
-    pub fn profile(&self) -> Option<&'static Profile> {
-        self.ledger.map(|l| &l.profile)
+    pub fn profile(&self) -> Option<&Profile> {
+        self.ledger.as_ref().map(|l| &l.profile)
     }
 
     /// The engine speed where the strategy's rev limiter starts, rpm, for the tachometer's red
@@ -518,7 +515,7 @@ impl Machine {
     pub fn rev_limit_rpm(&self) -> Option<f64> {
         let cpu = self.cpu()?;
         let ppr = self.profile()?.engine.as_ref()?.pips_per_rev as f64;
-        let l = self.ledger?;
+        let l = self.ledger.as_ref()?;
         let s = l.scalar("rev_half_period").or_else(|| l.scalar("rev_cut_period"))?;
         if s.width != Some(eec_emu::tables::Width::Word) || s.unit.as_deref() != Some("ms") {
             return None;
@@ -533,7 +530,7 @@ impl Machine {
     /// when it withholds its definition from this ROM.
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         let (Some(Loaded { rom }), Some(rt), Some(code), Some(identity)) = (self.loaded.as_ref(), self.session.runtime(), self.session.code_map(), self.session.identity()) else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.ledger, definition_withheld: self.definition_withheld, image: &rom.name };
+        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.ledger.as_deref(), definition_withheld: self.definition_withheld, image: &rom.name };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 
@@ -547,7 +544,7 @@ impl Machine {
     /// front end ([`session::pips_per_rev_for`]).
     // Gate: CONSUMERS[engine] "ui PIP pulses per revolution" (through the session's rule).
     pub fn pips_per_rev(&self) -> f64 {
-        session::pips_per_rev_for(self.ledger) as f64
+        session::pips_per_rev_for(self.ledger.as_deref()) as f64
     }
 
     /// Whether the strategy allows routine `r` to run: the engine for a routine that drives it,
@@ -769,7 +766,8 @@ impl Machine {
 
     // Gate: CONSUMERS[bench] "ui bench plant" (the KOEO A/D presets).
     fn bench_presets(&mut self) {
-        let Some(b) = self.profile().and_then(|p| p.bench.as_ref()) else { return };
+        let Some(l) = self.ledger.clone() else { return };
+        let Some(b) = l.profile.bench.as_ref() else { return };
         for &(ch, v) in &b.koeo_ad {
             self.ad_values[ch] = v;
         }
@@ -888,7 +886,7 @@ impl Machine {
     pub fn blend_line(&self, addr: u16) -> Option<String> {
         // Gate: CONSUMERS[dashboard] "ui relation lines".
         self.gate(Control::Dashboard).ok()?;
-        let (l, cpu) = (self.ledger?, self.cpu()?);
+        let (l, cpu) = (self.ledger.as_ref()?, self.cpu()?);
         let in_rel = |id: &String| l.table(id).is_some_and(|t| t.def.addr == addr);
         let r = l.relations.iter().find(|r| r.kind == "blend" && r.tables.iter().any(in_rel))?;
         let (a, b) = (l.table(&r.a)?, l.table(&r.b)?);

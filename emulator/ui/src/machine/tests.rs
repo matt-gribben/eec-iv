@@ -369,7 +369,7 @@ fn labels_follow_the_strategy_not_the_file_name() {
     let a9l = std::fs::read(corpus.join("GUFB/roms/A9L.bin")).expect("the public corpus is in the repository");
     let mut m = crate::test_library::machine();
     m.load(Rom::from_bytes(Some(PathBuf::from("renamed.bin")), a9l)).unwrap();
-    assert_eq!(m.labels.name, "A9L");
+    assert_eq!(&*m.labels.name, "A9L");
     assert!(m.definition.is_some());
     // Angle units as the UI writes them (§3.1): "°BTDC", never "° BTDC".
     let d = m.definition.as_ref().unwrap();
@@ -378,11 +378,11 @@ fn labels_follow_the_strategy_not_the_file_name() {
     let a9p = std::fs::read(corpus.join("d444a58c/roms/A9P.BIN")).unwrap();
     m.load(Rom::from_bytes(Some(PathBuf::from("A9L-copy.bin")), a9p)).unwrap();
     // A9P's own stub ledger (no labels capability): its short name, generic pin names.
-    assert_eq!(m.labels.name, "A9P");
-    assert_eq!(m.labels.hsi, crate::labels::GENERIC.hsi);
+    assert_eq!(&*m.labels.name, "A9P");
+    assert_eq!(m.labels.hsi, crate::labels::generic().hsi);
     assert!(m.definition.is_none());
     m.load(Rom::from_bytes(Some(PathBuf::from("A9L.bin")), spin_rom().image)).unwrap();
-    assert_eq!(m.labels.name, "generic");
+    assert_eq!(&*m.labels.name, "generic");
 }
 
 /// The blend line names both tables by address with their shares and the weight, and the
@@ -390,7 +390,7 @@ fn labels_follow_the_strategy_not_the_file_name() {
 #[test]
 fn blend_line_reads_as_addresses_and_shares() {
     let Some(m) = a9l() else { return };
-    let l = m.ledger.unwrap();
+    let l = m.ledger.clone().unwrap();
     let base = l.table("spark_base").unwrap().def.addr;
     let line = m.blend_line(base).unwrap();
     let w: Vec<&str> = line.split_whitespace().collect();
@@ -838,7 +838,7 @@ fn no_ledger_disables_every_gated_control() {
         for r in [&koeo, &drive, &cycle] {
             assert!(m.routine_gate(r).is_err(), "{name}: {r:?}");
         }
-        assert_eq!(m.labels.name, "generic", "{name}");
+        assert_eq!(&*m.labels.name, "generic", "{name}");
     }
     // And on the verified A9L every gate is open.
     let Some(m) = a9l() else { return };
@@ -891,7 +891,7 @@ fn each_capability_gates_exactly_its_controls() {
         let got = [
             tag(m.plant() == Plant::Engine),
             tag({
-                let mut b = Machine::with_registry(m.registry);
+                let mut b = Machine::with_registry(m.registry.clone());
                 b.set_inputs(|i| i.plant = Plant::Bench);
                 b.load(Rom::from_bytes(None, image.clone())).unwrap();
                 b.bench_active()
@@ -1155,7 +1155,7 @@ fn ui_key_log_replays_through_the_session() {
     assert_eq!(m.log.len(), 8);
 
     // The export: `run {seconds}` up to each entry's state, then the entry.
-    let mut s = Session::with_registry(crate::test_library::library());
+    let mut s = Session::with_registry(crate::test_library::library().clone());
     s.execute(SessionCommand::Load { path: "A9L.bin".into(), image, layout: None }).unwrap();
     s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
     let mut at = 0u64;
@@ -1247,8 +1247,8 @@ pub(crate) fn repo_images() -> Vec<(String, PathBuf)> {
     for s in lib.strategies() {
         let dir = Path::new(s.source()).parent().unwrap().to_path_buf();
         let images: Vec<&str> = match s {
-            StrategyRef::Ledger(l) => l.members.iter().map(|m| m.image.as_str()).collect(),
-            StrategyRef::Group(g) => g.members.iter().map(|m| m.image.as_str()).collect(),
+            eec_emu::ledger::StrategyRef::Ledger(l) => l.members.iter().map(|m| m.image.as_str()).collect(),
+            eec_emu::ledger::StrategyRef::Group(g) => g.members.iter().map(|m| m.image.as_str()).collect(),
         };
         out.extend(images.into_iter().map(|i| (s.key(), dir.join(i))));
     }
@@ -1280,7 +1280,7 @@ fn every_repo_strategy_loads() {
         m.load(Rom::from_path(path.clone()).unwrap_or_else(|e| panic!("{e}"))).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(matches!(m.found.located, Located::Beside { .. } | Located::BesideGroup { .. }), "{name}: {:?}", m.found.state);
         assert_eq!(m.found.state, LedgerState::Beside, "{name}");
-        assert_eq!(m.strategy.map(|s| s.key()), Some(key.clone()), "{name}");
+        assert_eq!(m.strategy.as_ref().map(|s| s.as_ref().key()), Some(key.clone()), "{name}");
         m.break_on.watchdog = false;
         m.break_on.illegal = false;
         let done = m.run(u64::MAX, 20_000, || false).instructions;
@@ -1303,13 +1303,13 @@ fn every_repo_strategy_loads() {
         // An image its ledger withholds the definition from (F14) has none, and its card says so.
         let rom = m.rom().unwrap();
         let id = m.session().identity().unwrap();
-        let withheld = m.ledger.is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
+        let withheld = m.ledger.as_ref().is_some_and(|l| l.withholds_definition(&rom.image, &id.calibration.to_string()));
         assert_eq!(m.definition_withheld, withheld, "{name}");
         if withheld {
             assert!(m.definition.is_none(), "{name}");
             assert_eq!((rows[4].value.as_str(), rows[4].note.as_str()), (crate::theme::NO_VALUE, crate::gates::NO_DEFINITION_FOR_ROM), "{name}");
         } else {
-            assert_eq!(m.definition.is_some(), m.ledger.is_some_and(|l| l.definition.is_some()), "{name}");
+            assert_eq!(m.definition.is_some(), m.ledger.as_ref().is_some_and(|l| l.definition.is_some()), "{name}");
         }
     }
     if !cfg!(debug_assertions) {
@@ -1344,7 +1344,7 @@ fn bench_and_ui_give_the_same_routine_log() {
     let Some(a9l) = a9l().and_then(|m| m.rom()?.path.clone()) else { return };
     for (rom, file) in [(&a9l, "koeo"), (&a9l, "key-start"), (&any1, "koeo"), (&any1, "key-start")] {
         // eec-bench: load, the engine plant, the routine command.
-        let mut s = Session::with_registry(crate::test_library::library());
+        let mut s = Session::with_registry(crate::test_library::library().clone());
         let bytes = std::fs::read(rom).unwrap();
         s.execute(SessionCommand::Load { path: rom.display().to_string(), image: bytes.clone(), layout: None }).unwrap();
         s.execute(SessionCommand::Plant(PlantKind::Engine)).unwrap();
@@ -1386,15 +1386,15 @@ fn any1_opens_with_its_definition_labels_and_key_cycle() {
     let mut m = crate::test_library::machine();
     m.load(rom).unwrap();
     assert_eq!(m.found.state, LedgerState::Beside);
-    assert_eq!(m.strategy.map(|s| s.short_name().to_string()).as_deref(), Some("ANY1"));
+    assert_eq!(m.strategy.as_ref().map(|s| s.as_ref().short_name().to_string()).as_deref(), Some("ANY1"));
     assert!(m.definition.is_some() && !m.definition_withheld);
-    let l = m.labels;
-    assert_eq!(l.name, "ANY1");
+    let l = m.labels.clone();
+    assert_eq!(&*l.name, "ANY1");
     assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
     assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "A/C", "VSS", "CID", "IDM"]);
     assert_eq!(l.lso, ["AM1", "LSO1", "EVR", "LSO3", "SS 3-4", "LSO5", "WAC", "FP"]);
     assert_eq!(l.bidi, ["BIDI0", "CANP", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"]);
-    assert_eq!(&l.hso[..10], ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO"]);
+    assert_eq!(l.hso.iter().take(10).collect::<Vec<_>>(), ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO"]);
     // Key cycle and the key's Off and Acc are on; the rest name their missing profile.
     assert!(m.enabled(Command::KeyCycle));
     assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
@@ -1587,7 +1587,7 @@ fn the_koer_routine_runs_on_any1_in_the_ui() {
 fn any1_dashboard_shows_target_afr() {
     use crate::instruments::{afr_toggle, target_afr};
     let Some(mut m) = any1_edis6_machine() else { return };
-    let stoich = m.ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value);
+    let stoich = m.ledger.as_ref().and_then(|l| l.scalar("stoich")).and_then(|s| s.value);
     assert_eq!(stoich, Some(14.64));
     m.break_on.watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
@@ -1799,7 +1799,7 @@ fn any1_manual_pip_drives_its_tables_and_hso_channels() {
     assert!(d.functions.iter().any(|f| m.cursor().get_fn(f.addr).is_some()), "a defined curve is read");
     for ch in [5, 6, 7] {
         let a = crate::controls::Activity::of(&p.hso_edges[ch], p.states, p.states_per_second);
-        assert!(a.rate.is_some(), "{} switches: {a:?}", m.labels.hso[ch]);
+        assert!(a.rate.is_some(), "{} switches: {a:?}", &m.labels.hso[ch]);
     }
 }
 
@@ -1906,12 +1906,12 @@ fn vet1_opens_with_every_capability() {
         let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
         assert_eq!(r.value, want, "{}", r.label);
     }
-    let l = m.labels;
-    assert_eq!(l.name, "VET1");
+    let l = m.labels.clone();
+    assert_eq!(&*l.name, "VET1");
     assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
     assert_eq!(l.hsi, ["PIP", "HSI1", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
     assert_eq!(l.lso, ["TAD", "SS 3-4", "LSO2", "LSO3", "TAB", "STO", "WAC", "FP"]);
-    assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "HSO6", "HSO7", "SAW"]);
+    assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "HSO6", "HSO7", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "TCC", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
     m.break_on.watchdog = false;
@@ -2083,12 +2083,12 @@ fn t4j1_opens_with_every_capability() {
         let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
         assert_eq!(r.value, want, "{}", r.label);
     }
-    let l = m.labels;
-    assert_eq!(l.name, "T4J1");
+    let l = m.labels.clone();
+    assert_eq!(&*l.name, "T4J1");
     assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
     assert_eq!(l.hsi, ["PIP", "KI", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
     assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
-    assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "EDF", "FAN2", "SAW"]);
+    assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "EDF", "FAN2", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "HEDF", "DCO4", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
     m.break_on.watchdog = false;
@@ -2190,12 +2190,12 @@ fn anti_opens_with_every_capability() {
         assert_eq!(r.value, want, "{}", r.label);
     }
     assert_eq!(m.pips_per_rev(), 2.0);
-    let l = m.labels;
-    assert_eq!(l.name, "ANTI");
+    let l = m.labels.clone();
+    assert_eq!(&*l.name, "ANTI");
     assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "FPM", "AD5", "MAF", "TP", "ECT", "ACT", "ADA", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
     assert_eq!(l.hsi, ["PIP", "KI", "MAP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
     assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
-    assert_eq!(&l.hso[..9], ["INJ1", "INJ2", "INJ3", "INJ4", "HSO4", "HSO5", "WGCV", "HSO7", "SAW"]);
+    assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "HSO4", "HSO5", "WGCV", "HSO7", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
     m.break_on.watchdog = false;
@@ -2285,7 +2285,7 @@ fn pips_per_rev_follows_the_ledger() {
         m.load(rom).unwrap();
         assert_eq!(m.pips_per_rev(), want, "{catch}");
         if catch == "ANY1" {
-            let l = m.ledger.unwrap();
+            let l = m.ledger.clone().unwrap();
             let pipsc = l.scalar("pipsc").and_then(|s| s.addr).expect("scalar.pipsc");
             let cylinders: u8 = l.description.feature("cylinders").and_then(|f| f.v.as_deref()).unwrap().parse().unwrap();
             assert_eq!(m.cpu().unwrap().bus.peek8(pipsc), cylinders);
@@ -2313,7 +2313,7 @@ fn open_writes_extends_beside_a_temp_copy() {
     assert!(text.contains("extends = \"v3-2c550ab8f545f046\""), "{text}");
     assert!(!dir.join("A9L.code.sig").exists(), "an extends ledger has no signature of its own");
     assert_eq!(m.gate(Control::VehicleEngine), Ok(()), "the library's profile");
-    assert_eq!(m.labels.name, "A9L");
+    assert_eq!(&*m.labels.name, "A9L");
     let lines = std::fs::read_to_string(&index).unwrap();
     assert!(lines.lines().any(|l| l.starts_with("beside\textends\tv3-2c550ab8f545f046\t") && l.ends_with("A9L.ledger.toml")), "{lines}");
     m.load(Rom::from_path(rom).unwrap()).unwrap();
@@ -2335,7 +2335,7 @@ fn open_writes_base_with_no_library() {
     m.load(Rom::from_path(rom.clone()).unwrap()).unwrap();
     assert_eq!(m.found.state, LedgerState::Written);
     assert!(dir.join("A9L.ledger.toml").is_file() && dir.join("A9L.code.sig").is_file());
-    assert_eq!(m.strategy.map(|s| s.short_name().to_string()).as_deref(), Some("2c550ab8"));
+    assert_eq!(m.strategy.as_ref().map(|s| s.as_ref().short_name().to_string()).as_deref(), Some("2c550ab8"));
     for c in Control::ALL {
         assert_eq!(m.gate(c), Err(crate::gates::tooltip(c.capability())), "{c:?}");
     }
@@ -2398,7 +2398,7 @@ fn read_only_folder_keeps_the_ledger_in_memory() {
     loaded.unwrap();
     assert_eq!(m.found.state, LedgerState::Memory);
     assert_eq!(m.found.path.as_deref(), Some(dir.as_path()));
-    assert_eq!(m.strategy.map(|s| s.origin()), Some(eec_emu::ledger::Origin::Memory));
+    assert_eq!(m.strategy.as_ref().map(|s| s.as_ref().origin()), Some(eec_emu::ledger::Origin::Memory));
     assert_eq!(m.gate(Control::VehicleEngine), Ok(()), "the library's profile");
     assert!(std::fs::read_dir(&dir).unwrap().count() == 1, "nothing written");
     let _ = std::fs::remove_dir_all(dir);
@@ -2421,7 +2421,7 @@ fn mismatch_and_orphan_states() {
     assert_eq!(m.found.state, LedgerState::Mismatch);
     assert_eq!(m.found.path.as_deref(), Some(dir.join("ledger.toml").as_path()));
     assert_eq!(crate::gates::chip_mark(m.found.state), Some("Ledger does not match this ROM"));
-    assert_eq!(m.labels.name, "A9L", "the library's GUFB");
+    assert_eq!(&*m.labels.name, "A9L", "the library's GUFB");
     assert!(!dir.join("A9L.ledger.toml").exists());
     // With an index: an extends ledger written, the mark kept for this open, gone the next.
     m.set_index(Some(&dir.join("index")));
@@ -2446,7 +2446,7 @@ fn mismatch_and_orphan_states() {
     let orphan = temp_dir("orphan");
     let rom = a9l_copy(&orphan);
     let image = std::fs::read(&rom).unwrap();
-    let lt = eec_emu::library::extends_ledger(&image, "A9L.bin", StrategyRef::Ledger(crate::test_library::gufb())).unwrap();
+    let lt = eec_emu::library::extends_ledger(&image, "A9L.bin", eec_emu::ledger::StrategyRef::Ledger(crate::test_library::gufb())).unwrap();
     std::fs::write(orphan.join(lt.file_name()), &lt.text).unwrap();
     let mut m = Machine::default();
     m.load(Rom::from_path(rom).unwrap()).unwrap();

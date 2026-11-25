@@ -1504,7 +1504,7 @@ mod tests {
     /// match get it too; a name with none shows its port and bit).
     #[test]
     fn every_named_pin_has_a_definition() {
-        let generic = &crate::labels::GENERIC;
+        let generic = crate::labels::generic();
         let mut missing = Vec::new();
         for l in &crate::test_library::library().ledgers {
             let names = crate::labels::for_ledger(Some(l));

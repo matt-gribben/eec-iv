@@ -63,11 +63,11 @@ impl Plant {
     /// External input ports (`Bus::input_ports`) the plant sets: the bench profile's fuel-pump
     /// monitor port (the engine simulator includes the bench model). They must go when the plant
     /// does, or the strategy keeps reading the plant's last value.
-    pub fn owned_ports(&self) -> &'static [u16] {
+    pub fn owned_ports(&self) -> Vec<u16> {
         match self {
-            Plant::None => &[],
-            Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
-            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).map_or(&[], std::slice::from_ref),
+            Plant::None => Vec::new(),
+            Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).copied().into_iter().collect(),
+            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).copied().into_iter().collect(),
         }
     }
 }

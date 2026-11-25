@@ -18,7 +18,7 @@ use eec_emu::sto::{PulseClass, StoBlock};
 /// ANY1's strategy key.
 const ANY1: &str = "v3-58665f2f230dd1ef";
 
-fn any1() -> &'static StrategyLedger {
+fn any1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
 }
 

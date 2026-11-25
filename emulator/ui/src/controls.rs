@@ -432,7 +432,7 @@ mod tests {
         let tfi = ["Dyno", "Signature PIP", "SPOUT disconnected", "Coil A open"];
         let edis8 = ["Dyno", "SAW disconnected", "Coil A open", "Coil B open", "Coil C open", "Coil D open"];
         for (byte, kind, want) in [(2u8, "TFI", &tfi[..]), (4, "EDIS-8", &edis8[..])] {
-            let mut m = Machine::with_registry(reg);
+            let mut m = Machine::with_registry(reg.clone());
             m.set_inputs(|i| i.plant = Plant::Engine);
             m.load(Rom::from_bytes(None, image.clone())).unwrap();
             assert_eq!(m.plant(), Plant::Engine);

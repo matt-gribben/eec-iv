@@ -152,7 +152,7 @@ fn routines_are_bounded() {
 /// each profile (GUFB (A9L)).
 #[test]
 fn a9l_only_commands_refuse_other_images() {
-    let mut s = Session::with_registry(crate::library::tests::library());
+    let mut s = Session::with_registry((crate::library::tests::library()).clone());
     s.execute(Command::Load { path: "synthetic".into(), image: synthetic(), layout: None }).unwrap();
     for c in [Command::KeyCycle, Command::Readings, Command::Codes, Command::Plant(PlantKind::Engine), Command::Plant(PlantKind::Bench)] {
         let e = s.execute(c.clone()).unwrap_err();

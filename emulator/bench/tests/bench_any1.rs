@@ -8,8 +8,8 @@ use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
 /// The repository's ledgers, read at run time (nothing is compiled in).
-fn library() -> &'static eec_emu::ledger::Registry {
-    static REG: std::sync::OnceLock<&'static eec_emu::ledger::Registry> = std::sync::OnceLock::new();
+fn library() -> &'static std::sync::Arc<eec_emu::ledger::Registry> {
+    static REG: std::sync::OnceLock<std::sync::Arc<eec_emu::ledger::Registry>> = std::sync::OnceLock::new();
     REG.get_or_init(|| {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../research/09-calibrations");
         eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|rs| panic!("{}", rs.iter().map(|r| r.to_string()).collect::<String>()))
@@ -18,7 +18,7 @@ fn library() -> &'static eec_emu::ledger::Registry {
 
 /// A session that matches images against [`library`].
 fn session() -> Session {
-    Session::with_registry(library())
+    Session::with_registry((library()).clone())
 }
 
 /// ANY1.bin beside its ledger; `None` without the research tree.

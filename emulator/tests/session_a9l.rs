@@ -11,6 +11,7 @@ use eec_emu::identity;
 use eec_emu::machine_with_rom;
 use eec_emu::periph::DEFAULT_STATES_PER_SECOND;
 use eec_emu::phase::{Bit, ClosedTest, PhaseProfile, StartPhase};
+use eec_emu::ledger::StrategyLedger;
 use eec_emu::power::{KeyPosition, OffCause, PowerEvent};
 use eec_emu::routine::RoutineHost;
 use eec_emu::session::{Command, EngineSettings, PlantKind, RoutineSource, RunLength, Session, Value, MAX_OUTPUT_HISTORY};
@@ -833,12 +834,12 @@ fn spark_only_counts_cylinders_per_injector() {
     use eec_emu::engine::IgnitionChoice;
     use eec_emu::ledger::Registry;
     let Some(rom) = common::a9l_image() else { return };
-    let mut l = common::gufb().clone();
+    let mut l = StrategyLedger::clone(common::gufb());
     let e = l.profile.engine.as_mut().unwrap();
     (e.inj_hso, e.inj_bank, e.inj_cylinders) = (vec![6, 7], vec![0, 1], Some(vec![3, 3]));
     let bank_fire = Registry::from_ledgers(vec![l]);
-    for (registry, tfi, edis6) in [(common::library(), false, true), (bank_fire, true, false)] {
-        let mut s = Session::with_registry(registry);
+    for (registry, tfi, edis6) in [(common::library().clone(), false, true), (bank_fire, true, false)] {
+        let mut s = Session::with_registry((registry).clone());
         s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
         s.execute(secs(0.05)).unwrap();

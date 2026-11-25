@@ -487,10 +487,10 @@ pub struct PhaseProfile {
 }
 
 /// Resolves the entries a phase profile names, each refusal naming the role or chain item.
-struct Resolve(&'static StrategyLedger);
+struct Resolve<'a>(&'a StrategyLedger);
 
-impl Resolve {
-    fn ram(&self, what: &str, target: &str) -> Result<&'static RamLoc, String> {
+impl<'a> Resolve<'a> {
+    fn ram(&self, what: &str, target: &str) -> Result<&'a RamLoc, String> {
         let id = target.strip_prefix("ram.").ok_or_else(|| format!("{what}: {target} is not a ram entry"))?;
         self.0.ram(id).map(|e| &e.loc).ok_or_else(|| format!("{what}: {target} names no entry"))
     }
@@ -544,7 +544,7 @@ impl PhaseProfile {
     /// the role or chain item that does not resolve: a scalar with no address, a RAM sum, a bit
     /// where a value is needed, or a compare whose two sides differ in sign.
     // Gate: CONSUMERS[phase] "PhaseProfile::from_ledger" (Estimated without it)
-    pub fn from_ledger(l: &'static StrategyLedger) -> Result<PhaseProfile, String> {
+    pub fn from_ledger(l: &StrategyLedger) -> Result<PhaseProfile, String> {
         let map = l.profile.phase.as_ref().ok_or_else(|| "the ledger has no phase profile".to_string())?;
         let r = Resolve(l);
         let t = |role: &str| -> Result<(String, &str), String> {
@@ -1041,7 +1041,7 @@ impl Sampler<'_> {
 mod tests {
     use super::*;
     use crate::harness::{run_seconds_sampled, Static};
-    use crate::ledger::{Registry, StrategyLedger};
+    use crate::ledger::StrategyLedger;
     use crate::machine_with_rom;
     use crate::power::{apply_key, KeyCommand, Release};
 
@@ -1328,25 +1328,25 @@ mod tests {
     }
 
     /// The ledger text with `from` replaced once, as a `'static` ledger.
-    fn edited(from: &str, to: &str) -> &'static StrategyLedger {
+    fn edited(from: &str, to: &str) -> std::sync::Arc<StrategyLedger> {
         let (t, sig) = crate::library::tests::gufb_files();
         assert_eq!(t.matches(from).count(), 1, "{from:?}");
         let l = StrategyLedger::parse(&t.replacen(from, to, 1), "test", &sig).unwrap_or_else(|r| panic!("{r}"));
-        &Registry::from_ledgers(vec![l]).ledgers[0]
+        std::sync::Arc::new(l)
     }
 
     /// T38: `from_ledger` names the role or chain item it cannot resolve.
     #[test]
     fn from_ledger_names_what_it_cannot_resolve() {
-        let e = PhaseProfile::from_ledger(edited("tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"scalar.stoich\"")).unwrap_err();
+        let e = PhaseProfile::from_ledger(&edited("tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"scalar.stoich\"")).unwrap_err();
         assert!(e.contains("phase.tkyon2") && e.contains("scalar.stoich") && e.contains("no addr"), "{e}");
-        let e = PhaseProfile::from_ledger(edited("a = \"ram.ppctr\"", "a = \"ram.pw_total\"")).unwrap_err();
+        let e = PhaseProfile::from_ledger(&edited("a = \"ram.ppctr\"", "a = \"ram.pw_total\"")).unwrap_err();
         assert!(e.contains("phase.chain[3].a") && e.contains("ram.pw_total") && e.contains("sum"), "{e}");
-        let e = PhaseProfile::from_ledger(edited("b = \"scalar.pipnum\"", "b = \"ram.apt\"")).unwrap_err();
+        let e = PhaseProfile::from_ledger(&edited("b = \"scalar.pipnum\"", "b = \"ram.apt\"")).unwrap_err();
         assert!(e.contains("phase.chain[3]") && e.contains("sign"), "{e}");
-        let e = PhaseProfile::from_ledger(edited("rpmx4         = \"ram.rpmx4\"", "rpmx4         = \"ram.cranking\"")).unwrap_err();
+        let e = PhaseProfile::from_ledger(&edited("rpmx4         = \"ram.rpmx4\"", "rpmx4         = \"ram.cranking\"")).unwrap_err();
         assert!(e.contains("phase.rpmx4") && e.contains("a bit, not a value"), "{e}");
-        let e = PhaseProfile::from_ledger(edited("\"engine\", \"phase\"]", "\"engine\"]")).unwrap_err();
+        let e = PhaseProfile::from_ledger(&edited("\"engine\", \"phase\"]", "\"engine\"]")).unwrap_err();
         assert!(e.contains("no phase profile"), "{e}");
     }
 

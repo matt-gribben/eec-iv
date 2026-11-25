@@ -41,7 +41,7 @@ const OFFSET: f64 = 4.0 / 25.6;
 const RA4: u16 = 0x00A4;
 const RDA: u16 = 0x00DA;
 
-fn anti() -> &'static StrategyLedger {
+fn anti() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(ANTI.parse().unwrap()).expect("the ANTI ledger")
 }
 

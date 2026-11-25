@@ -27,12 +27,12 @@ const DIFFERS: [&str; 4] = ["KIP0", "LAG0", "M3Y", "RAT1"];
 const SPARK: [u16; 4] = [0xD09E, 0xD0EE, 0xD13E, 0xD18E];
 
 /// The repository's ledgers, read at run time as the tools read a library folder.
-fn registry() -> &'static Registry {
+fn registry() -> &'static std::sync::Arc<Registry> {
     common::library()
 }
 
-fn any1(reg: &'static Registry) -> &'static StrategyLedger {
-    reg.by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger")
+fn any1(reg: &std::sync::Arc<Registry>) -> std::sync::Arc<StrategyLedger> {
+    reg.by_key(ANY1.parse().unwrap()).expect("the ANY1 ledger").clone()
 }
 
 /// The member image of `catch`, relative to `common::corpus()`: the ledger names it relative to
@@ -90,7 +90,7 @@ fn any1_ledger_loads_with_its_capabilities() {
         }
     }
     let Some(rom) = image("ANY1") else { return };
-    let mut s = Session::with_registry(reg);
+    let mut s = Session::with_registry((reg).clone());
     let info = s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())));
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())));
@@ -103,7 +103,7 @@ fn any1_ledger_loads_with_its_capabilities() {
 fn any1_references_equal_its_image() {
     let l = any1(registry());
     let Some(rom) = image("ANY1") else { return };
-    let checked = common::references_equal_image(l, &rom);
+    let checked = common::references_equal_image(&l, &rom);
     assert!(checked > 40, "{checked} references checked");
 }
 
@@ -170,7 +170,7 @@ fn any1_definition_is_confirmed_by_its_lookups() {
 #[test]
 fn any1_key_cycle_keeps_kam() {
     let Some(rom) = image("ANY1") else { return };
-    let mut s = Session::with_registry(registry());
+    let mut s = Session::with_registry((registry()).clone());
     s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
     let read = |s: &mut Session, from: u16, to: u16| -> Vec<Value> {
@@ -196,7 +196,7 @@ fn any1_key_cycle_keeps_kam() {
 #[test]
 fn a_member_whose_definition_differs_gets_no_definition() {
     let reg = registry();
-    let detail = Session::with_registry(reg).strategy_value(ANY1).unwrap();
+    let detail = Session::with_registry((reg).clone()).strategy_value(ANY1).unwrap();
     let marked: Vec<String> = detail
         .get("members")
         .and_then(Value::as_list)
@@ -213,7 +213,7 @@ fn a_member_whose_definition_differs_gets_no_definition() {
     let all = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"].map(|c| Value::Str(c.into())).to_vec();
     for catch in MEMBERS {
         let Some(rom) = image(catch) else { return };
-        let mut s = Session::with_registry(reg);
+        let mut s = Session::with_registry((reg).clone());
         let info = s.execute(Command::Load { path: real(catch), image: rom, layout: None }).unwrap();
         assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{catch}");
         let differs = DIFFERS.contains(&catch);
@@ -281,7 +281,7 @@ fn a_copy_of_a_differing_member_gets_no_definition() {
         let file = dir.join(format!("{catch}.bin"));
         std::fs::write(&file, &rom).unwrap();
         let open = |state: &str| {
-            let mut s = Session::with_registry(reg);
+            let mut s = Session::with_registry((reg).clone());
             let info = s.execute(Command::Load { path: file.to_str().unwrap().into(), image: rom.clone(), layout: None }).unwrap();
             assert_eq!(info.get("ledger_state"), Some(&Value::Str(state.into())), "{catch}");
             assert_eq!(info.get("ledger"), Some(&Value::Str(ANY1.into())), "{catch}");
@@ -298,7 +298,7 @@ fn a_copy_of_a_differing_member_gets_no_definition() {
             }
         };
         open("library");
-        let w = library::write_ledger_for(&file, &rom, &RegistryLibrary(reg), false).unwrap();
+        let w = library::write_ledger_for(&file, &rom, &RegistryLibrary((reg).clone()), false).unwrap();
         assert_eq!(w.form.name(), "extends", "{catch}");
         let text = std::fs::read_to_string(&w.path).unwrap();
         assert!(!text.contains("definition_differs"), "the child member repeats the sha256 without the mark: {text}");
@@ -323,7 +323,7 @@ fn readings(s: &mut Session) -> Value {
 #[test]
 fn any1_readings_follow_the_module() {
     let Some(rom) = image("ANY1") else { return };
-    let mut s = Session::with_registry(registry());
+    let mut s = Session::with_registry((registry()).clone());
     s.execute(Command::Load { path: real("ANY1"), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(eec_emu::session::PlantKind::None)).unwrap();
     // Run closed_loop's A/D (KAD, then ad6 0xA0 and ad7 0xC0); every other channel stays 0x200.
@@ -377,7 +377,7 @@ fn any1_dashboard_closed_loop_is_the_phases() {
     use eec_emu::phase::PhaseProfile;
     let l = any1(registry());
     let d = l.profile.dashboard.as_ref().expect("ANY1's dashboard");
-    let ph = PhaseProfile::from_ledger(l).expect("ANY1's phase profile");
+    let ph = PhaseProfile::from_ledger(&l).expect("ANY1's phase profile");
     let Some(rom) = image("ANY1") else { return };
     let mut cpu = machine_with_rom(&rom).unwrap();
     let (olflg, wrmego) = (ph.olflg, ph.wrmego);

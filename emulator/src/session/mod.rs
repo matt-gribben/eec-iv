@@ -55,7 +55,8 @@ use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionC
 use crate::harness::{BenchPlant, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, StrategyLedger, StrategyRef};
+use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, Strategy, StrategyLedger};
+use std::sync::Arc;
 use crate::library;
 pub use crate::addr::Addr;
 pub use crate::image::BankLayout;
@@ -203,7 +204,7 @@ struct Image {
     definition: Option<Definition>,
     /// The ledger verified for the image's strategy: its profile gates the strategy-specific
     /// features (see the module docs).
-    ledger: Option<&'static StrategyLedger>,
+    ledger: Option<Arc<StrategyLedger>>,
     /// That ledger withholds its definition from this image (F14,
     /// [`StrategyLedger::withholds_definition`]): `has(Definition)` is false although the ledger
     /// declares it.
@@ -218,8 +219,8 @@ struct Image {
 }
 
 impl Image {
-    fn profile(&self) -> Option<&'static Profile> {
-        self.ledger.map(|l| &l.profile)
+    fn profile(&self) -> Option<&Profile> {
+        self.ledger.as_ref().map(|l| &l.profile)
     }
 
     /// Whether the verified ledger declares `c` for this image: `definition` not where the
@@ -230,7 +231,7 @@ impl Image {
 
     /// PIP pulses per revolution for `set_pip_rpm` ([`pips_per_rev_for`]).
     fn pips_per_rev(&self) -> u8 {
-        pips_per_rev_for(self.ledger)
+        pips_per_rev_for(self.ledger.as_deref())
     }
 
     /// The STO line (an LSO bit or an HSO channel), when the self-test profile gives it.
@@ -334,7 +335,7 @@ pub struct Session {
     log: Vec<Value>,
     log_truncated: bool,
     /// The strategy ledgers images are matched against; `None` is the built-in ones.
-    registry: Option<&'static Registry>,
+    registry: Option<Arc<Registry>>,
     /// The `ledgers` request that chose `registry` (a directory, or `dir: null` for none), logged
     /// ahead of every `load` so a replay loads the same ledgers. `None` only for a session that
     /// never chose: a plain [`Session::new`] or [`Session::with_registry`].
@@ -362,7 +363,7 @@ impl Session {
     }
 
     /// A session that matches images against `registry` (a plain session has no ledgers).
-    pub fn with_registry(registry: &'static Registry) -> Session {
+    pub fn with_registry(registry: Arc<Registry>) -> Session {
         Session { registry: Some(registry), ..Session::default() }
     }
 
@@ -373,8 +374,8 @@ impl Session {
     }
 
     /// The strategy ledgers images are matched against.
-    pub fn registry(&self) -> &'static Registry {
-        self.registry.unwrap_or_else(Registry::empty)
+    pub fn registry(&self) -> Arc<Registry> {
+        self.registry.clone().unwrap_or_else(Registry::empty)
     }
 
     /// The `ledgers` request: every `<dir>/*/ledger.toml` (`dir` relative to `base`), or no
@@ -389,7 +390,7 @@ impl Session {
             None => Registry::empty(),
             Some(d) => Registry::load_dir(&base.join(d)).map_err(|rs| rs.iter().map(|r| r.to_string()).collect::<Vec<_>>().join("\n"))?,
         };
-        self.registry = dir.map(|_| registry);
+        self.registry = dir.map(|_| registry.clone());
         self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.map_or(Value::Null, Value::from))]));
         let list = registry
             .ledgers
@@ -404,7 +405,7 @@ impl Session {
     /// `ledgers` request for `dir` ahead of every later `load` as [`Session::load_ledgers`] does,
     /// so a replay loads the same folder. eec-bench's default folder, which it reads tolerantly
     /// ([`Registry::scan_dirs`]) and answers no request for.
-    pub fn use_library(&mut self, dir: &str, registry: &'static Registry) {
+    pub fn use_library(&mut self, dir: &str, registry: Arc<Registry>) {
         self.registry = Some(registry);
         self.ledgers_request = Some(map([("cmd", "ledgers".into()), ("dir", dir.into())]));
     }
@@ -428,7 +429,7 @@ impl Session {
             LedgerMatch::Related { ledger, .. } => Value::Str(ledger.key.to_string()),
             _ => Value::Null,
         };
-        let Some(l) = img.ledger else {
+        let Some(l) = img.ledger.as_ref() else {
             return Ok(map([
                 ("key", Value::Null),
                 ("strategy", Value::Null),
@@ -493,21 +494,22 @@ impl Session {
     /// or EEC-V group id, with its members, vehicles, features and catalogue entry. Needs no image.
     pub fn strategy_value(&self, key: &str) -> Response {
         match self.registry().strategy(key) {
-            Some(s) => Ok(s.detail_value()),
+            Some(s) => Ok(s.as_ref().detail_value()),
             None => Err(format!("no strategy {key} in the session's ledgers")),
         }
     }
 
     /// The verified ledger's profile when it declares `c`; otherwise the refusal (§6.4) for
     /// `what`, ending with `hint`.
-    fn need(&self, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
+    /// It returns the ledger (shared), whose `profile` the caller reads.
+    fn need(&self, c: Capability, what: &str, hint: &str) -> Result<Arc<StrategyLedger>, String> {
         self.need_of(self.img(), c, what, hint)
     }
 
     /// [`Session::need`] for `img`, which `load` asks of before the session holds it.
-    fn need_of(&self, img: &Image, c: Capability, what: &str, hint: &str) -> Result<&'static Profile, String> {
-        match img.profile() {
-            Some(p) if p.has(c) => Ok(p),
+    fn need_of(&self, img: &Image, c: Capability, what: &str, hint: &str) -> Result<Arc<StrategyLedger>, String> {
+        match &img.ledger {
+            Some(l) if l.profile.has(c) => Ok(l.clone()),
             _ => Err(self.registry().refusal(c, what, &img.matched.describe(), hint)),
         }
     }
@@ -685,7 +687,7 @@ impl Session {
 
     /// Matches later loads against `registry` (a front end's library), without logging a
     /// `ledgers` request.
-    pub fn set_registry(&mut self, registry: &'static Registry) {
+    pub fn set_registry(&mut self, registry: Arc<Registry>) {
         self.registry = Some(registry);
     }
 
@@ -724,7 +726,7 @@ impl Session {
         let registry = self.registry();
         let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
         self.load_found(path, bytes, layout, |bytes, id| {
-            let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry));
+            let located = library::locate_probe(Some(&file), &library::Probe::with_identity(bytes, id), &library::RegistryLibrary(registry.clone()));
             let strategy = located.strategy();
             (located, strategy)
         })
@@ -734,7 +736,7 @@ impl Session {
     /// own lookup ([`Session::load`]), or a front end's (the UI's, which also looks in its user
     /// index and may write a ledger beside the ROM). `find` returns what the lookup found and the
     /// strategy to use (a ledger held in memory where the lookup's folder cannot be written).
-    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<StrategyRef<'static>>)) -> Response {
+    pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
         let cpu = crate::machine_with_layout(&bytes, layout.as_ref()).map_err(|e| format!("cannot load {name}: {e}"))?;
@@ -752,7 +754,7 @@ impl Session {
         let registry = self.registry();
         let (located, strategy) = find(&bytes, &id);
         let ledger = match strategy {
-            Some(StrategyRef::Ledger(l)) => Some(l),
+            Some(Strategy::Ledger(l)) => Some(l),
             _ => None,
         };
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
@@ -760,18 +762,19 @@ impl Session {
         // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
         // it (`definition_differs`, §4.2, §5.2, F14): it is served no definition, and `info`'s
         // capabilities leave `definition` out (`Image::has`).
-        let withheld = ledger.is_some_and(|l| l.withholds_definition(&bytes, &id.calibration.to_string()));
-        let ledger_match = match ledger {
-            Some(l) if l.definition.is_some() && !withheld => LedgerMatch::Verified(l),
+        let withheld = ledger.as_ref().is_some_and(|l| l.withholds_definition(&bytes, &id.calibration.to_string()));
+        let ledger_match = match &ledger {
+            Some(l) if l.definition.is_some() && !withheld => LedgerMatch::Verified(l.clone()),
             _ => registry.related(&cpu.bus, &map, &id),
         };
         let matched = DefinitionMatch::from_ledger_match(&ledger_match);
         let definition = matched.clone().verified();
         let mut cpu = cpu;
         // The strategy's machine: its crystal and an 8065's odd word-direct rule (D6).
-        if let Some(l) = ledger {
+        if let Some(l) = &ledger {
             l.machine.apply(&mut cpu);
         }
+        let phase_profile = ledger.as_deref().ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger);
         let cursor = TableCursor::for_image(&cpu.bus);
         let image = Image {
             name,
@@ -789,7 +792,7 @@ impl Session {
             ledger,
             definition_withheld: withheld,
             located,
-            phase_profile: ledger.ok_or_else(|| "no strategy ledger".to_string()).and_then(PhaseProfile::from_ledger),
+            phase_profile,
         };
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
         let inputs = Inputs { pips_per_rev: image.pips_per_rev(), ..Inputs::default() };
@@ -847,8 +850,8 @@ impl Session {
     /// [`Session::kam`] for `img`, which `load` asks of before the session holds it.
     fn kam_of(&self, img: &Image) -> Result<RangeInclusive<u16>, String> {
         // Gate: CONSUMERS[key_cycle] "session key_cycle".
-        let p = self.need_of(img, Capability::KeyCycle, "key_cycle", "; use reset")?;
-        Ok(p.key_cycle.as_ref().expect("declared").kam.clone())
+        let l = self.need_of(img, Capability::KeyCycle, "key_cycle", "; use reset")?;
+        Ok(l.profile.key_cycle.as_ref().expect("declared").kam.clone())
     }
 
     /// PIP pulses per revolution for `set_pip_rpm`: the loaded image's ([`Image::pips_per_rev`]).
@@ -901,7 +904,7 @@ impl Session {
             ("definition", img.definition.as_ref().map(|d| d.name.clone()).into()),
             ("definition_match", match_value(&img.matched)),
             ("a9l_features", [Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine].iter().all(|c| img.has(*c)).into()),
-            ("ledger", img.ledger.map(|l| l.key.to_string()).into()),
+            ("ledger", img.ledger.as_ref().map(|l| l.key.to_string()).into()),
             ("ledger_source", img.located.source().into()),
             ("ledger_state", img.located.state().into()),
             ("capabilities", Capability::ALL.iter().filter(|c| img.has(**c)).map(|c| c.name()).collect::<Vec<_>>().into()),
@@ -1215,7 +1218,7 @@ impl Session {
             PlantKind::Bench => Some(self.need(Capability::Bench, "plant bench", HINT)?),
             PlantKind::Engine => Some(self.need(Capability::Engine, "plant engine", HINT)?),
         };
-        let ledger = self.img().ledger;
+        let ledger = self.img().ledger.clone();
         let st = self.st_mut();
         if st.plant.kind() != kind {
             match &mut st.plant {
@@ -1234,14 +1237,14 @@ impl Session {
             st.plant = match kind {
                 PlantKind::None => Plant::None,
                 PlantKind::Bench => {
-                    let bench = profile.and_then(|p| p.bench.as_ref()).expect("declared");
+                    let bench = profile.as_ref().and_then(|l| l.profile.bench.as_ref()).expect("declared");
                     // The bench's in-range sensors (as the UI does); they can be moved afterwards.
                     for &(ch, v) in &bench.koeo_ad {
                         st.inputs.ad[ch] = v;
                     }
                     Plant::Bench(BenchPlant::from_profile(bench))
                 }
-                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.expect("declared")).expect("declared"))),
+                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.as_ref().expect("declared")).expect("declared"))),
             };
             // The new plant learns where the key is (build plan D19).
             st.plant.set_supply(st.power.supply());
@@ -1276,8 +1279,8 @@ impl Session {
 
     fn readings_value(&self) -> Response {
         // Gate: CONSUMERS[dashboard] "session readings".
-        let p = self.need(Capability::Dashboard, "readings", "")?;
-        let d = p.dashboard.as_ref().expect("declared");
+        let l = self.need(Capability::Dashboard, "readings", "")?;
+        let d = l.profile.dashboard.as_ref().expect("declared");
         let phase = self.image().and_then(|i| i.phase_profile.as_ref().ok());
         let r = DashboardReadings::read_with(d, phase, &self.st().cpu);
         Ok(map([

@@ -2,77 +2,120 @@
 //! (chosen by strategy identity, not by file name), generic names elsewhere.
 
 use eec_emu::ledger::StrategyLedger;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 #[cfg(test)]
 use eec_emu::identity::StrategyKey;
 
-pub struct Labels {
-    /// The strategy's short name, or "generic".
-    pub name: &'static str,
-    /// A/D channels 0-F.
-    pub ad: [&'static str; 16],
-    /// HSI pins 0-7.
-    pub hsi: [&'static str; 8],
-    /// HSO channels 0-15.
-    pub hso: [&'static str; 16],
-    /// LSO port (SFR 02) bits 0-7.
-    pub lso: [&'static str; 8],
-    /// Bidirectional port (SFR 03) bits 0-7.
-    pub bidi: [&'static str; 8],
-    /// DUCE duty-cycle channels 0-7.
-    pub dco: [&'static str; 8],
+/// `N` pin names, shared: `names[i]` is a `&str`, and they compare with an array of `&str`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Names<const N: usize>(pub [Arc<str>; N]);
+
+impl<const N: usize> Names<N> {
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|s| &**s)
+    }
+
 }
 
-pub static GENERIC: Labels = Labels {
-    name: "generic",
-    ad: ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "ADA", "ADB", "ADC", "ADD", "ADE", "ADF"],
-    hsi: ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"],
-    hso: ["HSO0", "HSO1", "HSO2", "HSO3", "HSO4", "HSO5", "HSO6", "HSO7", "HSO8", "HSO9", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"],
-    lso: ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"],
-    bidi: ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"],
-    dco: ["DCO0", "DCO1", "DCO2", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"],
-};
+impl<const N: usize> std::ops::Index<usize> for Names<N> {
+    type Output = str;
+    fn index(&self, i: usize) -> &str {
+        &self.0[i]
+    }
+}
+
+impl<const N: usize> PartialEq<[&str; N]> for Names<N> {
+    fn eq(&self, other: &[&str; N]) -> bool {
+        self.iter().eq(other.iter().copied())
+    }
+}
+
+/// Names, shared (`Arc<str>`): built from a ledger, they outlive it as long as a holder keeps
+/// them, and nothing is leaked.
+#[derive(Debug, PartialEq)]
+pub struct Labels {
+    /// The strategy's short name, or "generic".
+    pub name: Arc<str>,
+    /// A/D channels 0-F.
+    pub ad: Names<16>,
+    /// HSI pins 0-7.
+    pub hsi: Names<8>,
+    /// HSO channels 0-15.
+    pub hso: Names<16>,
+    /// LSO port (SFR 02) bits 0-7.
+    pub lso: Names<8>,
+    /// Bidirectional port (SFR 03) bits 0-7.
+    pub bidi: Names<8>,
+    /// DUCE duty-cycle channels 0-7.
+    pub dco: Names<8>,
+}
+
+const GENERIC_AD: [&str; 16] = ["AD0", "AD1", "AD2", "AD3", "AD4", "AD5", "AD6", "AD7", "AD8", "AD9", "ADA", "ADB", "ADC", "ADD", "ADE", "ADF"];
+const GENERIC_HSI: [&str; 8] = ["HSI0", "HSI1", "HSI2", "HSI3", "HSI4", "HSI5", "HSI6", "HSI7"];
+const GENERIC_HSO: [&str; 16] = ["HSO0", "HSO1", "HSO2", "HSO3", "HSO4", "HSO5", "HSO6", "HSO7", "HSO8", "HSO9", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"];
+const GENERIC_LSO: [&str; 8] = ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "LSO5", "LSO6", "LSO7"];
+const GENERIC_BIDI: [&str; 8] = ["BIDI0", "BIDI1", "BIDI2", "BIDI3", "BIDI4", "BIDI5", "BIDI6", "BIDI7"];
+const GENERIC_DCO: [&str; 8] = ["DCO0", "DCO1", "DCO2", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"];
+
+/// The generic names (no ledger).
+pub fn generic() -> Arc<Labels> {
+    static G: OnceLock<Arc<Labels>> = OnceLock::new();
+    G.get_or_init(|| {
+        fn names<const N: usize>(n: &[&str; N]) -> Names<N> {
+            Names(std::array::from_fn(|i| Arc::from(n[i])))
+        }
+        Arc::new(Labels {
+            name: Arc::from("generic"),
+            ad: names(&GENERIC_AD),
+            hsi: names(&GENERIC_HSI),
+            hso: names(&GENERIC_HSO),
+            lso: names(&GENERIC_LSO),
+            bidi: names(&GENERIC_BIDI),
+            dco: names(&GENERIC_DCO),
+        })
+    })
+    .clone()
+}
 
 /// The ledger's names: its short name, and each pin's signal `display` name (the generic name
 /// where it names none, or where the ledger does not declare `labels`).
-fn from_ledger(l: &'static StrategyLedger) -> Labels {
-    fn pick<const N: usize>(generic: &[&'static str; N], named: Option<&'static [Option<String>; N]>) -> [&'static str; N] {
-        std::array::from_fn(|i| named.and_then(|n| n[i].as_deref()).unwrap_or(generic[i]))
+fn from_ledger(l: &StrategyLedger) -> Labels {
+    fn pick<const N: usize>(generic: &[&str; N], named: Option<&[Option<String>; N]>) -> Names<N> {
+        Names(std::array::from_fn(|i| Arc::from(named.and_then(|n| n[i].as_deref()).unwrap_or(generic[i]))))
     }
     let n = l.profile.labels.as_ref();
     Labels {
-        name: l.short_name.as_str(),
-        ad: pick(&GENERIC.ad, n.map(|n| &n.ad)),
-        hsi: pick(&GENERIC.hsi, n.map(|n| &n.hsi)),
-        hso: pick(&GENERIC.hso, n.map(|n| &n.hso)),
-        lso: pick(&GENERIC.lso, n.map(|n| &n.lso)),
-        bidi: pick(&GENERIC.bidi, n.map(|n| &n.bidi)),
-        dco: pick(&GENERIC.dco, n.map(|n| &n.dco)),
+        name: Arc::from(l.short_name.as_str()),
+        ad: pick(&GENERIC_AD, n.map(|n| &n.ad)),
+        hsi: pick(&GENERIC_HSI, n.map(|n| &n.hsi)),
+        hso: pick(&GENERIC_HSO, n.map(|n| &n.hso)),
+        lso: pick(&GENERIC_LSO, n.map(|n| &n.lso)),
+        bidi: pick(&GENERIC_BIDI, n.map(|n| &n.bidi)),
+        dco: pick(&GENERIC_DCO, n.map(|n| &n.dco)),
     }
 }
 
-/// The labels of `ledger`, built once per ledger and kept; generic names for no ledger.
+/// The labels of `ledger`, built once per ledger while it lives (a ledger dropped with a
+/// reloaded library takes its cache entry with it); generic names for no ledger.
 // Gate: CONSUMERS[labels] "ui Labels".
-pub fn for_ledger(ledger: Option<&'static StrategyLedger>) -> &'static Labels {
-    static BUILT: Mutex<Vec<(usize, &'static Labels)>> = Mutex::new(Vec::new());
-    let Some(l) = ledger else { return &GENERIC };
+pub fn for_ledger(ledger: Option<&Arc<StrategyLedger>>) -> Arc<Labels> {
+    static BUILT: Mutex<Vec<(Weak<StrategyLedger>, Arc<Labels>)>> = Mutex::new(Vec::new());
+    let Some(l) = ledger else { return generic() };
     let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
-    let key = l as *const StrategyLedger as usize;
-    match built.iter().find(|(k, _)| *k == key) {
-        Some((_, labels)) => labels,
-        None => {
-            let labels: &'static Labels = Box::leak(Box::new(from_ledger(l)));
-            built.push((key, labels));
-            labels
-        }
+    built.retain(|(w, _)| w.strong_count() > 0);
+    if let Some((_, labels)) = built.iter().find(|(w, _)| w.upgrade().is_some_and(|x| Arc::ptr_eq(&x, l))) {
+        return labels.clone();
     }
+    let labels = Arc::new(from_ledger(l));
+    built.push((Arc::downgrade(l), labels.clone()));
+    labels
 }
 
 /// The labels for an image's strategy ([`eec_emu::identity::Identity::key`]) in the repository's
 /// ledgers: that ledger's for its key, generic names elsewhere.
 #[cfg(test)]
-pub fn for_strategy(key: StrategyKey) -> &'static Labels {
+pub fn for_strategy(key: StrategyKey) -> Arc<Labels> {
     for_ledger(crate::test_library::library().by_key(key))
 }
 
@@ -182,11 +225,11 @@ mod tests {
     #[test]
     fn preset_from_strategy() {
         use eec_emu::identity::{StrategyId, IDENTITY_SCHEME};
-        assert_eq!(for_strategy(gufb_key()).name, "A9L");
+        assert_eq!(&*for_strategy(gufb_key()).name, "A9L");
         assert_eq!(gufb_key().scheme, IDENTITY_SCHEME);
         // Another strategy, or the GUFB id under another scheme, gets the generic names.
-        assert_eq!(for_strategy(StrategyKey { id: StrategyId(gufb_key().id.0 ^ 1), ..gufb_key() }).name, "generic");
-        assert_eq!(for_strategy(StrategyKey { scheme: gufb_key().scheme + 1, ..gufb_key() }).name, "generic");
+        assert_eq!(&*for_strategy(StrategyKey { id: StrategyId(gufb_key().id.0 ^ 1), ..gufb_key() }).name, "generic");
+        assert_eq!(&*for_strategy(StrategyKey { scheme: gufb_key().scheme + 1, ..gufb_key() }).name, "generic");
         assert_eq!(sfr_name(0x02), Some("LSO"));
         assert_eq!(sfr_name(0x04), Some("A/D lo / cmd"));
         assert_eq!(sfr_name(0x0F), Some("HSI/HSO time hi"));
@@ -228,16 +271,16 @@ mod tests {
     fn labels_from_the_ledger() {
         use eec_emu::identity::StrategyId;
         let l = for_strategy(gufb_key());
-        assert_eq!(l.name, "A9L");
+        assert_eq!(&*l.name, "A9L");
         assert_eq!(l.ad, ["TAR", "VCAL", "VPWR", "OCC", "SCCS", "EGO2", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
         assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "HSI4", "CID", "VSS", "IDM"]);
-        assert_eq!(l.hso, GENERIC.hso, "GUFB's HSO signals name no display");
+        assert_eq!(l.hso, generic().hso, "GUFB's HSO signals name no display");
         assert_eq!(l.lso, ["SCVAC", "DOL", "EVR", "ISC", "SCVNT", "MIL", "ACC/WD", "FP"]);
         assert_eq!(l.bidi, ["BIDI0", "CANP", "SHIFT", "AM1", "AM2", "FAN", "FANHI", "BIDI7"]);
         // Built once: the same labels each time.
-        assert!(std::ptr::eq(l, for_strategy(gufb_key())));
-        assert_eq!(for_strategy(StrategyKey { id: StrategyId(1), ..gufb_key() }).name, "generic");
-        assert!(std::ptr::eq(for_ledger(None), &GENERIC));
+        assert!(Arc::ptr_eq(&l, &for_strategy(gufb_key())));
+        assert_eq!(&*for_strategy(StrategyKey { id: StrategyId(1), ..gufb_key() }).name, "generic");
+        assert!(Arc::ptr_eq(&for_ledger(None), &generic()));
     }
 
     /// M1 (UI half): a ledger loaded from another directory (a GUFB copy with short name A9X)
@@ -253,10 +296,10 @@ mod tests {
         std::fs::write(dir.join("ledger.toml"), text.replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1)).unwrap();
         let reg = Registry::load_dir(&root).unwrap_or_else(|e| panic!("{e:?}"));
         let l = reg.by_key(gufb_key()).unwrap();
-        assert_eq!(for_ledger(Some(l)).name, "A9X");
-        assert!(std::ptr::eq(for_ledger(Some(l)), for_ledger(Some(l))), "built once");
-        assert_eq!(for_ledger(Some(l)).hsi[3], "STI");
-        assert_eq!(for_strategy(gufb_key()).name, "A9L", "the repository's ledger is unchanged");
+        assert_eq!(&*for_ledger(Some(l)).name, "A9X");
+        assert!(Arc::ptr_eq(&for_ledger(Some(l)), &for_ledger(Some(l))), "built once");
+        assert_eq!(&for_ledger(Some(l)).hsi[3], "STI");
+        assert_eq!(&*for_strategy(gufb_key()).name, "A9L", "the repository's ledger is unchanged");
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -267,11 +310,11 @@ mod tests {
     fn hso_names_follow_the_ledger() {
         let any1 = library().ledgers.iter().find(|l| l.strategy == "58665f2f").expect("the ANY1 ledger");
         let l = for_ledger(Some(any1));
-        assert_eq!(l.name, "ANY1");
-        assert_eq!(l.hso[5], "SAW");
+        assert_eq!(&*l.name, "ANY1");
+        assert_eq!(&l.hso[5], "SAW");
         assert_eq!(l.hso, ["HSO0", "TCC", "DOL", "HSO3", "KTS", "SAW", "INJ1", "INJ2", "ISC", "STO", "HSO10", "HSO11", "HSO12", "HSO13", "HSO14", "HSO15"]);
         assert_eq!(l.hsi, ["PIP", "KI", "BP", "STI", "A/C", "VSS", "CID", "IDM"]);
-        assert_eq!(for_strategy(gufb_key()).hso, GENERIC.hso);
-        assert!(crate::controls::HSO_CHANNELS <= GENERIC.hso.len());
+        assert_eq!(for_strategy(gufb_key()).hso, generic().hso);
+        assert!(crate::controls::HSO_CHANNELS <= generic().hso.0.len());
     }
 }

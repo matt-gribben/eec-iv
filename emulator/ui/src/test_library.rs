@@ -8,8 +8,8 @@ use std::sync::OnceLock;
 
 /// The repository's ledger folder, loaded once with [`Registry::load_dir`].
 #[cfg(test)]
-pub fn library() -> &'static Registry {
-    static REG: OnceLock<&'static Registry> = OnceLock::new();
+pub fn library() -> &'static std::sync::Arc<Registry> {
+    static REG: OnceLock<std::sync::Arc<Registry>> = OnceLock::new();
     REG.get_or_init(|| {
         let dir = eec_emu::library::repo_folder_from(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("the repository's ledger folder");
         Registry::load_dir(&dir).unwrap_or_else(|rs| panic!("{}", rs.iter().map(|r| r.to_string()).collect::<String>()))
@@ -18,7 +18,7 @@ pub fn library() -> &'static Registry {
 
 /// The GUFB ledger of [`library`].
 #[cfg(test)]
-pub fn gufb() -> &'static StrategyLedger {
+pub fn gufb() -> &'static std::sync::Arc<StrategyLedger> {
     library().ledgers.iter().find(|l| l.strategy == "GUFB").expect("the GUFB ledger")
 }
 
@@ -33,5 +33,5 @@ pub fn gufb_files() -> (String, Vec<u8>) {
 /// are loaded.
 #[cfg(test)]
 pub fn machine() -> Machine {
-    Machine::with_registry(library())
+    Machine::with_registry(library().clone())
 }

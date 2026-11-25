@@ -69,12 +69,12 @@ impl EecApp {
     fn render_inputs(&mut self, cx: &mut Context<Self>) -> Div {
         let t = theme::tok();
         let muted = theme::muted();
-        let labels = self.labels;
+        let labels = self.labels.clone();
         // A channel the bench or the engine drives is a read-only bar of the live value (the
         // slider's thumb would move by itself); the slider returns when it lets go.
         let ad_rows = (0..16usize).map(|ch| {
             let c = controls::ad(&self.machine, ch);
-            let about = glossary::pin(Port::Ad, ch, labels.ad[ch]);
+            let about = glossary::pin(Port::Ad, ch, &labels.ad[ch]);
             let (control, raw, dim) = match c.kind {
                 Kind::Meter { value, frac } => {
                     let meter = theme::meter(("ad-driven", ch), frac, c.by.unwrap_or(Driver::Bench), &about);
@@ -84,12 +84,12 @@ impl EecApp {
                 Kind::Slider { value, enabled } => (Slider::new(&self.ad_sliders[ch]).disabled(!enabled).into_any_element(), value, !enabled),
                 _ => (div().into_any_element(), 0.0, true),
             };
-            theme::slider_row(format!("{ch:X} {}", labels.ad[ch]), control, format!("{raw:.0}"), dim, about, glossary::text("inputs.counts"))
+            theme::slider_row(format!("{ch:X} {}", &labels.ad[ch]), control, format!("{raw:.0}"), dim, about, glossary::text("inputs.counts"))
                 .text_size(px(t.t_note))
                 .child(div().id(("ad-volts", ch)).w(px(48.)).flex_none().font_family(t.mono).text_right().text_color(muted).child(format!("{:.3} V", raw * 5.0 / 1023.0)).tooltip(theme::gloss("inputs.counts")))
         });
         let ad = v_flex().gap_1().w_full().child(theme::section_tip("A/D inputs", "ad-section", glossary::text("inputs.A/D inputs"))).children(ad_rows);
-        let hsi = self.render_hsi(labels, cx);
+        let hsi = self.render_hsi(&labels, cx);
         v_flex().gap_1().w_full().child(ad).child(hsi)
     }
 
@@ -209,7 +209,7 @@ impl EecApp {
     /// Outputs, timer and interrupts, HSO, A/D and watchdog, from a live [`PeriphView`].
     fn render_periph_state(&self, v: &PeriphView) -> Div {
         let muted = theme::muted();
-        let labels = self.labels;
+        let labels = self.labels.clone();
         let note = |text: &'static str| div().text_size(px(theme::tok().t_note)).text_color(muted).child(text);
         // One chip per bit, its definition in the tooltip (`prefix.NAME`); `id` keeps the rows apart.
         let bits = |id: &'static str, prefix: &'static str, names: [&'static str; 8], value: u8| {
@@ -238,7 +238,8 @@ impl EecApp {
         // DUCE channels, where the strategy's labels name one (a module without the chip has
         // none): each lit while its duty is above zero, with the duty.
         // Gate: CONSUMERS[labels] "ui Labels".
-        let duce = labels.dco.iter().zip(crate::labels::GENERIC.dco.iter()).any(|(n, g)| n != g).then(|| {
+        let generic = crate::labels::generic();
+        let duce = labels.dco.iter().zip(generic.dco.iter()).any(|(n, g)| n != g).then(|| {
             v_flex()
                 .gap_1()
                 .pt_1()
@@ -385,8 +386,8 @@ impl EecApp {
                 let c = controls::hso_channel(&self.machine, ch)?;
                 let Kind::Pulse(a) = c.kind else { return None };
                 // Gate: CONSUMERS[labels] "ui Labels" (the channel's signal name, generic without one).
-                let name = labels.hso[ch];
-                let about = if name == crate::labels::GENERIC.hso[ch] {
+                let name = &labels.hso[ch];
+                let about = if *name == crate::labels::generic().hso[ch] {
                     format!("{} ({})", glossary::text("state.hso"), glossary::identity(Port::Hso, ch))
                 } else {
                     glossary::pin(Port::Hso, ch, name)
@@ -394,10 +395,10 @@ impl EecApp {
                 Some(theme::pulse(("hso-ch", ch), name.to_string(), a, None, theme::tok().row, &about))
             })))
             .child(theme::section_tip("A/D and watchdog", "state-ad-section", glossary::text("state.A/D and watchdog")))
-            .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, labels.ad), glossary::text("state.Last A/D")))
+            .child(theme::kv_tip("state-last-ad", "Last A/D", ad_text(v, &labels.ad), glossary::text("state.Last A/D")))
             .children(v.irq65.as_ref().map(|q| {
                 let (ch, r) = q.timed_ad;
-                theme::kv_tip("state-timed-ad", "Timed A/D", format!("{ch:X} {} = {r} ({r:03X})", labels.ad[ch as usize & 15]), glossary::text("state.Timed A/D"))
+                theme::kv_tip("state-timed-ad", "Timed A/D", format!("{ch:X} {} = {r} ({r:03X})", &labels.ad[ch as usize & 15]), glossary::text("state.Timed A/D"))
             }))
             .child(match &v.irq65 {
                 Some(q) => {
@@ -473,8 +474,8 @@ fn row_label(label: &'static str, addr: usize, value: u8) -> Stateful<Div> {
     if addr == 0x08 { theme::probe(row, "@mask-08") } else { row }
 }
 
-fn ad_text(v: &PeriphView, names: [&'static str; 16]) -> String {
-    format!("{:X} {} = {} ({:03X})", v.ad_channel, names[v.ad_channel as usize & 15], v.ad_result, v.ad_result)
+fn ad_text(v: &PeriphView, names: &crate::labels::Names<16>) -> String {
+    format!("{:X} {} = {} ({:03X})", v.ad_channel, &names[v.ad_channel as usize & 15], v.ad_result, v.ad_result)
 }
 
 #[cfg(test)]

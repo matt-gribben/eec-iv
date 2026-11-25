@@ -80,7 +80,7 @@ const DEFS: [Def; 3] = [
     },
 ];
 
-fn ledger(d: &Def) -> &'static StrategyLedger {
+fn ledger(d: &Def) -> &'static std::sync::Arc<StrategyLedger> {
     common::library().ledgers.iter().find(|l| l.strategy == d.strategy).unwrap_or_else(|| panic!("the {} ledger", d.strategy))
 }
 
@@ -160,7 +160,7 @@ fn definition_is_read_in_a_session(d: &Def) {
     let Some(rom) = image(d) else { return };
     let ppr = pips_per_rev(l, &rom);
     assert_eq!(ppr, d.cylinders / 2, "{}", d.catch);
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     let info = s.execute(Command::Load { path: real(d), image: rom, layout: None }).unwrap();
     assert_eq!(info.get("ledger"), Some(&Value::Str(d.key.into())), "{}", d.catch);
     assert_eq!(info.get("ledger_state"), Some(&Value::Str("beside".into())), "{}", d.catch);

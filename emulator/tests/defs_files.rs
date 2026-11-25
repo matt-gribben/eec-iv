@@ -352,9 +352,9 @@ fn a_cal_reference_must_name_the_right_curve() {
 }
 
 /// The A9L ledger with the curve at `addr` replaced by `edit` of it.
-fn a9l_ledger_with(addr: u16, edit: impl Fn(LedgerCurve) -> LedgerCurve) -> Ledger {
+fn a9l_ledger_with(addr: u16, edit: impl Fn(LedgerCurve<'static>) -> LedgerCurve<'static>) -> Ledger<'static> {
     let curves: Vec<LedgerCurve> = common::gufb_cal().curves.iter().map(|c| if c.addr == addr { edit(*c) } else { *c }).collect();
-    Ledger { curves: Box::leak(curves.into_boxed_slice()), ..common::gufb_cal() }
+    Ledger { curves, ..common::gufb_cal() }
 }
 
 /// A ledger curve is checked against its role like a curve in a file: wrong quantities, a

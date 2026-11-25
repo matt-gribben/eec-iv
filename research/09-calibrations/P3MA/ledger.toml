@@ -8,6 +8,7 @@ schema = "ledger/1"
 
 [identity]
 key        = "v3-ec264d6d87750ae6"
+aliases    = ["v3-f2952ea2fa7fa1cd"]
 strategy   = "P3MA"
 short_name = "P3MA"
 reference  = "mercury64-p3m"

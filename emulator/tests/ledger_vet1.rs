@@ -12,7 +12,7 @@ use eec_emu::{Cpu, ledger::StrategyLedger};
 /// VET1's strategy key.
 const VET1: &str = "v3-50a1cbf89b0f2180";
 
-fn vet1() -> &'static StrategyLedger {
+fn vet1() -> &'static std::sync::Arc<StrategyLedger> {
     common::library().by_key(VET1.parse().unwrap()).expect("the VET1 ledger")
 }
 
@@ -31,7 +31,7 @@ fn real() -> String {
 
 fn session() -> Option<Session> {
     let rom = image()?;
-    let mut s = Session::with_registry(common::library());
+    let mut s = Session::with_registry((common::library()).clone());
     s.execute(Command::Load { path: real(), image: rom, layout: None }).unwrap();
     Some(s)
 }

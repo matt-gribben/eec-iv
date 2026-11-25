@@ -200,8 +200,8 @@ pub fn identity_rows(m: &Machine) -> Vec<IdRow> {
     let sha = &m.found.sha256;
     let roots = m.library_roots();
     let mut rows = vec![
-        row("Strategy", m.strategy.map_or(NO_VALUE.into(), strategy_text), "id.Strategy", String::new()),
-        row("Vehicle", m.strategy.map_or(NO_VALUE.into(), |s| vehicle_text(s, sha)), "id.Vehicle", String::new()),
+        row("Strategy", m.strategy.as_ref().map_or(NO_VALUE.into(), |s| strategy_text(s.as_ref())), "id.Strategy", String::new()),
+        row("Vehicle", m.strategy.as_ref().map_or(NO_VALUE.into(), |s| vehicle_text(s.as_ref(), sha)), "id.Vehicle", String::new()),
         row("Ledger", ledger_text(m.found.state).into(), "id.Ledger", m.found.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()),
         row("Library", roots.len().to_string(), "id.Library", roots.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")),
     ];
@@ -343,7 +343,7 @@ mod tests {
         for rel in ["CQAB1/roms/XDT2.BIN", "NGIC9/roms/12BE_NGIC9B3.256k.bin"] {
             let mut m = crate::test_library::machine();
             m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
-            assert!(matches!(m.strategy, Some(StrategyRef::Ledger(l)) if l.aliases.iter().any(|a| a.starts_with("eecv-"))), "{rel}");
+            assert!(matches!(&m.strategy, Some(eec_emu::ledger::Strategy::Ledger(l)) if l.aliases.iter().any(|a| a.starts_with("eecv-"))), "{rel}");
             assert!(m.verdict_ok && m.profile().is_some_and(|p| p.capabilities.is_empty()), "{rel}");
             for c in Control::ALL {
                 assert_eq!(m.gate(c), Err(tooltip(c.capability())), "{rel} {c:?}");
