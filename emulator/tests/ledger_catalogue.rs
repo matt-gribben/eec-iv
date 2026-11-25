@@ -86,7 +86,7 @@ fn profile_side(l: &StrategyLedger) -> String {
     )
 }
 
-/// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
+/// E5: the research directory loads; it holds a ledger for each of the 55 EEC-IV keys of the
 /// golden file, with exactly its images as members, and the 15 EEC-V groups; GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; ANY1 declares
 /// a subset of E4's capabilities, with a signature, a definition and its profile parts following
@@ -98,9 +98,9 @@ fn catalogue_ledgers_load() {
     let reg = catalogue();
     let gold = golden();
     let keys: BTreeSet<String> = gold.iter().map(|g| g.1.clone()).collect();
-    assert_eq!(keys.len(), 53);
+    assert_eq!(keys.len(), 55);
     assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
-    assert_eq!(reg.ledgers.len(), 53, "one ledger per key");
+    assert_eq!(reg.ledgers.len(), 55, "one ledger per key");
     assert_eq!(reg.groups.len(), 15);
     assert_eq!(
         reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
@@ -348,7 +348,7 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (165 members: 113 EEC-IV, 52 EEC-V).
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (167 members: 115 EEC-IV, 52 EEC-V).
 #[test]
 fn images_live_beside_their_ledgers() {
     if !common::corpus().is_dir() {
@@ -367,7 +367,7 @@ fn images_live_beside_their_ledgers() {
             members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
         }
     }
-    assert_eq!((eec_iv, members.len() - eec_iv), (113, 52));
+    assert_eq!((eec_iv, members.len() - eec_iv), (115, 52));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
         assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
@@ -388,7 +388,7 @@ fn images_live_beside_their_ledgers() {
         rows += 1;
     }
     // Images added to the library after the move have no MOVED.tsv row; every other member has one.
-    const ADDED_AFTER_MOVE: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin"];
+    const ADDED_AFTER_MOVE: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin", "da984b60/roms/8BAB.bin", "fa2e505b/roms/8BAC.bin"];
     for added in ADDED_AFTER_MOVE {
         assert!(members.iter().any(|m| m.0 == *added), "{added} is no member");
         assert!(!moved.lines().any(|l| l.split('\t').nth(1) == Some(added)), "MOVED.tsv: {added} was never moved");

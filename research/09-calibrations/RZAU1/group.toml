@@ -60,7 +60,7 @@ pats = { v = "PATS in the PCM, always on (no calibration switch). Bank-1 task 1:
 
 [catalogue]
 family = "EEC-V"
-row = 60
+row = 62
 section = "eecv"
 strategy_name = { v = "RZAU1 (VID text RZAU1BT.HEX; CoreTuning's matching row RZAU1BT is under RZAU1)", label = "FACT", src = "S-ROM, S-CT, S-EV" }
 catch_codes = { v = "MRA0: the VID text RZAU1BT and part field 4U7AFSA match the CoreTuning row 'Crown Vic, 4.6L, 2004, RZAU1BT, MRA0' and the FS1 MRA0 part 4U7A-12A650-FSA. CBR2 is the file name; its listed calibration (RZAU1B9 [CT], 4W7A-12A650-ACC [FS1]) is not this image", label = "INFERENCE", src = "S-ROM, S-CT, S-FS1" }

@@ -63,7 +63,7 @@ pats = { v = "PATS in the PCM, always on (no calibration switch). Bank-1 task 1:
 
 [catalogue]
 family = "EEC-V"
-row = 61
+row = 63
 section = "eecv"
 strategy_name = { v = "RZASA (VID text RZASAM5.HEX)", label = "FACT", src = "S-ROM, S-M64, S-MS" }
 catch_codes = { v = "JHM1: the VID text RZASAM5 and part field 3U7AAMB match the CoreTuning row 'MARAUDER, 4.6L, 2003, RZASAM5, JHM1' and the FS1 JHM1 part 3U7A-12A650-AMB; a tuner edited this VID ([EV] §4). MPON_200601b3b2 is a file name", label = "INFERENCE", src = "S-ROM, S-CT, S-FS1, S-EV" }

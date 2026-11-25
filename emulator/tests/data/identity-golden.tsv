@@ -114,3 +114,5 @@ T23B/roms/openeec-la3-la3.bin	3	a6b72125109aee48	79fe5a99683fc3e5	ok	ck@none-res
 ec0c42cf/roms/M0M2.bin	3	ec0c42cf39c51f50	d3cf9765efa66ddb	ok	ck@none-resetecc250ecfb08ccc7
 ecd7f4b6/roms/8SD.bin	3	ecd7f4b6e1648050	f2831110a2f17b81	ok	ck@5868-reset86d4aee38ba59071
 b35a6967/roms/X1L.bin	3	b35a69675b64be0f	3fc6417915026d5c	ok	ck@2de6-resetdc8a8a5a2d836fcd
+da984b60/roms/8BAB.bin	3	da984b6021ad34ff	d71d27f29ba865fb	ok	ck@none-reset6f5cbcb6be653af6
+fa2e505b/roms/8BAC.bin	3	fa2e505b2173d10e	441b4b9fb3f56176	ok	ck@none-reset41cb5c921942b403

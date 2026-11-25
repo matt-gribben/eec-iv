@@ -57,8 +57,8 @@ by_key = collections.OrderedDict()
 for p, scheme, strat, *_ in gold:
     assert scheme == "3"
     by_key.setdefault("v3-" + strat, []).append(p)
-assert len(gold) == 113, len(gold)
-assert len(by_key) == 53, len(by_key)
+assert len(gold) == 115, len(gold)
+assert len(by_key) == 55, len(by_key)
 eecv_paths = [r[1] for r in cat if r[0] == "eec-v"]
 assert len(eecv_paths) == 52
 # EEC-V catalog rows that no group ledger lists. None since 2026-11-23: the group ledgers cover all 52 EEC-V
@@ -132,7 +132,7 @@ assert [r["row"] for r in rows] == list(range(1, len(rows) + 1)), [r["row"] for 
 EEC4 = [r for r in rows if r["family"] == "EEC-IV"]
 EEC5 = [r for r in rows if r["family"] == "EEC-V"]
 assert rows == EEC4 + EEC5
-assert len(EEC4) == 53 and {r["key"] for r in EEC4} == set(by_key)
+assert len(EEC4) == 55 and {r["key"] for r in EEC4} == set(by_key)
 for r in EEC4:
     assert r["images"] == by_key[r["key"]], (r["key"], "members differ from identity-golden.tsv")
     for p in r["images"]:
@@ -231,8 +231,8 @@ def count(rs, f):
     return {l: c.get(l, 0) for l in (X, I, C, U)}
 
 cnt_all = count(rows, "vehicle")
-cnt4 = count(rows[:53], "vehicle")
-cnt5 = count(rows[53:], "vehicle")
+cnt4 = count(rows[:55], "vehicle")
+cnt5 = count(rows[55:], "vehicle")
 
 # ------------------------------------------------------------------ MD
 here = os.path.join(REPO, "research/09-calibrations")
@@ -243,7 +243,7 @@ def link(path, text=None):
     return f"[{text or path}]({rel})"
 
 SECTIONS = collections.OrderedDict([
-    ("eu", "European EEC-IV: Escort RS Cosworth and Granada"),
+    ("eu", "European EEC-IV: Escort RS Cosworth, Granada, Sierra and Scorpio"),
     ("fox", "Fox-body Mustang 5.0 MAF (GUFB, GUF1, GUFA)"),
     ("sd", "Mustang 5.0 speed density, 1987-88 (DC, LUX0)"),
     ("sn95", "1994-95 CBAZA and CBAZ0"),
@@ -321,6 +321,10 @@ def sum_emu(r):
         return "V1 core"
     if v.startswith("not run"):
         return "not run"
+    if v.startswith("loads; the health check fails"):
+        return "loads; health check fails"
+    if "no 2-D or 1-D table routine found" in v:
+        return "load and run (no tables)"
     return "load and run" + (" (2-D only)" if "2-D table discovery only" in v else "")
 
 def sum_cyl(r):
@@ -367,7 +371,7 @@ w("")
 w("## How it was built")
 w("")
 w("- **Rows.**")
-w(f"  - EEC-IV: one row per identity scheme 3 key in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (113 images, 53 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
+w(f"  - EEC-IV: one row per identity scheme 3 key in {link('emulator/tests/data/identity-golden.tsv', 'identity-golden.tsv')} (115 images, 55 keys). The key and image list come from that file; the checksum column comes from {link('research/09-calibrations/roms/public/catalog.tsv', 'catalog.tsv')}.")
 w(f"  - EEC-V: 8065 code has no scheme-3 identity yet (identity on 8065 code is future work). The 52 EEC-V images are grouped as the EEC-V census groups them: the census walk counts in {link('emulator/docs/plans/evidence/eec-v/scan-all.txt', 'scan-all.txt')}, the bank hashes in {link('emulator/docs/plans/evidence/eec-v/survey.txt', 'survey.txt')}, and the VID text in each image. The 39 images of 2026-11-20 give 8 groups: the eecanalyzer and dantob folders, with two splits the ROM shows. 22VA_NGICA2Z has its own code banks and VID name, and the two mercury64 'RZASA' files differ in every bank and name different strategies in their VID. The 12 images catalogued on 2026-11-23 (from pcmhacking, and RUTH from eecforum) add 4 members to NGIC9 and NGICA and 6 groups: ATAFF, CVAF1, JCOL (a tuner's patched CVAF1, its own group because its code banks differ), MPAL6, N9XJ6 and N9XL1. The 12ND image (roms/public/unknown-layout) has no code banks, so the census cannot place it; it is a note under NGIC9. The PYAF2 image added 2026-11-25 (EFIDynoTuning forum, a 2002 Explorer Sport Trac 4.0 SOHC) is a group of one by its bank hashes; it is not in the census yet.")
 w("- **Inputs.** Three surveys of 2026-11-20, merged here:")
 w("  - the repo and the ROMs (existing research files plus new ROM runs, [SCAN]);")
@@ -385,16 +389,16 @@ w("  - `fuel_metering`: the label grades the air-metering claim. The bench injec
 w("  - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.")
 w("- **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).")
 w(f"- **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups: `<NAME>/group.toml`), in the format of {link('emulator/docs/plans/ledger-format.md', 'ledger-format.md')} §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.")
-w("- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 53 keys and 113 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 68 unique keys (53 v3, 15 eecv), that every label cell is one of the four labels, and that the image lists total 113 and 52.")
+w("- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 70 unique keys (55 v3, 15 eecv), that every label cell is one of the four labels, and that the image lists total 115 and 52.")
 w("- **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.")
 w("")
 w("### Columns that are the same for every EEC-IV row")
 w("")
-w("- **Processor and banks:** 112 of 113 images are 8061 code in one bank and pass the `eec-run` health check (emulator README, M6). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).")
-w("- **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over all 113 finds nothing, [SCAN]), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.")
+w("- **Processor and banks:** 114 of 115 images are 8061 code in one bank; 113 pass the `eec-run` health check (emulator README, M6, for the 113 of the 2026-11-20 survey; [REG] for the two Sierra images added on 2026-11-25, of which 8BAC fails, see its row). P3M is 8065 code in a 56 KB single-bank image. BE Help gives one bank for 1986-95 single-bank modules ([T] §3).")
+w("- **PATS:** no EEC-IV image has a VID block (a strings search for `.HEX*` and 'Copyright Ford' over the 113 of the survey finds nothing, [SCAN]; the two Sierra images added later were not searched), and no PATS routine has been identified. So PATS is UNKNOWN in every EEC-IV row except where a list notes an immobiliser (ANTI, 3DAC). One field report says the 1GAA and BABY cars in it had no PATS ([G1]); that no 1991-93 BOA module had PATS is INFERENCE.")
 w("- **Emulator support:**")
 w("  - GUFB is the only strategy with the full plant; ANY1 and VET1 (the 4.0 OHV) and T4J1 (CZAW0, the supercharged 3.8) run on their own engine profiles (native EDIS-6), and ANTI (GHAJ0, the Cosworth YB 2.0 turbo) on its own (native EDIS-4); each row says how far.")
-w("  - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.")
+w("  - Every other 8061 strategy loads and runs. Generic 2-D table discovery works on all 113 images of the survey and finds no table routine in the two Sierra images. 1-D curve discovery works on 96; it does not work on LA, LA3, LA3_MAF, LA3_SD, LB2, the PE family or aa.bin.")
 w("  - The other native EDIS strategies (CZAW0's W4D2, CZAJL) have no plant profile.")
 w("  - The A9L-only session commands refuse every other strategy, including the patched A9L2.")
 w("")

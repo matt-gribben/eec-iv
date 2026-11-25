@@ -162,10 +162,10 @@ fn eec_iv_images_match_the_pre_8065_baseline() {
         return;
     }
     let pins = pinned();
-    assert_eq!(paths.len(), 113, "the catalog lists 113 EEC-IV images");
+    assert_eq!(paths.len(), 115, "the catalog lists 115 EEC-IV images");
     assert_eq!(pins.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), paths, "the baseline lists the catalog's EEC-IV images, in catalog order");
     let healthy: Vec<_> = pins.iter().filter(|p| p.1 == "OK").collect();
-    assert_eq!(healthy.len(), 112, "the baseline has 112 healthy EEC-IV images");
+    assert_eq!(healthy.len(), 113, "the baseline has 113 healthy EEC-IV images");
     let paths: Vec<String> = healthy.iter().map(|p| p.0.clone()).collect();
     let results = run_all(&paths);
     let mut checked = 0;

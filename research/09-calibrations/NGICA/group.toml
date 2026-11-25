@@ -71,7 +71,7 @@ pats = { v = "PATS in the PCM, on in both images: the same code as NGIC9 (the ma
 
 [catalogue]
 family = "EEC-V"
-row = 59
+row = 61
 section = "eecv"
 strategy_name = { v = "NGICA (VID text NGICA2Z.HEX in 22VA and NGICA2X.HEX in the 12KD image; read as strategy NGICA plus calibrations 2Z and 2X)", label = "INFERENCE", src = "S-ROM" }
 catch_codes = { v = "22VA, 22UA (22VA by its file name, listed [DT][SPUD]; 22UA for the pcmhacking image named '12KD(updated to 22UA)': its VID hardware-id field reads 2R23UA, and that field's last two characters equal the catch code in all ten dantob NGIC9/NGICA images, but no list names 22UA under NGICA)", label = "INFERENCE", src = "S-DT, S-SPUD, S-ROM, S-CAT" }

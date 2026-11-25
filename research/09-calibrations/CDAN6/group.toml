@@ -64,7 +64,7 @@ pats = { v = "PATS code present (an SCP query to a PATS module, as in CDAN4) but
 
 [catalogue]
 family = "EEC-V"
-row = 55
+row = 57
 section = "eecv"
 strategy_name = { v = "CDAN6 (VID text CDAN6E5.HEX)", label = "FACT", src = "S-EA, S-ROM, S-MS" }
 catch_codes = { v = "JJE1", label = "FACT", src = "S-MC, S-EA" }

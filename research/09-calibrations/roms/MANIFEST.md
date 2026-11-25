@@ -56,6 +56,7 @@ Table of dumps stored under this directory. Compute `sha256` when adding a file 
   - `../da984b60/roms/8BAB.bin`, 32768 B, sha256 `d64a1badfabbae10e9de47b974c8cad44c0aef85e46482c0f909a15c8d276e99` (trailer 9WNQX6).
   - `../fa2e505b/roms/8BAC.bin`, 32768 B, sha256 `e2cbb3d13f30bb3aa237e94309b27fc923004e3a1c72083689d0048cf5e72662` (trailer 9WNQXD), with the poster's partial `8BAC.xdf` beside its ledger.
 - Both are 88BB-12A650-AB/-AC, EFI-SD130, Sierra/Scorpio 2.0 DOHC 88-90 by the xanthe list (INFERENCE that the files are those codes: file names). Each word-sums to 0 over 0x2000-0x9FFE. The zip's `2GGA.bin` is a byte copy of 8BAC and is not added. Ledgers written by the base-ledger writer, then given the sourced facts.
+- Emulator (2026-11-25, `emulator/testdata/eec-iv-regression.tsv`): 8BAB passes the 2M-instruction health check. 8BAC fails it (illegal opcode, then watchdog resets): its boot writes 0xAAAA to 0x1E00 and reads it back (403A-404D); the emulator answers, so Rf0 bit 2 is set and the code later jumps through the word at 0x1FF2 (3FD8-3FE3), which holds 0. Whether a production module answers at 0x1E00 is a host fact. Both are catalogue rows 54 and 55 (EEC-V groups now 56-70).
 
 ## Failed / unavailable public URLs (dump hunt 2026-08-03)
 

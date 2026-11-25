@@ -61,7 +61,7 @@ pats = { v = "the NGIC9 PATS code, on by its enable byte (INFERENCE by code like
 
 [catalogue]
 family = "EEC-V"
-row = 67
+row = 69
 section = "eecv"
 strategy_name = { v = "N9XL1 (VID text N9XL1N6.HEX; read as strategy N9XL1 plus calibration N6, as NGIC9A5 = NGIC9 + A5)", label = "INFERENCE", src = "S-ROM" }
 catch_codes = { v = "WANA (the file name, and the VID hardware-id WR2ANA is the part WR2A-12A650-NA that fordmods lists as WANA; no list ties this image itself to WANA)", label = "INFERENCE", src = "S-SPUD, S-FMW, S-ROM" }

@@ -10,10 +10,9 @@ schema = "ledger/1"
 key        = "v3-fa2e505b2173d10e"
 strategy   = "fa2e505b"
 short_name = "8BAC"
-signature  = "code.sig"
 reference  = "image-8bac"
 label      = "FACT"
-src        = "the image's identity scheme 3 key and code signature (computed by eec-emu)"
+src        = "the image's identity scheme 3 key (computed by eec-emu)"
 
 [members.image-8bac]
 catch              = "8BAC"
@@ -28,24 +27,51 @@ field_labels       = { catch = "INFERENCE" }
 src                = "computed from the image file by eec-emu; roms/public/catalog.tsv (size, sha256); catch code from the file name in the poster's zip (S-TP3325); trailer string 9WNQXD read from the image"
 
 [sources]
+S-EMU = "Emulator README: emulator/README.md"
+S-GK = "General knowledge: no fetched source"
+S-REG = "EEC-IV regression baseline: emulator/testdata/eec-iv-regression.tsv"
+S-GOLD = "Identity golden file: emulator/tests/data/identity-golden.tsv"
 S-TP3325 = "tunerpro forum t=3325 'Ford (EU) Zetec - GSAZ1 - GSBA0 *Def*' (post of 2014-09-18), Dropbox zip allifound.zip: https://www.dropbox.com/scl/fi/hhl0ms8mx871tea67m7ns/allifound.zip?rlkey=3d4mmri5vyasu042esp3trzu7&dl=1"
-S-XA = "xanthe EEC-IV list (via research/05-hardware-io/boards/eec-iv/hardware-codes.tsv rows 123-124)"
+S-XA = "xanthefin 'EEC-IV Lista': https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09"
 S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
 S-HUNT = "Scorpio 24v hunt report: research/09-calibrations/roms/wanted-scorpio-24v.md"
 
 [application.all]
 summary = "1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAC"
-vehicle = { v = "Ford Sierra/Scorpio 2.0 DOHC", label = "INFERENCE", src = "S-XA (the hardware list gives 8BAC = 88BB-12A650-AC, EFI-SD130, Sierra/Scorpio 2.0 DOHC 88-90; that this image is 8BAC rests on the file name, S-TP3325)" }
+vehicle = { v = "Ford Sierra/Scorpio 2.0 DOHC", label = "INFERENCE", src = "S-XA, S-TP3325" }
 years = { v = "1988-90", label = "INFERENCE", src = "S-XA" }
-market = { v = "Europe", label = "INFERENCE", src = "S-XA, S-TP3325 (a Spanish owner of a '92 Ford Sierra DOHC')" }
+market = { v = "Europe", label = "INFERENCE", src = "S-XA, S-TP3325" }
 displacement = { v = "2.0", label = "INFERENCE", src = "S-XA" }
-note = "The poster's zip also held 2GGA.bin, a byte copy of 8BAC.bin (same sha256), so no real 2GGA image was obtained; it is not added. The poster's partial TunerPro definition for this image is kept beside this ledger as 8BAC.xdf (114 titled entries, mostly bare addresses, Spanish notes, file offsets; built against this image, FACT: its first axis gives sane RPM breakpoints here and nonsense in 8BAB). It is evidence, not ledger definitions."
+engine_code = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN (no source fetched gives it)" }
+valves = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN (no source fetched gives it)" }
+aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-XA, S-GK" }
+transmission = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN (no source fetched gives it)" }
+note = "The vehicle, years and displacement come from the xanthe hardware list (copied in research/05-hardware-io/boards/eec-iv/hardware-codes.tsv rows 123-124): 8BAC = 88BB-12A650-AC, EFI-SD130, Sierra/Scorpio 2.0 DOHC 88-90. That this image is 8BAC rests on the file name [TP3325]; the poster had a '92 Sierra DOHC in Spain. The poster's zip also held 2GGA.bin, a byte copy of 8BAC.bin (same sha256), so no real 2GGA image was obtained; it is not added. The poster's partial TunerPro definition for this image is kept beside this ledger as 8BAC.xdf (114 titled entries, mostly bare addresses, Spanish notes, file offsets; built against this image, FACT: its first axis gives sane RPM breakpoints here and nonsense in 8BAB). It is evidence, not ledger definitions."
 
 [features]
-processor = { v = "8061", label = "FACT", src = "eec-emu image classification" }
-banks     = { v = "1 (32 KB image)", label = "FACT", src = "eec-emu image classification" }
-checksum  = { v = "word sum 0x2000-9FFE = 0000; no checksum table found", label = "FACT", src = "roms/validate_bin.py; eec-emu identity checksum table" }
-lookups   = { v = "no 2-D table routine found; no byte function search found; no word function search found", label = "FACT", src = "eec-emu lookup-routine patterns" }
+processor = { v = "8061", label = "FACT", src = "S-GOLD, S-REG" }
+banks = { v = "1 (32 KB image)", label = "FACT", src = "S-CAT" }
+checksum = { v = "word sum 2000-9ffe = 0000; no checksum table found", label = "FACT", src = "S-CAT, S-GOLD" }
+lookups = { v = "no 2-D table routine found; no byte function search found; no word function search found", label = "FACT", src = "S-EMU" }
+box_code = { v = "module EFI-SD130", label = "INFERENCE", src = "S-XA" }
+cylinders = { v = "4 (a 2.0 DOHC)", label = "INFERENCE", src = "S-XA, S-GK" }
+fuel_metering = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (stub added 2026-11-25)" }
+ignition = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (stub added 2026-11-25)" }
+dcl = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (stub added 2026-11-25)" }
+duce = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: not traced yet (stub added 2026-11-25)" }
+pats = { label = "UNKNOWN", src = "S-XA", note = "UNKNOWN: no VID block searched and no PATS routine identified; not traced yet (stub added 2026-11-25)" }
+
+[catalogue]
+family = "EEC-IV"
+row = 55
+section = "eu"
+strategy_name = { label = "UNKNOWN", src = "S-XA, S-TP3325", note = "UNKNOWN (no source names the strategy; [XA] gives the part number and module type only)" }
+catch_codes = { v = "8BAC (file name)", label = "INFERENCE", src = "S-TP3325, S-XA" }
+emulator_support = { v = "loads; the health check fails (illegal opcode, then watchdog resets): the boot writes 0xAAAA to 0x1E00 and reads it back (403A-404D), the emulator's memory answers, so Rf0 bit 2 is set and the code later jumps through the word at 0x1FF2 (3FD8-3FE3), which holds 0, and runs into RAM; no table routine found; no plant, self-test decode or definition", label = "FACT", src = "S-REG, S-GOLD" }
+notes = [
+  "Added 2026-11-25 from a public download [HUNT]; not in the 2026-11-20 survey.",
+  "Whether a production module answers at 0x1E00 is a host fact (UNKNOWN). With nothing there the probe reads back otherwise and Rf0 bit 2 stays clear (INFERENCE from the code at 403A-404D).",
+]
 
 [profile]
 capabilities = []

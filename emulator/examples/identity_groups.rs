@@ -115,7 +115,8 @@ fn main() {
         let rom = std::fs::read(root.join(f[1])).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
         let mut bus = Bus::new();
         bus.load_rom(&rom).unwrap_or_else(|e| panic!("{}: {e}", f[1]));
-        let was = old.get(f[1]).cloned().unwrap_or_else(|| panic!("{}: not in roms/MOVED.tsv", f[1]));
+        // Images added after the move have no MOVED.tsv row; they are listed under "added".
+        let was = old.get(f[1]).cloned().unwrap_or_else(|| format!("eec-iv/added/{}", f[1]));
         rows.push((f[1].to_string(), was, f[4].to_string(), bus));
     }
     let images = walk_all(rows);

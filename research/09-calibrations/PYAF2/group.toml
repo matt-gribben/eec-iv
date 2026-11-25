@@ -66,7 +66,7 @@ pats = { label = "UNKNOWN", src = "S-PATS", note = "UNKNOWN: the image was not t
 
 [catalogue]
 family = "EEC-V"
-row = 68
+row = 70
 section = "eecv"
 strategy_name = { v = "PYAF2 (VID text PYAF246.HEX, read as strategy PYAF2 plus calibration 46, as NGICA2Z is read; the Moates chart lists strategy PYAF2 with code SDQ2 [MC])", label = "INFERENCE", src = "S-ROM, S-MC" }
 catch_codes = { v = "SDQ2 (by the part number only: obdtester gives 2L2A-12A650-AC as catchword SDQ2 [OBDT-ST]; no label or VID field gives a catch code)", label = "INFERENCE", src = "S-OBDT-ST, S-ROM" }

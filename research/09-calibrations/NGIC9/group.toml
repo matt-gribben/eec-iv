@@ -147,7 +147,7 @@ pats = { v = "PATS in the PCM, on in all twelve: cal byte 1:20C3 = 01 (file offs
 
 [catalogue]
 family = "EEC-V"
-row = 58
+row = 60
 section = "eecv"
 strategy_name = { v = "NGIC9 (VID text NGIC9xx.HEX)", label = "FACT", src = "S-ROM, S-DT" }
 catch_codes = { v = "12AF, 12BE, 12BF, 12CD, 12FD, 12VC, 12WD, 12XC, 12ZE, 22AB (file-name prefixes, and the VID hardware-id fields 1R23xx/2R23xx agree; the pcmhacking file named 12NC holds the 12ZE calibration, VID 1R23ZE)", label = "FACT", src = "S-SPUD, S-DT, S-ROM, S-CAT" }

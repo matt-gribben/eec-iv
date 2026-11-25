@@ -59,7 +59,7 @@ const AHACA: &[&str] = &["AHACA-2ae6734f/roms/BIO0.bin", "AHACA-2ae6734f/roms/MO
 /// LA3 in 32 KB files (the 56 KB LA3_MAF and LA3_SD carry different code).
 const LA3: &[&str] = &["T23B/roms/openeec-la3-la3.bin", "T23B/roms/LA3.BIN", "T23B/roms/8UA.BIN", "T23B/roms/LB3.BIN"];
 
-/// The expected grouping of all 113 catalog images, written by hand from the research note's
+/// The expected grouping of all 115 catalog images, written by hand from the research note's
 /// table (whose groups agree with the catalog's folders and checksum addresses, section 3). It
 /// names no ids, so regenerating the golden file cannot hide a change in the grouping.
 const PARTITION: &[&[&str]] = &[
@@ -116,6 +116,9 @@ const PARTITION: &[&[&str]] = &[
     &["ec0c42cf/roms/M0M2.bin"],
     &["ecd7f4b6/roms/8SD.bin"],
     &["b35a6967/roms/X1L.bin"],
+    // Added 2026-11-25 (Sierra/Scorpio 2.0 DOHC): two programs, with different reset paths.
+    &["da984b60/roms/8BAB.bin"],
+    &["fa2e505b/roms/8BAC.bin"],
 ];
 
 /// The image file (path relative to `research/09-calibrations/`); fails the test if it is missing.
@@ -166,7 +169,7 @@ fn catalog() -> Vec<(String, String)> {
         .filter(|f| f.len() >= 5 && f[0] == "eec-iv")
         .map(|f| (f[1].to_string(), f[4].to_string()))
         .collect();
-    assert_eq!(rows.len(), 113, "the catalog lists 113 EEC-IV images");
+    assert_eq!(rows.len(), 115, "the catalog lists 115 EEC-IV images");
     rows
 }
 
@@ -296,7 +299,7 @@ fn the_ignition_research_carries_current_strategy_keys() {
 fn the_catalog_groups_into_the_expected_strategies() {
     let got = all_ids();
     let listed: Vec<&str> = PARTITION.iter().flat_map(|g| g.iter().copied()).collect();
-    assert_eq!(listed.len(), 113);
+    assert_eq!(listed.len(), 115);
     let listed_set: BTreeSet<&str> = listed.iter().copied().collect();
     let catalog_set: BTreeSet<&str> = got.keys().map(|s| s.as_str()).collect();
     assert_eq!(listed_set, catalog_set, "PARTITION lists every catalog image once");
@@ -310,7 +313,7 @@ fn the_catalog_groups_into_the_expected_strategies() {
             panic!("{} and {} share {}", group[0], PARTITION[other][0], s.short());
         }
     }
-    assert_eq!(seen.len(), 53);
+    assert_eq!(seen.len(), 55);
     // The closest pairs, named: one program for two clock frequencies (HUG2/P5X0, T4J1/W4D2),
     // a one-instruction patch (AKC0), a patched GUFB (A9L2).
     for (a, b) in [("CBAZ0-0435285a/roms/HUG2.BIN", "CBAZ0-a8fe93d3/roms/P5X0.bin"), ("CZAW0-e708e5b1/roms/T4J1.BIN", "CZAW0-8c36ca25/roms/W4D2.bin"), ("AHACA-89c72f58/roms/AKC0.BIN", "AHACA-2ae6734f/roms/BIO0.bin"), ("e449c592/roms/A9L2_220405.bin", "GUFB/roms/A9L.bin")] {
@@ -364,9 +367,9 @@ fn fingerprints_agree_within_a_strategy_and_verdicts_are_ok() {
             assert!(i.fingerprint.compatible(&members[0].1.fingerprint), "{p} vs {}: {} / {}", members[0].0, i.fingerprint, members[0].1.fingerprint);
         }
     }
-    // The reset path separates most strategies on its own: 37 different paths for 53 ids.
+    // The reset path separates most strategies on its own: 39 different paths for 55 ids.
     let paths: BTreeSet<u64> = got.values().map(|i| i.fingerprint.reset_path).collect();
-    assert_eq!(paths.len(), 37, "distinct reset paths");
+    assert_eq!(paths.len(), 39, "distinct reset paths");
     let unknown: Vec<&str> = got.iter().filter(|(_, i)| !i.verdict.is_ok()).map(|(p, _)| p.as_str()).collect();
     assert_eq!(unknown, ["P3MA/roms/P3M.bin"]);
     assert!(got.values().all(|i| i.scheme == IDENTITY_SCHEME));

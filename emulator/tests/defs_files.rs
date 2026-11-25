@@ -193,6 +193,8 @@ fn the_escort_vehicle_lacks_only_its_unsourced_fields() {
     got.sort_unstable();
     assert_eq!(got, ["body.cda", "driveline.final_drive", "driveline.gears", "wheels.radius"], "{r}");
     assert!((d.field("body.mass").unwrap().si().unwrap() - 1275.0).abs() < 1e-9);
+}
+
 /// ATAFF's engine and car (research/05-hardware-io/ataff-definition/): both resolve, with the six
 /// cylinders and the firing order the RUTH ROM holds (1:3716, 1:2BB0) and a five-speed gearbox.
 #[test]

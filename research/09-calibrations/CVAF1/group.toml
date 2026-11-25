@@ -77,7 +77,7 @@ pats = { v = "not traced. P1260 is in the bank-1 DTC table at 1:8E1E (FACT), so 
 
 [catalogue]
 family = "EEC-V"
-row = 63
+row = 65
 section = "eecv"
 strategy_name = { v = "CVAF1 (VID text CVAF1B7.HEX, CVAF1AX.HEX, CVAF1B6.HEX)", label = "FACT", src = "S-ROM, S-CT, S-MC, S-MS" }
 catch_codes = { v = "DNL0, BNQ0, MEZ0: CVAF1B7 = DNL0, CVAF1AX = BNQ0, CVAF1B6 = MEZ0 [CT], and each VID part field is the FS1 part number for that code [FS1]; DNL0 is also the file name", label = "FACT", src = "S-ROM, S-CT, S-FS1, S-MC" }

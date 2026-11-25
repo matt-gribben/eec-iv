@@ -23,7 +23,10 @@ Everything below is on `main`, except where marked.
   architecture rule.
 - **Library additions:**
   - **PYAF2:** 2002 Explorer Sport Trac 4.0 SOHC, EEC-V.
-  - **Sierra/Scorpio 2.0 DOHC:** 8BAB and 8BAC, EEC-IV.
+  - **Sierra/Scorpio 2.0 DOHC:** 8BAB and 8BAC, EEC-IV, catalogue rows 54 and 55 (stubs). 8BAB passes
+    the health check. 8BAC fails it: its boot finds memory at 0x1E00 in the emulator and jumps
+    through an empty vector at 0x1FF2 (`roms/MANIFEST.md`). A setting for what answers at 0x1E00
+    is open.
   - **RUTH/ATAFF static evidence:** Mondeo 2.5 V6, EEC-V, in
     `research/05-hardware-io/ataff-definition/`.
   - **The Scorpio 2.9 24v hunt report:** `research/09-calibrations/roms/wanted-scorpio-24v.md`.
@@ -44,8 +47,8 @@ Everything below is on `main`, except where marked.
 ## 2. Build order (owner, 2026-11-25)
 
 1. **Re-baseline the EEC-V plan: done 2026-11-25** (branch `eecv-plan`).
-   - It re-found the E4 pointers and adopted all 97 research delta rows, deciding between them
-     where two conflicted.
+   - It re-found the E4 pointers and adopted all 108 research delta rows (97 from the notes, 11
+     from the research review fix), deciding between them where two conflicted.
    - It made RUTH the lead acceptance image, with PYAF2 second, and added the RUTH full build.
    - It assigned every AGENTS.md finding to a build: a new V2-0b for one runtime layer and the
      renames, and items in V2b, V3a-V3d, V4a-V4c, boost and emissions. The table is in

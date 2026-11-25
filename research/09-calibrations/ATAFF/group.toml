@@ -74,7 +74,7 @@ pats = { v = "PATS by a query to a separate module, in CDAN4's design (INFERENCE
 
 [catalogue]
 family = "EEC-V"
-row = 62
+row = 64
 section = "eecv"
 strategy_name = { v = "ATAFF (VID text ATAFFE2.HEX; read as strategy ATAFF plus calibration E2, as NGICA2Z is read; no source lists ATAFF)", label = "INFERENCE", src = "S-ROM" }
 catch_codes = { v = "RUTH (from the folder and the file name; no label, listing or VID field gives it. It has the shape of a Ford of Europe catch code, a four-letter word like RARE on the -MF module [A24] and DUNE on the 1.8 TD -JC module [WECU], so it is less likely to be only the uploader's name for the dump)", label = "INFERENCE", src = "S-RD, S-CAT, S-A24, S-WECU" }
