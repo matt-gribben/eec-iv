@@ -154,7 +154,7 @@ fn pid_values_equal_the_ram_their_table_entries_name() {
         let mut nonzero = std::collections::BTreeSet::new();
         let mut seen = d.host.frames_closed;
         let end = cpu.states + 20 * eec_emu::periph::STATES_PER_SECOND;
-        while d.host.queued() > 0 || d.host.current.as_ref().is_some_and(|b| b.plan.is_some()) {
+        while d.host.queued() > 0 || d.host.current().is_some_and(|b| b.plan.is_some()) {
             assert!(cpu.states < end, "{}: blocks did not complete", s.path);
             cpu.step();
             d.service(&mut cpu);
@@ -162,7 +162,7 @@ fn pid_values_equal_the_ram_their_table_entries_name() {
                 continue;
             }
             seen = d.host.frames_closed;
-            let Some(b) = d.host.current.as_ref() else { continue };
+            let Some(b) = d.host.current() else { continue };
             // The blocks of plans 2-4 run command 21 (sent in plans 1-3); 41 ran in plan 1's block.
             let Some(plan) = b.plan else { continue };
             if plan < 2 {

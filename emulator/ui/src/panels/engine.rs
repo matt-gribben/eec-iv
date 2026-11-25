@@ -146,8 +146,8 @@ impl EecApp {
         // Gate: CONSUMERS[engine] "ui Start".
         let start_gate = self.machine.gate(Control::Start);
         let engine = self.machine.engine().filter(|_| plant == Plant::Engine);
-        let mode = engine.map(|e| e.ctl.mode);
-        let mode_text = engine.map_or(String::new(), |e| match e.ctl.mode {
+        let mode = engine.map(|e| e.mode());
+        let mode_text = engine.map_or(String::new(), |e| match e.mode() {
             EngineMode::Off if e.state.stalled => "Stalled".to_string(),
             EngineMode::Off => "Off".to_string(),
             EngineMode::Crank => format!("Cranking {:.1} s", e.state.mode_s),
@@ -326,7 +326,7 @@ impl EecApp {
                     .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
                         let on = *on;
                         let free = !this.routine_drives_engine();
-                        let s = match (this.machine.engine(), this.machine.cpu.as_ref()) {
+                        let s = match (this.machine.engine(), this.machine.cpu()) {
                             (Some(e), Some(cpu)) if free => Some(switch_settings(e, cpu, &id, on)),
                             _ => None,
                         };
@@ -701,13 +701,13 @@ mod tests {
     fn switches_and_hot_send_engine_commands() {
         let mut m = a9l_engine();
         m.engine_mut().expect("the engine").ctl.faults.coil_open = 0x80; // coil H, from an EDIS-8
-        let (e, cpu) = (m.engine().expect("the engine"), m.cpu.as_ref().unwrap());
+        let (e, cpu) = (m.engine().expect("the engine"), m.cpu().unwrap());
         let s = switch_settings(e, cpu, "coil-open-0", true);
         assert_eq!(s.coil_open, Some(1));
         m.engine_command(s, Origin::Ui).expect("accepted on a TFI");
-        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "sig-pip", false);
+        let s = switch_settings(m.engine().unwrap(), m.cpu().unwrap(), "sig-pip", false);
         m.engine_command(s, Origin::Ui).unwrap();
-        let s = switch_settings(m.engine().unwrap(), m.cpu.as_ref().unwrap(), "hold-rpm", true);
+        let s = switch_settings(m.engine().unwrap(), m.cpu().unwrap(), "hold-rpm", true);
         m.engine_command(s, Origin::Ui).unwrap();
         let s = hot_settings(m.engine().unwrap());
         m.engine_command(s, Origin::Ui).unwrap();
@@ -735,7 +735,7 @@ mod tests {
         m.load(Rom::from_path(path).expect("the A9L ROM is in the repository")).expect("A9L loads");
         m.set_inputs(|i| i.plant = Plant::Engine);
         // Running, so spark and λ have values.
-        m.engine_mut().expect("the engine").ctl.mode = eec_emu::engine::EngineMode::Crank;
+        m.engine_mut().expect("the engine").set_mode(eec_emu::engine::EngineMode::Crank);
         m.run(4 * eec_emu::periph::STATES_PER_SECOND, u64::MAX, || false);
         m
     }

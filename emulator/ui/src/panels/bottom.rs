@@ -174,7 +174,7 @@ impl EecApp {
     }
 
     fn mem_rows(&mut self, range: Range<usize>, _: &mut Window, _: &mut Context<Self>) -> Vec<Stateful<Div>> {
-        let Some(cpu) = self.machine.cpu.as_ref() else { return Vec::new() };
+        let Some(cpu) = self.machine.cpu() else { return Vec::new() };
         range
             .map(|row| {
                 let base = (row * 16) as u16;

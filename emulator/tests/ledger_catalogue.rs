@@ -87,7 +87,7 @@ fn profile_side(l: &StrategyLedger) -> String {
 }
 
 /// E5: the research directory loads; it holds a ledger for each of the 53 EEC-IV keys of the
-/// golden file, with exactly its images as members, and the 14 EEC-V groups; GUFB's capabilities
+/// golden file, with exactly its images as members, and the 15 EEC-V groups; GUFB's capabilities
 /// and every part of its ledger that a consumer reads equal the built-in ledger's; ANY1 declares
 /// a subset of E4's capabilities, with a signature, a definition and its profile parts following
 /// its list; T4J1, VET1 and ANTI likewise, with every capability ANY1 has; no other ledger declares a capability, has a profile, a definition or a
@@ -101,12 +101,12 @@ fn catalogue_ledgers_load() {
     assert_eq!(keys.len(), 53);
     assert_eq!(reg.ledgers.iter().map(|l| l.key.to_string()).collect::<BTreeSet<_>>(), keys);
     assert_eq!(reg.ledgers.len(), 53, "one ledger per key");
-    assert_eq!(reg.groups.len(), 14);
+    assert_eq!(reg.groups.len(), 15);
     assert_eq!(
         reg.groups.iter().map(|g| g.group.as_str()).collect::<BTreeSet<_>>(),
         [
             "eecv-ATAFF", "eecv-CCAQA", "eecv-CDAN4", "eecv-CDAN6", "eecv-CQAB1", "eecv-CVAF1", "eecv-JCOL", "eecv-MPAL6", "eecv-N9XJ6", "eecv-N9XL1", "eecv-NGIC9",
-            "eecv-NGICA", "eecv-RZASA", "eecv-RZAU1"
+            "eecv-NGICA", "eecv-PYAF2", "eecv-RZASA", "eecv-RZAU1"
         ]
         .into_iter()
         .collect()
@@ -348,7 +348,7 @@ fn exists_exactly(rel: &str) -> bool {
 /// Each member image sits beside the ledger or group file that lists it, as
 /// `<folder>/roms/<file>`, spelled as the member names it, with the member's size and sha256;
 /// every `roms/MOVED.tsv` row's new path holds that sha256; and no image is left under the old
-/// `roms/public/eec-iv` or `roms/public/eec-v` folders (164 members: 113 EEC-IV, 51 EEC-V).
+/// `roms/public/eec-iv` or `roms/public/eec-v` folders (165 members: 113 EEC-IV, 52 EEC-V).
 #[test]
 fn images_live_beside_their_ledgers() {
     if !common::corpus().is_dir() {
@@ -367,7 +367,7 @@ fn images_live_beside_their_ledgers() {
             members.push((common::member_path(&g.source, &m.image), m.size, m.sha256.clone()));
         }
     }
-    assert_eq!((eec_iv, members.len() - eec_iv), (113, 51));
+    assert_eq!((eec_iv, members.len() - eec_iv), (113, 52));
     for (rel, size, sha) in &members {
         assert!(rel.split('/').nth(1) == Some("roms") && rel.split('/').count() == 3, "{rel} is not <folder>/roms/<file>");
         assert!(exists_exactly(rel), "{rel} is missing (or spelled otherwise on disk)");
@@ -387,7 +387,13 @@ fn images_live_beside_their_ledgers() {
         assert!(members.iter().any(|m| m.0 == f[1]), "MOVED.tsv: {} is no member", f[1]);
         rows += 1;
     }
-    assert_eq!(rows, members.len());
+    // Images added to the library after the move have no MOVED.tsv row; every other member has one.
+    const ADDED_AFTER_MOVE: &[&str] = &["PYAF2/roms/2L2AAC_PYAF246.256k.bin"];
+    for added in ADDED_AFTER_MOVE {
+        assert!(members.iter().any(|m| m.0 == *added), "{added} is no member");
+        assert!(!moved.lines().any(|l| l.split('\t').nth(1) == Some(added)), "MOVED.tsv: {added} was never moved");
+    }
+    assert_eq!(rows, members.len() - ADDED_AFTER_MOVE.len());
     // No image under the old folders (an untracked dot file such as .DS_Store may remain).
     fn files(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {

@@ -66,7 +66,7 @@ fn readings(host: &BenchHost) -> A9lReadings {
 fn started_hot(host: &mut BenchHost) {
     let run = run_text(host, "ambient 20\nwarmup 1\nengine-temp 88\nhold 700\nstart\nwait 3\nhold off\n", 30.0);
     assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    assert_eq!(host.engine.mode(), EngineMode::Run, "started");
 }
 
 /// The ledger loads verified with every capability ANY1 has, VET1.BIN matches it through its code
@@ -176,7 +176,7 @@ fn vet1_starts_idles_and_closes_the_loop() {
     for i in 0..500 {
         run(&mut host, 0.1);
         let (e, r) = (&host.engine, readings(&host));
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running at {i}");
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running at {i}");
         if (e.state.rpm - was).abs() < was * 0.01 {
             assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "the module reads {} rpm, the engine {:.0}", r.rpm, e.state.rpm);
         }
@@ -274,7 +274,7 @@ fn vet1_hot_key_start_idles() {
     for i in 0..240 {
         run(&mut host, 0.25);
         let e = &host.engine;
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running {:.2} s after the loop closed", i as f64 * 0.25);
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running {:.2} s after the loop closed", i as f64 * 0.25);
         lo = lo.min(e.state.rpm);
         open += !readings(&host).closed_loop as usize;
         if i >= 120 {
@@ -531,8 +531,8 @@ fn vet1_resyncs_after_an_ignition_change() {
     while host.cpu.bus.peek8(0x002E) & 0x40 == 0 {
         run(&mut host, 0.25);
         t += 0.25;
-        assert!(t <= 10.0, "synced again within 10 s (mode {:?}, {:.0} rpm)", host.engine.ctl.mode, host.engine.state.rpm);
+        assert!(t <= 10.0, "synced again within 10 s (mode {:?}, {:.0} rpm)", host.engine.mode(), host.engine.state.rpm);
     }
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run);
+    assert_eq!(host.engine.mode(), EngineMode::Run);
     eprintln!("synced again {t} s after the restart");
 }

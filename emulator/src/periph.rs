@@ -264,7 +264,11 @@ pub struct Periph {
     hsi_pins: u8,
     pub hsi_mask: u8,
     hsi_fifo: VecDeque<HsiEvent>,
+    /// The data holding register (SFRs 0x0D-0x0F). Not an `Option`: like the hardware register it
+    /// keeps its last contents when empty, and reads of 0x0D-0x0F still return them.
     hsi_hold: HsiEvent,
+    /// The holding register holds an unread capture: I/O status bit 2 (HSI ready). A read of 0x0D
+    /// clears it and moves the next capture in from the FIFO.
     hsi_hold_valid: bool,
     /// Captures dropped because the FIFO was full.
     pub hsi_lost: u64,

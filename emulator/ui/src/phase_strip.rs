@@ -270,7 +270,7 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
 // power's, and the strip says so).
 pub fn of(m: &Machine) -> Option<StripModel> {
     let r = m.phase()?;
-    let now = m.cpu.as_ref()?.states as f64 / STATES_PER_SECOND as f64;
+    let now = m.cpu()?.states as f64 / STATES_PER_SECOND as f64;
     let overrun = m.engine().is_some_and(|e| e.state.starter_overrun);
     Some(model(&r, &m.phase_since_power_on(), now, overrun))
 }

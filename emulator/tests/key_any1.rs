@@ -125,7 +125,7 @@ fn hot_start(rom: &[u8]) -> HotStart {
         }
         last = now;
     }
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    assert_eq!(host.engine.mode(), EngineMode::Run, "started");
     let h = host.phase_history();
     let i = h.iter().position(|(t, p)| *t >= on && *p == Crank).expect("a crank");
     let crank_end = h.get(i + 1).expect("the crank ends").0 - on;
@@ -135,7 +135,7 @@ fn hot_start(rom: &[u8]) -> HotStart {
         assert_eq!(s.watchdog_resets + s.illegal, 0);
         let r = host.phase().expect("a reading");
         samples.push((host.now_s() - on, r.phase, wrmego.read(&host.cpu), r.atmr1.unwrap_or(-1.0), r.closed_loop.as_ref().map(|g| g.band)));
-        assert!(host.engine.ctl.mode == EngineMode::Run && !host.engine.state.stalled, "running at {:.2} s", host.now_s() - on);
+        assert!(host.engine.mode() == EngineMode::Run && !host.engine.state.stalled, "running at {:.2} s", host.now_s() - on);
     }
     let phases = host.phase_history().into_iter().filter(|(t, _)| *t >= on).map(|(t, p)| (t - on, p)).collect();
     HotStart { phases, crank_end, changes, limits: limits(&host.cpu), samples }

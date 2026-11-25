@@ -92,7 +92,7 @@ fn readings(host: &BenchHost) -> A9lReadings {
 fn started_hot(host: &mut BenchHost) {
     let run = run_text(host, "ambient 20\nwarmup 1\nengine-temp 88\nhold 700\nstart\nwait 3\nhold off\n", 30.0);
     assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    assert_eq!(host.engine.mode(), EngineMode::Run, "started");
     assert!(!host.engine.ctl.hold_rpm, "free running");
 }
 
@@ -113,7 +113,7 @@ fn any1_starts_and_idles_on_its_own_engine() {
         run(&mut host, 1.0);
         let (e, r) = (&host.engine, readings(&host));
         eprintln!("{:2} s: {:.0} rpm (module {:.0}), ISC {:.2}, torque {:.1} N·m, λ {:.3?}, closed loop {}", i + 1, e.state.rpm, r.rpm, e.out.isc_duty, e.state.torque_nm, e.state.lambda, r.closed_loop);
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running at {i} s");
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running at {i} s");
         assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "the module reads {} rpm, the engine {:.0}", r.rpm, e.state.rpm);
         idle.push(e.state.rpm);
     }
@@ -165,11 +165,11 @@ fn any1_desired_idle_is_the_roms() {
         let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let r = run_text(&mut host, &format!("ambient {ambient}\nengine-temp {temp}\nwarmup 1\n"), 10.0);
         assert_eq!(r.failed, 0);
-        host.engine.ctl.mode = EngineMode::Crank;
+        host.engine.set_mode(EngineMode::Crank);
         run(&mut host, 0.3);
         let m = &host.cpu.bus;
         let (raa, rab, rac) = (m.peek8(0xAA) as i8 as i32, m.peek8(0xAB) as i8 as i32, m.peek8(0xAC) as i8 as i32);
-        assert_eq!((host.engine.ctl.mode, m.peek8(0xC0)), (EngineMode::Crank, 0), "cranking, Atmr1 0");
+        assert_eq!((host.engine.mode(), m.peek8(0xC0)), (EngineMode::Crank, 0), "cranking, Atmr1 0");
         let adders = byte_fn(&rom, 0xC0CE, rab) + byte_fn(&rom, 0xC0DE, rac) + f64::from(w(0xCC60)) + byte_fn(&rom, 0xCD38, raa);
         let sum = (f64::from(w(0xCC5C)) + 2.0 * (adders / 2.0).floor()) / 2.0;
         let got = m.peek8(0x0176);
@@ -320,7 +320,7 @@ fn any1_koer_runs_and_reports() {
 fn any1_koeo_with_the_engine_plant() {
     let Some(mut host) = host() else { return };
     run(&mut host, 2.0);
-    assert_eq!(host.engine.ctl.mode, EngineMode::Off);
+    assert_eq!(host.engine.mode(), EngineMode::Off);
     host.key_cycle().unwrap();
     host.set_sti(true);
     run(&mut host, 57.0);

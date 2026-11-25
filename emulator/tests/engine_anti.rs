@@ -70,7 +70,7 @@ fn readings(host: &BenchHost) -> A9lReadings {
 fn started_hot(host: &mut BenchHost) {
     let run = run_text(host, "ambient 20\nwarmup 1\nengine-temp 88\nhold 700\nstart\nwait 3\nhold off\n", 30.0);
     assert_eq!((run.status, run.failed), (RunStatus::Finished, 0));
-    assert_eq!(host.engine.ctl.mode, EngineMode::Run, "started");
+    assert_eq!(host.engine.mode(), EngineMode::Run, "started");
 }
 
 /// The stored-code bits (one per entry of the 81-code table 0x2A4C) at 0x0758-0x0762.
@@ -228,7 +228,7 @@ fn anti_starts_idles_and_closes_the_loop() {
     for i in 0..500 {
         run(&mut host, 0.1);
         let (e, r) = (&host.engine, readings(&host));
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running at {i}");
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running at {i}");
         if (e.state.rpm - was).abs() < was * 0.01 {
             assert!((r.rpm - e.state.rpm).abs() <= e.state.rpm * 0.02, "the module reads {} rpm, the engine {:.0}", r.rpm, e.state.rpm);
         }
@@ -273,7 +273,7 @@ fn anti_hot_key_start_idles() {
     for i in 0..240 {
         run(&mut host, 0.25);
         let e = &host.engine;
-        assert!(e.ctl.mode == EngineMode::Run && !e.state.stalled, "running {:.2} s after the loop closed", i as f64 * 0.25);
+        assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running {:.2} s after the loop closed", i as f64 * 0.25);
         lo = lo.min(e.state.rpm);
         open += !readings(&host).closed_loop as usize;
         if i >= 120 {
@@ -603,7 +603,7 @@ fn anti_key_on_latches_bp_and_stores_no_code() {
     let r = run_text(&mut host, "start\nwait 30\n", 40.0);
     assert_eq!(r.status, RunStatus::Finished);
     check(&host, "warm idle", true);
-    host.engine.ctl.mode = EngineMode::Off;
+    host.engine.set_mode(EngineMode::Off);
     run(&mut host, 15.0);
     assert_eq!(host.engine.state.rpm, 0.0, "stopped");
     check(&host, "stopped, key on 15 s", false);

@@ -1364,7 +1364,7 @@ fn lookups(rel: &str) -> TableCursor {
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, &mut cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, &mut cursor, 3.0);
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.15;

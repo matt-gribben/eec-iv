@@ -834,9 +834,7 @@ impl RoutineRun {
                     return false;
                 }
                 if let Some(e) = host.engine() {
-                    if e.ctl.mode != EngineMode::Run {
-                        e.ctl.mode = EngineMode::Crank;
-                    }
+                    e.crank();
                 }
                 note(self, "start: cranking".into());
                 self.pending = Pending::Condition { signal: Signal::Running, cmp: Cmp::Is(true), deadline: now + START_TIMEOUT_S, abort_on_timeout: true };
@@ -847,7 +845,7 @@ impl RoutineRun {
                     note(self, "stop: no engine".into());
                     return false;
                 };
-                e.ctl.mode = EngineMode::Off;
+                e.stop();
                 note(self, "stop: engine off".into());
                 self.pending = Pending::Condition { signal: Signal::Rpm, cmp: Cmp::Lt(1.0), deadline: now + STOP_TIMEOUT_S, abort_on_timeout: false };
                 return true;
@@ -1154,9 +1152,9 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Isc => e.out.isc_duty * 100.0,
         Signal::Torque => s.torque_nm,
         Signal::Vbat => s.vbat,
-        Signal::Running => flag(e.ctl.mode == EngineMode::Run),
+        Signal::Running => flag(e.mode() == EngineMode::Run),
         Signal::Stalled => flag(s.stalled),
-        Signal::Cranking => flag(e.ctl.mode == EngineMode::Crank),
+        Signal::Cranking => flag(e.mode() == EngineMode::Crank),
         Signal::SparkFired => e.out.spark_adv?,
         Signal::Saw => e.ignition_status().saw_us?,
         Signal::IgnLos => flag(e.ignition_status().los),
@@ -1557,7 +1555,7 @@ mod tests {
         run.poll(&mut host);
         assert_eq!(run.status, RunStatus::Aborted("Ignition off".into()));
         assert_eq!(run.log.last().map(|l| (l.line, l.kind, l.text.as_str())), Some((2, LogKind::Fail, "start: Ignition off")));
-        assert_eq!(host.engine.ctl.mode, EngineMode::Off, "nothing cranked");
+        assert_eq!(host.engine.mode(), EngineMode::Off, "nothing cranked");
     }
 
     /// `key start` holds START until the engine runs (with START_TIMEOUT_S as the key's own

@@ -324,7 +324,7 @@ impl StubHost {
     }
 
     fn stub_phase(&self) -> StartPhase {
-        match (self.key.vpwr(), self.engine.as_ref().map(|e| e.ctl.mode)) {
+        match (self.key.vpwr(), self.engine.as_ref().map(|e| e.mode())) {
             (false, _) => StartPhase::Unpowered,
             (true, Some(EngineMode::Crank)) => StartPhase::Crank,
             (true, Some(EngineMode::Run)) => StartPhase::Running,
@@ -354,8 +354,8 @@ impl RoutineHost for StubHost {
     fn set_key(&mut self, position: KeyPosition, _: Release) -> Result<(), String> {
         match (position, self.engine.as_mut()) {
             (KeyPosition::Start, None) => return Err("START needs an engine to crank".into()),
-            (KeyPosition::Start, Some(e)) if e.ctl.mode != EngineMode::Run => e.ctl.mode = EngineMode::Crank,
-            (p, Some(e)) if !p.ignition() => e.ctl.mode = EngineMode::Off,
+            (KeyPosition::Start, Some(e)) => e.crank(),
+            (p, Some(e)) if !p.ignition() => e.stop(),
             _ => {}
         }
         self.key = position;
@@ -390,8 +390,8 @@ fn routine_strings() -> BTreeSet<String> {
             let mut run = RoutineRun::new(r.clone());
             while run.is_running() && host.t < 5000.0 {
                 run.poll(&mut host);
-                if let Some(e) = host.engine.as_mut().filter(|e| e.ctl.mode == EngineMode::Crank) {
-                    e.ctl.mode = EngineMode::Run;
+                if let Some(e) = host.engine.as_mut().filter(|e| e.mode() == EngineMode::Crank) {
+                    e.set_mode(EngineMode::Run);
                 }
                 host.t += 0.25;
             }

@@ -90,15 +90,15 @@ fn start_on_dyno(cpu: &mut Cpu, e: &mut EngineSim, cursor: &mut TableCursor, rpm
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     run(cpu, e, cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = rpm;
     for _ in 0..60 {
         run(cpu, e, cursor, 0.05);
-        if e.ctl.mode != EngineMode::Crank {
+        if e.mode() != EngineMode::Crank {
             break;
         }
     }
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started by itself");
+    assert_eq!(e.mode(), EngineMode::Run, "started by itself");
 }
 
 /// The spark word as stored (signed quarter-degrees).
@@ -186,7 +186,7 @@ fn anti_type_byte_selects_saw_from_four() {
         e.ctl.hold_rpm = true;
         e.set_temperature(85.0);
         e.ctl.rpm = 2500.0;
-        e.ctl.mode = EngineMode::Run;
+        e.set_mode(EngineMode::Run);
         run(&mut cpu, &mut e, &mut cursor, 4.0);
         let from = cpu.bus.periph.hso_edges[8].total();
         run(&mut cpu, &mut e, &mut cursor, 0.02);
@@ -235,7 +235,7 @@ fn anti_cranks_with_a_ten_degree_saw() {
     e.set_temperature(85.0);
     e.ctl.auto_start = false;
     run(&mut cpu, &mut e, &mut cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     let (pip_from, mut hso_at) = (cpu.bus.periph.hsi_edges[0].total(), cpu.bus.periph.hso_edges[8].total());
     let mut saws = Vec::new();
     let mut synced_landings = Vec::new();
@@ -249,7 +249,7 @@ fn anti_cranks_with_a_ten_degree_saw() {
             synced_landings.push(e.out.spark_landed.expect("a firing"));
         }
     }
-    assert_eq!(e.ctl.mode, EngineMode::Crank);
+    assert_eq!(e.mode(), EngineMode::Crank);
     assert!(e.state.rpm < 300.0, "cranking at {} RPM", e.state.rpm);
     assert_eq!(cpu.bus.peek8(RDA) & 0x84, 0x84, "Rda: cranking and under speed");
     let pips = (cpu.bus.periph.hsi_edges[0].total() - pip_from) / 2;

@@ -124,7 +124,7 @@ fn live_cursor_follows_the_module() {
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, &mut cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, &mut cursor, 3.0);
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.15;
@@ -195,7 +195,7 @@ fn functions_are_recorded_at_their_start_only() {
     e.ctl.hold_rpm = true;
     e.set_temperature(20.0);
     run(&mut cpu, &mut e, &mut cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = 900.0;
     run(&mut cpu, &mut e, &mut cursor, 5.0);
     for (rpm, throttle) in [(2000.0, 0.15), (3500.0, 0.6), (1200.0, 0.0)] {
@@ -264,7 +264,7 @@ fn lookups_keep_their_call_sites() {
     e.ctl.hold_rpm = true;
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, &mut cursor, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, &mut cursor, 3.0);
     e.ctl.rpm = 2000.0;
     e.ctl.throttle = 0.15;

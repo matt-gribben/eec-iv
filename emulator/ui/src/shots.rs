@@ -31,7 +31,7 @@
 //! - `EEC_SHOTS`: shot numbers to keep (`"01 12"`); `EEC_SHOTS_THEMES`: `modern`, `retro` or both.
 //! - `EEC_SHOTS_UNITS`: `imperial` (the default), `metric` or `uk`.
 
-use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, run_chip};
+use crate::app::{Args, BannerKind, BottomTab, EecApp, Goto, RightPane, RunState, run_chip};
 use crate::panels::engine::PLANT_SEG_W;
 use crate::panels::periph::PANE_SEG_W;
 use crate::machine::StopReason;
@@ -359,7 +359,7 @@ impl Session {
         println!("{} ({}x{})", path.display(), img.width(), img.height());
         out.bounds.insert(name.to_string(), bounds);
         if win == self.main {
-            let at = self.app(|a, _, _| a.machine.cpu.as_ref().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running, a.pc_mark, c.pc))));
+            let at = self.app(|a, _, _| a.machine.cpu().map(|c| (c.states, crate::panels::disasm::shown_pc(a.running(), a.pc_mark, c.pc))));
             if let Some(at) = at {
                 out.machine.insert(name.to_string(), at);
             }
@@ -738,7 +738,7 @@ fn phases(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // MAX_PERIOD is lit with its rate. (A9L fires its injectors every PIP while cranking, 13.3 Hz
     // at 200 rpm, so they are lit at any window; the slow cases are the unit tests'.)
     let hso = |a: &EecApp| {
-        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        let p = &a.machine.cpu().expect("ROM").bus.periph;
         (0..crate::controls::HSO_CHANNELS)
             .map(|ch| {
                 let r = &p.hso_edges[ch];
@@ -829,7 +829,7 @@ fn key_switch(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.run(1.0);
     s.app(|a, _, _| a.start_engine());
     s.run(6.0);
-    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.ctl.mode));
+    let running = s.app(|a, _, _| a.machine.engine().map(|e| e.mode()));
     assert_eq!((key(&mut s), running), ((On, true), Some(eec_emu::engine::EngineMode::Run)), "running, the key back at On");
     s.app(|a, _, _| a.pause());
     s.shot_main(out, "47-vehicle-key");
@@ -871,16 +871,16 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
     // L9: the transport and the app's keys work in Instruments.
     assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
-    assert!(s.app(|a, _, _| a.running), "running at the start");
+    assert!(s.app(|a, _, _| a.running()), "running at the start");
     s.key(win, "space");
-    assert!(s.app(|a, _, _| !a.running), "Space in Instruments pauses");
-    let n = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions);
+    assert!(s.app(|a, _, _| !a.running()), "Space in Instruments pauses");
+    let n = s.app(|a, _, _| a.machine.cpu().expect("ROM").stats.instructions);
     s.key(win, "s");
-    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 1, "S in Instruments steps");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu().expect("ROM").stats.instructions), n + 1, "S in Instruments steps");
     s.key(win, "f10");
-    assert_eq!(s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").stats.instructions), n + 2, "F10 in Instruments steps");
+    assert_eq!(s.app(|a, _, _| a.machine.cpu().expect("ROM").stats.instructions), n + 2, "F10 in Instruments steps");
     s.key(win, "space");
-    assert!(s.app(|a, _, _| a.running), "Space in Instruments runs");
+    assert!(s.app(|a, _, _| a.running()), "Space in Instruments runs");
     let windows = s.cx.update(|cx| cx.windows().len());
     s.key(win, "cmd-i");
     assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
@@ -925,11 +925,11 @@ fn shortcuts(kind: ThemeKind, rom: &Path) {
     s.key(main, "cmd-l");
     assert!(s.app(|a, window, cx| a.goto_input.read(cx).focus_handle(cx).is_focused(window)), "Cmd-L focuses go-to");
     s.key(main, "space");
-    assert!(s.app(|a, _, _| !a.running), "Space in go-to does not run");
+    assert!(s.app(|a, _, _| !a.running()), "Space in go-to does not run");
     s.key(main, "escape");
     assert!(s.app(|a, window, _| a.focus.is_focused(window)), "Esc returns the keys to the window");
     s.key(main, "space");
-    assert!(s.app(|a, _, _| a.running), "and Space runs again");
+    assert!(s.app(|a, _, _| a.running()), "and Space runs again");
     // View > Theme: the theme changes and its check mark follows.
     let other = if kind == ThemeKind::Modern { ThemeKind::Retro } else { ThemeKind::Modern };
     let action: Box<dyn Action> = if other == ThemeKind::Retro { Box::new(crate::app::ThemeRetro) } else { Box::new(crate::app::ThemeModern) };
@@ -1051,7 +1051,7 @@ fn slow_pip(kind: ThemeKind, rom: &Path, out: &mut Out) {
     s.run(1.0);
     assert!(s.app(|a, _, _| a.machine.pip_generated()), "the PIP generator drives HSI0");
     let pin = |a: &EecApp| {
-        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        let p = &a.machine.cpu().expect("ROM").bus.periph;
         let ring = &p.hsi_edges[0];
         let act = match crate::controls::hsi_pin(&a.machine, 0, false).kind {
             Kind::Pulse(act) => act,
@@ -1103,7 +1103,7 @@ fn koeo_mil(kind: ThemeKind, rom: &Path, out: &mut Out) {
         assert!(frames < 3000, "KOEO at 10x: not finished in {frames} frames");
         s.run(step);
         frames += 1;
-        let (on, latch) = s.app(|a, _, _| (a.machine.lso_lit(a.lamp_since) >> bit & 1 == 1, a.machine.cpu.as_ref().expect("ROM").bus.periph.lso >> bit & 1 == 1));
+        let (on, latch) = s.app(|a, _, _| (a.machine.lso_lit(a.lamp_since) >> bit & 1 == 1, a.machine.cpu().expect("ROM").bus.periph.lso >> bit & 1 == 1));
         lit += usize::from(on);
         if on && !latch {
             after_latch += 1;
@@ -1137,7 +1137,7 @@ fn break_on(kind: ThemeKind, rom: &Path, out: &mut Out) {
 
     // L8: a click selects a disassembly row; F9 toggles a breakpoint there, and at the PC with
     // no row selected.
-    let pc = s.app(|a, _, _| a.machine.cpu.as_ref().expect("ROM").pc);
+    let pc = s.app(|a, _, _| a.machine.cpu().expect("ROM").pc);
     let d = s.draw(s.main)["disasm"];
     s.click((d[0] as f32 + 200., d[1] as f32 + 28. + 18. * 3. + 9.));
     let sel = s.app(|a, _, _| a.disasm_sel).expect("a click selects the row");
@@ -1265,7 +1265,7 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // comes from Open ROM on a file that is not there, while the loaded ROM runs on.
     let before = s.draw(s.main);
     open_missing(&mut s, "base-tune.bin");
-    assert!(s.app(|a, _, _| a.running && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
+    assert!(s.app(|a, _, _| a.running() && a.banner.as_ref().is_some_and(|b| b.kind == BannerKind::Error)), "a failed open: an error banner, the ROM still running");
     s.shot_main(out, "52-banner-with-rom");
     // A long message is cut short on its one line; the close button stays in the toolbar.
     open_missing(&mut s, "a_very_long_rom_image_name_from_a_forum_dump_of_a_strategy.bin");
@@ -1291,14 +1291,14 @@ fn messages(kind: ThemeKind, rom: &Path, out: &mut Out) {
     // A breakpoint stop: the run chip says so, no banner.
     s.app(|a, _, _| a.pause());
     let pc = s.app(|a, _, _| {
-        let pc = a.machine.cpu.as_ref().expect("ROM").pc;
+        let pc = a.machine.cpu().expect("ROM").pc;
         a.machine.breakpoints.toggle(pc);
         pc
     });
     s.app(|a, _, _| a.start_run());
     s.run(2.0);
-    let (stop, chip, banner) = s.app(|a, _, _| (a.stop, run_chip(a.has_rom(), a.running, a.stop.as_ref()).0, a.banner.is_some()));
-    assert_eq!(stop, Some(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
+    let (run, chip, banner) = s.app(|a, _, _| (a.run, run_chip(a.has_rom(), a.run).0, a.banner.is_some()));
+    assert_eq!(run, RunState::Stopped(StopReason::Breakpoint(pc)), "the strategy came back to {pc:04X}");
     assert_eq!(chip, format!("Stopped  Breakpoint at {pc:04X}"));
     assert!(!banner, "a stop raised a banner");
     s.shot_main(out, "31-breakpoint-stop");
@@ -1586,7 +1586,7 @@ fn edis(kind: ThemeKind, out: &mut Out) {
         s.tab(BottomTab::Vehicle);
         run_paused(&mut s, 10.0);
         let (pips, pip) = s.app(|a, _, _| {
-            let p = &a.machine.cpu.as_ref().unwrap().bus.periph;
+            let p = &a.machine.cpu().unwrap().bus.periph;
             (a.machine.pips_per_rev(), crate::controls::Activity::of(&p.hsi_edges[0], p.states).rate.map(|r| r.0))
         });
         assert_eq!(pips, 3.0, "64: 3 PIPs per revolution");
@@ -1670,7 +1670,7 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
         a.speed = Speed::X10;
         a.rebase_clock();
     });
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
     while secs(&mut s) < 70.0 {
         s.run(0.5);
     }
@@ -1678,7 +1678,7 @@ fn edis_codes(kind: ThemeKind, out: &mut Out) {
     // slow row shows whole codes.
     let quiet = |s: &mut Session| {
         s.app(|a, _, _| {
-            let now = a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64;
+            let now = a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64;
             a.machine.sto_blocks().iter().rev().find(|b| b.class == PulseClass::Slow).is_none_or(|b| now - b.end >= PulseClass::Slow.code_gap().unwrap_or(0.0))
         })
     };
@@ -1742,7 +1742,7 @@ fn edis_bench(kind: ThemeKind, out: &mut Out) {
     s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
     s.scroll("periph", 0., -100.);
     let (drivers, ac, idm) = s.app(|a, _, _| {
-        let p = &a.machine.cpu.as_ref().expect("ROM").bus.periph;
+        let p = &a.machine.cpu().expect("ROM").bus.periph;
         ((a.machine.hsi_driver(4), a.machine.hsi_driver(7)), p.hsi_pins() >> 4 & 1, crate::controls::Activity::of(&p.hsi_edges[7], p.states).rate.map(|r| r.0))
     });
     assert_eq!((drivers, ac), ((Some(Driver::Bench), Some(Driver::Bench)), 0), "80: A/C held low by the bench");
@@ -1779,7 +1779,7 @@ fn edis_dashboard(kind: ThemeKind, out: &mut Out) {
         a.rebase_clock();
         cx.notify();
     });
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
     while secs(&mut s) < 25.0 {
         s.run(0.25);
     }
@@ -1810,7 +1810,7 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
     s.click_segment("vehicle-select", 2, PLANT_SEG_W);
     assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "83: Engine by a click");
     s.app(|a, _, _| a.start_engine());
-    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
+    let secs = |s: &mut Session| s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64);
     while secs(&mut s) < 8.0 {
         s.run(0.25);
     }
@@ -1820,7 +1820,7 @@ fn edis_engine(kind: ThemeKind, out: &mut Out) {
         let switches: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, l, _)| l).collect();
         let (_, own) = crate::panels::engine::readouts(Some(e), a.machine.readings().as_ref());
         let own: Vec<(String, String)> = own.iter().map(|r| (r.label.to_string(), r.engine.clone())).collect();
-        (e.ctl.mode == EngineMode::Run && e.state.rpm > 500.0, switches, own, a.machine.readings().map(|r| r.synced))
+        (e.mode() == EngineMode::Run && e.state.rpm > 500.0, switches, own, a.machine.readings().map(|r| r.synced))
     });
     let shown = |label: &str| own.iter().find(|r| r.0 == label).map(|r| r.1.clone()).unwrap_or_default();
     assert!(running, "83: running");
@@ -1924,7 +1924,7 @@ fn edis_phases(kind: ThemeKind, out: &mut Out) {
 
 /// Emulated seconds since the launch.
 fn emulated_s(s: &mut Session) -> f64 {
-    s.app(|a, _, _| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64)
+    s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64)
 }
 
 /// Runs at 10x until the routine the app runs has ended (at most `wall` seconds of wall time),
@@ -1989,7 +1989,7 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.app(|a, _, _| a.pause());
     let (running, rpm, ect, closed) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("86: the engine");
-        (e.ctl.mode == EngineMode::Run && !e.state.stalled, e.state.rpm, e.state.ect_c, a.machine.readings().map(|r| r.closed_loop))
+        (e.mode() == EngineMode::Run && !e.state.stalled, e.state.rpm, e.state.ect_c, a.machine.readings().map(|r| r.closed_loop))
     });
     assert!(running && rpm > 650.0 && rpm < 1500.0 && ect > 85.0, "86: idling hot: {rpm:.0} rpm, {ect:.1} °C");
     assert_eq!(closed, Some(true), "86: CLOSED LOOP");
@@ -2004,7 +2004,7 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     while emulated_s(&mut s) < 6.0 {
         s.run(0.25);
     }
-    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Run)), "87: running");
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.mode() == EngineMode::Run)), "87: running");
     s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
     let at = s.centre("@run-koer");
     s.click(at);
@@ -2021,7 +2021,7 @@ fn edis_own_engine(kind: ThemeKind, out: &mut Out) {
     s.click_segment("vehicle-select", 2, PLANT_SEG_W);
     s.app(|a, _, _| a.start_run());
     s.run(1.0);
-    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.ctl.mode == EngineMode::Off) && a.machine.power().module_on()), "88: key on, engine stopped");
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.mode() == EngineMode::Off) && a.machine.power().module_on()), "88: key on, engine stopped");
     s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
     let at = s.centre("@run-koeo");
     s.click(at);
@@ -2119,13 +2119,13 @@ fn vet1_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "92: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("92: the engine");
         let r = a.machine.readings().expect("92: the dashboard");
-        let mil = a.machine.cpu.as_ref().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
-        (e.ctl.mode == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
     });
     assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "92: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
     assert!(synced && mil == 0, "92: synced on CID, the MIL off");
@@ -2183,13 +2183,13 @@ fn t4j1_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "94: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("94: the engine");
         let r = a.machine.readings().expect("94: the dashboard");
-        let mil = a.machine.cpu.as_ref().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
-        (e.ctl.mode == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
     });
     assert!(running && rpm > 650.0 && rpm < 1500.0 && isc > 0.05, "94: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
     assert!(synced && mil == 0, "94: synced on CID, the MIL off");
@@ -2247,13 +2247,13 @@ fn anti_profile(kind: ThemeKind, out: &mut Out) {
         a.start_run();
         a.rebase_clock();
     });
-    let past = move |a: &EecApp| a.machine.cpu.as_ref().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
+    let past = move |a: &EecApp| a.machine.cpu().map_or(0, |c| c.states) as f64 / eec_emu::periph::STATES_PER_SECOND as f64 >= closed + 40.0;
     run_until(&mut s, 30.0, "96: 40 s past the loop closing", past);
     let (running, rpm, isc, synced, mil) = s.app(|a, _, _| {
         let e = a.machine.engine().expect("96: the engine");
         let r = a.machine.readings().expect("96: the dashboard");
-        let mil = a.machine.cpu.as_ref().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
-        (e.ctl.mode == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
+        let mil = a.machine.cpu().map_or(1, |c| c.bus.periph.lso >> 5 & 1);
+        (e.mode() == EngineMode::Run && !e.state.stalled && r.closed_loop, e.state.rpm, e.out.isc_duty, r.synced, mil)
     });
     assert!(running && rpm > 780.0 && rpm < 1500.0 && isc > 0.05, "96: idling in closed loop: {rpm:.0} rpm, ISC {isc:.2}");
     assert!(synced && mil == 0, "96: synced on CID, the MIL off");

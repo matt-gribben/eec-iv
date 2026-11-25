@@ -38,20 +38,20 @@ fn start_on_dyno(cpu: &mut Cpu, e: &mut EngineSim, rpm: f64) -> bool {
     e.ctl.hold_rpm = true;
     e.set_temperature(85.0);
     run(cpu, e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     e.ctl.rpm = rpm;
     let mut cranking_on_los = true;
     let mut fired_while_cranking = 0;
     for _ in 0..60 {
         run(cpu, e, 0.05);
-        if e.ctl.mode != EngineMode::Crank {
+        if e.mode() != EngineMode::Crank {
             break;
         }
         let st = e.ignition_status();
         fired_while_cranking = st.coil_fires.iter().sum::<u64>();
         cranking_on_los &= st.los_fires == fired_while_cranking;
     }
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started by itself");
+    assert_eq!(e.mode(), EngineMode::Run, "started by itself");
     assert!(fired_while_cranking > 0, "the EDIS fired while cranking");
     cranking_on_los
 }
@@ -207,9 +207,9 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     let mut e = common::engine();
     e.set_temperature(88.0);
     run(&mut cpu, &mut e, 1.0);
-    e.ctl.mode = EngineMode::Crank;
+    e.set_mode(EngineMode::Crank);
     run(&mut cpu, &mut e, 4.0);
-    assert_eq!(e.ctl.mode, EngineMode::Run, "started free-running");
+    assert_eq!(e.mode(), EngineMode::Run, "started free-running");
     run(&mut cpu, &mut e, 6.0);
     let st = e.ignition_status();
     assert!(st.synced && !st.los, "{st:?}");
@@ -245,7 +245,7 @@ fn pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running() {
     assert_eq!(st.fired_adv, Some(10.0));
     let landed = e.out.spark_landed.unwrap();
     assert!((landed - 10.0).abs() < 0.05, "LOS sparks land at 10° BTDC, not {landed}°");
-    assert_eq!(e.ctl.mode, EngineMode::Run);
+    assert_eq!(e.mode(), EngineMode::Run);
     assert!(!e.state.stalled && e.state.rpm > 500.0, "still running at {:.0} RPM (was {idle:.0})", e.state.rpm);
     // About 4 firings per rev at idle for 8 s: each one an IDM pulse.
     let pulses = st.idm_pulses - idm_before;
