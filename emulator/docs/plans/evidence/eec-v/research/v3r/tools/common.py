@@ -83,6 +83,3 @@ def load_all():
     return [Image(*x) for x in images()]
 
 
-# VID block: never print bytes of 9:FF80-9:FF90 (VIN field, serials at positions 12-17).
-def vin_safe(b, a):
-    return not (b == 9 and 0xFF80 <= a <= 0xFF90)

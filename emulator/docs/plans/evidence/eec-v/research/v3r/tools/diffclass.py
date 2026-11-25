@@ -9,8 +9,6 @@ For each pair it reports differing byte ranges per bank, each classed as
 The program fingerprint of an image is sha256 over every (bank, addr, byte) of its walk; images
 with equal fingerprints have identical walked program (a model of the V3b key, not the key).
 
-Never prints byte values in 9:FF80-9:FF90 (VIN field).
-
 Usage: python3 -I diffclass.py   (reads out/walks/*.pkl, writes out/fingerprints.tsv, out/diffs.tsv,
        out/walked-diffs.txt)
 """
@@ -162,7 +160,7 @@ def main():
                         return None
                     sa, sb = owner(recs[m]), owner(recs[ref])
                     s = sa if sa is not None else sb
-                    if s is None or not (b != 9 or s < 0xFF80 or s > 0xFF90):
+                    if s is None:
                         lines.append('   %x:%04x-%04x (inline argument or vector bytes)' % (b, lo, hi))
                         continue
                     la = dis_line(ims[m].path, b, s)

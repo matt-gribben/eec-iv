@@ -8,8 +8,6 @@ with bytes, a byte compare or a tool run over the bytes), INFERENCE (with the re
 for facts outside the ROM). `verified` is `confirmed (<source>)` where a second, independent source
 agrees (dantob's listing, a whole-bank byte compare, the GW tables), and `single-pass` otherwise.
 
-Never printed here: any byte of the VID blocks (only addresses), any VIN serial.
-
 ## Method and tools
 
 All tools are stdlib Python run with `python3 -I`, in `tools/`, over the images of
