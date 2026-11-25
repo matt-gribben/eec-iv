@@ -208,7 +208,7 @@ Sources: 86.000-8(e) Table A00-2; 86.000-9 Tables A00-4 and A00-6. Weighting: 86
 ## 3. EU, which the UK used for type approval (pre-Euro limits in g/test; from Euro 1, g/km)
 | stage | instrument | new types / all new | petrol limits (M1) | cycle |
 |---|---|---|---|---|
-| ECE R15-04 | 83/351/EEC | dates not extracted | CO 58-110, HC+NOx 19.0-28.0 g/test across 7 reference-mass bands | ece15x4 |
+| ECE R15-04 | 83/351/EEC | 1 Oct 1984 / 1 Oct 1986 (optional; Art. 2(2), 2(3)) | CO 58-110, HC+NOx 19.0-28.0 g/test across 7 reference-mass bands | ece15x4 |
 | ">2.0 L" | 88/76/EEC | 1 Oct 1988 / 1 Oct 1989 (optional) | CO 25, HC+NOx 6.5, NOx 3.5 g/test | ece15x4 |
 | "1.4-2.0 L" | 88/76/EEC | 1 Oct 1991 / 1 Oct 1993 (optional) | CO 30, HC+NOx 8 g/test | ece15x4 |
 | "<1.4 L" | 88/76 then 89/458/EEC | 89/458: 1 Jul 1992 / 31 Dec 1992 | CO 19, HC+NOx 5 g/test (COP 22 / 5.8) | ece15x4 |
@@ -292,7 +292,7 @@ Sources: 86.000-8(e) Table A00-2; 86.000-9 Tables A00-4 and A00-6. Weighting: 86
 ## UNKNOWN (not resolved in this pass)
 - US federal LDV/LDT limit text for MY1985-1989 (LDV carry-back marked INFERENCE; LDT UNKNOWN).
 - Australian ADR 36/00 limits and scope; ADR 37/00 and 37/01 primary text (the limits are FACT via the department summary); durability for ADR 79/03-79/05.
-- Application dates of ECE R15-04 / 83/351/EEC; UK national application dates for 88/76/EEC.
+- UK national application dates for 83/351/EEC and 88/76/EEC. (83/351/EEC's own dates are FACT: Art. 2(2) new types from 1 October 1984 and Art. 2(3) entry into service from 1 October 1986, both 'may', https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31983L0351.)
 - Durability distances not read in the text: Euro 2 and Euro 4 Type V (marked INFERENCE), Euro 5/6 160,000 km (INFERENCE), Euro 7, ADR 79/00-01 (INFERENCE), ADR 79/03-05, and Tier 4.
 - Euro 7 N1 class II/III rows (MRO splits 1,280 / 1,735 kg) were not split out.
 - The CA 1960.1(q) SFTP rows for LDT 3,751-5,750 were not extracted.

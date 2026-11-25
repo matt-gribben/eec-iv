@@ -35,7 +35,28 @@ usable slice.
   in the background writing to `<scratchpad>/emis/`, and the step waits for both. Shots
   (`shoot.sh`, a release build) run after the suite and clippy, never at the same time. A full
   FTP-75 is about 2,474 s emulated: tests that run whole cycles are release-only (`#[ignore]` with
-  a reason in debug) and run in the step-end suite.
+  a reason in debug) and run in the step-end suite. The test helpers that run a built-in
+  (`routines_a9l::run_builtin`, `routine_on_any1`, `routine_on_vet1`, `routine_on_t4j1`) give up
+  after 900 s today; E2a lifts that cap for long routines (R-builtins).
+- **R-builtins.** Four coverage tests read their own source and fail for any `routine::BUILTIN`
+  entry without a test: `routines_a9l::every_builtin_is_tested` (looks for
+  `run_builtin("<file>")`), `engine_any1::routines_any1_cover_every_builtin`,
+  `engine_vet1::routines_vet1_cover_every_builtin` and
+  `engine_t4j1::routines_t4j1_cover_every_builtin` (look for `routine_on_<id>("<file>"`). A step
+  that adds a built-in adds one test per new routine
+  in each of the four files in the same sub-commit; the coverage tests themselves are not edited.
+  The helpers keep their call text and signatures; their cap becomes `routine::run_cap(&parsed)`
+  (E2a), at least 900 s, so every existing call, pinned `Finished` under 900 s, runs exactly as
+  before.
+  `run_builtin` asserts `failed == 0` and `passed > 0`, so every new built-in has at least one
+  counted check that holds on A9L (`expect valid` for a drive, E2a) and nothing that is a result
+  rather than a check is logged as `Fail` (R-results).
+- **R-results.** A limit comparison (E3b, E4a), an in-service pass rule (E4b) and "no standard in
+  force" (D8) are results, not routine checks: they go into `RoutineRun.cycle` (or the inspection
+  record) and log as `LogKind::Info` lines, never `Pass` or `Fail`, and never move `passed` or
+  `failed`. Only `expect` lines, the drive's validity (`expect valid`) and step refusals are
+  counted. So no routine test turns the indicative model's output into its oracle; limit outcomes
+  are pinned separately, as run, in the tests that name them.
 - **R-merge.** Before merging the branch: merge `edis-e4` (or main, whichever the branch will land
   on) into it and run the full suite.
 - **R-ui (the owner's).** Every step's capability reaches the desktop UI in the same step, on
@@ -72,7 +93,9 @@ usable slice.
   task.
 - **R-regress.** Existing tests, the goldens (`tests/data/a9l-config.txt`, `a9l-readings.txt`),
   `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l` and the 112-of-113
-  `eec_iv_regression` stay byte-identical unless the step names the test and says why.
+  `eec_iv_regression` stay byte-identical unless the step names the test and says why. The one
+  standing exception is R-builtins: `routines_a9l.rs` and the three `engine_*.rs` files gain one
+  test per new built-in; every existing test in them keeps its body and its pinned outcome.
 - **R-gate.** A step that adds a profile read updates in the same sub-commit the gate comments,
   `ledger::CONSUMERS` and the `mechanism` allowlist of `every_profile_read_is_a_listed_consumer`
   (`tests/ledger_format.rs`), and runs `--test ledger_format`.
@@ -172,7 +195,7 @@ table).
 | `ftp75_cold_minus7c` | as FTP-75 at -7 °C | US and CA cold CO 10.0/12.5 g/mi | limits FACT; legs INFERENCE (Subpart C not read) | cfr_2001_A, ccr_1960_1 |
 | `hwfet` | `us_hwfet` | fuel economy; CA HWFET NOx cap 1.33 × (2.00 × for LDT) | FACT | cfr1066_840, ccr_1960_1 |
 | `us06`, `sc03`, `us06_sc03`, `sftp_composite` | `us_us06`, `us_sc03` | US and CA SFTP (Tier 1 2000-04, LEV, Tier 2 4,000 mi); composite 0.35/0.28/0.37 | FACT | cfr86_159_08, cfr86_160_00, cfr_2005_S, carb_leviii_tp |
-| `ece15x4` | 4 × ECE-15 after 40 s | EU R15-04 (83/351/EEC), 88/76/EEC, 89/458/EEC, g/test | shape FACT (four cycles, 13 min, 40 s idle); the cycle being ECE-15 INFERENCE | eu_83_351, eu_88_76, eu_89_458 |
+| `ece15x4` | 4 × ECE-15 after 40 s | EU R15-04 (83/351/EEC: new types from 1 Oct 1984, entry into service from 1 Oct 1986, both optional "may", Art. 2(2), 2(3)), 88/76/EEC, 89/458/EEC, g/test | shape FACT (four cycles, 13 min, 40 s idle); the cycle being ECE-15 INFERENCE; the dates FACT | eu_83_351 (https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:31983L0351), eu_88_76, eu_89_458 |
 | `nedc_40s` | `nedc_full_pre2000_40s` (low-power EUDC to 1 Jul 1994) | Euro 1 (91/441), Euro 2 (94/12), N1 classes (93/59, 96/69); **ADR 79/00 (2003/2004, R83/04)** | FACT for Euro 1; Euro 2 and ADR 79/00 keeping the 40 s INFERENCE | eu_91_441, eu_94_12, eu_93_59, eu_96_69, au_adr7900 |
 | `nedc_cold` | `nedc_full` | Euro 3, Euro 4, Euro 5/6 (pre-WLTP); **ADR 79/01 (2005/06), 79/02 (2008/10), 79/03 (2013), 79/04 (2016)** | FACT | eu_98_69, un_r83, eu_715_2007, eu_459_2012, au_adr7901-au_adr7904 |
 | `ece15x4_minus7c` | `nedc_full` 0-780 at -7 °C | EU Type VI (from 1 Jan 2002, new types) | FACT | eu_98_69 |
@@ -243,16 +266,24 @@ does not apply. A Rust test parses all of it and cross-checks durations and the 
 1 Hz trace is ample, no `engine.rs` step change, the same code in all four hosts, and the hold and
 free paths stay untouched. The driver state is `Clone` and lives in `RoutineRun`.
 
-**D3. Vehicle data reaches the plant as compiled rows, linked from the ledger (owner decision;
-default: rows).** `VEHICLES` beside `ENGINES` in `engine.rs`, one row per
-`definitions/vehicles/*.toml`, transcribed with a comment per value, and a test that each row
-equals its file (as `ENGINES` stands today for the engine files). The ledger links a vehicle as it
-links an engine: a new application fact `vehicle_def = { v = "<vehicle id>", label, src }`
-(`ledger.rs APPLICATION_FACTS` gains it, ledger-format §14.5). No link: the Mustang row, today's
-values, so every golden holds. **The alternative** the owner may prefer, given "nothing compiled
-in": the vehicle values written into each ledger's `[plant]` (a `[plant.vehicle]` table read at
-load, as `[plant.inputs]` is), with the vehicle files kept as the sourced record they are copied
-from. That needs no compiled table but copies the values into every ledger that shares a vehicle.
+**D3. Vehicle data reaches the plant from the ledger's `[plant.vehicle]` (owner decision;
+default: the ledger).** Each engine-capable ledger that drives a known vehicle carries a
+`[plant.vehicle]` table, read at load as `[plant.inputs]` is (R-gate): `from = { v = "<vehicle
+id>", label, src }` naming the `definitions/vehicles/<id>.toml` it is copied from, then the
+values the plant uses (`gears`, `final_drive`, `efficiency`, `wheel_radius_m`, `mass_kg`, `cda`,
+`crr`, `transmission`, `class`, and E1b's automatic fields), each `{ v, label, src }` as the file
+gives them. The vehicle files stay the sourced record; a test holds every ledger's copy equal to
+the file it names. A ledger without `[plant.vehicle]` keeps today's built-in Mustang values (the
+fallback `EngineConfig::for_ledger` already has), so every golden holds. This follows the owner's
+rules (nothing strategy-specific compiled in; a ledger-building session builds the engine profile
+with it) and research-model §8 "Integration constraints" item 1 ("Coefficients and converter
+parameters live in the engine profile, not compiled in"). A new vehicle then needs a ledger edit,
+not a Rust row and a rebuild. **The alternative:** compiled `VEHICLES` rows beside `ENGINES` in
+`engine.rs`, linked by a new application fact `vehicle_def`, with a test that each row equals its
+file. `ENGINES` is no precedent to copy: its own doc comment (`engine.rs:401-406`) says the
+constants are compiled in "and exist only while `EngineDef::from_doc` refuses engine definition
+files with UNKNOWN fields", a stand-in to be retired. Rows would go against research-model §8.1,
+and they would leave every vehicle without a row on the Mustang until a code change.
 
 **D4. Automatic gearboxes: an approximate gearbox now, with the ROM's own outputs (owner decision;
 default: E1b).** A converter coupling and hydraulic 1-2/2-3 shifts from vehicle data (INFERENCE
@@ -278,27 +309,46 @@ NOx, tailpipe λ, catalyst temperatures.
 **D8. The standard is picked from the vehicle, with an override.** Region from the ledger's
 `market` (US → US federal; Europe → EU; Australia → AU; a UK market → EU type approval and the
 MOT); year = the first year in `years` (INFERENCE parse of free text: "88-93", "1993-94 [MS]");
-class from the vehicle row (`class`, masses). The pick is the newest limit row of the procedure
-whose all-new-vehicles date (`date_all`, else `date_from` for model years) is at or before that
-year (INFERENCE: a car of that year met at least the standard then mandatory for all new
-vehicles); fleet averages are never picked. California only by override. Override: `standard
-<limit id>` in the routine, and the user's Standard choice in the Routines tab (E5).
+class from the ledger's `[plant.vehicle]` (`class`, masses, D3) and the engine's displacement.
+Class predicates follow each row's `class` text: the R15-04 rows by reference-mass band, the
+88/76/EEC rows by displacement (both may apply to one car; the newer date wins). The pick is the
+newest limit row of the procedure whose all-new-vehicles date (`date_all`, else `date_from` for
+model years) falls in or before that year, compared by year (INFERENCE: a car of that year met at
+least the standard then mandatory for all new vehicles; rows marked `date_optional`, the
+permissive "may" dates of 83/351/EEC and 88/76/EEC, are picked the same way); fleet averages are
+never picked. California only by override. Override: `standard <limit id>` in the routine, and
+the user's Standard choice in the Routines tab (E5).
+**No row applies** (the common case: for a US EEC-IV car of 1985-1995 only `ftp75` resolves, since
+the federal cold CO rows reach all new vehicles in 1996-1997, the SFTP, US06 and SC03 rows begin in
+2000-2004, `hwfet` has no limit row, and the EU and WLTP procedures have no US rows; a European car
+before 1986 has no row, the data holding nothing before R15-04; and a ledger
+whose `market` or `years` is UNKNOWN or unreadable, "as PE"): the routine runs in full and reports
+every measured and modelled quantity, logs one `Info` line (`standard: none in force`, or
+`standard: vehicle year unknown`), and shows no limit lamps. That is a result (R-results), never a
+`Fail`. The Standard choice still lists every row of the procedure, so the user can compare
+against any of them.
 
 **D9. WLTP gear shifts follow UN R154 Annex B2 (owner decision; default: R154).** It is the current
 UN text and Australia's (ADR 111/00); the UK-retained 2017/1151 Sub-Annex 2 differs in places
 (`standards.toml [gears.wltp]`). The result records which text.
 
 **D10. The emissions model is an observer in `src/exhaust.rs` (owner decision on where its
-parameters live; default: rows).** Its state lives on `EngineSim` outside `EngineState` and
+parameters live; default: the ledger).** Its state lives on `EngineSim` outside `EngineState` and
 `EngineConfig` (session tests print `EngineState` whole; the config is a golden). Its parameters
-are compiled rows transcribed from hardware files' `[exhaust]` and engine files' `[model]`
-sections (D3's pattern), all INFERENCE. The alternative is a `[plant.exhaust]` table in each
-ledger, as for D3.
+are a `[plant.exhaust]` table in each ledger (R-gate), copied with `from` from the hardware file's
+`[exhaust]` and the engine file's `[model]` sections, all INFERENCE, held equal to those files by
+a test (D3's pattern). That is research-model §8 "Integration constraints" item 1 as written. Only
+the Mustang hardware file has an `[exhaust]` section today, so E3a fills VET1's and T4J1's tables
+with INFERENCE values and their reasons; a ledger without `[plant.exhaust]` has no exhaust model,
+and its Exhaust readouts are disabled with their tooltip (R-ui). **The alternative:** compiled
+rows in `exhaust.rs`, which go against research-model §8.1 and leave every new strategy without a
+catalyst until a code change (D3 says why `ENGINES` is no precedent).
 
 **D11. Long runs.** The routine command's cap rises to `MAX_ROUTINE_SECONDS` 10,800 (an FTP with
 soak is 2,474 s; the SFTP composite runs three tests). `MAX_RUN_SECONDS` stays 3,600 for other
 commands. The copy-lint stub's 5,000 s bound covers every built-in except the composite, which
-runs its parts by name on the stub (E4).
+runs its parts by name on the stub (E4). The test helpers' 900 s cap becomes
+`routine::run_cap(&parsed)` (R-builtins, E2a).
 
 **D12. HC.** The model gives total HC (as CH1.85 carbon mass, 86.144-94). Against an NMHC or NMOG
 limit it is compared as total HC (INFERENCE, conservative), and Euro 1/2 compare HC + NOx. The
@@ -341,16 +391,18 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 | 104-107 | E5 | A9L "ECE-15 urban cycle" to its end: Trace view; Results view in Imperial, Metric and UK units; 106 with the mouse on the results term (the indicative tooltip) |
 | 108 | E5 | A9L "MOT emissions" Results: the readings table with limits and lamps |
 | 109 | E5 | VET1 "FTP-75" (cancelled in bag 2): the Trace view with phase lines |
-| 110-111 | E6 | A9L Compare: base ECE-15 against steady 65/75 mph with the positive control's poke: the flagged bins table; the overlay of spark against speed |
+| 110-111 | E6 | A9L Compare with the positive control's poke: base steady 29.6 mph in 4th with its added road load against variant steady 47 mph in 5th: the flagged bins table with its matched-bin count; the overlay of spark against speed |
 
 ### E1a. Vehicle files drive the plant (road load, gears, efficiency)
 
 - **Goal.** The plant drives the vehicle the strategy's ledger names: gears (any count), final
-  drive, driveline efficiency, wheel radius, mass, CdA, Crr. A ledger with no vehicle link keeps
-  today's Mustang values. Two sub-commits: **E1a.1** the mechanism and GUFB's link to the Mustang
-  row (nothing moves anywhere); **E1a.2** VET1's and T4J1's links, which move every pinned driving
-  result on those two strategies, each moved test named. ANY1 stays unlinked (owner decision: its
-  ledger names "Explorer and Ranger" and four of its eight members drive a gearbox, so which
+  drive, driveline efficiency, wheel radius, mass, CdA, Crr. A ledger with no `[plant.vehicle]`
+  keeps today's Mustang values (D3). Two sub-commits: **E1a.1** the mechanism, GUFB's
+  `[plant.vehicle]` copied from the Mustang file, and the built-ins made independent of the gear
+  count (nothing moves anywhere); **E1a.2** VET1's and T4J1's `[plant.vehicle]`, which move every
+  pinned driving result on those two strategies, each moved test named. ANY1 stays unlinked
+  (owner decision: its ledger names "Explorer and Ranger" and four of its eight members drive a
+  gearbox, so which
   vehicle is INFERENCE; default unlinked, so ANY1's pinned results do not move).
 - **Research sub-step E1a-R (before code).** Fill the Explorer's final drive and CdA and the
   Thunderbird's gears, axle, tyres, mass and CdA from sources; where none is found, an INFERENCE
@@ -358,70 +410,112 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   height × a stated factor). Add optional `[driveline] transmission = "manual" | "automatic"`,
   `[body] class` (US: LDV, LDT; EU: M1, N1-I/II/III; with GVWR and reference mass where sourced)
   to the three files. A vehicle file for ANTI's Escort RS Cosworth only if sources give its
-  values; otherwise ANTI stays on the Mustang row and the plan's unresolved list says so.
+  values; otherwise ANTI stays on the Mustang values and the plan's unresolved list says so.
 - **Files and symbols.**
   - `src/engine.rs`: `EngineConfig.gears: Vec<f64>` (Debug unchanged); `physics` indexes
-    `gears.get(gear - 1)` and uses the row's efficiency in place of the literal 0.92;
-    `VehicleConstants { name, gears: &[f64], final_drive, efficiency, wheel_radius_m, mass_kg,
-    cda, crr, transmission, class }` and `VEHICLES: &[(&str, VehicleConstants)]` with
-    `VehicleConstants::for_ledger(l)`; `EngineConfig::for_ledger` takes the vehicle part from it;
-    the transmission and class live on `EngineSim` (`vehicle()` accessor), not in `EngineConfig`.
-    `Control::Gear` range is 0..=gear count.
-  - `src/ledger.rs`: `APPLICATION_FACTS` gains `vehicle_def`; `Application::vehicle_def()`.
+    `gears.get(gear - 1)` and uses the vehicle's efficiency in place of the literal 0.92;
+    `EngineConfig::for_ledger` takes the vehicle part from the ledger's `PlantVehicle`, else
+    today's Mustang values; the transmission and class live on `EngineSim` (`vehicle()`
+    accessor), not in `EngineConfig`. `Control::Gear` range is 0..=gear count.
+  - `src/ledger.rs`: `[plant.vehicle]` parsed into `PlantVehicle { from, gears, final_drive,
+    efficiency, wheel_radius_m, mass_kg, cda, crr, transmission, class }` (each value with its
+    label and source), `Plant::vehicle()`; R-gate (gate comments, `ledger::CONSUMERS`, the
+    `mechanism` allowlist); ledger-format's `[plant]` section documents the table.
   - `src/defs.rs`: `VehicleDef` reads the optional `transmission`, `class`, `gvwr`, `reference_mass`.
-  - `src/routine.rs`: `gear` parses 1..=9 and refuses at run time beyond the vehicle's count
-    ("gear 6: the vehicle has 5 gears", a `Fail` line).
-  - Ledgers: `[application.all] vehicle_def` in GUFB (mustang-50-t5-1989) in E1a.1; in 50a1cbf8
-    VET1 (ford-explorer-40-auto-1994) and CZAW0-e708e5b1 T4J1 (ford-thunderbird-sc-manual-1994) in
-    E1a.2; each labelled with its source. Not in 58665f2f ANY1 (above).
+  - `src/routine.rs`: `gear` parses `N`, 1..=9 and `top` (the vehicle's highest gear). A number
+    beyond a manual's count is refused at run time ("gear 6: the vehicle has 5 gears", a `Fail`
+    line, as the coil refusal logs and runs on). On an automatic (E1b) every gear other than N is
+    the lever's D, so nothing is refused there.
+  - `routines/highway.routine` L17 and `routines/stall.routine` L12: `gear 5` becomes `gear top`
+    (same line numbers, so every pinned failed line holds); their about lines say "top gear" for
+    "fifth" ("Through the gears to a cruise in top gear; starts warm"; "Pull away in first, drop
+    into top gear at walking pace to stall, then restart; starts warm"), inside the description
+    rules. On the Mustang values top is 5, so A9L, ANY1 and (until E1a.2) VET1 and T4J1 run
+    exactly as before. `city-drive` and `wot-pull` use gears 1-3 only.
+  - Ledgers: `[plant.vehicle]` in GUFB (from mustang-50-t5-1989) in E1a.1; in 50a1cbf8 VET1
+    (from ford-explorer-40-auto-1994) and CZAW0-e708e5b1 T4J1 (from
+    ford-thunderbird-sc-manual-1994) in E1a.2; each value labelled with its source. Not in
+    58665f2f ANY1 (above).
   - Session: `engine_status` gains `vehicle {id, name, gears, mass_kg, transmission}`;
     `bench/README.md`.
-- **Tests added.** `defs_files.rs::every_vehicle_row_equals_its_file`; engine units
-  `gear_count_follows_the_vehicle`, `explorer_road_load_coasts_down_sooner` (a coast-down from
-  60 mph: deceleration in proportion to the row's road load within 2 %); `ledger_format`
-  `vehicle_def_is_an_application_fact`; `session_a9l::engine_status_names_the_vehicle`.
+- **Tests added.** `defs_files.rs::every_plant_vehicle_equals_its_file` (each ledger's
+  `[plant.vehicle]` values equal the vehicle file its `from` names); engine units
+  `gear_count_follows_the_vehicle`, `no_plant_vehicle_keeps_the_mustang` (the config equals
+  today's), `explorer_road_load_coasts_down_sooner` (a coast-down from 60 mph: deceleration in
+  proportion to the vehicle's road load within 2 %); `ledger_format`
+  `plant_vehicle_is_a_listed_consumer`; routine units `gear_top_is_the_highest_gear` and
+  `gear_beyond_the_count_is_refused`; `session_a9l::engine_status_names_the_vehicle`.
 - **Tests changed (why).** E1a.1: `defs_files.rs::the_explorer_vehicle_lacks_only_its_unsourced_fields`
   and the Thunderbird's (the fields E1a-R fills); `ledger_catalogue` if the catalogue cells move.
   Goldens, `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l`, `engine_any1` (with its
-  `routines_any1_*`): unchanged (GUFB links the Mustang row; ANY1 is unlinked). E1a.2, because
-  VET1 and T4J1 now drive their own mass, gears and road load: in `tests/engine_vet1.rs` the
-  `routines_vet1_*` drive routines (`city_drive`, `highway`, `wot_pull`, and any other whose pinned
-  passes or failed lines depend on road speed or load) and in `tests/engine_t4j1.rs` the
-  `routines_t4j1_*` equivalents (`city_drive`, `highway`, `wot_pull`, `dyno_sweep` if its pins
-  move); each re-pinned as run, with the old and new numbers in the commit message. Idle, KOEO
-  and KOER tests must not move (the car is at rest): any that does is a finding, not a re-pin.
+  `routines_any1_*`): unchanged (GUFB's `[plant.vehicle]` equals today's values, top gear is 5;
+  ANY1 is unlinked). E1a.2, because VET1 and T4J1 now drive their own mass, gears and road load,
+  each of these is re-pinned as run, with the old and new numbers in the commit message (old pins
+  from `tests/engine_vet1.rs` and `tests/engine_t4j1.rs` at 93659eb, as `(passed, failed lines)`):
+  - VET1 (four gears from E1a.2, so `gear top` is 4): `routines_vet1_city_drive` (9, []),
+    `routines_vet1_highway` (4, []), `routines_vet1_wot_pull` (2, [16, 17, 19]),
+    `routines_vet1_stall` (3, []: whether the heavier truck still stalls in its top gear at
+    walking pace is decided by the run).
+  - T4J1: `routines_t4j1_city_drive` (9, []), `routines_t4j1_highway` (4, []),
+    `routines_t4j1_wot_pull` (2, [16, 17, 19]), `routines_t4j1_stall` (2, [22]),
+    `routines_t4j1_dyno_sweep` (4, []) if its pins move.
+  Idle, KOEO, KOER, start and restart tests must not move (the car is at rest): any that does is a
+  finding, not a re-pin. A re-pin never makes a refusal line its expected result: no built-in
+  asks for a gear the vehicle lacks.
 - **UI.** Vehicle tab: the gear choice lists N and 1..=count from `vehicle()`; a "Vehicle" readout
-  with the row's name. Glossary `readout.Vehicle`, `veh.Gear` (updated). Gating: unchanged (Engine
-  capability). ui tests: `machine.rs` `vet1_gear_choice_has_four_gears`, `a9l_gear_choice_has_five`.
+  with the vehicle's name. Glossary `readout.Vehicle`, `veh.Gear` (updated). Gating: unchanged
+  (Engine capability). ui tests: `machine.rs` `vet1_gear_choice_has_four_gears`,
+  `a9l_gear_choice_has_five`.
   Shot 96.
 - **Between sub-commits.** `cargo test -p eec-emu --lib engine`; `--test defs_files --test
-  ledger_gufb --test ledger_format --test engine_a9l --test session_a9l`; `cargo test -p eec-ui --
-  machine:: panels::engine glossary::`.
+  ledger_gufb --test ledger_format --test engine_a9l --test session_a9l --test routines_a9l
+  --test engine_any1` (E1a.2 adds `--test engine_vet1 --test engine_t4j1`); `cargo test -p eec-ui --
+  machine:: panels::engine glossary:: routines:: copy_lint`.
 - **Acceptance.** VET1 and T4J1 drive their own vehicles; A9L's and ANY1's goldens and runs
   byte-identical; the only moved tests are the named E1a.2 drive pins.
-- **Rules.** R-trace, R-regress, R-gate, R-ui. **Size.** About 220 lines of code, 200 of tests,
+- **Rules.** R-trace, R-regress, R-gate, R-ui, R-builtins.
+  **Size.** About 220 lines of code, 200 of tests,
   plus E1a-R.
 
 ### E1b. Automatic gearbox: converter, lever, hydraulic shifts, the ROM's 3-4 and converter clutch
 
-- **Goal.** A vehicle whose row says `automatic` idles in Drive against a converter, shifts 1-2 and
-  2-3 by its vehicle data, and takes 3-4 and the converter clutch from the ROM's outputs when the
-  profile names them. NDS reads in gear at rest in D, so the ROM runs its own in-gear idle.
+- **Goal.** A vehicle whose `[plant.vehicle]` says `automatic` idles in Drive against a converter,
+  shifts 1-2 and 2-3 by its vehicle data, and takes 3-4 and the converter clutch from the ROM's
+  outputs when the profile names them. NDS reads in gear at rest in D, so the ROM runs its own
+  in-gear idle.
 - **Files and symbols.**
   - Vehicle files: `[driveline] converter_stall_rpm`, `shift_mph = { up = [..], down = [..] }`
     for throttle bands, `ss34_on_gear` (which gear the energised 3-4 solenoid gives; A4LD
-    hardware, sourced in E1a-R or INFERENCE).
+    hardware, sourced in E1a-R or INFERENCE); copied into VET1's `[plant.vehicle]` (D3, R-gate).
   - `src/engine.rs`: `Transmission::{Manual, Automatic(AutoBox)}`; `AutoBox { gear, tcc_locked }`
     (private, on `EngineSim`); a converter coupling replacing the driver's clutch rule for
     automatics (capacity from the stall speed, a K-factor law, INFERENCE); `measure` samples the
     profile's `ss34` and `tcc` outputs with `Pin::output_on` next to the AM pins (R-gate);
     `drive_inputs`: NDS in gear when the lever is D, even at rest.
   - The lever is `EngineControls.gear` for automatics: 0 = N, any other value = D; the engaged
-    gear is the new signal `gear` (also for manuals) and `engine_status.gear_engaged`.
+    gear is the new signal `gear` (also for manuals) and `engine_status.gear_engaged`. In a
+    routine on an automatic, `gear N` is N and `gear 1`..`gear 9` and `gear top` are D (the
+    lever has no other positions in this model); the refusal beyond the gear count is for
+    manuals only (E1a).
 - **Tests added.** `automatic_idles_in_drive_against_the_converter` (stall rpm law, no stall with
   the brake on); `vet1_takes_third_to_fourth_from_its_solenoid` (VET1 at a steady 45 mph: SS 3-4 and
-  TCC as the ROM commands them, pinned as run, R-trace); `a_manual_vehicle_is_unchanged`.
-- **Tests changed.** None (goldens hold: GUFB is manual).
+  TCC as the ROM commands them, pinned as run, R-trace); `a_manual_vehicle_is_unchanged`;
+  `a_gear_number_is_d_on_an_automatic`.
+- **Tests changed (why).** Goldens, A9L, ANY1 and T4J1 hold (GUFB and the Thunderbird are manual;
+  ANY1 is unlinked). VET1 turns automatic, so every `routines_vet1_*` test that selects a gear
+  moves; each is re-pinned as run, the old (E1a.2) and new pins in the commit message, with the
+  reason in its doc comment:
+  - `routines_vet1_city_drive`, `routines_vet1_highway`: the gear steps become D, the box shifts
+    itself and the converter slips; passes pinned as run.
+  - `routines_vet1_wot_pull`: its pinned failures (E1a.2's, [16, 17, 19] at 93659eb) rest on the
+    pull being held in second with Ndsflg set; in D the box upshifts, so the lines and the
+    doc comment's 5250 rpm half-fuel explanation are re-run and re-pinned.
+  - `routines_vet1_stall`: a converter does not stall at walking pace (the point of
+    `automatic_idles_in_drive_against_the_converter`), so L13 `wait until stalled` and L14
+    `expect stalled` are expected to fail, pinned as run with that reason in the doc comment, as
+    `routines_vet1_koeo` pins its L8.
+  - Any other `routines_vet1_*` whose pins move (start, restart and idle tests sit in N, so a
+    move there is a finding, not a re-pin).
 - **UI.** For an automatic the gear choice lists N and D (the user's lever); "Gear" readout
   (engaged, driven), TCC lamp (driven), "Slip" readout (converter). Glossary `veh.Lever`,
   `readout.Gear`, `readout.TCC`, `readout.Slip`. ui test `vet1_lever_is_n_or_d`. Shot 97.
@@ -458,7 +552,7 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
     trace cursor, PI state, gear cursor, `Excursions`, 1 Hz rows).
   - Controller (INFERENCE design): target interpolated linearly between the 1 s points (the CFR
     says only "a smooth fit", 1066.425(a)); look-ahead 0.5 s; feed-forward force `m·a + ½ρ·CdA·v² +
-    Crr·m·g` from the vehicle row; PI on the speed error with gains scheduled by gear; brake only
+    Crr·m·g` from the vehicle (D3); PI on the speed error with gains scheduled by gear; brake only
     with the throttle shut, when the force needed is below the closed-throttle drag. Manual gears:
     the rule's gear and clutch; N at every stop (§1 item 4); shifts through N with the plant's
     clutch rule. If shifts cost violations in the tests, the smallest plant addition is a
@@ -476,23 +570,41 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
     pulse log already computes); accessor `totals()`. Not in `EngineState`.
   - `src/routine.rs`: `Action::Drive`, `Pending::Drive(Box<Driver>)`, the `poll` arm beside
     `Pending::Ramp`; signals `kph`, `target`, `speed-error`, `distance`, `fuel`, `violations`,
-    `gear`; `RoutineRun.cycle: Option<CycleRun>` (per phase: time, distance, fuel, excursions,
-    longest, valid; the 1 Hz rows); log lines only at phase ends and the summary; per-distance
-    values as `NO_VALUE` when the distance is zero. Fix the stale `eec-run --routine` doc (`:1172`).
+    `gear`, `valid` (the last drive's trace validity, for `expect valid`, a counted check);
+    `RoutineRun.cycle: Option<CycleRun>` (per phase: time, distance, fuel, excursions,
+    longest, valid; the 1 Hz rows); log lines only at phase ends and the summary, as `Info`
+    (R-results); per-distance values as `NO_VALUE` when the distance is zero. Fix the stale
+    `eec-run --routine` doc (`:1172`).
+  - `routine::run_cap(&Routine) -> f64` (R-builtins): max(900 s, the routine's planned emulated
+    time + 300 s), the planned time being the sum of its `drive`/`cycle` trace durations and soaks
+    (from the data), its `wait` times and its timeouts. The four test helpers call
+    `host.run(r, routine::run_cap(&r))` in place of `host.run(r, 900.0)`, their call text and
+    signatures unchanged; every existing built-in is pinned `Finished` under the 900 s cap, and a
+    longer cap does not change a run that finishes, so its run is the same.
   - `src/session.rs`: `MAX_ROUTINE_SECONDS` 10,800 (D11); the routine JSON gains `cycle`.
-  - `routines/ece15.routine` (new built-in, "ECE-15 urban cycle", warm start, 195 s) in `BUILTIN`.
+  - `routines/ece15.routine` (new built-in, "ECE-15 urban cycle", warm start, 195 s, ending
+    `expect valid`) in `BUILTIN`.
 - **Tests added.** `tests/drive_cycle.rs`: `the_cycle_data_parses` (every trace, procedure and
   reference; durations and the FTP and NEDC identities, as `check.py`);
   `excursions_follow_each_regulation` (synthetic speed records against each tolerance);
   `a9l_follows_the_ece15_manual_table` (warm A9L: valid, distance within 1 % of 1.0183 km);
   `vet1_follows_the_ece15_automatic_form`; `a_stall_voids_the_drive`;
-  `no_distance_gives_no_value`; release-only `a9l_follows_the_udds`. UI:
+  `no_distance_gives_no_value`; release-only `a9l_follows_the_udds`; routine units
+  `run_cap_never_shortens_a_run` (at least 900 s for every routine) and
+  `run_cap_covers_a_cycle_with_its_soak` (FTP-75: at least 2,474 s). Per R-builtins,
+  `ece15.routine` gets `routines_a9l::ece15` (`run_builtin`,
+  so A9L must follow it validly with no `Fail`), `engine_any1::routines_any1_ece15`,
+  `engine_vet1::routines_vet1_ece15` and `engine_t4j1::routines_t4j1_ece15`
+  (`routine_on_<id>("ece15.routine", passed, failed lines)`, pinned as run). UI:
   `a_drive_runs_the_same_in_any_slice`. copy_lint covers the new lines.
-- **Tests changed.** `routines.rs` built-in count (one more routine), the copy-lint set, and the
-  every-built-in coverage tests `engine_t4j1.rs::routines_t4j1_cover_every_builtin` and
-  `engine_vet1.rs::routines_vet1_cover_every_builtin` (each needs a `routine_on_t4j1("ece15.routine",
-  …)` / `routine_on_vet1(…)` test, pinned as run; release-only where the run is long). Every later
-  step that adds a built-in (E2b, E4a, E4b) adds the same two tests per routine.
+- **Tests changed (why).** `routines.rs` built-in count (one more routine) and the copy-lint set.
+  The four coverage tests (`routines_a9l::every_builtin_is_tested`,
+  `engine_any1::routines_any1_cover_every_builtin`, `engine_vet1::routines_vet1_cover_every_builtin`,
+  `engine_t4j1::routines_t4j1_cover_every_builtin`) are not edited but fail the moment
+  `ece15.routine` joins `BUILTIN` unless the four tests above land in the same sub-commit. The four
+  helpers change only their cap (`run_cap`). Every later step that adds a built-in (E2b, E4a,
+  E4b) adds the same four tests per routine, release-only (`#[cfg_attr(debug_assertions,
+  ignore = "…")]`) where the run is long.
 - **The stub.** Every new waiting step ends by itself on the copy-lint stub, whose engine never
   moves: `drive` and `cycle` at the trace's end (violations counted, no wait for the car); `rev`
   and `inspect` (E4b) at their modes' maximum times (the US idle mode timer, which resets while the
@@ -501,10 +613,13 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 - **UI.** Routines tab header: Target, Speed and Violations readouts while a drive runs
   (driven indicators). Glossary `readout.Target`, `readout.Violations`, `sig.kph`, `term.Trace`,
   `term.ECE-15`. Gating: `Control::RoutineRunEngine`. Shot 99.
-- **Between sub-commits.** `--test drive_cycle --test routines_a9l --test session_a9l`;
-  `cargo test -p eec-ui -- copy_lint routines:: machine::`.
-- **Acceptance.** A9L and VET1 complete the ECE-15 within tolerance; nothing else moves.
-- **Rules.** R-data, R-pace, R-ui, R-regress. **Size.** About 600 lines, 350 of tests.
+- **Between sub-commits.** `--test drive_cycle --test routines_a9l --test session_a9l --test
+  engine_any1 --test engine_vet1 --test engine_t4j1`; `cargo test -p eec-ui -- copy_lint
+  routines:: machine::`.
+- **Acceptance.** A9L and VET1 complete the ECE-15 within tolerance; the only changes to existing
+  tests are the named ones; every existing test keeps its pinned outcome.
+- **Rules.** R-data, R-pace, R-ui, R-regress, R-builtins, R-results.
+  **Size.** About 600 lines, 350 of tests.
 
 ### E2b. The `cycle` step: procedures, soaks, bags, weighting, CO2 and economy from fuel
 
@@ -518,7 +633,9 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   cursor over `Pending::Drive` and soak timers); signals `phase-name`, `soak`. CO2 =
   fuel × CWF × 44.009/12.011 with CWF from the engine profile's stoichiometric ratio (CH1.94, CWF
   0.860 at 14.64; research-model §2.1). Economy direct from fuel mass, density 0.745 kg/L
-  (INFERENCE, profile value). Built-ins `ftp75.routine`, `hwfet.routine` (E4a finishes the set).
+  (INFERENCE, profile value). Built-ins `ftp75.routine`, `hwfet.routine` (E4a finishes the set),
+  each ending `expect valid`; per R-builtins each gets its four tests (A9L, ANY1, VET1, T4J1;
+  release-only: the FTP-75 with its soak runs about 2,474 s, inside `run_cap`).
 - **Tests added.** `weighting_matches_the_cfr_example` (86.144-94's own worked example:
   HC 0.43 × (4.027 + 0.62)/(3.598 + 3.902) + 0.57 × (0.51 + 0.62)/(3.598 + 3.902) = 0.352 g/mi);
   `ftp75_three_bags_on_a9l` (release: bags at 505/1369/1874 s, soak 600 s, distances within 1 %
@@ -526,18 +643,18 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   `soak_by_stop_otherwise` (A9L); `nedc_40s_samples_from_40_s`; `hwfet_preconditions_then_samples`.
 - **UI.** Header readouts Phase and Soak (countdown); glossary `term.Bag`, `term.Soak`,
   `term.Phase`, `term.FTP-75`, `term.HWFET`, `readout.CO2`, `readout.Economy`. Shot 100.
-- **Rules.** R-data, R-ui. **Size.** About 450 lines, 250 of tests.
+- **Rules.** R-data, R-ui, R-builtins, R-results. **Size.** About 450 lines, 250 of tests.
 
 ### E2c. WLTP gears computed per vehicle (UN R154 Annex B2)
 
 - **Goal.** A manual vehicle on the WLTC gets its per-second gear and clutch from R154 Annex B2
   (D9), from data the plant measures or holds.
-- **Files and symbols.** `drive_cycle::wltp_gears(trace, VehicleConstants, Wot, n_idle) ->
+- **Files and symbols.** `drive_cycle::wltp_gears(trace, &PlantVehicle, Wot, n_idle) ->
   Vec<(gear, clutch)>` and the average gear (4 decimals). Inputs: the full-load power curve from a
   WOT sweep the routine runs first on the plant (`hold` across rpm, reading `torque`; the
   existing `dyno-sweep.routine` pattern), rated power and speed as its maximum, `n_idle` from a
-  warm idle, n/v per gear from the vehicle row, road load f0 = Crr·m·g, f1 = 0,
-  f2 = ½ρ·CdA/3.6² (INFERENCE), test mass = the row's mass (INFERENCE; TM not transcribed).
+  warm idle, n/v per gear from the vehicle (D3), road load f0 = Crr·m·g, f1 = 0,
+  f2 = ½ρ·CdA/3.6² (INFERENCE), test mass = the vehicle's mass (INFERENCE; TM not transcribed).
 - **Tests added.** One per correction rule (a)-(f) on the regulation's own example sequences
   (`1,2,3,3,3,3,3 → 1,1,2,2,3,3,3`; `5,4,4,2 → 5,0,2,2`; `4,0,2,2,0 → 4,0,0,0,0`; ...), FACT
   oracles; `wltc_class3b_on_a9l_is_valid` (release).
@@ -551,27 +668,34 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   temperature; a pipe and front-brick thermal model with light-off; oxygen storage; tailpipe
   species and λ. The model is research-model §3-§6 ported, all coefficients INFERENCE, the
   reference script `evidence/emissions/tools/emis_model.py` the oracle.
-- **Files and symbols.** `src/exhaust.rs` (new): `ExhaustParams` (rows per D10), `Exhaust { per
-  bank: pipe_c, brick_c, theta; totals }`, `step(&EngineState, &EngineOutputs, am_on, fired, dt)`,
-  called from `EngineSim::step` after `physics`, on real `dt` (not `warmup_rate`; totals flagged
+- **Files and symbols.** `src/exhaust.rs` (new): `ExhaustParams` (from the ledger's
+  `[plant.exhaust]`, D10; R-gate), `Exhaust { per bank: pipe_c, brick_c, theta; totals }`,
+  `step(&EngineState, &EngineOutputs, am_on, fired, dt)`, called from `EngineSim::step` after
+  `physics`, on real `dt` (not `warmup_rate`; totals flagged
   when `warmup ≠ 1`). λ = 0 while running is fuel cut (air only), not rich. Thermactor mode from
-  `am_on`; converter layout from the hardware row (`twc`, `twc+ox`, `none`). EGR fraction from the
+  `am_on`; converter layout from `[plant.exhaust]` (`twc`, `twc+ox`, `none`). EGR fraction from the
   measured EVR duty (INFERENCE). Signals `egt`, `cat-temp`, `co-pct`, `hc-ppm`, `nox-ppm`,
   `co2-pct`, `lambda-tp` (Brettschneider from the modelled gases, INFERENCE).
+  - Ledgers: `[plant.exhaust]` in GUFB (from the Mustang hardware file's `[exhaust]` and the 5.0
+    engine file's `[model]`), VET1 and T4J1 (INFERENCE values with their reasons, the hardware
+    files having no `[exhaust]`); not in ANY1 (no model, readouts disabled).
 - **First, measure.** `closed_loop_limit_cycle_as_run` pins the plant's closed-loop λ swing
   (amplitude, frequency, mean bias) on A9L and VET1; the oxygen-storage capacity is sized against
-  it and the numbers go into the hardware rows' comments (research-model §4.3: a 0.005 bias moves
+  it and the numbers go into the `[plant.exhaust]` notes (research-model §4.3: a 0.005 bias moves
   conversion 10-30 points).
 - **Tests added.** `the_model_changes_no_module_input` (R-observer: A9L 60 s, the A/D, HSI and
   readings records hashed with the model on and off, equal); magnitude checks against the
   script's numbers (warm idle port 470 °C, cruise 505 °C, rich WOT 854 °C, ± 5 %; CO 0.3 % at
   λ 1.00, 2.8 % at 0.90); `fuel_cut_exhausts_air`; `a_cold_start_lights_the_catalyst` (time
-  pinned as run, inside 40-230 s); `upstream_air_oxidises_hc_and_co`.
-- **Tests changed.** None (no golden struct gains a field).
+  pinned as run, inside 40-230 s); `upstream_air_oxidises_hc_and_co`;
+  `defs_files.rs::every_plant_exhaust_equals_its_files`; `ledger_format`
+  `plant_exhaust_is_a_listed_consumer`; ui `no_plant_exhaust_disables_the_exhaust_readouts`.
+- **Tests changed.** None (no golden struct gains a field; the GUFB golden is `EngineConfig` and
+  `IoMap`, which the exhaust table does not touch).
 - **UI.** Vehicle tab "Exhaust" readouts (driven): exhaust temperature, catalyst temperature, CO %,
   HC ppm, NOx ppm, tailpipe λ. Glossary `readout.EGT`, `readout.Catalyst`, `readout.CO`,
   `readout.HC`, `readout.NOx`, `readout.Lambda tailpipe`. Shot 101.
-- **Rules.** R-observer, R-regress, R-ui. **Size.** About 500 lines, 300 of tests.
+- **Rules.** R-observer, R-regress, R-ui, R-gate. **Size.** About 500 lines, 300 of tests.
 
 ### E3b. Gases into the bags: grams per phase, carbon balance, lab economy, limits
 
@@ -579,13 +703,17 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   results are compared with the standard's limits (D12 for HC); fuel economy is also given by the
   laboratory formulas (R101 L/100 km, 600.113-12 mpg) applied to the modelled gases.
 - **Files and symbols.** `exhaust.rs` totals; `drive_cycle::PhaseResult` gains the gases;
-  `limits_for(standard)`; JSON `kind` per quantity (D7). The difference between direct and
+  `limits_for(standard)`; JSON `kind` per quantity (D7). Each limit comparison is a result
+  (R-results): a `LimitResult { pollutant, value, limit, within }` in `CycleRun` and an `Info` log
+  line, never `Pass` or `Fail`. The difference between direct and
   laboratory economy is fuel carbon never exhausted (the plant's cold wall loss), reported as is.
 - **Tests added.** `carbon_balances_when_warm` (R101 economy equals direct within 0.5 % on a warm
   HWFET; research-model §5); `ece15_cold_bag_carries_most_hc` (cold ECE-15: the first 195 s
-  carries more HC than the next three, as Brandt's Bag 1 does).
+  carries more HC than the next three, as Brandt's Bag 1 does);
+  `a_limit_outcome_is_a_result_not_a_check` (a run compared against a limit its modelled CO
+  exceeds: `passed` and `failed` as without the standard, an `Info` line, `within` false).
 - **UI.** Nothing new visible until E5 (log lines per phase gain HC, CO, NOx). No shot.
-- **Rules.** R-data, R-indicative. **Size.** About 250 lines, 150 of tests.
+- **Rules.** R-data, R-indicative, R-results. **Size.** About 250 lines, 150 of tests.
 
 ### E4a. The type-approval routines and the standard pick
 
@@ -596,22 +724,41 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   for standards that use it, else from start; automatic form for automatics), `type-vi` (-7 °C
   urban), `wltp` (class from the vehicle; its EU limits are the `eu_euro6_wltp_*` rows, Euro 6 on
   the WLTC from the 2017/1151 dates). Each starts from a soaked state (D5), runs `cycle …
-  standard auto`, and ends with the pass/fail lines. About lines name the regions (for example
-  "Federal Test Procedure: US, California and Australia (ADR 37)").
+  standard auto`, ends with `expect valid` (its one counted check), and logs its result lines:
+  one `Info` line per limit when D8 picks a row, or the one `standard: none in force` line when
+  none applies (R-results). About lines name the regions (for example "Federal Test Procedure:
+  US, California and Australia (ADR 37)").
 - **Files and symbols.** `drive_cycle::pick_standard(procedure, region, year, class)`;
-  `routine.rs` `standard` argument; `Signal` none new.
+  `routine.rs` `standard` argument; `Signal` none new. `pick_standard` returns
+  `Option<&Limit>` plus the reason for `None` (no row in force, year unknown, market unknown).
 - **Tests added.** `pick_standard` units on the repository ledgers: GUFB (US, 1988, LDV) →
   `us_t0_ldv_pre1990`; VET1 (US, 1994, LDT, 1,838 kg curb so LVW above 3,750 lb) →
   `us_t0_ldt_gt3750` (Tier 1 not yet all-new); T4J1 (US 1994, LDV) → `us_t0_ldv`; GHAJ0 (Europe
   1994) → `eu_euro1_m1` (Euro 1, a `nedc_40s` row; the COP row is never picked); an override wins.
-  Release: every new routine finishes on A9L with results; `ftp75` and `nedc` finish on VET1 and
-  T4J1 (EDIS-6). copy_lint and the description test cover them; `sftp`'s parts run by name on the
-  stub inside 5,000 s (D11).
+  No row (D8): GUFB on `us06_sc03`, `sftp_composite`, `ftp75_cold_minus7c` and `wltc` → `None`
+  (no row in force); a ledger whose `years` is UNKNOWN or unreadable → `None` (year unknown).
+  European pre-Euro picks from the class predicates (synthetic vehicles, no repository ledger has
+  them): 1987, reference mass 1,100 kg, 1,600 cm3 → `eu_r1504_rw1020_1250`; 1990, 1,400 kg,
+  2,900 cm3 → `eu_8876_gt2000`; 1985 → `None`.
+  Per R-builtins each routine gets its four tests (`run_builtin` on A9L, `routine_on_any1`,
+  `routine_on_vet1`, `routine_on_t4j1`, pinned as run), release-only where long. Release
+  acceptance: every new routine finishes on A9L with `expect valid` passing and no `Fail`; where
+  D8 picks no row it reports its quantities, the `standard: none in force` line and no lamps; the
+  limit outcomes A9L gets are pinned as run in `limit_results_on_a9l` (release), not in
+  `run_builtin`. `ftp75` and `nedc` finish valid on VET1 and T4J1 (EDIS-6). `sc03` and `sftp` on a
+  profile with no A/C input: `ac on` is refused ("ac: no A/C input", E1c), a `Fail` line pinned
+  by the `routine_on_<id>` helpers; if E1c finds no A/C input on GUFB, `run_builtin` cannot take
+  them, and E4a changes it to take pinned failed lines as the other three helpers do
+  (`run_builtin("<file>", &[..])`, every existing call passing `&[]`) and
+  `every_builtin_is_tested` to look for the prefix `run_builtin("<file>"`, both named in the
+  commit. copy_lint and the description test cover them; `sftp`'s parts run by name on the stub
+  inside 5,000 s (D11).
 - **UI.** The routines appear in the library with their about tooltips; glossary terms for each
   test name (`term.US06`, `term.SC03`, `term.NEDC`, `term.EUDC`, `term.Type VI`, `term.Tier 0`
   … and every standard id the data names, from its `standard` text). `sc03` is disabled without an
   A/C input. Shot 102.
-- **Rules.** R-data, R-ui, R-pace. **Size.** About 200 lines, 12 routine files, 200 of tests.
+- **Rules.** R-data, R-ui, R-pace, R-builtins, R-results.
+  **Size.** About 200 lines, 12 routine files, 200 of tests.
 
 ### E4b. The in-service routines
 
@@ -624,15 +771,23 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   maxima, the 5 s "exceeded continuously" rule, fast pass, timers), `expect SIGNAL CMP for S`
   (held). The US idle and TSI Ford restart branch applies by model year (every EEC-IV car is a
   Ford). ASM's dyno load as an extra road load at constant speed (`EngineControls.road_load_n`,
-  ETW/250 and ETW/300 hp, INFERENCE). First use = the first application year (INFERENCE) unless
+  ETW/250 and ETW/300 hp, INFERENCE), also a routine verb `road-load N` (newtons at the wheels,
+  0 to clear; E6 uses it). First use = the first application year (INFERENCE) unless
   `first-used YYYY-MM-DD` is given; the MOT vehicle-specific row by `row "<group>/<engine>"`.
+  An inspection's pass or fail by its rule is a result (R-results): `Info` lines and the
+  inspection record, never `Pass` or `Fail`; each in-service routine ends with `expect not
+  stalled`, its counted check.
 - **Tests added.** `mot_bet_is_a_screen_not_the_limit` (a synthetic reading of idle CO 0.4 % on a
   1996 car fails the basic test and passes the default catalyst test, as the flow says);
-  `us_idle_restarts_a_1985_ford`; `vic_takes_the_maximum_after_60_s`; release: `mot`, `im240`,
-  `asm`, `vic` finish on A9L and VET1.
+  `us_idle_restarts_a_1985_ford`; `vic_takes_the_maximum_after_60_s`;
+  `an_inspection_fail_is_a_result_not_a_check`; `road_load_slows_a_steady_cruise`. Per
+  R-builtins each routine gets its four tests (pinned as run); release: `mot`, `im240`, `asm`,
+  `vic` finish on A9L and VET1, their inspection outcomes pinned as run in
+  `inspection_results_on_a9l`, not in `run_builtin`.
 - **UI.** The routines in the library; the log shows each mode's readings. Glossary `term.MOT`,
   `term.BET`, `term.IM240`, `term.ASM`, `term.TSI`, `term.Fast idle`, `term.High idle`. Shot 103.
-- **Rules.** R-data, R-ui. **Size.** About 450 lines, 8 routine files, 250 of tests.
+- **Rules.** R-data, R-ui, R-builtins, R-results.
+  **Size.** About 450 lines, 8 routine files, 250 of tests.
 
 ### E5. The results view
 
@@ -652,11 +807,14 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   `term.Weighted`, `term.Valid`, `term.Standard`, `readout.Economy` per unit, `unit.g/km`,
   `unit.g/mi`, `unit.g/test`, `unit.L/100 km`, `unit.mpg US`, `unit.mpg UK`.
 - **Gating.** As the routine's own gate; the Standard choice disabled for routines without one.
+  When auto picks no row (D8) the choice stays enabled on Auto, and the table has no Limit column
+  or lamps.
 - **Tests added.** ui: `results_table_follows_the_units`, `standard_choice_overrides_auto`,
-  `a_zero_distance_run_shows_no_value`, `trace_plot_series_match_the_rows`, the glossary and
-  copy-lint coverage of every new string.
+  `no_standard_shows_no_lamps` (D8's empty pick: quantities shown, no Limit column, no lamps, the
+  Standard choice still listing the procedure's rows), `a_zero_distance_run_shows_no_value`,
+  `trace_plot_series_match_the_rows`, the glossary and copy-lint coverage of every new string.
 - **Shots.** 104-109.
-- **Rules.** R-ui, R-indicative, R-shots. **Size.** About 700 lines, 250 of tests.
+- **Rules.** R-ui, R-indicative, R-shots, R-results. **Size.** About 700 lines, 250 of tests.
 
 ### E6. The cycle-detection comparison
 
@@ -686,23 +844,49 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
   steady or transient; closed loop), medians per run and bin (at least 20 samples), a flag when the
   variant differs from A by more than max(3 × the A′ spread, the floor: spark 1.5°, λ 0.01, EGR 5
   points, any change of state for AM and purge), grouped by the context that separates them.
+  Steady (INFERENCE): |dv/dt| below 0.1 m/s² and |TP rate| below 2 %/s, both held for at least
+  3 s; anything else is transient. Every comparison reports its matched-bin count (bins with at
+  least 20 samples in both runs) and the share of the variant's samples that fall in bins A
+  also visited. With no matched bin the result is "no matched points", never "no difference":
+  a steady 65 mph cruise (1,510 rpm, about 109 N·m in 5th on the Mustang values) shares no steady
+  bin with ECE-15 (top speed 50 km/h; a steady 50 km/h in 3rd is about 1,535 rpm at 25 N·m), so
+  variant E against an ECE-15 or FTP base may compare little or nothing, and says so.
   Coverage: a calibration-read bitmap on the bus (`Bus::cal_reads`, off by default; a test proves
   it changes no timing), reported as ledger names. EGR duty is read by its RAM name, not added to
   `A9lReadings` (golden).
 - **Positive control (FACT, research-model §10.5).** GUFB `function.hs_spark_retard` (0x980D) is
   zero stock (limiter B 255): stock runs flag nothing on spark. With limiter B poked to 40/35 and
-  the table's Y set to 40, variant E must flag about 10° of retard above about 40 mph at matched
-  rpm, load and ECT, and the coverage diff must name `hs_spark_retard`; `hs_fuel_mult`'s Δλ 0.004
-  stays under the 0.01 floor and must not flag.
-- **Tests added.** `stock_a9l_flags_nothing_on_spark`, `poked_limiter_flags_high_speed_retard`,
+  the table's Y set to 40 (all Y, so the retard does not depend on speed past the gate), a
+  variant above the gate must flag about 10° of retard at matched rpm, Load and ECT, and the
+  coverage diff must name `hs_spark_retard`; `hs_fuel_mult`'s Δλ 0.004 stays under the 0.01 floor
+  and must not flag.
+  **The pair shares its bins by construction** (INFERENCE design; numbers from the Mustang
+  values, air density 1.2 kg/m³, computed for this plan): variant Epc, a steady 47 mph in 5th
+  (1,092 rpm, about 74.5 N·m; above the 40 mph gate), against base Apc, a steady 29.6 mph in 4th
+  at the same 1,092 rpm (below both limiter values), with `road-load N` (E4b) adding about 334 N so
+  the engine carries the same torque. 1,092 rpm sits mid-bin (1,000-1,200), about 4 mph of
+  margin either way in 5th. The retard itself costs torque, so the variant opens the throttle and
+  its Load rises: the test first runs Epc, reads its steady rpm and Load, then sets Apc's road
+  load by bisection on the plant (at most six short runs, starting from 334 N) until Apc's
+  steady Load is within 0.01 of Epc's. Both start from the same warm snapshot (ECT 88 °C), so
+  the ECT bins agree. Same gear either side of the gate does not do this: 38 and 42 mph in 4th
+  share the 1,400-1,600 rpm bin only by chance (1,401 and 1,549 rpm, 38.6 and 42.1 N·m).
+  E6 needs E4b's `road_load_n` and its `road-load` verb; if E4b is not built first, E6 adds the
+  control and the verb itself (the same symbols).
+- **Tests added.** Every test that asserts a flag or no flag first asserts its matched-bin count
+  is above zero. `stock_a9l_flags_nothing_on_spark` (the Apc/Epc pair, stock
+  calibration: matched bins, no spark flag), `poked_limiter_flags_high_speed_retard` (the same
+  pair poked: matched bins, about 10° flagged, the coverage diff names `hs_spark_retard`),
   `fuel_mult_stays_under_its_floor`, `the_null_spread_comes_from_the_driver`,
-  `cal_read_tracing_changes_no_timing`.
+  `no_overlap_reports_no_matched_points` (a synthetic pair of records with no shared bin: count
+  0, the result reads "no matched points" and flags nothing), `cal_read_tracing_changes_no_timing`.
 - **UI.** Routines tab `Compare` segment: the base routine and the variants (user choices), Run,
-  then the flagged-bins table (command, bin, Δ, spread, samples, separating context) and an overlay
+  then the matched-bin count and share, the flagged-bins table (command, bin, Δ, spread, samples,
+  separating context) and an overlay
   plot (command against speed, time or ECT, from `plot.rs`). Glossary `term.Matched point`,
   `term.Differs` ("The strategy commanded a different value at the same operating point."),
-  `term.Null spread`, `term.Coverage`. Gating: Engine; the coverage names need `definition`
-  (addresses otherwise). Shots 110-111.
+  `term.Null spread`, `term.Coverage`, `term.Matched bins`. Gating: Engine; the coverage names
+  need `definition` (addresses otherwise). Shots 110-111.
 - **Rules.** R-trace, R-words, R-ui, R-observer. **Size.** About 700 lines, 300 of tests.
 
 ---
@@ -712,15 +896,20 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 1. Each step's end: the full suite and clippy once, in the background (R-release); then its shots,
    read, committed; stop.
 2. Regression: `eec_iv_regression` 112-of-113 byte-identical; `tfi_golden`, `ledger_gufb` (goldens),
-   `edis_a9l`, `engine_a9l`, `routines_a9l` unchanged.
+   `edis_a9l`, `engine_a9l` unchanged; `routines_a9l` and the `engine_any1`, `engine_vet1` and
+   `engine_t4j1` routine tests unchanged apart from the tests R-builtins adds per new built-in,
+   the four helpers' `run_cap`, and the re-pins E1a.2 and E1b name.
 3. Data: `python3 -I emulator/definitions/cycles/check.py` ends `failures 0; known differences 9`
    (or the README's new count, with each new difference explained).
-4. UI: every routine runs from the Routines tab on A9L and on VET1 and T4J1; the results view in
+4. UI: every routine runs from the Routines tab on A9L and on VET1 and T4J1 (finishing; a
+   check that fails there is pinned with its reason in the step that names it, and results are
+   never failed checks, R-results); the results view in
    all three unit systems; no new `copy_lint_allow.txt` entry; shots 96-111 with their README rows.
 5. Docs each step makes untrue: `bench/README.md` (routine language, JSON `cycle`, caps),
-   `emulator/README.md` (UI bullet, indicative note), ledger-format §14.5 (`vehicle_def`) and
-   `[plant]` (`ac_input`, `ac_cutout`, `ss34`/`tcc` reads), engine-physics.md (vehicle layer now
-   read through rows), this plan's status line.
+   `emulator/README.md` (UI bullet, indicative note), ledger-format `[plant]` (`[plant.vehicle]`,
+   `[plant.exhaust]`, `ac_input`, `ac_cutout`, `ss34`/`tcc` reads), engine-physics.md (vehicle
+   layer now read from the ledger), the routine language (`gear top`, `drive`, `cycle`,
+   `expect valid`, `road-load`), this plan's status line.
 6. Merge per R-merge; report commits per step, the pinned run numbers (limit cycle, light-off,
    EDIS-6 results), the shots and the unresolved list.
 
@@ -739,11 +928,13 @@ step's UI block names its panels, glossary entries, gating, ui tests and shots.
 5. **Gear text.** WLTP sequences differ between R154 and the UK text (D9); the result records
    which.
 6. **Standard pick from free text.** `years` is free text with conflicts (GUFB's is labelled
-   CONFLICT); the pick takes the first year and the override is always available.
+   CONFLICT); the pick takes the first year, a year it cannot read ("as PE", UNKNOWN) takes D8's
+   no-row path, and the override is always available.
 7. **The merge.** X2 moves the engine mode and X3 the loaded image: the driver's stall restart and
    `poll_routine` use the merged API; R-merge before landing.
-8. **Ledger text tests** (glossary, copy lint) iterate every ledger: E1's `vehicle_def` and E1c's
-   `[plant]` keys run `glossary:: copy_lint` after each ledger edit.
+8. **Ledger text tests** (glossary, copy lint) iterate every ledger: E1a's `[plant.vehicle]`,
+   E3a's `[plant.exhaust]` and E1c's `[plant]` keys run `glossary:: copy_lint` after each ledger
+   edit.
 
 ## 7. For the owner
 
@@ -754,18 +945,22 @@ type-approval cycle for every region with measured quantities. HC, CO and NOx ne
 **Separable:** E1b (automatics: VET1's own gearbox; without it VET1 drives its own ratios as a
 manual, and E2a's VET1 test uses the manual ECE-15 table instead of the automatic form),
 E1c (A/C: only SC03 and the A/C comparison need it), E2c (WLTP gears for manuals), E4b (in-service
-tests), E6 (the comparison).
+tests), E6 (the comparison; its positive control uses E4b's `road-load`, which E6 adds itself
+if E4b is skipped).
 
 **Decisions with defaults (answer any to change it):**
 1. Driver at the routine poll (D2).
-2. Vehicle data as compiled rows linked by `vehicle_def`, or in each ledger's `[plant]` (D3); the
-   exhaust model's parameters the same way (D10). ANY1 unlinked to a vehicle (E1a).
+2. Vehicle data in each ledger's `[plant.vehicle]`, copied from the vehicle file it names (D3),
+   and the exhaust model's parameters in `[plant.exhaust]` (D10), as research-model §8.1 asks;
+   the alternative is compiled rows, which `ENGINES` is not a precedent for (its own comment
+   calls it a stand-in). ANY1 unlinked to a vehicle (E1a).
 3. Approximate automatic now, with the ROM's 3-4 and converter clutch (D4).
 4. Soak by key where the profile has a key cycle, else stop/start; cold soak as a state (D5).
 5. Results in the standard's units, economy in the display units (D6).
 6. Lamps for every limit, modelled gases included, "indicative" in one tooltip (D7).
 7. Standard picked from market and first model year, newest all-new standard, California by
-   override only (D8).
+   override only; when none applies, the routine still runs and shows its quantities without
+   lamps (D8).
 8. WLTP gears per UN R154 (D9).
 9. Total HC compared against NMHC/NMOG limits (D12).
 

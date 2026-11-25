@@ -3117,14 +3117,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 58.0
 hc_nox = 19.0
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw1020_1250]
 region = "EU"
@@ -3134,14 +3137,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 67.0
 hc_nox = 20.5
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw1250_1470]
 region = "EU"
@@ -3151,14 +3157,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 76.0
 hc_nox = 22.0
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw1470_1700]
 region = "EU"
@@ -3168,14 +3177,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 84.0
 hc_nox = 23.5
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw1700_1930]
 region = "EU"
@@ -3185,14 +3197,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 93.0
 hc_nox = 25.0
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw1930_2150]
 region = "EU"
@@ -3202,14 +3217,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 101.0
 hc_nox = 26.5
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_r1504_rw2150_up]
 region = "EU"
@@ -3219,14 +3237,17 @@ durability = "none"
 durability_label = "FACT"
 limit_kind = "cert"
 date_kind = "new_types"
+date_from = "1984-10-01"
+date_all = "1986-10-01"
+date_optional = true
 procedure = "ece15x4"
 units = "g/test"
 co = 110.0
 hc_nox = 28.0
 label = "FACT"
 src = "eu_83_351"
-locator = "83/351/EEC Annex I 5.2.1.1.4 table"
-note = "Application dates not extracted (UNKNOWN)."
+locator = "83/351/EEC Art. 2(2) (types) and 2(3) (entry into service); Annex I 5.2.1.1.4 table"
+note = "Art. 2(2) and 2(3) say Member States 'may' refuse types from 1 October 1984 and prohibit entry into service from 1 October 1986, so the dates are optional, not mandatory; Art. 2(1): from 1 December 1983 no Member State may refuse a vehicle that meets these limits. UK application dates UNKNOWN. For vehicles other than M1, M1 over six occupants or 2500 kg, and off-road vehicles, 88/76/EEC (Annex I 8.1 as it amends it) keeps these limits from 1 October 1989 (new types) and 1 October 1990 (entry into service)."
 
 [limit.eu_8876_gt2000]
 region = "EU"
