@@ -37,12 +37,12 @@ src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eec
 [members.eecanalyzer-kgu2]
 image  = "roms/KGU2.BIN"
 size   = 262144
-sha256 = "cf6ff606bc58ab805abac07b908c3ce90b4aa9369eb2f04bfed7d1b4cbab9de3"
-calibration        = "8a947031d5ccebfb"
+sha256 = "e115ce63b222928ec8f6a4542961437aea5b9f0973489f46a3a0ad84b250143c"
+calibration        = "1844a111ae99d5b6"
 fingerprint        = "ck@none-reset8baedaaf7da0f015"
 definition_checked = false
 label  = "FACT"
-src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eecanalyzer folder CVAE7, S-EA; padded from 221184 B, S-EAI; VID text CVAE7R5.HEX, hardware-id field YR3FHC, S-ROM; key by the 8065 walk by banks; the VIN serial (positions 12-17) at 9:FF8B-FF90 is overwritten with '*' in the repo copy"
+src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eecanalyzer folder CVAE7, S-EA; padded from 221184 B, S-EAI; VID text CVAE7R5.HEX, hardware-id field YR3FHC, S-ROM; key by the 8065 walk by banks"
 
 [sources]
 S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
