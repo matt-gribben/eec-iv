@@ -206,7 +206,7 @@ fn repo_images_find_their_ledger_beside() {
         let dir = Path::new(&g.source).parent().unwrap();
         jobs.extend(g.members.iter().map(|m| (dir.join(&m.image), g.group.clone())));
     }
-    assert_eq!(jobs.len(), 167, "115 EEC-IV and 52 EEC-V member images");
+    assert_eq!(jobs.len(), 191, "115 EEC-IV and 76 EEC-V member images");
     let empty = RegistryLibrary((Registry::empty()).clone());
     let empty = &empty;
     let failures: Vec<String> = std::thread::scope(|s| {
@@ -345,7 +345,11 @@ fn eecv_images_find_their_own_ledger_by_key() {
     }
     let reg = common::library();
     let lib = RegistryLibrary((reg).clone());
-    let eecv = reg.ledgers.iter().filter(|l| l.aliases.iter().any(|a| a.starts_with("eecv-")));
+    // The EEC-V ledgers: those of the catalogue's EEC-V folders (the converted groups, and the
+    // eecanalyzer import of EEC-V V3e, whose ledgers have no group alias).
+    let cat = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).unwrap();
+    let folders: std::collections::BTreeSet<&str> = cat.lines().filter(|l| l.starts_with("eec-v\t")).filter_map(|l| l.split('\t').nth(1)?.split('/').next()).collect();
+    let eecv = reg.ledgers.iter().filter(|l| Path::new(&l.source).parent().and_then(|d| d.file_name()).and_then(|n| n.to_str()).is_some_and(|n| folders.contains(n)));
     let mut n = 0;
     for l in eecv {
         let dir = Path::new(&l.source).parent().unwrap();
@@ -359,7 +363,7 @@ fn eecv_images_find_their_own_ledger_by_key() {
             n += 1;
         }
     }
-    assert_eq!(n, 52);
+    assert_eq!(n, 76);
     let n6 = common::corpus().join("roms/public/unknown-layout/pcmhacking/12ND = 9-2001 LPG Dedicated AU2 1Tonner Auto updated to 12ZE (NGIC9N6).bin");
     let bytes = std::fs::read(n6).unwrap();
     assert!(locate(None, &bytes, &lib).strategy().is_none());

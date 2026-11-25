@@ -1,0 +1,70 @@
+schema = "ledger/1"
+
+# Strategy ledger for RYAK1 (8065 code), imported from the eecanalyzer EEC-V folder RYAK1 on 2026-11-25
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3e): a stub ledger (ledger-format.md section 14.7)
+# with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then regenerate the catalogue
+# with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-00e4e6e4302a659a"
+strategy   = "RYAK1"
+reference  = "eecanalyzer-luf2"
+signature  = "code.sig"
+short_name = "RYAK1"
+label      = "INFERENCE"
+src        = "the eecanalyzer folder name RYAK1, S-EA, and the VID text of its images (RYAK1Z4 (LUF2.BIN)), S-ROM, read as strategy RYAK1 plus a calibration suffix; key: the 8065 walk by banks (EEC-V V3b)"
+
+[members.eecanalyzer-luf2]
+image  = "roms/LUF2.BIN"
+size   = 262144
+sha256 = "c81f598df986b555b6613b86094fb9b7ff17ee060dbbf0d78ff08a8c4dc19637"
+calibration        = "16aa37af2350a457"
+fingerprint        = "ck@none-resetd4bc594151c581e5"
+definition_checked = false
+label  = "FACT"
+src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eecanalyzer folder RYAK1, S-EA; padded from 221184 B, S-EAI; VID text RYAK1Z4.HEX, hardware-id field 3R3AEC, S-ROM; key by the 8065 walk by banks"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-EAI = "eecanalyzer EEC-V import: research/09-calibrations/roms/public/README.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVV = "EEC-V verdict file: emulator/docs/plans/evidence/eec-v/v2-verdict.tsv"
+
+[application.all]
+summary = "not researched (imported 2026-11-25)"
+vehicle = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+years = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+market = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+engine_code = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+displacement = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+valves = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+aspiration = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+transmission = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-ROM" }
+banks = { v = "4 banks; downloaded as LUF2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT]", label = "FACT", src = "S-EAI, S-CAT" }
+checksum = { v = "sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EAI, S-CAT" }
+box_code = { v = "VID hardware-id field: 3R3AEC (LUF2.BIN)", label = "FACT", src = "S-ROM" }
+cylinders = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+dcl = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: no window scan run on this image" }
+duce = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: no window scan run on this image" }
+pats = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+
+[catalogue]
+family = "EEC-V"
+row = 77
+section = "eecv"
+strategy_name = { v = "RYAK1 (the eecanalyzer folder name; VID text RYAK1Z4.HEX read as strategy RYAK1 plus a calibration suffix)", label = "INFERENCE", src = "S-EA, S-ROM" }
+catch_codes = { v = "LUF2 (file names on eecanalyzer; no list ties them to catch codes)", label = "INFERENCE", src = "S-EA" }
+emulator_support = { v = "EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode", label = "FACT", src = "S-EVV" }
+notes = [
+  "Imported 2026-11-25 from eecanalyzer's free EEC-V folder RYAK1 [EA]; the download layout and the padding are in roms/public/README.md [EAI].",
+]
+
+[profile]
+capabilities = []

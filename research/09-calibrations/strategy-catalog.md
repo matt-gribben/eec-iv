@@ -19,7 +19,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
 
 ## Summary counts
 
-- **Rows:** 70. 55 EEC-IV strategies (scheme-3 keys covering 115 images) and 15 EEC-V groups (covering 52 images, with 24 keys).
+- **Rows:** 78. 55 EEC-IV strategies (scheme-3 keys covering 115 images) and 23 EEC-V groups (covering 76 images, with 32 keys).
 - **Vehicle known, by the label of the vehicle column:**
 
   | Label | EEC-IV | EEC-V | All |
@@ -27,8 +27,8 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   | FACT | 37 | 11 | 48 |
   | INFERENCE | 9 | 3 | 12 |
   | CONFLICT | 1 | 1 | 2 |
-  | UNKNOWN | 8 | 0 | 8 |
-  | Total | 55 | 15 | 70 |
+  | UNKNOWN | 8 | 8 | 16 |
+  | Total | 55 | 23 | 78 |
 
 - FACT means at least one source names the vehicle for this strategy. INFERENCE means the vehicle is reasoned (a patched copy or a file name) or rests on one forum list (0DBF). CONFLICT means sources disagree about the vehicle. UNKNOWN means no source names one.
 
@@ -53,7 +53,7 @@ This page gives one entry per strategy in the public ROM set: what car it is for
   - `catch_codes`: FACT when a list names the codes under this strategy; INFERENCE when the code is only a file stem. BERTHA, A9L2_220405, LA3_MAF, LA3_SD, 'PE MAF', PE_MAF, KID2 and MPON_200601b3b2 are file names, not catch codes. CBR2.bin's VID matches catch code MRA0, MPON's matches JHM1, and the DDX3 file's VID is DDX4's calibration; these readings are INFERENCE or CONFLICT as the cells say.
 - **Sources.** Each cell's sources are in the TSV `sources` column as `field=ID,ID`. Inline tags such as [MC] point to the same ids, which are defined in [Sources](#sources).
 - **Where the rows live.** Each strategy's row is its strategy ledger, `<NAME>/ledger.toml` beside this page (the EEC-V groups too, since EEC-V V3c), in the format of [ledger-format.md](../../emulator/docs/plans/ledger-format.md) §14: the vehicle columns in `[application.all]`, the ECU columns in `[features]`, and the name, catch codes, emulator support, notes and section in `[catalogue]`. The ledgers are the source. They were imported once from the survey rows (`tools/strategy-catalog/data.py`) by `import.py`, on 2026-11-21.
-- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V groups cover the 52 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 70 unique keys (55 EEC-IV, 15 EEC-V, all v3), that every label cell is one of the four labels, and that the image lists total 115 and 52.
+- **Regenerating.** Both files are written by [tools/strategy-catalog/gen.py](./tools/strategy-catalog/gen.py) from the ledgers, the source table in `sources.py` and the closing sections in `tail.md` beside it. Run `python3 research/09-calibrations/tools/strategy-catalog/gen.py .` from the repo root. It checks that the ledgers hold the 55 keys and 115 EEC-IV images of identity-golden.tsv, that the EEC-V ledgers cover the 76 EEC-V catalog rows (it lists none as ungrouped), that every image path exists, that every cell has a label and at least one defined source, that every ledger cites each source as the source table does, that every member's catch code is one its `catch_codes` cell lists, and that every relative link resolves. With `--check` it writes nothing and fails, naming the file, when the committed TSV or page differs from what the ledgers give; `tests/ledger_catalogue.rs` runs it so. Then `python3 research/09-calibrations/tools/strategy-catalog/check_tsv.py` reads the written TSV back, splitting on tabs only, and checks that every row has the header's 46 columns, that there are 78 unique keys (55 EEC-IV, 23 EEC-V, all v3), that every label cell is one of the four labels, and that the image lists total 115 and 76.
 - **Privacy.** Six EEC-V images carry a VIN or part of one in their VID block (RZASA's MPON, RZAU1's CBR2, MPAL6, JCOL, ATAFF's RUTH and PYAF2's 2L2AAC_PYAF246, whose repo copy has VIN positions 12-17 overwritten with '*'), and two carry a tuner's contact string (MPON and JCOL). Their serial numbers and the contact strings were decoded offline and are not reproduced here; a vehicle cell may quote the first eight VIN characters (the make, model and engine code), which identify no vehicle.
 
 ### Columns that are the same for every EEC-IV row
@@ -136,12 +136,20 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 62 | [`v3-c6fc97674234430c`](#v3-c6fc97674234430c) | RZAU1 | 1 | 2004 Panther 4.6 (Crown Vic / Grand Marquis) | FACT | 8 (I) | UNKNOWN | no | load and run |
 | 63 | [`v3-f95bdfb3a1c83572`](#v3-f95bdfb3a1c83572) | RZASA | 1 | 2003-04 Mercury Marauder 4.6 DOHC | FACT | 8 (I) | UNKNOWN | no | load and run |
 | 64 | [`v3-f0e22827c84a6637`](#v3-f0e22827c84a6637) | ATAFF | 1 | Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996) | INFERENCE | 6 (F) | EDIS-6 | no | load and run |
-| 65 | [`v3-e686aab3ae9757de`](#v3-e686aab3ae9757de) | CVAF1 | 3 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
+| 65 | [`v3-e686aab3ae9757de`](#v3-e686aab3ae9757de) | CVAF1 | 16 | 1999-2000 Mustang GT 4.6 2V | FACT | 8 (F) | coil per cyl. (DTCs) | no | load and run |
 | 66 | [`v3-e49f24e61203fb9a`](#v3-e49f24e61203fb9a) | CVAF1 with patched code | 1 | Mustang 4.6 (CVAF1), tuner-edited | INFERENCE | 8 (I) | UNKNOWN | no | load and run |
 | 67 | [`v3-7755a0a61ba0cdc5`](#v3-7755a0a61ba0cdc5) | MPAL6 | 1 | 2000-01 Ford F-150 5.4 V8 auto | FACT | 8 (I) | UNKNOWN | no | load and run |
 | 68 | [`v3-76ae39429127a901`](#v3-76ae39429127a901) | N9XJ6 | 1 | AU Falcon Series 1 Fairmont 4.0 I6 auto | FACT | 6 (F) | waste spark (source) | no | load and run |
 | 69 | [`v3-3b9dbef434d9015c`](#v3-3b9dbef434d9015c) | N9XL1 | 1 | AU Falcon Series 1 Futura, 4.0 I6 auto | FACT | 6 (F) | UNKNOWN | no | load and run |
 | 70 | [`v3-933d8cfbf9d47419`](#v3-933d8cfbf9d47419) | PYAF2 | 1 | 2002 Explorer Sport Trac, 4.0 SOHC V6, automatic | FACT | UNKNOWN from the ROM; a V6 by the engine [EFI1] (U) | UNKNOWN | UNKNOWN | load and run |
+| 71 | [`v3-a87c445b9f2d7215`](#v3-a87c445b9f2d7215) | CRAJ0 | 2 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 72 | [`v3-1e8b2504da59d872`](#v3-1e8b2504da59d872) | CVAE7 | 3 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 73 | [`v3-6b978b4b1be9250d`](#v3-6b978b4b1be9250d) | KMAK6 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 74 | [`v3-d905248b7bc8d593`](#v3-d905248b7bc8d593) | RVAF3 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 75 | [`v3-95ab506bfd6f60bf`](#v3-95ab506bfd6f60bf) | RVAFB | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 76 | [`v3-897db275a99750c8`](#v3-897db275a99750c8) | RYAF0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 77 | [`v3-00e4e6e4302a659a`](#v3-00e4e6e4302a659a) | RYAK1 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
+| 78 | [`v3-352a18ccdbfcb334`](#v3-352a18ccdbfcb334) | RYAL0 | 1 | not researched (imported 2026-11-25) | UNKNOWN | UNKNOWN: not researched (U) | UNKNOWN | UNKNOWN | load and run |
 
 ## Strategies
 
@@ -2157,7 +2165,7 @@ Census grouping (FACT, [EVC][ROM]): 5472 instructions: bank 0 3083, bank 1 44, b
 
 #### v3-e686aab3ae9757de
 
-**CVAF1**, EEC-V, 3 images: `CVAF1/roms/DNL0_256k.bin`, `CVAF1/roms/Drosos_Stock.bin`, `CVAF1/roms/Stock_Read_Cesar.bin`.
+**CVAF1**, EEC-V, 16 images: `CVAF1/roms/DNL0_256k.bin`, `CVAF1/roms/Drosos_Stock.bin`, `CVAF1/roms/Stock_Read_Cesar.bin`, `CVAF1/roms/BNQ0.BIN`, `CVAF1/roms/BTB2.BIN`, `CVAF1/roms/CHH2.BIN`, `CVAF1/roms/CHH3.bin`, `CVAF1/roms/DER2.BIN`, `CVAF1/roms/DVA0.BIN`, `CVAF1/roms/EPM2.BIN`, `CVAF1/roms/JRX0.BIN`, `CVAF1/roms/MEZ0.BIN`, `CVAF1/roms/QOO0.BIN`, `CVAF1/roms/RBX0.BIN`, `CVAF1/roms/XUG0.BIN`, `CVAF1/roms/YCW0.BIN`.
 
 Census grouping (FACT, [EVC][ROM]): 8476 instructions: bank 0 4937, bank 8 1206, bank 9 2289 (identical in all three); banks 0 and 8 byte-identical (sha prefixes 57e64341, 1b4f6717), bank 9 identical below the VID block (9:2000-FEFF 78b97f6d). No bank matches any other EEC-V image: the nearest bank 0 among the 39 earlier images is RZAU1 CBR2, 55962 bytes different [EVC][RUN].
 
@@ -2183,7 +2191,7 @@ Census grouping (FACT, [EVC][ROM]): 8476 instructions: bank 0 4937, bank 8 1206,
 | DCL / CART | 'no' by the window-scan rule: no access to nn00-nn2B or nn3A-nn3D on pages 09/0F/12; 0900-09FF swept as RAM (idle run on the 8065 core, about 6.1M instructions, each of the three images) | FACT | RUN, WS |
 | DUCE | DUCE/HLOS window 0F40-0F6E used in the idle run, with 0C00-0C41 and 0C80-0C95 (the RZASA footprint in scan-8065.tsv) | FACT | RUN, WS |
 | PATS | not traced. P1260 is in the bank-1 DTC table at 1:8E1E (FACT), so the strategy can report an immobilised state. None of the traced designs is present, in any bank of any member: no NGIC9 'cmpb R0,[Rf0+63]' reader, no RZASA SET/CLEAR helper, fuel-cut test, CRC init 0x3791 or SCP report '41 93 06', no CDAN task, fuel-gate or boot switch pattern and no '43 97' header (FACT; a control run found these patterns in CBR2 and 12AF). VID byte 9:FF13 is 00 in all three; its readers are not traced. The design, enable and immobilised flag are open trace work, starting from the code that sets the P1260 entry | INFERENCE | ROM, RUN, PATS |
-| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all three images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) | FACT | EV |
+| Emulator support | EEC-V V2: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled. all 16 images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs; 13 of them imported from eecanalyzer in EEC-V V3e) | FACT | EV |
 
 Per catch code:
 
@@ -2377,6 +2385,246 @@ Census grouping (FACT, [EVC][ROM]): 6676 instructions: bank 0 43, bank 1 41, ban
 - Definitions: none for PYAF2 was found. Moates' EEC Editor list has .def files for the 4.0 SOHC strategies PCAG2, PCAG6, PYBD3, PYCL5, PYCL7 and QAAC5, 'edit only' [MS]; EFIDynoTuning makes PYCL4/PYCL7 xdf files for premium members only [EFI3][EFI2]; the TunerPro definition list has no Ford truck 4.0 entry [TP]. None was downloaded.
 - Also in t=1295: decipha's 'Stk_VMH3_convert.bin' (256 KiB), a 2001 Explorer Sport VMH3 manual calibration converted to PYCL4, so not a stock image; not imported [EFI1].
 
+#### v3-a87c445b9f2d7215
+
+**CRAJ0**, EEC-V, 2 images: `CRAJ0/roms/AOL3.BIN`, `CRAJ0/roms/LAQ2.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | CRAJ0 (the eecanalyzer folder name; VID text CRAJ0M8.HEX read as strategy CRAJ0 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | AOL3, LAQ2 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: F8ZFAED (AOL3.BIN), F8ZFHC (LAQ2.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as AOL3.BIN 221184 B, LAQ2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; both images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder CRAJ0 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-1e8b2504da59d872
+
+**CVAE7**, EEC-V, 3 images: `CVAE7/roms/CVAE7F8.BIN`, `CVAE7/roms/CVAE7R5.BIN`, `CVAE7/roms/KGU2.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | CVAE7 (the eecanalyzer folder name; VID text CVAE7F8.HEX read as strategy CVAE7 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | CVAE7F8, CVAE7R5, KGU2 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: YR3FJA (CVAE7F8.BIN), YR3FHC (CVAE7R5.BIN), YR3FHC (KGU2.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as CVAE7F8.BIN 221184 B, CVAE7R5.BIN 221184 B, KGU2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; all 3 images pass the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder CVAE7 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-6b978b4b1be9250d
+
+**KMAK6**, EEC-V, 1 image: `KMAK6/roms/KKMAK6.bin`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | KMAK6 (the eecanalyzer folder name; VID text KMAK6Z2.HEX read as strategy KMAK6 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | KKMAK6 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 98ABZJ (KKMAK6.bin) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as KKMAK6.bin 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder KMAK6 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-d905248b7bc8d593
+
+**RVAF3**, EEC-V, 1 image: `RVAF3/roms/TDC0.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | RVAF3 (the eecanalyzer folder name; VID text RVAF3C8.HEX read as strategy RVAF3 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | TDC0 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 1U7ABVA (TDC0.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as TDC0.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder RVAF3 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-95ab506bfd6f60bf
+
+**RVAFB**, EEC-V, 1 image: `RVAFB/roms/KSG2.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | RVAFB (the eecanalyzer folder name; VID text RVAFBB4.HEX read as strategy RVAFB plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | KSG2 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 1R3AAC (KSG2.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as KSG2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder RVAFB [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-897db275a99750c8
+
+**RYAF0**, EEC-V, 1 image: `RYAF0/roms/MHS2.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | RYAF0 (the eecanalyzer folder name; VID text RYAF0T3.HEX read as strategy RYAF0 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | MHS2 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 2R3ACC (MHS2.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as MHS2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder RYAF0 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-00e4e6e4302a659a
+
+**RYAK1**, EEC-V, 1 image: `RYAK1/roms/LUF2.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | RYAK1 (the eecanalyzer folder name; VID text RYAK1Z4.HEX read as strategy RYAK1 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | LUF2 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 3R3AEC (LUF2.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as LUF2.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder RYAK1 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
+#### v3-352a18ccdbfcb334
+
+**RYAL0**, EEC-V, 1 image: `RYAL0/roms/LUF4.BIN`.
+
+| Field | Value | Label | Sources |
+|---|---|---|---|
+| Strategy name | RYAL0 (the eecanalyzer folder name; VID text RYAL0M3.HEX read as strategy RYAL0 plus a calibration suffix) | INFERENCE | EA, ROM |
+| Catch codes | LUF4 (file names on eecanalyzer; no list ties them to catch codes) | INFERENCE | EA |
+| Vehicle | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Years | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Market | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Engine code | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Displacement (L) | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Cylinders | UNKNOWN: not researched | UNKNOWN | EA |
+| Valves | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Aspiration | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Fuel metering | UNKNOWN: not researched | UNKNOWN | EA |
+| Transmission | UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA] | UNKNOWN | EA |
+| Part no. / module | VID hardware-id field: 3R3AEE (LUF4.BIN) | FACT | ROM |
+| Processor | 8065 | FACT | EV, ROM |
+| Banks | 4 banks; downloaded as LUF4.BIN 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT] | FACT | EAI, CAT |
+| Checksum | sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] \| catalogue: '8065 multi-bank (not validated)' [CAT] | CONFLICT | EAI, CAT |
+| Ignition | UNKNOWN in the ROM (no 8065 HSO model yet) | UNKNOWN | EV |
+| DCL / CART | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| DUCE | UNKNOWN: no window scan run on this image | UNKNOWN | EA |
+| PATS | UNKNOWN: not researched | UNKNOWN | EA |
+| Emulator support | EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode | FACT | EVV |
+
+- Imported 2026-11-25 from eecanalyzer's free EEC-V folder RYAL0 [EA]; the download layout and the padding are in roms/public/README.md [EAI].
+
 ## Targets with no public image
 
 These are the user's targets. None has a public image, so none has a key or a row in the TSV. They are listed here so that a pick list can show them as entries with no ROM.
@@ -2469,7 +2717,7 @@ Every CONFLICT cell above, plus the per-image disagreements that do not change a
 | 19 | CDAN4 manual gearbox name | 'Tremec 5 speed manual' [MCD] | 'Borg-Warner T-45' [WP-MUS] (search summary) | Possibly one unit under two maker names; UNKNOWN |
 | 20 | CDAN6 JJE1 vehicle | 'Crown Vic, 4.6L, 1996' [CT] | 1996 Lincoln Town Car 4.6, F6PF-12A650-DFB [FS1], the part number in the image's VID [ROM] | The strategy covers Crown Victoria, Grand Marquis and Town Car [MS] |
 | 21 | NGIC9 22AB engine | VCT 4.0 manual, XR6 VCT ute [DT] | I6 [SPUD] | SPUD calls its table incomplete; dantob read the binaries |
-| 22 | EEC-V checksums | all 52 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN], PYAF2 added 2026-11-25 (a Python copy of the loader's checksum, not an emulator run) [ROM] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
+| 22 | EEC-V checksums | all 76 sum to zero under their real bank order: the 39 of 2026-11-20 [EV], the 12 added 2026-11-23 [RUN], PYAF2 added 2026-11-25 (a Python copy of the loader's checksum, not an emulator run) [ROM], the 24 eecanalyzer images imported 2026-11-25 (the loader's checksum) [EAI] | catalog.tsv: '8065 multi-bank (not validated)' [CAT] | |
 | 23 | 1GAB part number | 91GB-12A650-AB [XA] | AA on some repair lists [G1B] | Target, no image |
 | 24 | AMOK | EEC-V 2.9 24V [CALR] | part prefix 93GB, which fits a late BOA [EVT] | Target, no image |
 | 25 | Mondeo EEC-IV/EEC-V boundary | EEC-IV before 08/1996 [EVT] | EEC-V Mondeo rows from 1995, V6 from 1996 [FOC-M] | Target, no image |
@@ -2547,6 +2795,8 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | Id | Source | Where | What it gives |
 |---|---|---|---|
 | GOLD | Identity golden file | [emulator/tests/data/identity-golden.tsv](../../emulator/tests/data/identity-golden.tsv) | Scheme 3 strategy key of each of the 113 EEC-IV images; verdict Unknown for P3M (8065 code). Used for the key and images columns. |
+| EVV | EEC-V verdict file | [emulator/docs/plans/evidence/eec-v/v2-verdict.tsv](../../emulator/docs/plans/evidence/eec-v/v2-verdict.tsv) | The 8065 health verdict and p30 count of every catalogued banked image over 2M instructions from reset, as tests/eec_v_verdict.rs writes and checks it. |
+| EAI | eecanalyzer EEC-V import | [research/09-calibrations/roms/public/README.md](roms/public/README.md) | How the 24 eecanalyzer EEC-V images of 2026-11-25 were mapped (bank markers and the code checksum), padded to 256 KB in bank order 0, 1, 8, 9, redacted (one VIN) and checked (each loads by detection with a zero code checksum and an ok identity verdict). |
 | REG | EEC-IV regression baseline | [emulator/testdata/eec-iv-regression.tsv](../../emulator/testdata/eec-iv-regression.tsv) | Health-check verdict over 2M instructions and trace hashes of every EEC-IV image; used for the emulator column of the two images added on 2026-11-25. |
 | HUNT | Scorpio 24v hunt report | [research/09-calibrations/roms/wanted-scorpio-24v.md](roms/wanted-scorpio-24v.md) | Where the two Sierra/Scorpio 2.0 DOHC images (8BAB, 8BAC) were found on 2026-11-25, and what was not found. |
 | CAT | ROM catalogue | [research/09-calibrations/roms/public/catalog.tsv](roms/public/catalog.tsv) | File paths, sizes, the A9L-style zero-sum checksum search and flags. Every EEC-V row says '8065 multi-bank (not validated)'. |
@@ -2601,7 +2851,7 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | XA | xanthefin 'EEC-IV Lista' | <https://web.archive.org/web/20260312044215/http://xanthe.cc/?lang=fi&a=09> | Catch code, software, part number, module type, model, engine, year, notes; includes the BOA, Mondeo and Escort Cosworth rows. The page says 'List can contain some errors'. |
 | FS1 | FS1 product pages | <https://www.fs1inc.com/> (one page per catch code, e.g. …-1997-ford-mustang-f6zf-12a650-ee-ggl4.html) | Year, model, engine, transmission, emissions, part number, hardware code, module type 'FD-F11/FD-F12 (EEC-V)' per catch code (catalogue search fs1inc.com/catalogsearch/result/?q=<code>). A product exists for every US EEC-V catch code in this catalogue (CDAN4, CDAN6, CCAQA, CQAB1, RZAU1, RZASA), e.g. GLS0 F6PF-12A650-VA, RCX5 F6SF-12A650-AF, JJE1 F6PF-12A650-DFB (1996 Town Car), MRA0 4U7A-12A650-FSA, JHM1 3U7A-12A650-AMB, CBR2 4W7A-12A650-ACC. No product for MPON, which is not a catch code. |
 | MCD | Moates CDAN4 page | <https://shop.moates.net/pages/96-97-mustang-3-8l-4-6l-2v-gt-4-6l-4v-cobra-town-car-thunderbird-etc-cdan4-strategy> | '… EDIS coil packs backed by a 36-1 crank trigger wheel, sequential injection for up to 8 injectors, MAF air metering and an electronically controlled 4R70W 4 speed automatic transmission or Tremec 5 speed manual'; coverage of 3.8 V6, 4.6 2V and 4.6 4V. |
-| EA | EEC Analyzer free strategies | <https://www.eecanalyzer.net/index.php/free-strategies-calibrations> | Strategy folder grouping of the eecanalyzer files (CCAQA, CDAN4, CDAN6, CQAB1 and the not-imported CRAI8, CRAIC, CRAJ0, CVAE7, CVAF1 …). No vehicle text. |
+| EA | EEC Analyzer free strategies | <https://www.eecanalyzer.net/index.php/free-strategies-calibrations> | Strategy folder grouping of the eecanalyzer files (CCAQA, CDAN4, CDAN6, CQAB1; since 2026-11-25 also CRAJ0, CVAE7, CVAF1, KMAK6, RVAF3, RVAFB, RYAF0, RYAK1 and RYAL0; CRAI8, CRAIC and VHAF7 not imported, see roms/public/skipped.tsv). No vehicle text. |
 | CDX | CDAN4 definition workbook | <https://www.eecanalyzer.net/index.php/free-strategies-calibrations> (file 'CDAN4', 61.52 KB) | Config sheet ChecksumStart8=2000, ChecksumEnd8=FFFF, ChecksumStart1=2000, ChecksumEnd1=FEFF, BankCount=2, PCMType=EEC_112K; scalars MAF_HI_ER/MAF_LO_ER; HEGO bank 2, IMRC and transmission tables. |
 | DT | dantob/aus-eec at 1027e80 | <https://github.com/dantob/aus-eec/tree/1027e802715988f450380705a98b27036f38dcbb> | About: 'commented disassembly for Australian 6 cylinder falcon eec IV-V'. 87DA/7DBC_dir.txt and 7DBC_cmt.txt, 93DA/3DBC_dir.txt (VE table and MAP scaler), NGIC9/BIN-DECODER.txt (per catch code engine, transmission, axle, trim) and NGIC9_dir.txt; repo copies of the NGIC9 files in emulator/docs/plans/evidence/eec-v/web/dl-dantob/. |
 | SPUD | AU Falcon SPUD project: PCM catch codes | <https://digi-ron.github.io/AU-Falcon-SPUD-Project/PCMBCM/PCM/CatchCodes/CatchCodes.html> | Catch code to series, transmission, engine and notes; 'considered incomplete indefinitely'; unconfirmed rule that 1*** and 2*** codes are S2/3 PCMs (Smartshield); S1 is Smartlock. |

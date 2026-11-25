@@ -2056,9 +2056,23 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   - **Not built: ledger labels in eec-dis and in the UI disassembly.** The ledger format has no
     code-label section, and the 8061 disassembly takes none from ledgers either, so "as the 8061
     path does" has nothing to follow. It needs a format decision (ledger-format.md §4) first.
-  - **Imports not done:** the eecanalyzer folders of eec-v.md §4 (CRAI8, CRAIC, CRAJ0, CVAE7,
-    KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0, VHAF7; CVAF1 is in) need www.eecanalyzer.net, which
-    this session's network policy refuses.
+  - **Imports** (after the owner allowed www.eecanalyzer.net): 24 images of the eecanalyzer
+    folders CRAJ0 (2), CVAE7 (3), CVAF1 (13 more), KMAK6, RVAF3, RVAFB, RYAF0, RYAK1 and RYAL0. All
+    were 216 KB dumps in file order [0, 1, 9, 8] (bank 1 the short slot) but CHH3 and JRX0 (224 KB,
+    four 56 KB slots, the same order). The banks are told by the content rules of `src/image.rs`
+    (bank 1's header, bank 8's jump, the VID in bank 9) and confirmed by the code checksum, which
+    the loader sums under the given map; the order is then the only one the rules and the slot
+    lengths allow. Each repo copy is padded to 256 KB in bank order [0, 1, 8, 9] (as RUTH and
+    PYAF2), so it loads by detection with no map; all 24 sum to 0 and get an ok identity. One VIN
+    (KGU2, 9:FF80) is redacted in positions 12-17 as PYAF2's was. CVAF1's 13 share CVAF1's key;
+    the other 8 strategies get stub ledgers (rows 71-78, vehicle facts UNKNOWN: eecanalyzer gives
+    no vehicle text) with `code.sig`. Not imported: CRAI8 BAI2 (a 256 KB dump cut at 0x38000),
+    CRAIC FAU2 (bank 8 moved 0x10 into its slot), VHAF7 XLE8 (no order balances) and CVAF1 DNL0
+    (the repo's DNL0_256k calibration). Through hand-written ledgers, not `import.py`: the
+    ledgers have been the catalogue's source since V3c, and `import.py` reads `data.py`, which
+    nothing else does. Counts follow: 76 EEC-V images, 78 catalogue rows, 87 ledgers. All 24 pass
+    the 8065 health verdict (76 of 77 with P3M; N9XL1N6 still enters HLOS), so their eight families
+    join `PROVEN`; `v2-verdict.tsv` and `window-census.tsv` are rewritten.
   - Shots 126-127 owed (R-shots).
 
 ---

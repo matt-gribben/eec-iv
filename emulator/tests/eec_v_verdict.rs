@@ -12,9 +12,12 @@ use std::path::PathBuf;
 
 const INSTRUCTIONS: u64 = 2_000_000;
 
-/// Families whose every image passes the verdict: V2's eleven, and MPAL6, PYAF2, RZASA and RZAU1
-/// since the LSI D echo (Hx-D, V3d).
-const PROVEN: [&str; 15] = ["ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CVAF1", "JCOL", "MPAL6", "N9XJ6", "NGIC9", "NGICA", "P3MA", "PYAF2", "RZASA", "RZAU1"];
+/// Families whose every image passes the verdict: V2's eleven; MPAL6, PYAF2, RZASA and RZAU1 since
+/// the LSI D echo (Hx-D, V3d); the eight families of the eecanalyzer import (V3e).
+const PROVEN: [&str; 23] = [
+    "ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CRAJ0", "CVAE7", "CVAF1", "JCOL", "KMAK6", "MPAL6", "N9XJ6", "NGIC9", "NGICA", "P3MA", "PYAF2", "RVAF3", "RVAFB", "RYAF0", "RYAK1",
+    "RYAL0", "RZASA", "RZAU1",
+];
 
 fn catalog() -> Vec<String> {
     let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("the catalogue");

@@ -22,7 +22,7 @@ here. The table describes the collection as it was imported.
 | Path (until 2026-11-23) | Contents |
 |---|---|
 | `eec-iv/<source>/…` | **113 unique EEC-IV (8061, single-bank) images** (~100 distinct catch-code names). 56 KB (file offset 0 = 0x2000) unless noted. 32 KB = 0x2000–0x9FFF. 8 KB = early strategy. |
-| `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images until 2026-11-23 (52 since 2026-11-25, below): 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
+| `eec-v/<source>/…` | 51 EEC-V (8065 multi-bank) images until 2026-11-23 (52 since 2026-11-25 and 76 with the eecanalyzer folders, below): 114,688 B (2×56 KB banks) and 262,144 B. Not checked by `validate_bin.py`; the emulator maps all 39 by content and their code checksum sums to 0 (2026-11-20, `emulator/docs/plans/eec-v.md` Proof 2). The 11 `pcmhacking/` images added 2026-11-23 map and sum to 0 too (FACT, `tests/eec_v.rs`). |
 | `unknown-layout/` | 3× 90,112 B (HWAD 6DBD/6DNB, NVMG8 6DFD): FF fill, `FF FA` first at 0x8000. Unclassified. Plus 1 EEC-V image the emulator cannot map (2026-11-23, see below): `pcmhacking/12ND … (NGIC9N6).bin`. |
 | `catalog.tsv` | One row per file: family, path, size, **sha256**, validation result, flags, **exact source URL** (owner-supplied files say where they came from and that the URL was not recorded) |
 | `skipped.tsv` | Files deliberately not imported, with the reason (layout duplicates, modified working copies, corrupt) |
@@ -60,6 +60,43 @@ here. The table describes the collection as it was imported.
 | `eec-v/eecforum/RUTH/RUTH.bin` | ATAFFE2 | eecv-ATAFF (new group). Supplied as 221,184 B (sha256 e247ad26…5b3b): banks 0, 1, 8, 9 stored as 56, 48, 56 and 56 KB slots (bank 1 only 0x2000-0xDFFF). The repo copy is padded with FF to the 4 × 64 KB layout of the other 256 KB images (each bank at 0x2000 of its block; bank 1 0xE000-0xFFFF is FF). It maps [0, 1, 8, 9] and its code checksum sums to 0 (FACT, run). That the missing bank-1 top 8 KB was blank on the module is INFERENCE. |
 
 Since 2026-11-23 the group ledgers (`../../<NAME>/group.toml`) list all 12 new EEC-V images, so `tools/strategy-catalog/gen.py` lists no ungrouped EEC-V row. Their census blocks are in `emulator/docs/plans/evidence/eec-v/scan-all.txt` and `survey.txt`.
+
+## 2026-11-25 addition (eecanalyzer EEC-V folders, EEC-V V3e)
+
+24 images from the eecanalyzer free strategies page ([EA] in the catalogue), the folders `eec-v.md` §4 listed as not imported, plus the CVAF1 folder (13 images new to the repo). Downloaded 2026-11-25 as plain data files. Every one is a 216 KB dump (banks 0, 1, 9, 8 in 56, 48, 56, 56 KB slots, bank 1 only 0x2000-0xDFFF) except `CHH3.bin` and `JRX0.BIN` (224 KB: banks 0, 1, 9, 8 in four 56 KB slots). The bank of each slot is FACT by content: bank 1's header `27 FE 0C 20`, bank 8's `FF FA` and a jump, the VID text at bank 9's 0xFF06, and the remaining `FF FA 27 FE` slot is bank 0; the code checksum sums to 0 under that map (the loader's own sum, with the map given) and the slot lengths fit no other short bank. As RUTH and PYAF2 were, each repo copy puts every bank at 0x2000 of a 64 KB block in bank order [0, 1, 8, 9], FF elsewhere; each then loads by detection with no map, its code checksum sums to 0 and its identity verdict is ok (FACT, run of the emulator's loader and identity on all 24). Keys: CVAF1's 13 share CVAF1's key; CRAJ0 (2) and CVAE7 (3) one each; KMAK6, RVAF3, RVAFB, RYAF0, RYAK1, RYAL0 one image each. `KGU2.BIN` held a full VIN at 9:FF80 (its check digit holds); positions 12-17 (9:FF8B-FF90) are `*` in the repo copy, outside every checksum range, as for PYAF2.
+
+| Image | VID (hardware-id) | Ledger, download |
+|---|---|---|
+| `CRAJ0/roms/AOL3.BIN` | CRAJ0M8 (F8ZFAED) | CRAJ0 (new ledger). 216 KB, sha256 f15a64ff…c1ff |
+| `CRAJ0/roms/LAQ2.BIN` | CRAJ0P2 (F8ZFHC) | CRAJ0 (new ledger). 216 KB, sha256 b6763e4f…4c90 |
+| `CVAE7/roms/CVAE7F8.BIN` | CVAE7F8 (YR3FJA) | CVAE7 (new ledger). 216 KB, sha256 a72487a1…0d41 |
+| `CVAE7/roms/CVAE7R5.BIN` | CVAE7R5 (YR3FHC) | CVAE7 (new ledger). 216 KB, sha256 0f700640…c7d5 |
+| `CVAE7/roms/KGU2.BIN` | CVAE7R5 (YR3FHC) | CVAE7 (new ledger). 216 KB, sha256 41d40816…44c6; VIN serial (9:FF8B-FF90) redacted |
+| `CVAF1/roms/BNQ0.BIN` | CVAF1AX (YR3FCA) | CVAF1. 216 KB, sha256 22970b93…89a0 |
+| `CVAF1/roms/BTB2.BIN` | CVAF1C3 (XR3FUC) | CVAF1. 216 KB, sha256 a6cf8cc2…4c89 |
+| `CVAF1/roms/CHH2.BIN` | CVAF1CX (XR3FVC) | CVAF1. 216 KB, sha256 c86bfd1e…c9c8 |
+| `CVAF1/roms/CHH3.bin` | CVAF1CX (XR3FVC) | CVAF1. 224 KB, sha256 cca1bc15…17c2 |
+| `CVAF1/roms/DER2.BIN` | CVAF1CY (XR3FXC) | CVAF1. 216 KB, sha256 14ac3741…de69 |
+| `CVAF1/roms/DVA0.BIN` | CVAF1A3 (XU7AAAA) | CVAF1. 216 KB, sha256 19e4566f…ffde |
+| `CVAF1/roms/EPM2.BIN` | CVAF1CZ (XR3FYC) | CVAF1. 216 KB, sha256 8e1ee592…1c44 |
+| `CVAF1/roms/JRX0.BIN` | CVAF1A4 (YR3FEA) | CVAF1. 224 KB, sha256 b12f0e09…69ba |
+| `CVAF1/roms/MEZ0.BIN` | CVAF1B6 (XU7AADA) | CVAF1. 216 KB, sha256 be4e0468…a027 |
+| `CVAF1/roms/QOO0.BIN` | CVAF1AW (YU7ACNA) | CVAF1. 216 KB, sha256 76d12605…5087 |
+| `CVAF1/roms/RBX0.BIN` | CVAF1B5 (YR3FBA) | CVAF1. 216 KB, sha256 09e512dc…c239 |
+| `CVAF1/roms/XUG0.BIN` | CVAF1A6 (XU7AACA) | CVAF1. 216 KB, sha256 4ed9cfe8…b96f |
+| `CVAF1/roms/YCW0.BIN` | CVAF1B3 (XU7AABA) | CVAF1. 216 KB, sha256 ee8cffb8…72f8 |
+| `KMAK6/roms/KKMAK6.bin` | KMAK6Z2 (98ABZJ) | KMAK6 (new ledger). 216 KB, sha256 e895636e…2dc4 |
+| `RVAF3/roms/TDC0.BIN` | RVAF3C8 (1U7ABVA) | RVAF3 (new ledger). 216 KB, sha256 335c1653…dfba |
+| `RVAFB/roms/KSG2.BIN` | RVAFBB4 (1R3AAC) | RVAFB (new ledger). 216 KB, sha256 5dc9d941…c3a5 |
+| `RYAF0/roms/MHS2.BIN` | RYAF0T3 (2R3ACC) | RYAF0 (new ledger). 216 KB, sha256 0c76f591…b2ad |
+| `RYAK1/roms/LUF2.BIN` | RYAK1Z4 (3R3AEC) | RYAK1 (new ledger). 216 KB, sha256 e960eef0…5c71 |
+| `RYAL0/roms/LUF4.BIN` | RYAL0M3 (3R3AEE) | RYAL0 (new ledger). 216 KB, sha256 c68079bf…2cb1 |
+
+Not imported, and why (`skipped.tsv`):
+- `CVAF1/DNL0.BIN`: the calibration of `CVAF1/roms/DNL0_256k.bin` (calibration id c0eaf116024452ff) in the 216 KB layout.
+- `CRAI8/BAI2 .bin` (224 KB): not a slot dump; its bank starts are at 0x2000, 0x12000, 0x22000 and 0x32000, a 256 KB dump cut at 0x38000, with no VID; no bank order sums its code checksum to 0.
+- `CRAIC/FAU2.BIN` (224 KB): its first slot holds 16 stray bytes and then bank 8 moved up by 0x10; its VID text reads CRAI8RG.
+- `VHAF7/XLE8.BIN` (224 KB): no bank order sums its code checksum to 0, and it has no VID text (also noted under the 4.0 SOHC hunt below).
 
 ## 2026-11-25 addition (4.0 SOHC hunt)
 

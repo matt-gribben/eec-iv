@@ -60,8 +60,9 @@ fn cvaf1_members_share_one_key() {
     if k.is_empty() {
         return;
     }
-    assert_eq!(members("CVAF1").len(), 3);
-    assert_eq!(k.len(), 1, "the 3 CVAF1 members");
+    // 3 since 2026-11-23, and 13 eecanalyzer images since 2026-11-25 (V3e).
+    assert_eq!(members("CVAF1").len(), 16);
+    assert_eq!(k.len(), 1, "the 16 CVAF1 members");
 }
 
 /// JCOL patches CVAF1's code (key-census.md §1.2), so it has a key of its own.
@@ -109,12 +110,12 @@ fn remapped_image_keeps_its_key() {
 /// reaches every bank's code it can from the vectors.
 #[test]
 fn every_banked_image_gets_a_key() {
-    let mut images: Vec<String> = ["ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CVAF1", "JCOL", "MPAL6", "N9XJ6", "N9XL1", "NGIC9", "NGICA", "PYAF2", "RZASA", "RZAU1"].iter().flat_map(|f| members(f)).collect();
+    let mut images: Vec<String> = ["ATAFF", "CCAQA", "CDAN4", "CDAN6", "CQAB1", "CRAJ0", "CVAE7", "CVAF1", "JCOL", "KMAK6", "MPAL6", "N9XJ6", "N9XL1", "NGIC9", "NGICA", "PYAF2", "RVAF3", "RVAFB", "RYAF0", "RYAK1", "RYAL0", "RZASA", "RZAU1"].iter().flat_map(|f| members(f)).collect();
     if images.is_empty() {
         return;
     }
     images.push("P3MA/roms/P3M.bin".into());
-    assert_eq!(images.len(), 53);
+    assert_eq!(images.len(), 77);
     let mut all = BTreeSet::new();
     for rel in &images {
         let (k, id) = key_of(rel).unwrap();
@@ -122,9 +123,9 @@ fn every_banked_image_gets_a_key() {
         assert!(id.instructions >= 2000, "{rel}: {} instructions", id.instructions);
         all.insert(k);
     }
-    // NGIC9 (12), NGICA (2) and CVAF1 (3) collapse; CDAN4's 23 split by their code constants
-    // (key-census.md §1.2); the rest are one each.
-    assert!(all.len() >= 16 && all.len() <= 40, "{} keys", all.len());
+    // NGIC9 (12), NGICA (2), CVAF1 (16), CRAJ0 (2) and CVAE7 (3) collapse; CDAN4's 23 split by
+    // their code constants (key-census.md §1.2); the rest are one each.
+    assert!(all.len() >= 24 && all.len() <= 48, "{} keys", all.len());
 }
 
 // ------------------------------------------------------------------- V3d (T3): tables on banks

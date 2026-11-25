@@ -1,0 +1,70 @@
+schema = "ledger/1"
+
+# Strategy ledger for KMAK6 (8065 code), imported from the eecanalyzer EEC-V folder KMAK6 on 2026-11-25
+# (emulator/docs/plans/evidence/eec-v/build-plan.md V3e): a stub ledger (ledger-format.md section 14.7)
+# with the key of the 8065 walk by banks (EEC-V V3b). Edit this file, then regenerate the catalogue
+# with tools/strategy-catalog/gen.py.
+
+[identity]
+key        = "v3-6b978b4b1be9250d"
+strategy   = "KMAK6"
+reference  = "eecanalyzer-kkmak6"
+signature  = "code.sig"
+short_name = "KMAK6"
+label      = "INFERENCE"
+src        = "the eecanalyzer folder name KMAK6, S-EA, and the VID text of its images (KMAK6Z2 (KKMAK6.bin)), S-ROM, read as strategy KMAK6 plus a calibration suffix; key: the 8065 walk by banks (EEC-V V3b)"
+
+[members.eecanalyzer-kkmak6]
+image  = "roms/KKMAK6.bin"
+size   = 262144
+sha256 = "806d28538defb2355bfbe8d8a28ad603cc5045e75d09865a1b4746d9e5a6ac09"
+calibration        = "d63c6f070e2a0755"
+fingerprint        = "ck@none-reset12dd7c83b59385fd"
+definition_checked = false
+label  = "FACT"
+src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eecanalyzer folder KMAK6, S-EA; padded from 221184 B, S-EAI; VID text KMAK6Z2.HEX, hardware-id field 98ABZJ, S-ROM; key by the 8065 walk by banks"
+
+[sources]
+S-CAT = "ROM catalogue: research/09-calibrations/roms/public/catalog.tsv"
+S-EA = "EEC Analyzer free strategies: https://www.eecanalyzer.net/index.php/free-strategies-calibrations"
+S-EAI = "eecanalyzer EEC-V import: research/09-calibrations/roms/public/README.md"
+S-ROM = "Image bytes read directly: research/09-calibrations/<strategy folder>/roms/"
+S-EV = "EEC-V plan: emulator/docs/plans/eec-v.md"
+S-EVV = "EEC-V verdict file: emulator/docs/plans/evidence/eec-v/v2-verdict.tsv"
+
+[application.all]
+summary = "not researched (imported 2026-11-25)"
+vehicle = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+years = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+market = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+engine_code = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+displacement = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+valves = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+aspiration = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+transmission = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched; eecanalyzer gives no vehicle text [EA]" }
+
+[features]
+processor = { v = "8065", label = "FACT", src = "S-EV, S-ROM" }
+banks = { v = "4 banks; downloaded as KKMAK6.bin 221184 B with banks 0, 1, 9, 8 in file order [EAI]; the repo copy is 256 KB in bank order [0, 1, 8, 9], which the loader detects [CAT]", label = "FACT", src = "S-EAI, S-CAT" }
+checksum = { v = "sums to 0000 under the detected bank order [0, 1, 8, 9] (the loader's code checksum) [EAI] | catalogue: '8065 multi-bank (not validated)' [CAT]", label = "CONFLICT", src = "S-EAI, S-CAT" }
+box_code = { v = "VID hardware-id field: 98ABZJ (KKMAK6.bin)", label = "FACT", src = "S-ROM" }
+cylinders = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+ignition = { label = "UNKNOWN", src = "S-EV", note = "UNKNOWN in the ROM (no 8065 HSO model yet)" }
+fuel_metering = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+dcl = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: no window scan run on this image" }
+duce = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: no window scan run on this image" }
+pats = { label = "UNKNOWN", src = "S-EA", note = "UNKNOWN: not researched" }
+
+[catalogue]
+family = "EEC-V"
+row = 73
+section = "eecv"
+strategy_name = { v = "KMAK6 (the eecanalyzer folder name; VID text KMAK6Z2.HEX read as strategy KMAK6 plus a calibration suffix)", label = "INFERENCE", src = "S-EA, S-ROM" }
+catch_codes = { v = "KKMAK6 (file names on eecanalyzer; no list ties them to catch codes)", label = "INFERENCE", src = "S-EA" }
+emulator_support = { v = "EEC-V V2 and V3: 8065 interrupts (40 sources), master and alternate timers, watchdog, HSO CAM, HSI FIFO, timed A/D and the DUCE HLOS countdown modelled; the image passes the 8065 health verdict over 2M instructions from reset (tests/eec_v_verdict.rs) [EVV]; a strategy key from the walk by banks; no definition, plant or self-test decode", label = "FACT", src = "S-EVV" }
+notes = [
+  "Imported 2026-11-25 from eecanalyzer's free EEC-V folder KMAK6 [EA]; the download layout and the padding are in roms/public/README.md [EAI].",
+]
+
+[profile]
+capabilities = []
