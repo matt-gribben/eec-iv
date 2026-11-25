@@ -277,10 +277,15 @@ fn declared_capability_needs_its_fields() {
         let input = if s == "vcal" { "vcal_counts" } else { "vpwr_volts_per_count" };
         cases.push((remove_key(t, "signals", s), Capability::Engine, format!("signal.{s} with plant.inputs.{input}")));
     }
-    for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve"), ("injector_offset", "injectors.dead_time")] {
+    for (f, role) in [("maf", "maf.curve"), ("thermistor", "thermistor.curve")] {
         let no_role = remove_key(&remove_key(t, &format!("function.{f}"), "role"), &format!("function.{f}"), "axes");
         cases.push((no_role, Capability::Engine, format!("a function with role {role}")));
     }
+    // The dead time is optional since the RUTH engine profile (an EEC-V module with no dead-time
+    // function): without it the engine loads and the plant takes none.
+    let no_dead = remove_key(&remove_key(t, "function.injector_offset", "role"), "function.injector_offset", "axes");
+    let e = parse(&no_dead).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert!(e.dead_time.is_none() && e.injector_dead_time(12.0) == 0.0);
     for (role, kind) in PHASE_ROLES {
         cases.push((remove_key(t, "phase", role), Capability::Phase, format!("phase.{role} naming a {kind} entry")));
     }
@@ -1189,9 +1194,10 @@ fn maf_zero_flow_counts_defaults_to_117() {
         let (want, got) = (gufb.maf_counts(u), e.maf_counts(u));
         assert!(got == want || (want, got) == (117, 16), "at {u}: {got}, GUFB {want}");
     }
-    for v in ["1024", "-1"] {
+    // 0-65535: an MAF on an 8065's converter channel reads the converter word.
+    for v in ["65536", "-1"] {
         let t = edit(text(), VCAL_LINE, &format!("maf_zero_flow_counts = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}\n{VCAL_LINE}"));
-        refused(&t, "plant.inputs.maf_zero_flow_counts", "outside 0-1023");
+        refused(&t, "plant.inputs.maf_zero_flow_counts", "outside 0-65535");
     }
 }
 

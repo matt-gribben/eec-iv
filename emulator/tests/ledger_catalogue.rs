@@ -108,9 +108,10 @@ fn catalogue_ledgers_load() {
     let all_eecv: Vec<&StrategyLedger> = reg.ledgers.iter().filter(|l| is_eecv(l)).map(|l| &**l).collect();
     for l in &all_eecv {
         assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
-        // RUTH's (ATAFF) carries its definitions since EEC-V V3; the others are stubs.
+        // RUTH's (ATAFF) carries its definitions since EEC-V V3 and its engine profile since it
+        // runs on the engine plant; the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
-        let want: &[&str] = if l.strategy == "ATAFF" { &["definition"] } else { &[] };
+        let want: &[&str] = if l.strategy == "ATAFF" { &["definition", "bench", "engine"] } else { &[] };
         assert_eq!(caps, want, "{}", l.source);
     }
     // The 8 ledgers of the eecanalyzer import (EEC-V V3e) were never groups: no alias, and a
@@ -344,7 +345,13 @@ fn stubs_change_no_gate() {
         (Capability::Bench, Command::Plant(PlantKind::Bench)),
     ] {
         let why = dir.execute(cmd).unwrap_err();
-        assert_eq!(why.contains("not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("), any1.profile.has(c), "{c}: {why}");
+        // RUTH (ATAFF) declares bench and engine too, so those lists name it.
+        let list = if matches!(c, Capability::Engine | Capability::Bench) {
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+        } else {
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+        };
+        assert_eq!(why.contains(list), any1.profile.has(c), "{c}: {why}");
     }
     // `ledger` names the stub and, from the related search, GUFB.
     let l = dir.ledger_value().unwrap();

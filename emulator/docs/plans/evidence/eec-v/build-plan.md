@@ -284,6 +284,12 @@ RUTH can run by then, so its profile is traced by running it, not only from the 
     target-AFR word 0x120C (about AFR × 2304, INFERENCE).
   - **Open:** `[readings]`, `[self_test]`, `[phase]`, V5.3 (spark follows its table), the rev and
     fuel cuts, both banks' loops separately, RUTH's own HEGO switch point, and the shots.
+  - **Follow-up, multi-spark band:** RUTH adds +2048 µs up to R77 < 1:3EEE = 0x1388 (1250 rpm;
+    ATAFF-v5r §2.2), and the plant refuses multi-spark from 1200 rpm (`EdisParams::msd_max_rpm`, a
+    default: the sources say 1000, 1200 or 1800). Between 1200 and 1250 rpm the plant would
+    reject RUTH's SAWs and fall back to LOS. Add `[plant.ignition] msd_max_rpm` (RUTH at least
+    1250, INFERENCE: its calibration is matched to its own stage) in this build, before V5.3's
+    sweep crosses the band.
 
 ### 0.6 AGENTS.md: the findings each build fixes (owner decision, interleave)
 
