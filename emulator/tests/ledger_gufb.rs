@@ -328,11 +328,11 @@ fn pins_and_constants_equal_the_frozen_rust() {
     // engine.rs:1162 read AM1 and AM2 as BIDI bits 3 and 4 (pins since EDIS E4 S6).
     assert_eq!((e.am1, e.am2), (Some(eec_emu::ledger::Pin::Bidi(3)), Some(eec_emu::ledger::Pin::Bidi(4))));
     assert_eq!(e.inj_cylinders, None);
-    // IoMap::a9l(): the V8's fuel banks (EngineGeometry::v8_a9l().bank_of).
+    // IoMap::a9l(): the V8's fuel banks (EngineGeometry::standard(8, 4.94).bank_of).
     let io = e.io_map();
     assert_eq!((io.pip_hsi, io.idm_hsi, io.spark_hso), (0, 7, 5));
     assert_eq!(io.inj_hso, [6, 7, 0, 1, 4, 2, 3, 8]);
-    assert_eq!(io.inj_bank, eec_emu::ignition::EngineGeometry::v8_a9l().bank_of);
+    assert_eq!(io.inj_bank, eec_emu::ignition::EngineGeometry::standard(8, 4.94).unwrap().bank_of);
     assert_eq!(io.inj_bank, [0, 0, 0, 0, 1, 1, 1, 1]);
     assert_eq!(e.pips_per_rev, 4);
     // Plant inputs: engine.rs drive_inputs literals and EngineConfig defaults.

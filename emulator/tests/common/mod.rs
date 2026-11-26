@@ -109,7 +109,7 @@ pub fn session() -> Session {
 
 /// GUFB's engine configuration on the default vehicle.
 pub fn engine_config() -> EngineConfig {
-    EngineConfig::for_ledger(gufb_ref())
+    EngineConfig::for_ledger(gufb_ref()).expect("GUFB links the 5.0 engine file")
 }
 
 /// The engine for GUFB.

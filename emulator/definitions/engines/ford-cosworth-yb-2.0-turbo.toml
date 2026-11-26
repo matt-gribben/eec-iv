@@ -66,6 +66,20 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 1.993, unit = "L", label = "FACT", src = "geometry.displacement 1993 cm3" }
+injector_low_flow   = { v = 3.75, unit = "g/s", label = "INFERENCE", src = "ANTI's two injector slopes are equal (18707), so one slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands (research anti-definition/profile-trace.md 11)" }
+injector_flow       = { v = 3.75, unit = "g/s", label = "INFERENCE", src = "ANTI's two injector slopes are equal (18707), so one slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands (research anti-definition/profile-trace.md 11)" }
+injector_breakpoint = { v = 0.0, unit = "g", label = "INFERENCE", src = "ANTI's two injector slopes are equal (18707), so one slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands (research anti-definition/profile-trace.md 11)" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+
 [sources]
 S-WIKI-ESC   = "https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"
 S-WIKI-YB    = "https://en.wikipedia.org/wiki/Cosworth_YB_engine"

@@ -8,7 +8,7 @@
 mod common;
 
 use eec_emu::defs::{Doc, Value};
-use eec_emu::engine::{DashboardReadings, ENGINES, EngineMode, EngineSim};
+use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim};
 use eec_emu::harness;
 use eec_emu::ledger::StrategyLedger;
 use eec_emu::machine_with_rom;
@@ -33,27 +33,46 @@ fn engine() -> EngineSim {
     EngineSim::for_ledger(any1()).expect("ANY1 declares engine")
 }
 
-/// Each compiled-in engine's cylinders, firing order, banks and displacement are its definition
-/// file's (`definitions/engines/<id>.toml`; banks there count from 1, here from 0), the
-/// displacement within 0.5 % (the 5.0 HO's 4.94 l against the file's 4942 cm³). GUFB and ANY1
-/// link the two engines the table holds.
+/// Every engine a library ledger links loads from its definition file at run time (boost plan
+/// B1, AGENTS.md rule 2), and holds the numbers the compiled table held before (so every golden
+/// stands): the plant's displacement within 0.5 % of the file's measured one (the 5.0 HO's 4.94 l
+/// against its 4942 cm³), and the four engines' injectors, thermostat, TP counts, stoich and
+/// RPM ceiling as they were. No engine value is compiled in: the old literals are gone from the
+/// plant's source.
 #[test]
-fn engine_constants_match_their_definition_files() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("definitions/engines");
-    for (id, k) in ENGINES {
-        let text = std::fs::read_to_string(root.join(format!("{id}.toml"))).unwrap_or_else(|e| panic!("{id}: {e}"));
-        let d = Doc::parse(&text, id).unwrap_or_else(|r| panic!("{id}: {r}"));
-        let ints = |p: &str| -> Vec<i64> {
-            match d.field(p).and_then(|f| f.v.clone()) {
-                Some(Value::Array(a)) => a.iter().map(|v| if let Value::Int(i) = v { *i } else { panic!("{id} {p}: {v:?}") }).collect(),
-                other => panic!("{id} {p}: {other:?}"),
-            }
-        };
-        assert_eq!(d.field("geometry.cylinders").unwrap().v, Some(Value::Int(k.firing_order.len() as i64)), "{id}: cylinders");
-        assert_eq!(ints("geometry.firing_order"), k.firing_order.iter().map(|&c| c as i64).collect::<Vec<_>>(), "{id}: firing order");
-        assert_eq!(ints("geometry.bank_of_cylinder"), k.bank_of.iter().map(|&b| b as i64 + 1).collect::<Vec<_>>(), "{id}: banks");
+fn engine_files_load_and_match_the_goldens() {
+    let lib = common::library();
+    let mut seen = std::collections::BTreeSet::new();
+    for l in lib.ledgers.iter().filter(|l| l.profile.engine.is_some()) {
+        let k = eec_emu::engine::plant_def_for(l).unwrap_or_else(|e| panic!("{}: {e}", l.source));
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("definitions/engines");
+        let text = std::fs::read_to_string(root.join(format!("{}.toml", k.id))).unwrap();
+        let d = Doc::parse(&text, &k.id).unwrap();
+        assert_eq!(d.field("geometry.cylinders").unwrap().v, Some(Value::Int(k.firing_order.len() as i64)), "{}: cylinders", k.id);
         let litres = d.field("geometry.displacement").unwrap().si().unwrap() * 1e3;
-        assert!((k.displacement_l / litres - 1.0).abs() <= 0.005, "{id}: {} l against the file's {litres} l", k.displacement_l);
+        assert!((k.displacement_l / litres - 1.0).abs() <= 0.005, "{}: {} l against the file's {litres} l", k.id, k.displacement_l);
+        seen.insert(k.id.clone());
+    }
+    assert!(seen.len() >= 5, "{seen:?}");
+    let k = |id: &str| eec_emu::defs::PlantDef::find(&[std::path::Path::new(env!("CARGO_MANIFEST_DIR"))], id).unwrap();
+    let was = |k: &eec_emu::defs::PlantDef| (k.firing_order.clone(), k.bank_of.clone(), k.displacement_l, k.injector_low_gps, k.injector_gps, k.injector_breakpoint_g);
+    assert_eq!(was(&k("ford-302-ho-1989")), (vec![1, 3, 7, 2, 6, 5, 4, 8], vec![0, 0, 0, 0, 1, 1, 1, 1], 4.94, 3.289, 2.475, 3.447e-3));
+    assert_eq!(was(&k("ford-cologne-4.0-ohv-1993")), (vec![1, 4, 2, 5, 3, 6], vec![0, 0, 0, 1, 1, 1], 4.0, 2.599, 2.468, 4.877e-3));
+    #[allow(clippy::approx_constant)]
+    let essex = (vec![1, 4, 2, 5, 3, 6], vec![0, 0, 0, 1, 1, 1], 3.797, 6.28, 4.262, 9.22e-3);
+    assert_eq!(was(&k("ford-essex-3.8-sc-1994")), essex);
+    assert_eq!(was(&k("ford-cosworth-yb-2.0-turbo")), (vec![1, 3, 4, 2], vec![0, 0, 0, 0], 1.993, 3.75, 3.75, 0.0));
+    for id in ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo"] {
+        let k = k(id);
+        assert_eq!((k.thermostat_open_c, k.thermostat_full_c, k.tp_closed, k.tp_wot, k.stoich, k.max_rpm), (89.0, 100.0, 176, 900, 14.64, 6400.0), "{id}");
+    }
+    // The plant's source holds none of the old engine numbers.
+    for f in ["src/engine.rs", "src/ignition.rs", "src/cycle.rs"] {
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
+        let code: String = src.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+        for lit in ["3.289", "2.475", "3.447e-3", "2.599", "2.468", "4.877e-3", "6.28,", "4.262", "9.22e-3", "14.64", "max_rpm: 6400", "thermostat_open_c: 89", "tp_closed: 176"] {
+            assert!(!code.contains(lit), "{f} holds the engine constant {lit}");
+        }
     }
     let link = |l: &StrategyLedger| l.description.applications.iter().find_map(|a| a.engine()).map(str::to_string);
     assert_eq!(link(common::gufb()).as_deref(), Some("ford-302-ho-1989"));

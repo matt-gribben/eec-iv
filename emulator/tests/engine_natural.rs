@@ -25,7 +25,7 @@ fn run_hash(rel: &str) -> Option<u64> {
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let steps = ["ambient 20", "warmup 1", "engine-temp 88", "start", "wait 10", "hold 2500", "throttle 50", "wait 15", "throttle 0", "wait 10", "hold off", "wait 25"];
     let mut h = 0xcbf2_9ce4_8422_2325u64;
-    let mut sample = |s: &Session, h: &mut u64| {
+    let sample = |s: &Session, h: &mut u64| {
         let e = s.engine().expect("the engine plant");
         let p = &s.cpu().unwrap().bus.periph;
         // The fields `EngineState` had before the boost build, by name, so a field it adds

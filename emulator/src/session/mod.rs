@@ -1224,6 +1224,15 @@ impl Session {
             PlantKind::Engine => Some(self.need(Capability::Engine, "plant engine", HINT)?),
         };
         let ledger = self.img().ledger.clone();
+        // The engine plant needs the engine file the ledger links (no link, no plant): built
+        // before the old plant leaves, so a refusal changes nothing.
+        let engine = match (kind, &ledger) {
+            (PlantKind::Engine, Some(l)) if self.st().plant.kind() != kind => {
+                crate::engine::plant_def_for(l).map_err(|e| format!("plant engine: {e}"))?;
+                EngineSim::for_ledger(l)
+            }
+            _ => None,
+        };
         let st = self.st_mut();
         if st.plant.kind() != kind {
             match &mut st.plant {
@@ -1255,7 +1264,7 @@ impl Session {
                     }
                     Plant::Bench(BenchPlant::from_profile(bench))
                 }
-                PlantKind::Engine => Plant::Engine(Box::new(EngineSim::for_ledger(ledger.as_ref().expect("declared")).expect("declared"))),
+                PlantKind::Engine => Plant::Engine(Box::new(engine.expect("checked above"))),
             };
             // The new plant learns where the key is (build plan D19).
             st.plant.set_supply(st.power.supply());

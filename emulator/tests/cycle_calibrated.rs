@@ -45,7 +45,7 @@ fn wot(pre: &EnginePre, rpm: f64, ve: f64, lambda: f64, octane: f64) -> CycleIn 
         spark_btdc: 0.0,
         octane,
         t_wall: 450.0,
-        fuel: FuelProps::GASOLINE,
+        fuel: FuelProps::gasoline(),
     }
 }
 
@@ -61,7 +61,7 @@ fn idle(spark: f64) -> CycleIn {
         spark_btdc: spark,
         octane: 87.0,
         t_wall: 450.0,
-        fuel: FuelProps::GASOLINE,
+        fuel: FuelProps::gasoline(),
     }
 }
 
@@ -284,7 +284,7 @@ fn lambda_and_dilution_sweeps() {
     // Part load 2000 rpm, 60 kPa-equivalent charge (VE 0.8), residual/EGR sweep at MBT.
     let rows = [(0.05, 30.5, 5.87, 75.0), (0.10, 32.0, 5.86, 78.0), (0.15, 34.0, 5.83, 82.0), (0.20, 37.0, 5.78, 88.0), (0.25, 43.0, 5.68, 100.0), (0.30, 54.5, 5.46, 124.0)];
     for (xr, s, imep, burn) in rows {
-        let op = CycleIn { rpm: 2000.0, m_air: pre.fresh_air_kg(0.8, 60e3, T_MAN), lambda: 1.0, xr, t_fresh: 330.0, t_res: 900.0, spark_btdc: 0.0, octane: 91.0, t_wall: 450.0, fuel: FuelProps::GASOLINE };
+        let op = CycleIn { rpm: 2000.0, m_air: pre.fresh_air_kg(0.8, 60e3, T_MAN), lambda: 1.0, xr, t_fresh: 330.0, t_res: 900.0, spark_btdc: 0.0, octane: 91.0, t_wall: 450.0, fuel: FuelProps::gasoline() };
         let (got_s, o) = mbt(&pre, &op);
         assert_eq!(got_s, s, "xr {xr}: MBT");
         printed(o.imep_g_bar(), imep, 2, &format!("xr {xr}: IMEPg"));

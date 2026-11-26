@@ -31,25 +31,17 @@ pub struct EngineGeometry {
 }
 
 impl EngineGeometry {
-    /// The A9L engine: Ford 5.0 HO V8, firing order 1-3-7-2-6-5-4-8 (FACT: the DAI EDIS-8 pairs
-    /// 1&6, 3&5, 7&4, 2&8 are this order), cylinders 1-4 on bank 1 and 5-8 on bank 2, 4.94 L.
-    pub fn v8_a9l() -> EngineGeometry {
-        EngineGeometry { firing_order: vec![1, 3, 7, 2, 6, 5, 4, 8], bank_of: vec![0, 0, 0, 0, 1, 1, 1, 1], displacement_l: 4.94 }
-    }
-
     /// The usual Ford geometry for `cylinders` (4, 6 or 8) at `displacement_l`:
     /// - 4: 1-3-4-2, one bank (INFERENCE: standard Ford inline-4 order);
     /// - 6: 1-4-2-5-3-6, cylinders 1-3 and 4-6 (INFERENCE: Cologne V6 order; unchecked for the
     ///   BOA 2.9 24V);
-    /// - 8: [`EngineGeometry::v8_a9l`]'s order and banks.
+    /// - 8: 1-3-7-2-6-5-4-8, cylinders 1-4 and 5-8 (INFERENCE: the Ford V8 order; the DAI
+    ///   EDIS-8 coil pairs 1&6, 3&5, 7&4, 2&8 are this order).
     pub fn standard(cylinders: u8, displacement_l: f64) -> Option<EngineGeometry> {
         let (firing_order, bank_of) = match cylinders {
             4 => (vec![1, 3, 4, 2], vec![0; 4]),
             6 => (vec![1, 4, 2, 5, 3, 6], vec![0, 0, 0, 1, 1, 1]),
-            8 => {
-                let g = EngineGeometry::v8_a9l();
-                (g.firing_order, g.bank_of)
-            }
+            8 => (vec![1, 3, 7, 2, 6, 5, 4, 8], vec![0, 0, 0, 0, 1, 1, 1, 1]),
             _ => return None,
         };
         Some(EngineGeometry { firing_order, bank_of, displacement_l })
@@ -1373,7 +1365,7 @@ mod tests {
             assert_eq!(g.event_deg() * n as f64, 720.0);
         }
         assert!(EngineGeometry::standard(5, 2.5).is_none());
-        let v8 = EngineGeometry::v8_a9l();
+        let v8 = EngineGeometry::standard(8, 4.94).unwrap();
         assert_eq!((v8.bank(1), v8.bank(4), v8.bank(5), v8.bank(8)), (0, 0, 1, 1));
         assert_eq!(v8.cyl_of_event(9), 3);
     }
@@ -1410,7 +1402,7 @@ mod tests {
     /// With no SPOUT the TFI fires at every PIP rise, at the rise's 10° BTDC.
     #[test]
     fn tfi_without_spout_fires_at_the_pip_rise() {
-        let g = EngineGeometry::v8_a9l();
+        let g = EngineGeometry::standard(8, 4.94).unwrap();
         let mut crank = Crank::new();
         let mut ign = Ignition::Tfi(TfiModel::new(TfiParams::default()));
         let mut out = IgnOut::default();

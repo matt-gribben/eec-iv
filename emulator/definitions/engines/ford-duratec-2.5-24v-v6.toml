@@ -51,11 +51,6 @@ label = "UNKNOWN"
 [fuel]
 octane_required = { v = 95, unit = "RON", label = "INFERENCE", src = "S-WM97-ZSPEC 'Fuel | Premium 95 RON unleaded' is the Zetec-E page of the same manual; the 2.5 page (S-WM97-25SPEC) gives no fuel grade. The V6 has a '24 - Service plug (octane adjustment)' (S-WM97-25DESC), so a lower grade is allowed with the plug changed" }
 
-[injectors]
-low_flow   = { v = 2.33, unit = "g/s", label = "INFERENCE", src = "fitted on the RUTH (ATAFF) engine run 2026-11-25 so the fuel the plant delivers is the fuel RUTH commands: at warm idle its target word 0x120C reads about AFR x 2304 (11.9 to 13.0 open loop as the after-start enrichment decays, 33,700 = 14.6 in closed loop), and at 2.4 g/s the plant ran 3 percent richer than that in both; one slope" }
-flow       = { v = 2.33, unit = "g/s", label = "INFERENCE", src = "fitted on the RUTH (ATAFF) engine run 2026-11-25 so the fuel the plant delivers is the fuel RUTH commands: at warm idle its target word 0x120C reads about AFR x 2304 (11.9 to 13.0 open loop as the after-start enrichment decays, 33,700 = 14.6 in closed loop), and at 2.4 g/s the plant ran 3 percent richer than that in both; one slope" }
-breakpoint = { v = 0, unit = "g", label = "INFERENCE", src = "one slope: no breakpoint" }
-
 [friction]
 model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
 a       = { v = 0.45, unit = "bar", label = "INFERENCE", src = "prototype value: docs/plans/evidence/engine-physics/proto.rs:452 gives the Duratec cf (0.45, 0.006, 0.05, 0.0010), as ford-cosworth-boa-2.9-24v.toml takes its 0.50 from proto.rs:451; not fitted to an idle balance. The calibrated Duratec rows (tests/cycle_calibrated.rs:176-177) ran the 5.0's fitted 0.810 instead" }
@@ -70,6 +65,20 @@ wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default (as the
 wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the other engine files)" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
+
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 2.543, unit = "L", label = "FACT", src = "geometry.displacement 2543 cm3 (S-WM97-25SPEC)" }
+injector_low_flow   = { v = 2.33, unit = "g/s", label = "INFERENCE", src = "fitted on the RUTH (ATAFF) engine run 2026-11-25 so the fuel the plant delivers is the fuel RUTH commands: at warm idle its target word 0x120C reads about AFR x 2304 (11.9 to 13.0 open loop as the after-start enrichment decays, 33,700 = 14.6 in closed loop), and at 2.4 g/s the plant ran 3 percent richer than that in both; one slope" }
+injector_flow       = { v = 2.33, unit = "g/s", label = "INFERENCE", src = "fitted on the RUTH (ATAFF) engine run 2026-11-25 so the fuel the plant delivers is the fuel RUTH commands: at warm idle its target word 0x120C reads about AFR x 2304 (11.9 to 13.0 open loop as the after-start enrichment decays, 33,700 = 14.6 in closed loop), and at 2.4 g/s the plant ran 3 percent richer than that in both; one slope" }
+injector_breakpoint = { v = 0.0, unit = "g", label = "INFERENCE", src = "fitted on the RUTH (ATAFF) engine run 2026-11-25 so the fuel the plant delivers is the fuel RUTH commands: at warm idle its target word 0x120C reads about AFR x 2304 (11.9 to 13.0 open loop as the after-start enrichment decays, 33,700 = 14.6 in closed loop), and at 2.4 g/s the plant ran 3 percent richer than that in both; one slope" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
 
 [sources]
 S-WM97-25SPEC = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01b_engine_2.5l/specifications/ (Mondeo 1997 workshop manual, 303-01B Engine 2.5L, specifications)"

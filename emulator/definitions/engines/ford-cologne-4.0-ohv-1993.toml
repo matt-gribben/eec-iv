@@ -64,6 +64,20 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as ford-cosworth-boa-2.9-24v.toml); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 4.0, unit = "L", label = "FACT", src = "geometry.displacement 4000 cm3" }
+injector_low_flow   = { v = 2.599, unit = "g/s", label = "INFERENCE", src = "no source gives the injector flow; ANY1's own slopes [0xC54E] = 12017 and [0xC54C] = 11409 in A9L's unit 2^-21 lb/s (20.63 and 19.59 lb/h; run inj_ref agrees to 0.3 %), breakpoint 4.877 mg from run inj_ref above 14.0 V (ANY1.md 11.1)" }
+injector_flow       = { v = 2.468, unit = "g/s", label = "INFERENCE", src = "no source gives the injector flow; ANY1's own slopes [0xC54E] = 12017 and [0xC54C] = 11409 in A9L's unit 2^-21 lb/s (20.63 and 19.59 lb/h; run inj_ref agrees to 0.3 %), breakpoint 4.877 mg from run inj_ref above 14.0 V (ANY1.md 11.1)" }
+injector_breakpoint = { v = 0.004877, unit = "g", label = "INFERENCE", src = "no source gives the injector flow; ANY1's own slopes [0xC54E] = 12017 and [0xC54C] = 11409 in A9L's unit 2^-21 lb/s (20.63 and 19.59 lb/h; run inj_ref agrees to 0.3 %), breakpoint 4.877 mg from run inj_ref above 14.0 V (ANY1.md 11.1)" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+
 [sources]
 S-WM94-FO     = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/tune-up_and_engine_performance_checks/firing_order/component_information/specifications/ (diagram Page-547001.png)"
 S-WM94-ROD    = "https://workshop-manuals.com/ford/explorer_2wd/v6-245_4.0l/engine_cooling_and_exhaust/engine/cylinder_block_assembly/connecting_rod_engine/component_information/specifications/general_specifications/"

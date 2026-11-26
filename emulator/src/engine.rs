@@ -14,7 +14,7 @@
 //!
 //! The engine's geometry (cylinders, firing order, banks, displacement) is in
 //! [`EngineConfig::geometry`]; the PIP rate follows from it. It comes from the engine the
-//! ledger's application links to ([`EngineConstants`]).
+//! ledger's application links to ([`plant_def_for`]).
 //!
 //! What the strategy is wired to and how it reads its sensors comes from the engine profile of
 //! its ledger ([`crate::ledger::EngineProfile`], held as [`EngineConfig::ledger`]): the PIP, IDM,
@@ -26,6 +26,7 @@
 //! matters.
 
 use crate::cpu::Cpu;
+use crate::defs::{EngineFileError, PlantDef};
 use crate::harness::{BenchPlant, InputModel};
 use crate::ledger::{AnalogIn, EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
@@ -396,199 +397,64 @@ impl EngineConfig {
     }
 }
 
-/// The physical engine an `[application.<id>] engine` link names (ledger-format §14.5), as far
-/// as the plant uses it: geometry, displacement and the injectors' two-slope flow model.
-///
-/// These constants are compiled in, not ledger data, and exist only while
-/// [`EngineDef::from_doc`](crate::defs::EngineDef::from_doc) refuses engine definition files with
-/// UNKNOWN fields (the 4.0 OHV's cam timing, manifold volume, friction and inertia). The
-/// geometry here repeats `definitions/engines/<id>.toml`; the test
-/// `engine_constants_match_their_definition_files` keeps the two copies equal.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EngineConstants {
-    /// Firing order, cylinder numbers from 1.
-    pub firing_order: &'static [u8],
-    /// Bank of each cylinder (index = cylinder number − 1), from 0.
-    pub bank_of: &'static [u8],
-    /// Swept volume, litres.
-    pub displacement_l: f64,
-    /// [`EngineConfig::injector_low_gps`], [`EngineConfig::injector_gps`] and
-    /// [`EngineConfig::injector_breakpoint_g`].
-    pub injector_low_gps: f64,
-    pub injector_gps: f64,
-    pub injector_breakpoint_g: f64,
-}
-
-impl EngineConstants {
-    pub fn geometry(&self) -> EngineGeometry {
-        EngineGeometry { firing_order: self.firing_order.to_vec(), bank_of: self.bank_of.to_vec(), displacement_l: self.displacement_l }
-    }
-
-    /// The constants of the first `[application.*] engine` link of `l` that [`ENGINES`] holds.
-    /// A ledger with no such link gets the first row, the 5.0 HO, as a stand-in (the engine is a
-    /// host fact the ledger does not state).
-    pub fn for_ledger(l: &StrategyLedger) -> &'static EngineConstants {
-        let linked = l.description.applications.iter().filter_map(|a| a.engine()).find_map(|id| ENGINES.iter().find(|(e, _)| *e == id));
-        &linked.unwrap_or(&ENGINES[0]).1
-    }
-}
-
-/// The engine the plant runs for a ledger: a compiled [`ENGINES`] row for an engine that has one,
-/// else the linked engine file (`definitions/engines/<id>.toml`) when it gives `[injectors]`,
-/// else the first row as the stand-in. The file path is the boost plan's D1 (the plant's
-/// constants from the engine file at load time); it starts with RUTH's Duratec 2.5, which has
-/// no row, so every engine with a row runs exactly as before.
-pub struct PlantEngine {
-    pub geometry: EngineGeometry,
-    pub injector_low_gps: f64,
-    pub injector_gps: f64,
-    pub injector_breakpoint_g: f64,
-}
-
-impl PlantEngine {
-    pub fn for_ledger(l: &StrategyLedger) -> PlantEngine {
-        let ids: Vec<&str> = l.description.applications.iter().filter_map(|a| a.engine()).collect();
-        let row = ids.iter().find_map(|id| ENGINES.iter().find(|(e, _)| e == id));
-        let file = || {
-            ids.iter().find_map(|id| {
-                let d = crate::defs::EngineDef::find_for(std::path::Path::new(&l.source), id).ok()?;
-                let inj = d.injectors?;
-                Some(PlantEngine {
-                    geometry: EngineGeometry {
-                        firing_order: d.firing_order.iter().map(|&c| c as u8).collect(),
-                        // The file numbers banks from 1, the plant from 0; one bank without the key.
-                        bank_of: d.bank_of_cylinder.as_ref().map_or_else(|| vec![0; d.cylinders as usize], |b| b.iter().map(|&n| n.saturating_sub(1) as u8).collect()),
-                        displacement_l: d.displacement_m3() * 1e3,
-                    },
-                    injector_low_gps: inj.low_flow_kg_s * 1e3,
-                    injector_gps: inj.flow_kg_s * 1e3,
-                    injector_breakpoint_g: inj.breakpoint_kg * 1e3,
-                })
-            })
-        };
-        match row {
-            Some((_, k)) => PlantEngine::row(k),
-            None => file().unwrap_or_else(|| PlantEngine::row(&ENGINES[0].1)),
+/// The engine a ledger's `[application.*] engine` link names, as the plant runs it: its engine
+/// file's `[geometry]` and `[plant]` ([`PlantDef`]), loaded when the plant is built. The file is
+/// found up the folders from the ledger's own file, then from the working folder. A ledger with
+/// no link, or whose linked file has no `[plant]`, gets no engine plant.
+pub fn plant_def_for(l: &StrategyLedger) -> Result<std::sync::Arc<PlantDef>, EngineFileError> {
+    let ids: Vec<&str> = l.description.applications.iter().filter_map(|a| a.engine()).collect();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let near = [std::path::Path::new(&l.source), cwd.as_path()];
+    let mut last = EngineFileError::NoLink;
+    for id in ids {
+        match PlantDef::find(&near, id) {
+            Ok(d) => return Ok(std::sync::Arc::new(d)),
+            Err(e) => last = e,
         }
     }
-
-    fn row(k: &EngineConstants) -> PlantEngine {
-        PlantEngine { geometry: k.geometry(), injector_low_gps: k.injector_low_gps, injector_gps: k.injector_gps, injector_breakpoint_g: k.injector_breakpoint_g }
-    }
+    Err(last)
 }
-
-/// The engines the plant has constants for, by engine definition id.
-pub const ENGINES: &[(&str, EngineConstants)] = &[
-    (
-        // The A9L's engine (research `engine-sim-a9l.md`, `a9l-tables-and-idle.md` §4.2): Ford 5.0
-        // HO V8, firing order 1-3-7-2-6-5-4-8, cylinders 1-4 on bank 1 and 5-8 on bank 2, 4.94 l
-        // (the file's 4942 cm³). The injectors are the module's own two-slope model, FACT from
-        // Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 (× 2⁻²¹ lb/s: 26.10 and 19.64 lb/h)
-        // and the 8160 × 2⁻³⁰ lb (3.447 mg) breakpoint; the high slope matches the stock 19 lb/h
-        // injectors.
-        "ford-302-ho-1989",
-        EngineConstants {
-            firing_order: &[1, 3, 7, 2, 6, 5, 4, 8],
-            bank_of: &[0, 0, 0, 0, 1, 1, 1, 1],
-            displacement_l: 4.94,
-            injector_low_gps: 3.289,
-            injector_gps: 2.475,
-            injector_breakpoint_g: 3.447e-3,
-        },
-    ),
-    (
-        // ANY1's engine (R2: `definitions/engines/ford-cologne-4.0-ohv-1993.toml`, research
-        // `engine-4.0-ohv.md`): Ford 4.0 OHV Cologne V6, 100.33 × 84.33 mm, 4000 cm³, firing order
-        // 1-4-2-5-3-6, cylinders 1-3 on bank 1 and 4-6 on bank 2 (FACT). No source gives the
-        // injector flow (UNKNOWN), so the module's own model stands in, as for the A9L (ANY1.md
-        // §11.1): the slopes [0xC54E] = 12017 and [0xC54C] = 11409 (FACT) in A9L's unit, 2⁻²¹ lb/s
-        // (INFERENCE; 20.63 and 19.59 lb/h, which ANY1's own run `inj_ref` agrees with to 0.3 %).
-        // The breakpoint: run `inj_ref` puts 393 counts of 0x035C (4.8 µs each) on the low slope,
-        // 4.903 mg, at Vbat × 16 = 223, where fn 0xCB58 gives 17376; above 14.0 V (the charging
-        // voltage) it gives 17282, so 4.877 mg (calc, INFERENCE: the breakpoint is in proportion
-        // to fn 0xCB58, as the code at 0x7A2C-0x7A68 divides it by the low slope).
-        "ford-cologne-4.0-ohv-1993",
-        EngineConstants {
-            firing_order: &[1, 4, 2, 5, 3, 6],
-            bank_of: &[0, 0, 0, 1, 1, 1],
-            displacement_l: 4.0,
-            injector_low_gps: 2.599,
-            injector_gps: 2.468,
-            injector_breakpoint_g: 4.877e-3,
-        },
-    ),
-    (
-        // T4J1's engine (`definitions/engines/ford-essex-3.8-sc-1994.toml`): Ford 3.8 Essex V6,
-        // 96.8 × 86 mm, 3797 cm³ (FACT, sources); firing order 1-4-2-5-3-6 and cylinders 1-3 on
-        // bank 1, 4-6 on bank 2 (FACT, the T4J1 ROM: 0xE569, 0xE561). No source gives the
-        // injector flow, so the module's own model stands in (INFERENCE, run inj_flow and
-        // research `t4j1-definition/profile-trace.md` §14): the two-slope model, fitted so the fuel the
-        // plant delivers open loop is the fuel T4J1 commands (the low slope reads 6.28 g/s, not τ).
-        "ford-essex-3.8-sc-1994",
-        EngineConstants {
-            firing_order: &[1, 4, 2, 5, 3, 6],
-            bank_of: &[0, 0, 0, 1, 1, 1],
-            displacement_l: 3.797,
-            #[allow(clippy::approx_constant)]
-            injector_low_gps: 6.28,
-            injector_gps: 4.262,
-            injector_breakpoint_g: 9.22e-3,
-        },
-    ),
-    (
-        // ANTI's engine (`definitions/engines/ford-cosworth-yb-2.0-turbo.toml`): the Cosworth
-        // YB 2.0 turbo four, 90.82 × 76.95 mm, 1993 cm³ (sources; the ROM's Engdisp gives about
-        // 1988 cm³); firing order 1-3-4-2 (INFERENCE: ANTI fires HSO 0, 2, 3, 1 and channel n is
-        // cylinder n + 1), one fuel bank. ANTI's two injector slopes are equal (18707), so one
-        // slope, fitted so the fuel the plant delivers open loop is the fuel ANTI commands
-        // (INFERENCE, research `anti-definition/profile-trace.md` §11).
-        "ford-cosworth-yb-2.0-turbo",
-        EngineConstants {
-            firing_order: &[1, 3, 4, 2],
-            bank_of: &[0, 0, 0, 0],
-            displacement_l: 1.993,
-            injector_low_gps: 3.75,
-            injector_gps: 3.75,
-            injector_breakpoint_g: 0.0,
-        },
-    ),
-];
 
 impl EngineConfig {
     /// `l`'s profile on its engine and the default vehicle: the I/O map, the MAF unit (the MAF
     /// curve's Y scale) and the EGO input polarity from the profile; the geometry, displacement
     /// and injectors from the engine its `[application.*] engine` link names
-    /// ([`EngineConstants::for_ledger`]); the remaining engine, hardware and vehicle values are
+    /// ([`plant_def_for`]); the remaining engine, hardware and vehicle values are
     /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
-    pub fn for_ledger(l: LedgerRef) -> EngineConfig {
+    pub fn for_ledger(l: LedgerRef) -> Result<EngineConfig, EngineFileError> {
+        let k = plant_def_for(l.ledger())?;
+        Ok(EngineConfig::with_engine(l, &k))
+    }
+
+    /// `l`'s profile on the engine `k`.
+    pub fn with_engine(l: LedgerRef, k: &PlantDef) -> EngineConfig {
         let held = l.clone();
         let p = held.engine();
-        let k = PlantEngine::for_ledger(l.ledger());
         EngineConfig {
             ledger: l,
-            geometry: k.geometry,
+            geometry: EngineGeometry { firing_order: k.firing_order.clone(), bank_of: k.bank_of.clone(), displacement_l: k.displacement_l },
             io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
             ignition_from_a9l_calibration: true,
-            max_rpm: 6400.0,
+            max_rpm: k.max_rpm,
             crank_rpm: 200.0,
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
             heat_capacity: 70_000.0,
-            thermostat_open_c: 89.0,
-            thermostat_full_c: 100.0,
+            thermostat_open_c: k.thermostat_open_c,
+            thermostat_full_c: k.thermostat_full_c,
             vss_mph_per_hz: 0.9,
             baro_kpa: 101.3,
             vbat_rest: 12.4,
             vbat_crank: 10.5,
             vbat_charging: 14.2,
-            tp_closed: 176,
-            tp_wot: 900,
+            tp_closed: k.tp_closed,
+            tp_wot: k.tp_wot,
             injector_low_gps: k.injector_low_gps,
             injector_gps: k.injector_gps,
             injector_breakpoint_g: k.injector_breakpoint_g,
-            stoich: 14.64,
+            stoich: k.stoich,
             ego_inverted: p.inputs.ego_inverted,
             air_injection: 0.35,
             ego_warmup_s: 15.0,
@@ -1048,15 +914,18 @@ impl EngineSim {
         }
     }
 
-    /// The engine for a strategy whose ledger declares `engine`; `None` otherwise.
+    /// The engine for a strategy whose ledger declares `engine` and links an engine file with a
+    /// `[plant]` section; `None` otherwise (no link, no plant).
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
     pub fn for_ledger(l: &std::sync::Arc<StrategyLedger>) -> Option<EngineSim> {
-        LedgerRef::new(l.clone()).map(|r| {
+        let r = LedgerRef::new(l.clone())?;
+        let k = plant_def_for(l).ok()?;
+        Some({
             // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
             // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
             // writes in between would make the line flicker.
             let fpm_driven = matches!(r.bench().fpm.as_ref().map(|f| f.line), Some(crate::ledger::FpmLine::Ad { channel, .. }) if r.engine().driven_ad >> channel & 1 == 1);
-            let mut e = EngineSim::new(EngineConfig::for_ledger(r));
+            let mut e = EngineSim::new(EngineConfig::with_engine(r, &k));
             if fpm_driven {
                 e.bench.fpm = false;
             }
@@ -1985,7 +1854,7 @@ mod tests {
     fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
-        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(gufb) });
+        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(gufb).unwrap() });
         e.ctl.ignition = ignition;
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1500.0;
@@ -2023,7 +1892,7 @@ mod tests {
         ign.edis_from = Some(4);
         let (hph, pipsc) = (ign.selector.as_ref().unwrap().addr.unwrap() as usize, ign.pips_per_cycle.addr.unwrap() as usize);
         let l = std::sync::Arc::new(l);
-        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()));
+        let e = EngineSim::new(EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap());
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         cpu.bus.mem[pipsc] = 6;
         for (byte, want) in [(0u8, IgnitionKind::Tfi), (3, IgnitionKind::Tfi), (4, IgnitionKind::Edis(EdisVariant::Edis6)), (0xFF, IgnitionKind::Edis(EdisVariant::Edis6))] {
@@ -2031,7 +1900,7 @@ mod tests {
             assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "selector {byte:#04x}");
         }
         // The calibration not read: TFI whatever the bytes.
-        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()) });
+        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() });
         assert_eq!(off.ignition_kind_on(IgnitionChoice::Auto, &cpu), IgnitionKind::Tfi);
     }
 
@@ -2042,7 +1911,7 @@ mod tests {
     fn mode_changes_follow_the_transition_table() {
         use EngineMode::{Crank, Off, Run};
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
-        let mut e = EngineSim::new(EngineConfig::for_ledger(gufb));
+        let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap());
         let at = |e: &EngineSim| (e.mode(), e.state.mode_s, e.state.stalled);
         assert_eq!(at(&e), (Off, 0.0, false), "a new engine is off");
 
@@ -2118,7 +1987,7 @@ mod tests {
     /// value), attached at state 0.
     fn dyno(l: &std::sync::Arc<StrategyLedger>) -> (Cpu, EngineSim) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
-        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()) };
+        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() };
         let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
         let mut e = EngineSim::new(cfg);
         (e.ctl.hold_rpm, e.ctl.rpm, e.state.rpm) = (true, 1500.0, 1500.0);

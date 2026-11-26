@@ -249,9 +249,10 @@ pub struct FuelProps {
 }
 
 impl FuelProps {
-    /// Gasoline as the prototype ran it: stoich 14.64 (the A9L ROM's constant 0x117C, FACT) and
-    /// LHV 43.4 MJ/kg (INFERENCE).
-    pub const GASOLINE: FuelProps = FuelProps { stoich: 14.64, lhv: 43.4e6 };
+    /// The session's default fuel ([`crate::defs::Fuel`]'s default: US regular gasoline).
+    pub fn gasoline() -> FuelProps {
+        crate::defs::Fuel::default().props()
+    }
 }
 
 /// One cylinder's trapped charge and the spark that fires it.
@@ -600,7 +601,7 @@ mod tests {
             spark_btdc: spark,
             octane,
             t_wall: 450.0,
-            fuel: FuelProps::GASOLINE,
+            fuel: FuelProps::gasoline(),
         }
     }
 
@@ -790,8 +791,8 @@ mod tests {
         // higher.
         let motored = CycleIn { lambda: 1.7, ..inp };
         let p14 = cycle(&pre, &motored).pmax_pa;
-        let p9 = cycle(&pre, &CycleIn { fuel: FuelProps { stoich: 9.0, ..FuelProps::GASOLINE }, ..motored }).pmax_pa;
-        let mass_ratio = (1.0 + 1.0 / (9.0 * 1.7)) / (1.0 + 1.0 / (14.64 * 1.7));
+        let p9 = cycle(&pre, &CycleIn { fuel: FuelProps { stoich: 9.0, ..FuelProps::gasoline() }, ..motored }).pmax_pa;
+        let mass_ratio = (1.0 + 1.0 / (9.0 * 1.7)) / (1.0 + 1.0 / (FuelProps::gasoline().stoich * 1.7));
         assert!((p9 / p14 - mass_ratio).abs() < 1e-3, "{} vs {mass_ratio}", p9 / p14);
 
         // The event's torque share is its work over 4π.

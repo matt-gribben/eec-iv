@@ -66,6 +66,20 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 3.797, unit = "L", label = "FACT", src = "geometry.displacement 3797 cm3" }
+injector_low_flow   = { v = 6.28, unit = "g/s", label = "INFERENCE", src = "no source gives the injector flow; the two-slope model fitted so the fuel the plant delivers open loop is the fuel T4J1 commands (run inj_flow, research t4j1-definition/profile-trace.md 14)" }
+injector_flow       = { v = 4.262, unit = "g/s", label = "INFERENCE", src = "no source gives the injector flow; the two-slope model fitted so the fuel the plant delivers open loop is the fuel T4J1 commands (run inj_flow, research t4j1-definition/profile-trace.md 14)" }
+injector_breakpoint = { v = 0.00922, unit = "g", label = "INFERENCE", src = "no source gives the injector flow; the two-slope model fitted so the fuel the plant delivers open loop is the fuel T4J1 commands (run inj_flow, research t4j1-definition/profile-trace.md 14)" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
+
 [sources]
 S-WIKI-ESSEX   = "https://en.wikipedia.org/wiki/Ford_Essex_V6_engine_(Canadian)"
 S-WIKI-TBIRD10 = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"

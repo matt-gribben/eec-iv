@@ -68,6 +68,20 @@ residual_idle   = { v = 0.15, label = "INFERENCE", src = "prototype value" }
 residual_wot    = { v = 0.05, label = "INFERENCE", src = "prototype value" }
 ve_peak_rpm     = { v = 3500, unit = "rpm", label = "INFERENCE", src = "A9L Peak_load fn9C90 peaks at 3500 (0.855)" }
 
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 4.94, unit = "L", label = "INFERENCE", src = "the value the plant has always run the 5.0 on (geometry.displacement is the measured 4942 cm3; 0.04 % apart)" }
+injector_low_flow   = { v = 3.289, unit = "g/s", label = "FACT", src = "the A9L module's own two-slope model: Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 x 2^-21 lb/s (26.10 and 19.64 lb/h), breakpoint 8160 x 2^-30 lb = 3.447 mg (research a9l-tables-and-idle.md 4.2); the high slope matches the stock 19 lb/h injectors" }
+injector_flow       = { v = 2.475, unit = "g/s", label = "FACT", src = "the A9L module's own two-slope model: Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 x 2^-21 lb/s (26.10 and 19.64 lb/h), breakpoint 8160 x 2^-30 lb = 3.447 mg (research a9l-tables-and-idle.md 4.2); the high slope matches the stock 19 lb/h injectors" }
+injector_breakpoint = { v = 0.003447, unit = "g", label = "FACT", src = "the A9L module's own two-slope model: Low_slope [901C] = 15204 and Hi_slope [901E] = 11442 x 2^-21 lb/s (26.10 and 19.64 lb/h), breakpoint 8160 x 2^-30 lb = 3.447 mg (research a9l-tables-and-idle.md 4.2); the high slope matches the stock 19 lb/h injectors" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "Ford 192 F thermostat: starts to open at 89 C, fully open at 100 C (engine.rs default)" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "Ford 192 F thermostat: starts to open at 89 C, fully open at 100 C (engine.rs default)" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "TP counts at closed and wide-open throttle: closed inside A9L's KOEO window 100-250 (engine.rs default)" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "TP counts at closed and wide-open throttle: closed inside A9L's KOEO window 100-250 (engine.rs default)" }
+stoich              = { v = 14.64, label = "FACT", src = "the A9L ROM's stoichiometric constant 0x117C (14.64)" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the crank signal's ceiling: the A9L ROM ignores PIP periods shorter than 2.306 ms (6503 rpm); the plant stops at 6400" }
+
 [sources]
 S-F150HUB    = "https://www.f150hub.com/specs/302.html"
 S-MSPECS     = "https://www.mustangspecs.com/?p=5250"

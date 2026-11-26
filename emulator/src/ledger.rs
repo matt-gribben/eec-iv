@@ -1615,7 +1615,7 @@ pub struct Catalogue {
 /// What a ledger or a group file says about the strategy and its vehicles (§14). Two readers act
 /// on it: the UI's PIP pulses per revolution (`[features] cylinders`) and the engine plant, which
 /// takes its engine constants from an application's `engine` link
-/// ([`EngineConstants::for_ledger`](crate::engine::EngineConstants::for_ledger)).
+/// ([`plant_def_for`](crate::engine::plant_def_for)).
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Description {
     pub applications: Vec<Application>,
