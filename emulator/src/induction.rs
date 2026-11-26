@@ -44,13 +44,18 @@ pub fn psi_li(pr: f64, pi_li: f64, g: f64) -> f64 {
 /// Mass flow from `p_us` to `p_ds` through an orifice of effective area `a_eff` (m²), kg/s;
 /// negative when the flow reverses (the roles swapped, by symmetry; INFERENCE).
 pub fn orifice(a_eff: f64, p_us: f64, t_us: f64, p_ds: f64, pi_li: f64) -> f64 {
+    orifice_gas(a_eff, p_us, t_us, p_ds, pi_li, gas::R, gas::GAMMA)
+}
+
+/// As [`orifice`], for a gas of constant `r` and ratio `g` (exhaust through a wastegate).
+pub fn orifice_gas(a_eff: f64, p_us: f64, t_us: f64, p_ds: f64, pi_li: f64, r: f64, g: f64) -> f64 {
     if a_eff <= 0.0 {
         return 0.0;
     }
     if p_ds <= p_us {
-        a_eff * p_us / (gas::R * t_us).sqrt() * psi_li(p_ds / p_us, pi_li, gas::GAMMA)
+        a_eff * p_us / (r * t_us).sqrt() * psi_li(p_ds / p_us, pi_li, g)
     } else {
-        -a_eff * p_ds / (gas::R * t_us).sqrt() * psi_li(p_us / p_ds, pi_li, gas::GAMMA)
+        -a_eff * p_ds / (r * t_us).sqrt() * psi_li(p_us / p_ds, pi_li, g)
     }
 }
 
@@ -381,6 +386,286 @@ impl Roots {
     /// At rest: everything at ambient, the bypass shut (no vacuum), inlet at ambient.
     pub fn at_rest(c: &Conditions) -> RootsState {
         RootsState { p: [c.p_amb; 4], x_bp: 0.0, t_bi: c.t_amb }
+    }
+}
+
+/// An exhaust turbocharger (boost plan B3; model.md §3.1, §5.5-§5.9): the compressor after the
+/// filter box (where the MAF sits), an intercooler, the throttle and idle valve; the turbine and its
+/// wastegate in the exhaust; a recirculating dump valve from the compressor outlet back to its
+/// inlet; the wastegate actuator fed from the compressor outlet and bled to its inlet by a PWM
+/// solenoid. Pressures: filter box `p_af`, compressor outlet `p_c`, intercooler outlet `p_ic`,
+/// manifold `p_im`, turbine inlet `p_em`, turbine outlet `p_t`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turbo {
+    /// The intake around it: filter, throttle and idle valve, cylinders. `intake.v_im` is the
+    /// manifold; its exhaust restriction is not used (the turbine and exhaust system replace it).
+    pub intake: Passthrough,
+    /// Volumes, m³: compressor outlet (hose and intercooler inlet tank), intercooler outlet,
+    /// exhaust manifold (turbine inlet), turbine outlet (downpipe).
+    pub v_c: f64,
+    pub v_ic: f64,
+    pub v_em: f64,
+    pub v_t: f64,
+    /// Compressor (E07 eq. 15): wheel diameter m, the flow ellipse's a1 (Φ at Ψ = 0) and a2 (Ψ at
+    /// Φ = 0); efficiency η_max at Φ_max and corrected speed `n_max` rev/s, falling with
+    /// `q_phi`·(Φ − Φ_max)² and `q_n`·((N − N_max)/N_max)²; the restriction coefficient of the path
+    /// through a slow compressor below a pressure ratio of 1.
+    pub d_c: f64,
+    pub a1: f64,
+    pub a2: f64,
+    pub eta_c_max: f64,
+    pub phi_max: f64,
+    pub n_max: f64,
+    pub q_phi: f64,
+    pub q_n: f64,
+    pub c_slow: f64,
+    /// Turbine (E07 eq. 23, 26): flow parameter c0 (kg·K^½/(s·Pa)), exponent k, peak efficiency
+    /// (mechanical included), blade-speed ratio at the peak, wheel radius m.
+    pub c0: f64,
+    pub k_t: f64,
+    pub eta_t_max: f64,
+    pub bsr_max: f64,
+    pub r_t: f64,
+    /// Rotor polar inertia kg·m² and bearing friction N·m/(rad/s).
+    pub inertia: f64,
+    pub friction: f64,
+    /// Wastegate: effective area fully open m²; actuator gauge pressure where it starts to open and
+    /// where it is fully open, Pa; its lag s.
+    pub a_wg: f64,
+    pub p_crack: f64,
+    pub p_full: f64,
+    pub tau_wg: f64,
+    /// The share of the exhaust's pressure difference across the poppet (turbine inlet − outlet)
+    /// that pushes it open against the spring: the poppet's area over the diaphragm's (model.md
+    /// §5.8.4's k_e).
+    pub k_exh: f64,
+    /// Actuator chamber m³, its feed restrictor from the compressor outlet and the solenoid's bleed
+    /// to the compressor inlet, effective areas m².
+    pub v_act: f64,
+    pub a_feed: f64,
+    pub a_bleed: f64,
+    /// Dump valve: effective area fully open m², the pressure difference across the throttle
+    /// (compressor outlet − manifold) where it starts to open and is fully open, Pa; its lag s.
+    pub a_dump: f64,
+    pub dump_shut: f64,
+    pub dump_open: f64,
+    pub tau_dump: f64,
+    /// Intercooler effectiveness and core restriction coefficient (Δp = c·T·ṁ²/p).
+    pub ic_eff: f64,
+    pub c_ic: f64,
+    /// Exhaust system after the turbine, restriction coefficient.
+    pub c_es: f64,
+    /// Exhaust manifold temperature (model.md §5.5 stopgap): K at no flow, K at full flow, and the
+    /// cylinder flow kg/s that sets the rise.
+    pub t_em_idle: f64,
+    pub t_em_full: f64,
+    pub m_t_ref: f64,
+}
+
+/// A turbocharger's moving state besides its pressures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TurboState {
+    /// Pressures, Pa: filter box, compressor outlet, intercooler outlet, manifold, turbine inlet,
+    /// turbine outlet.
+    pub p: [f64; 6],
+    /// Shaft speed, rad/s.
+    pub w: f64,
+    /// Wastegate actuator pressure, Pa absolute.
+    pub p_act: f64,
+    /// Wastegate and dump valve openings 0-1.
+    pub x_wg: f64,
+    pub x_dump: f64,
+}
+
+/// What drives a turbocharger step besides the [`Conditions`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TurboDrive {
+    /// The solenoid's share of the step 0-1 (D5: the pin's high time, not a filtered duty).
+    pub duty: f64,
+    /// Fuel per unit air into the exhaust.
+    pub fuel_air: f64,
+    /// The wastegate held shut (a user fault, D10).
+    pub wastegate_shut: bool,
+}
+
+/// What a turbocharger step reports.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TurboFlows {
+    /// kg/s: through the filter (the MAF), the compressor, the dump valve (outlet to inlet), the
+    /// intercooler core, the throttle, the cylinders, the turbine, the wastegate, the exhaust system.
+    pub filter: f64,
+    pub compressor: f64,
+    pub dump: f64,
+    pub core: f64,
+    pub throttle: f64,
+    pub cylinders: f64,
+    pub turbine: f64,
+    pub wastegate: f64,
+    pub exhaust: f64,
+    /// Compressor outlet, charge (intercooler outlet) and exhaust manifold temperatures, K.
+    pub t_c: f64,
+    pub t_ic: f64,
+    pub t_em: f64,
+    /// Turbine and compressor torques on the shaft, N·m; compressor flow coefficient Φ and
+    /// efficiency.
+    pub tau_t: f64,
+    pub tau_c: f64,
+    pub phi: f64,
+    pub eta_c: f64,
+}
+
+impl Turbo {
+    /// Compressor flow kg/s and its flow coefficient Φ at inlet `p01`, `t01`, outlet `p02` and
+    /// shaft speed `w` rad/s: the ellipse Φ = a1·√(1 − (Ψ/a2)²), its tangent past 0.95·a2 (no
+    /// reverse flow), and below a pressure ratio of 1 a restriction path so a slow or stopped
+    /// compressor still passes air (model.md §5.8, extensions 1 and 2; INFERENCE).
+    pub fn compressor_flow(&self, p01: f64, t01: f64, p02: f64, w: f64) -> (f64, f64) {
+        let slow = if p02 < p01 { restriction_incompressible(self.c_slow, p01, t01, p02, 1000.0) } else { 0.0 };
+        let u = w * self.d_c / 2.0;
+        if u < 1.0 {
+            return (slow, 0.0);
+        }
+        let psi = gas::CP * t01 * ((p02 / p01).powf((gas::GAMMA - 1.0) / gas::GAMMA) - 1.0) / (0.5 * u * u);
+        let edge = 0.95 * self.a2;
+        let phi = if psi <= 0.0 {
+            self.a1
+        } else if psi < edge {
+            self.a1 * (1.0 - (psi / self.a2).powi(2)).sqrt()
+        } else {
+            let root = (1.0 - 0.95f64 * 0.95).sqrt();
+            (self.a1 * root - self.a1 * (edge / (self.a2 * self.a2)) / root * (psi - edge)).max(0.0)
+        };
+        let rho = p01 / (gas::R * t01);
+        let n = w / (2.0 * std::f64::consts::PI);
+        ((phi * rho * n * self.d_c.powi(3)).max(slow), phi)
+    }
+
+    /// Compressor efficiency at Φ and shaft speed `w` (inlet `t01`), clamped to [0.3, η_max]
+    /// (E07 §3.2.2's product form; the clamp keeps T_c bounded at low speed: INFERENCE).
+    pub fn eta_c(&self, phi: f64, w: f64, t01: f64) -> f64 {
+        let n_corr = w / (2.0 * std::f64::consts::PI) / (t01 / 298.0).sqrt();
+        let e = self.eta_c_max * (1.0 - self.q_phi * (phi - self.phi_max).powi(2)) * (1.0 - self.q_n * ((n_corr - self.n_max) / self.n_max).powi(2));
+        e.clamp(0.3, self.eta_c_max)
+    }
+
+    /// Wastegate opening the actuator pressure asks for (gauge against ambient `p_amb`), helped
+    /// by the exhaust across the poppet (`p_em` − `p_t`), or shut.
+    pub fn wastegate_target(&self, p_act: f64, p_amb: f64, p_em: f64, p_t: f64, shut: bool) -> f64 {
+        if shut {
+            return 0.0;
+        }
+        let push = p_act - p_amb + self.k_exh * (p_em - p_t).max(0.0);
+        ((push - self.p_crack) / (self.p_full - self.p_crack)).clamp(0.0, 1.0)
+    }
+
+    pub fn flows(&self, c: &Conditions, st: &TurboState, p: &[f64; 6]) -> TurboFlows {
+        let i = &self.intake;
+        let (p_af, p_c, p_ic, p_im, p_em, p_t) = (p[0], p[1], p[2], p[3], p[4], p[5]);
+        let filter = restriction_incompressible(i.c_af, c.p_amb, c.t_amb, p_af, 1000.0);
+        let (compressor, phi) = self.compressor_flow(p_af, c.t_amb, p_c, st.w);
+        let pr = p_c / p_af;
+        let x = (gas::GAMMA - 1.0) / gas::GAMMA;
+        let spinning = st.w * self.d_c / 2.0 >= 1.0;
+        let eta_c = if pr > 1.0 { self.eta_c(phi, st.w, c.t_amb) } else { 1.0 };
+        let t_c = c.t_amb * (1.0 + (pr.powf(x) - 1.0).max(0.0) / eta_c);
+        let tau_c = if pr > 1.0 && spinning { compressor * gas::CP * (t_c - c.t_amb) / st.w } else { 0.0 };
+        let dump = orifice(self.a_dump * st.x_dump, p_c, t_c, p_af, i.pi_li);
+        let core = restriction_incompressible(self.c_ic, p_c, t_c, p_ic, 1000.0);
+        let t_ic = t_c - self.ic_eff * (t_c - c.t_amb);
+        let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
+        let t_em = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
+        // Turbine: corrected flow c0·√(1 − Π_t^k), linear above Π_t = 0.98, none reversed.
+        let pit = (p_t / p_em).min(1.0);
+        let lin = 0.98f64;
+        let fpi = if pit <= lin { (1.0 - pit.powf(self.k_t)).max(0.0).sqrt() } else { (1.0 - lin.powf(self.k_t)).sqrt() * (1.0 - pit) / (1.0 - lin) };
+        let turbine = self.c0 * fpi * p_em / t_em.sqrt();
+        let wastegate = orifice_gas(self.a_wg * st.x_wg, p_em, t_em, p_t, i.pi_li, gas::R_EXH, gas::GAMMA_EXH);
+        // Turbine torque: E07 eq. 23 with c_t = 1/BSR_max², a parabola through the origin, so it is
+        // finite at w = 0 (model.md §5.7; the shaft starts from rest).
+        let xe = (gas::GAMMA_EXH - 1.0) / gas::GAMMA_EXH;
+        let dhs = gas::CP_EXH * t_em * (1.0 - pit.powf(xe));
+        let cs = (2.0 * dhs).max(1e-9).sqrt();
+        let bsr = st.w * self.r_t / cs;
+        let tau_t = (turbine * dhs * self.eta_t_max * (self.r_t / cs) * (2.0 * self.bsr_max - bsr) / (self.bsr_max * self.bsr_max)).max(0.0);
+        let eta_t = if turbine * dhs > 1e-12 { (tau_t * st.w / (turbine * dhs)).min(1.0) } else { 0.0 };
+        let t_t = t_em * (1.0 - eta_t * (1.0 - pit.powf(xe)));
+        let exhaust = restriction_incompressible(self.c_es, p_t, t_t, c.p_amb, 1000.0);
+        TurboFlows { filter, compressor, dump, core, throttle, cylinders, turbine, wastegate, exhaust, t_c, t_ic, t_em, tau_t, tau_c, phi, eta_c }
+    }
+
+    /// dp/dt of the six pressures, Pa/s.
+    pub fn derivative(&self, c: &Conditions, st: &TurboState, d: &TurboDrive, p: &[f64; 6]) -> [f64; 6] {
+        let f = self.flows(c, st, p);
+        let i = &self.intake;
+        // The downpipe volume at the manifold's temperature (INFERENCE: within a few hundred K).
+        let t_t = f.t_em;
+        [
+            gas::R * c.t_amb / i.v_af * (f.filter + f.dump - f.compressor),
+            gas::R * f.t_c / self.v_c * (f.compressor - f.dump - f.core),
+            gas::R * f.t_ic / self.v_ic * (f.core - f.throttle),
+            gas::R * f.t_ic / i.v_im * (f.throttle - f.cylinders),
+            gas::R_EXH * f.t_em / self.v_em * (f.cylinders * (1.0 + d.fuel_air) - f.turbine - f.wastegate),
+            gas::R_EXH * t_t / self.v_t * (f.turbine + f.wastegate - f.exhaust),
+        ]
+    }
+
+    /// The actuator chamber's inflow, kg/s: from the compressor outlet `p_c` through the feed,
+    /// out through the bleed to the compressor inlet `p_af` for the solenoid's share `duty` of the
+    /// step (incompressible orifices, linear below 500 Pa). Averaged over a PWM period the bleed is
+    /// duty × area, so the steady actuator pressure is (p_c − p_af)/(1 + (duty·a_bleed/a_feed)²)
+    /// above p_af (model.md §5.8.4 (b)).
+    pub fn actuator_inflow(&self, p_act: f64, p_c: f64, p_af: f64, t: f64, duty: f64) -> f64 {
+        let rho = p_act / (gas::R * t);
+        let q = |area: f64, dp: f64| {
+            let lin = 500.0;
+            let k = area * (2.0 * rho).sqrt();
+            if dp.abs() >= lin { k * dp.signum() * dp.abs().sqrt() } else { k * dp / lin.sqrt() }
+        };
+        q(self.a_feed, p_c - p_act) - duty * q(self.a_bleed, p_act - p_af)
+    }
+
+    /// The steady actuator pressure at `duty` (the period average of [`Turbo::actuator_inflow`]).
+    pub fn actuator_steady(&self, p_c: f64, p_af: f64, duty: f64) -> f64 {
+        p_af + (p_c - p_af).max(0.0) / (1.0 + (duty * self.a_bleed / self.a_feed).powi(2))
+    }
+
+    /// One step of `dt` s: the pressures implicitly, then the shaft (torque form, explicit), the
+    /// actuator chamber (one linearised-implicit step), the wastegate and dump valve lags.
+    pub fn step(&self, c: &Conditions, st: &mut TurboState, d: &TurboDrive, dt: f64) -> TurboFlows {
+        let s0 = *st;
+        st.p = LinearImplicit::<6>::step(st.p, dt, |q| self.derivative(c, &s0, d, q));
+        self.after_pressures(c, st, d, dt)
+    }
+
+    /// The same step with explicit Euler pressures (the cross-check in tests, at small `dt`).
+    pub fn step_explicit(&self, c: &Conditions, st: &mut TurboState, d: &TurboDrive, dt: f64) -> TurboFlows {
+        let dp = self.derivative(c, st, d, &st.p);
+        for (p, v) in st.p.iter_mut().zip(dp) {
+            *p = (*p + dt * v).max(P_FLOOR);
+        }
+        self.after_pressures(c, st, d, dt)
+    }
+
+    fn after_pressures(&self, c: &Conditions, st: &mut TurboState, d: &TurboDrive, dt: f64) -> TurboFlows {
+        let f = self.flows(c, st, &st.p);
+        st.w = (st.w + dt * (f.tau_t - f.tau_c - self.friction * st.w) / self.inertia).max(0.0);
+        let (p_af, p_c, p_im) = (st.p[0], st.p[1], st.p[3]);
+        let k = gas::R * c.t_amb / self.v_act;
+        let g0 = self.actuator_inflow(st.p_act, p_c, p_af, c.t_amb, d.duty);
+        let h = (st.p_act.abs() * 1e-6).max(1.0);
+        let slope = k * (self.actuator_inflow(st.p_act + h, p_c, p_af, c.t_amb, d.duty) - g0) / h;
+        st.p_act = (st.p_act + dt * k * g0 / (1.0 - dt * slope)).max(P_FLOOR);
+        let target = self.wastegate_target(st.p_act, c.p_amb, st.p[4], st.p[5], d.wastegate_shut);
+        st.x_wg += (target - st.x_wg) * (1.0 - (-dt / self.tau_wg).exp());
+        let dump = ((p_c - p_im - self.dump_shut) / (self.dump_open - self.dump_shut)).clamp(0.0, 1.0);
+        st.x_dump += (dump - st.x_dump) * (1.0 - (-dt / self.tau_dump).exp());
+        f
+    }
+
+    /// At rest: every pressure at ambient, the shaft stopped, the valves shut.
+    pub fn at_rest(c: &Conditions) -> TurboState {
+        TurboState { p: [c.p_amb; 6], w: 0.0, p_act: c.p_amb, x_wg: 0.0, x_dump: 0.0 }
     }
 }
 

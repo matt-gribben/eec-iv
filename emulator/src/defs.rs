@@ -93,6 +93,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "bar*s/m" => ("Pa*s/m", 1e5, 0.0),
         "bar*s2/m2" => ("Pa*s2/m2", 1e5, 0.0),
         "kg*m2" => ("kg*m2", 1.0, 0.0),
+        "N*m*s" => ("N*m*s", 1.0, 0.0),
         "kg/s" => ("kg/s", 1.0, 0.0),
         "g/s" => ("kg/s", 1e-3, 0.0),
         "kg/h" => ("kg/s", 1.0 / 3600.0, 0.0),
@@ -1106,6 +1107,8 @@ pub struct PlantDef {
     pub boost: Option<BoostKind>,
     /// A Roots engine's `[boost]` data (with `kind = "roots"`).
     pub roots: Option<RootsDef>,
+    /// A turbocharged engine's `[boost]` data (with `kind = "turbo"`).
+    pub turbo: Option<TurboDef>,
 }
 
 /// Where a sensor sits in the intake (`[boost] maf_at`, `act_at`).
@@ -1145,6 +1148,61 @@ pub struct RootsDef {
     pub compression: f64,
     pub exhaust_backpressure_pa: f64,
     pub exhaust_reference_flow_kg_s: f64,
+    pub maf_at: IntakeStation,
+    pub act_at: IntakeStation,
+}
+
+/// The breathing parts of a turbocharged engine (`[boost]` with `kind = "turbo"`, SI). Every field
+/// is labelled in the file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TurboDef {
+    pub compressor_diameter_m: f64,
+    pub compressor_a1: f64,
+    pub compressor_a2: f64,
+    pub compressor_eta_max: f64,
+    pub compressor_phi_max: f64,
+    pub compressor_speed_max_rps: f64,
+    pub compressor_q_phi: f64,
+    pub compressor_q_speed: f64,
+    pub compressor_slow_coefficient: f64,
+    pub turbine_c0: f64,
+    pub turbine_k: f64,
+    pub turbine_eta_max: f64,
+    pub turbine_bsr_max: f64,
+    pub turbine_radius_m: f64,
+    pub rotor_inertia: f64,
+    pub rotor_friction: f64,
+    pub wastegate_area_m2: f64,
+    pub wastegate_crack_pa: f64,
+    pub wastegate_full_pa: f64,
+    pub wastegate_lag_s: f64,
+    pub wastegate_exhaust_ratio: f64,
+    pub actuator_volume_m3: f64,
+    pub actuator_feed_area_m2: f64,
+    pub actuator_bleed_area_m2: f64,
+    pub dump_area_m2: f64,
+    pub dump_shut_pa: f64,
+    pub dump_open_pa: f64,
+    pub dump_lag_s: f64,
+    pub intercooler_effectiveness: f64,
+    pub intercooler_coefficient: f64,
+    pub filter_coefficient: f64,
+    pub exhaust_coefficient: f64,
+    pub filter_box_volume_m3: f64,
+    pub compressor_outlet_volume_m3: f64,
+    pub intercooler_outlet_volume_m3: f64,
+    pub manifold_volume_m3: f64,
+    pub exhaust_manifold_volume_m3: f64,
+    pub turbine_outlet_volume_m3: f64,
+    pub exhaust_temp_idle_k: f64,
+    pub exhaust_temp_full_k: f64,
+    pub exhaust_temp_flow_kg_s: f64,
+    pub throttle_bore_m: f64,
+    pub throttle_cd: f64,
+    pub idle_valve_area_m2: f64,
+    pub closed_leak_area_m2: f64,
+    pub volumetric_efficiency: f64,
+    pub compression: f64,
     pub maf_at: IntakeStation,
     pub act_at: IntakeStation,
 }
@@ -1265,6 +1323,65 @@ impl PlantDef {
             maf_at: station(&mut n, "boost.maf_at"),
             act_at: station(&mut n, "boost.act_at"),
         });
+        let turbo = (boost == Some(BoostKind::Turbo)).then(|| TurboDef {
+            compressor_diameter_m: n.positive("boost.compressor_diameter", "m"),
+            compressor_a1: n.positive("boost.compressor_a1", "1"),
+            compressor_a2: n.positive("boost.compressor_a2", "1"),
+            compressor_eta_max: n.positive("boost.compressor_eta_max", "1"),
+            compressor_phi_max: n.positive("boost.compressor_phi_max", "1"),
+            compressor_speed_max_rps: n.positive("boost.compressor_speed_max", "rpm") / 60.0,
+            compressor_q_phi: n.num("boost.compressor_q_phi", "1"),
+            compressor_q_speed: n.num("boost.compressor_q_speed", "1"),
+            compressor_slow_coefficient: n.positive("boost.compressor_slow_coefficient", "1"),
+            turbine_c0: n.positive("boost.turbine_c0", "1"),
+            turbine_k: n.positive("boost.turbine_k", "1"),
+            turbine_eta_max: n.positive("boost.turbine_eta_max", "1"),
+            turbine_bsr_max: n.positive("boost.turbine_bsr_max", "1"),
+            turbine_radius_m: n.positive("boost.turbine_radius", "m"),
+            rotor_inertia: n.positive("boost.rotor_inertia", "kg*m2"),
+            rotor_friction: n.num("boost.rotor_friction", "N*m*s"),
+            wastegate_area_m2: n.positive("boost.wastegate_area", "m2"),
+            wastegate_crack_pa: n.num("boost.wastegate_crack", "Pa"),
+            wastegate_full_pa: n.positive("boost.wastegate_full", "Pa"),
+            wastegate_lag_s: n.positive("boost.wastegate_lag", "s"),
+            wastegate_exhaust_ratio: n.num("boost.wastegate_exhaust_ratio", "1"),
+            actuator_volume_m3: n.positive("boost.actuator_volume", "m3"),
+            actuator_feed_area_m2: n.positive("boost.actuator_feed_area", "m2"),
+            actuator_bleed_area_m2: n.positive("boost.actuator_bleed_area", "m2"),
+            dump_area_m2: n.num("boost.dump_area", "m2"),
+            dump_shut_pa: n.num("boost.dump_shut", "Pa"),
+            dump_open_pa: n.positive("boost.dump_open", "Pa"),
+            dump_lag_s: n.positive("boost.dump_lag", "s"),
+            intercooler_effectiveness: n.num("boost.intercooler_effectiveness", "1"),
+            intercooler_coefficient: n.positive("boost.intercooler_coefficient", "1"),
+            filter_coefficient: n.positive("boost.filter_coefficient", "1"),
+            exhaust_coefficient: n.positive("boost.exhaust_coefficient", "1"),
+            filter_box_volume_m3: n.positive("boost.filter_box_volume", "m3"),
+            compressor_outlet_volume_m3: n.positive("boost.compressor_outlet_volume", "m3"),
+            intercooler_outlet_volume_m3: n.positive("boost.intercooler_outlet_volume", "m3"),
+            manifold_volume_m3: n.positive("boost.manifold_volume", "m3"),
+            exhaust_manifold_volume_m3: n.positive("boost.exhaust_manifold_volume", "m3"),
+            turbine_outlet_volume_m3: n.positive("boost.turbine_outlet_volume", "m3"),
+            exhaust_temp_idle_k: n.positive("boost.exhaust_temp_idle", "K"),
+            exhaust_temp_full_k: n.positive("boost.exhaust_temp_full", "K"),
+            exhaust_temp_flow_kg_s: n.positive("boost.exhaust_temp_flow", "kg/s"),
+            throttle_bore_m: n.positive("boost.throttle_bore", "m"),
+            throttle_cd: n.positive("boost.throttle_cd", "1"),
+            idle_valve_area_m2: n.positive("boost.idle_valve_area", "m2"),
+            closed_leak_area_m2: n.num("boost.closed_leak_area", "m2"),
+            volumetric_efficiency: n.positive("boost.volumetric_efficiency", "1"),
+            compression: n.positive("geometry.compression", "1"),
+            maf_at: station(&mut n, "boost.maf_at"),
+            act_at: station(&mut n, "boost.act_at"),
+        });
+        if let Some(d) = &turbo {
+            if d.wastegate_full_pa <= d.wastegate_crack_pa {
+                n.pr.add("boost.wastegate_full", "must be above boost.wastegate_crack");
+            }
+            if d.dump_open_pa <= d.dump_shut_pa {
+                n.pr.add("boost.dump_open", "must be above boost.dump_shut");
+            }
+        }
         n.done(PlantDef {
             id: doc.id.clone(),
             firing_order,
@@ -1280,6 +1397,7 @@ impl PlantDef {
             stoich: v[8],
             max_rpm: v[9],
             roots,
+            turbo,
             boost,
         })
     }

@@ -133,6 +133,8 @@ pub struct Faults {
     /// The session and routines accept only coils the ignition has; a bit set before a change to
     /// fewer coils stays set and does nothing until a module with that coil is fitted.
     pub coil_open: u8,
+    /// The wastegate held shut (boost plan D10): a turbo engine boosts on its turbine alone.
+    pub wastegate_shut: bool,
 }
 
 // ------------------------------------------------------------------------------ crank

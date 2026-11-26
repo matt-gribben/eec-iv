@@ -2714,7 +2714,10 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     assert_eq!(value(&second, "Bypass"), "0 % open");
     assert!(num(value(&second, "Charge temp")) > 40.0);
     assert_eq!(value(&second, "Boost solenoid"), "100 %");
-    assert!(first.iter().chain(&second).all(|r| r.off.is_none()), "a charged engine disables no row");
+    // A Roots engine disables only the turbo's rows.
+    let off: Vec<_> = first.iter().chain(&second).filter(|r| r.off.is_some()).map(|r| (r.label, r.off.unwrap())).collect();
+    assert_eq!(off, [("Turbo speed", crate::panels::engine::NO_TURBO), ("Wastegate", crate::panels::engine::NO_TURBO)]);
+    assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"), "no wastegate switch on a blower");
 }
 
 /// Boost B2: a naturally aspirated engine's Boost rows are dashes, drawn disabled with the
@@ -2724,12 +2727,48 @@ fn a9l_boost_group_is_disabled() {
     let Some(mut m) = a9l() else { return };
     m.set_inputs(|i| i.plant = Plant::Engine);
     let (first, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
-    for l in ["Boost", "Blower speed", "Bypass", "Charge temp", "Boost solenoid"] {
+    for l in ["Boost", "Blower speed", "Bypass", "Turbo speed", "Wastegate", "Charge temp", "Boost solenoid"] {
         let r = second.iter().find(|r| r.label == l).unwrap();
         assert_eq!((r.engine.as_str(), r.off), (crate::theme::NO_VALUE, Some(crate::panels::engine::NATURALLY_ASPIRATED)), "{l}");
     }
     // Rows that are not the charging parts are never disabled.
-    assert!(second.iter().chain(&first).filter(|r| r.off.is_some()).count() == 5);
+    assert!(second.iter().chain(&first).filter(|r| r.off.is_some()).count() == 7);
     let map = &first.iter().find(|r| r.label == "MAP").unwrap().engine;
     assert!(map.ends_with("kPa") || map.ends_with("inHg"), "{map}");
+}
+
+/// Boost B3: ANTI's engine with the turbo its engine file holds, fitted by the test (the ledger
+/// does not link it until B4): the Engine panel shows the turbo's rows, a Roots blower's are
+/// disabled, and the Vehicle controls carry the "Wastegate stuck shut" switch.
+#[test]
+fn a_turbo_engine_panel_shows_the_turbo() {
+    use eec_emu::engine::ChargedParts;
+    use eec_emu::session::EngineSettings;
+    let Some(rom) = member_rom("GHAJ0", "ANTI") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    assert!(m.engine().unwrap().charged().is_none(), "B3: the ledger fits no turbo yet");
+    assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"));
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let d = eec_emu::defs::PlantDef::find(&[here], "ford-cosworth-yb-2.0-turbo").unwrap();
+    m.engine_mut().unwrap().set_charged(ChargedParts::turbo(d.turbo.as_ref().unwrap(), d.displacement_l));
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.engine_command(EngineSettings { rpm: Some(4000.0), hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    run_sliced(&mut m, 2.0, 100_000);
+    m.engine_command(EngineSettings { throttle: Some(100.0), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    run_sliced(&mut m, 4.0, 100_000);
+    let (first, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
+    let row = |l: &str| first.iter().chain(&second).find(|r| r.label == l).unwrap_or_else(|| panic!("{l}")).clone();
+    eprintln!("Turbo {} Wastegate {} Boost {} solenoid {}", row("Turbo speed").engine, row("Wastegate").engine, row("Boost").engine, row("Boost solenoid").engine);
+    assert!(row("Turbo speed").engine.ends_with("krpm") && row("Turbo speed").off.is_none());
+    assert!(row("Wastegate").engine.ends_with("% open") && row("Wastegate").off.is_none());
+    for l in ["Blower speed", "Bypass"] {
+        assert_eq!((row(l).engine.as_str(), row(l).off), (crate::theme::NO_VALUE, Some(crate::panels::engine::NO_BLOWER)), "{l}");
+    }
+    assert!(row("Boost solenoid").off.is_none(), "ANTI's profile names its wastegate solenoid");
+    assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "wastegate-shut" && label == "Wastegate stuck shut" && !on));
 }

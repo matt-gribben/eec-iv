@@ -1,0 +1,44 @@
+# A9L KOER goose watchdog race (2026-11-26, boost build; io-timing.md section 12.3)
+# routines_run_back_to_back's KOER after the stall routine; one sample every 0.5 ms of emulated time.
+# Columns: t (s, routine clock), PC, HSO1 interrupts taken so far, INT_Mask, INT_Pend, master timer, Rd8 (Sto_holdoff b0, b4), Rd6, HSO CAM (cmd@time).
+PCS 96.4600 pc 24C6 ints5 111560 mask A1 pend 8C timer CA28 rd8 00 rd6 2A cam[5] 15@CAB0 2A@CA86 03@CC0E 05@CCD1 11@CD7E
+PCS 96.4600 pc 2160 ints5 111561 mask A1 pend 0C timer CAF8 rd8 00 rd6 2A cam[4] 03@CC0E 05@CCD1 11@CD7E 2A@CC2B
+PCS 96.4600 pc 2810 ints5 111561 mask A1 pend 0C timer CBC8 rd8 00 rd6 2A cam[4] 03@CC0E 05@CCD1 11@CD7E 2A@CC2B
+PCS 96.4600 pc 2E72 ints5 111561 mask A1 pend 2C timer CC99 rd8 00 rd6 2A cam[3] 05@CCD1 11@CD7E 15@CEF0
+PCS 96.4600 pc 2DC6 ints5 111562 mask A1 pend 0C timer CD69 rd8 00 rd6 2A cam[3] 11@CD7E 15@CEF0 2A@CEC4
+PCS 96.4600 pc 31D2 ints5 111562 mask A1 pend 8C timer CE39 rd8 00 rd6 2A cam[4] 15@CEF0 2A@CEC4 07@D02A 05@D111
+PCS 96.4600 pc 2DD8 ints5 111563 mask A1 pend 0C timer CF09 rd8 00 rd6 2A cam[4] 07@D02A 05@D111 18@D19C 2A@D085
+PCS 96.4600 pc 368C ints5 111563 mask A1 pend 0C timer CFDA rd8 00 rd6 2A cam[4] 07@D02A 05@D111 18@D19C 2A@D085
+PCS 96.4600 pc 2D60 ints5 111563 mask A1 pend 2C timer D0AB rd8 00 rd6 2A cam[3] 05@D111 18@D19C 15@D32D
+PCS 96.4600 pc 2DD3 ints5 111564 mask A1 pend 0C timer D17D rd8 00 rd6 2A cam[3] 18@D19C 15@D32D 2A@D2F2
+PCS 96.4600 pc 31A9 ints5 111564 mask A1 pend 8C timer D24B rd8 00 rd6 2A cam[4] 15@D32D 2A@D2F2 02@D46F 05@D54D
+PCS 96.4600 pc 2736 ints5 111564 mask A1 pend 2C timer D31B rd8 00 rd6 2A cam[4] 15@D32D 02@D46F 05@D54D 16@D5D8
+PCS 96.4600 pc 364D ints5 111565 mask A1 pend 0C timer D3EC rd8 00 rd6 2A cam[4] 02@D46F 05@D54D 16@D5D8 2A@D4C5
+PCS 96.4600 pc 249B ints5 111565 mask A1 pend 0C timer D4BC rd8 00 rd6 2A cam[4] 05@D54D 16@D5D8 2A@D4C5 15@D767
+PCS 96.4600 pc 8485 ints5 111565 mask A1 pend 2C timer D58C rd8 00 rd6 2A cam[2] 16@D5D8 15@D767
+PCS 96.4600 pc 24AF ints5 111565 mask A1 pend 2C timer D65C rd8 00 rd6 2A cam[2] 15@D767 10@DA10
+PCS 96.4600 pc 2699 ints5 111566 mask A1 pend 0C timer D72D rd8 01 rd6 2A cam[6] 15@D767 10@DA10 2A@D828 2A@D827 04@D8AC 05@D985
+PCS 96.4600 pc 360C ints5 111566 mask A1 pend 0C timer D7FE rd8 01 rd6 2A cam[5] 10@DA10 2A@D828 2A@D827 04@D8AC 05@D985
+PCS 96.4600 pc 4AAE ints5 111567 mask 21 pend 8C timer D8CE rd8 10 rd6 2A cam[2] 10@DA10 05@D985
+PCS 96.4600 pc 35F5 ints5 111567 mask 21 pend 8C timer D99E rd8 10 rd6 2A cam[1] 10@DA10
+PCS 96.4600 pc 5ED7 ints5 111567 mask 21 pend 8C timer DA6F rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 2239 ints5 111567 mask 21 pend 8C timer DB3F rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 2239 ints5 111567 mask 21 pend 8C timer DC0F rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 3682 ints5 111567 mask 21 pend 8C timer DCE1 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 3660 ints5 111567 mask 21 pend 8C timer DDB0 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 6764 ints5 111567 mask 21 pend 8C timer DE80 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 6958 ints5 111567 mask 21 pend 8C timer DF50 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 216A ints5 111567 mask 21 pend 8C timer E020 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 367D ints5 111567 mask 21 pend 8C timer E0F1 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 364A ints5 111567 mask 21 pend 8C timer E1C2 rd8 10 rd6 2A cam[0] 
+PCS 96.4600 pc 3625 ints5 111567 mask 21 pend 8C timer E292 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 4CA5 ints5 111567 mask 21 pend 8C timer E362 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 5B76 ints5 111567 mask 21 pend 8C timer E432 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 70B7 ints5 111567 mask 21 pend 8C timer E503 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 2239 ints5 111567 mask 21 pend 8C timer E5D3 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 35C4 ints5 111567 mask 21 pend 8C timer E6A3 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 2046 ints5 111567 mask 21 pend 8C timer 0028 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 2046 ints5 111567 mask 21 pend 8C timer 00F8 rd8 10 rd6 2A cam[0] 
+PCS 96.4800 pc 203D ints5 111567 mask 21 pend 8C timer 01C8 rd8 00 rd6 00 cam[0] 
+PCS 96.4800 pc 203D ints5 111567 mask 21 pend 8C timer 0298 rd8 00 rd6 00 cam[0] 
+PCS 96.4800 pc 2040 ints5 111567 mask 21 pend 8C timer 0369 rd8 00 rd6 00 cam[0] 

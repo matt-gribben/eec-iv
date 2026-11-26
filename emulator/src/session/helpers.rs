@@ -236,6 +236,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(c) = s.coil_open {
         e.ctl.faults.coil_open = c;
     }
+    if let Some(w) = s.wastegate_shut {
+        e.ctl.faults.wastegate_shut = w;
+    }
     if let Some(p) = s.signature_pip {
         e.ctl.signature_pip = p;
     }
@@ -244,6 +247,8 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
 
 pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let s = &e.state;
+    let kind = |k: crate::defs::BoostKind| e.out.boost.filter(|b| b.kind == k);
+    let (roots, turbo) = (kind(crate::defs::BoostKind::Roots), kind(crate::defs::BoostKind::Turbo));
     map([
         ("mode", mode_name(e.mode()).into()),
         ("hold", e.ctl.hold_rpm.into()),
@@ -269,8 +274,11 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("map_kpa", (s.map_ratio * e.cfg.baro_kpa).into()),
         ("boost_kpa", ((s.map_ratio - 1.0) * e.cfg.baro_kpa).into()),
         ("boost_duty", e.out.boost_duty.map(|d| d * 100.0).into()),
-        ("blower_rpm", e.out.boost.map(|b| b.blower_rpm).into()),
-        ("bypass", e.out.boost.map(|b| b.bypass * 100.0).into()),
+        ("blower_rpm", roots.map(|b| b.blower_rpm).into()),
+        ("bypass", roots.map(|b| b.bypass * 100.0).into()),
+        ("turbo_rpm", turbo.map(|b| b.turbo_rpm).into()),
+        ("wastegate", turbo.map(|b| b.wastegate * 100.0).into()),
+        ("wastegate_shut", e.ctl.faults.wastegate_shut.into()),
         ("charge_c", e.out.boost.map(|b| b.charge_c).into()),
         ("ignition", ignition_status(e, commanded)),
     ])

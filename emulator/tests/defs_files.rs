@@ -162,7 +162,8 @@ fn the_thunderbird_vehicle_lacks_only_its_unsourced_fields() {
 }
 
 /// ANTI's engine (research/09-calibrations/GHAJ0): the Cosworth YB 2.0 turbo four. The file is
-/// refused for exactly the fields no source fetched gives, as UNKNOWN in the file; its geometry is
+/// refused for exactly the fields no source fetched gives, as UNKNOWN in the file (its compression,
+/// 8.0:1, found for boost B3); its geometry is
 /// a 1993 cm³ four firing 1-3-4-2 (INFERENCE, the ROM's injector order) on one bank, its bore and
 /// stroke the Pinto 2.0's (INFERENCE), turbocharged.
 #[test]
@@ -170,7 +171,7 @@ fn the_yb_engine_lacks_only_its_unsourced_fields() {
     let s = set();
     let d = s.get(Schema::Engine, "ford-cosworth-yb-2.0-turbo").unwrap();
     let r = EngineDef::from_doc(d).unwrap_err();
-    let want = vec!["geometry.rod_length", "geometry.compression", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    let want = vec!["geometry.rod_length", "cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
     assert_eq!(r.fields(), want, "{r}");
     assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
     let num = |p: &str| d.field(p).unwrap().si().unwrap();
@@ -578,18 +579,24 @@ fn the_plans_section_6_examples_parse() {
 
 /// Format F4 (boost plan B1): an engine file may carry a `[boost]` section; its `kind` is turbo or
 /// roots, every field labelled, and a field with no label is refused as any other. Since B2 a
-/// kind needs its parts: `roots` with no blower is refused naming them.
+/// kind needs its parts: `roots` with no blower, or (since B3) `turbo` with no turbo, is refused naming them.
 #[test]
 fn a_boost_section_parses_with_labels() {
     use eec_emu::defs::{BoostKind, PlantDef};
-    let base = read("engines/ford-cosworth-yb-2.0-turbo.toml");
+    // An engine with no [boost] of its own to add one to.
+    let base = read("engines/ford-cosworth-boa-2.9-24v.toml");
     let with = |extra: &str| Doc::parse(&format!("{base}\n[boost]\n{extra}\n"), "yb").and_then(|d| PlantDef::from_doc(&d));
-    assert_eq!(with(r#"kind = { v = "turbo", label = "FACT", src = "test" }"#).unwrap().boost, Some(BoostKind::Turbo));
     let roots = with(r#"kind = { v = "roots", label = "FACT", src = "test" }"#).unwrap_err();
     assert!(roots.names("boost.blower_displacement") && roots.names("boost.drive_ratio"), "{roots}");
     let sc = PlantDef::from_doc(&Doc::parse(&read("engines/ford-essex-3.8-sc-1994.toml"), "sc").unwrap()).unwrap();
     assert_eq!(sc.boost, Some(BoostKind::Roots));
+    // Since B3 a turbo needs its parts too, and the YB file carries them.
+    let turbo = with(r#"kind = { v = "turbo", label = "FACT", src = "test" }"#).unwrap_err();
+    assert!(turbo.names("boost.turbine_c0") && turbo.names("boost.wastegate_crack"), "{turbo}");
+    let yb = PlantDef::from_doc(&Doc::parse(&read("engines/ford-cosworth-yb-2.0-turbo.toml"), "yb").unwrap()).unwrap();
+    assert_eq!((yb.boost, yb.turbo.is_some(), yb.roots.is_some()), (Some(BoostKind::Turbo), true, false));
     assert!(with(r#"kind = { v = "twin", label = "FACT", src = "test" }"#).unwrap_err().names("boost.kind"));
     assert!(with(r#"kind = { v = "turbo" }"#).is_err(), "a field with no label is refused");
-    assert_eq!(PlantDef::from_doc(&Doc::parse(&base, "yb").unwrap()).unwrap().boost, None);
+    let a9l = PlantDef::from_doc(&Doc::parse(&read("engines/ford-302-ho-1989.toml"), "302").unwrap()).unwrap();
+    assert_eq!((a9l.boost, a9l.turbo.is_none(), a9l.roots.is_none()), (None, true, true), "a naturally aspirated engine has no [boost]");
 }

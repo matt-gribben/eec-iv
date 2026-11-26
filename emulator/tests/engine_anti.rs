@@ -769,3 +769,147 @@ fn routines_anti_cover_every_builtin() {
         assert!(src.contains(&format!("routine_on_anti(\"{file}\"")), "{file} has no test");
     }
 }
+
+// ------------------------------------------------------------------------------- boost B3
+
+/// ANTI's engine with the turbo its engine file holds, fitted by the test: the ledger does not link
+/// it until B4 (boost plan B3, "no interim boosted engine"), when the module reads manifold
+/// pressure from the plant.
+fn turbo_engine() -> EngineSim {
+    use eec_emu::engine::ChargedParts;
+    let mut e = engine();
+    assert!(e.charged().is_none(), "B3: ANTI's ledger fits no turbo yet");
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let d = eec_emu::defs::PlantDef::find(&[here], "ford-cosworth-yb-2.0-turbo").unwrap();
+    e.set_charged(ChargedParts::turbo(d.turbo.as_ref().expect("the YB file's [boost] is a turbo"), d.displacement_l));
+    e
+}
+
+/// The sustained WOT boost target of column `col` (0xC5E0 row 9, cell × 256 counts at the time
+/// multiplier 1.0), in kPa: the loop's counts are 897.55·inHg − 1211 (0xC5C4), and the module's
+/// ECT, ACT and BP terms take 2.26 % off the cell at a hot, warm-air run (47744 run against 48850
+/// from the cell at 4500 rpm: model.md §2.1).
+fn wot_target_kpa(rom: &[u8], col: usize) -> f64 {
+    let cell = rom[0xC5E0 + 99 + col - 0x2000] as f64;
+    let counts = cell * 256.0 * 47744.0 / 48850.0;
+    (counts + 1211.0) / 897.55 * 3.386389
+}
+
+/// Hot, on the dyno at `rpm`, the boost solenoid held at `duty` by the plant (`None`: the
+/// module's pin): started, then the intake air at 30 °C (`engine-temp` set it to the coolant's
+/// 93; at full throttle the air is near ambient) and full throttle.
+fn wot_host(rom: &[u8], rpm: f64, duty: Option<f64>, shut: bool) -> BenchHost {
+    let mut h = BenchHost::new(machine_with_rom(rom).unwrap(), turbo_engine());
+    h.engine.override_boost_duty(duty);
+    h.engine.ctl.faults.wastegate_shut = shut;
+    let r = run_text(&mut h, &format!("ambient 20\nwarmup 1\nengine-temp 93\nhold {rpm}\nstart\nwait 3\n"), 60.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    h.engine.state.act_c = 30.0;
+    h.engine.ctl.throttle = 1.0;
+    h
+}
+
+/// [`wot_host`], then `secs` at full throttle.
+fn wot(rom: &[u8], rpm: f64, duty: Option<f64>, shut: bool, secs: f64) -> BenchHost {
+    let mut h = wot_host(rom, rpm, duty, shut);
+    run(&mut h, secs);
+    h
+}
+
+/// Boost B3 (D8's fit anchor): on the dyno at full throttle, with the solenoid held at each base
+/// duty of 0xC64E row 9 (cell / 128) from 2400 to 5000 rpm (columns 4-8 of the axis 0xD6CC:
+/// 2400, 3050, 3700, 4350, 5000 rpm), the manifold settles within 10 kPa of the target the module
+/// would ask there; the load 0x031C stays under 0xD302's 57344 (R92.7 would cut the duty). At 51 %
+/// (the spool duty) the wastegate stays shut until the manifold is within 43.3 kPa of target; duty
+/// 0 gives the spring's boost; with the wastegate stuck shut at 4350 rpm the manifold passes the
+/// target by 40 kPa or more, past the overboost trip (+32.1 kPa).
+#[test]
+fn anti_boost_follows_the_base_duty() {
+    let Some(rom) = image() else { return };
+    for col in 4..=8usize {
+        let rpm = 2400.0 + 650.0 * (col - 4) as f64;
+        let duty = rom[0xC64E + 99 + col - 0x2000] as f64 / 128.0;
+        let target = wot_target_kpa(&rom, col);
+        let h = wot(&rom, rpm, Some(duty), false, 10.0);
+        let b = h.engine.out.boost.expect("a charged engine");
+        let load = h.cpu.bus.peek16(0x031C);
+        eprintln!("{rpm} rpm, duty {duty:.3}: MAP {:.1} kPa against {target:.1}, turbo {:.0} rpm, wastegate {:.2}, charge {:.0} °C, load {load}", b.map_kpa, b.turbo_rpm, b.wastegate, b.charge_c);
+        assert!((b.map_kpa - target).abs() <= 10.0, "{rpm} rpm: {:.1} kPa against {target:.1}", b.map_kpa);
+        assert!(load < 57344, "{rpm} rpm: load {load}");
+    }
+    // The spool duty: the wastegate shut while the manifold is more than 43.3 kPa under target.
+    let target = wot_target_kpa(&rom, 7);
+    let mut h = wot_host(&rom, 4350.0, Some(16712.0 / 32768.0), false);
+    let mut seen = 0;
+    for _ in 0..3000 {
+        run(&mut h, 0.002);
+        let b = h.engine.out.boost.unwrap();
+        if b.map_kpa < target - 43.3 {
+            seen += 1;
+            assert!(b.wastegate < 0.02, "spooling at {:.1} kPa: wastegate {:.2}", b.map_kpa, b.wastegate);
+        }
+    }
+    assert!(seen > 0, "the spool was seen");
+    let spring = wot(&rom, 4350.0, Some(0.0), false, 10.0).engine.out.boost.unwrap();
+    eprintln!("duty 0 at 4350 rpm: {:.1} kPa", spring.map_kpa);
+    assert!(spring.boost_kpa > 30.0 && spring.map_kpa < target - 10.0, "the spring's boost: {:.1} kPa", spring.map_kpa);
+    let shut = wot(&rom, 4350.0, Some(0.55), true, 10.0).engine.out.boost.unwrap();
+    eprintln!("wastegate shut at 4350 rpm: {:.1} kPa against {target:.1}", shut.map_kpa);
+    assert!(shut.map_kpa >= target + 40.0 && shut.wastegate == 0.0, "{:.1} kPa", shut.map_kpa);
+}
+
+/// D8's idle rule on the YB's turbo parts: with the compressor taken out (the pass-through of its
+/// `[boost]`), 800 rpm warm idle at the legacy plant's 30 % idle valve reads the legacy divider's
+/// MAP within 2 kPa; the 3000 rpm closed-throttle overrun is printed beside the divider's.
+#[test]
+fn anti_charged_path_idles_where_the_na_plant_did() {
+    use eec_emu::engine::ChargedParts;
+    use eec_emu::induction::Conditions;
+    let e = turbo_engine();
+    let Some(ChargedParts::Turbo { parts, .. }) = e.charged() else { panic!("a turbo") };
+    let pass = parts.intake;
+    let divider = |valve: f64, throttle: f64, rpm: f64| {
+        let a = 0.01 + 0.10 * valve + 2.0 * f64::powf(throttle, 1.5);
+        a / (a + 1.6e-4 * rpm) * 101.3
+    };
+    let steady = |throttle: f64, rpm: f64| {
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle, idle: 0.3, rpm };
+        let mut p = [c.p_amb; 2];
+        for _ in 0..5000 {
+            p = pass.step(&c, p, 1e-3);
+        }
+        p[1] / 1e3
+    };
+    let idle = steady(0.0, 800.0);
+    eprintln!("800 rpm idle {idle:.1} kPa (divider {:.1}); 3000 rpm overrun {:.1} ({:.1})", divider(0.3, 0.0, 800.0), steady(0.0, 3000.0), divider(0.3, 0.0, 3000.0));
+    assert!((idle - divider(0.3, 0.0, 800.0)).abs() <= 2.0, "{idle:.1} kPa");
+}
+
+/// D5 on ANTI's wastegate solenoid (HSO 6 at 40 Hz): with the calibration's fixed duty [0xD448]
+/// poked (B0 item 3: 0x4000 and 0x6000), the plant's per-step share averaged over 2 s at 4500 rpm
+/// full throttle equals the pin's own high time within 1 %, and the pin's share over whole pulses
+/// is 0x02E0 / 32768 (B0's 0.487 at 0x4000 was over 0.4 s of edges, part of a pulse short).
+#[test]
+fn anti_duty_reaches_the_actuator() {
+    for word in [0x4000u16, 0x6000] {
+        let [lo, hi] = word.to_le_bytes();
+        let Some(mut h) = host_poked(&[(0xD448, lo), (0xD449, hi)]) else { return };
+        let r = run_text(&mut h, "ambient 20\nwarmup 1\nengine-temp 93\nhold 4500\nstart\nwait 3\nthrottle 100\nwait 3\n", 60.0);
+        assert_eq!(r.status, RunStatus::Finished);
+        let sps = h.cpu.bus.periph.states_per_second as f64;
+        // The pin's high time from its record (credited at each pulse's end, so whole pulses).
+        let (from, high0) = (h.cpu.states, h.cpu.bus.periph.hso_records[6].high_states);
+        let (mut sum, mut n) = (0.0, 0);
+        for _ in 0..2000 {
+            run(&mut h, 0.001);
+            sum += h.engine.out.boost_duty.expect("ANTI names its boost solenoid");
+            n += 1;
+        }
+        let pin = (h.cpu.bus.periph.hso_records[6].high_states - high0) as f64 / (h.cpu.states - from) as f64;
+        let asked = h.cpu.bus.peek16(0x02E0) as f64 / 32768.0;
+        let plant = sum / n as f64;
+        eprintln!("[0xD448] {word:#06x}: asked {asked:.4}, pin {pin:.4}, plant {plant:.4} ({:.1} s)", (h.cpu.states - from) as f64 / sps);
+        assert!((plant - pin).abs() <= 0.01, "plant {plant:.4} against the pin's {pin:.4}");
+        assert!((pin - asked).abs() < 0.01, "the pin {pin:.4} against the ask {asked:.4}");
+    }
+}

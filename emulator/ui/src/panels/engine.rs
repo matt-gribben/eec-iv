@@ -11,6 +11,7 @@ use crate::machine::Plant;
 use crate::controls::{self, Driver, EngineSlider, Kind};
 use crate::theme::{self, NO_VALUE, fixed, table};
 use crate::units;
+use eec_emu::defs::BoostKind;
 use eec_emu::engine::{DashboardReadings, EngineMode, EngineSim, IgnitionChoice};
 use eec_emu::ignition::IgnitionKind;
 use eec_emu::session::EngineSettings;
@@ -472,6 +473,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "hold-rpm" => s.hold = Some(on),
         "sig-pip" => s.signature_pip = Some(on),
         "spark-out-open" => s.spark_out_open = Some(on),
+        "wastegate-shut" => s.wastegate_shut = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
                 let coils = e.ignition_kind_on(e.ctl.ignition, cpu).coils();
@@ -557,6 +559,8 @@ pub struct Readout {
 /// Why the Boost group is disabled (boost plan D12).
 pub const NATURALLY_ASPIRATED: &str = "Naturally aspirated: this engine has no supercharger or turbo";
 pub const NO_SOLENOID: &str = "The strategy's profile names no boost solenoid";
+pub const NO_BLOWER: &str = "This engine has a turbo, not a supercharger";
+pub const NO_TURBO: &str = "This engine has a supercharger, not a turbo";
 
 /// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
 /// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
@@ -611,6 +615,9 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
     let part = |label: &'static str, v: &dyn Fn(&EngineSim) -> String, off: Option<&'static str>| Readout { off: e.and(off), ..own(label, v) };
     let natural = (!charged).then_some(NATURALLY_ASPIRATED);
     let solenoid = natural.or(e.filter(|e| e.out.boost_duty.is_none()).map(|_| NO_SOLENOID));
+    let kind = |k: BoostKind| e.and_then(|e| e.out.boost).is_some_and(|b| b.kind == k);
+    let blower = natural.or((!kind(BoostKind::Roots)).then_some(NO_BLOWER));
+    let turbo = natural.or((!kind(BoostKind::Turbo)).then_some(NO_TURBO));
     let second = vec![
         own("Torque", &|e| shown(units::torque_nm(), e.state.torque_nm, 0)),
         own("Fuel", &|e| shown(units::mass_gps(), e.state.fuel_gps, 2)),
@@ -619,8 +626,10 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
         own("Thermostat", &|e| format!("{:.0} % open", e.state.thermostat * 100.0)),
         part("Boost", &|e| boost(e, &|b| shown(units::pressure_kpa(), b.boost_kpa, 1)), natural),
-        part("Blower speed", &|e| boost(e, &|b| format!("{:.0} rpm", b.blower_rpm)), natural),
-        part("Bypass", &|e| boost(e, &|b| format!("{:.0} % open", b.bypass * 100.0)), natural),
+        part("Blower speed", &|e| part_of(e, BoostKind::Roots, &|b| format!("{:.0} rpm", b.blower_rpm)), blower),
+        part("Bypass", &|e| part_of(e, BoostKind::Roots, &|b| format!("{:.0} % open", b.bypass * 100.0)), blower),
+        part("Turbo speed", &|e| part_of(e, BoostKind::Turbo, &|b| format!("{:.0} krpm", b.turbo_rpm / 1000.0)), turbo),
+        part("Wastegate", &|e| part_of(e, BoostKind::Turbo, &|b| format!("{:.0} % open", b.wastegate * 100.0)), turbo),
         part("Charge temp", &|e| boost(e, &|b| shown(units::temp_c(), b.charge_c, 1)), natural),
         part("Boost solenoid", &|e| e.out.boost_duty.map_or_else(|| NO_VALUE.to_string(), |d| format!("{:.0} %", d * 100.0)), solenoid),
         own("Ignition", &ignition_kind),
@@ -634,6 +643,11 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
 /// A charged engine's breathing value, or a dash on one without the part.
 fn boost(e: &EngineSim, v: &dyn Fn(&eec_emu::engine::BoostOut) -> String) -> String {
     e.out.boost.as_ref().map_or_else(|| NO_VALUE.to_string(), v)
+}
+
+/// A value of one kind of charger's part (a blower's or a turbo's), or a dash on another engine.
+fn part_of(e: &EngineSim, kind: BoostKind, v: &dyn Fn(&eec_emu::engine::BoostOut) -> String) -> String {
+    e.out.boost.as_ref().filter(|b| b.kind == kind).map_or_else(|| NO_VALUE.to_string(), v)
 }
 
 /// The readouts: the first group with Engine and ECU columns (an ECU value that disagrees with

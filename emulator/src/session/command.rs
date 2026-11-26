@@ -61,6 +61,8 @@ pub struct EngineSettings {
     pub spark_out_open: Option<bool>,
     /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
     pub coil_open: Option<u8>,
+    /// The wastegate held shut (boost plan D10; nothing on an engine without one).
+    pub wastegate_shut: Option<bool>,
     /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
     /// the module never synchronises fuel.
     pub signature_pip: Option<bool>,
@@ -407,6 +409,9 @@ impl Command {
                 }
                 if let Some(c) = s.coil_open {
                     put("coil_open", c.into());
+                }
+                if let Some(w) = s.wastegate_shut {
+                    put("wastegate_shut", w.into());
                 }
                 if let Some(p) = s.signature_pip {
                     put("signature_pip", p.into());

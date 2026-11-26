@@ -361,6 +361,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     for c in 0..e.ignition_status().coil_fires.len() as u8 {
         v.push((format!("coil-open-{c}"), format!("Coil {} open", (b'A' + c) as char), e.ctl.faults.coil_open >> c & 1 == 1));
     }
+    // A user fault on an engine with a wastegate (boost plan D10).
+    if matches!(e.charged(), Some(eec_emu::engine::ChargedParts::Turbo { .. })) {
+        v.push(("wastegate-shut".into(), "Wastegate stuck shut".into(), e.ctl.faults.wastegate_shut));
+    }
     v
 }
 

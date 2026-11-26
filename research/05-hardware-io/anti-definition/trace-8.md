@@ -87,3 +87,46 @@ ECT cut (0xC504) starts at byte 120 = 240 °F (0.90 at 250 °F, 0.75 at 254 °F)
   and no MAF fault (Rdc.3, Re1.3) set. The loop stayed on, so the loop-off freeze of Reb.3 was not
   exercised. Below about 3500 rpm the cap is lower still, so on this MAF the load limit is not
   reachable by boost alone at these speeds.
+
+## 8. The turbo fitted to the base-duty cells (boost-model.md B3, 2026-11-26)
+
+ANTI's engine file (`emulator/definitions/engines/ford-cosworth-yb-2.0-turbo.toml`) now holds a
+`[boost]` turbo. ANTI's ledger does not use it until B4, when the module reads manifold pressure
+from the plant; the tests fit it themselves (`tests/engine_anti.rs`, `tests/turbo_model.rs`).
+
+- **Sources (B3-R).** The site fetches were refused by the network, so these are search excerpts,
+  each labelled INFERENCE in the file: the small turbo as Garrett TB2807 452062 (OE YB1233/A), a
+  T25-class unit with a 0.64 A/R turbine (one forum post); 0.8 bar maximum boost (owners' club
+  history; another page gives 0.7); 220 PS at 5750 rpm and 290 N·m at 2500 rpm (automobile-catalog,
+  carsales.com.au); a 60-trim T25 compressor wheel of 51-60 mm, a 53 mm turbine wheel, a T25 55-trim
+  map peaking near 73 %; the throttle body larger than the 2wd Sierra's (FAF285, Fast Ford November
+  2009; one owner measured a Sierra's at 55 mm); compression 8.0:1 (Fast Ford, RS Owners Club of
+  Australia). No compressor or turbine map, rotor inertia or wastegate spring for this part was
+  found: the ellipse and turbine figures are model.md §8's generic T25-class values, the inertia
+  bounded from the wheel sizes (1-4e-5 kg·m²).
+- **The fit (D8).** Base duty is the 0xC64E row-9 cell / 128 (42-49 %, not the cell as a percentage).
+  The rpm axis 0xD6CC is linear from 2400 (column 4) to 5000 rpm (column 8). Targets are 0xC5E0 row
+  9 × 256 × 47744/48850 in loop counts (§7, model.md §2.1). Fitted: turbine c0 1.7e-5, wastegate
+  area 3.0e-4 m², spring 52-68 kPa gauge, actuator bleed/feed 2.0, the exhaust's share on the poppet
+  0.07, idle valve 2.87e-5 m² (D8's idle rule: 26.1 kPa against the divider's 24.1).
+- **Result** (`anti_boost_follows_the_base_duty`: hot, intake air 30 °C, dyno, full throttle 10 s,
+  the solenoid held at the base duty by the plant):
+
+  | rpm | duty | MAP kPa | target kPa | turbo rpm | wastegate | load 0x031C |
+  |---|---|---|---|---|---|---|
+  | 2400 | 0.469 | 187.5 | 189.6 | 133,324 | 0.02 | 39,503 |
+  | 3050 | 0.422 | 182.0 | 182.0 | 135,738 | 0.21 | 46,436 |
+  | 3700 | 0.430 | 183.2 | 183.0 | 143,545 | 0.33 | 46,052 |
+  | 4350 | 0.430 | 182.0 | 183.0 | 150,588 | 0.42 | 45,184 |
+  | 5000 | 0.492 | 189.1 | 190.5 | 164,648 | 0.44 | 45,918 |
+
+  At 4350 rpm: duty 0 gives 148.5 kPa (the spring's boost), the wastegate stuck shut 301.4 kPa
+  (past the +32.1 kPa overboost trip), and at the spool duty (51 %) the wastegate stays shut while
+  MAP is more than 43.3 kPa under target. The load stays under 0xD302's 57344 at every point.
+- **The exhaust term.** Without it the fitted boost rose with rpm at a fixed duty (droop the wrong
+  way): the base duty rises from 55/128 at 4350 rpm to 63/128 at 5000 for about the same target,
+  which a poppet pushed open by exhaust pressure gives (model.md §5.8.4's optional k_e).
+- **The solenoid.** With [0xD448] poked to 0x4000 and 0x6000 the plant's per-step share over 2 s
+  equals the pin's high time within 0.1 %, and the pin's share over whole pulses is 0x02E0 / 32768
+  (`anti_duty_reaches_the_actuator`; section 3's 0.487 was over 0.4 s of edges, part of a pulse
+  short).

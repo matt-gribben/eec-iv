@@ -598,6 +598,10 @@ tests named hold each number.
   pulses by a width that no longer meant anything and delivered 16.9 g/s (λ 2.0, 236 N·m) at
   5445 rpm. It now counts an injector open 95 % of the last cycle or more by its open time,
   25.2 g/s against the 25.6 of six held open (`t4j1_full_load_mixture_is_its_wot_table`).
+  An open time is counted per pulse begun in the cycle, so a bank fired twice a cycle (A9L) keeps
+  each pulse's own fuel. On A9L the fix also moves one outcome: KOER run after the stall routine
+  now ends with the bare separator, after a watchdog reset that happened before the fix too
+  (`io-timing.md` §12.3).
 - **The plant's torque is low.** 320 N·m at 2500-5445 rpm against the rated 447 N·m at 2500 (330
   lb·ft) and 230 hp at 4400 (373 N·m): with the air about right, the torque per gram of air is
   14-35 % low. Open for EP4 (the combustion model), not a boost item.

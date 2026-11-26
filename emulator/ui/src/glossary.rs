@@ -536,6 +536,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (SAW); 05-hardware-io/edis.md §3.4 (missing SAW)
     ("switch.SAW disconnected", "Spark angle word open\nThe SAW line from the ECU to the EDIS is cut."),
     // 05-hardware-io/edis.md (coil packs)
+    ("switch.Wastegate stuck shut", "Wastegate stuck shut\nThe wastegate cannot open, so the turbo boosts on its turbine alone."),
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Engine", "The emulated engine's own values"),
@@ -579,6 +580,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.Boost", "Boost\nManifold pressure above ambient; negative is vacuum."),
     ("readout.Blower speed", "Supercharger speed\nThe belt-driven blower's rotor speed."),
     ("readout.Bypass", "Supercharger bypass\nHow far the valve from the blower's outlet to its inlet is open."),
+    ("readout.Turbo speed", "Turbocharger speed\nThe turbo shaft's speed, in thousands of rpm."),
+    ("readout.Wastegate", "Wastegate\nHow far the valve that lets exhaust past the turbine is open."),
     ("readout.Charge temp", "Charge-air temperature\nAir into the cylinders, after the intercooler."),
     ("readout.Boost solenoid", "Boost solenoid duty\nThe output that vents the supercharger bypass or bleeds the wastegate."),
     // 00-index/GLOSSARY.md (TFI, EDIS)

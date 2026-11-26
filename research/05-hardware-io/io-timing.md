@@ -1355,6 +1355,37 @@ Not finished (named in the commit and the summary; each one blocks a "complete" 
 
 ---
 
+### 12.3 A9L: a watchdog reset in KOER's goose (boost build, 2026-11-26)
+
+`routines_run_back_to_back` (emulator `tests/routines_a9l.rs`) runs A9L's `koer` routine after
+`stall`. In its goose (60 % throttle for 1 s in neutral) the engine reaches about 5800 rpm while
+the module is sending STO, and the module takes a watchdog reset. Run trace:
+[`runs/a9l-koer-goose-watchdog.txt`](./io-timing/runs/a9l-koer-goose-watchdog.txt). FACT (run, A9L
+code at 0x3440-0x3457), unless marked.
+
+- **The chain.** The STO generator in the 1 ms tick ISR (§8.2 A9L) at 0x3440: with STO active
+  (Rd6.3) and `Sto_holdoff` (Rd8.0) set, it sets Rd8.4, masks HSI0 (`an2b R8,7f` at 0x3449,
+  INT_Mask 0xA1 → 0x21), clears Rd8.0 and leaves the ISR without re-arming the tick (`sjmp 352e`).
+  The next HSO1 entry, with Rd8.4 set, clears it and unmasks HSI0 (`orb R8,80` at 0x3457).
+- **What broke it.** Two command 0x2A events sat in the CAM one timer count apart (0xD827 and
+  0xD828: the tick's re-arm and an STO edge, both on the HSO1 vector). At about 100 % interrupt
+  load (§8.2: 103 % with Ford's times at 6000 rpm WOT) the ISR was entered after both had fired,
+  and the 8061's single pending bit made them one entry. That entry took the holdoff path; nothing
+  else was armed on HSO1, so the CAM drained, INT_Mask stayed 0x21, no tick ran and nothing
+  kicked the watchdog (`incb R5` is in the tick, @2701). 49,152 states later the module reset.
+- **Not the emulator's timing.** The emulator runs code 15-19 % fast against Ford's state times
+  (D2, §8.0), so the hardware would be under more load, not less. The merge is the documented
+  behaviour of one pending bit per source (§2.7). INFERENCE: the same race is possible on a module
+  whenever an STO edge lands within the interrupt latency of the tick, which needs the interrupt
+  load of a free-revving engine near its limiter while codes are being sent.
+- **Before and after.** The reset happened with the plant's fuel accounting before and after the
+  boost build's static-injector fix (`emulator/src/engine.rs`, an injector open 95 % of a cycle
+  flows for its open time). Before, KOER's codes still came out as pass after it; after, the
+  module resets again 0.7 s later and the code read is the bare separator (10). The test pins the
+  reset and the cut-short codes by name.
+- **Open.** Whether a real A9L module does this: a scope on LSO6 (the kick pulse) during a KOER
+  goose to the limiter would show it.
+
 ## 13. Sources and evidence
 
 **Primary documents** (`research/10-sources/`): HWREF (and its two byte-identical copies), SM, the

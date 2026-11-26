@@ -26,7 +26,8 @@
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok` (all three put back when the routine ends), `wait S`,
+//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off` (all four put back when the
+//! routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -103,11 +104,14 @@ pub enum Signal {
     Throttle,
     Airflow,
     /// Manifold pressure, kPa absolute; above ambient (negative is vacuum), kPa; the boost
-    /// solenoid's duty, %; a Roots blower's bypass opening, % (boost plan D13).
+    /// solenoid's duty, %; a Roots blower's bypass opening, %; a turbo's shaft speed, rpm, and
+    /// wastegate opening, % (boost plan D13).
     Map,
     Boost,
     BoostDuty,
     Bypass,
+    TurboRpm,
+    Wastegate,
     Lambda,
     Lambse,
     Spark,
@@ -133,7 +137,7 @@ pub enum Signal {
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 35] = [
+    const NAMES: [(&'static str, Signal); 37] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -147,6 +151,8 @@ impl Signal {
         ("boost", Signal::Boost),
         ("boost-duty", Signal::BoostDuty),
         ("bypass", Signal::Bypass),
+        ("turbo-rpm", Signal::TurboRpm),
+        ("wastegate", Signal::Wastegate),
         ("lambda", Signal::Lambda),
         ("lambse", Signal::Lambse),
         ("spark", Signal::Spark),
@@ -276,6 +282,8 @@ pub enum Action {
     Ignition(IgnitionChoice),
     /// The module's spark output wire: true = disconnected.
     SparkOut(bool),
+    /// `fault wastegate-shut on|off`: the turbo's wastegate held shut (D10).
+    WastegateShut(bool),
     /// Coil `coil` (A = 0) open (true) or good.
     Coil { coil: u8, open: bool },
     Wait(f64),
@@ -500,6 +508,11 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Some("open" | "disconnected" | "off") => Action::SparkOut(true),
                 Some("connected" | "on") => Action::SparkOut(false),
                 _ => return Err(err("spark-out: use 'spark-out open' or 'spark-out connected'".into())),
+            },
+            "fault" => match (words.get(1).copied(), words.get(2).copied()) {
+                (Some("wastegate-shut"), Some("on")) => Action::WastegateShut(true),
+                (Some("wastegate-shut"), Some("off")) => Action::WastegateShut(false),
+                _ => return Err(err("fault: use 'fault wastegate-shut on' or 'fault wastegate-shut off'".into())),
             },
             "coil" => {
                 let coil = match words.get(1).copied() {
@@ -937,6 +950,19 @@ impl RoutineRun {
                 }
                 note(self, if open { "spark output disconnected".into() } else { "spark output connected".into() });
             }
+            &Action::WastegateShut(shut) => {
+                if let Some(e) = host.engine() {
+                    // An engine with no turbo has no wastegate: the switch would do nothing, and
+                    // a later check on boost would mislead. Fail the step instead.
+                    if !matches!(e.charged(), Some(crate::engine::ChargedParts::Turbo { .. })) {
+                        self.push(t, line, LogKind::Fail, "fault wastegate-shut: this engine has no wastegate".into());
+                        return false;
+                    }
+                    self.faults_was.get_or_insert(e.ctl.faults);
+                    e.ctl.faults.wastegate_shut = shut;
+                }
+                note(self, if shut { "wastegate held shut".into() } else { "wastegate free".into() });
+            }
             &Action::Coil { coil, open } => {
                 let name = (b'A' + coil) as char;
                 if let Some(e) = host.engine() {
@@ -1160,7 +1186,9 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Map => s.map_ratio * e.cfg.baro_kpa,
         Signal::Boost => (s.map_ratio - 1.0) * e.cfg.baro_kpa,
         Signal::BoostDuty => e.out.boost_duty? * 100.0,
-        Signal::Bypass => e.out.boost?.bypass * 100.0,
+        Signal::Bypass => e.out.boost.filter(|b| b.kind == crate::defs::BoostKind::Roots)?.bypass * 100.0,
+        Signal::TurboRpm => e.out.boost.filter(|b| b.kind == crate::defs::BoostKind::Turbo)?.turbo_rpm,
+        Signal::Wastegate => e.out.boost.filter(|b| b.kind == crate::defs::BoostKind::Turbo)?.wastegate * 100.0,
         Signal::Lambda => s.lambda.mean(),
         Signal::Spark => e.out.spark_adv?,
         Signal::Isc => e.out.isc_duty * 100.0,
