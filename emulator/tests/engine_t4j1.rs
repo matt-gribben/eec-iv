@@ -914,7 +914,7 @@ fn t4j1_charged_path_idles_where_the_na_plant_did() {
         a / (a + 1.6e-4 * rpm) * 101.3
     };
     let steady = |throttle: f64, rpm: f64| {
-        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle, idle: 0.3, rpm };
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle, idle: 0.3, rpm };
         let mut p = [c.p_amb; 2];
         for _ in 0..5000 {
             p = pass.step(&c, p, 1e-3);

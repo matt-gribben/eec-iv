@@ -778,15 +778,18 @@ fn routines_anti_dyno_sweep() {
     routine_on_anti("dyno-sweep.routine", 4, &[]);
 }
 
-/// Every check passes: after 4 s at 20 % in first the car is at 12.3 mph (1376 rpm), and fifth
-/// at that speed puts the engine near 340 rpm, so it stalls within 0.1 s; it restarts and idles.
+/// L13 `wait until stalled` times out and L14 fails: after 4 s at 20 % in first the car is at
+/// 17.5 mph (1947 rpm), and dropped into fifth with the throttle shut the YB holds about 436 rpm
+/// at 18 mph on its idle air (about 50 N·m at 49 kPa): the plant's torque at that speed keeps it
+/// running (a finding on the plant's low-speed torque, not on boost).
 ///
-/// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the engine file's turbo and
-/// intake fitted): it was 2 passed with L13 and L14 failing, the YB on the legacy breathing
-/// running on in fifth. Not traced further: the routine now does what it was written for.
+/// Re-pinned (boost B4): before B4 it was the same two failures; with the turbo fitted and the
+/// compressor drawing the intake's slow 60 s air state it stalled (12.3 mph at the shift, all
+/// checks passing); with the compressor drawing the soaked air as it arrives (Fable's review) the
+/// first-gear pull is stronger and it runs on again.
 #[test]
 fn routines_anti_stall() {
-    routine_on_anti("stall.routine", 3, &[]);
+    routine_on_anti("stall.routine", 2, &[13, 14]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as
@@ -821,21 +824,20 @@ fn routines_anti_highway() {
     routine_on_anti("highway.routine", 4, &[]);
 }
 
-/// The pull boosts and every check passes: L17 `expect airflow > 400` reads 433 kg/h, L19 λ 0.8
-/// (ANTI's rich boost cells). L16 `wait until rpm >= 5500` makes it at 19.9 s of its 20, and code
-/// 353 (overboost, index 67) is stored: the routine starts warm (`engine-temp 88` sets the intake
-/// air to 88 °C too, and it relaxes over 60 s), so the charge air is hot, ANTI's ACT term (0xC512)
-/// trims its target to about 150 kPa, under the wastegate spring's boost (about 153 kPa at 4500
-/// rpm), and the spool's overshoot passes the target by more than the trip (+8520 counts): the
-/// overboost cut (Reb.6 -> Rae.0) cuts fuel, the exhaust cools, the boost falls, fuel returns, a
-/// few times through the pull. With the intake air at 30 °C the loop holds its target
-/// (anti_holds_its_target_on_a_wot_pull).
+/// The pull boosts: L16 reaches 5500 rpm, L17 `expect airflow > 400` reads 603 kg/h and L19 λ 0.8
+/// (ANTI's rich boost cells); no code is stored. L18 `expect spark 10..40` reads 5.9°: the
+/// module's own spark at 5500 rpm and full boost, under the routine's band, which is written for
+/// any engine.
 ///
 /// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the turbo fitted): it was 2
 /// passed with L13, L16, L17 and L19 failing (147 kg/h, λ 1.0, code 352): the plant had no turbo.
+/// With the compressor drawing the intake's slow 60 s air state (88 °C after `engine-temp 88`) it
+/// passed every check but stored 353, the hot charge trimming ANTI's target under the spring, and
+/// made 5500 rpm only at 19.9 s of 20; with the soaked air as it arrives (Fable's review) the
+/// overboost is gone and the pull takes 11 s.
 #[test]
 fn routines_anti_wot_pull() {
-    routine_on_anti("wot-pull.routine", 4, &[]);
+    routine_on_anti("wot-pull.routine", 3, &[18]);
 }
 
 /// L15 and L16 fail: they wait for an after-start phase, which ANTI has none of (no row of its
@@ -888,8 +890,9 @@ fn wot_target_kpa(rom: &[u8], col: usize) -> f64 {
 }
 
 /// Hot, on the dyno at `rpm`, the boost solenoid held at `duty` by the plant (`None`: the
-/// module's pin): started, then the intake air at 30 °C (`engine-temp` set it to the coolant's
-/// 93; at full throttle the air is near ambient) and full throttle.
+/// module's pin): started, then the intake's air state at 30 °C (`engine-temp` set it to the
+/// coolant's 93; since boost B4 the turbo's compressor draws the soaked air as it arrives, not
+/// this state, so it now matters only to the engine without its turbo) and full throttle.
 fn wot_host(rom: &[u8], rpm: f64, duty: Option<f64>, shut: bool) -> BenchHost {
     let mut h = BenchHost::new(machine_with_rom(rom).unwrap(), turbo_engine());
     h.engine.override_boost_duty(duty);
@@ -977,7 +980,7 @@ fn anti_charged_path_idles_where_the_na_plant_did() {
         a / (a + 1.6e-4 * rpm) * 101.3
     };
     let steady = |throttle: f64, rpm: f64| {
-        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle, idle: 0.3, rpm };
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle, idle: 0.3, rpm };
         let mut p = [c.p_amb; 2];
         for _ in 0..5000 {
             p = pass.step(&c, p, 1e-3);

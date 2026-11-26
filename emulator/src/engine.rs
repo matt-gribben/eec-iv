@@ -719,7 +719,7 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
         return BoostOut::at_rest(crate::defs::BoostKind::Roots, p_amb / 1e3, a.act_c);
     }
-    let cond = crate::induction::Conditions { p_amb, t_amb, throttle, idle: valve, rpm: a.rpm };
+    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm };
     let f = parts.step(&cond, st, vented, dt);
     *a.map_ratio = st.p[3] / p_amb;
     *a.cyl_air_kgh = f.cylinders * 3600.0;
@@ -739,15 +739,27 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
     }
 }
 
+/// The air the intake draws, °C: ambient plus heat soak from the coolant's heat, less with more
+/// airflow (INFERENCE). The intake's ACT state approaches it over 60 s; a turbo's compressor
+/// draws it as it is.
+fn soaked_air_c(ambient_c: f64, ect_c: f64, cyl_air_kgh: f64, running: bool) -> f64 {
+    let soak = if running { 0.08 + 0.25 / (1.0 + cyl_air_kgh / 15.0) } else { 0.35 };
+    ambient_c + (ect_c - ambient_c).max(0.0) * soak
+}
+
 /// A turbocharged engine's breathing: one step of the turbo's six volumes, its shaft, actuator and
 /// valves (D4); the MAF reads the filter flow (the meter before the compressor), with the meter's
 /// 15 ms response. The turbine's back-pressure costs the crank (p_em − ambient) over the swept
 /// volume per revolution pair, beyond the legacy line's (1 − MAP/baro) pumping, which takes the
 /// exhaust at ambient (INFERENCE).
 #[allow(clippy::too_many_arguments)]
-fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Turbo, st: &mut crate::induction::TurboState, drive: &crate::induction::TurboDrive, a: AirOut<'_>, dt: f64, running: bool) -> BoostOut {
+fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Turbo, st: &mut crate::induction::TurboState, drive: &crate::induction::TurboDrive, air: (f64, f64), a: AirOut<'_>, dt: f64, running: bool) -> BoostOut {
     let p_amb = cfg.baro_kpa * 1e3;
-    let cond = crate::induction::Conditions { p_amb, t_amb: a.act_c + 273.15, throttle, idle: valve, rpm: a.rpm };
+    // The compressor draws the inlet air as it arrives (`inlet_c`: ambient warmed by the duct's
+    // soak at this flow, not the intake's slow 60 s state: at full flow the duct clears in well
+    // under a second), and the intercooler rejects its heat to the ambient air through its core.
+    let (inlet_c, ambient_c) = air;
+    let cond = crate::induction::Conditions { p_amb, t_amb: inlet_c + 273.15, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm };
     if !running {
         *st = crate::induction::Turbo::at_rest(&cond);
         *a.map_ratio = 1.0;
@@ -786,7 +798,8 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
         return;
     }
-    let cond = crate::induction::Conditions { p_amb, t_amb: a.act_c + 273.15, throttle, idle: valve, rpm: a.rpm };
+    let t_amb = a.act_c + 273.15;
+    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm };
     let p = parts.step(&cond, [c.p_af, c.p_im], dt);
     c.p_af = p[0];
     c.p_im = p[1];
@@ -960,7 +973,7 @@ impl ChargedParts {
             ChargedParts::Pass(_) => InductionState::Charged(ChargedState::at_rest(p_amb)),
             ChargedParts::Roots { .. } => InductionState::Roots(crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb }),
             ChargedParts::Turbo { .. } => {
-                let c = crate::induction::Conditions { p_amb, t_amb, throttle: 0.0, idle: 0.0, rpm: 0.0 };
+                let c = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle: 0.0, idle: 0.0, rpm: 0.0 };
                 InductionState::Turbo(crate::induction::Turbo::at_rest(&c))
             }
         }
@@ -1854,8 +1867,9 @@ impl EngineSim {
                 let fuel_air = if air_gps > 1e-6 { (s.fuel_gps / air_gps).clamp(0.0, 2.0 / cfg.stoich) } else { 1.0 / cfg.stoich };
                 let burn = (fuel_air * cfg.stoich).min(1.0);
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
+                let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
-                self.out.boost = Some(breathe_turbo(cfg, ctl.throttle, valve, parts, st, &drive, a, dt, running));
+                self.out.boost = Some(breathe_turbo(cfg, ctl.throttle, valve, parts, st, &drive, air, a, dt, running));
             }
             _ => breathe_natural(cfg, ctl.throttle, valve, s, dt, running),
         }
@@ -2006,8 +2020,7 @@ impl EngineSim {
         s.ect_c += (heat_in - heat_out) / cfg.heat_capacity * tdt;
 
         // Intake air: ambient plus heat soak, less with more airflow.
-        let soak = if running { 0.08 + 0.25 / (1.0 + s.cyl_air_kgh / 15.0) } else { 0.35 };
-        let act_target = amb + (s.ect_c - amb).max(0.0) * soak;
+        let act_target = soaked_air_c(amb, s.ect_c, s.cyl_air_kgh, running);
         s.act_c += (act_target - s.act_c) * (tdt / 60.0).min(1.0);
 
         s.starter_overrun = ctl.supply.key.starter() && s.mode == EngineMode::Run && s.mode_s > 1.0;

@@ -182,14 +182,17 @@ intake air at 30 °C (ECT 206 °F, ACT 132 °F: inside 0xC504's and 0xC512's uni
 
 Findings for the owner:
 
-- **Hot intake against the spring.** `engine-temp` sets the intake air to the coolant's
-  temperature, and it relaxes to its flow-dependent soak over a fixed 60 s. A warm WOT pull
-  (`wot-pull.routine`) so starts with charge air at 70-100 °C, ANTI's ACT term trims its target
-  to about 150 kPa, under the fitted spring's boost (148-153 kPa), and the spool's overshoot trips
-  the overboost cut a few times (353 stored; the pull reaches 5500 rpm at 19.9 s of 20). With the
-  intake at 30 °C the loop holds its target. Making the relaxation faster with airflow would
-  change the NA golden hashes, so it is left for the owner; the spring (52 kPa crack) has no
-  source for the small turbo (the big turbo's is 0.41-0.48 bar).
+- **Hot intake against the spring (fixed, from Fable's review).** The turbo's compressor drew
+  the intake's air state, which `engine-temp` sets to the coolant's temperature and which relaxes
+  over a fixed 60 s, and its intercooler rejected heat to that same air. A warm WOT pull
+  (`wot-pull.routine`) so ran 70-100 °C charge air, ANTI's ACT term trimmed its target to about
+  150 kPa, under the fitted spring's boost (148-153 kPa), and the overboost cut fired (353; 5500
+  rpm at 19.9 s of 20). Now the compressor draws the soaked air as it arrives (ambient plus the
+  flow-dependent soak, the same formula the ACT state approaches) and the intercooler rejects to
+  ambient; the 60 s state and the NA engines are unchanged. The pull runs clean in 11 s, its one
+  failure the routine's generic spark band (ANTI's 5.9° at full boost). The Roots path keeps the
+  old inlet (T4J1's pins would move): for the owner. The spring (52 kPa crack) still has no
+  source for the small turbo.
 - **The total cut on the dyno.** Held at 7100 rpm with no fuel, the turbocharged engine's exhaust
   cools, the turbo slows and the part-throttle air falls about 13 %, so 0x032A never passes the
   rev limiter's top-up threshold: the cut stays total. The limiter tests take the turbo out.

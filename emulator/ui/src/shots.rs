@@ -770,9 +770,7 @@ fn natural_boost(kind: ThemeKind, rom: &Path, out: &mut Out) {
     drop(s);
 }
 
-/// ANTI (`EEC_SHOTS_ANTI_ROM`) closing its own boost loop on its turbo (boost plan B4). The
-/// intake air at 30 °C (the `engine` settings' `intake_air`; the Hot button sets it to the
-/// coolant's, and hot charge air trims ANTI's target under the spring: trace-8 section 9).
+/// ANTI (`EEC_SHOTS_ANTI_ROM`) closing its own boost loop on its turbo (boost plan B4).
 /// - 145: Engine, Hot, State, Start, 10x until it runs, the dyno at 4500 rpm with the rollers at
 ///   60 mph and the throttle at 100 %, 15 s, paused: the MAP row with its Engine and ECU columns,
 ///   Boost, Turbo speed, Wastegate, Boost solenoid, Charge temp.
@@ -799,7 +797,7 @@ fn anti_boost(kind: ThemeKind, out: &mut Out) {
         a.engine_sliders.rpm.update(cx, |st, cx| st.set_value(4500.0, window, cx));
         a.engine_sliders.throttle.update(cx, |st, cx| st.set_value(100.0, window, cx));
         a.set_inputs(|_| {});
-        a.engine_ui(EngineSettings { hold: Some(true), mph: Some(60.0), intake_air: Some(30.0), ..EngineSettings::default() });
+        a.engine_ui(EngineSettings { hold: Some(true), mph: Some(60.0), ..EngineSettings::default() });
         cx.notify();
     });
     run_paused(&mut s, 15.0);

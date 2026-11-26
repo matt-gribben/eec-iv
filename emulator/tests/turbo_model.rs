@@ -18,7 +18,7 @@ fn parts() -> Turbo {
 }
 
 fn at(rpm: f64, throttle: f64, idle: f64) -> Conditions {
-    Conditions { p_amb: 101_325.0, t_amb: 303.15, throttle, idle, rpm }
+    Conditions { p_amb: 101_325.0, t_amb: 303.15, t_cool: 303.15, throttle, idle, rpm }
 }
 
 fn drive(duty: f64) -> TurboDrive {

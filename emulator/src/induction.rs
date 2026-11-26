@@ -176,9 +176,12 @@ pub struct Passthrough {
 /// What a [`Passthrough`] step works on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Conditions {
-    /// Ambient pressure Pa and temperature K.
+    /// Ambient pressure Pa, and the temperature K of the air the intake draws (ambient, or ambient
+    /// warmed by heat soak).
     pub p_amb: f64,
     pub t_amb: f64,
+    /// The temperature K an intercooler rejects its heat to: the air through its core.
+    pub t_cool: f64,
     /// Throttle 0-1 and the idle valve's opening 0-1 (its flow share).
     pub throttle: f64,
     pub idle: f64,
@@ -347,7 +350,7 @@ impl Roots {
         let blower = geometric - leak;
         let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_b, p_bi, i.pi_li);
         let core = restriction_incompressible(self.c_ic, p_b, t_b, p_im, 1000.0);
-        let t_im = t_b - self.ic_eff * (t_b - c.t_amb);
+        let t_im = t_b - self.ic_eff * (t_b - c.t_cool);
         let m_est = i.ve0 * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
         let p_em = i.p_em(c, m_est);
         let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
@@ -585,7 +588,7 @@ impl Turbo {
         let tau_c = if pr > 1.0 && spinning { compressor * gas::CP * (t_c - c.t_amb) / st.w } else { 0.0 };
         let dump = orifice(self.a_dump * st.x_dump, p_c, t_c, p_af, i.pi_li);
         let core = restriction_incompressible(self.c_ic, p_c, t_c, p_ic, 1000.0);
-        let t_ic = t_c - self.ic_eff * (t_c - c.t_amb);
+        let t_ic = t_c - self.ic_eff * (t_c - c.t_cool);
         let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
         let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
         let t_fired = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
@@ -784,7 +787,7 @@ mod tests {
     fn passthrough_matches_a_20us_reference() {
         for vd in [4.94e-3, 4.0e-3] {
             let m = Passthrough { vd, ..sample() };
-            let cond = |t: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle: if (1.0..3.0).contains(&t) { 1.0 } else { 0.05 }, idle: 0.3, rpm: 3000.0 };
+            let cond = |t: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: if (1.0..3.0).contains(&t) { 1.0 } else { 0.05 }, idle: 0.3, rpm: 3000.0 };
             let (mut imp, mut fine, mut sub) = ([101.3e3; 2], [101.3e3; 2], [101.3e3; 2]);
             let (mut worst, mut worst_sub, mut steady) = (0.0f64, 0.0f64, 0.0f64);
             for k in 0..4000 {
@@ -833,7 +836,7 @@ mod tests {
         let valve = 0.3;
         for vd in [3.797e-3, 1.993e-3] {
             let base = Passthrough { vd, ..sample() };
-            let cond = |rpm: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle: 0.0, idle: valve, rpm };
+            let cond = |rpm: f64| Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 0.0, idle: valve, rpm };
             let want = divider(valve, 800.0) * 101.3e3;
             // Leakage a tenth of the idle valve's area; bisect the idle valve.
             let (mut lo, mut hi) = (1e-6, 2e-3);
