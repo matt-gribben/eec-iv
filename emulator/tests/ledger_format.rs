@@ -2165,6 +2165,20 @@ fn several_kam_ranges() {
     refused(&edit(text(), "v = [\"0x0700..0x07FF\"]", &format!("v = [{}]", (0..17).map(|i| format!("\"0x{:04X}..0x{:04X}\"", 0x0400 + i * 16, 0x0400 + i * 16 + 7)).collect::<Vec<_>>().join(", "))), "profile.kam", "at most 16");
 }
 
+/// V4h: a signal's connector pin, with its own label and source; a pin on two signals, one
+/// without its source, or one out of range is refused.
+#[test]
+fn signal_connector_pins() {
+    let with = |a: &str, b: &str| edit(&edit(text(), "sto      = { pin = \"lso:5\"", &format!("sto      = {{ connector = {a}, pin = \"lso:5\"")), "sti      = { pin = \"hsi:3\"", &format!("sti      = {{ connector = {b}, pin = \"hsi:3\""));
+    let ok = with("{ pin = 17, label = \"INFERENCE\", src = \"x\" }", "{ pin = 48, label = \"INFERENCE\", src = \"x\" }");
+    let l = parse(&ok).unwrap_or_else(|r| panic!("{r:?}"));
+    let pin = |n: &str| l.signals.iter().find(|s| s.name == n).and_then(|s| s.connector.as_ref()).map(|c| c.pin);
+    assert_eq!((pin("sto"), pin("sti")), (Some(17), Some(48)));
+    refused(&with("{ pin = 17, label = \"INFERENCE\", src = \"x\" }", "{ pin = 17, label = \"INFERENCE\", src = \"x\" }"), "signal.sto.connector", "pin 17 is signal.sti's too");
+    refused(&with("{ pin = 17, label = \"INFERENCE\" }", "{ pin = 48, label = \"INFERENCE\", src = \"x\" }"), "signal.sto.connector", "connector is { pin = 1-256, label, src }");
+    refused(&with("{ pin = 300, label = \"INFERENCE\", src = \"x\" }", "{ pin = 48, label = \"INFERENCE\", src = \"x\" }"), "signal.sto.connector", "pin = 1-256");
+}
+
 /// V4g: held inputs. A signal on an ad pin named in driven_ad loads; a modelled role, a signal held
 /// twice, one not driven, and ego_post_tau_s without downstream sensors are refused.
 #[test]

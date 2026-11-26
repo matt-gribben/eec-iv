@@ -719,6 +719,13 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
 - The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
   or an `ext` pin; `isc` may be a `dev` channel.
 
+`connector` (EEC-V V4h, optional) is the connector pin the signal is on, with its own label and
+source: `connector = { pin = 75, label = "INFERENCE", src = "..." }`, a pin 1-256, no pin on two
+signals. The pin is a board fact, usually INFERENCE from a vehicle chart, where the signal's own
+label is the ROM resource's. The Pinout tab places the signal there on the connector face of
+`definitions/connectors/` its machine takes (by processor and bank count); a signal with none is
+listed under the face. FTE1 gives its injectors and its CMP (connector-104.md section 2).
+
 `display` is the UI pin label.
 - `Labels` takes, for each pin, the `display` of the first signal on that pin.
 - A pin with no signal (or a signal with no `display`) gets the generic name (`AD13`, `HSI4`,

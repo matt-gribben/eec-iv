@@ -1,0 +1,23 @@
+# The 104-pin EEC-V connector (EEC-V build plan V4h, D16): one pin map for 4, 6 and 8 cylinders
+# (research/05-hardware-io/boards/eec-v/connector-104.md). Which pin carries which of a
+# strategy's signals is the strategy ledger's ([signals] <id>.connector): a board variant (PATS
+# or not) moves pins, so that is label data, not this file's.
+schema = "connector"
+id = "eec-v-104"
+name = "104-pin EEC-V"
+pins = 104
+# EEC-V: a multi-bank 8065.
+applies = [{ cpu = "8065", banks = [2, 3, 4] }]
+layout = { label = "INFERENCE", src = "connector-104.md: the numbers are embossed on the wire side; four rows of 26 (row ends 26, 52, 78, 104, where the coil drivers sit) is not shown by any source" }
+rows = ["1-26", "27-52", "53-78", "79-104"]
+
+# Only the pins every US chart and the BOB chart agree on (connector-104.md section 3, item 5);
+# 76 is a ground on the US charts but the CMP input on BOB, so it is not fixed.
+[fixed]
+55  = { kind = "kapwr", label = "FACT", src = "connector-104.md section 3: KAPWR on pin 55 in every chart" }
+71  = { kind = "vpwr", label = "FACT", src = "connector-104.md section 3: VPWR on 71 and 97 wherever the chart lists it" }
+97  = { kind = "vpwr", label = "FACT", src = "connector-104.md section 3: VPWR on 71 and 97 wherever the chart lists it" }
+24  = { kind = "ground", label = "FACT", src = "connector-104.md section 3: grounds 24, 51, 77 and 103 in every chart" }
+51  = { kind = "ground", label = "FACT", src = "connector-104.md section 3: grounds 24, 51, 77 and 103 in every chart" }
+77  = { kind = "ground", label = "FACT", src = "connector-104.md section 3: grounds 24, 51, 77 and 103 in every chart" }
+103 = { kind = "ground", label = "FACT", src = "connector-104.md section 3: grounds 24, 51, 77 and 103 in every chart" }

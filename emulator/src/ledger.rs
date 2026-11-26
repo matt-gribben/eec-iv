@@ -590,7 +590,18 @@ pub struct Signal {
     /// The UI pin label.
     pub display: Option<String>,
     pub aliases: Vec<String>,
+    /// The connector pin the signal is on (EEC-V V4h), with its own label and source: the pin
+    /// is a board fact, usually INFERENCE from a vehicle chart, where the resource is the ROM's.
+    pub connector: Option<ConnectorPin>,
     pub meta: Meta,
+}
+
+/// A signal's connector pin (`[signals] <id>.connector = { pin, label, src }`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectorPin {
+    pub pin: u16,
+    pub label: Label,
+    pub src: String,
 }
 
 // ---------------------------------------------------------------------------------- profiles
@@ -4808,7 +4819,7 @@ impl<'t> Walker<'t> {
                         self.add(format!("{path}.{k}"), e.line, format!("'{k}' is reserved ({plan})"));
                     }
                 }
-                let allowed: Vec<&str> = ["pin", "display", "aliases", "label", "src", "conflict", "note"].into_iter().collect();
+                let allowed: Vec<&str> = ["pin", "display", "aliases", "connector", "label", "src", "conflict", "note"].into_iter().collect();
                 for x in &t.entries {
                     if !allowed.contains(&x.key.as_str()) && !RESERVED_SIGNAL_KEYS.iter().any(|(k, _)| *k == x.key) {
                         self.add(format!("{path}.{}", x.key), e.line, format!("unknown key '{}'", x.key));
@@ -4855,8 +4866,36 @@ impl<'t> Walker<'t> {
                 }
                 let conflict = self.str_(&path, t, e.line, "conflict", false);
                 let note = self.str_(&path, t, e.line, "note", false);
+                // The connector pin (V4h): a number with its own label and source.
+                let connector = match t.get("connector") {
+                    None => None,
+                    Some(Value::Table(c)) => {
+                        let pin = c.get("pin").and_then(Value::as_int).filter(|n| (1..=crate::connector::MAX_PINS as i64).contains(n));
+                        let label = c.get("label").and_then(Value::as_str).and_then(|l| self.label_value(&format!("{path}.connector.label"), e.line, l));
+                        let csrc = c.get("src").and_then(Value::as_str).map(str::to_string);
+                        if let Some(s) = &csrc {
+                            self.check_src(&format!("{path}.connector"), e.line, s);
+                        }
+                        match (pin, label, csrc) {
+                            (Some(pin), Some(label), Some(src)) => Some(ConnectorPin { pin: pin as u16, label, src }),
+                            _ => {
+                                self.add(format!("{path}.connector"), e.line, format!("connector is {{ pin = 1-{}, label, src }}", crate::connector::MAX_PINS));
+                                None
+                            }
+                        }
+                    }
+                    Some(_) => {
+                        self.add(format!("{path}.connector"), e.line, "connector is { pin, label, src }");
+                        None
+                    }
+                };
+                if let Some(c) = &connector {
+                    if let Some(other) = signals.iter().find(|s: &&Signal| s.connector.as_ref().is_some_and(|o| o.pin == c.pin)) {
+                        self.add(format!("{path}.connector"), e.line, format!("pin {} is signal.{}'s too", c.pin, other.name));
+                    }
+                }
                 if let Some(pin) = pin {
-                    signals.push(Signal { name: e.key.clone(), pin, display, aliases, meta: Meta { label, src, field_labels: Vec::new(), conflict, note, line: e.line } });
+                    signals.push(Signal { name: e.key.clone(), pin, display, aliases, connector, meta: Meta { label, src, field_labels: Vec::new(), conflict, note, line: e.line } });
                 }
             }
         }

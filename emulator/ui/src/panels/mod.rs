@@ -6,4 +6,5 @@ pub mod disasm;
 pub mod engine;
 pub mod routines;
 pub mod periph;
+pub mod pinout;
 pub mod toolbar;

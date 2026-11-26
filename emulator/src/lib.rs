@@ -21,6 +21,7 @@ pub mod bus;
 pub mod bus65;
 pub mod cart;
 pub mod companion;
+pub mod connector;
 pub mod cpu;
 pub mod cpu65;
 pub mod cycle;

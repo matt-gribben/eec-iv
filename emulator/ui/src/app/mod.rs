@@ -335,6 +335,7 @@ pub enum BottomTab {
     Trace = 2,
     Vehicle = 3,
     Routines = 4,
+    Pinout = 5,
 }
 
 /// The right column's segments.

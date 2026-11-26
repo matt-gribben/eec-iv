@@ -1,0 +1,23 @@
+# The 60-pin EEC-IV connector (EEC-V build plan V4h, D16): the face as you would probe it, and the
+# supply and ground pins of the one board map in the corpus. Which pin carries which of a
+# strategy's signals is the strategy ledger's ([signals] <id>.connector), not this file's.
+schema = "connector"
+id = "eec-iv-60"
+name = "60-pin EEC-IV"
+pins = 60
+# EEC-IV: an 8061, or a single-bank 8065 in an EEC-IV size image (research/05-hardware-io/boards/eec-v/families.md).
+applies = [{ cpu = "8061" }, { cpu = "8065", banks = [1] }]
+layout = { label = "INFERENCE", src = "emulator/docs/plans/pinout-view.md (the Equiptech face map of cossie-eeciv-diagnostics pin-diagram.js, not in the repository): 3 rows x 2 banks of 10, pins 60-41 on the top row down to 20-1 on the bottom" }
+rows = ["60-51|50-41", "40-31|30-21", "20-11|10-1"]
+
+# The supplies and grounds of one 1987 EEC-IV board (research/05-hardware-io/boards/eec-iv/schematic-xsk-e7rf-3458.md);
+# taken as the common map, INFERENCE.
+[fixed]
+1  = { kind = "kapwr", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-1 KAPWR feeds the hybrid HY4D" }
+26 = { kind = "vref", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-26 tied to the regulated +5 V" }
+37 = { kind = "vpwr", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-37 and J1-57 VPWR" }
+57 = { kind = "vpwr", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-37 and J1-57 VPWR" }
+20 = { kind = "ground", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-20 case ground" }
+40 = { kind = "ground", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-40 and J1-60 power ground" }
+46 = { kind = "ground", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-46 signal ground" }
+60 = { kind = "ground", label = "INFERENCE", src = "schematic-xsk-e7rf-3458.md: J1-40 and J1-60 power ground" }
