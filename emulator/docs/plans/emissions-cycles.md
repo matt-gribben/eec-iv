@@ -137,6 +137,14 @@ that apply to it most directly.
 
 ## 1. What exists (code at 93659eb, and main's X1-X8)
 
+**Changed under this plan by the boost build (branch `boost`, `docs/plans/boost-model.md`).** The
+plant reads engine files at run time and charged engines breathe through `src/induction.rs`
+(T4J1 with a Roots blower, ANTI with a turbo that closes its own boost loop); `EngineConstants`
+gains `boost`; the exhaust manifold temperature T_em comes from the charged plant (E3a should
+read it there); routines gained `fault wastegate-shut` and `fault map-open`; the screenshot
+numbers 142-151 are taken. T4J1's and ANTI's re-pins in this plan assume the NA plant and need a
+re-baseline on `boost`.
+
 1. **The routine language** (`src/routine.rs`). One step per line, `repeat N … end`, at most
    `MAX_STEPS` 100,000 (`:92`). `Signal` (`:95-127`) has `mph` but no km/h, no target, distance,
    fuel or gases; `Cmp::test` (`:210`) is instantaneous (no "held for S seconds"). `Action`

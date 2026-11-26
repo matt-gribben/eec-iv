@@ -541,6 +541,7 @@ so the UI must not list them as undefined):
 | `injector_offset` | 0x9B30 | `injectors.dead_time` | `as_role` | V, ms (`y_scale = 0.03125`) | 12 pairs |
 | `isc_flow` | 0x9256 | `idle_air.curve` | `inverse` | lb/min; `% duty` → `y_si = "%"` | 11 pairs |
 | `bp_transfer` | 0x8C78 | `bp.curve` | `inverse` | Hz; inHg (`field_labels = { y_unit = "INFERENCE" }`) | 5 pairs |
+| (ANTI) `map_freq` | 0xD2D2 | `map.curve` (F2) | `as_role` | X raw × 1/256 = Hz, Y 1/512 inHg → Pa | 12 pairs; X falling, Y falling with it |
 | `thermistor` | 0x8DB0 | `thermistor.curve` | `through_input_network` | `"A/D counts"`; `°F` → `y_si = "degF"` | 10 pairs |
 
 **Units differ from the old stub.**
@@ -809,8 +810,14 @@ but `fuel_in_sync`.
 | `closed_loop` | flag | | `closed_loop` | `ram.clflg` |
 | `load` | number | unit `""` | `load` | `ram.load` |
 | `lugtmr` | raw | width `byte` | `lugtmr` (u8 raw) | `ram.lugtmr` |
+| `map` (optional, F3) | number | unit `"inHg"` | `map_inhg` (`None` without the role) | absent; ANTI `ram.map` (0x02F8) |
+| `boost_duty` (optional, F3) | number | unit `"%"` | `boost_duty` (`None` without the role) | absent; ANTI `ram.boost_duty` (0x02E0) |
 
 - A `raw` role reads the stored integer and ignores `scale`.
+- **Boost roles (F3, boost plan B4).** `map` and `boost_duty` are the module's own manifold
+  pressure and boost solenoid duty, for a strategy that closes a boost loop. Both are optional;
+  where they are absent the session's `readings` writes `null` and the Dashboard draws the MAP dial
+  and the duty bar disabled ("No such reading in this strategy").
 - The UI's MAF readout in kg/h is the scaled value of the same entry (`ram.maf`: × 0.3168,
   `"kg/h"`). This replaces the literal at `instruments.rs:296`.
 - The loader checks each role's kind and unit, and names the role on a mismatch.
@@ -912,6 +919,8 @@ but `fuel_in_sync`.
 | `pats_switch` (optional) | `scalar.<id>` (mapping), a byte scalar with an address | absent | RUTH: `scalar.pats_enable` (1:2067), FACT |
 | `pats_off` (with `pats_switch`) | field, 0-255 | absent | RUTH: 0 (route (c) of ATAFF-v5r §2.1), FACT |
 | `pats_balance` (optional, with `pats_switch`) | field, an address (`"1:0x9FFE"`) | absent | RUTH: the checksum balance word, FACT |
+| `boost_solenoid` (optional; F1, boost plan B2) | field, `v` = a signal id on an `lso`, `hso` or `dco` pin | absent (no solenoid) | T4J1: `"sbs"` (LSO 4, the supercharger bypass), ANTI: `"boost"` (HSO 6, WGCV), FACT |
+| `map_input` (optional; F2, boost plan B4) | field, `v` = a signal id on an `hsi` pin named in `driven_hsi` | absent (the bench's fixed BP wave) | ANTI: `"bp"` (HSI2), FACT |
 
 - The injector count is the number of `inj1`…`injN` signals, numbered from 1 with no gaps.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
@@ -943,6 +952,16 @@ but `fuel_in_sync`.
   nothing is poked.
 - `driven_ad` may name signals on `ext` pins; the plant writes those to the converter.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
+- `boost_solenoid` (F1) names the pin the module drives its boost solenoid on. The plant measures
+  that pin's share of each step and feeds it to the engine file's `[boost]` parts (a Roots
+  bypass on T4J1, the wastegate actuator's bleed on ANTI); the session's `engine_status` reports
+  it as `boost_duty`. A signal on another pin space, or no such signal, is refused.
+- `map_input` (F2) names a frequency MAP sensor the plant drives: it needs the strategy's own
+  frequency-to-pressure curve, a function with role `map.curve` (§4.6), and the pin must be in
+  `driven_hsi`. The plant then drives that pin's square wave from its manifold pressure through
+  the curve inverted (held at the curve's ends), retuned each step without restarting the wave,
+  and stops it while the `map_open` fault is on. An engine file's turbo `[boost]` is fitted only
+  where the ledger names a `map_input` (a module that cannot see boost would not control it).
   Images with no engine profile keep 4 (§10.4).
 
 **`[plant.inputs]`**: the module's input network and the resting values the plant drives.

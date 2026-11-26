@@ -270,6 +270,7 @@ impl Instruments {
             module_maf,
             stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
             rev_limit: m.rev_limit_rpm(),
+            // Gate: CONSUMERS[engine] "ui Dashboard duty bar name" (boost_solenoid).
             solenoid: ledger.and_then(|l| {
                 let pin = l.profile.engine.as_ref()?.boost_solenoid?;
                 let s = l.signals.iter().find(|s| s.pin == pin)?;
