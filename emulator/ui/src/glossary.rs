@@ -506,12 +506,12 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ecu.Closed loop", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md D15, V4e (io-timing.md §2.10)
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4h, D16 (definitions/connectors/)
-    ("tab.Pinout", "Pinout\nThe module's connector as you would probe it: each pin, what is on it and its state now."),
+    ("tab.Pinout", "Pinout\nThe ECU's connector as you would probe it: each pin, what is on it and its state now."),
     ("pinout.Face", "Connector face\nThe connector's pins in rows, from its definitions file; its layout's label follows."),
-    ("pinout.Unplaced", "Signals on no pin\nThe strategy's signals its ledger places on no connector pin yet, with their state now."),
+    ("pinout.Unplaced", "Signals on no pin\nThe strategy's signals placed on no connector pin, with their state now."),
     ("conn.kapwr", "Keep-alive power\nThe battery feed that keeps the keep-alive memory while the key is off."),
-    ("conn.vpwr", "Switched power\nThe module's supply with the key on."),
-    ("conn.vref", "Reference voltage\nThe regulated 5 V the module feeds its sensors."),
+    ("conn.vpwr", "Switched power\nThe ECU's supply with the key on."),
+    ("conn.vref", "Reference voltage\nThe regulated 5 V the ECU feeds its sensors."),
     ("conn.ground", "Ground\nA power, signal or case ground."),
     ("conn.unmapped", "Unmapped pin\nNo signal of this strategy is known on this pin."),
     ("ecu.HLOS", "Limp-home (HLOS)\nThe DUCE's countdown ran out: it drives idle air and the injectors itself."),

@@ -2106,6 +2106,7 @@ impl EngineSim {
         // Downstream sensors (V4g): the catalyst stores oxygen, so what leaves it follows the
         // upstream mixture slowly (a first-order lag, `ego_post_tau_s`, INFERENCE); the same
         // sensor law on that. The limit cycle upstream shrinks to a small swing about λ = 1.
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
         if let Some(tau) = cfg.ledger.engine().inputs.ego_post_tau_s {
             for b in 0..banks {
                 // With no exhaust (stopped) there is no reading, as upstream.

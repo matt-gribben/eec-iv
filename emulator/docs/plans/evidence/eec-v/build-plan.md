@@ -2633,6 +2633,31 @@ fte1-extra-inputs-v4r.md`, a Fable research pass with runs) and Fable's design a
 
 ### V4h. The pinout view: 60-pin and 104-pin faces (D16)
 
+Built on `eecv-v4` (2026-11-26), on Fable's design advice:
+- **Faces are data**: `definitions/connectors/eec-iv-60.toml` and `eec-v-104.toml`
+  (`src/connector.rs`: rows of pins and gaps, the fixed supplies and grounds, an `applies` rule by
+  processor and bank count, bounded reads, typed errors, `Arc` faces). The 60-pin face applies to an
+  8061 or a single-bank 8065, the 104-pin to a multi-bank 8065. Both layouts are INFERENCE (the
+  104-pin's four rows of 26 and the 60-pin's Equiptech face are not shown by a source in the
+  repository); the 104-pin fixed pins are those every chart agrees on (55, 71, 97, 24, 51, 77, 103;
+  not 76), the 60-pin's are the 1987 board's, INFERENCE as a common map.
+- **Signal to pin is the ledger's**: `[signals] <id>.connector = { pin, label, src }`, its own label
+  (the pin is a board fact, the resource the ROM's); no pin on two signals. FTE1 gives injectors 1-8
+  (75, 101, 74, 100, 73, 99, 72, 98) and its CMP (85), INFERENCE from the 1997 Crown Victoria 4.6
+  chart, the same pins in all five US charts. No other ledger has a sourced chart (GUFB none; the
+  European and AU ones differ or are unknown).
+- **The Pinout tab** (sixth bottom tab, `ui/src/panels/pinout.rs`): the face, each pin a signal with
+  its state (level, counts or duty, from the machine now), a fixed supply or ground, or unmapped;
+  under it every signal the ledger places on no pin, with its state, so a strategy with no connector
+  data still shows every pin it uses. Read-only (inputs stay in Inputs). Glossary `tab.Pinout`,
+  `pinout.*`, `conn.*`. Checked on Linux: FTE1's 104-pin face (injectors and CMP placed, CMP lit)
+  and GUFB's 60-pin face (everything under it). Shots 140-141 are owed to the macOS harness.
+- **Tests**: `a_face_parses_with_every_pin_once`, `the_definitions_faces_load_and_choose_by_kind`,
+  `pinout_face_by_kind` (A9L 60-pin, NGIC9A5 104-pin, every pin once), `pins_follow_the_ledger_labels`
+  (FTE1's injectors on 75 and 101; swapping their names swaps the cells; a pin removed moves the
+  signal under the face), `signal_connector_pins`; glossary `every_drawn_item_has_a_definition`
+  covers the tab and the face keys.
+
 - **Goal.** Every strategy has a pinout face: 60-pin for EEC-IV, 104-pin for EEC-V
   (`research/05-hardware-io/boards/eec-v/connector-104.md`: one map for 4, 6 and 8 cylinders; a
   board variant such as PATS or non-PATS moves pins, and that is ledger label data, D16), live from

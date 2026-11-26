@@ -690,6 +690,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         own("EGO", &|e| format!("{} V", e.state.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / "))),
         // The downstream sensors, the EGR position and the gear (V4g): disabled, with the reason,
         // where the profile or the vehicle lacks them.
+        // Gate: CONSUMERS[engine] "ui Vehicle readouts".
         part("λ 3/4", &|e| e.state.lambda_post.iter().map(|&l| if l > 0.0 { format!("{l:.3}") } else { NO_VALUE.to_string() }).collect::<Vec<_>>().join(" / "), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
         part("EGO 3/4", &|e| format!("{} V", e.state.ego_post_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
         part("EGR position", &|e| format!("{}", e.evp_counts()), e.filter(|e| e.cfg.ledger.engine().ad.evp.is_none()).map(|_| NO_EGR_FEEDBACK)),

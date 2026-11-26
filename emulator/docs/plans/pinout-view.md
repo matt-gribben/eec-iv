@@ -1,6 +1,8 @@
 # Plan: ECU connector pinout view
 
-**Status:** planned, not started (written 2026-11-18, recorded 2026-11-19). Nothing below is implemented.
+**Status:** the read-only view is built (EEC-V build plan V4h, 2026-11-26: the Pinout tab, faces in
+`definitions/connectors/`, `[signals] <id>.connector`); driving inputs from the face (the pin API
+below) is not. Written 2026-11-18, recorded 2026-11-19.
 
 **Update 2026-11-19:** the self-test now works without this view, and some of what this plan
 assumed has changed:

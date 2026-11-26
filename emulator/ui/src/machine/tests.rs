@@ -2720,9 +2720,11 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     // ambient, so about 36 °C, was above 40 °C).
     assert!(num(value(&second, "Charge temp")) > 30.0);
     assert_eq!(value(&second, "Boost solenoid"), "100 %");
-    // A Roots engine disables only the turbo's rows.
+    // A Roots engine disables only the turbo's rows (and, since V4g, the downstream sensors' it has
+    // none of).
     let off: Vec<_> = first.iter().chain(&second).filter(|r| r.off.is_some()).map(|r| (r.label, r.off.unwrap())).collect();
-    assert_eq!(off, [("Turbo speed", crate::panels::engine::NO_TURBO), ("Wastegate", crate::panels::engine::NO_TURBO)]);
+    use crate::panels::engine::{NO_DOWNSTREAM, NO_TURBO};
+    assert_eq!(off, [("λ 3/4", NO_DOWNSTREAM), ("EGO 3/4", NO_DOWNSTREAM), ("Turbo speed", NO_TURBO), ("Wastegate", NO_TURBO)]);
     assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"), "no wastegate switch on a blower");
     assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "map-open"), "T4J1 reads no MAP sensor from the plant");
 }
@@ -2738,8 +2740,9 @@ fn a9l_boost_group_is_disabled() {
         let r = second.iter().find(|r| r.label == l).unwrap();
         assert_eq!((r.engine.as_str(), r.off), (crate::theme::NO_VALUE, Some(crate::panels::engine::NATURALLY_ASPIRATED)), "{l}");
     }
-    // Rows that are not the charging parts are never disabled.
-    assert!(second.iter().chain(&first).filter(|r| r.off.is_some()).count() == 7);
+    // Rows that are not the charging parts are never disabled, but for the downstream sensors' (V4g:
+    // A9L has none).
+    assert_eq!(second.iter().chain(&first).filter(|r| r.off.is_some()).count(), 7 + 2);
     let map = &first.iter().find(|r| r.label == "MAP").unwrap().engine;
     assert!(map.ends_with("kPa") || map.ends_with("inHg"), "{map}");
 }
