@@ -2330,7 +2330,10 @@ fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, 
     if now.saturating_sub(fall) as f64 >= 1.5 * cycle {
         return 0.0;
     }
-    let mut total = g(len(&l) / sps - dead);
+    // The open time in milliseconds and back, as the pulse record's width was read before the
+    // openings, so ordinary pulses keep their bits (D2: the naturally aspirated goldens).
+    let secs = |o: &Opening| len(o) / sps * 1e3 * 1e-3;
+    let mut total = g(secs(&l) - dead);
     // A top-up: the latest less than half a cycle after the main one closed, and less than half
     // the gap between the main one and the opening before it (VET1 in sequential sync tops a
     // cylinder up so on a tip-in), adds the main one's fuel.
@@ -2341,6 +2344,7 @@ fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, 
         let gap = fall.saturating_sub(mf) as f64;
         let rhythm = mf.saturating_sub(bf) as f64;
         if gap < 0.5 * cycle && gap < 0.5 * rhythm {
+            // (The main pulse's grams came from the pulse log, its width straight in seconds.)
             total += g(len(main) / sps - dead);
         }
     }

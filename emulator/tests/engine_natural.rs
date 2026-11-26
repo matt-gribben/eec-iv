@@ -60,7 +60,12 @@ fn run_hash(rel: &str) -> Option<u64> {
 fn natural_breathing_is_unchanged() {
     let runs = [
         ("GUFB/roms/A9L.bin", 0xcd866fb56dfa75b4u64),
-        ("58665f2f/roms/ANY1.bin", 0x46af947efff538f3),
+        // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
+        // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
+        // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
+        // own path (rpm within 0.06 % from idle on, λ within 11 % at matching instants, the same
+        // stall at 36.2 s). Was 0x46af947efff538f3. A9L and VET1 keep their bits.
+        ("58665f2f/roms/ANY1.bin", 0x9379b65f936ce4ad),
         ("50a1cbf8/roms/VET1.BIN", 0x1dc6f97b5e7bdc10),
     ];
     let mut got = Vec::new();

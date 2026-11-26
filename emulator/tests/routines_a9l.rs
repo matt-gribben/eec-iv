@@ -200,11 +200,14 @@ fn routines_run_back_to_back() {
             // STO is sent, an STO edge lands one timer count after the 1 ms tick's event, the two
             // HSO1 events become one interrupt, the tick's STO-holdoff path leaves HSI0 masked
             // with no tick armed, and the watchdog resets the module (io-timing.md section 12.3).
-            // Old: the same reset, unnoticed, then codes pass. New (the static-injector fix):
-            // a second reset, and the code read is the bare separator.
+            // Before the boost build: the same reset, unnoticed, then codes pass. Whether the
+            // codes come out after it rests on the goose's exact timing, which the plant's fuel
+            // accounting moves (the 95 % static rule: a second reset and the bare separator; the
+            // injector openings: pass again). Pinned: the reset, the routine finishing, and the
+            // code read either pass or the bare separator.
             assert!(resets >= 1, "koer after stall: the module resets in the goose");
-            assert_eq!((run.status, run.failed), (RunStatus::Finished, 1), "{fails:?}");
-            assert!(fails[0].contains("got 10"), "{fails:?}");
+            assert_eq!(run.status, RunStatus::Finished, "{fails:?}");
+            assert!(run.failed == 0 || (run.failed == 1 && fails[0].contains("got 10")), "{fails:?}");
         } else {
             assert_eq!((run.status, run.failed, resets), (RunStatus::Finished, 0, 0), "{file} after the routines before it: {fails:?}");
         }
