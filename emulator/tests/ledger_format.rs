@@ -2340,3 +2340,21 @@ fn phase_predicates_are_checked() {
     refused(&edit(t, "test = \"koeo\"", "test = \"koe\""), "phase.predicates[0].test", "unknown test \"koe\"");
     refused(&edit(t, "{ test = \"koer\",            need = \"ram.vip_self_test\" }", "{ test = \"koer\" }"), "phase.predicates[1]", "one test");
 }
+
+/// V4h (Fable's review): a pin's reading is what the module sees: an A/D channel's hold over the
+/// plant's value and 10 bits of it, an HSO channel above 9 no pin, a port as the bus reads it.
+#[test]
+fn pin_reading_is_the_modules() {
+    use eec_emu::ledger::{Pin, PinReading};
+    let Some(image) = common::a9l_image() else { return };
+    let mut cpu = eec_emu::machine_with_rom(&image).unwrap();
+    cpu.bus.periph.ad_inputs[3] = 0x5FF;
+    assert_eq!(Pin::Ad(3).reading(&cpu.bus), PinReading::Counts(0x1FF));
+    cpu.bus.periph.ad_hold = Some((3, 100));
+    assert_eq!(Pin::Ad(3).reading(&cpu.bus), PinReading::Counts(100));
+    cpu.bus.periph.hso_pins = 1 << 12 | 1 << 2;
+    assert_eq!((Pin::Hso(12).reading(&cpu.bus), Pin::Hso(2).reading(&cpu.bus)), (PinReading::Level(false), PinReading::Level(true)));
+    cpu.bus.set_input_bit(0x0930, 2, true);
+    assert_eq!(Pin::PortIn { addr: 0x0930, bit: 2 }.reading(&cpu.bus), PinReading::Level(true));
+    assert_eq!((PinReading::Counts(7).to_string(), PinReading::Duty(0.5).to_string(), PinReading::Level(false).active()), ("7 counts".into(), "50 %".into(), false));
+}

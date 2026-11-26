@@ -313,6 +313,28 @@ impl Pin {
         }
     }
 
+    /// The pin as the module sees it now, without side effects (EEC-V V4h, the Pinout tab): a
+    /// level for a digital pin (an HSO channel's only 0-9, as [`Pin::output_on`]; a port as the
+    /// bus reads it), the counts an A/D channel converts (a held channel's hold, 10 bits) or a
+    /// converter channel carries, a duty for a DUCE or device channel.
+    pub fn reading(self, bus: &Bus) -> PinReading {
+        let p = &bus.periph;
+        match self {
+            Pin::Hsi(n) => PinReading::Level(p.hsi_pins() >> n & 1 == 1),
+            Pin::Hso(n) => PinReading::Level(n <= 9 && p.hso_pins >> n & 1 == 1),
+            Pin::Lso(n) => PinReading::Level(p.lso >> n & 1 == 1),
+            Pin::Bidi(n) => PinReading::Level(p.bidir_out >> n & 1 == 1),
+            Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => PinReading::Level(bus.peek8(addr) >> bit & 1 == 1),
+            Pin::Ad(n) => {
+                let raw = p.ad_hold.filter(|h| h.0 == n).map_or_else(|| p.ad_inputs.get(n as usize).copied().unwrap_or(0), |h| h.1);
+                PinReading::Counts(raw & 0x3FF)
+            }
+            Pin::Ext(n) => PinReading::Counts(bus.x65.as_deref().and_then(|x| x.converter.get(n as usize).copied()).unwrap_or(0)),
+            Pin::Dco(n) => PinReading::Duty(Pin::duce_duty(bus, n)),
+            Pin::Dev { addr, ch } => PinReading::Duty(Pin::device_duty(bus, addr, ch)),
+        }
+    }
+
     /// A device channel's duty from the module's last write of it ([`Pin::Dev`]): the low byte
     /// over 255; 0 before the first write, or on an 8061.
     pub fn device_duty(bus: &Bus, addr: u16, ch: u8) -> f64 {
@@ -594,6 +616,35 @@ pub struct Signal {
     /// is a board fact, usually INFERENCE from a vehicle chart, where the resource is the ROM's.
     pub connector: Option<ConnectorPin>,
     pub meta: Meta,
+}
+
+/// What [`Pin::reading`] gives.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PinReading {
+    Level(bool),
+    Counts(u16),
+    Duty(f64),
+}
+
+impl PinReading {
+    /// High, or a non-zero reading.
+    pub fn active(self) -> bool {
+        match self {
+            PinReading::Level(b) => b,
+            PinReading::Counts(c) => c > 0,
+            PinReading::Duty(d) => d > 0.0,
+        }
+    }
+}
+
+impl std::fmt::Display for PinReading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PinReading::Level(b) => f.write_str(if *b { "high" } else { "low" }),
+            PinReading::Counts(c) => write!(f, "{c} counts"),
+            PinReading::Duty(d) => write!(f, "{:.0} %", d * 100.0),
+        }
+    }
 }
 
 /// A signal's connector pin (`[signals] <id>.connector = { pin, label, src }`).
@@ -4870,6 +4921,9 @@ impl<'t> Walker<'t> {
                 let connector = match t.get("connector") {
                     None => None,
                     Some(Value::Table(c)) => {
+                        for k in c.entries.iter().map(|x| x.key.as_str()).filter(|k| !["pin", "label", "src"].contains(k)) {
+                            self.add(format!("{path}.connector.{k}"), e.line, format!("unknown key '{k}' (connector is {{ pin, label, src }})"));
+                        }
                         let pin = c.get("pin").and_then(Value::as_int).filter(|n| (1..=crate::connector::MAX_PINS as i64).contains(n));
                         let label = c.get("label").and_then(Value::as_str).and_then(|l| self.label_value(&format!("{path}.connector.label"), e.line, l));
                         let csrc = c.get("src").and_then(Value::as_str).map(str::to_string);

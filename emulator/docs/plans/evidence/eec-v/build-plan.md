@@ -2643,8 +2643,9 @@ Built on `eecv-v4` (2026-11-26), on Fable's design advice:
   not 76), the 60-pin's are the 1987 board's, INFERENCE as a common map.
 - **Signal to pin is the ledger's**: `[signals] <id>.connector = { pin, label, src }`, its own label
   (the pin is a board fact, the resource the ROM's); no pin on two signals. FTE1 gives injectors 1-8
-  (75, 101, 74, 100, 73, 99, 72, 98) and its CMP (85), INFERENCE from the 1997 Crown Victoria 4.6
-  chart, the same pins in all five US charts. No other ledger has a sourced chart (GUFB none; the
+  (75, 101, 74, 100, 73, 99, 72, 98), INFERENCE from the 1997 Crown Victoria 4.6 chart, the same pins
+  in all five US charts. Not its CMP: 85 is the CMP on the integrated-ignition charts only, and FTE1
+  drives an external module (the 1996 distributor chart marks 85 not used). No other ledger has a sourced chart (GUFB none; the
   European and AU ones differ or are unknown).
 - **The Pinout tab** (sixth bottom tab, `ui/src/panels/pinout.rs`): the face, each pin a signal with
   its state (level, counts or duty, from the machine now), a fixed supply or ground, or unmapped;
@@ -2657,6 +2658,15 @@ Built on `eecv-v4` (2026-11-26), on Fable's design advice:
   (FTE1's injectors on 75 and 101; swapping their names swaps the cells; a pin removed moves the
   signal under the face), `signal_connector_pins`; glossary `every_drawn_item_has_a_definition`
   covers the tab and the face keys.
+- **Fable's review**, fixed: one side-effect-free core reading per pin (`Pin::reading`: an A/D
+  channel's hold and 10 bits, HSO 0-9 only, a port as the bus reads it) for the tab; rows checked
+  against the pin count before they are expanded (a `1-65535` row allocated without bound); fixed
+  kinds from a known list, a fixed pin or a face id given twice refused; the face set keeps its
+  folder (the first holding a face file) and its errors, and the tab says which: no definitions
+  folder, a file that did not read, or no face for the processor and bank count; a signal's tooltip
+  gives its resource and the connector pin's label and source; unknown keys in `connector`
+  refused; FTE1's CMP pin removed; `pinout_face_by_kind` split so the 104-pin half does not hang on
+  the A9L image. Not done: a menu item or shortcut for the tab (the five others have cmd-1..5).
 
 - **Goal.** Every strategy has a pinout face: 60-pin for EEC-IV, 104-pin for EEC-V
   (`research/05-hardware-io/boards/eec-v/connector-104.md`: one map for 4, 6 and 8 cylinders; a

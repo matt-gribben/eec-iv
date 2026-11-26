@@ -14,6 +14,9 @@ use std::sync::Arc;
 pub const MAX_PINS: u16 = 256;
 pub const MAX_FACES: usize = 16;
 
+/// The kinds a fixed pin may be (each has its definition, `conn.<kind>`).
+pub const FIXED_KINDS: [&str; 4] = ["kapwr", "vpwr", "vref", "ground"];
+
 /// A pin every chart of the connector agrees on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FixedPin {
@@ -114,8 +117,8 @@ impl Face {
         let field = |tb: &Table, k: &str, what: &str| tb.get(k).and_then(Value::as_str).map(str::to_string).ok_or_else(|| bad(format!("{what}.{k} is a string")));
         let (layout_label, layout_src) = (field(layout, "label", "layout")?, field(layout, "src", "layout")?);
         let rows = match t.get("rows") {
-            Some(Value::Array(a)) if !a.is_empty() => a.iter().map(|r| r.as_str().ok_or_else(|| bad("rows are strings".into())).and_then(|r| parse_row(r).map_err(bad))).collect::<Result<Vec<_>, _>>()?,
-            _ => return Err(bad("rows is a non-empty array of strings".into())),
+            Some(Value::Array(a)) if !a.is_empty() && a.len() <= pins as usize => a.iter().map(|r| r.as_str().ok_or_else(|| bad("rows are strings".into())).and_then(|r| parse_row(r, pins).map_err(bad))).collect::<Result<Vec<_>, _>>()?,
+            _ => return Err(bad(format!("rows is an array of 1-{pins} strings"))),
         };
         // Every pin once.
         let mut seen = vec![false; pins as usize + 1];
@@ -134,15 +137,23 @@ impl Face {
                 let pin = e.key.parse::<u16>().ok().filter(|p| (1..=pins).contains(p)).ok_or_else(|| bad(format!("fixed.{} is a pin number 1-{pins}", e.key)))?;
                 let Value::Table(f) = &e.value else { return Err(bad(format!("fixed.{pin} is {{ kind, label, src }}"))) };
                 let w = format!("fixed.{pin}");
-                fixed.push(FixedPin { pin, kind: field(f, "kind", &w)?, label: field(f, "label", &w)?, src: field(f, "src", &w)? });
+                let kind = field(f, "kind", &w)?;
+                if !FIXED_KINDS.contains(&kind.as_str()) {
+                    return Err(bad(format!("{w}.kind is one of {}", FIXED_KINDS.join(", "))));
+                }
+                if fixed.iter().any(|x: &FixedPin| x.pin == pin) {
+                    return Err(bad(format!("{w} is given twice")));
+                }
+                fixed.push(FixedPin { pin, kind, label: field(f, "label", &w)?, src: field(f, "src", &w)? });
             }
         }
         Ok(Face { id, name, pins, applies, rows, fixed, layout_label, layout_src })
     }
 }
 
-/// One row: ranges `a-b` (either way round) joined by `,`, with `|` for a gap between them.
-fn parse_row(r: &str) -> Result<Vec<Option<u16>>, String> {
+/// One row: ranges `a-b` (either way round) joined by `,`, with `|` for a gap between them; every
+/// pin within 1-`pins`, so a row holds at most `pins` pins and as many gaps as it has ranges.
+fn parse_row(r: &str, pins: u16) -> Result<Vec<Option<u16>>, String> {
     let mut cells = Vec::new();
     for (i, part) in r.split('|').enumerate() {
         if i > 0 {
@@ -151,6 +162,12 @@ fn parse_row(r: &str) -> Result<Vec<Option<u16>>, String> {
         for range in part.split(',') {
             let (a, b) = range.trim().split_once('-').ok_or_else(|| format!("row {r:?}: {range:?} is not a-b"))?;
             let (a, b): (u16, u16) = (a.trim().parse().map_err(|_| format!("row {r:?}: {a:?} is not a pin"))?, b.trim().parse().map_err(|_| format!("row {r:?}: {b:?} is not a pin"))?);
+            if !(1..=pins).contains(&a) || !(1..=pins).contains(&b) {
+                return Err(format!("row {r:?}: {range:?} is outside 1-{pins}"));
+            }
+            if cells.len() + usize::from(a.abs_diff(b)) >= 2 * usize::from(pins) {
+                return Err(format!("row {r:?} holds more than the face's {pins} pins"));
+            }
             if a <= b {
                 cells.extend((a..=b).map(Some));
             } else {
@@ -161,26 +178,56 @@ fn parse_row(r: &str) -> Result<Vec<Option<u16>>, String> {
     Ok(cells)
 }
 
-/// The face files in `definitions/connectors/` up the folders from each place in `near` (the
-/// first folder found), each read within the text bound; a file that does not read or parse is
-/// returned as an error beside the faces that did.
-pub fn faces_near(near: &[&Path]) -> (Vec<Arc<Face>>, Vec<ConnectorError>) {
-    let dir = near.iter().flat_map(|n| n.ancestors()).flat_map(|a| [a.join("emulator/definitions/connectors"), a.join("definitions/connectors")]).find(|p| p.is_dir());
-    let Some(dir) = dir else { return (Vec::new(), Vec::new()) };
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).map(|d| d.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect()).unwrap_or_default();
+/// The faces of one `definitions/connectors/` folder: the folder (none found), the faces that read,
+/// and why each other file did not.
+#[derive(Debug, Default)]
+pub struct FaceSet {
+    pub folder: Option<PathBuf>,
+    pub faces: Vec<Arc<Face>>,
+    pub errors: Vec<ConnectorError>,
+}
+
+/// The `.toml` files of a folder, sorted.
+fn face_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
     files.sort();
-    files.truncate(MAX_FACES);
-    let (mut faces, mut errors) = (Vec::new(), Vec::new());
-    for path in files {
+    Ok(files)
+}
+
+/// The face files in the first `definitions/connectors/` folder holding any, up the folders from
+/// each place in `near`, each read within the text bound; a file that does not read or parse, a
+/// face id given twice, and files past [`MAX_FACES`] are errors beside the faces that did.
+pub fn faces_near(near: &[&Path]) -> FaceSet {
+    let dir = near
+        .iter()
+        .flat_map(|n| n.ancestors())
+        .flat_map(|a| [a.join("emulator/definitions/connectors"), a.join("definitions/connectors")])
+        .find(|p| face_files(p).is_ok_and(|f| !f.is_empty()));
+    let Some(dir) = dir else { return FaceSet::default() };
+    let mut set = FaceSet { folder: Some(dir.clone()), ..FaceSet::default() };
+    let files = match face_files(&dir) {
+        Ok(f) => f,
+        Err(error) => {
+            set.errors.push(ConnectorError::Read { path: dir, error });
+            return set;
+        }
+    };
+    for (i, path) in files.into_iter().enumerate() {
+        let name = path.display().to_string();
+        if i >= MAX_FACES {
+            set.errors.push(ConnectorError::Invalid { path: name, what: format!("past the first {MAX_FACES} face files: not read") });
+            continue;
+        }
         match crate::bounded::read_text(&path, crate::bounded::MAX_TEXT_BYTES) {
-            Ok(text) => match Face::parse(&text, &path.display().to_string()) {
-                Ok(f) => faces.push(Arc::new(f)),
-                Err(e) => errors.push(e),
+            Ok(text) => match Face::parse(&text, &name) {
+                Ok(f) if set.faces.iter().any(|g| g.id == f.id) => set.errors.push(ConnectorError::Invalid { path: name, what: format!("face id {:?} is another file's", f.id) }),
+                Ok(f) => set.faces.push(Arc::new(f)),
+                Err(e) => set.errors.push(e),
             },
-            Err(error) => errors.push(ConnectorError::Read { path, error }),
+            Err(error) => set.errors.push(ConnectorError::Read { path, error }),
         }
     }
-    (faces, errors)
+    set
 }
 
 /// The face for a machine of `cpu` with `banks` banks: the first that applies.
@@ -203,6 +250,10 @@ mod tests {
         assert!(Face::parse(&FACE.replace("\"6-4\"", "\"6-5\""), "t").unwrap_err().to_string().contains("pin 4 is in no row"));
         assert!(Face::parse(&FACE.replace("\"6-4\"", "\"6-3\""), "t").unwrap_err().to_string().contains("in the rows twice"));
         assert!(Face::parse(&FACE.replace("1 = {", "7 = {"), "t").unwrap_err().to_string().contains("fixed.7"));
+        // Fable's V4h review: a range is checked before it is expanded, and kinds are known.
+        assert!(Face::parse(&FACE.replace("\"6-4\"", "\"1-65535\""), "t").unwrap_err().to_string().contains("outside 1-6"));
+        assert!(Face::parse(&FACE.replace("\"6-4\"", "\"6-1,6-1,6-1\""), "t").unwrap_err().to_string().contains("more than the face's 6 pins"));
+        assert!(Face::parse(&FACE.replace("\"ground\"", "\"earth\""), "t").unwrap_err().to_string().contains("kind is one of"));
     }
 }
 
@@ -216,8 +267,9 @@ mod files {
     #[test]
     fn the_definitions_faces_load_and_choose_by_kind() {
         let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let (faces, errors) = faces_near(&[here]);
-        assert!(errors.is_empty(), "{errors:?}");
+        let set = faces_near(&[here]);
+        assert!(set.errors.is_empty() && set.folder.is_some(), "{set:?}");
+        let faces = set.faces;
         let id = |cpu, banks| face_for(&faces, cpu, banks).map(|f| f.id.clone());
         assert_eq!(id(CpuKind::I8061, 1).as_deref(), Some("eec-iv-60"));
         assert_eq!(id(CpuKind::I8065, 1).as_deref(), Some("eec-iv-60"));
