@@ -952,7 +952,16 @@ pub struct PlantInputs {
     /// `ego_inverted`; `None` without `ego_zero_counts` and `ego_counts_per_volt` (the plant's
     /// 1367 - 1137 x V, or 1023 / 5 V upright).
     pub ego_network: Option<(f64, f64)>,
+    /// Inputs the plant holds at a level with no traced law (EEC-V V4g; `held`): an A/D or
+    /// converter channel at counts, or a `port_in` bit at 0 or 1. A stand-in, not physics.
+    pub held: Vec<(Pin, u16)>,
+    /// The same, held only while the engine cranks or runs, 0 otherwise (`held_running`: a pump
+    /// monitor whose output pin is not traced).
+    pub held_running: Vec<(Pin, u16)>,
 }
+
+/// The most entries `[plant.inputs] held` or `held_running` may hold.
+pub const MAX_HELD_INPUTS: usize = 32;
 
 impl PlantInputs {
     /// The A/D counts the EGO input network gives for a sensor at `volts`, falling with the
@@ -4796,7 +4805,13 @@ impl<'t> Walker<'t> {
                 }
                 let pin_s = self.str_(&path, t, e.line, "pin", true);
                 let pin = match pin_s.as_deref().map(Pin::parse) {
-                    Some(Ok(Pin::PortIn { addr, .. } | Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
+                    // An input may also be a bit of an 8065 device or companion window (V4g: FTE1's
+                    // fuel pump monitor at 0x0F30), which the bus answers from its input ports.
+                    Some(Ok(Pin::PortIn { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) && !crate::bus65::WINDOW_SPACE.contains(&addr) => {
+                        self.add(format!("{path}.pin"), e.line, "port_in pins are in the external I/O range 0x0900-0x09FF, or an 8065 window 0x0400-0x1FFF");
+                        None
+                    }
+                    Some(Ok(Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
                         self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF");
                         None
                     }
@@ -5198,7 +5213,31 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "held", "held_running"], false);
+        // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
+        let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
+            let f = w.field("plant.inputs", pit, piline, key, false)?;
+            let at = line_of(pit, key).unwrap_or(piline);
+            let pairs: Option<Vec<(String, i64, usize)>> = match &f.v {
+                Some(Value::Array(a)) if a.len() <= MAX_HELD_INPUTS => a
+                    .iter()
+                    .map(|p| match p {
+                        Value::Array(x) if x.len() == 2 => match (&x[0], &x[1]) {
+                            (Value::Str(n), Value::Int(v)) => Some((n.clone(), *v, at)),
+                            _ => None,
+                        },
+                        _ => None,
+                    })
+                    .collect(),
+                _ => None,
+            };
+            if pairs.is_none() {
+                w.add(format!("plant.inputs.{key}"), at, format!("v is an array of at most {MAX_HELD_INPUTS} [signal, value] pairs"));
+            }
+            pairs
+        };
+        let i_held = held_pairs(self, "held");
+        let i_held_running = held_pairs(self, "held_running");
         let counts = |w: &mut Walker, key: &str| if pit.get(key).is_some() { w.field_int("plant.inputs", pit, piline, key, 0, 1023) } else { None };
         let i_tar = counts(self, "tar_counts");
         // maf_counts divides by VCAL's counts.
@@ -5742,6 +5781,33 @@ impl<'t> Walker<'t> {
                     None
                 }
             };
+            // Held inputs: an A/D or converter channel the plant drives (in driven_ad), at counts
+            // in its range, or a port_in bit at 0 or 1.
+            let resolve_held = |w: &mut Walker, key: &str, pairs: &Option<Vec<(String, i64, usize)>>| -> Vec<(Pin, u16)> {
+                let mut out = Vec::new();
+                for (n, v, at) in pairs.iter().flatten() {
+                    let pin = sig(n).map(|s| s.pin);
+                    let driven = pl_dad.as_ref().is_some_and(|d| d.contains(n));
+                    let ok = match pin {
+                        Some(p @ (Pin::Ad(_) | Pin::Ext(_))) if driven => {
+                            let max = match p {
+                                Pin::Ad(_) => 1023,
+                                _ => 65535,
+                            };
+                            (0..=max).contains(v).then_some(p)
+                        }
+                        Some(p @ Pin::PortIn { .. }) => (0..=1).contains(v).then_some(p),
+                        _ => None,
+                    };
+                    match ok {
+                        Some(p) => out.push((p, *v as u16)),
+                        None => w.add(format!("plant.inputs.{key}"), *at, format!("{n}: a signal on an ad or ext pin named in plant.driven_ad (counts in its range), or on a port_in pin (0 or 1)")),
+                    }
+                }
+                out
+            };
+            let held = resolve_held(self, "held", &i_held);
+            let held_running = resolve_held(self, "held_running", &i_held_running);
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
             // The simulator reads both with peek8 (engine.rs read_calibration).
             let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
@@ -5846,6 +5912,8 @@ impl<'t> Walker<'t> {
                         ego_inverted: i_ego?,
                         ego_network: ego_network?,
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
+                        held: held.clone(),
+                        held_running: held_running.clone(),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart },
                     maf: maf?,

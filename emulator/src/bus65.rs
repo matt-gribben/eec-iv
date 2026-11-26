@@ -1022,13 +1022,15 @@ impl Bus {
         }
     }
 
-    /// What a read in a device window returns ([`WindowKind`]): the window's fill for a device or
-    /// the silent companion (the host default 0x00); the registers for DUCE and HLOS.
+    /// What a read in a device window returns ([`WindowKind`]): an input port the host set at
+    /// that address (`Bus::input_ports`, V4g: a plant's input bit, such as a fuel pump monitor),
+    /// else the window's fill for a device or the silent companion (the host default 0x00); the
+    /// registers for DUCE and HLOS.
     #[inline]
     fn window_peek(&self, addr: u16, (kind, fill): (WindowKind, u8)) -> u8 {
         match kind {
             WindowKind::DuceHlos => self.mem[addr as usize],
-            WindowKind::Device | WindowKind::Companion => fill,
+            WindowKind::Device | WindowKind::Companion => self.input_ports.iter().find(|p| p.0 == addr).map_or(fill, |p| p.1),
         }
     }
 

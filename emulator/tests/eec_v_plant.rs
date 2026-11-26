@@ -224,3 +224,61 @@ fn stopping_the_hlos_writes_enters_hlos() {
     assert!(e.out.inj_pulses > pulses, "HLOS pulses after the reset");
     assert!(e.out.inj_pw_ms.iter().all(|pw| (pw - width).abs() < 0.05), "{:?}", e.out.inj_pw_ms);
 }
+
+/// The codes FTE1 has set (pending or stored: a record's state bits or its stored bit), by its own
+/// table (records 0x0900 + 2n, table 1:5942; research/05-hardware-io/boards/eec-v/stored-codes-v4r.md).
+fn fte1_codes_set(s: &Session) -> Vec<String> {
+    let bus = &s.cpu().unwrap().bus;
+    (0..184u16)
+        .filter(|i| bus.peek8(0x0900 + 2 * i) & 0x2F != 0)
+        .filter_map(|i| {
+            let at = eec_emu::addr::Addr::banked(1, 0x5942 + 2 * i);
+            eec_emu::ledger::CodeFormat::Obd2.code(u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))]))
+        })
+        .collect()
+}
+
+/// V4g: with its extra inputs held in range ([plant.inputs] held and held_running: the EPC
+/// monitor, the purge flow sensor, the fluid temperature, the pump monitor bit in the companion
+/// window; the range sensor and the DPFE through the nds and evp roles), FTE1 sets none of the
+/// codes its own table gives for them over 60 s on the dyno (fte1-extra-inputs-v4r.md). Without
+/// them (the same run with the ledger's held lists emptied) it sets P0231, P1747 and P1444.
+#[test]
+fn extra_inputs_in_range() {
+    let Some(mut s) = on_the_dyno(2000.0, 15.0) else { return };
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(60.0))).unwrap();
+    let set = fte1_codes_set(&s);
+    for code in ["P0231", "P0232", "P1747", "P1270", "P1444", "P1445", "P0707", "P0708", "P0712", "P0713", "P1400", "P1401"] {
+        assert!(!set.contains(&code.to_string()), "{code} set: {set:?}");
+    }
+    let bus = &s.cpu().unwrap().bus;
+    assert!((0x0780..0xFC80).contains(&bus.peek16(0x01C4)), "purge flow word 0x{:04X}", bus.peek16(0x01C4));
+    assert_eq!(bus.peek8(0x0F30) & 1, 1, "the pump monitor bit while running");
+
+    // The control: FTE1's ledger with its held lists taken out, in a library of its own.
+    let dir = std::env::temp_dir().join(format!("eec-v4g-held-{}", std::process::id()));
+    let folder = dir.join("CDAN4-1ade4466");
+    std::fs::create_dir_all(folder.join("roms")).unwrap();
+    let text = std::fs::read_to_string(common::corpus().join("CDAN4-1ade4466/ledger.toml")).unwrap();
+    let bare: String = text.lines().filter(|l| !l.starts_with("held ") && !l.starts_with("held_running ")).map(|l| format!("{l}\n")).collect();
+    assert_ne!(bare, text, "the ledger holds inputs");
+    std::fs::write(folder.join("ledger.toml"), bare).unwrap();
+    for f in ["code.sig"] {
+        if common::corpus().join("CDAN4-1ade4466").join(f).exists() {
+            std::fs::copy(common::corpus().join("CDAN4-1ade4466").join(f), folder.join(f)).unwrap();
+        }
+    }
+    let reg = eec_emu::ledger::Registry::load_dir(&dir);
+    std::fs::remove_dir_all(&dir).ok();
+    let reg = reg.unwrap_or_else(|r| panic!("{r:?}"));
+    let mut c = Session::with_registry(reg);
+    c.execute(Command::Load { path: "FTE1.BIN".into(), image: common::required(FTE1).unwrap(), layout: None }).unwrap();
+    c.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let run = c.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nhold 2000\nstart\nwait 3\nthrottle 15\nwait 4\n".into()), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    c.execute(Command::Run(eec_emu::session::RunLength::Seconds(60.0))).unwrap();
+    let without = fte1_codes_set(&c);
+    for code in ["P0231", "P1747", "P1444"] {
+        assert!(without.contains(&code.to_string()), "{code} without the held inputs: {without:?}");
+    }
+}

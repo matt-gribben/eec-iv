@@ -2293,6 +2293,18 @@ impl EngineSim {
         for (input, counts) in put {
             input.put(cpu, counts);
         }
+        // Held inputs (V4g, `[plant.inputs] held` and `held_running`): a level with no traced law,
+        // the running ones at 0 unless the engine cranks or runs.
+        let running = matches!(self.mode(), EngineMode::Crank | EngineMode::Run);
+        let held = inp.held.iter().copied().chain(inp.held_running.iter().map(|&(p, v)| (p, if running { v } else { 0 })));
+        for (pin, v) in held {
+            match pin {
+                Pin::Ad(n) => AnalogIn::Ad(n as usize).put(cpu, v),
+                Pin::Ext(n) => AnalogIn::Ext(n as usize).put(cpu, v),
+                Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, v != 0),
+                _ => {}
+            }
+        }
 
         // Manifold pressure, on a frequency MAP sensor's pin where the profile has one (F2),
         // retuned without a restart so no short period; stopped while the sensor is unplugged.
