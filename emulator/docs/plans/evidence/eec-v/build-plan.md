@@ -2487,6 +2487,15 @@ Built on `eecv-v4` (2026-11-26), on Fable's design review. What was built, and t
   is a placeholder), and without a PIP the HLOS pulse has nothing to start from. The engine is not
   asserted to run in HLOS. The session logs `set_transponder` after a load only for a strategy with
   a PATS profile or a key that is not valid.
+- **Fable's review**, fixed: the plant's HLOS pin starts again whenever the engine attaches to a
+  machine (a reset rebuilds the CPU's clock; its pulses were on the old one, so none came after a
+  reset), and an attach makes the next measurement re-attach the pulse logs to the HLOS pin;
+  `bank_grams` cannot underflow on an opening whose rise is later than its fall. The HLOS test now
+  runs on after the reset (cranked: HLOS fuel floods the start) and sees the 9.0 ms pulses again.
+  `duce_pwm_reaches_the_plant` checks the pin against the window and against 0x0940; FTE1 leaves
+  DCO0's width at 0 on the dyno, so the plant's path with a non-zero duty is the HLOS test's.
+  The Dashboard's eleven lamps take 6 px a side so the row fits the least window width (900 px;
+  866 px measured on Linux).
 
 - **Goal.** X2 into the plant; `Capability::Hlos`; V4.3 with D15's hook.
 - **Files and symbols.** `src/companion.rs` DUCE PWM channels mapped by the profile to plant inputs

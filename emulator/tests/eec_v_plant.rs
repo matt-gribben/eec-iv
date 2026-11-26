@@ -159,9 +159,9 @@ fn cam_pulse_once_per_cycle() {
 }
 
 /// V4e: the DUCE's PWM reaches the plant on an 8065. FTE1 writes its DCO periods into the 8065's
-/// DUCE window (0x0F40: DCO0's period 0x0682 - 1 from 8:FB38, rom-evidence: fte1-engine-profile.md
-/// line 145), and the plant's idle-air input (FTE1's placeholder on `dco:0`) is that channel's
-/// width over its period; a word written where an 8061 keeps its DUCE (0x0940) does not move it.
+/// DUCE window (0x0F40: DCO0's period 0x0682 - 1 from 8:FB38, fte1-engine-profile.md line 145),
+/// and the DCO0 pin (FTE1's idle-air placeholder) reads that window's width over its period; a word
+/// written where an 8061 keeps its DUCE (0x0940) does not move it.
 #[test]
 fn duce_pwm_reaches_the_plant() {
     // On the dyno at 800 rpm (FTE1 does not idle on its own on the plant: its idle air is a
@@ -169,12 +169,18 @@ fn duce_pwm_reaches_the_plant() {
     let Some(mut s) = on_the_dyno(800.0, 0.0) else { return };
     let bus = |s: &Session, a: u16| s.cpu().unwrap().bus.peek16(a);
     assert_eq!(bus(&s, 0x0F40), 0x0681, "the ROM wrote DCO0's period into the 8065 window");
-    // A width of its own, so the duty is not the ROM's (whose role is not traced) or zero.
-    s.execute(Command::WriteRam { addr: 0x0F42, bytes: 0x0341u16.to_le_bytes().to_vec() }).ok();
-    s.execute(Command::WriteRam { addr: 0x0942, bytes: vec![0, 0] }).unwrap();
-    let want = |s: &Session| f64::from(bus(s, 0x0F42)) / (f64::from(bus(s, 0x0F40)) + 1.0);
-    let duty = eec_emu::ledger::Pin::duce_duty(&s.cpu().unwrap().bus, 0);
-    assert!(want(&s) > 0.0 && (duty - want(&s)).abs() < 1e-9, "duty {duty}, registers {}", want(&s));
+    let regs = |s: &Session| f64::from(bus(s, 0x0F42)) / (f64::from(bus(s, 0x0F40)) + 1.0);
+    let duty = |s: &Session| eec_emu::ledger::Pin::duce_duty(&s.cpu().unwrap().bus, 0);
+    assert!((duty(&s) - regs(&s)).abs() < 1e-9, "the pin reads the 0x0F40 window: {} against {}", duty(&s), regs(&s));
+    let before = duty(&s);
+    s.execute(Command::WriteRam { addr: 0x0942, bytes: vec![0x34, 0x12] }).unwrap();
+    assert_eq!(duty(&s), before, "the 8061's address is plain RAM here");
+    // The plant's idle air reads the same pin: equal here, but FTE1 leaves DCO0's width at 0 on
+    // the dyno (a word at its RAM source 0x1306 is not copied), so the plant's path through the
+    // 0x0F40 window with a non-zero duty is shown by `stopping_the_hlos_writes_enters_hlos`
+    // (idle air at the HLOS ISC ratio, about 97 %).
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.3))).unwrap();
+    assert!((s.engine().unwrap().out.isc_duty - duty(&s)).abs() < 0.02);
     assert!(!s.cpu().unwrap().bus.duce().unwrap().hlos_active());
 }
 
@@ -199,11 +205,22 @@ fn stopping_the_hlos_writes_enters_hlos() {
     };
     assert!((width - 9.0).abs() < 0.01, "FTE1's HLOS injector width 0x0BB8 cycles: {width} ms");
     let e = s.engine().unwrap();
+    assert!(!e.out.inj_pw_ms.is_empty());
     for pw in &e.out.inj_pw_ms {
         assert!((pw - width).abs() < 0.05, "every injector takes the HLOS pulse: {:?} against {width}", e.out.inj_pw_ms);
     }
     assert!(isc > 0.9 && (e.out.isc_duty - isc).abs() < 0.05, "idle air at the HLOS ISC ratio {isc}: {}", e.out.isc_duty);
-    // A reset leaves HLOS; the fault stays, so it is entered again.
+    // A reset leaves HLOS; the fault stays, so it is entered again, and the HLOS pulses start
+    // again on the new machine's clock (Fable's V4e review: none came while the old clock's
+    // pulse was pending).
     s.execute(Command::Reset).unwrap();
     assert_eq!(s.hlos(), Some((false, true)));
+    // Cranked for a while (HLOS fuel floods the start, so the engine is not waited for).
+    let pulses = s.engine().unwrap().out.inj_pulses;
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("key start for 2\n".into()), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    assert_eq!(s.hlos(), Some((true, true)), "entered again");
+    let e = s.engine().unwrap();
+    assert!(e.out.inj_pulses > pulses, "HLOS pulses after the reset");
+    assert!(e.out.inj_pw_ms.iter().all(|pw| (pw - width).abs() < 0.05), "{:?}", e.out.inj_pw_ms);
 }

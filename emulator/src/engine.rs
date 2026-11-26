@@ -1551,6 +1551,9 @@ impl EngineSim {
         self.next_step = now;
         self.crank.drop_pending();
         self.step_state = now;
+        // The DUCE's HLOS pin starts again: its pulses and record were on the clock of the machine
+        // it was attached to (a reset rebuilds the CPU, its states from 0).
+        self.hlos_inj = HlosInjector { seen: vec![(0, 0); self.cfg.io.inj_hso.len()], ..HlosInjector::default() };
         self.sync_counters(cpu);
         self.attached = true;
     }
@@ -1568,6 +1571,9 @@ impl EngineSim {
         for (log, &ch) in self.pulse_logs.iter_mut().zip(&self.cfg.io.inj_hso) {
             *log = PulseLog::at(&p.hso_edges[ch as usize]);
         }
+        // The logs now follow the HSO channels: the next measurement attaches them to the HLOS
+        // pin again if it is the source.
+        self.hlos_inj.on = false;
         self.lso_last = p.lso;
         self.lso_since = p.states;
         self.lso_high = [0; 8];
@@ -1910,6 +1916,7 @@ impl EngineSim {
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             // An injector held open for a whole cycle flows for the whole cycle: static, not cut.
+            // (Not reached in HLOS: its pin is read as bank fire above, `near_static` there.)
             let held_open = level && (now.saturating_sub(r.last_set) as f64) >= cycle;
             if held_open {
                 self.fuel_step[bank] += self.cfg.injector_grams((cycle / sps - dead).max(0.0)); // per engine cycle
@@ -2591,7 +2598,7 @@ fn bank_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static
     let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
     let half = cycle / 2.0;
     let weight = |fall: u64| (1.0 - (now.saturating_sub(fall) as f64 - half).abs() / half).max(0.0);
-    2.0 * ops.iter().filter_map(|o| Some((o.rise?, o.fall?))).map(|(r, f)| g((f - r) as f64 / sps - dead) * weight(f)).sum::<f64>()
+    2.0 * ops.iter().filter_map(|o| Some((o.rise?, o.fall?))).map(|(r, f)| g(f.saturating_sub(r) as f64 / sps - dead) * weight(f)).sum::<f64>()
 }
 
 #[cfg(test)]

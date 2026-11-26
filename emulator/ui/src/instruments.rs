@@ -775,9 +775,11 @@ impl Instruments {
         let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
             // A lamp with no source (CHECK ENGINE with no lamp output, a role the profile leaves
             // out): disabled, the reason in its tooltip.
+            // Eleven pills since V4e's HLOS: 6 px a side, so the row fits the window's least
+            // width (900 px).
             let pill = match s.lamp_off[i] {
-                Some(why) => theme::indicator_pill(label, false, role).opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), why))),
-                None => theme::indicator_pill(label, on, role).id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}")))),
+                Some(why) => theme::indicator_pill(label, false, role).px_1p5().opacity(theme::DISABLED_ALPHA).id(("dash-lamp", i)).tooltip(theme::tip(glossary::with(&format!("lamp.{label}"), why))),
+                None => theme::indicator_pill(label, on, role).px_1p5().id(("dash-lamp", i)).tooltip(theme::tip(glossary::text(&format!("lamp.{label}")))),
             };
             // The tooltip shots rest on the first lamp and on SEQUENTIAL.
             match label {
