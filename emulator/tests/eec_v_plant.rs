@@ -74,10 +74,10 @@ fn fte1_spark_follows_its_base_table() {
     let (_, _, term) = spark(&mut s);
     assert!(term == 2 || term == 12, "the base table wins: term {term}");
     let seen = s.cursor().unwrap().tables();
-    let t = seen.iter().find(|(a, h)| *a == 0x3B6D && h.bank == Some(1)).map(|(_, h)| h.clone()).expect("1:3B6D looked up");
+    let t = seen.iter().find(|(a, h)| *a == 0x3B6D && h.bank == Some(1)).map(|(_, h)| *h).expect("1:3B6D looked up");
     assert_eq!(t.ncols, 11);
     let at = eec_emu::addr::Addr::banked(1, 0x3B6D);
-    let mut flat = |s: &mut Session, counts: u8| {
+    let flat = |s: &mut Session, counts: u8| {
         s.execute(Command::PokeCal { addr: at, bytes: vec![counts; 99] }).unwrap();
         s.execute(Command::Run(eec_emu::session::RunLength::Seconds(2.0))).unwrap();
         let (mut cmd, mut fired) = (0.0, 0.0);
