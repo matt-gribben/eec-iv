@@ -1255,7 +1255,7 @@ impl EngineProfile {
 /// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes,
 /// every one required with the `phase` capability. The closed-loop tests are not roles: they are
 /// `[phase] chain`, in the strategy's own order.
-pub const PHASE_ROLES: [(&str, &str); 28] = [
+pub const PHASE_ROLES: [(&str, &str); 27] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
@@ -1279,7 +1279,6 @@ pub const PHASE_ROLES: [(&str, &str); 28] = [
     ("fn018", "function"),
     ("startup_table", "table"),
     ("iscflg", "ram"),
-    ("vip", "ram"),
     ("fmem", "ram"),
     ("warm_up", "ram"),
     ("kam_error", "ram"),
@@ -1291,6 +1290,12 @@ pub const PHASE_ROLES: [(&str, &str); 28] = [
 /// `egocl1`, the EGO switch count the warm-up latch needs and its limit (the two together or
 /// neither).
 pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 3] = [("clflg", "ram"), ("egosss", "ram"), ("egocl1", "scalar")];
+
+/// The tests a `[phase] predicates` item may state (EEC-V V4b: what the phase reader asks of the
+/// strategy's RAM, as data): self-test (`koeo`, `koer`), no PIP yet (`no_pip`), the engine
+/// stalling (`stalling`), and the throttle region (`closed_throttle`, `wide_open`; part throttle
+/// otherwise). Several items with one name hold when any does; a name with none never holds.
+pub const PHASE_PREDICATES: [&str; 6] = ["koeo", "koer", "no_pip", "stalling", "closed_throttle", "wide_open"];
 
 /// The open-loop reasons a `[phase] chain` item may give (`ledger-format.md` §4.17).
 /// `other` is for a test whose role is none of the rest.
@@ -1338,6 +1343,8 @@ pub struct ChainSpec {
 pub struct PhaseMap {
     pub roles: Vec<(&'static str, String)>,
     pub chain: Vec<ChainSpec>,
+    /// `[phase] predicates`, each with its test name in `reason` ([`PHASE_PREDICATES`]).
+    pub predicates: Vec<ChainSpec>,
 }
 
 impl PhaseMap {
@@ -4849,8 +4856,9 @@ impl<'t> Walker<'t> {
         let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
         let readings = self.mapping("readings", &READING_ROLES.map(|r| (r.0, "ram")), &[], &reading_flags, &exists);
         let phase_roles: Vec<(&'static str, &str)> = PHASE_ROLES.iter().chain(PHASE_OPTIONAL_ROLES.iter()).copied().collect();
-        let phase_map = self.mapping("phase", &phase_roles, &["chain"], &[], &exists);
-        let phase_chain = self.chain(&exists);
+        let phase_map = self.mapping("phase", &phase_roles, &["chain", "predicates"], &[], &exists);
+        let phase_chain = self.phase_items("chain", "reason", &CHAIN_REASONS, &exists);
+        let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
         self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
@@ -5779,7 +5787,7 @@ impl<'t> Walker<'t> {
             let chain = phase_chain.filter(|c| !c.is_empty());
             need(self, Capability::Phase, chain.is_some(), "a phase.chain of the closed-loop tests in ROM order".into());
             match chain {
-                Some(chain) if whole => Some(PhaseMap { roles, chain }),
+                Some(chain) if whole => Some(PhaseMap { roles, chain, predicates: phase_predicates.unwrap_or_default() }),
                 _ => None,
             }
         } else {
@@ -6476,37 +6484,40 @@ impl<'t> Walker<'t> {
     /// `unless`, a `ram.*` bit), and one test: `need` or `clear` (a `ram.*` bit), or `a`, `cmp`,
     /// `b` (each side a `ram.*` or `scalar.*` entry or an integer). `None` when there is no chain;
     /// a malformed item is refused here and left out.
-    fn chain(&mut self, exists: &dyn Fn(&str) -> bool) -> Option<Vec<ChainSpec>> {
+    /// `[phase] <key>`: an array of test items (the closed-loop `chain`, each named by its
+    /// `reason`; the `predicates`, each named by its `test`), each with one test (`need`, `clear`,
+    /// or `a`, `cmp`, `b`) and an optional guard (`when` or `unless`).
+    fn phase_items(&mut self, key: &str, name_key: &str, names: &[&'static str], exists: &dyn Fn(&str) -> bool) -> Option<Vec<ChainSpec>> {
         let (t, _) = self.section("phase")?;
-        let e = t.entries.iter().find(|e| e.key == "chain")?;
+        let e = t.entries.iter().find(|e| e.key == key)?;
         let line = e.line;
         let Value::Array(items) = &e.value else {
-            self.add("phase.chain", line, "chain is an array of inline tables { reason = …, … }");
+            self.add(format!("phase.{key}"), line, format!("{key} is an array of inline tables {{ {name_key} = …, … }}"));
             return None;
         };
         let mut out = Vec::new();
         for (i, item) in items.iter().enumerate() {
-            let path = format!("phase.chain[{i}]");
+            let path = format!("phase.{key}[{i}]");
             let Value::Table(it) = item else {
-                self.add(&path, line, "a chain item is an inline table { reason = …, … }");
+                self.add(&path, line, format!("an item is an inline table {{ {name_key} = …, … }}"));
                 continue;
             };
             let before = self.pr.len();
             for k in &it.entries {
-                if !["reason", "need", "clear", "a", "cmp", "b", "when", "unless"].contains(&k.key.as_str()) {
+                if !(k.key == name_key || ["need", "clear", "a", "cmp", "b", "when", "unless"].contains(&k.key.as_str())) {
                     self.add(format!("{path}.{}", k.key), line, format!("unknown key '{}'", k.key));
                 }
             }
-            let reason = match it.get("reason").and_then(Value::as_str) {
-                Some(r) => match CHAIN_REASONS.iter().find(|n| **n == r) {
+            let reason = match it.get(name_key).and_then(Value::as_str) {
+                Some(r) => match names.iter().find(|n| **n == r) {
                     Some(n) => Some(*n),
                     None => {
-                        self.add(format!("{path}.reason"), line, format!("unknown reason {r:?} (one of {})", CHAIN_REASONS.join(", ")));
+                        self.add(format!("{path}.{name_key}"), line, format!("unknown {name_key} {r:?} (one of {})", names.join(", ")));
                         None
                     }
                 },
                 None => {
-                    self.add(format!("{path}.reason"), line, "an item needs reason = \"<open-loop reason>\"");
+                    self.add(format!("{path}.{name_key}"), line, format!("an item needs {name_key} = \"<name>\""));
                     None
                 }
             };

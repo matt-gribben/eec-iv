@@ -3578,6 +3578,20 @@ unit   = ""
 label  = "FACT"
 src    = "t4j1-definition/profile-trace.md section 6: bit 6 KOEO (0x41A6), bit 5 KOER (0x2C76), bit 2 4 s after power-up (0x2BE8); runs koeo_ad11_*: 0x44 in KOEO at 558 counts and below, 0x04 at 559 and above"
 
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "t4j1-definition/profile-trace.md section 6 (bit 6 KOEO at 0x41A6, bit 5 KOER at 0x2C76)"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "t4j1-definition/profile-trace.md section 6 (bit 6 KOEO at 0x41A6, bit 5 KOER at 0x2C76)"
+
 [ram.fmem]
 name   = "Fmem flags"
 addr   = "0x009E"
@@ -3787,11 +3801,22 @@ cl_timers     = "scalar.cl_timers"
 fn018         = "function.se_time_scale"
 startup_table = "table.startup_enrichment"
 iscflg        = "ram.iscflg"
-vip           = "ram.vip"
 fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
+# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
+# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
 # The closed-loop tests at 0x88F0-0x8946, in the ROM's order (profile-trace.md section 8): Red.0
 # is cleared at 0x88ED and set at 0x8948 by the first test that fails; then Red.0 or the HEGO
 # fault Ref.1 takes the open-loop path (0x894B-0x894E), which sets Re2.4 (0x895D). The last item

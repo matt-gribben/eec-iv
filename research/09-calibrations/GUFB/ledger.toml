@@ -4241,6 +4241,20 @@ unit   = ""
 label  = "FACT"
 src    = "ignition-switch.md:97,353 (b6 No_start = KOEO, b5 Self_test = KOER; header 149-155)"
 
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "ignition-switch.md:97,353 (b6 No_start = KOEO, b5 Self_test = KOER; header 149-155)"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "ignition-switch.md:97,353 (b6 No_start = KOEO, b5 Self_test = KOER; header 149-155)"
+
 [ram.fmem]
 name         = "Fmem_flags"
 addr         = "0x00C5"
@@ -4615,11 +4629,22 @@ cl_timers     = "scalar.cl_timers"
 fn018         = "function.fn018"
 startup_table = "table.startup_enrichment"
 iscflg        = "ram.iscflg"
-vip           = "ram.vip"
 fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
+# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
+# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
 # The closed-loop tests of Update_clolp (41a1), in the ROM's order: the first that fails sets
 # Olflg and clears Clflg (42b3, Olflg's only writer). A9L_lst.txt 4267-42b6.
 chain = [

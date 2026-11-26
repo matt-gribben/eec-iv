@@ -4803,6 +4803,20 @@ unit   = ""
 label  = "FACT"
 src    = "anti-definition/profile-trace.md section 5: R2a.2 Vip_enable, .3 Disable_running, .4 Disable_nostart, .5 Self_test (KOER), .6 No_start (KOEO), aligned with A9L"
 
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "anti-definition/profile-trace.md section 5 (R2a.5 Self_test = KOER, .6 No_start = KOEO)"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "anti-definition/profile-trace.md section 5 (R2a.5 Self_test = KOER, .6 No_start = KOEO)"
+
 [ram.fmem]
 name   = "Fmem flags"
 addr   = "0x00DC"
@@ -5012,11 +5026,22 @@ cl_timers     = "scalar.cl_timers"
 fn018         = "function.ols_col_rbe"
 startup_table = "table.ol_enrich"
 iscflg        = "ram.iscflg"
-vip           = "ram.vip"
 fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
+# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
+# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.time_since_pip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.time_since_pip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
 chain = [
   { reason = "throttle",        clear = "ram.wot" },                                                              # 92a5
   { reason = "warm_up",         need = "ram.wrmego" },                                                            # 92a8

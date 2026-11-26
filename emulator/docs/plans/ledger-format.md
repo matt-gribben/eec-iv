@@ -874,7 +874,7 @@ but `fuel_in_sync`.
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>` | optional; no consumer in 4a | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>` | optional; no consumer in 4a (faults `expect stored`) | `"ram.stored_codes"` |
-| `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the same entry through `[phase] vip` (§4.17) for its KOEO and KOER phases | `"ram.vip"` |
+| `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the VIP bits through `[phase] predicates` (`koeo`, `koer`; §4.17) | `"ram.vip"` |
 | `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
 
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
@@ -1073,7 +1073,8 @@ scalar with an address (§6.1).
 
 `[phase]` holds the mapping lines of the roles and one `chain`, the closed-loop tests in the
 strategy's own order. `PhaseProfile::from_ledger` resolves both. The roles are the fields of
-`ignition-switch.md` §3.2 `PhaseProfile`: 28 required (`ledger::PHASE_ROLES`) and 3 optional
+`ignition-switch.md` §3.2 `PhaseProfile`: 27 required (`ledger::PHASE_ROLES`; `vip` left in EEC-V V4b,
+its bits became predicates) and 3 optional
 (`ledger::PHASE_OPTIONAL_ROLES`, EDIS E4 S10):
 
 - `clflg`, a closed-loop flag. Without it, closed loop is `olflg` clear with every chain item
@@ -1114,7 +1115,6 @@ probe; widths from the same plan):
 | `fn018` | function | 0x8C90 |
 | `startup_table` | table | 0x9C40 (`table.startup_enrichment`, already in the definition) |
 | `iscflg` | ram | 0x0157, byte signed |
-| `vip` | ram | 0x002A |
 | `fmem` | ram | 0x00C5 (`conflict`, §11.2) |
 | `warm_up`, `kam_error` | ram | 0x0025 b1, 0x0028 b7 |
 | `ectcnt` | ram | 0x0265 (`conflict`, §11.3) |
@@ -1123,6 +1123,14 @@ probe; widths from the same plan):
   "immediate".
 - `wrmego` and `chkair` stay roles although the chain tests them too, because the warm-up
   checklist shows them.
+
+**`predicates`: what the phase reader asks of RAM (EEC-V V4b).** An array of items with the
+chain's test forms (`need`, `clear`, or `a`, `cmp`, `b`, and an optional `when` or `unless`),
+each named by `test` instead of `reason`: `koeo` and `koer` (the self-test phases), `no_pip` (no
+PIP yet: the key-on and prime phases), `stalling`, `closed_throttle` and `wide_open` (the region;
+part throttle otherwise). Several items with one name hold when any does (A9L's `no_pip` is Rpmx4
+0, or no PIP within Vpiptm); a name with no item never holds. The reader keeps the phase order of
+§3.2; the strategy-specific tests (A9L's VIP bits 6 and 5, the sign of Apt) are the ledger's.
 
 **`chain`: the closed-loop tests, in the ROM's order.** An array of single-line inline tables,
 one per test, in the order the strategy runs them. The first item that fails is the reason the

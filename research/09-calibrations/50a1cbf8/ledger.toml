@@ -3549,6 +3549,20 @@ unit   = ""
 label  = "FACT"
 src    = "vet1-definition/profile-trace.md section 8: A9L aligned 0x2036/0x2053, 0x2B22, 0x2C2F; runs koeo_sti480 (0x44 in KOEO) and koeo_ad11_600 (0x04)"
 
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8 (0x44 in KOEO: bit 6 with bit 2; runs koeo_sti480 and koeo_ad11_600)"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "vet1-definition/profile-trace.md section 8 (0x44 in KOEO: bit 6 with bit 2; runs koeo_sti480 and koeo_ad11_600)"
+
 [ram.fmem]
 name   = "Fmem flags"
 addr   = "0x00DE"
@@ -3850,11 +3864,22 @@ cl_timers     = "scalar.cl_timers"
 fn018         = "function.se_time_scale"
 startup_table = "table.startup_enrichment"
 iscflg        = "ram.iscflg"
-vip           = "ram.vip"
 fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
+# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
+# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
 # The closed-loop tests at 0x8983-0x89DC, in the ROM's order (profile-trace.md section 8): R69.5
 # is cleared at 0x8983 and set at 0x89DC by the first test that fails. The three load windows
 # share the timer 0x013C (jc: open when it reaches the window's limit). The last item is not a

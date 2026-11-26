@@ -1542,6 +1542,20 @@ unit   = ""
 label  = "FACT"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.4: R2A, A9L's VIP_flags (aligned 0x21DA clear, 0x23C7 No_start = b6, 0x23DE Self_test = b5, 0x44B1-0x44B7); b6 is KOEO, b5 KOER as on GUFB"
 
+[ram.vip_no_start]
+name  = "No_start"
+addr  = "0x002A"
+bit   = 6
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 9.4 (0x23C7 No_start = b6, 0x23DE Self_test = b5)"
+
+[ram.vip_self_test]
+name  = "Self_test"
+addr  = "0x002A"
+bit   = 5
+label = "FACT"
+src   = "research/05-hardware-io/edis-native/ANY1.md section 9.4 (0x23C7 No_start = b6, 0x23DE Self_test = b5)"
+
 [ram.fmem]
 name   = "Fmem flags"
 addr   = "0x00E0"
@@ -1838,11 +1852,22 @@ cl_timers     = "scalar.cl_timers"
 fn018         = "function.atmr1_norm"
 startup_table = "table.startup_enrichment"
 iscflg        = "ram.iscflg"
-vip           = "ram.vip"
 fmem          = "ram.fmem"
 warm_up       = "ram.warm_up"
 kam_error     = "ram.kam_error"
 ectcnt        = "ram.ectcnt"
+# What the phase reader asks of RAM (EEC-V V4b; ledger-format.md §4.17): self-test from the VIP
+# bits, no PIP yet (rpmx4 0, or no PIP within the PIP timeout), stalling (no PIP within the
+# timeout while running), and the throttle region from Apt's sign (below 0 closed, above 0 WOT).
+predicates = [
+  { test = "koeo",            need = "ram.vip_no_start" },
+  { test = "koer",            need = "ram.vip_self_test" },
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },
+  { test = "no_pip",          a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "stalling",        a = "ram.tslpip", cmp = "gt", b = "scalar.vpiptm" },
+  { test = "closed_throttle", a = "ram.apt", cmp = "lt", b = 0 },
+  { test = "wide_open",       a = "ram.apt", cmp = "gt", b = 0 },
+]
 # The closed-loop tests at 0x7323-0x7386, in the ROM's order (ANY1.md sections 9.5 and 11.12):
 # R98.2 is cleared at 0x7323 and set at 0x7386 by the first test that fails. The three load
 # windows share the timer 0x015C and open the loop when it reaches the window's limit (jc). One

@@ -113,14 +113,25 @@ fn plant_and_readings_match_the_golden() {
 }
 
 /// G4: the engine configuration and the A9L I/O map. The `ledger` field the migration adds to
-/// `EngineConfig` is cut out before comparing.
+/// `EngineConfig` is cut out before comparing. Since EEC-V V4b the car comes from GUFB's vehicle
+/// file: its values are written back in the old fields' places and form, so the golden proves the
+/// file gives the plant exactly the numbers it had.
 #[test]
 fn engine_config_matches_the_golden() {
-    let mut cfg = format!("{:?}", common::engine_config());
+    let c = common::engine_config();
+    let v = c.vehicle.clone().expect("GUFB links its Mustang");
+    let mut cfg = format!("{c:?}");
     if let Some(i) = cfg.find("ledger: LedgerRef(") {
         let end = cfg[i..].find("), ").map_or(cfg.len(), |j| i + j + 3);
         cfg.replace_range(i..end, "");
     }
+    let i = cfg.find(", vehicle: Some(").expect("the vehicle field");
+    cfg.truncate(i);
+    let gears: [f64; 5] = v.gears.clone().try_into().expect("five gears");
+    cfg += &format!(", gears: {gears:?}, final_drive: {:?}, wheel_radius_m: {:?}, mass_kg: {:?}, cda: {:?}, crr: {:?} }}", v.final_drive, v.wheel_radius_m, v.mass_kg, v.cda_m2, v.crr);
+    let at = cfg.find("baro_kpa: ").expect("baro");
+    cfg.insert_str(at, &format!("vss_mph_per_hz: {:?}, ", v.vss_mph_per_hz().expect("a VSS scale")));
+    assert_eq!(v.driveline_efficiency, 0.92, "the old drive factor");
     golden("a9l-config.txt", &format!("{cfg}\n{:?}\n", common::gufb_ref().engine().io_map()));
 }
 
@@ -493,7 +504,7 @@ fn phase_flags_match_the_plan() {
     let l = gufb();
     let ph = l.profile.phase.as_ref().unwrap();
     // (role, address, bit or None, width or None)
-    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 31] = [
+    let want: [(&str, u16, Option<u8>, Option<eec_emu::tables::Width>); 30] = [
         ("cranking", 0x00A1, Some(7), None),
         ("underspeed", 0x00A1, Some(2), None),
         ("rpmx4", 0x00AE, None, Some(Word)),
@@ -520,7 +531,6 @@ fn phase_flags_match_the_plan() {
         ("fn018", 0x8C90, None, Some(Byte)),
         ("startup_table", 0x9C40, None, None),
         ("iscflg", 0x0157, None, Some(Byte)),
-        ("vip", 0x002A, None, Some(Byte)),
         ("fmem", 0x00C5, None, Some(Byte)),
         ("warm_up", 0x0025, Some(1), None),
         ("kam_error", 0x0028, Some(7), None),

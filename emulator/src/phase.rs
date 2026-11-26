@@ -480,7 +480,9 @@ pub struct PhaseProfile {
     /// The closed-loop tests in the strategy's order.
     pub chain: Vec<ChainItem>,
     pub iscflg: RamVal,
-    pub vip: RamVal,
+    /// `[phase] predicates`: what the reader asks of RAM (self-test, no PIP, stalling, the
+    /// throttle region), each test with its name.
+    pub predicates: Vec<(&'static str, Option<Guard>, ChainTest)>,
     pub fmem: RamVal,
     pub warm_up: Flag,
     pub kam_error: Flag,
@@ -561,10 +563,9 @@ impl PhaseProfile {
             let tb = tb.strip_prefix("table.").and_then(|id| l.table(id)).ok_or_else(|| format!("{wt}: {tb} names no table"))?;
             Some((f.def.clone(), tb.def.clone()))
         };
-        let mut chain = Vec::with_capacity(map.chain.len());
-        for (i, c) in map.chain.iter().enumerate() {
-            let at = |key: &str| format!("phase.chain[{i}].{key}");
-            let reason = OpenLoopReason::parse(c.reason).ok_or_else(|| format!("phase.chain[{i}].reason: unknown reason {:?}", c.reason))?;
+        // One item of `chain` or `predicates`: its guard and its test.
+        let item = |key: &str, i: usize, c: &crate::ledger::ChainSpec| -> Result<(Option<Guard>, ChainTest), String> {
+            let at = |k: &str| format!("phase.{key}[{i}].{k}");
             let guard = match &c.guard {
                 None => None,
                 Some(ChainGuard::When(x)) => Some(Guard::When(r.bit(&at("when"), x)?)),
@@ -577,14 +578,25 @@ impl PhaseProfile {
                     let (a, b) = (r.operand(&at("a"), a)?, r.operand(&at("b"), b)?);
                     if let (Some(sa), Some(sb)) = (a.signed(), b.signed()) {
                         if sa != sb {
-                            return Err(format!("phase.chain[{i}]: a and b differ in sign (signed {sa} against {sb})"));
+                            return Err(format!("phase.{key}[{i}]: a and b differ in sign (signed {sa} against {sb})"));
                         }
                     }
                     let cmp = Cmp::parse(cmp).ok_or_else(|| format!("{}: unknown cmp {cmp:?}", at("cmp")))?;
                     ChainTest::Cmp { a, cmp, b }
                 }
             };
+            Ok((guard, test))
+        };
+        let mut chain = Vec::with_capacity(map.chain.len());
+        for (i, c) in map.chain.iter().enumerate() {
+            let reason = OpenLoopReason::parse(c.reason).ok_or_else(|| format!("phase.chain[{i}].reason: unknown reason {:?}", c.reason))?;
+            let (guard, test) = item("chain", i, c)?;
             chain.push(ChainItem { reason, guard, test });
+        }
+        let mut predicates = Vec::with_capacity(map.predicates.len());
+        for (i, c) in map.predicates.iter().enumerate() {
+            let (guard, test) = item("predicates", i, c)?;
+            predicates.push((c.reason, guard, test));
         }
         // The optional roles (EDIS E4 S10): without a closed-loop flag, closed loop is the
         // open-loop flag clear; without the EGO switch count, the warm-up latch needs none.
@@ -625,11 +637,17 @@ impl PhaseProfile {
             after_start,
             chain,
             iscflg: value("iscflg")?,
-            vip: value("vip")?,
+            predicates,
             fmem: value("fmem")?,
             warm_up: flag("warm_up")?,
             kam_error: flag("kam_error")?,
         })
+    }
+
+    /// Whether the `[phase] predicates` test `name` holds: any of its items whose guard applies
+    /// passes. A name the profile gives no item never holds.
+    pub fn holds(&self, name: &str, cpu: &Cpu) -> bool {
+        self.predicates.iter().filter(|(n, ..)| *n == name).any(|&(_, guard, test)| ChainItem { reason: OpenLoopReason::Other, guard, test }.passes(cpu) && guard.is_none_or(|g| g.applies(cpu)))
     }
 
     /// Closed loop as the strategy decides it. With a closed-loop flag ([`ClosedTest::Set`]),
@@ -796,10 +814,6 @@ impl PhaseReadout {
     }
 }
 
-/// VIP_flags bits: No_start (KOEO) and Self_test (KOER). FACT, A9L listing header 149-155
-/// (design §1.2 "Self-test").
-const VIP_KOEO: u32 = 6;
-const VIP_KOER: u32 = 5;
 
 /// The phase now, in the design's order (§3.2 steps 1-10, step 11 as build plan D2 gives it):
 /// 1. unpowered; 2. no profile: the plant fallback; 3. self-test; 4. power-up; 5. cranking:
@@ -872,20 +886,17 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     let warm_up_failing = gate.chain.iter().any(|(reason, ok)| *reason == OpenLoopReason::WarmUp && !ok);
     r.closed_loop = Some(gate);
 
-    let vip = p.vip.raw(cpu);
-    let vpiptm = p.vpiptm.value(cpu);
-    r.phase = if vip >> VIP_KOEO & 1 != 0 {
+    r.phase = if p.holds("koeo", cpu) {
         StartPhase::SelfTestKoeo
-    } else if vip >> VIP_KOER & 1 != 0 {
+    } else if p.holds("koer", cpu) {
         StartPhase::SelfTestKoer
     } else if putmr < p.tkyon2.value(cpu) {
         StartPhase::PowerUp
     } else if p.cranking.read(cpu) {
-        // No PIP yet: Rpmx4 is 0, or no PIP came within the strategy's own PIP timeout. The
-        // second test is needed at key-on, where the reset init list starts Rpmx4 at 400 RPM
-        // (FACT, A9L listing 863a-863c: 0x0640) and only the stall rule clears it, 0.8 s later
-        // (Update_rpm 3dac). Vpiptm is what the strategy itself tests for a missing PIP (763d).
-        if p.rpmx4.raw(cpu) == 0 || tslpip > vpiptm {
+        // No PIP yet: the profile's `no_pip` test (A9L: Rpmx4 is 0, or no PIP came within the
+        // strategy's own PIP timeout Vpiptm; the second is needed at key-on, where the reset init
+        // list starts Rpmx4 at 400 RPM and only the stall rule clears it, 0.8 s later).
+        if p.holds("no_pip", cpu) {
             let timeout = p.pump_timeout.value(cpu);
             if r.pump_on && putmr < timeout {
                 r.prime_left_s = Some((timeout - tslpip).max(0.0));
@@ -900,13 +911,15 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
         }
     } else if p.underspeed.read(cpu) {
         StartPhase::Underspeed
-    } else if tslpip > vpiptm {
+    } else if p.holds("stalling", cpu) {
         StartPhase::Stalling
     } else {
-        r.region = Some(match apt {
-            a if a < 0 => Region::ClosedThrottle,
-            0 => Region::Part,
-            _ => Region::Wot,
+        r.region = Some(if p.holds("closed_throttle", cpu) {
+            Region::ClosedThrottle
+        } else if p.holds("wide_open", cpu) {
+            Region::Wot
+        } else {
+            Region::Part
         });
         if closed {
             StartPhase::ClosedLoop
@@ -1083,7 +1096,13 @@ mod tests {
         let (f, t) = p.after_start.as_ref().unwrap();
         assert_eq!((f.addr, t.addr), (0x8C90, 0x9C40));
         assert_eq!(p.iscflg, ram(0x0157, Byte, true, 1.0));
-        assert_eq!((p.vip.addr, p.fmem.addr), (0x002A, 0x00C5));
+        assert_eq!(p.fmem.addr, 0x00C5);
+        // The predicates (EEC-V V4b): the VIP bits of 0x002A, and A9L's no-PIP, stall and
+        // throttle-region tests, as GUFB's ledger states them.
+        let names: Vec<&str> = p.predicates.iter().map(|(n, ..)| *n).collect();
+        assert_eq!(names, ["koeo", "koer", "no_pip", "no_pip", "stalling", "closed_throttle", "wide_open"]);
+        assert_eq!(p.predicates[0].2, ChainTest::Need(Bit::Flag(flag(0x002A, 6))));
+        assert_eq!(p.predicates[1].2, ChainTest::Need(Bit::Flag(flag(0x002A, 5))));
         assert_eq!((p.warm_up, p.kam_error), (flag(0x0025, 1), flag(0x0028, 7)));
 
         use OpenLoopReason::*;
@@ -1190,7 +1209,20 @@ mod tests {
                 ChainItem { reason: OpenLoopReason::Air, guard: None, test: ChainTest::Need(Bit::Flag(flag(0x0311, 6))) },
             ],
             iscflg: ram(0x0313, Byte, true, 1.0),
-            vip: ram(0x0314, Byte, false, 1.0),
+            // A9L's own predicates on these addresses (VIP_flags at 0x0314, b6 KOEO, b5 KOER).
+            predicates: {
+                let (rpmx4, tslpip, vpiptm, apt) = (Operand::Ram(ram(0x0302, Word, false, 0.25)), Operand::Ram(ram(0x0306, Word, false, k)), Operand::Rom(rom(0x3004, Word, false, k, 1)), Operand::Ram(ram(0x030B, Byte, true, 1.0)));
+                let cmp = |a, c, b| ChainTest::Cmp { a, cmp: c, b };
+                vec![
+                    ("koeo", None, ChainTest::Need(Bit::Flag(flag(0x0314, 6)))),
+                    ("koer", None, ChainTest::Need(Bit::Flag(flag(0x0314, 5)))),
+                    ("no_pip", None, cmp(rpmx4, Cmp::Eq, Operand::Const(0))),
+                    ("no_pip", None, cmp(tslpip, Cmp::Gt, vpiptm)),
+                    ("stalling", None, cmp(tslpip, Cmp::Gt, vpiptm)),
+                    ("closed_throttle", None, cmp(apt, Cmp::Lt, Operand::Const(0))),
+                    ("wide_open", None, cmp(apt, Cmp::Gt, Operand::Const(0))),
+                ]
+            },
             fmem: ram(0x0315, Byte, false, 1.0),
             warm_up: flag(0x0316, 1),
             kam_error: flag(0x0316, 7),
