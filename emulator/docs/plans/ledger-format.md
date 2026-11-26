@@ -719,6 +719,10 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
   data word `[machine] device_select` names, while the select register holds the C-th code.
 - `dev:0xHHHH.C.B` (automatics T2): bit B (0-7) of that channel's byte, an on/off output such as
   a shift solenoid. It is a level, never a duty: `isc` refuses it.
+- `cap:0xHHHH` (automatics T3): a frequency input a device times, the base of a `[machine]
+  captures` entry (a speed sensor); the plant sets its frequency and the registers follow.
+- `reg:0xHHHH` (automatics T3): a byte the module writes below 0x2000 (0x0024-0x1FFF), read as
+  0-255 (a pressure control's command, such as a register in the DUCE window).
 - The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
   or an `ext` pin; `isc` may be a `dev` channel.
 
@@ -1229,7 +1233,15 @@ strategy's own listing, not a choice. Keys of an item:
       code in order (1-16, each once). A write of the data word goes to the channel whose code
       the register holds then, and to none while it holds no code; a word with no entry keeps the
       odd-byte rule;
-    - `lsi_model`, `mmio` and `device_select` touch only an 8065: on an 8061 they are not
+    - `captures` (automatics T3): frequency inputs a device times, `v` an array (1-8) of
+      `"0xHHHH periods N count_hz F [bits 16|24]"`: at the base the stamp of the last edge, then
+      N (1-4) periods between edges, newest first, each in counts of an F Hz clock
+      (1000-100000000). Each register is a word at an even address and, with `bits 24` (the
+      default), its bits 16-23 in a byte read of the odd address after it. The registers lie in
+      a `device` window, apart from each other and from `device_select`. Stamp and periods follow
+      from machine time and the frequency the plant sets on the `cap:` pin, so they do not
+      depend on how often the plant runs; a period is in whole counts;
+    - `lsi_model`, `mmio`, `device_select` and `captures` touch only an 8065: on an 8061 they are not
       applied, and a ledger whose catalogue gives the strategy as EEC-IV is refused for them (and
       for `hlos`).
     - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);

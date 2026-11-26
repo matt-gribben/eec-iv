@@ -1148,3 +1148,68 @@ fn the_odd_byte_rule_stands_without_a_select() {
     assert_eq!(ch.iter().filter(|(k, _)| k.0 == 0x0C82).map(|(k, v)| (*k, *v)).collect::<Vec<_>>(), [((0x0C82, 2), 0x80)]);
     assert!((Pin::device_duty(&cpu.bus, 0x0C82, 2) - 128.0 / 255.0).abs() < 1e-12);
 }
+
+/// Automatics T3: a capture's stamp and periods follow from machine time and the frequency the
+/// plant sets; a word read at an even register gives its low 16 bits and a byte read of the odd
+/// address after it bits 16-23 (FTE1's OSS at 0x0C2C: research/05-hardware-io/boards/eec-v/
+/// fte1-transmission-v4r.md §3, read at 8:B72B-8:B737).
+#[test]
+fn a_capture_reads_stamp_and_24_bit_period() {
+    use eec_emu::bus65::{Capture, CaptureSpec};
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    let spec = CaptureSpec::parse("0x0C2C periods 1 count_hz 900900").unwrap();
+    assert_eq!((spec.base, spec.periods, spec.bits, spec.count_hz), (0x0C2C, 1, 24, 900_900));
+    cpu.bus.x65.as_deref_mut().unwrap().captures = vec![Capture::new(spec)];
+    let sps = cpu.bus.periph.states_per_second as f64;
+    let at = |cpu: &mut Cpu, secs: f64| cpu.bus.x65.as_deref_mut().unwrap().expander_states = (secs * sps).round() as u64;
+    let regs = |cpu: &mut Cpu| {
+        let stamp = cpu.bus.read65w(0x0C2C, Space::Data) as u32 | (cpu.bus.read65(0x0C2D, Space::Data) as u32) << 16;
+        let period = cpu.bus.read65w(0x0C2E, Space::Data) as u32 | (cpu.bus.read65(0x0C2F, Space::Data) as u32) << 16;
+        assert_eq!(cpu.bus.peek65(8, 0x0C2F), cpu.bus.read65(0x0C2F, Space::Data), "a peek equals a read");
+        (stamp, period)
+    };
+    assert_eq!(regs(&mut cpu), (0, 0), "no edges before a frequency");
+    at(&mut cpu, 0.0);
+    assert!(cpu.bus.set_capture_freq(0x0C2C, 60.0));
+    assert!(!cpu.bus.set_capture_freq(0x0C30, 60.0), "no capture there");
+    at(&mut cpu, 0.1);
+    // 60 Hz: an edge every 15015 counts, six by 0.1 s.
+    assert_eq!(regs(&mut cpu), (6 * 15015, 15015));
+    assert_eq!(Pin::Cap { addr: 0x0C2C }.reading(&cpu.bus), PinReading::Hz(60.0));
+    // 10 Hz: a period past 16 bits; the edges so far keep the old frequency.
+    cpu.bus.set_capture_freq(0x0C2C, 10.0);
+    at(&mut cpu, 0.15);
+    assert_eq!(regs(&mut cpu), (6 * 15015, 15015), "no new edge yet");
+    at(&mut cpu, 0.2);
+    assert_eq!(regs(&mut cpu), (6 * 15015 + 90090, 90090));
+    assert_eq!(regs(&mut cpu).1 >> 16, 1, "bits 16-23 in the odd byte");
+    // Stopped: the stamp and period stand still.
+    cpu.bus.set_capture_freq(0x0C2C, 0.0);
+    at(&mut cpu, 2.0);
+    assert_eq!(regs(&mut cpu), (6 * 15015 + 90090, 90090));
+    // The stamp wraps at 24 bits.
+    cpu.bus.set_capture_freq(0x0C2C, 1000.0);
+    at(&mut cpu, 2.0 + 20.0);
+    let (stamp, period) = regs(&mut cpu);
+    assert_eq!((stamp < 1 << 24, period), (true, 900), "900.9 counts, whole counts only");
+    for bad in ["0x0C2D periods 1 count_hz 900900", "0x0C2C periods 0 count_hz 900900", "0x0C2C periods 1", "0x0C9C periods 2 count_hz 900900", "0x0C2C periods 1 count_hz 900900 bits 12", "0x0C2C count_hz 900900 periods"] {
+        assert!(CaptureSpec::parse(bad).is_err(), "{bad}");
+    }
+}
+
+/// Automatics T3: a register pin reads the byte the module wrote (FTE1's EPC command at 0x0F63,
+/// in the DUCE window).
+#[test]
+fn a_register_pin_reads_its_byte() {
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    cpu.bus.write65(0x0F63, 0xA6, Space::Data);
+    assert_eq!(Pin::Reg { addr: 0x0F63 }.reading(&cpu.bus), PinReading::Counts(0xA6));
+    assert_eq!(Pin::parse("reg:0x0F63"), Ok(Pin::Reg { addr: 0x0F63 }));
+    assert_eq!(Pin::parse("cap:0x0C2C"), Ok(Pin::Cap { addr: 0x0C2C }));
+    assert_eq!((Pin::Reg { addr: 0x0F63 }.to_string(), Pin::Cap { addr: 0x0C2C }.to_string()), ("reg:0x0F63".to_string(), "cap:0x0C2C".to_string()));
+    for bad in ["reg:0x2000", "reg:0x0010", "reg:1:0x0F63", "cap:0x0C2D", "cap:0x0D00"] {
+        assert!(Pin::parse(bad).is_err(), "{bad}");
+    }
+}

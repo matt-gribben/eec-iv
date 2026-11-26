@@ -2121,6 +2121,13 @@ fn machine_keys_load() {
     let d = &parse(&sel).unwrap_or_else(|r| panic!("{r:?}")).machine.device_select;
     assert_eq!(d.iter().map(|d| (d.data, d.select, d.codes.clone())).collect::<Vec<_>>(), [(0x0C82, 0x0C8B, vec![0xFE, 0xFD, 0xFB])]);
     refused(&format!("{}\n[machine]\ndevice_select = {{ v = [\"0x0C82 select 0x0C8B codes 0xFE\"], label = \"FACT\", src = \"x\" }}\n", text()), "machine.device_select", "is an 8065's");
+    // Automatics T3: captures, and a capture pin must name one.
+    let cap = with("captures = { v = [\"0x0C2C periods 1 count_hz 900900\", \"0x0C18 periods 2 count_hz 900900 bits 24\"], label = \"INFERENCE\", src = \"x\" }");
+    let c = &parse(&cap).unwrap_or_else(|r| panic!("{r:?}")).machine.captures;
+    assert_eq!(c.iter().map(|c| (c.base, c.periods, c.bits, c.count_hz)).collect::<Vec<_>>(), [(0x0C2C, 1, 24, 900_900), (0x0C18, 2, 24, 900_900)]);
+    let oss = |pin: &str| edit(&cap, ISC_SIGNAL, &format!("oss      = {{ pin = \"{pin}\", label = \"FACT\", src = \"x\" }}\n{ISC_SIGNAL}"));
+    refused(&oss("cap:0x0C30"), "signal.oss.pin", "cap:0x0C30 names no [machine] captures entry");
+    parse(&oss("cap:0x0C2C")).unwrap_or_else(|r| panic!("{r:?}"));
     let map = l.machine.mmio.as_ref().expect("mmio");
     assert_eq!(map.windows().len(), 4);
     assert_eq!(map.at(0x0C90).map(|w| (w.kind, w.fill)), Some((WindowKind::Device, 0x08)));
@@ -2144,6 +2151,9 @@ fn machine_keys_load() {
         ("device_select = { v = [\"0x0C82 select 0x0C8B codes 0xFE\", \"0x0C82 select 0x0C8A codes 0xFE\"], label = \"FACT\", src = \"x\" }", "machine.device_select", "0x0C82 is selected twice"),
         ("device_select = { v = [\"0x0F00 select 0x0C8B codes 0xFE\"], label = \"FACT\", src = \"x\" }", "machine.device_select", "the data word is even, in 0x0C00-0x0C9E"),
         ("device_select = { v = \"0x0C82\", label = \"FACT\", src = \"x\" }", "machine.device_select", "an array of entries"),
+        ("captures = { v = [\"0x0C2C periods 1 count_hz 900900\", \"0x0C2E periods 1 count_hz 900900\"], label = \"FACT\", src = \"x\" }", "machine.captures", "0x0C2E overlaps another capture"),
+        ("captures = { v = [\"0x0F40 periods 1 count_hz 900900\"], label = \"FACT\", src = \"x\" }", "machine.captures", "even words in 0x0C00-0x0C9F"),
+        ("captures = { v = [\"0x0C2C periods 9 count_hz 900900\"], label = \"FACT\", src = \"x\" }", "machine.captures", "periods is 1-4"),
     ] {
         refused(&with(body), field, reason);
     }

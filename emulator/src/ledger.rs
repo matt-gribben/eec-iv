@@ -184,6 +184,12 @@ pub enum Pin {
     /// One bit of a device channel's data byte (`dev:0xHHHH.<ch>.<bit>`): an on/off output the
     /// module packs into a channel, as a shift solenoid (EEC-V; automatics plan §3).
     DevBit { addr: u16, ch: u8, bit: u8 },
+    /// A frequency input a device times (`cap:0xHHHH`, the base of a `[machine] captures` entry):
+    /// the plant sets its frequency (a speed sensor; automatics plan §3).
+    Cap { addr: u16 },
+    /// A byte register the module writes below 0x2000 (`reg:0xHHHH`), read as a level 0-255 (a
+    /// pressure control's command; automatics plan §3).
+    Reg { addr: u16 },
 }
 
 /// An analogue input the plant drives: an A/D channel (`ad:<n>`) or a channel of the external
@@ -273,6 +279,16 @@ impl Pin {
                     _ => return Err(format!("pin {s:?}: the channel is 0-255")),
                 }
             }
+            "cap" | "reg" => {
+                let a = Addr::parse(n)?;
+                let ok = a.bank.is_none() && if space == "cap" { (0x0C00..=0x0C9E).contains(&a.addr) && a.addr % 2 == 0 } else { (0x0024..=0x1FFF).contains(&a.addr) };
+                match (ok, space) {
+                    (true, "cap") => Pin::Cap { addr: a.addr },
+                    (true, _) => Pin::Reg { addr: a.addr },
+                    (false, "cap") => return Err(format!("pin {s:?}: a capture is an even address in 0x0C00-0x0C9E")),
+                    (false, _) => return Err(format!("pin {s:?}: a register is in 0x0024-0x1FFF, with no bank")),
+                }
+            }
             "port_in" => {
                 let (addr, bit) = port()?;
                 Pin::PortIn { addr, bit }
@@ -282,7 +298,7 @@ impl Pin {
                 Pin::PortOut { addr, bit }
             }
             "rail" => return Err(format!("pin {s:?}: rail pins are reserved for faults")),
-            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, ext, dev, port_in, port_out)")),
+            _ => return Err(format!("pin {s:?}: unknown space {space:?} (ad, hsi, hso, lso, bidi, dco, ext, dev, cap, reg, port_in, port_out)")),
         })
     }
 
@@ -296,6 +312,8 @@ impl Pin {
             Pin::Dco(_) => "dco",
             Pin::Ext(_) => "ext",
             Pin::Dev { .. } | Pin::DevBit { .. } => "dev",
+            Pin::Cap { .. } => "cap",
+            Pin::Reg { .. } => "reg",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -307,6 +325,7 @@ impl Pin {
             Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) | Pin::Ext(n) => n,
             Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } | Pin::DevBit { bit, .. } => bit,
             Pin::Dev { ch, .. } => ch,
+            Pin::Cap { addr } | Pin::Reg { addr } => addr as u8,
         }
     }
 
@@ -345,6 +364,8 @@ impl Pin {
             Pin::Dco(n) => PinReading::Duty(Pin::duce_duty(bus, n)),
             Pin::Dev { addr, ch } => PinReading::Duty(Pin::device_duty(bus, addr, ch)),
             Pin::DevBit { addr, ch, bit } => PinReading::Level(Pin::device_byte(bus, addr, ch) >> bit & 1 == 1),
+            Pin::Cap { addr } => PinReading::Hz(bus.x65.as_deref().and_then(|x| x.captures.iter().find(|c| c.spec.base == addr)).map_or(0.0, |c| c.freq_hz)),
+            Pin::Reg { addr } => PinReading::Counts(u16::from(bus.peek8(addr))),
         }
     }
 
@@ -376,6 +397,8 @@ impl fmt::Display for Pin {
             Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => write!(f, "{}:0x{addr:04X}.{bit}", self.space()),
             Pin::Dev { addr, ch } => write!(f, "dev:0x{addr:04X}.{ch}"),
             Pin::DevBit { addr, ch, bit } => write!(f, "dev:0x{addr:04X}.{ch}.{bit}"),
+            Pin::Cap { addr } => write!(f, "cap:0x{addr:04X}"),
+            Pin::Reg { addr } => write!(f, "reg:0x{addr:04X}"),
             p => write!(f, "{}:{}", p.space(), p.number()),
         }
     }
@@ -643,6 +666,8 @@ pub enum PinReading {
     Level(bool),
     Counts(u16),
     Duty(f64),
+    /// A frequency input's frequency.
+    Hz(f64),
 }
 
 impl PinReading {
@@ -651,7 +676,7 @@ impl PinReading {
         match self {
             PinReading::Level(b) => b,
             PinReading::Counts(c) => c > 0,
-            PinReading::Duty(d) => d > 0.0,
+            PinReading::Duty(d) | PinReading::Hz(d) => d > 0.0,
         }
     }
 }
@@ -662,6 +687,7 @@ impl std::fmt::Display for PinReading {
             PinReading::Level(b) => f.write_str(if *b { "high" } else { "low" }),
             PinReading::Counts(c) => write!(f, "{c} counts"),
             PinReading::Duty(d) => write!(f, "{:.0} %", d * 100.0),
+            PinReading::Hz(h) => write!(f, "{h:.1} Hz"),
         }
     }
 }
@@ -2427,6 +2453,8 @@ pub struct MachineProfile {
     pub pats_state: Vec<PatsWrite>,
     /// Device data words whose channel a select register picks (`[machine] device_select`).
     pub device_select: Vec<crate::bus65::DeviceSelect>,
+    /// Frequency inputs the device times (`[machine] captures`).
+    pub captures: Vec<crate::bus65::CaptureSpec>,
 }
 
 /// One write of `[machine] pats_state`: a RAM entry and the value it is held at.
@@ -2465,6 +2493,7 @@ impl MachineProfile {
                 x.set_windows(map.clone());
             }
             x.device_select = self.device_select.clone();
+            x.captures = self.captures.iter().map(|&c| crate::bus65::Capture::new(c)).collect();
         }
     }
 
@@ -3962,7 +3991,7 @@ impl<'t> Walker<'t> {
                 self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -4087,7 +4116,36 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
-        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select }
+        let captures = match t.get("captures").and_then(|_| self.field("machine", t, line, "captures", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                let mut out: Vec<crate::bus65::CaptureSpec> = Vec::new();
+                for v in &a {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH periods N count_hz F\"".to_string()).and_then(crate::bus65::CaptureSpec::parse) {
+                        Ok(c) if out.iter().any(|o| o.span().start < c.span().end && c.span().start < o.span().end) => {
+                            self.add("machine.captures", at("captures"), format!("0x{:04X} overlaps another capture", c.base))
+                        }
+                        Ok(c) if device_select.iter().any(|d| [d.data, d.data + 1, d.select].iter().any(|a| c.span().contains(a))) => {
+                            self.add("machine.captures", at("captures"), format!("0x{:04X} overlaps a device_select register", c.base))
+                        }
+                        Ok(c) if c.span().any(|x| map.at(x).is_none_or(|w| w.kind != crate::bus65::WindowKind::Device)) => {
+                            self.add("machine.captures", at("captures"), format!("0x{:04X} is not in a device window of the machine's map", c.base))
+                        }
+                        Ok(c) => out.push(c),
+                        Err(e) => self.add("machine.captures", at("captures"), e),
+                    }
+                }
+                if a.is_empty() || a.len() > 8 {
+                    self.add("machine.captures", at("captures"), "captures holds 1 to 8 entries");
+                }
+                out
+            }
+            Some(_) => {
+                self.add("machine.captures", at("captures"), "captures is an array of entries");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -6212,6 +6270,15 @@ impl<'t> Walker<'t> {
 
         // pats, obd and hlos (EEC-V V4a).
         let machine = self.machine(&ram);
+        // A capture pin names a capture of the machine (automatics T3).
+        for sg in &signals {
+            if let Pin::Cap { addr } = sg.pin {
+                if !machine.captures.iter().any(|c| c.base == addr) {
+                    let l = self.section("signals").map_or(1, |(_, l)| l);
+                    self.add(format!("signal.{}.pin", sg.name), l, format!("{} names no [machine] captures entry", sg.pin));
+                }
+            }
+        }
         let pats = if has(Capability::Pats) {
             let c = Capability::Pats;
             match &pats_fields {
@@ -6304,7 +6371,7 @@ impl<'t> Walker<'t> {
         // The 8065's own keys and capability on a strategy its catalogue entry calls EEC-IV.
         if description.catalogue.as_ref().is_some_and(|c| c.family == "EEC-IV") {
             let mline = self.section("machine").map_or(1, |(_, l)| l);
-            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty())] {
+            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty()), ("captures", !machine.captures.is_empty())] {
                 if set {
                     self.add(format!("machine.{k}"), mline, format!("{k} is an 8065's, and the catalogue gives this strategy as EEC-IV"));
                 }

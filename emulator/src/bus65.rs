@@ -180,6 +180,142 @@ pub enum WindowKind {
 pub const DEVICE_WINDOW: u16 = 0x0C00;
 pub const DEVICE_WINDOW_LEN: usize = 0xA0;
 
+/// The most periods a [`Capture`] may hold.
+pub const MAX_CAPTURE_PERIODS: usize = 4;
+
+/// A frequency input a device in the device window times (`[machine] captures`): at `base` the
+/// stamp of the last edge, then `periods` registers holding the last periods between edges,
+/// newest first, each in counts of a `count_hz` clock. A register is a word at an even address
+/// and, when `bits` is 24, its bits 16-23 in a byte read of the odd address after it (FTE1's
+/// output shaft speed at 0x0C2C: research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md
+/// §3). The plant sets the input's frequency; the stamp and periods follow from machine time, so
+/// they do not depend on how often the plant runs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Capture {
+    pub spec: CaptureSpec,
+    /// The input's frequency, Hz (0: no edges).
+    pub freq_hz: f64,
+    /// The machine-state time and the count of the last edge at or before it, and the periods
+    /// then (newest first), from which reads follow without changing anything.
+    anchor_states: u64,
+    anchor_edge: f64,
+    anchor_periods: Vec<f64>,
+}
+
+/// Where a [`Capture`]'s registers are and how it counts (`[machine] captures`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CaptureSpec {
+    pub base: u16,
+    pub periods: u8,
+    /// 16 or 24.
+    pub bits: u8,
+    pub count_hz: u32,
+}
+
+impl CaptureSpec {
+    /// `"0xHHHH periods N count_hz F [bits 16|24]"`.
+    pub fn parse(s: &str) -> Result<CaptureSpec, String> {
+        let bad = || format!("{s:?} is not \"0xHHHH periods N count_hz F [bits 16|24]\"");
+        let w: Vec<&str> = s.split_whitespace().collect();
+        let base = w.first().and_then(|x| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok()).ok_or_else(bad)?;
+        let (mut periods, mut count_hz, mut bits) = (None, None, 24u8);
+        let mut i = 1;
+        while i < w.len() {
+            let v = w.get(i + 1).ok_or_else(bad)?;
+            match w[i] {
+                "periods" => periods = Some(v.parse::<u8>().ok().filter(|n| (1..=MAX_CAPTURE_PERIODS as u8).contains(n)).ok_or_else(|| format!("{s:?}: periods is 1-{MAX_CAPTURE_PERIODS}"))?),
+                "count_hz" => count_hz = Some(v.parse::<u32>().ok().filter(|n| (1_000..=100_000_000).contains(n)).ok_or_else(|| format!("{s:?}: count_hz is 1000-100000000"))?),
+                "bits" => bits = v.parse::<u8>().ok().filter(|n| *n == 16 || *n == 24).ok_or_else(|| format!("{s:?}: bits is 16 or 24"))?,
+                _ => return Err(bad()),
+            }
+            i += 2;
+        }
+        let (Some(periods), Some(count_hz)) = (periods, count_hz) else { return Err(bad()) };
+        let end = base as u32 + 2 * (periods as u32 + 1);
+        if base % 2 == 1 || base < DEVICE_WINDOW || end > (DEVICE_WINDOW as u32 + DEVICE_WINDOW_LEN as u32) {
+            return Err(format!("{s:?}: the registers are even words in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 1));
+        }
+        Ok(CaptureSpec { base, periods, bits, count_hz })
+    }
+
+    /// The addresses the registers take.
+    pub fn span(&self) -> std::ops::Range<u16> {
+        self.base..self.base + 2 * (self.periods as u16 + 1)
+    }
+}
+
+impl Capture {
+    /// A capture with no edges yet.
+    pub fn new(spec: CaptureSpec) -> Capture {
+        Capture { spec, freq_hz: 0.0, anchor_states: 0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize] }
+    }
+
+    pub fn span(&self) -> std::ops::Range<u16> {
+        self.spec.span()
+    }
+
+    fn counts_at(&self, states: u64, sps: u64) -> f64 {
+        states as f64 * f64::from(self.spec.count_hz) / sps.max(1) as f64
+    }
+
+    /// The last edge at or before `states` and the periods then (newest first).
+    fn edges_at(&self, states: u64, sps: u64) -> (f64, Vec<f64>) {
+        let mut periods = self.anchor_periods.clone();
+        if self.freq_hz <= 0.0 || states <= self.anchor_states {
+            return (self.anchor_edge, periods);
+        }
+        let period = f64::from(self.spec.count_hz) / self.freq_hz;
+        let now = self.counts_at(states, sps);
+        let k = ((now - self.anchor_edge) / period).floor();
+        if k < 1.0 {
+            return (self.anchor_edge, periods);
+        }
+        for _ in 0..(k as usize).min(periods.len()) {
+            periods.insert(0, period);
+            periods.pop();
+        }
+        (self.anchor_edge + k * period, periods)
+    }
+
+    /// Sets the input's frequency at machine time `states`: the edges so far keep the old one.
+    pub fn set_freq(&mut self, freq_hz: f64, states: u64, sps: u64) {
+        let freq_hz = if freq_hz.is_finite() && freq_hz > 0.0 { freq_hz } else { 0.0 };
+        if states < self.anchor_states {
+            // A reset restarted machine time: the edges start again from it.
+            self.anchor_states = states;
+            self.anchor_edge = self.counts_at(states, sps);
+        }
+        let (edge, periods) = self.edges_at(states, sps);
+        let restart = self.freq_hz <= 0.0 && freq_hz > 0.0;
+        self.anchor_states = states;
+        self.anchor_edge = if restart { self.counts_at(states, sps) } else { edge };
+        self.anchor_periods = periods;
+        self.freq_hz = freq_hz;
+    }
+
+    /// The register value (stamp, or period `n`, 1 first) at `states`, to `bits`.
+    fn register(&self, index: usize, states: u64, sps: u64) -> u32 {
+        let (edge, periods) = self.edges_at(states, sps);
+        let v = if index == 0 { edge } else { periods.get(index - 1).copied().unwrap_or(0.0) };
+        let mask = if self.spec.bits == 24 { 0xFF_FFFF } else { 0xFFFF };
+        (v.max(0.0) as u64 & mask) as u32
+    }
+
+    /// A read of `addr` (a byte, or the word at an even `addr`) at `states`; `None` outside.
+    pub fn read(&self, addr: u16, word: bool, states: u64, sps: u64) -> Option<u16> {
+        if !self.span().contains(&addr) {
+            return None;
+        }
+        let r = self.register(((addr - self.spec.base) / 2) as usize, states, sps);
+        Some(match (word, addr % 2, self.spec.bits) {
+            (true, _, _) => r as u16,
+            (false, 0, _) => r as u16 & 0xFF,
+            (false, _, 24) => (r >> 16) as u16 & 0xFF,
+            (false, _, _) => (r >> 8) as u16 & 0xFF,
+        })
+    }
+}
+
 /// The most codes a [`DeviceSelect`] may list (one per channel).
 pub const MAX_SELECT_CODES: usize = 16;
 
@@ -505,6 +641,8 @@ pub struct Ext65 {
     pub dev_channels: std::collections::BTreeMap<(u16, u8), u8>,
     /// The device data words whose channel a select register picks (`[machine] device_select`).
     pub device_select: Vec<DeviceSelect>,
+    /// The frequency inputs the device times (`[machine] captures`).
+    pub captures: Vec<Capture>,
     /// Machine states since reset, for the expander refresh.
     pub expander_states: u64,
     /// Data-bank-1 RAM over [`BANK1_RAM`], where the image's bank 1 is 0xFF there (D8).
@@ -589,6 +727,7 @@ impl Ext65 {
             dev_shadow: [0; DEVICE_WINDOW_LEN],
             dev_channels: std::collections::BTreeMap::new(),
             device_select: Vec::new(),
+            captures: Vec::new(),
             expander_states: 0,
             bank1_ram,
             log,
@@ -621,6 +760,11 @@ impl Ext65 {
         self.timer_states = 0;
         self.alt_timer = 0;
         self.expander_states = 0;
+        for c in &mut self.captures {
+            let f = c.freq_hz;
+            *c = Capture::new(c.spec);
+            c.set_freq(f, 0, 1);
+        }
         // Reset empties the CAM and the buffer, auto-load mode, pins low (HWREF Table 6-23); the
         // FIFO and holding registers empty, conversions stop (the edge mode is indeterminate:
         // kept).
@@ -1055,6 +1199,9 @@ impl Bus {
                             return v;
                         }
                     }
+                    if let Some(v) = self.capture_read(addr, false) {
+                        return v as u8;
+                    }
                     self.window_peek(addr, w)
                 }
                 None => self.mem[addr as usize],
@@ -1075,6 +1222,28 @@ impl Bus {
         }
     }
 
+    /// Sets the frequency of the capture whose registers start at `base` (a plant's speed
+    /// sensor), at this machine time; false when the machine has none there.
+    pub fn set_capture_freq(&mut self, base: u16, hz: f64) -> bool {
+        let sps = self.periph.states_per_second;
+        let Some(x) = self.x65.as_deref_mut() else { return false };
+        let now = x.expander_states;
+        match x.captures.iter_mut().find(|c| c.spec.base == base) {
+            Some(c) => {
+                c.set_freq(hz, now, sps);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// A capture register's value at this machine time ([`Capture::read`]); `None` outside one.
+    fn capture_read(&self, addr: u16, word: bool) -> Option<u16> {
+        let x = self.x65.as_deref()?;
+        let sps = self.periph.states_per_second;
+        x.captures.iter().find_map(|c| c.read(addr, word, x.expander_states, sps))
+    }
+
     /// What a read in a device window returns ([`WindowKind`]): an input port the host set at
     /// that address (`Bus::input_ports`, V4g: a plant's input bit, such as a fuel pump monitor),
     /// else the window's fill for a device or the silent companion (the host default 0x00); the
@@ -1092,6 +1261,13 @@ impl Bus {
     pub fn read65w(&mut self, addr: u16, space: Space) -> u16 {
         if addr < 0x24 {
             return self.sfr65_read16(addr as u8);
+        }
+        // A capture register answers a word read with its low 16 bits as one access.
+        if addr & 1 == 0 && self.x65().windows.at(addr).is_some() {
+            if let Some(v) = self.capture_read(addr, true) {
+                *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
+                return v;
+            }
         }
         let (a0, a1) = if addr < 0x400 { (addr & !1, addr | 1) } else { (addr, addr ^ 1) };
         self.read65(a0, space) as u16 | (self.read65(a1, space) as u16) << 8
@@ -1174,7 +1350,7 @@ impl Bus {
             0x0024..=0x03FF => self.mem[addr as usize],
             0x0400..=0x1FFF => match self.x65().windows.at(addr) {
                 Some(w) if w.kind == WindowKind::Companion && self.periph.cart.as_deref().and_then(|c| c.peek(addr)).is_some() => self.periph.cart.as_deref().and_then(|c| c.peek(addr)).expect("checked"),
-                Some(w) => self.window_peek(addr, (w.kind, w.fill)),
+                Some(w) => self.capture_read(addr, false).map_or_else(|| self.window_peek(addr, (w.kind, w.fill)), |v| v as u8),
                 None => self.mem[addr as usize],
             },
             _ => match self.x65().bank1_ram_at(bank, addr) {
