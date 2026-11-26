@@ -652,7 +652,7 @@ fn transmission_file_parses() {
     assert_eq!((t.forward.clone(), t.reverse), (vec![2.84, 1.55, 1.00, 0.70], 2.32));
     assert_eq!(t.lever.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["P", "R", "N", "OD", "2", "1"]);
     assert_eq!((t.default_lever, t.lever[0].park, t.lever[1].drive, t.lever[3].drive), (0, true, Drive::Reverse, Drive::Forward));
-    assert_eq!((t.lever[4].hold_gear, t.lever[5].max_gear), (Some(2), Some(2)));
+    assert_eq!((t.lever[4].hold_gear, t.lever[4].max_gear, t.lever[5].max_gear), (None, Some(2), Some(2)));
     let table = t.shift.as_ref().unwrap();
     assert_eq!(table.solenoids, ["ss1", "ss2"]);
     let gears: Vec<_> = [[true, false], [false, false], [false, true], [true, true]].iter().map(|p| table.gear_for(p)).collect();
@@ -673,7 +673,7 @@ fn transmission_file_parses() {
     assert!(t.hydraulic.is_empty());
     // Typed refusals name the field.
     refused_naming(transmission(|s| s.replace("[lever.N]\ndrive = { v = \"none\"", "[lever.N]\ndrive = { v = \"sideways\"")), "lever.N.drive", "sideways");
-    refused_naming(transmission(|s| s.replace("hold_gear = { v = 2,", "hold_gear = { v = 5,")), "lever.2.hold_gear", "1..4");
+    refused_naming(transmission(|s| s.replace("[lever.2]\ndrive    = { v = \"forward\", label = \"FACT\", src = \"S-MK8-OBD solenoid chart: manual 2 commands off/off (2nd)\" }\n", "[lever.2]\ndrive    = { v = \"forward\", label = \"FACT\", src = \"x\" }\nhold_gear = { v = 5, label = \"FACT\", src = \"x\" }\n")), "lever.2.hold_gear", "1..4");
     refused_naming(transmission(|s| s.replace("park  = { v = true,", "park  = { v = true, label = \"FACT\" }\nspin = { v = 1,")), "lever.P.spin", "not a transmission field");
     refused_naming(transmission(|s| s.replace("[lever.R]\ndrive = { v = \"reverse\"", "[lever.R]\npark = { v = true, label = \"FACT\" }\ndrive = { v = \"reverse\"")), "lever.R.park", "drives nothing");
     refused_naming(transmission(|s| s.replace("[[1, 1, 0], [2, 0, 0]", "[[1, 1, 0], [2, 1, 0]")), "shift.table", "listed twice");

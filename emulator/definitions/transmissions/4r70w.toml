@@ -10,11 +10,11 @@ note   = "Two on/off shift solenoids, a PWM converter clutch solenoid and a vari
 
 [gears]
 forward    = { v = [2.84, 1.55, 1.00, 0.70], label = "FACT", src = "S-GS-4R70 and S-MT-4R70: 2.84, 1.55, 1.00, 0.70" }
-reverse    = { v = 2.32, label = "FACT", src = "S-GS-4R70 and S-MT-4R70 '2.32'; S-AA-AODE gives 2.23, so the figure is not settled" }
+reverse    = { v = 2.32, label = "FACT", src = "S-GS-4R70, S-MT-4R70, S-WIKI-AOD and S-GBL-4R70 '2.32' (S-AA-AODE's 2.23 does not fit the gearset with a 0.70 overdrive: research note §2.1)" }
 shift_time = { v = 0.4, unit = "s", label = "INFERENCE", src = "a typical ratio change of a clutch-to-clutch shift; not measured" }
 
 [lever]
-positions = { v = ["P", "R", "N", "OD", "2", "1"], label = "FACT", src = "S-FSC-MLPS: the lever positions the range sensor chart lists" }
+positions = { v = ["P", "R", "N", "OD", "2", "1"], label = "FACT", src = "S-WM-TB97 and S-FSC-MLPS: the lever positions the range sensor chart lists" }
 default   = { v = "P", label = "INFERENCE", src = "a parked car" }
 
 [lever.P]
@@ -28,38 +28,38 @@ drive = { v = "reverse", label = "FACT", src = "S-FSC-AODE: reverse is selected 
 drive = { v = "none", label = "FACT", src = "S-FSC-AODE" }
 
 [lever.OD]
-drive = { v = "forward", label = "FACT", src = "S-SNX-AODE: all four gears by the shift solenoids" }
+drive = { v = "forward", label = "FACT", src = "S-MK8-OBD: all four gears by the shift solenoids" }
 
 [lever.2]
-drive     = { v = "forward", label = "FACT", src = "S-FSC-AODE" }
-hold_gear = { v = 2, label = "INFERENCE", src = "manual 2 holds second whatever the solenoids (research note §2.1); the chart row was not legible" }
+drive    = { v = "forward", label = "FACT", src = "S-MK8-OBD solenoid chart: manual 2 commands off/off (2nd)" }
+max_gear = { v = 2, label = "FACT", src = "S-MK8-OBD failure mode charts: on/off gives 1st in every forward position, and positions 2 and 1 stop at 2nd" }
 
 [lever.1]
-drive    = { v = "forward", label = "FACT", src = "S-FSC-AODE" }
-max_gear = { v = 2, label = "INFERENCE", src = "manual 1 gives first, or second above a road speed (research note §2.1); the chart row was not legible" }
+drive    = { v = "forward", label = "FACT", src = "S-MK8-OBD solenoid chart: manual 1 commands on/off (1st), off/off above a calibrated speed" }
+max_gear = { v = 2, label = "FACT", src = "S-MK8-OBD failure mode charts" }
 
 [solenoids.ss1]
-kind       = { v = "on_off", label = "FACT", src = "S-SCR-4R70: shift solenoid A, on/off" }
-resistance = { v = 30, unit = "ohm", label = "INFERENCE", src = "middle of S-SCR-4R70's 20-40 ohm" }
+kind       = { v = "on_off", label = "FACT", src = "S-MK8-OBD: shift solenoid A, on/off" }
+resistance = { v = 25, unit = "ohm", label = "INFERENCE", src = "middle of S-WM-TB97's 20-30 ohm" }
 
 [solenoids.ss2]
-kind       = { v = "on_off", label = "FACT", src = "S-SCR-4R70: shift solenoid B, on/off" }
-resistance = { v = 30, unit = "ohm", label = "INFERENCE", src = "middle of S-SCR-4R70's 20-40 ohm" }
+kind       = { v = "on_off", label = "FACT", src = "S-MK8-OBD: shift solenoid B, on/off" }
+resistance = { v = 25, unit = "ohm", label = "INFERENCE", src = "middle of S-WM-TB97's 20-30 ohm" }
 
 [solenoids.tcc]
-kind         = { v = "pwm", label = "INFERENCE", src = "a 1996-97 strategy (FTE1) drives it from a pulse-width output: research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md" }
-resistance   = { v = 13, unit = "ohm", label = "INFERENCE", src = "middle of S-SCR-4R70's 10-16 ohm" }
+kind         = { v = "pwm", label = "INFERENCE", src = "a 1996-97 strategy (FTE1) drives it from a pulse-width output (research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md); S-MK8-OBD's 1998 tester offers on and off only" }
+resistance   = { v = 13, unit = "ohm", label = "INFERENCE", src = "middle of S-WM-TB97's 10-16 ohm" }
 apply_duty   = { v = 90, unit = "%", label = "INFERENCE", src = "not measured: the clutch holds fully near full duty" }
 release_duty = { v = 20, unit = "%", label = "INFERENCE", src = "not measured" }
 
 [solenoids.epc]
-kind       = { v = "vfs", label = "FACT", src = "S-SCR-4R70 and S-FSC-AODE: a variable force solenoid; pressure falls as current rises" }
-resistance = { v = 4.1, unit = "ohm", label = "INFERENCE", src = "middle of S-SCR-4R70's 2.48-5.66 ohm" }
+kind       = { v = "vfs", label = "FACT", src = "S-MK8-OBD and S-FSC-AODE: a variable force solenoid; open circuit gives maximum pressure" }
+resistance = { v = 4.1, unit = "ohm", label = "INFERENCE", src = "middle of S-MK8-OBD's 2.48-5.66 ohm" }
 
 # One row per gear: the gear, then SS1 and SS2 (1 on, 0 off). The all-off row is the failsafe.
 [shift]
-solenoids       = { v = ["ss1", "ss2"], label = "FACT", src = "S-SNX-AODE solenoid application chart" }
-table           = { v = [[1, 1, 0], [2, 0, 0], [3, 0, 1], [4, 1, 1]], label = "FACT", src = "S-SNX-AODE: 1st on/off, 2nd off/off, 3rd off/on, 4th on/on; S-EXF-4R70: unpowered gives 2nd" }
+solenoids       = { v = ["ss1", "ss2"], label = "FACT", src = "S-MK8-OBD solenoid operation chart" }
+table           = { v = [[1, 1, 0], [2, 0, 0], [3, 0, 1], [4, 1, 1]], label = "FACT", src = "S-MK8-OBD: 1st on/off, 2nd off/off, 3rd off/on, 4th on/on; unpowered gives 2nd" }
 unknown_pattern = { v = "hold", label = "INFERENCE", src = "every pattern of two solenoids is listed; kept for the format" }
 
 [converter]
@@ -68,7 +68,7 @@ overrun_k = { v = 260, unit = "rpm/sqrt(lbf*ft)", label = "INFERENCE", src = "a 
 [converter.k_factor]
 origin = "model"
 label  = "INFERENCE"
-src    = "no published curve found; a stall near 2100 rpm at the 4.6's torque (K about 140), rising steeply towards coupling"
+src    = "no published curve found; S-MK8-OBD's stall speed of 2116-2471 rpm at the 4.6's torque gives K about 140, rising steeply towards coupling"
 x_unit = "1"
 y_unit = "rpm/sqrt(lbf*ft)"
 x      = [0.0, 0.4, 0.7, 0.85, 0.9, 0.95, 0.98]
@@ -84,14 +84,14 @@ x      = [0.0, 0.85, 1.0]
 y      = [2.0, 1.0, 1.0]
 
 [converter.lockup]
-gears      = { v = [2, 3, 4], label = "INFERENCE", src = "the valve body feeds the clutch in the upper gears; the strategy picks when" }
+gears      = { v = [2, 3, 4], label = "FACT", src = "S-MK8-OBD: the converter clutch is hydraulically disabled in 1st and P, R, N, and available in 2nd to 4th" }
 capacity   = { v = 600, unit = "N*m", label = "INFERENCE", src = "above the 4.6's peak torque; not measured" }
 apply_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "research note §6 item 5" }
 
 [sensors.range]
-kind       = { v = "analog", label = "FACT", src = "S-FSC-MLPS: a resistor ladder between signal and signal return" }
+kind       = { v = "analog", label = "FACT", src = "S-WM-TB97 and S-FSC-MLPS: a resistor ladder between signal and signal return" }
 # Per lever position, in [lever] positions order: the middle of each band.
-resistance = { v = [4188, 1448, 734, 402, 211, 87], unit = "ohm", label = "INFERENCE", src = "middles of S-FSC-MLPS's bands: P 3770-4607, R 1304-1593, N 660-807, OD 361-442, 2 190-232, 1 78-95 ohm" }
+resistance = { v = [4188, 1448, 734, 402, 211, 87], unit = "ohm", label = "INFERENCE", src = "middles of S-WM-TB97's bands (as S-FSC-MLPS): P 3770-4607, R 1304-1593, N 660-807, OD 361-442, 2 190-232, 1 78-95 ohm" }
 
 [sensors.tft]
 rise_over_coolant = { v = 0, unit = "K", label = "INFERENCE", src = "the fluid cooler runs in the radiator tank, so the fluid settles near coolant at a steady cruise" }
@@ -99,15 +99,15 @@ time_constant     = { v = 600, unit = "s", label = "INFERENCE", src = "a gearbox
 
 [sensors.tft.curve]
 origin = "part"
-label  = "INFERENCE"
-src    = "band edges of S-ATSG-AXOD's chart (100k-37k, 37k-16k, 16k-5k ohm) with the temperatures the research note gives per band (§2.1); the colder and hotter bands are INFERENCE"
+label  = "FACT"
+src    = "S-WM-TB97 and S-MK8-OBD's TFT table, -40 to 150 degC: the band edges"
 x_unit = "degC"
 y_unit = "kohm"
 x      = [-40, -20, 0, 20, 40, 70, 90, 110, 130, 150]
 y      = [967, 284, 100, 37, 16, 5, 2.7, 1.5, 0.8, 0.54]
 
 [sensors.oss]
-pulses_per_rev = { v = 6, label = "FACT", src = "S-MM-OSS: the early output ring has 6 holes (a forum report)" }
+pulses_per_rev = { v = 6, label = "FACT", src = "S-ATRA-INT: six holes in the ring gear the OSS reads, to 2003 (24 lugs from 2004)" }
 
 [sources]
 S-GS-4R70   = "https://gearstar.com/blog/4r70w-performance-fundamentals-guide/"
@@ -115,8 +115,8 @@ S-MT-4R70   = "https://monstertransmission.com/blogs/news/4r70w-transmission-spe
 S-AA-AODE   = "https://advanceadapters.com/4-ford-aode-4r70w"
 S-FSC-MLPS  = "1994 Mustang Workshop Manual, section 07-14A Manual Lever Position Sensor: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSRB/~MUS~LEN/21/SRB7EA07.HTM"
 S-FSC-AODE  = "1994 Mustang Workshop Manual, section 07-01 AODE: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSRB/~MUS~LEN/19/SRB71026.HTM"
-S-SNX-AODE  = "Sonnax AODE/4R70W/4R75W Zip Kit quick guide: https://sonnax.com/tech_resources/369"
-S-EXF-4R70  = "https://www.explorerforum.com/forums/threads/aode-4r70w-shifting-issues.192896/latest"
-S-SCR-4R70  = "4R70W Technical Information: https://www.scribd.com/doc/281818728/4r70w-Technical-Information"
-S-ATSG-AXOD = "ATSG AXOD manual, pages 100-101: https://www.manualslib.com/manual/1317076/Atsg-Axod.html?page=100"
-S-MM-OSS    = "https://www.mercurymarauder.net/forums/archive/index.php/t-108820.html"
+S-WIKI-AOD  = "https://en.wikipedia.org/wiki/Ford_AOD_transmission"
+S-GBL-4R70  = "https://gearboxlist.com/ford/4r70/"
+S-WM-TB97   = "1997 Ford Thunderbird V8-4.6L workshop manual copy: https://workshop-manuals.com/ford/thunderbird/v8-4.6l_vin_w/fullindex/"
+S-MK8-OBD   = "1998 Mark VIII Workshop Manual, 307-01 4R70W Diagnosis and Testing: https://www.lincolnvscadillac.com/forum/attachments/mark-viii-transmission-on-board-diagnostics-pdf.828579452/"
+S-ATRA-INT  = "ATRA 2009, 4R70W/4R70E/75E Interchange Information: https://atracom.blob.core.windows.net/manuals/individual/2009/2009-85.pdf"
