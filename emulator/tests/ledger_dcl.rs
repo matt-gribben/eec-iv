@@ -110,9 +110,8 @@ fn dcl_refusals_name_the_field() {
         // The capability with no [dcl] section at all.
         (t[..t.find("# The DCL link").unwrap()].to_string(), "capability.dcl", "dcl needs [dcl] (§4.19)"),
         // Values.
-        (edit(t, page, "page          = { v = \"0x0980\", label = \"FACT\","), "dcl.page", "0x0980 is not 0x0900"),
-        (edit(t, page, "page          = { v = \"0x0A00\", label = \"FACT\","), "dcl.page", "0x0A00 is not 0x0900"),
-        (edit(t, page, "page          = { v = \"0x0F00\", label = \"FACT\","), "dcl.page", "0x0F00 is not 0x0900"),
+        (edit(t, page, "page          = { v = \"0x0980\", label = \"FACT\","), "dcl.page", "0x0980 is not a CART page the model runs on"),
+        (edit(t, page, "page          = { v = \"0x0A00\", label = \"FACT\","), "dcl.page", "0x0A00 is not a CART page the model runs on"),
         (edit(t, page, "page          = { v = 2304, label = \"FACT\","), "dcl.page", "v is an address string"),
         (edit(t, "uart_baud     = { v = 2400,", "uart_baud     = { v = 9600,"), "dcl.uart_baud", "9600 is outside 2400-2400"),
         (edit(t, "cart_baud     = { v = 19200,", "cart_baud     = { v = 38400,"), "dcl.cart_baud", "38400 is not a CART rate"),

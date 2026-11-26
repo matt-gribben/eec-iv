@@ -2212,8 +2212,8 @@ fn member_bank_map() {
     let m = l.members.iter().find(|m| m.id == sha).unwrap();
     assert_eq!(m.layout.as_ref().map(|l| (l.map.clone(), l.short)), Some((vec![8, 9, 0, 1], Some(1))));
     let reg = eec_emu::ledger::Registry::from_ledgers(vec![l.clone()]);
-    let found = reg.layout_for(m.sha256.as_deref().unwrap()).map(|(l, lay)| (l.key.clone(), lay.map));
-    assert_eq!(found, Some((l.key.clone(), vec![8, 9, 0, 1])));
+    let found = reg.layout_for(m.sha256.as_deref().unwrap()).map(|(l, lay)| (l.key, lay.map));
+    assert_eq!(found, Some((l.key, vec![8, 9, 0, 1])));
     assert!(reg.layout_for(&"0".repeat(64)).is_none());
     refused(&with("bank_map = [8, 8]"), &format!("members.{sha}.bank_map"), "distinct banks");
     refused(&with("bank_map = [8, 9]\nshort_bank = 2"), &format!("members.{sha}.short_bank"), "one of the bank_map's banks");
