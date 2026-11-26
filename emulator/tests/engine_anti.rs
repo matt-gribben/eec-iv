@@ -1346,8 +1346,9 @@ fn anti_load_limit_latches_the_loop_off() {
 
 /// The MAP sensor unplugged at full throttle on target: no edges on HSI2, so Rdc.2 (the MAP fault)
 /// sets about 0.2 s later (154 ms and a pass), the loop goes off (duty 0, I 0), the boost falls to
-/// the spring's, code 126 is stored, and 0x02F8 and 0x02F0 hold their values from before the
-/// fault (no edges: Rab stays 0 and 0x7927 skips the update). Plugged back in: while Rdc.2 is
+/// the spring's, code 126 is stored, and 0x02F8 and 0x02F0 hold their last values (no edges: Rab
+/// stays 0 and 0x7927 skips the update; the period in flight when the wave stops may still land
+/// in the first pass, within 1 kPa of before). Plugged back in: while Rdc.2 is
 /// still set 0x02F8 reads the substitute 15296 (101.2 kPa; the Rdc.2 branch 0x7E2F-0x7E47), then
 /// Rdc.2 clears (11 passing passes of 0x21E6, about 0.3 s) and 0x02F8 follows the plant again.
 /// Second case: HSI2 driven directly at 90 Hz (below 96.5 Hz, under 0xD2D2's floor of 114.9 Hz,
@@ -1365,7 +1366,9 @@ fn anti_map_fault_turns_the_loop_off() {
     eprintln!("Rdc.2 at {:.3} s", tr[fault].t - before.t);
     assert!((0.15..=0.25).contains(&(tr[fault].t - before.t)), "Rdc.2 after 154 ms and a pass");
     assert!(tr[fault + 1..].iter().all(|l| l.rdc & 4 != 0 && l.duty == 0 && l.i == 0), "the loop off: {:?}", &tr[fault..fault + 2]);
-    assert!(tr.iter().all(|l| l.meas == before.meas && (l.ecu_kpa - before.ecu_kpa).abs() < 1e-9), "0x02F0 and 0x02F8 hold");
+    // The last period in flight when the wave stops can still land in the first pass after.
+    assert!((tr[0].ecu_kpa - before.ecu_kpa).abs() < 1.0, "the last update from the edges in flight");
+    assert!(tr.iter().all(|l| l.meas == tr[0].meas && (l.ecu_kpa - tr[0].ecu_kpa).abs() < 1e-9), "0x02F0 and 0x02F8 hold");
     let spring = tr.last().unwrap().plant_kpa;
     assert!((140.0..160.0).contains(&spring), "the spring's boost: {spring:.1} kPa");
     assert!(stored(&h, 126), "code 126");

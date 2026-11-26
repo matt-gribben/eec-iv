@@ -142,6 +142,17 @@ from the plant; the tests fit it themselves (`tests/engine_anti.rs`, `tests/turb
   wastegate stuck shut 272.7 kPa (past the +32.1 kPa overboost trip), and at the spool duty (51 %)
   the wastegate stays shut while MAP is more than 43.3 kPa under target. The load stays under
   0xD302's 57344 at every point.
+- **The spring, sourced (boost B4, 2026-11-26).** The crack moved from the fitted 52 kPa to
+  55 kPa: the -31 actuator's "initial lift pressure of 8psi when used without boost control", a
+  retailer's page saying it is "the type normally found fitted to the Ford Escort Rs Cosworths"
+  (shop.motorsport-developments.co.uk, t34--t28--31-actuator-fits-large--small-turbo-escort-cosworth;
+  its -34 page says the same of the -34 at 14 psi, so which is stock stays open), and a
+  small-turbo owner's "about 0.6 bar" with the boost valve bypassed on the standard actuator
+  (escortrscosworth.com forum thread 12691, stock gauge; the same thread: Ford's workshop manual
+  gives no small-turbo procedure). Full open 71 kPa keeps the fitted 16 kPa stroke (an estimate:
+  no source). With it (and the turbo's soaked inlet) the base-duty points read 2.7-3.7 kPa over
+  target from 3050 to 5000 rpm (the test's band is 10), duty 0 gives 151 kPa at 4350 rpm, and
+  2400 rpm reaches 150 kPa. INFERENCE throughout; PassionFord's threads stayed blocked (403).
 - **The exhaust term.** Without it the fitted boost rose with rpm at a fixed duty (droop the wrong
   way): the base duty rises from 55/128 at 4350 rpm to 63/128 at 5000 for about the same target,
   which a poppet pushed open by exhaust pressure gives (model.md §5.8.4's optional k_e).
@@ -180,6 +191,12 @@ intake air at 30 °C (ECT 206 °F, ACT 132 °F: inside 0xC504's and 0xC512's uni
   fallback is under the spring's boost, so the overboost cut follows (353).
 - **Part throttle**: 49 counts above closed at 2500 rpm, duty 0, the manifold under baro.
 
+- **Against owners' reports.** Small-turbo owners describe the stock car on its gauge as
+  overboosting to about 1.3 bar for 8 s, then about 1.0 bar (escortrscosworth.com threads 1047031,
+  1079533). The ROM's own shape on the plant matches in time: the early target (0x02EA) about
+  1.08 bar until the tip-in ramp 0x02DC runs out at 8.5 s, then about 0.9 bar at 4500 rpm with
+  the intake at 30 °C. The magnitudes sit 0.1-0.2 bar under the owners' stock-gauge figures.
+
 Findings for the owner:
 
 - **Hot intake against the spring (fixed, from Fable's review).** The turbo's compressor drew
@@ -191,8 +208,8 @@ Findings for the owner:
   flow-dependent soak, the same formula the ACT state approaches) and the intercooler rejects to
   ambient; the 60 s state and the NA engines are unchanged. The pull runs clean in 11 s, its one
   failure the routine's generic spark band (ANTI's 5.9° at full boost). The Roots path keeps the
-  old inlet (T4J1's pins would move): for the owner. The spring (52 kPa crack) still has no
-  source for the small turbo.
+  old inlet (T4J1's pins would move): for the owner. The spring is now sourced (section 8: 55 kPa
+  crack, INFERENCE from a retailer and an owner).
 - **The total cut on the dyno** (`anti_rev_limit_with_the_turbo`). Held at 7100 rpm at 20 %
   throttle with the turbo fitted: top-ups fire for about a second on the injectors with the
   shorter frozen pulses, then the cut cools the exhaust, the turbo slows (88,500 → 46,000 rpm),
