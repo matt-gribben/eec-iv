@@ -1,0 +1,85 @@
+# Plan: automatic transmissions in the engine plant
+
+**Status:** planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
+`research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md` and
+`research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md`). Building on `eecv-v4`.
+
+**The owner's rule** (AGENTS.md, restated 2026-11-26): nothing is hardcoded for one engine, gearbox,
+vehicle or strategy. A gearbox is a definition file; a strategy maps its own pins and registers
+through its ledger; the plant code is generic. FTE1's 4R70W is the first user, as test data and
+definition files only. Typed errors, bounded parsing, `Arc` for shared definitions.
+
+## 1. The transmission file (`definitions/transmissions/<id>.toml`, schema `transmission/1`)
+
+Loaded by `TransmissionDef::find` beside `VehicleDef::find` (`src/defs.rs`). Values are
+`{ v, unit, label, src }`.
+
+- `[gears]`: `forward` ratios, `reverse`, `shift_time`.
+- `[lever]`: `positions` (e.g. P R N OD 2 1); per position `[lever.range.<pos>]`: `drive`
+  (`none`, `reverse`, `forward`), `park`, optional `hold_gear`, `max_gear`, `min_gear` (the
+  hydraulic limits, applied after the truth table).
+- `[solenoids.<role>]`: `kind` (`on_off`, `pwm`, `vfs`), `resistance`; the TCC's `apply_duty`,
+  `release_duty`.
+- `[[shift_table]]`: `lever = [..]`, `pattern = { ss1 = .., ss2 = .. }`, `gear`. An all-off row is
+  required (the failsafe); `unknown_pattern = "hold"`.
+- `[[hydraulic_shift]]`: `from`, `to`, `up` and `down` curves of output rpm against throttle,
+  optional `gate` (a solenoid role). AOD: all rows; A4LD: 1-2, 2-3 plain and 3-4 gated; 4R70W none.
+- `[converter]`: `k_factor` and `torque_ratio` against speed ratio, `overrun_k`, `lockup` (`kind`,
+  `gears`, `capacity`, `apply_time`).
+- `[sensors.range]` (`analog`: `resistance` per position, `pull_up`, `vref`; `digital`: `lines`;
+  `neutral_switch`), `[sensors.tft]` (curve, pull-up, `rise_over_coolant`, `time_constant`),
+  `[sensors.oss]`, `[sensors.tss]` (`pulses_per_rev`).
+
+The vehicle file names one: `driveline.transmission = "<id>"` in place of `driveline.gears`
+(exactly one of the two). Manual vehicles are unchanged.
+
+## 2. The plant
+
+`src/gearbox.rs`: `Gearbox { lever, gear, ratio, shift_t, turbine_rpm, lock, tft_c }`, held by
+`EngineSim` as `Option<Gearbox>`, out of `EngineState` (pinned hashes). The coupling in `physics()`
+becomes one call; the manual arm is today's clutch code moved verbatim.
+
+- Gear: the solenoid pins through the truth table for the lever, the lever limits, else the
+  hydraulic rows; key off = all solenoids off.
+- Shift: the ratio ramps to the new gear's over `shift_time` (the engine-speed fall the strategy's
+  shift monitor wants comes from this on a road run).
+- Turbine: kinematic in gear; follows the engine in P/N. Converter: impeller torque (Ne/K(SR))^2,
+  turbine torque TR(SR) times it. Lock-up: clutch torque clamp(k x slip, capacity x lock), lock
+  ramping over `apply_time` with the TCC duty at or above `apply_duty` in an allowed gear.
+- Fluid temperature: first order towards coolant + `rise_over_coolant`.
+- Dyno for an automatic: `hold_speed` (rollers at a road speed, engine free); `hold_rpm` stays.
+- Lever: `ctl.lever`, default the park position; `ctl.gear` ignored for an automatic.
+
+## 3. Ledger mapping (strategy data)
+
+- `[signals]` roles: outputs `ss1`..`ss4`, `ccs`, `tcc`, `epc`; inputs `range` (or
+  `range1`..`range4`), `tft`, `oss`, `tss`, `vss`, `tcs`, `boo`, `epc_monitor`. `[plant.transmission]`
+  for strategy-side numbers (`epc_full_scale`, optional `range_counts`).
+- New pin kinds: a device channel bit `dev:0xHHHH.<ch>.<bit>` with `[machine] device_select` (a
+  select register and its codes, so a channel selected through a register is not collapsed); a
+  capture input `cap:0xHHHH` with `[machine] captures` (stamp, periods, bits, count rate: the plant
+  sets a frequency, the bus derives stamp and period from machine time); a register output
+  `reg:0xHHHH`. FTE1's addresses, codes and count rate live in its ledger only.
+
+## 4. Build steps
+
+| Step | Work | Tests |
+|---|---|---|
+| T1 | `TransmissionDef`, schema, `4r70w.toml`, vehicle link | `transmission_file_parses`, `vehicle_names_gears_or_a_transmission_not_both`, `shift_table_needs_a_failsafe_row` |
+| T2 | `device_select` and `dev` bit pins | `a_select_register_keys_device_channels`, `the_odd_byte_rule_stands_without_a_select` |
+| T3 | `captures`, `cap:` and `reg:` pins | `a_capture_reads_stamp_and_24_bit_period`, `a_register_pin_reads_its_byte` |
+| T4 | transmission roles, `[plant.transmission]`; ledger-format | `ledger_format` cases |
+| T5 | `gearbox.rs` pure functions | `truth_table_selects_the_gear`, `all_off_is_the_failsafe`, `hydraulic_rows_shift_by_speed`, `converter_stalls_and_couples`, `lockup_pulls_slip_to_zero` |
+| T6 | wire into `EngineSim`, lever, `hold_speed`, sensors driven | `engine_natural` hashes unchanged, `an_upshift_drops_engine_rpm` |
+| T7 | FTE1 ledger, a Thunderbird vehicle file | `fte1_reads_the_lever`, `fte1_drives_through_its_gears_fault_free`, `fte1_locks_its_converter` |
+| T8 | routine (`lever`, `hold-speed`), session, bench | parse and refusal tests |
+| T9 | UI: lever control, readouts | controls tests |
+| T10 | `a4ld.toml`, `aod.toml`, `e4od.toml` | definition tests |
+
+Faults the plant must keep away on FTE1: P0705-08, P0711-13, P0720/21, P0500/03, P0781-83,
+P0751/56, P0741, P0743/50/55, P1747. Deferred: an EPC feedback law, slip heating, digital range
+lines, TSS, coast clutch, self-test switch cycling.
+
+Pitfalls: `tests/engine_natural.rs` pins plant state hashes (keep the manual arm identical); VET1
+keeps its `gears`; capture stamps from machine time, not the physics step; sample solenoid bits
+from the latched channel only.
