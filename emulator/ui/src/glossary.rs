@@ -545,6 +545,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.Wastegate stuck shut", "Wastegate stuck shut\nThe wastegate cannot open, so the turbo boosts on its turbine alone."),
     // emulator/docs/plans/boost-model.md D10 (the MAP fault)
     ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4c (the cam line)
+    ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
     // 05-hardware-io/edis.md (coil packs)
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs

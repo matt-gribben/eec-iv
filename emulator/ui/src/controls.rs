@@ -372,6 +372,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if e.reads_map() {
         v.push(("map-open".into(), "MAP sensor unplugged".into(), e.ctl.faults.map_open));
     }
+    // The cam (CID) signal the plant drives for the module (EEC-V V4c).
+    if e.has_cam() {
+        v.push(("cam-open".into(), "Cam open".into(), e.ctl.faults.cam_open));
+    }
     v
 }
 

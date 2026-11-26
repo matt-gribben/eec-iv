@@ -196,6 +196,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if s.wastegate_shut == Some(true) {
         check(matches!(e.charged(), Some(crate::engine::ChargedParts::Turbo { .. })), || "wastegate_shut: this engine has no wastegate".to_string())?;
     }
+    if s.cam_open == Some(true) {
+        check(e.has_cam(), || "cam_open: this strategy's engine has no cam signal".to_string())?;
+    }
     if s.map_open == Some(true) {
         check(e.reads_map(), || "map_open: this strategy has no MAP sensor input".to_string())?;
     }
@@ -247,6 +250,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(w) = s.wastegate_shut {
         e.ctl.faults.wastegate_shut = w;
     }
+    if let Some(m) = s.cam_open {
+        e.ctl.faults.cam_open = m;
+    }
     if let Some(m) = s.map_open {
         e.ctl.faults.map_open = m;
     }
@@ -291,6 +297,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("wastegate", turbo.map(|b| b.wastegate * 100.0).into()),
         ("wastegate_shut", e.ctl.faults.wastegate_shut.into()),
         ("map_open", e.ctl.faults.map_open.into()),
+        ("cam_open", e.ctl.faults.cam_open.into()),
         ("charge_c", e.out.boost.map(|b| b.charge_c).into()),
         ("ignition", ignition_status(e, commanded)),
     ])

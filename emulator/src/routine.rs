@@ -26,7 +26,7 @@
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off` (all
+//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off` (all
 //! five put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
@@ -286,6 +286,8 @@ pub enum Action {
     WastegateShut(bool),
     /// `fault map-open on|off`: the MAP sensor unplugged, its wave stopped (D10).
     MapOpen(bool),
+    /// `fault cam-open on|off`: the cam (CID) sensor open, its signal stopped (EEC-V V4c).
+    CamOpen(bool),
     /// Coil `coil` (A = 0) open (true) or good.
     Coil { coil: u8, open: bool },
     Wait(f64),
@@ -517,7 +519,9 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 (Some("wastegate-shut"), Some("off")) => Action::WastegateShut(false),
                 (Some("map-open"), Some("on")) => Action::MapOpen(true),
                 (Some("map-open"), Some("off")) => Action::MapOpen(false),
-                _ => return Err(err("fault: use 'fault wastegate-shut on|off' or 'fault map-open on|off'".into())),
+                (Some("cam-open"), Some("on")) => Action::CamOpen(true),
+                (Some("cam-open"), Some("off")) => Action::CamOpen(false),
+                _ => return Err(err("fault: use 'fault wastegate-shut on|off', 'fault map-open on|off' or 'fault cam-open on|off'".into())),
             },
             "coil" => {
                 let coil = match words.get(1).copied() {
@@ -973,6 +977,18 @@ impl RoutineRun {
                     e.ctl.faults.wastegate_shut = shut;
                 }
                 note(self, if shut { "wastegate held shut".into() } else { "wastegate free".into() });
+            }
+            &Action::CamOpen(open) => {
+                if let Some(e) = host.engine() {
+                    // An engine with no cam signal: the switch would do nothing.
+                    if !e.has_cam() {
+                        self.push(t, line, LogKind::Fail, "fault cam-open: this strategy's engine has no cam signal".into());
+                        return false;
+                    }
+                    self.faults_was.get_or_insert(e.ctl.faults);
+                    e.ctl.faults.cam_open = open;
+                }
+                note(self, if open { "cam sensor open".into() } else { "cam sensor connected".into() });
             }
             &Action::MapOpen(open) => {
                 if let Some(e) = host.engine() {

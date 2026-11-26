@@ -206,7 +206,7 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFER
 
 [plant]
 injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = "INFERENCE", src = "bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT, read at 1:7B3C and 1:7E72), RUTH's group bytes in CDAN4's layout; one fuel bank per group is INFERENCE" }
-driven_hsi     = { v = ["pip", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP and IDM (CID is not needed for the spark proofs and its gate is open)" }
+driven_hsi     = { v = ["pip", "cid", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP, the cam signal on HSI6 (EEC-V V4c; its position is the plant's, 20 degrees after cylinder 1's TDC) and IDM" }
 driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr"], label = "INFERENCE", src = "the inputs above" }
 pips_per_rev   = { v = 4, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 8 per cycle" }
 

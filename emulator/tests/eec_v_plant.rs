@@ -97,3 +97,43 @@ fn fte1_spark_follows_its_base_table() {
     assert!((df - 2.0).abs() <= 0.4, "fired {fired0} -> {fired1} -> {fired2}: {df}");
 }
 
+
+
+
+/// EEC-V V4c: the plant's cam signal on FTE1's HSI6 (`[plant] driven_hsi` names `cid`) reaches its
+/// handler (1:707B): with the cam running its flag Rc5 bit 5 (set on the cam edge at 1:70C9;
+/// that it means "cam seen" is INFERENCE; R8D, set beside it, is also a byte of the PIP period
+/// word, so it is not read) stays set; with the `cam_open` fault it clears, and the strategy keeps firing the spark it commands on its own
+/// fallback (one pulse per PIP needs no cam).
+#[test]
+fn the_cam_reaches_fte1_and_its_fallback_runs_without_it() {
+    let Some(mut s) = on_the_dyno(2400.0, 10.0) else { return };
+    let flags = |s: &Session| s.cpu().unwrap().bus.peek8(0xC5) >> 5 & 1;
+    for _ in 0..4 {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.37))).unwrap();
+        assert_eq!(flags(&s), 1, "the cam seen");
+    }
+    let r = s.execute(Command::Engine(eec_emu::session::EngineSettings { cam_open: Some(true), ..Default::default() })).unwrap();
+    assert_eq!(r.get("cam_open"), Some(&Value::Bool(true)));
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(1.0))).unwrap();
+    for _ in 0..4 {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.37))).unwrap();
+        assert_eq!(flags(&s), 0, "no cam");
+        let (cmd, fired, _) = spark(&mut s);
+        assert!((fired - (cmd - DECODE_OFFSET)).abs() <= 0.4, "commanded {cmd}, fired {fired} with the cam open");
+    }
+}
+
+/// EEC-V V4c: the cam fault is refused where the plant drives no cam (GUFB: `driven_hsi` has no
+/// `cid`), by the session and by a routine step.
+#[test]
+fn cam_open_needs_a_cam() {
+    let Some(rom) = common::required("GUFB/roms/A9L.bin") else { return };
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let e = s.execute(Command::Engine(eec_emu::session::EngineSettings { cam_open: Some(true), ..Default::default() })).unwrap_err();
+    assert!(e.contains("cam_open: this strategy's engine has no cam signal"), "{e}");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("fault cam-open on\n".into()), max_seconds: Some(5.0) }).unwrap();
+    assert_ne!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+}

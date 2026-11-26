@@ -475,6 +475,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "spark-out-open" => s.spark_out_open = Some(on),
         "wastegate-shut" => s.wastegate_shut = Some(on),
         "map-open" => s.map_open = Some(on),
+        "cam-open" => s.cam_open = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
                 let coils = e.ignition_kind_on(e.ctl.ignition, cpu).coils();

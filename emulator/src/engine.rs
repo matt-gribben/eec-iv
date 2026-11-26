@@ -1390,6 +1390,12 @@ impl EngineSim {
         self.profile().map.is_some()
     }
 
+    /// Whether the plant drives a cam (CID) signal for the module (`[plant] driven_hsi` names
+    /// `cid`): only then does the `cam_open` fault open anything.
+    pub fn has_cam(&self) -> bool {
+        self.profile().cid_hsi.is_some()
+    }
+
     /// Off, cranking or running.
     pub fn mode(&self) -> EngineMode {
         self.state.mode
@@ -1647,7 +1653,7 @@ impl EngineSim {
         match self.crank.begin(now, end, self.state.rpm, g, &shape, self.sps) {
             Some(w) => {
                 self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
-                if self.profile().cid_hsi.is_some() {
+                if self.profile().cid_hsi.is_some() && !self.ctl.faults.cam_open {
                     cid_edges(&mut self.cid_next, &w, &mut cid);
                 }
             }
@@ -1655,6 +1661,10 @@ impl EngineSim {
         }
         self.apply_ignition(cpu);
         if let Some(pin) = self.profile().cid_hsi {
+            // An open cam sensor rests low.
+            if self.ctl.faults.cam_open && cpu.bus.periph.hsi_pins() >> pin & 1 == 1 {
+                cpu.bus.periph.schedule_hsi_edge(now, pin, false);
+            }
             for (at, level) in cid {
                 cpu.bus.periph.schedule_hsi_edge(at, pin, level);
             }

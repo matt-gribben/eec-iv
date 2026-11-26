@@ -137,6 +137,8 @@ pub struct Faults {
     pub wastegate_shut: bool,
     /// The MAP sensor unplugged (boost plan D10): its frequency wave stops.
     pub map_open: bool,
+    /// The cam (CID) sensor open (EEC-V V4c): its signal stops, the pin resting low.
+    pub cam_open: bool,
 }
 
 // ------------------------------------------------------------------------------ crank

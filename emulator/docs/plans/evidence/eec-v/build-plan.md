@@ -2310,6 +2310,30 @@ changes from the text below:
 
 ### V4c. EDIS-6 recovery count and the cam line; integrated ignition if any family needs it
 
+Built on `eecv-v4` (2026-11-26):
+- **Recovery count 3** (`EdisParams.los_exit_after`, INFERENCE, one source: the fordscorpio EDIS
+  page, `eec-v.md` §3.8), and fordscorpio as a second source for the LOS entry count 5.
+  `edis_recovers_after_three` replaces `los_exit_needs_los_exit_after_valid_reads`; re-pinned:
+  `los_after_n_bad_reads_and_back` (the run off LOS two events shorter),
+  `a_saw_across_the_read_point_is_split` (its accumulator test keeps the count 1), and
+  `phase_follows_any1_through_a_hot_start` (the start runs two events longer on LOS, and every
+  crank-exit test is met a read before the strategy's own check clears Cranking).
+- **The generic ignition read (§0.6):** `ignition_from_a9l_calibration` was already reading the
+  profile's own scalars; it is renamed `ignition_from_calibration` (the A9L config golden with it).
+- **The cam line:** the plant's existing CID signal (`[plant] driven_hsi` names `cid`, E4's VET1
+  shape) on FTE1's HSI6, a `cam_open` fault (session `cam_open`, routine `fault cam-open on|off`,
+  eec-bench, the Vehicle tab's "Cam open" switch, glossary `switch.Cam open`), refused where the
+  plant drives no cam. `the_cam_reaches_fte1_and_its_fallback_runs_without_it`: the cam edge sets
+  FTE1's Rc5 bit 5 (1:70C9) and the fault clears it while the spark keeps following its command;
+  `cam_open_needs_a_cam`. The Inputs tab shows HSI6 under its ledger name (CID) already.
+- **V4.2 and `EcmCoil`: not built.** No traced family drives its own coils: RUTH and PYAF2 are
+  one-pulse (plan deltas 60, 75), and FTE1's HSI0 is a cylinder-rate PIP by its rpm constant
+  (`research/05-hardware-io/boards/eec-v/fte1-engine-profile.md` §3: 11,249,996, 4/3 of the V6
+  builds'), one SAW pulse per event on HSO8. D18's two ROM questions (0x0C8B/0x0C8D, MPAL6's 0x0C40
+  device) stay open for the other families (delta 106), so V4.2 is not struck: it waits for a
+  family whose trace finds an integrated coil drive.
+- **Shot** 133 (now 157) is owed to the macOS harness.
+
 - **Goal.** D13's EDIS change and the cam line; V4.2 or its striking (D18).
 - **Files and symbols.** `src/ignition.rs:620-621` (`los_after`, `los_exit_after`) with the
   recovery count 3 and its source; a plant cam/CID pulse on the profile's pin (`[plant] cam` as a
