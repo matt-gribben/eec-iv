@@ -918,6 +918,9 @@ pub struct PlantAd {
     pub vpwr: Option<AnalogIn>,
     pub sccs: Option<usize>,
     pub ego2: Option<AnalogIn>,
+    /// The downstream sensors, banks 1 and 2 (EEC-V V4g; `signal.ego3`, `signal.ego4`).
+    pub ego3: Option<AnalogIn>,
+    pub ego4: Option<AnalogIn>,
     pub maf: AnalogIn,
     pub tp: AnalogIn,
     pub ect: AnalogIn,
@@ -952,6 +955,9 @@ pub struct PlantInputs {
     /// `ego_inverted`; `None` without `ego_zero_counts` and `ego_counts_per_volt` (the plant's
     /// 1367 - 1137 x V, or 1023 / 5 V upright).
     pub ego_network: Option<(f64, f64)>,
+    /// The downstream sensors' lag behind the upstream exhaust mixture, seconds (the catalyst's
+    /// storage, INFERENCE); with `signal.ego3` or `ego4` only.
+    pub ego_post_tau_s: Option<f64>,
     /// Inputs the plant holds at a level with no traced law (EEC-V V4g; `held`): an A/D or
     /// converter channel at counts, or a `port_in` bit at 0 or 1. A stand-in, not physics.
     pub held: Vec<(Pin, u16)>,
@@ -5218,7 +5224,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "held", "held_running"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "held", "held_running", "ego_post_tau_s"], false);
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
         let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
@@ -5267,6 +5273,7 @@ impl<'t> Walker<'t> {
         let i_ratio = num_field(self, "maf_vcal_ratio");
         let i_ego_zero = num_field(self, "ego_zero_counts");
         let i_ego_gain = num_field(self, "ego_counts_per_volt");
+        let i_post_tau = num_field(self, "ego_post_tau_s");
         let i_ego = if pit.get("ego_inverted").is_some() {
             let f = self.field("plant.inputs", pit, piline, "ego_inverted", true);
             match f.and_then(|f| f.v) {
@@ -5724,6 +5731,11 @@ impl<'t> Walker<'t> {
             };
             let (maf_in, tp_in, ect_in, act_in, ego1_in) = (analog(self, "maf"), analog(self, "tp"), analog(self, "ect"), analog(self, "act"), analog(self, "ego1"));
             let ego2_in = if sig("ego2").is_some() { analog(self, "ego2").map(Some) } else { Some(None) };
+            // The downstream sensors (V4g), each optional, with the catalyst's lag.
+            let ego3_in = if sig("ego3").is_some() { analog(self, "ego3").map(Some) } else { Some(None) };
+            let ego4_in = if sig("ego4").is_some() { analog(self, "ego4").map(Some) } else { Some(None) };
+            let post_named = sig("ego3").is_some() || sig("ego4").is_some();
+            need(self, c, !post_named || i_post_tau.is_some_and(|t| t > 0.0), "plant.inputs.ego_post_tau_s (above 0) with signal.ego3 or ego4".into());
             // VPWR is optional, on an ad or ext pin.
             let vpwr = if sig("vpwr").is_some() { analog(self, "vpwr").map(Some) } else { Some(None) };
             let vcal_named = sig("vcal").is_some();
@@ -5888,6 +5900,8 @@ impl<'t> Walker<'t> {
                         vpwr: vpwr?,
                         sccs: sccs.map(|t| t.0),
                         ego2: ego2_in?,
+                        ego3: ego3_in?,
+                        ego4: ego4_in?,
                         maf: maf_in?,
                         tp: tp_in?,
                         ect: ect_in?,
@@ -5916,6 +5930,7 @@ impl<'t> Walker<'t> {
                         maf_vcal_ratio: i_ratio,
                         ego_inverted: i_ego?,
                         ego_network: ego_network?,
+                        ego_post_tau_s: i_post_tau.filter(|_| post_named),
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                         held: held.clone(),
                         held_running: held_running.clone(),

@@ -594,6 +594,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.Fuel", "Fuel flow"),
     // 00-index/GLOSSARY.md (HEGO / HO2S)
     ("readout.EGO", "Exhaust gas oxygen sensors\nEach bank's sensor voltage."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4g (the downstream sensors' model)
+    ("readout.λ 3/4", "Lambda after the catalyst, bank 1 / bank 2\nThe exhaust's, slowed by the catalyst's oxygen storage."),
+    ("readout.EGO 3/4", "Downstream oxygen sensors\nEach bank's sensor after the catalyst, volts."),
+    ("readout.EGR position", "EGR position\nThe EGR feedback input the plant drives, counts: closed, rising as the valve opens."),
+    ("readout.Gear", "Gear\nThe gear the vehicle is in; N is neutral."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (ISC-BPA, 160 Hz duty)
     ("readout.ISC duty", "Idle speed control duty\nThe bypass air valve's duty cycle."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (EVR)

@@ -616,6 +616,10 @@ pub const NATURALLY_ASPIRATED: &str = "Naturally aspirated: this engine has no s
 pub const NO_SOLENOID: &str = "No boost solenoid for this strategy";
 pub const NO_BLOWER: &str = "This engine has a turbo, not a supercharger";
 pub const NO_TURBO: &str = "This engine has a supercharger, not a turbo";
+/// The readouts of inputs a strategy's engine profile may lack (EEC-V V4g).
+pub const NO_DOWNSTREAM: &str = "No downstream oxygen sensors in this strategy's profile";
+pub const NO_EGR_FEEDBACK: &str = "No EGR position input in this strategy's profile";
+pub const NO_GEARS: &str = "No vehicle for this strategy: neutral only";
 
 /// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
 /// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
@@ -684,6 +688,12 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         own("Fuel", &|e| shown(units::mass_gps(), e.state.fuel_gps, 2)),
         own("Injector duty", &|e| format!("{:.0} %", e.out.inj_duty * 100.0)),
         own("EGO", &|e| format!("{} V", e.state.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / "))),
+        // The downstream sensors, the EGR position and the gear (V4g): disabled, with the reason,
+        // where the profile or the vehicle lacks them.
+        part("λ 3/4", &|e| e.state.lambda_post.iter().map(|&l| if l > 0.0 { format!("{l:.3}") } else { NO_VALUE.to_string() }).collect::<Vec<_>>().join(" / "), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
+        part("EGO 3/4", &|e| format!("{} V", e.state.ego_post_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
+        part("EGR position", &|e| format!("{}", e.evp_counts()), e.filter(|e| e.cfg.ledger.engine().ad.evp.is_none()).map(|_| NO_EGR_FEEDBACK)),
+        part("Gear", &|e| if e.ctl.gear == 0 { "N".to_string() } else { e.ctl.gear.to_string() }, e.filter(|e| e.cfg.gear_count() == 0).map(|_| NO_GEARS)),
         own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
         own("Thermostat", &|e| format!("{:.0} % open", e.state.thermostat * 100.0)),

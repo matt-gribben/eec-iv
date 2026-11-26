@@ -659,6 +659,10 @@ pub struct EngineState {
     /// EGO sensor output per bank, volts (EGO1 = bank 1, EGO2 = bank 2; a one-bank engine
     /// feeds EGO2 from bank 1).
     pub ego_v: PerBank,
+    /// λ after the catalyst, per bank: the exhaust λ lagged by `ego_post_tau_s` (V4g; 0 without
+    /// downstream sensors), and the downstream sensors' output, volts.
+    pub lambda_post: PerBank,
+    pub ego_post_v: PerBank,
     /// Fuel delivered, g/s, all cylinders.
     pub fuel_gps: f64,
     /// Seconds the EGO sensors have been hot.
@@ -1303,6 +1307,8 @@ impl EngineSim {
                 lambda: PerBank::new(banks),
                 lambda_exh: PerBank::new(banks),
                 ego_v: PerBank::new(banks),
+                lambda_post: PerBank::new(banks),
+                ego_post_v: PerBank::new(banks),
                 fuel_gps: 0.0,
                 ego_hot_s: 0.0,
                 mph: 0.0,
@@ -1783,6 +1789,13 @@ impl EngineSim {
         }
     }
 
+    /// The EGR valve position input's counts: closed, rising with the EGR vacuum duty once the
+    /// valve cracks open (INFERENCE: research engine-sim-a9l.md §8.3; KOER wants a rise of more
+    /// than 80 counts as the duty ramps).
+    pub fn evp_counts(&self) -> u16 {
+        (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16
+    }
+
     /// What the ignition is doing.
     pub fn ignition_status(&self) -> IgnitionStatus {
         self.ignition.status(self.sps)
@@ -2051,6 +2064,8 @@ impl EngineSim {
             s.lambda = PerBank::new(banks);
             s.lambda_exh = PerBank::new(banks);
             s.ego_v = PerBank::new(banks);
+            s.lambda_post = PerBank::new(banks);
+            s.ego_post_v = PerBank::new(banks);
         }
         for b in 0..banks {
             self.fuel_bank_gps[b] = if running { self.fuel_step.bank_or_last(b) / cycle_s } else { 0.0 };
@@ -2087,6 +2102,21 @@ impl EngineSim {
             let l = s.lambda_exh[b];
             let target = if hot && running && l > 0.0 { 0.45 + 0.4 * ((1.0 - l) * 40.0).tanh() } else { 0.3 };
             s.ego_v[b] += (target - s.ego_v[b]) * (dt / 0.06).min(1.0);
+        }
+        // Downstream sensors (V4g): the catalyst stores oxygen, so what leaves it follows the
+        // upstream mixture slowly (a first-order lag, `ego_post_tau_s`, INFERENCE); the same
+        // sensor law on that. The limit cycle upstream shrinks to a small swing about λ = 1.
+        if let Some(tau) = cfg.ledger.engine().inputs.ego_post_tau_s {
+            for b in 0..banks {
+                let l = s.lambda_exh[b];
+                if l > 0.0 {
+                    let post = if s.lambda_post[b] > 0.0 { s.lambda_post[b] } else { l };
+                    s.lambda_post[b] = post + (l - post) * (dt / tau).min(1.0);
+                }
+                let lp = s.lambda_post[b];
+                let target = if hot && running && lp > 0.0 { 0.45 + 0.4 * ((1.0 - lp) * 40.0).tanh() } else { 0.3 };
+                s.ego_post_v[b] += (target - s.ego_post_v[b]) * (dt / 0.06).min(1.0);
+            }
         }
 
         // Torque and motion (not while cranking or on the dyno).
@@ -2273,6 +2303,12 @@ impl EngineSim {
         if let Some(e2) = ch.ego2 {
             put.push((e2, inp.ego_counts_for(s.ego_v.bank_or_last(1), c.ego_inverted, e2)));
         }
+        // The downstream sensors (V4g), through the same input network.
+        for (input, bank) in [(ch.ego3, 0), (ch.ego4, 1)] {
+            if let Some(e) = input {
+                put.push((e, inp.ego_counts_for(s.ego_post_v.bank_or_last(bank), c.ego_inverted, e)));
+            }
+        }
         // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
         // 0x7C55, VET1 0x8135) reads the monitor as 559 counts and above, and T4J1's running check
         // 0x2F79-0x2FC2 logs a fault after 1 s of disagreement with the pump relay (FACT). With
@@ -2287,7 +2323,7 @@ impl EngineSim {
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).
         if let Some(e) = ch.evp {
-            put.push((AnalogIn::Ad(e), (96.0 + 400.0 * (self.out.evr_duty - 0.12).max(0.0)).round().min(900.0) as u16));
+            put.push((AnalogIn::Ad(e), self.evp_counts()));
         }
         let vss = prof.vss_hsi;
         for (input, counts) in put {

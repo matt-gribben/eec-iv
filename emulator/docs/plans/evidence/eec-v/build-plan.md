@@ -2569,6 +2569,40 @@ Built on `eecv-v4` (2026-11-26), on V4-R item 6's trace
 
 ### V4g. Downstream λ, EGR and gearbox inputs
 
+Built on `eecv-v4` (2026-11-26), on V4-R item 7's trace (`research/05-hardware-io/boards/eec-v/
+fte1-extra-inputs-v4r.md`, a Fable research pass with runs) and Fable's design advice:
+- **What FTE1 set without them**, on the dyno: P0231 (the pump monitor bit 0x0F30.0 read 0), P1747
+  and P1270 (the EPC monitor, ext 9, read 0), P1444 (the purge flow sensor, ext 0x0D, read 0),
+  besides P1000.
+- **Held inputs** (`[plant.inputs] held`, `held_running`): `[signal, value]` pairs the plant puts
+  each step on an `ad`/`ext` channel in `driven_ad`, or a `port_in` bit; `held_running` only while
+  cranking or running. A stand-in with no physics, INFERENCE values in the ledger. FTE1 holds TFT
+  (156 counts), the EPC monitor (33255), purge flow (0x2000) and, running, the pump monitor; its
+  DPFE takes the existing `evp` role. **Device and companion window reads** answer from the bus's
+  input ports (empty by default, so no image changes), and a `port_in` may be in 0x0400-0x1FFF.
+- **The range sensor stays undriven** (512 counts read OD, in range): FTE1 names no vehicle, so the
+  plant runs it in neutral only, and the `nds` role in neutral moved FTE1's spark term off the base
+  table the V4b spark tests pin. It waits for an automatic vehicle file. VSS and OSS (device capture
+  registers) are deferred: a road run in gear may set P0500/P0720 until then.
+- **Downstream sensors** (`signal.ego3`/`ego4`, `ego_post_tau_s`): the exhaust λ through a
+  first-order lag (the catalyst), the upstream sensor law on it, the same input network. **Not in
+  FTE1's ledger**: through RUTH's borrowed network (bit 5 of the converter word is a sign in FTE1's
+  conversion) its rear trim drove the mixture rich, P0172/P0175 in 3 minutes, where without them it
+  ran 300 s with P1000 only. They wait for FTE1's own HEGO network (the upstream polarity is
+  unproved too: its loop sits at λ 0.92). `downstream_sensors_follow_the_catalyst` tests the model
+  on FTE1's ledger with them added in a library of its own.
+- **Code formats**: the EEC-IV word code tables (ANY1, VET1, T4J1, ANTI) are BCD; `code_format =
+  "bcd"`, since V4f's checks apply wherever a code table is named.
+- **Tests**: `extra_inputs_in_range` (60 s on the dyno: none of P0231/P0232, P1747, P1270,
+  P1444/P1445, P0707/P0708, P0712/P0713, P1400/P1401; the purge flow word in range; the pump bit
+  high; and a control on the ledger without the held lists that sets P0231, P1747 and P1444),
+  `downstream_sensors_follow_the_catalyst`.
+- **UI**: readouts λ 3/4, EGO 3/4, EGR position and Gear in the Vehicle tab's second column,
+  disabled with the reason where the profile or the vehicle lacks them. Shot 139 owed.
+- **Open**: the 8065's A/D channels 13-15 read 0 (`Periph::ad_sample`); FTE1 converts its IMRC and
+  purge monitors there and sets nothing from them in these runs. The EPC monitor's law, the purge
+  flow's rise with duty, P0401 and the downstream network stay open.
+
 - **Goal.** The plant drives the inputs V4-R item 7 names in range, as profile roles, so the
   strategies run without the faults their absence sets. Physics for them waits for engine-physics
   (EP3-EP5 are not built; the EEC-V misfire monitor needs EP4, faults.md:359): V4g gives steady,
