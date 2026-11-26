@@ -577,14 +577,18 @@ fn the_plans_section_6_examples_parse() {
 }
 
 /// Format F4 (boost plan B1): an engine file may carry a `[boost]` section; its `kind` is turbo or
-/// roots, every field labelled, and a field with no label is refused as any other.
+/// roots, every field labelled, and a field with no label is refused as any other. Since B2 a
+/// kind needs its parts: `roots` with no blower is refused naming them.
 #[test]
 fn a_boost_section_parses_with_labels() {
     use eec_emu::defs::{BoostKind, PlantDef};
     let base = read("engines/ford-cosworth-yb-2.0-turbo.toml");
     let with = |extra: &str| Doc::parse(&format!("{base}\n[boost]\n{extra}\n"), "yb").and_then(|d| PlantDef::from_doc(&d));
     assert_eq!(with(r#"kind = { v = "turbo", label = "FACT", src = "test" }"#).unwrap().boost, Some(BoostKind::Turbo));
-    assert_eq!(with(r#"kind = { v = "roots", label = "FACT", src = "test" }"#).unwrap().boost, Some(BoostKind::Roots));
+    let roots = with(r#"kind = { v = "roots", label = "FACT", src = "test" }"#).unwrap_err();
+    assert!(roots.names("boost.blower_displacement") && roots.names("boost.drive_ratio"), "{roots}");
+    let sc = PlantDef::from_doc(&Doc::parse(&read("engines/ford-essex-3.8-sc-1994.toml"), "sc").unwrap()).unwrap();
+    assert_eq!(sc.boost, Some(BoostKind::Roots));
     assert!(with(r#"kind = { v = "twin", label = "FACT", src = "test" }"#).unwrap_err().names("boost.kind"));
     assert!(with(r#"kind = { v = "turbo" }"#).is_err(), "a field with no label is refused");
     assert_eq!(PlantDef::from_doc(&Doc::parse(&base, "yb").unwrap()).unwrap().boost, None);
