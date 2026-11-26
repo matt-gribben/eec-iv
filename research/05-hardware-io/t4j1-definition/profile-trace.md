@@ -524,3 +524,26 @@ prints the values quoted).
   decode in the runs above).
 - The hot-air fuel term (0x0384 against 0x05A8) in the plant.
 - Vehicle facts not in the ROM: gear and axle ratios, tyres, mass, VSS pulses per mile.
+
+## 15. Boost-build runs (boost-model.md B0, 2026-11-26)
+
+Runs on today's naturally aspirated engine plant through the session API (the probe is
+`research/05-hardware-io/anti-definition/probes/b0-probe.rs`, test `b0_t4j1`; output in
+`runs/b0-t4j1.log`). FACT (run) unless marked.
+
+- **LSO 4 (item 7).** Each built-in routine was replayed line by line, sampling R46 every 0.1 s
+  of every `wait`. LSO 4 was never on in `koer`, `highway`, `city-drive`, `dyno-sweep` or
+  `stall`. In `wot-pull` it was on from the full-throttle step (21.3 s) to the tip-out (47.3 s),
+  switched by the TP term: R9A = 42176 at the switch (≥ [0xE71C] 34560), with the air term far
+  below its threshold (0x037C = 2425 against [0xE71A] 9227). On the NA plant the air term never
+  switches it.
+- **WOT-reference air (item 9).** Hot (ECT 95 °C), held at 2000, 3000 and 4000 rpm, throttle
+  100 %: 0x05C8 = 7427, 8057, 8057 with ACT 86 °C, and 7522, 8161, 8161 with ACT 81.7 °C. The ratio
+  to the row-9 cell (165, 179, 179) is constant over rpm, so **0x05C8 = 0.90 × cell × 56 ×
+  R14 / 32768**, in 0x037E's own units (Load 1.0 = 7169 ≈ cell 128 × 56), with the run's
+  R14 / 32768 = 0.893 and 0.905 (the air-density ratio (460 + 100) / (460 + T °F) is 0.866 and
+  0.876 there; the rest is the module's ECT and BP terms). This corrects `t4j1-rom.md` §2's "R38 =
+  cell × 112 at R14 = 32768 (twice the air)": the factor two does not appear in the run. So the
+  boost build's WOT reference in 0x037E's units is **0x05C8 / 0.90**.
+- On the NA plant the module's WOT air 0x037E reads 3984-3506 (Load 0.56-0.49) against that
+  reference of Load 1.29-1.40 at standard conditions: the gap the supercharger closes.

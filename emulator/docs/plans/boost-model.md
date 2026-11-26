@@ -1,6 +1,6 @@
 # Boost model build plan: a turbocharger (ANTI) and a Roots supercharger (T4J1) in the engine plant, in the emulator and the desktop UI
 
-Status: planned, not built. Branch `boost` (worktree `.claude/worktrees/boost`), cut from `edis-e4`
+Status: B0 built (2026-11-26: `anti-definition/trace-8.md`, `t4j1-definition/profile-trace.md` §15); B1-B6 planned. Branch `boost` (worktree `.claude/worktrees/boost`), cut from `edis-e4`
 at 93c759f. **Order (owner, 2026-11-25; `docs/plans/ROADMAP.md`):** the boost build comes between
 EEC-V V3 and V4 (`evidence/eec-v/build-plan.md` §0.2), on main after the integration that holds E4,
 the profiles and main's explicit state machines (X1-X8, `docs/plans/explicit-state.md`; X2 is the
@@ -202,7 +202,7 @@ eec-bench run, unless marked. Detail: `evidence/boost/anti-rom.md`, `t4j1-rom.md
 | BP at key-on | 0x7ECE; [0xD048] = `ef` | key on, engine stopped, ms counter ≥ 5000: BP word 0x0756 = 0x041C << 2 if 54.2-108.4 kPa, else the kept value or 239; BP byte 0x0757 = MAP / 64 (239 at 101.3 kPa) |
 | Air metering | 0xCF3E = 1 | MAF load: 0x031C = 0x035A × 32768 / [0xC7BA] (5629); live MAP feeds no fuel or spark |
 | MAF top | 0xC020 | flat above X 20480 (5.0 V) at 2951 |
-| Loop rate | dispatcher 0x216B-0x2171, Reb.0 at 0x7DF6 | 0x7915 runs once per PWM period: **40 Hz** (FACT, code). Cross-check: boost-time step 204 × 40 = 8160/s, full in 8 s, as trace-4 ran. Trace-4's integral row (+1160 in 0.5 s) gives 62 passes/s at the error 1959 of target 49982, but 39.6 passes/s at the error 3078 of target 52220, the target trace-4 recorded early in WOT, when those A/B rows ran: so the conflict probably dissolves (INFERENCE); B0 item 1 confirms. I = 0.308 % duty per kPa per second at 40 Hz |
+| Loop rate | dispatcher 0x216B-0x2171, Reb.0 at 0x7DF6 | 0x7915 runs once per PWM period: **40 Hz** (FACT, code). **B0: 40.00 entries per second at WOT 4500 rpm, also at duty 0 (run; trace-8 §1): the conflict is settled.** Cross-check: boost-time step 204 × 40 = 8160/s, full in 8 s, as trace-4 ran. Trace-4's integral row (+1160 in 0.5 s) gives 62 passes/s at the error 1959 of target 49982, but 39.6 passes/s at the error 3078 of target 52220, the target trace-4 recorded early in WOT, when those A/B rows ran: so the conflict probably dissolves (INFERENCE); B0 item 1 confirms. I = 0.308 % duty per kPa per second at 40 Hz |
 | Loop-off exit | 0x7976-0x7995 (`stw R0,[R6c+60]` … `ret`); 0x7C2E called only at 0x7A37, 0x7CC1 only at 0x7B5C | the loop-off path zeroes duty, P and I and **returns before the error 0x02E6 and the over/underboost test run** (FACT, listing). So once Rda.2, Re1.3, Rdc.3, Rdc.2 or R92.7 turns the loop off, Reb.3, Reb.2 and 0x02E6 hold their last values: if Reb.3 was clear no overboost cut can follow; if it was set, the 0x43 counter goes on filling and the cut holds until a restart (INFERENCE from the frozen error; B0 item 8 and B4 run it) |
 | Enable | 0xC4EC = 1 | |
 | Loop off (duty 0) | 0x7939-0x794F | Rda.2 (below 300 rpm, clear above 475), Re1.3 (MAF implausible), Rdc.3 (MAF fault, 157/158), Rdc.2 (MAP fault, 126), R92.7 (load limit) |
@@ -220,10 +220,10 @@ eec-bench run, unless marked. Detail: `evidence/boost/anti-rom.md`, `t4j1-rom.md
 | Duty 0x02E0 | 0x7AC9-0x7B37 | base cell × ACT term 0xC51E + P + I, clamped 0..0x8000 in code; base 0xC71F (WOT, Reb.1 clear, 0x02DC ≠ 0xFFFF) else 0xC64E; one cell = 0.78 % |
 | Output | [0xD878] = 13; [0xC502] = 13107 × 0xCB73 | **HSO 6**, period 10416 ticks = 25.0 ms (40 Hz); HSO 6 time high = 0x02E0 / 32768 (FACT, run) |
 | Sign | runs, trace-4 §2 | more duty below target: the plant must give **more boost for more duty** |
-| Overboost Reb.3 (fault 0x43, code 353) | 0x7CC1-0x7D19; [0xC4E8] 11000; [0xC4EA] 19200; [0xC4E6] 4260; [0xDD92] 15; [0xDD41] 250 | above 2750 rpm, TP > 300 counts, measured > target + 8520 counts (**+32.1 kPa**): +15 per failing pass, set past 250 (**17 passes** of list 0x21E6) |
+| Overboost Reb.3 (fault 0x43, code 353) | 0x7CC1-0x7D19; [0xC4E8] 11000; [0xC4EA] 19200; [0xC4E6] 4260; [0xDD92] 15; [0xDD41] 250 | above 2750 rpm, TP > 300 counts, measured > target + 8520 counts (**+32.1 kPa**): +15 per failing pass, set past 250 (17 passes of list 0x21E6). **B0 (run, trace-8 §2): once the engine has run about 6 s (0x012A ≥ 6144 ms with R2a.3, which sets R2c.3), the helper at 0x4130 adds 255 per failing pass against [0xDB8A] = 200, so one failing pass logs the fault and the cut follows on the next pass (13.7 ms in the run); the 17-pass fill holds only before that.** The self-test pass rate is 32 per second (0x0260 31-33) |
 | Fuel cut Reb.6 | 0x3F33-0x3F63; [0xC4F0] −4260; [0xC4EE] 819 | error < −4260 and the 0x43 counter > 250: all injectors stop (Reb.6 → Rae.0 → Re5.2); spark and duty unchanged; released when measured < target + 25.9 kPa |
 | Underboost Reb.2 (0x42, code 352) | [0xDD91] 1, [0xDD40] 160 | measured < target − 32.1 kPa |
-| Load limit R92.7 (0x0A, code 128) | 0x7FFB-0x8098; 0xD302; [0xDE12] 100; [0xDD59] 150; [0xDD08] 250 | MAF load ≥ 0xD302(rpm) (1.50 ≤ 1000 rpm, **1.75** at 1500-5000, 1.74 at 5700, 1.65 ≥ 7000) for 100 ms, then 2 failing passes: duty 0, **latched until the next RAM clear** (start or power-up). Skipped while Rda.2, Rdc.2 or 0x0185 ≠ 0. The MAF top caps load: trace-2's bench reached 53451 at 4500 rpm with the meter at its top, so 57344 is reachable only below about 4200 rpm (INFERENCE, load ∝ flow / rpm). Load 0x031C's scale in grams is not traced (only the divisor [0xC7BA] = 5629): B0 item 8 |
+| Load limit R92.7 (0x0A, code 128) | 0x7FFB-0x8098; 0xD302; [0xDE12] 100; [0xDD59] 150; [0xDD08] 250 | MAF load ≥ 0xD302(rpm) (1.50 ≤ 1000 rpm, **1.75** at 1500-5000, 1.74 at 5700, 1.65 ≥ 7000) for 100 ms, then 2 failing passes: duty 0, **latched until the next RAM clear** (start or power-up). Skipped while Rda.2, Rdc.2 or 0x0185 ≠ 0. The MAF top caps load: trace-2's bench reached 53451 at 4500 rpm with the meter at its top, so 57344 is reachable only below about 4200 rpm (INFERENCE, load ∝ flow / rpm). Load 0x031C's scale: **32768 ≈ 0.60 g of air per intake (B0, run, trace-8 §7, INFERENCE for the unit)**; at target + 40 kPa the load stayed at the MAF cap (53451 at 4500 rpm, 54079 at 3500), so R92.7 did not set and Reb.3 then Reb.6 came first |
 | Lists | 0x2E0E in list 0x21E6 only | with no VSS edges the strategy moves to list 0x226A about 6 s after start, where there is no overboost logging and no cut (trace-5 §8): **overboost tests need road speed** |
 | No other boost logic | §9 of anti-rom.md | no gear term, no spark change on overboost, no calibrated duty ceiling, no supercharger logic |
 
@@ -893,8 +893,8 @@ shot that shows the Dashboard (the seventh dial). Each step lists the numbers in
   - `anti_part_throttle_makes_no_boost`: TP 50 counts above closed at 2500 rpm: duty 0 (0xC64E
     rows 0-1), p_im below baro.
   - `anti_overboost_cuts_fuel`: dyno 4500 rpm, rollers, WOT 10 s, then `wastegate_shut`: Reb.3
-    sets once 0x02F0 > 0x02E4 + 8520; Reb.6 after 17 failing passes of list 0x21E6 (the seconds
-    B0 item 2 measured ±20 %); the injector HSO channels stop; spark word unchanged; 0x02E0
+    sets once 0x02F0 > 0x02E4 + 8520; Reb.6 on the next pass once the engine has run about 6 s
+    (B0 item 2: R2c.3 makes one failing pass enough; 13.7 ms in the run), 17 passes before that; the injector HSO channels stop; spark word unchanged; 0x02E0
     unchanged by the cut; code 353 stored. The expected order is B0 item 8's at 4500 rpm (on the
     trace-2 bench the MAF top capped load at 53451 there, so R92.7 is not expected; INFERENCE
     until B0). If B0 finds R92.7 or a MAF fault first, the loop-off exit freezes Reb.3 (§2.1) and
