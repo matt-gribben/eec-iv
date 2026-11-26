@@ -2026,6 +2026,11 @@ impl TransmissionDef {
                     n.pr.add(at("min_gear"), "above max_gear");
                 }
             }
+            if let Some(h) = hold_gear {
+                if min_gear.is_some_and(|lo| h < lo) || max_gear.is_some_and(|hi| h > hi) {
+                    n.pr.add(at("hold_gear"), "outside min_gear..max_gear");
+                }
+            }
             lever.push(LeverPosition { name: name.clone(), drive, park, hold_gear, min_gear, max_gear });
         }
         if !lever.is_empty() && !lever.iter().any(|p| p.drive == Drive::Forward) {
@@ -2158,8 +2163,17 @@ impl TransmissionDef {
             if to != from + 1 {
                 n.pr.add(at("to"), "a hydraulic shift goes up one gear (to = from + 1)");
             }
+            if hydraulic.iter().any(|h: &HydraulicShift| h.from == from) {
+                n.pr.add(at("from"), format!("a second hydraulic shift from gear {from}"));
+            }
             let up = n.file_curve(&at("up"), "1", "rpm");
             let down = n.file_curve(&at("down"), "1", "rpm");
+            // The box must not shift down at a speed it shifts up at (it would hunt).
+            if let (Some(u), Some(d)) = (&up, &down) {
+                if u.x.iter().chain(d.x.iter()).any(|&x| d.eval(x) >= u.eval(x)) {
+                    n.pr.add(at("down"), "must lie below up at every throttle");
+                }
+            }
             let gate = n.opt_string(&at("gate")).map(|g| {
                 if !solenoids.iter().any(|s| s.role == g) {
                     n.pr.add(at("gate"), format!("no [solenoids.{g}]"));
@@ -2170,7 +2184,13 @@ impl TransmissionDef {
                 hydraulic.push(HydraulicShift { from, to, up, down, gate });
             }
         }
-        // Every forward gear must be reachable.
+        // Every forward gear must be reachable, and from some forward position.
+        if gears > 0 && lever.iter().any(|p| p.drive == Drive::Forward) {
+            let top_reachable = lever.iter().filter(|p| p.drive == Drive::Forward).map(|p| p.hold_gear.or(p.max_gear).unwrap_or(gears as u8)).max().unwrap_or(0);
+            if u32::from(top_reachable) < gears {
+                n.pr.add("lever.positions", format!("no forward position reaches gear {gears}"));
+            }
+        }
         if gears > 0 {
             let in_table = |g: u8| shift.as_ref().is_some_and(|t| t.rows.iter().any(|r| r.gear == g));
             let by_rows = |g: u8| g == 1 || hydraulic.iter().any(|h| h.to == g);
@@ -2183,6 +2203,14 @@ impl TransmissionDef {
         // The converter.
         let k_factor = n.file_curve("converter.k_factor", "1", "rpm/sqrt(N*m)");
         let torque_ratio = n.file_curve("converter.torque_ratio", "1", "1");
+        // Both against the speed ratio 0..1, with positive values (a K of 0 would divide by 0).
+        for (path, c) in [("converter.k_factor", &k_factor), ("converter.torque_ratio", &torque_ratio)] {
+            if let Some(c) = c {
+                if c.x.iter().any(|x| !(0.0..=1.0).contains(x)) || c.y.iter().any(|y| !(*y > 0.0)) {
+                    n.pr.add(path, "x is a speed ratio 0..1 and every y is positive");
+                }
+            }
+        }
         let overrun_k = n.positive("converter.overrun_k", "rpm/sqrt(N*m)");
         let lockup = if doc.fields.iter().any(|f| f.path.starts_with("converter.lockup.")) {
             let gears_l: Vec<u8> = n.index_list("converter.lockup.gears", top, false).into_iter().map(|g| g as u8).collect();

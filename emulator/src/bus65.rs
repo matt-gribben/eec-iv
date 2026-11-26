@@ -195,12 +195,32 @@ pub struct Capture {
     pub spec: CaptureSpec,
     /// The input's frequency, Hz (0: no edges).
     pub freq_hz: f64,
-    /// The machine-state time and the count of the last edge at or before it, and the periods
-    /// then (newest first), from which reads follow without changing anything.
+    /// From machine time `anchor_states` on, edges fall at `phase` plus whole periods; before
+    /// the first of them the registers hold `anchor_edge` (the last edge, as a count) and
+    /// `anchor_periods` (newest first). Reads follow from these without changing anything.
     anchor_states: u64,
+    phase: f64,
     anchor_edge: f64,
     anchor_periods: Vec<f64>,
+    /// A 24-bit register's bits 16-23 as the last word read of it found them, kept for the read
+    /// of its odd byte that follows (one access in the device: the halves agree).
+    latch: Option<(usize, u8)>,
 }
+
+/// A `[machine]` device entry (`device_select`, `captures`) that is not of its form, with why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BadSpec {
+    pub spec: String,
+    pub reason: String,
+}
+
+impl fmt::Display for BadSpec {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}: {}", self.spec, self.reason)
+    }
+}
+
+impl std::error::Error for BadSpec {}
 
 /// Where a [`Capture`]'s registers are and how it counts (`[machine] captures`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,27 +233,36 @@ pub struct CaptureSpec {
 }
 
 impl CaptureSpec {
-    /// `"0xHHHH periods N count_hz F [bits 16|24]"`.
-    pub fn parse(s: &str) -> Result<CaptureSpec, String> {
-        let bad = || format!("{s:?} is not \"0xHHHH periods N count_hz F [bits 16|24]\"");
+    /// `"0xHHHH periods N count_hz F [bits 16|24]"`, each key once.
+    pub fn parse(s: &str) -> Result<CaptureSpec, BadSpec> {
+        CaptureSpec::parse_text(s).map_err(|reason| BadSpec { spec: s.to_string(), reason })
+    }
+
+    fn parse_text(s: &str) -> Result<CaptureSpec, String> {
+        let bad = || "not \"0xHHHH periods N count_hz F [bits 16|24]\"".to_string();
         let w: Vec<&str> = s.split_whitespace().collect();
         let base = w.first().and_then(|x| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok()).ok_or_else(bad)?;
-        let (mut periods, mut count_hz, mut bits) = (None, None, 24u8);
+        let (mut periods, mut count_hz, mut bits) = (None, None, None);
         let mut i = 1;
         while i < w.len() {
             let v = w.get(i + 1).ok_or_else(bad)?;
+            let twice = || format!("{} is given twice", w[i]);
             match w[i] {
-                "periods" => periods = Some(v.parse::<u8>().ok().filter(|n| (1..=MAX_CAPTURE_PERIODS as u8).contains(n)).ok_or_else(|| format!("{s:?}: periods is 1-{MAX_CAPTURE_PERIODS}"))?),
-                "count_hz" => count_hz = Some(v.parse::<u32>().ok().filter(|n| (1_000..=100_000_000).contains(n)).ok_or_else(|| format!("{s:?}: count_hz is 1000-100000000"))?),
-                "bits" => bits = v.parse::<u8>().ok().filter(|n| *n == 16 || *n == 24).ok_or_else(|| format!("{s:?}: bits is 16 or 24"))?,
+                "periods" if periods.is_some() => return Err(twice()),
+                "count_hz" if count_hz.is_some() => return Err(twice()),
+                "bits" if bits.is_some() => return Err(twice()),
+                "periods" => periods = Some(v.parse::<u8>().ok().filter(|n| (1..=MAX_CAPTURE_PERIODS as u8).contains(n)).ok_or_else(|| format!("periods is 1-{MAX_CAPTURE_PERIODS}"))?),
+                "count_hz" => count_hz = Some(v.parse::<u32>().ok().filter(|n| (1_000..=100_000_000).contains(n)).ok_or_else(|| "count_hz is 1000-100000000".to_string())?),
+                "bits" => bits = Some(v.parse::<u8>().ok().filter(|n| *n == 16 || *n == 24).ok_or_else(|| "bits is 16 or 24".to_string())?),
                 _ => return Err(bad()),
             }
             i += 2;
         }
         let (Some(periods), Some(count_hz)) = (periods, count_hz) else { return Err(bad()) };
+        let bits = bits.unwrap_or(24);
         let end = base as u32 + 2 * (periods as u32 + 1);
         if base % 2 == 1 || base < DEVICE_WINDOW || end > (DEVICE_WINDOW as u32 + DEVICE_WINDOW_LEN as u32) {
-            return Err(format!("{s:?}: the registers are even words in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 1));
+            return Err(format!("the registers are even words in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 1));
         }
         Ok(CaptureSpec { base, periods, bits, count_hz })
     }
@@ -247,7 +276,7 @@ impl CaptureSpec {
 impl Capture {
     /// A capture with no edges yet.
     pub fn new(spec: CaptureSpec) -> Capture {
-        Capture { spec, freq_hz: 0.0, anchor_states: 0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize] }
+        Capture { spec, freq_hz: 0.0, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
     }
 
     pub fn span(&self) -> std::ops::Range<u16> {
@@ -266,53 +295,96 @@ impl Capture {
         }
         let period = f64::from(self.spec.count_hz) / self.freq_hz;
         let now = self.counts_at(states, sps);
-        let k = ((now - self.anchor_edge) / period).floor();
+        let k = ((now - self.phase) / period).floor();
         if k < 1.0 {
             return (self.anchor_edge, periods);
         }
-        for _ in 0..(k as usize).min(periods.len()) {
-            periods.insert(0, period);
+        // Periods between two new edges are whole periods; the first new edge's period runs from
+        // the last edge before it (after a stop, the time stopped).
+        let first = self.phase + period - self.anchor_edge;
+        let n = (k as usize).min(periods.len());
+        for j in 0..n {
+            let p = if k as usize - (n - 1 - j) == 1 { first } else { period };
+            periods.insert(0, p);
             periods.pop();
         }
-        (self.anchor_edge + k * period, periods)
+        (self.phase + k * period, periods)
     }
 
     /// Sets the input's frequency at machine time `states`: the edges so far keep the old one.
+    /// From a stop the first new edge comes one new period later, so a stop and a start never
+    /// make an edge by themselves.
     pub fn set_freq(&mut self, freq_hz: f64, states: u64, sps: u64) {
         let freq_hz = if freq_hz.is_finite() && freq_hz > 0.0 { freq_hz } else { 0.0 };
         if states < self.anchor_states {
             // A reset restarted machine time: the edges start again from it.
             self.anchor_states = states;
-            self.anchor_edge = self.counts_at(states, sps);
+            self.phase = self.counts_at(states, sps);
+            self.anchor_edge = self.phase;
         }
         let (edge, periods) = self.edges_at(states, sps);
         let restart = self.freq_hz <= 0.0 && freq_hz > 0.0;
         self.anchor_states = states;
-        self.anchor_edge = if restart { self.counts_at(states, sps) } else { edge };
+        // Edges from here on: one new period after now from a stop, else after the last edge
+        // (the old phase when none has come since).
+        self.phase = if restart { self.counts_at(states, sps) } else { edge.max(self.phase) };
+        self.anchor_edge = edge;
         self.anchor_periods = periods;
         self.freq_hz = freq_hz;
     }
 
-    /// The register value (stamp, or period `n`, 1 first) at `states`, to `bits`.
+    /// The register value (stamp, or period `n`, 1 first) at `states`, to `bits`: the stamp
+    /// wraps, a period too long for the register reads as its largest value.
     fn register(&self, index: usize, states: u64, sps: u64) -> u32 {
         let (edge, periods) = self.edges_at(states, sps);
-        let v = if index == 0 { edge } else { periods.get(index - 1).copied().unwrap_or(0.0) };
-        let mask = if self.spec.bits == 24 { 0xFF_FFFF } else { 0xFFFF };
-        (v.max(0.0) as u64 & mask) as u32
+        let mask: u64 = if self.spec.bits == 24 { 0xFF_FFFF } else { 0xFFFF };
+        if index == 0 {
+            (edge.max(0.0) as u64 & mask) as u32
+        } else {
+            (periods.get(index - 1).copied().unwrap_or(0.0).max(0.0) as u64).min(mask) as u32
+        }
     }
 
     /// A read of `addr` (a byte, or the word at an even `addr`) at `states`; `None` outside.
+    /// The odd byte of a 24-bit register gives the bits 16-23 the last word read of it latched.
     pub fn read(&self, addr: u16, word: bool, states: u64, sps: u64) -> Option<u16> {
         if !self.span().contains(&addr) {
             return None;
         }
-        let r = self.register(((addr - self.spec.base) / 2) as usize, states, sps);
+        let index = ((addr - self.spec.base) / 2) as usize;
+        if !word && addr % 2 == 1 && self.spec.bits == 24 {
+            if let Some((_, hi)) = self.latch.filter(|l| l.0 == index) {
+                return Some(u16::from(hi));
+            }
+        }
+        let r = self.register(index, states, sps);
         Some(match (word, addr % 2, self.spec.bits) {
             (true, _, _) => r as u16,
             (false, 0, _) => r as u16 & 0xFF,
             (false, _, 24) => (r >> 16) as u16 & 0xFF,
             (false, _, _) => (r >> 8) as u16 & 0xFF,
         })
+    }
+
+    /// A CPU word read of the even register at `addr`: its low 16 bits, latching bits 16-23 for
+    /// the odd byte's read.
+    pub fn read_word(&mut self, addr: u16, states: u64, sps: u64) -> Option<u16> {
+        if !self.span().contains(&addr) || addr % 2 == 1 {
+            return None;
+        }
+        let index = ((addr - self.spec.base) / 2) as usize;
+        let r = self.register(index, states, sps);
+        self.latch = (self.spec.bits == 24).then_some((index, (r >> 16) as u8));
+        Some(r as u16)
+    }
+
+    /// A CPU byte read: as [`Capture::read`], and the odd byte uses up the latch.
+    pub fn read_byte(&mut self, addr: u16, states: u64, sps: u64) -> Option<u8> {
+        let v = self.read(addr, false, states, sps)? as u8;
+        if addr % 2 == 1 {
+            self.latch = None;
+        }
+        Some(v)
     }
 }
 
@@ -335,29 +407,33 @@ pub struct DeviceSelect {
 impl DeviceSelect {
     /// `"0xHHHH select 0xHHHH codes 0xNN 0xNN ..."`: the data word, its select register and the
     /// select code of each channel in order.
-    pub fn parse(s: &str) -> Result<DeviceSelect, String> {
-        let bad = || format!("{s:?} is not \"0xHHHH select 0xHHHH codes 0xNN ...\"");
+    pub fn parse(s: &str) -> Result<DeviceSelect, BadSpec> {
+        DeviceSelect::parse_text(s).map_err(|reason| BadSpec { spec: s.to_string(), reason })
+    }
+
+    fn parse_text(s: &str) -> Result<DeviceSelect, String> {
+        let bad = || "not \"0xHHHH select 0xHHHH codes 0xNN ...\"".to_string();
         let num = |x: &str| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok();
         let w: Vec<&str> = s.split_whitespace().collect();
         let (Some(&d), Some(&"select"), Some(&sel), Some(&"codes")) = (w.first(), w.get(1), w.get(2), w.get(3)) else { return Err(bad()) };
         let (data, select) = (num(d).ok_or_else(bad)?, num(sel).ok_or_else(bad)?);
         let in_window = |a: u16| (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&a);
         if !in_window(data) || data % 2 == 1 {
-            return Err(format!("{s:?}: the data word is even, in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 2));
+            return Err(format!("the data word is even, in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 2));
         }
         if !in_window(select) || select & !1 == data {
-            return Err(format!("{s:?}: the select register is in the device window, apart from the data word"));
+            return Err("the select register is in the device window, apart from the data word".to_string());
         }
         let mut codes = Vec::new();
         for c in &w[4..] {
-            let c = num(c).filter(|&c| c <= 0xFF).ok_or_else(|| format!("{s:?}: a code is a byte 0xNN, not {c:?}"))? as u8;
+            let c = num(c).filter(|&c| c <= 0xFF).ok_or_else(|| format!("a code is a byte 0xNN, not {c:?}"))? as u8;
             if codes.contains(&c) {
-                return Err(format!("{s:?}: code 0x{c:02X} is listed twice"));
+                return Err(format!("code 0x{c:02X} is listed twice"));
             }
             codes.push(c);
         }
         if codes.is_empty() || codes.len() > MAX_SELECT_CODES {
-            return Err(format!("{s:?}: 1 to {MAX_SELECT_CODES} codes"));
+            return Err(format!("1 to {MAX_SELECT_CODES} codes"));
         }
         Ok(DeviceSelect { data, select, codes })
     }
@@ -760,6 +836,9 @@ impl Ext65 {
         self.timer_states = 0;
         self.alt_timer = 0;
         self.expander_states = 0;
+        // The device's outputs drop with the module (a solenoid pattern goes all-off).
+        self.dev_shadow = [0; DEVICE_WINDOW_LEN];
+        self.dev_channels.clear();
         for c in &mut self.captures {
             let f = c.freq_hz;
             *c = Capture::new(c.spec);
@@ -1199,8 +1278,11 @@ impl Bus {
                             return v;
                         }
                     }
-                    if let Some(v) = self.capture_read(addr, false) {
-                        return v as u8;
+                    let sps = self.periph.states_per_second;
+                    let x = self.x65m();
+                    let now = x.expander_states;
+                    if let Some(v) = x.captures.iter_mut().find_map(|c| c.read_byte(addr, now, sps)) {
+                        return v;
                     }
                     self.window_peek(addr, w)
                 }
@@ -1264,8 +1346,13 @@ impl Bus {
         }
         // A capture register answers a word read with its low 16 bits as one access.
         if addr & 1 == 0 && self.x65().windows.at(addr).is_some() {
-            if let Some(v) = self.capture_read(addr, true) {
-                *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
+            let sps = self.periph.states_per_second;
+            let x = self.x65m();
+            let now = x.expander_states;
+            if let Some(v) = x.captures.iter_mut().find_map(|c| c.read_word(addr, now, sps)) {
+                // Counted as the two byte reads it stands for.
+                *x.stats.windows.entry((addr, false)).or_default() += 1;
+                *x.stats.windows.entry((addr | 1, false)).or_default() += 1;
                 return v;
             }
         }
@@ -1294,12 +1381,14 @@ impl Bus {
                     match x.device_select.iter().find(|d| d.data == data) {
                         // A select register picks the channel: the data byte goes to the channel
                         // whose code the register holds now; none while it holds no code.
-                        Some(d) => {
+                        Some(d) if addr == data => {
                             let sel = x.dev_shadow[(d.select - DEVICE_WINDOW) as usize];
                             if let Some(ch) = d.codes.iter().position(|&c| c == sel) {
                                 x.dev_channels.insert((data, ch as u8), x.dev_shadow[(data - DEVICE_WINDOW) as usize]);
                             }
                         }
+                        // The data word's odd byte: no channel byte of its own.
+                        Some(_) => {}
                         None if addr & 1 == 1 => {
                             x.dev_channels.insert((data, v), x.dev_shadow[i - 1]);
                         }

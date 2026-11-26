@@ -722,7 +722,8 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
 - `cap:0xHHHH` (automatics T3): a frequency input a device times, the base of a `[machine]
   captures` entry (a speed sensor); the plant sets its frequency and the registers follow.
 - `reg:0xHHHH` (automatics T3): a byte the module writes below 0x2000 (0x0024-0x1FFF), read as
-  0-255 (a pressure control's command, such as a register in the DUCE window).
+  0-255 (a pressure control's command, such as a register in the DUCE window; in the device
+  window, the byte last written there). A reset clears the device window's bytes and channels.
 - The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
   or an `ext` pin; `isc` may be a `dev` channel.
 
@@ -1256,7 +1257,10 @@ strategy's own listing, not a choice. Keys of an item:
       default), its bits 16-23 in a byte read of the odd address after it. The registers lie in
       a `device` window, apart from each other and from `device_select`. Stamp and periods follow
       from machine time and the frequency the plant sets on the `cap:` pin, so they do not
-      depend on how often the plant runs; a period is in whole counts;
+      depend on how often the plant runs. A period is in whole counts and saturates at the
+      register's largest value; the stamp wraps. From a stop the first new edge comes one new
+      period after the start (no edge from the start itself). A word read latches bits 16-23
+      for the odd byte's read, so the two halves agree;
     - `lsi_model`, `mmio`, `device_select` and `captures` touch only an 8065: on an 8061 they are not
       applied, and a ledger whose catalogue gives the strategy as EEC-IV is refused for them (and
       for `hlos`).

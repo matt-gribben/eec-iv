@@ -679,6 +679,26 @@ fn transmission_file_parses() {
     refused_naming(transmission(|s| s.replace("[[1, 1, 0], [2, 0, 0]", "[[1, 1, 0], [2, 1, 0]")), "shift.table", "listed twice");
     refused_naming(transmission(|s| s.replace("x      = [0.0, 0.85, 1.0]", "x      = [0.0, 0.85, 1.0]\nz = 1")), "converter.torque_ratio.z", "not a curve key");
     refused_naming(transmission(|s| s.replace("y_unit = \"rpm/sqrt(lbf*ft)\"", "y_unit = \"rpm\"")), "converter.k_factor", "expected 1 to rpm/sqrt(N*m)");
+    // Review fixes: a K of 0 would divide by 0; a speed ratio past 1 is not one.
+    refused_naming(transmission(|s| s.replace("y      = [140, 142,", "y      = [0, 142,")), "converter.k_factor", "every y is positive");
+    refused_naming(transmission(|s| s.replace("x      = [0.0, 0.85, 1.0]", "x      = [0.0, 0.85, 1.5]")), "converter.torque_ratio", "speed ratio 0..1");
+    // Every forward position capped at 2nd leaves 3rd and 4th unreachable.
+    refused_naming(transmission(|s| s.replace("[lever.OD]\ndrive = { v = \"forward\", label = \"FACT\", src = \"S-MK8-OBD: all four gears by the shift solenoids\" }", "[lever.OD]\ndrive = { v = \"forward\", label = \"FACT\", src = \"x\" }\nmax_gear = { v = 2, label = \"FACT\", src = \"x\" }")), "lever.positions", "no forward position reaches gear 4");
+}
+
+/// Review fixes (automatics T1): hydraulic rows shift once from each gear, and down below up.
+#[test]
+fn hydraulic_rows_are_checked() {
+    let row = |name: &str, from: u8, up: &str, down: &str| {
+        format!(
+            "[hydraulic.{name}]\nfrom = {{ v = {from}, label = \"INFERENCE\", src = \"x\" }}\nto = {{ v = {}, label = \"INFERENCE\", src = \"x\" }}\n[hydraulic.{name}.up]\norigin = \"model\"\nlabel = \"INFERENCE\"\nsrc = \"x\"\nx_unit = \"1\"\ny_unit = \"rpm\"\nx = [0.0, 1.0]\ny = {up}\n[hydraulic.{name}.down]\norigin = \"model\"\nlabel = \"INFERENCE\"\nsrc = \"x\"\nx_unit = \"1\"\ny_unit = \"rpm\"\nx = [0.0, 1.0]\ny = {down}\n",
+            from + 1
+        )
+    };
+    let with = |rows: String| transmission(move |s| format!("{s}\n{rows}"));
+    with(row("a", 1, "[600, 1500]", "[400, 1000]")).unwrap_or_else(|r| panic!("{r}"));
+    refused_naming(with(row("a", 1, "[600, 1500]", "[700, 1000]")), "hydraulic.a.down", "below up");
+    refused_naming(with(format!("{}{}", row("a", 1, "[600, 1500]", "[400, 1000]"), row("b", 1, "[600, 1500]", "[400, 1000]"))), "hydraulic.b.from", "a second hydraulic shift from gear 1");
 }
 
 /// Automatics T1: a vehicle names its gears (a manual) or its transmission file, exactly one.

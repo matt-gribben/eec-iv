@@ -1213,3 +1213,62 @@ fn a_register_pin_reads_its_byte() {
         assert!(Pin::parse(bad).is_err(), "{bad}");
     }
 }
+
+/// Review fixes (automatics T3): a stop and a start make no edge; a period too long for a 16-bit
+/// register reads as its largest value; two periods keep their order; the odd byte gives what the
+/// word read latched.
+#[test]
+fn capture_edges_follow_stops_and_long_periods() {
+    use eec_emu::bus65::{Capture, CaptureSpec};
+    let mut cpu = irq_machine(&[], &[]);
+    let specs = ["0x0C18 periods 2 count_hz 900900", "0x0C40 periods 1 count_hz 900900 bits 16"];
+    cpu.bus.x65.as_deref_mut().unwrap().captures = specs.iter().map(|s| Capture::new(CaptureSpec::parse(s).unwrap())).collect();
+    let sps = cpu.bus.periph.states_per_second as f64;
+    let at = |cpu: &mut Cpu, secs: f64| cpu.bus.x65.as_deref_mut().unwrap().expander_states = (secs * sps).round() as u64;
+    let r24 = |cpu: &mut Cpu, a: u16| cpu.bus.read65w(a, Space::Data) as u32 | (cpu.bus.read65(a + 1, Space::Data) as u32) << 16;
+    at(&mut cpu, 0.0);
+    cpu.bus.set_capture_freq(0x0C18, 100.0);
+    at(&mut cpu, 0.105);
+    assert_eq!((r24(&mut cpu, 0x0C18), r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (10 * 9009, 9009, 9009));
+    // Stop, then start again 0.3 s later: no edge from the start itself, and the first new
+    // period runs from the last edge.
+    cpu.bus.set_capture_freq(0x0C18, 0.0);
+    at(&mut cpu, 0.4);
+    cpu.bus.set_capture_freq(0x0C18, 100.0);
+    assert_eq!(r24(&mut cpu, 0x0C18), 10 * 9009, "a start makes no edge");
+    at(&mut cpu, 0.415);
+    let stamp = r24(&mut cpu, 0x0C18);
+    assert_eq!(stamp, (0.41 * 900_900.0_f64).floor() as u32);
+    assert_eq!((r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (stamp - 10 * 9009, 9009), "newest first");
+    // 10 Hz on a 16-bit register: 90090 counts saturate at 0xFFFF rather than wrap.
+    at(&mut cpu, 1.0);
+    cpu.bus.set_capture_freq(0x0C40, 10.0);
+    at(&mut cpu, 1.25);
+    assert_eq!(cpu.bus.read65w(0x0C42, Space::Data), 0xFFFF);
+    // The odd byte answers from the word read's latch, whatever time has passed since.
+    cpu.bus.set_capture_freq(0x0C18, 2.0);
+    at(&mut cpu, 2.0);
+    let lo = cpu.bus.read65w(0x0C18, Space::Data);
+    let peek_hi = cpu.bus.peek65(8, 0x0C19);
+    at(&mut cpu, 30.0);
+    assert_eq!((cpu.bus.read65(0x0C19, Space::Data), lo), (peek_hi, lo));
+}
+
+/// Review fixes (automatics T2): a select stores only on the data word's even byte; a reset drops
+/// the device's outputs; a register pin in the device window reads what the module wrote there.
+#[test]
+fn device_writes_follow_the_select_and_reset() {
+    use eec_emu::bus65::DeviceSelect;
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    cpu.bus.x65.as_deref_mut().unwrap().device_select = vec![DeviceSelect::parse("0x0C82 select 0x0C8B codes 0xFE 0xFD").unwrap()];
+    cpu.bus.write65(0x0C8B, 0xFE, Space::Data);
+    cpu.bus.write65(0x0C82, 0x11, Space::Data);
+    cpu.bus.write65(0x0C8B, 0xFD, Space::Data);
+    cpu.bus.write65(0x0C83, 0x00, Space::Data);
+    assert_eq!(Pin::device_byte(&cpu.bus, 0x0C82, 1), 0, "an odd byte alone stores nothing");
+    assert_eq!(Pin::device_byte(&cpu.bus, 0x0C82, 0), 0x11);
+    assert_eq!(Pin::Reg { addr: 0x0C8B }.reading(&cpu.bus), PinReading::Counts(0xFD));
+    cpu.bus.x65.as_deref_mut().unwrap().reset();
+    assert_eq!((Pin::device_byte(&cpu.bus, 0x0C82, 0), Pin::Reg { addr: 0x0C8B }.reading(&cpu.bus)), (0, PinReading::Counts(0)));
+}

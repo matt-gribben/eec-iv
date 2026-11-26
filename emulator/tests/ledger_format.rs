@@ -2119,6 +2119,10 @@ fn machine_keys_load() {
     // Automatics T2: a select register keys a device word's channels; both in a device window.
     let sel = with("device_select = { v = [\"0x0C82 select 0x0C8B codes 0xFE 0xFD 0xFB\"], label = \"FACT\", src = \"x\" }");
     let d = &parse(&sel).unwrap_or_else(|r| panic!("{r:?}")).machine.device_select;
+    // A selected word's channel is one of the select's codes (three here: 0-2).
+    let pin = |p: &str| edit(&sel, ISC_SIGNAL, &format!("ss1      = {{ pin = \"{p}\", label = \"FACT\", src = \"x\" }}\n{ISC_SIGNAL}"));
+    parse(&pin("dev:0x0C82.2.0")).unwrap_or_else(|r| panic!("{r:?}"));
+    refused(&pin("dev:0x0C82.3.0"), "signal.ss1.pin", "device_select gives 0x0C82 3 channels");
     assert_eq!(d.iter().map(|d| (d.data, d.select, d.codes.clone())).collect::<Vec<_>>(), [(0x0C82, 0x0C8B, vec![0xFE, 0xFD, 0xFB])]);
     refused(&format!("{}\n[machine]\ndevice_select = {{ v = [\"0x0C82 select 0x0C8B codes 0xFE\"], label = \"FACT\", src = \"x\" }}\n", text()), "machine.device_select", "is an 8065's");
     // Automatics T3: captures, and a capture pin must name one.

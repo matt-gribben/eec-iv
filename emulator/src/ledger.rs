@@ -325,7 +325,8 @@ impl Pin {
             Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) | Pin::Ext(n) => n,
             Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } | Pin::DevBit { bit, .. } => bit,
             Pin::Dev { ch, .. } => ch,
-            Pin::Cap { addr } | Pin::Reg { addr } => addr as u8,
+            // A capture or register pin has no channel or bit: its address names it.
+            Pin::Cap { .. } | Pin::Reg { .. } => 0,
         }
     }
 
@@ -338,6 +339,7 @@ impl Pin {
             Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
             Pin::Dev { addr, ch } => Pin::device_duty(bus, addr, ch) > 0.0,
             Pin::DevBit { addr, ch, bit } => Pin::device_byte(bus, addr, ch) >> bit & 1 == 1,
+            Pin::Reg { addr } => Pin::register_byte(bus, addr) != 0,
             // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
             Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
@@ -365,7 +367,7 @@ impl Pin {
             Pin::Dev { addr, ch } => PinReading::Duty(Pin::device_duty(bus, addr, ch)),
             Pin::DevBit { addr, ch, bit } => PinReading::Level(Pin::device_byte(bus, addr, ch) >> bit & 1 == 1),
             Pin::Cap { addr } => PinReading::Hz(bus.x65.as_deref().and_then(|x| x.captures.iter().find(|c| c.spec.base == addr)).map_or(0.0, |c| c.freq_hz)),
-            Pin::Reg { addr } => PinReading::Counts(u16::from(bus.peek8(addr))),
+            Pin::Reg { addr } => PinReading::Counts(u16::from(Pin::register_byte(bus, addr))),
         }
     }
 
@@ -373,6 +375,16 @@ impl Pin {
     /// over 255; 0 before the first write, or on an 8061.
     pub fn device_duty(bus: &Bus, addr: u16, ch: u8) -> f64 {
         f64::from(Pin::device_byte(bus, addr, ch)) / 255.0
+    }
+
+    /// The byte a register pin reads: in an 8065's device window, the byte the module last wrote
+    /// there (the window keeps no memory); elsewhere the memory.
+    pub fn register_byte(bus: &Bus, addr: u16) -> u8 {
+        let dev = crate::bus65::DEVICE_WINDOW..crate::bus65::DEVICE_WINDOW + crate::bus65::DEVICE_WINDOW_LEN as u16;
+        match bus.x65.as_deref() {
+            Some(x) if dev.contains(&addr) => x.dev_shadow[(addr - crate::bus65::DEVICE_WINDOW) as usize],
+            _ => bus.peek8(addr),
+        }
     }
 
     /// A device channel's last data byte; 0 before the first write, or on an 8061.
@@ -4132,7 +4144,7 @@ impl<'t> Walker<'t> {
             Some(FieldB { v: Some(Value::Array(a)), .. }) => {
                 let mut out: Vec<crate::bus65::DeviceSelect> = Vec::new();
                 for v in &a {
-                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH select 0xHHHH codes 0xNN ...\"".to_string()).and_then(crate::bus65::DeviceSelect::parse) {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH select 0xHHHH codes 0xNN ...\"".to_string()).and_then(|s| crate::bus65::DeviceSelect::parse(s).map_err(|e| e.to_string())) {
                         Ok(d) if out.iter().any(|o| o.data == d.data) => self.add("machine.device_select", at("device_select"), format!("0x{:04X} is selected twice", d.data)),
                         // The select register and the data word are device registers of the map.
                         Ok(d) if [d.data, d.select].iter().any(|&x| map.at(x).is_none_or(|w| w.kind != crate::bus65::WindowKind::Device)) => {
@@ -4157,7 +4169,7 @@ impl<'t> Walker<'t> {
             Some(FieldB { v: Some(Value::Array(a)), .. }) => {
                 let mut out: Vec<crate::bus65::CaptureSpec> = Vec::new();
                 for v in &a {
-                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH periods N count_hz F\"".to_string()).and_then(crate::bus65::CaptureSpec::parse) {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH periods N count_hz F\"".to_string()).and_then(|s| crate::bus65::CaptureSpec::parse(s).map_err(|e| e.to_string())) {
                         Ok(c) if out.iter().any(|o| o.span().start < c.span().end && c.span().start < o.span().end) => {
                             self.add("machine.captures", at("captures"), format!("0x{:04X} overlaps another capture", c.base))
                         }
@@ -6338,6 +6350,15 @@ impl<'t> Walker<'t> {
         let machine = self.machine(&ram);
         // A capture pin names a capture of the machine (automatics T3).
         for sg in &signals {
+            // A channel of a selected data word is one of its select's codes.
+            if let Pin::Dev { addr, ch } | Pin::DevBit { addr, ch, .. } = sg.pin {
+                if let Some(d) = machine.device_select.iter().find(|d| d.data == addr) {
+                    if usize::from(ch) >= d.codes.len() {
+                        let l = self.section("signals").map_or(1, |(_, l)| l);
+                        self.add(format!("signal.{}.pin", sg.name), l, format!("{}: device_select gives 0x{addr:04X} {} channels", sg.pin, d.codes.len()));
+                    }
+                }
+            }
             if let Pin::Cap { addr } = sg.pin {
                 if !machine.captures.iter().any(|c| c.base == addr) {
                     let l = self.section("signals").map_or(1, |(_, l)| l);
