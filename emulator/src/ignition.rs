@@ -559,8 +559,8 @@ pub struct EdisParams {
     /// Bad or missing reads before LOS. [DAI]: 5 cylinder events; [P874] "continued"; [GUFB]
     /// one PIP period; [MM] about 0.5 s. UNKNOWN; default 5.
     pub los_after: u32,
-    /// Valid reads in a row that end LOS. UNKNOWN (scope item 5, "LOS entry and exit counts");
-    /// no source gives it. Default 1.
+    /// Valid reads in a row that end LOS: 3. INFERENCE, one source: the fordscorpio EDIS page,
+    /// "it returns to normal after three successive SAW signals" (`eec-v.md` §3.8; EEC-V V4c, D13).
     pub los_exit_after: u32,
     /// LOS advance, degrees BTDC. FACT (every source): 10°.
     pub los_adv: f64,
@@ -621,7 +621,7 @@ impl EdisParams {
             valid_min_us: 64.0,
             valid_max_us: 1792.0,
             los_after: 5,
-            los_exit_after: 1,
+            los_exit_after: 3,
             los_adv: 10.0,
             los_taper_rpm: 0.0,
             los_taper_from_adv: 0.0,
@@ -1101,8 +1101,8 @@ impl EdisModel {
             Param { name: "zero_us", value: p.zero_us, label: "FACT", source: "P874: 1536 − 25.6 × advance" },
             Param { name: "valid_min_us", value: p.valid_min_us, label: u, source: "P874; BG measured 59° to 0°; scope item 6" },
             Param { name: "valid_max_us", value: p.valid_max_us, label: u, source: "P874; BG measured 59° to 0°; scope item 6" },
-            Param { name: "los_after", value: p.los_after as f64, label: d, source: "DAI 5 events; P874 'continued'; GUFB 1 PIP; MM 0.5 s" },
-            Param { name: "los_exit_after", value: p.los_exit_after as f64, label: d, source: "no source; scope item 5" },
+            Param { name: "los_after", value: p.los_after as f64, label: d, source: "DAI 5 events; fordscorpio 5 missed SAWs; P874 'continued'; GUFB 1 PIP; MM 0.5 s" },
+            Param { name: "los_exit_after", value: p.los_exit_after as f64, label: "INFERENCE", source: "fordscorpio: 'after three successive SAW signals' (one source; eec-v.md §3.8)" },
             Param { name: "los_adv", value: p.los_adv, label: "FACT", source: "every source" },
             Param { name: "los_taper_rpm", value: p.los_taper_rpm, label: d, source: "MM (single source): near TDC up to 10° below about 400 rpm; 0 = off; scope item 9" },
             Param { name: "los_taper_from_adv", value: p.los_taper_from_adv, label: d, source: "MM: 'near TDC'; scope item 9" },
@@ -1651,9 +1651,11 @@ mod tests {
         assert_eq!(runs.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false], "LOS, SAW, LOS, SAW: {runs:?}");
         let sent_before_gap = r.saws.iter().filter(|s| s.0 < 20).count();
         // Each SAW decides the event two after its PIP; after the last, four more reuse it: the
-        // fifth bad read ([DAI]'s five cylinder events, the default) gives LOS.
+        // fifth bad read ([DAI]'s five cylinder events, the default) gives LOS. The first two
+        // valid reads leave the module on LOS (the recovery count 3 since EEC-V V4c, so the run
+        // off LOS is two events shorter than at the old count of 1).
         assert_eq!(EdisParams::new(EdisVariant::Edis8).los_after, 5);
-        assert_eq!(runs[1].1, sent_before_gap + 4);
+        assert_eq!(runs[1].1, sent_before_gap + 4 - 2);
         for s in &r.out.sparks {
             let want = if s.los { 10.0 } else { 29.0625 };
             assert_eq!(s.adv_deg, want);
@@ -1762,7 +1764,11 @@ mod tests {
         // (4.76°) for event 20. Starting 30° after the rise it is read whole (29.06°); starting
         // 108° after, 2° (333 µs: 47.03°) falls before the read and 460 µs (42.03°) after it.
         let fired = |start: f64| {
-            let r = run_edis(EdisVariant::Edis8, 1000.0, 1.0, start, &|k| (k == 20).then_some(793.6), Faults::default());
+            // One valid read must end LOS here: the recovery count is 1 for this test of the
+            // accumulator (EEC-V V4c made the default 3).
+            let mut p = EdisParams::new(EdisVariant::Edis8);
+            p.los_exit_after = 1;
+            let r = run_edis_with(p, 1000.0, 1.0, start, &|k| (k == 20).then_some(793.6), Faults::default());
             assert_eq!(r.saws.len(), 1);
             let mut a: Vec<f64> = r.out.sparks.iter().filter(|s| !s.los).map(|s| (s.adv_deg * 100.0).round() / 100.0).collect();
             a.dedup();
@@ -1810,20 +1816,22 @@ mod tests {
         }
     }
 
-    /// `los_exit_after` valid reads in a row end LOS: at 3, the module stays on LOS for two more
-    /// events after the SAW comes back (and at the start) than at the default 1.
+    /// `los_exit_after` valid reads in a row end LOS: at the default 3 (EEC-V V4c, its source the
+    /// fordscorpio page), the module stays on LOS for two more events after the SAW comes back
+    /// (and at the start) than at 1.
     #[test]
-    fn los_exit_needs_los_exit_after_valid_reads() {
+    fn edis_recovers_after_three() {
         let saw = |k: u64| (!(20..60).contains(&k)).then_some(793.6);
         let runs = |p: EdisParams| {
             let r = run_edis_with(p, 1500.0, 1.0, 30.0, &saw, Faults::default());
             let los: Vec<bool> = r.out.sparks.iter().map(|s| s.los).collect();
             los.chunk_by(|a, b| a == b).map(|c| (c[0], c.len())).collect::<Vec<_>>()
         };
-        let one = runs(EdisParams::new(EdisVariant::Edis8));
+        assert_eq!(EdisParams::new(EdisVariant::Edis8).los_exit_after, 3);
         let mut p = EdisParams::new(EdisVariant::Edis8);
-        p.los_exit_after = 3;
-        let three = runs(p);
+        p.los_exit_after = 1;
+        let one = runs(p);
+        let three = runs(EdisParams::new(EdisVariant::Edis8));
         assert_eq!(one.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false]);
         assert_eq!(three.iter().map(|r| r.0).collect::<Vec<_>>(), [true, false, true, false]);
         assert_eq!((three[0].1, three[2].1), (one[0].1 + 2, one[2].1 + 2), "{one:?} {three:?}");
@@ -1882,9 +1890,11 @@ mod tests {
         let with = |label: &str| params.iter().filter(|p| p.label == label).map(|p| p.name).collect::<Vec<_>>();
         assert_eq!(with(UNSCOPED), ["read_atdc", "valid_min_us", "valid_max_us", "msd_code_us", "idm_us", "idm_koeo_period_ms"]);
         let defaults = with("UNKNOWN (default)");
-        for name in ["los_after", "los_exit_after", "los_taper_rpm", "los_taper_from_adv", "idm_per_spark", "idm_inverted", "pip_rise_btdc"] {
+        for name in ["los_after", "los_taper_rpm", "los_taper_from_adv", "idm_per_spark", "idm_inverted", "pip_rise_btdc"] {
             assert!(defaults.contains(&name), "{name}: {defaults:?}");
         }
+        // EEC-V V4c: the recovery count has a source now.
+        assert_eq!(with("INFERENCE"), ["los_exit_after"]);
         assert_eq!(with("FACT"), ["gap_btdc", "clock_us", "zero_us", "los_adv"]);
     }
 

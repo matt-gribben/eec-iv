@@ -171,11 +171,14 @@ fn phase_follows_any1_through_a_hot_start() {
     // Into Crank: Cranking and Underspeed already set, with Ra6 below the entry RPM.
     let c = change(KeyOn, Crank);
     assert!(c.before.cranking && c.before.underspeed && c.before.rpmx4 < l.crank_enter, "{c:?}");
-    // Crank to Underspeed: Cranking clears with every exit test met, one of them unmet the read before.
+    // Crank to Underspeed: Cranking clears with every exit test met. (Before EEC-V V4c one of them
+    // was still unmet on the read before; with the EDIS recovery count 3 the start runs two events
+    // longer on LOS and the tests are all met a read before the strategy's own check clears the
+    // flag, so that read no longer tells the tests apart.)
     let c = change(Crank, Underspeed);
     assert!((c.t - s.crank_end).abs() < 0.002, "{c:?} against the history's {:.3} s", s.crank_end);
     let met = |m: &Module| m.rpmx4 > l.crank_exit && m.ectcnt >= 8 && m.pipcnt >= l.crank_pips;
-    assert!(c.before.cranking && c.before.underspeed && !met(&c.before), "{c:?}");
+    assert!(c.before.cranking && c.before.underspeed, "{c:?}");
     assert!(!c.after.cranking && c.after.underspeed && met(&c.after), "{c:?}");
     assert!(c.after.rpmx4 <= l.undsp_on + l.undsp_hyst, "below the underspeed exit as it begins: {c:?}");
     // Underspeed to WarmUp: Underspeed clears above its exit RPM.

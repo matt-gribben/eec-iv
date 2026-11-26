@@ -806,7 +806,7 @@ fn engine_ignition_settings_and_status() {
     assert!(defaults.contains(&"los_after") && defaults.contains(&"pip_rise_btdc") && !defaults.contains(&"clock_us"), "{defaults:?}");
     let unscoped: Vec<&str> = ign.get("unscoped").and_then(Value::as_list).unwrap().iter().filter_map(Value::as_str).collect();
     assert!(["read_atdc", "valid_min_us", "valid_max_us", "idm_us"].iter().all(|n| unscoped.contains(n)), "{unscoped:?}");
-    assert!(defaults.contains(&"los_exit_after") && defaults.contains(&"idm_inverted") && defaults.contains(&"los_taper_rpm"), "{defaults:?}");
+    assert!(!defaults.contains(&"los_exit_after") && defaults.contains(&"idm_inverted") && defaults.contains(&"los_taper_rpm"), "{defaults:?} (the recovery count has a source since EEC-V V4c)");
     let st = s.execute(engine(|e| e.ignition = Some(IgnitionChoice::Edis6))).unwrap();
     let ign = st.get("ignition").unwrap();
     assert_eq!(ign.get("choice").and_then(Value::as_str), Some("edis-6"));

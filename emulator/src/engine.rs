@@ -310,7 +310,7 @@ pub struct EngineConfig {
     pub tfi: TfiParams,
     /// Choose the ignition from the calibration bytes the profile's `[plant.ignition]` names
     /// under [`IgnitionChoice::Auto`]. Off: TFI on the configured geometry.
-    pub ignition_from_a9l_calibration: bool,
+    pub ignition_from_calibration: bool,
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
     pub max_rpm: f64,
@@ -452,7 +452,7 @@ impl EngineConfig {
             geometry: EngineGeometry { firing_order: k.firing_order.clone(), bank_of: k.bank_of.clone(), displacement_l: k.displacement_l },
             io: IoMap::from_profile(p),
             tfi: TfiParams::default(),
-            ignition_from_a9l_calibration: true,
+            ignition_from_calibration: true,
             max_rpm: k.max_rpm,
             crank_rpm: 200.0,
             ve: 0.8,
@@ -1548,7 +1548,7 @@ impl EngineSim {
     /// least `edis_from`, or with no selector when the profile's output is the SAW.
     fn read_calibration(&self, cpu: &Cpu) -> (Option<u8>, Option<u8>, u8, IgnitionKind) {
         let ign = &self.profile().ignition;
-        let read = self.cfg.ignition_from_a9l_calibration;
+        let read = self.cfg.ignition_from_calibration;
         // Each scalar in its own bank (EEC-V T1; the plain space on an 8061).
         let at = |s: &crate::ledger::ScalarEntry| cpu.bus.peek_at(s.at().expect("the engine profile's ignition scalars have addresses"));
         let (selector, pipsc) = if read { (ign.selector.as_ref().map(at), Some(at(&ign.pips_per_cycle))) } else { (None, None) };
@@ -2689,7 +2689,7 @@ mod tests {
     fn one_injector(ignition: IgnitionChoice, inj: usize) -> (Vec<f64>, usize) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
-        let mut e = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(gufb).unwrap() });
+        let mut e = EngineSim::new(EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(gufb).unwrap() });
         e.ctl.ignition = ignition;
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1500.0;
@@ -2735,7 +2735,7 @@ mod tests {
             assert_eq!(e.ignition_kind_on(IgnitionChoice::Auto, &cpu), want, "selector {byte:#04x}");
         }
         // The calibration not read: TFI whatever the bytes.
-        let off = EngineSim::new(EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() });
+        let off = EngineSim::new(EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() });
         assert_eq!(off.ignition_kind_on(IgnitionChoice::Auto, &cpu), IgnitionKind::Tfi);
     }
 
@@ -2822,7 +2822,7 @@ mod tests {
     /// value), attached at state 0.
     fn dyno(l: &std::sync::Arc<StrategyLedger>) -> (Cpu, EngineSim) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
-        let cfg = EngineConfig { ignition_from_a9l_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() };
+        let cfg = EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() };
         let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
         let mut e = EngineSim::new(cfg);
         (e.ctl.hold_rpm, e.ctl.rpm, e.state.rpm) = (true, 1500.0, 1500.0);
