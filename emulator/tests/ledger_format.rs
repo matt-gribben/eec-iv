@@ -2165,6 +2165,22 @@ fn several_kam_ranges() {
     refused(&edit(text(), "v = [\"0x0700..0x07FF\"]", &format!("v = [{}]", (0..17).map(|i| format!("\"0x{:04X}..0x{:04X}\"", 0x0400 + i * 16, 0x0400 + i * 16 + 7)).collect::<Vec<_>>().join(", "))), "profile.kam", "at most 16");
 }
 
+/// V4g: held inputs. A signal on an ad pin named in driven_ad loads; a modelled role, a signal held
+/// twice, one not driven, and ego_post_tau_s without downstream sensors are refused.
+#[test]
+fn held_inputs() {
+    let with = |body: &str| edit(text(), "[plant.inputs]\n", &format!("[plant.inputs]\n{body}\n"));
+    let l = parse(&with("held = { v = [[\"occ\", 300]], label = \"INFERENCE\", src = \"x\" }")).unwrap_or_else(|r| panic!("{r:?}"));
+    let inp = &l.profile.engine.as_ref().expect("engine").inputs;
+    assert_eq!((inp.held.len(), inp.held_running.len()), (1, 0));
+    refused(&with("held = { v = [[\"tp\", 300]], label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "tp: the plant drives it already");
+    refused(&with("held = { v = [[\"occ\", 300]], label = \"INFERENCE\", src = \"x\" }\nheld_running = { v = [[\"occ\", 1]], label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held_running", "held twice");
+    refused(&with("held = { v = [[\"occ\", 2000]], label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "counts in its range");
+    refused(&with("held = { v = [[\"sto\", 1]], label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "named in plant.driven_ad");
+    refused(&with("held = { v = \"occ\", label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "[signal, value] pairs");
+    refused(&with("ego_post_tau_s = { v = 2.0, label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.ego_post_tau_s", "goes with signal.ego3 or ego4");
+}
+
 /// V4f: the stored codes' layout and format. GUFB's are bits and decimal codes (the defaults);
 /// `records` takes its record size and stored mask, both; OBD-II codes need a word table, and the
 /// RAM must cover every entry.

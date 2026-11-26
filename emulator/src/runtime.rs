@@ -67,7 +67,15 @@ impl Plant {
         match self {
             Plant::None => Vec::new(),
             Plant::Bench(b) => b.profile().fpm.as_ref().and_then(|f| f.port()).copied().into_iter().collect(),
-            Plant::Engine(e) => e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).copied().into_iter().collect(),
+            // The engine's held port bits too (`[plant.inputs] held`, `held_running`: V4g).
+            Plant::Engine(e) => {
+                let inp = &e.cfg.ledger.engine().inputs;
+                let held = inp.held.iter().chain(&inp.held_running).filter_map(|(p, _)| match p {
+                    crate::ledger::Pin::PortIn { addr, .. } => Some(*addr),
+                    _ => None,
+                });
+                e.cfg.ledger.bench().fpm.as_ref().and_then(|f| f.port()).copied().into_iter().chain(held).collect()
+            }
         }
     }
 }

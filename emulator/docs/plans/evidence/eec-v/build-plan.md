@@ -2602,6 +2602,15 @@ fte1-extra-inputs-v4r.md`, a Fable research pass with runs) and Fable's design a
 - **Open**: the 8065's A/D channels 13-15 read 0 (`Periph::ad_sample`); FTE1 converts its IMRC and
   purge monitors there and sets nothing from them in these runs. The EPC monitor's law, the purge
   flow's rise with duty, P0401 and the downstream network stay open.
+- **Fable's review**, fixed: the engine's held port bits are the plant's (`Plant::owned_ports`), so
+  they go with it (0x0F30 read 1 with the pump off after `plant none`); a held input may not be a
+  role the plant models, the bench's pump monitor, or held twice, and a held port may not be in the
+  DUCE window; an unset port starts from its window's fill; `ego3`/`ego4` must be in `driven_ad`,
+  `ego_post_tau_s` is at most 600 s and refused without them; λ 3/4 shows no value with the engine
+  stopped, as λ 1/2; the downstream test checks the lag (the post-catalyst swing under half the
+  exhaust's); the edited-ledger tests clean their folders on a panic. Left as it is: with the key on
+  and the engine stopped (the prime, a stall) the pump monitor bit is 0, so FTE1 may set P0231 there:
+  its pump output pin is not traced, so the bit cannot follow it.
 
 - **Goal.** The plant drives the inputs V4-R item 7 names in range, as profile roles, so the
   strategies run without the faults their absence sets. Physics for them waits for engine-physics

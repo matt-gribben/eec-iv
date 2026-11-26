@@ -2108,10 +2108,13 @@ impl EngineSim {
         // sensor law on that. The limit cycle upstream shrinks to a small swing about λ = 1.
         if let Some(tau) = cfg.ledger.engine().inputs.ego_post_tau_s {
             for b in 0..banks {
+                // With no exhaust (stopped) there is no reading, as upstream.
                 let l = s.lambda_exh[b];
                 if l > 0.0 {
                     let post = if s.lambda_post[b] > 0.0 { s.lambda_post[b] } else { l };
                     s.lambda_post[b] = post + (l - post) * (dt / tau).min(1.0);
+                } else {
+                    s.lambda_post[b] = 0.0;
                 }
                 let lp = s.lambda_post[b];
                 let target = if hot && running && lp > 0.0 { 0.45 + 0.4 * ((1.0 - lp) * 40.0).tanh() } else { 0.3 };

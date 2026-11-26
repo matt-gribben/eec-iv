@@ -5735,7 +5735,15 @@ impl<'t> Walker<'t> {
             let ego3_in = if sig("ego3").is_some() { analog(self, "ego3").map(Some) } else { Some(None) };
             let ego4_in = if sig("ego4").is_some() { analog(self, "ego4").map(Some) } else { Some(None) };
             let post_named = sig("ego3").is_some() || sig("ego4").is_some();
-            need(self, c, !post_named || i_post_tau.is_some_and(|t| t > 0.0), "plant.inputs.ego_post_tau_s (above 0) with signal.ego3 or ego4".into());
+            need(self, c, !post_named || i_post_tau.is_some_and(|t| t > 0.0 && t <= 600.0), "plant.inputs.ego_post_tau_s (above 0, at most 600 s) with signal.ego3 or ego4".into());
+            for n in ["ego3", "ego4"] {
+                if sig(n).is_some() && !pl_dad.as_ref().is_some_and(|d| d.iter().any(|x| x == n)) {
+                    need(self, c, false, format!("signal.{n} named in plant.driven_ad"));
+                }
+            }
+            if !post_named && pit.get("ego_post_tau_s").is_some() {
+                self.add("plant.inputs.ego_post_tau_s", line_of(pit, "ego_post_tau_s").unwrap_or(piline), "goes with signal.ego3 or ego4");
+            }
             // VPWR is optional, on an ad or ext pin.
             let vpwr = if sig("vpwr").is_some() { analog(self, "vpwr").map(Some) } else { Some(None) };
             let vcal_named = sig("vcal").is_some();
@@ -5800,9 +5808,19 @@ impl<'t> Walker<'t> {
             };
             // Held inputs: an A/D or converter channel the plant drives (in driven_ad), at counts
             // in its range, or a port_in bit at 0 or 1.
-            let resolve_held = |w: &mut Walker, key: &str, pairs: &Option<Vec<(String, i64, usize)>>| -> Vec<(Pin, u16)> {
+            // A held input is not one the plant models (it would overwrite it each step), nor the
+            // bench's pump monitor, and each signal is held once across both lists.
+            const MODELLED: [&str; 16] = ["tar", "vcal", "vpwr", "sccs", "maf", "tp", "ect", "act", "nds", "ego1", "ego2", "ego3", "ego4", "evp", "bp", "map"];
+            let fpm_sig = b_fpm.clone();
+            let mut seen_held: Vec<String> = Vec::new();
+            let mut resolve_held = |w: &mut Walker, key: &str, pairs: &Option<Vec<(String, i64, usize)>>| -> Vec<(Pin, u16)> {
                 let mut out = Vec::new();
                 for (n, v, at) in pairs.iter().flatten() {
+                    if MODELLED.contains(&n.as_str()) || fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n) {
+                        w.add(format!("plant.inputs.{key}"), *at, format!("{n}: the plant drives it already (a modelled role, the bench's pump monitor, or held twice)"));
+                        continue;
+                    }
+                    seen_held.push(n.clone());
                     let pin = sig(n).map(|s| s.pin);
                     let driven = pl_dad.as_ref().is_some_and(|d| d.contains(n));
                     let ok = match pin {
@@ -5813,7 +5831,8 @@ impl<'t> Walker<'t> {
                             };
                             (0..=max).contains(v).then_some(p)
                         }
-                        Some(p @ Pin::PortIn { .. }) => (0..=1).contains(v).then_some(p),
+                        // Not in the DUCE/HLOS window, which answers from its registers.
+                        Some(p @ Pin::PortIn { addr, .. }) if !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr) => (0..=1).contains(v).then_some(p),
                         _ => None,
                     };
                     match ok {

@@ -225,6 +225,31 @@ fn stopping_the_hlos_writes_enters_hlos() {
     assert!(e.out.inj_pw_ms.iter().all(|pw| (pw - width).abs() < 0.05), "{:?}", e.out.inj_pw_ms);
 }
 
+/// A library of FTE1's ledger passed through `edit`, in a temporary folder removed when the guard
+/// drops (a panic included).
+struct EditedLibrary(std::path::PathBuf);
+
+impl Drop for EditedLibrary {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn fte1_edited(tag: &str, edit: impl Fn(&str) -> String) -> (EditedLibrary, std::sync::Arc<eec_emu::ledger::Registry>) {
+    let dir = std::env::temp_dir().join(format!("eec-v4g-{tag}-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let guard = EditedLibrary(dir.clone());
+    std::fs::remove_dir_all(&dir).ok();
+    let folder = dir.join("CDAN4-1ade4466");
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = std::fs::read_to_string(common::corpus().join("CDAN4-1ade4466/ledger.toml")).unwrap();
+    let edited = edit(&text);
+    assert_ne!(edited, text, "the edit changes the ledger");
+    std::fs::write(folder.join("ledger.toml"), edited).unwrap();
+    std::fs::copy(common::corpus().join("CDAN4-1ade4466/code.sig"), folder.join("code.sig")).unwrap();
+    let reg = eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|r| panic!("{r:?}"));
+    (guard, reg)
+}
+
 /// The codes FTE1 has set (pending or stored: a record's state bits or its stored bit), by its own
 /// table (records 0x0900 + 2n, table 1:5942; research/05-hardware-io/boards/eec-v/stored-codes-v4r.md).
 fn fte1_codes_set(s: &Session) -> Vec<String> {
@@ -253,24 +278,13 @@ fn extra_inputs_in_range() {
     }
     let bus = &s.cpu().unwrap().bus;
     assert!((0x0780..0xFC80).contains(&bus.peek16(0x01C4)), "purge flow word 0x{:04X}", bus.peek16(0x01C4));
-    assert_eq!(bus.input_port(0x0F30) & 1, 1, "the pump monitor bit while running (the window's read)");
+    assert_eq!(bus.input_port(0x0F30) & 1, 1, "the pump monitor bit while running (the port the window answers from)");
+    // The held bit goes with the plant (Fable's V4g review: it read 1 with the pump off).
+    s.execute(Command::Plant(PlantKind::None)).unwrap();
+    assert!(s.cpu().unwrap().bus.input_ports.iter().all(|p| p.0 != 0x0F30), "{:?}", s.cpu().unwrap().bus.input_ports);
 
     // The control: FTE1's ledger with its held lists taken out, in a library of its own.
-    let dir = std::env::temp_dir().join(format!("eec-v4g-held-{}", std::process::id()));
-    let folder = dir.join("CDAN4-1ade4466");
-    std::fs::create_dir_all(folder.join("roms")).unwrap();
-    let text = std::fs::read_to_string(common::corpus().join("CDAN4-1ade4466/ledger.toml")).unwrap();
-    let bare: String = text.lines().filter(|l| !l.starts_with("held ") && !l.starts_with("held_running ")).map(|l| format!("{l}\n")).collect();
-    assert_ne!(bare, text, "the ledger holds inputs");
-    std::fs::write(folder.join("ledger.toml"), bare).unwrap();
-    for f in ["code.sig"] {
-        if common::corpus().join("CDAN4-1ade4466").join(f).exists() {
-            std::fs::copy(common::corpus().join("CDAN4-1ade4466").join(f), folder.join(f)).unwrap();
-        }
-    }
-    let reg = eec_emu::ledger::Registry::load_dir(&dir);
-    std::fs::remove_dir_all(&dir).ok();
-    let reg = reg.unwrap_or_else(|r| panic!("{r:?}"));
+    let (_lib, reg) = fte1_edited("held", |t| t.lines().filter(|l| !l.starts_with("held ") && !l.starts_with("held_running ")).map(|l| format!("{l}\n")).collect());
     let mut c = Session::with_registry(reg);
     c.execute(Command::Load { path: "FTE1.BIN".into(), image: common::required(FTE1).unwrap(), layout: None }).unwrap();
     c.execute(Command::Plant(PlantKind::Engine)).unwrap();
@@ -291,24 +305,28 @@ fn extra_inputs_in_range() {
 #[test]
 fn downstream_sensors_follow_the_catalyst() {
     let Some(rom) = common::required(FTE1) else { return };
-    let dir = std::env::temp_dir().join(format!("eec-v4g-post-{}", std::process::id()));
-    let folder = dir.join("CDAN4-1ade4466");
-    std::fs::create_dir_all(&folder).unwrap();
-    let text = std::fs::read_to_string(common::corpus().join("CDAN4-1ade4466/ledger.toml")).unwrap();
-    let text = text
-        .replace("\"purge_flow\"]", "\"purge_flow\", \"ego3\", \"ego4\"]")
-        .replace("\n[bench]", "\nego3 = { pin = \"ext:4\", label = \"FACT\", src = \"x\" }\nego4 = { pin = \"ext:5\", label = \"FACT\", src = \"x\" }\n\n[bench]")
-        .replace("\nheld ", "\nego_post_tau_s = { v = 2.0, label = \"INFERENCE\", src = \"x\" }\nheld ");
-    std::fs::write(folder.join("ledger.toml"), text).unwrap();
-    std::fs::copy(common::corpus().join("CDAN4-1ade4466/code.sig"), folder.join("code.sig")).unwrap();
-    let reg = eec_emu::ledger::Registry::load_dir(&dir);
-    std::fs::remove_dir_all(&dir).ok();
-    let mut s = Session::with_registry(reg.unwrap_or_else(|r| panic!("{r:?}")));
+    let (_lib, reg) = fte1_edited("post", |t| {
+        t.replace("\"purge_flow\"]", "\"purge_flow\", \"ego3\", \"ego4\"]")
+            .replace("\n[bench]", "\nego3 = { pin = \"ext:4\", label = \"FACT\", src = \"x\" }\nego4 = { pin = \"ext:5\", label = \"FACT\", src = \"x\" }\n\n[bench]")
+            .replace("\nheld ", "\nego_post_tau_s = { v = 2.0, label = \"INFERENCE\", src = \"x\" }\nheld ")
+    });
+    let mut s = Session::with_registry(reg);
     s.execute(Command::Load { path: "FTE1.BIN".into(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nhold 2000\nstart\nwait 3\nthrottle 15\nwait 4\n".into()), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
-    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(20.0))).unwrap();
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(10.0))).unwrap();
+    // The catalyst's lag: over 10 s the post-catalyst λ swings less than the exhaust's.
+    let (mut exh_range, mut post_range) = ((f64::MAX, f64::MIN), (f64::MAX, f64::MIN));
+    for _ in 0..200 {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.05))).unwrap();
+        let st = &s.engine().unwrap().state;
+        let (x, p) = (st.lambda_exh[0], st.lambda_post[0]);
+        exh_range = (exh_range.0.min(x), exh_range.1.max(x));
+        post_range = (post_range.0.min(p), post_range.1.max(p));
+    }
+    let (exh_swing, post_swing) = (exh_range.1 - exh_range.0, post_range.1 - post_range.0);
+    assert!(exh_swing > 0.0 && post_swing < 0.5 * exh_swing, "post swing {post_swing} against the exhaust's {exh_swing}");
     let e = s.engine().unwrap();
     let (exh, post) = (e.state.lambda_exh.mean(), e.state.lambda_post.mean());
     assert!(post > 0.5 && (post - exh).abs() < 0.1, "post {post} against the exhaust {exh}");
