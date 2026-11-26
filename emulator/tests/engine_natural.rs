@@ -1,6 +1,7 @@
 //! Naturally aspirated breathing stays as it was (boost plan B1, D2).
 //!
-//! Each naturally aspirated engine runs 60 s (a warm start, idle, a throttle step on the dyno, a
+//! Each naturally aspirated engine (A9L, ANY1, VET1; T4J1 left with B2, when its engine gained
+//! the supercharger) runs 60 s (a warm start, idle, a throttle step on the dyno, a
 //! tip-out, the dyno released) while the engine plant's state is hashed every 100 ms with the
 //! inputs the module reads. The hashes were recorded on the tree before the boost build changed
 //! the plant (B1's first commit) and are pinned: any change to the naturally aspirated path
@@ -61,7 +62,6 @@ fn natural_breathing_is_unchanged() {
         ("GUFB/roms/A9L.bin", 0xcd866fb56dfa75b4u64),
         ("58665f2f/roms/ANY1.bin", 0x46af947efff538f3),
         ("50a1cbf8/roms/VET1.BIN", 0x1dc6f97b5e7bdc10),
-        ("CZAW0-e708e5b1/roms/T4J1.BIN", 0x746942b35e300e9b),
     ];
     let mut got = Vec::new();
     for (rel, want) in runs {

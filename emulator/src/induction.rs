@@ -231,6 +231,159 @@ impl Passthrough {
     }
 }
 
+/// A belt-driven Roots blower after the throttle, with an intercooler and a bypass from the
+/// blower outlet back to its inlet (boost plan B2; model.md §3.2, §5.10). Pressures: filter box
+/// `p_af` (where the MAF sits), blower inlet `p_bi`, blower outlet `p_b` (before the intercooler
+/// core), manifold `p_im`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roots {
+    /// The intake around it: filter, throttle and idle valve, cylinders, exhaust. `intake.v_im`
+    /// is the manifold after the intercooler.
+    pub intake: Passthrough,
+    /// Blower inlet and outlet volumes, m³.
+    pub v_bi: f64,
+    pub v_b: f64,
+    /// Displacement per blower revolution, m³, and blower revolutions per crank revolution.
+    pub v_disp: f64,
+    pub ratio: f64,
+    /// Leakage back through the clearances as an equivalent nozzle area, m² (Cole & D'ath idea).
+    pub leak_area: f64,
+    /// Adiabatic efficiency over the ideal isochoric one (leakage re-heating, friction).
+    pub eta_x: f64,
+    /// Belt and drive efficiency.
+    pub belt_eff: f64,
+    /// Bypass valve: effective area fully open, m²; actuator vacuum (ambient − its source) at
+    /// which it starts to open and is fully open, Pa; its lag, s.
+    pub a_bypass: f64,
+    pub bypass_vac_shut: f64,
+    pub bypass_vac_open: f64,
+    pub bypass_tau: f64,
+    /// Intercooler effectiveness and core restriction coefficient (Δp = c·T·ṁ²/p).
+    pub ic_eff: f64,
+    pub c_ic: f64,
+}
+
+/// A Roots blower's moving state besides its pressures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RootsState {
+    /// Pressures, Pa: filter box, blower inlet, blower outlet, manifold.
+    pub p: [f64; 4],
+    /// Bypass opening 0-1.
+    pub x_bp: f64,
+    /// Blower inlet temperature, K: the throttle's air mixed with the hot bypass return.
+    pub t_bi: f64,
+}
+
+/// What a Roots step reports.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RootsFlows {
+    /// kg/s: through the filter (the MAF), the throttle, the blower (net of leakage), its leakage,
+    /// the bypass (outlet to inlet), the intercooler core, the cylinders.
+    pub filter: f64,
+    pub throttle: f64,
+    pub blower: f64,
+    pub leak: f64,
+    pub bypass: f64,
+    pub core: f64,
+    pub cylinders: f64,
+    /// Blower outlet and charge (after the intercooler) temperatures, K.
+    pub t_b: f64,
+    pub t_im: f64,
+    /// Power the blower takes from the crank, W, and its speed, rev/s.
+    pub power: f64,
+    pub speed: f64,
+    pub p_em: f64,
+}
+
+impl Roots {
+    /// The ideal isochoric efficiency at pressure ratio `pr` (model.md §5.10, INFERENCE):
+    /// (γ/(γ−1))·(Π^((γ−1)/γ) − 1)/(Π − 1); 1 at Π ≤ 1.
+    pub fn eta_iso_ideal(pr: f64) -> f64 {
+        if pr <= 1.0 {
+            return 1.0;
+        }
+        let x = (gas::GAMMA - 1.0) / gas::GAMMA;
+        (pr.powf(x) - 1.0) / (x * (pr - 1.0))
+    }
+
+    /// Outlet temperature for inlet `t_in` K at pressure ratio `pr`.
+    pub fn outlet_temp(&self, t_in: f64, pr: f64) -> f64 {
+        if pr <= 1.0 {
+            return t_in;
+        }
+        let x = (gas::GAMMA - 1.0) / gas::GAMMA;
+        t_in * (1.0 + (pr.powf(x) - 1.0) / (Roots::eta_iso_ideal(pr) * self.eta_x))
+    }
+
+    /// Bypass opening the actuator asks for at `vacuum` Pa (ambient − its source); a vented
+    /// actuator (`vented`) has none and the valve shuts.
+    pub fn bypass_target(&self, vacuum: f64, vented: bool) -> f64 {
+        if vented {
+            return 0.0;
+        }
+        ((vacuum - self.bypass_vac_shut) / (self.bypass_vac_open - self.bypass_vac_shut)).clamp(0.0, 1.0)
+    }
+
+    pub fn flows(&self, c: &Conditions, st: &RootsState, p: &[f64; 4]) -> RootsFlows {
+        let i = &self.intake;
+        let (p_af, p_bi, p_b, p_im) = (p[0], p[1], p[2], p[3]);
+        let filter = restriction_incompressible(i.c_af, c.p_amb, c.t_amb, p_af, 1000.0);
+        let throttle = orifice(i.inlet_area(c), p_af, c.t_amb, p_bi, i.pi_li);
+        let speed = self.ratio * c.rpm / 60.0;
+        let rho_bi = p_bi / (gas::R * st.t_bi);
+        let geometric = rho_bi * self.v_disp * speed;
+        let pr = p_b / p_bi;
+        let t_b = self.outlet_temp(st.t_bi, pr);
+        let leak = if p_b > p_bi {
+            self.leak_area * (2.0 * p_b / (gas::R * t_b) * (p_b - p_bi)).sqrt()
+        } else {
+            -self.leak_area * (2.0 * rho_bi * (p_bi - p_b)).sqrt()
+        };
+        let blower = geometric - leak;
+        let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_b, p_bi, i.pi_li);
+        let core = restriction_incompressible(self.c_ic, p_b, t_b, p_im, 1000.0);
+        let t_im = t_b - self.ic_eff * (t_b - c.t_amb);
+        let m_est = i.ve0 * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
+        let p_em = i.p_em(c, m_est);
+        let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
+        // The blower heats everything its rotors carry: the net flow and the leakage it
+        // re-compresses, i.e. the geometric flow (model.md 5.10: m_b + m_leak).
+        let power = geometric.max(0.0) * gas::CP * (t_b - st.t_bi);
+        RootsFlows { filter, throttle, blower, leak, bypass, core, cylinders, t_b, t_im, power, speed, p_em }
+    }
+
+    /// dp/dt of the four pressures, Pa/s.
+    pub fn derivative(&self, c: &Conditions, st: &RootsState, p: &[f64; 4]) -> [f64; 4] {
+        let f = self.flows(c, st, p);
+        let i = &self.intake;
+        [
+            gas::R * c.t_amb / i.v_af * (f.filter - f.throttle),
+            gas::R * st.t_bi / self.v_bi * (f.throttle + f.bypass - f.blower),
+            gas::R * f.t_b / self.v_b * (f.blower - f.bypass - f.core),
+            gas::R * f.t_im / i.v_im * (f.core - f.cylinders),
+        ]
+    }
+
+    /// One step of `dt` s: the pressures implicitly, then the bypass lag (its actuator vacuum is
+    /// ambient − manifold, `vented` while the solenoid vents it: D7) and the inlet mixing
+    /// temperature from this step's flows.
+    pub fn step(&self, c: &Conditions, st: &mut RootsState, vented: bool, dt: f64) -> RootsFlows {
+        let s0 = *st;
+        st.p = LinearImplicit::<4>::step(st.p, dt, |q| self.derivative(c, &s0, q));
+        let f = self.flows(c, st, &st.p);
+        let target = self.bypass_target(c.p_amb - st.p[3], vented);
+        st.x_bp += (target - st.x_bp) * (1.0 - (-dt / self.bypass_tau).exp());
+        let (m_air, m_hot) = (f.throttle.max(0.0), f.bypass.max(0.0));
+        st.t_bi = if m_air + m_hot > 1e-9 { (m_air * c.t_amb + m_hot * f.t_b) / (m_air + m_hot) } else { c.t_amb };
+        f
+    }
+
+    /// At rest: everything at ambient, the bypass shut (no vacuum), inlet at ambient.
+    pub fn at_rest(c: &Conditions) -> RootsState {
+        RootsState { p: [c.p_amb; 4], x_bp: 0.0, t_bi: c.t_amb }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

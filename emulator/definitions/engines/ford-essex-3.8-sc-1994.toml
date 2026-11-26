@@ -7,7 +7,7 @@
 schema = "engine/1"
 id     = "ford-essex-3.8-sc-1994"
 name   = "Ford 3.8 Essex V6, supercharged, 1994-95 Thunderbird Super Coupe (strategy T4J1)"
-note   = "The engine plant has no boost model: it runs this engine as naturally aspirated, which holds while the supercharger's bypass is open (part load) and not at full load. The ROM decides the cylinders, firing order and banks (FACT); the S-WIKI-* pages give the rest."
+note   = "The engine plant runs this engine with its Eaton M90 Roots blower ([boost]). The ROM decides the cylinders, firing order and banks (FACT); the S-WIKI-* pages give the rest."
 
 [geometry]
 cylinders        = { v = 6, label = "FACT", src = "T4J1 ROM: PIPsC [0xE6F6] = 6 and six injector channels (profile-trace.md sections 1, 5); S-WIKI-ESSEX '90° V6 engine family'" }
@@ -80,7 +80,43 @@ tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-i
 stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
 max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), not this engine's own figure" }
 
+[boost]
+# The Eaton M90 Roots blower after the throttle, its intercooler and the vacuum bypass that LSO 4
+# vents (boost plan B2, D7, D8). Every fit is to T4J1's own calibration (D8) inside the sourced bound.
+kind                      = { v = "roots", label = "FACT", src = "RANGER, SF-BLOW: Eaton M90 Roots supercharger" }
+blower_displacement       = { v = 1.475, unit = "L", label = "FACT", src = "RANGER: M90 1.475 L (90 cu in) per revolution" }
+drive_ratio               = { v = 2.5, label = "INFERENCE", src = "fit inside 2.4-2.6 (WP-ESSEX 2.6; the 1994-95 SC's larger pulley; no published 1994-95 ratio found, B2-R) with leak_area and intercooler_effectiveness, so the module's WOT air 0x037E is 0.92-0.96 of its own WOT reference 0x05C8 / 0.90 at 2000-5000 rpm (boost plan D8, inside 10 %); boost then reads 65-88 kPa (9.5-12.7 psi) against the published 10-12 psi" }
+leak_area                 = { v = 9e-5, unit = "m2", label = "INFERENCE", src = "fit with drive_ratio (D8): the clearances as an equivalent nozzle (model.md 5.10); 1.2e-4 left the WOT air 16 % short, 6e-5 needed 15-19 psi" }
+eta_x                     = { v = 0.72, label = "INFERENCE", src = "fit (D8) within 0.65-0.8 (model.md 5.10, ACO's measured 0.68); checked against Eaton's 65 % adiabatic at 1600-2400 engine rpm (SF-BLOW)" }
+belt_efficiency           = { v = 0.95, label = "INFERENCE", src = "generic 0.93-0.97 (hardware.md 3.2)" }
+bypass_area               = { v = 5.6e-4, unit = "m2", label = "INFERENCE", src = "prototype value (0.8 x 7.0e-4 m2): leaves the blower ratio near 1.25 at closed throttle (model.md 8)" }
+bypass_vacuum_shut        = { v = 3, unit = "inHg", label = "INFERENCE", src = "S-BYP (1993 SC actuator: rod at its stop below 3 inHg vacuum); 1994-95 assumed the same" }
+bypass_vacuum_open        = { v = 8, unit = "inHg", label = "INFERENCE", src = "S-BYP (fully open above 8 inHg); 1994-95 assumed the same" }
+bypass_lag                = { v = 50, unit = "ms", label = "INFERENCE", src = "a 30-100 ms actuator (model.md 5.10)" }
+intercooler_effectiveness = { v = 0.85, label = "INFERENCE", src = "fit (D8) at the top of the 0.6-0.85 band for a front air-to-air cooler (model.md 5.6; WM89-IC: a tube-and-core cooler is fitted, its effectiveness not published): at 0.6 the hot charge (140-176 C) needed 15-19 psi for the same air" }
+intercooler_coefficient   = { v = 4e7, label = "INFERENCE", src = "core restriction coefficient (dp = c T m^2 / p): about 5 kPa at 0.25 kg/s and 170 kPa (model.md 5.2)" }
+filter_coefficient        = { v = 3e7, label = "INFERENCE", src = "prototype value: 2-4 kPa at full flow (model.md 5.2)" }
+filter_box_volume         = { v = 3.0, unit = "L", label = "INFERENCE", src = "prototype value" }
+blower_inlet_volume       = { v = 1.5, unit = "L", label = "INFERENCE", src = "prototype value: throttle-to-rotor plenum" }
+blower_outlet_volume      = { v = 2.0, unit = "L", label = "INFERENCE", src = "blower outlet and the intercooler's inlet tank" }
+manifold_volume           = { v = 4.0, unit = "L", label = "INFERENCE", src = "the plant's manifold volume for every engine (engine.rs manifold_l)" }
+throttle_bore             = { v = 63, unit = "mm", label = "FACT", src = "SF-BLOW: 63 mm throttle body" }
+throttle_cd               = { v = 0.8, label = "INFERENCE", src = "a fully open butterfly (boost plan D8)" }
+idle_valve_area           = { v = 4.57e-5, unit = "m2", label = "INFERENCE", src = "fit (D8's idle rule): with the blower taken out, 800 rpm warm idle at the legacy plant's 30 % valve reads the legacy divider's 24.1 kPa; the 3000 rpm closed-throttle overrun then reads 10.6 kPa against the divider's 7.8 (reported, D8)" }
+closed_leak_area          = { v = 4.57e-6, unit = "m2", label = "INFERENCE", src = "a tenth of the idle valve's, the legacy divider's own ratio (0.01 : 0.10); fit with it" }
+volumetric_efficiency     = { v = 0.8, label = "INFERENCE", src = "the plant's volumetric efficiency for every engine (engine.rs ve)" }
+exhaust_backpressure      = { v = 15, unit = "kPa", label = "INFERENCE", src = "prototype value: 15 kPa above ambient at 0.25 kg/s" }
+exhaust_reference_flow    = { v = 0.25, unit = "kg/s", label = "INFERENCE", src = "prototype value" }
+maf_at                    = { v = "inlet", label = "FACT", src = "WM89-MAF (1989): the meter is in the air duct before the throttle; INFERENCE for 1994-95" }
+act_at                    = { v = "inlet", label = "INFERENCE", src = "BBK instructions (snippet): the sensor is in the inlet tube between the air box and the throttle body" }
+
 [sources]
 S-WIKI-ESSEX   = "https://en.wikipedia.org/wiki/Ford_Essex_V6_engine_(Canadian)"
 S-WIKI-TBIRD10 = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"
 S-XENG         = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"
+RANGER         = "https://www.therangerstation.com/tech/eaton-m62-m90-m112-superchargers/"
+SF-BLOW        = "https://web.archive.org/web/2016/http://www.sccoa.com/articles/blowerbuild.php"
+WM89-IC        = "https://workshop-manuals.com/ford/thunderbird/v6-232_3.8l_sc/powertrain_management/fuel_delivery_and_air_induction/supercharger/intercooler_supercharger/component_information/description_and_operation/"
+WM89-MAF       = "https://workshop-manuals.com/ford/thunderbird/v6-232_3.8l_sc/powertrain_management/fuel_delivery_and_air_induction/air_flow_meter/sensor/component_information/specifications/"
+S-BYP          = "https://www.ebay.com/itm/122742272712"
+WP-ESSEX       = "https://en.wikipedia.org/wiki/Ford_Essex_V6_engine_(Canadian)"

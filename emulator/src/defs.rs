@@ -1104,6 +1104,49 @@ pub struct PlantDef {
     pub max_rpm: f64,
     /// `[boost]`: the charging hardware, when the engine has any (format F4).
     pub boost: Option<BoostKind>,
+    /// A Roots engine's `[boost]` data (with `kind = "roots"`).
+    pub roots: Option<RootsDef>,
+}
+
+/// Where a sensor sits in the intake (`[boost] maf_at`, `act_at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntakeStation {
+    /// Between the filter and the throttle (or the compressor).
+    Inlet,
+    /// After the intercooler: the charge air.
+    ChargeAir,
+}
+
+/// The breathing parts of a Roots engine (`[boost]`, SI). Every field is labelled in the file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RootsDef {
+    pub blower_displacement_m3: f64,
+    pub drive_ratio: f64,
+    pub leak_area_m2: f64,
+    pub eta_x: f64,
+    pub belt_efficiency: f64,
+    pub bypass_area_m2: f64,
+    pub bypass_vacuum_shut_pa: f64,
+    pub bypass_vacuum_open_pa: f64,
+    pub bypass_lag_s: f64,
+    pub intercooler_effectiveness: f64,
+    pub intercooler_coefficient: f64,
+    pub filter_coefficient: f64,
+    pub filter_box_volume_m3: f64,
+    pub blower_inlet_volume_m3: f64,
+    pub blower_outlet_volume_m3: f64,
+    pub manifold_volume_m3: f64,
+    /// Throttle bore and the discharge coefficient of the open plate.
+    pub throttle_bore_m: f64,
+    pub throttle_cd: f64,
+    pub idle_valve_area_m2: f64,
+    pub closed_leak_area_m2: f64,
+    pub volumetric_efficiency: f64,
+    pub compression: f64,
+    pub exhaust_backpressure_pa: f64,
+    pub exhaust_reference_flow_kg_s: f64,
+    pub maf_at: IntakeStation,
+    pub act_at: IntakeStation,
 }
 
 /// What charges an engine (`[boost] kind`).
@@ -1174,6 +1217,14 @@ impl PlantDef {
         if v[8] <= 1.0 {
             n.pr.add("plant.stoich", "must be above 1");
         }
+        let station = |n: &mut Need, path: &str| match n.string(path).as_str() {
+            "inlet" => IntakeStation::Inlet,
+            "charge_air" => IntakeStation::ChargeAir,
+            other => {
+                n.pr.add(path, format!("'{other}' is not inlet or charge_air"));
+                IntakeStation::Inlet
+            }
+        };
         let boost = if doc.field("boost.kind").is_some() {
             match n.string("boost.kind").as_str() {
                 "turbo" => Some(BoostKind::Turbo),
@@ -1186,6 +1237,34 @@ impl PlantDef {
         } else {
             None
         };
+        let roots = (boost == Some(BoostKind::Roots)).then(|| RootsDef {
+            blower_displacement_m3: n.positive("boost.blower_displacement", "m3"),
+            drive_ratio: n.positive("boost.drive_ratio", "1"),
+            leak_area_m2: n.num("boost.leak_area", "m2"),
+            eta_x: n.positive("boost.eta_x", "1"),
+            belt_efficiency: n.positive("boost.belt_efficiency", "1"),
+            bypass_area_m2: n.positive("boost.bypass_area", "m2"),
+            bypass_vacuum_shut_pa: n.num("boost.bypass_vacuum_shut", "Pa"),
+            bypass_vacuum_open_pa: n.num("boost.bypass_vacuum_open", "Pa"),
+            bypass_lag_s: n.positive("boost.bypass_lag", "s"),
+            intercooler_effectiveness: n.num("boost.intercooler_effectiveness", "1"),
+            intercooler_coefficient: n.positive("boost.intercooler_coefficient", "1"),
+            filter_coefficient: n.positive("boost.filter_coefficient", "1"),
+            filter_box_volume_m3: n.positive("boost.filter_box_volume", "m3"),
+            blower_inlet_volume_m3: n.positive("boost.blower_inlet_volume", "m3"),
+            blower_outlet_volume_m3: n.positive("boost.blower_outlet_volume", "m3"),
+            manifold_volume_m3: n.positive("boost.manifold_volume", "m3"),
+            throttle_bore_m: n.positive("boost.throttle_bore", "m"),
+            throttle_cd: n.positive("boost.throttle_cd", "1"),
+            idle_valve_area_m2: n.positive("boost.idle_valve_area", "m2"),
+            closed_leak_area_m2: n.num("boost.closed_leak_area", "m2"),
+            volumetric_efficiency: n.positive("boost.volumetric_efficiency", "1"),
+            compression: n.positive("geometry.compression", "1"),
+            exhaust_backpressure_pa: n.num("boost.exhaust_backpressure", "Pa"),
+            exhaust_reference_flow_kg_s: n.positive("boost.exhaust_reference_flow", "kg/s"),
+            maf_at: station(&mut n, "boost.maf_at"),
+            act_at: station(&mut n, "boost.act_at"),
+        });
         n.done(PlantDef {
             id: doc.id.clone(),
             firing_order,
@@ -1200,6 +1279,7 @@ impl PlantDef {
             tp_wot,
             stoich: v[8],
             max_rpm: v[9],
+            roots,
             boost,
         })
     }

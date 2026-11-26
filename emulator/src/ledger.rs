@@ -1022,6 +1022,9 @@ pub struct EngineProfile {
     /// The idle-air valve's drive: an LSO bit, an HSO channel, a DUCE channel or a device
     /// channel (`signal.isc`).
     pub isc: Pin,
+    /// The boost solenoid's drive (`[plant] boost_solenoid`, format F1): an LSO bit, an HSO
+    /// channel or a DUCE channel; `None` for an engine without one.
+    pub boost_solenoid: Option<Pin>,
     /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each;
     /// `None` for a strategy that names neither (no thermactor air).
     pub am1: Option<Pin>,
@@ -4530,7 +4533,18 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance", "boost_solenoid"], false);
+        // Format F1 (boost plan B2): the signal that drives the boost solenoid, optional.
+        let pl_boost_solenoid = match self.field("plant", plt, plline, "boost_solenoid", false) {
+            None => None,
+            Some(f) => match f.v.as_ref().and_then(Value::as_str) {
+                Some(s) => Some(s.to_string()),
+                None => {
+                    self.add("plant.boost_solenoid", line_of(plt, "boost_solenoid").unwrap_or(plline), "v is a signal name");
+                    None
+                }
+            },
+        };
         let pl_banks: Option<Vec<u8>> = match self.field("plant", plt, plline, "injector_banks", false) {
             None => None,
             Some(f) => match &f.v {
@@ -5059,6 +5073,14 @@ impl<'t> Walker<'t> {
                 p
             });
             let isc = pin_in(self, "isc", &["lso", "hso", "dco", "dev"], "an lso, hso, dco or dev pin");
+            let boost_solenoid = match &pl_boost_solenoid {
+                None => Some(None),
+                Some(n) => {
+                    let p = sig(n).map(|s| s.pin).filter(|p| ["lso", "hso", "dco"].contains(&p.space()));
+                    need(self, c, p.is_some(), "plant.boost_solenoid naming a signal on an lso, hso or dco pin".into());
+                    p.map(Some)
+                }
+            };
             let evr = if sig("evr").is_some() { pin_in(self, "evr", &["lso", "dco"], "an lso or dco pin").map(Some) } else { Some(None) };
             // The thermactor pair is optional, both or neither.
             let (am1, am2) = match (sig("am1").is_some(), sig("am2").is_some()) {
@@ -5233,6 +5255,7 @@ impl<'t> Walker<'t> {
                     },
                     evr: evr?,
                     isc: isc?,
+                    boost_solenoid: boost_solenoid?,
                     am1: am1?,
                     am2: am2?,
                     inj_cylinders: pl_cyls.clone(),

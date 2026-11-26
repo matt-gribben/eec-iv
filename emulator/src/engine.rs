@@ -705,6 +705,37 @@ struct AirOut<'a> {
     rpm: f64,
 }
 
+/// A Roots engine's breathing: one step of the blower's four volumes, its bypass (vented while the
+/// solenoid is on: D7) and inlet mixing; the MAF reads the filter flow (meter before the throttle),
+/// with the meter's 15 ms response.
+#[allow(clippy::too_many_arguments)]
+fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Roots, belt: f64, st: &mut crate::induction::RootsState, vented: bool, a: AirOut<'_>, dt: f64, running: bool) -> BoostOut {
+    let p_amb = cfg.baro_kpa * 1e3;
+    let t_amb = a.act_c + 273.15;
+    if !running {
+        *st = crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb };
+        *a.map_ratio = 1.0;
+        *a.cyl_air_kgh = 0.0;
+        *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+        return BoostOut { map_kpa: p_amb / 1e3, charge_c: a.act_c, ..BoostOut::default() };
+    }
+    let cond = crate::induction::Conditions { p_amb, t_amb, throttle, idle: valve, rpm: a.rpm };
+    let f = parts.step(&cond, st, vented, dt);
+    *a.map_ratio = st.p[3] / p_amb;
+    *a.cyl_air_kgh = f.cylinders * 3600.0;
+    let meter = (f.filter * 3600.0).max(0.0);
+    *a.airflow_kgh += (meter - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+    let w_e = a.rpm * std::f64::consts::PI / 30.0;
+    BoostOut {
+        map_kpa: st.p[3] / 1e3,
+        boost_kpa: (st.p[3] - p_amb) / 1e3,
+        blower_rpm: f.speed * 60.0,
+        bypass: st.x_bp,
+        charge_c: f.t_im - 273.15,
+        drive_torque_nm: if w_e > 1.0 { f.power / (belt * w_e) } else { 0.0 },
+    }
+}
+
 /// A charged engine's breathing: one implicit step of its control volumes (D4). `map_ratio` is
 /// written from the manifold pressure each step so every reader keeps working (D9); the MAF reads
 /// the flow into the filter box, with the meter's 15 ms response.
@@ -736,7 +767,77 @@ fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate:
 pub enum InductionState {
     #[default]
     Natural,
+    /// The intake's parts with no compressor (tests; D8's idle rule).
     Charged(ChargedState),
+    /// A Roots blower's pressures, bypass and inlet temperature.
+    Roots(crate::induction::RootsState),
+}
+
+/// A charged engine's breathing parts, from its engine file's `[boost]`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ChargedParts {
+    Pass(crate::induction::Passthrough),
+    Roots { parts: crate::induction::Roots, belt_efficiency: f64 },
+}
+
+/// What a charged engine's breathing shows (none for a naturally aspirated one).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BoostOut {
+    /// Manifold pressure, kPa absolute, and above ambient (negative is vacuum), kPa.
+    pub map_kpa: f64,
+    pub boost_kpa: f64,
+    /// Blower speed, rpm; bypass opening 0-1; charge-air temperature, °C.
+    pub blower_rpm: f64,
+    pub bypass: f64,
+    pub charge_c: f64,
+    /// Torque the blower's drive takes from the crank, N·m.
+    pub drive_torque_nm: f64,
+}
+
+impl ChargedParts {
+    /// The parts a Roots `[boost]` describes on an engine of `displacement_l` litres.
+    pub fn roots(d: &crate::defs::RootsDef, displacement_l: f64) -> ChargedParts {
+        let intake = crate::induction::Passthrough {
+            v_af: d.filter_box_volume_m3,
+            v_im: d.manifold_volume_m3,
+            c_af: d.filter_coefficient,
+            a_throttle: std::f64::consts::PI / 4.0 * d.throttle_bore_m * d.throttle_bore_m * d.throttle_cd,
+            a_leak: d.closed_leak_area_m2,
+            a_idle: d.idle_valve_area_m2,
+            vd: displacement_l * 1e-3,
+            ve0: d.volumetric_efficiency,
+            rc: d.compression,
+            dp_exh_ref: d.exhaust_backpressure_pa,
+            m_exh_ref: d.exhaust_reference_flow_kg_s,
+            pi_li: 0.99,
+        };
+        ChargedParts::Roots {
+            parts: crate::induction::Roots {
+                intake,
+                v_bi: d.blower_inlet_volume_m3,
+                v_b: d.blower_outlet_volume_m3,
+                v_disp: d.blower_displacement_m3,
+                ratio: d.drive_ratio,
+                leak_area: d.leak_area_m2,
+                eta_x: d.eta_x,
+                belt_eff: d.belt_efficiency,
+                a_bypass: d.bypass_area_m2,
+                bypass_vac_shut: d.bypass_vacuum_shut_pa,
+                bypass_vac_open: d.bypass_vacuum_open_pa,
+                bypass_tau: d.bypass_lag_s,
+                ic_eff: d.intercooler_effectiveness,
+                c_ic: d.intercooler_coefficient,
+            },
+            belt_efficiency: d.belt_efficiency,
+        }
+    }
+
+    fn at_rest(&self, p_amb: f64, t_amb: f64) -> InductionState {
+        match self {
+            ChargedParts::Pass(_) => InductionState::Charged(ChargedState::at_rest(p_amb)),
+            ChargedParts::Roots { .. } => InductionState::Roots(crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb }),
+        }
+    }
 }
 
 /// A charged engine's breathing state, SI.
@@ -757,6 +858,10 @@ impl ChargedState {
 /// What the simulator measured on the module's outputs.
 #[derive(Clone, Debug, Default)]
 pub struct EngineOutputs {
+    /// A charged engine's breathing (none for a naturally aspirated one).
+    pub boost: Option<BoostOut>,
+    /// The boost solenoid's duty over the last step, 0-1 (`[plant] boost_solenoid`).
+    pub boost_duty: f64,
     /// Advance the latest coil firing happened at, degrees BTDC. For TFI, the SPOUT rising edge
     /// against the PIP that precedes it (research §5.5), or the PIP rise on LOS. `None` until
     /// the first firing.
@@ -878,7 +983,7 @@ pub struct EngineSim {
     pub cfg: EngineConfig,
     /// The charged engine's breathing parts; `None` for a naturally aspirated one, which breathes
     /// through the legacy divider (D2).
-    charged: Option<crate::induction::Passthrough>,
+    charged: Option<ChargedParts>,
     pub ctl: EngineControls,
     pub state: EngineState,
     pub out: EngineOutputs,
@@ -1020,6 +1125,9 @@ impl EngineSim {
             // writes in between would make the line flicker.
             let fpm_driven = matches!(r.bench().fpm.as_ref().map(|f| f.line), Some(crate::ledger::FpmLine::Ad { channel, .. }) if r.engine().driven_ad >> channel & 1 == 1);
             let mut e = EngineSim::new(EngineConfig::with_engine(r, &k));
+            if let Some(d) = &k.roots {
+                e.set_charged(ChargedParts::roots(d, k.displacement_l));
+            }
             if fpm_driven {
                 e.bench.fpm = false;
             }
@@ -1064,8 +1172,8 @@ impl EngineSim {
     /// A charged engine's pressures back to ambient (the engine stopped with the key: D9). Not in
     /// `enter`, so the mode table is untouched.
     fn rest_induction(&mut self) {
-        if let InductionState::Charged(c) = &mut self.state.induction {
-            *c = ChargedState::at_rest(self.cfg.baro_kpa * 1e3);
+        if let Some(parts) = &self.charged {
+            self.state.induction = parts.at_rest(self.cfg.baro_kpa * 1e3, self.state.act_c + 273.15);
         }
     }
 
@@ -1073,9 +1181,19 @@ impl EngineSim {
     /// file's `[boost]` selects (B2, B3); tests reach it directly.
     #[doc(hidden)]
     pub fn with_induction(mut self, parts: crate::induction::Passthrough) -> EngineSim {
-        self.charged = Some(parts);
-        self.state.induction = InductionState::Charged(ChargedState::at_rest(self.cfg.baro_kpa * 1e3));
+        self.set_charged(ChargedParts::Pass(parts));
         self
+    }
+
+    /// Fit the charged breathing parts `parts` (an engine file's `[boost]`).
+    pub fn set_charged(&mut self, parts: ChargedParts) {
+        self.state.induction = parts.at_rest(self.cfg.baro_kpa * 1e3, self.state.act_c + 273.15);
+        self.charged = Some(parts);
+    }
+
+    /// The charged breathing parts, if any.
+    pub fn charged(&self) -> Option<&ChargedParts> {
+        self.charged.as_ref()
     }
 
     /// Off, cranking or running.
@@ -1437,7 +1555,12 @@ impl EngineSim {
                 self.pulse_overruns += 1;
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
-            if recent {
+            // An injector held open for a whole cycle (the module asks for more than a cycle of
+            // fuel, so no pulse ends in it) flows for the whole cycle: static, not cut.
+            let held_open = p.hso_pins >> ch & 1 == 1 && (now.saturating_sub(r.last_set) as f64) >= cycle;
+            if held_open {
+                self.fuel_step[bank] += self.cfg.injector_grams((cycle / sps - dead).max(0.0)); // per engine cycle
+            } else if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
                 let n = log.ended.len();
                 let topped_up = match (n >= 3).then(|| (log.ended[n - 1].0, log.ended[n - 2], log.ended[n - 3].0)) {
@@ -1482,6 +1605,19 @@ impl EngineSim {
             Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
         };
+        // D5: the boost solenoid's share of the step, exactly: an LSO bit's high time (read here,
+        // beside ISC and EVR, before the totals clear), an HSO channel's high time in the step
+        // from its edges, a DUCE channel's duty.
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+        self.out.boost_duty = match prof.boost_solenoid {
+            Some(Pin::Lso(b)) => {
+                let h = self.lso_high[b as usize] as f64 / STEP_STATES as f64;
+                h.min(1.0)
+            }
+            Some(Pin::Hso(ch)) => cpu.bus.periph.hso_edges.get(ch as usize).map_or(0.0, |ring| ring.high_between(now.saturating_sub(STEP_STATES), now).0 as f64 / STEP_STATES as f64),
+            Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
+            _ => 0.0,
+        };
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
@@ -1516,10 +1652,15 @@ impl EngineSim {
 
         // Air: the legacy divider for a naturally aspirated engine, the charged path's control
         // volumes for one with a `[boost]`.
+        let vented = self.out.boost_duty > 0.5;
         match (&self.charged, &mut s.induction) {
-            (Some(parts), InductionState::Charged(c)) => {
+            (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
                 breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
+            }
+            (Some(ChargedParts::Roots { parts, belt_efficiency }), InductionState::Roots(st)) => {
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
+                self.out.boost = Some(breathe_roots(cfg, ctl.throttle, valve, parts, *belt_efficiency, st, vented, a, dt, running));
             }
             _ => breathe_natural(cfg, ctl.throttle, valve, s, dt, running),
         }
@@ -1581,7 +1722,10 @@ impl EngineSim {
         // cylinders). Nothing burns once no cylinder has fired for 0.1 s or one and a half
         // cylinder events, whichever is longer. With every cylinder firing at one advance this is
         // the mean-value figure for that advance.
-        let mbt = 25.0 + 15.0 * (1.0 - s.map_ratio);
+        // D11: above 1 bar the charged engines' MBT falls 3° per bar (INFERENCE stopgap until
+        // EP4); a naturally aspirated engine keeps the legacy line.
+        let charged = self.charged.is_some();
+        let mbt = if charged { 25.0 + 15.0 * (1.0 - s.map_ratio).max(0.0) - 3.0 * (s.map_ratio - 1.0).max(0.0) } else { 25.0 + 15.0 * (1.0 - s.map_ratio) };
         let n_cyl = self.cyl_spark.len().max(1);
         let cycle_states = if running { 120.0 / s.rpm * sps } else { 0.0 };
         let fresh = (1.5 * cycle_states).max(0.1 * sps) as u64;
@@ -1602,7 +1746,12 @@ impl EngineSim {
         let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
-        let loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+        let mut loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+        // D11: a blower's drive torque is a further loss (its pumping is in p_em − p_im already
+        // through map_ratio's line, kept for the charged path as for the natural one).
+        if let Some(b) = &self.out.boost {
+            loss += b.drive_torque_nm;
+        }
         s.torque_nm = combustion - loss;
         let free = s.mode != EngineMode::Crank && !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
