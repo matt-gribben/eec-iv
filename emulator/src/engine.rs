@@ -294,8 +294,8 @@ pub struct IgnitionSource {
     pub calibration: Option<IgnitionKind>,
 }
 
-/// Vehicle and engine constants: a ledger's engine profile on the engine its application links to,
-/// in a 1989-93 Mustang 5.0's vehicle ([`EngineConfig::for_ledger`]).
+/// Vehicle and engine constants: a ledger's engine profile on the engine and the vehicle its
+/// application links to ([`EngineConfig::for_ledger`]).
 #[derive(Clone, Debug)]
 pub struct EngineConfig {
     /// The strategy's ledger: its engine profile says where the module is wired and how it reads
@@ -391,10 +391,6 @@ impl EngineConfig {
     }
 }
 
-/// The engine a ledger's `[application.*] engine` link names, as the plant runs it: its engine
-/// file's `[geometry]` and `[plant]` ([`PlantDef`]), loaded when the plant is built. The file is
-/// found up the folders from the ledger's own file, then from the working folder. A ledger with
-/// no link, or whose linked file has no `[plant]`, gets no engine plant.
 /// The vehicle the first application that links one names (`[application.*] vehicle_def`), read
 /// from a definitions folder above the ledger (or the working folder); `None` with no link.
 pub fn vehicle_def_for(l: &StrategyLedger) -> Result<Option<std::sync::Arc<crate::defs::VehicleDef>>, crate::defs::DefFileError> {
@@ -404,6 +400,10 @@ pub fn vehicle_def_for(l: &StrategyLedger) -> Result<Option<std::sync::Arc<crate
     crate::defs::VehicleDef::find(&near, id).map(|v| Some(std::sync::Arc::new(v)))
 }
 
+/// The engine a ledger's `[application.*] engine` link names, as the plant runs it: its engine
+/// file's `[geometry]` and `[plant]` ([`PlantDef`]), loaded when the plant is built. The file is
+/// found up the folders from the ledger's own file, then from the working folder. A ledger with
+/// no link, or whose linked file has no `[plant]`, gets no engine plant.
 pub fn plant_def_for(l: &StrategyLedger) -> Result<std::sync::Arc<PlantDef>, EngineFileError> {
     let ids: Vec<&str> = l.description.applications.iter().filter_map(|a| a.engine()).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -419,11 +419,11 @@ pub fn plant_def_for(l: &StrategyLedger) -> Result<std::sync::Arc<PlantDef>, Eng
 }
 
 impl EngineConfig {
-    /// `l`'s profile on its engine and the default vehicle: the I/O map, the MAF unit (the MAF
-    /// curve's Y scale) and the EGO input polarity from the profile; the geometry, displacement
-    /// and injectors from the engine its `[application.*] engine` link names
-    /// ([`plant_def_for`]); the remaining engine, hardware and vehicle values are
-    /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
+    /// `l`'s profile on its engine and its vehicle: the I/O map, the MAF unit (the MAF curve's Y
+    /// scale) and the EGO input polarity from the profile; the geometry, displacement and
+    /// injectors from the engine its `[application.*] engine` link names ([`plant_def_for`]); the
+    /// car from its `vehicle_def` link ([`vehicle_def_for`]; none without one); the remaining
+    /// engine and hardware values are the plant's generic stand-ins.
     pub fn for_ledger(l: LedgerRef) -> Result<EngineConfig, EngineFileError> {
         let k = plant_def_for(l.ledger())?;
         let vehicle = vehicle_def_for(l.ledger()).map_err(EngineFileError::Vehicle)?;

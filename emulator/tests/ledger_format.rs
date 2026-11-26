@@ -2241,3 +2241,16 @@ fn dcl_page_0f00_on_an_8065() {
     let e = s.execute(eec_emu::session::Command::DclAttach).unwrap_err();
     assert!(e.contains("CART page 0x0F00 is not this machine's (0x0900)"), "{e}");
 }
+
+/// EEC-V V4b (review): the phase capability needs the reader's `no_pip` and `stalling`
+/// predicates; an unknown test name, or an item with no test, is refused.
+#[test]
+fn phase_predicates_are_checked() {
+    let t = text();
+    let line = |name: &str| t.lines().find(|l| l.contains(&format!("test = \"{name}\""))).unwrap().to_string();
+    let no_pip: String = t.lines().filter(|l| !l.contains("test = \"no_pip\"")).map(|l| format!("{l}\n")).collect();
+    refused(&no_pip, "capability.phase", "test = \"no_pip\"");
+    refused(&edit(t, &line("stalling"), ""), "capability.phase", "test = \"stalling\"");
+    refused(&edit(t, "test = \"koeo\"", "test = \"koe\""), "phase.predicates[0].test", "unknown test \"koe\"");
+    refused(&edit(t, "{ test = \"koer\",            need = \"ram.vip_self_test\" }", "{ test = \"koer\" }"), "phase.predicates[1]", "one test");
+}

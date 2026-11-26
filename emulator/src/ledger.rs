@@ -5786,6 +5786,13 @@ impl<'t> Walker<'t> {
             }
             let chain = phase_chain.filter(|c| !c.is_empty());
             need(self, Capability::Phase, chain.is_some(), "a phase.chain of the closed-loop tests in ROM order".into());
+            // The reader's no-PIP and stalling tests are the strategy's own; without them it would
+            // never show the key-on, prime or stalling phase. The self-test and region tests may be
+            // left out (no self-test phase; part throttle).
+            let preds = phase_predicates.as_deref().unwrap_or_default();
+            for name in ["no_pip", "stalling"] {
+                need(self, Capability::Phase, preds.iter().any(|p| p.reason == name), format!("a phase.predicates item with test = \"{name}\""));
+            }
             match chain {
                 Some(chain) if whole => Some(PhaseMap { roles, chain, predicates: phase_predicates.unwrap_or_default() }),
                 _ => None,

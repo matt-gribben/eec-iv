@@ -20,7 +20,7 @@
 //! expect codes 11 10 11
 //! ```
 //!
-//! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0-5`,
+//! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0|n` (n up to the vehicle's gears),
 //! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `ambient C`,
 //! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `key off|acc|on` (also `run`,
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
@@ -476,11 +476,12 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
             "rpm" => Action::Set { what: Ramp::Rpm, to: control_value(line, words.get(1).copied(), Control::Rpm)?, over: parse_over(line, &words[2..])? },
             "gear" => match words.get(1).copied() {
                 Some("N" | "n" | "neutral" | "0") => Action::Gear(0),
+                // Any forward gear parses; the run refuses one past the vehicle's last.
                 Some(g) => match g.parse::<u8>() {
-                    Ok(g @ 1..=5) => Action::Gear(g),
-                    _ => return Err(err(format!("gear '{g}': use N or 1-5"))),
+                    Ok(g @ 1..) => Action::Gear(g),
+                    _ => return Err(err(format!("gear '{g}': use N or a gear number"))),
                 },
-                None => return Err(err("missing gear (N or 1-5)".into())),
+                None => return Err(err("missing gear (N or a gear number)".into())),
             },
             "hold" => match words.get(1).copied() {
                 Some("off") => Action::Hold(None),
@@ -1481,7 +1482,7 @@ mod tests {
             ("end\n", 1, "without 'repeat'"),
             ("expect rpm ~ 3\n", 1, "unknown comparison"),
             ("expect not rpm\n", 1, "only applies to flags"),
-            ("gear 7\n", 1, "N or 1-5"),
+            ("gear X\n", 1, "N or a gear number"),
             ("fly\n", 1, "unknown step"),
         ] {
             let e = parse(text).unwrap_err();

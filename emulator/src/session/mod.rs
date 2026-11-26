@@ -1249,6 +1249,7 @@ impl Session {
         let engine = match (kind, &ledger) {
             (PlantKind::Engine, Some(l)) if self.st().plant.kind() != kind => {
                 crate::engine::plant_def_for(l).map_err(|e| format!("plant engine: {e}"))?;
+                crate::engine::vehicle_def_for(l).map_err(|e| format!("plant engine: the vehicle: {e}"))?;
                 EngineSim::for_ledger(l)
             }
             _ => None,
