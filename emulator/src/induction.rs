@@ -266,6 +266,9 @@ pub struct Roots {
     pub bypass_vac_shut: f64,
     pub bypass_vac_open: f64,
     pub bypass_tau: f64,
+    /// Heat the casing and ducts pass outside, W/K of each volume's gas above ambient (`None`:
+    /// none).
+    pub heat_loss: Option<f64>,
     /// Intercooler effectiveness and core restriction coefficient (Δp = c·T·ṁ²/p).
     pub ic_eff: f64,
     pub c_ic: f64,
@@ -278,8 +281,12 @@ pub struct RootsState {
     pub p: [f64; 4],
     /// Bypass opening 0-1.
     pub x_bp: f64,
-    /// Blower inlet temperature, K: the throttle's air mixed with the hot bypass return.
+    /// Blower inlet temperature, K: the inlet volume's gas, the throttle's air mixed with the
+    /// hot bypass return.
     pub t_bi: f64,
+    /// Blower outlet temperature, K: the outlet volume's gas, which the blower's delivery mixes
+    /// into (on a tip-out the delivery is a little very hot gas, which hardly moves it).
+    pub t_bo: f64,
 }
 
 /// What a Roots step reports.
@@ -294,8 +301,11 @@ pub struct RootsFlows {
     pub bypass: f64,
     pub core: f64,
     pub cylinders: f64,
-    /// Blower outlet and charge (after the intercooler) temperatures, K.
+    /// The blower's delivery temperature (its isochoric compression of the inlet gas), the outlet
+    /// volume's (what the bypass and the intercooler take) and the charge after the
+    /// intercooler, K.
     pub t_b: f64,
+    pub t_bo: f64,
     pub t_im: f64,
     /// Power the blower takes from the crank, W, and its speed, rev/s.
     pub power: f64,
@@ -343,21 +353,22 @@ impl Roots {
         let pr = p_b / p_bi;
         let t_b = self.outlet_temp(st.t_bi, pr);
         let leak = if p_b > p_bi {
-            self.leak_area * (2.0 * p_b / (gas::R * t_b) * (p_b - p_bi)).sqrt()
+            self.leak_area * (2.0 * p_b / (gas::R * st.t_bo) * (p_b - p_bi)).sqrt()
         } else {
             -self.leak_area * (2.0 * rho_bi * (p_bi - p_b)).sqrt()
         };
         let blower = geometric - leak;
-        let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_b, p_bi, i.pi_li);
-        let core = restriction_incompressible(self.c_ic, p_b, t_b, p_im, 1000.0);
-        let t_im = t_b - self.ic_eff * (t_b - c.t_cool);
+        let t_bo = st.t_bo;
+        let bypass = orifice(self.a_bypass * st.x_bp, p_b, t_bo, p_bi, i.pi_li);
+        let core = restriction_incompressible(self.c_ic, p_b, t_bo, p_im, 1000.0);
+        let t_im = t_bo - self.ic_eff * (t_bo - c.t_cool);
         let m_est = i.ve0 * i.vd * c.rpm / 120.0 * p_im / (gas::R * t_im);
         let p_em = i.p_em(c, m_est);
         let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_im, p_em) } else { 0.0 };
         // The blower heats everything its rotors carry: the net flow and the leakage it
         // re-compresses, i.e. the geometric flow (model.md 5.10: m_b + m_leak).
         let power = geometric.max(0.0) * gas::CP * (t_b - st.t_bi);
-        RootsFlows { filter, throttle, blower, leak, bypass, core, cylinders, t_b, t_im, power, speed, p_em }
+        RootsFlows { filter, throttle, blower, leak, bypass, core, cylinders, t_b, t_bo, t_im, power, speed, p_em }
     }
 
     /// dp/dt of the four pressures, Pa/s.
@@ -367,28 +378,37 @@ impl Roots {
         [
             gas::R * c.t_amb / i.v_af * (f.filter - f.throttle),
             gas::R * st.t_bi / self.v_bi * (f.throttle + f.bypass - f.blower),
-            gas::R * f.t_b / self.v_b * (f.blower - f.bypass - f.core),
+            gas::R * f.t_bo / self.v_b * (f.blower - f.bypass - f.core),
             gas::R * f.t_im / i.v_im * (f.core - f.cylinders),
         ]
     }
 
     /// One step of `dt` s: the pressures implicitly, then the bypass lag (its actuator vacuum is
-    /// ambient − manifold, `vented` while the solenoid vents it: D7) and the inlet mixing
-    /// temperature from this step's flows.
+    /// ambient − manifold, `vented` while the solenoid vents it: D7) and the two volumes'
+    /// temperatures, each its gas mixed with this step's inflows by mass (implicit, so a large
+    /// inflow cannot overshoot).
     pub fn step(&self, c: &Conditions, st: &mut RootsState, vented: bool, dt: f64) -> RootsFlows {
         let s0 = *st;
         st.p = LinearImplicit::<4>::step(st.p, dt, |q| self.derivative(c, &s0, q));
         let f = self.flows(c, st, &st.p);
         let target = self.bypass_target(c.p_amb - st.p[3], vented);
         st.x_bp += (target - st.x_bp) * (1.0 - (-dt / self.bypass_tau).exp());
-        let (m_air, m_hot) = (f.throttle.max(0.0), f.bypass.max(0.0));
-        st.t_bi = if m_air + m_hot > 1e-9 { (m_air * c.t_amb + m_hot * f.t_b) / (m_air + m_hot) } else { c.t_amb };
+        // Mass-weighted, with the casing's loss to ambient as one more "inflow" at ambient.
+        let loss = self.heat_loss.unwrap_or(0.0) / gas::CP;
+        let mix = |t: f64, m_vol: f64, ins: &[(f64, f64)]| {
+            let (m, h) = ins.iter().fold((m_vol + loss * dt, m_vol * t + loss * dt * c.t_amb), |(m, h), &(q, ti)| (m + q * dt, h + q * dt * ti));
+            h / m
+        };
+        let m_bi = st.p[1] * self.v_bi / (gas::R * st.t_bi);
+        let m_bo = st.p[2] * self.v_b / (gas::R * st.t_bo);
+        st.t_bi = mix(st.t_bi, m_bi, &[(f.throttle.max(0.0), c.t_amb), (f.bypass.max(0.0), st.t_bo)]);
+        st.t_bo = mix(st.t_bo, m_bo, &[(f.blower.max(0.0), f.t_b)]);
         f
     }
 
     /// At rest: everything at ambient, the bypass shut (no vacuum), inlet at ambient.
     pub fn at_rest(c: &Conditions) -> RootsState {
-        RootsState { p: [c.p_amb; 4], x_bp: 0.0, t_bi: c.t_amb }
+        RootsState { p: [c.p_amb; 4], x_bp: 0.0, t_bi: c.t_amb, t_bo: c.t_amb }
     }
 }
 
@@ -864,6 +884,7 @@ mod tests {
         let r = Roots {
             intake: sample(), v_bi: 1.5e-3, v_b: 2e-3, v_disp: 1.475e-3, ratio: 2.5, leak_area: 9e-5, eta_x: 0.68,
             belt_eff: 0.95, a_bypass: 5.6e-4, bypass_vac_shut: 10.16e3, bypass_vac_open: 27.09e3, bypass_tau: 0.05, ic_eff: 0.85, c_ic: 4e7,
+            heat_loss: None,
         };
         let pr = (101.3 + 70.0) / 101.3;
         let t_out = r.outlet_temp(308.15, pr) - 273.15;

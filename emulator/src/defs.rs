@@ -84,6 +84,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "mg" => ("kg", 1e-6, 0.0),
         "W" => ("W", 1.0, 0.0),
         "kW" => ("W", 1e3, 0.0),
+        "W/K" => ("W/K", 1.0, 0.0),
         "hp" => ("W", 745.699_871_582_270_2, 0.0),
         "PS" => ("W", 735.498_75, 0.0),
         "N*m" => ("N*m", 1.0, 0.0),
@@ -1142,6 +1143,10 @@ pub struct RootsDef {
     pub bypass_vacuum_shut_pa: f64,
     pub bypass_vacuum_open_pa: f64,
     pub bypass_lag_s: f64,
+    /// Heat the blower's casing and ducts pass to the air outside, per kelvin of its inlet and
+    /// outlet gas above ambient, W/K; absent, none (each volume then holds what the blower and
+    /// the bypass put in).
+    pub blower_heat_loss_w_per_k: Option<f64>,
     pub intercooler_effectiveness: f64,
     pub intercooler_coefficient: f64,
     pub filter_coefficient: f64,
@@ -1321,6 +1326,7 @@ impl PlantDef {
             bypass_vacuum_shut_pa: n.num("boost.bypass_vacuum_shut", "Pa"),
             bypass_vacuum_open_pa: n.num("boost.bypass_vacuum_open", "Pa"),
             bypass_lag_s: n.positive("boost.bypass_lag", "s"),
+            blower_heat_loss_w_per_k: n.opt_positive("boost.blower_heat_loss", "W/K"),
             intercooler_effectiveness: n.num("boost.intercooler_effectiveness", "1"),
             intercooler_coefficient: n.positive("boost.intercooler_coefficient", "1"),
             filter_coefficient: n.positive("boost.filter_coefficient", "1"),

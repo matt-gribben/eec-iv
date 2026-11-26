@@ -93,6 +93,7 @@ bypass_area               = { v = 5.6e-4, unit = "m2", label = "INFERENCE", src 
 bypass_vacuum_shut        = { v = 3, unit = "inHg", label = "INFERENCE", src = "S-BYP (1993 SC actuator: rod at its stop below 3 inHg vacuum); 1994-95 assumed the same" }
 bypass_vacuum_open        = { v = 8, unit = "inHg", label = "INFERENCE", src = "S-BYP (fully open above 8 inHg); 1994-95 assumed the same" }
 bypass_lag                = { v = 50, unit = "ms", label = "INFERENCE", src = "a 30-100 ms actuator (model.md 5.10)" }
+blower_heat_loss          = { v = 10, unit = "W/K", label = "INFERENCE", src = "the blower case and its ducts to the air under the bonnet: about 1 m2 of aluminium at about 10 W/m2K of natural convection (boost B6, from the numerics review: without it the bypass loop on a closed-throttle overrun heats the blower inlet to 465 K at 5000 rpm; with it 330 K, full throttle 1 K cooler)" }
 intercooler_effectiveness = { v = 0.85, label = "INFERENCE", src = "fit (D8) at the top of the 0.6-0.85 band for a front air-to-air cooler (model.md 5.6; WM89-IC: a tube-and-core cooler is fitted, its effectiveness not published): at 0.6 the hot charge (140-176 C) needed 15-19 psi for the same air" }
 intercooler_coefficient   = { v = 4e7, label = "INFERENCE", src = "core restriction coefficient (dp = c T m^2 / p): about 5 kPa at 0.25 kg/s and 170 kPa (model.md 5.2)" }
 filter_coefficient        = { v = 3e7, label = "INFERENCE", src = "prototype value: 2-4 kPa at full flow (model.md 5.2)" }

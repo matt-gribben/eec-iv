@@ -713,7 +713,7 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
     let p_amb = cfg.baro_kpa * 1e3;
     let t_amb = a.act_c + 273.15;
     if !running {
-        *st = crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb };
+        *st = crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb, t_bo: t_amb };
         *a.map_ratio = 1.0;
         *a.cyl_air_kgh = 0.0;
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
@@ -895,6 +895,7 @@ impl ChargedParts {
                 bypass_vac_shut: d.bypass_vacuum_shut_pa,
                 bypass_vac_open: d.bypass_vacuum_open_pa,
                 bypass_tau: d.bypass_lag_s,
+                heat_loss: d.blower_heat_loss_w_per_k,
                 ic_eff: d.intercooler_effectiveness,
                 c_ic: d.intercooler_coefficient,
             },
@@ -971,7 +972,7 @@ impl ChargedParts {
     fn at_rest(&self, p_amb: f64, t_amb: f64) -> InductionState {
         match self {
             ChargedParts::Pass(_) => InductionState::Charged(ChargedState::at_rest(p_amb)),
-            ChargedParts::Roots { .. } => InductionState::Roots(crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb }),
+            ChargedParts::Roots { .. } => InductionState::Roots(crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb, t_bo: t_amb }),
             ChargedParts::Turbo { .. } => {
                 let c = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle: 0.0, idle: 0.0, rpm: 0.0 };
                 InductionState::Turbo(crate::induction::Turbo::at_rest(&c))

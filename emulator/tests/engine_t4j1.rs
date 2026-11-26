@@ -935,3 +935,36 @@ fn t4j1_has_no_map_sensor_to_unplug() {
     assert_eq!(run.failed, 1, "{:?}", run.log);
     assert!(run.log.iter().any(|l| l.text.contains("reads no MAP sensor")), "{:?}", run.log);
 }
+
+/// Boost B6 (the numerics review): a tip-out from full throttle at 3000 and 5000 rpm. The blower
+/// keeps pumping a collapsing inlet, so its delivery is a little very hot gas; mixed by mass into
+/// the outlet volume (and both volumes losing heat through the casing, the engine file's
+/// `blower_heat_loss`) the charge air stays bounded, and on the closed-throttle overrun that
+/// follows the bypass loop settles near ambient instead of heating without limit. Before the fix
+/// the delivery temperature itself fed the intercooler: 4828 K at 5000 rpm, the charge 979 K, and
+/// the overrun inlet 465 K.
+#[test]
+fn t4j1_blower_temperatures_stay_bounded_on_a_tip_out() {
+    use eec_emu::engine::ChargedParts;
+    use eec_emu::induction::{Conditions, Roots};
+    let e = engine();
+    let Some(ChargedParts::Roots { parts, .. }) = e.charged() else { panic!("the 3.8 SC is a Roots engine") };
+    assert!(parts.heat_loss.is_some(), "the Essex file's blower_heat_loss");
+    for rpm in [3000.0, 5000.0] {
+        let wot = Conditions { p_amb: 101.3e3, t_amb: 300.0, t_cool: 300.0, throttle: 1.0, idle: 0.3, rpm };
+        let mut st = Roots::at_rest(&wot);
+        for _ in 0..5000 {
+            parts.step(&wot, &mut st, true, 1e-3);
+        }
+        let shut = Conditions { throttle: 0.0, ..wot };
+        let (mut outlet, mut charge) = (0.0f64, 0.0f64);
+        for _ in 0..5000 {
+            let f = parts.step(&shut, &mut st, false, 1e-3);
+            outlet = outlet.max(f.t_bo);
+            charge = charge.max(f.t_im);
+        }
+        eprintln!("{rpm} rpm tip-out: outlet peak {outlet:.0} K, charge peak {charge:.0} K; overrun inlet {:.0} K, outlet {:.0} K", st.t_bi, st.t_bo);
+        assert!(charge < 400.0 && outlet < 800.0, "{rpm} rpm: the charge {charge:.0} K, the outlet {outlet:.0} K");
+        assert!(st.t_bi < 345.0 && st.t_bo < 390.0, "{rpm} rpm: the overrun loop near ambient: {:.0} / {:.0} K", st.t_bi, st.t_bo);
+    }
+}
