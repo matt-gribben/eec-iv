@@ -3560,8 +3560,8 @@ src   = "vet1-definition/profile-trace.md section 8 (0x44 in KOEO: bit 6 with bi
 name  = "Self_test"
 addr  = "0x002A"
 bit   = 5
-label = "FACT"
-src   = "vet1-definition/profile-trace.md section 8 (0x44 in KOEO: bit 6 with bit 2; runs koeo_sti480 and koeo_ad11_600)"
+label = "INFERENCE"
+src   = "vet1-definition/profile-trace.md section 8: the runs saw KOEO only (0x44: bit 6 with bit 2); bit 5 for KOER is A9L's VIP layout, which VET1 follows for KOEO"
 
 [ram.fmem]
 name   = "Fmem flags"
