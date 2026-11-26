@@ -65,6 +65,9 @@ fn line_h(size: f32) -> f32 {
     size * 1.25
 }
 
+/// A small dial narrower than this, px, numbers its scale at the note size.
+const COMPACT: f32 = 130.0;
+
 /// Numerals sit on this fraction of the radius.
 const NUMERAL_R: f32 = 0.64;
 /// The caption's centre above the hub, and the readout's top below it, as fractions of the radius.
@@ -90,7 +93,13 @@ impl Gauge {
 
     /// Where the text goes, on the type scale of a large or a small dial.
     pub fn layout(&self, t: &Tokens) -> Layout {
-        let (numeral_px, caption_px, readout_px) = if self.large { (t.t_display_m, t.t_ui, t.t_display_l) } else { (t.t_ui, t.t_note, t.t_display_s) };
+        // A small dial under COMPACT px across (seven in the narrowest windows) sets its numerals,
+        // caption and readout a step smaller, so the text clears the numerals and fits the dial.
+        let compact = !self.large && self.size < COMPACT;
+        let numeral_small = if compact { t.t_note } else { t.t_ui };
+        let caption_small = if compact { t.t_micro } else { t.t_note };
+        let readout_small = if compact { t.t_title } else { t.t_display_s };
+        let (numeral_px, caption_px, readout_px) = if self.large { (t.t_display_m, t.t_ui, t.t_display_l) } else { (numeral_small, caption_small, readout_small) };
         let r = self.size / 2.0;
         let n = self.majors();
         let numerals = (0..=n)

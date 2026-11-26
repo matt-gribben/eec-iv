@@ -76,6 +76,10 @@ pub const NO_LAMP: &str = "No lamp output for this strategy";
 /// (the Sequential lamps where no flag says sequential fuel is in sync): drawn disabled.
 pub const NO_FLAG: &str = "No such flag in this strategy";
 
+/// The note of a dashboard dial or bar whose reading the strategy's dashboard profile does not
+/// map (the MAP dial and the boost solenoid's duty bar: boost plan B5): drawn disabled.
+pub const NO_READING: &str = "No such reading in this strategy";
+
 /// The note of the Target AFR readout and the λ tables' AFR view where the strategy's ledger
 /// gives no stoichiometric ratio (`scalar.stoich`): drawn disabled.
 pub const NO_STOICH: &str = "No stoichiometric ratio for this strategy";

@@ -1710,7 +1710,7 @@ fn the_tachometer_red_zone_is_the_strategys_rev_limit() {
     let Some(m) = any1_edis6_machine() else { return };
     let r = m.rev_limit_rpm().expect("ANY1's rev limit");
     assert!((r - 5202.0).abs() < 1.0, "{r:.1}");
-    let v = |red_rpm| DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None, red_rpm };
+    let v = |red_rpm| DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, spark_readout: String::new(), load: None, isc: None, red_rpm, map_kpa: None, charged: false };
     assert_eq!(dash_gauges(&v(Some(r)), 300.0, 150.0).0.red_from, Some(r));
     assert_eq!(dash_gauges(&v(None), 300.0, 150.0).0.red_from, Some(TACH_RED));
     let Some(a) = a9l() else { return };
@@ -2768,6 +2768,8 @@ fn a_turbo_engine_panel_shows_the_turbo() {
     }
     assert!(row("Boost solenoid").off.is_none(), "ANTI's profile names its wastegate solenoid");
     assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "wastegate-shut" && label == "Wastegate stuck shut" && !on));
+    // F3 (B5): the module's own MAP and solenoid duty reach the Dashboard's dial and bar.
+    assert!(m.readings().is_some_and(|r| r.map_inhg.is_some_and(|v| v > 20.0) && r.boost_duty.is_some()), "ANTI's readings carry map and boost_duty");
     // ANTI's module reads its MAP from the plant ([plant] map_input, F2): the unplug switch.
     assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "map-open" && label == "MAP sensor unplugged" && !on));
 }

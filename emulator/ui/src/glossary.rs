@@ -766,6 +766,12 @@ pub const TERMS: &[(&str, &str)] = &[
     ("dial.Load %", "Engine load\nThe ECU's load value."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (ISC-BPA)
     ("dial.ISC %", "Idle speed control\nThe bypass air valve's duty."),
+    // emulator/docs/plans/boost-model.md B5 ([readings] map)
+    ("dial.MAP kPa", "Manifold absolute pressure\nThe ECU's own reading, kPa: above baro is boost."),
+    // emulator/docs/plans/boost-model.md B5 ([readings] map)
+    ("dial.MAP inHg", "Manifold absolute pressure\nThe ECU's own reading, inHg: above baro is boost."),
+    // emulator/docs/plans/boost-model.md B5 ([readings] boost_duty)
+    ("dash.Boost solenoid", "Boost solenoid duty\nThe ECU's duty on its boost control solenoid, under the solenoid's name."),
     // 00-index/GLOSSARY.md (Function (cal), Table (cal))
     ("ins.Undefined", "Undefined\nLooked up by the strategy but not in the definition: address and size as read."),
     // emulator/src/tables.rs (the lookup hooks)
@@ -1512,7 +1518,7 @@ mod tests {
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));
-        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, spark_readout: String::new(), load: None, isc: None };
+        let v = crate::instruments::DashValues { rpm: None, mph: None, ect: None, vbat: None, afr: None, spark: None, red_rpm: None, map_kpa: None, charged: false, spark_readout: String::new(), load: None, isc: None };
         let (tach, speedo, small) = crate::instruments::dash_gauges(&v, 200.0, 120.0);
         add("dial", &mut [tach.label, speedo.label].into_iter().chain(small.iter().map(|g| g.label)).map(String::from));
         for l in &crate::test_library::library().ledgers {

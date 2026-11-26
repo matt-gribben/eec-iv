@@ -83,6 +83,9 @@ struct Snap {
     stoich: Option<f64>,
     /// Where the strategy's rev limiter starts ([`crate::machine::Machine::rev_limit_rpm`]).
     rev_limit: Option<f64>,
+    /// The boost solenoid's display name (`[plant] boost_solenoid`'s signal), when the profile
+    /// names one.
+    solenoid: Option<String>,
     /// The Dashboard tab's gate.
     dash_gate: Result<(), &'static str>,
     engine: Option<EngineSnap>,
@@ -123,6 +126,8 @@ struct EngineSnap {
     ign_los: bool,
     /// The plant's fuel stoichiometric A/F (for the wideband gauge).
     stoich: f64,
+    /// The engine breathes through a charger (the MAP dial's wider scale).
+    charged: bool,
 }
 
 impl Instruments {
@@ -241,6 +246,7 @@ impl Instruments {
             fired_adv: e.out.spark_adv,
             ign_los: e.ignition_status().los,
             stoich: e.cfg.stoich,
+            charged: e.out.boost.is_some(),
         });
         let ledger = m.ledger.as_ref();
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
@@ -264,6 +270,11 @@ impl Instruments {
             module_maf,
             stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
             rev_limit: m.rev_limit_rpm(),
+            solenoid: ledger.and_then(|l| {
+                let pin = l.profile.engine.as_ref()?.boost_solenoid?;
+                let s = l.signals.iter().find(|s| s.pin == pin)?;
+                Some(s.display.clone().unwrap_or_else(|| s.name.clone()))
+            }),
             dash_gate: m.gate(Control::Dashboard),
             engine,
             blend,
@@ -497,6 +508,48 @@ fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
     g.render(t).id(("dial", i)).tooltip(theme::tip(about))
 }
 
+/// Why the MAP dial and the boost solenoid's duty bar are drawn disabled, if they are: where the
+/// Dashboard is on and the strategy's dashboard profile maps no `map` / `boost_duty` reading
+/// ([`crate::gates::NO_READING`]; boost plan B5). With the Dashboard off its own gate says why.
+pub(crate) fn boost_off(dash_on: bool, r: Option<&DashboardReadings>) -> (Option<&'static str>, Option<&'static str>) {
+    let off = |missing: bool| (dash_on && missing).then_some(crate::gates::NO_READING);
+    (off(r.is_some_and(|r| r.map_inhg.is_none())), off(r.is_some_and(|r| r.boost_duty.is_none())))
+}
+
+/// A dial whose reading the strategy does not map: dimmed, the reason under its definition.
+fn dial_off(g: Gauge, i: usize, why: &'static str, t: &Tokens) -> Stateful<Div> {
+    let about = glossary::with(&format!("dial.{}", g.label), why);
+    theme::probe(g.render(t).id(("dial", i)).tooltip(theme::tip(about)).opacity(theme::DISABLED_ALPHA), "@dash-map")
+}
+
+/// The boost solenoid's duty as a read-only bar (`[readings] boost_duty`), under the solenoid's
+/// display name; `off` (dimmed, `--`, [`crate::gates::NO_READING`]) where the profile maps none.
+fn duty_bar(name: Option<&str>, duty_pct: Option<f64>, off: bool, t: &Tokens) -> Stateful<Div> {
+    let label = name.unwrap_or("Boost solenoid").to_string();
+    let about = if off { glossary::with("dash.Boost solenoid", crate::gates::NO_READING) } else { glossary::text("dash.Boost solenoid").to_string() };
+    let share = duty_pct.unwrap_or(0.0).clamp(0.0, 100.0) as f32 / 100.0;
+    let bar = div()
+        .w_full()
+        .h(px(6.))
+        .rounded(px(3.))
+        .bg(t.c.surface)
+        .child(div().h_full().w(relative(share)).rounded(px(3.)).bg(t.c.accent));
+    let d = v_flex()
+        .id("dash-duty")
+        .tooltip(theme::tip(about))
+        .relative()
+        .w(px(108.))
+        .p_1()
+        .gap_1()
+        .rounded(px(t.r))
+        .bg(t.c.raised)
+        .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
+        .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(duty_pct.map_or(NO_VALUE.to_string(), |d| format!("{d:.0} %"))))
+        .child(bar)
+        .children(theme::bevel(theme::Frame::Sunken));
+    theme::probe(if off { d.opacity(theme::DISABLED_ALPHA) } else { d }, "@dash-duty")
+}
+
 /// What the dials show, from the engine (when it is the vehicle) or the ECU.
 pub(crate) struct DashValues {
     pub rpm: Option<f64>,
@@ -511,6 +564,10 @@ pub(crate) struct DashValues {
     pub isc: Option<f64>,
     /// Where the tachometer's red zone starts: the strategy's rev limit, else [`TACH_RED`].
     pub red_rpm: Option<f64>,
+    /// The ECU's manifold pressure, kPa (`[readings] map`), and whether the engine is charged
+    /// (the dial's scale then reaches boost).
+    pub map_kpa: Option<f64>,
+    pub charged: bool,
 }
 
 /// The tachometer's red zone, rpm, where the strategy gives no rev limit.
@@ -554,11 +611,11 @@ fn ecu_mode(r: Option<&DashboardReadings>) -> Option<EcuMode> {
 }
 
 /// The dial diameters for a dashboard body `w` x `h` px (less the lamp row and the key row): the
-/// tachometer and speedometer, and the six small dials. The small dials share the width; the large ones take what is left of the
+/// tachometer and speedometer, and the seven small dials. The small dials share the width; the large ones take what is left of the
 /// height, at most 1.8 times a small one.
 pub(crate) fn dial_sizes(w: f32, h: f32) -> (f32, f32) {
     let inner = w - 2.0 * DASH_PAD;
-    let small_w = (inner - 5.0 * DASH_GAP_SMALL) / 6.0;
+    let small_w = (inner - 6.0 * DASH_GAP_SMALL) / SMALL_DIALS as f32;
     let big_w = (inner - DASH_CENTRE_W - 2.0 * DASH_GAP_BIG) / 2.0;
     let avail_h = h - 2.0 * DASH_PAD - DASH_LAMPS_H - DASH_KEY_H - 3.0 * DASH_ROW_GAP;
     let small = small_w.min(avail_h * 0.38).clamp(110.0, 200.0).floor();
@@ -566,9 +623,27 @@ pub(crate) fn dial_sizes(w: f32, h: f32) -> (f32, f32) {
     (big, small)
 }
 
+/// The small dials' count: ECT, battery, AFR, spark, load, ISC and MAP.
+pub(crate) const SMALL_DIALS: usize = 7;
+
+/// The MAP dial's index among the small dials.
+pub(crate) const MAP_DIAL: usize = 6;
+
+/// The MAP dial's label and scale (min, max, major, minor) in `unit` ("kPa" or "inHg"): to
+/// 125 kPa for a naturally aspirated engine, to 300 kPa for a charged one; five majors, as the
+/// other small dials, which keeps the numerals clear of the caption.
+pub(crate) fn map_scale(unit: &str, charged: bool) -> (&'static str, (f64, f64, f64, f64)) {
+    match (unit == "kPa", charged) {
+        (true, false) => ("MAP kPa", (0.0, 125.0, 25.0, 5.0)),
+        (true, true) => ("MAP kPa", (0.0, 300.0, 60.0, 20.0)),
+        (false, false) => ("MAP inHg", (0.0, 35.0, 7.0, 1.0)),
+        (false, true) => ("MAP inHg", (0.0, 90.0, 18.0, 6.0)),
+    }
+}
+
 /// The dashboard's dials: the tachometer and speedometer (`big`), then ECT, battery, AFR,
-/// spark, load and ISC (`small`).
-pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge, [Gauge; 6]) {
+/// spark, load, ISC and MAP (`small`).
+pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge, [Gauge; SMALL_DIALS]) {
     let fmt = |x: Option<f64>, f: &dyn Fn(f64) -> String| x.map_or(NO_VALUE.to_string(), f);
     let dial = |label: &'static str, (min, max, major, minor): (f64, f64, f64, f64), red_from: Option<f64>, red_low: bool, value: Option<f64>, readout: String| Gauge {
         label,
@@ -601,6 +676,13 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         dial("Spark °BTDC", (0.0, 50.0, 10.0, 2.0), None, false, v.spark, v.spark_readout.clone()),
         dial("Load %", (0.0, 100.0, 20.0, 5.0), None, false, v.load, fmt(v.load, &|x| fixed(x, 0))),
         dial("ISC %", (0.0, 100.0, 20.0, 5.0), None, false, v.isc, fmt(v.isc, &|x| fixed(x, 0))),
+        // The ECU's own MAP in the user's pressure unit (View > Units).
+        {
+            let pc = units::pressure_kpa();
+            let map = v.map_kpa.map(|x| pc.apply(x));
+            let (label, scale) = map_scale(&pc.unit, v.charged);
+            dial(label, scale, None, false, map, fmt(map, &|x| fixed(x, 1)))
+        },
     ];
     (tach, speedo, small_dials)
 }
@@ -628,7 +710,11 @@ impl Instruments {
             load: r.map(|r| r.load * 100.0),
             isc: e.map(|e| e.isc * 100.0),
             red_rpm: s.rev_limit,
+            map_kpa: r.and_then(|r| r.map_inhg).map(|m| m * units::KPA_PER_INHG),
+            charged: e.is_some_and(|e| e.charged),
         };
+        let dash_on = s.dash_gate.is_ok();
+        let (map_off, duty_off) = boost_off(dash_on, r);
         let vp = window.viewport_size();
         let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
         let (tach, speedo, gauges) = dash_gauges(&values, big, small);
@@ -686,7 +772,8 @@ impl Instruments {
                         Ok(v) => readout("Target AFR", fmt(v, &|v| format!("{v:.2}")), t),
                         Err(why) => readout_off("Target AFR", why, t),
                     })
-                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t)),
+                    .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t))
+                    .child(duty_bar(s.solenoid.as_deref(), r.and_then(|r| r.boost_duty), duty_off.is_some(), t)),
             );
         v_flex()
             .id("dash")
@@ -699,7 +786,10 @@ impl Instruments {
             .child(theme::probe(lamps, "dash-lamps"))
             .child(theme::probe(self.render_key_row(s, cx), "dash-key-row"))
             .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(dial(tach, 6, t)).child(centre).child(dial(speedo, 7, t)))
-            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| dial(g, i, t))))
+            .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| match map_off.filter(|_| i == MAP_DIAL) {
+                Some(why) => dial_off(g, i, why, t),
+                None => theme::probe(dial(g, i, t), if i == MAP_DIAL { "@dash-map" } else { "dash-dial" }),
+            })))
     }
 }
 
@@ -1473,7 +1563,7 @@ mod tests {
     }
 
     /// L11: the dials are sized from the window, and the lamp row, the key row, the large dials
-    /// with the centre column and the six small dials fit its width and height.
+    /// with the centre column and the seven small dials fit its width and height.
     #[test]
     fn dials_fit_the_window() {
         for (w, h) in WINDOWS {
@@ -1481,7 +1571,7 @@ mod tests {
             let (big, small) = dial_sizes(w, body_h);
             let inner = w - 2.0 * DASH_PAD;
             assert!(2.0 * big + DASH_CENTRE_W + 2.0 * DASH_GAP_BIG <= inner, "{w}x{h}: large row {big}");
-            assert!(6.0 * small + 5.0 * DASH_GAP_SMALL <= inner, "{w}x{h}: small row {small}");
+            assert!(super::SMALL_DIALS as f32 * small + (super::SMALL_DIALS - 1) as f32 * DASH_GAP_SMALL <= inner, "{w}x{h}: small row {small}");
             assert!(DASH_LAMPS_H + DASH_KEY_H + big + small + 3.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: {big} + {small} too tall");
             assert!(big > small, "{w}x{h}: the tachometer is the larger dial");
         }
@@ -1506,7 +1596,7 @@ mod tests {
         assert!(2.0 * (t.t_note * 1.3 + 2.0 * t.chip_py + 2.0) + 4.0 <= DASH_KEY_H, "two strip lines");
     }
 
-    fn worst_case() -> DashValues {
+    fn worst_case(charged: bool) -> DashValues {
         DashValues {
             rpm: Some(6999.0),
             mph: Some(139.0),
@@ -1518,6 +1608,8 @@ mod tests {
             load: Some(100.0),
             isc: Some(100.0),
             red_rpm: None,
+            map_kpa: Some(if charged { 288.0 } else { 118.0 }),
+            charged,
         }
     }
 
@@ -1526,10 +1618,10 @@ mod tests {
     /// with the hub, and stay inside the dial.
     #[test]
     fn dial_text_clears_the_numerals() {
-        for t in THEMES {
+        for (t, charged) in THEMES.iter().flat_map(|t| [(t, false), (t, true)]) {
             for (w, h) in WINDOWS {
                 let (big, small) = dial_sizes(w, h - INS_TABS_H);
-                let (tach, speedo, small_dials) = dash_gauges(&worst_case(), big, small);
+                let (tach, speedo, small_dials) = dash_gauges(&worst_case(charged), big, small);
                 for g in [tach, speedo].into_iter().chain(small_dials) {
                     let lay = g.layout(t);
                     for (text, b) in &lay.numerals {
@@ -1548,7 +1640,7 @@ mod tests {
     /// land on their values), and a cold engine reads inside the ECT scale.
     #[test]
     fn scales_are_whole_steps() {
-        let (tach, speedo, small_dials) = dash_gauges(&worst_case(), 300., 150.);
+        let (tach, speedo, small_dials) = dash_gauges(&worst_case(false), 300., 150.);
         for g in [tach, speedo].into_iter().chain(small_dials) {
             for step in [g.major, g.minor] {
                 let n = (g.max - g.min) / step;
@@ -1631,6 +1723,39 @@ mod tests {
                 assert!(!x.to_lowercase().contains(&format!("{} ({})", f.x_name, f.x_name).to_lowercase()), "{}: {x}", f.name);
             }
         }
+    }
+
+    /// Boost plan B5: the seventh small dial is the ECU's MAP in the user's pressure unit, scaled
+    /// to 125 kPa (35 inHg) for a naturally aspirated engine and 300 kPa (90 inHg) for a charged
+    /// one, every scale a whole number of steps; dimmed with "No such reading in this strategy"
+    /// where the profile maps no MAP reading, as is the duty bar with no duty reading.
+    #[test]
+    fn the_map_dial_and_the_duty_bar() {
+        use super::{boost_off, map_scale, MAP_DIAL, SMALL_DIALS};
+        use eec_emu::engine::DashboardReadings;
+        assert_eq!(SMALL_DIALS, 7);
+        for charged in [false, true] {
+            let (big, small) = dial_sizes(1240., 730.);
+            let (_, _, dials) = dash_gauges(&DashValues { map_kpa: Some(190.0), charged, ..worst_case(charged) }, big, small);
+            let g = &dials[MAP_DIAL];
+            assert!(g.label.starts_with("MAP "), "{}", g.label);
+            assert_eq!(g.max, if g.label == "MAP kPa" { if charged { 300.0 } else { 125.0 } } else if charged { 90.0 } else { 35.0 });
+            assert!(g.value.is_some_and(|v| v > 0.0), "{:?}", g.value);
+        }
+        for unit in ["kPa", "inHg"] {
+            for charged in [false, true] {
+                let (_, (min, max, major, minor)) = map_scale(unit, charged);
+                let steps = |d: f64| ((max - min) / d - ((max - min) / d).round()).abs() < 1e-9;
+                assert!(steps(major) && steps(minor) && (major / minor - (major / minor).round()).abs() < 1e-9, "{unit} {charged}");
+                assert_eq!(((max - min) / major).round(), 5.0, "five majors");
+            }
+        }
+        let anti = DashboardReadings { map_inhg: Some(56.0), boost_duty: Some(50.0), ..DashboardReadings::default() };
+        let a9l = DashboardReadings::default();
+        assert_eq!(boost_off(true, Some(&anti)), (None, None), "ANTI maps both");
+        let no = Some(crate::gates::NO_READING);
+        assert_eq!(boost_off(true, Some(&a9l)), (no, no), "A9L maps neither");
+        assert_eq!(boost_off(false, Some(&a9l)), (None, None), "the Dashboard's own gate says why");
     }
 }
 
