@@ -30,6 +30,11 @@ every input is set directly. Labels: **FACT (run)** unless marked.
   R2c.3 was set 3.09 s after the 236 Hz step (about 16 s after key-on), before Reb.3. So once the
   engine has run about 6 s, **one failing pass logs fault 0x43 and cuts fuel**; the 17-pass fill
   (15 per pass) holds only while R2c.3 is clear. The plan's "17 passes" holds only in that window.
+- **On the plant (B4, `anti_overboost_cuts_fuel`):** from a plain start R2a reads 0x04, R2a.3
+  clear, so R2c.3 never sets however long the engine runs, and Reb.6 follows Reb.3 by 17 failing
+  passes (0x01BF 0 → 255 in steps of 15; 0.56-0.62 s). What set R2a.3 in B0's run is not traced:
+  the KOER-exit reboot 0x5149 sets R2a.3/.4 (profile-trace §8), INFERENCE that B0's run passed
+  through it.
 
 ## 3. HSO 6 at the duty extremes
 

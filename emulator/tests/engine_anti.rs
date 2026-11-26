@@ -474,7 +474,7 @@ fn anti_rev_limit_on_the_dyno() {
         assert_eq!(delivered(&host), frozen, "{rpm} rpm: 0x04D2-0x04D9 stay as at the cut");
         assert!(i.main == 0 && i.kept > 0 && i.topup.abs_diff(i.kept) <= 1, "{rpm} rpm: every kept injection topped up (one may straddle the window's ends): {i:?}");
         assert!(i.pulses.iter().all(|&n| per_cycle(rpm, n)), "{rpm} rpm: {i:?}");
-        assert!(fitted > 0 && fitted < 208, "{rpm} rpm: the top-up fitted to the time left (0x7417-0x7426 stores half of it; the excess path gives at least 208): {fitted}");
+        assert!((104..208).contains(&fitted), "{rpm} rpm: the top-up fitted to the time left (0x7417-0x7426 stores half of it, and none under 208 before halving; the excess path gives at least 208): {fitted}");
         assert!(i.width_ms.iter().all(|&w| w > 1.2 && w < 1.7 && w < 0.5 * full_ms), "{rpm} rpm: the fitted top-up, about 1.43 ms whatever the full width: {i:?} against {full_ms:.2} ms");
         assert!(fuel < full * 0.5, "{rpm} rpm: the cut takes more than half the fuel: {fuel:.3} against {full:.3} g/s");
     }
@@ -696,12 +696,14 @@ fn anti_koer_enters_and_sends_the_engine_id() {
 /// compressor, turbine and wastegate gone) makes no boost, so above the underboost test's gates (Rpmx4 above [0xC4E8] =
 /// 11000, 2750 rpm, and the TP word R90 above [0xC4EA] = 19200, 300 counts over closed) the boost
 /// error stays past [0xC4E6] and ANTI logs fault 0x42 (Reb.2, 0x7D0E; 0x3F2F) and stores code
-/// 352 (table index 66, 0x0760.2) within 10 s at 4000 rpm and half throttle (run hold_4000).
+/// 352 (table index 66, 0x0760.2) within 10 s at 3800 rpm and half throttle (run hold_4000 was
+/// at 4000 rpm; 3800 keeps the hold off the road-speed check's top below).
 /// The same hold stores 452 (index 72, fault 0x48): the road-speed check 0x2F7A-0x2FF0 (R92.2
 /// clear, [0xDC53 + 0x9F] = 1, VSS enabled Rc.5) counts 0x0310 while road speed 0x04EF is below
 /// [0xDCF1] = 10, Rdc.3 is clear, the load word 0x031C is at least [0xDCF6] = 19661 (30 %) and
-/// Rpmx4 is 6000-16000 (1500-4000 rpm), and logs the fault once the count passes [0xDCF3] = 32;
-/// the dyno has no road speed.
+/// Rpmx4 is 6000-16000 (1500-4000 rpm; above 16000 0x2FA9 resets the count, so a hold at exactly
+/// 4000 rpm would sit on the edge), and logs the fault once the count passes [0xDCF3] = 32; the
+/// dyno has no road speed.
 ///
 /// Named (boost B4, "ANTI reads its MAP from the plant"): before B4 the plant had no turbo on ANTI
 /// and the bench's MAP sat at 152 Hz; now the engine file's turbo is fitted, so the test takes it
@@ -717,7 +719,7 @@ fn anti_without_boost_logs_underboost_352() {
     run(&mut host, 25.0);
     assert_eq!(stored_code_bits(&host), [0; 11], "none at idle");
     host.engine.ctl.hold_rpm = true;
-    host.engine.ctl.rpm = 4000.0;
+    host.engine.ctl.rpm = 3800.0;
     host.engine.ctl.throttle = 0.5;
     run(&mut host, 10.0);
     let mut want = vec![0u8; 11];
@@ -1048,8 +1050,14 @@ fn anti_bp_latches_at_key_on() {
     for (baro, bp) in [(101.3, 239u8), (85.0, 200)] {
         let Some(mut host) = host() else { return };
         host.engine.cfg.baro_kpa = baro;
-        let r = run_text(&mut host, "ambient 20\nengine-temp 88\nstop\nwait 2\nkey cycle\nwait 8\n", 30.0);
+        let r = run_text(&mut host, "ambient 20\nengine-temp 88\nstop\nwait 2\nkey cycle\n", 30.0);
         assert_eq!((r.status, r.failed), (RunStatus::Finished, 0));
+        // Throughout the key-on, not only at its end.
+        for k in 0..16 {
+            run(&mut host, 0.5);
+            let b = &host.cpu.bus;
+            assert_eq!((b.peek8(0xDC) & 4, b.peek8(0x0185)), (0, 0), "baro {baro} kPa, {:.1} s: no MAP fault", 0.5 * (k + 1) as f64);
+        }
         let b = &host.cpu.bus;
         assert_eq!((b.peek8(0x0757), b.peek8(0x0744) & 0x80), (bp, 0x80), "baro {baro} kPa");
         assert_eq!((b.peek8(0xDC) & 4, b.peek8(0x0185)), (0, 0), "baro {baro} kPa: no MAP fault");
@@ -1077,8 +1085,23 @@ struct Loop {
     /// 0x02F8 in kPa (1/512 inHg) and the plant's manifold, kPa.
     ecu_kpa: f64,
     plant_kpa: f64,
-    /// Injector pulses ended so far on HSO 0-3.
+    /// Injector pulses ended so far on HSO 0-3; the plant's fuel, g/s; the module's spark,
+    /// degrees; its load word 0x031C.
     pulses: u64,
+    fuel_gps: f64,
+    spark: f64,
+    load: u16,
+}
+
+/// One pass of the overboost logger (the fault-0x43 call at 0x3F25): Reb, the fault counter
+/// 0x01BF, R2c and R2a as the pass reaches it.
+#[derive(Clone, Copy, Debug)]
+struct Pass {
+    t: f64,
+    reb: u8,
+    count: u8,
+    r2c: u8,
+    r2a: u8,
 }
 
 /// Loop counts to kPa absolute (trace-8 section 7: counts = inHg x 897.55 - 1211).
@@ -1104,16 +1127,38 @@ fn sample(host: &BenchHost) -> Loop {
         ecu_kpa: b.peek16(0x02F8) as f64 / 512.0 * 3.386389,
         plant_kpa: host.engine.out.boost.map_or(0.0, |o| o.map_kpa),
         pulses: (0..4).map(|c| b.periph.hso_records[c].clears).sum(),
+        fuel_gps: host.engine.state.fuel_gps,
+        spark: host.readings().map_or(0.0, |r| r.spark_adv),
+        load: b.peek16(0x031C),
     }
 }
 
 /// `secs` of running, sampled every 25 ms (the loop's rate).
 fn trace(host: &mut BenchHost, secs: f64) -> Vec<Loop> {
+    trace_passes(host, secs).0
+}
+
+/// [`trace`], and every pass of the overboost logger on the way.
+fn trace_passes(host: &mut BenchHost, secs: f64) -> (Vec<Loop>, Vec<Pass>) {
     let n = (secs / 0.025).round() as usize;
-    (0..n).map(|_| {
-        run(host, 0.025);
-        sample(host)
-    }).collect()
+    let mut passes = Vec::new();
+    let mut tr = Vec::with_capacity(n);
+    for _ in 0..n {
+        let end = host.power.run_end(host.cpu.states, 0.025, host.cpu.states_per_second());
+        while host.cpu.states < end {
+            let sps = host.cpu.states_per_second() as f64;
+            power::slot(&mut host.cpu, &mut host.engine, &mut host.power, None, |cpu: &mut Cpu| {
+                if cpu.pc == 0x3F25 {
+                    let b = &cpu.bus;
+                    passes.push(Pass { t: cpu.states as f64 / sps, reb: b.peek8(0xEB), count: b.peek8(0x01BF), r2c: b.peek8(0x2C), r2a: b.peek8(0x2A) });
+                }
+                cpu.step()
+            });
+        }
+        host.power.ran(host.cpu.states, end);
+        tr.push(sample(host));
+    }
+    (tr, passes)
 }
 
 /// Hot, on the dyno at 4500 rpm with the rollers at 60 mph, the intake air at 30 °C (B3's fit;
@@ -1121,12 +1166,12 @@ fn trace(host: &mut BenchHost, secs: f64) -> Vec<Loop> {
 /// throttle for 15 s, the module driving the solenoid: Reb.7 (the spool band) is set from the
 /// tip-in until the error 0x02E6 falls under 5324 (about 0.55 s), then stays clear; once 0x02DC
 /// reaches 0xFFFF (the tip-in ramp over, 9 s) the manifold holds the module's own target within
-/// 10 kPa (2650 counts) over the last 2 s (within 1 kPa in the run); the I term 0x02E2 stays
+/// 3 kPa over the last 2 s (within 0.1 kPa in the run); the I term 0x02E2 stays
 /// inside its limits (-6552, +9832) and never sits at one for a second; the module's MAP 0x02F8
 /// and the plant's manifold agree within 1 kPa over the last 2 s; R92.7 (load limit) and Reb.3
 /// (overboost) never set, and no code is stored. Through the first 5 s above 152.9 kPa the
 /// early-target weight 0x02EA stays above 16384 (0xC6BC rows 0-5) and from 3 s after the spool
-/// band the manifold is within 15 kPa of that target.
+/// band the manifold is within 8 kPa of that target (5 kPa in the run).
 #[test]
 fn anti_holds_its_target_on_a_wot_pull() {
     let Some(rom) = image() else { return };
@@ -1146,13 +1191,14 @@ fn anti_holds_its_target_on_a_wot_pull() {
     let boosted = tr.iter().position(|l| l.plant_kpa > 152.9).expect("boost");
     let five_s = boosted + 200;
     assert!(tr[boosted..five_s].iter().all(|l| l.early > 16384), "the early target's rows through the first 5 s");
-    assert!(tr[spool_end + 120..five_s].iter().all(|l| (loop_kpa(l.meas) - loop_kpa(l.target)).abs() <= 15.0), "the early target followed");
+    assert!(spool_end + 120 < five_s, "the spool band over in time: {:.2} s", tr[spool_end].t - tr[0].t);
+    assert!(tr[spool_end + 120..five_s].iter().all(|l| (loop_kpa(l.meas) - loop_kpa(l.target)).abs() <= 8.0), "the early target followed");
     let ramp_over = tr.iter().position(|l| l.since == 0xFFFF).expect("0x02DC reaches 0xFFFF");
     eprintln!("spool band to {:.2} s, ramp over at {:.2} s", tr[spool_end].t - tr[0].t, tr[ramp_over].t - tr[0].t);
     let last = &tr[tr.len() - 80..];
     assert!(ramp_over < tr.len() - 80, "the ramp over before the last 2 s");
     for l in last {
-        assert!((l.meas as i32 - l.target as i32).abs() <= 2650, "on target: {l:?}");
+        assert!((loop_kpa(l.meas) - loop_kpa(l.target)).abs() <= 3.0, "on target: {l:?}");
         assert!((l.ecu_kpa - l.plant_kpa).abs() <= 1.0, "0x02F8 is the plant's manifold: {l:?}");
     }
     assert!(tr.iter().all(|l| (-6552..=9832).contains(&l.i)), "the I term inside its limits");
@@ -1188,10 +1234,15 @@ fn anti_part_throttle_makes_no_boost() {
 /// The overboost cut at `rpm`, hot on the dyno with the rollers at 60 mph and the intake air at
 /// 30 °C: 10 s at full throttle on target, then the wastegate stuck shut. Reb.3 sets with the
 /// manifold past the target by more than 8520 counts (32 kPa); Reb.6 and the fuel cut (Rae.0)
-/// follow within a second, the injectors stop while it holds, the module still drives the
-/// solenoid, and code 353 is stored. The cut takes the exhaust's heat, the boost falls, and Reb.6
-/// clears once the manifold is under target + 25.9 kPa (+6882 counts, the release -3441 on the
-/// halved error); with the wastegate still shut the boost builds again and the cut repeats.
+/// follow, the injectors stop while it holds (no pulse, no fuel), the module's spark and solenoid
+/// duty go on as before the cut, and code 353 is stored. Reb.6 needs the fault-0x43 counter
+/// 0x01BF past [0xDD41] = 250: it fills 15 a failing pass (0x40F8), so Reb.6 comes on the 17th
+/// failing pass after Reb.3 (about 0.55 s). R2c.3, which would make one failing pass enough
+/// (trace-8 section 2: 13.7 ms in B0's run), stays clear: 0x2BA1 sets it only with R2a.3, which a
+/// plain start leaves clear (R2a 0x04 here; the KOER-exit reboot 0x5149 sets R2a.3, INFERENCE for
+/// B0's run). The cut takes the exhaust's heat, the boost falls, and Reb.6 clears once the
+/// manifold is under target + 25.9 kPa (+6882 counts, the release -3441 on the halved error);
+/// with the wastegate still shut the boost builds again and the cut repeats.
 fn overboost_cuts_fuel(rpm: f64) {
     let Some(rom) = image() else { return };
     let mut h = wot_host(&rom, rpm, None, false);
@@ -1199,21 +1250,42 @@ fn overboost_cuts_fuel(rpm: f64) {
     run(&mut h, 10.0);
     assert!(!stored(&h, 353), "{rpm} rpm: no overboost on target");
     h.engine.ctl.faults.wastegate_shut = true;
-    let tr = trace(&mut h, 4.0);
+    let (tr, passes) = trace_passes(&mut h, 4.0);
+    // Pass by pass: the counter fills 15 a failing pass and Reb.6 sets on the 17th.
+    let first = passes.iter().position(|p| p.reb & 0x08 != 0).expect("Reb.3 on a pass");
+    let on = passes.iter().position(|p| p.reb & 0x40 != 0).expect("Reb.6 on a pass");
+    assert!(passes.iter().all(|p| p.r2c & 0x08 == 0 && p.r2a & 0x08 == 0), "{rpm} rpm: R2c.3 and R2a.3 clear");
+    assert!(passes[first..on].windows(2).all(|w| w[1].count == w[0].count.saturating_add(15)), "{rpm} rpm: +15 a failing pass: {:?}", &passes[first..=on]);
+    // Read at the logger's entry: the 17th failing pass takes the count to 255 and the next entry
+    // sees Reb.6.
+    assert_eq!((on - first, passes[on].count), (17, 255), "{rpm} rpm: Reb.6 after the 17th failing pass: {:?}", &passes[first..=on]);
+    eprintln!("{rpm} rpm: Reb.3 to Reb.6 {:.3} s", passes[on].t - passes[first].t);
     let trip = tr.iter().position(|l| l.reb & 0x08 != 0).expect("Reb.3");
     assert!(tr[trip.saturating_sub(1)..=trip].iter().any(|l| l.meas as i32 > l.target as i32 + 8520), "{rpm} rpm: Reb.3 past target + 8520: {:?}", &tr[trip.saturating_sub(1)..=trip]);
     let cut = tr.iter().position(|l| l.reb & 0x40 != 0).expect("Reb.6");
     eprintln!("{rpm} rpm: Reb.3 at {:.2} s, Reb.6 {:.2} s later", tr[trip].t - tr[0].t, tr[cut].t - tr[trip].t);
-    assert!(cut > trip && cut - trip <= 40, "{rpm} rpm: Reb.6 within a second of Reb.3");
-    for w in tr.windows(2) {
-        if w[0].rae & 1 != 0 && w[1].rae & 1 != 0 && w[0].reb & 0x40 != 0 {
-            assert!(w[1].pulses - w[0].pulses <= 4, "{rpm} rpm: the injectors stop under the cut: {w:?}");
+    assert!(cut > trip, "{rpm} rpm: Reb.6 after Reb.3");
+    // Under the cut: no pulse in a sample window once the one before is under it too (the last
+    // pulse before the cut has ended), and the plant's fuel (measured over the last engine
+    // cycle) gone 100 ms in.
+    assert!(tr.windows(5).any(|w| w.iter().all(|l| l.rae & 1 != 0 && l.reb & 0x40 != 0)), "{rpm} rpm: the cut holds 125 ms");
+    for w in tr.windows(5) {
+        if w.iter().all(|l| l.rae & 1 != 0 && l.reb & 0x40 != 0) {
+            assert!(w[4].pulses == w[1].pulses && w[4].fuel_gps < 0.05, "{rpm} rpm: the injectors stop under the cut: {w:?}");
         }
+    }
+    for w in tr.windows(2) {
         if w[0].reb & 0x40 != 0 && w[1].reb & 0x40 == 0 {
             assert!((w[1].meas as i32) < w[1].target as i32 + 6882, "{rpm} rpm: Reb.6 releases under target + 25.9 kPa: {w:?}");
         }
     }
     assert!(tr[cut..].iter().filter(|l| l.reb & 0x40 != 0).all(|l| l.duty > 0), "{rpm} rpm: the solenoid still driven");
+    // The cut is fuel only: the spark and the duty move no more across its onset than in the
+    // sample before (the PI's own step).
+    let step = |a: &Loop, b: &Loop| ((a.duty as i32 - b.duty as i32).abs(), (a.spark - b.spark).abs());
+    let (d0, s0) = step(&tr[cut - 1], &tr[cut - 2]);
+    let (d1, s1) = step(&tr[cut], &tr[cut - 1]);
+    assert!(d1 <= d0 + 600 && s1 <= s0 + 1.0, "{rpm} rpm: duty and spark unchanged by the cut: {:?}", &tr[cut - 2..=cut]);
     let peak = tr[..cut + 1].iter().map(|l| l.plant_kpa).fold(0.0, f64::max);
     let low = tr[cut..].iter().map(|l| l.plant_kpa).fold(f64::MAX, f64::min);
     assert!(peak - low > 20.0, "{rpm} rpm: the cut takes the boost down: {peak:.1} -> {low:.1} kPa");
@@ -1253,8 +1325,10 @@ fn anti_load_limit_latches_the_loop_off() {
     h.engine.ctl.mph = 60.0;
     let tr = trace(&mut h, 6.0);
     let off = tr.iter().position(|l| l.r92 & 0x80 != 0).expect("R92.7");
-    eprintln!("R92.7 at {:.2} s", tr[off].t - tr[0].t);
-    assert!(off <= 40, "R92.7 within a second");
+    let over = tr.iter().position(|l| l.load >= 32768).expect("the load past the curve");
+    eprintln!("R92.7 at {:.2} s, {:.3} s after the load passed the curve", tr[off].t - tr[0].t, tr[off].t - tr[over].t);
+    // 100 ms past the deadline ([0xDE12]) and two failing passes, and a sample's 25 ms.
+    assert!(off > over && tr[off].t - tr[over].t <= 0.2, "R92.7 about 100 ms and two passes after the load passed the curve");
     assert!(tr[off + 4..].iter().all(|l| l.r92 & 0x80 != 0 && l.duty == 0 && l.i == 0), "the loop off and latched");
     let spring = tr.last().unwrap().plant_kpa;
     assert!((140.0..160.0).contains(&spring), "the spring's boost: {spring:.1} kPa");
@@ -1308,7 +1382,8 @@ fn anti_map_fault_turns_the_loop_off() {
     run(&mut h, 1.0);
     h.cpu.bus.periph.set_hsi_square_wave(2, (DEFAULT_STATES_PER_SECOND as f64 / 180.0).round() as u64);
     let tr = trace(&mut h, 2.0);
-    assert!(tr[8..].iter().all(|l| l.rdc & 4 != 0 && l.duty == 0 && h.cpu.bus.peek16(0x02F8) == 15296), "90 Hz: the substitute held");
+    let substitute = 15296.0 / 512.0 * 3.386389;
+    assert!(tr[8..].iter().all(|l| l.rdc & 4 != 0 && l.duty == 0 && (l.ecu_kpa - substitute).abs() < 1e-9), "90 Hz: the substitute held");
 }
 
 /// The ACT sensor open (its A/D line, ad9, at the rail) at full throttle on target: the ACT fault
@@ -1327,6 +1402,7 @@ fn anti_sensor_fault_drops_the_target() {
     assert!(fault <= 20, "Reb.1 within 0.5 s");
     assert!(tr[fault..].iter().all(|l| l.reb & 0x02 != 0 && l.rdc & 0x20 != 0 && l.target == 24576), "the fallback target: {:?}", tr[fault]);
     assert!(stored(&h, 113), "code 113");
+    assert!(stored(&h, 353), "the overboost cut follows: code 353");
 }
 
 /// `fault map-open on` in a routine unplugs the MAP sensor: at idle the module sees no edges on
