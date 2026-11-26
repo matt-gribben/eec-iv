@@ -2193,6 +2193,15 @@ fn held_inputs() {
     refused(&with("held = { v = [[\"sto\", 1]], label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "named in plant.driven_ad");
     refused(&with("held = { v = \"occ\", label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.held", "[signal, value] pairs");
     refused(&with("ego_post_tau_s = { v = 2.0, label = \"INFERENCE\", src = \"x\" }"), "plant.inputs.ego_post_tau_s", "goes with signal.ego3 or ego4");
+    // The EGO network's zero may be 0, and the converter word's step is 1-1024 (FTE1: 64).
+    let net = with("ego_zero_counts = { v = 0, label = \"FACT\", src = \"x\" }\nego_counts_per_volt = { v = 480, label = \"FACT\", src = \"x\" }\nego_word_step = { v = 64, label = \"FACT\", src = \"x\" }");
+    let inputs = parse(&net).unwrap_or_else(|r| panic!("{r:?}")).profile.engine.unwrap().inputs;
+    assert_eq!((inputs.ego_network, inputs.ego_word_step), (Some((0.0, 480.0)), 64));
+    refused(&with("ego_word_step = { v = 0, label = \"FACT\", src = \"x\" }"), "plant.inputs.ego_word_step", "");
+    refused(&with("ego_zero_counts = { v = -1, label = \"FACT\", src = \"x\" }\nego_counts_per_volt = { v = 480, label = \"FACT\", src = \"x\" }"), "plant.inputs.ego_zero_counts", "v is a number, 0 or more");
+    let inp = eec_emu::ledger::PlantInputs { ego_network: Some((0.0, 39285.0)), ego_word_step: 64, ..parse(text()).unwrap().profile.engine.unwrap().inputs };
+    let w = |v: f64| inp.ego_counts_for(v, false, eec_emu::ledger::AnalogIn::Ext(2));
+    assert_eq!((w(0.45), w(0.85), w(0.05), w(5.0)), (0x4500, 0x8280, 0x07C0, 0xFFC0), "a 10-bit reading x 64, the top a whole step");
 }
 
 /// V4f: the stored codes' layout and format. GUFB's are bits and decimal codes (the defaults);

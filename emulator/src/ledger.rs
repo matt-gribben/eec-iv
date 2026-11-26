@@ -1017,6 +1017,11 @@ pub struct PlantInputs {
     /// `ego_inverted`; `None` without `ego_zero_counts` and `ego_counts_per_volt` (the plant's
     /// 1367 - 1137 x V, or 1023 / 5 V upright).
     pub ego_network: Option<(f64, f64)>,
+    /// The converter word's step for the EGO inputs on converter channels (`ego_word_step`): the
+    /// word is a whole number of steps, as a 10-bit reading x 64 leaves its low six bits clear
+    /// (FTE1 reads bit 5 as a sign: research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md).
+    /// 1 when the key is absent.
+    pub ego_word_step: u16,
     /// The downstream sensors' lag behind the upstream exhaust mixture, seconds (the catalyst's
     /// storage, INFERENCE); with `signal.ego3` or `ego4` only.
     pub ego_post_tau_s: Option<f64>,
@@ -1050,7 +1055,9 @@ impl PlantInputs {
         match (input, self.ego_network) {
             (AnalogIn::Ext(_), Some((zero, gain))) => {
                 let c = if inverted { zero - gain * volts } else { zero + gain * volts };
-                c.round().clamp(0.0, f64::from(input.max_counts())) as u16
+                let step = f64::from(self.ego_word_step.max(1));
+                let top = (f64::from(input.max_counts()) / step).floor() * step;
+                ((c / step).round() * step).clamp(0.0, top) as u16
             }
             _ => self.ego_counts(volts, inverted),
         }
@@ -5317,7 +5324,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "held", "held_running", "ego_post_tau_s"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s"], false);
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
         let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
@@ -5364,7 +5371,18 @@ impl<'t> Walker<'t> {
         };
         let i_vpwr = num_field(self, "vpwr_volts_per_count");
         let i_ratio = num_field(self, "maf_vcal_ratio");
-        let i_ego_zero = num_field(self, "ego_zero_counts");
+        // The network's zero may be 0 (an upright network with no offset: FTE1's).
+        let i_ego_zero = match pit.get("ego_zero_counts").and_then(|_| self.field("plant.inputs", pit, piline, "ego_zero_counts", true)) {
+            None => None,
+            Some(f) => match f.v.as_ref().and_then(Value::as_f64) {
+                Some(v) if v >= 0.0 => Some(v),
+                _ => {
+                    self.add("plant.inputs.ego_zero_counts", line_of(pit, "ego_zero_counts").unwrap_or(piline), "v is a number, 0 or more");
+                    None
+                }
+            },
+        };
+        let i_ego_step = if pit.get("ego_word_step").is_some() { self.field_int("plant.inputs", pit, piline, "ego_word_step", 1, 1024) } else { None };
         let i_ego_gain = num_field(self, "ego_counts_per_volt");
         let i_post_tau = num_field(self, "ego_post_tau_s");
         let i_ego = if pit.get("ego_inverted").is_some() {
@@ -6043,6 +6061,7 @@ impl<'t> Walker<'t> {
                         ego_inverted: i_ego?,
                         ego_network: ego_network?,
                         ego_post_tau_s: i_post_tau.filter(|_| post_named),
+                        ego_word_step: i_ego_step.map_or(1, |v| v as u16),
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                         held: held.clone(),
                         held_running: held_running.clone(),

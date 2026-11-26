@@ -205,6 +205,8 @@ evp         = { pin = "ad:7", display = "DPFE", label = "FACT", src = "research/
 epc_monitor = { pin = "ext:9", display = "EPC", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 9 into 0x1224, the EPC solenoid feedback; below the expected word 0x6F5F - 0x68 x command + a supply term it sets P1747 (and through it P1270), no upper limit (8:4B6F-8:4C36)" }
 purge_flow  = { pin = "ext:13", display = "PFS", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 0x0D into 0x01C4, the purge flow sensor; P1444 below 0x0780, P1445 above 0xFC80 (8:97D2-8:980E)" }
 fpm         = { pin = "port_in:0x0F30.0", display = "FPM", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: the fuel pump monitor, companion window byte 0x0F30 bit 0 (R56, debounced at 1:6662); P0231 with the pump commanded on and the bit clear, P0232 the other way (8:ED3A-8:ED80)" }
+ego3        = { pin = "ext:4", display = "HO2S12", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 4 into 0x01AC then 0x01AE, the downstream sensor of bank 1 (its monitor 1:ECAD), through the same conversion (research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md)" }
+ego4        = { pin = "ext:5", display = "HO2S22", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 5 into 0x01B4 then 0x01B6, the downstream sensor of bank 2 (1:EFCF)" }
 
 [bench]
 koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles and RUTH); ECT and ACT at 68 F through function.thermistor (word 40364 / 64 = 631 counts)" }
@@ -212,17 +214,19 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFER
 [plant]
 injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = "INFERENCE", src = "bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT, read at 1:7B3C and 1:7E72), RUTH's group bytes in CDAN4's layout; one fuel bank per group is INFERENCE" }
 driven_hsi     = { v = ["pip", "cid", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP, the cam signal on HSI6 (EEC-V V4c; its position is the plant's, 20 degrees after cylinder 1's TDC) and IDM" }
-driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr", "tft", "evp", "epc_monitor", "purge_flow"], label = "INFERENCE", src = "the inputs above" }
+driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr", "tft", "evp", "epc_monitor", "purge_flow", "ego3", "ego4"], label = "INFERENCE", src = "the inputs above" }
 pips_per_rev   = { v = 4, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 8 per cycle" }
 
 [plant.inputs]
-ego_inverted         = { v = true, label = "INFERENCE", src = "RUTH's polarity (its ledger: an emulator run closed its loop only inverted); FTE1's HEGO network is not traced" }
+ego_inverted         = { v = false, label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md: upright: above the switch point [1:2698] = 0x01CD the strategy sets bit 7 of 0x00CD/0x00CE, rich (1:D638-1:D652); inverted runs away to lambda 0.48 with P1131/P1132 (run)" }
 maf_zero_flow_counts = { v = 7488, label = "INFERENCE", src = "RUTH's: the EEC-IV profiles' 117 counts x 64, above FTE1's out-of-range floor 0x12C0 (1:743E)" }
-ego_zero_counts      = { v = 65472, label = "INFERENCE", src = "RUTH's stand-in (inverted: 0 V reads the top of the converter word)" }
+ego_zero_counts      = { v = 0, label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md: the conversion 1:D903-1:D91A has no offset" }
 vpwr_volts_per_count = { v = 0.000427, label = "INFERENCE", src = "signal.vpwr: the scale at 8:31D8-8:3202 read as volts x 16 gives 0.000427 V per converter-word count, RUTH's figure" }
-held                 = { v = [["tft", 156], ["epc_monitor", 33255], ["purge_flow", 8192]], label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: stand-ins in range, not physics: TFT 156 counts (about 180 F through 1:2132, a warm gearbox); the EPC monitor high (33255 passed the 8:4B6F check in the run, which has no upper limit); purge flow 0x2000 inside 0x0780..0xFC80" }
+ego_post_tau_s       = { v = 2.0, label = "INFERENCE", src = "a catalyst holding the upstream limit cycle to a small swing about lambda 1: with FTE1's own network the closed loop holds lambda 0.993 and the rear trim settles (0x049A 0xFFB6-0xFFCD) over 600 s with tau 2 s and 10 s alike (research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md); the downstream monitor itself (0x0456) did not run in those runs" }
+held                 = { v = [["tft", 156], ["epc_monitor", 65472], ["purge_flow", 8192]], label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: stand-ins in range, not physics: TFT 156 counts (about 180 F through 1:2132, a warm gearbox); the EPC monitor at the converter's top (65472: 8:4B6F has no upper limit; 33255 set P1747 and P1270 at 3000 rpm and 30 % throttle, where the expected word is higher, research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md); purge flow 0x2000 inside 0x0780..0xFC80" }
 held_running         = { v = [["fpm", 1]], label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: the pump monitor bit high while the engine cranks or runs (the pump is on then); FTE1's pump output pin is not traced, so it does not follow the output" }
-ego_counts_per_volt  = { v = 13094, label = "INFERENCE", src = "RUTH's stand-in: 1023 x 64 / 5 V" }
+ego_counts_per_volt  = { v = 39285, label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md: 1024 value units per volt from the round thresholds 0x01CD = 0.45 V, 0x019A = 0.40 V, 0x0200 = 0.50 V, 0x0600 = 1.50 V, through value = word x 0x1AB1 >> 18 (strong; 30000 and 50000 also close the loop)" }
+ego_word_step        = { v = 64, label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md: bit 5 of the word is a sign in 1:D903 (negated when set), so the word is a 10-bit reading x 64 with its low six bits clear" }
 
 [plant.ignition]
 output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7: the SAW on HSO8 is the only spark output, with no calibration selector (PD 102)" }

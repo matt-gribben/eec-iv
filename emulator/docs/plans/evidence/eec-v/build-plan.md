@@ -2631,6 +2631,19 @@ fte1-extra-inputs-v4r.md`, a Fable research pass with runs) and Fable's design a
 - **Rules.** R-pace, R-ui, R-shots, R-gate, R-trace, R-words. **Size.** About 200 lines of code, 100
   of tests.
 
+- **After V4 (owner's request): FTE1's own HEGO network**, traced by Fable with runs
+  (`research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md`): the conversion 1:D903 has no
+  offset, is upright, about 39285 word counts per volt (INFERENCE from its round thresholds), and
+  reads bit 5 of the word as a sign, so the word is a 10-bit reading x 64. Two generic options:
+  `[plant.inputs] ego_word_step` and `ego_zero_counts` may be 0. With them FTE1's loop closes at
+  λ 0.98-1.01 at 2000 rpm and 15 %, and its downstream sensors (`ego3`/`ego4`, tau 2 s) are now in
+  its ledger: P1000 only over 3 minutes (`fte1_closes_its_loop_on_its_own_network`). The 0.92 of
+  before was never a closed loop. The EPC monitor is held at 65472 (33255 set P1747/P1270 at 3000
+  rpm, 30 %). Open: at 3000 rpm and 30 % FTE1 runs open loop about λ 1.15 lean with no code (the
+  same lean offset shows before the loop closes: a fuel-model question, not the network); the
+  downstream monitor (0x0456) did not run in these runs, so P0136/P0156 staying away is not a pass
+  of it.
+
 ### V4h. The pinout view: 60-pin and 104-pin faces (D16)
 
 Built on `eecv-v4` (2026-11-26), on Fable's design advice:

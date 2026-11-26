@@ -297,21 +297,14 @@ fn extra_inputs_in_range() {
     }
 }
 
-/// V4g: the downstream sensors' model (`signal.ego3`/`ego4` and `ego_post_tau_s`), on FTE1's
-/// ledger with them added in a library of its own: after the catalyst's lag the post-catalyst λ
-/// follows the exhaust λ, and the converter channels carry the sensors' volts. FTE1's own ledger
-/// does not declare them yet: through the borrowed input network its rear trim drives the
-/// mixture rich (P0172/P0175 in 3 minutes, run 2026-11-26), so they wait for FTE1's own network.
+/// V4g: the downstream sensors' model (`signal.ego3`/`ego4` and `ego_post_tau_s`) on FTE1: after
+/// the catalyst's lag the post-catalyst λ follows the exhaust λ with a smaller swing, and the
+/// converter channels carry the sensors' volts. Since FTE1's own HEGO network
+/// (research/05-hardware-io/boards/eec-v/fte1-hego-network-v4r.md) its loop closes, so its ledger
+/// declares them.
 #[test]
 fn downstream_sensors_follow_the_catalyst() {
-    let Some(rom) = common::required(FTE1) else { return };
-    let (_lib, reg) = fte1_edited("post", |t| {
-        t.replace("\"purge_flow\"]", "\"purge_flow\", \"ego3\", \"ego4\"]")
-            .replace("\n[bench]", "\nego3 = { pin = \"ext:4\", label = \"FACT\", src = \"x\" }\nego4 = { pin = \"ext:5\", label = \"FACT\", src = \"x\" }\n\n[bench]")
-            .replace("\nheld ", "\nego_post_tau_s = { v = 2.0, label = \"INFERENCE\", src = \"x\" }\nheld ")
-    });
-    let mut s = Session::with_registry(reg);
-    s.execute(Command::Load { path: "FTE1.BIN".into(), image: rom, layout: None }).unwrap();
+    let Some(mut s) = fte1() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nhold 2000\nstart\nwait 3\nthrottle 15\nwait 4\n".into()), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
@@ -337,4 +330,30 @@ fn downstream_sensors_follow_the_catalyst() {
     // conversion, so only the raw channel is checked).
     let x = s.cpu().unwrap().bus.x65.as_deref().unwrap();
     assert!(x.converter[4] != 0 && x.converter[5] != 0, "{:04X} {:04X}", x.converter[4], x.converter[5]);
+}
+
+/// FTE1's own HEGO network (`ego_inverted = false`, zero 0, 39285 counts per volt, the word a
+/// 10-bit reading x 64: fte1-hego-network-v4r.md): on the dyno at 2000 rpm and 15 % throttle the
+/// strategy closes its loop about λ 1 and, with its downstream sensors, sets no fuel or sensor
+/// code over 3 minutes (P1000, its monitors not yet run, only). Before, RUTH's borrowed network
+/// gave a bit 5 the strategy reads as a sign, and it sat at λ 0.92 (or went rich with the rear
+/// sensors: P0172/P0175).
+#[test]
+fn fte1_closes_its_loop_on_its_own_network() {
+    let Some(mut s) = on_the_dyno(2000.0, 15.0) else { return };
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(60.0))).unwrap();
+    let mut lam = Vec::new();
+    for _ in 0..60 {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(2.0))).unwrap();
+        lam.push(s.engine().unwrap().state.lambda_exh.mean());
+    }
+    let mean = lam.iter().sum::<f64>() / lam.len() as f64;
+    assert!((0.97..1.03).contains(&mean), "closed loop about λ 1: {mean} ({lam:?})");
+    let set = fte1_codes_set(&s);
+    assert_eq!(set, ["P1000"], "{set:?}");
+    // The converter words carry a 10-bit reading x 64: bit 5, a sign to FTE1, stays clear.
+    let x = s.cpu().unwrap().bus.x65.as_deref().unwrap();
+    for ch in [2, 3, 4, 5] {
+        assert_eq!(x.converter[ch] % 64, 0, "ext {ch}: 0x{:04X}", x.converter[ch]);
+    }
 }
