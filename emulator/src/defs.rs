@@ -1890,6 +1890,8 @@ pub struct HydraulicShift {
 /// The converter's lock-up clutch (`[converter.lockup]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LockupDef {
+    /// The solenoid role whose duty applies it.
+    pub solenoid: String,
     /// The gears the valve body lets it apply in.
     pub gears: Vec<u8>,
     /// The torque it holds fully applied, N·m.
@@ -2213,10 +2215,14 @@ impl TransmissionDef {
         }
         let overrun_k = n.positive("converter.overrun_k", "rpm/sqrt(N*m)");
         let lockup = if doc.fields.iter().any(|f| f.path.starts_with("converter.lockup.")) {
+            let solenoid = n.string("converter.lockup.solenoid");
+            if !solenoid.is_empty() && !solenoids.iter().any(|s| s.role == solenoid) {
+                n.pr.add("converter.lockup.solenoid", format!("no [solenoids.{solenoid}]"));
+            }
             let gears_l: Vec<u8> = n.index_list("converter.lockup.gears", top, false).into_iter().map(|g| g as u8).collect();
             let capacity_nm = n.positive("converter.lockup.capacity", "N*m");
             let apply_time_s = n.positive("converter.lockup.apply_time", "s");
-            Some(LockupDef { gears: gears_l, capacity_nm, apply_time_s })
+            Some(LockupDef { solenoid, gears: gears_l, capacity_nm, apply_time_s })
         } else {
             None
         };
@@ -2271,7 +2277,7 @@ impl TransmissionDef {
                 (true, ["hydraulic", _, "up" | "down"]) => true,
                 (true, ["converter", "k_factor" | "torque_ratio"]) => true,
                 (false, ["converter", "overrun_k"]) => true,
-                (false, ["converter", "lockup", "gears" | "capacity" | "apply_time"]) => true,
+                (false, ["converter", "lockup", "solenoid" | "gears" | "capacity" | "apply_time"]) => true,
                 (false, ["sensors", "range", "kind" | "resistance"]) => true,
                 (true, ["sensors", "tft", "curve"]) => true,
                 (false, ["sensors", "tft", "rise_over_coolant" | "time_constant"]) => true,

@@ -124,8 +124,9 @@ pub fn converter(def: &TransmissionDef, ne: f64, nt: f64) -> ConverterTorque {
 /// below the solenoid's `release_duty`, fully applied at or above its `apply_duty`, in proportion
 /// between; an on/off solenoid applies at any duty above 0. 0 in a gear the file's lock-up does
 /// not allow, or with no lock-up clutch.
-pub fn lockup_target(def: &TransmissionDef, role: &str, duty: f64, r: Range) -> f64 {
+pub fn lockup_target(def: &TransmissionDef, duty: f64, r: Range) -> f64 {
     let Some(l) = &def.converter.lockup else { return 0.0 };
+    let role = l.solenoid.as_str();
     let allowed = matches!(r, Range::Forward(g) if l.gears.contains(&g));
     if !allowed {
         return 0.0;
@@ -196,6 +197,137 @@ pub fn tft_step(def: &TransmissionDef, tft_c: f64, coolant_c: f64, dt: f64) -> f
         return target;
     }
     tft_c + (target - tft_c) * (dt / t.time_constant_s).min(1.0)
+}
+
+/// An automatic gearbox as the plant holds it between steps (out of `EngineState`, so a manual
+/// car's state is unchanged).
+#[derive(Clone, Debug)]
+pub struct Gearbox {
+    pub def: std::sync::Arc<TransmissionDef>,
+    /// The lever position (an index into the file's lever).
+    pub lever: usize,
+    pub range: Range,
+    /// The forward gear last selected (0 before the first).
+    pub gear: u8,
+    /// The ratio the gearbox runs at now (moving between gears during a shift); 0 in P and N.
+    pub ratio: f64,
+    shift_from: f64,
+    pub turbine_rpm: f64,
+    pub output_rpm: f64,
+    /// The lock-up clutch's engagement, 0..1.
+    pub lock: f64,
+    pub tft_c: f64,
+    /// Each solenoid's state as the plant last read it, in the file's solenoid order, and the
+    /// lock-up solenoid's duty (0..1).
+    pub solenoids: Vec<bool>,
+    pub lockup_duty: f64,
+    /// The torques of the last step, N·m: the impeller's load on the engine, the turbine's, and
+    /// what the lock-up clutch passed.
+    pub impeller_nm: f64,
+    pub turbine_nm: f64,
+    pub clutch_nm: f64,
+}
+
+/// Inertia of the turbine and the gearbox input it turns in P and N, kg·m². INFERENCE: a small
+/// share of the engine's; it only sets how fast the turbine follows the engine there.
+pub const FREE_TURBINE_INERTIA: f64 = 0.05;
+
+impl Gearbox {
+    pub fn new(def: std::sync::Arc<TransmissionDef>, fluid_c: f64) -> Gearbox {
+        let n = def.solenoids.len();
+        Gearbox {
+            lever: def.default_lever,
+            range: Range::Neutral,
+            gear: 0,
+            ratio: 0.0,
+            shift_from: 0.0,
+            turbine_rpm: 0.0,
+            output_rpm: 0.0,
+            lock: 0.0,
+            tft_c: fluid_c,
+            solenoids: vec![false; n],
+            lockup_duty: 0.0,
+            impeller_nm: 0.0,
+            turbine_nm: 0.0,
+            clutch_nm: 0.0,
+            def,
+        }
+    }
+
+    /// The lever position's name.
+    pub fn lever_name(&self) -> &str {
+        self.def.lever.get(self.lever).map_or("", |p| p.name.as_str())
+    }
+
+    /// The solenoid `role`'s state as last read.
+    pub fn solenoid_on(&self, role: &str) -> bool {
+        self.def.solenoids.iter().position(|s| s.role == role).is_some_and(|i| self.solenoids[i])
+    }
+
+    /// One step's selection: the range for the lever, solenoids, output speed and throttle; a
+    /// new gear starts a shift (the ratio moves from where it is over the file's shift time); the
+    /// lock-up clutch moves towards what its solenoid asks in this range.
+    pub fn select(&mut self, throttle: f64, dt: f64) {
+        let def = self.def.clone();
+        let sols = self.solenoids.clone();
+        let on = |role: &str| def.solenoids.iter().position(|s| s.role == role).is_some_and(|i| sols[i]);
+        let r = range(&def, self.lever, &on, self.gear, self.output_rpm, throttle);
+        let target = ratio(&def, r);
+        if r != self.range {
+            self.shift_from = self.ratio;
+            if let Range::Forward(g) = r {
+                self.gear = g;
+            }
+            self.range = r;
+        }
+        self.ratio = match r {
+            // A garage shift engages over the shift time from no drive.
+            Range::Park | Range::Neutral => 0.0,
+            _ if self.shift_from == 0.0 => target,
+            _ => ratio_step(self.ratio, target, self.shift_from, def.shift_time_s, dt),
+        };
+        let want = lockup_target(&def, self.lockup_duty, r);
+        self.lock = lockup_step(&def, self.lock, want, dt);
+    }
+
+    /// One step of the converter and lock-up clutch at engine speed `ne_rpm`. With drive, the
+    /// turbine turns at the output speed times the ratio and `sides` describes the clutch's two
+    /// sides (engine and the car seen at the turbine); without, the turbine follows the engine
+    /// freely. Returns (load on the engine, torque into the gearbox), N·m.
+    pub fn couple(&mut self, ne_rpm: f64, engine_net_nm: f64, engine_inertia: f64, out_inertia: f64, out_load_nm: f64, dt: f64) -> (f64, f64) {
+        if self.range.drives() {
+            self.turbine_rpm = self.output_rpm * self.ratio;
+        } else {
+            // Free: the turbine settles a little below the engine (where the converter passes
+            // almost nothing), over FREE_TURBINE_INERTIA's worth of time.
+            let tau = 0.3;
+            self.turbine_rpm += (0.98 * ne_rpm - self.turbine_rpm) * (dt / tau).min(1.0);
+        }
+        let c = converter(&self.def, ne_rpm, self.turbine_rpm);
+        let rad = std::f64::consts::PI / 30.0;
+        let clutch = match &self.def.converter.lockup {
+            Some(l) if self.range.drives() && self.lock > 0.0 => {
+                let sides = ClutchSides {
+                    slip: (ne_rpm - self.turbine_rpm) * rad,
+                    free_slip_accel: (engine_net_nm - c.impeller) / engine_inertia - (c.turbine - out_load_nm) / out_inertia,
+                    input_inertia: engine_inertia,
+                    output_inertia: out_inertia,
+                };
+                clutch_torque(sides, l.capacity_nm, self.lock, dt)
+            }
+            _ => 0.0,
+        };
+        self.impeller_nm = c.impeller;
+        self.turbine_nm = c.turbine;
+        self.clutch_nm = clutch;
+        let into = if self.range.drives() { c.turbine + clutch } else { 0.0 };
+        (c.impeller + clutch, into)
+    }
+
+    /// The fluid one step on, towards the coolant.
+    pub fn warm(&mut self, coolant_c: f64, dt: f64) {
+        self.tft_c = tft_step(&self.def, self.tft_c, coolant_c, dt);
+    }
 }
 
 #[cfg(test)]
@@ -329,11 +461,11 @@ mod tests {
     fn lockup_pulls_slip_to_zero() {
         let d = r4();
         // Duty: 20 % releases, 90 % applies fully (the file's tcc).
-        assert_eq!(lockup_target(&d, "tcc", 0.1, Range::Forward(3)), 0.0);
-        assert!((lockup_target(&d, "tcc", 0.55, Range::Forward(3)) - 0.5).abs() < 1e-12);
-        assert_eq!(lockup_target(&d, "tcc", 1.0, Range::Forward(4)), 1.0);
-        assert_eq!(lockup_target(&d, "tcc", 1.0, Range::Forward(1)), 0.0, "not in 1st (S-MK8-OBD)");
-        assert_eq!(lockup_target(&d, "tcc", 1.0, Range::Neutral), 0.0);
+        assert_eq!(lockup_target(&d, 0.1, Range::Forward(3)), 0.0);
+        assert!((lockup_target(&d, 0.55, Range::Forward(3)) - 0.5).abs() < 1e-12);
+        assert_eq!(lockup_target(&d, 1.0, Range::Forward(4)), 1.0);
+        assert_eq!(lockup_target(&d, 1.0, Range::Forward(1)), 0.0, "not in 1st (S-MK8-OBD)");
+        assert_eq!(lockup_target(&d, 1.0, Range::Neutral), 0.0);
         // Engine (0.2 kg·m²) at 2500 rpm and turbine side (0.5 kg·m² seen at the turbine) at
         // 2200 rpm, the engine making 150 N·m against a 150 N·m load: the clutch brings them
         // together.

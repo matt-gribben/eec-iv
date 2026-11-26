@@ -84,6 +84,7 @@ x      = [0.0, 0.85, 1.0]
 y      = [2.0, 1.0, 1.0]
 
 [converter.lockup]
+solenoid   = { v = "tcc", label = "FACT", src = "S-MK8-OBD: the converter clutch control solenoid" }
 gears      = { v = [2, 3, 4], label = "FACT", src = "S-MK8-OBD: the converter clutch is hydraulically disabled in 1st and P, R, N, and available in 2nd to 4th" }
 capacity   = { v = 600, unit = "N*m", label = "INFERENCE", src = "above the 4.6's peak torque; not measured" }
 apply_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "research note §6 item 5" }

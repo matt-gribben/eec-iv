@@ -1,6 +1,6 @@
 # Plan: automatic transmissions in the engine plant
 
-**Status:** planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
+**Status:** building (T1-T6 built 2026-11-26); planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
 `research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md` and
 `research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md`). Building on `eecv-v4`.
 
@@ -24,8 +24,8 @@ Loaded by `TransmissionDef::find` beside `VehicleDef::find` (`src/defs.rs`). Val
   required (the failsafe); `unknown_pattern = "hold"`.
 - `[[hydraulic_shift]]`: `from`, `to`, `up` and `down` curves of output rpm against throttle,
   optional `gate` (a solenoid role). AOD: all rows; A4LD: 1-2, 2-3 plain and 3-4 gated; 4R70W none.
-- `[converter]`: `k_factor` and `torque_ratio` against speed ratio, `overrun_k`, `lockup` (`kind`,
-  `gears`, `capacity`, `apply_time`).
+- `[converter]`: `k_factor` and `torque_ratio` against speed ratio, `overrun_k`, `lockup` (`solenoid`, the
+  role whose duty applies it; `gears`, `capacity`, `apply_time`).
 - `[sensors.range]` (`analog`: `resistance` per position, `pull_up`, `vref`; `digital`: `lines`;
   `neutral_switch`), `[sensors.tft]` (curve, pull-up, `rise_over_coolant`, `time_constant`),
   `[sensors.oss]`, `[sensors.tss]` (`pulses_per_rev`).

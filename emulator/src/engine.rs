@@ -381,6 +381,9 @@ pub struct EngineConfig {
     /// names (gears, final drive, wheels, body, VSS). `None` where the ledger names none: the
     /// engine then runs on the dyno or in neutral only.
     pub vehicle: Option<std::sync::Arc<crate::defs::VehicleDef>>,
+    /// The vehicle's automatic, where its file names one (`driveline.transmission`); `None` for
+    /// a manual car or no car.
+    pub transmission: Option<std::sync::Arc<crate::defs::TransmissionDef>>,
 }
 
 impl EngineConfig {
@@ -398,6 +401,15 @@ pub fn vehicle_def_for(l: &StrategyLedger) -> Result<Option<std::sync::Arc<crate
     let cwd = std::env::current_dir().unwrap_or_default();
     let near = [std::path::Path::new(&l.source), cwd.as_path()];
     crate::defs::VehicleDef::find(&near, id).map(|v| Some(std::sync::Arc::new(v)))
+}
+
+/// The automatic `vehicle` names (`driveline.transmission`), read from a definitions folder
+/// above the ledger (or the working folder) as its vehicle is; `None` for a manual car.
+pub fn transmission_def_for(l: &StrategyLedger, vehicle: Option<&crate::defs::VehicleDef>) -> Result<Option<std::sync::Arc<crate::defs::TransmissionDef>>, crate::defs::DefFileError> {
+    let Some(id) = vehicle.and_then(|v| v.transmission.as_deref()) else { return Ok(None) };
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let near = [std::path::Path::new(&l.source), cwd.as_path()];
+    crate::defs::TransmissionDef::find(&near, id).map(|t| Some(std::sync::Arc::new(t)))
 }
 
 /// The engine a ledger's `[application.*] engine` link names, as the plant runs it: its engine
@@ -427,7 +439,8 @@ impl EngineConfig {
     pub fn for_ledger(l: LedgerRef) -> Result<EngineConfig, EngineFileError> {
         let k = plant_def_for(l.ledger())?;
         let vehicle = vehicle_def_for(l.ledger()).map_err(EngineFileError::Vehicle)?;
-        Ok(EngineConfig { vehicle, ..EngineConfig::with_engine(l, &k) })
+        let transmission = transmission_def_for(l.ledger(), vehicle.as_deref()).map_err(EngineFileError::Vehicle)?;
+        Ok(EngineConfig { vehicle, transmission, ..EngineConfig::with_engine(l, &k) })
     }
 
     /// The gear ratio times the final drive in `gear` (1 is first), or `None` in neutral, past
@@ -482,6 +495,7 @@ impl EngineConfig {
             inertia: 0.25,
             stall_rpm: 400.0,
             vehicle: None,
+            transmission: None,
         }
     }
 }
@@ -587,8 +601,16 @@ pub struct EngineControls {
     /// Road speed with `hold_rpm` (rollers), MPH. Without it, speed comes from the vehicle model.
     pub mph: f64,
     /// Gear: 0 = neutral, 1-5. The clutch is worked by the simulated driver: it slips on take-off
-    /// and engages fully once the engine can pull. NDS reads "in gear" when engaged.
+    /// and engages fully once the engine can pull. NDS reads "in gear" when engaged. Not used
+    /// with an automatic (`lever`).
     pub gear: u8,
+    /// An automatic's lever position (an index into its file's lever); `None` is the file's
+    /// default (normally P).
+    pub lever: Option<usize>,
+    /// An automatic on rollers: road speed held at `mph` while the engine runs free against the
+    /// converter (a dyno for a car whose engine speed follows its gearbox). Ignored by a manual
+    /// car.
+    pub hold_speed: bool,
     /// Brake pedal, 0-1.
     pub brake: f64,
     /// Multiplies the thermal model's time (warm-up, cool-down) to save waiting.
@@ -616,6 +638,8 @@ impl Default for EngineControls {
             hold_rpm: false,
             mph: 0.0,
             gear: 0,
+            lever: None,
+            hold_speed: false,
             brake: 0.0,
             warmup_rate: 1.0,
             signature_pip: true,
@@ -1282,6 +1306,55 @@ pub struct EngineSim {
     /// λ per bank per step, for the exhaust transport delay (newest at `exh_head`).
     exh_ring: Vec<PerBank>,
     exh_head: usize,
+    /// The car's automatic, where it has one (automatics plan §2); `None` for a manual car.
+    pub gearbox: Option<crate::gearbox::Gearbox>,
+    /// Where the strategy's signals put the automatic's solenoids and sensors.
+    trans_pins: TransPins,
+    solenoid_override: Option<(Vec<bool>, f64)>,
+}
+
+/// The strategy's signals for an automatic's roles (automatics plan §3): each solenoid's pin, by
+/// the transmission file's role names, and the sensor inputs the plant drives.
+#[derive(Clone, Debug, Default)]
+struct TransPins {
+    /// In the file's solenoid order; `None` for a role the strategy does not drive (read off).
+    solenoids: Vec<Option<Pin>>,
+    /// The lock-up clutch's solenoid pin.
+    lockup: Option<Pin>,
+    range: Option<AnalogIn>,
+    tft: Option<AnalogIn>,
+    /// Output and turbine speed captures (`cap:` pins).
+    oss: Option<u16>,
+    tss: Option<u16>,
+}
+
+impl TransPins {
+    fn resolve(l: &StrategyLedger, def: &crate::defs::TransmissionDef) -> TransPins {
+        let pin = |name: &str| l.signal(name).map(|s| s.pin);
+        let cap = |name: &str| match pin(name) {
+            Some(Pin::Cap { addr }) => Some(addr),
+            _ => None,
+        };
+        TransPins {
+            solenoids: def.solenoids.iter().map(|s| pin(&s.role)).collect(),
+            lockup: def.converter.lockup.as_ref().and_then(|lk| pin(&lk.solenoid)),
+            range: pin("range").and_then(AnalogIn::of),
+            tft: pin("tft").and_then(AnalogIn::of),
+            oss: cap("oss"),
+            tss: cap("tss"),
+        }
+    }
+}
+
+/// How much of the time a solenoid's pin is on (0..1): a level as 0 or 1, a duty as itself, a
+/// register as its byte over 255.
+fn pin_duty(pin: Pin, bus: &crate::bus::Bus) -> f64 {
+    match pin.reading(bus) {
+        crate::ledger::PinReading::Level(b) => f64::from(u8::from(b)),
+        crate::ledger::PinReading::Duty(d) => d.clamp(0.0, 1.0),
+        crate::ledger::PinReading::Counts(c) => f64::from(c.min(255)) / 255.0,
+        crate::ledger::PinReading::Hz(_) => 0.0,
+    }
 }
 
 impl EngineSim {
@@ -1357,6 +1430,9 @@ impl EngineSim {
             fuel_bank_gps: PerBank::new(banks),
             exh_ring: vec![PerBank::new(banks); EXH_RING],
             exh_head: 0,
+            gearbox: cfg.transmission.clone().map(|d| crate::gearbox::Gearbox::new(d, ambient)),
+            trans_pins: cfg.transmission.as_deref().map(|d| TransPins::resolve(cfg.ledger.ledger(), d)).unwrap_or_default(),
+            solenoid_override: None,
             cfg,
         }
     }
@@ -1370,12 +1446,13 @@ impl EngineSim {
         // A vehicle link that does not resolve leaves the strategy without its engine, as a broken
         // engine link does.
         let vehicle = vehicle_def_for(l).ok()?;
+        let transmission = transmission_def_for(l, vehicle.as_deref()).ok()?;
         Some({
             // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
             // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
             // writes in between would make the line flicker.
             let fpm_driven = matches!(r.bench().fpm.as_ref().map(|f| f.line), Some(crate::ledger::FpmLine::Ad { channel, .. }) if r.engine().driven_ad >> channel & 1 == 1);
-            let mut e = EngineSim::new(EngineConfig { vehicle: vehicle.clone(), ..EngineConfig::with_engine(r, &k) });
+            let mut e = EngineSim::new(EngineConfig { vehicle: vehicle.clone(), transmission, ..EngineConfig::with_engine(r, &k) });
             if let Some(d) = &k.roots {
                 e.set_charged(ChargedParts::roots(d, k.displacement_l));
             }
@@ -1452,6 +1529,13 @@ impl EngineSim {
     /// again). For tests of the boost hardware alone.
     pub fn override_boost_duty(&mut self, duty: Option<f64>) {
         self.boost_duty_override = duty;
+    }
+
+    /// Hold an automatic's solenoids at `states` (in its file's solenoid order) and its lock-up
+    /// solenoid at a duty 0-1, whatever the module drives (`None`: the pins again); a tester's
+    /// output test, and for tests of the gearbox alone. Nothing without an automatic.
+    pub fn override_solenoids(&mut self, states: Option<(Vec<bool>, f64)>) {
+        self.solenoid_override = states;
     }
 
     /// The charged breathing parts, if any.
@@ -1680,6 +1764,7 @@ impl EngineSim {
         let dt = STEP_STATES as f64 / sps;
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
+        self.read_gearbox(cpu);
         self.run_mode(dt);
         self.step_state = now;
         self.schedule_crank(cpu, now, now + STEP_STATES);
@@ -2167,53 +2252,116 @@ impl EngineSim {
         s.torque_nm = combustion - loss;
         let free = s.mode != EngineMode::Crank && !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
-        // The vehicle's gear (neutral past its last gear, or with no vehicle).
-        let ratio = cfg.drive_ratio(ctl.gear).unwrap_or(0.0);
-        let car = cfg.vehicle.clone();
-        let wheel_radius = car.as_ref().map_or(1.0, |v| v.wheel_radius_m);
-        // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
-        if ratio == 0.0 || !free {
-            s.clutch = 0.0;
-        } else {
-            let slip = w_e - self.speed_ms / wheel_radius * ratio;
-            let rate = if s.rpm < 900.0 && slip > 20.0 { -2.0 } else { 1.0 };
-            s.clutch = (s.clutch + rate * dt).clamp(0.0, 1.0);
-        }
-        let w_wheel_e = self.speed_ms / wheel_radius * ratio;
-        let t_clutch = if ratio > 0.0 { (30.0 * (w_e - w_wheel_e)).clamp(-600.0 * s.clutch, 600.0 * s.clutch) } else { 0.0 };
-        if free {
-            // The starter helps for the first moments after the engine catches, and whenever the
-            // key holds Start (it overruns once the engine pulls past 500 RPM).
-            let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
-            let starter = if engaged && s.rpm < 500.0 { 80.0 } else { 0.0 };
-            let w = (w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt).max(0.0);
-            s.rpm = (w * 30.0 / std::f64::consts::PI).min(cfg.max_rpm);
-            if s.rpm < 1.0 && combustion == 0.0 {
-                s.rpm = 0.0;
-            }
-            if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
-                s.stalled = true;
-            }
-            // Vehicle: clutch torque through the gearbox against drag, rolling and the brake. With
-            // no vehicle the car stands still.
-            if let Some(car) = &car {
-                let v = self.speed_ms;
-                let drive = t_clutch * ratio * car.driveline_efficiency / car.wheel_radius_m;
-                let moving = v > 0.05;
-                let resist = 0.5 * 1.2 * car.cda_m2 * v * v
-                    + if moving { car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9 } else { 0.0 };
-                let mut v_new = v + (drive - resist) / car.mass_kg * dt;
-                if !moving && drive <= 0.0 {
-                    v_new = 0.0;
+        if let Some(gb) = self.gearbox.as_mut() {
+            // An automatic (automatics plan §2): the lever and the module's solenoids pick the
+            // range, the converter and its lock-up clutch couple the engine to the gearbox, and
+            // the car is driven through the ratio the gearbox runs at.
+            let car = cfg.vehicle.clone();
+            let rad = std::f64::consts::PI / 30.0;
+            let (fd, radius, eff) = car.as_ref().map_or((1.0, 1.0, 1.0), |v| (v.final_drive, v.wheel_radius_m, v.driveline_efficiency));
+            gb.lever = ctl.lever.unwrap_or(gb.def.default_lever).min(gb.def.lever.len().saturating_sub(1));
+            gb.output_rpm = self.speed_ms / radius * fd / rad;
+            gb.select(ctl.throttle, dt);
+            gb.warm(s.ect_c, dt * ctl.warmup_rate.max(0.0));
+            let total = gb.ratio * fd;
+            let drives = gb.range.drives() && total > 0.0 && car.is_some();
+            let v = self.speed_ms;
+            let moving = v > 0.05;
+            let resist = car.as_ref().map_or(0.0, |car| {
+                0.5 * 1.2 * car.cda_m2 * v * v + if moving { car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9 } else { 0.0 }
+            });
+            // The car as the turbine sees it: its mass through the ratio, and the road's load.
+            let (out_inertia, out_load) = match &car {
+                Some(car) if drives => (car.mass_kg * radius * radius / (total * total) + crate::gearbox::FREE_TURBINE_INERTIA, resist * radius / (total * eff)),
+                _ => (crate::gearbox::FREE_TURBINE_INERTIA, 0.0),
+            };
+            if free {
+                let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
+                let starter = if engaged && s.rpm < 500.0 { 80.0 } else { 0.0 };
+                let net = combustion + starter - loss;
+                let (load, into) = gb.couple(s.rpm, net, cfg.inertia, out_inertia, out_load, dt);
+                let w = (w_e + (net - load) / cfg.inertia * dt).max(0.0);
+                s.rpm = (w * 30.0 / std::f64::consts::PI).min(cfg.max_rpm);
+                if s.rpm < 1.0 && combustion == 0.0 {
+                    s.rpm = 0.0;
                 }
-                self.speed_ms = v_new.max(0.0);
+                if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
+                    s.stalled = true;
+                }
+                if ctl.hold_speed {
+                    // Rollers: the road speed is the dyno's.
+                    self.speed_ms = ctl.mph.max(0.0) / 2.23694;
+                } else if let Some(car) = &car {
+                    if gb.range == crate::gearbox::Range::Park {
+                        // The pawl holds the output.
+                        self.speed_ms = 0.0;
+                    } else {
+                        let drive = if drives { into * total * eff / radius } else { 0.0 };
+                        let mut v_new = v + (drive - resist) / car.mass_kg * dt;
+                        if !moving && drive <= 0.0 {
+                            v_new = 0.0;
+                        }
+                        self.speed_ms = v_new.max(0.0);
+                    }
+                } else {
+                    self.speed_ms = 0.0;
+                }
+                s.mph = self.speed_ms * 2.23694;
             } else {
-                self.speed_ms = 0.0;
+                s.mph = ctl.mph.max(0.0);
+                self.speed_ms = s.mph / 2.23694;
+                // The engine is held (cranking or a dyno): the converter's state for the readouts.
+                gb.couple(s.rpm, 0.0, cfg.inertia, out_inertia, out_load, dt);
             }
-            s.mph = self.speed_ms * 2.23694;
         } else {
-            s.mph = ctl.mph.max(0.0);
-            self.speed_ms = s.mph / 2.23694;
+            // The vehicle's gear (neutral past its last gear, or with no vehicle).
+            let ratio = cfg.drive_ratio(ctl.gear).unwrap_or(0.0);
+            let car = cfg.vehicle.clone();
+            let wheel_radius = car.as_ref().map_or(1.0, |v| v.wheel_radius_m);
+            // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
+            if ratio == 0.0 || !free {
+                s.clutch = 0.0;
+            } else {
+                let slip = w_e - self.speed_ms / wheel_radius * ratio;
+                let rate = if s.rpm < 900.0 && slip > 20.0 { -2.0 } else { 1.0 };
+                s.clutch = (s.clutch + rate * dt).clamp(0.0, 1.0);
+            }
+            let w_wheel_e = self.speed_ms / wheel_radius * ratio;
+            let t_clutch = if ratio > 0.0 { (30.0 * (w_e - w_wheel_e)).clamp(-600.0 * s.clutch, 600.0 * s.clutch) } else { 0.0 };
+            if free {
+                // The starter helps for the first moments after the engine catches, and whenever the
+                // key holds Start (it overruns once the engine pulls past 500 RPM).
+                let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
+                let starter = if engaged && s.rpm < 500.0 { 80.0 } else { 0.0 };
+                let w = (w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt).max(0.0);
+                s.rpm = (w * 30.0 / std::f64::consts::PI).min(cfg.max_rpm);
+                if s.rpm < 1.0 && combustion == 0.0 {
+                    s.rpm = 0.0;
+                }
+                if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
+                    s.stalled = true;
+                }
+                // Vehicle: clutch torque through the gearbox against drag, rolling and the brake. With
+                // no vehicle the car stands still.
+                if let Some(car) = &car {
+                    let v = self.speed_ms;
+                    let drive = t_clutch * ratio * car.driveline_efficiency / car.wheel_radius_m;
+                    let moving = v > 0.05;
+                    let resist = 0.5 * 1.2 * car.cda_m2 * v * v
+                        + if moving { car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9 } else { 0.0 };
+                    let mut v_new = v + (drive - resist) / car.mass_kg * dt;
+                    if !moving && drive <= 0.0 {
+                        v_new = 0.0;
+                    }
+                    self.speed_ms = v_new.max(0.0);
+                } else {
+                    self.speed_ms = 0.0;
+                }
+                s.mph = self.speed_ms * 2.23694;
+            } else {
+                s.mph = ctl.mph.max(0.0);
+                self.speed_ms = s.mph / 2.23694;
+            }
         }
 
         // Coolant. INFERENCE: ~30 % of the fuel's heat reaches the coolant (about 240 W per
@@ -2246,6 +2394,28 @@ impl EngineSim {
         if s.stalled && s.mode == EngineMode::Run {
             self.enter(EngineMode::Off, Cause::Stall);
         }
+    }
+
+    /// The automatic's solenoids as the module drives them now: all off without module power or
+    /// with the key off (the valve body's failsafe).
+    fn read_gearbox(&mut self, cpu: &Cpu) {
+        let Some(gb) = self.gearbox.as_mut() else { return };
+        if let Some((states, duty)) = &self.solenoid_override {
+            for (on, s) in gb.solenoids.iter_mut().zip(states.iter().chain(std::iter::repeat(&false))) {
+                *on = *s;
+            }
+            gb.lockup_duty = duty.clamp(0.0, 1.0);
+            return;
+        }
+        let powered = self.ctl.supply.module_on && self.ctl.supply.key.ignition();
+        let pins = &self.trans_pins;
+        for (on, pin) in gb.solenoids.iter_mut().zip(&pins.solenoids) {
+            *on = powered && pin.is_some_and(|p| pin_duty(p, &cpu.bus) >= 0.5);
+        }
+        gb.lockup_duty = match pins.lockup {
+            Some(p) if powered => pin_duty(p, &cpu.bus),
+            _ => 0.0,
+        };
     }
 
     fn drive_inputs(&mut self, cpu: &mut Cpu) {
@@ -2299,7 +2469,10 @@ impl EngineSim {
         };
         put.push((ch.act, prof.thermistor_counts(f_from_c(act_c))));
         // NDS: neutral or clutch pressed, or in gear.
-        let in_gear = self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5);
+        let in_gear = match &self.gearbox {
+            Some(gb) => gb.range.drives(),
+            None => self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5),
+        };
         if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
             put.push((AnalogIn::Ad(n), if in_gear { gear } else { neutral }));
         }
@@ -2329,6 +2502,20 @@ impl EngineSim {
         if let Some(e) = ch.evp {
             put.push((AnalogIn::Ad(e), self.evp_counts()));
         }
+        // An automatic's range sensor and fluid temperature, through the module's networks
+        // (`[plant.transmission]`).
+        if let Some(gb) = &self.gearbox {
+            let tr = &prof.transmission;
+            let pins = &self.trans_pins;
+            if let (Some(input), Some(pull), Some(ladder)) = (pins.range, tr.range_pull_up_ohm, gb.def.range_resistance_ohm.as_ref()) {
+                if let Some(&ohms) = ladder.get(gb.lever) {
+                    put.push((input, crate::ledger::TransmissionInputs::divider_counts(ohms, pull, input)));
+                }
+            }
+            if let (Some(input), Some(pull), Some(t)) = (pins.tft, tr.tft_pull_up_ohm, gb.def.tft.as_ref()) {
+                put.push((input, crate::ledger::TransmissionInputs::divider_counts(t.curve.eval(gb.tft_c + 273.15), pull, input)));
+            }
+        }
         let vss = prof.vss_hsi;
         for (input, counts) in put {
             input.put(cpu, counts);
@@ -2356,6 +2543,18 @@ impl EngineSim {
             }
         }
 
+        // Speed sensors on device captures: the output shaft's and turbine's from the gearbox,
+        // road speed from the vehicle's pulses per mile.
+        if let Some(gb) = &self.gearbox {
+            for (base, rpm, ppr) in [(self.trans_pins.oss, gb.output_rpm, gb.def.oss_pulses_per_rev), (self.trans_pins.tss, gb.turbine_rpm, gb.def.tss_pulses_per_rev)] {
+                if let (Some(base), Some(ppr)) = (base, ppr) {
+                    cpu.bus.set_capture_freq(base, rpm.max(0.0) * f64::from(ppr) / 60.0);
+                }
+            }
+        }
+        if let (Some(base), Some(ppm)) = (prof.vss_cap, c.vehicle.as_ref().and_then(|v| v.vss_pulses_per_mile)) {
+            cpu.bus.set_capture_freq(base, s.mph.max(0.0) * ppm / 3600.0);
+        }
         // Road speed, on its HSI pin where the profile has one and the vehicle gives the sensor's
         // pulses per mile (none driven otherwise).
         let hz = c.vehicle.as_ref().and_then(|v| v.vss_mph_per_hz()).map_or(0.0, |k| s.mph.max(0.0) / k);
@@ -3008,6 +3207,51 @@ mod tests {
 
     /// A copy of GUFB's ledger with `edit` applied to its engine profile: a synthetic profile for
     /// the plant's profile-driven paths.
+    /// Automatics T6: on rollers at a steady road speed with the converter locked, an upshift
+    /// takes the engine from the lower gear's speed down to the higher gear's: output speed times
+    /// each ratio, through the shift time. The manual cars' path is untouched
+    /// (`tests/engine_natural.rs` pins it).
+    #[test]
+    fn an_upshift_drops_engine_rpm() {
+        let here = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let def = std::sync::Arc::new(crate::defs::TransmissionDef::find(&[here.as_path()], "4r70w").unwrap());
+        let l = std::sync::Arc::new(StrategyLedger::clone(crate::library::tests::gufb()));
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let cfg = EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()).unwrap() };
+        let mut e = EngineSim::new(EngineConfig { transmission: Some(def.clone()), ..cfg });
+        let car = e.cfg.vehicle.clone().unwrap();
+        (e.ctl.hold_speed, e.ctl.mph, e.state.rpm) = (true, 40.0, 1500.0);
+        e.ctl.lever = def.lever_index("OD");
+        e.set_mode(EngineMode::Run);
+        // 2nd (both off) with the clutch applied, then 3rd (SS2 on).
+        e.override_solenoids(Some((vec![false, false, false, false], 1.0)));
+        let order: Vec<&str> = def.solenoids.iter().map(|s| s.role.as_str()).collect();
+        let third: Vec<bool> = order.iter().map(|r| *r == "ss2").collect();
+        let output_rpm = 40.0 / 2.23694 / car.wheel_radius_m * car.final_drive * 30.0 / std::f64::consts::PI;
+        let run = |cpu: &mut Cpu, e: &mut EngineSim, secs: f64| {
+            for _ in 0..(secs * 1000.0) as usize {
+                cpu.bus.periph.states += STEP_STATES;
+                e.update(cpu);
+            }
+        };
+        run(&mut cpu, &mut e, 3.0);
+        let gb = e.gearbox.as_ref().unwrap();
+        assert_eq!((gb.range, gb.lock), (crate::gearbox::Range::Forward(2), 1.0));
+        assert!((e.state.rpm - output_rpm * 1.55).abs() < 15.0, "2nd: {} rpm, want {}", e.state.rpm, output_rpm * 1.55);
+        e.override_solenoids(Some((third, 1.0)));
+        run(&mut cpu, &mut e, 0.1);
+        let mid = e.state.rpm;
+        run(&mut cpu, &mut e, 2.0);
+        assert_eq!(e.gearbox.as_ref().unwrap().range, crate::gearbox::Range::Forward(3));
+        assert!(mid < output_rpm * 1.55 - 20.0 && mid > output_rpm + 20.0, "mid-shift {mid}");
+        assert!((e.state.rpm - output_rpm).abs() < 15.0, "3rd: {} rpm, want {output_rpm}", e.state.rpm);
+        // P: the pawl, and the converter alone loads the engine.
+        e.ctl.lever = def.lever_index("P");
+        e.ctl.hold_speed = false;
+        run(&mut cpu, &mut e, 0.5);
+        assert_eq!((e.gearbox.as_ref().unwrap().range, e.state.mph), (crate::gearbox::Range::Park, 0.0));
+    }
+
     fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> std::sync::Arc<StrategyLedger> {
         let mut l = StrategyLedger::clone(crate::library::tests::gufb());
         edit(l.profile.engine.as_mut().unwrap());
