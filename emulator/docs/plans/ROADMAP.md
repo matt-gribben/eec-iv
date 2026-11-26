@@ -24,7 +24,13 @@ Everything below is on `main`, except where marked.
   manifold pressure as a state, the induction solver, the Roots and turbo parts, the Dashboard's
   MAP dial, boost and injector duty bars. Open: spark and torque at boost wait for EP4 (the plan's
   open item 7); shots 142-151 and the Dashboard retakes are owed to the macOS harness.
-- **EEC-V V4: in progress** on branch `eecv-v4`.
+- **EEC-V V4: built** on branch `eecv-v4` (2026-11-26), awaiting the owner's merge: the `[machine]`
+  keys and capabilities (V4a), FTE1 on the engine plant (V4b), EDIS recovery and the cam line (V4c),
+  PATS routes, lamp and transponder (V4d), the DUCE on the 8065 and HLOS (V4e), stored codes from RAM
+  (V4f), FTE1's extra inputs held in range (V4g) and the Pinout tab (V4h); each with Fable's design
+  and review. Open: shots 128-141 owed to the macOS harness; FTE1's HEGO network (its downstream
+  sensors wait for it), an automatic vehicle file (its range sensor), VSS/OSS capture and the
+  8065's A/D 13-15; a Pinout shortcut. Build plan §V4a-V4h "Built" notes.
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
   architecture rule.
