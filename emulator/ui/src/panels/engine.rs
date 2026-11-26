@@ -226,10 +226,10 @@ impl EecApp {
             has_rom && pats_gate.is_ok() && !self.routine_running(),
             key_switch::TRANSPONDER_SEG_W,
             cx.listener(|this: &mut EecApp, ix: &usize, window, cx| {
-                if let Some(&(t, _)) = key_switch::TRANSPONDERS.get(*ix).filter(|_| !this.routine_running()) {
-                    if let Err(e) = this.machine.set_transponder(t) {
-                        this.toast(crate::app::BannerKind::Error, e);
-                    }
+                if let Some(&(t, _)) = key_switch::TRANSPONDERS.get(*ix).filter(|_| !this.routine_running())
+                    && let Err(e) = this.machine.set_transponder(t)
+                {
+                    this.toast(crate::app::BannerKind::Error, e);
                 }
                 this.refocus(window, cx);
                 cx.notify();

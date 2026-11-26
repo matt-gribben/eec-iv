@@ -3715,6 +3715,7 @@ sti_grounded_counts = { v = 480, label = "INFERENCE", src = "t4j1-definition/pro
 mil                 = "signal.sto"
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
+code_format         = { v = "bcd", label = "FACT", src = "t4j1-definition/profile-trace.md section 6: BCD words (274 = 0x0112 = code 112)" }
 vip                 = "ram.vip"
 fast_digit_order    = { v = [2, 3, 1], label = "FACT", src = "t4j1-definition/profile-trace.md section 6: in fast mode (Rdc.0) 0x2D30-0x2D3E moves the hundreds digit to the end, the shape of ANY1's 0x250F-0x251A; run koeo_bench decodes 111 and the single codes of runs koeo_occ_no_* as sent" }
 

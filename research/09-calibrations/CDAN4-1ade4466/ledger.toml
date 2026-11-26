@@ -200,6 +200,11 @@ ego1 = { pin = "ext:2", display = "HEGO1", label = "INFERENCE", src = "the conve
 ego2 = { pin = "ext:3", display = "HEGO2", label = "INFERENCE", src = "the converter list 1:5B0F: code 3 into 0x01B0; upstream bank 2 is INFERENCE" }
 vpwr = { pin = "ext:8", display = "VPWR", label = "INFERENCE", src = "the converter list 1:5B0F: code 8 into 0x019C, scaled at 8:31D8-8:3202 by 1:32F0 = 0xB32C into byte 0x1088, read as volts x 16 (INFERENCE): RUTH's and GUFB's scale" }
 isc  = { pin = "dco:0", display = "DCO0", label = "INFERENCE", src = "PLACEHOLDER (the pin only; the plant reads it as idle air): FTE1's idle-air output is not traced (UNKNOWN; connector pin 83 is idle air on the 104-pin charts, and the HLOS block writes an ISC period and width, so a DUCE output is likely). DCO 0 (period from 8:FB38, width from RAM 0x1306) stands in so the engine plant has an idle-air input; at a held dyno rpm it does not enter the spark proofs" }
+tft         = { pin = "ad:0", display = "TFT", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: A/D 0 into 0x01C0, through the thermistor function 1:2132 to 0x1558; P0712/P0713 (11..942 counts valid)" }
+evp         = { pin = "ad:7", display = "DPFE", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: the EGR pressure feedback, A/D 7 into 0x01A4 then 0x0198; P1400 below 10 counts, P1401 above 1015" }
+epc_monitor = { pin = "ext:9", display = "EPC", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 9 into 0x1224, the EPC solenoid feedback; below the expected word 0x6F5F - 0x68 x command + a supply term it sets P1747 (and through it P1270), no upper limit (8:4B6F-8:4C36)" }
+purge_flow  = { pin = "ext:13", display = "PFS", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: converter code 0x0D into 0x01C4, the purge flow sensor; P1444 below 0x0780, P1445 above 0xFC80 (8:97D2-8:980E)" }
+fpm         = { pin = "port_in:0x0F30.0", display = "FPM", label = "FACT", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: the fuel pump monitor, companion window byte 0x0F30 bit 0 (R56, debounced at 1:6662); P0231 with the pump commanded on and the bit clear, P0232 the other way (8:ED3A-8:ED80)" }
 
 [bench]
 koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles and RUTH); ECT and ACT at 68 F through function.thermistor (word 40364 / 64 = 631 counts)" }
@@ -207,7 +212,7 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFER
 [plant]
 injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = "INFERENCE", src = "bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT, read at 1:7B3C and 1:7E72), RUTH's group bytes in CDAN4's layout; one fuel bank per group is INFERENCE" }
 driven_hsi     = { v = ["pip", "cid", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP, the cam signal on HSI6 (EEC-V V4c; its position is the plant's, 20 degrees after cylinder 1's TDC) and IDM" }
-driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr"], label = "INFERENCE", src = "the inputs above" }
+driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr", "tft", "evp", "epc_monitor", "purge_flow"], label = "INFERENCE", src = "the inputs above" }
 pips_per_rev   = { v = 4, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 8 per cycle" }
 
 [plant.inputs]
@@ -215,6 +220,8 @@ ego_inverted         = { v = true, label = "INFERENCE", src = "RUTH's polarity (
 maf_zero_flow_counts = { v = 7488, label = "INFERENCE", src = "RUTH's: the EEC-IV profiles' 117 counts x 64, above FTE1's out-of-range floor 0x12C0 (1:743E)" }
 ego_zero_counts      = { v = 65472, label = "INFERENCE", src = "RUTH's stand-in (inverted: 0 V reads the top of the converter word)" }
 vpwr_volts_per_count = { v = 0.000427, label = "INFERENCE", src = "signal.vpwr: the scale at 8:31D8-8:3202 read as volts x 16 gives 0.000427 V per converter-word count, RUTH's figure" }
+held                 = { v = [["tft", 156], ["epc_monitor", 33255], ["purge_flow", 8192]], label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: stand-ins in range, not physics: TFT 156 counts (about 180 F through 1:2132, a warm gearbox); the EPC monitor high (33255 passed the 8:4B6F check in the run, which has no upper limit); purge flow 0x2000 inside 0x0780..0xFC80" }
+held_running         = { v = [["fpm", 1]], label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md: the pump monitor bit high while the engine cranks or runs (the pump is on then); FTE1's pump output pin is not traced, so it does not follow the output" }
 ego_counts_per_volt  = { v = 13094, label = "INFERENCE", src = "RUTH's stand-in: 1023 x 64 / 5 V" }
 
 [plant.ignition]

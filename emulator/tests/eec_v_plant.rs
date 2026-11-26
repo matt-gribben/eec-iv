@@ -240,7 +240,7 @@ fn fte1_codes_set(s: &Session) -> Vec<String> {
 
 /// V4g: with its extra inputs held in range ([plant.inputs] held and held_running: the EPC
 /// monitor, the purge flow sensor, the fluid temperature, the pump monitor bit in the companion
-/// window; the range sensor and the DPFE through the nds and evp roles), FTE1 sets none of the
+/// window; the DPFE through the evp role), FTE1 sets none of the
 /// codes its own table gives for them over 60 s on the dyno (fte1-extra-inputs-v4r.md). Without
 /// them (the same run with the ledger's held lists emptied) it sets P0231, P1747 and P1444.
 #[test]
@@ -253,7 +253,7 @@ fn extra_inputs_in_range() {
     }
     let bus = &s.cpu().unwrap().bus;
     assert!((0x0780..0xFC80).contains(&bus.peek16(0x01C4)), "purge flow word 0x{:04X}", bus.peek16(0x01C4));
-    assert_eq!(bus.peek8(0x0F30) & 1, 1, "the pump monitor bit while running");
+    assert_eq!(bus.input_port(0x0F30) & 1, 1, "the pump monitor bit while running (the window's read)");
 
     // The control: FTE1's ledger with its held lists taken out, in a library of its own.
     let dir = std::env::temp_dir().join(format!("eec-v4g-held-{}", std::process::id()));

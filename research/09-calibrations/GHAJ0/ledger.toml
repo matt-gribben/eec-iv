@@ -4933,6 +4933,7 @@ sti_grounded_counts = { v = 480, label = "INFERENCE", src = "anti-definition/pro
 mil                 = "signal.sto"
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
+code_format         = { v = "bcd", label = "FACT", src = "anti-definition/profile-trace.md section 5: BCD words (274 = 0x0112 = code 112)" }
 vip                 = "ram.vip"
 fast_digit_order    = { v = [2, 3, 1], label = "FACT", src = "anti-definition/profile-trace.md section 5: digit sender 0x2C42; in fast mode (Rd4.0) 0x2C45-0x2C50 moves the hundreds digit to the end, ANY1's 0x250F shape" }
 

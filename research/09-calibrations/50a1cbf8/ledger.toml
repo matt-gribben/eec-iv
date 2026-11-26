@@ -3771,6 +3771,7 @@ sti_grounded_counts = { v = 480, label = "INFERENCE", src = "vet1-definition/pro
 mil                 = "signal.sto"
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
+code_format         = { v = "bcd", label = "FACT", src = "vet1-definition/profile-trace.md section 9: BCD words (274 = 0x0112 = code 112)" }
 vip                 = "ram.vip"
 fast_digit_order    = { v = [2, 3, 1], label = "FACT", src = "vet1-definition/profile-trace.md section 9: digit sender 0x2C50; in fast mode (Rd6.0) 0x2C53-0x2C5E moves the hundreds digit to the end, instruction for instruction ANY1's 0x250C-0x251A" }
 

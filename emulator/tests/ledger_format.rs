@@ -2207,6 +2207,8 @@ fn stored_codes_layout_and_format() {
         assert_eq!(CodeFormat::Obd2.code(w).as_deref(), code, "{w:04X}");
     }
     assert_eq!((CodeFormat::Decimal.code(81).as_deref(), CodeFormat::Decimal.code(0)), (Some("81"), None));
+    // BCD words (ANY1, VET1, T4J1, ANTI): the hex digits read as the decimal code.
+    assert_eq!((CodeFormat::Bcd.code(0x0112).as_deref(), CodeFormat::Bcd.code(0x0566).as_deref(), CodeFormat::Bcd.code(0)), (Some("112"), Some("566"), None));
 }
 
 /// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it

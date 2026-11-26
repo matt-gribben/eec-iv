@@ -1674,6 +1674,9 @@ pub enum CodeFormat {
     /// A word, an OBD-II code: bits 15-14 the letter (P, C, B, U), then four hex digits of which
     /// the first is two bits (0x0117 = P0117, 0x9602 = B1602).
     Obd2,
+    /// A word in BCD, its hex digits read as the decimal code (EEC-IV three-digit codes: ANY1,
+    /// VET1, T4J1 and ANTI keep 0x0112 for code 112).
+    Bcd,
 }
 
 impl CodeFormat {
@@ -1681,6 +1684,7 @@ impl CodeFormat {
         match self {
             CodeFormat::Decimal => "decimal",
             CodeFormat::Obd2 => "obd2",
+            CodeFormat::Bcd => "bcd",
         }
     }
 
@@ -1689,7 +1693,8 @@ impl CodeFormat {
         match self {
             CodeFormat::Decimal if v == 0 || v == 0xFF => None,
             CodeFormat::Decimal => Some(v.to_string()),
-            CodeFormat::Obd2 if v == 0 || v == 0xFFFF => None,
+            CodeFormat::Obd2 | CodeFormat::Bcd if v == 0 || v == 0xFFFF => None,
+            CodeFormat::Bcd => Some(format!("{v:X}")),
             CodeFormat::Obd2 => Some(format!("{}{}{:03X}", ['P', 'C', 'B', 'U'][(v >> 14) as usize], (v >> 12) & 3, v & 0x0FFF)),
         }
     }
@@ -1707,7 +1712,7 @@ impl StoredCodes {
     fn entry_width(&self) -> u16 {
         match self.format {
             CodeFormat::Decimal => 1,
-            CodeFormat::Obd2 => 2,
+            CodeFormat::Obd2 | CodeFormat::Bcd => 2,
         }
     }
 
@@ -5023,7 +5028,7 @@ impl<'t> Walker<'t> {
             }
         };
         let st_layout = st_str(self, "stored_layout", &["bits", "records"]);
-        let st_format = st_str(self, "code_format", &["decimal", "obd2"]);
+        let st_format = st_str(self, "code_format", &["decimal", "obd2", "bcd"]);
         let st_record_bytes = if stt.get("stored_record_bytes").is_some() { self.field_int("self_test", stt, stline, "stored_record_bytes", 1, 8) } else { None };
         let st_mask = if stt.get("stored_mask").is_some() { self.field_int("self_test", stt, stline, "stored_mask", 1, 255) } else { None };
         let st_count = if stt.get("stored_count").is_some() { self.field_int("self_test", stt, stline, "stored_count", 1, 0xFFFF) } else { None };
@@ -6053,7 +6058,11 @@ impl<'t> Walker<'t> {
         let stored = {
             let table = st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned();
             let ram_e = st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned();
-            let format = if st_format.as_deref() == Some("obd2") { CodeFormat::Obd2 } else { CodeFormat::Decimal };
+            let format = match st_format.as_deref() {
+                Some("obd2") => CodeFormat::Obd2,
+                Some("bcd") => CodeFormat::Bcd,
+                _ => CodeFormat::Decimal,
+            };
             let layout = match (st_record_bytes, st_mask) {
                 (Some(b), Some(m)) if records => StoredLayout::Records { bytes: b as u8, mask: m as u8 },
                 _ => StoredLayout::Bits,
@@ -6061,7 +6070,7 @@ impl<'t> Walker<'t> {
             match (table, ram_e) {
                 (Some(table), Some(ram_e)) => {
                     let at = |k: &str| line_of(stt, k).unwrap_or(stline);
-                    let w: usize = if format == CodeFormat::Obd2 { 2 } else { 1 };
+                    let w: usize = if format == CodeFormat::Decimal { 1 } else { 2 };
                     if table.addr.is_none() || table.width != Some(if w == 2 { Width::Word } else { Width::Byte }) {
                         self.add("self_test.code_table", at("code_table"), format!("names a {} array with an address (code_format {})", if w == 2 { "word" } else { "byte" }, format.name()));
                     }

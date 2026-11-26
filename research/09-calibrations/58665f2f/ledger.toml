@@ -1768,6 +1768,7 @@ sto              = "signal.sto"
 sti              = "signal.sti"
 code_table       = "scalar.code_table"
 stored_codes     = "ram.stored_codes"
+code_format         = { v = "bcd", label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.3: BCD words (274 = 0x0112 = code 112)" }
 vip              = "ram.vip"
 fast_digit_order = { v = [2, 3, 1], label = "FACT", src = "research/05-hardware-io/edis-native/ANY1.md section 9.4: in fast mode (Rd8.0) the digit sender 0x250C first moves the hundreds digit to the end, 0x250F-0x251A (R1a = R33; R33 = 0; shlw R32,4; orb R32,R1a), so 0x0159 is sent 5, 9, 1; runs koeo_default_hso9 and koeo_default_long_hso9 (section 11.8)" }
 
