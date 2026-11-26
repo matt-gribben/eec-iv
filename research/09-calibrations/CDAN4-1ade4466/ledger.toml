@@ -71,6 +71,12 @@ valves = { v = "4.6 GT 2 per cylinder; 4.6 Cobra 4 per cylinder; 3.8 UNKNOWN", l
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "manual or automatic, per catch code; '4R70W 4 speed automatic transmission or Tremec 5 speed manual'", label = "FACT", src = "S-FS1, S-MCD" }
 
+[application.fte1]
+members = ["eecanalyzer-fte1", "eecanalyzer-ljc1"]
+summary = "'97 Thunderbird / Cougar 4.6 V8"
+vehicle = { v = "1997 Ford Thunderbird / Mercury Cougar 4.6 V8 (catch FTE1, part prefix F7SF; LJC1 differs from FTE1 in 10 bytes, none in the code or calibration of the spark path)", label = "INFERENCE", src = "S-FS1, S-MCD; rom-evidence-v4r.md section 7 (XF-v4-14)" }
+engine = { v = "ford-modular-4.6-sohc-2v", label = "INFERENCE", src = "S-MCD, S-FS1", note = "The F7SF part prefix is a 1997 Thunderbird / Cougar, whose V8 is the 4.6 SOHC 2V. The ROM agrees with an eight-cylinder engine: code byte 1:7064 = 08 (and 42 other code sites), firing order 1-3-7-2-6-5-4-8 (1:2E65). No vehicle file links: its car (automatic, gear schedule) waits for EEC-V V4g, and the engine plant runs it on the dyno only" }
+
 [features]
 processor = { v = "8065", label = "FACT", src = "S-EV, S-CAT" }
 banks = { v = "2 (112 KB, file order bank 1 then bank 8)", label = "FACT", src = "S-EV" }
@@ -83,8 +89,142 @@ dcl = { v = "no access to the CART control registers (class 'no')", label = "FAC
 duce = { v = "DUCE/HLOS window 0F40-0F6E used", label = "FACT", src = "S-DCL, S-WS" }
 pats = { v = "PATS by SCP query to a separate PATS module (message 0x28, header 43 97; the module's in-frame response 7F means OK). It is switched by three code bytes, 1:8597, 1:7B2C and 8:23AC: 01 in the 15 F6ZF/F7ZF Mustang images (BBS4, CCA1, DDX3, DDX4, GGL4, HPP4, HYY1, JPA1, JZP4, KFF4, KZA1, LLX4, NNC1, PCL4, ZXA4), 00 in FTE1, GLS0, HDD0, JJT0, LJC1, NYC0, RCX5 and SPP5. When immobilised (RA4 bit 0) the injectors and fuel pump are cut, with P1260, or U1451 if there is no answer. VID byte 1:FF13 = 00 is not read. Emulator: use a switched-off image, or force reads of RAM 0x08E4 to 0x7F", label = "FACT", src = "S-PATS, S-ROM" }
 
+# ------------------------------------------------------------------------------- engine profile
+# FTE1 on the engine plant (EEC-V build plan V4b), shaped as RUTH's: the wiring is the ROM's (FACT
+# where research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md says so), the host side (sensor scales, the IDM polarity, the KOEO presets, the HEGO
+# network) INFERENCE, as for RUTH. The idle-air output is not traced: its signal is a placeholder.
+# The A/D and converter lists, the HSI0 rpm constant, the curves and the HSI6/HSI7 handlers were
+# read statically for this profile: research/05-hardware-io/boards/eec-v/fte1-engine-profile.md.
+
+[scalar.pipsc]
+name      = "Cylinders (PIPs per cycle)"
+addr      = "1:0x7064"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 8
+label     = "FACT"
+src       = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7 (PIPsC; XF-v4-21): the cylinder count is compiled in, ldzbw R58,8 at 1:7063, with no calibration byte; one PIP per cylinder event (HSI0's rpm constant 11,249,996 at 1:62AE/1:62B4 is 4/3 of the V6's), so 8 PIPs per cycle"
+
+[function.thermistor]
+addr       = "1:0x2132"
+name       = "Thermistor transfer (A/D to temperature)"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = true
+x_name     = "Thermistor A/D"
+x_scale    = "1/64"
+x_unit     = "A/D counts"
+y_scale    = 0.125
+y_unit     = "°F"
+y_decimals = 1
+role       = "thermistor.curve"
+axes       = "as_role"
+y_si       = "degF"
+reference  = [[65535, 64184], [60288, 65168], [58240, 65374], [57344, 65461], [56384, 65533], [53376, 155], [49024, 314], [43392, 472], [33088, 717], [15040, 1206], [11264, 1365], [7360, 1595], [4672, 1840], [640, 2720], [0, 2720]]
+label      = "FACT"
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
+src        = "15 pairs read from the image (Rf0 + 0xD2 = 1:2132, inline args D2 00 at 8:34FE and 8:33A2): the ECT path (A/D channel 8, word 0x019E, result asr 3 to 0x1550, P0117/P0118) and the ACT path (channel 9, word 0x01A0, to 0x154E, P0112/P0113); units as RUTH's 1:20C6 (INFERENCE)"
+
+[function.maf]
+addr       = "1:0x20A4"
+name       = "MAF transfer"
+group      = "sensor"
+width      = "word"
+x_signed   = false
+y_signed   = false
+x_name     = "MAF signal"
+x_scale    = 1
+x_unit     = "A/D counts"
+y_scale    = 0.1
+y_unit     = "kg/h"
+y_decimals = 1
+role       = "maf.curve"
+axes       = "as_role"
+reference  = [[65535, 6784], [65472, 6784], [62208, 5873], [58944, 5055], [55680, 4323], [52352, 3672], [49728, 3204], [47168, 2781], [44544, 2400], [41920, 2058], [39296, 1751], [36672, 1479], [34048, 1238], [31424, 1027], [28800, 842], [27520, 758], [26176, 681], [24896, 609], [23552, 543], [22272, 482], [20928, 425], [19648, 373], [18304, 326], [17024, 283], [15744, 244], [13120, 177], [10496, 123], [7872, 81], [5248, 50], [0, 50]]
+label        = "FACT"
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "30 pairs read from the image (Rf0 + 0x44 = 1:20A4) on the MAF path: external converter code 1 into word 0x01C8 (1:7411-1:7438, 1:A461-1:A4B8), out of range unless 0x12C0..0xF500 (1:743E), result to 0x1358; the 0.1 kg/h unit is RUTH's (INFERENCE)"
+
+[ram.spark_commanded]
+name   = "Commanded spark (the SAW encoder's)"
+addr   = "0x138A"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "deg BTDC"
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7 (XF-v4-18): [Re8+0A], written on each HSI0 event at 1:7235-1:723D and read by the SAW encoder at 1:7280"
+
+[ram.spark_source]
+name   = "Spark term code (min-select winner)"
+addr   = "0x13CD"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7 (Min-select): 2 = the base table 1:3B6D, 12 = the same plus 10 via [Re8+50]; the others are overrides and caps"
+
+[ram.rpm_x4]
+name   = "Engine speed x 4"
+addr   = "0x0182"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+field_labels = { scale = "INFERENCE" }
+src    = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7 (XF-v4-15): word R83 under Hx-W = K / the HSI0 period (1:9B12-1:9B35); rpm x 4 is INFERENCE (strong): the spark columns break at 0x07D0, 0x1F40, 0x2EE0, 0x4E20"
+
+[signals]
+pip  = { pin = "hsi:0", display = "PIP", label = "INFERENCE", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7: HSI0 (handler 1:6B25 from p18 1:64C9) runs the spark and the injectors; one event per cylinder (the rpm constant, scalar.pipsc): a cylinder-rate PIP is INFERENCE (strong)" }
+cid  = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "handler 1:707B re-phases the event index Rd3 from 1:40D0 (gated by 1:32EF = 01), RUTH's CID shape; the name is INFERENCE" }
+idm  = { pin = "hsi:7", display = "IDM", label = "INFERENCE", src = "handler 1:6A75 stores the edge time and the pulse length against limits from Rfe+0xCA, RUTH's IDM slot; the name is INFERENCE" }
+saw  = { pin = "hso:8", display = "SAW", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7 (Output): one pulse per HSI0 event on HSO8, SAW-coded 1540 - 25.6 us per degree (1:7280)" }
+inj1 = { pin = "hso:0", display = "INJ1", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1: channel = cylinder - 1 (1:7C0A, 1:7C18), firing table 1:2E65" }
+inj2 = { pin = "hso:1", display = "INJ2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj3 = { pin = "hso:2", display = "INJ3", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj4 = { pin = "hso:3", display = "INJ4", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj5 = { pin = "hso:4", display = "INJ5", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj6 = { pin = "hso:5", display = "INJ6", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj7 = { pin = "hso:6", display = "INJ7", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+inj8 = { pin = "hso:7", display = "INJ8", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 1" }
+tp   = { pin = "ad:3", display = "TP", label = "INFERENCE", src = "the A/D list 1:5ADE: channel 3, four samples a pass averaged into 0x04FA (1:F6B1-1:F6CE), as RUTH's TP; the name is INFERENCE" }
+ect  = { pin = "ad:8", display = "ECT", label = "FACT", src = "the A/D list 1:5ADE: channel 8 into 0x019E, through function.thermistor to 0x1550; range faults P0117/P0118 (8:708D, DTC words 1:5942)" }
+act  = { pin = "ad:9", display = "ACT", label = "FACT", src = "the A/D list 1:5ADE: channel 9 into 0x01A0, through function.thermistor to 0x154E; range faults P0112/P0113" }
+maf  = { pin = "ext:1", display = "MAF", label = "INFERENCE", src = "the converter list 1:5B0F: code 1 into 0x01C8, through function.maf; the name is INFERENCE (strong: RUTH's MAF is the same code and floor)" }
+ego1 = { pin = "ext:2", display = "HEGO1", label = "INFERENCE", src = "the converter list 1:5B0F: code 2 into 0x01A8, fast-scanned in the tick (1:62F8); upstream bank 1 is INFERENCE, as RUTH" }
+ego2 = { pin = "ext:3", display = "HEGO2", label = "INFERENCE", src = "the converter list 1:5B0F: code 3 into 0x01B0; upstream bank 2 is INFERENCE" }
+vpwr = { pin = "ext:8", display = "VPWR", label = "INFERENCE", src = "the converter list 1:5B0F: code 8 into 0x019C, scaled at 8:31D8-8:3202 by 1:32F0 = 0xB32C into byte 0x1088, read as volts x 16 (INFERENCE): RUTH's and GUFB's scale" }
+isc  = { pin = "dco:0", display = "ISC", label = "INFERENCE", src = "PLACEHOLDER: FTE1's idle-air output is not traced (UNKNOWN; connector pin 83 is idle air on the 104-pin charts, and the HLOS block writes an ISC period and width, so a DUCE output is likely). DCO 0 (period from 8:FB38, width from RAM 0x1306) stands in so the engine plant has an idle-air input; at a held dyno rpm it does not enter the spark proofs" }
+
+[bench]
+koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles and RUTH); ECT and ACT at 68 F through function.thermistor (word 40364 / 64 = 631 counts)" }
+
+[plant]
+injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = "INFERENCE", src = "bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT, read at 1:7B3C and 1:7E72), RUTH's group bytes in CDAN4's layout; one fuel bank per group is INFERENCE" }
+driven_hsi     = { v = ["pip", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP and IDM (CID is not needed for the spark proofs and its gate is open)" }
+driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr"], label = "INFERENCE", src = "the inputs above" }
+pips_per_rev   = { v = 4, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 8 per cycle" }
+
+[plant.inputs]
+ego_inverted         = { v = true, label = "INFERENCE", src = "RUTH's polarity (its ledger: an emulator run closed its loop only inverted); FTE1's HEGO network is not traced" }
+maf_zero_flow_counts = { v = 7488, label = "INFERENCE", src = "RUTH's: the EEC-IV profiles' 117 counts x 64, above FTE1's out-of-range floor 0x12C0 (1:743E)" }
+ego_zero_counts      = { v = 65472, label = "INFERENCE", src = "RUTH's stand-in (inverted: 0 V reads the top of the converter word)" }
+vpwr_volts_per_count = { v = 0.000427, label = "INFERENCE", src = "signal.vpwr: the scale at 8:31D8-8:3202 read as volts x 16 gives 0.000427 V per converter-word count, RUTH's figure" }
+ego_counts_per_volt  = { v = 13094, label = "INFERENCE", src = "RUTH's stand-in: 1023 x 64 / 5 V" }
+
+[plant.ignition]
+output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7: the SAW on HSO8 is the only spark output, with no calibration selector (PD 102)" }
+pips_per_cycle = "scalar.pipsc"
+idm_inverted   = { v = true, label = "INFERENCE", src = "the HSI7 handler takes both levels (1:6A75), so the polarity is a host choice, as RUTH's and ANTI's" }
+saw_counter    = { v = "restart", label = "INFERENCE", src = "not decided by the ROM for FTE1: above the multi-spark band (rpm word 0x1838, 1:72B1) one SAW falls per read and either count works; RUTH's choice, its ignition stage being on the board as FTE1's must be (the 8065 drives one pulse for four coils: rom-evidence-v4r.md section 2, D18)" }
+
 [profile]
-capabilities = []
+capabilities = ["bench", "engine"]
 
 # The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
 [machine]

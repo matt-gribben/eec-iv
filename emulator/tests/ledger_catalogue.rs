@@ -109,9 +109,14 @@ fn catalogue_ledgers_load() {
     for l in &all_eecv {
         assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
         // RUTH's (ATAFF) carries its definitions since EEC-V V3 and its engine profile since it
-        // runs on the engine plant; the others are stubs.
+        // runs on the engine plant; FTE1's (CDAN4-1ade4466) its engine profile since EEC-V V4b;
+        // the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
-        let want: &[&str] = if l.strategy == "ATAFF" { &["definition", "bench", "engine"] } else { &[] };
+        let want: &[&str] = match l.strategy.as_str() {
+            "ATAFF" => &["definition", "bench", "engine"],
+            "CDAN4-1ade4466" => &["bench", "engine"],
+            _ => &[],
+        };
         assert_eq!(caps, want, "{}", l.source);
     }
     // The 8 ledgers of the eecanalyzer import (EEC-V V3e) were never groups: no alias, and a
@@ -215,7 +220,7 @@ fn catalogue_ledgers_load() {
         let titles: Vec<String> = reg
             .ledgers
             .iter()
-            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str())))
+            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str()) || l.strategy == "CDAN4-1ade4466"))
             .map(|l| l.title())
             .collect();
         let want = match titles.split_last() {
@@ -345,9 +350,10 @@ fn stubs_change_no_gate() {
         (Capability::Bench, Command::Plant(PlantKind::Bench)),
     ] {
         let why = dir.execute(cmd).unwrap_err();
-        // RUTH (ATAFF) declares bench and engine too, so those lists name it.
+        // RUTH (ATAFF) and FTE1 (CDAN4-1ade4466) declare bench and engine too, so those lists
+        // name them.
         let list = if matches!(c, Capability::Engine | Capability::Bench) {
-            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         } else {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         };

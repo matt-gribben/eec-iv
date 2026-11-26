@@ -1,0 +1,54 @@
+# Engine definition (schema engine/1): the physical engine only. Format: docs/plans/engine-physics.md §6.
+# The engine of strategy CDAN4-1ade4466 (image FTE1, a 1997 Thunderbird / Cougar 4.6): the EEC-V
+# engine image of build plan V4b. Injectors, ignition and sensors belong in a hardware file.
+
+schema = "engine/1"
+id     = "ford-modular-4.6-sohc-2v"
+name   = "Ford Modular 4.6 SOHC 2-valve V8 (1996-97 Thunderbird / Cougar, strategy CDAN4 image FTE1)"
+note   = "The ROM is FACT for eight cylinders (code byte 1:7064 = 08 and 43 other code sites), the firing order 1-3-7-2-6-5-4-8 (1:2E65) and injector channel = cylinder - 1 (1:7C0A); the catch code's F7SF part number is a 1997 Thunderbird / Cougar, whose V8 is the 4.6 SOHC 2V (the strategy ledger's FS1 and Moates sources). The dimensions are general knowledge with no fetched source (S-GK) and are INFERENCE until one is fetched."
+
+[geometry]
+cylinders        = { v = 8, label = "FACT", src = "S-ROM 1:7064 = 08 (ldzbw R58,8 at 1:7063) and 42 other code sites (rom-evidence-v4r.md section 7, XF-v4-21)" }
+bank_angle       = { v = 90, unit = "deg", label = "INFERENCE", src = "S-GK: the Modular V8 is a 90 degree V8" }
+bore             = { v = 90.2, unit = "mm", label = "INFERENCE", src = "S-GK: 3.552 in" }
+stroke           = { v = 90.0, unit = "mm", label = "INFERENCE", src = "S-GK: 3.543 in" }
+displacement     = { v = 4601, unit = "cm3", label = "INFERENCE", src = "calc from S-GK bore and stroke: pi/4 * 9.02^2 * 9.0 * 8 = 4600.6 (281 cu in)" }
+rod_length       = { v = 150.7, unit = "mm", label = "INFERENCE", src = "S-GK: 5.933 in" }
+compression      = { v = 9.0, label = "INFERENCE", src = "S-GK: 9.0:1 for the 2V" }
+firing_order     = { v = [1, 3, 7, 2, 6, 5, 4, 8], label = "FACT", src = "S-ROM 1:2E65 = 01 03 07 02 06 05 04 08, the injector order (1:7C0A)" }
+bank_of_cylinder = { v = [1, 1, 1, 1, 2, 2, 2, 2], label = "INFERENCE", src = "S-ROM bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT bytes, read at 1:7B3C and 1:7E72); that they are the banks, and Ford's numbering of cylinders 1-4 on one bank, is INFERENCE" }
+valves_per_cyl   = { v = 2, label = "INFERENCE", src = "the strategy ledger's application: '4.6 GT 2 per cylinder' (its Moates CDAN4 page, FACT for the GT); the Thunderbird 4.6 is the same 2V engine family (S-GK)" }
+
+[induction]
+aspiration      = { v = "NA", label = "INFERENCE", src = "S-GK" }
+manifold_volume = { v = 4.6, unit = "L", label = "INFERENCE", src = "placeholder, no source: about one displacement, as the other engine files" }
+
+[ratings]
+standard    = { v = "SAE net", label = "INFERENCE", src = "S-GK" }
+peak_power  = { v = 153, unit = "kW", rpm = 4500, label = "INFERENCE", src = "S-GK: about 205 hp at 4500 rpm for the 1996-97 Thunderbird / Cougar 4.6" }
+peak_torque = { v = 380, unit = "N*m", rpm = 3000, label = "INFERENCE", src = "S-GK: about 280 lb-ft at 3000 rpm" }
+
+[ratings.curve]
+label = "UNKNOWN"
+
+[friction]
+model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
+inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "placeholder, no source: the 5.0's (ford-302-ho-1989.toml)" }
+
+[plant]
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+displacement        = { v = 4.601, unit = "L", label = "INFERENCE", src = "geometry.displacement 4601 cm3" }
+injector_low_flow   = { v = 2.39, unit = "g/s", label = "INFERENCE", src = "S-GK: a 19 lb/h class injector (19 x 453.6 / 3600 = 2.39 g/s); FTE1's own injector slope scalars are not traced. One slope" }
+injector_flow       = { v = 2.39, unit = "g/s", label = "INFERENCE", src = "S-GK: a 19 lb/h class injector; one slope" }
+injector_breakpoint = { v = 0.0, unit = "g", label = "INFERENCE", src = "one slope" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in (engine.rs EngineConfig before the boost build); S-GK puts the 4.6's thermostat at about 188-195 F" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in (engine.rs EngineConfig before the boost build)" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in (the EEC-IV profiles' and RUTH's closed TP)" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in; FTE1's stoich word is not traced" }
+max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in; no FTE1 fuel cut traced" }
+
+[sources]
+S-ROM = "research/09-calibrations/CDAN4-1ade4466/roms/FTE1.BIN, read directly (bank:address; bank 1 at file offset 0); research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7"
+S-GK  = "General knowledge: no fetched source"

@@ -1,0 +1,99 @@
+//! EEC-V build plan V4b (V4.1): an EEC-V image on an engine profile. FTE1 (CDAN4-1ade4466, a
+//! 1997 Thunderbird / Cougar 4.6 V8) runs on the engine plant from its own outputs; on the dyno
+//! its fired spark equals the spark it commands, and a poke of its base spark table (bank 1) moves
+//! the fired spark by the poked amount. Addresses are FTE1's (test data, from
+//! research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7).
+mod common;
+
+use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
+
+const FTE1: &str = "CDAN4-1ade4466/roms/FTE1.BIN";
+
+fn fte1() -> Option<Session> {
+    let rom = common::required(FTE1)?;
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "FTE1.BIN".into(), image: rom, layout: None }).unwrap();
+    Some(s)
+}
+
+fn word(s: &Session, a: u16) -> i16 {
+    s.cpu().unwrap().bus.peek16(a) as i16
+}
+
+/// The SAW decode's offset: FTE1 writes 1540 - 25.6 us per degree where EDIS reads 1536, so the
+/// fired advance sits 4 / 25.6 = 0.156 degree below the commanded one (rom-evidence-v4r.md §7;
+/// plan delta 85, as RUTH).
+const DECODE_OFFSET: f64 = 4.0 / 25.6;
+
+/// FTE1 warm on the dyno at `rpm` with the throttle at `throttle` percent, 7 s after its start.
+fn on_the_dyno(rpm: f64, throttle: f64) -> Option<Session> {
+    let mut s = fte1()?;
+    let r = s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert_eq!(r.get("pats_off"), Some(&Value::Null), "FTE1 has PATS switched off in its own bytes: nothing poked");
+    let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nhold {rpm}\nstart\nwait 3\nthrottle {throttle}\nwait 4\n");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    Some(s)
+}
+
+/// (commanded, fired) advance, degrees BTDC, and the spark term code [0x13CD].
+fn spark(s: &mut Session) -> (f64, f64, u8) {
+    let st = s.execute(Command::Engine(Default::default())).unwrap();
+    let ign = st.get("ignition").unwrap();
+    assert_eq!(ign.get("synced"), Some(&Value::Bool(true)), "{ign:?}");
+    assert_eq!(ign.get("los"), Some(&Value::Bool(false)), "{ign:?}");
+    let fired = ign.get("fired_adv").and_then(Value::as_f64).expect("a firing");
+    (word(s, 0x138A) as f64 / 4.0, fired, s.cpu().unwrap().bus.peek8(0x13CD))
+}
+
+/// V4.1 P1: across a dyno sweep (2000-4000 rpm, above the multi-spark band, closed to wide-open
+/// throttle) FTE1's fired advance equals the advance it commands (word 0x138A, the SAW encoder's)
+/// within 0.4 degree after the decode offset, whichever spark term wins.
+#[test]
+fn fte1_fires_the_spark_it_commands() {
+    let mut terms = std::collections::BTreeSet::new();
+    for (rpm, throttle) in [(2000.0, 0.0), (2500.0, 10.0), (3000.0, 40.0), (3500.0, 60.0), (2500.0, 100.0), (4000.0, 30.0)] {
+        let Some(mut s) = on_the_dyno(rpm, throttle) else { return };
+        let (cmd, fired, term) = spark(&mut s);
+        assert!((fired - (cmd - DECODE_OFFSET)).abs() <= 0.4, "{rpm} rpm {throttle} %: commanded {cmd}, fired {fired}");
+        terms.insert(term);
+    }
+    assert!(terms.contains(&2), "the base table wins somewhere in the sweep: {terms:?}");
+}
+
+/// V4.1 P2: at 3000 rpm and 40 % throttle FTE1's spark comes from its base table (1:3B6D, 11 x 9
+/// signed bytes, 0.5 degree; term code 2), which the session's lookup records show in data bank
+/// 1 with 11 columns. The table is made flat (every cell the same, so the operating point's drift
+/// across cells does not enter) at 32 counts, then 36, then 32 again, each a calibration edit in
+/// bank 1 held 3 s: the commanded and the fired advance at 36 stand 2 degrees above the mean of
+/// the two at 32. The bracket cancels the slow rise of the strategy's other terms as the plant
+/// warms (about 0.15 degree a second in the run).
+#[test]
+fn fte1_spark_follows_its_base_table() {
+    let Some(mut s) = on_the_dyno(3000.0, 40.0) else { return };
+    let (_, _, term) = spark(&mut s);
+    assert!(term == 2 || term == 12, "the base table wins: term {term}");
+    let seen = s.cursor().unwrap().tables();
+    let t = seen.iter().find(|(a, h)| *a == 0x3B6D && h.bank == Some(1)).map(|(_, h)| h.clone()).expect("1:3B6D looked up");
+    assert_eq!(t.ncols, 11);
+    let at = eec_emu::addr::Addr::banked(1, 0x3B6D);
+    let mut flat = |s: &mut Session, counts: u8| {
+        s.execute(Command::PokeCal { addr: at, bytes: vec![counts; 99] }).unwrap();
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(2.0))).unwrap();
+        let (mut cmd, mut fired) = (0.0, 0.0);
+        for _ in 0..5 {
+            s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.2))).unwrap();
+            let (c, f, term) = spark(s);
+            assert!(term == 2 || term == 12, "the flat table still wins: term {term}");
+            (cmd, fired) = (cmd + c / 5.0, fired + f / 5.0);
+        }
+        (cmd, fired)
+    };
+    let (cmd0, fired0) = flat(&mut s, 32);
+    let (cmd1, fired1) = flat(&mut s, 36);
+    let (cmd2, fired2) = flat(&mut s, 32);
+    let (dc, df) = (cmd1 - (cmd0 + cmd2) / 2.0, fired1 - (fired0 + fired2) / 2.0);
+    assert!((dc - 2.0).abs() <= 0.3, "commanded {cmd0} -> {cmd1} -> {cmd2}: {dc}");
+    assert!((df - 2.0).abs() <= 0.4, "fired {fired0} -> {fired1} -> {fired2}: {df}");
+}
+
