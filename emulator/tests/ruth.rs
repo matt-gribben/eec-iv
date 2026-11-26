@@ -93,8 +93,12 @@ fn ruth_profile_reads_its_supply_and_its_spark_stage() {
 #[test]
 fn ruth_starts_idles_and_closes_the_loop() {
     let Some(mut s) = ruth() else { return };
-    let r = s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    assert!(r.get("pats_off").is_some(), "{r:?}");
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    // Route (c) with the valid key: the switch byte and the balance word laid as host patches.
+    let info = s.execute(Command::Info).unwrap();
+    let pats = info.get("pats").expect("pats");
+    assert_eq!(pats.get("route").and_then(Value::as_str), Some("switch"), "{pats:?}");
+    assert!(matches!(pats.get("patches"), Some(Value::List(p)) if !p.is_empty()), "{pats:?}");
     let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n";
     let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");

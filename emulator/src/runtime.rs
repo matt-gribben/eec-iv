@@ -247,6 +247,37 @@ pub struct Runtime {
     /// Times the module's records restarted ([`after_power`]: a load, reset, key cycle or
     /// power-on edge), so a front end can restart its own (its trace, its lamps).
     pub power_ons: u64,
+    /// Bytes the host patched into the ROM for a PATS route (c): not edits, so an export, a hash
+    /// or an identity never sees them ([`HostPatch`]).
+    pub host_patches: Vec<HostPatch>,
+    /// PATS route (b): the RAM the host holds at the strategy's "PATS OK" state, rewritten after
+    /// every instruction while the module is powered (the strategy's own writes are undone at
+    /// once).
+    pub pats_hold: Vec<crate::ledger::PatsTarget>,
+}
+
+/// A ROM byte the host patched for a PATS route: its place, the byte under it and the byte laid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HostPatch {
+    pub at: crate::addr::Addr,
+    pub old: u8,
+    pub new: u8,
+}
+
+/// Writes route (b)'s held RAM ([`Runtime::pats_hold`]).
+pub fn hold_pats(cpu: &mut Cpu, hold: &[crate::ledger::PatsTarget]) {
+    use crate::ledger::PatsTarget;
+    let mem = &mut cpu.bus.mem;
+    for t in hold {
+        match *t {
+            PatsTarget::Bit { addr, bit, set } => {
+                let b = &mut mem[addr as usize];
+                *b = if set { *b | 1 << bit } else { *b & !(1 << bit) };
+            }
+            PatsTarget::Byte { addr, v } => mem[addr as usize] = v,
+            PatsTarget::Word { addr, v } => mem[addr as usize..addr as usize + 2].copy_from_slice(&v.to_le_bytes()),
+        }
+    }
 }
 
 /// The DCL link: the CART's page and the host at the other end of its wire (the host keeps its
@@ -368,6 +399,9 @@ impl Runtime {
                     cpu.step()
                 })
             };
+            if !st.pats_hold.is_empty() && st.power.module_on() {
+                hold_pats(&mut st.cpu, &st.pats_hold);
+            }
             let mut stop = false;
             if let Some(event) = slot.event {
                 match event {

@@ -348,6 +348,9 @@ pub struct Session {
     routine_now: Option<u64>,
     /// Loads, resets and key cycles so far: a front end re-bases its time anchors when it changes.
     restarts: u64,
+    /// The key's transponder (EEC-V V4d): kept across loads, read when the PATS route is laid
+    /// (load and reset; route (b)'s hold follows a change at once).
+    transponder: crate::power::Transponder,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -556,6 +559,7 @@ impl Session {
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
             Command::SetLsi { model } => self.set_lsi(model),
+            Command::SetTransponder { transponder } => self.set_transponder(transponder),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
             Command::Inputs => Ok(self.inputs()),
@@ -563,16 +567,16 @@ impl Session {
             Command::Plant(kind) => self.set_plant(kind),
             Command::Engine(s) => self.engine_cmd(s),
             Command::Read { addr, len } => self.read(addr, len).map_err(String::from),
-            Command::Remap { order } => self.remap(order).map_err(String::from),
-            Command::FixChecksum { at } => self.fix_checksum(at).map_err(String::from),
+            Command::Remap { order } => self.patches_lifted(|s| s.remap(order)).map_err(String::from),
+            Command::FixChecksum { at } => self.patches_lifted(|s| s.fix_checksum(at)).map_err(String::from),
             Command::ReadWord { addr } => {
                 let w = self.st().cpu.bus.peek16(addr);
                 Ok(map([("addr", hex(addr)), ("value", w.into()), ("signed", (w as i16).into())]))
             }
             Command::WriteRam { addr, bytes } => self.write_ram(addr, bytes),
-            Command::PokeCal { addr, bytes } => self.poke_cal(addr, bytes).map_err(String::from),
+            Command::PokeCal { addr, bytes } => self.patches_lifted(|s| s.poke_cal(addr, bytes)).map_err(String::from),
             Command::Edits => Ok(self.edits()),
-            Command::UndoEdits { last } => self.undo_edits(last),
+            Command::UndoEdits { last } => self.patches_lifted(|s| s.undo_edits(last)),
             Command::Snapshot { name } => self.snapshot(name),
             Command::Restore { name } => self.restore(&name),
             Command::DropSnapshot { name } => self.drop_snapshot(&name),
@@ -714,7 +718,11 @@ impl Session {
         let Loaded { image: img, state: st } = self.loaded.as_ref()?;
         let bus = &st.cpu.bus;
         // Each bank back to its own slot, in the file's (or the remap's) order.
-        Some(crate::image::export(&img.info, &img.bytes, |bank, a| bus.rom_at(Addr { bank: bank.filter(|&b| b != crate::image::BOOT_BANK), addr: a })))
+        // A PATS route's host patches are not the image's: the bytes under them go out.
+        Some(crate::image::export(&img.info, &img.bytes, |bank, a| {
+            let at = Addr { bank: bank.filter(|&b| b != crate::image::BOOT_BANK), addr: a };
+            st.host_patches.iter().find(|p| p.at == at).map_or_else(|| bus.rom_at(at), |p| p.old)
+        }))
     }
 
     /// Emulated seconds since the machine was built (load or reset).
@@ -822,10 +830,11 @@ impl Session {
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
         let power = ModulePower::new(self.kam_of(&image).ok());
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0 };
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new() };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
         self.loaded = Some(Loaded { image, state: st });
+        self.lay_pats_route();
         self.snapshots.clear();
         self.restarts += 1;
         Ok(self.info())
@@ -855,6 +864,8 @@ impl Session {
         if let Some(l) = &st.link {
             cpu.bus.attach_cart(l.page);
         }
+        // The new machine has none of the old one's host patches (the route lays them again).
+        st.host_patches.clear();
         st.cpu = cpu;
         // The key stays where it is (a RESET-pin reset does not turn it): with it Off or Acc the
         // new machine stays unpowered. The machine's states restart, so a START hold and the run
@@ -863,6 +874,7 @@ impl Session {
         st.phase = PhaseTracker::default();
         st.plant.set_supply(st.power.supply());
         after_power(st);
+        self.lay_pats_route();
         self.restarts += 1;
         Ok(map([("time_s", self.now_s().into()), ("edits_applied", self.st().edits.len().into())]))
     }
@@ -941,8 +953,127 @@ impl Session {
             ("instructions", st.cpu.stats.instructions.into()),
             ("pc", hex(st.cpu.pc)),
             ("edits", st.edits.len().into()),
+            ("pats", self.pats_value()),
             ("snapshots", self.snapshots.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>().into()),
         ])
+    }
+
+    // -------------------------------------------------------------------------- PATS (EEC-V V4d)
+
+    /// Lays the strategy's PATS route for the key's transponder (`[profile.pats]`, eec-v.md §3.7):
+    /// with a valid key, route (c)'s switch and its checksum balance as host patches, route (b)'s
+    /// held RAM; with none or a wrong key, nothing, and the strategy's own logic decides. Called
+    /// at load and reset (the patches were cleared with the machine), and when the transponder
+    /// changes (route (b) follows at once; route (c)'s patch is laid or lifted at once too).
+    // Gate: CONSUMERS[pats] "session pats route".
+    fn lay_pats_route(&mut self) {
+        self.lift_patches();
+        let Some(loaded) = self.loaded.as_mut() else { return };
+        let st = &mut loaded.state;
+        st.host_patches.clear();
+        st.pats_hold.clear();
+        let Some(l) = loaded.image.ledger.as_ref().filter(|l| l.profile.has(Capability::Pats)) else { return };
+        let Some(p) = l.profile.pats.as_ref() else { return };
+        if self.transponder != crate::power::Transponder::Valid {
+            return;
+        }
+        match p.route {
+            crate::ledger::PatsRoute::Variant => {}
+            crate::ledger::PatsRoute::State => st.pats_hold = l.machine.pats_state.iter().map(|w| w.at).collect(),
+            crate::ledger::PatsRoute::Switch => {
+                let Some(off) = p.off else { return };
+                let mut patches = vec![(off.switch, off.value)];
+                if let Some(b) = off.balance {
+                    if let Some(word) = self.balance_word(off.switch, off.value, b) {
+                        patches.push((b, word as u8));
+                        patches.push((b.offset(1), (word >> 8) as u8));
+                    }
+                }
+                let st = self.st_mut();
+                for (at, new) in patches {
+                    let old = st.cpu.bus.rom_at(at);
+                    if old != new {
+                        st.host_patches.push(crate::runtime::HostPatch { at, old, new });
+                    }
+                }
+                self.lay_patches();
+            }
+        }
+    }
+
+    /// The word at `balance` that keeps the strategy's code checksum where it is with `switch`
+    /// set to `value`: the checksum moves by the patch, the word takes the move back (a delta, so
+    /// a sum that was not zero stays as it was). `None` on an image whose checksum is not found.
+    fn balance_word(&self, switch: Addr, value: u8, balance: Addr) -> Option<u16> {
+        let img = self.img();
+        let current = self.current_image()?;
+        let (_, mut banks) = crate::image::classify_with_layout(&current, img.layout.as_ref()).ok()?;
+        let before = crate::image::code_checksum(&banks)?.0;
+        let bank = switch.bank.unwrap_or(crate::image::BOOT_BANK);
+        let view = banks.iter_mut().find(|(b, _)| *b == bank)?;
+        *view.1.get_mut(switch.addr as usize)? = value;
+        let after = crate::image::code_checksum(&banks)?.0;
+        let bus = &self.st().cpu.bus;
+        let old = u16::from_le_bytes([bus.rom_at(balance), bus.rom_at(balance.offset(1))]);
+        Some(old.wrapping_sub(after.wrapping_sub(before)))
+    }
+
+    /// Takes the host patches off the ROM (the bytes under them back), so an edit or a checksum
+    /// sees the image's own bytes.
+    fn lift_patches(&mut self) {
+        if let Some(l) = self.loaded.as_mut() {
+            let st = &mut l.state;
+            for p in st.host_patches.clone() {
+                write_rom(&mut st.cpu, p.at, &[p.old]);
+            }
+        }
+    }
+
+    /// Lays the host patches again, each over whatever byte is under it now.
+    fn lay_patches(&mut self) {
+        if let Some(l) = self.loaded.as_mut() {
+            let st = &mut l.state;
+            for p in st.host_patches.iter_mut() {
+                p.old = st.cpu.bus.rom_at(p.at);
+                write_rom(&mut st.cpu, p.at, &[p.new]);
+            }
+        }
+    }
+
+    /// Runs `f` with the host patches lifted, then lays them again.
+    pub(super) fn patches_lifted<R>(&mut self, f: impl FnOnce(&mut Session) -> R) -> R {
+        self.lift_patches();
+        let r = f(self);
+        self.lay_patches();
+        r
+    }
+
+    /// The `pats` field of `info`: the route, the transponder and what is laid.
+    fn pats_value(&self) -> Value {
+        let (img, st) = (self.img(), self.st());
+        let route = img.ledger.as_ref().filter(|l| l.profile.has(Capability::Pats)).and_then(|l| l.profile.pats.as_ref()).map(|p| p.route.name());
+        map([
+            ("route", route.into()),
+            ("transponder", self.transponder.name().into()),
+            ("patches", Value::List(st.host_patches.iter().map(|p| map([("addr", p.at.to_string().into()), ("old", (p.old as u64).into()), ("new", (p.new as u64).into())])).collect())),
+            ("held", st.pats_hold.len().into()),
+        ])
+    }
+
+    /// The `set_transponder` command: the key's transponder from now on, the route laid again.
+    pub(super) fn set_transponder(&mut self, t: crate::power::Transponder) -> Response {
+        self.transponder = t;
+        if self.loaded.is_some() {
+            self.lay_pats_route();
+            Ok(self.pats_value())
+        } else {
+            Ok(map([("transponder", t.name().into())]))
+        }
+    }
+
+    /// The key's transponder.
+    pub fn transponder(&self) -> crate::power::Transponder {
+        self.transponder
     }
 
     // -------------------------------------------------------------------------- the key and the phase
@@ -1291,26 +1422,11 @@ impl Session {
             st.plant.set_supply(st.power.supply());
             apply_inputs(st);
         }
-        // PATS route (c) for the engine (EEC-V): the immobiliser's switch to its off value and the
-        // checksum rebalanced, as edits (listed by `edits`, undone by `undo_edits`), once.
-        let pats = if kind == PlantKind::Engine { profile.as_ref().and_then(|l| l.profile.engine.as_ref()).and_then(|e| e.pats_off) } else { None };
-        let mut pats_edit = Value::Null;
-        if let Some(p) = pats {
-            if self.st().cpu.bus.rom_at(p.switch) != p.value {
-                self.poke_cal(p.switch, vec![p.value])?;
-                let balanced = match p.balance {
-                    Some(b) => self.fix_checksum(b)?.get("new").cloned().unwrap_or(Value::Null),
-                    None => Value::Null,
-                };
-                pats_edit = map([("switch", p.switch.to_string().into()), ("value", p.value.into()), ("balance", balanced)]);
-            }
-        }
         let st = self.st();
         Ok(map([
             ("plant", kind.name().into()),
             ("owned_ad", st.plant.owned_ad().into()),
             ("owned_hsi", st.plant.owned_hsi().into()),
-            ("pats_off", pats_edit),
         ]))
     }
 

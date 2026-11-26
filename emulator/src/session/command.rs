@@ -115,6 +115,9 @@ pub enum Command {
     /// The I/O expander's input model on an 8065 image (`loopback`, the default; `echo`;
     /// `fixed:AA,BB,CC,DD`). A host setting, not a ROM fact (EEC-V build plan D7).
     SetLsi { model: LsiModel },
+    /// The key's transponder as the immobiliser reads it (`valid`, the default; `none`;
+    /// `wrong`): a PATS route is laid only with a valid key (EEC-V V4d).
+    SetTransponder { transponder: crate::power::Transponder },
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
     /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
@@ -366,6 +369,7 @@ impl Command {
             }
             Command::SetHsi { pins } => put("pins", (*pins).into()),
             Command::SetLsi { model } => put("lsi_model", model.name().into()),
+            Command::SetTransponder { transponder } => put("transponder", transponder.name().into()),
             Command::SetPipRpm { rpm, pips_per_rev } => {
                 put("rpm", Value::Num(*rpm));
                 if let Some(p) = pips_per_rev {
@@ -521,6 +525,7 @@ impl Command {
             | Command::SetAd { .. }
             | Command::SetHsi { .. }
             | Command::SetLsi { .. }
+            | Command::SetTransponder { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
             | Command::Plant(_)
@@ -559,6 +564,7 @@ impl Command {
             Command::SetAd { .. } => "set_ad",
             Command::SetHsi { .. } => "set_hsi",
             Command::SetLsi { .. } => "set_lsi",
+            Command::SetTransponder { .. } => "set_transponder",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
             Command::Inputs => "inputs",

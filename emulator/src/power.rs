@@ -40,6 +40,33 @@ pub const EVENT_LIMIT: usize = 256;
 /// What [`apply_key`] says when START is given no way back to On.
 pub const START_NEEDS_RELEASE: &str = "START springs back; give hold_s, hold:true, release:\"running\" or until:\"running\"";
 
+/// The key's transponder, as the immobiliser would read it (EEC-V V4d). A PATS route stands in for
+/// a valid answer, so it is applied only with a valid key; with none or a wrong one the
+/// strategy's own logic decides (and immobilises).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Transponder {
+    #[default]
+    Valid,
+    None,
+    Wrong,
+}
+
+impl Transponder {
+    pub const ALL: [Transponder; 3] = [Transponder::Valid, Transponder::None, Transponder::Wrong];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Transponder::Valid => "valid",
+            Transponder::None => "none",
+            Transponder::Wrong => "wrong",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Transponder> {
+        Transponder::ALL.into_iter().find(|t| t.name() == s)
+    }
+}
+
 /// The ignition switch position.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum KeyPosition {

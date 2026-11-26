@@ -78,4 +78,35 @@ notes = [
 ]
 
 [profile]
-capabilities = []
+capabilities = ["pats"]
+
+[profile.pats]
+route       = { v = "state", label = "FACT", src = "research/06-diagnostics/pats.md: PATS is always on (no calibration switch), so the PATS OK state is held in RAM, route (b)" }
+immobilised = "ram.pats_immobilised"
+
+[ram.pats_immobilised]
+name  = "PATS immobilised"
+addr  = "0x1510"
+bit   = 7
+label = "FACT"
+src   = "research/06-diagnostics/pats.md: 0x1510 bit 7 = immobilised; it cuts the injectors (0:5780)"
+
+[ram.pats_limit]
+name  = "PATS limit input"
+addr   = "0x1045"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label = "FACT"
+src   = "research/06-diagnostics/pats.md: zeroed with the immobiliser (the bank-9 limit input)"
+
+[ram.pats_output]
+name  = "PATS output bit"
+addr  = "0x0054"
+bit   = 0
+label = "FACT"
+src   = "research/06-diagnostics/pats.md: output bit R54.0, dropped with the immobiliser"
+
+[machine]
+pats_state = { v = ["ram.pats_immobilised=0", "ram.pats_limit=0x80", "ram.pats_output=1"], label = "INFERENCE", src = "research/06-diagnostics/pats.md: the PATS OK state; the run of tests/eec_v_pats.rs fuels CBR2 with it held" }

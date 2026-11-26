@@ -110,11 +110,12 @@ fn catalogue_ledgers_load() {
         assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
         // RUTH's (ATAFF) carries its definitions since EEC-V V3 and its engine profile since it
         // runs on the engine plant; FTE1's (CDAN4-1ade4466) its engine profile since EEC-V V4b;
-        // the others are stubs.
+        // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (c, c and b); the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
         let want: &[&str] = match l.strategy.as_str() {
-            "ATAFF" => &["definition", "bench", "engine"],
+            "ATAFF" => &["definition", "bench", "engine", "pats"],
             "CDAN4-1ade4466" => &["bench", "engine"],
+            "NGIC9" | "RZAU1" => &["pats"],
             _ => &[],
         };
         assert_eq!(caps, want, "{}", l.source);
@@ -215,12 +216,13 @@ fn catalogue_ledgers_load() {
     }
     // Each capability's list: the ledgers that declare it, in registry order (folder byte order,
     // so 50a1cbf8 and 58665f2f before CZAW0-e708e5b1, GHAJ0 and GUFB): VET1, ANY1, T4J1 and ANTI
-    // where they declare the capability, and GUFB. The stubs add none.
+    // where they declare the capability, and GUFB; the PATS profiles of NGIC9 and RZAU1 (V4d).
+    // The stubs add none.
     for c in Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl) {
         let titles: Vec<String> = reg
             .ledgers
             .iter()
-            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str()) || l.strategy == "CDAN4-1ade4466"))
+            .filter(|l| l.profile.has(c) && (l.key == common::gufb_key() || l.key == any1.key || is_profiled(l) || DEF_KEYS.contains(&l.key.to_string().as_str()) || l.strategy == "CDAN4-1ade4466" || l.profile.pats.is_some()))
             .map(|l| l.title())
             .collect();
         let want = match titles.split_last() {
@@ -229,7 +231,8 @@ fn catalogue_ledgers_load() {
             None => String::new(),
         };
         assert_eq!(reg.list_with(c), want, "{c}");
-        if !any1.profile.has(c) && c != Capability::Definition {
+        // Definition and Pats (V4d) are declared by EEC-V ledgers ANY1 does not cover.
+        if !any1.profile.has(c) && c != Capability::Definition && c != Capability::Pats {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }

@@ -11614,6 +11614,13 @@ reference = 1
 label     = "FACT"
 src       = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: read at 8:238E (boot), 0:47D4 (task) and 0:3AEB (fuel gate); 01 = PATS on"
 
+[ram.pats_immobilised]
+name  = "PATS immobilised"
+addr  = "0x0060"
+bit   = 3
+label = "INFERENCE"
+src   = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: set at 0:48A4 (the PATS task), 0:47EF and 8:2397 (boot), cleared by authorising (0:4859-485C) and each task pass with 1:2067 = 00 (0:47D4-47DA); with the switch on it sets R82 bit 6 at the fuel gate (0:3AE5-3AF1). That it is the immobilised flag is INFERENCE"
+
 [signals]
 pip  = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: PIP on HSI0, 6 per cycle (0:28D5-0:2A24)" }
 cid  = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: one level re-phases Rcc to 6, the other to 3 (0:27E5-0:283F); the name is INFERENCE" }
@@ -11642,9 +11649,6 @@ injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/
 driven_hsi     = { v = ["pip", "cid", "idm"], label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.5: HSI mask 0xC1" }
 driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr"], label = "FACT", src = "the inputs above" }
 pips_per_rev   = { v = 3, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.2: 6 PIPs per cycle (1:4834)" }
-pats_switch    = "scalar.pats_enable"
-pats_off       = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB)" }
-pats_balance   = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum loop 8:7E43, research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1), inside the FF fill 1:8766-9FFF that no census entry names; that nothing reads it is INFERENCE" }
 
 [plant.inputs]
 ego_inverted         = { v = true, label = "INFERENCE", src = "emulator run 2026-11-25: with the sensor volts going straight into the converter, RUTH added fuel in closed loop (R60 bit 4 clear) while the HEGO read rich (pulse 0xC5 to 0x147, lambda 0.78 to 0.60); inverted, it closes the loop between lambda 0.95 and 1.0. The polarity is RUTH's; the stage that inverts is hardware (UNKNOWN)" }
@@ -11663,4 +11667,11 @@ saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-
 states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md section f: RUTH selects the 18 MHz clock tables (INFERENCE, strong); 18 MHz / 3" }
 
 [profile]
-capabilities = ["definition", "bench", "engine"]
+capabilities = ["definition", "bench", "engine", "pats"]
+
+[profile.pats]
+route       = { v = "switch", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): the calibration byte 1:2067 arms the immobiliser" }
+immobilised = "ram.pats_immobilised"
+switch      = "scalar.pats_enable"
+off         = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB)" }
+balance     = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum loop 8:7E43, research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1), inside the FF fill 1:8766-9FFF that no census entry names; that nothing reads it is INFERENCE" }

@@ -141,9 +141,9 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session dcl_frames",
         ],
     ),
-    // Read from V4d (the immobiliser route and lamp), V4f (stored codes) and V4e (limp-home);
-    // in V4a only the identity card lists them, as it lists every capability.
-    (Capability::Pats, &[]),
+    // Pats is read since V4d (the immobiliser route; the lamp and the key read the session's
+    // info); Obd from V4f (stored codes) and Hlos from V4e (limp-home).
+    (Capability::Pats, &["session pats route"]),
     (Capability::Obd, &[]),
     (Capability::Hlos, &[]),
 ];
@@ -1117,9 +1117,6 @@ pub struct EngineProfile {
     /// The injectors' dead time against battery voltage (role `injectors.dead_time`); `None`
     /// for a module whose dead-time curve is not traced (RUTH): the plant then takes none.
     pub dead_time: Option<PlantCurve>,
-    /// The immobiliser switched off for the engine plant (PATS route c, EEC-V); `None` for a
-    /// module with no immobiliser or none to switch.
-    pub pats_off: Option<PatsOff>,
 }
 
 /// A frequency MAP sensor the plant drives (`[plant] map_input`): its HSI pin and the
@@ -2277,6 +2274,10 @@ impl MachineProfile {
 /// The most writes `[machine] pats_state` may hold.
 pub const MAX_PATS_WRITES: usize = 16;
 
+/// The lowest address a `[machine] pats_state` write may hold: the 8065's SFRs (0x00-0x23) are
+/// peripherals whose writes have side effects, so the hold never writes them.
+pub const PATS_RAM_FROM: u16 = 0x24;
+
 /// One `[machine] mmio` window: `"0xHHHH..0xHHHH kind"` or `"0xHHHH kind"`, the kind `device`
 /// (optionally `device=0xNN`, what its reads return), `companion` or `duce_hlos`.
 fn parse_window(s: &str) -> Result<crate::bus65::Window, String> {
@@ -2311,6 +2312,12 @@ fn parse_pats_write(s: &str, ram: &[RamEntry]) -> Result<PatsWrite, String> {
         None => v.parse(),
     }
     .map_err(|_| format!("{s:?}: the value is a number"))?;
+    let sfr = |addr: u16| addr < PATS_RAM_FROM;
+    if let RamLoc::Bit { addr, .. } | RamLoc::Value { addr, .. } = e.loc {
+        if sfr(addr) {
+            return Err(format!("{s:?}: ram.{id} at 0x{addr:02X} is an SFR (below 0x{PATS_RAM_FROM:02X}); the hold writes RAM only"));
+        }
+    }
     let at = match e.loc {
         RamLoc::Bit { addr, bit } if v <= 1 => PatsTarget::Bit { addr, bit, set: v == 1 },
         RamLoc::Value { addr, width: Width::Byte, .. } if v <= 0xFF => PatsTarget::Byte { addr, v: v as u8 },
@@ -4975,7 +4982,13 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance", "boost_solenoid", "map_input"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "boost_solenoid", "map_input", "pats_switch", "pats_off", "pats_balance"], false);
+        // The immobiliser moved to [profile.pats] (EEC-V V4d): the old keys are refused with where they went.
+        for k in ["pats_switch", "pats_off", "pats_balance"] {
+            if plt.get(k).is_some() {
+                self.add(format!("plant.{k}"), line_of(plt, k).unwrap_or(plline), "the immobiliser is in [profile.pats] (route = \"switch\" with switch, off and balance) and capability \"pats\"");
+            }
+        }
         // Format F2 (boost plan B4): the signal of a frequency MAP sensor the plant drives.
         let pl_map_input = match self.field("plant", plt, plline, "map_input", false) {
             None => None,
@@ -5048,42 +5061,6 @@ impl<'t> Walker<'t> {
         let pl_dhsi = names_field(self, "plant", plt, plline, "driven_hsi");
         let pl_dad = names_field(self, "plant", plt, plline, "driven_ad");
         let pl_ppr = if plt.get("pips_per_rev").is_some() { self.field_int("plant", plt, plline, "pips_per_rev", 1, 12) } else { None };
-        // PATS route (c): a byte scalar that arms the immobiliser, the value that disarms it and
-        // the checksum's balancing word, the first two together.
-        let pl_pats_switch = if plt.get("pats_switch").is_some() {
-            let r = self.str_("plant", plt, plline, "pats_switch", false);
-            match r {
-                Some(r) if r.starts_with("scalar.") && exists(&r) => Some(r["scalar.".len()..].to_string()),
-                Some(r) => {
-                    self.add("plant.pats_switch", line_of(plt, "pats_switch").unwrap_or(plline), format!("{r:?} names no scalar"));
-                    None
-                }
-                None => None,
-            }
-        } else {
-            None
-        };
-        let pl_pats_off = if plt.get("pats_off").is_some() { self.field_int("plant", plt, plline, "pats_off", 0, 255).map(|v| v as u8) } else { None };
-        let pl_pats_balance = if plt.get("pats_balance").is_some() {
-            match self.field("plant", plt, plline, "pats_balance", false).and_then(|f| f.v.as_ref().and_then(Value::as_str).map(str::to_string)) {
-                Some(s) => match crate::addr::Addr::parse(&s) {
-                    Ok(a) => Some(a),
-                    Err(e) => {
-                        self.add("plant.pats_balance", line_of(plt, "pats_balance").unwrap_or(plline), format!("v: {e}"));
-                        None
-                    }
-                },
-                None => {
-                    self.add("plant.pats_balance", line_of(plt, "pats_balance").unwrap_or(plline), "v is an address, [bank:]0xHHHH");
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        if plt.get("pats_switch").is_some() != plt.get("pats_off").is_some() || (plt.get("pats_balance").is_some() && plt.get("pats_switch").is_none()) {
-            self.add("plant.pats_switch", line_of(plt, "pats_switch").unwrap_or(plline), "pats_switch and pats_off together (pats_balance only with them)");
-        }
         let (pit, piline) = match plt.get("inputs") {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
@@ -5686,18 +5663,6 @@ impl<'t> Walker<'t> {
                     }
                 }
             };
-            let pats_off: Option<Option<PatsOff>> = match pl_pats_switch.as_deref() {
-                None => Some(None),
-                Some(id) => {
-                    let s = scalars.iter().find(|s| s.id == id && s.addr.is_some() && s.width == Some(Width::Byte));
-                    need(self, c, s.is_some(), "plant.pats_switch naming a byte scalar with an address".into());
-                    need(self, c, pl_pats_off.is_some(), "plant.pats_off".into());
-                    match (s, pl_pats_off) {
-                        (Some(s), Some(value)) => Some(Some(PatsOff { switch: crate::addr::Addr { bank: s.bank, addr: s.addr.unwrap() }, value, balance: pl_pats_balance })),
-                        _ => None,
-                    }
-                }
-            };
             let inj_hso: Option<Vec<u8>> = inj.into_iter().collect();
             (|| {
                 let (tar, sccs) = (tar?, sccs?);
@@ -5753,7 +5718,6 @@ impl<'t> Walker<'t> {
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,
-                    pats_off: pats_off?,
                 })
             })()
         } else {
@@ -5848,9 +5812,6 @@ impl<'t> Walker<'t> {
 
         // pats, obd and hlos (EEC-V V4a).
         let machine = self.machine(&ram);
-        if let (Some((l, ..)), true) = (&pats_fields, plt.get("pats_switch").is_some()) {
-            self.add("profile.pats", *l, "the immobiliser is in [profile.pats] or in [plant] pats_*, not both");
-        }
         let pats = if has(Capability::Pats) {
             let c = Capability::Pats;
             match &pats_fields {

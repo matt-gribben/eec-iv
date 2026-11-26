@@ -2134,6 +2134,9 @@ fn machine_keys_load() {
     ] {
         refused(&with(body), field, reason);
     }
+    // V4d: the hold writes RAM, never an SFR (0x00-0x23 on an 8065: writes there have side effects).
+    let sfr = with("pats_state = { v = [\"ram.synced=1\"], label = \"FACT\", src = \"x\" }").replace("addr  = \"0x002E\"\nbit   = 6", "addr  = \"0x0014\"\nbit   = 6");
+    refused(&sfr, "machine.pats_state", "ram.synced at 0x14 is an SFR (below 0x24)");
 }
 
 /// V4a: `[profile] kam` takes several ranges (an 8065's KAM is split: D14); a power loss keeps

@@ -202,7 +202,32 @@ notes = [
 ]
 
 [profile]
-capabilities = []
+capabilities = ["pats"]
+
+[profile.pats]
+route       = { v = "switch", label = "FACT", src = "research/06-diagnostics/pats.md section (c): cal byte 1:20C3 = 01 arms the immobiliser in all twelve" }
+immobilised = "ram.pats_immobilised"
+switch      = "scalar.pats_enable"
+off         = { v = 0, label = "FACT", src = "research/06-diagnostics/pats.md section (c): with 1:20C3 = 00 the ROM holds R9E.b7 = 1 and b6 = 0 every tick, masks HSI4 and skips the manager" }
+balance     = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum Sub_0:450C, research/06-diagnostics/pats.md section (c)); FF fill in all twelve images, so nothing reads it (INFERENCE)" }
+
+[scalar.pats_enable]
+name      = "PATS enable"
+addr      = "1:0x20C3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "research/06-diagnostics/pats.md: 01 (on) in all twelve; the high byte of the summed word at 1:20C2"
+
+[ram.pats_immobilised]
+name  = "PATS immobilised"
+addr  = "0x009E"
+bit   = 6
+label = "FACT"
+src   = "research/06-diagnostics/pats.md: with R9E bit 6 set the PIP handler drops every edge, so there is no spark or fuel"
 
 # The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
 [machine]

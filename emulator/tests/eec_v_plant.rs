@@ -28,8 +28,9 @@ const DECODE_OFFSET: f64 = 4.0 / 25.6;
 /// FTE1 warm on the dyno at `rpm` with the throttle at `throttle` percent, 7 s after its start.
 fn on_the_dyno(rpm: f64, throttle: f64) -> Option<Session> {
     let mut s = fte1()?;
-    let r = s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    assert_eq!(r.get("pats_off"), Some(&Value::Null), "FTE1 has PATS switched off in its own bytes: nothing poked");
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let info = s.execute(Command::Info).unwrap();
+    assert_eq!(info.get("pats").and_then(|p| p.get("route")), Some(&Value::Null), "FTE1 has PATS switched off in its own bytes: no route");
     let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nhold {rpm}\nstart\nwait 3\nthrottle {throttle}\nwait 4\n");
     let run = s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");

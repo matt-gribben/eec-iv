@@ -140,6 +140,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("lsi_model", "loopback, echo or fixed:AA,BB,CC,DD", Required, "loopback (the default): LSI A follows LSO A by the traced rule, LSI D echoes the low 7 bits of LSO D")],
     },
     CommandSpec {
+        name: "set_transponder",
+        about: "Sets the key's transponder as the immobiliser reads it; a strategy's PATS route is laid only with a valid key.",
+        fields: &[f("transponder", "valid, none or wrong", Required, "valid (the default)")],
+    },
+    CommandSpec {
         name: "set_pip_rpm",
         about: "A PIP square wave on HSI0 for an engine speed.",
         fields: &[f("rpm", "number 0-20000", Required, "engine RPM; 0 = off"), f("pips_per_rev", "integer 1-16", Optional, "PIP pulses per revolution; default: the engine profile's, else 4 (a V8)")],
@@ -720,6 +725,9 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         }
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
+        "set_transponder" => Command::SetTransponder {
+            transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
+        },
         "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(|s| LsiModel::parse(s).map_err(|e| e.to_string())))? },
         "set_pip_rpm" => Command::SetPipRpm { rpm: a.req("rpm", num)?, pips_per_rev: a.opt("pips_per_rev", |v| ranged(v, 1, 16))? },
         "set_hsi_wave" => Command::SetHsiWave { pin: a.req("pin", |v| ranged(v, 0, 7))?, hz: a.req("hz", num)? },
