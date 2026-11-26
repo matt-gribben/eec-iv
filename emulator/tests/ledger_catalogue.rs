@@ -115,8 +115,9 @@ fn catalogue_ledgers_load() {
         let want: &[&str] = match l.strategy.as_str() {
             "ATAFF" => &["definition", "bench", "engine", "pats"],
             // FTE1's limp-home since V4e.
-            "CDAN4-1ade4466" => &["bench", "engine", "hlos"],
-            "NGIC9" | "RZAU1" => &["pats"],
+            "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
+            // and their stored codes since V4f.
+            "NGIC9" | "RZAU1" => &["pats", "obd"],
             _ => &[],
         };
         assert_eq!(caps, want, "{}", l.source);
@@ -232,8 +233,9 @@ fn catalogue_ledgers_load() {
             None => String::new(),
         };
         assert_eq!(reg.list_with(c), want, "{c}");
-        // Definition, Pats (V4d) and Hlos (V4e) are declared by EEC-V ledgers ANY1 does not cover.
-        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos) {
+        // Definition, Pats (V4d), Hlos (V4e) and Obd (V4f) are declared by EEC-V ledgers ANY1 does
+        // not cover.
+        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos | Capability::Obd) {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }

@@ -224,8 +224,38 @@ idm_inverted   = { v = true, label = "INFERENCE", src = "the HSI7 handler takes 
 saw_counter    = { v = "restart", label = "INFERENCE", src = "not decided by the ROM for FTE1: above the multi-spark band (rpm word 0x1838, 1:72B1) one SAW falls per read and either count works; RUTH's choice, its ignition stage being on the board as FTE1's must be (the 8065 drives one pulse for four coils: rom-evidence-v4r.md section 2, D18)" }
 
 [profile]
-capabilities = ["bench", "engine", "hlos"]
+capabilities = ["bench", "engine", "hlos", "obd"]
 
 # The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
 [machine]
 states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md §d (crystal row): 18 MHz, INFERENCE (strong)" }
+
+[scalar.code_table]
+name      = "Trouble code table"
+addr      = "1:0x5942"
+width     = "word"
+signed    = false
+count     = 184
+scale     = 1
+unit      = ""
+label     = "INFERENCE"
+src       = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md FTE1: code = word at 1:5942 + (record - 0x0900) (FACT, the setter 8:708D); 184 entries is INFERENCE (the non-code bytes after them)"
+
+[ram.stored_codes]
+name   = "Trouble code records"
+addr   = "0x0900"
+width  = "word"
+signed = false
+count  = 184
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md FTE1: records 0x0900-0x0A6F, set through 8:708D/8:7093, stored in 8:7A8D; inside the uncleared span 0x075C-0x0BFF (KAM: INFERENCE)"
+
+[self_test]
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+stored_layout       = { v = "records", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: one 2-byte record per table entry, in table order" }
+stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md" }
+stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md FTE1: byte 0 bit 5 stored (set only in 8:7A8D); bits 0-3 the state (1 = pending)" }
+code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: the table words are OBD-II codes (0x0117 = P0117)" }

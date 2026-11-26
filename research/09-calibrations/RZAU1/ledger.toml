@@ -78,7 +78,7 @@ notes = [
 ]
 
 [profile]
-capabilities = ["pats"]
+capabilities = ["pats", "obd"]
 
 [profile.pats]
 route       = { v = "state", label = "FACT", src = "research/06-diagnostics/pats.md: PATS is always on (no calibration switch), so the PATS OK state is held in RAM, route (b)" }
@@ -110,3 +110,33 @@ src   = "research/06-diagnostics/pats.md: output bit R54.0, dropped with the imm
 
 [machine]
 pats_state = { v = ["ram.pats_immobilised=0", "ram.pats_limit=0x80", "ram.pats_output=1"], label = "INFERENCE", src = "research/06-diagnostics/pats.md: the PATS OK state; the run of tests/eec_v_pats.rs fuels CBR2 with it held" }
+
+[scalar.code_table]
+name      = "Trouble code table"
+addr      = "1:0x8CD2"
+width     = "word"
+signed    = false
+count     = 225
+scale     = 1
+unit      = ""
+label     = "FACT"
+src       = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md CBR2: 1:8CD2-1:8E93, code = word at 1:8CD2 + (record - 0x0900) (setter 0:F886/0:F88D, clear 0:FA6B)"
+
+[ram.stored_codes]
+name   = "Trouble code records"
+addr   = "0x0900"
+width  = "word"
+signed = false
+count  = 225
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md CBR2: records 0x0900-0x0AC1; inside the uncleared span 0x0770-0x0BFF (KAM: INFERENCE)"
+
+[self_test]
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+stored_layout       = { v = "records", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: one 2-byte record per table entry, in table order" }
+stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md" }
+stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md CBR2: byte 0 bit 5 stored (the confirm routine 0:FA04 mirrors FTE1's 8:7A8D)" }
+code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: the table words are OBD-II codes (0x0117 = P0117)" }

@@ -202,7 +202,7 @@ notes = [
 ]
 
 [profile]
-capabilities = ["pats"]
+capabilities = ["pats", "obd"]
 
 [profile.pats]
 route       = { v = "switch", label = "FACT", src = "research/06-diagnostics/pats.md section (c): cal byte 1:20C3 = 01 arms the immobiliser in all twelve" }
@@ -232,3 +232,33 @@ src   = "research/06-diagnostics/pats.md: with R9E bit 6 set the PIP handler dro
 # The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
 [machine]
 states_per_second = { v = 8000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md §d (crystal row): 24 MHz, INFERENCE (strong): 8:E926 divw R40,7a12 and 8:52F9 ml2w R24,431b assume a 4 us tick", note = "above HWREF's 20 MHz maximum; open until a module is measured" }
+
+[scalar.code_table]
+name      = "Trouble code table"
+addr      = "1:0x80A8"
+width     = "word"
+signed    = false
+count     = 102
+scale     = 1
+unit      = ""
+label     = "FACT"
+src       = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md NGIC9A5: 1:80A8-1:8173, code = word at 1:80A8 + (record - 0x0490) (setter 0:5321/0:532F)"
+
+[ram.stored_codes]
+name   = "Trouble code records"
+addr   = "0x0490"
+width  = "word"
+signed = false
+count  = 102
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md NGIC9A5: records 0x0490-0x055B; inside the uncleared span 0x0400-0x05FF (KAM: INFERENCE)"
+
+[self_test]
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+stored_layout       = { v = "records", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: one 2-byte record per table entry, in table order" }
+stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md" }
+stored_mask         = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md NGIC9A5: byte 0 bit 1 stored (continuous), bit 0 the on-demand self-test result; one detection stores the code" }
+code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: the table words are OBD-II codes (0x0117 = P0117)" }

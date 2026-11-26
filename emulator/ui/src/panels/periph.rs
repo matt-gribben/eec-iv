@@ -443,7 +443,7 @@ pub fn builtin_gate(m: &crate::machine::Machine, file: &str) -> Result<(), &'sta
 }
 
 /// Width of the Slow / Fast label of a code row (its second line is indented past it and the gap).
-const CODE_LABEL_W: f32 = 36.0;
+const CODE_LABEL_W: f32 = 48.0;
 
 /// One block of codes, split at the separator (10) into on-demand and continuous-memory codes.
 /// The lamp role of LSO bit `b`: WARN for the bit the self-test profile names as the MIL (one

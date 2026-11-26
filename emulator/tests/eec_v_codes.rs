@@ -53,8 +53,9 @@ fn stored_codes_after_a_fault_ngic9() {
 }
 
 /// FTE1: ECT at the top rail with the PIP at 1000 rpm marks P0118 pending (record 0x0906) in the
-/// first drive cycle and stores it in the second; the session carries the records across a reset
-/// as KAM would (FTE1's ledger gives no KAM range yet). P1000 (record 0x09F2) is stored at once.
+/// first drive cycle and stores it in the second; the test carries the RAM the ROM leaves
+/// uncleared (0x075C-0x0BFF, the records among it) across a reset as KAM would (FTE1's ledger gives
+/// no KAM range yet). P1000 (record 0x09F2) is stored at once.
 #[test]
 fn stored_codes_after_a_fault_fte1() {
     let Some(mut s) = load(FTE1) else { return };
@@ -67,9 +68,11 @@ fn stored_codes_after_a_fault_fte1() {
     let first = stored(&mut s);
     assert!(first.contains(&"P1000".to_string()) && !first.contains(&"P0118".to_string()), "pending only in cycle one: {first:?}");
     assert_eq!(table_code(&s, 0x5942, 0x0900, 0x0906), 0x0118);
-    let records: Vec<u8> = (0x0900u16..0x0A70).map(|a| s.cpu().unwrap().bus.peek8(a)).collect();
+    let kam: Vec<u8> = (0x075Cu16..0x0C00).map(|a| s.cpu().unwrap().bus.peek8(a)).collect();
     s.execute(Command::Reset).unwrap();
-    s.execute(Command::WriteRam { addr: 0x0900, bytes: records }).unwrap();
+    for (i, chunk) in kam.chunks(256).enumerate() {
+        s.execute(Command::WriteRam { addr: 0x075C + 256 * i as u16, bytes: chunk.to_vec() }).unwrap();
+    }
     cycle(&mut s);
     let second = stored(&mut s);
     assert!(second.contains(&"P0118".to_string()), "stored in cycle two: {second:?}");

@@ -2178,7 +2178,7 @@ fn stored_codes_layout_and_format() {
     let g = obd(&parse(&caps).unwrap_or_else(|r| panic!("{r:?}")));
     assert_eq!((g.layout, g.format, g.table.count, g.ram.count), (StoredLayout::Bits, CodeFormat::Decimal, 40, 5));
     let st = |extra: &str| edit(&caps, "stored_codes = \"ram.stored_codes\"\n", &format!("stored_codes = \"ram.stored_codes\"\n{extra}\n"));
-    let records = st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }\nstored_record_bytes = { v = 1, label = \"FACT\", src = \"x\" }\nstored_mask = { v = 0x20, label = \"FACT\", src = \"x\" }");
+    let records = st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }\nstored_record_bytes = { v = 1, label = \"FACT\", src = \"x\" }\nstored_mask = { v = 32, label = \"FACT\", src = \"x\" }");
     refused(&records, "capability.obd", "at least 40 bytes (one record for each of the table's 40 entries)");
     refused(&st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "both of them");
     refused(&st("stored_mask = { v = 1, label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "go with stored_layout \"records\"");

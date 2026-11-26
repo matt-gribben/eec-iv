@@ -2538,6 +2538,10 @@ Built on `eecv-v4` (2026-11-26), on V4-R item 6's trace
   strategy's own table word. `stored_codes_need_obd`, `stored_codes_layout_and_format`.
 - **The MIL**: these images have no self-test profile, so no MIL row (the mapping of MIL to codes is
   open); the Stored row stands without it.
+- **UI**: the code rows' label column is 48 px (was 36) so "Stored" fits; checked on Linux with CBR2
+  after 20 s (B1602 B1213 B1342 P1000). Shot 138 is owed to the macOS harness. FTE1's second cycle
+  carries the whole uncleared span (0x075C-0x0BFF): the records alone did not store P0118. The masks
+  are decimal in the ledgers (the TOML reader takes no hex).
 
 - **Goal.** D1 reads stored codes from the profile's code table (`[self_test] code_table`/
   `stored_codes`, E4 S3's keys), a third code source beside E4's `sto_line` LSO and HSO.

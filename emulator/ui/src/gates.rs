@@ -370,7 +370,8 @@ mod tests {
     /// An EEC-V image opened by its own path with the library matches its ledger (the groups are
     /// ledgers since EEC-V V3c): the chip and the card name it, the Ledger row says where it came
     /// from, and every gated control and capability row gives the capability's reason (the
-    /// ledgers are stubs but for NGIC9's PATS profile, V4d), not "Unknown strategy".
+    /// ledgers are stubs but for NGIC9's PATS profile and stored codes, V4d and V4f), not "Unknown
+    /// strategy".
     #[test]
     fn eec_v_ledger_card() {
         use crate::machine::Rom;
@@ -381,7 +382,7 @@ mod tests {
             assert!(matches!(&m.strategy, Some(eec_emu::ledger::Strategy::Ledger(l)) if l.aliases.iter().any(|a| a.starts_with("eecv-"))), "{rel}");
             let p = m.profile().cloned().expect("a profile");
             let pats = rel.starts_with("NGIC9");
-            assert!(m.verdict_ok && p.capabilities == if pats { vec![Capability::Pats] } else { vec![] }, "{rel}");
+            assert!(m.verdict_ok && p.capabilities == if pats { vec![Capability::Pats, Capability::Obd] } else { vec![] }, "{rel}");
             for c in Control::ALL {
                 assert_eq!(m.gate(c), if p.has(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) }, "{rel} {c:?}");
             }

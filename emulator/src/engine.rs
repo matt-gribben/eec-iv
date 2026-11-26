@@ -1844,7 +1844,8 @@ impl EngineSim {
                 self.pulse_logs[cyl] = PulseLog::at(ring);
             }
         }
-        let hlos_pin = hlos.then(|| (self.hlos_inj.record, self.hlos_inj.ring, self.hlos_inj.high));
+        // A copy of the HLOS pin while it is the source (none otherwise: the ring is 512 bytes).
+        let hlos_pin = if hlos { Some((self.hlos_inj.record, self.hlos_inj.ring, self.hlos_inj.high)) } else { None };
         let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
