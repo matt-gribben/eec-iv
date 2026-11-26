@@ -1,6 +1,6 @@
 # Boost model build plan: a turbocharger (ANTI) and a Roots supercharger (T4J1) in the engine plant, in the emulator and the desktop UI
 
-Status: B0 built (2026-11-26: `anti-definition/trace-8.md`, `t4j1-definition/profile-trace.md` §15); B1-B6 planned. Branch `boost` (worktree `.claude/worktrees/boost`), cut from `edis-e4`
+Status: B0 built (2026-11-26: `anti-definition/trace-8.md`, `t4j1-definition/profile-trace.md` §15); B1 built (engine files read at run time, the manifold state and the induction solver; the NA hashes unchanged); B2 built (T4J1's Roots supercharger: `profile-trace.md` §16, with two fuel findings open for review; shots 142-144 and the retakes of 10-13, 25, 40, 47, 83, 84, 86-88, 91, 92, 94 and 96 are owed to the macOS harness); B3-B6 planned. Branch `boost` (worktree `.claude/worktrees/boost`), cut from `edis-e4`
 at 93c759f. **Order (owner, 2026-11-25; `docs/plans/ROADMAP.md`):** the boost build comes between
 EEC-V V3 and V4 (`evidence/eec-v/build-plan.md` §0.2), on main after the integration that holds E4,
 the profiles and main's explicit state machines (X1-X8, `docs/plans/explicit-state.md`; X2 is the
@@ -525,7 +525,8 @@ instruments:: gates:: machine::every_repo` (the ui tests read every library ledg
 or add the glossary entry, never a `copy_lint_allow.txt` entry for ledger text.
 
 **Shots** (numbers from the README's next free number at build time, in this order; both themes;
-README rows in "The views"):
+README rows in "The views"). Built as 142-151: the EEC-V build plan holds 98-141, so the
+order below is 1 = 142 to 10 = 151:
 
 | Order | Step | How |
 |---|---|---|

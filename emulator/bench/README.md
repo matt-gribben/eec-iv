@@ -564,6 +564,9 @@ and `coil A-D open|ok`. A `coil` step for a coil the ignition does not have fail
 | `stalled` | the engine stalled |
 | `spark_adv` | the advance the latest coil firing happened at, ° BTDC (`null` until the first) |
 | `isc_duty` | idle-air valve duty, percent |
+| `map_kpa`, `boost_kpa` | manifold pressure, kPa absolute and above ambient (negative is vacuum) |
+| `boost_duty` | the boost solenoid's duty over the last step, percent (`[plant] boost_solenoid`; `null` where the profile names none) |
+| `blower_rpm`, `bypass`, `charge_c` | a Roots blower's speed, its bypass opening (percent) and the charge-air temperature (°C); `null` on an engine without one |
 | `ignition` | the ignition: see below |
 
 The `ignition` object:

@@ -544,4 +544,24 @@ mod tests {
             eprintln!("vd {vd}: idle valve {lo:.3e} m2, 800 rpm {:.1} kPa (divider {:.1}); 3000 rpm overrun {:.1} kPa (divider {:.1})", idle / 1e3, want / 1e3, overrun / 1e3, divider(valve, 3000.0) * 101.3);
         }
     }
+
+    /// The Roots blower's ideal isochoric efficiency (model.md 5.10): 0.94, 0.86 and 0.77 at
+    /// pressure ratios 1.2, 1.5 and 2.0; and ACO's industrial example (35 °C in, 0.7 bar gauge,
+    /// measured 125 °C out) within 5 K at η_x 0.68.
+    #[test]
+    fn roots_flow_and_heat_follow_the_isochoric_model() {
+        for (pr, want) in [(1.2, 0.94), (1.5, 0.86), (2.0, 0.77)] {
+            assert!((Roots::eta_iso_ideal(pr) - want).abs() < 0.01, "{pr}: {}", Roots::eta_iso_ideal(pr));
+        }
+        let r = Roots {
+            intake: sample(), v_bi: 1.5e-3, v_b: 2e-3, v_disp: 1.475e-3, ratio: 2.5, leak_area: 9e-5, eta_x: 0.68,
+            belt_eff: 0.95, a_bypass: 5.6e-4, bypass_vac_shut: 10.16e3, bypass_vac_open: 27.09e3, bypass_tau: 0.05, ic_eff: 0.85, c_ic: 4e7,
+        };
+        let pr = (101.3 + 70.0) / 101.3;
+        let t_out = r.outlet_temp(308.15, pr) - 273.15;
+        assert!((t_out - 125.0).abs() < 5.0, "{t_out:.1} °C");
+        // Below 3 inHg of vacuum the bypass is shut, above 8 it is open, and a vented actuator
+        // shuts it.
+        assert_eq!((r.bypass_target(5e3, false), r.bypass_target(30e3, false), r.bypass_target(30e3, true)), (0.0, 1.0, 0.0));
+    }
 }

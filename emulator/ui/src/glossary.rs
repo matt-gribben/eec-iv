@@ -552,7 +552,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // 00-index/GLOSSARY.md (MAF); 05-hardware-io/engine-sim-a9l.md §6.2
     ("readout.MAF", "Mass air flow\nAir into the engine; the ECU's value in its own counts."),
     // 00-index/GLOSSARY.md (MAP)
-    ("readout.MAP", "Manifold absolute pressure\nAs a share of barometric pressure."),
+    ("readout.MAP", "Manifold absolute pressure"),
     // 09-calibrations/GUFB/ledger.toml (ram.lambse1, table.ol_lambda); emulator/src/engine.rs (lambda per bank, bank 1 first)
     ("readout.λ 1/2", "Lambda, bank 1 / bank 2\nAir-fuel ratio over stoichiometric; the ECU column is its target."),
     // 09-calibrations/GUFB/ledger.toml (ram.saftot)
@@ -575,6 +575,12 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.EGR duty", "EGR duty\nThe duty on the electronic vacuum regulator (EVR) that opens the EGR valve."),
     // 05-hardware-io/engine-sim-a9l.md
     ("readout.Thermostat", "Thermostat opening"),
+    // emulator/docs/plans/boost-model.md (D12, D13); emulator/src/engine.rs (BoostOut)
+    ("readout.Boost", "Boost\nManifold pressure above ambient; negative is vacuum."),
+    ("readout.Blower speed", "Supercharger speed\nThe belt-driven blower's rotor speed."),
+    ("readout.Bypass", "Supercharger bypass\nHow far the valve from the blower's outlet to its inlet is open."),
+    ("readout.Charge temp", "Charge-air temperature\nAir into the cylinders, after the intercooler."),
+    ("readout.Boost solenoid", "Boost solenoid duty\nThe output that vents the supercharger bypass or bleeds the wastegate."),
     // 00-index/GLOSSARY.md (TFI, EDIS)
     ("readout.Ignition", "Ignition system in use"),
     // 05-hardware-io/edis.md §3 (SAW width to advance); 00-index/GLOSSARY.md (SPOUT)

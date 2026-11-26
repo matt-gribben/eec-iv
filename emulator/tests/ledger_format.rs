@@ -2049,3 +2049,20 @@ fn bench_bp_and_occ_are_optional() {
     assert_eq!(e.maf_counts(0.0), e.inputs.maf_zero_flow_counts);
     assert!(Pin::parse("ext:31").is_ok() && Pin::parse("ext:32").is_err());
 }
+
+/// Format F1 (boost plan B2): `[plant] boost_solenoid` names the signal that drives the boost
+/// solenoid, on an lso, hso or dco pin; another pin space, or no such signal, is refused.
+#[test]
+fn boost_solenoid_names_an_lso_hso_or_dco_signal() {
+    use eec_emu::ledger::Pin;
+    const PIPS: &str = "pips_per_rev   = { v = 4,";
+    let with = |sig: &str| edit(text(), PIPS, &format!("boost_solenoid = {{ v = \"{sig}\", label = \"INFERENCE\", src = \"test\" }}\n{PIPS}"));
+    let e = parse(&with("sto")).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!(e.boost_solenoid, Some(Pin::Lso(5)));
+    let e = parse(&with("spout")).unwrap_or_else(|r| panic!("{r}")).profile.engine.unwrap();
+    assert_eq!(e.boost_solenoid, Some(Pin::Hso(5)));
+    for bad in ["tp", "nosuch"] {
+        refused(&with(bad), "capability.engine", "plant.boost_solenoid naming a signal on an lso, hso or dco pin");
+    }
+    assert_eq!(parse(text()).unwrap().profile.engine.unwrap().boost_solenoid, None);
+}

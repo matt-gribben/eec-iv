@@ -860,8 +860,9 @@ impl ChargedState {
 pub struct EngineOutputs {
     /// A charged engine's breathing (none for a naturally aspirated one).
     pub boost: Option<BoostOut>,
-    /// The boost solenoid's duty over the last step, 0-1 (`[plant] boost_solenoid`).
-    pub boost_duty: f64,
+    /// The boost solenoid's duty over the last step, 0-1 (`[plant] boost_solenoid`); none
+    /// where the profile names no solenoid.
+    pub boost_duty: Option<f64>,
     /// Advance the latest coil firing happened at, degrees BTDC. For TFI, the SPOUT rising edge
     /// against the PIP that precedes it (research §5.5), or the PIP rise on LOS. `None` until
     /// the first firing.
@@ -1609,15 +1610,12 @@ impl EngineSim {
         // beside ISC and EVR, before the totals clear), an HSO channel's high time in the step
         // from its edges, a DUCE channel's duty.
         // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
-        self.out.boost_duty = match prof.boost_solenoid {
-            Some(Pin::Lso(b)) => {
-                let h = self.lso_high[b as usize] as f64 / STEP_STATES as f64;
-                h.min(1.0)
-            }
-            Some(Pin::Hso(ch)) => cpu.bus.periph.hso_edges.get(ch as usize).map_or(0.0, |ring| ring.high_between(now.saturating_sub(STEP_STATES), now).0 as f64 / STEP_STATES as f64),
-            Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
+        self.out.boost_duty = prof.boost_solenoid.map(|pin| match pin {
+            Pin::Lso(b) => (self.lso_high[b as usize] as f64 / STEP_STATES as f64).min(1.0),
+            Pin::Hso(ch) => cpu.bus.periph.hso_edges.get(ch as usize).map_or(0.0, |ring| ring.high_between(now.saturating_sub(STEP_STATES), now).0 as f64 / STEP_STATES as f64),
+            Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
-        };
+        });
         self.lso_high = [0; 8];
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
@@ -1652,7 +1650,7 @@ impl EngineSim {
 
         // Air: the legacy divider for a naturally aspirated engine, the charged path's control
         // volumes for one with a `[boost]`.
-        let vented = self.out.boost_duty > 0.5;
+        let vented = self.out.boost_duty.is_some_and(|d| d > 0.5);
         match (&self.charged, &mut s.induction) {
             (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };

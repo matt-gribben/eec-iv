@@ -102,6 +102,12 @@ pub enum Signal {
     Act,
     Throttle,
     Airflow,
+    /// Manifold pressure, kPa absolute; above ambient (negative is vacuum), kPa; the boost
+    /// solenoid's duty, %; a Roots blower's bypass opening, % (boost plan D13).
+    Map,
+    Boost,
+    BoostDuty,
+    Bypass,
     Lambda,
     Lambse,
     Spark,
@@ -127,7 +133,7 @@ pub enum Signal {
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 31] = [
+    const NAMES: [(&'static str, Signal); 35] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -137,6 +143,10 @@ impl Signal {
         ("act", Signal::Act),
         ("throttle", Signal::Throttle),
         ("airflow", Signal::Airflow),
+        ("map", Signal::Map),
+        ("boost", Signal::Boost),
+        ("boost-duty", Signal::BoostDuty),
+        ("bypass", Signal::Bypass),
         ("lambda", Signal::Lambda),
         ("lambse", Signal::Lambse),
         ("spark", Signal::Spark),
@@ -1147,6 +1157,10 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Act => s.act_c,
         Signal::Throttle => e.ctl.throttle * 100.0,
         Signal::Airflow => s.airflow_kgh,
+        Signal::Map => s.map_ratio * e.cfg.baro_kpa,
+        Signal::Boost => (s.map_ratio - 1.0) * e.cfg.baro_kpa,
+        Signal::BoostDuty => e.out.boost_duty? * 100.0,
+        Signal::Bypass => e.out.boost?.bypass * 100.0,
         Signal::Lambda => s.lambda.mean(),
         Signal::Spark => e.out.spark_adv?,
         Signal::Isc => e.out.isc_duty * 100.0,

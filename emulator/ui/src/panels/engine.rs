@@ -543,14 +543,20 @@ pub fn disagrees(engine: f64, ecu: f64, tol: Tolerance) -> bool {
 }
 
 /// One readout row: the engine's value and the ECU's (`NO_VALUE` where there is none), and
-/// whether the ECU's disagrees with the engine's.
+/// whether the ECU's disagrees with the engine's. `off` is why the row is drawn disabled (the
+/// engine lacks the part), shown under its definition.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Readout {
     pub label: &'static str,
     pub engine: String,
     pub ecu: String,
     pub warn: bool,
+    pub off: Option<&'static str>,
 }
+
+/// Why the Boost group is disabled (boost plan D12).
+pub const NATURALLY_ASPIRATED: &str = "Naturally aspirated: this engine has no supercharger or turbo";
+pub const NO_SOLENOID: &str = "The strategy's profile names no boost solenoid";
 
 /// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
 /// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
@@ -564,7 +570,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         (Some(a), Some(b)) => disagrees(a, b, tol),
         _ => false,
     };
-    let row = |label: &'static str, engine: String, ecu: String, warn: bool| Readout { label, engine, ecu, warn };
+    let row = |label: &'static str, engine: String, ecu: String, warn: bool| Readout { label, engine, ecu, warn, off: None };
     let lam = |l: f64| if l > 0.0 { format!("{l:.3}") } else { none() };
     let lam_mean = e.and_then(|e| {
         let v: Vec<f64> = e.state.lambda.iter().copied().filter(|l| *l > 0.0).collect();
@@ -582,7 +588,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
             ecu(&|r| format!("{}", r.maf)),
             cmp(maf_counts, r.map(|r| r.maf as f64), Tolerance::Rel(0.05)),
         ),
-        row("MAP", eng(&|e| format!("{:.0} % baro", e.state.map_ratio * 100.0)), none(), false),
+        row("MAP", eng(&|e| shown(units::pressure_kpa(), e.state.map_ratio * e.cfg.baro_kpa, 1)), none(), false),
         row(
             "λ 1/2",
             eng(&|e| e.state.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / ")),
@@ -600,6 +606,11 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         row("Baro", eng(&|e| shown(units::pressure_kpa(), e.cfg.baro_kpa, 1)), ecu(&|r| shown(units::pressure_inhg(), r.bp_inhg, 1)), false),
     ];
     let own = |label: &'static str, v: &dyn Fn(&EngineSim) -> String| row(label, eng(v), none(), false);
+    // The charging parts (boost plan D12): disabled, with the reason, on an engine without them.
+    let charged = e.is_some_and(|e| e.out.boost.is_some());
+    let part = |label: &'static str, v: &dyn Fn(&EngineSim) -> String, off: Option<&'static str>| Readout { off: e.and(off), ..own(label, v) };
+    let natural = (!charged).then_some(NATURALLY_ASPIRATED);
+    let solenoid = natural.or(e.filter(|e| e.out.boost_duty.is_none()).map(|_| NO_SOLENOID));
     let second = vec![
         own("Torque", &|e| shown(units::torque_nm(), e.state.torque_nm, 0)),
         own("Fuel", &|e| shown(units::mass_gps(), e.state.fuel_gps, 2)),
@@ -607,12 +618,22 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
         own("Thermostat", &|e| format!("{:.0} % open", e.state.thermostat * 100.0)),
+        part("Boost", &|e| boost(e, &|b| shown(units::pressure_kpa(), b.boost_kpa, 1)), natural),
+        part("Blower speed", &|e| boost(e, &|b| format!("{:.0} rpm", b.blower_rpm)), natural),
+        part("Bypass", &|e| boost(e, &|b| format!("{:.0} % open", b.bypass * 100.0)), natural),
+        part("Charge temp", &|e| boost(e, &|b| shown(units::temp_c(), b.charge_c, 1)), natural),
+        part("Boost solenoid", &|e| e.out.boost_duty.map_or_else(|| NO_VALUE.to_string(), |d| format!("{:.0} %", d * 100.0)), solenoid),
         own("Ignition", &ignition_kind),
         own("Spark output", &|e| spark_output(&e.ignition_status())),
         own("Ignition state", &|e| ignition_state(&e.ignition_status())),
         own("Coil firings", &|e| e.ignition_status().coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" ")),
     ];
     (first, second)
+}
+
+/// A charged engine's breathing value, or a dash on one without the part.
+fn boost(e: &EngineSim, v: &dyn Fn(&eec_emu::engine::BoostOut) -> String) -> String {
+    e.out.boost.as_ref().map_or_else(|| NO_VALUE.to_string(), v)
 }
 
 /// The readouts: the first group with Engine and ECU columns (an ECU value that disagrees with
@@ -644,9 +665,12 @@ fn render_readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> Div 
         .flex_none()
         .child(table::row().child(table::header_cell("", l2, false)).child(table::header_cell(engine_head, e2, true).id("readout-engine-2").tooltip(theme::gloss("veh.Engine"))))
         .children(second.into_iter().map(|row| {
+            let about = glossary::with(&format!("readout.{}", row.label), row.off.unwrap_or(""));
+            let label = table::label_cell(row.label, l2).id(SharedString::from(format!("readout-{}", row.label))).when(row.off.is_some(), |d| d.text_color(c.muted)).tooltip(theme::tip(about));
+            // The boost shots rest on the Boost row.
             table::row()
-                .child(table::label_cell(row.label, l2).id(SharedString::from(format!("readout-{}", row.label))).tooltip(theme::tip(glossary::text(&format!("readout.{}", row.label)))))
-                .child(table::num_cell(row.engine.clone(), e2).when(none(&row.engine), |d| d.text_color(c.muted)))
+                .child(if row.label == "Boost" { theme::probe(label, "@readout-boost") } else { label })
+                .child(table::num_cell(row.engine.clone(), e2).when(none(&row.engine) || row.off.is_some(), |d| d.text_color(c.muted)))
         }));
     h_flex().flex_none().items_start().gap_3().child(group1).child(group2)
 }

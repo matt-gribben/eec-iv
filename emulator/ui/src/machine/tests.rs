@@ -2089,7 +2089,7 @@ fn t4j1_opens_with_every_capability() {
     assert_eq!(&*l.name, "T4J1");
     assert_eq!(l.ad, ["AD0", "VCAL", "VPWR", "OCC", "EGO2", "AD5", "MAF", "TP", "ECT", "ACT", "NDS", "EGO1", "EVP", "ADD", "ADE", "ADF"]);
     assert_eq!(l.hsi, ["PIP", "KI", "BP", "HSI3", "A/C", "VSS", "CID", "IDM"]);
-    assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "LSO4", "STO", "LSO6", "FP"]);
+    assert_eq!(l.lso, ["LSO0", "LSO1", "LSO2", "LSO3", "SBS", "STO", "LSO6", "FP"]);
     assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "EDF", "FAN2", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "HEDF", "DCO4", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
@@ -2674,4 +2674,62 @@ fn ruth_runs_on_its_engine_in_the_ui() {
         let c = crate::controls::hso_channel(&m, ch).expect("a ROM");
         assert!(matches!(c.kind, crate::controls::Kind::Pulse(a) if a.lit && a.rate.is_some()), "HSO {ch}: {:?}", c.kind);
     }
+}
+
+/// Boost B2: T4J1's Engine panel on its supercharged engine, hot, held at 3000 rpm at full
+/// throttle: MAP above ambient in kPa, the Boost rows with values (boost above 40 kPa, the blower
+/// at 2.5 × the crank, the bypass shut, the charge-air temperature), and the boost solenoid
+/// (SBS, LSO 4) at 100 %.
+#[test]
+fn t4j1_engine_panel_shows_the_supercharger() {
+    use eec_emu::session::EngineSettings;
+    let Some(rom) = member_rom("CZAW0-e708e5b1", "T4J1") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.engine_command(EngineSettings { rpm: Some(3000.0), hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    run_sliced(&mut m, 2.0, 100_000);
+    m.engine_command(EngineSettings { throttle: Some(100.0), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    run_sliced(&mut m, 4.0, 100_000);
+    let (first, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
+    let value = |rows: &[crate::panels::engine::Readout], l: &str| rows.iter().find(|r| r.label == l).unwrap_or_else(|| panic!("{l}")).engine.clone();
+    // In SI whatever View > Units shows: inHg to kPa, °F to °C.
+    let num = |s: String| {
+        let mut w = s.split_whitespace();
+        let v = w.next().unwrap().parse::<f64>().unwrap_or_else(|_| panic!("{s}"));
+        match w.next() {
+            Some("inHg") => v * 3.38639,
+            Some("°F") => (v - 32.0) / 1.8,
+            _ => v,
+        }
+    };
+    eprintln!("MAP {} Boost {} Blower {} Bypass {} Charge {} SBS {}", value(&first, "MAP"), value(&second, "Boost"), value(&second, "Blower speed"), value(&second, "Bypass"), value(&second, "Charge temp"), value(&second, "Boost solenoid"));
+    assert!(num(value(&first, "MAP")) > 140.0);
+    assert!(num(value(&second, "Boost")) > 40.0);
+    assert!((num(value(&second, "Blower speed")) - 7500.0).abs() < 100.0);
+    assert_eq!(value(&second, "Bypass"), "0 % open");
+    assert!(num(value(&second, "Charge temp")) > 40.0);
+    assert_eq!(value(&second, "Boost solenoid"), "100 %");
+    assert!(first.iter().chain(&second).all(|r| r.off.is_none()), "a charged engine disables no row");
+}
+
+/// Boost B2: a naturally aspirated engine's Boost rows are dashes, drawn disabled with the
+/// reason, and its MAP a pressure.
+#[test]
+fn a9l_boost_group_is_disabled() {
+    let Some(mut m) = a9l() else { return };
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    let (first, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
+    for l in ["Boost", "Blower speed", "Bypass", "Charge temp", "Boost solenoid"] {
+        let r = second.iter().find(|r| r.label == l).unwrap();
+        assert_eq!((r.engine.as_str(), r.off), (crate::theme::NO_VALUE, Some(crate::panels::engine::NATURALLY_ASPIRATED)), "{l}");
+    }
+    // Rows that are not the charging parts are never disabled.
+    assert!(second.iter().chain(&first).filter(|r| r.off.is_some()).count() == 5);
+    let map = &first.iter().find(|r| r.label == "MAP").unwrap().engine;
+    assert!(map.ends_with("kPa") || map.ends_with("inHg"), "{map}");
 }

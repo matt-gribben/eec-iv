@@ -547,3 +547,43 @@ Runs on today's naturally aspirated engine plant through the session API (the pr
   boost build's WOT reference in 0x037E's units is **0x05C8 / 0.90**.
 - On the NA plant the module's WOT air 0x037E reads 3984-3506 (Load 0.56-0.49) against that
   reference of Load 1.29-1.40 at standard conditions: the gap the supercharger closes.
+
+## 16. The supercharged plant against the ROM (boost-model.md B2, 2026-11-26)
+
+T4J1 on its own engine file with the Roots blower, intercooler and SBS-vented bypass
+(`definitions/engines/ford-essex-3.8-sc-1994.toml` `[boost]`). FACT (run) unless marked; the
+tests named hold each number.
+
+- **WOT load follows the ROM's reference** (`t4j1_wot_load_follows_its_reference`). Hot, on the
+  dyno at full throttle for 8 s: 0x037E against 0x05C8 / 0.90 reads 0.913, 0.919, 0.943 and 0.960
+  at 2000, 3000, 4000 and 5000 rpm (inside ±10 %), SBS on, Rec.6 set, the bypass shut. The plant's
+  boost is 65-87 kPa and its torque 254-321 N·m over those points, against the published 12 psi
+  (83 kPa) and 447 N·m (crank, at the top of the curve). The fit is the drive ratio 2.5 (inside
+  2.4-2.6) and a leakage area of 9e-5 m² (INFERENCE, D8).
+- **B2-R.** No source for the 1994-95 drive ratio or bypass schedule was found beyond those
+  already cited; the D8 fit stands, labelled. 12 psi is consistent with the run.
+- **The bypass follows vacuum and SBS** (`t4j1_bypass_follows_vacuum_and_sbs`). At 10 % throttle
+  and 2500 rpm the bypass is open (at 20 % the manifold is at 93 kPa, too little vacuum to open
+  it). It is shut at full throttle and 3000 rpm, and reopens within 0.3 s of a tip-out (MAP
+  17.8 kPa). With [0xE71A..0xE71D] = 0xFF in the image, SBS stays off at 60 % throttle and the
+  bypass follows vacuum alone within 0.15.
+- **Finding: the injectors go static above about 5000 rpm at full throttle.** Past the 1.05
+  load axis of 0xE0D4 the module asks its last row, 83/128 = 0.648. At 5445 rpm in second
+  (wot-pull's L19 point), T4J1's own injector slopes then need a pulse longer than a cycle. The
+  injectors are held open and the plant delivers about λ 0.70 (`t4j1_full_load_mixture_is_its_wot_table`).
+  This is the module's arithmetic on this plant's air. Whether the real car's injectors reach
+  static there is not known (INFERENCE: the 1994-95 SC's injectors were sized for it, so the
+  plant's air at that point may be high, or the stock table never reached its last row).
+- **Finding: the shortest pulse at closed throttle.** At 2000 rpm with the throttle shut, the
+  supercharged plant's cylinders take about 25 kg/h against the NA divider's 35 (the
+  pressure-ratio VE term at deep vacuum, D8). The fuel asked is then below T4J1's shortest pulse,
+  and the module holds 1.75 ms, so λ is richer than Lambse (`t4j1_fuel_asked_is_fuel_delivered`).
+  On the dyno at 2800 rpm closed throttle (Linux UI run, 2026-11-26) the same holds deeper:
+  1.75 ms, λ 0.42 against Lambse 1.00. INFERENCE: either the real engine breathes more at that
+  vacuum than the D8 VE term gives (the bypass return, which the model sends round the blower,
+  also feeds the cylinders' charge temperature), or the car runs decel fuel shut-off there, which
+  the dyno's held rpm does not reach. Open for the boost build's review.
+- **The charged path at idle** (`t4j1_charged_path_idles_where_the_na_plant_did`, the blower
+  replaced by a pass-through): MAP 24.1 kPa against the divider's 24.1 at warm idle; at 3000 rpm
+  closed throttle 10.6 kPa against 7.8; at 3000 rpm WOT 99.7 against 82.0 (reported, D8).
+

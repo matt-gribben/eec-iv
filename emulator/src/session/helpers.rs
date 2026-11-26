@@ -264,6 +264,14 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("stalled", s.stalled.into()),
         ("spark_adv", e.out.spark_adv.into()),
         ("isc_duty", (e.out.isc_duty * 100.0).into()),
+        // Boost plan D13: manifold pressure and the charging parts (null where the engine has
+        // none).
+        ("map_kpa", (s.map_ratio * e.cfg.baro_kpa).into()),
+        ("boost_kpa", ((s.map_ratio - 1.0) * e.cfg.baro_kpa).into()),
+        ("boost_duty", e.out.boost_duty.map(|d| d * 100.0).into()),
+        ("blower_rpm", e.out.boost.map(|b| b.blower_rpm).into()),
+        ("bypass", e.out.boost.map(|b| b.bypass * 100.0).into()),
+        ("charge_c", e.out.boost.map(|b| b.charge_c).into()),
         ("ignition", ignition_status(e, commanded)),
     ])
 }

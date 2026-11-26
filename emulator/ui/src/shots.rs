@@ -687,6 +687,86 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     vet1_profile(kind, out);
     t4j1_profile(kind, out);
     anti_profile(kind, out);
+    t4j1_boost(kind, out);
+    natural_boost(kind, rom, out);
+}
+
+/// T4J1 (`EEC_SHOTS_T4J1_ROM`) with its Roots supercharger (boost plan B2).
+/// - 142: Engine, Hot, State, Start, 10x until the engine runs, the dyno at 3000 rpm with the
+///   throttle at 100 %, 15 s, paused: the Boost group (MAP with the Engine column, Boost, Blower
+///   speed, Bypass 0 % open, Charge temp, Boost solenoid 100 %) and the State pane's LSO lamps
+///   with SBS lit.
+/// - 143: 142 with the throttle at 20 %, 10 s: MAP below baro, Bypass open, Boost solenoid 0 %.
+fn t4j1_boost(kind: ThemeKind, out: &mut Out) {
+    let Some(rom) = env_rom("EEC_SHOTS_T4J1_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "142: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "142: running", |a| a.machine.engine().is_some_and(|e| e.state.rpm > 600.0));
+    // The dyno at 3000 rpm and the throttle, from the Vehicle tab's sliders.
+    let set = |s: &mut Session, throttle: f32| {
+        s.app(|a, window, cx| {
+            a.engine_sliders.rpm.update(cx, |st, cx| st.set_value(3000.0, window, cx));
+            a.engine_sliders.throttle.update(cx, |st, cx| st.set_value(throttle, window, cx));
+            a.set_inputs(|_| {});
+            a.engine_ui(EngineSettings { hold: Some(true), ..EngineSettings::default() });
+            cx.notify();
+        });
+    };
+    set(&mut s, 100.0);
+    run_paused(&mut s, 15.0);
+    let (boost, bypass, duty, sbs) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("142: the engine");
+        let b = e.out.boost.expect("142: a charged engine");
+        let sbs = a.machine.cpu().map_or(0, |c| c.bus.periph.lso >> 4 & 1);
+        (b.boost_kpa, b.bypass, e.out.boost_duty, sbs)
+    });
+    assert!(boost > 40.0 && bypass < 0.01 && duty.is_some_and(|d| d > 0.9) && sbs == 1, "142: boost {boost:.1} kPa, bypass {bypass:.2}, SBS {duty:?}");
+    println!("142: {:.1} s emulated, boost {boost:.1} kPa", emulated_s(&mut s));
+    s.shot_main(out, "142-t4j1-boost-wot");
+    set(&mut s, 20.0);
+    run_paused(&mut s, 10.0);
+    let (boost, bypass, duty) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("143: the engine");
+        let b = e.out.boost.expect("143: a charged engine");
+        (b.boost_kpa, b.bypass, e.out.boost_duty)
+    });
+    assert!(boost < 0.0 && bypass > 0.9 && duty.is_some_and(|d| d < 0.1), "143: boost {boost:.1} kPa, bypass {bypass:.2}, SBS {duty:?}");
+    s.shot_main(out, "143-t4j1-boost-part");
+    drop(s);
+}
+
+/// A naturally aspirated engine (`EEC_SHOTS_ROM`, A9L by default) on the Engine plant at idle.
+/// - 144: the Boost group drawn disabled, the mouse on Boost (its definition and "Naturally
+///   aspirated").
+fn natural_boost(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    let mut s = Session::launch(kind, rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "144: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "144: idling", |a| a.machine.engine().is_some_and(|e| e.state.rpm > 600.0));
+    run_paused(&mut s, 3.0);
+    assert!(s.app(|a, _, _| a.machine.engine().is_some_and(|e| e.out.boost.is_none())), "144: naturally aspirated");
+    let at = s.centre("@readout-boost");
+    s.hover(at);
+    s.shot_main(out, "144-natural-boost-disabled");
+    drop(s);
 }
 
 /// Runs the emulator a frame at a time until `done` holds of the app (at most `wall` seconds of
@@ -2049,7 +2129,7 @@ fn definitions(kind: ThemeKind, out: &mut Out) {
         run_paused(&mut s, 3.0);
         card(&mut s);
         let (st, catch, rows) = s.app(|a, _, _| {
-            let catch = a.machine.ledger.and_then(|l| l.reference_member().catch.clone()).unwrap_or_default();
+            let catch = a.machine.ledger.as_ref().and_then(|l| l.reference_member().catch.clone()).unwrap_or_default();
             (a.machine.found.state, catch, crate::gates::identity_rows(&a.machine))
         });
         let n = 73 + i;

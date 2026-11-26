@@ -184,6 +184,15 @@ fn t4j1_fuel_asked_is_fuel_delivered() {
         assert_eq!(host.cpu.bus.peek16(0x0384), 36943, "the slope word at 20 °C");
         for (bank, lambse) in [(0, r.lambse1), (1, host.cpu.bus.peek16(0x02DA) as f64 / 32768.0)] {
             let lambda = host.engine.state.lambda[bank];
+            // Boost B2: at 2000 rpm with the throttle shut the supercharged engine's cylinders
+            // breathe less at deep vacuum (the pressure-ratio VE term, D8; about 25 kg/h against
+            // the divider's 35), the fuel asked is below T4J1's shortest pulse, and the module
+            // holds the pulse there (1.75 ms as run) while the air falls: richer than Lambse.
+            if rpm == 2000.0 && throttle == 0.0 {
+                let pw = host.engine.out.inj_pw_ms[3 * bank];
+                assert!((pw - 1.75).abs() < 0.02 && lambda < lambse, "bank {}: the shortest pulse ({pw:.2} ms), λ {lambda:.3} richer than Lambse {lambse:.3}", bank + 1);
+                continue;
+            }
             worst = worst.max((lambda / lambse - 1.0).abs());
             eprintln!("{rpm} rpm throttle {throttle} bank {}: λ {lambda:.3}, Lambse {lambse:.3}, pulse {:.2} ms", bank + 1, host.engine.out.inj_pw_ms[3 * bank]);
         }
@@ -407,19 +416,27 @@ fn t4j1_desired_idle_is_the_roms() {
     assert_eq!((0xE8F0..0xE8F8).map(b).collect::<Vec<_>>(), [127, 38, 93, 38, 70, 50, 128, 50], "fn 0xE8F0");
     let at = |file: &str, upto: &str| {
         let mut h = host().unwrap();
+        let (file, gentle) = file.split_once('@').map_or((file, None), |(f, t)| (f, Some(t)));
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+        let text = match gentle {
+            Some(thr) => text.replacen("throttle 20", &format!("throttle {thr}"), 1),
+            None => text.to_string(),
+        };
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
         assert_eq!(r.status, RunStatus::Finished, "{file}");
         h
     };
     let dsd = |h: &BenchHost| h.cpu.bus.peek8(0x015C);
     let rc7 = |h: &BenchHost| h.cpu.bus.peek8(0x00C7);
-    // The stall routine, before L22.
-    let mut h = at("stall.routine", "expect rpm 600..950");
+    // The stall routine, before L22, pulling away at 10 % throttle (boost B2: at its own 20 % the
+    // supercharged car reaches 21 mph and no longer stalls in fifth).
+    let mut h = at("stall.routine@10", "expect rpm 600..950");
     let (held, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("stall restart: Rc7 {} Dsd {held} ({} rpm), engine {rpm:.0} rpm", rc7(&h), held as u32 * 16);
     assert_eq!((rc7(&h), held), (5, 63), "Rc7 and the desired idle 5 s after the restart");
-    assert!(rpm > 1150.0, "the engine above the ROM's target: {rpm:.0} rpm");
+    // Boost B2: above 1150 rpm on the naturally aspirated plant; with the blower's drag about
+    // 1030 rpm, still above the ROM's target of held × 16.
+    assert!(rpm > held as f64 * 16.0, "the engine above the ROM's target: {rpm:.0} rpm");
     run(&mut h, 19.0);
     assert_eq!((rc7(&h), dsd(&h)), (24, 63), "held while Rc7 < 25");
     run(&mut h, 30.0);
@@ -433,15 +450,21 @@ fn t4j1_desired_idle_is_the_roms() {
     let (cold, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("cold start: Rc7 {} Dsd {cold} ({} rpm), engine {rpm:.0} rpm, idle air {:.2}", rc7(&h), cold as u32 * 16, h.engine.out.isc_duty);
     assert_eq!((rc7(&h), cold), (5, 85), "Rc7 and the desired idle 5 s after a -7 °C start");
-    assert!(rpm > cold as f64 * 16.0 + 200.0, "the engine above the ROM's target: {rpm:.0} rpm");
+    // Boost B2: at least 200 rpm above the target on the naturally aspirated plant (about 275 as
+    // run); the blower's drag takes about 70 rpm (1489 rpm against the target 1360 as run).
+    assert!(rpm > cold as f64 * 16.0 + 100.0, "the engine above the ROM's target: {rpm:.0} rpm");
 }
 
-/// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (on the
-/// ledger's axes, 0x0320 / 32768 and RPM past the last column, 97 and 90 give 0.743; with fn
-/// 0xE08A of ECT, fn 0xE00E of ACT and the ramp 0x015A all 1.0 here; 0x8A4F-0x8ABD, stored to
-/// Lambse1 0x02D8 and Lambse2 0x02DA). At wot-pull's L19 point (5445 rpm in second) the module asks
-/// λ 0.742 and the plant delivers it within 1.5 %; the same run with every cell of 0xE0D4 at 128
-/// (×1.0) asks 1.000. The table's high-load, high-speed cells are below 128 (FACT, bytes).
+/// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (0x8A4F-0x8ABD,
+/// stored to Lambse1 0x02D8 and Lambse2 0x02DA; fn 0xE08A of ECT, fn 0xE00E of ACT and the ramp
+/// 0x015A all 1.0 here). At wot-pull's L19 point (5445 rpm in second) the supercharged engine is
+/// past the table's 1.05 load axis, so the module asks its last row, 83/128 = 0.648 (boost B2;
+/// 0.742 on the naturally aspirated plant); the same run with every cell of 0xE0D4 at 128 (×1.0)
+/// asks 1.000 and the plant delivers it within 1.5 %. At 0.648 and 5445 rpm T4J1's own
+/// injector slopes need more than a cycle per pulse (the injectors go static, the plant delivers
+/// about λ 0.70): the module's own arithmetic (profile-trace.md section 16, boost B2). So the
+/// stock table's "delivered as asked" is checked on the dyno at 4000 rpm and full throttle,
+/// where its pulse fits the cycle.
 #[test]
 fn t4j1_full_load_mixture_is_its_wot_table() {
     let Some(rom) = image() else { return };
@@ -462,16 +485,23 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
         let lam = h.engine.state.lambda.bank_or_last(0);
         eprintln!("0xE0D4 flat {flat}: {:.0} rpm, Lambse {l1:.3} {l2:.3}, plant λ {lam:.3}, 0x015A {}", h.engine.state.rpm, m.peek16(0x015A));
         assert_eq!((l1, m.peek16(0x015A)), (l2, 256), "both banks alike, the ramp at 1.0");
-        assert!((lam / l1 - 1.0).abs() < 0.015, "delivered as asked: λ {lam:.3}, Lambse {l1:.3}");
+        if flat {
+            assert!((lam / l1 - 1.0).abs() < 0.015, "delivered as asked: λ {lam:.3}, Lambse {l1:.3}");
+        }
         asked.push(l1);
     }
-    assert!((asked[0] - 0.742).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
-    // The cell itself, on the ledger's axes (INFERENCE): 0x0320 = 16112 is load 0.492, between
-    // the rows at 0.45 and 0.60, and 5445 rpm is past the last column (5000 rpm).
-    let cell = |row: usize| f64::from(rom[0xE0D4 + 10 * row + 9 - 0x2000]);
-    let f = (16112.0 / 32768.0 - 0.45) / 0.15;
-    let want = (cell(3) + f * (cell(4) - cell(3))) / 128.0;
-    eprintln!("cell rows 3-4, last column: {} {} -> {want:.3}", cell(3), cell(4));
+    assert!((asked[0] - 0.648).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
+    // The stock table delivered as asked where the pulse fits the cycle: 4000 rpm on the dyno.
+    let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
+    let r = run_text(&mut h, "ambient 20\nwarmup 1\nengine-temp 93\nhold 4000\nstart\nwait 3\nthrottle 100\nwait 8\n", 60.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    let l1 = h.cpu.bus.peek16(0x02D8) as f64 / 32768.0;
+    let lam = h.engine.state.lambda.bank_or_last(0);
+    eprintln!("4000 rpm WOT: Lambse {l1:.3}, plant λ {lam:.3}, pulse {:.2} ms", h.engine.out.inj_pw_ms[0]);
+    assert!((lam / l1 - 1.0).abs() < 0.015, "delivered as asked at 4000 rpm: λ {lam:.3}, Lambse {l1:.3}");
+    // The cell itself (boost B2): the load is past the table's last row (1.05) and the rpm past
+    // its last column (5000 rpm), so the cell is the last row's last column, 83/128.
+    let want = f64::from(rom[0xE0D4 + 79 - 0x2000]) / 128.0;
     assert!((want - asked[0]).abs() < 0.005, "the cell {want:.3} against Lambse {:.3}", asked[0]);
 }
 
@@ -522,8 +552,10 @@ fn t4j1_koer_goose_at_its_own_prompt() {
 }
 
 /// The closed-loop chain's guards, traced (profile-trace.md section 8) and run:
-/// - Rec.6 (0xD298-0xD2B4): 0x0320 at or above fn 0xDF8A of ECT, flat 33751; 0x0320 follows Load
-///   0x031E ([0xE6EE] = 1, 0x855B-0x8583) and peaks near 19300 at full throttle, so never set.
+/// - Rec.6 (0xD298-0xD2B4): 0x0320 at or above fn 0xDF8A of ECT, flat 33751 (Load 1.03); 0x0320
+///   follows Load 0x031E ([0xE6EE] = 1, 0x855B-0x8583). On the naturally aspirated plant it
+///   peaked near 19300 at full throttle and never set; with the supercharger (boost B2) it
+///   passes 33751 at about 2000 rpm in the pull, 1.5 s in, and peaks near 39700 (Load 1.21).
 /// - Rec.4 (0xD2B7-0xD2DF): Reb.2 (0x0320 at or above fn 0xDFA6 of RPM) and R26.2 (ECT above
 ///   [0xDDD3] for [0xDDD4], 0x8818-0x8844): set at full throttle; the 1/8 s timer 0x0138 then
 ///   opens the loop at [0xDDDF] = 32 (4 s).
@@ -558,14 +590,17 @@ fn t4j1_chain_guards_are_the_roms() {
     let mut h = host().unwrap();
     let r = run_text(&mut h, &text[..text.find("log full throttle").unwrap()], 200.0);
     assert_eq!(r.status, RunStatus::Finished);
-    let (mut rec4, mut peak) = (None, 0u16);
+    let (mut rec4, mut rec6, mut peak) = (None, None, 0u16);
     for i in 1..=30 {
         h.engine.ctl.throttle = 1.0;
         run(&mut h, 0.5);
         let m = &h.cpu.bus;
         let (load, l2) = (m.peek16(0x031E), m.peek16(0x0320));
         assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.01, "0x0320 {l2} follows Load {load}");
-        assert_eq!(m.peek8(0xEC) & 0x41, 0, "Rec.6 and Rec.0 clear at full throttle");
+        assert_eq!(m.peek8(0xEC) & 0x01, 0, "Rec.0 clear at full throttle");
+        if rec6.is_none() && m.peek8(0xEC) & 0x40 != 0 {
+            rec6 = Some((i, l2));
+        }
         assert!(m.periph.ad_inputs[4] >= 559 && m.peek8(0x46) & 0x80 != 0, "ad4 {} (EGO2, rich) still reads the pump on", m.periph.ad_inputs[4]);
         peak = peak.max(l2);
         if rec4.is_none() && m.peek8(0xEC) & 0x10 != 0 {
@@ -573,8 +608,12 @@ fn t4j1_chain_guards_are_the_roms() {
             assert_eq!((m.peek8(0xEB) & 0x04, m.peek8(0x26) & 0x04), (0x04, 0x04), "Rec.4 is Reb.2 and R26.2");
         }
     }
-    eprintln!("full throttle: Rec.4 from {rec4:?} s, 0x0320 peak {peak}, 0x0138 {}", h.cpu.bus.peek8(0x0138));
-    assert!(rec4.is_some() && peak < 33751, "Rec.4 set, 0x0320 below Rec.6's 33751");
+    eprintln!("full throttle: Rec.4 from {rec4:?} s, Rec.6 from {rec6:?}, 0x0320 peak {peak}, 0x0138 {}", h.cpu.bus.peek8(0x0138));
+    // Boost B2: Rec.4 at the first 0.5 s step as before; Rec.6 from the third step, once 0x0320
+    // passes 33751 (34961 there, as run), and the peak above it (39738 as run).
+    assert_eq!(rec4, Some(0.5), "Rec.4 from the first step");
+    assert!(matches!(rec6, Some((3, l)) if l >= 33751), "Rec.6 once 0x0320 passes 33751: {rec6:?}");
+    assert!((39000..41000).contains(&peak), "0x0320 peak {peak}");
     assert!(h.cpu.bus.peek8(0x0138) >= 32, "the high-load timer past [0xDDDF]");
     assert_eq!(stored_code_bits(&h), [0; 11], "no stored code through the pull");
 }
@@ -685,7 +724,9 @@ fn routines_t4j1_edis_los() {
 /// warms its coolant by the air the engine takes. The closed-loop checks after them pass.
 #[test]
 fn routines_t4j1_cold_start() {
-    routine_on_t4j1("cold-start.routine", 4, &[11, 12]);
+    // Boost B2: 4 passing and [11, 12] before the supercharger; the fast-idle check (L11) now
+    // passes on the charged engine.
+    routine_on_t4j1("cold-start.routine", 5, &[12]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x66A1).
@@ -702,7 +743,10 @@ fn routines_t4j1_dyno_sweep() {
 /// adder is gone.
 #[test]
 fn routines_t4j1_stall() {
-    routine_on_t4j1("stall.routine", 2, &[22]);
+    // Boost B2: [22] before the supercharger. At 20 % throttle in first the supercharged car now
+    // reaches 21 mph, so dropped into fifth it lugs at 500 rpm instead of stalling (L13, L14);
+    // the restart check L22 then passes on a running engine.
+    routine_on_t4j1("stall.routine", 2, &[13, 14]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as
@@ -745,7 +789,10 @@ fn routines_t4j1_highway() {
 /// below the routine's band.
 #[test]
 fn routines_t4j1_wot_pull() {
-    routine_on_t4j1("wot-pull.routine", 2, &[16, 17, 19]);
+    // Boost B2 (planned): [16, 17, 19] and 2 passing on the naturally aspirated plant; with the
+    // supercharger 5500 rpm (L16) and airflow above 400 (L17) pass. L19 (λ 0.75-0.98) fails for
+    // the ROM's own reason: past Load 1.05 it asks 0xE0D4's last row, 83/128 = 0.648.
+    routine_on_t4j1("wot-pull.routine", 3, &[19]);
 }
 
 /// Every check passes, the after-start phase included (T4J1 has one, unlike ANY1 and VET1).
@@ -777,3 +824,98 @@ fn routines_t4j1_cover_every_builtin() {
 
 
 
+
+/// Boost B2 (D8): on its own supercharged engine, hot, on the dyno at full throttle for 8 s at
+/// 2000, 3000, 4000 and 5000 rpm, T4J1's air 0x037E is within 10 % of its own WOT reference
+/// 0x05C8 / 0.90 (the row-9 air of 0xDC5C at the run's ACT, BP and ECT: profile-trace.md section
+/// 15); SBS (LSO 4) is on and the loop open (Rec.6). The blower's boost and the engine's torque
+/// are printed against the published 12 psi (83 kPa) and 447 N·m (checks, not targets).
+#[test]
+fn t4j1_wot_load_follows_its_reference() {
+    let Some(rom) = image() else { return };
+    for rpm in [2000.0, 3000.0, 4000.0, 5000.0] {
+        let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
+        let r = run_text(&mut h, &format!("ambient 20\nwarmup 1\nengine-temp 93\nhold {rpm}\nstart\nwait 3\nthrottle 100\nwait 8\n"), 60.0);
+        assert_eq!(r.status, RunStatus::Finished);
+        let m = &h.cpu.bus;
+        let (air, reference) = (m.peek16(0x037E) as f64, m.peek16(0x05C8) as f64 / 0.90);
+        let b = h.engine.out.boost.expect("the supercharged engine");
+        eprintln!("{rpm} rpm: 0x037E {air:.0} against {reference:.0} ({:.3}); boost {:.1} kPa, blower {:.0} rpm, charge {:.0} °C, drive {:.0} N·m, engine {:.0} N·m", air / reference, b.boost_kpa, b.blower_rpm, b.charge_c, b.drive_torque_nm, h.engine.state.torque_nm);
+        assert!((air / reference - 1.0).abs() <= 0.10, "{rpm} rpm: {:.3}", air / reference);
+        assert!(m.periph.lso & 0x10 != 0 && m.peek8(0xEC) & 0x40 != 0, "{rpm} rpm: SBS on and the loop open");
+        assert!(b.bypass < 0.01, "{rpm} rpm: the bypass shut ({:.3})", b.bypass);
+    }
+}
+
+/// Boost B2 (D7): the bypass follows manifold vacuum, and SBS (LSO 4) vents its actuator. At 10 %
+/// throttle and 2500 rpm (vacuum, SBS off) it is open (the plan's 20 % reads 93 kPa hot, under the
+/// actuator's 3 inHg, so the bypass is already shut there); at full throttle (SBS on) shut; a tip-out
+/// from full to closed at 3000 rpm opens it again within 0.3 s and the manifold falls below
+/// ambient. With SBS held off (an image patched so its thresholds [0xE71A], [0xE71C] are 0xFFFF,
+/// its enable [0xE718] left at 1: 0xD065-0xD086 then always clears R46.4) at 60 % throttle and
+/// 3000 rpm, LSO 4 is off on every sample and the bypass follows the vacuum alone.
+#[test]
+fn t4j1_bypass_follows_vacuum_and_sbs() {
+    let Some(rom) = image() else { return };
+    let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
+    let r = run_text(&mut h, "ambient 20\nwarmup 1\nengine-temp 93\nhold 2500\nstart\nwait 3\nthrottle 10\nwait 5\n", 60.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    let b = h.engine.out.boost.unwrap();
+    eprintln!("10 % at 2500 rpm: bypass {:.2}, MAP {:.1} kPa, SBS {}", b.bypass, b.map_kpa, h.cpu.bus.periph.lso >> 4 & 1);
+    assert!(b.bypass > 0.5 && h.cpu.bus.periph.lso & 0x10 == 0, "open with SBS off");
+    h.engine.ctl.rpm = 3000.0;
+    h.engine.ctl.throttle = 1.0;
+    run(&mut h, 4.0);
+    let b = h.engine.out.boost.unwrap();
+    assert!(b.bypass < 0.01 && h.cpu.bus.periph.lso & 0x10 != 0 && b.boost_kpa > 40.0, "shut with SBS on: {b:?}");
+    h.engine.ctl.throttle = 0.0;
+    run(&mut h, 0.3);
+    let b = h.engine.out.boost.unwrap();
+    eprintln!("0.3 s after the tip-out: bypass {:.2}, MAP {:.1} kPa", b.bypass, b.map_kpa);
+    assert!(b.bypass > 0.5 && b.boost_kpa < 0.0, "open again, no boost trapped: {b:?}");
+    // SBS held off by the patched thresholds.
+    let mut patched = rom.clone();
+    for a in [0xE71A, 0xE71B, 0xE71C, 0xE71D] {
+        patched[a - 0x2000] = 0xFF;
+    }
+    let mut h = BenchHost::new(machine_with_rom(&patched).unwrap(), engine());
+    let r = run_text(&mut h, "ambient 20\nwarmup 1\nengine-temp 93\nhold 3000\nstart\nwait 3\nthrottle 60\nwait 2\n", 60.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    for _ in 0..20 {
+        run(&mut h, 0.2);
+        let b = h.engine.out.boost.unwrap();
+        let p = match &h.engine.state.induction { eec_emu::engine::InductionState::Roots(s) => s.p[3], _ => panic!("roots") };
+        let vacuum = h.engine.cfg.baro_kpa * 1e3 - p;
+        let want = ((vacuum - 10.16e3) / (27.09e3 - 10.16e3)).clamp(0.0, 1.0);
+        assert!(h.cpu.bus.periph.lso & 0x10 == 0, "SBS off");
+        assert!((b.bypass - want).abs() < 0.15, "bypass {:.2} against the vacuum's {want:.2}", b.bypass);
+    }
+}
+
+/// D8's idle rule on the 3.8 SC's own parts: with the blower taken out (the pass-through of its
+/// `[boost]`), 800 rpm warm idle at the legacy plant's 30 % idle valve reads the legacy divider's
+/// MAP within 2 kPa; the 3000 rpm closed-throttle overrun and 3000 rpm full throttle are printed
+/// beside the divider's (no assert: D8).
+#[test]
+fn t4j1_charged_path_idles_where_the_na_plant_did() {
+    use eec_emu::engine::ChargedParts;
+    use eec_emu::induction::Conditions;
+    let e = engine();
+    let Some(ChargedParts::Roots { parts, .. }) = e.charged() else { panic!("the 3.8 SC is a Roots engine") };
+    let pass = parts.intake;
+    let divider = |valve: f64, throttle: f64, rpm: f64| {
+        let a = 0.01 + 0.10 * valve + 2.0 * f64::powf(throttle, 1.5);
+        a / (a + 1.6e-4 * rpm) * 101.3
+    };
+    let steady = |throttle: f64, rpm: f64| {
+        let c = Conditions { p_amb: 101.3e3, t_amb: 300.0, throttle, idle: 0.3, rpm };
+        let mut p = [c.p_amb; 2];
+        for _ in 0..5000 {
+            p = pass.step(&c, p, 1e-3);
+        }
+        p[1] / 1e3
+    };
+    let idle = steady(0.0, 800.0);
+    eprintln!("800 rpm idle {idle:.1} kPa (divider {:.1}); 3000 rpm overrun {:.1} ({:.1}); 3000 rpm WOT {:.1} ({:.1})", divider(0.3, 0.0, 800.0), steady(0.0, 3000.0), divider(0.3, 0.0, 3000.0), steady(1.0, 3000.0), divider(0.3, 1.0, 3000.0));
+    assert!((idle - divider(0.3, 0.0, 800.0)).abs() <= 2.0, "{idle:.1} kPa");
+}
