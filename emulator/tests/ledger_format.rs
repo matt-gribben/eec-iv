@@ -2390,3 +2390,27 @@ fn pin_reading_is_the_modules() {
     assert_eq!(Pin::PortIn { addr: 0x0930, bit: 2 }.reading(&cpu.bus), PinReading::Level(true));
     assert_eq!((PinReading::Counts(7).to_string(), PinReading::Duty(0.5).to_string(), PinReading::Level(false).active()), ("7 counts".into(), "50 %".into(), false));
 }
+
+/// Automatics T4: `[plant.transmission]` gives the module's networks under an automatic's
+/// sensors; road speed may sit on an HSI pin or a device capture.
+#[test]
+fn plant_transmission_keys_load() {
+    use eec_emu::ledger::{AnalogIn, TransmissionInputs};
+    let g = parse(text()).unwrap();
+    assert_eq!(g.profile.engine.as_ref().unwrap().transmission, TransmissionInputs::default());
+    assert_eq!(g.profile.engine.as_ref().unwrap().vss_cap, None);
+    let t = format!(
+        "{}\n[plant.transmission]\nrange_pull_up = {{ v = 560, unit = \"ohm\", label = \"INFERENCE\", src = \"x\" }}\ntft_pull_up = {{ v = 20000, unit = \"ohm\", label = \"INFERENCE\", src = \"x\" }}\n",
+        text()
+    );
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r:?}"));
+    let tr = l.profile.engine.unwrap().transmission;
+    assert_eq!((tr.range_pull_up_ohm, tr.tft_pull_up_ohm, tr.vref()), (Some(560.0), Some(20000.0), 5.0));
+    // P on the 4R70W's ladder (4188 ohm) under 560 ohm: 902 counts, the chart's 4.41 V.
+    assert_eq!(TransmissionInputs::divider_counts(4188.0, 560.0, AnalogIn::Ad(2)), 902);
+    assert_eq!(TransmissionInputs::divider_counts(4188.0, 560.0, AnalogIn::Ext(2)), 902 * 64);
+    assert_eq!(TransmissionInputs::divider_counts(f64::INFINITY, 560.0, AnalogIn::Ad(2)), 1023, "an open sensor reads full scale");
+    refused(&t.replace("v = 560,", "v = 0,"), "plant.transmission.range_pull_up", "v is a number 1-1000000");
+    refused(&format!("{t}reference = {{ v = 5, label = \"FACT\", src = \"x\" }}\n"), "plant.transmission.reference", "");
+    refused(&edit(text(), "vss      = { pin = \"hsi:6\"", "vss      = { pin = \"ad:12\""), "capability.engine", "engine needs signal.vss on an hsi or cap pin");
+}

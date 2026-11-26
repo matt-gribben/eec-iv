@@ -1199,6 +1199,9 @@ pub struct EngineProfile {
     /// Road speed and barometric pressure on HSI pins; `None` for a module that reads neither
     /// there (RUTH counts road speed in its device window and has no BP sensor).
     pub vss_hsi: Option<u8>,
+    /// Road speed on a device capture (`signal.vss` on a `cap:` pin, automatics T4); `None`
+    /// otherwise.
+    pub vss_cap: Option<u16>,
     pub bp_hsi: Option<u8>,
     pub spark_hso: u8,
     /// HSO channel of each injector from 1, and the fuel-side bank it feeds.
@@ -1238,12 +1241,46 @@ pub struct EngineProfile {
     pub cid_hsi: Option<u8>,
     pub pips_per_rev: u8,
     pub inputs: PlantInputs,
+    /// `[plant.transmission]`: the module's side of an automatic's sensors.
+    pub transmission: TransmissionInputs,
     pub ignition: IgnitionProfile,
     pub maf: PlantCurve,
     pub thermistor: PlantCurve,
     /// The injectors' dead time against battery voltage (role `injectors.dead_time`); `None`
     /// for a module whose dead-time curve is not traced (RUTH): the plant then takes none.
     pub dead_time: Option<PlantCurve>,
+}
+
+/// `[plant.transmission]` (automatics T4): the module's input networks an automatic's sensors
+/// sit on. The pins are the signals named after the transmission file's roles (`range`, `tft`,
+/// `oss`, `tss`, and each solenoid's role); these are the numbers between.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TransmissionInputs {
+    /// The pull-up (ohm) above the range sensor's resistor ladder, to `reference_volts`.
+    pub range_pull_up_ohm: Option<f64>,
+    /// The pull-up (ohm) above the fluid temperature thermistor.
+    pub tft_pull_up_ohm: Option<f64>,
+    /// The networks' reference, V; 5 without the key.
+    pub reference_volts: Option<f64>,
+}
+
+impl TransmissionInputs {
+    /// The reference the networks are pulled up to, V.
+    pub fn vref(&self) -> f64 {
+        self.reference_volts.unwrap_or(5.0)
+    }
+
+    /// The counts `input` reads for a sensor of `ohms` under `pull_up` ohms: the divider's
+    /// share of the converter's full scale (an A/D channel's 10 bits; a converter word is 10 bits
+    /// times 64).
+    pub fn divider_counts(ohms: f64, pull_up: f64, input: AnalogIn) -> u16 {
+        let share = if ohms.is_finite() && ohms >= 0.0 && pull_up > 0.0 { ohms / (ohms + pull_up) } else { 1.0 };
+        let ten = (share * 1023.0).round().clamp(0.0, 1023.0) as u16;
+        match input {
+            AnalogIn::Ad(_) => ten,
+            AnalogIn::Ext(_) => ten * 64,
+        }
+    }
 }
 
 /// A frequency MAP sensor the plant drives (`[plant] map_input`): its HSI pin and the
@@ -5346,7 +5383,7 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "boost_solenoid", "map_input", "pats_switch", "pats_off", "pats_balance"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "boost_solenoid", "map_input", "pats_switch", "pats_off", "pats_balance", "transmission"], false);
         // The immobiliser moved to [profile.pats] (EEC-V V4d): the old keys are refused with where they went.
         for k in ["pats_switch", "pats_off", "pats_balance"] {
             if plt.get(k).is_some() {
@@ -5501,6 +5538,28 @@ impl<'t> Walker<'t> {
             }
         } else {
             None
+        };
+        // [plant.transmission] (automatics T4).
+        let (ptt, ptline) = match plt.get("transmission") {
+            Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "transmission").unwrap_or(plline)),
+            _ => (&EMPTY_TABLE, plline),
+        };
+        self.keys("plant.transmission", ptt, &["range_pull_up", "tft_pull_up", "reference_volts"], false);
+        let number = |w: &mut Walker, key: &str, lo: f64, hi: f64| -> Option<f64> {
+            ptt.get(key)?;
+            let f = w.field("plant.transmission", ptt, ptline, key, true)?;
+            match f.v.as_ref().and_then(Value::as_f64) {
+                Some(v) if (lo..=hi).contains(&v) => Some(v),
+                _ => {
+                    w.add(format!("plant.transmission.{key}"), line_of(ptt, key).unwrap_or(ptline), format!("v is a number {lo}-{hi}"));
+                    None
+                }
+            }
+        };
+        let transmission = TransmissionInputs {
+            range_pull_up_ohm: number(self, "range_pull_up", 1.0, 1e6),
+            tft_pull_up_ohm: number(self, "tft_pull_up", 1.0, 1e6),
+            reference_volts: number(self, "reference_volts", 1.0, 15.0),
         };
         let (pgt, pgline) = match plt.get("ignition") {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
@@ -5896,7 +5955,12 @@ impl<'t> Walker<'t> {
             let idm = pin_of(self, "idm", "hsi");
             // VSS and BP are optional (a module that reads neither on an HSI pin); named, each is
             // on one.
-            let vss = if sig("vss").is_some() { pin_of(self, "vss", "hsi").map(Some) } else { Some(None) };
+            // Road speed on an HSI pin, or on a device capture (EEC-V, automatics T4).
+            let vss_cap = sig("vss").and_then(|s| match s.pin {
+                Pin::Cap { addr } => Some(addr),
+                _ => None,
+            });
+            let vss = if sig("vss").is_some() && vss_cap.is_none() { pin_in(self, "vss", &["hsi"], "an hsi or cap pin").map(|p| Some(p.number())) } else { Some(None) };
             let bp = if sig("bp").is_some() { pin_of(self, "bp", "hsi").map(Some) } else { Some(None) };
             // The spark signal is the one `output` names ("spout" or "saw"), by its name or an
             // alias (A9L's SAW is its SPOUT pin, §4.11); without `output` its own refusal stands.
@@ -6123,6 +6187,7 @@ impl<'t> Walker<'t> {
                     pip_hsi: pip?,
                     idm_hsi: idm?,
                     vss_hsi: vss?,
+                    vss_cap,
                     bp_hsi: bp?,
                     spark_hso: spark?,
                     inj_hso: inj_hso?,
@@ -6156,6 +6221,7 @@ impl<'t> Walker<'t> {
                     isc_flow: pl_isc_flow.clone(),
                     cid_hsi: pl_dhsi.as_ref().filter(|v| v.iter().any(|n| n == "cid")).and_then(|_| sig_pin("cid", "hsi")),
                     pips_per_rev: pl_ppr? as u8,
+                    transmission,
                     inputs: PlantInputs {
                         tar_counts: tar.map(|t| t.1),
                         vcal_counts: i_vcal.map(|v| v as u16),

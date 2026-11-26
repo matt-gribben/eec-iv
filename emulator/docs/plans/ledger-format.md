@@ -355,7 +355,7 @@ describe the strategy and its vehicles and are never required. An extends ledger
 schema = "ledger/1"
 [identity]  [members.*]  [sources]
 [axis.*]  [table.*]  [function.*]  [scalar.*]  [flag.*]  [ram.*]  [relation.*]
-[signals]  [profile]  [readings]  [self_test]  [bench]  [plant]  [plant.inputs]  [plant.ignition]  [phase]  [dcl]  [dcl.pids]
+[signals]  [profile]  [readings]  [self_test]  [bench]  [plant]  [plant.inputs]  [plant.transmission]  [plant.ignition]  [phase]  [dcl]  [dcl.pids]
 ```
 
 The examples are GUFB content. They show the form; the builder fills in every entry from §10.
@@ -1061,6 +1061,22 @@ with no function in that role (RUTH) the plant takes none.
   port_out pin"). They are optional together: a strategy with neither (VET1) has no thermactor
   air; one without the other is refused ("signal.am1 and signal.am2 together, or neither").
 - **`evr`** is an `lso` bit or a `dco` channel (VET1: DCO 1), `EngineProfile.evr: Pin`.
+- **`vss`** is an `hsi` pin, or (automatics T4) a `cap:` capture the device times
+  (`EngineProfile.vss_cap`; "signal.vss on an hsi or cap pin").
+
+**`[plant.transmission]`** (automatics T4, optional): the module's networks under an automatic's
+sensors. The transmission file (`definitions/transmissions/<id>.toml`, named by the vehicle's
+`driveline.transmission`) gives the gearbox; the strategy maps it through signals named after its
+roles: each solenoid's role (`ss1`, `ss2`, `tcc`, `epc`, ...: on/off solenoids on level pins such
+as `dev:0xHHHH.C.B`, `lso`, `bidi` or `port_out`; a PWM clutch on `dco`, `dev` or a level pin; a
+pressure control on `reg:`, `dco` or `dev`), and the inputs `range`, `tft` (`ad` or `ext`), `oss`,
+`tss` (`cap:` or `hsi`). Keys, each a field with its label and source:
+
+| Key | Meaning |
+|---|---|
+| `range_pull_up` | the pull-up (ohm, 1-1000000) above the range sensor's ladder; the plant drives `range` at ladder / (ladder + pull-up) of full scale |
+| `tft_pull_up` | the pull-up (ohm) above the fluid temperature thermistor |
+| `reference_volts` | the networks' reference, V (1-15; 5 without the key) |
 
 **`[plant.ignition]`**
 
