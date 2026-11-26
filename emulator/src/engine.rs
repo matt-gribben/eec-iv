@@ -1147,6 +1147,8 @@ pub struct EngineSim {
     lso_since: u64,
     lso_high: [u64; 8],
     vss_half: u64,
+    /// The MAP wave's half period as last set, machine states (0: stopped).
+    map_half: u64,
     attached: bool,
     /// Fuel per engine cycle per bank (g), from each injector's latest pulse, or with
     /// `[plant] injector_cylinders` from every pulse of the last cycle, weighted by its age.
@@ -1229,6 +1231,7 @@ impl EngineSim {
             lso_since: 0,
             lso_high: [0; 8],
             vss_half: 0,
+            map_half: 0,
             attached: false,
             fuel_step: PerBank::new(banks),
             pulse_logs: vec![PulseLog::default(); injectors],
@@ -1258,9 +1261,12 @@ impl EngineSim {
             if let Some(d) = &k.roots {
                 e.set_charged(ChargedParts::roots(d, k.displacement_l));
             }
-            // A turbo `[boost]` is not fitted yet (boost plan B3, "no interim boosted engine"):
-            // its module reads manifold pressure from a wave the plant holds at baro until B4,
-            // so its loop would see no boost and the engine would overboost unseen.
+            // A turbo `[boost]` is fitted only where the module reads manifold pressure from the
+            // plant (`[plant] map_input`, B4): with no MAP input its boost loop would see no boost
+            // and the engine would overboost unseen (boost plan B3, "no interim boosted engine").
+            if let (Some(d), true) = (&k.turbo, e.profile().map.is_some()) {
+                e.set_charged(ChargedParts::turbo(d, k.displacement_l));
+            }
             if fpm_driven {
                 e.bench.fpm = false;
             }
@@ -1401,7 +1407,17 @@ impl EngineSim {
             p.set_hsi_square_wave(pin, 0);
         }
         p.clear_hsi_schedule(prof.driven_hsi);
-        if let Some(bp) = bench.bp {
+        // A frequency MAP sensor (F2) starts at the manifold's pressure through the strategy's own
+        // curve (baro with the engine stopped: the key-on BP sample reads it); its pin is
+        // otherwise the bench's BP wave.
+        let map = prof.map.as_ref().map(|m| (m.hsi, m.half_period(self.state.map_ratio * self.cfg.baro_kpa, p.states_per_second as f64)));
+        if let Some((pin, half)) = map {
+            let half = if self.ctl.faults.map_open { 0 } else { half };
+            if p.hsi_square_wave(pin) != half {
+                p.set_hsi_square_wave(pin, half);
+            }
+            self.map_half = half;
+        } else if let Some(bp) = bench.bp {
             if p.hsi_square_wave(bp.hsi) != bp.half_period_states {
                 p.set_hsi_square_wave(bp.hsi, bp.half_period_states);
             }
@@ -2072,6 +2088,16 @@ impl EngineSim {
         let vss = prof.vss_hsi;
         for (input, counts) in put {
             input.put(cpu, counts);
+        }
+
+        // Manifold pressure, on a frequency MAP sensor's pin where the profile has one (F2),
+        // retuned without a restart so no short period; stopped while the sensor is unplugged.
+        if let Some(m) = &prof.map {
+            let half = if self.ctl.faults.map_open { 0 } else { m.half_period(s.map_ratio * c.baro_kpa, sps) };
+            if half != self.map_half {
+                cpu.bus.periph.retune_hsi_square_wave(m.hsi, half);
+                self.map_half = half;
+            }
         }
 
         // Road speed, on its HSI pin where the profile has one.

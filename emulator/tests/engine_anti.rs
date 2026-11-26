@@ -173,9 +173,16 @@ fn anti_koeo_passes_on_the_bench() {
 /// slope. The module's fuel is its fuel factor 0x04EA (= constant / Lambse) times its air-charge
 /// word 0x03DC, and that word per gram of the MAF's air per intake moves by about 12 % between
 /// these points (the module's own charge model: profile-trace.md section 11): corrected by it, λ /
-/// Lambse is the same at four of the points within 0.5 % and at 1500 rpm within 3.5 % (the
-/// plant's injectors are linear, as the module's slope), and the plant's slope (3.75 g/s,
-/// INFERENCE) puts the mean of λ / Lambse at 1, every point within 6.5 %.
+/// Lambse is the same at every point within 3.5 % (the plant's injectors are linear, as the
+/// module's slope), and the plant's slope (3.75 g/s, INFERENCE) puts the mean of λ / Lambse at 1,
+/// every point within 8.5 %. Each point waits for the module's transient term 0x04D0 to settle.
+///
+/// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the turbo linked): the band was
+/// 6.5 %. On the fixed 152 Hz MAP and no turbo the charge word per gram spanned about 12 %; now
+/// 2500 rpm at 20 % makes 113 kPa and 3500 rpm at 40 % 168 kPa, the word spans 9330-11030 (18 %),
+/// and λ / Lambse runs 0.92-1.07 while the corrected spread is 1.5 %. The wait is new too: after
+/// the 168 kPa point the 2000 rpm closed-throttle pulse starts 0x04D0 = -100 short (18 % lean at
+/// 4 s) and takes 16 s to settle.
 #[test]
 fn anti_fuel_asked_is_fuel_delivered() {
     let Some(rom) = image() else { return };
@@ -188,13 +195,21 @@ fn anti_fuel_asked_is_fuel_delivered() {
         host.engine.ctl.rpm = rpm;
         host.engine.ctl.throttle = throttle;
         run(&mut host, 4.0);
+        // The module's transient term 0x04D0 (x 4096, added to the pulse) decays after a step,
+        // halving in about 2 s: wait for it so the point is the steady fuel.
+        let mut waited = 0;
+        while (host.cpu.bus.peek16(0x04D0) as i16).abs() > 4 {
+            run(&mut host, 1.0);
+            waited += 1;
+            assert!(waited < 20, "{rpm} rpm: 0x04D0 settles: {}", host.cpu.bus.peek16(0x04D0) as i16);
+        }
         let r = readings(&host);
         assert!(!r.closed_loop, "{rpm} rpm: open loop");
         let lambda = host.engine.state.lambda[0];
         let air_g = host.engine.state.airflow_kgh / 3.6 / (rpm / 60.0 * 2.0);
         let charge = host.cpu.bus.peek16(0x03DC) as f64 / air_g;
         assert!((host.engine.out.inj_pw_ms[0] - r.pw_ms).abs() < 0.01, "the dashboard's pulse is the injector's");
-        eprintln!("{rpm} rpm throttle {throttle}: λ {lambda:.3}, Lambse {:.3}, pulse {:.2} ms, 0x03DC per g {charge:.0}", r.lambse1, r.pw_ms);
+        eprintln!("{rpm} rpm throttle {throttle}: λ {lambda:.3}, Lambse {:.3}, pulse {:.2} ms, 0x03DC per g {charge:.0}, MAP {:.1} kPa, 0x04D0 settled after {waited} s more", r.lambse1, r.pw_ms, host.engine.out.boost.map_or(0.0, |b| b.map_kpa));
         ratios.push(lambda / r.lambse1);
         corrected.push(lambda / r.lambse1 * charge);
     }
@@ -202,7 +217,7 @@ fn anti_fuel_asked_is_fuel_delivered() {
     let (lo, hi) = corrected.iter().fold((f64::MAX, 0.0f64), |(l, h), &c| (l.min(c), h.max(c)));
     eprintln!("λ / Lambse {ratios:.3?}, mean {mean:.3}; corrected spread {:.4}", hi / lo - 1.0);
     assert!(hi / lo - 1.0 <= 0.035, "one linear slope: {corrected:?}");
-    assert!((mean - 1.0).abs() <= 0.01 && ratios.iter().all(|r| (r - 1.0).abs() <= 0.065), "{ratios:?}");
+    assert!((mean - 1.0).abs() <= 0.01 && ratios.iter().all(|r| (r - 1.0).abs() <= 0.085), "{ratios:?}");
 }
 
 /// Hot start, then free running: the module holds the engine at its own warm idle (Nubase
@@ -377,21 +392,28 @@ fn injections(host: &mut BenchHost, secs: f64) -> Injections {
 /// excess but at least 0x04CA = [0xC7B2] (262) x 0xCB73 >> 16 = 208 (0x99C5-0x99CD; 0x73C6),
 /// fitted to the time left by 0x73D9. Rae.0 does not open the loop (0x92B1 tests Rae.1), so
 /// Lambse falls while the EGO reads lean and 0x032A climbs. So the cut is total until 0x032A
-/// passes the threshold, then every injector gets one shorter pulse each cycle (this test's
-/// output, run rev_limit.log: about half the width and 40 % of the fuel).
+/// passes the threshold, then every injector gets one shorter pulse each cycle. Its width is not
+/// the load's: at 7100 rpm the excess pulse would overrun the time left, so 0x7417-0x7426 stores
+/// half the time left in 0x04E8 (177 here, 165-186 in run rev_limit; below the least width 208,
+/// which the excess path never goes under) and the HSO pulse is twice that plus the dead time,
+/// about 1.43 ms (0x7430-0x7437).
 ///
 /// The test: at 6700 rpm the main path fuels in full; at 7100 rpm (Rae.0, Re5.2 and R60.0) no
 /// pulse while 0x032A is below the threshold, then one top-up a cycle on each injector; at 6900
 /// rpm Rae.0 without R60.0, still the top-up; back at 6700 rpm the main path and the fuel return.
-/// The throttle is held at 30 %, below the underboost test's TP threshold ([0xC4EA]), so no code
-/// is stored.
+/// The throttle is held at 20 %, below the underboost test's TP threshold ([0xC4EA]), so no code
+/// is stored. Named (boost B4, "ANTI reads its MAP from the plant"): it was 30 %, which on the
+/// turbocharged engine at 6700 rpm makes 113 kPa and opens the loop for power; 20 % keeps the
+/// manifold near 70 kPa and the loop closed, as the test needs. Re-pinned with it: the top-up was
+/// "about half the full width" (1.43 against 2.82 ms on the fixed 152 Hz MAP); with the plant's
+/// MAP the full pulse is 5.66 ms and the top-up still 1.43 ms, since the time left fixes it.
 #[test]
 fn anti_rev_limit_on_the_dyno() {
     let Some(mut host) = host() else { return };
     host.engine.cfg.max_rpm = 7500.0;
     started_hot(&mut host);
     run(&mut host, 25.0);
-    host.engine.ctl.throttle = 0.3;
+    host.engine.ctl.throttle = 0.2;
     host.engine.ctl.hold_rpm = true;
     let flags = |h: &BenchHost| {
         let b = &h.cpu.bus;
@@ -442,11 +464,14 @@ fn anti_rev_limit_on_the_dyno() {
         let i = injections(&mut host, 1.0);
         let fuel = host.engine.state.fuel_gps;
         eprintln!("{rpm} rpm: {i:?}, plant fuel {fuel:.3} g/s");
+        let fitted = host.cpu.bus.peek16(0x04E8);
+        eprintln!("{rpm} rpm: 0x04E8 {fitted} against the least width 0x04CA {}", host.cpu.bus.peek16(0x04CA));
         assert_eq!(flags(&host), (true, true, r60), "{rpm} rpm");
         assert_eq!(delivered(&host), frozen, "{rpm} rpm: 0x04D2-0x04D9 stay as at the cut");
-        assert!(i.main == 0 && i.kept > 0 && i.topup == i.kept, "{rpm} rpm: every kept injection topped up: {i:?}");
+        assert!(i.main == 0 && i.kept > 0 && i.topup + 1 >= i.kept && i.topup <= i.kept, "{rpm} rpm: every kept injection topped up (one may straddle the window's end): {i:?}");
         assert!(i.pulses.iter().all(|&n| per_cycle(rpm, n)), "{rpm} rpm: {i:?}");
-        assert!(i.width_ms.iter().all(|&w| w > 0.35 * full_ms && w < 0.65 * full_ms), "{rpm} rpm: the top-up about half the width: {i:?} against {full_ms:.2} ms");
+        assert!(fitted > 0 && fitted < 208, "{rpm} rpm: the top-up fitted to the time left (0x7417-0x7426 stores half of it; the excess path gives at least 208): {fitted}");
+        assert!(i.width_ms.iter().all(|&w| w > 1.2 && w < 1.7 && w < 0.5 * full_ms), "{rpm} rpm: the fitted top-up, about 1.43 ms whatever the full width: {i:?} against {full_ms:.2} ms");
         assert!(fuel < full * 0.5, "{rpm} rpm: the cut takes more than half the fuel: {fuel:.3} against {full:.3} g/s");
     }
 
@@ -486,20 +511,32 @@ fn host_poked(pokes: &[(u16, u8)]) -> Option<BenchHost> {
 /// jump in one PIP: at a steady 7100 rpm it stays clear (anti_rev_limit_on_the_dyno). Its effect,
 /// run here with [0xDB02] poked to 100 (calibration changed for this test only, so 0x03A4 is 1885
 /// ticks, about 6630 rpm): back at 6700 rpm after 7100 rpm Rae.1 is set and Rae.0 clear, Re1.1
-/// toggles on every injection (0x71FA-0x71FD) and cuts the injection it is set for (0x721B), which
-/// in the firing order HSO 0, 2, 3, 1 always lands on HSO 0 and HSO 3 (cylinders 1 and 4), and the
-/// loop opens (R69.5 at 0x92B1, Rdb.4). At 6500 rpm R60.0 clears and all four fuel again.
+/// toggles on every injection (0x71F4-0x71FD: flipped while Rae.1 is set, flipped back once it
+/// clears; nothing ties it to cylinder 1) and skips the main injection it is set for (0x721B), so
+/// in the firing order HSO 0, 2, 3, 1 every other injection loses its main pulse: one of the pairs
+/// HSO 0 and 3 (cylinders 1 and 4) or HSO 2 and 1 (cylinders 2 and 3), whichever injection first
+/// saw Rae.1. The loop opens (R69.5 at 0x92B1, Rdb.4). The cut pair still gets the top-up (the
+/// fuel-cut path of anti_rev_limit_on_the_dyno) once the open-loop asked pulse 0x032A passes 1.099
+/// times its pulse frozen at 7100 rpm. At 6500 rpm R60.0 clears and all four fuel again.
+///
+/// Re-pinned (boost B4, "ANTI reads its MAP from the plant"; was
+/// anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked): on the fixed 152 Hz MAP HSO 0 and 3
+/// stopped outright. With the plant's MAP the open-loop pulse at 6700 rpm (0x032A 1291) is 1.17
+/// times the cut pair's frozen one (1105), so the cut pair gets a 1.5 ms top-up against 6.8 ms, and
+/// the toggle's start put the cut on HSO 2 and 1: the pair is a timing outcome, not the ROM's.
 #[test]
-fn anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked() {
+fn anti_rae1_cuts_one_cylinder_pair_with_its_hysteresis_poked() {
     let Some(rom) = image() else { return };
     assert_eq!((rom[0xDB02 - 0x2000], rom[0xDB03 - 0x2000]), (0, 0), "[0xDB02] = 0 as shipped");
     let Some(mut host) = host_poked(&[(0xDB02, 100)]) else { return };
     host.engine.cfg.max_rpm = 7500.0;
     started_hot(&mut host);
     run(&mut host, 25.0);
-    host.engine.ctl.throttle = 0.3;
+    host.engine.ctl.throttle = 0.2;
     host.engine.ctl.hold_rpm = true;
-    for (rpm, rae, open_loop, live) in [(6700.0, 0u8, false, [true; 4]), (7100.0, 1, false, [true; 4]), (6700.0, 2, true, [false, true, true, false]), (6500.0, 0, false, [true; 4])] {
+    // Which HSO pins take the main pulse: all four, none (Rae.0: the top-up only), or one pair.
+    const PAIRS: [[bool; 4]; 2] = [[false, true, true, false], [true, false, false, true]];
+    for (rpm, rae, open_loop) in [(6700.0, 0u8, false), (7100.0, 1, false), (6700.0, 2, true), (6500.0, 0, false)] {
         host.engine.ctl.rpm = rpm;
         run(&mut host, 2.0);
         let mut re1 = [0u32; 2];
@@ -507,15 +544,25 @@ fn anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked() {
             host.run_seconds(0.0005);
             re1[(host.cpu.bus.peek8(0xE1) >> 1 & 1) as usize] += 1;
         }
-        let p = pulses_over(&mut host, 1.0);
+        let i = injections(&mut host, 1.0);
         let b = &host.cpu.bus;
-        eprintln!("{rpm} rpm: Rae {:02x} R60 {:02x} R69 {:02x} Rdb {:02x} 0x03A4 {} Re1.1 {re1:?} pulses {p:?} plant fuel {:.3} g/s", b.peek8(0xAE), b.peek8(0x60), b.peek8(0x69), b.peek8(0xDB), b.peek16(0x03A4), host.engine.state.fuel_gps);
+        let frozen: Vec<u16> = (0..4).map(|k| b.peek16(0x04D2 + 2 * k)).collect();
+        eprintln!("{rpm} rpm: Rae {:02x} R60 {:02x} R69 {:02x} Rdb {:02x} 0x03A4 {} Re1.1 {re1:?} {i:?} 0x032A {} 0x04D2 {frozen:?} plant fuel {:.3} g/s", b.peek8(0xAE), b.peek8(0x60), b.peek8(0x69), b.peek8(0xDB), b.peek16(0x03A4), b.peek16(0x032A), host.engine.state.fuel_gps);
         assert_eq!((b.peek16(0x03A0), b.peek16(0x03A2), b.peek16(0x03A4)), (1785, 1838, 1885), "the state-2 periods and the poked hysteresis");
         assert_eq!(b.peek8(0xAE) & 3, rae, "{rpm} rpm: Rae.0 / Rae.1");
         assert_eq!((b.peek8(0x69) & 0x20 != 0, b.peek8(0xDB) & 0x10 != 0), (open_loop, open_loop), "{rpm} rpm: R69.5 and Rdb.4");
-        assert_eq!(p.iter().map(|&n| n > 0).collect::<Vec<_>>(), live, "{rpm} rpm: the injectors that pulse: {p:?}");
-        if rae == 2 {
-            assert!(re1[0] > 50 && re1[1] > 50, "Re1.1 toggles: {re1:?}");
+        assert!(i.pulses.iter().all(|&n| (n as f64 - rpm / 120.0).abs() <= 2.0), "{rpm} rpm: every injector pulses once a cycle: {i:?}");
+        let main = i.width_ms.map(|w| w > 3.0);
+        match rae {
+            0 => assert_eq!(main, [true; 4], "{rpm} rpm: all four on the main path: {i:?}"),
+            1 => assert_eq!((main, i.main), ([false; 4], 0), "{rpm} rpm: Rae.0, the top-up only: {i:?}"),
+            _ => {
+                assert!(PAIRS.contains(&main), "{rpm} rpm: one pair opposite in the firing order on the main path: {i:?}");
+                let wide = i.width_ms.iter().cloned().fold(0.0, f64::max);
+                assert!(i.width_ms.iter().zip(main).all(|(&w, m)| m || w < 0.3 * wide), "{rpm} rpm: the cut pair the top-up only: {i:?}");
+                assert!(i.main > 0 && i.kept > 0 && i.main.abs_diff(i.kept) <= 2, "{rpm} rpm: half the injections kept: {i:?}");
+                assert!(re1[0] > 50 && re1[1] > 50, "Re1.1 toggles: {re1:?}");
+            }
         }
     }
     assert_eq!(stored_code_bits(&host), [0; 11], "no stored code");
@@ -583,9 +630,11 @@ fn anti_koeo_with_the_engine_plant() {
 /// The key at On with the engine stopped, then a start and a warm idle, then a stop with the
 /// key left on: no code is stored, the pump (R46.7) is off and on with the engine and the pump
 /// monitor (ad4, word 0x0116) follows it at 480 and 1000 counts, and BP 0x0757
-/// is the MAP frequency sampled at key-on and latched (trace-4 section 1): the plant holds MAP at
-/// the bench's 152 Hz, which the sample takes as 229 (28.6 inHg on A9L's 1/8 inHg), with the KAM
-/// flag 0x0744.7 set; the start leaves it (run key_on_engine).
+/// is the MAP frequency sampled at key-on and latched (trace-4 section 1), with the KAM flag
+/// 0x0744.7 set; the start leaves it (run key_on_engine). The plant drives the MAP wave from its
+/// manifold through the ledger's map.curve, so at key-on, engine stopped, BP is the baro: 239
+/// (29.9 inHg, 101.2 kPa, on A9L's 1/8 inHg). Re-pinned (boost B4, "ANTI reads its MAP from the
+/// plant"): it was 229 (28.6 inHg), the bench's fixed 152 Hz.
 #[test]
 fn anti_key_on_latches_bp_and_stores_no_code() {
     let Some(mut host) = host() else { return };
@@ -595,7 +644,7 @@ fn anti_key_on_latches_bp_and_stores_no_code() {
         let b = &host.cpu.bus;
         eprintln!("{when}: R46 {:02x} BP {} 0x0744 {:02x}", b.peek8(0x0046), b.peek8(0x0757), b.peek8(0x0744));
         assert_eq!(stored_code_bits(host), [0; 11], "{when}: no stored code");
-        assert_eq!((b.peek8(0x0757), b.peek8(0x0744) & 0x80), (229, 0x80), "{when}: BP latched at key-on");
+        assert_eq!((b.peek8(0x0757), b.peek8(0x0744) & 0x80), (239, 0x80), "{when}: BP latched at key-on");
         assert_eq!(b.peek8(0x0046) >> 7 == 1, pump, "{when}: the pump");
         assert_eq!(b.peek16(0x0116) >> 6, if pump { 1000 } else { 480 }, "{when}: the pump monitor");
     };
@@ -627,13 +676,30 @@ fn anti_koer_enters_and_sends_the_engine_id() {
     assert_eq!(fast, [172, 538], "no pump-monitor code (543): {blocks:?}");
 }
 
-/// The plant has no turbocharger, so above the underboost test's gates (Rpmx4 above [0xC4E8] =
+/// The engine with its turbocharger taken out (the intake, throttle and manifold kept; the
+/// compressor, turbine and wastegate gone) makes no boost, so above the underboost test's gates (Rpmx4 above [0xC4E8] =
 /// 11000, 2750 rpm, and the TP word R90 above [0xC4EA] = 19200, 300 counts over closed) the boost
 /// error stays past [0xC4E6] and ANTI logs fault 0x42 (Reb.2, 0x7D0E; 0x3F2F) and stores code
 /// 352 (table index 66, 0x0760.2) within 10 s at 4000 rpm and half throttle (run hold_4000).
+/// The same hold stores 452 (index 72, fault 0x48): the road-speed check 0x2F7A-0x2FF0 (R92.2
+/// clear, [0xDC53 + 0x9F] = 1, VSS enabled Rc.5) counts 0x0310 while road speed 0x04EF is below
+/// [0xDCF1] = 10, Rdc.3 is clear, the load word 0x031C is at least [0xDCF6] = 19661 (30 %) and
+/// Rpmx4 is 6000-16000 (1500-4000 rpm), and logs the fault once the count passes [0xDCF3] = 32;
+/// the dyno has no road speed.
+///
+/// Named (boost B4, "ANTI reads its MAP from the plant"): before B4 the plant had no turbo on ANTI
+/// and the bench's MAP sat at 152 Hz; now the engine file's turbo is fitted, so the test takes it
+/// out. Re-pinned with it: 452 is new. The engine-file intake (B1's breathing, used once the
+/// `[boost]` parts are fitted) gives 0x031C about 34000 (52 %) at this hold where the legacy
+/// divider gave 12725 (19 %), below the check's 30 %. With the turbo in, the hold stores 353 and
+/// 452, not 352.
 #[test]
 fn anti_without_boost_logs_underboost_352() {
+    use eec_emu::engine::ChargedParts;
     let Some(mut host) = host() else { return };
+    let Some(ChargedParts::Turbo { parts, .. }) = host.engine.charged() else { panic!("ANTI's engine is turbocharged") };
+    let intake = parts.intake;
+    host.engine.set_charged(ChargedParts::Pass(intake));
     started_hot(&mut host);
     run(&mut host, 25.0);
     assert_eq!(stored_code_bits(&host), [0; 11], "none at idle");
@@ -642,8 +708,11 @@ fn anti_without_boost_logs_underboost_352() {
     host.engine.ctl.throttle = 0.5;
     run(&mut host, 10.0);
     let mut want = vec![0u8; 11];
-    want[66 / 8] = 1 << (66 % 8);
-    assert_eq!(stored_code_bits(&host), want, "code 352 only");
+    for index in [66, 72] {
+        want[index / 8] |= 1 << (index % 8);
+    }
+    assert_eq!(stored_code_bits(&host), want, "codes 352 and 452");
+    assert_eq!(anti().scalar("code_table").and_then(|s| s.reference.as_ref()).map(|r| r[72]), Some(0x0452));
     assert_eq!(anti().scalar("code_table").and_then(|s| s.reference.as_ref()).map(|r| r[66]), Some(0x0352));
 }
 
@@ -694,11 +763,15 @@ fn routines_anti_dyno_sweep() {
     routine_on_anti("dyno-sweep.routine", 4, &[]);
 }
 
-/// L13 `wait until stalled` times out and L14 fails: dropped into fifth gear with the throttle
-/// shut, the YB on ANTI's idle air keeps running in the plant's default vehicle.
+/// Every check passes: after 4 s at 20 % in first the car is at 12.3 mph (1376 rpm), and fifth
+/// at that speed puts the engine near 340 rpm, so it stalls within 0.1 s; it restarts and idles.
+///
+/// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the engine file's turbo and
+/// intake fitted): it was 2 passed with L13 and L14 failing, the YB on the legacy breathing
+/// running on in fifth. Not traced further: the routine now does what it was written for.
 #[test]
 fn routines_anti_stall() {
-    routine_on_anti("stall.routine", 2, &[13, 14]);
+    routine_on_anti("stall.routine", 3, &[]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as
@@ -722,23 +795,28 @@ fn routines_anti_city_drive() {
     routine_on_anti("city-drive.routine", 9, &[]);
 }
 
-/// L14, L16 and L18 time out and L21 reads 42 mph: at the routine's 35 % throttle the YB without
-/// its turbo (the plant has no boost model) does not pull the plant's default vehicle past about
-/// 47 mph. 35 % is below the underboost test's TP threshold, so no code is stored.
+/// Every check passes: at the routine's 35 % throttle the turbocharged YB pulls the plant's
+/// default vehicle to 65 mph, λ 1.0 in closed loop. 35 % is below the underboost test's TP
+/// threshold, so no code is stored.
+///
+/// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the turbo fitted): it was 3
+/// passed with L14, L16, L18 and L21 failing (42 mph): the plant had no turbo.
 #[test]
 fn routines_anti_highway() {
-    routine_on_anti("highway.routine", 3, &[14, 16, 18, 21]);
+    routine_on_anti("highway.routine", 4, &[]);
 }
 
-/// The pull stops short: L13 `wait until mph >= 20` and L16 `wait until rpm >= 5500` time out and
-/// L17 `expect airflow > 400` reads 147 kg/h: the plant has no turbocharger. L19 `expect lambda
-/// 0.75..0.98` reads 1.0: at WOT (R24.0) ANTI is open loop and asks λ 0.94 at this load, far below
-/// the boost loads its rich cells are for, and the plant's slope delivers it about 6 % lean at
-/// high airflow ([`anti_fuel_asked_is_fuel_delivered`]; run wot_dyno). With the throttle wide open
-/// above 2750 rpm ANTI stores code 352 ([`anti_without_boost_logs_underboost_352`]).
+/// The pull boosts: L17 `expect airflow > 400` reads 417 kg/h, L19 λ 0.8 (ANTI's rich boost
+/// cells). L16 `wait until rpm >= 5500` times out at 5297 rpm, and code 353 (overboost, index 67)
+/// is stored: the manifold passes the module's target by more than its margin, and the overboost
+/// test cuts fuel (Reb.6 -> Rae.0; trace-4).
+///
+/// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the turbo fitted): it was 2
+/// passed with L13, L16, L17 and L19 failing (147 kg/h, λ 1.0, code 352): the plant had no turbo.
+/// The overboost on this pull is the boost loop's open question (boost-model.md B4b).
 #[test]
 fn routines_anti_wot_pull() {
-    routine_on_anti("wot-pull.routine", 2, &[13, 16, 17, 19]);
+    routine_on_anti("wot-pull.routine", 4, &[16]);
 }
 
 /// L15 and L16 fail: they wait for an after-start phase, which ANTI has none of (no row of its
@@ -772,16 +850,11 @@ fn routines_anti_cover_every_builtin() {
 
 // ------------------------------------------------------------------------------- boost B3
 
-/// ANTI's engine with the turbo its engine file holds, fitted by the test: the ledger does not link
-/// it until B4 (boost plan B3, "no interim boosted engine"), when the module reads manifold
-/// pressure from the plant.
+/// ANTI's engine with its turbo: since B4 the ledger fits it (ANTI reads manifold pressure from
+/// the plant through `[plant] map_input`).
 fn turbo_engine() -> EngineSim {
-    use eec_emu::engine::ChargedParts;
-    let mut e = engine();
-    assert!(e.charged().is_none(), "B3: ANTI's ledger fits no turbo yet");
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let d = eec_emu::defs::PlantDef::find(&[here], "ford-cosworth-yb-2.0-turbo").unwrap();
-    e.set_charged(ChargedParts::turbo(d.turbo.as_ref().expect("the YB file's [boost] is a turbo"), d.displacement_l));
+    let e = engine();
+    assert!(matches!(e.charged(), Some(eec_emu::engine::ChargedParts::Turbo { .. })), "ANTI's engine is turbocharged");
     e
 }
 

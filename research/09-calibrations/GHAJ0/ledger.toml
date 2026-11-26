@@ -1072,6 +1072,9 @@ x_unit       = "Hz"
 y_scale      = "1/512"
 y_unit       = "inHg"
 y_decimals   = 2
+role         = "map.curve"
+axes         = "as_role"
+reference    = [[65535, 43008], [65280, 43008], [60800, 34017], [55224, 30239], [50583, 26460], [46464, 22676], [42711, 18898], [39918, 15877], [37696, 13307], [34012, 8771], [29412, 2570], [0, 2570]]
 note         = "Absolute manifold pressure 0x02F8. Floor 2570 (5.0 inHg) below 115 Hz, top 43008 (84 inHg) from 255 Hz; sea level is about 154 Hz. The same word, sampled with the engine stopped at key-on, is BP: 0x0756 = 0x041C << 2, so BP byte 0x0757 = 0x02F8 / 64 (1/8 inHg). In the ROM's terms: input \"HSI2 frequency (0x065B9AAB / period in 2.4 us ticks)\". In the ROM's terms: name \"MAP sensor transfer (HSI2 frequency to 0x02F8)\"."
 label        = "FACT"
 field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE" }
@@ -4675,7 +4678,7 @@ name  = "Rev limit, cylinder-pair cut"
 addr  = "0x00AE"
 bit   = 1
 label = "FACT"
-src   = "anti-definition/profile-trace.md section 8: Rae.1 is set (0x60BC-0x60C2) only on a pass where the 6800 rpm test does not set Rae.0 and R60.0 is still set, or by R87.6 (road speed past 0xD882-0xD885 = 255: never). With [0xDB02] = 0 R60.0 sets and clears at the same period, so in state 2 Rae.1 needs a 3 % jump in one PIP period, and in states 0, 1, 3 it lasts one PIP as the speed falls through 7000 rpm. It toggles Re1.1 on every injection, cutting HSO 0 and HSO 3 (cylinders 1 and 4), and opens the loop at 0x92B1 (tests/engine_anti.rs anti_rae1_cuts_cylinders_1_and_4_with_its_hysteresis_poked, [0xDB02] poked to 100)"
+src   = "anti-definition/profile-trace.md section 8: Rae.1 is set (0x60BC-0x60C2) only on a pass where the 6800 rpm test does not set Rae.0 and R60.0 is still set, or by R87.6 (road speed past 0xD882-0xD885 = 255: never). With [0xDB02] = 0 R60.0 sets and clears at the same period, so in state 2 Rae.1 needs a 3 % jump in one PIP period, and in states 0, 1, 3 it lasts one PIP as the speed falls through 7000 rpm. It toggles Re1.1 on every injection, cutting the main pulse of one pair opposite in the firing order (HSO 0 and 3 or HSO 2 and 1, whichever injection first saw Rae.1), and opens the loop at 0x92B1 (tests/engine_anti.rs anti_rae1_cuts_one_cylinder_pair_with_its_hysteresis_poked, [0xDB02] poked to 100)"
 
 [ram.fuel_cut]
 name  = "Fuel cut"
@@ -4952,6 +4955,7 @@ injector_banks = { v = [0, 0, 0, 0], label = "FACT", src = "anti-definition/prof
 driven_hsi     = { v = ["pip", "bp", "vss", "cid", "idm"], label = "FACT", src = "anti-definition/profile-trace.md section 6: HSI mask 0xE5 (PIP, BP, VSS, CID, IDM)" }
 driven_ad      = { v = ["vcal", "vpwr", "occ", "fpm", "maf", "tp", "ect", "act", "ego1", "evp"], label = "FACT", src = "anti-definition/profile-trace.md section 3: the scan table 0x53E0 and channel 6" }
 pips_per_rev   = { v = 2, label = "FACT", src = "anti-definition/profile-trace.md section 1: PIPsC 4" }
+map_input      = { v = "bp", label = "FACT", src = "anti-definition/profile-trace.md section 3 and trace-4.md section 1: with [0xC4D8] = 1 the HSI2 period through 0xD2D2 is MAP 0x02F8, the boost loop's measured value; its key-on sample is BP 0x0757 (boost plan B4, F2)" }
 boost_solenoid = { v = "boost", label = "INFERENCE", src = "boost plan B3: the wastegate bleed solenoid on HSO 6 (signal boost, display WGCV; trace-4 section 2: more duty, more boost); the engine file's turbo is not used until B4 links MAP, so until then the plant measures the duty but nothing reads it" }
 
 [plant.inputs]

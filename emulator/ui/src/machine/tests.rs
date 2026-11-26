@@ -2737,9 +2737,9 @@ fn a9l_boost_group_is_disabled() {
     assert!(map.ends_with("kPa") || map.ends_with("inHg"), "{map}");
 }
 
-/// Boost B3: ANTI's engine with the turbo its engine file holds, fitted by the test (the ledger
-/// does not link it until B4): the Engine panel shows the turbo's rows, a Roots blower's are
-/// disabled, and the Vehicle controls carry the "Wastegate stuck shut" switch.
+/// Boost B3/B4: ANTI's engine with its turbo (fitted by the ledger since B4): the Engine panel
+/// shows the turbo's rows, a Roots blower's are disabled, and the Vehicle controls carry the
+/// "Wastegate stuck shut" switch.
 #[test]
 fn a_turbo_engine_panel_shows_the_turbo() {
     use eec_emu::engine::ChargedParts;
@@ -2748,11 +2748,7 @@ fn a_turbo_engine_panel_shows_the_turbo() {
     let mut m = crate::test_library::machine();
     m.set_inputs(|i| i.plant = Plant::Engine);
     m.load(rom).unwrap();
-    assert!(m.engine().unwrap().charged().is_none(), "B3: the ledger fits no turbo yet");
-    assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"));
-    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let d = eec_emu::defs::PlantDef::find(&[here], "ford-cosworth-yb-2.0-turbo").unwrap();
-    m.engine_mut().unwrap().set_charged(ChargedParts::turbo(d.turbo.as_ref().unwrap(), d.displacement_l));
+    assert!(matches!(m.engine().unwrap().charged(), Some(ChargedParts::Turbo { .. })), "B4: ANTI's ledger fits its turbo");
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
     m.engine_command(EngineSettings { rpm: Some(4000.0), hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();

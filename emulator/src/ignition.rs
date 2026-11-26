@@ -135,6 +135,8 @@ pub struct Faults {
     pub coil_open: u8,
     /// The wastegate held shut (boost plan D10): a turbo engine boosts on its turbine alone.
     pub wastegate_shut: bool,
+    /// The MAP sensor unplugged (boost plan D10): its frequency wave stops.
+    pub map_open: bool,
 }
 
 // ------------------------------------------------------------------------------ crank

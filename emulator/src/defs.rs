@@ -215,7 +215,7 @@ pub struct Curve {
 
 /// The hardware curves a plant reads, with the axes it evaluates each on as SI dimension names
 /// `(path, x, y)`. A resolved [`Curve`] is in this direction whatever its origin.
-pub const CURVE_ROLES: [(&str, &str, &str); 6] = [
+pub const CURVE_ROLES: [(&str, &str, &str); 7] = [
     // Plate angle to discharge coefficient.
     ("throttle.cd", "deg", "1"),
     // Meter output voltage to the mass flow it stands for (the transfer as meters are tabulated).
@@ -228,6 +228,8 @@ pub const CURVE_ROLES: [(&str, &str, &str); 6] = [
     ("idle_air.curve", "1", "kg/s"),
     // Barometric pressure to sensor output frequency.
     ("bp.curve", "Pa", "Hz"),
+    // A frequency MAP sensor's output to the manifold pressure it stands for (boost plan F2).
+    ("map.curve", "Hz", "Pa"),
 ];
 
 /// The `(x, y)` SI dimensions of hardware curve `path`, if it is one the plant reads.

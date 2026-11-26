@@ -1025,6 +1025,10 @@ pub struct EngineProfile {
     /// The boost solenoid's drive (`[plant] boost_solenoid`, format F1): an LSO bit, an HSO
     /// channel or a DUCE channel; `None` for an engine without one.
     pub boost_solenoid: Option<Pin>,
+    /// The manifold-pressure input (`[plant] map_input`, format F2): the HSI pin of a frequency
+    /// MAP sensor the plant drives from its manifold pressure, through the strategy's own
+    /// transfer (role `map.curve`); `None` for a module that reads no MAP from the plant.
+    pub map: Option<MapInput>,
     /// The thermactor air pair (`signal.am1`, `signal.am2`): an LSO, BIDI or port-out bit each;
     /// `None` for a strategy that names neither (no thermactor air).
     pub am1: Option<Pin>,
@@ -1050,6 +1054,43 @@ pub struct EngineProfile {
     /// The immobiliser switched off for the engine plant (PATS route c, EEC-V); `None` for a
     /// module with no immobiliser or none to switch.
     pub pats_off: Option<PatsOff>,
+}
+
+/// A frequency MAP sensor the plant drives (`[plant] map_input`): its HSI pin and the
+/// strategy's frequency-to-pressure curve (role `map.curve`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapInput {
+    pub hsi: u8,
+    pub curve: PlantCurve,
+}
+
+impl MapInput {
+    /// The half period, in machine states at `sps`, of the square wave the strategy's curve reads
+    /// back as `kpa` absolute: the curve inverted between its pairs (Y rises with X), held at its
+    /// ends (the lowest frequency of its top, the highest of its floor); 0 (no wave) at none.
+    pub fn half_period(&self, kpa: f64, sps: f64) -> u64 {
+        let c = &self.curve;
+        // In the curve's own units: Y (raw) for the pressure, X (raw) for the frequency.
+        let x = |raw: u16| c.x(raw) * c.x_scale;
+        let y = |raw: u16| c.y(raw) * c.y_scale;
+        let want = kpa * 1e3 / c.y_si_factor;
+        let mut hz = None;
+        for w in c.raw.windows(2) {
+            let ((x0, y0), (x1, y1)) = ((x(w[0].0), y(w[0].1)), (x(w[1].0), y(w[1].1)));
+            if y0 > y1 && want <= y0 && want >= y1 {
+                hz = Some(x1 + (want - y1) * (x0 - x1) / (y0 - y1));
+                break;
+            }
+        }
+        let hz = hz.unwrap_or_else(|| {
+            // Above the top: the top's lowest frequency; below the floor: the floor's highest.
+            let (top, floor) = c.raw.iter().map(|p| y(p.1)).fold((f64::MIN, f64::MAX), |(a, b), v| (a.max(v), b.min(v)));
+            let xs_at = |v: f64| c.raw.iter().filter(move |p| y(p.1) == v).map(|p| x(p.0));
+            if want >= top { xs_at(top).fold(f64::MAX, f64::min) } else { xs_at(floor).fold(f64::MIN, f64::max) }
+        });
+        if hz <= 0.0 { 0 } else { (sps / (2.0 * hz)).round() as u64 }
+    }
+
 }
 
 impl EngineProfile {
@@ -4533,7 +4574,18 @@ impl<'t> Walker<'t> {
 
         // [plant], [plant.inputs], [plant.ignition]
         let (plt, plline) = self.section("plant").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance", "boost_solenoid"], false);
+        self.keys("plant", plt, &["injector_banks", "injector_cylinders", "isc_flow", "driven_hsi", "driven_ad", "pips_per_rev", "inputs", "ignition", "pats_switch", "pats_off", "pats_balance", "boost_solenoid", "map_input"], false);
+        // Format F2 (boost plan B4): the signal of a frequency MAP sensor the plant drives.
+        let pl_map_input = match self.field("plant", plt, plline, "map_input", false) {
+            None => None,
+            Some(f) => match f.v.as_ref().and_then(Value::as_str) {
+                Some(s) => Some(s.to_string()),
+                None => {
+                    self.add("plant.map_input", line_of(plt, "map_input").unwrap_or(plline), "v is a signal name");
+                    None
+                }
+            },
+        };
         // Format F1 (boost plan B2): the signal that drives the boost solenoid, optional.
         let pl_boost_solenoid = match self.field("plant", plt, plline, "boost_solenoid", false) {
             None => None,
@@ -5212,6 +5264,25 @@ impl<'t> Walker<'t> {
             let thermistor = curve(self, "thermistor.curve");
             // Optional: a module whose dead-time curve is not traced takes none.
             let dead_time = if functions.iter().any(|f| f.role.as_deref() == Some("injectors.dead_time")) { curve(self, "injectors.dead_time").map(Some) } else { Some(None) };
+            // F2: a MAP input names a signal on an HSI pin the plant drives, and needs the
+            // strategy's own transfer (role map.curve).
+            let map: Option<Option<MapInput>> = match &pl_map_input {
+                None => Some(None),
+                Some(n) => {
+                    let hsi = sig_pin(n, "hsi");
+                    need(self, c, hsi.is_some(), "plant.map_input naming a signal on an hsi pin".into());
+                    let driven = match (hsi, pl_dhsi.as_ref()) {
+                        (Some(h), Some(names)) => names.iter().any(|d| sig_pin(d, "hsi") == Some(h)),
+                        _ => false,
+                    };
+                    need(self, c, hsi.is_none() || driven, "plant.map_input's signal in plant.driven_hsi".into());
+                    let curve = curve(self, "map.curve");
+                    match (hsi, curve) {
+                        (Some(hsi), Some(curve)) if driven => Some(Some(MapInput { hsi, curve })),
+                        _ => None,
+                    }
+                }
+            };
             let pats_off: Option<Option<PatsOff>> = match pl_pats_switch.as_deref() {
                 None => Some(None),
                 Some(id) => {
@@ -5256,6 +5327,7 @@ impl<'t> Walker<'t> {
                     evr: evr?,
                     isc: isc?,
                     boost_solenoid: boost_solenoid?,
+                    map: map?,
                     am1: am1?,
                     am2: am2?,
                     inj_cylinders: pl_cyls.clone(),
@@ -6105,3 +6177,33 @@ impl<'t> Walker<'t> {
 }
 
 static EMPTY_TABLE: Table = Table::new();
+
+#[cfg(test)]
+mod map_input_tests {
+    use super::{MapInput, PlantCurve};
+    use crate::defs::Width;
+
+    /// A made-up frequency MAP curve: X raw x 0.1 = Hz, Y in kPa (SI factor 1000), falling pairs
+    /// as a strategy stores them, flat at both ends.
+    fn input() -> MapInput {
+        let raw = vec![(1000, 500), (900, 500), (500, 100), (0, 100)];
+        MapInput { hsi: 2, curve: PlantCurve { addr: 0, raw, width: Width::Word, x_signed: false, y_signed: false, x_scale: 0.1, y_scale: 1.0, y_si_factor: 1000.0 } }
+    }
+
+    /// Inside the curve the wave's frequency is the curve inverted; above its top the top's lowest
+    /// frequency, below its floor the floor's highest; the half period is in machine states.
+    #[test]
+    fn the_wave_reads_back_as_the_pressure() {
+        let m = input();
+        let sps = 1e6;
+        // 300 kPa lies between (90 Hz, 500) and (50 Hz, 100): 70 Hz.
+        assert_eq!(m.half_period(300.0, sps), (sps / 140.0).round() as u64);
+        assert_eq!(m.half_period(500.0, sps), (sps / 180.0).round() as u64);
+        assert_eq!(m.half_period(600.0, sps), (sps / 180.0).round() as u64, "above the top: 90 Hz");
+        assert_eq!(m.half_period(100.0, sps), (sps / 100.0).round() as u64);
+        assert_eq!(m.half_period(20.0, sps), (sps / 100.0).round() as u64, "below the floor: 50 Hz");
+        // Higher pressure, higher frequency, shorter half period, all the way up.
+        let halves: Vec<u64> = (100..=500).step_by(10).map(|k| m.half_period(k as f64, sps)).collect();
+        assert!(halves.windows(2).all(|w| w[1] <= w[0]), "{halves:?}");
+    }
+}
