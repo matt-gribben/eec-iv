@@ -616,7 +616,8 @@ fn one_ledger_library(folder: &str, tag: &str, edit: impl FnOnce(String) -> Stri
 fn a_ledgers_machine_keys_apply_at_load_and_survive_a_reset() {
     let Some(rom) = common::required(NGIC9A5) else { return };
     let (dir, reg) = one_ledger_library("NGIC9", "machine", |t| {
-        format!("{t}\n[machine]\nlsi_model = {{ v = \"fixed:E4,00,00,00\", label = \"INFERENCE\", src = \"a test\" }}\nmmio = {{ v = [\"0x0C00..0x0C9F device\", \"0x0F00..0x0F3F companion\", \"0x0F40..0x0F7F duce_hlos\"], label = \"INFERENCE\", src = \"a test\" }}\n")
+        // NGIC9 has a [machine] section already (its crystal): the keys join it.
+        t.replacen("[machine]\n", "[machine]\nlsi_model = { v = \"fixed:E4,00,00,00\", label = \"INFERENCE\", src = \"a test\" }\nmmio = { v = [\"0x0C00..0x0C9F device\", \"0x0F00..0x0F3F companion\", \"0x0F40..0x0F7F duce_hlos\"], label = \"INFERENCE\", src = \"a test\" }\n", 1)
     });
     let mut s = Session::with_registry(reg);
     s.execute(Command::Load { path: "ngic9a5.bin".into(), image: rom, layout: None }).unwrap();
