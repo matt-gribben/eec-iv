@@ -12,7 +12,7 @@ fn parts() -> Turbo {
     let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let d = PlantDef::find(&[here], "ford-cosworth-yb-2.0-turbo").unwrap();
     match ChargedParts::turbo(d.turbo.as_ref().expect("the YB file's [boost] is a turbo"), d.displacement_l) {
-        ChargedParts::Turbo { parts, .. } => parts,
+        ChargedParts::Turbo { parts, .. } => *parts,
         _ => unreachable!(),
     }
 }
@@ -145,6 +145,8 @@ fn the_bleed_averages_to_its_curve() {
 fn the_implicit_step_follows_a_fine_explicit_one() {
     let t = parts();
     let mut a = Turbo::at_rest(&at(4000.0, 0.1, 0.0));
+    // A running engine: its exhaust already hot (the rest state's is cold, heat 0).
+    a.heat = 1.0;
     let mut b = a;
     let d = drive(0.43);
     let mut worst = 0.0f64;

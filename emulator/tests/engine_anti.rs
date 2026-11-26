@@ -1296,7 +1296,7 @@ fn anti_map_fault_turns_the_loop_off() {
     let back = trace(&mut h, 5.0);
     let clear = back.iter().position(|l| l.rdc & 4 == 0).expect("Rdc.2 clears");
     eprintln!("Rdc.2 clears {:.3} s after the edges return", back[clear].t - back[0].t + 0.025);
-    assert!(clear >= 4 && clear <= 24, "about 11 passes");
+    assert!((4..=24).contains(&clear), "about 11 passes");
     assert!(back[1..clear].iter().all(|l| (l.ecu_kpa - 15296.0 / 512.0 * 3.386389).abs() < 1e-9), "the substitute while Rdc.2 holds: {:?}", &back[..clear]);
     assert!(back[back.len() - 20..].iter().all(|l| (l.ecu_kpa - l.plant_kpa).abs() <= 1.0), "0x02F8 follows the plant");
 
@@ -1325,7 +1325,7 @@ fn anti_sensor_fault_drops_the_target() {
     let tr = trace(&mut h, 3.0);
     let fault = tr.iter().position(|l| l.reb & 0x02 != 0).expect("Reb.1");
     assert!(fault <= 20, "Reb.1 within 0.5 s");
-    assert!(tr[fault..].iter().all(|l| l.reb & 0x02 != 0 && l.rdc & 0x20 != 0 && l.target == 24576), "the fallback target: {:?}", &tr[fault]);
+    assert!(tr[fault..].iter().all(|l| l.reb & 0x02 != 0 && l.rdc & 0x20 != 0 && l.target == 24576), "the fallback target: {:?}", tr[fault]);
     assert!(stored(&h, 113), "code 113");
 }
 

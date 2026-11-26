@@ -813,13 +813,13 @@ pub enum InductionState {
 }
 
 /// A charged engine's breathing parts, from its engine file's `[boost]`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum ChargedParts {
     Pass(crate::induction::Passthrough),
     Roots { parts: crate::induction::Roots, belt_efficiency: f64 },
     /// A turbocharger; `act_charge` when the ACT sensor sits after the intercooler (it then reads
     /// the charge air, not the inlet).
-    Turbo { parts: crate::induction::Turbo, act_charge: bool },
+    Turbo { parts: Box<crate::induction::Turbo>, act_charge: bool },
 }
 
 /// What a charged engine's breathing shows (none for a naturally aspirated one).
@@ -908,7 +908,7 @@ impl ChargedParts {
             pi_li: 0.99,
         };
         ChargedParts::Turbo {
-            parts: crate::induction::Turbo {
+            parts: Box::new(crate::induction::Turbo {
                 intake,
                 v_c: d.compressor_outlet_volume_m3,
                 v_ic: d.intercooler_outlet_volume_m3,
@@ -949,7 +949,7 @@ impl ChargedParts {
                 t_em_full: d.exhaust_temp_full_k,
                 m_t_ref: d.exhaust_temp_flow_kg_s,
                 tau_heat: d.exhaust_heat_lag_s,
-            },
+            }),
             act_charge: d.act_at == crate::defs::IntakeStation::ChargeAir,
         }
     }
