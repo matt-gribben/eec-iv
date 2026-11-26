@@ -818,6 +818,10 @@ but `fuel_in_sync`.
   pressure and boost solenoid duty, for a strategy that closes a boost loop. Both are optional;
   where they are absent the session's `readings` writes `null` and the Dashboard draws the MAP dial
   and the duty bar disabled ("No such reading in this strategy").
+- **Units are fixed per role** (`bp_inhg` and `map` in inHg, `ect_f` and `act_f` in °F): a strategy
+  that stores its MAP in kPa folds the factor into its RAM entry's `scale` (1 kPa = 0.2953 inHg)
+  and declares `unit = "inHg"`. Unit-converting roles wait for the EEC-V role redesign (decision,
+  boost B6: owner and Fable).
 - The UI's MAF readout in kg/h is the scaled value of the same entry (`ram.maf`: × 0.3168,
   `"kg/h"`). This replaces the literal at `instruments.rs:296`.
 - The loader checks each role's kind and unit, and names the role on a mismatch.

@@ -428,17 +428,21 @@ fn t4j1_desired_idle_is_the_roms() {
     };
     let dsd = |h: &BenchHost| h.cpu.bus.peek8(0x015C);
     let rc7 = |h: &BenchHost| h.cpu.bus.peek8(0x00C7);
-    // The stall routine, before L22, pulling away at 10 % throttle (boost B2: at its own 20 % the
-    // supercharged car reaches 21 mph and no longer stalls in fifth).
-    let mut h = at("stall.routine@10", "expect rpm 600..950");
+    // The stall routine, before L22, pulling away at 5 % throttle (boost B2: at its own 20 % the
+    // supercharged car reaches 21 mph and no longer stalls in fifth; boost B6, the blower drawing
+    // the soaked air as it arrives: at 10 % it no longer stalls either).
+    let mut h = at("stall.routine@5", "expect rpm 600..950");
     let (held, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("stall restart: Rc7 {} Dsd {held} ({} rpm), engine {rpm:.0} rpm", rc7(&h), held as u32 * 16);
-    assert_eq!((rc7(&h), held), (5, 63), "Rc7 and the desired idle 5 s after the restart");
+    // Rc7 counts the seconds since the start: 4 or 5 here, as the restart's crank lands.
+    let since = rc7(&h);
+    assert!((4..=5).contains(&since) && held == 63, "Rc7 {since} and the desired idle {held} 5 s after the restart");
     // Boost B2: above 1150 rpm on the naturally aspirated plant; with the blower's drag about
-    // 1030 rpm, still above the ROM's target of held × 16.
-    assert!(rpm > held as f64 * 16.0, "the engine above the ROM's target: {rpm:.0} rpm");
+    // 1030 rpm, above the ROM's target of held × 16; boost B6 (the soaked inlet): 977 rpm, the
+    // module's idle air still closing on its 1008, so within 5 % of it.
+    assert!((rpm / (held as f64 * 16.0) - 1.0).abs() < 0.05, "the engine at the ROM's target: {rpm:.0} rpm");
     run(&mut h, 19.0);
-    assert_eq!((rc7(&h), dsd(&h)), (24, 63), "held while Rc7 < 25");
+    assert_eq!((rc7(&h), dsd(&h)), (since + 19, 63), "held while Rc7 < 25");
     run(&mut h, 30.0);
     let (warm, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("Rc7 {}: Dsd {warm} ({} rpm), engine {rpm:.0} rpm", rc7(&h), warm as u32 * 16);
@@ -494,8 +498,11 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
         asked.push(l1);
         delivered.push(lam);
     }
-    // The stock half: the injectors flat out deliver a little leaner than asked, never cut.
-    assert!(delivered[0] >= asked[0] && delivered[0] < asked[0] * 1.10, "flat out: λ {:.3} against {:.3}", delivered[0], asked[0]);
+    // The stock half: the injectors flat out deliver leaner than asked, never cut. Re-pinned
+    // (boost B6, the blower drawing the soaked air as it arrives): the denser charge needs more
+    // fuel than the flat-out injectors give, λ 0.78 against 0.648 (it was within 10 %, the charge
+    // then at about 100 °C).
+    assert!(delivered[0] >= asked[0] && delivered[0] < asked[0] * 1.25, "flat out: λ {:.3} against {:.3}", delivered[0], asked[0]);
     assert!((asked[0] - 0.648).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
     // The stock table delivered as asked where the pulse fits the cycle: 4000 rpm on the dyno.
     let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
@@ -561,7 +568,9 @@ fn t4j1_koer_goose_at_its_own_prompt() {
 /// - Rec.6 (0xD298-0xD2B4): 0x0320 at or above fn 0xDF8A of ECT, flat 33751 (Load 1.03); 0x0320
 ///   follows Load 0x031E ([0xE6EE] = 1, 0x855B-0x8583). On the naturally aspirated plant it
 ///   peaked near 19300 at full throttle and never set; with the supercharger (boost B2) it
-///   passes 33751 at about 2000 rpm in the pull, 1.5 s in, and peaks near 39700 (Load 1.21).
+///   passes 33751 at about 2000 rpm in the pull, 1.5 s in, and peaks near 39700 (Load 1.21);
+///   with the blower drawing the soaked air as it arrives (boost B6) from the first 0.5 s, peaking
+///   near 46000 (Load 1.40).
 /// - Rec.4 (0xD2B7-0xD2DF): Reb.2 (0x0320 at or above fn 0xDFA6 of RPM) and R26.2 (ECT above
 ///   [0xDDD3] for [0xDDD4], 0x8818-0x8844): set at full throttle; the 1/8 s timer 0x0138 then
 ///   opens the loop at [0xDDDF] = 32 (4 s).
@@ -602,7 +611,10 @@ fn t4j1_chain_guards_are_the_roms() {
         run(&mut h, 0.5);
         let m = &h.cpu.bus;
         let (load, l2) = (m.peek16(0x031E), m.peek16(0x0320));
-        assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.01, "0x0320 {l2} follows Load {load}");
+        // The two words are written at different points of the pass: in a pull climbing as fast
+        // as this one (boost B6, the soaked inlet: 1.5 % apart at one sample) they differ by
+        // up to 2 %.
+        assert!((l2 as f64 / load as f64 - 1.0).abs() < 0.02, "0x0320 {l2} follows Load {load}");
         assert_eq!(m.peek8(0xEC) & 0x01, 0, "Rec.0 clear at full throttle");
         if rec6.is_none() && m.peek8(0xEC) & 0x40 != 0 {
             rec6 = Some((i, l2));
@@ -615,11 +627,13 @@ fn t4j1_chain_guards_are_the_roms() {
         }
     }
     eprintln!("full throttle: Rec.4 from {rec4:?} s, Rec.6 from {rec6:?}, 0x0320 peak {peak}, 0x0138 {}", h.cpu.bus.peek8(0x0138));
-    // Boost B2: Rec.4 at the first 0.5 s step as before; Rec.6 from the third step, once 0x0320
-    // passes 33751 (34961 there, as run), and the peak above it (39738 as run).
+    // Boost B2: Rec.4 at the first 0.5 s step as before; Rec.6 once 0x0320 passes 33751 (the third
+    // step at 34961 in B2; boost B6, the soaked inlet's denser charge: the first, at 36721), and
+    // the peak above it.
     assert_eq!(rec4, Some(0.5), "Rec.4 from the first step");
-    assert!(matches!(rec6, Some((3, l)) if l >= 33751), "Rec.6 once 0x0320 passes 33751: {rec6:?}");
-    assert!((39000..41000).contains(&peak), "0x0320 peak {peak}");
+    assert!(matches!(rec6, Some((i, l)) if i <= 3 && l >= 33751), "Rec.6 once 0x0320 passes 33751: {rec6:?}");
+    // The peak: 39738 in B2 (Load 1.21); 45963 (Load 1.40) with the soaked inlet (boost B6).
+    assert!((44000..48000).contains(&peak), "0x0320 peak {peak}");
     assert!(h.cpu.bus.peek8(0x0138) >= 32, "the high-load timer past [0xDDDF]");
     assert_eq!(stored_code_bits(&h), [0; 11], "no stored code through the pull");
 }
@@ -798,7 +812,10 @@ fn routines_t4j1_wot_pull() {
     // Boost B2 (planned): [16, 17, 19] and 2 passing on the naturally aspirated plant; with the
     // supercharger 5500 rpm (L16) and airflow above 400 (L17) pass. L19 (λ 0.75-0.98) fails for
     // the ROM's own reason: past Load 1.05 it asks 0xE0D4's last row, 83/128 = 0.648.
-    routine_on_t4j1("wot-pull.routine", 3, &[19]);
+    // Re-pinned (boost B6, the blower drawing the soaked air as it arrives): every check passes.
+    // The denser charge needs more fuel than the injectors flat out can give, so the plant runs
+    // λ 0.78 against the ask of 0.648, inside L19's band.
+    routine_on_t4j1("wot-pull.routine", 4, &[]);
 }
 
 /// Every check passes, the after-start phase included (T4J1 has one, unlike ANY1 and VET1).
@@ -831,7 +848,8 @@ fn routines_t4j1_cover_every_builtin() {
 
 
 
-/// Boost B2 (D8): on its own supercharged engine, hot, on the dyno at full throttle for 8 s at
+/// Boost B2 (D8): on its own supercharged engine, hot (the intake's air state at 30 °C, so the
+/// module's ACT reads what the blower draws: boost B6), on the dyno at full throttle for 8 s at
 /// 2000, 3000, 4000 and 5000 rpm, T4J1's air 0x037E is within 10 % of its own WOT reference
 /// 0x05C8 / 0.90 (the row-9 air of 0xDC5C at the run's ACT, BP and ECT: profile-trace.md section
 /// 15); SBS (LSO 4) is on and the loop open (Rec.6). The blower's boost and the engine's torque
@@ -841,8 +859,11 @@ fn t4j1_wot_load_follows_its_reference() {
     let Some(rom) = image() else { return };
     for rpm in [2000.0, 3000.0, 4000.0, 5000.0] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
-        let r = run_text(&mut h, &format!("ambient 20\nwarmup 1\nengine-temp 93\nhold {rpm}\nstart\nwait 3\nthrottle 100\nwait 8\n"), 60.0);
+        let r = run_text(&mut h, &format!("ambient 20\nwarmup 1\nengine-temp 93\nhold {rpm}\nstart\nwait 3\n"), 60.0);
         assert_eq!(r.status, RunStatus::Finished);
+        h.engine.state.act_c = 30.0;
+        h.engine.ctl.throttle = 1.0;
+        run(&mut h, 8.0);
         let m = &h.cpu.bus;
         let (air, reference) = (m.peek16(0x037E) as f64, m.peek16(0x05C8) as f64 / 0.90);
         let b = h.engine.out.boost.expect("the supercharged engine");

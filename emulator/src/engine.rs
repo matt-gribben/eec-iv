@@ -707,11 +707,13 @@ struct AirOut<'a> {
 
 /// A Roots engine's breathing: one step of the blower's four volumes, its bypass (vented while the
 /// solenoid is on: D7) and inlet mixing; the MAF reads the filter flow (meter before the throttle),
-/// with the meter's 15 ms response.
+/// with the meter's 15 ms response. As the turbo's: the intake draws the soaked air as it arrives
+/// (`air.0`, not the 60 s ACT state) and the intercooler rejects to ambient (`air.1`).
 #[allow(clippy::too_many_arguments)]
-fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Roots, belt: f64, st: &mut crate::induction::RootsState, vented: bool, a: AirOut<'_>, dt: f64, running: bool) -> BoostOut {
+fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Roots, belt: f64, st: &mut crate::induction::RootsState, vented: bool, air: (f64, f64), a: AirOut<'_>, dt: f64, running: bool) -> BoostOut {
     let p_amb = cfg.baro_kpa * 1e3;
-    let t_amb = a.act_c + 273.15;
+    let (inlet_c, ambient_c) = air;
+    let t_amb = inlet_c + 273.15;
     if !running {
         *st = crate::induction::RootsState { p: [p_amb; 4], x_bp: 0.0, t_bi: t_amb, t_bo: t_amb };
         *a.map_ratio = 1.0;
@@ -719,7 +721,7 @@ fn breathe_roots(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
         return BoostOut::at_rest(crate::defs::BoostKind::Roots, p_amb / 1e3, a.act_c);
     }
-    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: t_amb, throttle, idle: valve, rpm: a.rpm };
+    let cond = crate::induction::Conditions { p_amb, t_amb, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm };
     let f = parts.step(&cond, st, vented, dt);
     *a.map_ratio = st.p[3] / p_amb;
     *a.cyl_air_kgh = f.cylinders * 3600.0;
@@ -1859,8 +1861,9 @@ impl EngineSim {
                 breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
             }
             (Some(ChargedParts::Roots { parts, belt_efficiency }), InductionState::Roots(st)) => {
+                let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
-                self.out.boost = Some(breathe_roots(cfg, ctl.throttle, valve, parts, *belt_efficiency, st, vented, a, dt, running));
+                self.out.boost = Some(breathe_roots(cfg, ctl.throttle, valve, parts, *belt_efficiency, st, vented, air, a, dt, running));
             }
             (Some(ChargedParts::Turbo { parts, .. }), InductionState::Turbo(st)) => {
                 // D5: the solenoid's share of this step (or the plant's own override, a test

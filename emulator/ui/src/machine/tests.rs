@@ -2712,7 +2712,9 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     assert!(num(value(&second, "Boost")) > 40.0);
     assert!((num(value(&second, "Blower speed")) - 7500.0).abs() < 100.0);
     assert_eq!(value(&second, "Bypass"), "0 % open");
-    assert!(num(value(&second, "Charge temp")) > 40.0);
+    // Warmed by the blower above the 20 °C ambient (boost B6: the intercooler now rejects to
+    // ambient, so about 36 °C, was above 40 °C).
+    assert!(num(value(&second, "Charge temp")) > 30.0);
     assert_eq!(value(&second, "Boost solenoid"), "100 %");
     // A Roots engine disables only the turbo's rows.
     let off: Vec<_> = first.iter().chain(&second).filter(|r| r.off.is_some()).map(|r| (r.label, r.off.unwrap())).collect();
