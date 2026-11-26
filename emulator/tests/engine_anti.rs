@@ -1419,3 +1419,41 @@ fn anti_routine_unplugs_the_map_sensor() {
     assert!(stored(&host, 126), "code 126");
     assert!(!host.engine.ctl.faults.map_open, "put back at the end");
 }
+
+/// The rev limiter on the engine as shipped, turbo fitted ([`anti_rev_limit_on_the_dyno`] takes it
+/// out). Held at 7100 rpm at 20 % throttle: for about a second the top-up path still fires on the
+/// injectors whose frozen pulses are the shorter, then the cut takes the exhaust's heat, the turbo
+/// slows (by a third or more), the manifold and the air fall, and with Lambse at its rich clip
+/// (0.75) the asked pulse 0x032A stays under 1.099 times the frozen pulses: the cut is total, a
+/// dyno hold only (on the road the speed falls). Back at 6700 rpm the main path fuels again.
+#[test]
+fn anti_rev_limit_with_the_turbo() {
+    let Some(mut host) = host() else { return };
+    host.engine.cfg.max_rpm = 7500.0;
+    started_hot(&mut host);
+    run(&mut host, 25.0);
+    host.engine.ctl.throttle = 0.2;
+    host.engine.ctl.hold_rpm = true;
+    host.engine.ctl.rpm = 6700.0;
+    run(&mut host, 3.0);
+    let turbo = |h: &BenchHost| h.engine.out.boost.expect("the turbo").turbo_rpm;
+    host.engine.ctl.rpm = 7100.0;
+    let at_cut = turbo(&host);
+    let early = injections(&mut host, 1.0);
+    eprintln!("7100 rpm, first second: {early:?}");
+    assert!(early.topup > 0, "the top-up still fires at first (a few main pulses come before Rae.0 sets): {early:?}");
+    run(&mut host, 1.0);
+    let late = injections(&mut host, 2.0);
+    let b = &host.cpu.bus;
+    let frozen = (0..4u16).map(|i| b.peek16(0x04D2 + 2 * i) as u32).min().unwrap();
+    let asked = b.peek16(0x032A) as u32;
+    let lambse = host.readings().expect("readings").lambse1;
+    eprintln!("7100 rpm, from 2 s: {late:?}; turbo {at_cut:.0} -> {:.0} rpm, 0x032A {asked} against the frozen {frozen}, Lambse {lambse:.3}", turbo(&host));
+    assert!(late.pulses == [0; 4] && late.main == 0 && late.topup == 0, "the cut total: {late:?}");
+    assert!(turbo(&host) < 0.67 * at_cut, "the turbo slows: {at_cut:.0} -> {:.0} rpm", turbo(&host));
+    assert!((lambse - 0.75).abs() < 1e-3 && asked * 32768 < frozen * 36012, "Lambse at its clip and 0x032A under the threshold");
+    host.engine.ctl.rpm = 6700.0;
+    run(&mut host, 1.0);
+    let back = injections(&mut host, 2.0);
+    assert!(back.main > 0 && back.topup == 0 && host.engine.state.fuel_gps > 1.5, "the main path again: {back:?}");
+}

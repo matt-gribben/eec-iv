@@ -193,6 +193,13 @@ Findings for the owner:
   failure the routine's generic spark band (ANTI's 5.9° at full boost). The Roots path keeps the
   old inlet (T4J1's pins would move): for the owner. The spring (52 kPa crack) still has no
   source for the small turbo.
-- **The total cut on the dyno.** Held at 7100 rpm with no fuel, the turbocharged engine's exhaust
-  cools, the turbo slows and the part-throttle air falls about 13 %, so 0x032A never passes the
-  rev limiter's top-up threshold: the cut stays total. The limiter tests take the turbo out.
+- **The total cut on the dyno** (`anti_rev_limit_with_the_turbo`). Held at 7100 rpm at 20 %
+  throttle with the turbo fitted: top-ups fire for about a second on the injectors with the
+  shorter frozen pulses, then the cut cools the exhaust, the turbo slows (88,500 → 46,000 rpm),
+  the manifold falls (62 → 53 kPa), and with Lambse at its 0.75 clip 0x032A (1135) stays under
+  1.099 × the frozen 1134: the cut stays total. A dyno hold only; the limiter tests that check
+  the top-up path take the turbo out.
+- **Not done from Fable's review:** the plan's "no short first period" check on the BP latch (the
+  module's own period average is not traced; BP latching the exact baro at two pressures stands
+  in for it), and `[readings] map` keeps inHg as its unit, as `bp_inhg` does (a unit-converting
+  role would suit other strategies better: for the owner).
