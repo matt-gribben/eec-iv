@@ -135,5 +135,7 @@ fn cam_open_needs_a_cam() {
     let e = s.execute(Command::Engine(eec_emu::session::EngineSettings { cam_open: Some(true), ..Default::default() })).unwrap_err();
     assert!(e.contains("cam_open: this strategy's engine has no cam signal"), "{e}");
     let run = s.execute(Command::Routine { source: RoutineSource::Text("fault cam-open on\n".into()), max_seconds: Some(5.0) }).unwrap();
-    assert_ne!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    assert_eq!(run.get("failed").and_then(Value::as_f64), Some(1.0), "{run:?}");
+    let log = format!("{run:?}");
+    assert!(log.contains("fault cam-open: this strategy's engine has no cam signal"), "{log}");
 }
