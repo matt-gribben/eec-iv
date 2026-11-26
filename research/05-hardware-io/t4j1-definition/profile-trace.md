@@ -567,13 +567,40 @@ tests named hold each number.
   it). It is shut at full throttle and 3000 rpm, and reopens within 0.3 s of a tip-out (MAP
   17.8 kPa). With [0xE71A..0xE71D] = 0xFF in the image, SBS stays off at 60 % throttle and the
   bypass follows vacuum alone within 0.15.
-- **Finding: the injectors go static above about 5000 rpm at full throttle.** Past the 1.05
-  load axis of 0xE0D4 the module asks its last row, 83/128 = 0.648. At 5445 rpm in second
-  (wot-pull's L19 point), T4J1's own injector slopes then need a pulse longer than a cycle. The
-  injectors are held open and the plant delivers about λ 0.70 (`t4j1_full_load_mixture_is_its_wot_table`).
-  This is the module's arithmetic on this plant's air. Whether the real car's injectors reach
-  static there is not known (INFERENCE: the 1994-95 SC's injectors were sized for it, so the
-  plant's air at that point may be high, or the stock table never reached its last row).
+- **The injectors (researched 2026-11-26).** The 1994-95 SC's injector is Ford F4SE-B1A, Bosch
+  0280150967, the EV1 "blue top" (a 1994-95 SC remanufactured listing:
+  https://www.bigdawgdiesel.com/gas-injectors/reman-oem-fuel-injector-for-1994-1995-ford-thunderbird-3-8l-supercharged-vin-r/;
+  Racetronix: https://www.racetronix.biz/product.asp?ic=0280150967 "Ford # F4SE-B1A", sold as
+  36-38 lb/hr on n-heptane). SCCoA owners give Ford's manual as 35 lb/hr and one measured
+  34.6 lb/hr; the 1989-93 cars had 30 lb/hr red tops
+  (https://www.sccoa.com/forums/threads/94-95-fuel-injector-color-and-size.40557/). A Bosch table
+  gives 359 cc/min at 3 bar, 4.23 g/s at Ford's 270 kPa across the injector
+  (https://www-performanceparts.app.ford.com/download/pdfs/ProperlySelectingEFIComp.pdf). The
+  engine file's `injector_flow` 4.262 g/s, fitted only to T4J1's own slopes (section 14), is
+  within 1-3 % of that (35 lb/hr = 4.41 g/s, 34.6 = 4.36). INFERENCE (forum and vendor sources),
+  but it agrees with the ROM.
+- **Finding: the injectors run flat out above about 5000 rpm at full throttle.** Past the 1.05
+  load axis of 0xE0D4 the module asks its last row, 83/128 = 0.648. On the dyno at full throttle
+  (8 s, hot) the plant reads:
+
+  | rpm | cylinder air g/s | injector open | λ / Lambse | torque N·m | power hp |
+  |---|---|---|---|---|---|
+  | 2500 | 109 | 38 % | 0.782 / 0.773 | 295 | 104 |
+  | 3500 | 160 | 60 % | 0.712 / 0.703 | 322 | 158 |
+  | 4400 | 203 | 84 % | 0.656 / 0.648 | 320 | 198 |
+  | 5000 | 229 | 95 % | 0.655 / 0.648 | 316 | 222 |
+  | 5445 | 247 | 99 % | 0.672 / 0.648 | 313 | 240 |
+
+  The air at 4400 rpm is about what the rated 230 hp needs, so the plant's air is not the cause:
+  with the ROM's 0.648 the real part also runs at 80-95 % from 4400 to 5000 rpm (INFERENCE).
+  Above that each pulse is longer than the cycle, the next set lands while the pin is still high,
+  and the pin drops only for a moment every other cycle. Until 2026-11-26 the plant counted those
+  pulses by a width that no longer meant anything and delivered 16.9 g/s (λ 2.0, 236 N·m) at
+  5445 rpm. It now counts an injector open 95 % of the last cycle or more by its open time,
+  25.2 g/s against the 25.6 of six held open (`t4j1_full_load_mixture_is_its_wot_table`).
+- **The plant's torque is low.** 320 N·m at 2500-5445 rpm against the rated 447 N·m at 2500 (330
+  lb·ft) and 230 hp at 4400 (373 N·m): with the air about right, the torque per gram of air is
+  14-35 % low. Open for EP4 (the combustion model), not a boost item.
 - **Finding: the shortest pulse at closed throttle.** At 2000 rpm with the throttle shut, the
   supercharged plant's cylinders take about 25 kg/h against the NA divider's 35 (the
   pressure-ratio VE term at deep vacuum, D8). The fuel asked is then below T4J1's shortest pulse,

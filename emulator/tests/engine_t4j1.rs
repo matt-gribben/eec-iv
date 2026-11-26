@@ -461,17 +461,20 @@ fn t4j1_desired_idle_is_the_roms() {
 /// past the table's 1.05 load axis, so the module asks its last row, 83/128 = 0.648 (boost B2;
 /// 0.742 on the naturally aspirated plant); the same run with every cell of 0xE0D4 at 128 (×1.0)
 /// asks 1.000 and the plant delivers it within 1.5 %. At 0.648 and 5445 rpm T4J1's own
-/// injector slopes need more than a cycle per pulse (the injectors go static, the plant delivers
-/// about λ 0.70): the module's own arithmetic (profile-trace.md section 16, boost B2). So the
-/// stock table's "delivered as asked" is checked on the dyno at 4000 rpm and full throttle,
-/// where its pulse fits the cycle.
+/// injector slopes need more than a cycle per pulse: each pulse starts while the last is still
+/// open, so the pin stays high (99 % of the time as run) and the injectors flow flat out, a little
+/// lean of the ask (λ 0.67 on the dyno at 5445 rpm, 0.70 in the pull at 5507; profile-trace.md
+/// section 16, boost B2). Their slope matches the real part (Bosch 0280150967, 35 lb/hr), so this
+/// is the module's own arithmetic on this air, not a plant injector too small. So the stock
+/// table's "delivered as asked" is checked on the dyno at 4000 rpm and full throttle, where its
+/// pulse fits the cycle.
 #[test]
 fn t4j1_full_load_mixture_is_its_wot_table() {
     let Some(rom) = image() else { return };
     assert_eq!(&rom[0xE0D4 + 70 - 0x2000..0xE0D4 + 80 - 0x2000], [102, 102, 102, 102, 102, 102, 102, 96, 83, 83], "0xE0D4's last row");
     let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1;
     let text = &text[..text.rfind("expect lambda").unwrap()];
-    let mut asked = Vec::new();
+    let (mut asked, mut delivered) = (Vec::new(), Vec::new());
     for flat in [false, true] {
         let mut r = rom.clone();
         if flat {
@@ -489,7 +492,10 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
             assert!((lam / l1 - 1.0).abs() < 0.015, "delivered as asked: λ {lam:.3}, Lambse {l1:.3}");
         }
         asked.push(l1);
+        delivered.push(lam);
     }
+    // The stock half: the injectors flat out deliver a little leaner than asked, never cut.
+    assert!(delivered[0] >= asked[0] && delivered[0] < asked[0] * 1.10, "flat out: λ {:.3} against {:.3}", delivered[0], asked[0]);
     assert!((asked[0] - 0.648).abs() < 0.005 && (asked[1] - 1.0).abs() < 0.005, "{asked:?}");
     // The stock table delivered as asked where the pulse fits the cycle: 4000 rpm on the dyno.
     let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());

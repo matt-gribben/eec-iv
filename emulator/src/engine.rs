@@ -1557,10 +1557,17 @@ impl EngineSim {
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             // An injector held open for a whole cycle (the module asks for more than a cycle of
-            // fuel, so no pulse ends in it) flows for the whole cycle: static, not cut.
+            // fuel, so no pulse ends in it) flows for the whole cycle: static, not cut. So does
+            // one open for 95 % of the last cycle or more: the module's next pulse starts while
+            // the pin is still high from the last (its set changes nothing), the pin drops only
+            // for a moment every other cycle or so, and the last pulse's width no longer means
+            // anything. It flows for its open time (INFERENCE: a gap that short does not close
+            // the needle). Below 95 % each pulse counts at its own width, as before.
+            let open_in_cycle = p.hso_edges[ch].high_between(now.saturating_sub(cycle as u64), now).0 as f64;
             let held_open = p.hso_pins >> ch & 1 == 1 && (now.saturating_sub(r.last_set) as f64) >= cycle;
-            if held_open {
-                self.fuel_step[bank] += self.cfg.injector_grams((cycle / sps - dead).max(0.0)); // per engine cycle
+            if held_open || open_in_cycle >= 0.95 * cycle {
+                let open = if held_open { cycle } else { open_in_cycle };
+                self.fuel_step[bank] += self.cfg.injector_grams((open / sps - dead).max(0.0)); // per engine cycle
             } else if recent {
                 let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
                 let n = log.ended.len();
