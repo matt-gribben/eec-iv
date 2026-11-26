@@ -592,6 +592,7 @@ pub(crate) const INS_TABS_H: f32 = 30.0;
 /// solenoid's duty bar, so three rows), each a note line over a display line in 4 px padding,
 /// the duty tile's 6 px bar and its 4 px gap beneath, 8 px between rows (gap_2) and 4 px
 /// between tiles in a row (gap_1).
+#[cfg(test)]
 pub(crate) fn centre_h(t: &Tokens) -> f32 {
     let line = |px: f32| px * 1.25;
     let tile = 8.0 + line(t.t_note) + line(t.t_display_s) + 6.0 + 4.0;
