@@ -1199,6 +1199,9 @@ pub struct TurboDef {
     pub exhaust_temp_idle_k: f64,
     pub exhaust_temp_full_k: f64,
     pub exhaust_temp_flow_kg_s: f64,
+    /// The time constant of the exhaust's heat behind the fuel burned (a fuel cut cools the
+    /// turbine's gas over about this long).
+    pub exhaust_heat_lag_s: f64,
     pub throttle_bore_m: f64,
     pub throttle_cd: f64,
     pub idle_valve_area_m2: f64,
@@ -1367,6 +1370,7 @@ impl PlantDef {
             exhaust_temp_idle_k: n.positive("boost.exhaust_temp_idle", "K"),
             exhaust_temp_full_k: n.positive("boost.exhaust_temp_full", "K"),
             exhaust_temp_flow_kg_s: n.positive("boost.exhaust_temp_flow", "kg/s"),
+            exhaust_heat_lag_s: n.positive("boost.exhaust_heat_lag", "s"),
             throttle_bore_m: n.positive("boost.throttle_bore", "m"),
             throttle_cd: n.positive("boost.throttle_cd", "1"),
             idle_valve_area_m2: n.positive("boost.idle_valve_area", "m2"),

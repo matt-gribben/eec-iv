@@ -460,6 +460,9 @@ pub struct Turbo {
     pub t_em_idle: f64,
     pub t_em_full: f64,
     pub m_t_ref: f64,
+    /// The time constant, s, of the exhaust's heat behind a change in the fuel burned (the
+    /// manifold and turbine housing hold it): see [`TurboDrive::burn`].
+    pub tau_heat: f64,
 }
 
 /// A turbocharger's moving state besides its pressures.
@@ -475,6 +478,8 @@ pub struct TurboState {
     /// Wastegate and dump valve openings 0-1.
     pub x_wg: f64,
     pub x_dump: f64,
+    /// The burned share the turbine's gas carries ([`TurboDrive::burn`] behind `tau_heat`).
+    pub heat: f64,
 }
 
 /// What drives a turbocharger step besides the [`Conditions`].
@@ -484,6 +489,12 @@ pub struct TurboDrive {
     pub duty: f64,
     /// Fuel per unit air into the exhaust.
     pub fuel_air: f64,
+    /// The share of the cylinders' air that burns, 0-1: the fuel delivered against what
+    /// stoichiometry needs, held at 1 when richer. The exhaust's heat above the charge air follows
+    /// it behind [`Turbo::tau_heat`], so a fuel cut leaves the turbine, after a few time constants,
+    /// the charge air's heat only (INFERENCE: motored cylinders pass the air on near its intake
+    /// temperature, and the manifold's iron holds the heat for a while).
+    pub burn: f64,
     /// The wastegate held shut (a user fault, D10).
     pub wastegate_shut: bool,
 }
@@ -574,7 +585,8 @@ impl Turbo {
         let t_ic = t_c - self.ic_eff * (t_c - c.t_amb);
         let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
         let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
-        let t_em = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
+        let t_fired = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
+        let t_em = t_ic + (t_fired - t_ic) * st.heat.clamp(0.0, 1.0);
         // Turbine: corrected flow c0·√(1 − Π_t^k), linear above Π_t = 0.98, none reversed.
         let pit = (p_t / p_em).min(1.0);
         let lin = 0.98f64;
@@ -660,12 +672,13 @@ impl Turbo {
         st.x_wg += (target - st.x_wg) * (1.0 - (-dt / self.tau_wg).exp());
         let dump = ((p_c - p_im - self.dump_shut) / (self.dump_open - self.dump_shut)).clamp(0.0, 1.0);
         st.x_dump += (dump - st.x_dump) * (1.0 - (-dt / self.tau_dump).exp());
+        st.heat += (d.burn.clamp(0.0, 1.0) - st.heat) * (1.0 - (-dt / self.tau_heat).exp());
         f
     }
 
     /// At rest: every pressure at ambient, the shaft stopped, the valves shut.
     pub fn at_rest(c: &Conditions) -> TurboState {
-        TurboState { p: [c.p_amb; 6], w: 0.0, p_act: c.p_amb, x_wg: 0.0, x_dump: 0.0 }
+        TurboState { p: [c.p_amb; 6], w: 0.0, p_act: c.p_amb, x_wg: 0.0, x_dump: 0.0, heat: 0.0 }
     }
 }
 

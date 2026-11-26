@@ -144,3 +144,46 @@ from the plant; the tests fit it themselves (`tests/engine_anti.rs`, `tests/turb
   equals the pin's high time within 0.1 %, and the pin's share over whole pulses is 0x02E0 / 32768
   (`anti_duty_reaches_the_actuator`; section 3's 0.487 was over 0.4 s of edges, part of a pulse
   short).
+
+## 9. The loop closed on the plant (boost-model.md B4, 2026-11-26)
+
+ANTI's ledger now names its MAP input (`[plant] map_input = "bp"`, HSI2 through 0xD2D2 with role
+`map.curve`), so the plant drives HSI2 from its manifold and the engine file's turbo is fitted.
+Every run below is `tests/engine_anti.rs`, hot, on the dyno with the rollers at 60 mph and the
+intake air at 30 °C (ECT 206 °F, ACT 132 °F: inside 0xC504's and 0xC512's unity band).
+
+- **Read-back.** 101.3 kPa gives 154.04 Hz; each pair of 0xD2D2 (17-225 kPa) reads back within
+  0.01 Hz; BP 0x0757 latches 239 at 101.3 kPa and 200 at 85 kPa, Rdc.2 clear.
+- **WOT at 4500 rpm** (`anti_holds_its_target_on_a_wot_pull`). Reb.7 from the tip-in until the
+  error falls under 5324 at 0.53 s; the early target (0x02EA 17920 → 16384) about 209 kPa, met
+  within 5 kPa from 3 s; 0x02DC reaches 0xFFFF at 8.5 s; then the target 191.9 kPa, held within
+  0.1 kPa from 12 s, duty about 50 %, the I term about +1900. 0x02F8 and the plant within 0.1 kPa.
+- **Overboost** (`anti_overboost_cuts_fuel`, `anti_overboost_below_4200_rpm`; the wastegate stuck
+  shut after 10 s on target). Reb.3 at 0.18 s (4500 rpm) and 0.27 s (3500), Reb.6 and Rae.0
+  0.55-0.60 s later; the injectors stop, the solenoid stays driven, code 353. With the fuel cut
+  the exhaust cools (the plant's `exhaust_heat_lag`, 1 s, INFERENCE), the boost falls, Reb.6
+  clears under target + 25.9 kPa, and with the wastegate still shut the cut repeats: a fuel-cut
+  boost limiter. The load stays under 0xD302 (48456 at 3500 rpm).
+- **Load limit** (0xD302 poked flat at 32768): R92.7 at 0.43 s, duty and I 0, the spring's
+  148 kPa, latched through part throttle and back; codes 128 and 352 (Reb.2 frozen set at the
+  loop-off exit, as section 2.1 of the plan reads the code).
+- **MAP unplugged**: Rdc.2 at 0.200 s, the loop off, 0x02F0 and 0x02F8 frozen, the spring's
+  boost, code 126; plugged back, 0x02F8 reads 15296 (101.2 kPa) until Rdc.2 clears 0.375 s later.
+  HSI2 driven at 90 Hz: Rdc.2 held, 0x02F8 = 15296 throughout.
+- **ACT open** (ad9 at the rail): Rdc.5 and Reb.1, the target 24576 (97.3 kPa), code 113; the
+  fallback is under the spring's boost, so the overboost cut follows (353).
+- **Part throttle**: 49 counts above closed at 2500 rpm, duty 0, the manifold under baro.
+
+Findings for the owner:
+
+- **Hot intake against the spring.** `engine-temp` sets the intake air to the coolant's
+  temperature, and it relaxes to its flow-dependent soak over a fixed 60 s. A warm WOT pull
+  (`wot-pull.routine`) so starts with charge air at 70-100 °C, ANTI's ACT term trims its target
+  to about 150 kPa, under the fitted spring's boost (148-153 kPa), and the spool's overshoot trips
+  the overboost cut a few times (353 stored; the pull reaches 5500 rpm at 19.9 s of 20). With the
+  intake at 30 °C the loop holds its target. Making the relaxation faster with airflow would
+  change the NA golden hashes, so it is left for the owner; the spring (52 kPa crack) has no
+  source for the small turbo (the big turbo's is 0.41-0.48 bar).
+- **The total cut on the dyno.** Held at 7100 rpm with no fuel, the turbocharged engine's exhaust
+  cools, the turbo slows and the part-throttle air falls about 13 %, so 0x032A never passes the
+  rev limiter's top-up threshold: the cut stays total. The limiter tests take the turbo out.

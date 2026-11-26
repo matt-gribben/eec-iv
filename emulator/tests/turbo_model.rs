@@ -22,7 +22,7 @@ fn at(rpm: f64, throttle: f64, idle: f64) -> Conditions {
 }
 
 fn drive(duty: f64) -> TurboDrive {
-    TurboDrive { duty, fuel_air: 1.0 / (14.64 * 0.8), wastegate_shut: false }
+    TurboDrive { duty, fuel_air: 1.0 / (14.64 * 0.8), burn: 1.0, wastegate_shut: false }
 }
 
 /// `secs` of 1 ms steps; the last flows.

@@ -63,6 +63,9 @@ pub struct EngineSettings {
     pub coil_open: Option<u8>,
     /// The wastegate held shut (boost plan D10; nothing on an engine without one).
     pub wastegate_shut: Option<bool>,
+    /// The MAP sensor unplugged (boost plan D10; nothing on a module that reads no MAP from the
+    /// plant).
+    pub map_open: Option<bool>,
     /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
     /// the module never synchronises fuel.
     pub signature_pip: Option<bool>,
@@ -412,6 +415,9 @@ impl Command {
                 }
                 if let Some(w) = s.wastegate_shut {
                     put("wastegate_shut", w.into());
+                }
+                if let Some(m) = s.map_open {
+                    put("map_open", m.into());
                 }
                 if let Some(p) = s.signature_pip {
                     put("signature_pip", p.into());

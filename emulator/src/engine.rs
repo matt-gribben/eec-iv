@@ -948,6 +948,7 @@ impl ChargedParts {
                 t_em_idle: d.exhaust_temp_idle_k,
                 t_em_full: d.exhaust_temp_full_k,
                 m_t_ref: d.exhaust_temp_flow_kg_s,
+                tau_heat: d.exhaust_heat_lag_s,
             },
             act_charge: d.act_at == crate::defs::IntakeStation::ChargeAir,
         }
@@ -1339,6 +1340,12 @@ impl EngineSim {
     /// The charged breathing parts, if any.
     pub fn charged(&self) -> Option<&ChargedParts> {
         self.charged.as_ref()
+    }
+
+    /// Whether the plant drives a frequency MAP sensor for the module (`[plant] map_input`, F2):
+    /// only then does the `map_open` fault unplug anything.
+    pub fn reads_map(&self) -> bool {
+        self.profile().map.is_some()
     }
 
     /// Off, cranking or running.
@@ -1836,9 +1843,14 @@ impl EngineSim {
             }
             (Some(ChargedParts::Turbo { parts, .. }), InductionState::Turbo(st)) => {
                 // D5: the solenoid's share of this step (or the plant's own override, a test
-                // hook); exhaust mass is the air plus the fuel at stoichiometry (INFERENCE).
+                // hook). The exhaust takes the fuel the injectors delivered over the last step's
+                // air (stoichiometric before any air has flowed), and burns it up to
+                // stoichiometry: a fuel cut cools the turbine's gas.
                 let duty = self.boost_duty_override.or(self.out.boost_duty).unwrap_or(0.0);
-                let drive = crate::induction::TurboDrive { duty, fuel_air: 1.0 / cfg.stoich, wastegate_shut: ctl.faults.wastegate_shut };
+                let air_gps = s.cyl_air_kgh / 3.6;
+                let fuel_air = if air_gps > 1e-6 { s.fuel_gps / air_gps } else { 1.0 / cfg.stoich };
+                let burn = (fuel_air * cfg.stoich).min(1.0);
+                let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
                 self.out.boost = Some(breathe_turbo(cfg, ctl.throttle, valve, parts, st, &drive, a, dt, running));
             }
@@ -2231,6 +2243,10 @@ pub struct DashboardReadings {
     pub load: f64,
     /// Lugtmr (0x145): the load-management spark blend, 0-32 (32 = the LOM table in full).
     pub lugtmr: u8,
+    /// The module's manifold pressure, inHg, and its boost solenoid duty, %: `None` where the
+    /// profile maps no such role (F3).
+    pub map_inhg: Option<f64>,
+    pub boost_duty: Option<f64>,
 }
 
 impl DashboardReadings {
@@ -2260,6 +2276,8 @@ impl DashboardReadings {
             closed_loop: phase.and_then(|ph| ph.dashboard_closed_loop(p, cpu)).unwrap_or_else(|| p.flag("closed_loop", cpu)),
             load: read_ram(&p.load, cpu),
             lugtmr: p.lugtmr.read_raw(cpu) as u8,
+            map_inhg: p.map.as_ref().map(|e| read_ram(e, cpu)),
+            boost_duty: p.boost_duty.as_ref().map(|e| read_ram(e, cpu)),
         }
     }
 }

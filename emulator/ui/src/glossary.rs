@@ -537,6 +537,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.SAW disconnected", "Spark angle word open\nThe SAW line from the ECU to the EDIS is cut."),
     // 05-hardware-io/edis.md (coil packs)
     ("switch.Wastegate stuck shut", "Wastegate stuck shut\nThe wastegate cannot open, so the turbo boosts on its turbine alone."),
+    ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal, so the module cannot see boost and turns its boost control off."),
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Engine", "The emulated engine's own values"),

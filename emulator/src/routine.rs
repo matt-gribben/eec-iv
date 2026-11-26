@@ -26,8 +26,8 @@
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off` (all four put back when the
-//! routine ends), `wait S`,
+//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off` (all
+//! five put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -284,6 +284,8 @@ pub enum Action {
     SparkOut(bool),
     /// `fault wastegate-shut on|off`: the turbo's wastegate held shut (D10).
     WastegateShut(bool),
+    /// `fault map-open on|off`: the MAP sensor unplugged, its wave stopped (D10).
+    MapOpen(bool),
     /// Coil `coil` (A = 0) open (true) or good.
     Coil { coil: u8, open: bool },
     Wait(f64),
@@ -512,7 +514,9 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
             "fault" => match (words.get(1).copied(), words.get(2).copied()) {
                 (Some("wastegate-shut"), Some("on")) => Action::WastegateShut(true),
                 (Some("wastegate-shut"), Some("off")) => Action::WastegateShut(false),
-                _ => return Err(err("fault: use 'fault wastegate-shut on' or 'fault wastegate-shut off'".into())),
+                (Some("map-open"), Some("on")) => Action::MapOpen(true),
+                (Some("map-open"), Some("off")) => Action::MapOpen(false),
+                _ => return Err(err("fault: use 'fault wastegate-shut on|off' or 'fault map-open on|off'".into())),
             },
             "coil" => {
                 let coil = match words.get(1).copied() {
@@ -962,6 +966,18 @@ impl RoutineRun {
                     e.ctl.faults.wastegate_shut = shut;
                 }
                 note(self, if shut { "wastegate held shut".into() } else { "wastegate free".into() });
+            }
+            &Action::MapOpen(open) => {
+                if let Some(e) = host.engine() {
+                    // A module that reads no MAP from the plant: the switch would do nothing.
+                    if !e.reads_map() {
+                        self.push(t, line, LogKind::Fail, "fault map-open: this module reads no MAP sensor from the plant".into());
+                        return false;
+                    }
+                    self.faults_was.get_or_insert(e.ctl.faults);
+                    e.ctl.faults.map_open = open;
+                }
+                note(self, if open { "MAP sensor unplugged".into() } else { "MAP sensor connected".into() });
             }
             &Action::Coil { coil, open } => {
                 let name = (b'A' + coil) as char;

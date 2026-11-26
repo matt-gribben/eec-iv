@@ -239,6 +239,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(w) = s.wastegate_shut {
         e.ctl.faults.wastegate_shut = w;
     }
+    if let Some(m) = s.map_open {
+        e.ctl.faults.map_open = m;
+    }
     if let Some(p) = s.signature_pip {
         e.ctl.signature_pip = p;
     }
@@ -279,6 +282,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("turbo_rpm", turbo.map(|b| b.turbo_rpm).into()),
         ("wastegate", turbo.map(|b| b.wastegate * 100.0).into()),
         ("wastegate_shut", e.ctl.faults.wastegate_shut.into()),
+        ("map_open", e.ctl.faults.map_open.into()),
         ("charge_c", e.out.boost.map(|b| b.charge_c).into()),
         ("ignition", ignition_status(e, commanded)),
     ])

@@ -249,6 +249,8 @@ mod frozen {
             closed_loop: b.peek8(0x210) != 0,
             load: b.peek16(0x25C) as f64 / 32768.0,
             lugtmr: b.peek8(0x145),
+            map_inhg: None,
+            boost_duty: None,
         }
     }
 

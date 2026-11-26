@@ -1337,6 +1337,9 @@ impl Session {
             ("closed_loop", r.closed_loop.into()),
             ("load", r.load.into()),
             ("lugtmr", r.lugtmr.into()),
+            // null where the profile maps no boost loop (F3).
+            ("map_inhg", r.map_inhg.into()),
+            ("boost_duty", r.boost_duty.into()),
         ]))
     }
 

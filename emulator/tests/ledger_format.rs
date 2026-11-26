@@ -2066,3 +2066,32 @@ fn boost_solenoid_names_an_lso_hso_or_dco_signal() {
     }
     assert_eq!(parse(text()).unwrap().profile.engine.unwrap().boost_solenoid, None);
 }
+
+/// Format F2 (boost plan B4): `[plant] map_input` names the signal of a frequency MAP sensor on an
+/// HSI pin the plant drives (`driven_hsi`), and needs a function with role `map.curve`; a signal
+/// on another pin space, an HSI pin the plant does not drive, or no such curve is refused. (The
+/// accepted form is ANTI's, tests/engine_anti.rs anti_map_input_reads_back_through_its_curve.)
+#[test]
+fn map_input_names_a_driven_hsi_signal_and_needs_its_curve() {
+    const PIPS: &str = "pips_per_rev   = { v = 4,";
+    let with = |sig: &str| edit(text(), PIPS, &format!("map_input = {{ v = \"{sig}\", label = \"INFERENCE\", src = \"test\" }}\n{PIPS}"));
+    refused(&with("sto"), "capability.engine", "plant.map_input naming a signal on an hsi pin");
+    refused(&with("ki"), "capability.engine", "plant.map_input's signal in plant.driven_hsi");
+    refused(&with("bp"), "capability.engine", "a function with role map.curve and its reference");
+    assert!(parse(text()).unwrap().profile.engine.unwrap().map.is_none());
+}
+
+/// Format F3 (boost plan B4): `[readings] map` and `boost_duty` are optional (GUFB names
+/// neither), and each must name a number in its unit: inHg for the module's manifold pressure, %
+/// for its solenoid duty.
+#[test]
+fn readings_map_and_boost_duty_are_optional_numbers() {
+    const LUG: &str = "lugtmr       = \"ram.";
+    let d = parse(text()).unwrap().profile.dashboard.unwrap();
+    assert_eq!((d.map.is_none(), d.boost_duty.is_none()), (true, true));
+    for (role, unit) in [("map", "inHg"), ("boost_duty", "%")] {
+        // vbat is a number in V: the wrong unit for either.
+        let t = edit(text(), LUG, &format!("{role} = \"ram.vbat\"\n{LUG}"));
+        refused(&t, "capability.dashboard", &format!("readings.{role} to name a number with unit {unit:?}"));
+    }
+}

@@ -2718,6 +2718,7 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     let off: Vec<_> = first.iter().chain(&second).filter(|r| r.off.is_some()).map(|r| (r.label, r.off.unwrap())).collect();
     assert_eq!(off, [("Turbo speed", crate::panels::engine::NO_TURBO), ("Wastegate", crate::panels::engine::NO_TURBO)]);
     assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"), "no wastegate switch on a blower");
+    assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "map-open"), "T4J1 reads no MAP sensor from the plant");
 }
 
 /// Boost B2: a naturally aspirated engine's Boost rows are dashes, drawn disabled with the
@@ -2767,4 +2768,6 @@ fn a_turbo_engine_panel_shows_the_turbo() {
     }
     assert!(row("Boost solenoid").off.is_none(), "ANTI's profile names its wastegate solenoid");
     assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "wastegate-shut" && label == "Wastegate stuck shut" && !on));
+    // ANTI's module reads its MAP from the plant ([plant] map_input, F2): the unplug switch.
+    assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "map-open" && label == "MAP sensor unplugged" && !on));
 }

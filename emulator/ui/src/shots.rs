@@ -689,6 +689,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     anti_profile(kind, out);
     t4j1_boost(kind, out);
     natural_boost(kind, rom, out);
+    anti_boost(kind, out);
 }
 
 /// T4J1 (`EEC_SHOTS_T4J1_ROM`) with its Roots supercharger (boost plan B2).
@@ -766,6 +767,69 @@ fn natural_boost(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let at = s.centre("@readout-boost");
     s.hover(at);
     s.shot_main(out, "144-natural-boost-disabled");
+    drop(s);
+}
+
+/// ANTI (`EEC_SHOTS_ANTI_ROM`) closing its own boost loop on its turbo (boost plan B4). The
+/// intake air at 30 °C (the `engine` settings' `intake_air`; the Hot button sets it to the
+/// coolant's, and hot charge air trims ANTI's target under the spring: trace-8 section 9).
+/// - 145: Engine, Hot, State, Start, 10x until it runs, the dyno at 4500 rpm with the rollers at
+///   60 mph and the throttle at 100 %, 15 s, paused: the MAP row with its Engine and ECU columns,
+///   Boost, Turbo speed, Wastegate, Boost solenoid, Charge temp.
+/// - 146: 145 with the Inputs pane (HSI2 lit at its frequency).
+/// - 147: Instruments from 145, Tables: the boost target (0xC5E0) with its live cursor.
+/// - 148: 145 with "Wastegate stuck shut" on, 10x until the overboost cut (Reb.6), paused, the
+///   Codes pane: code 353 stored.
+fn anti_boost(kind: ThemeKind, out: &mut Out) {
+    let Some(rom) = env_rom("EEC_SHOTS_ANTI_ROM") else { return };
+    let mut s = Session::launch(kind, &rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    assert_eq!(s.app(|a, _, _| a.machine.plant()), Plant::Engine, "145: Engine by a click");
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.click_segment("right-select", RightPane::State as usize, PANE_SEG_W);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 40.0, "145: running", |a| a.machine.engine().is_some_and(|e| e.state.rpm > 600.0));
+    s.app(|a, window, cx| {
+        a.engine_sliders.rpm.update(cx, |st, cx| st.set_value(4500.0, window, cx));
+        a.engine_sliders.throttle.update(cx, |st, cx| st.set_value(100.0, window, cx));
+        a.set_inputs(|_| {});
+        a.engine_ui(EngineSettings { hold: Some(true), mph: Some(60.0), intake_air: Some(30.0), ..EngineSettings::default() });
+        cx.notify();
+    });
+    run_paused(&mut s, 15.0);
+    let (plant, ecu, target, codes) = s.app(|a, _, _| {
+        let e = a.machine.engine().expect("145: the engine");
+        let r = a.machine.readings().expect("145: the dashboard");
+        let target = a.machine.cpu().map_or(0, |c| c.bus.peek16(0x02E4));
+        let codes = a.machine.cpu().map_or(vec![], |c| (0..11u16).map(|i| c.bus.peek8(0x0758 + i)).collect::<Vec<_>>());
+        (e.out.boost.map_or(0.0, |b| b.map_kpa), r.map_inhg.unwrap_or(0.0) * 3.386389, (target as f64 + 1211.0) / 897.55 * 3.386389, codes)
+    });
+    assert!(plant > 160.0 && (plant - ecu).abs() < 3.0 && (plant - target).abs() < 10.0, "145: MAP {plant:.1} kPa, the module's {ecu:.1}, target {target:.1}");
+    assert!(codes.iter().all(|&c| c == 0), "145: no code");
+    println!("145: {:.1} s emulated, MAP {plant:.1} kPa against {target:.1}", emulated_s(&mut s));
+    s.shot_main(out, "145-anti-boost-wot");
+    s.click_segment("right-select", RightPane::Inputs as usize, PANE_SEG_W);
+    s.shot_main(out, "146-anti-boost-inputs");
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 1, Pick::Named("Boost target (TP x RPM)"), Pick::Default, false);
+    s.shot(out, "147-anti-boost-target-live", win);
+    s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
+    s.app(|a, _, _| a.engine_ui(EngineSettings { wastegate_shut: Some(true), ..EngineSettings::default() }));
+    s.app(|a, _, _| {
+        a.start_run();
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "148: the overboost cut", |a| a.machine.cpu().is_some_and(|c| c.bus.peek8(0xEB) & 0x40 != 0));
+    run_paused(&mut s, 2.0);
+    let stored = s.app(|a, _, _| a.machine.cpu().map_or(0, |c| c.bus.peek8(0x0760)));
+    assert_eq!(stored & 8, 8, "148: code 353 (index 67) stored");
+    s.shot_main(out, "148-anti-overboost-cut");
     drop(s);
 }
 

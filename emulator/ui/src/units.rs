@@ -109,7 +109,7 @@ fn speed_mph_in(u: UnitSystem) -> Conv {
     if u == UnitSystem::Metric { Conv::new("km/h", 1.609344, 0.0) } else { Conv::same("mph") }
 }
 
-const KPA_PER_INHG: f64 = 3.386389;
+pub const KPA_PER_INHG: f64 = 3.386389;
 
 /// From inHg.
 pub fn pressure_inhg() -> Conv {

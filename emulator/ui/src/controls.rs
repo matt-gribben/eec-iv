@@ -365,6 +365,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if matches!(e.charged(), Some(eec_emu::engine::ChargedParts::Turbo { .. })) {
         v.push(("wastegate-shut".into(), "Wastegate stuck shut".into(), e.ctl.faults.wastegate_shut));
     }
+    // A frequency MAP sensor the plant drives for the module (F2).
+    if e.reads_map() {
+        v.push(("map-open".into(), "MAP sensor unplugged".into(), e.ctl.faults.map_open));
+    }
     v
 }
 

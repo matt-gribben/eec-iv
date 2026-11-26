@@ -7,7 +7,7 @@
 schema = "engine/1"
 id     = "ford-cosworth-yb-2.0-turbo"
 name   = "Cosworth YB 2.0 turbo four, 1994-96 Escort RS Cosworth (strategy ANTI)"
-note   = "Its [boost] section holds the turbocharger (boost plan B3); ANTI's ledger does not use it until B4, when the module reads manifold pressure from the plant, so until then the plant runs this engine as naturally aspirated, which holds at part load (no boost) and not at full load. The ROM decides the cylinders, the firing order (INFERENCE on the channel-to-cylinder map) and the displacement it assumes (FACT); the S-* pages give the rest."
+note   = "Its [boost] section holds the turbocharger (boost plan B3), fitted wherever the module reads manifold pressure from the plant (`[plant] map_input`: ANTI since B4); a ledger without one runs this engine as naturally aspirated. The ROM decides the cylinders, the firing order (INFERENCE on the channel-to-cylinder map) and the displacement it assumes (FACT); the S-* pages give the rest."
 
 [geometry]
 cylinders        = { v = 4, label = "FACT", src = "ANTI ROM: PIPsC [0xCF4A] = 4 and four injector channels HSO 0-3 (profile-trace.md sections 1, 2); S-WIKI-ESC 'Cosworth YBP turbo I4'" }
@@ -135,6 +135,7 @@ turbine_outlet_volume      = { v = 3.0e-3, unit = "m3", label = "INFERENCE", src
 exhaust_temp_idle          = { v = 650, unit = "K", label = "INFERENCE", src = "model.md §5.5 T_e0 about 650 K (stopgap until EP4)" }
 exhaust_temp_full          = { v = 1200, unit = "K", label = "INFERENCE", src = "model.md §5.5 T_e1 1150-1250 K" }
 exhaust_temp_flow          = { v = 0.03, unit = "kg/s", label = "INFERENCE", src = "with Garrett's turbine, the cylinder flow that brings the manifold to 1110-1195 K at full throttle from 2400 to 5000 rpm (model.md §5.5: 1150-1250 K at full flow; real WOT gas before a turbo is about that hot)" }
+exhaust_heat_lag           = { v = 1.0, unit = "s", label = "INFERENCE", src = "the exhaust manifold and turbine housing (cast iron) holding the gas temperature after a fuel cut: about a second (boost B4, the overboost cut: model.md §5.5 has the temperature by flow only)" }
 throttle_bore              = { v = 0.060, unit = "m", label = "INFERENCE", src = "FAF285 (Fast Ford, via Motorsport Developments): the small turbo's throttle body is larger than the 2wd Sierra's; one owner measured a Sierra's at 55 mm (B3-R); 60 mm is a bound, not a measurement" }
 throttle_cd                = { v = 0.8, unit = "1", label = "INFERENCE", src = "D8, as the 3.8 SC" }
 idle_valve_area            = { v = 2.87e-5, unit = "m2", label = "INFERENCE", src = "fit (D8's idle rule): warm idle on the charged path matches the legacy divider" }

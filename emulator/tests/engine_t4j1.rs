@@ -925,3 +925,13 @@ fn t4j1_charged_path_idles_where_the_na_plant_did() {
     eprintln!("800 rpm idle {idle:.1} kPa (divider {:.1}); 3000 rpm overrun {:.1} ({:.1}); 3000 rpm WOT {:.1} ({:.1})", divider(0.3, 0.0, 800.0), steady(0.0, 3000.0), divider(0.3, 0.0, 3000.0), steady(1.0, 3000.0), divider(0.3, 1.0, 3000.0));
     assert!((idle - divider(0.3, 0.0, 800.0)).abs() <= 2.0, "{idle:.1} kPa");
 }
+
+/// T4J1 reads no MAP sensor from the plant (no `[plant] map_input`), so `fault map-open` fails
+/// its step rather than doing nothing.
+#[test]
+fn t4j1_has_no_map_sensor_to_unplug() {
+    let Some(mut host) = host() else { return };
+    let run = host.run(routine::parse("fault map-open on\n").unwrap(), 5.0);
+    assert_eq!(run.failed, 1, "{:?}", run.log);
+    assert!(run.log.iter().any(|l| l.text.contains("reads no MAP sensor")), "{:?}", run.log);
+}

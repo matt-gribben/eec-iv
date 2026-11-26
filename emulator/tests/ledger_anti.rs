@@ -99,6 +99,11 @@ fn anti_readings_follow_the_module() {
     let pw = (2 * word(&mut s, 0x032A) + word(&mut s, 0x0306)) as f64 * 0.0024;
     assert!((num("pw_ms") - pw).abs() < 1e-9, "pw {} against {pw}", num("pw_ms"));
     assert!(pw > 1.0, "fuelling: {pw} ms");
+    // F3: the boost loop's MAP 0x02F8 (1/512 inHg; 152 Hz through 0xD2D2 is 28.75 inHg, 97.4
+    // kPa) and its solenoid duty 0x02E0 (100/32768 %).
+    assert_eq!(num("map_inhg"), word(&mut s, 0x02F8) as f64 / 512.0);
+    assert!((num("map_inhg") - 28.75).abs() < 0.1, "MAP: {}", num("map_inhg"));
+    assert_eq!(num("boost_duty"), word(&mut s, 0x02E0) as f64 * 100.0 / 32768.0);
     assert_eq!(r.get("fuel_in_sync"), Some(&Value::Bool(false)), "no CID, no sync");
     assert_eq!(r.get("synced"), Some(&Value::Bool(false)));
 }

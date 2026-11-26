@@ -546,6 +546,7 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `ignition` | `"auto"` (from the calibration, the default), or force `"tfi"`, `"edis-4"`, `"edis-6"` or `"edis-8"`; a different cylinder count restarts the crank |
 | `spark_out_open` | `true`: the module's spark output (SPOUT or SAW) is disconnected, so the ignition goes to its limp-home timing (10° BTDC) |
 | `wastegate_shut` | `true`: the turbo's wastegate held shut, so the engine boosts on its turbine alone (a user fault, boost plan D10); nothing on an engine without a turbo |
+| `map_open` | `true`: the MAP sensor unplugged, its frequency wave stopped (a user fault, boost plan D10); nothing on a module that reads no MAP from the plant (`[plant] map_input`) |
 | `coil_open` | open coils as a bit mask (bit 0 = coil A); an open coil neither sparks nor pulses IDM. Only coils the ignition has (after this command's `ignition`) are accepted: bit 0 on a TFI, bits 0-1 on an EDIS-4, 0-2 on an EDIS-6, 0-3 on an EDIS-8. Bits set before a change to fewer coils stay set and do nothing until a module with that coil is fitted |
 | `signature_pip` | `true` (the default): cylinder 1's PIP is narrow (35 %), once per engine cycle; without it the module never synchronises fuel |
 
@@ -574,7 +575,7 @@ wastegate-shut` step on an engine with no turbo, fails and changes nothing. The 
 | `blower_rpm`, `bypass` | a Roots blower's speed and its bypass opening (percent); `null` on an engine without one |
 | `turbo_rpm`, `wastegate` | a turbo's shaft speed and its wastegate opening (percent); `null` on an engine without one |
 | `charge_c` | the charge-air temperature after the intercooler, °C; `null` on an engine with no charger |
-| `wastegate_shut` | the wastegate fault switch |
+| `wastegate_shut`, `map_open` | the wastegate and MAP-sensor fault switches |
 | `ignition` | the ignition: see below |
 
 The `ignition` object:
@@ -959,10 +960,11 @@ The GUFB (A9L) entries and their scalings are in its ledger, from the research c
 | `closed_loop` | the strategy is in closed loop (ANY1: the inverse of its open-loop flag) |
 | `load` | fraction of a full cylinder |
 | `lugtmr` | the load-management spark blend, 0-32 |
+| `map_inhg`, `boost_duty` | the module's own manifold pressure (inHg) and boost solenoid duty (percent), where its profile maps them (`[readings] map` and `boost_duty`, ANTI's boost loop); `null` otherwise |
 
 ```json
 {"cmd":"readings"}
-{"ok":true,"cmd":"readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0}
+{"ok":true,"cmd":"readings","rpm":1498.0,"cranking":false,"underspeed":false,"synced":true,"fuel_in_sync":true,"ect_f":186.0,"act_f":178.0,"vbat":14.1875,"bp_inhg":30.0,"maf":89,"spark_adv":15.0,"pw_ms":3.1704,"lambse1":0.815,"closed_loop":false,"load":0.1027,"lugtmr":0,"map_inhg":null,"boost_duty":null}
 ```
 
 ### codes

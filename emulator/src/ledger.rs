@@ -673,6 +673,11 @@ pub struct DashboardProfile {
     pub closed_loop: RamEntry,
     pub load: RamEntry,
     pub lugtmr: RamEntry,
+    /// F3 (boost plan B4): the module's manifold pressure (a number in inHg) and its boost
+    /// solenoid duty (a number in %), for a strategy that reads MAP and drives the solenoid in a
+    /// loop of its own; optional.
+    pub map: Option<RamEntry>,
+    pub boost_duty: Option<RamEntry>,
     /// The flag roles mapped with `!` (F11, [`split_invert`]): each reads the inverse of its
     /// entry. Empty for GUFB; ANY1's `closed_loop` is `"!ram.olflg"`, the open-loop flag.
     pub inverted: Vec<&'static str>,
@@ -699,6 +704,8 @@ impl DashboardProfile {
             "closed_loop" => &self.closed_loop,
             "load" => &self.load,
             "lugtmr" => &self.lugtmr,
+            "map" => return self.map.as_ref(),
+            "boost_duty" => return self.boost_duty.as_ref(),
             _ => return None,
         })
     }
@@ -729,7 +736,7 @@ enum RoleKind {
     Raw(Width),
 }
 
-const READING_ROLES: [(&str, RoleKind); 16] = [
+const READING_ROLES: [(&str, RoleKind); 18] = [
     ("rpm", RoleKind::Number("rpm")),
     ("cranking", RoleKind::Flag),
     ("underspeed", RoleKind::Flag),
@@ -746,10 +753,12 @@ const READING_ROLES: [(&str, RoleKind); 16] = [
     ("closed_loop", RoleKind::Flag),
     ("load", RoleKind::Number("")),
     ("lugtmr", RoleKind::Raw(Width::Byte)),
+    ("map", RoleKind::Number("inHg")),
+    ("boost_duty", RoleKind::Number("%")),
 ];
 
-/// The dashboard roles a profile may leave out (§4.13).
-const OPTIONAL_READINGS: [&str; 1] = ["fuel_in_sync"];
+/// The dashboard roles a profile may leave out (§4.13; F3 adds the boost loop's two).
+const OPTIONAL_READINGS: [&str; 3] = ["fuel_in_sync", "map", "boost_duty"];
 
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
@@ -5003,6 +5012,8 @@ impl<'t> Walker<'t> {
                     closed_loop: n("closed_loop"),
                     load: n("load"),
                     lugtmr: n("lugtmr"),
+                    map: take("map"),
+                    boost_duty: take("boost_duty"),
                     inverted,
                 })
             } else {

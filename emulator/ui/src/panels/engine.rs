@@ -474,6 +474,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
         "sig-pip" => s.signature_pip = Some(on),
         "spark-out-open" => s.spark_out_open = Some(on),
         "wastegate-shut" => s.wastegate_shut = Some(on),
+        "map-open" => s.map_open = Some(on),
         _ => {
             if let Some(c) = id.strip_prefix("coil-open-").and_then(|c| c.parse::<u8>().ok()) {
                 let coils = e.ignition_kind_on(e.ctl.ignition, cpu).coils();
@@ -592,7 +593,13 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
             ecu(&|r| format!("{}", r.maf)),
             cmp(maf_counts, r.map(|r| r.maf as f64), Tolerance::Rel(0.05)),
         ),
-        row("MAP", eng(&|e| shown(units::pressure_kpa(), e.state.map_ratio * e.cfg.baro_kpa, 1)), none(), false),
+        // The module's own MAP where its profile reads one (F3: ANTI's boost loop), within 3 kPa.
+        row(
+            "MAP",
+            eng(&|e| shown(units::pressure_kpa(), e.state.map_ratio * e.cfg.baro_kpa, 1)),
+            r.and_then(|r| r.map_inhg).map_or_else(none, |m| shown(units::pressure_inhg(), m, 1)),
+            cmp(e.map(|e| e.state.map_ratio * e.cfg.baro_kpa), r.and_then(|r| r.map_inhg).map(|m| m * units::KPA_PER_INHG), Tolerance::Abs(3.0)),
+        ),
         row(
             "λ 1/2",
             eng(&|e| e.state.lambda.iter().map(|&l| lam(l)).collect::<Vec<_>>().join(" / ")),
@@ -807,6 +814,14 @@ mod tests {
         assert_eq!(warned(&DashboardReadings { ect_f: same.ect_f - 3.5, ..same.clone() }), ["ECT"]);
         assert_eq!(warned(&DashboardReadings { ect_f: same.ect_f - 2.5, ..same.clone() }), Vec::<&str>::new(), "ECT within 3 °F");
         assert_eq!(warned(&DashboardReadings { maf: same.maf + 200, ..same.clone() }), ["MAF"]);
+        // MAP: the module's own value only where its profile reads one (F3), within 3 kPa.
+        let map_row = |r: &DashboardReadings| readouts(Some(e), Some(r)).0.into_iter().find(|x| x.label == "MAP").unwrap();
+        assert_eq!(map_row(&same).ecu, NO_VALUE, "no MAP reading on A9L");
+        let kpa = e.state.map_ratio * e.cfg.baro_kpa;
+        let inhg = kpa / crate::units::KPA_PER_INHG;
+        assert!(map_row(&DashboardReadings { map_inhg: Some(inhg), ..same.clone() }).ecu != NO_VALUE);
+        assert_eq!(warned(&DashboardReadings { map_inhg: Some(inhg + 2.5 / crate::units::KPA_PER_INHG), ..same.clone() }), Vec::<&str>::new());
+        assert_eq!(warned(&DashboardReadings { map_inhg: Some(inhg + 3.5 / crate::units::KPA_PER_INHG), ..same.clone() }), ["MAP"]);
         assert!(e.out.spark_adv.is_some() && !lam.is_empty() && e.state.rpm > 300.0, "the engine runs");
         assert_eq!(warned(&DashboardReadings { spark_adv: same.spark_adv + 2.5, ..same.clone() }), ["Spark"]);
         assert_eq!(warned(&DashboardReadings { spark_adv: same.spark_adv - 1.5, ..same.clone() }), Vec::<&str>::new());
