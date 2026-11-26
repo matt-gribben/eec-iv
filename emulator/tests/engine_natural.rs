@@ -65,8 +65,11 @@ fn natural_breathing_is_unchanged() {
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
         // own path (rpm within 0.06 % from idle on, λ within 11 % at matching instants, the same
         // stall at 36.2 s). Was 0x46af947efff538f3. A9L and VET1 keep their bits.
-        ("58665f2f/roms/ANY1.bin", 0x9379b65f936ce4ad),
-        ("50a1cbf8/roms/VET1.BIN", 0x1dc6f97b5e7bdc10),
+        // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
+        // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
+        // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
+        ("58665f2f/roms/ANY1.bin", 0x138ba2ff5a4e834d),
+        ("50a1cbf8/roms/VET1.BIN", 0xcc3a2279c90217a4),
     ];
     let mut got = Vec::new();
     for (rel, want) in runs {
