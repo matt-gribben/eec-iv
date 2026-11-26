@@ -570,6 +570,8 @@ pub const TERMS: &[(&str, &str)] = &[
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
     ("readout.Injector PW", "Injector pulse width\nHow long each injector is held open."),
     // emulator/src/engine.rs (EngineOutputs::inj_duty)
+    // emulator/src/engine.rs (EngineOutputs::inj_pw_ms; EEC-V build plan V4b)
+    ("readout.Pulse widths", "Injector pulse widths\nEach injector's latest pulse, ms, in injector order."),
     ("readout.Injector duty", "Injector duty\nThe busiest injector's open share of the engine cycle."),
     // 05-hardware-io/engine-sim-a9l.md §6.4 (VPWR, battery)
     ("readout.Battery", "Battery voltage"),

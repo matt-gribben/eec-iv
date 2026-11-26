@@ -643,6 +643,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         own("Ignition", &ignition_kind),
         own("Spark output", &|e| spark_output(&e.ignition_status())),
         own("Ignition state", &|e| ignition_state(&e.ignition_status())),
+        own("Pulse widths", &|e| e.out.inj_pw_ms.iter().map(|w| format!("{w:.1}")).collect::<Vec<_>>().join(" ")),
         own("Coil firings", &|e| e.ignition_status().coil_fires.iter().enumerate().map(|(i, n)| format!("{}:{n}", (b'A' + i as u8) as char)).collect::<Vec<_>>().join(" ")),
     ];
     (first, second)

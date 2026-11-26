@@ -2237,6 +2237,44 @@ format before it was built:
 
 ### V4b. An engine profile on an EEC-V image; V4.1
 
+Built on `eecv-v4` (2026-11-26), on Fable's design review of the step. What was built, and the
+changes from the text below:
+- **Vehicle files drive the plant (§0.6).** `[application.*] vehicle_def` links a vehicle file
+  (ledger-format.md §14.5); `EngineConfig.vehicle` replaces the compiled Mustang tail (gears,
+  final drive, driveline efficiency, wheels, body, and the VSS scale as the file's optional
+  `wheels.vss_pulses_per_mile`). No link: neutral and the dyno only, nothing compiled stands in.
+  GUFB links its Mustang, ATAFF its Mondeo; ANY1, VET1, T4J1 and ANTI link the labelled stand-in
+  `generic-rwd-manual-5` (the old values), because their own cars' files leave gears, final drive
+  or CdA UNKNOWN (VET1's Explorer is also an automatic the plant does not model). **Not done:**
+  VET1 on its Explorer and T4J1 on its Thunderbird wait for those files' values (a research step
+  per car; V4g for the automatic). Every drive test kept its numbers; the A9L config golden is
+  byte-identical with the file's values written back in place.
+- **Phase predicates as data (§0.6).** `[phase] predicates`, in the closed-loop chain's item
+  forms, name what the reader asks of RAM: `koeo`, `koer` (the VIP bits, no longer constants 6
+  and 5), `no_pip`, `stalling`, `closed_throttle`, `wide_open`. The `vip` role goes; the five
+  phase ledgers state their predicates, each VIP bit a `[ram]` entry with its source. Phases are
+  unchanged on every strategy.
+- **The engine image is FTE1** (V4-R item 8; CDAN4-1ade4466, a 1997 Thunderbird / Cougar 4.6,
+  PATS off in its own bytes). Its ledger gains a minimal engine profile shaped as RUTH's (`bench`
+  and `engine`; no dashboard, phase or vehicle): SAW on HSO8, `pips_per_cycle` on the code byte
+  1:7064 (no selector), PIP and IDM on HSI0 and HSI7, inj1-8 on HSO0-7, ECT/ACT/TP on the 8065's
+  A/D, MAF/HEGO/VPWR on the expander converter, its own thermistor and MAF curves; the idle-air
+  output is not traced and its signal is a labelled placeholder (DCO 0). The static facts:
+  `research/05-hardware-io/boards/eec-v/fte1-engine-profile.md`. The engine:
+  `definitions/engines/ford-modular-4.6-sohc-2v.toml` (dimensions S-GK, INFERENCE). Hx-W needed no
+  work (the default `odd_bank`), nor did the lookup hook (the session records 1:3B6D with its 11
+  columns in data bank 1), nor E4's `IgnitionProfile` (a scalar on a code byte serves).
+- **V4.1** (`tests/eec_v_plant.rs`): P1 `fte1_fires_the_spark_it_commands`, fired = the commanded
+  word 0x138A minus the decode offset within 0.4 degree at six dyno points, 2000-4000 rpm, closed
+  to wide-open throttle (the base table wins at three); P2 `fte1_spark_follows_its_base_table`,
+  at 3000 rpm and 40 % with term code 2, the table made flat at 32, 36 and 32 counts (a bracket
+  that cancels the other terms' slow rise as the plant warms): the commanded and fired advance at
+  36 stand 2 degrees above the mean at 32.
+- **Deferred:** `sequential_injectors_follow_their_channels`, a start on FTE1's own fuel and the
+  SEQUENTIAL lamp wait for its idle-air output, injector slope and dashboard roles (a FTE1 tracing
+  step, before V4g); the Vehicle tab shows every injector's pulse width (row "Pulse widths") for
+  every engine. Shots 130-132 (now 154-156) are owed to the macOS harness.
+
 - **Goal.** V4.1: one public EEC-V image runs on an engine profile and its fired spark equals its
   own spark table through the lookup records, with E4 S8's proof shape (D13).
 - **Default image.** The image V4-R item 8 names: a non-PATS CDAN4 V8 member (FTE1 or LJC1;
