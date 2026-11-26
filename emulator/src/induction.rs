@@ -42,7 +42,10 @@ pub fn psi_li(pr: f64, pi_li: f64, g: f64) -> f64 {
 }
 
 /// Mass flow from `p_us` to `p_ds` through an orifice of effective area `a_eff` (m²), kg/s;
-/// negative when the flow reverses (the roles swapped, by symmetry; INFERENCE).
+/// negative when the flow reverses (the roles swapped, by symmetry; INFERENCE). A reversed flow
+/// still takes `t_us`, not the other side's gas: where the plant's orifices reverse (the
+/// throttle, the bypass, the dump valve) the two sides' temperatures are close, and the
+/// wastegate never reverses (numerics review, kept as a known simplification).
 pub fn orifice(a_eff: f64, p_us: f64, t_us: f64, p_ds: f64, pi_li: f64) -> f64 {
     orifice_gas(a_eff, p_us, t_us, p_ds, pi_li, gas::R, gas::GAMMA)
 }
