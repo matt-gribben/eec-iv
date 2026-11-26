@@ -584,6 +584,8 @@ fn a_member_bank_map_loads_its_dump() {
     std::fs::copy(common::corpus().join("NGIC9/code.sig"), folder.join("code.sig")).unwrap();
     let reg = eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|r| panic!("{r:?}"));
     let mut s = Session::with_registry(reg.clone());
+    // No transponder, so NGIC9's PATS route (c, V4d) lays no patch and the banks are the file's.
+    s.execute(Command::SetTransponder { transponder: eec_emu::power::Transponder::None }).unwrap();
     let r = s.execute(Command::Load { path: "ngic9a5-224k.bin".into(), image: dump.clone(), layout: None });
     std::fs::remove_dir_all(&dir).ok();
     r.unwrap_or_else(|e| panic!("{e}"));

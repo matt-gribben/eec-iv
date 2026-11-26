@@ -222,11 +222,14 @@ impl EecApp {
             "transponder",
             key_switch::TRANSPONDERS.iter().map(|(_, l)| theme::Segment::new(*l).about(glossary::text(&format!("transponder.{l}"))).gated(pats_gate)).collect(),
             key_switch::TRANSPONDERS.iter().position(|(t, _)| *t == self.machine.transponder()),
-            has_rom && pats_gate.is_ok(),
+            // Locked while a routine runs, as the key is.
+            has_rom && pats_gate.is_ok() && !self.routine_running(),
             key_switch::TRANSPONDER_SEG_W,
             cx.listener(|this: &mut EecApp, ix: &usize, window, cx| {
-                if let Some(&(t, _)) = key_switch::TRANSPONDERS.get(*ix) {
-                    let _ = this.machine.set_transponder(t);
+                if let Some(&(t, _)) = key_switch::TRANSPONDERS.get(*ix).filter(|_| !this.routine_running()) {
+                    if let Err(e) = this.machine.set_transponder(t) {
+                        this.toast(crate::app::BannerKind::Error, e);
+                    }
                 }
                 this.refocus(window, cx);
                 cx.notify();

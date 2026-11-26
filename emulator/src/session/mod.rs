@@ -159,6 +159,10 @@ impl dcl::Machine for Stepper<'_> {
                 cpu.step()
             })
         };
+        // PATS route (b) inside DCL commands too, as in `advance_with`.
+        if !st.pats_hold.is_empty() && st.power.module_on() {
+            crate::runtime::hold_pats(&mut st.cpu, &st.pats_hold);
+        }
         if slot.edge == Some(PowerEdge::On) {
             after_power(st);
             st.plant.power_on(&mut st.cpu);
@@ -537,9 +541,10 @@ impl Session {
             if let Some(m) = self.cpu().and_then(|c| c.bus.x65.as_deref()).map(|x| x.lsi_model()).filter(|_| is_load) {
                 self.log.push(Command::SetLsi { model: m }.to_value());
             }
-            // So does a key without a valid transponder: before any instruction runs, the route
-            // it lifts leaves the machine as a load with that key would.
-            if is_load && self.transponder != crate::power::Transponder::Valid {
+            // And its key's transponder, so a replay lays the same route whatever the replaying
+            // session's key (before any instruction runs, a lifted route leaves the machine as a
+            // load with that key would).
+            if is_load {
                 self.log.push(Command::SetTransponder { transponder: self.transponder }.to_value());
             }
         }
@@ -1000,24 +1005,36 @@ impl Session {
                 }
                 let st = self.st_mut();
                 for (at, new) in patches {
+                    // The boot bank as `None`, as the export names its bytes.
+                    let at = Addr { bank: at.bank.filter(|&b| b != crate::image::BOOT_BANK), addr: at.addr };
                     let old = st.cpu.bus.rom_at(at);
                     if old != new {
                         st.host_patches.push(crate::runtime::HostPatch { at, old, new });
+                        write_rom(&mut st.cpu, at, &[new]);
                     }
                 }
-                self.lay_patches();
             }
         }
     }
 
     /// The word at `balance` that keeps the strategy's code checksum where it is with `switch`
     /// set to `value`: the checksum moves by the patch, the word takes the move back (a delta, so
-    /// a sum that was not zero stays as it was). `None` on an image whose checksum is not found.
+    /// a sum that was not zero stays as it was). `None` on an image with no banks (an 8061) or no
+    /// checksum found, or a `balance` that is not an even word the checksum sums (as
+    /// `fix_checksum` requires).
     fn balance_word(&self, switch: Addr, value: u8, balance: Addr) -> Option<u16> {
         let img = self.img();
         let current = self.current_image()?;
         let (_, mut banks) = crate::image::classify_with_layout(&current, img.layout.as_ref()).ok()?;
-        let before = crate::image::code_checksum(&banks)?.0;
+        if banks.is_empty() || !img.contains(balance, 2) {
+            return None;
+        }
+        let (before, ranges) = crate::image::code_checksum(&banks)?;
+        let default_bank = if banks.len() > 1 { 1 } else { banks[0].0 };
+        let bb = balance.bank.unwrap_or(crate::image::BOOT_BANK);
+        if !ranges.iter().any(|&(b, end)| b.unwrap_or(default_bank) == bb && balance.addr >= 0x2000 && (balance.addr - 0x2000).is_multiple_of(2) && balance.addr <= end) {
+            return None;
+        }
         let bank = switch.bank.unwrap_or(crate::image::BOOT_BANK);
         let view = banks.iter_mut().find(|(b, _)| *b == bank)?;
         *view.1.get_mut(switch.addr as usize)? = value;
@@ -1027,33 +1044,23 @@ impl Session {
         Some(old.wrapping_sub(after.wrapping_sub(before)))
     }
 
-    /// Takes the host patches off the ROM (the bytes under them back), so an edit or a checksum
-    /// sees the image's own bytes.
+    /// Takes the host patches off the ROM (the bytes under them back, last laid first) and forgets
+    /// them, so an edit or a checksum sees the image's own bytes.
     fn lift_patches(&mut self) {
         if let Some(l) = self.loaded.as_mut() {
             let st = &mut l.state;
-            for p in st.host_patches.clone() {
+            for p in std::mem::take(&mut st.host_patches).into_iter().rev() {
                 write_rom(&mut st.cpu, p.at, &[p.old]);
             }
         }
     }
 
-    /// Lays the host patches again, each over whatever byte is under it now.
-    fn lay_patches(&mut self) {
-        if let Some(l) = self.loaded.as_mut() {
-            let st = &mut l.state;
-            for p in st.host_patches.iter_mut() {
-                p.old = st.cpu.bus.rom_at(p.at);
-                write_rom(&mut st.cpu, p.at, &[p.new]);
-            }
-        }
-    }
-
-    /// Runs `f` with the host patches lifted, then lays them again.
+    /// Runs `f` with the host patches lifted, then lays the route again from the bytes as `f`
+    /// left them (an edit to the switch or the balance word is seen, not overwritten).
     pub(super) fn patches_lifted<R>(&mut self, f: impl FnOnce(&mut Session) -> R) -> R {
         self.lift_patches();
         let r = f(self);
-        self.lay_patches();
+        self.lay_pats_route();
         r
     }
 

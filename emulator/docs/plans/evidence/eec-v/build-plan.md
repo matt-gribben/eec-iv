@@ -2396,6 +2396,16 @@ Built on `eecv-v4` (2026-11-26). Changes from the text below:
   Vehicle header (`Control::Pats`), not in `key_switch::POSITIONS`. Glossary `lamp.PATS`,
   `key.Transponder`, `transponder.*`. Shots 134-135 are owed to the macOS harness (Linux check:
   the lamp lights with None, Reset and the PIP at 1250 rpm on NGIC9A5).
+- **Fable's review** (after the first two commits), all fixed: an edit, checksum fix or undo now
+  lays the route again from the bytes it left (the patches are dropped when lifted, so none goes
+  stale); a restore lays the route for the key now; `balance_word` gives none on an 8061 image or
+  a balance word the checksum does not sum; `pats_state` also refuses ROM (0x2000 up) and the
+  machine's windows; the transponder is always logged after a load; route (b) is held inside DCL
+  commands too; patches name the boot bank as `None`, as the export does; the transponder choice
+  is locked while a routine runs. eec-run (no session, no ledger profile beyond `[machine]`) lays
+  no route; route (b) is held from the first instruction, through boot (CBR2 and the tests pass).
+  `a_member_bank_map_loads_its_dump` loads with no transponder (it compares banks with a plain
+  machine).
 - **Starter hook: not built.** NGIC9 drops PIP edges and RUTH gates fuel; neither touches a
   starter (pats.md:24, :82). RZAU1 cuts its injectors and drops R54.0, which pats.md:176 reads as
   a starter-enable relay (INFERENCE) on a pin that is UNKNOWN, and RZAU1 has no engine profile, so

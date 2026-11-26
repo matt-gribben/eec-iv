@@ -6,7 +6,7 @@
 mod common;
 
 use eec_emu::power::Transponder;
-use eec_emu::session::{Command, RunLength, Session, Value};
+use eec_emu::session::{Addr, Command, RunLength, Session, Value};
 
 const NGIC9A5: &str = "NGIC9/roms/12AF_NGIC9A5.256k.bin";
 const CBR2: &str = "RZAU1/roms/CBR2.bin";
@@ -50,8 +50,11 @@ fn ngic9_route_c_clears_the_flag_and_fires_injectors() {
     assert_eq!(p.get("route").and_then(Value::as_str), Some("switch"), "{p:?}");
     assert!(matches!(p.get("patches"), Some(Value::List(l)) if l.len() == 2), "the switch and the balance word's high byte (FFFF + 0100 = 00FF): {p:?}");
     assert_eq!(s.execute(Command::Edits).unwrap().get("edits"), Some(&Value::List(vec![])), "host patches are not edits");
-    assert_eq!(s.current_image().unwrap()[0x120C3], 1, "the image keeps its own switch byte");
-    let fired = crank(&mut s, 3, 6.0, 6);
+    let rom = common::required(NGIC9A5).unwrap();
+    assert!(s.current_image().unwrap() == rom, "the export is the image's own bytes, the switch and the balance word included");
+    // Past the prime pulses (the no-route legs fire those too).
+    crank(&mut s, 3, 1.0, 6);
+    let fired = crank(&mut s, 3, 5.0, 6);
     assert!(!bit(&s, 0x9E, 6) && fired > 0, "R9E {:02X}, {fired} pulses", s.cpu().unwrap().bus.peek8(0x9E));
 
     s.execute(Command::SetTransponder { transponder: Transponder::None }).unwrap();
@@ -95,4 +98,43 @@ fn no_route_immobilises() {
         let fired = crank(&mut s, pips, 5.0, injectors);
         assert!(bit(&s, flag.0, flag.1) && fired == 0, "{rel}: flag {:02X}, {fired} pulses", s.cpu().unwrap().bus.peek8(flag.0));
     }
+}
+
+fn word(s: &Session, at: Addr) -> u16 {
+    let bus = &s.cpu().unwrap().bus;
+    u16::from_le_bytes([bus.rom_at(at), bus.rom_at(at.offset(1))])
+}
+
+fn patches(s: &mut Session) -> usize {
+    match pats(s).get("patches") {
+        Some(Value::List(l)) => l.len(),
+        p => panic!("{p:?}"),
+    }
+}
+
+/// Edits under route (c) (Fable's V4d review): the route is laid again from the bytes the edit
+/// left. A checksum fix on the balance word keeps the running image balanced (the running word
+/// is the exported one plus the switch's 0x0100); an edit of the switch to its off value leaves
+/// nothing to lay, and undoing it lays the route again. A restore lays the route for the key now.
+#[test]
+fn ngic9_edits_and_restores_under_route_c() {
+    let Some(mut s) = load(NGIC9A5) else { return };
+    let (switch, balance) = (Addr::banked(1, 0x20C3), Addr::banked(1, 0x9FFE));
+    s.execute(Command::PokeCal { addr: Addr::banked(1, 0x20C5), bytes: vec![0x04] }).unwrap();
+    s.execute(Command::FixChecksum { at: balance }).unwrap();
+    let exported = s.current_image().unwrap();
+    let off = 0x10000 + 0x9FFE;
+    let exported_word = u16::from_le_bytes([exported[off], exported[off + 1]]);
+    assert_eq!(word(&s, balance), exported_word.wrapping_add(0x0100), "the running balance word carries the switch's change");
+    assert_eq!(s.cpu().unwrap().bus.rom_at(switch), 0);
+
+    s.execute(Command::PokeCal { addr: switch, bytes: vec![0] }).unwrap();
+    assert_eq!((patches(&mut s), s.current_image().unwrap()[0x120C3]), (0, 0), "the edit switched it off: nothing to lay");
+    s.execute(Command::UndoEdits { last: Some(1) }).unwrap();
+    assert_eq!((patches(&mut s), s.current_image().unwrap()[0x120C3], s.cpu().unwrap().bus.rom_at(switch)), (1, 1, 0), "the route again");
+
+    s.execute(Command::Snapshot { name: "valid".into() }).unwrap();
+    s.execute(Command::SetTransponder { transponder: Transponder::None }).unwrap();
+    s.execute(Command::Restore { name: "valid".into() }).unwrap();
+    assert_eq!((patches(&mut s), s.cpu().unwrap().bus.rom_at(switch)), (0, 1), "no route for the key now");
 }

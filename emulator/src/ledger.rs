@@ -1053,10 +1053,10 @@ impl PlantCurve {
     }
 }
 
-/// PATS route (c) for the engine plant (EEC-V; ATAFF-v5r §2.1): the calibration byte that
-/// arms the immobiliser, the value that disarms it, and the word that rebalances the code
-/// checksum after the change. The session writes them as edits when the engine plant starts
-/// ([`crate::session`]), so they show in its edit list and undo like any other.
+/// PATS route (c) (`[profile.pats]` route "switch", EEC-V): the calibration byte that arms the
+/// immobiliser, the value that disarms it, and the word that rebalances the code checksum after
+/// the change. With a valid key the session lays them as host patches, not edits
+/// (`Session::lay_pats_route`): an export keeps the image's own bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PatsOff {
     pub switch: crate::addr::Addr,
@@ -2278,6 +2278,10 @@ pub const MAX_PATS_WRITES: usize = 16;
 /// peripherals whose writes have side effects, so the hold never writes them.
 pub const PATS_RAM_FROM: u16 = 0x24;
 
+/// The first address past what a `[machine] pats_state` write may hold: the code and calibration
+/// start at 0x2000 in every bank. The machine's device windows below it are refused too.
+pub const PATS_RAM_TO: u16 = 0x2000;
+
 /// One `[machine] mmio` window: `"0xHHHH..0xHHHH kind"` or `"0xHHHH kind"`, the kind `device`
 /// (optionally `device=0xNN`, what its reads return), `companion` or `duce_hlos`.
 fn parse_window(s: &str) -> Result<crate::bus65::Window, String> {
@@ -2312,10 +2316,16 @@ fn parse_pats_write(s: &str, ram: &[RamEntry]) -> Result<PatsWrite, String> {
         None => v.parse(),
     }
     .map_err(|_| format!("{s:?}: the value is a number"))?;
-    let sfr = |addr: u16| addr < PATS_RAM_FROM;
     if let RamLoc::Bit { addr, .. } | RamLoc::Value { addr, .. } = e.loc {
-        if sfr(addr) {
+        let last = match e.loc {
+            RamLoc::Value { width: Width::Word, .. } => addr.checked_add(1),
+            _ => Some(addr),
+        };
+        if addr < PATS_RAM_FROM {
             return Err(format!("{s:?}: ram.{id} at 0x{addr:02X} is an SFR (below 0x{PATS_RAM_FROM:02X}); the hold writes RAM only"));
+        }
+        if last.is_none_or(|l| l >= PATS_RAM_TO) {
+            return Err(format!("{s:?}: ram.{id} at 0x{addr:04X} is not below 0x{PATS_RAM_TO:04X} (ROM from there); the hold writes RAM only"));
         }
     }
     let at = match e.loc {
@@ -3838,6 +3848,17 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
+        // The hold writes RAM: never a device, companion or DUCE register of the machine's map.
+        let map = mmio.clone().unwrap_or_default();
+        for w in &pats_state {
+            let (a, n) = match w.at {
+                PatsTarget::Bit { addr, .. } | PatsTarget::Byte { addr, .. } => (addr, 1),
+                PatsTarget::Word { addr, .. } => (addr, 2),
+            };
+            if (a..a + n).any(|x| map.at(x).is_some()) {
+                self.add("machine.pats_state", at("pats_state"), format!("ram.{} at 0x{a:04X} is in a window of the machine's map; the hold writes RAM only", w.ram));
+            }
+        }
         MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state }
     }
 
