@@ -131,7 +131,8 @@ fn ngic9_edits_and_restores_under_route_c() {
     s.execute(Command::PokeCal { addr: switch, bytes: vec![0] }).unwrap();
     assert_eq!((patches(&mut s), s.current_image().unwrap()[0x120C3]), (0, 0), "the edit switched it off: nothing to lay");
     s.execute(Command::UndoEdits { last: Some(1) }).unwrap();
-    assert_eq!((patches(&mut s), s.current_image().unwrap()[0x120C3], s.cpu().unwrap().bus.rom_at(switch)), (1, 1, 0), "the route again");
+    // The switch and the balance word (both of its bytes now: the fix moved it off FFFF).
+    assert_eq!((patches(&mut s), s.current_image().unwrap()[0x120C3], s.cpu().unwrap().bus.rom_at(switch)), (2, 1, 0), "the route again");
 
     s.execute(Command::Snapshot { name: "valid".into() }).unwrap();
     s.execute(Command::SetTransponder { transponder: Transponder::None }).unwrap();
