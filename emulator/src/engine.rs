@@ -949,6 +949,7 @@ impl ChargedParts {
                 t_em_full: d.exhaust_temp_full_k,
                 m_t_ref: d.exhaust_temp_flow_kg_s,
                 tau_heat: d.exhaust_heat_lag_s,
+                t_em_motored: d.exhaust_temp_motored_k,
             }),
             act_charge: d.act_at == crate::defs::IntakeStation::ChargeAir,
         }
@@ -1848,7 +1849,9 @@ impl EngineSim {
                 // stoichiometry: a fuel cut cools the turbine's gas.
                 let duty = self.boost_duty_override.or(self.out.boost_duty).unwrap_or(0.0);
                 let air_gps = s.cyl_air_kgh / 3.6;
-                let fuel_air = if air_gps > 1e-6 { s.fuel_gps / air_gps } else { 1.0 / cfg.stoich };
+                // Bounded at λ 0.5 (the plant's rich limit): prime pulses over a cranking trickle
+                // of air would otherwise swell the exhaust's mass.
+                let fuel_air = if air_gps > 1e-6 { (s.fuel_gps / air_gps).clamp(0.0, 2.0 / cfg.stoich) } else { 1.0 / cfg.stoich };
                 let burn = (fuel_air * cfg.stoich).min(1.0);
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };

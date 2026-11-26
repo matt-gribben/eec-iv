@@ -166,7 +166,8 @@ intake air at 30 °C (ECT 206 °F, ACT 132 °F: inside 0xC504's and 0xC512's uni
 - **Overboost** (`anti_overboost_cuts_fuel`, `anti_overboost_below_4200_rpm`; the wastegate stuck
   shut after 10 s on target). Reb.3 at 0.18 s (4500 rpm) and 0.27 s (3500), Reb.6 and Rae.0
   0.55-0.60 s later; the injectors stop, the solenoid stays driven, code 353. With the fuel cut
-  the exhaust cools (the plant's `exhaust_heat_lag`, 1 s, INFERENCE), the boost falls, Reb.6
+  the exhaust cools (toward the engine file's `exhaust_temp_motored`, 550 K, behind its
+  `exhaust_heat_lag`, 1 s; both INFERENCE and optional), the boost falls, Reb.6
   clears under target + 25.9 kPa, and with the wastegate still shut the cut repeats: a fuel-cut
   boost limiter. The load stays under 0xD302 (48456 at 3500 rpm).
 - **Load limit** (0xD302 poked flat at 32768): R92.7 at 0.43 s, duty and I 0, the spring's

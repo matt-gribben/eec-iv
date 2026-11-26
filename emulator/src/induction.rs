@@ -461,8 +461,11 @@ pub struct Turbo {
     pub t_em_full: f64,
     pub m_t_ref: f64,
     /// The time constant, s, of the exhaust's heat behind a change in the fuel burned (the
-    /// manifold and turbine housing hold it): see [`TurboDrive::burn`].
-    pub tau_heat: f64,
+    /// manifold and turbine housing hold it): see [`TurboDrive::burn`]. `None`: the exhaust is
+    /// as hot as its flow makes it whatever the fuel (heat 1).
+    pub tau_heat: Option<f64>,
+    /// The exhaust gas temperature with no fuel burned, K (`None`: the charge air's).
+    pub t_em_motored: Option<f64>,
 }
 
 /// A turbocharger's moving state besides its pressures.
@@ -492,8 +495,8 @@ pub struct TurboDrive {
     /// The share of the cylinders' air that burns, 0-1: the fuel delivered against what
     /// stoichiometry needs, held at 1 when richer. The exhaust's heat above the charge air follows
     /// it behind [`Turbo::tau_heat`], so a fuel cut leaves the turbine, after a few time constants,
-    /// the charge air's heat only (INFERENCE: motored cylinders pass the air on near its intake
-    /// temperature, and the manifold's iron holds the heat for a while).
+    /// the motored exhaust's heat ([`Turbo::t_em_motored`]) (INFERENCE: motored cylinders pass the
+    /// air on, warmed by compression and the hot iron, and the manifold holds its heat a while).
     pub burn: f64,
     /// The wastegate held shut (a user fault, D10).
     pub wastegate_shut: bool,
@@ -586,7 +589,9 @@ impl Turbo {
         let throttle = orifice(i.inlet_area(c), p_ic, t_ic, p_im, i.pi_li);
         let cylinders = if c.rpm > 0.0 { cylinder_flow(i.ve0, i.rc, i.vd, c.rpm, p_im, t_ic, p_em) } else { 0.0 };
         let t_fired = self.t_em_idle + (self.t_em_full - self.t_em_idle) * (1.0 - (-cylinders.max(0.0) / self.m_t_ref).exp());
-        let t_em = t_ic + (t_fired - t_ic) * st.heat.clamp(0.0, 1.0);
+        let heat = if self.tau_heat.is_some() { st.heat.clamp(0.0, 1.0) } else { 1.0 };
+        let t_motored = self.t_em_motored.unwrap_or(t_ic).min(t_fired);
+        let t_em = t_motored + (t_fired - t_motored) * heat;
         // Turbine: corrected flow c0·√(1 − Π_t^k), linear above Π_t = 0.98, none reversed.
         let pit = (p_t / p_em).min(1.0);
         let lin = 0.98f64;
@@ -672,7 +677,9 @@ impl Turbo {
         st.x_wg += (target - st.x_wg) * (1.0 - (-dt / self.tau_wg).exp());
         let dump = ((p_c - p_im - self.dump_shut) / (self.dump_open - self.dump_shut)).clamp(0.0, 1.0);
         st.x_dump += (dump - st.x_dump) * (1.0 - (-dt / self.tau_dump).exp());
-        st.heat += (d.burn.clamp(0.0, 1.0) - st.heat) * (1.0 - (-dt / self.tau_heat).exp());
+        if let Some(tau) = self.tau_heat {
+            st.heat += (d.burn.clamp(0.0, 1.0) - st.heat) * (1.0 - (-dt / tau).exp());
+        }
         f
     }
 

@@ -162,3 +162,32 @@ fn the_implicit_step_follows_a_fine_explicit_one() {
     eprintln!("worst manifold difference {:.2} kPa", worst / 1e3);
     assert!(worst <= 1.5e3);
 }
+
+/// The exhaust's heat follows the fuel burned (boost B4): at 4000 rpm and full throttle on the
+/// solenoid's duty, a fuel cut (burn 0) takes the turbine's gas down toward the motored
+/// temperature behind the engine file's lag, the shaft slows and the boost falls; with the lag
+/// absent the fuel is ignored and the boost holds.
+#[test]
+fn a_fuel_cut_cools_the_turbine_and_the_boost_falls() {
+    let t = parts();
+    let (lag, motored) = (t.tau_heat.expect("the YB's exhaust_heat_lag"), t.t_em_motored.expect("the YB's exhaust_temp_motored"));
+    let c = at(4000.0, 1.0, 0.0);
+    let mut st = Turbo::at_rest(&c);
+    st.heat = 1.0;
+    let fired = hold(&t, &c, &mut st, &drive(0.43), 8.0);
+    let fired_kpa = st.p[3] / 1e3;
+    let cut = TurboDrive { burn: 0.0, ..drive(0.43) };
+    let after = hold(&t, &c, &mut st, &cut, 5.0 * lag);
+    eprintln!("fired: {:.0} K, {fired_kpa:.1} kPa; cut: {:.0} K, {:.1} kPa", fired.t_em, after.t_em, st.p[3] / 1e3);
+    assert!(st.heat < 0.01 && (after.t_em - motored).abs() < 0.02 * (fired.t_em - motored), "the gas at the motored floor: {:.0} K", after.t_em);
+    let mut boosted = Turbo::at_rest(&c);
+    boosted.heat = 1.0;
+    hold(&t, &c, &mut boosted, &drive(0.43), 8.0);
+    assert!(boosted.p[3] - st.p[3] > 30e3, "the boost falls: {:.1} against {:.1} kPa", st.p[3] / 1e3, boosted.p[3] / 1e3);
+    // No lag in the file: the fuel is ignored.
+    let plain = Turbo { tau_heat: None, ..t };
+    let mut a = Turbo::at_rest(&c);
+    hold(&plain, &c, &mut a, &drive(0.43), 8.0);
+    hold(&plain, &c, &mut a, &cut, 5.0);
+    assert!((a.p[3] - boosted.p[3]).abs() < 1e3, "heat 1 whatever the fuel: {:.1} against {:.1} kPa", a.p[3] / 1e3, boosted.p[3] / 1e3);
+}

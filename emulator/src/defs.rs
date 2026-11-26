@@ -805,6 +805,14 @@ impl<'a> Need<'a> {
         }
     }
 
+    fn opt_positive(&mut self, path: &str, dim: &str) -> Option<f64> {
+        let v = self.opt_num(path, dim)?;
+        if v <= 0.0 {
+            self.pr.add(path, "must be positive");
+        }
+        Some(v)
+    }
+
     fn opt_num(&mut self, path: &str, dim: &str) -> Option<f64> {
         self.doc.field(path).filter(|f| f.v.is_some())?;
         let v = self.num(path, dim);
@@ -1200,8 +1208,11 @@ pub struct TurboDef {
     pub exhaust_temp_full_k: f64,
     pub exhaust_temp_flow_kg_s: f64,
     /// The time constant of the exhaust's heat behind the fuel burned (a fuel cut cools the
-    /// turbine's gas over about this long).
-    pub exhaust_heat_lag_s: f64,
+    /// turbine's gas over about this long); absent, the exhaust takes no account of the fuel.
+    pub exhaust_heat_lag_s: Option<f64>,
+    /// The exhaust gas temperature of motored cylinders (no fuel burned), K: the charge's own
+    /// temperature after compression and the hot iron it passes; absent, the charge air's.
+    pub exhaust_temp_motored_k: Option<f64>,
     pub throttle_bore_m: f64,
     pub throttle_cd: f64,
     pub idle_valve_area_m2: f64,
@@ -1370,7 +1381,8 @@ impl PlantDef {
             exhaust_temp_idle_k: n.positive("boost.exhaust_temp_idle", "K"),
             exhaust_temp_full_k: n.positive("boost.exhaust_temp_full", "K"),
             exhaust_temp_flow_kg_s: n.positive("boost.exhaust_temp_flow", "kg/s"),
-            exhaust_heat_lag_s: n.positive("boost.exhaust_heat_lag", "s"),
+            exhaust_heat_lag_s: n.opt_positive("boost.exhaust_heat_lag", "s"),
+            exhaust_temp_motored_k: n.opt_positive("boost.exhaust_temp_motored", "K"),
             throttle_bore_m: n.positive("boost.throttle_bore", "m"),
             throttle_cd: n.positive("boost.throttle_cd", "1"),
             idle_valve_area_m2: n.positive("boost.idle_valve_area", "m2"),
