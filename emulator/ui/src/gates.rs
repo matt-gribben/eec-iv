@@ -270,8 +270,8 @@ mod tests {
         for c in Control::ALL {
             assert_eq!(gate(c, true, false, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
-            // GUFB (EEC-IV) has every control's capability but PATS and HLOS (EEC-V's), which it
-            // names first.
+            // GUFB (EEC-IV) has every control's capability but the EEC-V ones (PATS, HLOS, OBD),
+            // which it names first.
             let eecv = c.eec_v();
             assert_eq!(gate(c, false, true, Some(gufb)), Err(if eecv { want(c) } else { UNKNOWN_STRATEGY }), "{c:?}");
             assert_eq!(gate(c, true, true, Some(gufb)), if eecv { Err(want(c)) } else { Ok(()) }, "{c:?}");

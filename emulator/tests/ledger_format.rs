@@ -2165,8 +2165,6 @@ fn several_kam_ranges() {
     refused(&edit(text(), "v = [\"0x0700..0x07FF\"]", &format!("v = [{}]", (0..17).map(|i| format!("\"0x{:04X}..0x{:04X}\"", 0x0400 + i * 16, 0x0400 + i * 16 + 7)).collect::<Vec<_>>().join(", "))), "profile.kam", "at most 16");
 }
 
-/// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it
-/// needs and is refused without it.
 /// V4f: the stored codes' layout and format. GUFB's are bits and decimal codes (the defaults);
 /// `records` takes its record size and stored mask, both; OBD-II codes need a word table, and the
 /// RAM must cover every entry.
@@ -2179,11 +2177,31 @@ fn stored_codes_layout_and_format() {
     assert_eq!((g.layout, g.format, g.table.count, g.ram.count), (StoredLayout::Bits, CodeFormat::Decimal, 40, 5));
     let st = |extra: &str| edit(&caps, "stored_codes = \"ram.stored_codes\"\n", &format!("stored_codes = \"ram.stored_codes\"\n{extra}\n"));
     let records = st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }\nstored_record_bytes = { v = 1, label = \"FACT\", src = \"x\" }\nstored_mask = { v = 32, label = \"FACT\", src = \"x\" }");
-    refused(&records, "capability.obd", "at least 40 bytes (one record for each of the table's 40 entries)");
+    refused(&records, "self_test.stored_codes", "at least 40 bytes below 0x10000 (one record for each of 40 entries)");
     refused(&st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "both of them");
     refused(&st("stored_mask = { v = 1, label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "go with stored_layout \"records\"");
     refused(&st("stored_layout = { v = \"fifo\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "v is one of bits, records");
-    refused(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "capability.obd", "a word array with an address (code_format obd2)");
+    refused(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "self_test.code_table", "a word array with an address (code_format obd2)");
+    // Checked without the capability too (Fable's V4f review): a ledger naming the two is held to them.
+    refused(&edit(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "\"engine\", \"phase\", \"obd\"]", "\"engine\", \"phase\"]"), "self_test.code_table", "a word array");
+    // stored_count: at most the table's entries; it bounds what is read.
+    refused(&st("stored_count = { v = 41, label = \"FACT\", src = \"x\" }"), "self_test.stored_count", "at most the table's 40 entries");
+    let few = obd(&parse(&st("stored_count = { v = 8, label = \"FACT\", src = \"x\" }")).unwrap_or_else(|r| panic!("{r:?}")));
+    assert_eq!(few.entries, 8);
+    // The bits layout read on GUFB's own image: entry n at bit n % 8 of byte n / 8 (the order is
+    // provisional for GUFB: ledger-format §4.14), each the table's decimal code.
+    if let Some(image) = common::a9l_image() {
+        let mut cpu = eec_emu::machine_with_rom(&image).unwrap();
+        let table: Vec<u8> = (0..40).map(|i| cpu.bus.peek8(0x7143 + i)).collect();
+        let codes = |cpu: &eec_emu::Cpu| g.read(cpu).into_iter().map(|c| (c.index, c.code)).collect::<Vec<_>>();
+        assert!(codes(&cpu).is_empty());
+        cpu.bus.mem[0x07C4] = 0b0000_0001; // entry 0
+        cpu.bus.mem[0x07C5] = 0b0000_0010; // entry 9
+        cpu.bus.mem[0x07C8] = 0b1000_0000; // entry 39
+        let want: Vec<(usize, String)> = [0usize, 9, 39].into_iter().filter(|&i| table[i] != 0 && table[i] != 255).map(|i| (i, table[i].to_string())).collect();
+        assert_eq!(codes(&cpu), want);
+        assert_eq!(want.len(), 3, "entries 0, 9 and 39 hold codes ({}, {}, {})", table[0], table[9], table[39]);
+    }
     // OBD-II words: the letter from bits 15-14, the first digit from bits 13-12.
     for (w, code) in [(0x0117, Some("P0117")), (0x9602, Some("B1602")), (0xD451, Some("U1451")), (0x4300, Some("C0300")), (0x1000, Some("P1000")), (0, None), (0xFFFF, None)] {
         assert_eq!(CodeFormat::Obd2.code(w).as_deref(), code, "{w:04X}");
@@ -2191,6 +2209,8 @@ fn stored_codes_layout_and_format() {
     assert_eq!((CodeFormat::Decimal.code(81).as_deref(), CodeFormat::Decimal.code(0)), (Some("81"), None));
 }
 
+/// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it
+/// needs and is refused without it.
 #[test]
 fn pats_obd_hlos_are_capabilities() {
     use eec_emu::ledger::PatsRoute;

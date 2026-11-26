@@ -1642,6 +1642,9 @@ pub struct StoredCodes {
     pub ram: RamEntry,
     pub layout: StoredLayout,
     pub format: CodeFormat,
+    /// The entries that can be stored, from the first (`stored_count`; the whole table unless
+    /// given: NGIC9's last 37 entries are self-test results only).
+    pub entries: usize,
 }
 
 /// How the stored-code RAM marks an entry of the code table.
@@ -1701,18 +1704,23 @@ impl StoredCodes {
 
     /// The codes stored now: each entry of the table its RAM marks, in table order, read from
     /// the image (the table) and RAM (the marks).
+    /// The parser keeps the table and the RAM inside the 64 KB space (`entries` x the entry width
+    /// past the table's address, the bits or records past the RAM's), so no offset wraps.
     pub fn read(&self, cpu: &Cpu) -> Vec<StoredCode> {
         let (Some(at), RamLoc::Value { addr: ram, .. }) = (self.table.at(), &self.ram.loc) else { return Vec::new() };
-        let w = self.entry_width();
-        let entry = |i: usize| -> u16 {
-            let a = at.offset(i as u16 * w);
-            if w == 1 { u16::from(cpu.bus.rom_at(a)) } else { u16::from_le_bytes([cpu.bus.rom_at(a), cpu.bus.rom_at(a.offset(1))]) }
+        let w = u32::from(self.entry_width());
+        let n = self.entries.min(self.table.count);
+        let near = |base: u16, off: u32| u16::try_from(u32::from(base) + off).ok();
+        let entry = |i: usize| -> Option<u16> {
+            let a = near(at.addr, i as u32 * w)?;
+            let a = crate::addr::Addr { bank: at.bank, addr: a };
+            Some(if w == 1 { u16::from(cpu.bus.rom_at(a)) } else { u16::from_le_bytes([cpu.bus.rom_at(a), cpu.bus.rom_at(a.offset(1))]) })
         };
         let marked = |i: usize| match self.layout {
-            StoredLayout::Bits => cpu.bus.peek8(ram.wrapping_add((i / 8) as u16)) >> (i % 8) & 1 == 1,
-            StoredLayout::Records { bytes, mask } => cpu.bus.peek8(ram.wrapping_add((i * bytes as usize) as u16)) & mask != 0,
+            StoredLayout::Bits => near(*ram, i as u32 / 8).is_some_and(|a| cpu.bus.peek8(a) >> (i % 8) & 1 == 1),
+            StoredLayout::Records { bytes, mask } => near(*ram, i as u32 * u32::from(bytes)).is_some_and(|a| cpu.bus.peek8(a) & mask != 0),
         };
-        (0..self.table.count.max(1)).filter(|&i| marked(i)).filter_map(|i| self.format.code(entry(i)).map(|code| StoredCode { index: i, code })).collect()
+        (0..n).filter(|&i| marked(i)).filter_map(|i| entry(i).and_then(|v| self.format.code(v)).map(|code| StoredCode { index: i, code })).collect()
     }
 }
 
@@ -4973,7 +4981,7 @@ impl<'t> Walker<'t> {
         let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "code_format", "vip", "fast_digit_order"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order"], false);
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -5003,6 +5011,7 @@ impl<'t> Walker<'t> {
         let st_format = st_str(self, "code_format", &["decimal", "obd2"]);
         let st_record_bytes = if stt.get("stored_record_bytes").is_some() { self.field_int("self_test", stt, stline, "stored_record_bytes", 1, 8) } else { None };
         let st_mask = if stt.get("stored_mask").is_some() { self.field_int("self_test", stt, stline, "stored_mask", 1, 255) } else { None };
+        let st_count = if stt.get("stored_count").is_some() { self.field_int("self_test", stt, stline, "stored_count", 1, 0xFFFF) } else { None };
         let records = st_layout.as_deref() == Some("records");
         if records != (st_record_bytes.is_some() && st_mask.is_some()) || st_record_bytes.is_some() != st_mask.is_some() {
             self.add("self_test.stored_layout", line_of(stt, "stored_layout").unwrap_or(stline), "stored_record_bytes and stored_mask go with stored_layout \"records\", both of them");
@@ -5971,10 +5980,9 @@ impl<'t> Walker<'t> {
             None
         };
         // The stored codes (EEC-V V4f): the table's entries are bytes for decimal codes, words for
-        // OBD-II ones; the RAM covers every entry (a bit, or a record, each).
-        let obd = if has(Capability::Obd) {
-            let c = Capability::Obd;
-            need(self, c, st_code_table.is_some() && st_stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
+        // OBD-II ones; the RAM covers every entry (a bit, or a record, each); both lie inside the
+        // 64 KB space. Checked wherever the two are named, and built with the capability.
+        let stored = {
             let table = st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned();
             let ram_e = st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned();
             let format = if st_format.as_deref() == Some("obd2") { CodeFormat::Obd2 } else { CodeFormat::Decimal };
@@ -5984,23 +5992,38 @@ impl<'t> Walker<'t> {
             };
             match (table, ram_e) {
                 (Some(table), Some(ram_e)) => {
-                    let want_width = if format == CodeFormat::Obd2 { Width::Word } else { Width::Byte };
-                    need(self, c, table.addr.is_some() && table.width == Some(want_width), format!("self_test.code_table naming a {} array with an address (code_format {})", if want_width == Width::Word { "word" } else { "byte" }, format.name()));
-                    let bytes = match &ram_e.loc {
-                        RamLoc::Value { width: Width::Byte, .. } => Some(ram_e.count.max(1)),
-                        RamLoc::Value { width: Width::Word, .. } => Some(2 * ram_e.count.max(1)),
-                        _ => None,
+                    let at = |k: &str| line_of(stt, k).unwrap_or(stline);
+                    let w: usize = if format == CodeFormat::Obd2 { 2 } else { 1 };
+                    if table.addr.is_none() || table.width != Some(if w == 2 { Width::Word } else { Width::Byte }) {
+                        self.add("self_test.code_table", at("code_table"), format!("names a {} array with an address (code_format {})", if w == 2 { "word" } else { "byte" }, format.name()));
+                    }
+                    let entries = st_count.map_or(table.count, |c| c as usize);
+                    if entries > table.count {
+                        self.add("self_test.stored_count", at("stored_count"), format!("at most the table's {} entries", table.count));
+                    }
+                    if table.addr.is_some_and(|a| a as usize + table.count * w > 0x10000) {
+                        self.add("self_test.code_table", at("code_table"), "the table runs past 0xFFFF");
+                    }
+                    let (bytes, start) = match &ram_e.loc {
+                        RamLoc::Value { addr, width: Width::Byte, .. } => (Some(ram_e.count), *addr as usize),
+                        RamLoc::Value { addr, width: Width::Word, .. } => (Some(2 * ram_e.count), *addr as usize),
+                        _ => (None, 0),
                     };
-                    let entries = table.count.max(1);
                     let needs = match layout {
                         StoredLayout::Bits => entries.div_ceil(8),
                         StoredLayout::Records { bytes, .. } => entries * bytes as usize,
                     };
-                    need(self, c, bytes.is_some_and(|b| b >= needs), format!("self_test.stored_codes naming a byte or word array of at least {needs} bytes (one {} for each of the table's {entries} entries)", if layout == StoredLayout::Bits { "bit" } else { "record" }));
-                    Some(StoredCodes { table, ram: ram_e, layout, format })
+                    if !bytes.is_some_and(|b| b >= needs && start + b <= 0x10000) {
+                        self.add("self_test.stored_codes", at("stored_codes"), format!("names a byte or word array of at least {needs} bytes below 0x10000 (one {} for each of {entries} entries)", if layout == StoredLayout::Bits { "bit" } else { "record" }));
+                    }
+                    Some(StoredCodes { table, ram: ram_e, layout, format, entries })
                 }
                 _ => None,
             }
+        };
+        let obd = if has(Capability::Obd) {
+            need(self, Capability::Obd, stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
+            stored
         } else {
             None
         };

@@ -884,12 +884,16 @@ but `fuel_in_sync`.
 | `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
 | `code_table` | `scalar.<id>`: an array with an address, bytes (decimal codes) or words (`code_format = "obd2"`) | with `obd` | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>`: a byte or word array covering every table entry (a bit or a record each) | with `obd` | `"ram.stored_codes"` |
-| `stored_layout` | field, `v` = `"bits"` or `"records"` (EEC-V V4f) | optional (absent: `"bits"`, entry n at bit n % 8 of byte n / 8) | absent. FTE1, CBR2, NGIC9: `"records"` |
+| `stored_layout` | field, `v` = `"bits"` or `"records"` (EEC-V V4f) | optional (absent: `"bits"`, entry n at bit n % 8 of byte n / 8; that order is provisional, GUFB's bit order not being traced) | absent. FTE1, CBR2, NGIC9: `"records"` |
+| `stored_count` | field, 1 up to the table's count: how many entries, from the first, can be stored | optional (absent: the whole table) | NGIC9: 65 (entries 65-101 are self-test results only) |
 | `stored_record_bytes`, `stored_mask` | fields, 1-8 and 1-255: each entry's record size, and the bits of its first byte that mean stored | both, exactly with `"records"` | FTE1 and CBR2: 2 and 0x20; NGIC9: 2 and 0x02 |
 | `code_format` | field, `v` = `"decimal"` (a byte, the code in decimal) or `"obd2"` (a word: bits 15-14 the letter P, C, B or U, then four hex digits, the first of two bits: 0x0117 = P0117) | optional (absent: `"decimal"`) | absent. The EEC-V ledgers: `"obd2"` |
 | `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the VIP bits through `[phase] predicates` (`koeo`, `koer`; §4.17) | `"ram.vip"` |
 | `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
 
+- Wherever `code_table` and `stored_codes` are both named, with or without `obd`, the table must be
+  an array of the format's width with an address, the RAM must cover every entry (a bit or a
+  record each), and both must end below 0x10000 (Fable's V4f review).
 - The STO pulse timing windows (`sto.rs` `PulseClass`) stay in Rust as the decoder default.
   FACT for the A9L encoder; INFERENCE that other strategies share it. ANY1 (EDIS E4) fits them.
 - An LSO line is decoded from the LSO change log. An HSO line is decoded from its channel's

@@ -20,10 +20,20 @@ fn load(rel: &str) -> Option<Session> {
 }
 
 fn stored(s: &mut Session) -> Vec<String> {
+    entries(s).into_iter().map(|(_, c)| c).collect()
+}
+
+/// The stored codes with their table index.
+fn entries(s: &mut Session) -> Vec<(usize, String)> {
     match s.execute(Command::StoredCodes).unwrap().get("codes") {
-        Some(Value::List(l)) => l.iter().filter_map(|c| c.get("code").and_then(Value::as_str).map(str::to_string)).collect(),
+        Some(Value::List(l)) => l.iter().map(|c| (c.get("index").and_then(Value::as_i64).unwrap() as usize, c.get("code").and_then(Value::as_str).unwrap().to_string())).collect(),
         other => panic!("{other:?}"),
     }
+}
+
+/// The index `code` is stored at, if it is.
+fn index_of(s: &mut Session, code: &str) -> Option<usize> {
+    entries(s).into_iter().find(|(_, c)| c == code).map(|(i, _)| i)
 }
 
 /// The table word of the entry whose record is at `record`: the strategy's own code for it.
@@ -47,9 +57,9 @@ fn stored_codes_after_a_fault_ngic9() {
     assert!(!before.contains(&"P0118".to_string()), "{before:?}");
     s.execute(Command::SetAd { channel: 8, counts: 1023 }).unwrap();
     run(&mut s, 20.0);
-    let after = stored(&mut s);
     assert_eq!(table_code(&s, 0x80A8, 0x0490, 0x049A), 0x0118, "the strategy's own table");
-    assert!(after.contains(&"P0118".to_string()), "{after:?}");
+    assert_eq!(index_of(&mut s, "P0118"), Some((0x049A - 0x0490) / 2), "read from record 0x049A");
+    assert_eq!(s.cpu().unwrap().bus.peek8(0x049A) & 0x02, 0x02, "the record's stored bit");
 }
 
 /// FTE1: ECT at the top rail with the PIP at 1000 rpm marks P0118 pending (record 0x0906) in the
@@ -74,8 +84,8 @@ fn stored_codes_after_a_fault_fte1() {
         s.execute(Command::WriteRam { addr: 0x075C + 256 * i as u16, bytes: chunk.to_vec() }).unwrap();
     }
     cycle(&mut s);
-    let second = stored(&mut s);
-    assert!(second.contains(&"P0118".to_string()), "stored in cycle two: {second:?}");
+    assert_eq!(index_of(&mut s, "P0118"), Some((0x0906 - 0x0900) / 2), "stored in cycle two, from record 0x0906: {:?}", stored(&mut s));
+    assert_eq!(index_of(&mut s, "P1000"), Some((0x09F2 - 0x0900) / 2));
 }
 
 /// CBR2: from blank KAM, 20 s stores its body codes and P1000 with no input (its analogue inputs
@@ -84,10 +94,14 @@ fn stored_codes_after_a_fault_fte1() {
 #[test]
 fn stored_codes_after_a_fault_cbr2() {
     let Some(mut s) = load(CBR2) else { return };
-    run(&mut s, 20.0);
-    let codes = stored(&mut s);
-    for want in ["B1602", "B1213", "B1342", "P1000"] {
-        assert!(codes.contains(&want.to_string()), "{want} in {codes:?}");
+    run(&mut s, 1.0);
+    assert_eq!(stored(&mut s), Vec::<String>::new(), "blank at first");
+    run(&mut s, 19.0);
+    for (want, word) in [("B1602", 0x9602), ("B1213", 0x9213), ("B1342", 0x9342), ("P1000", 0x1000)] {
+        let i = index_of(&mut s, want).unwrap_or_else(|| panic!("{want} in {:?}", stored(&mut s)));
+        let record = 0x0900 + 2 * i as u16;
+        assert_eq!(table_code(&s, 0x8CD2, 0x0900, record), word, "{want}: the strategy's own table word");
+        assert_eq!(s.cpu().unwrap().bus.peek8(record) & 0x20, 0x20, "{want}: record 0x{record:04X}'s stored bit");
     }
 }
 

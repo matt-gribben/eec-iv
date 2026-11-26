@@ -2542,6 +2542,12 @@ Built on `eecv-v4` (2026-11-26), on V4-R item 6's trace
   after 20 s (B1602 B1213 B1342 P1000). Shot 138 is owed to the macOS harness. FTE1's second cycle
   carries the whole uncleared span (0x075C-0x0BFF): the records alone did not store P0118. The masks
   are decimal in the ledgers (the TOML reader takes no hex).
+- **Fable's review**, fixed: the table and the stored-code RAM must end below 0x10000 and the read
+  is done in 32 bits (a large `count` could wrap or panic); the checks run wherever the two keys are
+  named, with or without `obd`; `stored_count` bounds the stored entries (NGIC9: 65, its last 37
+  are self-test results only); the tests tie each code to its record's index, CBR2's start blank
+  and check the strategy's table words and the stored bits; a test reads GUFB's bits layout on its
+  own image (the bit order stays provisional for GUFB).
 
 - **Goal.** D1 reads stored codes from the profile's code table (`[self_test] code_table`/
   `stored_codes`, E4 S3's keys), a third code source beside E4's `sto_line` LSO and HSO.
