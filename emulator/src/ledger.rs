@@ -142,10 +142,11 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
         ],
     ),
     // Pats is read since V4d (the immobiliser route; the lamp and the key read the session's
-    // info); Obd from V4f (stored codes) and Hlos from V4e (limp-home).
+    // info), Hlos since V4e (the fault and the lamps; the plant's limp-home is the DUCE's own,
+    // whatever the ledger); Obd from V4f (stored codes).
     (Capability::Pats, &["session pats route", "ui PATS lamp", "ui key transponder"]),
     (Capability::Obd, &[]),
-    (Capability::Hlos, &[]),
+    (Capability::Hlos, &["session stop_hlos_writes", "ui HLOS lamp", "ui HLOS writes stopped"]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
@@ -221,10 +222,6 @@ impl AnalogIn {
         }
     }
 }
-
-/// The DUCE's register block: channel `n`'s period word at `DUCE_BASE + 4n` (written as the
-/// period less one) and its high-time word two bytes on.
-pub const DUCE_BASE: u16 = 0x0940;
 
 impl Pin {
     pub fn parse(s: &str) -> Result<Pin, String> {
@@ -322,13 +319,14 @@ impl Pin {
         bus.x65.as_deref().and_then(|x| x.dev_channels.get(&(addr, ch))).map_or(0.0, |&d| f64::from(d) / 255.0)
     }
 
-    /// DUCE channel `n`'s duty from its registers: the high time over the period (the period
-    /// word holds the period less one; FACT, VET1 run `duce_isc`: Rb2 x 0x0682 / 32768 lands in
-    /// 0x0942 with 0x0681 in 0x0940), 0 with no period, at most 1.
+    /// DUCE channel `n`'s duty from its registers ([`crate::companion::DuceView::dco_duty`]): the
+    /// high time over the period (the period word holds the period less one; FACT, VET1 run
+    /// `duce_isc`: Rb2 x 0x0682 / 32768 lands in 0x0942 with 0x0681 in 0x0940), 0 with no period
+    /// or no DUCE, at most 1.
     pub fn duce_duty(bus: &Bus, n: u8) -> f64 {
-        let base = DUCE_BASE + 4 * u16::from(n);
-        let period = f64::from(bus.peek16(base)) + 1.0;
-        (f64::from(bus.peek16(base + 2)) / period).min(1.0)
+        // The machine's DUCE: 0x0940 on an 8061, the 8065's window at 0x0F40 (V4e), HLOS's
+        // outputs while it is on.
+        bus.duce().map_or(0.0, |d| d.dco_duty(n))
     }
 }
 

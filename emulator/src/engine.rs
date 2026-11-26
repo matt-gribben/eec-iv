@@ -30,7 +30,7 @@ use crate::defs::{EngineFileError, PlantDef};
 use crate::harness::{BenchPlant, InputModel};
 use crate::ledger::{AnalogIn, EngineProfile, LedgerRef, Pin, StrategyLedger};
 use crate::ignition::{Crank, EdisVariant, EngineGeometry, Faults, IgnOut, Ignition, IgnitionKind, IgnitionStatus, Line, Moment, SparkOut, TfiParams, Window};
-use crate::periph::{DEFAULT_STATES_PER_SECOND, HSO_EDGE_RING, HsoEdgeRing, HsoPinRecord};
+use crate::periph::{DEFAULT_STATES_PER_SECOND, HSO_EDGE_RING, HsoEdge, HsoEdgeRing, HsoPinRecord};
 use crate::power::Supply;
 use std::collections::VecDeque;
 use std::ops::{Index, IndexMut};
@@ -1143,6 +1143,72 @@ fn mixture_efficiency(lam: f64, running: bool) -> f64 {
     }
 }
 
+/// The DUCE's HLOS injector output (EEC-V V4e, D15): in HLOS a retriggerable pulse of the
+/// width register's length from each PIP rising edge (io-timing.md §2.10, HWREF PDF 402, 422),
+/// kept as an HSO pin is (a record and an edge ring), so the injector reading takes it as it
+/// takes a channel. The board drives every injector from it in HLOS (INFERENCE: the HLOS INJ PW
+/// pin's wiring is not traced).
+#[derive(Clone, Debug, Default)]
+struct HlosInjector {
+    record: HsoPinRecord,
+    ring: HsoEdgeRing,
+    high: bool,
+    /// Pulses due, (start, end), in order; at most [`HLOS_INJ_QUEUE`].
+    due: VecDeque<(u64, u64)>,
+    /// Per injector signal: the record's clears and high states already counted.
+    seen: Vec<(u64, u64)>,
+    /// HLOS was on at the last measurement (the counters are re-attached on a change).
+    on: bool,
+}
+
+/// States from a PIP rising edge to the HLOS injector pulse: the middle of the pin table's 9-27
+/// (io-timing.md §2.10, C19).
+const HLOS_INJ_LATENCY: u64 = 18;
+
+/// HLOS injector pulses held ahead (PIP edges are scheduled one physics step ahead).
+const HLOS_INJ_QUEUE: usize = 64;
+
+impl HlosInjector {
+    /// A PIP rising edge at `at` with the width register at `width` states: a pulse starts, or
+    /// one under way (or due) is stretched to end `width` after this edge's start.
+    fn trigger(&mut self, at: u64, width: u64) {
+        if width == 0 {
+            return;
+        }
+        let start = at + HLOS_INJ_LATENCY;
+        // Retriggered: an edge before the pulse ends stretches it.
+        if let Some(last) = self.due.back_mut().filter(|last| start <= last.1) {
+            last.1 = last.1.max(start + width);
+        } else if self.due.len() < HLOS_INJ_QUEUE {
+            self.due.push_back((start, start + width));
+        }
+    }
+
+    /// The pin's edges up to `now` into the record and the ring.
+    fn advance(&mut self, now: u64) {
+        while let Some(&(start, end)) = self.due.front() {
+            if !self.high {
+                if start > now {
+                    break;
+                }
+                self.high = true;
+                self.record.sets += 1;
+                self.record.last_set = start;
+                self.ring.push(HsoEdge { state: start, high: true });
+            }
+            if end > now {
+                break;
+            }
+            self.due.pop_front();
+            self.high = false;
+            self.record.clears += 1;
+            self.record.high_states += end.saturating_sub(self.record.last_set);
+            self.record.last_clear = end;
+            self.ring.push(HsoEdge { state: end, high: false });
+        }
+    }
+}
+
 /// The engine simulator. Includes the profile's bench models (OCC and the fuel-pump monitor).
 #[derive(Clone)]
 pub struct EngineSim {
@@ -1195,6 +1261,8 @@ pub struct EngineSim {
     fuel_step: PerBank,
     /// Bank-fire bookkeeping, one per injector signal (in `IoMap::inj_hso` order).
     pulse_logs: Vec<PulseLog>,
+    /// The DUCE's HLOS injector pin, which feeds every injector in HLOS (V4e).
+    hlos_inj: HlosInjector,
     /// Steps at which an injector signal's edge ring had overwritten edges not yet read, so its
     /// pulses were split evenly from the record's totals instead (D12; not expected at 1 ms).
     pulse_overruns: u64,
@@ -1275,6 +1343,7 @@ impl EngineSim {
             attached: false,
             fuel_step: PerBank::new(banks),
             pulse_logs: vec![PulseLog::default(); injectors],
+            hlos_inj: HlosInjector { seen: vec![(0, 0); injectors], ..HlosInjector::default() },
             pulse_overruns: 0,
             am_on: false,
             speed_ms: 0.0,
@@ -1677,6 +1746,14 @@ impl EngineSim {
     /// Puts the ignition's output into the machine (PIP and IDM edges) and the engine (firings).
     /// The camshaft signal is scheduled beside it ([`cid_edges`]).
     fn apply_ignition(&mut self, cpu: &mut Cpu) {
+        // In HLOS the DUCE's injector pulse follows the PIP's rising edges (the same wire).
+        if let Some(width) = cpu.bus.duce().filter(|d| d.hlos_active()).map(|d| d.hlos_inj_states()) {
+            for &(at, line, level) in &self.ign_out.edges {
+                if line == Line::Pip && level {
+                    self.hlos_inj.trigger(at, width);
+                }
+            }
+        }
         let p = &mut cpu.bus.periph;
         for &(at, line, level) in &self.ign_out.edges {
             let pin = match line {
@@ -1717,7 +1794,6 @@ impl EngineSim {
         let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults, sps };
         self.ignition.measure(so, &self.crank, &self.cfg.geometry, m, &mut self.ign_out);
         self.apply_ignition(cpu);
-        let p = &mut cpu.bus.periph;
         // Injectors: each injector's pin is read as openings ([`openings`]): high segments
         // merged where the gap between them is shorter than a quarter of the dead time (the
         // needle does not close), each charged one dead time, at the injector's two-slope flow.
@@ -1743,6 +1819,26 @@ impl EngineSim {
         // `injector_cylinders` every pulse weighted by its age ([`PulseLog::cycle_grams`]).
         let held = self.cfg.ledger.clone();
         let prof = held.engine();
+        // HLOS (V4e): every injector follows the DUCE's HLOS pin instead of its own channel. On a
+        // change of source the counters are attached to the new one, so pulses of the other are
+        // not charged as fuel.
+        let hlos = cpu.bus.duce().is_some_and(|d| d.hlos_active());
+        let p = &mut cpu.bus.periph;
+        self.hlos_inj.advance(now);
+        if hlos != self.hlos_inj.on {
+            self.hlos_inj.on = hlos;
+            for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
+                let (r, ring) = if hlos { (&self.hlos_inj.record, &self.hlos_inj.ring) } else { (&p.hso_records[ch as usize], &p.hso_edges[ch as usize]) };
+                if hlos {
+                    self.hlos_inj.seen[cyl] = (r.clears, r.high_states);
+                } else {
+                    self.seen_clears[ch as usize] = r.clears;
+                    self.seen_high[ch as usize] = r.high_states;
+                }
+                self.pulse_logs[cyl] = PulseLog::at(ring);
+            }
+        }
+        let hlos_pin = hlos.then(|| (self.hlos_inj.record, self.hlos_inj.ring, self.hlos_inj.high));
         let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
@@ -1752,33 +1848,48 @@ impl EngineSim {
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
         for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
             let bank = self.cfg.io.injector_bank(cyl);
-            let r = p.hso_records[ch as usize];
             let ch = ch as usize;
-            let pulses = r.clears - self.seen_clears[ch];
-            let high = r.high_states - self.seen_high[ch];
+            // The injector's source: its HSO channel, or the HLOS pin in HLOS.
+            let (r, ring, level) = match &hlos_pin {
+                Some((r, ring, level)) => (*r, ring, *level),
+                None => (p.hso_records[ch], &p.hso_edges[ch], p.hso_pins >> ch & 1 == 1),
+            };
+            let (seen_clears, seen_high) = if hlos { self.hlos_inj.seen[cyl] } else { (self.seen_clears[ch], self.seen_high[ch]) };
+            let pulses = r.clears - seen_clears;
+            let high = r.high_states - seen_high;
             if pulses != 0 {
                 self.out.inj_pulses += pulses;
-                self.seen_clears[ch] = r.clears;
                 self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / sps * 1e3;
             }
+            if hlos {
+                self.hlos_inj.seen[cyl] = (r.clears, r.high_states);
+            } else {
+                self.seen_clears[ch] = r.clears;
+                self.seen_high[ch] = r.high_states;
+            }
             open += high;
-            self.seen_high[ch] = r.high_states;
-            let (pin_high, _) = p.hso_edges[ch].high_between(now.saturating_sub(duty_window), now);
+            let (pin_high, _) = ring.high_between(now.saturating_sub(duty_window), now);
             inj_duty = inj_duty.max((pin_high as f64 / duty_window as f64).min(1.0));
             // The pin's openings (`None` with no edges held, or the engine stopped).
-            let ops = if self.state.rpm > 0.0 { openings(&p.hso_edges[ch], (dead / 4.0 * sps).max(0.0) as u64) } else { None };
-            if let Some(cylinders) = &prof.inj_cylinders {
+            let ops = if self.state.rpm > 0.0 { openings(ring, (dead / 4.0 * sps).max(0.0) as u64) } else { None };
+            // Bank fire: `[plant] injector_cylinders`, or HLOS (every injector pulses on every PIP,
+            // each feeding its own cylinder).
+            let fed = match &prof.inj_cylinders {
+                Some(cylinders) => Some(cylinders[cyl] as f64),
+                None => hlos.then_some(1.0),
+            };
+            if let Some(fed) = fed {
                 let cfg = &self.cfg;
                 let grams = |width: u64| cfg.injector_grams((width as f64 / sps - dead).max(0.0));
                 let log = &mut self.pulse_logs[cyl];
-                if !log.read(&p.hso_edges[ch], &r, pulses, high, grams) {
+                if !log.read(ring, &r, pulses, high, grams) {
                     self.pulse_overruns += 1;
                 }
                 let per_cycle = match &ops {
                     Some(ops) => bank_grams(ops, now, cycle, sps, dead, cfg.injector_gps, &|t| cfg.injector_grams(t)),
                     None => log.cycle_grams(now, cycle),
                 };
-                self.fuel_step[bank] += cylinders[cyl] as f64 * per_cycle; // per engine cycle
+                self.fuel_step[bank] += fed * per_cycle; // per engine cycle
                 continue;
             }
             // A pulse that came out of the injector's rhythm fed the same intake event as the one
@@ -1789,7 +1900,7 @@ impl EngineSim {
             // at a time, as before.
             let cfg = &self.cfg;
             let log = &mut self.pulse_logs[cyl];
-            if !log.read(&p.hso_edges[ch], &r, pulses, high, |width| cfg.injector_grams((width as f64 / sps - dead).max(0.0))) {
+            if !log.read(ring, &r, pulses, high, |width| cfg.injector_grams((width as f64 / sps - dead).max(0.0))) {
                 self.pulse_overruns += 1;
             }
             if let Some(ops) = &ops {
@@ -1799,7 +1910,7 @@ impl EngineSim {
             }
             let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
             // An injector held open for a whole cycle flows for the whole cycle: static, not cut.
-            let held_open = p.hso_pins >> ch & 1 == 1 && (now.saturating_sub(r.last_set) as f64) >= cycle;
+            let held_open = level && (now.saturating_sub(r.last_set) as f64) >= cycle;
             if held_open {
                 self.fuel_step[bank] += self.cfg.injector_grams((cycle / sps - dead).max(0.0)); // per engine cycle
             } else if recent {
@@ -2487,6 +2598,25 @@ fn bank_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static
 mod tests {
 
     // ---- Injector openings (two reviews of the per-pulse rules, boost B3 follow-up) ----
+
+    /// V4e: the DUCE's HLOS injector pulse starts 18 states after a PIP rising edge, an edge
+    /// before it ends stretches it (retriggered), and an edge after it starts a new one.
+    #[test]
+    fn hlos_injector_pulses_retrigger() {
+        let mut h = super::HlosInjector::default();
+        h.trigger(0, 100);
+        h.trigger(60, 100);
+        h.trigger(400, 100);
+        h.advance(50);
+        assert!(h.high && h.record.sets == 1 && h.record.last_set == 18);
+        h.advance(300);
+        assert_eq!((h.high, h.record.clears, h.record.last_clear, h.record.high_states), (false, 1, 178, 160), "one pulse, stretched");
+        h.advance(1000);
+        assert_eq!((h.record.sets, h.record.clears, h.record.last_set, h.record.last_clear), (2, 2, 418, 518), "a new pulse");
+        h.trigger(2000, 0);
+        h.advance(3000);
+        assert_eq!(h.record.sets, 2, "no width, no pulse");
+    }
 
     /// A ring of HSO edges from (state, high) pairs.
     fn ring(edges: &[(u64, bool)]) -> crate::periph::HsoEdgeRing {

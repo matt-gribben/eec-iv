@@ -157,3 +157,58 @@ fn cam_pulse_once_per_cycle() {
     }
     assert!((19..=21).contains(&rises), "{rises} cam rises in a second at 2400 rpm");
 }
+
+/// FTE1 warm at idle on the engine plant, 3 s after its start (no dyno hold).
+fn idling() -> Option<Session> {
+    let mut s = fte1()?;
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n".into()), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    Some(s)
+}
+
+/// V4e: the DUCE's PWM reaches the plant on an 8065. FTE1 writes its DCO periods into the 8065's
+/// DUCE window (0x0F40: DCO0's period 0x0682 - 1 from 8:FB38, rom-evidence: fte1-engine-profile.md
+/// line 145), and the plant's idle-air input (FTE1's placeholder on `dco:0`) is that channel's
+/// width over its period; a word written where an 8061 keeps its DUCE (0x0940) does not move it.
+#[test]
+fn duce_pwm_reaches_the_plant() {
+    let Some(mut s) = idling() else { return };
+    let bus = |s: &Session, a: u16| s.cpu().unwrap().bus.peek16(a);
+    assert_eq!(bus(&s, 0x0F40), 0x0681, "the ROM wrote DCO0's period into the 8065 window");
+    // A width of its own, so the duty is not the ROM's (whose role is not traced) or zero.
+    s.execute(Command::WriteRam { addr: 0x0F42, bytes: 0x0341u16.to_le_bytes().to_vec() }).ok();
+    s.execute(Command::WriteRam { addr: 0x0942, bytes: vec![0, 0] }).unwrap();
+    let want = |s: &Session| f64::from(bus(s, 0x0F42)) / (f64::from(bus(s, 0x0F40)) + 1.0);
+    let duty = eec_emu::ledger::Pin::duce_duty(&s.cpu().unwrap().bus, 0);
+    assert!(want(&s) > 0.0 && (duty - want(&s)).abs() < 1e-9, "duty {duty}, registers {}", want(&s));
+    assert!(!s.cpu().unwrap().bus.duce().unwrap().hlos_active());
+}
+
+/// V4.3 (D15): with the HLOS count writes stopped FTE1's DUCE runs out (0x29AB cycles, about
+/// 32 ms at 6 MHz) and enters HLOS: the plant's injectors take the DUCE's HLOS pulse (its width
+/// register, 0x0BB8 DUCE cycles = 9.0 ms) from the PIP and its idle air the HLOS ISC registers.
+/// The engine itself is not asserted on (the pulse is the DUCE's, and which injectors it drives
+/// is INFERENCE).
+#[test]
+fn stopping_the_hlos_writes_enters_hlos() {
+    let Some(mut s) = idling() else { return };
+    assert_eq!(s.hlos(), Some((false, false)));
+    s.execute(Command::StopHlosWrites { on: true }).unwrap();
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.2))).unwrap();
+    assert_eq!(s.hlos(), Some((true, true)), "the countdown ran out");
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.8))).unwrap();
+    let (width, isc) = {
+        let d = s.cpu().unwrap().bus.duce().unwrap();
+        (d.hlos_inj_states() as f64 / s.cpu().unwrap().states_per_second() as f64 * 1e3, d.dco_duty(0))
+    };
+    assert!((width - 9.0).abs() < 0.01, "FTE1's HLOS injector width 0x0BB8 cycles: {width} ms");
+    let e = s.engine().unwrap();
+    for pw in &e.out.inj_pw_ms {
+        assert!((pw - width).abs() < 0.05, "every injector takes the HLOS pulse: {:?} against {width}", e.out.inj_pw_ms);
+    }
+    assert!(isc > 0.9 && (e.out.isc_duty - isc).abs() < 0.05, "idle air at the HLOS ISC ratio {isc}: {}", e.out.isc_duty);
+    // A reset leaves HLOS; the fault stays, so it is entered again.
+    s.execute(Command::Reset).unwrap();
+    assert_eq!(s.hlos(), Some((false, true)));
+}

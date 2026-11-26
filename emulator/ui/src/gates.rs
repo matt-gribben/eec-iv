@@ -33,11 +33,13 @@ pub enum Control {
     KeySwitch,
     /// The PATS lamp and the key's transponder choice (EEC-V V4d).
     Pats,
+    /// The HLOS lamps and the "HLOS writes stopped" fault switch (EEC-V V4e).
+    Hlos,
 }
 
 impl Control {
     #[cfg(test)]
-    pub const ALL: [Control; 12] = [
+    pub const ALL: [Control; 13] = [
         Control::VehicleBench,
         Control::VehicleEngine,
         Control::Start,
@@ -50,6 +52,7 @@ impl Control {
         Control::StiSwitch,
         Control::KeySwitch,
         Control::Pats,
+        Control::Hlos,
     ];
 
     /// The capability the control needs.
@@ -61,6 +64,7 @@ impl Control {
             Control::KeyCycle | Control::KeySwitch => Capability::KeyCycle,
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => Capability::SelfTest,
             Control::Pats => Capability::Pats,
+            Control::Hlos => Capability::Hlos,
         }
     }
 }
@@ -248,14 +252,17 @@ mod tests {
             Control::KeyCycle | Control::KeySwitch => "No key-cycle profile for this strategy",
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",
             Control::Pats => "No immobiliser profile for this strategy",
+            Control::Hlos => "No limp-home profile for this strategy",
         };
         let gufb = &crate::test_library::gufb().profile;
         for c in Control::ALL {
             assert_eq!(gate(c, true, false, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
-            // GUFB (EEC-IV) has every control's capability but PATS, which it names first.
-            assert_eq!(gate(c, false, true, Some(gufb)), Err(if c == Control::Pats { want(c) } else { UNKNOWN_STRATEGY }), "{c:?}");
-            assert_eq!(gate(c, true, true, Some(gufb)), if c == Control::Pats { Err(want(c)) } else { Ok(()) }, "{c:?}");
+            // GUFB (EEC-IV) has every control's capability but PATS and HLOS (EEC-V's), which it
+            // names first.
+            let eecv = matches!(c, Control::Pats | Control::Hlos);
+            assert_eq!(gate(c, false, true, Some(gufb)), Err(if eecv { want(c) } else { UNKNOWN_STRATEGY }), "{c:?}");
+            assert_eq!(gate(c, true, true, Some(gufb)), if eecv { Err(want(c)) } else { Ok(()) }, "{c:?}");
             // A matched strategy with no profile (an EEC-V group) names the capability.
             assert_eq!(gate(c, false, true, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, true, true, None), Err(want(c)), "{c:?}");

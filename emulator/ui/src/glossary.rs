@@ -504,6 +504,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ecu.Sequential", "Sequential fuel\nThe ECU fires each injector in turn, timed to its cylinder."),
     // 00-index/GLOSSARY.md (Closed loop)
     ("ecu.Closed loop", "Closed loop\nFuel trimmed by the exhaust oxygen sensors."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md D15, V4e (io-timing.md §2.10)
+    ("ecu.HLOS", "Limp-home (HLOS)\nThe DUCE's countdown ran out: it drives idle air and the injectors itself."),
     // 00-index/GLOSSARY.md (PIP); 05-hardware-io/engine-sim-a9l.md §1
     ("veh.PIP", "Profile ignition pickup\nThe crank position pulse; here a generator at this engine speed."),
     // emulator/ui/src/panels/engine.rs
@@ -552,6 +554,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4c (the cam line)
     ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md D15 (the HLOS count writes dropped)
+    ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the module's countdown writes, so it falls into limp-home."),
     // 05-hardware-io/edis.md (coil packs)
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs
@@ -664,6 +668,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("lamp.SELF-TEST", "Self-test\nThe self-test input is grounded."),
     // emulator/ui/src/panels/engine.rs
     ("lamp.DYNO", "Dyno\nThe dyno holds RPM and road speed."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4e (the DUCE's HLOS state)
+    ("lamp.HLOS", "Limp-home\nThe module stopped servicing the DUCE, which now runs idle air and fuel."),
     // ------------------------------------------------------------------- phase strip
     // emulator/src/phase.rs (read, step 1: no VPWR)
     ("phase.Unpowered", "Unpowered\nThe ECU has no VPWR; nothing runs."),
@@ -1438,6 +1444,8 @@ mod tests {
         ("Vehicle", "Start", "veh.Start"),
         ("Vehicle", "Stall", "veh.Stall"),
         ("Vehicle", "Transponder", "key.Transponder"),
+        ("Vehicle", "HLOS", "ecu.HLOS"),
+        ("Vehicle", "HLOS writes stopped", "switch.HLOS writes stopped"),
         ("Vehicle and Dashboard phase strip", "PATS", "lamp.PATS"),
         ("Vehicle", "VPWR", "key.VPWR"),
         ("Vehicle", "key, while a routine runs", "tb.Key"),
@@ -1567,6 +1575,8 @@ mod tests {
         // The phase strip's badges, by key.
         keys.extend(crate::phase_strip::BADGES.iter().map(|b| b.1.to_string()));
         keys.extend(crate::key_switch::TRANSPONDERS.iter().map(|t| format!("transponder.{}", t.1)));
+        // The DUCE's lamp in the Vehicle header and its fault switch (V4e).
+        keys.extend(["ecu.HLOS".to_string(), switch_key("HLOS writes stopped")]);
         keys
     }
 

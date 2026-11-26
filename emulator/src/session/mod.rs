@@ -292,6 +292,8 @@ pub enum SessionError {
     NoChecksumLoop,
     /// The word is not one the checksum sums.
     NotSummed(Addr),
+    /// The strategy's ledger does not declare the capability the command needs.
+    Lacks { what: &'static str, cap: Capability },
 }
 
 impl std::fmt::Display for SessionError {
@@ -307,6 +309,7 @@ impl std::fmt::Display for SessionError {
             SessionError::Not8065(what) => write!(f, "{what}: the code checksum it keeps is an 8065 (EEC-V) image's"),
             SessionError::NoChecksumLoop => f.write_str("fix_checksum: no checksum loop found in the image's code"),
             SessionError::NotSummed(at) => write!(f, "fix_checksum: {at} is not an even word inside a range the checksum sums"),
+            SessionError::Lacks { what, cap } => write!(f, "{what}: the strategy's ledger does not declare `{}`", cap.name()),
         }
     }
 }
@@ -573,6 +576,7 @@ impl Session {
             Command::SetAd { channel, counts } => self.set_ad(channel, counts),
             Command::SetHsi { pins } => self.set_hsi(pins),
             Command::SetLsi { model } => self.set_lsi(model),
+            Command::StopHlosWrites { on } => self.stop_hlos_writes(on).map_err(String::from),
             Command::SetTransponder { transponder } => self.set_transponder(transponder),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
@@ -867,6 +871,7 @@ impl Session {
             if x.lsi_model() != old.lsi_model() {
                 x.set_lsi_model(old.lsi_model());
             }
+            x.hlos.writes_stopped = old.hlos.writes_stopped;
         }
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
@@ -1087,6 +1092,11 @@ impl Session {
         }
     }
 
+    /// The DUCE's HLOS state on an 8065: (entered, the write fault on); `None` on an 8061.
+    pub fn hlos(&self) -> Option<(bool, bool)> {
+        self.cpu()?.bus.x65.as_deref().map(|x| (x.hlos.entered, x.hlos.writes_stopped))
+    }
+
     /// The key's transponder.
     pub fn transponder(&self) -> crate::power::Transponder {
         self.transponder
@@ -1272,6 +1282,19 @@ impl Session {
             Value::Null
         };
         Ok(map([("channel", channel.into()), ("counts", counts.into()), ("applied", (!owned).into()), ("note", note)]))
+    }
+
+    /// The "HLOS writes stopped" fault (D15, V4e): the DUCE drops every HLOS count write, so its
+    /// countdown runs out and it enters HLOS. Needs `Capability::Hlos`. A host setting: a reset
+    /// keeps it.
+    // Gate: CONSUMERS[hlos] "session stop_hlos_writes".
+    pub(super) fn stop_hlos_writes(&mut self, on: bool) -> Result<Value, SessionError> {
+        if !self.img().ledger.as_ref().is_some_and(|l| l.profile.has(Capability::Hlos)) {
+            return Err(SessionError::Lacks { what: "stop_hlos_writes", cap: Capability::Hlos });
+        }
+        let x = self.st_mut().cpu.bus.x65.as_deref_mut().ok_or(SessionError::Not8065("stop_hlos_writes"))?;
+        x.hlos.writes_stopped = on;
+        Ok(map([("hlos_writes_stopped", on.into()), ("hlos", x.hlos.entered.into())]))
     }
 
     fn set_lsi(&mut self, model: LsiModel) -> Response {
@@ -1600,6 +1623,11 @@ impl RoutineHost for Session {
     }
     fn poll_slack_s(&self) -> f64 {
         ROUTINE_POLL_SLACK_S
+    }
+    fn stop_hlos_writes(&mut self, on: bool) -> Result<bool, String> {
+        let was = self.cpu().and_then(|c| c.bus.x65.as_deref()).is_some_and(|x| x.hlos.writes_stopped);
+        Session::stop_hlos_writes(self, on)?;
+        Ok(was)
     }
     fn engine(&mut self) -> Option<&mut EngineSim> {
         match &mut self.loaded.as_mut()?.state.plant {

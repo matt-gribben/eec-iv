@@ -92,6 +92,8 @@ struct Snap {
     mil: Option<bool>,
     /// Each dashboard lamp's disabled note ([`lamp_disabled`]), in `DASH_LAMPS` order.
     lamp_off: [Option<&'static str>; DASH_LAMPS.len()],
+    /// The DUCE is in limp-home (HLOS, EEC-V V4e).
+    hlos: bool,
     /// The ledger's blend over the selected table, as a line of text.
     blend: Option<String>,
     sti: bool,
@@ -289,8 +291,11 @@ impl Instruments {
                 // Gate: CONSUMERS[dashboard] "ui Dashboard": a role is missing only where the
                 // dashboard is on (the gate's own reason covers the rest).
                 let dash_on = m.gate(Control::Dashboard).is_ok();
-                DASH_LAMPS.map(|l| lamp_disabled(l, no_lamp, |r| dash_on && !m.reading_role(r)))
+                // Gate: CONSUMERS[hlos] "ui HLOS lamp" (the DUCE's state: no dashboard role).
+                let hlos_off = m.gate(Control::Hlos).err();
+                DASH_LAMPS.map(|l| if l == "HLOS" { hlos_off } else { lamp_disabled(l, no_lamp, |r| dash_on && !m.reading_role(r)) })
             },
+            hlos: m.hlos().is_some_and(|(on, _)| on),
             sti: m.inputs().sti_grounded,
             cells,
             points,
@@ -491,7 +496,7 @@ fn readout_off(label: &'static str, why: &'static str, t: &Tokens) -> Stateful<D
 }
 
 /// The dashboard's lamps, left to right.
-pub(crate) const DASH_LAMPS: [&str; 10] = ["CHECK ENGINE", "CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED", "RUN", "STALLED", "IGN LOS", "SELF-TEST", "DYNO"];
+pub(crate) const DASH_LAMPS: [&str; 11] = ["CHECK ENGINE", "CLOSED LOOP", "SEQUENTIAL", "CRANKING", "UNDERSPEED", "RUN", "STALLED", "IGN LOS", "SELF-TEST", "DYNO", "HLOS"];
 
 /// The dashboard lamps lit by one reading role of the dashboard profile (§4.13).
 const DASH_LAMP_ROLES: [(&str, &str); 4] = [("CLOSED LOOP", "closed_loop"), ("SEQUENTIAL", "fuel_in_sync"), ("CRANKING", "cranking"), ("UNDERSPEED", "underspeed")];
@@ -765,6 +770,7 @@ impl Instruments {
             (e.is_some_and(|e| e.ign_los), theme::Role::Error),
             (s.sti, theme::Role::Info),
             (e.is_some_and(|e| e.hold), theme::Role::Info),
+            (s.hlos, theme::Role::Error),
         ];
         let lamps = h_flex().w_full().h(px(DASH_LAMPS_H)).flex_none().justify_center().gap_1().children(DASH_LAMPS.iter().zip(lit).enumerate().map(|(i, (&label, (on, role)))| {
             // A lamp with no source (CHECK ENGINE with no lamp output, a role the profile leaves

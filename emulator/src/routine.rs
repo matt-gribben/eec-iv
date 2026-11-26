@@ -26,8 +26,8 @@
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
-//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off` (all
-//! six put back when the routine ends), `wait S`,
+//! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off`, `fault hlos-writes on|off` (all
+//! seven put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -288,6 +288,9 @@ pub enum Action {
     MapOpen(bool),
     /// `fault cam-open on|off`: the cam (CID) sensor open, its signal stopped (EEC-V V4c).
     CamOpen(bool),
+    /// `fault hlos-writes on|off`: the DUCE drops the strategy's HLOS count writes, so it enters
+    /// HLOS (EEC-V V4e, D15).
+    HlosWrites(bool),
     /// Coil `coil` (A = 0) open (true) or good.
     Coil { coil: u8, open: bool },
     Wait(f64),
@@ -521,7 +524,9 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 (Some("map-open"), Some("off")) => Action::MapOpen(false),
                 (Some("cam-open"), Some("on")) => Action::CamOpen(true),
                 (Some("cam-open"), Some("off")) => Action::CamOpen(false),
-                _ => return Err(err("fault: use 'fault wastegate-shut on|off', 'fault map-open on|off' or 'fault cam-open on|off'".into())),
+                (Some("hlos-writes"), Some("on")) => Action::HlosWrites(true),
+                (Some("hlos-writes"), Some("off")) => Action::HlosWrites(false),
+                _ => return Err(err("fault: use 'fault wastegate-shut on|off', 'fault map-open on|off', 'fault cam-open on|off' or 'fault hlos-writes on|off'".into())),
             },
             "coil" => {
                 let coil = match words.get(1).copied() {
@@ -636,6 +641,11 @@ pub trait RoutineHost {
     fn poll_slack_s(&self) -> f64 {
         0.0
     }
+    /// The "HLOS writes stopped" fault set to `on`; the setting before it. Refused on a host
+    /// without an 8065 or a strategy without the `hlos` capability.
+    fn stop_hlos_writes(&mut self, _on: bool) -> Result<bool, String> {
+        Err("no limp-home profile on this host".into())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -700,6 +710,8 @@ pub struct RoutineRun {
     /// (put back when it ends, so a stopped routine does not leave a wire pulled).
     faults_was: Option<Faults>,
     ignition_was: Option<IgnitionChoice>,
+    /// The HLOS write fault before the routine set it (put back when it ends).
+    hlos_was: Option<bool>,
 }
 
 impl RoutineRun {
@@ -719,6 +731,7 @@ impl RoutineRun {
             warmup_was: None,
             faults_was: None,
             ignition_was: None,
+            hlos_was: None,
         }
     }
 
@@ -774,6 +787,9 @@ impl RoutineRun {
         }
         if let (Some(i), Some(e)) = (self.ignition_was.take(), host.engine()) {
             e.ctl.ignition = i;
+        }
+        if let Some(on) = self.hlos_was.take() {
+            let _ = host.stop_hlos_writes(on);
         }
         self.status = status;
     }
@@ -990,6 +1006,16 @@ impl RoutineRun {
                 }
                 note(self, if open { "cam sensor open".into() } else { "cam sensor connected".into() });
             }
+            &Action::HlosWrites(on) => match host.stop_hlos_writes(on) {
+                Ok(was) => {
+                    self.hlos_was.get_or_insert(was);
+                    note(self, if on { "HLOS writes stopped".into() } else { "HLOS writes running".into() });
+                }
+                Err(e) => {
+                    self.push(t, line, LogKind::Fail, format!("fault hlos-writes: {e}"));
+                    return false;
+                }
+            },
             &Action::MapOpen(open) => {
                 if let Some(e) = host.engine() {
                     // A module that reads no MAP from the plant: the switch would do nothing.

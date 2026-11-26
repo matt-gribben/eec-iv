@@ -1,6 +1,6 @@
 //! The 8065's companion chips in the D8 windows (EEC-V build plan V2g): the DUCE's HLOS
-//! countdown (D15) and the EBC stub. The DUCE's duty-cycle outputs are read from the window's
-//! RAM as on the 8061 (`Pin::duce_duty`); their plant effect is V4e.
+//! countdown (D15) and the EBC stub. The DUCE's duty-cycle outputs and its HLOS outputs are read
+//! from the window's registers through [`DuceView`] (EEC-V V4e), on either processor.
 
 /// DUCE states per DUCE cycle: the HLOS count drops by one each cycle (FACT: HWREF Table 17-3,
 /// 17-3.7.1-2; a DUCE state is a machine state, the DUCE runs on the CPU's crystal, io-timing
@@ -28,9 +28,12 @@ pub struct Hlos {
     phase: u64,
     /// The last count the ROM wrote.
     pub last_written: u16,
-    /// Count writes accepted, and refused (locked or while zero).
+    /// Count writes accepted, and refused (locked, while zero, or dropped by the fault).
     pub writes: u64,
     pub refused: u64,
+    /// The "HLOS writes stopped" fault (D15, V4e): every count write is dropped, as when the CPU
+    /// stops servicing the DUCE. Kept by [`Hlos::reset`] (a host setting, not the chip's).
+    pub writes_stopped: bool,
 }
 
 impl Hlos {
@@ -39,6 +42,19 @@ impl Hlos {
         match (addr, v) {
             (0x0F62, 0xED) => self.keys |= 1,
             (0x0F6E, 0xCB) => self.keys |= 2,
+            (0x0F60 | 0x0F61, _) if self.keys == 3 && self.writes_stopped => {
+                // Dropped. A countdown that was never armed starts from the largest count, so the
+                // fault still ends in HLOS after a reset (INFERENCE: the reset value of the count
+                // is not given; HWREF gives 0xFFFF as the longest timeout).
+                self.refused += 1;
+                if !self.armed {
+                    self.count = 0xFFFF;
+                    self.armed = true;
+                }
+                if addr == 0x0F60 {
+                    self.keys = 0;
+                }
+            }
             (0x0F60 | 0x0F61, _) if self.keys == 3 => {
                 if self.entered {
                     self.refused += 1;
@@ -76,10 +92,73 @@ impl Hlos {
         false
     }
 
-    /// Reset: locked, the countdown stopped until the ROM writes the count again.
+    /// Reset: locked, the countdown stopped until the ROM writes the count again, and HLOS left
+    /// (INFERENCE for the 8065: custom-ics.md ties the DUCE's enable to the reset circuit "for
+    /// EEC-IV applications"). The fault stays as the host set it.
     pub fn reset(&mut self) {
-        let (entries, last_written) = (self.entries, self.last_written);
-        *self = Hlos { entries, last_written, ..Hlos::default() };
+        let (entries, last_written, writes_stopped) = (self.entries, self.last_written, self.writes_stopped);
+        *self = Hlos { entries, last_written, writes_stopped, ..Hlos::default() };
+    }
+}
+
+/// The DUCE's registers where the machine has them: 0x0940 on an 8061 board (mask "A"), the
+/// DUCE/HLOS window (0x0F40, mask "D") on an 8065 whose map has it (io-timing.md §2.10;
+/// hw-requirements/strategies.md:40). Channel `n`'s period word is at base + 4n, its width at
+/// base + 4n + 2; base + 0x24 the HLOS ISC period, + 0x26 its width, + 0x28 the HLOS injector
+/// width, + 0x2C the default output byte.
+pub struct DuceView<'a> {
+    bus: &'a crate::bus::Bus,
+    base: u16,
+}
+
+/// The 8061 board's DUCE base (mask "A").
+pub const DUCE_BASE_8061: u16 = 0x0940;
+
+/// States in one DUCE cycle, the unit of its counts (a DUCE state is a machine state).
+pub const fn duce_cycles_to_states(cycles: u16) -> u64 {
+    cycles as u64 * DUCE_CYCLE_STATES
+}
+
+impl crate::bus::Bus {
+    /// The DUCE's registers, `None` on an 8065 whose map has no DUCE/HLOS window.
+    pub fn duce(&self) -> Option<DuceView<'_>> {
+        let base = match self.x65.as_deref() {
+            None => DUCE_BASE_8061,
+            Some(x) if x.windows().has_duce_hlos() => *crate::bus65::DUCE_HLOS_WINDOW.start(),
+            Some(_) => return None,
+        };
+        Some(DuceView { bus: self, base })
+    }
+}
+
+impl DuceView<'_> {
+    /// The HLOS (limp-home) mode is on: the 8065's countdown reached zero. The 8061 board's DUCE
+    /// countdown is not modelled, so never there.
+    pub fn hlos_active(&self) -> bool {
+        self.bus.x65.as_deref().is_some_and(|x| x.hlos.entered)
+    }
+
+    /// Width over period (the period word holds the period less one; FACT, VET1 run `duce_isc`),
+    /// 0 with no period, at most 1.
+    fn ratio(&self, period_at: u16) -> f64 {
+        let period = f64::from(self.bus.peek16(self.base + period_at)) + 1.0;
+        (f64::from(self.bus.peek16(self.base + period_at + 2)) / period).min(1.0)
+    }
+
+    /// Channel `n`'s duty. In HLOS, DCO0 becomes HLOS ISC (its period and width registers, by the
+    /// same rule: INFERENCE) and DCO1-7 take their bits of the default output byte
+    /// (custom-ics.md:139-141).
+    pub fn dco_duty(&self, n: u8) -> f64 {
+        match (self.hlos_active(), n) {
+            (true, 0) => self.ratio(0x24),
+            (true, n) => f64::from(self.bus.peek8(self.base + 0x2C) >> n & 1),
+            (false, n) => self.ratio(4 * u16::from(n)),
+        }
+    }
+
+    /// The HLOS injector pulse, machine states (the width register counts DUCE cycles).
+    pub fn hlos_inj_states(&self) -> u64 {
+        duce_cycles_to_states(self.bus.peek16(self.base + 0x28))
     }
 }
 
@@ -108,6 +187,25 @@ mod tests {
         h.write(0x0F6E, 0xCB);
         h.write(0x0F61, 0x01);
         assert_eq!(h.count, 0x29AB, "another access in the window re-locks");
+    }
+
+    /// V4e: with the writes stopped every count write is dropped (and counted); an unarmed
+    /// countdown starts at 0xFFFF so the fault still ends in HLOS after a reset, which keeps it.
+    #[test]
+    fn stopped_writes_run_the_countdown_out() {
+        let mut h = Hlos::default();
+        arm(&mut h, 100);
+        h.writes_stopped = true;
+        arm(&mut h, 0x29AB);
+        assert_eq!((h.count, h.refused, h.writes), (100, 2, 2), "dropped: the count runs on");
+        assert!(h.tick(100 * 18));
+        h.reset();
+        assert!(h.writes_stopped && !h.armed && !h.entered, "a reset leaves HLOS and keeps the fault");
+        arm(&mut h, 0x29AB);
+        assert_eq!((h.armed, h.count), (true, 0xFFFF), "the dropped write starts the longest countdown");
+        assert!(h.tick(0xFFFF * 18));
+        arm(&mut h, 5);
+        assert_eq!(h.keys, 0, "the lock closes after the word as for an accepted write");
     }
 
     #[test]

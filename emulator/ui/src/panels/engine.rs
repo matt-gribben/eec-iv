@@ -257,6 +257,14 @@ impl EecApp {
             .id(("ecu-lamp", i))
             .tooltip(theme::tip(about))
         }));
+        // The DUCE's limp-home mode (EEC-V V4e): the chip's own state, not the strategy's RAM,
+        // so it needs no dashboard profile; disabled with the reason without the HLOS capability.
+        // Gate: CONSUMERS[hlos] "ui HLOS lamp".
+        let hlos = match self.machine.gate(Control::Hlos) {
+            Ok(()) => theme::indicator("HLOS", self.machine.hlos().is_some_and(|(on, _)| on), theme::Role::Error).id("ecu-hlos").tooltip(theme::gloss("ecu.HLOS")),
+            Err(why) => theme::indicator_disabled("HLOS").id("ecu-hlos").tooltip(theme::tip(glossary::with("ecu.HLOS", if has_rom { why } else { "" }))),
+        };
+        let lamps = lamps.child(hlos);
         h_flex()
             .h(px(HEADER_H))
             .flex_none()
@@ -355,6 +363,14 @@ impl EecApp {
                     .on_click(cx.listener(move |this: &mut EecApp, on: &bool, window, cx| {
                         let on = *on;
                         let free = !this.routine_drives_engine();
+                        if id == HLOS_SWITCH {
+                            if free && let Err(e) = this.machine.stop_hlos_writes(on) {
+                                this.toast(crate::app::BannerKind::Error, e);
+                            }
+                            this.refocus(window, cx);
+                            cx.notify();
+                            return;
+                        }
                         let s = match (this.machine.engine(), this.machine.cpu()) {
                             (Some(e), Some(cpu)) if free => Some(switch_settings(e, cpu, &id, on)),
                             _ => None,
@@ -380,6 +396,12 @@ impl EecApp {
             } else {
                 faults.push(switch(id, label, on, FAULTS_W));
             }
+        }
+        // The DUCE's fault (EEC-V V4e, D15): the module's, not the engine's, so it is shown only
+        // where the strategy declares HLOS.
+        // Gate: CONSUMERS[hlos] "ui HLOS writes stopped".
+        if self.machine.gate(Control::Hlos).is_ok() {
+            faults.push(switch(HLOS_SWITCH.into(), "HLOS writes stopped".into(), self.machine.hlos().is_some_and(|(_, stopped)| stopped), FAULTS_W));
         }
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
         // `prefix.LABEL` is each option's definition, `about` the choice's.
@@ -485,6 +507,9 @@ pub const ECU_LAMPS: [EcuLamp; 5] = [
     ("Sequential", "fuel_in_sync", |r| r.fuel_in_sync, theme::Role::Ok),
     ("Closed loop", "closed_loop", |r| r.closed_loop, theme::Role::Ok),
 ];
+
+/// The id of the "HLOS writes stopped" switch (the module's fault, beside the engine's).
+pub const HLOS_SWITCH: &str = "hlos-writes";
 
 /// The glossary key of the engine switch labelled `label` (one entry for every coil).
 pub fn switch_key(label: &str) -> String {

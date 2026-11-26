@@ -385,6 +385,21 @@ impl Machine {
         Ok(())
     }
 
+    /// The DUCE's HLOS state on an 8065: (entered, the write fault on); `None` on an 8061 or with
+    /// no ROM.
+    pub fn hlos(&self) -> Option<(bool, bool)> {
+        self.session.hlos()
+    }
+
+    /// The "HLOS writes stopped" fault (D15): the DUCE drops the strategy's count writes, so it
+    /// enters limp-home. Refused without the HLOS capability.
+    pub fn stop_hlos_writes(&mut self, on: bool) -> Result<(), String> {
+        // Gate: CONSUMERS[hlos] "ui HLOS writes stopped".
+        self.gate(Control::Hlos)?;
+        self.session.execute(SessionCommand::StopHlosWrites { on }).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// Power off and on again keeping Keep-Alive Memory (RAM outside KAM is lost), like turning
     /// the key. A running engine stops with the power. The STO log restarts, so the codes panel
     /// shows only this key cycle. Refused while the key is Off or Acc, before anything changes.

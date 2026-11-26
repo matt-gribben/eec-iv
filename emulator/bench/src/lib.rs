@@ -145,6 +145,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("transponder", "valid, none or wrong", Required, "valid (the default)")],
     },
     CommandSpec {
+        name: "stop_hlos_writes",
+        about: "The DUCE drops the strategy's HLOS count writes, so it enters limp-home (needs the hlos capability; a reset keeps it).",
+        fields: &[f("on", "true or false", Required, "true stops the writes, false lets them through")],
+    },
+    CommandSpec {
         name: "set_pip_rpm",
         about: "A PIP square wave on HSI0 for an engine speed.",
         fields: &[f("rpm", "number 0-20000", Required, "engine RPM; 0 = off"), f("pips_per_rev", "integer 1-16", Optional, "PIP pulses per revolution; default: the engine profile's, else 4 (a V8)")],
@@ -725,6 +730,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         }
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
+        "stop_hlos_writes" => Command::StopHlosWrites { on: a.req("on", boolean)? },
         "set_transponder" => Command::SetTransponder {
             transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
         },

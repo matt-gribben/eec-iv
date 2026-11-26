@@ -2450,6 +2450,41 @@ Built on `eecv-v4` (2026-11-26). Changes from the text below:
 
 ### V4e. DUCE outputs and HLOS; V4.3
 
+Built on `eecv-v4` (2026-11-26), on Fable's design review. What was built, and the changes:
+- **The DUCE on an 8065 was read at the wrong address.** `Pin::duce_duty` read the 8061's 0x0940
+  on every machine; on an 8065 the DUCE is the map's DUCE/HLOS window at 0x0F40 (0x0940 is plain
+  RAM there), so FTE1's `dco:0` read RAM. One view now: `Bus::duce()` / `companion::DuceView`
+  (0x0940 on an 8061, 0x0F40 on an 8065 whose map has the window, none otherwise), used by
+  `Pin::duce_duty` and so by every reader (plant, harness, `output_on`).
+- **HLOS is the DUCE's, whatever the ledger** (no per-image values: the ROM writes the HLOS
+  registers itself, nn64-nn68). While the countdown has run out: DCO0 reads as HLOS ISC
+  (nn66 / (nn64 + 1), the DCO rule, INFERENCE), DCO1-7 as their bits of the default output byte
+  nn6C (custom-ics.md:139-141); the engine plant's injectors all follow the DUCE's HLOS injector
+  pin (`engine::HlosInjector`): a retriggerable pulse of nn68 DUCE cycles × 18 states from each
+  PIP rising edge of the plant's own PIP, 18 states after it (the pin table's 9-27). Which
+  injectors the pin drives is INFERENCE (all). In HLOS the injectors are read as bank fire (every
+  opening counts); the counters re-attach on entering and leaving, so no pulse is charged twice.
+  The CPU's own HSO output and the spark are untouched.
+- **The fault** is the DUCE's (`Hlos::writes_stopped`, kept by a reset), set by the session
+  command `stop_hlos_writes` (refused without `hlos`: `SessionError::Lacks`), routine
+  `fault hlos-writes on|off` (put back when the routine ends), eec-bench, and the Vehicle tab's
+  "HLOS writes stopped" switch; it works on the bench plant too. D15's `harness::stop_hlos_writes`
+  is not built: every front end drives the session. A dropped write while the countdown is unarmed
+  arms it at 0xFFFF (INFERENCE: the reset value is not given), so the fault ends in HLOS after a
+  reset too. A reset leaves HLOS (INFERENCE for the 8065).
+- **UI.** The HLOS lamp sits after the ECU lamps in the Vehicle header (not in `ECU_LAMPS`, which
+  read the dashboard profile: HLOS is the chip's state) and joins `DASH_LAMPS`; both and the switch
+  are gated on `Control::Hlos`. Glossary `ecu.HLOS`, `lamp.HLOS`, `switch.HLOS writes stopped`.
+  The DUCE channels as chips in State were already there (`panels/periph.rs`, where the labels
+  name a `dco` channel, through `Pin::duce_duty`): on an 8065 they now read the 0x0F40 window, and
+  in HLOS the HLOS outputs. Shots 136-137 are owed to the macOS harness.
+- **FTE1** declares `hlos`. **Tests:** `duce_pwm_reaches_the_plant` (FTE1 wrote DCO0's period at
+  0x0F40; the plant's duty is the window's width over period, and 0x0940 does not move it),
+  `stopping_the_hlos_writes_enters_hlos` (V4.3: HLOS within 0.2 s; every injector's pulse 9.0 ms,
+  0x0BB8 cycles; idle air at the HLOS ISC ratio; a reset leaves HLOS and keeps the fault),
+  `stopped_writes_run_the_countdown_out` (the chip model). The engine is not asserted to run in
+  HLOS.
+
 - **Goal.** X2 into the plant; `Capability::Hlos`; V4.3 with D15's hook.
 - **Files and symbols.** `src/companion.rs` DUCE PWM channels mapped by the profile to plant inputs
   (V4-R item 1); HLOS: on expiry the DUCE drives HLOS ISC and HLOS INJ PW from the PIP rising edge
