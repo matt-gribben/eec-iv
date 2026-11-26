@@ -4,7 +4,7 @@ Written 2026-11-25 so the work can continue on another machine. This file and th
 are the source of truth for the build order and the owner's decisions. Update it when either
 changes.
 
-## 1. Where things stand (2026-11-25)
+## 1. Where things stand (2026-11-26)
 
 Everything below is on `main`, except where marked.
 
@@ -14,10 +14,17 @@ Everything below is on `main`, except where marked.
 - **Engine profiles: done.** Each has an engine file, a vehicle file, tests and shots, and was
   reviewed and fixed.
   - **VET1:** 50a1cbf8, 1994 Explorer 4.0 auto, EDIS-6.
-  - **T4J1:** CZAW0-e708e5b1, 1994-95 Thunderbird SC 3.8, EDIS-6. It runs naturally aspirated
-    until the boost build.
-  - **ANTI:** GHAJ0, Escort RS Cosworth small turbo, EDIS-4. It runs at part load until the boost
-    build.
+  - **T4J1:** CZAW0-e708e5b1, 1994-95 Thunderbird SC 3.8, EDIS-6, with its Roots supercharger
+    (boost B2).
+  - **ANTI:** GHAJ0, Escort RS Cosworth small turbo, EDIS-4, closing its own boost loop on the
+    turbo (boost B3-B4).
+- **EEC-V V2 and V3: done** (merged 2026-11-25): RUTH boots, runs its main loop, opens with its
+  definitions in the UI, and (started early) starts, idles and closes the loop on the engine plant.
+- **Boost B0-B6: done** (merged 2026-11-26, `boost-model.md`): engine files read at run time,
+  manifold pressure as a state, the induction solver, the Roots and turbo parts, the Dashboard's
+  MAP dial, boost and injector duty bars. Open: spark and torque at boost wait for EP4 (the plan's
+  open item 7); shots 142-151 and the Dashboard retakes are owed to the macOS harness.
+- **EEC-V V4: in progress** on branch `eecv-v4`.
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
   architecture rule.
@@ -38,7 +45,6 @@ Everything below is on `main`, except where marked.
     AGENTS.md items. Its "Build order" list at the end of §3 gives the step ids.
   - The early research for V2-R..V5-R (`research/02-processors/8065/v2-groundwork/`,
     `evidence/eec-v/plan-deltas.md`).
-  - `boost-model.md`: B0-B6.
   - `emissions-cycles.md`: E1-E6, with the regulation data in `emulator/definitions/cycles/`.
   - `ghost-cam-patch-lab.md`: G0-G8.
   - `library-view.md`: L1-L4.
@@ -62,7 +68,7 @@ Everything below is on `main`, except where marked.
    - V3: RUTH's definitions load in the UI.
    - Started early at the owner's request: RUTH starts, idles and closes the loop on the engine
      plant, in the core and the UI (build plan §0.5, "Started early").
-3. **Boost** (`boost-model.md` B0-B6):
+3. **Boost: done 2026-11-26** (`boost-model.md` B0-B6):
    - a turbo with ANTI's own wastegate loop;
    - a Roots supercharger for T4J1;
    - the engine constants move out of the code into definition files (AGENTS.md rule 2).
