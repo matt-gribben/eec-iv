@@ -1641,22 +1641,24 @@ impl EngineSim {
         self.apply_ignition(cpu);
         let p = &mut cpu.bus.periph;
         // Injectors: each injector's pin is read as openings ([`openings`]): high segments
-        // merged where the gap between them is shorter than the dead time (the needle does not
-        // close), each charged one dead time, at the injector's two-slope flow. Fuel per engine
-        // cycle is the latest closed opening's fuel while it is recent (closed within one and a
-        // half cycles), with the opening before it when the latest is a top-up out of the
-        // injector's rhythm (the same intake event), or nothing after that (fuel cut); an opening
-        // open a whole cycle or more, or one longer than a cycle just closed, gives what it
-        // delivered over the last cycle ([`sequential_grams`]). One rule for a pulse a cycle,
+        // merged where the gap between them is shorter than a quarter of the dead time (the
+        // needle does not close), each charged one dead time, at the injector's two-slope flow.
+        // Fuel per engine cycle is the latest closed opening's fuel while it is recent (closed
+        // within one and a half cycles), with the opening before it when the latest is a top-up
+        // out of the injector's rhythm (the same intake event), or nothing after that (fuel cut)
+        // ([`sequential_grams`]). Near static (an opening in the last cycle a whole cycle long or
+        // more: [`near_static`]) the fuel is instead what every opening delivered over the last
+        // cycle, which a near-continuous flow gives without flicker. One rule for a pulse a cycle,
         // overlapping pulses (the next set swallowed while the pin is high), a top-up and an
-        // injector held open (boost B3 follow-up, after a review of the per-pulse rules).
+        // injector held open (boost B3 follow-up, after two reviews of the per-pulse rules).
         // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
         // geometry is fitted.
         //
         // With `[plant] injector_cylinders` (bank fire, D12) every opening counts instead: fuel
         // per engine cycle on a signal is its cylinders times its openings' fuel, weighted by the
         // age of each close over the last cycle ([`bank_grams`]), so a change of RPM does not make
-        // the count of pulses in the cycle jump between one, two and three; held open, as above.
+        // the count of pulses in the cycle jump between one, two and three; near static (an
+        // opening half a cycle long or more), the last cycle's fuel, as above.
         //
         // With no edges held (a record written without them) or the engine stopped, the pulse
         // records stand in, as before the openings: the latest pulse (with its top-up), or with
@@ -1681,7 +1683,7 @@ impl EngineSim {
             open += high;
             self.seen_high[ch] = r.high_states;
             // The pin's openings (`None` with no edges held, or the engine stopped).
-            let ops = if self.state.rpm > 0.0 { openings(&p.hso_edges[ch], (dead * sps).max(0.0) as u64) } else { None };
+            let ops = if self.state.rpm > 0.0 { openings(&p.hso_edges[ch], (dead / 4.0 * sps).max(0.0) as u64) } else { None };
             if let Some(cylinders) = &prof.inj_cylinders {
                 let cfg = &self.cfg;
                 let grams = |width: u64| cfg.injector_grams((width as f64 / sps - dead).max(0.0));
@@ -2237,8 +2239,11 @@ impl DashboardReadings {
 }
 
 /// One opening of an injector: the pin's high segments merged where the gap between them is
-/// shorter than the dead time (the needle does not close and open again in less than its dead
-/// time: INFERENCE), so its dead time is charged once.
+/// shorter than a quarter of the dead time, so its dead time is charged once. INFERENCE: the
+/// needle does not close in a gap that short (the swallowed-set gaps of overlapping pulses are
+/// a few timer ticks, about 0.1 ms on T4J1); in a longer one it does, and the module's own
+/// injector model charges every pulse its dead time (A9L's open loop at -7 °C and 5000 rpm runs
+/// gaps under its 0.91 ms dead time and delivers what it asks only so).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Opening {
     /// The rising edge that opened it; `None` when the ring no longer holds it (open since before
@@ -2281,41 +2286,48 @@ fn openings(ring: &crate::periph::HsoEdgeRing, close: u64) -> Option<Vec<Opening
     Some(out)
 }
 
-/// What an injector's openings deliver per engine cycle of `cycle` states at `now`, g (the
-/// sequential rule: one injector, one intake event a cycle). The latest closed opening's fuel,
-/// its open time less one dead time at the two-slope flow (`grams`), stands for the cycle while it
-/// is recent (closed within one and a half cycles), plus the opening before it when the latest is
-/// a top-up out of rhythm (the same intake event); nothing after that (fuel cut). An opening
-/// that has been open for a whole cycle or more, or one longer than a cycle that has just closed,
-/// gives instead what it delivered over the last cycle (the needle open throughout: no dead time
-/// inside it), so a held injector flows at its static rate and a long one is not repeated.
-fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
+/// What one opening delivered in the last `cycle` states before `now`, g: its two-slope fuel
+/// over its part of the window, measured from its own opening (no dead time inside it), or the
+/// static flow for an opening whose start the ring no longer holds.
+fn last_cycle_grams(o: &Opening, now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
     let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
-    let since = |s: u64| now.saturating_sub(s) as f64;
-    // Fuel over the last cycle from an opening (its part after now − cycle).
-    let last_cycle = |o: &Opening| -> f64 {
-        let end = o.fall.unwrap_or(now).min(now);
-        let from = now as f64 - cycle;
-        match o.rise {
-            Some(r) => {
-                let (a, b) = ((from - r as f64).max(0.0), (end - r) as f64);
-                if b <= a { 0.0 } else { g(b / sps - dead) - g(a / sps - dead) }
-            }
-            None => static_gps * ((end as f64 - from).max(0.0) / sps),
+    let end = o.fall.unwrap_or(now).min(now);
+    let from = now as f64 - cycle;
+    match o.rise {
+        Some(r) => {
+            let (a, b) = ((from - r as f64).max(0.0), end.saturating_sub(r) as f64);
+            if b <= a { 0.0 } else { g(b / sps - dead) - g(a / sps - dead) }
         }
-    };
-    let len = |o: &Opening| o.rise.map_or(f64::INFINITY, |r| (o.fall.unwrap_or(now) - r) as f64);
-    let Some(last) = ops.last() else { return 0.0 };
-    if last.fall.is_none() && len(last) >= cycle {
-        return last_cycle(last);
+        None => static_gps * ((end as f64 - from).max(0.0) / sps),
     }
+}
+
+/// Whether the injector is running near static: an opening in the last cycle at least `period`
+/// states long (the spacing of its pulses), or one whose start the ring no longer holds. Then its
+/// fuel is a near-continuous flow, which the last cycle's window reads without flicker, and the
+/// pulse rules (a pulse's grams standing for its cycle) no longer describe it.
+fn near_static(ops: &[Opening], now: u64, cycle: f64, period: f64) -> bool {
+    let from = now as f64 - cycle;
+    ops.iter().any(|o| o.fall.is_none_or(|f| f as f64 > from) && o.rise.is_none_or(|r| (o.fall.unwrap_or(now).saturating_sub(r)) as f64 >= period))
+}
+
+/// What an injector's openings deliver per engine cycle of `cycle` states at `now`, g (the
+/// sequential rule: one injector, one intake event a cycle). Near static ([`near_static`] with a
+/// period of one cycle), the fuel every opening delivered over the last cycle. Otherwise the
+/// latest closed opening's fuel, its open time less one dead time at the two-slope flow
+/// (`grams`), stands for the cycle while it is recent (closed within one and a half cycles), plus
+/// the opening before it when the latest is a top-up out of rhythm (the same intake event);
+/// nothing after that (fuel cut).
+fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
+    if near_static(ops, now, cycle, cycle) {
+        return ops.iter().map(|o| last_cycle_grams(o, now, cycle, sps, dead, static_gps, grams)).sum();
+    }
+    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
+    let len = |o: &Opening| o.rise.map_or(f64::INFINITY, |r| (o.fall.unwrap_or(now) - r) as f64);
     let closed: Vec<&Opening> = ops.iter().filter(|o| o.fall.is_some()).collect();
     let Some(&&l) = closed.last() else { return 0.0 };
     let fall = l.fall.unwrap_or(now);
-    if len(&l) > cycle {
-        return last_cycle(&l);
-    }
-    if since(fall) >= 1.5 * cycle {
+    if now.saturating_sub(fall) as f64 >= 1.5 * cycle {
         return 0.0;
     }
     let mut total = g(len(&l) / sps - dead);
@@ -2328,7 +2340,7 @@ fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, 
         let (mf, bf) = (main.fall.unwrap_or(now), before.fall.unwrap_or(now));
         let gap = fall.saturating_sub(mf) as f64;
         let rhythm = mf.saturating_sub(bf) as f64;
-        if gap < 0.5 * cycle && gap < 0.5 * rhythm && len(main) <= cycle {
+        if gap < 0.5 * cycle && gap < 0.5 * rhythm {
             total += g(len(main) / sps - dead);
         }
     }
@@ -2336,34 +2348,23 @@ fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, 
 }
 
 /// The bank-fire rule ([`PulseLog::cycle_grams`] over openings): each closed opening's fuel
-/// weighted by a triangle over the last cycle by the age of its close, times two; an opening
-/// open for a whole cycle or more instead gives what it delivered over the last cycle.
+/// weighted by a triangle over the last cycle by the age of its close, times two. Near static
+/// ([`near_static`] with a period of half a cycle: a signal fired once a revolution), the fuel
+/// every opening delivered over the last cycle instead.
 fn bank_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
-    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
-    if let Some(last) = ops.last() {
-        let held = last.fall.is_none() && last.rise.is_none_or(|r| (now - r) as f64 >= cycle);
-        if held {
-            return sequential_grams(ops, now, cycle, sps, dead, static_gps, grams);
-        }
+    if near_static(ops, now, cycle, cycle / 2.0) {
+        return ops.iter().map(|o| last_cycle_grams(o, now, cycle, sps, dead, static_gps, grams)).sum();
     }
+    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
     let half = cycle / 2.0;
     let weight = |fall: u64| (1.0 - (now.saturating_sub(fall) as f64 - half).abs() / half).max(0.0);
-    2.0 * ops
-        .iter()
-        .filter_map(|o| Some((o.rise?, o.fall?)))
-        .map(|(r, f)| {
-            let len = (f - r) as f64;
-            // A closed opening longer than a cycle delivers at most a cycle's flow per cycle.
-            let fuel = if len > cycle { static_gps * cycle / sps } else { g(len / sps - dead) };
-            fuel * weight(f)
-        })
-        .sum::<f64>()
+    2.0 * ops.iter().filter_map(|o| Some((o.rise?, o.fall?))).map(|(r, f)| g((f - r) as f64 / sps - dead) * weight(f)).sum::<f64>()
 }
 
 #[cfg(test)]
 mod tests {
 
-    // ---- Injector openings (a review of the per-pulse rules, boost B3 follow-up) ----
+    // ---- Injector openings (two reviews of the per-pulse rules, boost B3 follow-up) ----
 
     /// A ring of HSO edges from (state, high) pairs.
     fn ring(edges: &[(u64, bool)]) -> crate::periph::HsoEdgeRing {
@@ -2382,38 +2383,35 @@ mod tests {
 
     const WSPS: f64 = 1e6;
     const DEAD: f64 = 0.001;
+    /// The merge gap: a quarter of the dead time, in states.
+    const CLOSE: u64 = 250;
     const CYCLE: u64 = 20_000;
     /// What the needle flows held open for a cycle.
     const HELD: f64 = 4.0 * CYCLE as f64 / WSPS;
 
     fn seq(r: &crate::periph::HsoEdgeRing, now: u64) -> f64 {
-        let ops = super::openings(r, (DEAD * WSPS) as u64).unwrap();
+        let ops = super::openings(r, CLOSE).unwrap();
         super::sequential_grams(&ops, now, CYCLE as f64, WSPS, DEAD, 4.0, &two_slope)
     }
 
     fn bank(r: &crate::periph::HsoEdgeRing, now: u64) -> f64 {
-        let ops = super::openings(r, (DEAD * WSPS) as u64).unwrap();
+        let ops = super::openings(r, CLOSE).unwrap();
         super::bank_grams(&ops, now, CYCLE as f64, WSPS, DEAD, 4.0, &two_slope)
     }
 
-    /// A steady train, one pulse of `width` states a cycle, with an optional second pulse
-    /// (`gap` after the first closes, `extra` long); 8 cycles.
-    fn train(width: u64, top_up: Option<(u64, u64)>) -> crate::periph::HsoEdgeRing {
-        let mut e = Vec::new();
-        for k in 0..8u64 {
-            e.push((k * CYCLE, true));
-            e.push((k * CYCLE + width, false));
-            if let Some((gap, extra)) = top_up {
-                e.push((k * CYCLE + width + gap, true));
-                e.push((k * CYCLE + width + gap + extra, false));
-            }
+    /// Pulses of `width` every `period` states over `[start, end)`.
+    fn pulses(edges: &mut Vec<(u64, bool)>, start: u64, end: u64, period: u64, width: u64) {
+        let mut k = start;
+        while k < end {
+            edges.push((k, true));
+            edges.push((k + width, false));
+            k += period;
         }
-        ring(&e)
     }
 
-    /// Held open: the needle never closes, so after a cycle the fuel per cycle is the second
-    /// slope's flow for a cycle, on either rule; a break shorter than the dead time (the module's
-    /// next set swallowed, its clear landing just before the next set) is the same opening.
+    /// Held open: after a cycle the fuel per cycle is the second slope's flow for a cycle, on
+    /// either rule; a break shorter than a quarter of the dead time (the module's next set
+    /// swallowed, its clear landing just before the next set) is the same opening.
     #[test]
     fn a_held_or_barely_broken_injector_flows_its_static_rate() {
         let held = ring(&[(0, true)]);
@@ -2424,55 +2422,110 @@ mod tests {
         assert!((bank(&broken, 200_000) - HELD).abs() < 1e-12);
     }
 
-    /// Through full duty the fuel per cycle rises with the pulse (each pulse's own fuel while the
-    /// gap is longer than the dead time), then is the held flow; never above it, never down.
+    /// Through full duty, sampled every 100 states: each pulse's own fuel while the gap is longer
+    /// than the merge gap, the held flow once it is shorter; never above the held flow plus the
+    /// first slope's extra, never a dip.
     #[test]
     fn fuel_rises_through_full_duty_to_the_static_rate() {
         let mut last = 0.0;
-        for duty in [0.90, 0.93, 0.95, 0.97, 0.99] {
+        for duty in [0.90, 0.95, 0.97, 0.985, 0.995] {
             let width = (duty * CYCLE as f64) as u64;
-            let g = seq(&train(width, None), 7 * CYCLE + width);
-            if width + (DEAD * WSPS) as u64 <= CYCLE {
-                assert!((g - two_slope(width as f64 / WSPS - DEAD)).abs() < 1e-12, "{duty}: {g}");
-            } else {
-                assert!((g - HELD).abs() < 1e-12, "{duty}: merged, held: {g}");
-            }
-            assert!(g >= last && g <= HELD + 1e-12, "{duty}: {last} -> {g}");
-            last = g;
+            let mut e = Vec::new();
+            pulses(&mut e, 0, 10 * CYCLE, CYCLE, width);
+            let r = ring(&e);
+            let samples: Vec<f64> = (6 * CYCLE..7 * CYCLE).step_by(100).map(|now| seq(&r, now)).collect();
+            let (lo, hi) = samples.iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+            let want = if CYCLE - width >= CLOSE { two_slope(width as f64 / WSPS - DEAD) } else { HELD };
+            assert!((lo - want).abs() < 0.002 && hi <= HELD + 0.003, "{duty}: {lo}..{hi} against {want}");
+            assert!(lo >= last - 1e-12, "{duty}: {last} -> {lo}");
+            last = lo;
         }
     }
 
-    /// A top-up (a second, shorter opening its gap longer than the dead time after the main one)
-    /// adds its main one's fuel at any duty, as the per-pulse rule did; closer than the dead time
-    /// it is part of the main opening instead.
+    /// A top-up (a second, shorter opening more than the merge gap after the main one) adds its
+    /// main one's fuel at any duty; within the merge gap it is part of the main opening.
     #[test]
     fn a_top_up_adds_its_fuel() {
         for width in [10_000u64, 15_000] {
-            let now = 7 * CYCLE + width + 1_200 + 2_000 + 100;
+            let mut e = Vec::new();
+            pulses(&mut e, 0, 8 * CYCLE, CYCLE, width);
+            let mut topped = e.clone();
+            let mut merged = e.clone();
+            topped.extend([(7 * CYCLE + width + 1_200, true), (7 * CYCLE + width + 3_200, false)]);
+            merged.extend([(7 * CYCLE + width + 200, true), (7 * CYCLE + width + 2_200, false)]);
+            topped.sort_unstable();
+            merged.sort_unstable();
             let alone = two_slope(width as f64 / WSPS - DEAD);
-            let both = seq(&train(width, Some((1_200, 2_000))), now);
+            let both = seq(&ring(&topped), 7 * CYCLE + width + 3_300);
             assert!((both - alone - two_slope(0.002 - DEAD)).abs() < 1e-12, "{width}: {both} against {alone}");
-            let merged = seq(&train(width, Some((200, 2_000))), now - 1_000);
-            assert!((merged - two_slope((width + 2_200) as f64 / WSPS - DEAD)).abs() < 1e-12, "{width}: {merged}");
+            let one = seq(&ring(&merged), 7 * CYCLE + width + 2_300);
+            assert!((one - two_slope((width + 2_200) as f64 / WSPS - DEAD)).abs() < 1e-12, "{width}: {one}");
         }
     }
 
-    /// A pulse 1.5 cycles long: never more than the static rate per cycle (plus its first slope's
-    /// extra) while it lasts or after it, never repeated whole per cycle, and nothing two cycles after it closed.
+    /// A long opening (2.8 cycles) closing into 80 % pulses, sampled every 100 states (Fable's
+    /// second review): no sawtooth to nothing while the next pulse is open, never above the held
+    /// flow, and back to the pulses' own fuel once the long one has left the cycle.
     #[test]
-    fn a_long_opening_counts_its_flow_not_its_length() {
-        let r = ring(&[(100_000, true), (130_000, false)]);
-        let mut total = 0.0;
-        for now in (100_000..200_000).step_by(100) {
-            let g = seq(&r, now);
-            // The first slope's extra over the second (1.5 ms at 6 g/s rather than 4) is the most
-            // an opening's start adds over the held flow.
-            assert!(g <= HELD + 0.003 + 1e-12, "{now}: {g}");
-            total += g * 100.0 / CYCLE as f64;
+    fn a_long_opening_hands_over_to_the_pulses() {
+        let width = 16_000u64;
+        let p = two_slope(width as f64 / WSPS - DEAD);
+        for (rule, period) in [("sequential", CYCLE), ("bank", CYCLE / 2)] {
+            let w = if period == CYCLE { width } else { width / 2 };
+            let pp = if period == CYCLE { p } else { 2.0 * two_slope(w as f64 / WSPS - DEAD) };
+            let mut e = vec![(0, true), (56_000, false)];
+            pulses(&mut e, 56_000 + period - w, 10 * CYCLE, period, w);
+            let r = ring(&e);
+            let f = |now| if period == CYCLE { seq(&r, now) } else { bank(&r, now) };
+            for now in (CYCLE..10 * CYCLE).step_by(100) {
+                let g = f(now);
+                assert!(g <= HELD + 0.003 + 1e-12, "{rule} {now}: {g}");
+                assert!(g >= 0.6 * pp, "{rule} {now}: {g} against the pulses' {pp}");
+            }
+            assert!((f(9 * CYCLE + 100) - pp).abs() < 0.05 * pp, "{rule}: {} against {pp}", f(9 * CYCLE + 100));
         }
-        let whole = two_slope(0.030 - DEAD);
-        assert!(total < 1.2 * whole && total > 0.6 * whole, "{total} against {whole}");
-        assert_eq!(seq(&r, 200_000), 0.0);
+    }
+
+    /// Bank fire from 80 % to 95 % duty and back, sampled every 100 states, inside the gaps
+    /// too: no lean hole on the way into static or out of it.
+    #[test]
+    fn bank_fire_has_no_hole_through_full_duty() {
+        let half = CYCLE / 2;
+        let lean = 2.0 * two_slope((0.8 * half as f64) / WSPS - DEAD);
+        let mut e = Vec::new();
+        pulses(&mut e, 0, 4 * CYCLE, half, (0.80 * half as f64) as u64);
+        pulses(&mut e, 4 * CYCLE, 8 * CYCLE, half, (0.99 * half as f64) as u64);
+        pulses(&mut e, 8 * CYCLE, 12 * CYCLE, half, (0.80 * half as f64) as u64);
+        let mut r = crate::periph::HsoEdgeRing::default();
+        let mut i = 0;
+        for now in (CYCLE..12 * CYCLE).step_by(100) {
+            while i < e.len() && e[i].0 <= now {
+                r.push(crate::periph::HsoEdge { state: e[i].0, high: e[i].1 });
+                i += 1;
+            }
+            let g = bank(&r, now);
+            assert!(g >= 0.8 * lean && g <= HELD + 0.006, "{now}: {g} (80 % gives {lean})");
+        }
+    }
+
+    /// A ring that has lost the start of a long opening that has since closed reads it as static
+    /// flow up to its close (bank fire too), not nothing.
+    #[test]
+    fn a_long_opening_older_than_the_ring_still_counts() {
+        // Nine edges the ring will lose (the last a rise at state 8), the long opening's close at
+        // 15,000, then 31 edges of short pulses: 41 edges, so the oldest held is that close.
+        let mut r = crate::periph::HsoEdgeRing::default();
+        for k in 0..9u64 {
+            r.push(crate::periph::HsoEdge { state: k, high: k % 2 == 0 });
+        }
+        r.push(crate::periph::HsoEdge { state: 15_000, high: false });
+        for k in 0..31u64 {
+            r.push(crate::periph::HsoEdge { state: 15_500 + 100 * k, high: k % 2 == 0 });
+        }
+        let ops = super::openings(&r, CLOSE).unwrap();
+        assert_eq!((ops[0].rise, ops[0].fall), (None, Some(15_000)));
+        let now = 20_000;
+        assert!((bank(&r, now) - seq(&r, now)).abs() < 1e-12 && seq(&r, now) > 0.5 * HELD * 10_000.0 / CYCLE as f64, "{}", seq(&r, now));
     }
 
     use super::*;
