@@ -2482,8 +2482,11 @@ Built on `eecv-v4` (2026-11-26), on Fable's design review. What was built, and t
   0x0F40; the plant's duty is the window's width over period, and 0x0940 does not move it),
   `stopping_the_hlos_writes_enters_hlos` (V4.3: HLOS within 0.2 s; every injector's pulse 9.0 ms,
   0x0BB8 cycles; idle air at the HLOS ISC ratio; a reset leaves HLOS and keeps the fault),
-  `stopped_writes_run_the_countdown_out` (the chip model). The engine is not asserted to run in
-  HLOS.
+  `stopped_writes_run_the_countdown_out` (the chip model), `hlos_injector_pulses_retrigger`. Both
+  FTE1 tests run on the dyno at 800 rpm: FTE1 does not idle on its own on the plant (its idle air
+  is a placeholder), and without a PIP the HLOS pulse has nothing to start from. The engine is not
+  asserted to run in HLOS. The session logs `set_transponder` after a load only for a strategy with
+  a PATS profile or a key that is not valid.
 
 - **Goal.** X2 into the plant; `Capability::Hlos`; V4.3 with D15's hook.
 - **Files and symbols.** `src/companion.rs` DUCE PWM channels mapped by the profile to plant inputs

@@ -55,6 +55,12 @@ impl Control {
         Control::Hlos,
     ];
 
+    /// A control of an EEC-V capability (PATS, HLOS), which no EEC-IV strategy declares.
+    #[cfg(test)]
+    pub fn eec_v(self) -> bool {
+        matches!(self, Control::Pats | Control::Hlos)
+    }
+
     /// The capability the control needs.
     pub fn capability(self) -> Capability {
         match self {

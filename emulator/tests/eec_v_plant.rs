@@ -158,22 +158,15 @@ fn cam_pulse_once_per_cycle() {
     assert!((19..=21).contains(&rises), "{rises} cam rises in a second at 2400 rpm");
 }
 
-/// FTE1 warm at idle on the engine plant, 3 s after its start (no dyno hold).
-fn idling() -> Option<Session> {
-    let mut s = fte1()?;
-    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n".into()), max_seconds: Some(30.0) }).unwrap();
-    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
-    Some(s)
-}
-
 /// V4e: the DUCE's PWM reaches the plant on an 8065. FTE1 writes its DCO periods into the 8065's
 /// DUCE window (0x0F40: DCO0's period 0x0682 - 1 from 8:FB38, rom-evidence: fte1-engine-profile.md
 /// line 145), and the plant's idle-air input (FTE1's placeholder on `dco:0`) is that channel's
 /// width over its period; a word written where an 8061 keeps its DUCE (0x0940) does not move it.
 #[test]
 fn duce_pwm_reaches_the_plant() {
-    let Some(mut s) = idling() else { return };
+    // On the dyno at 800 rpm (FTE1 does not idle on its own on the plant: its idle air is a
+    // placeholder), so the PIP keeps coming.
+    let Some(mut s) = on_the_dyno(800.0, 0.0) else { return };
     let bus = |s: &Session, a: u16| s.cpu().unwrap().bus.peek16(a);
     assert_eq!(bus(&s, 0x0F40), 0x0681, "the ROM wrote DCO0's period into the 8065 window");
     // A width of its own, so the duty is not the ROM's (whose role is not traced) or zero.
@@ -192,7 +185,9 @@ fn duce_pwm_reaches_the_plant() {
 /// is INFERENCE).
 #[test]
 fn stopping_the_hlos_writes_enters_hlos() {
-    let Some(mut s) = idling() else { return };
+    // On the dyno at 800 rpm (FTE1 does not idle on its own on the plant: its idle air is a
+    // placeholder), so the PIP keeps coming.
+    let Some(mut s) = on_the_dyno(800.0, 0.0) else { return };
     assert_eq!(s.hlos(), Some((false, false)));
     s.execute(Command::StopHlosWrites { on: true }).unwrap();
     s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.2))).unwrap();

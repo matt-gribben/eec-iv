@@ -841,9 +841,9 @@ fn no_ledger_disables_every_gated_control() {
         }
         assert_eq!(&*m.labels.name, "generic", "{name}");
     }
-    // And on the verified A9L every gate is open.
+    // And on the verified A9L every gate is open (but EEC-V's).
     let Some(m) = a9l() else { return };
-    for c in Control::ALL {
+    for c in Control::ALL.into_iter().filter(|c| !c.eec_v()) {
         assert_eq!(m.gate(c), Ok(()), "A9L {c:?}");
     }
     assert_eq!(m.sti_pin(), Some(3));
@@ -885,7 +885,8 @@ fn each_capability_gates_exactly_its_controls() {
         assert!(m.ledger.is_some(), "{cap}");
         let on = |c: Capability| !gone.contains(&c);
         for c in Control::ALL {
-            let want = if on(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) };
+            // GUFB declares no EEC-V capability (PATS, HLOS).
+            let want = if on(c.capability()) && !c.eec_v() { Ok(()) } else { Err(tooltip(c.capability())) };
             assert_eq!(m.gate(c), want, "{cap} {c:?}");
         }
         let tag = |ok: bool| if ok { "on" } else { "off" };
@@ -1899,7 +1900,8 @@ fn vet1_opens_with_every_capability() {
     assert_eq!(m.found.state, LedgerState::Beside);
     let p = m.profile().unwrap();
     assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
-    for c in Control::ALL {
+    // Every control but EEC-V's (PATS, HLOS).
+    for c in Control::ALL.into_iter().filter(|c| !c.eec_v()) {
         assert_eq!(m.gate(c), Ok(()), "{c:?}");
     }
     let rows = crate::gates::identity_rows(&m);
@@ -2077,7 +2079,8 @@ fn t4j1_opens_with_every_capability() {
     assert_eq!(m.found.state, LedgerState::Beside);
     let p = m.profile().unwrap();
     assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
-    for c in Control::ALL {
+    // Every control but EEC-V's (PATS, HLOS).
+    for c in Control::ALL.into_iter().filter(|c| !c.eec_v()) {
         assert_eq!(m.gate(c), Ok(()), "{c:?}");
     }
     let rows = crate::gates::identity_rows(&m);
@@ -2183,7 +2186,8 @@ fn anti_opens_with_every_capability() {
     assert_eq!(m.found.state, LedgerState::Beside);
     let p = m.profile().unwrap();
     assert_eq!(p.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
-    for c in Control::ALL {
+    // Every control but EEC-V's (PATS, HLOS).
+    for c in Control::ALL.into_iter().filter(|c| !c.eec_v()) {
         assert_eq!(m.gate(c), Ok(()), "{c:?}");
     }
     let rows = crate::gates::identity_rows(&m);

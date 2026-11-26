@@ -544,10 +544,12 @@ impl Session {
             if let Some(m) = self.cpu().and_then(|c| c.bus.x65.as_deref()).map(|x| x.lsi_model()).filter(|_| is_load) {
                 self.log.push(Command::SetLsi { model: m }.to_value());
             }
-            // And its key's transponder, so a replay lays the same route whatever the replaying
+            // And its key's transponder where it matters (a strategy with a PATS profile, or a
+            // key that is not valid), so a replay lays the same route whatever the replaying
             // session's key (before any instruction runs, a lifted route leaves the machine as a
             // load with that key would).
-            if is_load {
+            let pats = self.loaded.as_ref().and_then(|l| l.image.ledger.as_ref()).is_some_and(|l| l.profile.has(Capability::Pats));
+            if is_load && (pats || self.transponder != crate::power::Transponder::Valid) {
                 self.log.push(Command::SetTransponder { transponder: self.transponder }.to_value());
             }
         }

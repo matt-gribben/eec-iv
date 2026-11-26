@@ -489,9 +489,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Stall", "Stall\nStops the engine; the key stays where it is."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4d (the key input; eec-v.md §3.7)
     ("key.Transponder", "Transponder\nThe key's answer to the immobiliser. Valid lays the strategy's PATS route; else it decides."),
-    ("transponder.Valid", "Valid key\nA key paired with this module: the strategy's PATS route is laid, so it runs."),
+    ("transponder.Valid", "Valid key\nA key paired with this ECU: the strategy's PATS route is laid, so it runs."),
     ("transponder.None", "No transponder\nNo answer from the key: no route is laid and the strategy immobilises itself."),
-    ("transponder.Wrong", "Wrong key\nA key not paired with this module: no route is laid and the strategy immobilises itself."),
+    ("transponder.Wrong", "Wrong key\nA key not paired with this ECU: no route is laid and the strategy immobilises itself."),
     // emulator/ui/src/panels/engine.rs
     ("veh.mode", "Engine state\nOff, Stalled, Cranking or Running, and for how long."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (CRANK / UNDERSPEED / RUN)
@@ -555,7 +555,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4c (the cam line)
     ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md D15 (the HLOS count writes dropped)
-    ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the module's countdown writes, so it falls into limp-home."),
+    ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the ECU's countdown writes, so it falls into limp-home."),
     // 05-hardware-io/edis.md (coil packs)
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs
@@ -669,7 +669,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/panels/engine.rs
     ("lamp.DYNO", "Dyno\nThe dyno holds RPM and road speed."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4e (the DUCE's HLOS state)
-    ("lamp.HLOS", "Limp-home\nThe module stopped servicing the DUCE, which now runs idle air and fuel."),
+    ("lamp.HLOS", "Limp-home\nThe ECU stopped servicing the DUCE, which now runs idle air and fuel."),
     // ------------------------------------------------------------------- phase strip
     // emulator/src/phase.rs (read, step 1: no VPWR)
     ("phase.Unpowered", "Unpowered\nThe ECU has no VPWR; nothing runs."),

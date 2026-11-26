@@ -224,7 +224,7 @@ idm_inverted   = { v = true, label = "INFERENCE", src = "the HSI7 handler takes 
 saw_counter    = { v = "restart", label = "INFERENCE", src = "not decided by the ROM for FTE1: above the multi-spark band (rpm word 0x1838, 1:72B1) one SAW falls per read and either count works; RUTH's choice, its ignition stage being on the board as FTE1's must be (the 8065 drives one pulse for four coils: rom-evidence-v4r.md section 2, D18)" }
 
 [profile]
-capabilities = ["bench", "engine"]
+capabilities = ["bench", "engine", "hlos"]
 
 # The crystal / 3 (EEC-V build plan D6; the per-family crystal of v2-groundwork section d).
 [machine]
