@@ -214,6 +214,29 @@ impl EecApp {
             ),
             "@veh-key",
         );
+        // The key's transponder, as the immobiliser reads it: a valid key lets the session lay the
+        // strategy's PATS route. Disabled with the profile's reason without the PATS capability.
+        // Gate: CONSUMERS[pats] "ui key transponder".
+        let pats_gate = if has_rom { self.machine.gate(Control::Pats) } else { Ok(()) };
+        let transponder = theme::segmented(
+            "transponder",
+            key_switch::TRANSPONDERS.iter().map(|(_, l)| theme::Segment::new(*l).about(glossary::text(&format!("transponder.{l}"))).gated(pats_gate)).collect(),
+            key_switch::TRANSPONDERS.iter().position(|(t, _)| *t == self.machine.transponder()),
+            has_rom && pats_gate.is_ok(),
+            key_switch::TRANSPONDER_SEG_W,
+            cx.listener(|this: &mut EecApp, ix: &usize, window, cx| {
+                if let Some(&(t, _)) = key_switch::TRANSPONDERS.get(*ix) {
+                    let _ = this.machine.set_transponder(t);
+                }
+                this.refocus(window, cx);
+                cx.notify();
+            }),
+        );
+        let transponder = h_flex()
+            .flex_none()
+            .gap_1()
+            .child(div().id("transponder-label").flex_none().text_color(t.c.muted).child("Transponder").tooltip(theme::gloss("key.Transponder")))
+            .child(theme::probe(div().flex_none().child(transponder), "transponder-select"));
         // The ECU's own state bits, driven by the strategy: lamps. Without a dashboard profile
         // they are disabled, with the profile's reason under each one's definition (no state is
         // claimed); so is a lamp whose reading role the profile leaves out (Sequential on ANY1).
@@ -240,6 +263,8 @@ impl EecApp {
             .border_b_1()
             .border_color(t.c.border)
             .child(key)
+            .child(transponder)
+            .child(div().w_2())
             .child(div().id("vehicle-label").w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child("Vehicle").tooltip(theme::gloss("veh.Vehicle")))
             .child(theme::probe(div().flex_none().child(select), "vehicle-select"))
             .child(div().w_2())

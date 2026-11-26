@@ -487,6 +487,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Start", "Start\nTurns the key to Start until the engine runs."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Stall", "Stall\nStops the engine; the key stays where it is."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4d (the key input; eec-v.md §3.7)
+    ("key.Transponder", "Transponder\nThe key's answer to the immobiliser. Valid lays the strategy's PATS route; else it decides."),
+    ("transponder.Valid", "Valid key\nA key paired with this module: the strategy's PATS route is laid, so it runs."),
+    ("transponder.None", "No transponder\nNo answer from the key: no route is laid and the strategy immobilises itself."),
+    ("transponder.Wrong", "Wrong key\nA key not paired with this module: no route is laid and the strategy immobilises itself."),
     // emulator/ui/src/panels/engine.rs
     ("veh.mode", "Engine state\nOff, Stalled, Cranking or Running, and for how long."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.4 (CRANK / UNDERSPEED / RUN)
@@ -699,6 +704,8 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/ignition-switch.md §1.2 (Region: APT 1)
     ("region.WOT", "Wide-open throttle\nThe ECU sees the throttle fully open."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Failure modes, Fmem_flags)
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4d ([profile.pats] immobilised)
+    ("lamp.PATS", "PATS\nThe immobiliser: lit while the strategy's immobilised flag is set (no fuel or spark)."),
     ("badge.FMEM", "Failure mode effects management\nA sensor has failed and the ECU uses a substitute; its flags in hex."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Key-off: Kam_error after the KAM checks)
     ("badge.KAM", "KAM error\nThe keep-alive memory failed its check at power-up."),
@@ -1430,6 +1437,8 @@ mod tests {
         ("Vehicle", "Vehicle", "veh.Vehicle"),
         ("Vehicle", "Start", "veh.Start"),
         ("Vehicle", "Stall", "veh.Stall"),
+        ("Vehicle", "Transponder", "key.Transponder"),
+        ("Vehicle and Dashboard phase strip", "PATS", "lamp.PATS"),
         ("Vehicle", "VPWR", "key.VPWR"),
         ("Vehicle", "key, while a routine runs", "tb.Key"),
         ("Vehicle", "Off / Stalled / Cranking / Running", "veh.mode"),
@@ -1557,6 +1566,7 @@ mod tests {
         keys.extend(["Throttle", "Gear", "Brake", "RPM", "Rollers", "Ambient", "Warm-up", "Ignition"].map(|l| format!("veh.{l}")));
         // The phase strip's badges, by key.
         keys.extend(crate::phase_strip::BADGES.iter().map(|b| b.1.to_string()));
+        keys.extend(crate::key_switch::TRANSPONDERS.iter().map(|t| format!("transponder.{}", t.1)));
         keys
     }
 

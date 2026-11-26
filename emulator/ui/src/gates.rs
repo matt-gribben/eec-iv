@@ -31,11 +31,13 @@ pub enum Control {
     /// The ignition key's Off and Acc, which power the module off (On and Start need no profile;
     /// the starter is [`Control::Start`]).
     KeySwitch,
+    /// The PATS lamp and the key's transponder choice (EEC-V V4d).
+    Pats,
 }
 
 impl Control {
     #[cfg(test)]
-    pub const ALL: [Control; 11] = [
+    pub const ALL: [Control; 12] = [
         Control::VehicleBench,
         Control::VehicleEngine,
         Control::Start,
@@ -47,6 +49,7 @@ impl Control {
         Control::RunKoer,
         Control::StiSwitch,
         Control::KeySwitch,
+        Control::Pats,
     ];
 
     /// The capability the control needs.
@@ -57,6 +60,7 @@ impl Control {
             Control::Dashboard => Capability::Dashboard,
             Control::KeyCycle | Control::KeySwitch => Capability::KeyCycle,
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => Capability::SelfTest,
+            Control::Pats => Capability::Pats,
         }
     }
 }
@@ -243,13 +247,15 @@ mod tests {
             Control::Dashboard => "No dashboard profile for this strategy",
             Control::KeyCycle | Control::KeySwitch => "No key-cycle profile for this strategy",
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",
+            Control::Pats => "No immobiliser profile for this strategy",
         };
         let gufb = &crate::test_library::gufb().profile;
         for c in Control::ALL {
             assert_eq!(gate(c, true, false, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
-            assert_eq!(gate(c, false, true, Some(gufb)), Err(UNKNOWN_STRATEGY), "{c:?}");
-            assert_eq!(gate(c, true, true, Some(gufb)), Ok(()), "{c:?}");
+            // GUFB (EEC-IV) has every control's capability but PATS, which it names first.
+            assert_eq!(gate(c, false, true, Some(gufb)), Err(if c == Control::Pats { want(c) } else { UNKNOWN_STRATEGY }), "{c:?}");
+            assert_eq!(gate(c, true, true, Some(gufb)), if c == Control::Pats { Err(want(c)) } else { Ok(()) }, "{c:?}");
             // A matched strategy with no profile (an EEC-V group) names the capability.
             assert_eq!(gate(c, false, true, None), Err(want(c)), "{c:?}");
             assert_eq!(gate(c, true, true, None), Err(want(c)), "{c:?}");
@@ -264,7 +270,7 @@ mod tests {
             let mut p = gufb.clone();
             p.capabilities.retain(|c| *c != cap);
             for c in Control::ALL {
-                let want = if c.capability() == cap { Err(tooltip(cap)) } else { Ok(()) };
+                let want = if c.capability() == cap || !gufb.has(c.capability()) { Err(tooltip(c.capability())) } else { Ok(()) };
                 assert_eq!(gate(c, true, true, Some(&p)), want, "{cap} {c:?}");
             }
         }
@@ -345,7 +351,7 @@ mod tests {
     /// An EEC-V image opened by its own path with the library matches its ledger (the groups are
     /// ledgers since EEC-V V3c): the chip and the card name it, the Ledger row says where it came
     /// from, and every gated control and capability row gives the capability's reason (the
-    /// ledgers are stubs), not "Unknown strategy".
+    /// ledgers are stubs but for NGIC9's PATS profile, V4d), not "Unknown strategy".
     #[test]
     fn eec_v_ledger_card() {
         use crate::machine::Rom;
@@ -354,13 +360,15 @@ mod tests {
             let mut m = crate::test_library::machine();
             m.load(Rom::from_path(corpus.join(rel)).unwrap()).unwrap();
             assert!(matches!(&m.strategy, Some(eec_emu::ledger::Strategy::Ledger(l)) if l.aliases.iter().any(|a| a.starts_with("eecv-"))), "{rel}");
-            assert!(m.verdict_ok && m.profile().is_some_and(|p| p.capabilities.is_empty()), "{rel}");
+            let p = m.profile().cloned().expect("a profile");
+            let pats = rel.starts_with("NGIC9");
+            assert!(m.verdict_ok && p.capabilities == if pats { vec![Capability::Pats] } else { vec![] }, "{rel}");
             for c in Control::ALL {
-                assert_eq!(m.gate(c), Err(tooltip(c.capability())), "{rel} {c:?}");
+                assert_eq!(m.gate(c), if p.has(c.capability()) { Ok(()) } else { Err(tooltip(c.capability())) }, "{rel} {c:?}");
             }
             let rows = identity_rows(&m);
             assert_ne!(rows[0].value, NO_VALUE, "{rel}");
-            for (r, (label, _, cap)) in rows[4..].iter().zip(CARD_CAPABILITIES) {
+            for (r, (label, _, cap)) in rows[4..].iter().zip(CARD_CAPABILITIES).filter(|(_, (_, _, cap))| !p.has(*cap)) {
                 assert_eq!((r.label, r.value.as_str(), r.note.as_str()), (label, NO_VALUE, tooltip(cap)), "{rel}");
             }
             assert!(rows.iter().all(|r| r.note != UNKNOWN_STRATEGY), "{rel}");
@@ -368,7 +376,7 @@ mod tests {
     }
 
     /// V4a: the card has the nine capability rows (PATS, OBD and HLOS after DCL), each with its
-    /// definition, and NGIC9A5's (a stub ledger) gives each new row its reason; the thirteen rows
+    /// definition, and XDT2's (a stub ledger) gives each new row its reason; the thirteen rows
     /// fit under the toolbar of the least window (560 px) in every theme.
     #[test]
     fn card_has_nine_rows_and_fits() {
@@ -380,7 +388,7 @@ mod tests {
         }
         let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
         let mut m = crate::test_library::machine();
-        m.load(Rom::from_path(corpus.join("NGIC9/roms/12AF_NGIC9A5.256k.bin")).unwrap()).unwrap();
+        m.load(Rom::from_path(corpus.join("CQAB1/roms/XDT2.BIN")).unwrap()).unwrap();
         let rows = identity_rows(&m);
         assert_eq!(rows.len(), 13);
         let notes: Vec<&str> = rows[10..].iter().map(|r| r.note.as_str()).collect();

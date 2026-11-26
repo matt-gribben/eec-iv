@@ -798,9 +798,19 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
   | `off` | field, 0-255 | with `switch` | the value that turns PATS off |
   | `balance` | field, an address | no, only with `switch` | the checksum word rebalanced after the poke |
 
-  `[machine] pats_state` is given exactly when the route is `state`. The `[plant] pats_*` keys
-  of §4.16 stay accepted for the engine plant until V4d moves RUTH here; a ledger giving both is
-  refused.
+  `[machine] pats_state` is given exactly when the route is `state`.
+
+  The session lays the route (EEC-V V4d, `Session::lay_pats_route`) only while the key's
+  transponder is valid (`set_transponder`: `valid`, the default, `none` or `wrong`; set before a
+  load or at any time). Route (c) pokes the switch to `off` and, with `balance`, sets that word
+  so the code checksum stays as it was; both are **host patches**: not edits (`edits` does not
+  list them, `undo_edits` keeps them), taken off for every edit, checksum fix and export (the
+  exported image keeps its own bytes), laid again after. Route (b) holds the `pats_state` writes
+  before each instruction while the module is powered. With `none` or `wrong` nothing is laid and
+  the strategy's own logic runs; a change takes effect at once (a route (c) strategy reads its
+  switch at power-up, so Reset to see it). `info` gives `pats`: the route, the transponder, the
+  patches and the number of held writes. Ledgers: RUTH (ATAFF) and NGIC9 route `switch`, RZAU1
+  route `state`. The `[plant] pats_*` keys of §4.16 are refused since V4d, with where they went.
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
@@ -935,9 +945,6 @@ but `fuel_in_sync`.
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
-| `pats_switch` (optional) | `scalar.<id>` (mapping), a byte scalar with an address | absent | RUTH: `scalar.pats_enable` (1:2067), FACT |
-| `pats_off` (with `pats_switch`) | field, 0-255 | absent | RUTH: 0 (route (c) of ATAFF-v5r §2.1), FACT |
-| `pats_balance` (optional, with `pats_switch`) | field, an address (`"1:0x9FFE"`) | absent | RUTH: the checksum balance word, FACT |
 | `boost_solenoid` (optional; F1, boost plan B2) | field, `v` = a signal id on an `lso`, `hso` or `dco` pin | absent (no solenoid) | T4J1: `"sbs"` (LSO 4, the supercharger bypass), ANTI: `"boost"` (HSO 6, WGCV), FACT |
 | `map_input` (optional; F2, boost plan B4) | field, `v` = a signal id on an `hsi` pin named in `driven_hsi` | absent (the bench's fixed BP wave) | ANTI: `"bp"` (HSI2), FACT |
 
@@ -964,11 +971,8 @@ but `fuel_in_sync`.
   on its HSI pin, high for one crank revolution and low for the next, rising 20° after
   cylinder 1's compression TDC (`EngineProfile.cid_hsi`, `engine.rs` `cid_edges`; the position
   is INFERENCE, the cam sensor's place being hardware). Without it no CID is driven.
-- **The immobiliser** (`pats_*`, EEC-V): the plant has no transponder, so a strategy that
-  immobilises without one names its switch. When the engine plant is chosen and the switch
-  byte is not `pats_off`, the session pokes it to `pats_off` and, with `pats_balance`,
-  rebalances the checksum at that word; the response names it (`"pats_off"`). Without the keys
-  nothing is poked.
+- **The immobiliser** (`pats_switch`, `pats_off`, `pats_balance`): refused since EEC-V V4d,
+  which moved them to `[profile.pats]` (§4.12, route `switch`).
 - `driven_ad` may name signals on `ext` pins; the plant writes those to the converter.
 - `pips_per_rev` is also the session and UI default for `set_pip_rpm` on this strategy.
 - `boost_solenoid` (F1) names the pin the module drives its boost solenoid on. The plant measures
@@ -1197,7 +1201,8 @@ strategy's own listing, not a choice. Keys of an item:
       HLOS (0x0F40-0x0F7F) windows only at their registers, once each (`bus65::WindowMap`);
     - `pats_state` (V4a): PATS route (b)'s held writes, `v` an array of `"ram.<id>=<value>"`
       (at most 16), each through a `[ram]` entry so each write keeps that entry's label and source:
-      a bit entry takes 0 or 1, a byte or word entry a value that fits;
+      a bit entry takes 0 or 1, a byte or word entry a value that fits; an entry below 0x24 (the
+      8065's SFRs, whose writes have side effects) is refused (V4d);
     - `lsi_model` and `mmio` touch only an 8065: on an 8061 they are not applied, and a ledger
       whose catalogue gives the strategy as EEC-IV is refused for them (and for `hlos`).
     - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);

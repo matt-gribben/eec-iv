@@ -143,7 +143,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     ),
     // Pats is read since V4d (the immobiliser route; the lamp and the key read the session's
     // info); Obd from V4f (stored codes) and Hlos from V4e (limp-home).
-    (Capability::Pats, &["session pats route"]),
+    (Capability::Pats, &["session pats route", "ui PATS lamp", "ui key transponder"]),
     (Capability::Obd, &[]),
     (Capability::Hlos, &[]),
 ];

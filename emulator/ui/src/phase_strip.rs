@@ -9,7 +9,8 @@
 //! - A detail line, data only: the prime or after-start time left, the warm-up checklist, the
 //!   open-loop reason and its values, the idle speed control mode. A checklist item the strategy
 //!   has no flag for (EGO on a strategy with no EGO switch count) is drawn disabled.
-//! - Badges: FMEM, KAM error, Warm-up cycle, Starter overrun.
+//! - Badges: FMEM, KAM error, Warm-up cycle, Starter overrun; before them the PATS lamp (EEC-V
+//!   V4d), lit while the strategy's own immobilised flag is set, disabled without a PATS profile.
 //! - Without a phase profile the phase is estimated: the chips are MUTED and `Estimated` shows.
 //!
 //! [`model`] is pure (and unit-tested); the views draw a [`StripModel`]. Every chip, span and
@@ -138,6 +139,15 @@ pub struct Detail {
     pub disabled: Option<&'static str>,
 }
 
+/// The PATS lamp: the strategy's immobilised flag (`[profile.pats] immobilised`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatsLamp {
+    Lit,
+    Dark,
+    /// No PATS profile, or one with no immobilised flag (route "variant"): drawn disabled with why.
+    Disabled(&'static str),
+}
+
 /// What the strip shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StripModel {
@@ -150,6 +160,7 @@ pub struct StripModel {
     pub badges: Vec<(usize, Option<String>)>,
     /// No phase profile: the phase is the plant's or the power's.
     pub estimated: bool,
+    pub pats: PatsLamp,
 }
 
 /// Seconds as a passed chip shows them: `0.89 s`, `12.3 s`, `123 s`.
@@ -260,7 +271,21 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
     if starter_overrun {
         badges.push((3, None));
     }
-    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy }
+    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy, pats: PatsLamp::Disabled(crate::gates::tooltip(eec_emu::ledger::Capability::Pats)) }
+}
+
+/// The PATS lamp for the machine now: lit while the module is powered and the strategy's
+/// immobilised flag is set.
+// Gate: CONSUMERS[pats] "ui PATS lamp".
+pub fn pats_lamp(m: &Machine) -> PatsLamp {
+    if let Err(why) = m.gate(crate::gates::Control::Pats) {
+        return PatsLamp::Disabled(why);
+    }
+    let Some(flag) = m.profile().and_then(|p| p.pats.as_ref()).and_then(|p| p.immobilised.as_ref()) else { return PatsLamp::Disabled(crate::gates::NO_FLAG) };
+    match m.cpu() {
+        Some(cpu) if m.power().module_on() && flag.read_flag(cpu) => PatsLamp::Lit,
+        _ => PatsLamp::Dark,
+    }
 }
 
 /// The strip for the machine now: its phase reading, the history since the ECU last powered up
@@ -271,7 +296,7 @@ pub fn of(m: &Machine) -> Option<StripModel> {
     let r = m.phase()?;
     let now = m.cpu()?.states as f64 / m.states_per_second() as f64;
     let overrun = m.engine().is_some_and(|e| e.state.starter_overrun);
-    Some(model(&r, &m.phase_since_power_on(), now, overrun))
+    Some(StripModel { pats: pats_lamp(m), ..model(&r, &m.phase_since_power_on(), now, overrun) })
 }
 
 // ----------------------------------------------------------------------------------- widths
@@ -424,10 +449,14 @@ pub fn detail(m: &StripModel, prefix: &'static str) -> Div {
         .when(m.estimated, |d| d.child(div().id((prefix, 99usize)).flex_none().text_color(t.c.muted).child("Estimated").tooltip(theme::gloss("phase.Estimated"))))
 }
 
-/// The badges lit, as pills; ids start `prefix`.
+/// The PATS lamp, then the badges lit, as pills; ids start `prefix`.
 pub fn badges(m: &StripModel, prefix: &'static str) -> Div {
     let t = theme::tok();
-    h_flex().flex_none().gap_1().children(m.badges.iter().map(|(i, value)| {
+    let lamp = match m.pats {
+        PatsLamp::Disabled(why) => theme::indicator_disabled("PATS").id((prefix, 100usize)).tooltip(theme::tip(glossary::with("lamp.PATS", why))),
+        lit => theme::indicator("PATS", lit == PatsLamp::Lit, theme::Role::Warn).id((prefix, 100usize)).tooltip(theme::gloss("lamp.PATS")),
+    };
+    h_flex().flex_none().gap_1().items_center().child(lamp).children(m.badges.iter().map(|(i, value)| {
         let (l, key) = BADGES[*i];
         let role = if *i == 2 { theme::Role::Info } else { theme::Role::Warn };
         let fill = t.c.fill(role);
@@ -684,6 +713,36 @@ mod tests {
         assert!(atmr1.ends_with("/20"), "the hot band: {atmr1}");
         let strip = super::of(&m).unwrap();
         assert_eq!(strip.chips.map(|c| c.role), [Role::Passed, Role::Passed, Role::Passed, Role::Idle, Role::Passed, Role::Current], "{:?}", strip.chips);
+    }
+
+    /// V4d: the PATS lamp. GUFB (no PATS profile) draws it disabled with the profile's reason; on
+    /// NGIC9A5 at cranking PIPs it stays dark with the valid key (route (c) laid), and with no
+    /// transponder and a Reset it lights from the strategy's own flag.
+    #[test]
+    fn the_pats_lamp_follows_the_strategys_flag() {
+        use crate::machine::Rom;
+        use super::PatsLamp;
+        use eec_emu::power::Transponder;
+        let Some(gufb) = crate::machine::tests::a9l_engine() else { return };
+        assert_eq!(super::pats_lamp(&gufb), PatsLamp::Disabled("No immobiliser profile for this strategy"));
+        let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let Ok(rom) = Rom::from_path(corpus.join("NGIC9/roms/12AF_NGIC9A5.256k.bin")) else { return };
+        let mut m = crate::test_library::machine();
+        m.load(rom).unwrap();
+        m.break_on.watchdog = false;
+        let crank = |m: &mut crate::machine::Machine| {
+            m.set_inputs(|i| {
+                i.pip_rpm = 800.0;
+            });
+            m.run(2 * m.states_per_second(), u64::MAX, || false);
+        };
+        crank(&mut m);
+        assert_eq!((super::pats_lamp(&m), m.transponder()), (PatsLamp::Dark, Transponder::Valid));
+        m.set_transponder(Transponder::None).unwrap();
+        m.reset().unwrap();
+        crank(&mut m);
+        assert_eq!(super::pats_lamp(&m), PatsLamp::Lit);
+        assert_eq!(super::of(&m).map(|s| s.pats), Some(PatsLamp::Lit));
     }
 
     /// Each chip is wide enough for its own label and a time, and for every phase that can take

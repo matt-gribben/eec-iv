@@ -79,3 +79,20 @@ fn cbr2_route_b_clears_the_flag_and_fires_injectors() {
     let fired = crank(&mut s, 4, 10.0, 8);
     assert!(bit(&s, 0x1510, 7) && fired == 0, "0x1510 {:02X}, {fired} pulses", s.cpu().unwrap().bus.peek8(0x1510));
 }
+
+/// With no transponder from the start (the key input read at load), no route is laid: each
+/// family sets its own immobilised flag and, after the prime pulse, fires no injector.
+#[test]
+fn no_route_immobilises() {
+    for (rel, flag, pips, injectors) in [(NGIC9A5, (0x9Eu16, 6u8), 3u8, 6usize), (CBR2, (0x1510, 7), 4, 8)] {
+        let Some(rom) = common::required(rel) else { continue };
+        let mut s = Session::with_registry(common::library().clone());
+        s.execute(Command::SetTransponder { transponder: Transponder::None }).unwrap();
+        s.execute(Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap();
+        let p = pats(&mut s);
+        assert!(matches!(p.get("patches"), Some(Value::List(l)) if l.is_empty()) && p.get("held").and_then(Value::as_i64) == Some(0), "{rel}: {p:?}");
+        crank(&mut s, pips, 1.0, injectors);
+        let fired = crank(&mut s, pips, 5.0, injectors);
+        assert!(bit(&s, flag.0, flag.1) && fired == 0, "{rel}: flag {:02X}, {fired} pulses", s.cpu().unwrap().bus.peek8(flag.0));
+    }
+}

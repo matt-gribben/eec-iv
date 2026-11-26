@@ -2371,6 +2371,37 @@ Built on `eecv-v4` (2026-11-26):
 
 ### V4d. PATS routes (a)-(c), the PATS lamp and the key
 
+Built on `eecv-v4` (2026-11-26). Changes from the text below:
+- **The key input** is the session's `set_transponder` (`valid` default, `none`, `wrong`;
+  `power::Transponder`), in eec-bench too, settable before a load; a non-valid key is logged after
+  the load so a replay matches. A change lays or lifts the route at once rather than at the next
+  Reset (route (c)'s strategies read the switch at power-up, so the shots still Reset).
+- **Route (c)** is laid as **host patches** (`runtime::HostPatch`), not edits: `edits` and
+  `undo_edits` leave them alone, and every edit, checksum fix and export runs with them lifted, so
+  an exported image keeps its own bytes. The balance word is computed as a delta of the code
+  checksum (`Session::balance_word`), so a sum that was not zero stays as it was. NGIC9: 1:20C3 =
+  00, balance 1:9FFE (FF fill in all twelve images; FFFF to 00FF, one patched byte). RUTH moved
+  from `[plant] pats_*` to `[profile.pats]` (the old keys are refused with where they went; the
+  plant-time poke is gone).
+- **Route (b)** is held before every instruction while the module is powered
+  (`runtime::hold_pats`), not "each background pass" (no strategy address in code), and not logged
+  per write; `info.pats.held` counts the writes. RZAU1 (CBR2): 0x1510.7 = 0, 0x1045 = 0x80,
+  R54.0 = 1. `[machine] pats_state` refuses entries below 0x24 (the 8065's SFRs).
+- **Tests** (`tests/eec_v_pats.rs`): the three named, Manual (PIP generator at 800 rpm). NGIC9
+  without a route fires one prime pulse per injector before R9E bit 6 sets, so the "no pulses"
+  window starts 1 s after Reset. The UI test `the_pats_lamp_follows_the_strategys_flag`.
+- **UI**: the PATS lamp leads the phase strip's badges (Vehicle tab and Dashboard), from
+  `[profile.pats] immobilised` while powered; disabled with the profile's reason (or "No such flag"
+  for route `variant`). The transponder choice (Valid, None, Wrong) sits beside the key in the
+  Vehicle header (`Control::Pats`), not in `key_switch::POSITIONS`. Glossary `lamp.PATS`,
+  `key.Transponder`, `transponder.*`. Shots 134-135 are owed to the macOS harness (Linux check:
+  the lamp lights with None, Reset and the PIP at 1250 rpm on NGIC9A5).
+- **Starter hook: not built.** NGIC9 drops PIP edges and RUTH gates fuel; neither touches a
+  starter (pats.md:24, :82). RZAU1 cuts its injectors and drops R54.0, which pats.md:176 reads as
+  a starter-enable relay (INFERENCE) on a pin that is UNKNOWN, and RZAU1 has no engine profile, so
+  the hook would have no output to read and no engine to test on. It waits for a family with a
+  traced starter pin and an engine profile.
+
 - **Goal.** eec-v.md §3.7's routes: (a) a non-PATS variant (nothing to do), (b) `[machine]
   pats_state` at run time, (c) a calibration or code switch, as ledger data.
 - **Files and symbols.** Both routes are ledger data in `[profile.pats]` (V4a), applied by the

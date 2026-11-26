@@ -537,6 +537,11 @@ impl Session {
             if let Some(m) = self.cpu().and_then(|c| c.bus.x65.as_deref()).map(|x| x.lsi_model()).filter(|_| is_load) {
                 self.log.push(Command::SetLsi { model: m }.to_value());
             }
+            // So does a key without a valid transponder: before any instruction runs, the route
+            // it lifts leaves the machine as a load with that key would.
+            if is_load && self.transponder != crate::power::Transponder::Valid {
+                self.log.push(Command::SetTransponder { transponder: self.transponder }.to_value());
+            }
         }
         r
     }
@@ -544,6 +549,10 @@ impl Session {
     fn dispatch(&mut self, cmd: Command) -> Response {
         if let Command::Load { path, image, layout } = cmd {
             return self.load(path, image, layout);
+        }
+        // The key's transponder is the host's, not the image's: it may be set before a load.
+        if let (Command::SetTransponder { transponder }, None) = (&cmd, &self.loaded) {
+            return self.set_transponder(*transponder);
         }
         if self.loaded.is_none() {
             return Err(NO_IMAGE.into());

@@ -370,6 +370,21 @@ impl Machine {
         Ok(())
     }
 
+    /// The key's transponder as the immobiliser reads it (EEC-V V4d).
+    pub fn transponder(&self) -> eec_emu::power::Transponder {
+        self.session.transponder()
+    }
+
+    /// Sets the key's transponder: the session lays the strategy's PATS route for a valid key and
+    /// lifts it otherwise (eec-v.md §3.7). Refused without the PATS capability.
+    pub fn set_transponder(&mut self, t: eec_emu::power::Transponder) -> Result<(), String> {
+        // Gate: CONSUMERS[pats] "ui key transponder".
+        self.gate(Control::Pats)?;
+        self.session.execute(SessionCommand::SetTransponder { transponder: t }).map_err(|e| e.to_string())?;
+        self.sync();
+        Ok(())
+    }
+
     /// Power off and on again keeping Keep-Alive Memory (RAM outside KAM is lost), like turning
     /// the key. A running engine stops with the power. The STO log restarts, so the codes panel
     /// shows only this key cycle. Refused while the key is Off or Acc, before anything changes.

@@ -101,6 +101,14 @@ pub const POSITIONS: [(KeyPosition, &str); 4] = [(KeyPosition::Off, "Off"), (Key
 /// Width of a segment of the toolbar's key, px.
 pub const KEY_SEG_W: f32 = 40.0;
 
+/// The key's transponder answers and their labels (EEC-V V4d). Each label's definition is
+/// `transponder.LABEL`; the choice's own is `key.Transponder`.
+pub const TRANSPONDERS: [(eec_emu::power::Transponder, &str); 3] =
+    [(eec_emu::power::Transponder::Valid, "Valid"), (eec_emu::power::Transponder::None, "None"), (eec_emu::power::Transponder::Wrong, "Wrong")];
+
+/// Width of a segment of the transponder choice, px.
+pub const TRANSPONDER_SEG_W: f32 = 44.0;
+
 /// The definition of a position's label, then `why` it is disabled (when it is).
 fn about(label: &str, why: Option<&str>) -> String {
     glossary::with(&format!("key.{label}"), why.unwrap_or(""))
