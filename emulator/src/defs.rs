@@ -2206,7 +2206,7 @@ impl TransmissionDef {
         // Both against the speed ratio 0..1, with positive values (a K of 0 would divide by 0).
         for (path, c) in [("converter.k_factor", &k_factor), ("converter.torque_ratio", &torque_ratio)] {
             if let Some(c) = c {
-                if c.x.iter().any(|x| !(0.0..=1.0).contains(x)) || c.y.iter().any(|y| !(*y > 0.0)) {
+                if c.x.iter().any(|x| !(0.0..=1.0).contains(x)) || c.y.iter().any(|y| y.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)) {
                     n.pr.add(path, "x is a speed ratio 0..1 and every y is positive");
                 }
             }
