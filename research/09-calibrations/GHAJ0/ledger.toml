@@ -59,6 +59,7 @@ aspiration = { v = "turbocharged (Garrett T25)", label = "FACT", src = "S-XA, S-
 transmission = { v = "5-speed manual, permanent four-wheel drive (gearbox model left out: the infobox and the body text name different units)", label = "FACT", src = "S-WP-ESC" }
 engine = { v = "ford-cosworth-yb-2.0-turbo", label = "FACT", src = "S-WP-ESC", note = "The Escort RS Cosworth's Cosworth YB 2.0 turbo four [WP-ESC]. The ROM agrees: four cylinders (PIPsC 4), four sequential injectors and an Engdisp [0xC7BA] = 5629 that gives about 1988 cm3 on A9L's unit (research/05-hardware-io/anti-definition/profile-trace.md section 0.6). The vehicle: emulator/definitions/vehicles/ford-escort-rs-cosworth-1994.toml" }
 
+vehicle_def = { v = "generic-rwd-manual-5", label = "INFERENCE", src = "a stand-in (emulator/definitions/vehicles/generic-rwd-manual-5.toml, the plant's old default car), not this strategy's car: ford-escort-rs-cosworth-1994.toml leaves gears, final drive, wheel radius and CdA UNKNOWN" }
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
 banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }

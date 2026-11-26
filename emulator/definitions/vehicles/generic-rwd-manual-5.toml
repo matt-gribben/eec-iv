@@ -1,0 +1,24 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# A STAND-IN, not any strategy's car: a rear-drive five-speed manual with the numbers the plant
+# used for every engine before vehicles came from files (the Mustang tail of EngineConfig at
+# 703f850). A ledger links it (`[application.*] vehicle_def`, labelled INFERENCE) only while its
+# own car's file is not complete, so its drive tests keep the behaviour they were pinned on.
+
+schema = "vehicle/1"
+id     = "generic-rwd-manual-5"
+name   = "Stand-in: rear-drive five-speed manual (generic)"
+note   = "Not a real vehicle. Every value is the plant's old default (emulator/src/engine.rs EngineConfig at 703f850), taken from the 1989-93 Mustang 5.0 T5; none is checked against any car."
+
+[driveline]
+gears       = { v = [2.95, 1.94, 1.34, 1.00, 0.63], label = "INFERENCE", src = "stand-in: the plant's old default (emulator/src/engine.rs EngineConfig at 703f850)" }
+final_drive = { v = 2.73, label = "INFERENCE", src = "stand-in: the plant's old default" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "stand-in: the plant's old drive torque factor (emulator/src/engine.rs physics() at 703f850)" }
+
+[wheels]
+radius = { v = 0.316, unit = "m", label = "INFERENCE", src = "stand-in: the plant's old default" }
+vss_pulses_per_mile = { v = 4000, label = "INFERENCE", src = "stand-in: the plant's old 0.9 mph per Hz (3600 / 0.9)" }
+
+[body]
+mass = { v = 1550, unit = "kg", label = "INFERENCE", src = "stand-in: the plant's old default" }
+cda  = { v = 0.72, unit = "m2", label = "INFERENCE", src = "stand-in: the plant's old default (Cd x A)" }
+crr  = { v = 0.012, label = "INFERENCE", src = "stand-in: the plant's old default" }

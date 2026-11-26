@@ -60,6 +60,7 @@ aspiration = { label = "UNKNOWN", src = "S-MC" }
 transmission = { v = "automatic", label = "FACT", src = "S-HWC", note = "teal95's list only" }
 engine = { v = "ford-cologne-4.0-ohv-1993", label = "FACT", src = "S-E40", note = "The 4.0 of the 1994 Explorer is the Cologne pushrod V6 (the SOHC 4.0 came in 1997); the engine file's workshop-manual sources are the 1994 Explorer 4.0's. The ROM agrees: six cylinders, firing order 1-4-2-5-3-6 (0xC8B3), cylinders 1-3 and 4-6 on the two banks (0xC8AB) and the Load divisor 7473 (0xC386), ANY1's (vet1-definition/profile-trace.md section 11). The vehicle: emulator/definitions/vehicles/ford-explorer-40-auto-1994.toml" }
 
+vehicle_def = { v = "generic-rwd-manual-5", label = "INFERENCE", src = "a stand-in (emulator/definitions/vehicles/generic-rwd-manual-5.toml, the plant's old default car), not this strategy's car: ford-explorer-40-auto-1994.toml leaves final_drive and cda UNKNOWN, and its automatic is not modelled" }
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
 banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }

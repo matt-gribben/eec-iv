@@ -332,8 +332,6 @@ pub struct EngineConfig {
     /// Thermostat starts to open / is fully open, °C (Ford 192 °F thermostat).
     pub thermostat_open_c: f64,
     pub thermostat_full_c: f64,
-    /// Road speed per VSS pulse frequency, MPH/Hz. INFERENCE (8.8 MPH format): 0.9.
-    pub vss_mph_per_hz: f64,
     /// Barometric pressure, kPa.
     pub baro_kpa: f64,
     /// Battery voltage: key on, cranking, charging.
@@ -379,14 +377,10 @@ pub struct EngineConfig {
     pub inertia: f64,
     /// Below this the engine stalls.
     pub stall_rpm: f64,
-    /// Gear ratios (Borg-Warner T5) and final drive.
-    pub gears: [f64; 5],
-    pub final_drive: f64,
-    pub wheel_radius_m: f64,
-    pub mass_kg: f64,
-    /// Drag area Cd × A, m², and rolling resistance coefficient.
-    pub cda: f64,
-    pub crr: f64,
+    /// The car the engine drives: the vehicle file the ledger's `[application.*] vehicle_def`
+    /// names (gears, final drive, wheels, body, VSS). `None` where the ledger names none: the
+    /// engine then runs on the dyno or in neutral only.
+    pub vehicle: Option<std::sync::Arc<crate::defs::VehicleDef>>,
 }
 
 impl EngineConfig {
@@ -401,6 +395,15 @@ impl EngineConfig {
 /// file's `[geometry]` and `[plant]` ([`PlantDef`]), loaded when the plant is built. The file is
 /// found up the folders from the ledger's own file, then from the working folder. A ledger with
 /// no link, or whose linked file has no `[plant]`, gets no engine plant.
+/// The vehicle the first application that links one names (`[application.*] vehicle_def`), read
+/// from a definitions folder above the ledger (or the working folder); `None` with no link.
+pub fn vehicle_def_for(l: &StrategyLedger) -> Result<Option<std::sync::Arc<crate::defs::VehicleDef>>, crate::defs::DefFileError> {
+    let Some(id) = l.description.applications.iter().find_map(|a| a.vehicle_def()) else { return Ok(None) };
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let near = [std::path::Path::new(&l.source), cwd.as_path()];
+    crate::defs::VehicleDef::find(&near, id).map(|v| Some(std::sync::Arc::new(v)))
+}
+
 pub fn plant_def_for(l: &StrategyLedger) -> Result<std::sync::Arc<PlantDef>, EngineFileError> {
     let ids: Vec<&str> = l.description.applications.iter().filter_map(|a| a.engine()).collect();
     let cwd = std::env::current_dir().unwrap_or_default();
@@ -423,7 +426,21 @@ impl EngineConfig {
     /// generic, from a 1989-93 Mustang 5.0 (stand-ins for any other vehicle).
     pub fn for_ledger(l: LedgerRef) -> Result<EngineConfig, EngineFileError> {
         let k = plant_def_for(l.ledger())?;
-        Ok(EngineConfig::with_engine(l, &k))
+        let vehicle = vehicle_def_for(l.ledger()).map_err(EngineFileError::Vehicle)?;
+        Ok(EngineConfig { vehicle, ..EngineConfig::with_engine(l, &k) })
+    }
+
+    /// The gear ratio times the final drive in `gear` (1 is first), or `None` in neutral, past
+    /// the vehicle's last gear, or with no vehicle.
+    pub fn drive_ratio(&self, gear: u8) -> Option<f64> {
+        let v = self.vehicle.as_ref()?;
+        let g = *v.gears.get((gear as usize).checked_sub(1)?)?;
+        Some(g * v.final_drive)
+    }
+
+    /// The vehicle's forward gears (0 with none).
+    pub fn gear_count(&self) -> u8 {
+        self.vehicle.as_ref().map_or(0, |v| v.gears.len().min(u8::MAX as usize) as u8)
     }
 
     /// `l`'s profile on the engine `k`.
@@ -444,7 +461,6 @@ impl EngineConfig {
             heat_capacity: 70_000.0,
             thermostat_open_c: k.thermostat_open_c,
             thermostat_full_c: k.thermostat_full_c,
-            vss_mph_per_hz: 0.9,
             baro_kpa: 101.3,
             vbat_rest: 12.4,
             vbat_crank: 10.5,
@@ -465,12 +481,7 @@ impl EngineConfig {
             fmep_bar: (0.97, 0.15),
             inertia: 0.25,
             stall_rpm: 400.0,
-            gears: [2.95, 1.94, 1.34, 1.00, 0.63],
-            final_drive: 2.73,
-            wheel_radius_m: 0.316,
-            mass_kg: 1550.0,
-            cda: 0.72,
-            crr: 0.012,
+            vehicle: None,
         }
     }
 }
@@ -1281,12 +1292,15 @@ impl EngineSim {
     pub fn for_ledger(l: &std::sync::Arc<StrategyLedger>) -> Option<EngineSim> {
         let r = LedgerRef::new(l.clone())?;
         let k = plant_def_for(l).ok()?;
+        // A vehicle link that does not resolve leaves the strategy without its engine, as a broken
+        // engine link does.
+        let vehicle = vehicle_def_for(l).ok()?;
         Some({
             // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
             // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
             // writes in between would make the line flicker.
             let fpm_driven = matches!(r.bench().fpm.as_ref().map(|f| f.line), Some(crate::ledger::FpmLine::Ad { channel, .. }) if r.engine().driven_ad >> channel & 1 == 1);
-            let mut e = EngineSim::new(EngineConfig::with_engine(r, &k));
+            let mut e = EngineSim::new(EngineConfig { vehicle: vehicle.clone(), ..EngineConfig::with_engine(r, &k) });
             if let Some(d) = &k.roots {
                 e.set_charged(ChargedParts::roots(d, k.displacement_l));
             }
@@ -1987,17 +2001,19 @@ impl EngineSim {
         s.torque_nm = combustion - loss;
         let free = s.mode != EngineMode::Crank && !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
-        let gear = ctl.gear.min(5) as usize;
-        let ratio = if gear > 0 { cfg.gears[gear - 1] * cfg.final_drive } else { 0.0 };
+        // The vehicle's gear (neutral past its last gear, or with no vehicle).
+        let ratio = cfg.drive_ratio(ctl.gear).unwrap_or(0.0);
+        let car = cfg.vehicle.clone();
+        let wheel_radius = car.as_ref().map_or(1.0, |v| v.wheel_radius_m);
         // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
-        if gear == 0 || !free {
+        if ratio == 0.0 || !free {
             s.clutch = 0.0;
         } else {
-            let slip = w_e - self.speed_ms / cfg.wheel_radius_m * ratio;
+            let slip = w_e - self.speed_ms / wheel_radius * ratio;
             let rate = if s.rpm < 900.0 && slip > 20.0 { -2.0 } else { 1.0 };
             s.clutch = (s.clutch + rate * dt).clamp(0.0, 1.0);
         }
-        let w_wheel_e = self.speed_ms / cfg.wheel_radius_m * ratio;
+        let w_wheel_e = self.speed_ms / wheel_radius * ratio;
         let t_clutch = if ratio > 0.0 { (30.0 * (w_e - w_wheel_e)).clamp(-600.0 * s.clutch, 600.0 * s.clutch) } else { 0.0 };
         if free {
             // The starter helps for the first moments after the engine catches, and whenever the
@@ -2012,17 +2028,22 @@ impl EngineSim {
             if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
                 s.stalled = true;
             }
-            // Vehicle: clutch torque through the gearbox against drag, rolling and the brake.
-            let v = self.speed_ms;
-            let drive = t_clutch * ratio * 0.92 / cfg.wheel_radius_m;
-            let moving = v > 0.05;
-            let resist = 0.5 * 1.2 * cfg.cda * v * v
-                + if moving { cfg.crr * cfg.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * cfg.mass_kg * 9.81 * 0.9 } else { 0.0 };
-            let mut v_new = v + (drive - resist) / cfg.mass_kg * dt;
-            if !moving && drive <= 0.0 {
-                v_new = 0.0;
+            // Vehicle: clutch torque through the gearbox against drag, rolling and the brake. With
+            // no vehicle the car stands still.
+            if let Some(car) = &car {
+                let v = self.speed_ms;
+                let drive = t_clutch * ratio * car.driveline_efficiency / car.wheel_radius_m;
+                let moving = v > 0.05;
+                let resist = 0.5 * 1.2 * car.cda_m2 * v * v
+                    + if moving { car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9 } else { 0.0 };
+                let mut v_new = v + (drive - resist) / car.mass_kg * dt;
+                if !moving && drive <= 0.0 {
+                    v_new = 0.0;
+                }
+                self.speed_ms = v_new.max(0.0);
+            } else {
+                self.speed_ms = 0.0;
             }
-            self.speed_ms = v_new.max(0.0);
             s.mph = self.speed_ms * 2.23694;
         } else {
             s.mph = ctl.mph.max(0.0);
@@ -2151,8 +2172,9 @@ impl EngineSim {
             }
         }
 
-        // Road speed, on its HSI pin where the profile has one.
-        let hz = s.mph.max(0.0) / c.vss_mph_per_hz;
+        // Road speed, on its HSI pin where the profile has one and the vehicle gives the sensor's
+        // pulses per mile (none driven otherwise).
+        let hz = c.vehicle.as_ref().and_then(|v| v.vss_mph_per_hz()).map_or(0.0, |k| s.mph.max(0.0) / k);
         let half = if hz > 0.5 { (sps / (2.0 * hz)).round() as u64 } else { 0 };
         if let Some(pin) = vss {
             if half != self.vss_half {

@@ -1715,7 +1715,7 @@ pub struct Fact {
 }
 
 /// The facts of an `[application.<id>]` (§14.3), in this order of keys.
-pub const APPLICATION_FACTS: [&str; 9] = ["vehicle", "years", "market", "engine_code", "displacement", "valves", "aspiration", "transmission", "engine"];
+pub const APPLICATION_FACTS: [&str; 10] = ["vehicle", "years", "market", "engine_code", "displacement", "valves", "aspiration", "transmission", "engine", "vehicle_def"];
 /// The keys of `[features]` (§14.4).
 pub const FEATURE_KEYS: [&str; 13] = ["processor", "banks", "checksum", "box_code", "cylinders", "ignition", "fuel_metering", "injection", "dcl", "duce", "pats", "transmission_control", "lookups"];
 
@@ -1741,6 +1741,12 @@ impl Application {
     /// The engine definition id this application links to (§14.5), when it has one.
     pub fn engine(&self) -> Option<&str> {
         self.fact("engine").and_then(|f| f.v.as_deref())
+    }
+
+    /// The vehicle definition id this application links to (`vehicle_def`, §14.5): the car the
+    /// engine plant drives.
+    pub fn vehicle_def(&self) -> Option<&str> {
+        self.fact("vehicle_def").and_then(|f| f.v.as_deref())
     }
 }
 
@@ -3880,12 +3886,13 @@ impl<'t> Walker<'t> {
                     continue;
                 }
                 if let Some(f) = self.fact(&path, t, line, &e.key, false) {
-                    if e.key == "engine" {
+                    if e.key == "engine" || e.key == "vehicle_def" {
                         if let Some(v) = &f.v {
                             let mut c = v.chars();
                             let ok = matches!(c.next(), Some('a'..='z' | '0'..='9')) && c.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
                             if !ok {
-                                self.add(format!("{path}.engine"), e.line, format!("{v:?} is not an engine definition id ([a-z0-9][a-z0-9.-]*)"));
+                                let what = if e.key == "engine" { "an engine" } else { "a vehicle" };
+                                self.add(format!("{path}.{}", e.key), e.line, format!("{v:?} is not {what} definition id ([a-z0-9][a-z0-9.-]*)"));
                             }
                         }
                     }

@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 15] = [
+const FILES: [&str; 16] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -35,6 +35,7 @@ const FILES: [&str; 15] = [
     "vehicles/ford-escort-rs-cosworth-1994.toml",
     "engines/ford-duratec-2.5-24v-v6.toml",
     "vehicles/mondeo-2.5-v6-mtx75-1997.toml",
+    "vehicles/generic-rwd-manual-5.toml",
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
 ];
@@ -599,4 +600,32 @@ fn a_boost_section_parses_with_labels() {
     assert!(with(r#"kind = { v = "turbo" }"#).is_err(), "a field with no label is refused");
     let a9l = PlantDef::from_doc(&Doc::parse(&read("engines/ford-302-ho-1989.toml"), "302").unwrap()).unwrap();
     assert_eq!((a9l.boost, a9l.turbo.is_none(), a9l.roots.is_none()), (None, true, true), "a naturally aspirated engine has no [boost]");
+}
+
+/// EEC-V V4b: each engine ledger links its car (`[application.*] vehicle_def`); the stand-in
+/// file holds the plant's old default car exactly, so the ledgers on it drive as they did, and
+/// the Mustang file gives the same numbers for A9L. The VSS scale is 0.9 mph per Hz in both.
+#[test]
+fn engine_ledgers_link_their_vehicles() {
+    use eec_emu::ledger::LedgerRef;
+    let lib = common::library();
+    for (strategy, want) in [
+        ("GUFB", "mustang-50-t5-1989"),
+        ("ATAFF", "mondeo-2.5-v6-mtx75-1997"),
+        ("58665f2f", "generic-rwd-manual-5"),
+        ("50a1cbf8", "generic-rwd-manual-5"),
+        ("CZAW0-e708e5b1", "generic-rwd-manual-5"),
+        ("GHAJ0", "generic-rwd-manual-5"),
+    ] {
+        let l = lib.ledgers.iter().find(|l| l.strategy == strategy).unwrap_or_else(|| panic!("{strategy}"));
+        let cfg = eec_emu::engine::EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap_or_else(|e| panic!("{strategy}: {e}"));
+        let v = cfg.vehicle.as_ref().unwrap_or_else(|| panic!("{strategy}: no vehicle"));
+        assert_eq!(v.id, want, "{strategy}");
+    }
+    let s = set();
+    for id in ["generic-rwd-manual-5", "mustang-50-t5-1989"] {
+        let v = eec_emu::defs::VehicleDef::from_doc(s.get(Schema::Vehicle, id).unwrap()).unwrap();
+        assert_eq!((v.gears.clone(), v.final_drive, v.driveline_efficiency, v.wheel_radius_m, v.mass_kg, v.cda_m2, v.crr), (vec![2.95, 1.94, 1.34, 1.00, 0.63], 2.73, 0.92, 0.316, 1550.0, 0.72, 0.012), "{id}");
+        assert!((v.vss_mph_per_hz().unwrap() - 0.9).abs() < 1e-12, "{id}");
+    }
 }

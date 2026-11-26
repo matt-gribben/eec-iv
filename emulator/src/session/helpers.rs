@@ -181,7 +181,8 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
         }
     }
     if let Some(g) = s.gear {
-        check(g <= 5, || "gear must be 0 (neutral) to 5".into())?;
+        let n = e.cfg.gear_count();
+        check(g <= n, || format!("gear must be 0 (neutral) to {n}: {}", crate::routine::gear_limit(n)))?;
     }
     if let Some(c) = s.coil_open {
         check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;

@@ -2341,7 +2341,19 @@ Facts only (Form D). Every key is optional.
 - These are the strategy's claims about itself and its module. What the emulator can do with the
   strategy is its capabilities (§6), not a feature.
 
-### 14.5 The engine link
+### 14.5 The engine link (and the vehicle link)
+
+**The vehicle link (EEC-V V4b).** `vehicle_def` in an application is a fact whose `v` is the id of
+a vehicle definition, `emulator/definitions/vehicles/<id>.toml` (the same form check as `engine`;
+`vehicle` stays the prose name of the car). The engine plant reads the first application's link
+(`engine::vehicle_def_for`): gears, final drive, driveline efficiency, wheel radius, mass, CdA,
+rolling resistance and, where the file gives `wheels.vss_pulses_per_mile`, the VSS scale. With no
+link the plant has no vehicle: neutral and the dyno only (a gear is refused, no VSS is driven);
+nothing compiled stands in. A link whose file is missing or refused leaves the strategy without
+its engine. Until a strategy's own car file is complete its ledger may link the stand-in
+`generic-rwd-manual-5` (the plant's old default car), labelled INFERENCE with that reason: ANY1,
+VET1, T4J1 and ANTI do; GUFB links its Mustang and ATAFF its Mondeo.
+
 
 `engine` in an application is a fact whose `v` is the id of an engine definition,
 `emulator/definitions/engines/<id>.toml` (engine-physics §6.1).

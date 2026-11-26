@@ -158,6 +158,7 @@ aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "4 images with no gearbox control (0xD71E = 0: ANY1, GUM0, HAG0, NAP2) and 4 that drive a converter clutch and a 3-4 shift solenoid (0xD71E = 2: KIP0, LAG0, M3Y, RAT1)", label = "INFERENCE", src = "S-CT, S-MC", note = "From the calibration switch, research/05-hardware-io/edis-native/ANY1.md section 8.1 and 8.5 (FACT for the switch); manual against A4LD is the inference" }
 engine = { v = "ford-cologne-4.0-ohv-1993", label = "FACT", src = "S-E40", note = "The 4.0 of the 1993-94 Explorer and Ranger is the Cologne pushrod V6; the SOHC 4.0 came later" }
 
+vehicle_def = { v = "generic-rwd-manual-5", label = "INFERENCE", src = "a stand-in (emulator/definitions/vehicles/generic-rwd-manual-5.toml, the plant's old default car), not this strategy's car: ANY1 has no vehicle file of its own" }
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
 banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }

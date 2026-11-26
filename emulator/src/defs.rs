@@ -1071,6 +1071,8 @@ pub enum EngineFileError {
     Read { path: std::path::PathBuf, error: std::io::Error },
     /// The file was read and refused.
     Refused(Refusal),
+    /// The vehicle file the ledger links (`[application.*] vehicle_def`) is not usable.
+    Vehicle(DefFileError),
 }
 
 impl std::fmt::Display for EngineFileError {
@@ -1080,11 +1082,49 @@ impl std::fmt::Display for EngineFileError {
             EngineFileError::Missing { file, near } => write!(f, "no engine file {file} above {}", near.display()),
             EngineFileError::Read { path, error } => write!(f, "{}: {error}", path.display()),
             EngineFileError::Refused(r) => write!(f, "{r}"),
+            EngineFileError::Vehicle(e) => write!(f, "the vehicle: {e}"),
         }
     }
 }
 
 impl std::error::Error for EngineFileError {}
+
+/// Why a definition file a ledger links (a vehicle, `[application.*] vehicle_def`) is not used.
+#[derive(Debug)]
+pub enum DefFileError {
+    /// No `<id>.toml` in a definitions folder above the ledger.
+    Missing { file: String, near: std::path::PathBuf },
+    /// The file could not be read (or is over the size limit).
+    Read { path: std::path::PathBuf, error: std::io::Error },
+    /// The file was read and refused.
+    Refused(Refusal),
+}
+
+impl std::fmt::Display for DefFileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DefFileError::Missing { file, near } => write!(f, "no definition file {file} above {}", near.display()),
+            DefFileError::Read { path, error } => write!(f, "{}: {error}", path.display()),
+            DefFileError::Refused(r) => write!(f, "{r}"),
+        }
+    }
+}
+
+impl std::error::Error for DefFileError {}
+
+/// The `<dir>/<id>.toml` definition file up the folders from each place in `near`, read within
+/// [`crate::bounded::MAX_TEXT_BYTES`] and parsed.
+fn find_doc(near: &[&std::path::Path], dir: &str, id: &str) -> Result<Doc, DefFileError> {
+    let file = format!("{id}.toml");
+    let path = near
+        .iter()
+        .flat_map(|n| n.ancestors())
+        .flat_map(|a| [a.join("emulator/definitions").join(dir).join(&file), a.join("definitions").join(dir).join(&file)])
+        .find(|p| p.is_file())
+        .ok_or_else(|| DefFileError::Missing { file: format!("{dir}/{file}"), near: near.first().map_or_else(Default::default, |n| n.to_path_buf()) })?;
+    let text = crate::bounded::read_text(&path, crate::bounded::MAX_TEXT_BYTES).map_err(|error| DefFileError::Read { path: path.clone(), error })?;
+    Doc::parse(&text, &path.display().to_string()).map_err(DefFileError::Refused)
+}
 
 /// What the engine plant runs an engine on: its `[geometry]` cylinders, firing order and banks,
 /// and its `[plant]` section, the numbers the plant uses written as it uses them (litres, g/s,
@@ -1571,12 +1611,29 @@ pub struct VehicleDef {
     pub mass_kg: f64,
     pub cda_m2: f64,
     pub crr: f64,
+    /// Road-speed sensor pulses per mile (`wheels.vss_pulses_per_mile`); `None` where the file
+    /// gives none, and the plant then drives no VSS.
+    pub vss_pulses_per_mile: Option<f64>,
     pub doc: Doc,
 }
 
 impl VehicleDef {
     pub const REQUIRED: [&'static str; 7] =
         ["driveline.gears", "driveline.final_drive", "driveline.efficiency", "wheels.radius", "body.mass", "body.cda", "body.crr"];
+    pub const OPTIONAL: [&'static str; 1] = ["wheels.vss_pulses_per_mile"];
+
+    /// Miles per hour per VSS hertz, where the file gives the sensor's pulses per mile.
+    pub fn vss_mph_per_hz(&self) -> Option<f64> {
+        self.vss_pulses_per_mile.map(|p| 3600.0 / p)
+    }
+
+    /// The vehicle file `id`: the first `emulator/definitions/vehicles/<id>.toml` or
+    /// `definitions/vehicles/<id>.toml` up the folders from each place in `near`, read within
+    /// [`crate::bounded::MAX_TEXT_BYTES`] and parsed.
+    pub fn find(near: &[&std::path::Path], id: &str) -> Result<VehicleDef, DefFileError> {
+        let doc = find_doc(near, "vehicles", id)?;
+        VehicleDef::from_doc(&doc).map_err(DefFileError::Refused)
+    }
 
     pub fn from_doc(doc: &Doc) -> Result<VehicleDef, Refusal> {
         if doc.schema != Schema::Vehicle {
@@ -1610,6 +1667,7 @@ impl VehicleDef {
             mass_kg: n.positive("body.mass", "kg"),
             cda_m2: n.positive("body.cda", "m2"),
             crr: n.num("body.crr", "1"),
+            vss_pulses_per_mile: n.opt_positive("wheels.vss_pulses_per_mile", "1"),
             doc: doc.clone(),
         };
         n.done(def)
@@ -1921,7 +1979,7 @@ impl DefSet {
             } else if HARDWARE_SECTIONS.contains(&first) {
                 (hardware.as_mut(), [&HardwareDef::REQUIRED, &HardwareDef::OPTIONAL])
             } else if VEHICLE_SECTIONS.contains(&first) {
-                (vehicle.as_mut(), [&VehicleDef::REQUIRED, &[]])
+                (vehicle.as_mut(), [&VehicleDef::REQUIRED, &VehicleDef::OPTIONAL])
             } else {
                 pr.add(&o.path, "not an engine, hardware or vehicle path");
                 continue;

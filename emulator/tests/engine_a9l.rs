@@ -322,7 +322,8 @@ fn drive_through_the_gears() {
         eprintln!("gear {gear}: {:.0} RPM {:.1} mph (ROM {} mph), clutch {:.2}", r.rpm, e.state.mph, cpu.bus.peek8(0x2BD), e.state.clutch);
         assert!(!e.state.stalled, "no stall in gear {gear}");
         assert!(e.state.clutch > 0.99, "clutch engaged");
-        let expected = e.state.mph / 2.23694 / e.cfg.wheel_radius_m * e.cfg.gears[gear as usize - 1] * e.cfg.final_drive * 30.0 / std::f64::consts::PI;
+        let car = e.cfg.vehicle.as_ref().expect("GUFB links its Mustang");
+        let expected = e.state.mph / 2.23694 / car.wheel_radius_m * e.cfg.drive_ratio(gear).unwrap() * 30.0 / std::f64::consts::PI;
         assert!((r.rpm - expected).abs() < 60.0, "RPM {} follows road speed ({expected:.0})", r.rpm);
         assert!((cpu.bus.peek8(0x2BD) as f64 - e.state.mph).abs() <= 2.0);
     }

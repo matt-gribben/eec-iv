@@ -894,6 +894,12 @@ impl RoutineRun {
             }
             &Action::Gear(g) => {
                 if let Some(e) = host.engine() {
+                    // The linked vehicle's gears; with none, neutral only.
+                    let n = e.cfg.gear_count();
+                    if g > n {
+                        self.push(t, line, LogKind::Fail, format!("gear {g}: {}", gear_limit(n)));
+                        return false;
+                    }
                     e.ctl.gear = g;
                 }
                 note(self, if g == 0 { "gear N".into() } else { format!("gear {g}") });
@@ -1436,6 +1442,11 @@ impl RoutineHost for BenchHost {
     fn phase_history(&self) -> Vec<(f64, StartPhase)> {
         self.phase.all(self.cpu.states_per_second())
     }
+}
+
+/// Why a gear past the vehicle's last is refused: its gear count, or no vehicle at all.
+pub fn gear_limit(gears: u8) -> String {
+    if gears == 0 { "the strategy names no vehicle, so the engine runs in neutral only".into() } else { format!("the vehicle has {gears} gears") }
 }
 
 #[cfg(test)]

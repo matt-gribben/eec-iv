@@ -383,7 +383,7 @@ impl EecApp {
         };
         let all = controls::engine(e, scripted);
         let find = |id: &str| all.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| controls::engine_choice(id.to_string(), None, String::new(), false, scripted));
-        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::GEARS.iter().map(|g| g.to_string()).collect(), find("gear"), 22.0, |g| EngineSettings { gear: Some(g as u8), ..EngineSettings::default() }, cx);
+        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::gear_labels(e), find("gear"), 22.0, |g| EngineSettings { gear: Some(g as u8), ..EngineSettings::default() }, cx);
         let ignition = choice(
             "ignition",
             "ign",

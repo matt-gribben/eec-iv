@@ -60,6 +60,7 @@ aspiration = { v = "supercharged (SC)", label = "INFERENCE", src = "S-MC, S-WTB"
 transmission = { v = "manual (M5R2 five-speed)", label = "INFERENCE", src = "S-WTB", note = "From the reasoning under aspiration: no transmission control in the ROM, and NDS (ad10) read as the only gear input" }
 engine = { v = "ford-essex-3.8-sc-1994", label = "INFERENCE", src = "S-WTB", note = "The 1994-95 Super Coupe's supercharged 3.8 Essex V6 (INFERENCE, as aspiration). The ROM agrees with a 3.8 V6: six cylinders, firing order 1-4-2-5-3-6 (0xE569), cylinders 1-3 and 4-6 on the two banks (0xE561) and a Load divisor 7169 (0xDDAA) that fits 3.80 l by run (profile-trace.md section 14). The vehicle: emulator/definitions/vehicles/ford-thunderbird-sc-manual-1994.toml" }
 
+vehicle_def = { v = "generic-rwd-manual-5", label = "INFERENCE", src = "a stand-in (emulator/definitions/vehicles/generic-rwd-manual-5.toml, the plant's old default car), not this strategy's car: ford-thunderbird-sc-manual-1994.toml leaves gears, final drive, wheel radius, mass and CdA UNKNOWN" }
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
 banks = { v = "1 (56 KB image)", label = "FACT", src = "S-CAT, S-T" }

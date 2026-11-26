@@ -269,7 +269,10 @@ pub const HSO_CHANNELS: usize = 10;
 /// Warm-up rates the Warm-up choice offers.
 pub const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
 /// Gears the Gear choice offers.
-pub const GEARS: [&str; 6] = ["N", "1", "2", "3", "4", "5"];
+/// The gear choice's labels: neutral, then the linked vehicle's gears (neutral alone with none).
+pub fn gear_labels(e: &EngineSim) -> Vec<String> {
+    std::iter::once("N".to_string()).chain((1..=e.cfg.gear_count()).map(|g| g.to_string())).collect()
+}
 
 /// One engine slider: its id, label, range and the control value it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,8 +379,9 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
 pub fn engine(e: &EngineSim, scripted: bool) -> Vec<Ctl> {
     let mut v: Vec<Ctl> = EngineSlider::ALL.iter().map(|&s| engine_slider(e, s, scripted)).collect();
     v.extend(engine_switches(e).into_iter().map(|(id, _, on)| engine_switch(id, on, scripted)));
-    let gear = e.ctl.gear.min(5) as usize;
-    v.push(engine_choice("gear", Some(gear), GEARS[gear].to_string(), !e.ctl.hold_rpm, scripted));
+    let labels = gear_labels(e);
+    let gear = (e.ctl.gear as usize).min(labels.len() - 1);
+    v.push(engine_choice("gear", Some(gear), labels[gear].clone(), !e.ctl.hold_rpm, scripted));
     let rate = WARMUP_RATES.iter().position(|&r| r == e.ctl.warmup_rate);
     v.push(engine_choice("warmup", rate, format!("{}x", e.ctl.warmup_rate), true, scripted));
     let ign = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);

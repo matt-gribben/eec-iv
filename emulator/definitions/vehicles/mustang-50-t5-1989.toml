@@ -13,6 +13,7 @@ efficiency  = { v = 0.92, label = "INFERENCE", src = "emulator/src/engine.rs phy
 
 [wheels]
 radius = { v = 0.316, unit = "m", label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default" }
+vss_pulses_per_mile = { v = 4000, label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default vss_mph_per_hz 0.9 (the 8.8 mph format, INFERENCE): 3600 / 0.9 = 4000 pulses per mile" }
 
 [body]
 mass = { v = 1550, unit = "kg", label = "INFERENCE", src = "emulator/src/engine.rs EngineConfig default" }

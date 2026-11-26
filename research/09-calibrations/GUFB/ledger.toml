@@ -166,6 +166,7 @@ aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-GK" }
 transmission = { v = "manual (5-speed)", label = "FACT", src = "S-MS, S-MX, S-MC" }
 engine = { v = "ford-302-ho-1989", label = "INFERENCE", src = "S-BLD" }
 
+vehicle_def = { v = "mustang-50-t5-1989", label = "INFERENCE", src = "emulator/definitions/vehicles/mustang-50-t5-1989.toml: the A9L car, a 1989-93 Mustang 5.0 with the T5 manual; its values are INFERENCE in the file" }
 [features]
 processor = { v = "8061", label = "FACT", src = "S-GOLD, S-EMU" }
 banks = { v = "1 (32 KB x1, 56 KB x9 image)", label = "FACT", src = "S-CAT, S-T" }
