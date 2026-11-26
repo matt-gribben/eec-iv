@@ -663,6 +663,95 @@ pub struct EngineState {
     pub stalled: bool,
     /// The key has been held in Start for more than 1 s after the engine ran.
     pub starter_overrun: bool,
+    /// A charged engine's intake and boost state; `Natural` otherwise.
+    pub induction: InductionState,
+}
+
+/// The legacy plant's breathing (naturally aspirated, D2), moved from `physics` unchanged.
+fn breathe_natural(cfg: &EngineConfig, throttle: f64, valve: f64, s: &mut EngineState, dt: f64, running: bool) {
+    // Air. INFERENCE: the manifold is a divider between the inlet openings (throttle, idle
+    // bypass, leakage) and the engine's pumping; constants give about 0.3 bar at idle.
+    // The idle bypass valve can take a warm engine in neutral from about 600 to over 2,000
+    // RPM (A9L's KOER asks for 1600), with idle near 30 % duty.
+    //
+    // Manifold filling: pressure moves towards that balance with the time the engine takes to
+    // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
+    // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
+    // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
+    let area = 0.01 + 0.10 * valve + 2.0 * throttle.clamp(0.0, 1.0).powf(1.5);
+    let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
+    let map_was = s.map_ratio;
+    if running {
+        let target = area / (area + 1.6e-4 * s.rpm);
+        let pumped_l_s = cfg.geometry.displacement_l * cfg.ve * s.rpm / 120.0;
+        let tau = (cfg.manifold_l / pumped_l_s.max(1.0)).clamp(0.01, 0.5);
+        s.map_ratio += (target - s.map_ratio) * (dt / tau).min(1.0);
+    } else {
+        s.map_ratio = 1.0;
+    }
+    s.cyl_air_kgh = rho * cfg.geometry.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
+    let filling_kgh = if running { rho * cfg.manifold_l * 1e-3 * (s.map_ratio - map_was) / dt * 3600.0 } else { 0.0 };
+    // The meter cannot read reverse flow; its own response is about 15 ms.
+    let meter = (s.cyl_air_kgh + filling_kgh).max(0.0);
+    s.airflow_kgh += (meter - s.airflow_kgh) * (dt / 0.015).min(1.0);
+}
+
+/// The air-side outputs of a breathing step.
+struct AirOut<'a> {
+    map_ratio: &'a mut f64,
+    cyl_air_kgh: &'a mut f64,
+    airflow_kgh: &'a mut f64,
+    act_c: f64,
+    rpm: f64,
+}
+
+/// A charged engine's breathing: one implicit step of its control volumes (D4). `map_ratio` is
+/// written from the manifold pressure each step so every reader keeps working (D9); the MAF reads
+/// the flow into the filter box, with the meter's 15 ms response.
+#[allow(clippy::too_many_arguments)]
+fn breathe_charged(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::induction::Passthrough, c: &mut ChargedState, a: AirOut<'_>, dt: f64, running: bool) {
+    let p_amb = cfg.baro_kpa * 1e3;
+    if !running {
+        *c = ChargedState::at_rest(p_amb);
+        *a.map_ratio = 1.0;
+        *a.cyl_air_kgh = 0.0;
+        *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+        return;
+    }
+    let cond = crate::induction::Conditions { p_amb, t_amb: a.act_c + 273.15, throttle, idle: valve, rpm: a.rpm };
+    let p = parts.step(&cond, [c.p_af, c.p_im], dt);
+    c.p_af = p[0];
+    c.p_im = p[1];
+    let f = parts.flows(&cond, &p);
+    *a.map_ratio = c.p_im / p_amb;
+    *a.cyl_air_kgh = f.cylinders * 3600.0;
+    let meter = (f.filter * 3600.0).max(0.0);
+    *a.airflow_kgh += (meter - *a.airflow_kgh) * (dt / 0.015).min(1.0);
+}
+
+/// The breathing state of a charged engine (boost plan D9): its control volumes' pressures and
+/// the parts that move. A naturally aspirated engine has none: its manifold is
+/// [`EngineState::map_ratio`] alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum InductionState {
+    #[default]
+    Natural,
+    Charged(ChargedState),
+}
+
+/// A charged engine's breathing state, SI.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChargedState {
+    /// Filter box (where the MAF sits) and manifold pressure, Pa.
+    pub p_af: f64,
+    pub p_im: f64,
+}
+
+impl ChargedState {
+    /// Everything at ambient pressure: an engine that is not turning.
+    pub fn at_rest(p_amb: f64) -> ChargedState {
+        ChargedState { p_af: p_amb, p_im: p_amb }
+    }
 }
 
 /// What the simulator measured on the module's outputs.
@@ -787,6 +876,9 @@ fn mixture_efficiency(lam: f64, running: bool) -> f64 {
 #[derive(Clone)]
 pub struct EngineSim {
     pub cfg: EngineConfig,
+    /// The charged engine's breathing parts; `None` for a naturally aspirated one, which breathes
+    /// through the legacy divider (D2).
+    charged: Option<crate::induction::Passthrough>,
     pub ctl: EngineControls,
     pub state: EngineState,
     pub out: EngineOutputs,
@@ -851,6 +943,7 @@ impl EngineSim {
         let cylinders = cfg.geometry.cylinders() as usize;
         let injectors = cfg.io.inj_hso.len();
         EngineSim {
+            charged: None,
             state: EngineState {
                 rpm: 0.0,
                 ect_c: ambient,
@@ -872,6 +965,7 @@ impl EngineSim {
                 clutch: 0.0,
                 stalled: false,
                 starter_overrun: false,
+                induction: InductionState::Natural,
             },
             ignition: Ignition::new(IgnitionKind::Tfi, cfg.tfi),
             ign_source: IgnitionSource::default(),
@@ -960,10 +1054,28 @@ impl EngineSim {
     pub fn key_off(&mut self, cpu: &mut Cpu) {
         self.enter(EngineMode::Off, Cause::PowerLost);
         self.state.rpm = 0.0;
+        self.rest_induction();
         self.state.mode_s = 0.0;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
         self.cid_next = None;
         self.attached = false;
+    }
+
+    /// A charged engine's pressures back to ambient (the engine stopped with the key: D9). Not in
+    /// `enter`, so the mode table is untouched.
+    fn rest_induction(&mut self) {
+        if let InductionState::Charged(c) = &mut self.state.induction {
+            *c = ChargedState::at_rest(self.cfg.baro_kpa * 1e3);
+        }
+    }
+
+    /// Breathe through `parts` instead of the legacy divider: the charged path, which an engine
+    /// file's `[boost]` selects (B2, B3); tests reach it directly.
+    #[doc(hidden)]
+    pub fn with_induction(mut self, parts: crate::induction::Passthrough) -> EngineSim {
+        self.charged = Some(parts);
+        self.state.induction = InductionState::Charged(ChargedState::at_rest(self.cfg.baro_kpa * 1e3));
+        self
     }
 
     /// Off, cranking or running.
@@ -1402,31 +1514,15 @@ impl EngineSim {
         let s = &mut self.state;
         let running = s.rpm > 0.0;
 
-        // Air. INFERENCE: the manifold is a divider between the inlet openings (throttle, idle
-        // bypass, leakage) and the engine's pumping; constants give about 0.3 bar at idle.
-        // The idle bypass valve can take a warm engine in neutral from about 600 to over 2,000
-        // RPM (A9L's KOER asks for 1600), with idle near 30 % duty.
-        //
-        // Manifold filling: pressure moves towards that balance with the time the engine takes to
-        // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
-        // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
-        // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
-        let area = 0.01 + 0.10 * valve + 2.0 * ctl.throttle.clamp(0.0, 1.0).powf(1.5);
-        let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
-        let map_was = s.map_ratio;
-        if running {
-            let target = area / (area + 1.6e-4 * s.rpm);
-            let pumped_l_s = cfg.geometry.displacement_l * cfg.ve * s.rpm / 120.0;
-            let tau = (cfg.manifold_l / pumped_l_s.max(1.0)).clamp(0.01, 0.5);
-            s.map_ratio += (target - s.map_ratio) * (dt / tau).min(1.0);
-        } else {
-            s.map_ratio = 1.0;
+        // Air: the legacy divider for a naturally aspirated engine, the charged path's control
+        // volumes for one with a `[boost]`.
+        match (&self.charged, &mut s.induction) {
+            (Some(parts), InductionState::Charged(c)) => {
+                let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };
+                breathe_charged(cfg, ctl.throttle, valve, parts, c, a, dt, running)
+            }
+            _ => breathe_natural(cfg, ctl.throttle, valve, s, dt, running),
         }
-        s.cyl_air_kgh = rho * cfg.geometry.displacement_l * 1e-3 * s.rpm / 120.0 * cfg.ve * s.map_ratio * 3600.0;
-        let filling_kgh = if running { rho * cfg.manifold_l * 1e-3 * (s.map_ratio - map_was) / dt * 3600.0 } else { 0.0 };
-        // The meter cannot read reverse flow; its own response is about 15 ms.
-        let meter = (s.cyl_air_kgh + filling_kgh).max(0.0);
-        s.airflow_kgh += (meter - s.airflow_kgh) * (dt / 0.015).min(1.0);
 
         // Fuel and mixture per bank: grams per engine cycle (720°) times cycles per second.
         let cycle_s = if running { 120.0 / s.rpm } else { 0.2 };
@@ -1680,6 +1776,7 @@ impl InputModel for EngineSim {
                 // The CPU was rebuilt (power-on reset or a new ROM): the engine stopped.
                 self.enter(EngineMode::Off, Cause::PowerLost);
                 self.state.rpm = 0.0;
+                self.rest_induction();
             }
             self.attach(cpu);
         }
@@ -1825,6 +1922,28 @@ impl DashboardReadings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// D9: a charged engine's pressures go back to ambient with the key (`key_off`) and when
+    /// the CPU is rebuilt, beside `rpm = 0`.
+    #[test]
+    fn charged_state_resets_with_the_key() {
+        let parts = crate::induction::Passthrough {
+            v_af: 3e-3, v_im: 4e-3, c_af: 3e7, a_throttle: 2.6e-3, a_leak: 2e-5, a_idle: 2e-4,
+            vd: 4.94e-3, ve0: 0.85, rc: 9.0, dp_exh_ref: 15e3, m_exh_ref: 0.25, pi_li: 0.99,
+        };
+        let gufb = LedgerRef::new(crate::library::tests::gufb().clone()).unwrap();
+        let mut e = EngineSim::new(EngineConfig::for_ledger(gufb).unwrap()).with_induction(parts);
+        let baro = e.cfg.baro_kpa * 1e3;
+        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3 });
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        e.key_off(&mut cpu);
+        assert_eq!(e.state.induction, InductionState::Charged(ChargedState::at_rest(baro)));
+        e.state.induction = InductionState::Charged(ChargedState { p_af: 90e3, p_im: 40e3 });
+        e.attached = true;
+        e.last_state = u64::MAX;
+        e.update(&mut cpu);
+        assert_eq!(e.state.induction, InductionState::Charged(ChargedState::at_rest(baro)));
+    }
     /// The default machine rate these tests run at.
     const SPS: f64 = DEFAULT_STATES_PER_SECOND as f64;
 

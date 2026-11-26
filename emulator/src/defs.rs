@@ -1102,6 +1102,17 @@ pub struct PlantDef {
     pub stoich: f64,
     /// `plant.max_rpm`: the highest RPM the crank signal reaches.
     pub max_rpm: f64,
+    /// `[boost]`: the charging hardware, when the engine has any (format F4).
+    pub boost: Option<BoostKind>,
+}
+
+/// What charges an engine (`[boost] kind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoostKind {
+    /// An exhaust turbocharger with a wastegate.
+    Turbo,
+    /// A belt-driven Roots blower with a bypass.
+    Roots,
 }
 
 impl PlantDef {
@@ -1163,6 +1174,18 @@ impl PlantDef {
         if v[8] <= 1.0 {
             n.pr.add("plant.stoich", "must be above 1");
         }
+        let boost = if doc.field("boost.kind").is_some() {
+            match n.string("boost.kind").as_str() {
+                "turbo" => Some(BoostKind::Turbo),
+                "roots" => Some(BoostKind::Roots),
+                other => {
+                    n.pr.add("boost.kind", format!("'{other}' is not turbo or roots"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
         n.done(PlantDef {
             id: doc.id.clone(),
             firing_order,
@@ -1177,6 +1200,7 @@ impl PlantDef {
             tp_wot,
             stoich: v[8],
             max_rpm: v[9],
+            boost,
         })
     }
 
