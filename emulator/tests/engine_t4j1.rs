@@ -933,7 +933,7 @@ fn t4j1_has_no_map_sensor_to_unplug() {
     let Some(mut host) = host() else { return };
     let run = host.run(routine::parse("fault map-open on\n").unwrap(), 5.0);
     assert_eq!(run.failed, 1, "{:?}", run.log);
-    assert!(run.log.iter().any(|l| l.text.contains("reads no MAP sensor")), "{:?}", run.log);
+    assert!(run.log.iter().any(|l| l.text.contains("has no MAP sensor input")), "{:?}", run.log);
 }
 
 /// Boost B6 (the numerics review): a tip-out from full throttle at 3000 and 5000 rpm. The blower
