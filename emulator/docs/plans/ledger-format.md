@@ -398,6 +398,7 @@ src        = "tests/data/identity-golden.tsv rows 5, 57-63, 92, 111; research/09
 | `fingerprint` | string | yes | `Identity.fingerprint` as displayed. Per image: S0Z and kvitek are `ck@none-…`. |
 | `definition_checked` | bool | yes | True when a test has seen this image look up the definition's tables at their addresses with their column counts. |
 | `definition_differs` | bool | no (default false) | True when the ledger's definition is known wrong for this image (its axes' normalisers differ from the reference image's: ANY1's KIP0, LAG0, M3Y and RAT1). Refused on the reference member and together with `definition_checked = true`. The session and the UI serve no definition to an image it marks (§5.2). |
+| `bank_map`, `short_bank` | array of banks 0-15; integer | no (EEC-V V4a) | The file's own bank order, one CPU bank per file slot in file order (and the bank a 216 KB dump holds short): for a dump whose order detection cannot find (a 224 or 216 KB file). Needs the member's `sha256`: the session loads a file with no layout given in the order the member with its sha256 gives, and the strategy found must then be that ledger's. Refused on `[machine]`. |
 | `label`, `src` | | yes | |
 
 GUFB members (FACT, `tests/data/identity-golden.tsv`; sizes and hashes are for the builder to
@@ -784,8 +785,22 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 | `capabilities` | plain array of names (§6) | yes (may be empty) | `["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]` |
 | `kam` | field, `v` = array of address ranges | with `key_cycle` | `{ v = ["0x0700..0x07FF"], label = "FACT", src = "A9L listing header" }` |
 
-- In 4a, `kam` must have exactly one range, because `harness::key_cycle` takes one.
-- The loader refuses more than one with "one KAM range only until EEC-V V4".
+- `kam` takes one range or several (EEC-V V4a: an 8065's external KAM may be split, D14), at
+  most 16, ascending and apart from each other (`ledger::Kam`); a power loss keeps every range
+  and clears what lies between.
+- **`[profile.pats]`** (EEC-V V4a; the routes of `eec-v.md` §3.7):
+
+  | Key | Form | Required | Notes |
+  |---|---|---|---|
+  | `route` | field, `v` = `"variant"`, `"state"` or `"switch"` | yes | (a) a variant with PATS switched off; (b) the "PATS OK" state held in RAM, the writes in `[machine] pats_state`; (c) a calibration or code switch |
+  | `immobilised` | mapping line, `ram.<id>` | with `state` and `switch` | the strategy's own immobilised flag (RUTH R60 bit 3, NGIC9 R9E.b6) |
+  | `switch` | mapping line, a byte `scalar.<id>` with an address | with `switch` | the switch byte |
+  | `off` | field, 0-255 | with `switch` | the value that turns PATS off |
+  | `balance` | field, an address | no, only with `switch` | the checksum word rebalanced after the poke |
+
+  `[machine] pats_state` is given exactly when the route is `state`. The `[plant] pats_*` keys
+  of §4.16 stay accepted for the engine plant until V4d moves RUTH here; a ledger giving both is
+  refused.
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
@@ -1161,11 +1176,22 @@ strategy's own listing, not a choice. Keys of an item:
 ### 4.18 Reserved names (refused in 4a, listed so no one invents others)
 
 - **Sections:**
-  - `[machine]`: `states_per_second` (3-30 MHz crystal at three clocks per state) and
-    `word_direct_a0` (`odd_bank` or `ignored`) are **built** (EEC-V V2d, `MachineProfile`, applied
-    at load and reset); `lsi_model`, `mmio`, `bank_map`, `pats_state` stay reserved (EEC-V V4;
-    eec-v.md §6 lists these, the code-table address in `[self_test] code_table` and the KAM
-    ranges in `[profile] kam`);
+  - `[machine]` is **built** (`MachineProfile`, applied at load and kept by a reset), each key a
+    field with its label and source:
+    - `states_per_second` (3-30 MHz crystal at three clocks per state) and `word_direct_a0`
+      (`odd_bank` or `ignored`), EEC-V V2d;
+    - `lsi_model` (EEC-V V4a): the expander's input model, as eec-run's `--lsi` spells it
+      (`loopback`, `echo`, `fixed:AA,BB,CC,DD`); a session `set_lsi` still overrides it;
+    - `mmio` (V4a): the 8065's device windows, replacing the default map of build plan D8:
+      `v` is an array of `"0xHHHH..0xHHHH kind"` (or `"0xHHHH kind"`), the kind `device`
+      (`device=0xNN` for what its reads return, default 0x00), `companion` or `duce_hlos`. Windows
+      lie in 0x0400-0x1FFF, do not overlap, at most 32; the companion (0x0F00-0x0F3F) and DUCE /
+      HLOS (0x0F40-0x0F7F) windows only at their registers, once each (`bus65::WindowMap`);
+    - `pats_state` (V4a): PATS route (b)'s held writes, `v` an array of `"ram.<id>=<value>"`
+      (at most 16), each through a `[ram]` entry so each write keeps that entry's label and source:
+      a bit entry takes 0 or 1, a byte or word entry a value that fits;
+    - `lsi_model` and `mmio` touch only an 8065: on an 8061 they are not applied.
+    - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);
   - `[checksum]` (workbench phase 5);
   - `[knock]`.
   - `[engine]` (engine-physics EP1: `engine-physics.md:90,473` put the strategy's engine
@@ -1173,7 +1199,8 @@ strategy's own listing, not a choice. Keys of an item:
 - **Signal keys** (faults): `class`, `expect`.
 - **Entry keys** on tables, functions and scalars (workbench phase 4b): `offset` and `equation`,
   for conversions other than raw × scale (XDF equations). 4a reads raw × `scale` only.
-- **Capabilities:** `faults`, `checksum`, `knock`, `pats`, `obd`, `hlos`.
+- **Capabilities:** `faults`, `checksum`, `knock` (`pats`, `obd` and `hlos` are built since
+  EEC-V V4a, §6.1).
 
 The loader refuses each with "`<name>` is reserved". The refusal names the plan that will define
 it: EEC-V V4, workbench phase 5, workbench phase 4b, faults, engine-physics EP1 or
@@ -1191,7 +1218,7 @@ each command, word and bit. The evidence is
 
 | Key | Form | Required by `dcl` | X1L | Rule |
 |---|---|---|---|---|
-| `page` | field, `v` = address | yes | `"0x0900"` | `0x0900`, the CART page (mask option A) of every 8061 image in the corpus and the one the CART model is proven on; the session fits the CART there. HWREF also has 0x0F00 (option D, the 8065 path, which does not route to the CART model) and 0x1200 (option C): refused until a strategy and a run need them |
+| `page` | field, `v` = address | yes | `"0x0900"` | `0x0900`, the CART page (mask option A) of every 8061 image in the corpus and the one the CART model is proven on; the session fits the CART there. `0x0F00` (option D) is the 8065's: since EEC-V V4a the CART answers in its companion window (`bus65.rs`), and `dcl_attach` refuses a page that is not its machine's. 0x1200 (option C) is refused until a strategy and a run need it |
 | `uart_baud` | field, integer | no | 2400 | 2400, the UART phase (Echo Module ID, Go CART) of every handshake strategy. Leave it out, or UNKNOWN, for a strategy that starts in CART mode with no UART phase (CZAJL/DZA1, DC/LUX0: `window-scan.md`, research §10); no such strategy has a profile or a run. Reference only: the session's client sends the UART phase at 2400 |
 | `cart_baud` | field, integer | yes | 19200 | 2400, 4800, 9600 or 19200: the rate Go CART selects |
 | `go_cart_ccr` | field, integer 0-255 | yes | 147 (0x93) | the CCR value Go CART writes: CART mode (bit 3 clear) at `cart_baud` (bits 0-1), with the reset bit (bit 7: HWREF §16-4.2.2 allows bit 3 to change only with a reset) and the interrupt enable (bit 4: the strategies serve the frames from the CART interrupt). Reference only: the session sends the fixed Go CART message and checks the frame rate against `cart_baud`; the CART holds other CCR values once the frames run (0x33 on X1L after the handshake) |
@@ -1512,6 +1539,9 @@ the related search) is what the UI and the definition helpers below still call. 
 | `bench` | `[bench]` every key of §4.15 but the two optional ones; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `koeo_hsi_low` signal on an `hsi` pin, and `idm` on an `hsi` pin with `koeo_idm_half_period_states`; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi`, `dco` or port pin (the bench reads them through `Pin::output_on`); `fpm` and `fpm_follows` both or neither | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key but the optional ones (`injector_cylinders`, with one entry per injector when present; `maf_zero_flow_counts`; `tar_counts` and `sccs_counts`, each exactly with its signal; `nds_neutral_counts` and `nds_in_gear_counts`, exactly with signal `nds`; `selector`, `edis_from`, `idm_inverted`); signals `pip`, `idm`, `vss`, `bp` on `hsi` pins; the spark signal `output` names (by name or alias) on an `hso` pin; `inj1`… on `hso` pins; `isc` on an `lso`, `hso` or `dco` pin; `evr` on an `lso` or `dco` pin; `am1` and `am2` (both or neither) on `lso`, `bidi` or `port_out` pins; `vcal`, `vpwr`, `maf`, `tp`, `ect`, `act`, `ego1`, `evp` (and `tar`, `sccs`, `ego2`, `nds` when present) on `ad` pins; every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every required role of §4.17 (the optional `clflg`, and `egosss` with `egocl1`, when present) and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
+| `pats` | `[profile.pats]` (§4.12): a `route`; `immobilised` for `state` and `switch`; `switch` and `off` for `switch`; `[machine] pats_state` exactly for `state` | V4d: the route, the PATS lamp and the key's transponder input | no route applied | `No immobiliser profile for this strategy` |
+| `obd` | `[self_test] code_table` and `stored_codes` | V4f: the stored codes read from RAM | no stored-code view | `No stored-code table for this strategy` |
+| `hlos` | the DUCE and HLOS window in the machine's map (the default map has it; an `mmio` map must keep it) | V4e: the HLOS lamp, the plant's limp-home idle and pulse width | no HLOS lamp | `No limp-home profile for this strategy` |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
 Notes:

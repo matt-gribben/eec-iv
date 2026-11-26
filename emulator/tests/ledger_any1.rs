@@ -68,7 +68,7 @@ fn any1_ledger_loads_with_its_capabilities() {
     assert_eq!(l.short_name, "ANY1");
     // Named change per step: the list grows as each step declares a capability.
     assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
-    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
+    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.ranges().to_vec()), Some(vec![0x0700..=0x07FF]));
     assert!(l.definition.is_some());
     let sig = l.signature.as_ref().expect("code.sig");
     assert_eq!((sig.name.as_str(), sig.key.to_string()), ("58665f2f", ANY1.to_string()));

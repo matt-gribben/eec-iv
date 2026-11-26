@@ -1086,7 +1086,7 @@ fn command_replies_and_error_bits_decoded() {
 fn power_with_kam(s: &mut Session) -> &mut ModulePower {
     let p = s.power_mut().unwrap();
     if p.kam().is_none() {
-        *p = ModulePower::new(Some(0x0700..=0x07FF));
+        *p = ModulePower::new(Some((0x0700..=0x07FF).into()));
     }
     p
 }

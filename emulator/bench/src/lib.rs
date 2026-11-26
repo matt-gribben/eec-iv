@@ -719,7 +719,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         }
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
-        "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(LsiModel::parse))? },
+        "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(|s| LsiModel::parse(s).map_err(|e| e.to_string())))? },
         "set_pip_rpm" => Command::SetPipRpm { rpm: a.req("rpm", num)?, pips_per_rev: a.opt("pips_per_rev", |v| ranged(v, 1, 16))? },
         "set_hsi_wave" => Command::SetHsiWave { pin: a.req("pin", |v| ranged(v, 0, 7))?, hz: a.req("hz", num)? },
         "inputs" => Command::Inputs,

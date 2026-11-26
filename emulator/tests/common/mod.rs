@@ -123,7 +123,7 @@ pub fn bench() -> BenchPlant {
 }
 
 /// GUFB's Keep-Alive Memory range (its key-cycle profile).
-pub fn kam() -> std::ops::RangeInclusive<u16> {
+pub fn kam() -> eec_emu::ledger::Kam {
     gufb().profile.key_cycle.as_ref().expect("GUFB declares key_cycle").kam.clone()
 }
 

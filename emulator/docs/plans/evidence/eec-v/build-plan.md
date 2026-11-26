@@ -2154,6 +2154,41 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
 
 ### V4a. The `[machine]` keys, several KAM ranges, and the PATS, OBD and HLOS capabilities
 
+Built on `eecv-v4` (2026-11-26). Changes from the text below, most from Fable's review of the
+format before it was built:
+- **`bank_map` is a member's key, not `[machine]`'s.** A dump's bank order belongs to its file:
+  `[members.<id>] bank_map` (and `short_bank`) beside the member's sha256. The session uses it only
+  where detection cannot find the order (`LoadError::NeedsBankMap`) and the caller gave none, finds
+  the member by the file's sha256 (`Registry::layout_for`), and refuses the load unless the
+  strategy found is that ledger's; a reset keeps the order. `[machine] bank_map` is refused with
+  where it belongs. Detection that succeeds is never overridden (the identity was computed on it).
+- **`pats_state` writes go through `[ram]` entries** (`"ram.<id>=<value>"`), so each keeps its own
+  label and source. When route (b) re-asserts them is V4d's choice (no strategy address in code).
+- **`mmio`** replaces the default map (no merge); the companion and DUCE/HLOS windows stay at their
+  register addresses; a device window may give what its reads return (`device=0xNN`, for an
+  EEPROM busy bit). `bus65::WindowMap` holds the map with a per-address lookup.
+- **`[profile.pats]`** has `route` (`variant`, `state`, `switch`), `immobilised` (for state and
+  switch), and for switch `switch`, `off`, `balance`. RUTH's `[plant] pats_*` keys stay as they are
+  until V4d moves them; a ledger giving both is refused.
+- **`obd`** needs `[self_test] code_table` and `stored_codes`; **`hlos`** needs the DUCE/HLOS window
+  in the machine's map. In `CONSUMERS` the three rows have no sites yet (V4d-V4f add them).
+- **`[dcl] page`** takes 0x0F00, and the CART answers in the 8065's companion window; `dcl_attach`
+  refuses a page that is not its machine's.
+- **The bench models:** OCC was already profile data; the fuel-pump monitor now drives its own port
+  bit only (it cleared the port's other bits), with no new key.
+- **`LsiModel::parse`** returns a typed error (`BadLsiModel`).
+- **Tests:** `machine_keys_load`, `several_kam_ranges`, `pats_obd_hlos_are_capabilities`,
+  `member_bank_map`, `dcl_page_0f00_on_an_8065` (`ledger_format`); `a_member_bank_map_loads_its_dump`
+  (`eec_v`); `a_window_map_replaces_the_default`, `a_cart_answers_in_the_companion_window`
+  (`eec_v_ios`); ui `card_has_nine_rows_and_fits`. Changed (named): `other_machine_keys_stay_reserved`
+  removed; `refusals_name_the_line_and_field` (the bank_map refusal, the port-pin text) and
+  `more_walker_rules_refuse` (overlapping and unsorted KAM ranges); `catalogue_ledgers_load` (GUFB
+  lacks the three new capabilities); the card rows in `identity_rows_for_a9l_a9p_x1l_p3ma_written_and_none`,
+  `every_repo_strategy_loads` and the three `*_opens_with_every_capability`; every test that gave a
+  KAM range (`Kam` replaces `RangeInclusive`).
+- **Shots:** the README ends at 151 after boost, so this plan's V4 shots move up by 24 (D17): 128-129
+  become 152-153, owed to the macOS harness.
+
 - **Goal.** The EEC-V profile fields eec-v.md V4 lists, in the format and the gates.
 - **Files and symbols.**
   - `src/ledger.rs`: `[machine]` gains `lsi_model` (D7's models), `mmio` (windows overriding D8's

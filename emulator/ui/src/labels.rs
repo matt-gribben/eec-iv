@@ -261,7 +261,7 @@ mod tests {
         same("BIDI", &BIDI, &n.bidi);
         assert_eq!(l.short_name, "A9L");
         assert_eq!(l.profile.self_test.as_ref().unwrap().mil_bit, Some(5));
-        assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
+        assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.ranges().to_vec()), Some(vec![0x0700..=0x07FF]));
         assert!(l.profile.bench.is_some());
     }
 

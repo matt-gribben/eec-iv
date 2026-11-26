@@ -128,7 +128,7 @@ fn refusals_name_the_line_and_field() {
         // Schema, folder, key scheme, reserved names.
         (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
         (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
-        (format!("{t}\n[machine]\nlsi_model = \"loopback\"\n"), "machine.lsi_model", "'lsi_model' is reserved (EEC-V V4)", "lsi_model"),
+        (format!("{t}\n[machine]\nbank_map = {{ v = [8, 9], label = \"FACT\", src = \"x\" }}\n"), "machine.bank_map", "belongs to its file", "bank_map"),
         (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
         // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
         (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
@@ -148,7 +148,7 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "[scalar.ol_time]\n", "[scalar.ol_time]\nequation = \"12500000/X\"\n"), "scalar.ol_time.equation", "is reserved (workbench phase 4b)", "equation = "),
         (edit(t, "[function.maf]\n", "[function.maf]\nequation = \"(X/256)+0.5\"\n"), "function.maf.equation", "is reserved (workbench phase 4b)", "equation = "),
         // A port outside the external I/O range.
-        (edit(t, "port_out:0x092F.1", "port_out:0x0F2F.1"), "signal.am1_port.pin", "per-image I/O windows need EEC-V V4", "am1_port = "),
+        (edit(t, "port_out:0x092F.1", "port_out:0x0F2F.1"), "signal.am1_port.pin", "port pins are in the external I/O range 0x0900-0x09FF", "am1_port = "),
     ];
     for (text, field, reason, on_line) in cases {
         let r = refused(&text, field, reason);
@@ -1389,7 +1389,8 @@ fn more_walker_rules_refuse() {
         (edit(t, "{ v = 0.02737, unit = \"V\"", "{ v = 0.02737, unit = \"furlongs\""), "plant.inputs.vpwr_volts_per_count.unit", "unit \"furlongs\" is not one the loader knows"),
         (remove_key(t, "function.isc_flow", "reference"), "function.isc_flow.reference", "a curve with a role needs its reference pairs"),
         (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"cal\"]"), "capability.cal", "listed twice"),
-        (edit(t, "v = [\"0x0700..0x07FF\"]", "v = [\"0x0700..0x07FF\", \"0x0800..0x08FF\"]"), "profile.kam", "one KAM range only"),
+        (edit(t, "v = [\"0x0700..0x07FF\"]", "v = [\"0x0700..0x07FF\", \"0x0780..0x08FF\"]"), "profile.kam", "apart from each other"),
+        (edit(t, "v = [\"0x0700..0x07FF\"]", "v = [\"0x0800..0x08FF\", \"0x0700..0x07FF\"]"), "profile.kam", "ascending"),
         (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.nope\""), "self_test.mil", "names no signal entry"),
         (edit(t, "occ                   = \"signal.occ\"", "occ                   = \"signal.nope\""), "bench.occ", "names no signal"),
         (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.nope\""), "plant.ignition.selector", "names no scalar"),
@@ -1954,14 +1955,6 @@ fn machine_states_per_second_is_read() {
     }
 }
 
-/// V2d: the V4 keys of `[machine]` stay reserved, and a group file refuses the section.
-#[test]
-fn other_machine_keys_stay_reserved() {
-    for k in ["lsi_model", "mmio", "bank_map", "pats_state"] {
-        let t = format!("{}\n[machine]\n{k} = {{ v = 1, label = \"FACT\", src = \"x\" }}\n", text());
-        refused(&t, &format!("machine.{k}"), &format!("'{k}' is reserved (EEC-V V4)"));
-    }
-}
 
 /// V2d (C4): `word_direct_a0` sets the 8065's odd word-direct rule; P3MA's ledger says
 /// "ignored" (the P3M module's logs).
@@ -2094,4 +2087,149 @@ fn readings_map_and_boost_duty_are_optional_numbers() {
         let t = edit(text(), LUG, &format!("{role} = \"ram.vbat\"\n{LUG}"));
         refused(&t, "capability.dashboard", &format!("readings.{role} to name a number with unit {unit:?}"));
     }
+}
+
+/// V4a: `[machine]` takes the expander model, a window map and route (b)'s held writes, each
+/// with its label and source; the map replaces the default, the writes go through `[ram]`
+/// entries, and each key's bad forms are refused.
+#[test]
+fn machine_keys_load() {
+    use eec_emu::bus65::{LsiModel, WindowKind};
+    use eec_emu::ledger::PatsTarget;
+    let with = |body: &str| format!("{}\n[machine]\n{body}\n", text());
+    let ok = with(concat!(
+        "lsi_model  = { v = \"fixed:FF,00,00,7F\", label = \"INFERENCE\", src = \"x\" }\n",
+        "mmio       = { v = [\"0x0C00..0x0C9F device\", \"0x0C80..0x0C80 device\", \"0x0F40..0x0F7F duce_hlos\"], label = \"FACT\", src = \"x\" }\n",
+    ));
+    refused(&ok, "machine.mmio", "overlaps");
+    let ok = with(concat!(
+        "lsi_model  = { v = \"fixed:FF,00,00,7F\", label = \"INFERENCE\", src = \"x\" }\n",
+        "mmio       = { v = [\"0x0C00..0x0C7F device\", \"0x0C80..0x0C9F device=0x08\", \"0x0F40..0x0F7F duce_hlos\", \"0x1F00 device\"], label = \"FACT\", src = \"x\" }\n",
+        "pats_state = { v = [\"ram.cranking=0\", \"ram.ect=0x80\"], label = \"INFERENCE\", src = \"x\" }\n",
+    ));
+    let l = parse(&ok).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(l.machine.lsi_model, Some(LsiModel::Fixed([0xFF, 0, 0, 0x7F])));
+    let map = l.machine.mmio.as_ref().expect("mmio");
+    assert_eq!(map.windows().len(), 4);
+    assert_eq!(map.at(0x0C90).map(|w| (w.kind, w.fill)), Some((WindowKind::Device, 0x08)));
+    assert_eq!(map.at(0x0F00), None, "the map replaces the default: no companion");
+    assert!(map.has_duce_hlos() && l.machine.has_duce_hlos());
+    assert_eq!(l.machine.pats_state.iter().map(|w| w.at).collect::<Vec<_>>(), [PatsTarget::Bit { addr: 0x00A1, bit: 7, set: false }, PatsTarget::Byte { addr: 0x00B0, v: 0x80 }]);
+    // GUFB itself has none of them: the defaults.
+    let g = parse(text()).unwrap();
+    assert_eq!((g.machine.lsi_model, g.machine.mmio.is_none(), g.machine.pats_state.len()), (None, true, 0));
+    for (body, field, reason) in [
+        ("lsi_model = { v = \"wiggle\", label = \"FACT\", src = \"x\" }", "machine.lsi_model", "lsi model must be loopback, echo or fixed"),
+        ("mmio = { v = [\"0x0300..0x03FF device\"], label = \"FACT\", src = \"x\" }", "machine.mmio", "is outside 0x0400..0x1FFF"),
+        ("mmio = { v = [\"0x0E00..0x0E3F companion\"], label = \"FACT\", src = \"x\" }", "machine.mmio", "its registers are at 0x0F00..0x0F3F"),
+        ("mmio = { v = [\"0x0C00 gizmo\"], label = \"FACT\", src = \"x\" }", "machine.mmio", "kind device, device=0xNN, companion or duce_hlos"),
+        ("pats_state = { v = [\"0x1510=0\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "goes through a [ram] entry"),
+        ("pats_state = { v = [\"ram.nope=1\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "no ram.nope"),
+        ("pats_state = { v = [\"ram.cranking=2\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "does not fit ram.cranking"),
+        ("pats_state = { v = [], label = \"FACT\", src = \"x\" }", "machine.pats_state", "at least one write"),
+    ] {
+        refused(&with(body), field, reason);
+    }
+}
+
+/// V4a: `[profile] kam` takes several ranges (an 8065's KAM is split: D14); a power loss keeps
+/// each of them and clears what lies between.
+#[test]
+fn several_kam_ranges() {
+    let t = edit(text(), "v = [\"0x0700..0x07FF\"]", "v = [\"0x0600..0x060F\", \"0x0700..0x07FF\"]");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r:?}"));
+    let kam = &l.profile.key_cycle.as_ref().expect("key_cycle").kam;
+    assert_eq!(kam.ranges(), [0x0600..=0x060F, 0x0700..=0x07FF]);
+    assert!(kam.contains(0x0605) && kam.contains(0x07FF) && !kam.contains(0x0610) && !kam.contains(0x06FF));
+    let mut cpu = eec_emu::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+    for a in 0x0600..0x0800 {
+        cpu.bus.mem[a] = 0x5A;
+    }
+    eec_emu::harness::lose_ram(&mut cpu, Some(kam));
+    assert!((0x0600..=0x060F).chain(0x0700..=0x07FF).all(|a| cpu.bus.mem[a] == 0x5A), "both ranges kept");
+    assert!((0x0610..0x0700).all(|a| cpu.bus.mem[a] == 0), "the gap cleared");
+    refused(&edit(text(), "v = [\"0x0700..0x07FF\"]", &format!("v = [{}]", (0..17).map(|i| format!("\"0x{:04X}..0x{:04X}\"", 0x0400 + i * 16, 0x0400 + i * 16 + 7)).collect::<Vec<_>>().join(", "))), "profile.kam", "at most 16");
+}
+
+/// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it
+/// needs and is refused without it.
+#[test]
+fn pats_obd_hlos_are_capabilities() {
+    use eec_emu::ledger::PatsRoute;
+    let caps = |extra: &str| edit(text(), "\"engine\", \"phase\"]", &format!("\"engine\", \"phase\", {extra}]"));
+    // obd: GUFB's self-test names its code table and its stored codes.
+    let l = parse(&caps("\"obd\"")).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(l.profile.has(Capability::Obd));
+    refused(&remove_key(&caps("\"obd\""), "self_test", "stored_codes"), "capability.obd", "self_test.code_table and self_test.stored_codes");
+    // hlos: the DUCE and HLOS registers in the machine's window map (the default has them).
+    assert!(parse(&caps("\"hlos\"")).unwrap_or_else(|r| panic!("{r:?}")).profile.has(Capability::Hlos));
+    let no_duce = format!("{}\n[machine]\nmmio = {{ v = [\"0x0C00..0x0C9F device\"], label = \"FACT\", src = \"x\" }}\n", caps("\"hlos\""));
+    refused(&no_duce, "capability.hlos", "the DUCE and HLOS window");
+    // pats: a route, the flag for routes state and switch, the switch for route switch, the held
+    // writes exactly for route state.
+    let pats = |section: &str| format!("{}\n[profile.pats]\n{section}\n", caps("\"pats\""));
+    let variant = parse(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }")).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(variant.profile.pats.as_ref().map(|p| (p.route, p.immobilised.is_none(), p.off.is_none())), Some((PatsRoute::Variant, true, true)));
+    let switch = pats(concat!(
+        "route       = { v = \"switch\", label = \"FACT\", src = \"x\" }\n",
+        "immobilised = \"ram.cranking\"\n",
+        "switch      = \"scalar.hphidres\"\n",
+        "off         = { v = 0, label = \"FACT\", src = \"x\" }\n",
+    ));
+    let l = parse(&switch).unwrap_or_else(|r| panic!("{r:?}"));
+    let p = l.profile.pats.as_ref().expect("pats");
+    assert_eq!((p.route, p.immobilised.as_ref().map(|r| r.id.as_str()), p.off.map(|o| (o.switch.addr, o.value))), (PatsRoute::Switch, Some("cranking"), Some((0x9449, 0))));
+    refused(&caps("\"pats\""), "capability.pats", "pats needs [profile.pats]");
+    refused(&pats("route = { v = \"switch\", label = \"FACT\", src = \"x\" }"), "capability.pats", "profile.pats.immobilised");
+    refused(&pats("route = { v = \"teleport\", label = \"FACT\", src = \"x\" }"), "profile.pats.route", "\"variant\", \"state\" or \"switch\"");
+    refused(&pats("route = { v = \"state\", label = \"FACT\", src = \"x\" }\nimmobilised = \"ram.cranking\""), "capability.pats", "machine.pats_state exactly when");
+    let state = format!(
+        "{}\n[machine]\npats_state = {{ v = [\"ram.cranking=0\"], label = \"INFERENCE\", src = \"x\" }}\n",
+        pats("route = { v = \"state\", label = \"FACT\", src = \"x\" }\nimmobilised = \"ram.cranking\"")
+    );
+    assert_eq!(parse(&state).unwrap_or_else(|r| panic!("{r:?}")).profile.pats.map(|p| p.route), Some(PatsRoute::State));
+    refused(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }\noff = { v = 0, label = \"FACT\", src = \"x\" }"), "profile.pats", "go with route \"switch\"");
+}
+
+/// V4a: a member may give its file's bank order (a dump whose order detection cannot find);
+/// it needs the member's sha256, by which the registry finds it.
+#[test]
+fn member_bank_map() {
+    let sha = "openeec-a9l";
+    let t = text();
+    let at = t.find(&format!("[members.{sha}]")).unwrap();
+    let insert = at + t[at..].find('\n').unwrap() + 1;
+    let with = |line: &str| format!("{}{line}\n{}", &t[..insert], &t[insert..]);
+    let l = parse(&with("bank_map = [8, 9, 0, 1]\nshort_bank = 1")).unwrap_or_else(|r| panic!("{r:?}"));
+    let m = l.members.iter().find(|m| m.id == sha).unwrap();
+    assert_eq!(m.layout.as_ref().map(|l| (l.map.clone(), l.short)), Some((vec![8, 9, 0, 1], Some(1))));
+    let reg = eec_emu::ledger::Registry::from_ledgers(vec![l.clone()]);
+    let found = reg.layout_for(m.sha256.as_deref().unwrap()).map(|(l, lay)| (l.key.clone(), lay.map));
+    assert_eq!(found, Some((l.key.clone(), vec![8, 9, 0, 1])));
+    assert!(reg.layout_for(&"0".repeat(64)).is_none());
+    refused(&with("bank_map = [8, 8]"), &format!("members.{sha}.bank_map"), "distinct banks");
+    refused(&with("bank_map = [8, 9]\nshort_bank = 2"), &format!("members.{sha}.short_bank"), "one of the bank_map's banks");
+}
+
+/// V4a: `[dcl] page` takes 0x0F00, the 8065's companion window, beside the 8061's 0x0900 (io-timing
+/// D19's CART item); any other page is refused. The session's `dcl_attach` then refuses a page
+/// that is not its machine's.
+#[test]
+fn dcl_page_0f00_on_an_8065() {
+    let dir = common::corpus().join("CBAZA");
+    let text = std::fs::read_to_string(dir.join("ledger.toml")).unwrap();
+    // CBAZA declares only dcl, so it has no code signature (§4.19).
+    let sig: Vec<u8> = std::fs::read(dir.join("code.sig")).unwrap_or_default();
+    let parse_at = |t: &str| StrategyLedger::parse(t, "research/09-calibrations/CBAZA/ledger.toml", &sig);
+    let page = |p: &str| text.replacen("page          = { v = \"0x0900\"", &format!("page          = {{ v = \"{p}\""), 1);
+    assert_eq!(parse_at(&page("0x0F00")).unwrap_or_else(|r| panic!("{r:?}")).profile.dcl.as_ref().map(|d| d.page), Some(0x0F00));
+    let r = parse_at(&page("0x0E00")).expect_err("refused");
+    assert!(r.problems.iter().any(|p| p.field == "dcl.page" && p.reason.contains("0x0900 (an 8061, mask option A) or 0x0F00")), "{r:?}");
+    // The CBAZA image is an 8061: a profile asking for the 8065's page cannot attach.
+    let Some(rom) = common::required("CBAZA/roms/ZA0.BIN") else { return };
+    let l = parse_at(&page("0x0F00")).unwrap();
+    let mut s = eec_emu::session::Session::with_registry(eec_emu::ledger::Registry::from_ledgers(vec![l]));
+    s.execute(eec_emu::session::Command::Load { path: "x.bin".into(), image: rom, layout: None }).unwrap();
+    let e = s.execute(eec_emu::session::Command::DclAttach).unwrap_err();
+    assert!(e.contains("CART page 0x0F00 is not this machine's (0x0900)"), "{e}");
 }

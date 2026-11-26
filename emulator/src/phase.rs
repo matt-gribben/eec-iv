@@ -1318,7 +1318,7 @@ mod tests {
     #[test]
     fn no_profile_falls_back() {
         let mut cpu = scratch_machine();
-        let mut power = ModulePower::new(Some(0x0700..=0x07FF));
+        let mut power = ModulePower::new(Some((0x0700..=0x07FF).into()));
         let r = read(None, &cpu, &power, None);
         assert_eq!((r.phase, r.source, r.module_on), (StartPhase::KeyOn, PhaseSource::PowerOnly, true));
         assert_eq!((r.region, r.open_reason, r.closed_loop.is_none()), (None, None, true));
@@ -1403,7 +1403,7 @@ mod tests {
     fn slot_samples_do_not_depend_on_slicing() {
         let run = |slices: usize| {
             let mut cpu = scratch_machine();
-            let mut power = ModulePower::new(Some(0x0700..=0x07FF));
+            let mut power = ModulePower::new(Some((0x0700..=0x07FF).into()));
             let mut tracker = PhaseTracker::default();
             let mut s = Sampler { tracker: &mut tracker, profile: None };
             for i in 0..slices {

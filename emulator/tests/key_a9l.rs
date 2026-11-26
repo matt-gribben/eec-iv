@@ -360,10 +360,10 @@ fn key_off_stops_the_plant_and_keeps_kam() {
     // The legacy zero-time key cycle, on a copy: the engine stops at once.
     let (mut cpu2, mut e2, mut p2) = (g.cpu.clone(), e.clone(), g.power.clone());
     e2.key_off(&mut cpu2);
-    power::key_cycle(&mut cpu2, &mut p2, kam.clone()).unwrap();
+    power::key_cycle(&mut cpu2, &mut p2, &kam).unwrap();
     assert_eq!((e2.mode(), e2.state.rpm), (EngineMode::Off, 0.0));
 
-    let saved: Vec<u8> = kam.clone().map(|a| g.cpu.bus.mem[a as usize]).collect();
+    let saved: Vec<u8> = kam.addrs().map(|a| g.cpu.bus.mem[a as usize]).collect();
     assert_eq!(g.turn(&mut e, KeyPosition::Off, Release::None), Some(PowerEdge::Off(power::OffCause::Key)));
     let off = g.cpu.states;
     assert_eq!(e.mode(), EngineMode::Off, "the plant follows the key at the edge");
@@ -376,7 +376,7 @@ fn key_off_stops_the_plant_and_keeps_kam() {
     g.run(&mut e, 7.0);
     assert!(g.since(off) >= 10.0);
     assert_eq!(g.turn(&mut e, KeyPosition::On, Release::None), Some(PowerEdge::On));
-    let back: Vec<u8> = kam.clone().map(|a| g.cpu.bus.mem[a as usize]).collect();
+    let back: Vec<u8> = kam.addrs().map(|a| g.cpu.bus.mem[a as usize]).collect();
     assert!(saved == back, "KAM changed across 10 s off");
     g.run(&mut e, 0.05);
     let p = putmr.value(&g.cpu);

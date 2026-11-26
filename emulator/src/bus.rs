@@ -253,6 +253,17 @@ impl Bus {
     }
 
     /// Set (or add) an external input port level.
+    /// The level an external input port reads (0 where none was set).
+    pub fn input_port(&self, addr: u16) -> u8 {
+        self.input_ports.iter().find(|p| p.0 == addr).map_or(0, |p| p.1)
+    }
+
+    /// Sets one bit of an external input port, keeping the others.
+    pub fn set_input_bit(&mut self, addr: u16, bit: u8, on: bool) {
+        let v = self.input_port(addr) & !(1 << bit) | (on as u8) << bit;
+        self.set_input_port(addr, v);
+    }
+
     pub fn set_input_port(&mut self, addr: u16, value: u8) {
         match self.input_ports.iter_mut().find(|p| p.0 == addr) {
             Some(p) => p.1 = value,

@@ -1709,7 +1709,7 @@ fn edis(kind: ThemeKind, out: &mut Out) {
     let row_at = |s: &mut Session, i: usize| {
         let b = s.draw(s.main);
         let [x, y, w, h] = b["@identity-card"];
-        (x as f32 + w as f32 / 4., y as f32 + h as f32 * (i as f32 + 0.5) / 10.)
+        (x as f32 + w as f32 / 4., y as f32 + h as f32 * (i as f32 + 0.5) / (4 + crate::gates::CARD_CAPABILITIES.len()) as f32)
     };
     if let Some(rom) = env_rom("EEC_SHOTS_EDIS_ROM") {
         let mut s = Session::launch(kind, &rom);

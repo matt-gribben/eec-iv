@@ -94,6 +94,9 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::SelfTest => "No self-test profile for this strategy",
         Capability::Dcl => "No DCL profile for this strategy",
         Capability::Definition => "No definition for this strategy",
+        Capability::Pats => "No immobiliser profile for this strategy",
+        Capability::Obd => "No stored-code table for this strategy",
+        Capability::Hlos => "No limp-home profile for this strategy",
         Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }
@@ -133,13 +136,16 @@ pub struct IdRow {
 pub const HAS: &str = "\u{2713}";
 
 /// The card's capability rows: label, glossary key, capability.
-pub const CARD_CAPABILITIES: [(&str, &str, Capability); 6] = [
+pub const CARD_CAPABILITIES: [(&str, &str, Capability); 9] = [
     ("Definition", "id.Definition", Capability::Definition),
     ("Dashboard", "id.Dashboard", Capability::Dashboard),
     ("Self-test", "id.Self-test", Capability::SelfTest),
     ("Key cycle", "id.Key cycle", Capability::KeyCycle),
     ("Engine", "id.Engine", Capability::Engine),
     ("DCL", "id.DCL", Capability::Dcl),
+    ("PATS", "id.PATS", Capability::Pats),
+    ("OBD", "id.OBD", Capability::Obd),
+    ("HLOS", "id.HLOS", Capability::Hlos),
 ];
 
 /// The strategy's names as the card shows them: its short name, then the strategy in brackets
@@ -302,16 +308,16 @@ mod tests {
         let caps = |rows: &[(&str, String)]| rows[4..].iter().map(|(_, v)| if v == HAS { '+' } else { '-' }).collect::<String>();
         let a9l = view(&open("GUFB/roms/A9L.bin"));
         assert_eq!(a9l[..3], [("Strategy", "A9L (GUFB)".into()), ("Vehicle", "Mustang 5.0 Fox, MAF, manual".into()), ("Ledger", "Beside ROM".into())]);
-        assert_eq!(caps(&a9l), "+++++-");
+        assert_eq!(caps(&a9l), "+++++----");
         let a9p_m = open("d444a58c/roms/A9P.BIN");
         let a9p = view(&a9p_m);
         assert_eq!(a9p[0].1, "A9P (d444a58c)");
-        assert_eq!(caps(&a9p), "------");
+        assert_eq!(caps(&a9p), "---------");
         let rows = identity_rows(&a9p_m);
         assert_eq!(rows[9].note, "No DCL profile for this strategy");
         assert_eq!(rows[4].note, "No definition for this strategy");
         assert_eq!(rows[2].note, corpus.join("d444a58c/ledger.toml").display().to_string(), "the file in the tooltip");
-        assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+");
+        assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+---");
         let p3ma_m = open("P3MA/roms/P3M.bin");
         // 8065 code has a key since EEC-V V3b: the identity verdict is ok, and P3MA's stub
         // ledger (no capability) is matched by it.
@@ -326,14 +332,14 @@ mod tests {
         m.load(Rom::from_path(rom).unwrap()).unwrap();
         let written = view(&m);
         assert_eq!(written[..3], a9l[..2].iter().cloned().chain([("Ledger", "Written".to_string())]).collect::<Vec<_>>()[..]);
-        assert_eq!(caps(&written), "+++++-");
+        assert_eq!(caps(&written), "+++++----");
         let _ = std::fs::remove_dir_all(dir);
         // No ledger at all.
         let mut none = Machine::default();
         none.load(spin_rom()).unwrap();
         let rows = view(&none);
         assert_eq!(rows[..4], [("Strategy", NO_VALUE.into()), ("Vehicle", NO_VALUE.into()), ("Ledger", NO_VALUE.into()), ("Library", "0".into())]);
-        assert_eq!(caps(&rows), "------");
+        assert_eq!(caps(&rows), "---------");
     }
 
     /// An EEC-V image opened by its own path with the library matches its ledger (the groups are
@@ -358,6 +364,30 @@ mod tests {
                 assert_eq!((r.label, r.value.as_str(), r.note.as_str()), (label, NO_VALUE, tooltip(cap)), "{rel}");
             }
             assert!(rows.iter().all(|r| r.note != UNKNOWN_STRATEGY), "{rel}");
+        }
+    }
+
+    /// V4a: the card has the nine capability rows (PATS, OBD and HLOS after DCL), each with its
+    /// definition, and NGIC9A5's (a stub ledger) gives each new row its reason; the thirteen rows
+    /// fit under the toolbar of the least window (560 px) in every theme.
+    #[test]
+    fn card_has_nine_rows_and_fits() {
+        use crate::machine::Rom;
+        assert_eq!(CARD_CAPABILITIES.len(), 9);
+        assert_eq!(CARD_CAPABILITIES[6..].iter().map(|(l, k, _)| (*l, *k)).collect::<Vec<_>>(), [("PATS", "id.PATS"), ("OBD", "id.OBD"), ("HLOS", "id.HLOS")]);
+        for (_, key, _) in CARD_CAPABILITIES {
+            assert!(!crate::glossary::text(key).is_empty(), "{key}");
+        }
+        let corpus = eec_emu::library::repo_folder_from(std::path::Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let mut m = crate::test_library::machine();
+        m.load(Rom::from_path(corpus.join("NGIC9/roms/12AF_NGIC9A5.256k.bin")).unwrap()).unwrap();
+        let rows = identity_rows(&m);
+        assert_eq!(rows.len(), 13);
+        let notes: Vec<&str> = rows[10..].iter().map(|r| r.note.as_str()).collect();
+        assert_eq!(notes, ["No immobiliser profile for this strategy", "No stored-code table for this strategy", "No limp-home profile for this strategy"]);
+        for t in crate::theme::THEMES {
+            let h = rows.len() as f32 * (t.t_ui * 1.25 + 4.0);
+            assert!(h + 2.0 * 40.0 <= 560.0, "{h} px");
         }
     }
 

@@ -1298,7 +1298,7 @@ fn every_repo_strategy_loads() {
             assert_eq!(m.gate(c).is_ok(), on, "{name} {c:?}");
         }
         let rows = crate::gates::identity_rows(&m);
-        assert_eq!(rows.len(), 10, "{name}");
+        assert_eq!(rows.len(), 13, "{name}");
         assert_ne!(rows[0].value, crate::theme::NO_VALUE, "{name}: the strategy");
         assert!(m.found.path.as_ref().is_some_and(|p| p.is_file()), "{name}");
         // An image its ledger withholds the definition from (F14) has none, and its card says so.
@@ -1904,7 +1904,7 @@ fn vet1_opens_with_every_capability() {
     }
     let rows = crate::gates::identity_rows(&m);
     for r in &rows[4..] {
-        let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+        let want = if matches!(r.label, "DCL" | "PATS" | "OBD" | "HLOS") { crate::theme::NO_VALUE } else { crate::gates::HAS };
         assert_eq!(r.value, want, "{}", r.label);
     }
     let l = m.labels.clone();
@@ -2082,7 +2082,7 @@ fn t4j1_opens_with_every_capability() {
     }
     let rows = crate::gates::identity_rows(&m);
     for r in &rows[4..] {
-        let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+        let want = if matches!(r.label, "DCL" | "PATS" | "OBD" | "HLOS") { crate::theme::NO_VALUE } else { crate::gates::HAS };
         assert_eq!(r.value, want, "{}", r.label);
     }
     let l = m.labels.clone();
@@ -2188,7 +2188,7 @@ fn anti_opens_with_every_capability() {
     }
     let rows = crate::gates::identity_rows(&m);
     for r in &rows[4..] {
-        let want = if r.label == "DCL" { crate::theme::NO_VALUE } else { crate::gates::HAS };
+        let want = if matches!(r.label, "DCL" | "PATS" | "OBD" | "HLOS") { crate::theme::NO_VALUE } else { crate::gates::HAS };
         assert_eq!(r.value, want, "{}", r.label);
     }
     assert_eq!(m.pips_per_rev(), 2.0);

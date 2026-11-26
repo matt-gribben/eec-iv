@@ -51,10 +51,16 @@ pub enum Capability {
     Phase,
     /// The DCL link (dcl part 2): the session's `dcl_*` commands.
     Dcl,
+    /// The immobiliser and its route (`[profile.pats]`).
+    Pats,
+    /// Stored codes read from RAM (`[self_test] code_table` and `stored_codes`).
+    Obd,
+    /// The DUCE's limp-home outputs (an 8065 machine with the DUCE and HLOS window).
+    Hlos,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 10] = [
+    pub const ALL: [Capability; 13] = [
         Capability::Definition,
         Capability::Cal,
         Capability::Labels,
@@ -65,6 +71,9 @@ impl Capability {
         Capability::Engine,
         Capability::Phase,
         Capability::Dcl,
+        Capability::Pats,
+        Capability::Obd,
+        Capability::Hlos,
     ];
 
     pub fn name(self) -> &'static str {
@@ -79,6 +88,9 @@ impl Capability {
             Capability::Engine => "engine",
             Capability::Phase => "phase",
             Capability::Dcl => "dcl",
+            Capability::Pats => "pats",
+            Capability::Obd => "obd",
+            Capability::Hlos => "hlos",
         }
     }
 
@@ -129,15 +141,19 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session dcl_frames",
         ],
     ),
+    // Read from V4d (the immobiliser route and lamp), V4f (stored codes) and V4e (limp-home);
+    // in V4a only the identity card lists them, as it lists every capability.
+    (Capability::Pats, &[]),
+    (Capability::Obd, &[]),
+    (Capability::Hlos, &[]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
 const RESERVED_SECTIONS: [(&str, &str); 3] = [("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("engine", "engine-physics EP1")];
-/// `[machine]` keys reserved for EEC-V V4 (the expander model, the window map, the bank map and
-/// the PATS state).
-const RESERVED_MACHINE_KEYS: [&str; 4] = ["lsi_model", "mmio", "bank_map", "pats_state"];
-const RESERVED_CAPABILITIES: [(&str, &str); 6] =
-    [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock"), ("pats", "EEC-V V4"), ("obd", "EEC-V V4"), ("hlos", "EEC-V V4")];
+/// `[machine]` keys refused with where they belong: a dump's bank order is the file's, so it is
+/// a member's (`[members.<id>] bank_map`).
+const MISPLACED_MACHINE_KEYS: [(&str, &str); 1] = [("bank_map", "a dump's bank order belongs to its file: give it as [members.<id>] bank_map")];
+const RESERVED_CAPABILITIES: [(&str, &str); 3] = [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock")];
 const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect", "faults")];
 /// Keys of table, function and scalar entries reserved for conversions that are not raw × scale.
 const RESERVED_ENTRY_KEYS: [(&str, &str); 2] = [("offset", "workbench phase 4b"), ("equation", "workbench phase 4b")];
@@ -389,6 +405,10 @@ pub struct Member {
     /// reference member and together with `definition_checked = true`; on an extends member
     /// (§4.21) it means the same.
     pub definition_differs: bool,
+    /// The file's own bank order (`bank_map`, one CPU bank per file slot, and `short_bank`), for
+    /// a dump whose order detection cannot find: the session loads the file with it when its
+    /// sha256 is this member's.
+    pub layout: Option<crate::image::BankLayout>,
     pub meta: Meta,
 }
 
@@ -579,7 +599,44 @@ pub struct Signal {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyCycleProfile {
-    pub kam: RangeInclusive<u16>,
+    pub kam: Kam,
+}
+
+/// The most `[profile] kam` ranges a ledger may give.
+pub const MAX_KAM_RANGES: usize = 16;
+
+/// The Keep-Alive Memory a power loss keeps (`[profile] kam`): one or more inclusive address
+/// ranges, ascending, none overlapping another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Kam(Vec<RangeInclusive<u16>>);
+
+impl Kam {
+    /// The ranges as given, or `None` when there are none, more than [`MAX_KAM_RANGES`], or
+    /// they are not ascending and apart.
+    pub fn new(ranges: Vec<RangeInclusive<u16>>) -> Option<Kam> {
+        let apart = ranges.windows(2).all(|w| w[0].end() < w[1].start());
+        let ascending = ranges.iter().all(|r| r.start() <= r.end());
+        (!ranges.is_empty() && ranges.len() <= MAX_KAM_RANGES && apart && ascending).then_some(Kam(ranges))
+    }
+
+    pub fn contains(&self, addr: u16) -> bool {
+        self.0.iter().any(|r| r.contains(&addr))
+    }
+
+    pub fn ranges(&self) -> &[RangeInclusive<u16>] {
+        &self.0
+    }
+
+    /// Every kept address, ascending.
+    pub fn addrs(&self) -> impl Iterator<Item = u16> + '_ {
+        self.0.iter().flat_map(|r| r.clone())
+    }
+}
+
+impl From<RangeInclusive<u16>> for Kam {
+    fn from(r: RangeInclusive<u16>) -> Kam {
+        Kam(vec![r])
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1567,6 +1624,44 @@ pub struct Profile {
     pub phase: Option<PhaseMap>,
     pub labels: Option<PinNames>,
     pub dcl: Option<DclProfile>,
+    /// The immobiliser and its route (`Capability::Pats`).
+    pub pats: Option<PatsProfile>,
+}
+
+/// `[profile.pats]`: how the strategy immobilises and which route stands in for a valid key
+/// (eec-v.md §3.7).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PatsProfile {
+    pub route: PatsRoute,
+    /// The strategy's own immobilised flag; none for a variant with PATS switched off.
+    pub immobilised: Option<RamEntry>,
+    /// Route `switch`: the calibration byte and the value that turns PATS off.
+    pub off: Option<PatsOff>,
+}
+
+/// The routes of eec-v.md §3.7 a ledger can name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatsRoute {
+    /// (a) A variant with PATS switched off: nothing to do.
+    Variant,
+    /// (b) The "PATS OK" state held in RAM (`[machine] pats_state`).
+    State,
+    /// (c) A calibration or code switch.
+    Switch,
+}
+
+impl PatsRoute {
+    pub fn name(self) -> &'static str {
+        match self {
+            PatsRoute::Variant => "variant",
+            PatsRoute::State => "state",
+            PatsRoute::Switch => "switch",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<PatsRoute> {
+        [PatsRoute::Variant, PatsRoute::State, PatsRoute::Switch].into_iter().find(|r| r.name() == s)
+    }
 }
 
 impl Profile {
@@ -2107,24 +2202,110 @@ pub struct StrategyLedger {
 }
 
 /// `[machine]`: what the strategy's machine is, where it is not the default (D6).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MachineProfile {
     /// Machine states per second (the crystal / 3); `None` is the default 5,000,000.
     pub states_per_second: Option<u64>,
     /// How an 8065 odd word-direct register reference reaches the register file.
     pub word_direct_a0: Option<WordDirectA0>,
+    /// The 8065 expander's input model (D7); `None` is the default loopback.
+    pub lsi_model: Option<crate::bus65::LsiModel>,
+    /// The 8065's device windows below 0x2000 (D8); `None` is the default map.
+    pub mmio: Option<crate::bus65::WindowMap>,
+    /// PATS route (b): the RAM writes that hold the strategy's "PATS OK" state, each through its
+    /// `[ram]` entry (eec-v.md §3.7). Empty without one.
+    pub pats_state: Vec<PatsWrite>,
+}
+
+/// One write of `[machine] pats_state`: a RAM entry and the value it is held at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PatsWrite {
+    /// The `[ram]` entry's id.
+    pub ram: String,
+    pub at: PatsTarget,
+}
+
+/// Where a [`PatsWrite`] lands: one bit, a byte or a word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PatsTarget {
+    Bit { addr: u16, bit: u8, set: bool },
+    Byte { addr: u16, v: u8 },
+    Word { addr: u16, v: u16 },
 }
 
 impl MachineProfile {
-    /// Sets `cpu` up as this machine: its rate and, on an 8065, its odd word-direct rule.
+    /// Sets `cpu` up as this machine: its rate and, on an 8065, its odd word-direct rule, its
+    /// expander model and its window map. An 8061 has none of the three: they are not applied.
     pub fn apply(&self, cpu: &mut Cpu) {
         if let Some(sps) = self.states_per_second {
             cpu.bus.periph.states_per_second = sps;
         }
-        if let (Some(a0), Some(x)) = (self.word_direct_a0, cpu.bus.x65.as_deref_mut()) {
-            x.word_direct_a0 = a0;
+        if let Some(x) = cpu.bus.x65.as_deref_mut() {
+            if let Some(a0) = self.word_direct_a0 {
+                x.word_direct_a0 = a0;
+            }
+            if let Some(m) = self.lsi_model {
+                if m != x.lsi_model() {
+                    x.set_lsi_model(m);
+                }
+            }
+            if let Some(map) = &self.mmio {
+                x.set_windows(map.clone());
+            }
         }
     }
+
+    /// Whether the machine has the DUCE and HLOS registers (the default map does).
+    pub fn has_duce_hlos(&self) -> bool {
+        self.mmio.as_ref().is_none_or(|m| m.has_duce_hlos())
+    }
+}
+
+/// The most writes `[machine] pats_state` may hold.
+pub const MAX_PATS_WRITES: usize = 16;
+
+/// One `[machine] mmio` window: `"0xHHHH..0xHHHH kind"` or `"0xHHHH kind"`, the kind `device`
+/// (optionally `device=0xNN`, what its reads return), `companion` or `duce_hlos`.
+fn parse_window(s: &str) -> Result<crate::bus65::Window, String> {
+    use crate::bus65::{Window, WindowKind};
+    let bad = || format!("{s:?} is not \"0xHHHH..0xHHHH kind\" (kind device, device=0xNN, companion or duce_hlos)");
+    let (range, kind) = s.trim().split_once(char::is_whitespace).ok_or_else(bad)?;
+    let num = |x: &str| u16::from_str_radix(x.trim().strip_prefix("0x").or_else(|| x.trim().strip_prefix("0X"))?, 16).ok();
+    let (a, b) = match range.split_once("..") {
+        Some((a, b)) => (num(a).ok_or_else(bad)?, num(b).ok_or_else(bad)?),
+        None => {
+            let a = num(range).ok_or_else(bad)?;
+            (a, a)
+        }
+    };
+    let (kind, fill) = match kind.trim().split_once('=') {
+        Some(("device", f)) => (WindowKind::Device, num(f).filter(|&v| v <= 0xFF).ok_or_else(bad)? as u8),
+        Some(_) => return Err(bad()),
+        None => (WindowKind::parse(kind.trim()).ok_or_else(bad)?, 0),
+    };
+    Ok(Window { range: a..=b, kind, fill })
+}
+
+/// One `[machine] pats_state` write: `"ram.<id>=<value>"`, the RAM entry a bit (value 0 or 1), a
+/// byte or a word (value in its range, decimal or 0x hex).
+fn parse_pats_write(s: &str, ram: &[RamEntry]) -> Result<PatsWrite, String> {
+    let (lhs, v) = s.split_once('=').ok_or_else(|| format!("{s:?} is not \"ram.<id>=<value>\""))?;
+    let id = lhs.trim().strip_prefix("ram.").ok_or_else(|| format!("{s:?}: the write goes through a [ram] entry (ram.<id>)"))?;
+    let e = ram.iter().find(|r| r.id == id).ok_or_else(|| format!("{s:?}: no ram.{id}"))?;
+    let v = v.trim();
+    let v = match v.strip_prefix("0x") {
+        Some(h) => u32::from_str_radix(h, 16),
+        None => v.parse(),
+    }
+    .map_err(|_| format!("{s:?}: the value is a number"))?;
+    let at = match e.loc {
+        RamLoc::Bit { addr, bit } if v <= 1 => PatsTarget::Bit { addr, bit, set: v == 1 },
+        RamLoc::Value { addr, width: Width::Byte, .. } if v <= 0xFF => PatsTarget::Byte { addr, v: v as u8 },
+        RamLoc::Value { addr, width: Width::Word, .. } if v <= 0xFFFF => PatsTarget::Word { addr, v: v as u16 },
+        RamLoc::Sum(_) => return Err(format!("{s:?}: ram.{id} is a sum, not one location")),
+        _ => return Err(format!("{s:?}: the value does not fit ram.{id}")),
+    };
+    Ok(PatsWrite { ram: id.to_string(), at })
 }
 
 /// How a process came to hold a ledger (the `origin` of the session's JSON).
@@ -2371,6 +2552,14 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// The bank order a ledger's member gives the file whose sha256 is `sha` (lowercase hex),
+    /// with the ledger that gives it: the first such member in registry order.
+    pub fn layout_for(&self, sha: &str) -> Option<(Arc<StrategyLedger>, crate::image::BankLayout)> {
+        self.ledgers.iter().find_map(|l| {
+            l.members.iter().find(|m| m.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(sha))).and_then(|m| m.layout.clone()).map(|lay| (l.clone(), lay))
+        })
+    }
+
     fn new(ledgers: Vec<StrategyLedger>) -> Registry {
         Registry { ledgers: ledgers.into_iter().map(Arc::new).collect(), groups: Vec::new(), canon: OnceLock::new() }
     }
@@ -2779,6 +2968,12 @@ impl<'a> StrategyRef<'a> {
                         if m.definition_differs {
                             v.push(("definition_differs".into(), V::Bool(true)));
                         }
+                        if let Some(l) = &m.layout {
+                            v.push(("bank_map".into(), V::List(l.map.iter().map(|&b| (b as u64).into()).collect())));
+                            if let Some(s) = l.short {
+                                v.push(("short_bank".into(), (s as u64).into()));
+                            }
+                        }
                         v.extend(meta_pairs(&m.meta));
                         V::Map(v)
                     })
@@ -2917,6 +3112,9 @@ pub fn profile_noun(c: Capability) -> &'static str {
         Capability::Labels => "a labels",
         Capability::Phase => "a phase",
         Capability::Dcl => "a DCL",
+        Capability::Pats => "an immobiliser",
+        Capability::Obd => "a stored-code",
+        Capability::Hlos => "a limp-home",
     }
 }
 
@@ -2944,6 +3142,10 @@ const TOP_SECTIONS: [&str; 23] = [
     "plant", "phase", "dcl", "machine",
 ];
 /// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
+/// The CART pages the model answers on: 0x0900 on an 8061 (mask option A), 0x0F00 in an 8065's
+/// companion window.
+pub const CART_PAGES: [u16; 2] = [0x0900, 0x0F00];
+
 const DCL_REQUIRED: [&str; 7] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
 const DCL_KEYS: [&str; 39] = [
     "page",
@@ -3520,14 +3722,14 @@ impl<'t> Walker<'t> {
     /// second: a crystal of 3-30 MHz at three clocks per state) and `word_direct_a0` (`odd_bank`,
     /// HWREF Table 6-6, or `ignored`, the P3M module's logs), each a field with its label and
     /// source. The V4 keys are reserved.
-    fn machine(&mut self) -> MachineProfile {
+    fn machine(&mut self, ram: &[RamEntry]) -> MachineProfile {
         let Some((t, line)) = self.section("machine") else { return MachineProfile::default() };
         for e in &t.entries {
-            if RESERVED_MACHINE_KEYS.contains(&e.key.as_str()) {
-                self.add(format!("machine.{}", e.key), e.line, format!("'{}' is reserved (EEC-V V4)", e.key));
+            if let Some((_, why)) = MISPLACED_MACHINE_KEYS.iter().find(|(k, _)| *k == e.key) {
+                self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0"].into_iter().chain(RESERVED_MACHINE_KEYS).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -3545,7 +3747,77 @@ impl<'t> Walker<'t> {
             }
             None => None,
         };
-        MachineProfile { states_per_second, word_direct_a0 }
+        let at = |k: &str| line_of(t, k).unwrap_or(line);
+        let lsi_model = match t.get("lsi_model").and_then(|_| self.field("machine", t, line, "lsi_model", true)) {
+            Some(FieldB { v: Some(Value::Str(s)), .. }) => match crate::bus65::LsiModel::parse(&s) {
+                Ok(m) => Some(m),
+                Err(e) => {
+                    self.add("machine.lsi_model", at("lsi_model"), e.to_string());
+                    None
+                }
+            },
+            Some(_) => {
+                self.add("machine.lsi_model", at("lsi_model"), "lsi_model is a string");
+                None
+            }
+            None => None,
+        };
+        let mmio = match t.get("mmio").and_then(|_| self.field("machine", t, line, "mmio", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                let mut windows = Vec::new();
+                let mut bad = false;
+                for v in &a {
+                    match v.as_str().map(parse_window) {
+                        Some(Ok(w)) => windows.push(w),
+                        Some(Err(e)) => {
+                            self.add("machine.mmio", at("mmio"), e);
+                            bad = true;
+                        }
+                        None => {
+                            self.add("machine.mmio", at("mmio"), "each window is a string \"0xHHHH..0xHHHH kind\"");
+                            bad = true;
+                        }
+                    }
+                }
+                match (bad, crate::bus65::WindowMap::new(windows)) {
+                    (false, Ok(m)) => Some(m),
+                    (false, Err(e)) => {
+                        self.add("machine.mmio", at("mmio"), e.to_string());
+                        None
+                    }
+                    (true, _) => None,
+                }
+            }
+            Some(_) => {
+                self.add("machine.mmio", at("mmio"), "mmio is an array of windows");
+                None
+            }
+            None => None,
+        };
+        let pats_state = match t.get("pats_state").and_then(|_| self.field("machine", t, line, "pats_state", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                let mut out = Vec::new();
+                for v in &a {
+                    match v.as_str().ok_or_else(|| "each write is a string \"ram.<id>=<value>\"".to_string()).and_then(|s| parse_pats_write(s, ram)) {
+                        Ok(w) => out.push(w),
+                        Err(e) => self.add("machine.pats_state", at("pats_state"), e),
+                    }
+                }
+                if a.is_empty() {
+                    self.add("machine.pats_state", at("pats_state"), "pats_state needs at least one write");
+                }
+                if a.len() > MAX_PATS_WRITES {
+                    self.add("machine.pats_state", at("pats_state"), format!("at most {MAX_PATS_WRITES} writes"));
+                }
+                out
+            }
+            Some(_) => {
+                self.add("machine.pats_state", at("pats_state"), "pats_state is an array of writes");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -3678,7 +3950,7 @@ impl<'t> Walker<'t> {
         let mut members = Vec::new();
         for (id, t, line) in self.entries("members", true) {
             let path = format!("members.{id}");
-            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "definition_differs"], true);
+            self.keys(&path, t, &["catch", "image", "size", "sha256", "calibration", "fingerprint", "definition_checked", "definition_differs", "bank_map", "short_bank"], true);
             let catch = self.catch(&path, t, line);
             let image = self.image(&path, t, line);
             let size = self.size(&path, t, line);
@@ -3693,10 +3965,51 @@ impl<'t> Walker<'t> {
             if definition_differs && definition_checked {
                 self.add(format!("{path}.definition_differs"), line_of(t, "definition_differs").unwrap_or(line), "definition_differs with definition_checked = true");
             }
+            let layout = self.member_layout(&path, t, line, sha256.is_some());
             let meta = self.meta(&path, t, line);
-            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, definition_differs, meta });
+            members.push(Member { id, catch, image, size, sha256, calibration, fingerprint, definition_checked, definition_differs, layout, meta });
         }
         members
+    }
+
+    /// A member's `bank_map` (1-16 distinct banks, 0-15) and `short_bank` (one of them, the bank
+    /// a 216 KB dump holds short), which need the member's sha256 (the file is found by it).
+    fn member_layout(&mut self, path: &str, t: &Table, line: usize, has_sha: bool) -> Option<crate::image::BankLayout> {
+        let l = line_of(t, "bank_map").unwrap_or(line);
+        let map: Vec<u8> = match t.get("bank_map")? {
+            Value::Array(a) => {
+                let banks: Vec<Option<u8>> = a.iter().map(|v| v.as_int().filter(|b| (0..16).contains(b)).map(|b| b as u8)).collect();
+                let mut seen = 0u16;
+                let distinct = banks.iter().flatten().all(|&b| {
+                    let fresh = seen >> b & 1 == 0;
+                    seen |= 1 << b;
+                    fresh
+                });
+                if banks.is_empty() || banks.len() > 16 || banks.iter().any(Option::is_none) || !distinct {
+                    self.add(format!("{path}.bank_map"), l, "bank_map is 1-16 distinct banks 0-15, one per file slot in file order");
+                    return None;
+                }
+                banks.into_iter().flatten().collect()
+            }
+            v => {
+                self.add(format!("{path}.bank_map"), l, format!("expected an array of banks, found {}", v.kind()));
+                return None;
+            }
+        };
+        if !has_sha {
+            self.add(format!("{path}.bank_map"), l, "a member with a bank_map needs its sha256 (the file is found by it)");
+        }
+        let short = match t.get("short_bank") {
+            None => None,
+            Some(v) => match v.as_int().filter(|b| (0..16).contains(b)).map(|b| b as u8).filter(|b| map.contains(b)) {
+                Some(b) => Some(b),
+                None => {
+                    self.add(format!("{path}.short_bank"), line_of(t, "short_bank").unwrap_or(line), "short_bank is one of the bank_map's banks");
+                    return None;
+                }
+            },
+        };
+        Some(crate::image::BankLayout { map, short })
     }
 
     /// The members of an EEC-V group file (§14.8).
@@ -4349,7 +4662,7 @@ impl<'t> Walker<'t> {
                 let pin_s = self.str_(&path, t, e.line, "pin", true);
                 let pin = match pin_s.as_deref().map(Pin::parse) {
                     Some(Ok(Pin::PortIn { addr, .. } | Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
-                        self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF (per-image I/O windows need EEC-V V4)");
+                        self.add(format!("{path}.pin"), e.line, "port pins are in the external I/O range 0x0900-0x09FF");
                         None
                     }
                     Some(Ok(p)) => Some(p),
@@ -4402,7 +4715,7 @@ impl<'t> Walker<'t> {
                 (&EMPTY_TABLE, 1)
             }
         };
-        self.keys("profile", pt, &["capabilities", "kam"], false);
+        self.keys("profile", pt, &["capabilities", "kam", "pats"], false);
         let mut capabilities: Vec<Capability> = Vec::new();
         let cl = line_of(pt, "capabilities").unwrap_or(pline);
         match pt.get("capabilities") {
@@ -4439,27 +4752,90 @@ impl<'t> Walker<'t> {
                     Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
                     _ => Vec::new(),
                 };
-                match ranges.as_slice() {
-                    [r] => match r.split_once("..").map(|(a, b)| (Addr::parse(a), Addr::parse(b))) {
-                        Some((Ok(a), Ok(b))) if a.bank.is_none() && b.bank.is_none() && a.addr <= b.addr => Some(a.addr..=b.addr),
-                        _ => {
-                            self.add("profile.kam", l, format!("{r:?} is not \"0xHHHH..0xHHHH\" (inclusive, ascending)"));
-                            None
-                        }
-                    },
-                    [] => {
-                        if f.v.is_some() {
-                            self.add("profile.kam", l, "v is an array of address ranges \"0xHHHH..0xHHHH\"");
-                        }
-                        None
+                if ranges.is_empty() {
+                    if f.v.is_some() {
+                        self.add("profile.kam", l, "v is an array of address ranges \"0xHHHH..0xHHHH\"");
                     }
-                    _ => {
-                        self.add("profile.kam", l, "one KAM range only until EEC-V V4");
+                    None
+                } else {
+                    let mut parsed = Vec::new();
+                    for r in &ranges {
+                        match r.split_once("..").map(|(a, b)| (Addr::parse(a), Addr::parse(b))) {
+                            Some((Ok(a), Ok(b))) if a.bank.is_none() && b.bank.is_none() && a.addr <= b.addr => parsed.push(a.addr..=b.addr),
+                            _ => self.add("profile.kam", l, format!("{r:?} is not \"0xHHHH..0xHHHH\" (inclusive, ascending)")),
+                        }
+                    }
+                    if parsed.len() != ranges.len() {
                         None
+                    } else {
+                        let kam = Kam::new(parsed);
+                        if kam.is_none() {
+                            self.add("profile.kam", l, format!("the ranges are ascending, apart from each other, and at most {MAX_KAM_RANGES}"));
+                        }
+                        kam
                     }
                 }
             }
         };
+
+        // [profile.pats]: the immobiliser and the route that satisfies it (eec-v.md §3.7).
+        let pats_section = match pt.get("pats") {
+            Some(Value::Table(t)) if !t.is_inline() => Some((t, line_of(pt, "pats").unwrap_or(pline))),
+            Some(_) => {
+                self.add("profile.pats", line_of(pt, "pats").unwrap_or(pline), "pats is a section, [profile.pats]");
+                None
+            }
+            None => None,
+        };
+        let pats_fields = pats_section.map(|(t, l)| {
+            self.keys("profile.pats", t, &["route", "immobilised", "switch", "off", "balance"], false);
+            let route = match self.field("profile.pats", t, l, "route", true).and_then(|f| f.v) {
+                Some(Value::Str(s)) => match PatsRoute::parse(&s) {
+                    Some(r) => Some(r),
+                    None => {
+                        self.add("profile.pats.route", line_of(t, "route").unwrap_or(l), format!("route is \"variant\", \"state\" or \"switch\", not {s:?}"));
+                        None
+                    }
+                },
+                Some(_) => {
+                    self.add("profile.pats.route", line_of(t, "route").unwrap_or(l), "route is a string");
+                    None
+                }
+                None => None,
+            };
+            let immobilised = self.str_("profile.pats", t, l, "immobilised", false).and_then(|r| {
+                let id = r.strip_prefix("ram.").filter(|_| exists(&r)).map(str::to_string);
+                if id.is_none() {
+                    self.add("profile.pats.immobilised", line_of(t, "immobilised").unwrap_or(l), format!("{r:?} names no ram entry"));
+                }
+                id
+            });
+            let switch = self.str_("profile.pats", t, l, "switch", false).and_then(|r| {
+                let id = r.strip_prefix("scalar.").filter(|_| exists(&r)).map(str::to_string);
+                if id.is_none() {
+                    self.add("profile.pats.switch", line_of(t, "switch").unwrap_or(l), format!("{r:?} names no scalar"));
+                }
+                id
+            });
+            let off = if t.get("off").is_some() { self.field_int("profile.pats", t, l, "off", 0, 255).map(|v| v as u8) } else { None };
+            let balance = match t.get("balance") {
+                None => None,
+                Some(_) => match self.field("profile.pats", t, l, "balance", false).and_then(|f| f.v.as_ref().and_then(Value::as_str).map(str::to_string)) {
+                    Some(s) => match crate::addr::Addr::parse(&s) {
+                        Ok(a) => Some(a),
+                        Err(e) => {
+                            self.add("profile.pats.balance", line_of(t, "balance").unwrap_or(l), format!("v: {e}"));
+                            None
+                        }
+                    },
+                    None => {
+                        self.add("profile.pats.balance", line_of(t, "balance").unwrap_or(l), "v is an address, [bank:]0xHHHH");
+                        None
+                    }
+                },
+            };
+            (l, route, immobilised, switch, off, balance)
+        });
 
         // Mapping sections: check every line names an entry of the right kind.
         let reading_flags: Vec<&str> = READING_ROLES.iter().filter(|r| r.1 == RoleKind::Flag).map(|r| r.0).collect();
@@ -5447,8 +5823,49 @@ impl<'t> Walker<'t> {
             None
         };
 
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl };
-        let machine = self.machine();
+        // pats, obd and hlos (EEC-V V4a).
+        let machine = self.machine(&ram);
+        if let (Some((l, ..)), true) = (&pats_fields, plt.get("pats_switch").is_some()) {
+            self.add("profile.pats", *l, "the immobiliser is in [profile.pats] or in [plant] pats_*, not both");
+        }
+        let pats = if has(Capability::Pats) {
+            let c = Capability::Pats;
+            match &pats_fields {
+                None => {
+                    need(self, c, false, "[profile.pats]".into());
+                    None
+                }
+                Some((l, route, immobilised, switch, off, balance)) => {
+                    need(self, c, route.is_some(), "profile.pats.route".into());
+                    let flagged = matches!(route, Some(PatsRoute::State | PatsRoute::Switch));
+                    need(self, c, !flagged || immobilised.is_some(), "profile.pats.immobilised (the strategy's own flag) for route state or switch".into());
+                    let s = switch.as_deref().and_then(|id| scalars.iter().find(|s| s.id == id && s.addr.is_some() && s.width == Some(Width::Byte)));
+                    if *route == Some(PatsRoute::Switch) {
+                        need(self, c, s.is_some(), "profile.pats.switch naming a byte scalar with an address".into());
+                        need(self, c, off.is_some(), "profile.pats.off".into());
+                    } else if switch.is_some() || off.is_some() || balance.is_some() {
+                        self.add("profile.pats", *l, "switch, off and balance go with route \"switch\"");
+                    }
+                    let state = *route == Some(PatsRoute::State);
+                    need(self, c, state == !machine.pats_state.is_empty(), "machine.pats_state exactly when the route is \"state\"".into());
+                    let immobilised = immobilised.as_deref().and_then(|id| ram.iter().find(|r| r.id == id)).cloned();
+                    let off = match (s, off) {
+                        (Some(s), Some(value)) => Some(PatsOff { switch: crate::addr::Addr { bank: s.bank, addr: s.addr.expect("checked") }, value: *value, balance: *balance }),
+                        _ => None,
+                    };
+                    route.map(|route| PatsProfile { route, immobilised, off })
+                }
+            }
+        } else {
+            None
+        };
+        if has(Capability::Obd) {
+            need(self, Capability::Obd, st_code_table.is_some() && st_stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
+        }
+        if has(Capability::Hlos) {
+            need(self, Capability::Hlos, machine.has_duce_hlos(), "the DUCE and HLOS window in machine.mmio".into());
+        }
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats };
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -5589,8 +6006,8 @@ impl<'t> Walker<'t> {
         };
         f.page = addr(self, "page");
         if let Some(a) = f.page {
-            if a != 0x0900 {
-                self.add("dcl.page", lk("page"), format!("0x{a:04X} is not 0x0900, the CART page of the 8061 modules (mask option A) the CART model runs on"));
+            if !CART_PAGES.contains(&a) {
+                self.add("dcl.page", lk("page"), format!("0x{a:04X} is not a CART page the model runs on: 0x0900 (an 8061, mask option A) or 0x0F00 (an 8065's companion window)"));
                 f.page = None;
             }
         }

@@ -32,7 +32,7 @@ fn a9l_koeo_clean_pass_with_valid_kam() {
     assert_eq!(s.watchdog_resets + s.illegal, 0);
     assert_eq!((cpu.bus.peek8(0x700), cpu.bus.peek8(0x7B0), cpu.bus.peek8(0x7E2)), (0xAA, 0xC6, 0x75), "KAM signature");
 
-    harness::key_cycle(&mut cpu, KAM);
+    harness::key_cycle(&mut cpu, &KAM.into());
     let t0 = cpu.bus.periph.states;
     cpu.bus.periph.clear_lso_log();
     common::koeo_inputs(&mut cpu);

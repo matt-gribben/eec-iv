@@ -1016,7 +1016,7 @@ fn key_cycle_keeps_the_8065_register_file() {
     cpu.bus.mem[0x0900] = 0x44;
     cpu.bus.mem[0x1500] = 0x55;
     cpu.bus.x65.as_deref_mut().unwrap().bank1_ram.as_mut().unwrap()[0x10] = 0x66;
-    eec_emu::harness::key_cycle(&mut cpu, 0x0800..=0x0BFF);
+    eec_emu::harness::key_cycle(&mut cpu, &(0x0800..=0x0BFF).into());
     let m = &cpu.bus.mem;
     assert_eq!((m[0x0130], m[0x0350], m[0x0900]), (0x11, 0x22, 0x44), "the register banks and KAM kept");
     assert_eq!((m[0x0500], m[0x1500]), (0, 0), "external RAM outside KAM lost");
@@ -1030,9 +1030,46 @@ fn key_cycle_on_an_8061_is_unchanged() {
     let mut cpu = machine_with_rom(&rom).unwrap();
     cpu.bus.mem[0x0130] = 0x11;
     cpu.bus.mem[0x0750] = 0x22;
-    eec_emu::harness::key_cycle(&mut cpu, 0x0700..=0x07FF);
+    eec_emu::harness::key_cycle(&mut cpu, &(0x0700..=0x07FF).into());
     assert_eq!((cpu.bus.mem[0x0130], cpu.bus.mem[0x0750]), (0, 0x22));
 }
 
 /// No external converter values (the default with no plant).
 const NO_CONVERTER: [u16; CONVERTER_CHANNELS] = [0; CONVERTER_CHANNELS];
+
+/// V4a: a ledger's window map (`[machine] mmio`) replaces the default: a device window reads its
+/// fill and counts its accesses, an address the map leaves out is plain RAM, and the companion
+/// window is gone.
+#[test]
+fn a_window_map_replaces_the_default() {
+    use eec_emu::bus65::{Window, WindowMap};
+    let Some(mut cpu) = machine(BBS4) else { return };
+    let map = WindowMap::new(vec![Window { range: 0x0C80..=0x0C8F, kind: WindowKind::Device, fill: 0x08 }, Window { range: 0x0F40..=0x0F7F, kind: WindowKind::DuceHlos, fill: 0 }]).unwrap();
+    cpu.bus.x65.as_deref_mut().unwrap().set_windows(map);
+    assert_eq!(cpu.bus.read65(0x0C85, Space::Data), 0x08, "the window's fill");
+    cpu.bus.write65(0x0C85, 0x33, Space::Data);
+    assert_eq!(cpu.bus.read65(0x0C85, Space::Data), 0x08, "a device keeps no write");
+    cpu.bus.write65(0x0C10, 0x44, Space::Data);
+    assert_eq!(cpu.bus.read65(0x0C10, Space::Data), 0x44, "outside the map: RAM");
+    cpu.bus.write65(0x0F10, 0x55, Space::Data);
+    assert_eq!((cpu.bus.read65(0x0F10, Space::Data), cpu.bus.peek65(8, 0x0F10)), (0x55, 0x55), "no companion window: RAM");
+    let x = cpu.bus.x65.as_deref().unwrap();
+    assert_eq!((x.stats.windows.get(&(0x0C85, true)), x.stats.windows.get(&(0x0C85, false))), (Some(&1), Some(&2)));
+    assert!(x.log.iter().any(|n| matches!(n, HostNote::Windows(2))), "the map is logged");
+}
+
+/// V4a: a CART on page 0x0F00 answers in an 8065's companion window (a `[dcl] page` of 0x0F00);
+/// without it the window reads the host default.
+#[test]
+fn a_cart_answers_in_the_companion_window() {
+    let Some(mut cpu) = machine(BBS4) else { return };
+    let regs: Vec<u16> = (0x0F00..=0x0F3F).collect();
+    assert!(regs.iter().all(|&a| cpu.bus.read65(a, Space::Data) == 0), "silent without a CART");
+    cpu.bus.attach_cart(0x0F00);
+    let answers: Vec<(u16, u8)> = regs.iter().filter_map(|&a| cpu.bus.cart().and_then(|c| c.peek(a)).map(|v| (a, v))).collect();
+    assert!(!answers.is_empty(), "the CART has registers on its page");
+    for &(a, v) in &answers {
+        assert_eq!(cpu.bus.peek65(8, a), v, "{a:04X}");
+        assert_eq!(cpu.bus.read65(a, Space::Data), cpu.bus.cart().and_then(|c| c.peek(a)).unwrap_or(v), "{a:04X}");
+    }
+}

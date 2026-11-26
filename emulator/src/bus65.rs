@@ -35,6 +35,7 @@ use crate::periph::Periph;
 use crate::periph::{HsiEvent, HsoEvent};
 use crate::periph65::{hso_priority, Ad65, Cam65, Hsi65, HsoFire, Irq65, IrqReg, SOURCES};
 use std::collections::BTreeMap;
+use std::fmt;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
@@ -130,19 +131,31 @@ impl LsiModel {
     }
 
     /// Parses [`LsiModel::name`]'s forms.
-    pub fn parse(s: &str) -> Result<LsiModel, String> {
+    pub fn parse(s: &str) -> Result<LsiModel, BadLsiModel> {
         match s {
             "loopback" => return Ok(LsiModel::Loopback),
             "echo" => return Ok(LsiModel::EchoA),
             _ => {}
         }
-        let bad = || format!("lsi model must be loopback, echo or fixed:AA,BB,CC,DD (hex), not {s:?}");
+        let bad = || BadLsiModel(s.to_string());
         let bytes = s.strip_prefix("fixed:").ok_or_else(bad)?;
         let v: Vec<u8> = bytes.split(',').map(|b| u8::from_str_radix(b.trim(), 16)).collect::<Result<_, _>>().map_err(|_| bad())?;
         let v: [u8; 4] = v.try_into().map_err(|_| bad())?;
         Ok(LsiModel::Fixed(v))
     }
 }
+
+/// An expander model name [`LsiModel::parse`] does not know.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BadLsiModel(pub String);
+
+impl fmt::Display for BadLsiModel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "lsi model must be loopback, echo or fixed:AA,BB,CC,DD (hex), not {:?}", self.0)
+    }
+}
+
+impl std::error::Error for BadLsiModel {}
 
 /// Machine states between two refreshes of the expander's serial shift: an LSO write is seen on
 /// LSI after the next refresh, not at once (HWREF expander section; build plan V2a).
@@ -167,24 +180,36 @@ pub enum WindowKind {
 pub const DEVICE_WINDOW: u16 = 0x0C00;
 pub const DEVICE_WINDOW_LEN: usize = 0xA0;
 
-/// One device window ([`WINDOWS`]).
+/// One device window ([`WINDOWS`], [`WindowMap`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Window {
     pub range: RangeInclusive<u16>,
     pub kind: WindowKind,
+    /// What a read of a device or the companion returns (the host default 0x00); DUCE and HLOS
+    /// read back their registers.
+    pub fill: u8,
 }
 
-/// The default window map for every 8065 image (build plan D8). A per-image map
-/// (`[machine] mmio`) is V4a. 0x1F1C stays RAM; `[0x0D01]` is plain RAM (H6).
+/// The default window map for every 8065 image (build plan D8); a ledger's `[machine] mmio`
+/// replaces it ([`WindowMap`]). 0x1F1C stays RAM; `[0x0D01]` is plain RAM (H6).
 pub const WINDOWS: [Window; 5] = [
-    Window { range: 0x0C00..=0x0C9F, kind: WindowKind::Device },
-    Window { range: 0x0F00..=0x0F3F, kind: WindowKind::Companion },
-    Window { range: 0x0F40..=0x0F7F, kind: WindowKind::DuceHlos },
-    Window { range: 0x1F00..=0x1F00, kind: WindowKind::Device },
-    Window { range: 0x1FFF..=0x1FFF, kind: WindowKind::Device },
+    Window { range: 0x0C00..=0x0C9F, kind: WindowKind::Device, fill: 0 },
+    Window { range: 0x0F00..=0x0F3F, kind: WindowKind::Companion, fill: 0 },
+    Window { range: 0x0F40..=0x0F7F, kind: WindowKind::DuceHlos, fill: 0 },
+    Window { range: 0x1F00..=0x1F00, kind: WindowKind::Device, fill: 0 },
+    Window { range: 0x1FFF..=0x1FFF, kind: WindowKind::Device, fill: 0 },
 ];
 
-/// The window `addr` falls in, if any.
+/// Where the companion's and DUCE/HLOS's registers are: their addresses are fixed, so a map that
+/// has either window has it here.
+pub const COMPANION_WINDOW: RangeInclusive<u16> = 0x0F00..=0x0F3F;
+pub const DUCE_HLOS_WINDOW: RangeInclusive<u16> = 0x0F40..=0x0F7F;
+/// Where a window may lie: external RAM below the banked space, above the register file.
+pub const WINDOW_SPACE: RangeInclusive<u16> = 0x0400..=0x1FFF;
+/// The most windows a map may hold.
+pub const MAX_WINDOWS: usize = 32;
+
+/// The window `addr` falls in on the default map, if any.
 #[inline]
 pub fn window_at(addr: u16) -> Option<WindowKind> {
     match addr {
@@ -192,6 +217,115 @@ pub fn window_at(addr: u16) -> Option<WindowKind> {
         0x0F00..=0x0F3F => Some(WindowKind::Companion),
         0x0F40..=0x0F7F => Some(WindowKind::DuceHlos),
         _ => None,
+    }
+}
+
+/// Why a window map is refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MmioError {
+    /// More than [`MAX_WINDOWS`] windows.
+    TooMany(usize),
+    /// A window outside [`WINDOW_SPACE`], or ending before it starts.
+    OutOfSpace(RangeInclusive<u16>),
+    /// Two windows share an address.
+    Overlap(RangeInclusive<u16>, RangeInclusive<u16>),
+    /// The companion or DUCE/HLOS window anywhere but at its registers, or twice.
+    Fixed(WindowKind, RangeInclusive<u16>),
+}
+
+impl fmt::Display for MmioError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let r = |r: &RangeInclusive<u16>| format!("0x{:04X}..0x{:04X}", r.start(), r.end());
+        match self {
+            MmioError::TooMany(n) => write!(f, "{n} windows; at most {MAX_WINDOWS}"),
+            MmioError::OutOfSpace(w) => write!(f, "{} is outside 0x{:04X}..0x{:04X}", r(w), WINDOW_SPACE.start(), WINDOW_SPACE.end()),
+            MmioError::Overlap(a, b) => write!(f, "{} overlaps {}", r(a), r(b)),
+            MmioError::Fixed(k, w) => {
+                let at = if *k == WindowKind::Companion { &COMPANION_WINDOW } else { &DUCE_HLOS_WINDOW };
+                write!(f, "{} at {}: its registers are at {}, once", k.name(), r(w), r(at))
+            }
+        }
+    }
+}
+
+impl WindowKind {
+    /// The kind as `[machine] mmio` spells it.
+    pub fn name(self) -> &'static str {
+        match self {
+            WindowKind::Device => "device",
+            WindowKind::Companion => "companion",
+            WindowKind::DuceHlos => "duce_hlos",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<WindowKind> {
+        [WindowKind::Device, WindowKind::Companion, WindowKind::DuceHlos].into_iter().find(|k| k.name() == s)
+    }
+}
+
+/// A machine's device windows below 0x2000: the default ([`WINDOWS`]) or a ledger's `[machine]
+/// mmio`, with a lookup by address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WindowMap {
+    windows: Arc<[Window]>,
+    /// One byte per address below 0x2000: 0 for none, else the window's index plus one.
+    lut: Arc<[u8]>,
+}
+
+impl Default for WindowMap {
+    fn default() -> WindowMap {
+        WindowMap::new(WINDOWS.to_vec()).expect("the default map is valid")
+    }
+}
+
+impl WindowMap {
+    /// A map of `windows`, refused where they break [`MmioError`]'s rules.
+    pub fn new(mut windows: Vec<Window>) -> Result<WindowMap, MmioError> {
+        if windows.len() > MAX_WINDOWS {
+            return Err(MmioError::TooMany(windows.len()));
+        }
+        windows.sort_by_key(|w| *w.range.start());
+        for w in &windows {
+            if w.range.start() > w.range.end() || !WINDOW_SPACE.contains(w.range.start()) || !WINDOW_SPACE.contains(w.range.end()) {
+                return Err(MmioError::OutOfSpace(w.range.clone()));
+            }
+        }
+        for pair in windows.windows(2) {
+            if pair[0].range.end() >= pair[1].range.start() {
+                return Err(MmioError::Overlap(pair[0].range.clone(), pair[1].range.clone()));
+            }
+        }
+        for (kind, at) in [(WindowKind::Companion, &COMPANION_WINDOW), (WindowKind::DuceHlos, &DUCE_HLOS_WINDOW)] {
+            let of: Vec<&Window> = windows.iter().filter(|w| w.kind == kind).collect();
+            if let Some(w) = of.iter().find(|w| w.range != *at).or(of.get(1)) {
+                return Err(MmioError::Fixed(kind, w.range.clone()));
+            }
+        }
+        let mut lut = vec![0u8; 0x2000];
+        for (i, w) in windows.iter().enumerate() {
+            for a in w.range.clone() {
+                lut[a as usize] = i as u8 + 1;
+            }
+        }
+        Ok(WindowMap { windows: windows.into(), lut: lut.into() })
+    }
+
+    pub fn windows(&self) -> &[Window] {
+        &self.windows
+    }
+
+    /// The window holding `addr`, if any.
+    #[inline]
+    pub fn at(&self, addr: u16) -> Option<&Window> {
+        match self.lut.get(addr as usize).copied().unwrap_or(0) {
+            0 => None,
+            i => Some(&self.windows[i as usize - 1]),
+        }
+    }
+
+    /// Whether the map has the DUCE and HLOS registers.
+    pub fn has_duce_hlos(&self) -> bool {
+        self.windows.iter().any(|w| w.kind == WindowKind::DuceHlos)
     }
 }
 
@@ -208,6 +342,8 @@ pub enum HostNote {
     Bank1Ram,
     /// The first data-bank-1 write into [`BANK1_RAM`] (bank-1 RAM in use).
     Bank1RamWritten { addr: u16 },
+    /// A window map other than the default (`[machine] mmio`), with this many windows.
+    Windows(usize),
 }
 
 /// Machine states per count of the master I/O timer (FACT: HWREF Fig 6-34).
@@ -302,6 +438,8 @@ pub struct Ext65 {
     pub word_direct_a0: WordDirectA0,
     /// The expander's input model ([`Ext65::set_lsi_model`]).
     lsi: LsiModel,
+    /// The device windows below 0x2000 ([`Ext65::set_windows`]).
+    windows: WindowMap,
     /// Last bytes written to LSO expander registers A-D (0x15, 0x17, 0x19, 0x1D).
     pub lso_exp: [u8; 4],
     /// LSI A-D as the last expander refresh shifted them in ([`EXPANDER_REFRESH_STATES`]).
@@ -392,6 +530,7 @@ impl Ext65 {
             rombank: None,
             word_direct_a0: WordDirectA0::default(),
             lsi,
+            windows: WindowMap::default(),
             lso_exp: [0; 4],
             lsi_in: lsi.inputs([0; 4], &[0; CONVERTER_CHANNELS]),
             converter: [0; CONVERTER_CHANNELS],
@@ -460,6 +599,19 @@ impl Ext65 {
         self.lsi = m;
         self.lsi_in = m.inputs(self.lso_exp, &self.converter);
         self.log.push(HostNote::Lsi(m));
+    }
+
+    /// The device windows below 0x2000.
+    pub fn windows(&self) -> &WindowMap {
+        &self.windows
+    }
+
+    /// Replaces the device windows (a ledger's `[machine] mmio`), logged.
+    pub fn set_windows(&mut self, map: WindowMap) {
+        if map != self.windows {
+            self.log.push(HostNote::Windows(map.windows().len()));
+            self.windows = map;
+        }
     }
 
     /// The 24-bit master I/O timer: one count per 32 machine states since reset (FACT: HWREF Fig
@@ -829,11 +981,19 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_read8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
-            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
-                *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
-                self.window_peek(addr)
-            }
-            0x0024..=0x1FFF => self.mem[addr as usize],
+            0x0024..=0x1FFF => match self.x65().windows.at(addr).map(|w| (w.kind, w.fill)) {
+                Some(w) => {
+                    *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
+                    // A CART on the companion's page answers for its registers.
+                    if w.0 == WindowKind::Companion {
+                        if let Some(v) = self.periph.cart.as_deref_mut().and_then(|c| c.cpu_read(addr)) {
+                            return v;
+                        }
+                    }
+                    self.window_peek(addr, w)
+                }
+                None => self.mem[addr as usize],
+            },
             _ => {
                 let x = self.x65m();
                 let b = x.bank_for(space);
@@ -850,13 +1010,13 @@ impl Bus {
         }
     }
 
-    /// What a read in a device window returns ([`WindowKind`]): the host default 0x00 for a
-    /// device or the silent companion; RAM for DUCE and HLOS until V2g.
+    /// What a read in a device window returns ([`WindowKind`]): the window's fill for a device or
+    /// the silent companion (the host default 0x00); the registers for DUCE and HLOS.
     #[inline]
-    fn window_peek(&self, addr: u16) -> u8 {
-        match window_at(addr) {
-            Some(WindowKind::DuceHlos) | None => self.mem[addr as usize],
-            Some(WindowKind::Device | WindowKind::Companion) => 0x00,
+    fn window_peek(&self, addr: u16, (kind, fill): (WindowKind, u8)) -> u8 {
+        match kind {
+            WindowKind::DuceHlos => self.mem[addr as usize],
+            WindowKind::Device | WindowKind::Companion => fill,
         }
     }
 
@@ -878,8 +1038,11 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_write8(addr as u8, v),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
-            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => {
+            0x0024..=0x1FFF if self.x65().windows.at(addr).is_some() => {
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
+                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::Companion) && self.periph.cart.as_deref_mut().is_some_and(|c| c.cpu_write(addr, v)) {
+                    return;
+                }
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&addr) {
                     let x = self.x65m();
                     let i = (addr - DEVICE_WINDOW) as usize;
@@ -888,7 +1051,7 @@ impl Bus {
                         x.dev_channels.insert((addr & !1, v), x.dev_shadow[i - 1]);
                     }
                 }
-                if window_at(addr) == Some(WindowKind::DuceHlos) {
+                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::DuceHlos) {
                     self.x65m().hlos.write(addr, v);
                     self.mem[addr as usize] = v;
                 }
@@ -929,8 +1092,11 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_peek8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
-            0x0C00..=0x0C9F | 0x0F00..=0x0F7F | 0x1F00 | 0x1FFF => self.window_peek(addr),
-            0x0024..=0x1FFF => self.mem[addr as usize],
+            0x0024..=0x1FFF => match self.x65().windows.at(addr) {
+                Some(w) if w.kind == WindowKind::Companion && self.periph.cart.as_deref().and_then(|c| c.peek(addr)).is_some() => self.periph.cart.as_deref().and_then(|c| c.peek(addr)).expect("checked"),
+                Some(w) => self.window_peek(addr, (w.kind, w.fill)),
+                None => self.mem[addr as usize],
+            },
             _ => match self.x65().bank1_ram_at(bank, addr) {
                 Some(i) => self.x65().bank1_ram.as_ref().expect("checked")[i],
                 None => self.rom65(bank, addr),

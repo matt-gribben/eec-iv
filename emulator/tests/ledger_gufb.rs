@@ -353,7 +353,7 @@ fn pins_and_constants_equal_the_frozen_rust() {
     assert_eq!((sel.name.as_str(), e.ignition.pips_per_cycle.name.as_str()), ("Hphidres", "PIPsC"));
     assert_eq!((sel.width, e.ignition.pips_per_cycle.width), (Some(eec_emu::tables::Width::Byte), Some(eec_emu::tables::Width::Byte)));
     // KAM: harness::A9L_KAM.
-    assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam, 0x0700..=0x07FF);
+    assert_eq!(l.profile.key_cycle.as_ref().unwrap().kam.ranges(), [0x0700..=0x07FF]);
     // Bench: harness::a9l_pins::BP, A9L_BP_HALF_PERIOD, A9L_KOEO_AD, BenchPlant ports.
     let b = l.profile.bench.as_ref().unwrap();
     assert_eq!(b.bp, Some(eec_emu::ledger::BenchBp { hsi: 2, half_period_states: 15_700 }));

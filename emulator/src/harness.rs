@@ -157,12 +157,13 @@ impl InputModel for BenchPlant {
             cpu.bus.periph.ad_inputs[o.ad] = o.base_counts + o.step_counts * n as u16;
         }
         if let (true, Some(f)) = (self.fpm, &p.fpm) {
-            // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. Other
-            // bits are held at 0, which is what the validated runs used; their real idle levels
-            // are UNKNOWN. On an A/D channel (VET1's ad4): one level with the pump on, another off.
+            // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. The
+            // monitor drives its own bit only: the port's other bits keep what set them (0 unless
+            // another input does). On an A/D channel (VET1's ad4): one level with the pump on,
+            // another off.
             let on = f.follows.output_on(lso, bidi, &cpu.bus);
             match f.line {
-                FpmLine::Port { addr, bit } => cpu.bus.set_input_port(addr, (on as u8) << bit),
+                FpmLine::Port { addr, bit } => cpu.bus.set_input_bit(addr, bit, on),
                 FpmLine::Ad { channel, off, on: high } => cpu.bus.periph.ad_inputs[channel as usize] = if on { high } else { off },
             }
         }
@@ -198,10 +199,10 @@ impl InputModel for BenchPlant {
 }
 
 /// Power the module off and on again: RAM is lost, Keep-Alive Memory survives.
-/// `kam` is the KAM address range (the key-cycle profile's).
+/// `kam` is the KAM the key-cycle profile gives.
 /// INFERENCE: RAM is modelled as cleared at power-up (really indeterminate).
-pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
-    lose_ram(cpu, Some(&kam));
+pub fn key_cycle(cpu: &mut Cpu, kam: &crate::ledger::Kam) {
+    lose_ram(cpu, Some(kam));
     cpu.reset();
 }
 
@@ -209,8 +210,8 @@ pub fn key_cycle(cpu: &mut Cpu, kam: std::ops::RangeInclusive<u16>) {
 /// to the ROM. An 8065 keeps its on-chip register file 0x0024-0x03FF (the four register banks,
 /// held by KAVDD) and `kam`, and loses the rest of the external RAM and the data-bank-1 RAM
 /// (back to the file's 0xFF).
-pub fn lose_ram(cpu: &mut Cpu, kam: Option<&std::ops::RangeInclusive<u16>>) {
-    let kept = |a: u16| kam.is_some_and(|k| k.contains(&a));
+pub fn lose_ram(cpu: &mut Cpu, kam: Option<&crate::ledger::Kam>) {
+    let kept = |a: u16| kam.is_some_and(|k| k.contains(a));
     if let Some(x) = cpu.bus.x65.as_deref_mut() {
         if let Some(r) = x.bank1_ram.as_mut() {
             r.fill(0xFF);

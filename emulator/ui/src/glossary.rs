@@ -218,6 +218,12 @@ pub const TERMS: &[(&str, &str)] = &[
     ("id.Key cycle", "Key cycle\nIgnition off and on keeping KAM, and the key's Off and Acc."),
     ("id.Engine", "Engine\nThe simulated engine and the test bench for this strategy."),
     ("id.DCL", "DCL\nThe data communication link: diagnostic requests over the serial line."),
+    // emulator/docs/plans/eec-v.md §3.7 (PATS routes)
+    ("id.PATS", "PATS\nThe passive anti-theft system: how the strategy immobilises, and what stands in for the key."),
+    // emulator/docs/plans/evidence/eec-v/build-plan.md V4f (stored codes)
+    ("id.OBD", "OBD\nStored trouble codes, read from the strategy's own code table in RAM."),
+    // research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md §3 (HLOS values)
+    ("id.HLOS", "HLOS\nHardware limp-home: the idle and fuel the DUCE keeps up when the processor stops writing it."),
     // emulator/ui/src/menus.rs (File)
     ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
     ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
@@ -1292,6 +1298,9 @@ mod tests {
         ("identity card", "Key cycle", "id.Key cycle"),
         ("identity card", "Engine", "id.Engine"),
         ("identity card", "DCL", "id.DCL"),
+        ("identity card", "PATS", "id.PATS"),
+        ("identity card", "OBD", "id.OBD"),
+        ("identity card", "HLOS", "id.HLOS"),
         ("status bar", "No ROM", "run.No ROM"),
         ("status bar", "Running", "run.Running"),
         ("status bar", "Paused", "run.Paused"),

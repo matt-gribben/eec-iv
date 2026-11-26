@@ -139,8 +139,8 @@ fn catalogue_ledgers_load() {
     assert_eq!(gufb.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
-        Capability::ALL.into_iter().filter(|c| *c != Capability::Dcl).collect::<Vec<_>>(),
-        "GUFB declares every capability but dcl"
+        Capability::ALL.into_iter().filter(|c| !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos)).collect::<Vec<_>>(),
+        "GUFB declares every capability but dcl and the EEC-V three (pats, obd, hlos)"
     );
     assert_eq!(profile_side(gufb), profile_side(common::gufb()));
     assert!(gufb.description.catalogue.is_some());

@@ -90,7 +90,7 @@ fn anti_ledger_loads_with_its_capabilities() {
         l.profile.capabilities,
         [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]
     );
-    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0694..=0x07FF));
+    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.ranges().to_vec()), Some(vec![0x0694..=0x07FF]));
     let Some(rom) = image() else { return };
     let cpu = machine_with_rom(&rom).unwrap();
     let map = eec_emu::identity::code_map(&cpu.bus);

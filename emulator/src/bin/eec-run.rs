@@ -317,7 +317,7 @@ fn main() {
     let mut model: Box<dyn InputModel> = Box::new(Static);
     if let (Some(p), Some(kam)) = (prerun, kam) {
         let pre = harness::run_seconds(&mut cpu, &mut Static, p);
-        harness::key_cycle(&mut cpu, kam);
+        harness::key_cycle(&mut cpu, &kam);
         // Decode only what happens after key-on (LSO is 0 after the reset, and so is an HSO pin).
         cpu.bus.periph.clear_lso_log();
         key_on = cpu.states;

@@ -1405,7 +1405,7 @@ impl RoutineHost for BenchHost {
             return Err("Ignition off".into());
         }
         self.engine.key_off(&mut self.cpu);
-        power::key_cycle(&mut self.cpu, &mut self.power, k.kam.clone())?;
+        power::key_cycle(&mut self.cpu, &mut self.power, &k.kam)?;
         self.cpu.bus.periph.clear_lso_log();
         self.key_on = self.cpu.states;
         Ok(())

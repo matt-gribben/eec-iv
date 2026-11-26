@@ -369,6 +369,9 @@ impl Session {
         let p = &self.dcl_profile("dcl_attach")?;
         self.dcl_powered("dcl_attach")?;
         check(self.st().link.is_none(), || "dcl_attach: the DCL link is already attached".into())?;
+        // The CART's page is the machine's: 0x0900 on an 8061, the companion window on an 8065.
+        let want = if self.st().cpu.bus.x65.is_some() { 0x0F00 } else { 0x0900 };
+        check(p.page == want, || format!("dcl_attach: the profile's CART page 0x{:04X} is not this machine's (0x{want:04X})", p.page))?;
         self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
         // The self-test line open from power-on (the profile's `sti`), unless the user set that
         // input: command 25 stands in for the line, and a line the strategy reads as a request

@@ -15,11 +15,13 @@
 //! time, so runs replay exactly.
 
 use std::collections::VecDeque;
+#[cfg(test)]
 use std::ops::RangeInclusive;
 
 use crate::cpu::{Cpu, Event};
 use crate::engine::EngineMode;
 use crate::harness::InputModel;
+use crate::ledger::Kam;
 use crate::phase::Sampler;
 
 /// Machine states that pass per run slot while the module is unpowered (24 µs, 10 I/O timer
@@ -211,7 +213,7 @@ pub enum Gate {
 pub struct ModulePower {
     /// The key position, with START's hold.
     key: Key,
-    kam: Option<RangeInclusive<u16>>,
+    kam: Option<Kam>,
     brownout_v: f64,
     on: bool,
     edge: Option<PowerEdge>,
@@ -226,7 +228,7 @@ impl ModulePower {
     /// Powered with the key On, as a freshly loaded machine is. `kam` is the Keep-Alive Memory
     /// range the strategy's key-cycle profile gives. With `None` the module never powers off:
     /// nothing says which RAM would survive, so no path may clear it all.
-    pub fn new(kam: Option<RangeInclusive<u16>>) -> ModulePower {
+    pub fn new(kam: Option<Kam>) -> ModulePower {
         ModulePower { key: Key::On, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, last_run: None }
     }
 
@@ -247,7 +249,7 @@ impl ModulePower {
         self.key.hold()
     }
 
-    pub fn kam(&self) -> Option<&RangeInclusive<u16>> {
+    pub fn kam(&self) -> Option<&Kam> {
         self.kam.as_ref()
     }
 
@@ -482,7 +484,7 @@ pub const IGNITION_OFF: &str = "Ignition off";
 /// an On event with a power cycle. No edge is left for `take_edge`, because the caller does the
 /// legacy housekeeping (and calls `EngineSim::key_off` before or after). Refused while the key
 /// is Off or Acc: a key cycle from there has no meaning.
-pub fn key_cycle(cpu: &mut Cpu, power: &mut ModulePower, kam: RangeInclusive<u16>) -> Result<(), String> {
+pub fn key_cycle(cpu: &mut Cpu, power: &mut ModulePower, kam: &Kam) -> Result<(), String> {
     if !power.key().vpwr() {
         return Err(IGNITION_OFF.into());
     }
@@ -589,7 +591,7 @@ mod tests {
     #[test]
     fn unpowered_time_advances_without_executing() {
         let mut cpu = machine();
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         let mut model = Static;
         // The 1 s run below follows this one with nothing run between, so it ends one second
         // after this run's nominal end (ModulePower::run_end), which is where it is measured from.
@@ -630,7 +632,7 @@ mod tests {
             cpu.states
         };
         let (mut one, mut sliced) = (machine(), machine());
-        let (mut p1, mut p4) = (ModulePower::new(Some(KAM)), ModulePower::new(Some(KAM)));
+        let (mut p1, mut p4) = (ModulePower::new(Some(KAM.into())), ModulePower::new(Some(KAM.into())));
         let e1 = off(&mut one, &mut p1);
         let e4 = off(&mut sliced, &mut p4);
         assert_eq!(e1, e4);
@@ -645,7 +647,7 @@ mod tests {
 
         // Powered too: a run sliced unevenly ends on the instruction one run ends on.
         let (mut a, mut b) = (machine(), machine());
-        let (mut pa, mut pb) = (ModulePower::new(Some(KAM)), ModulePower::new(Some(KAM)));
+        let (mut pa, mut pb) = (ModulePower::new(Some(KAM.into())), ModulePower::new(Some(KAM.into())));
         run_seconds_powered(&mut a, &mut Static, &mut pa, 0.01);
         for s in [0.0013, 0.0041, 0.0046] {
             run_seconds_powered(&mut b, &mut Static, &mut pb, s);
@@ -664,7 +666,7 @@ mod tests {
         // slice's length is rounded to the nearest state: 20 slices of 0.043 s and one 0.86 s run
         // have the same nominal end, and so end on the same state.
         let nominal = |slices: &[f64]| {
-            let mut p = ModulePower::new(Some(KAM));
+            let mut p = ModulePower::new(Some(KAM.into()));
             let mut now = 0;
             for &s in slices {
                 now = p.run_end(now, s, crate::periph::DEFAULT_STATES_PER_SECOND);
@@ -678,7 +680,7 @@ mod tests {
 
         // Powered: on the instruction one run ends on.
         let (mut a, mut b) = (machine(), machine());
-        let (mut pa, mut pb) = (ModulePower::new(Some(KAM)), ModulePower::new(Some(KAM)));
+        let (mut pa, mut pb) = (ModulePower::new(Some(KAM.into())), ModulePower::new(Some(KAM.into())));
         run_seconds_powered(&mut a, &mut Static, &mut pa, 0.86);
         for _ in 0..20 {
             run_seconds_powered(&mut b, &mut Static, &mut pb, 0.043);
@@ -704,7 +706,7 @@ mod tests {
         cpu.bus.attach_cart(0x0900);
         // The synthetic image never clears the watchdog, whose resets would restart the frames.
         cpu.bus.periph.watchdog_enabled = false;
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         run_seconds_powered(&mut cpu, &mut Static, &mut power, 0.4);
         key(&mut power, None, &mut cpu, KeyPosition::Off, Release::None).unwrap();
         let off_state = cpu.states;
@@ -732,7 +734,7 @@ mod tests {
     #[test]
     fn power_off_drops_outputs() {
         let mut cpu = machine();
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         let p = &mut cpu.bus.periph;
         p.write_sfr(0x02, 0xA5);
         p.write_sfr(0x03, 0x03);
@@ -752,7 +754,7 @@ mod tests {
     #[test]
     fn apply_key_checks_values() {
         let mut cpu = machine();
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         let mut crank = Crankable::default();
         assert_eq!(key(&mut power, Some(&mut crank), &mut cpu, KeyPosition::Start, Release::None), Err(START_NEEDS_RELEASE.into()));
         assert!(key(&mut power, Some(&mut Static), &mut cpu, KeyPosition::Start, Release::Held).is_err(), "a model that cannot crank");
@@ -807,7 +809,7 @@ mod tests {
     #[test]
     fn brownout_powers_the_module_down_below_its_threshold() {
         let mut cpu = machine();
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         assert_eq!(power.brownout_v(), BROWNOUT_V);
         run_seconds_powered(&mut cpu, &mut Battery(Some(8.0)), &mut power, 0.001);
         assert!(power.module_on(), "at the threshold it stays up");
@@ -820,7 +822,7 @@ mod tests {
         key(&mut power, Some(&mut Battery(Some(0.0))), &mut cpu, KeyPosition::Off, Release::None).unwrap();
         assert!(matches!(power.events().back(), Some(PowerEvent::Off { cause: OffCause::Key, .. })));
         // No battery model, or no KAM range: no brown-out.
-        let mut power = ModulePower::new(Some(KAM));
+        let mut power = ModulePower::new(Some(KAM.into()));
         power.set_brownout_v(11.0);
         run_seconds_powered(&mut cpu, &mut Static, &mut power, 0.001);
         assert!(power.module_on());
@@ -832,7 +834,7 @@ mod tests {
     #[test]
     fn legacy_key_cycle_matches_harness() {
         let mut a = machine();
-        run_seconds_powered(&mut a, &mut Static, &mut ModulePower::new(Some(KAM)), 0.001);
+        run_seconds_powered(&mut a, &mut Static, &mut ModulePower::new(Some(KAM.into())), 0.001);
         for (i, v) in [(0x0030usize, 0x12u8), (0x0210, 0x34), (0x0710, 0x56)] {
             a.bus.mem[i] = v;
         }
@@ -840,9 +842,9 @@ mod tests {
         a.bus.periph.int_mask = 0x5A;
         a.bus.periph.int_pending = 0x81;
         let mut b = a.clone();
-        let mut power = ModulePower::new(Some(KAM));
-        crate::harness::key_cycle(&mut a, KAM);
-        key_cycle(&mut b, &mut power, KAM).unwrap();
+        let mut power = ModulePower::new(Some(KAM.into()));
+        crate::harness::key_cycle(&mut a, &KAM.into());
+        key_cycle(&mut b, &mut power, &KAM.into()).unwrap();
         assert!(a.bus.mem[..] == b.bus.mem[..], "RAM after the two cycles differs");
         let regs = |c: &Cpu| (c.pc, c.psw(), c.states, c.bus.periph.states, c.bus.periph.int_mask, c.bus.periph.int_pending, c.bus.periph.lso);
         assert_eq!(regs(&a), regs(&b));
@@ -853,6 +855,6 @@ mod tests {
         assert!(power.module_on());
         // From Off the cycle is refused.
         key(&mut power, None, &mut b, KeyPosition::Off, Release::None).unwrap();
-        assert_eq!(key_cycle(&mut b, &mut power, KAM), Err("Ignition off".into()));
+        assert_eq!(key_cycle(&mut b, &mut power, &KAM.into()), Err("Ignition off".into()));
     }
 }

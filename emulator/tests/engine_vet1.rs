@@ -77,7 +77,7 @@ fn vet1_ledger_loads_with_its_capabilities() {
     let l = vet1();
     assert_eq!((l.strategy.as_str(), l.short_name.as_str()), ("50a1cbf8", "VET1"));
     assert_eq!(l.profile.capabilities, [Capability::Definition, Capability::Cal, Capability::Labels, Capability::KeyCycle, Capability::SelfTest, Capability::Dashboard, Capability::Bench, Capability::Engine, Capability::Phase]);
-    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.clone()), Some(0x0700..=0x07FF));
+    assert_eq!(l.profile.key_cycle.as_ref().map(|k| k.kam.ranges().to_vec()), Some(vec![0x0700..=0x07FF]));
     let Some(rom) = image() else { return };
     let cpu = machine_with_rom(&rom).unwrap();
     let map = eec_emu::identity::code_map(&cpu.bus);

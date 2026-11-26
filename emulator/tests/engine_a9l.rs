@@ -150,7 +150,7 @@ fn koeo_after_a_drive_reports_no_codes() {
     e.set_mode(EngineMode::Off);
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
-    harness::key_cycle(&mut cpu, common::kam());
+    harness::key_cycle(&mut cpu, &common::kam());
     cpu.bus.periph.clear_lso_log();
     cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & common::sti_grounded());
     run(&mut cpu, &mut e, 57.0);
@@ -207,7 +207,7 @@ fn five_minute_drive_goes_closed_loop_and_leaves_no_codes() {
     e.set_mode(EngineMode::Off);
     run(&mut cpu, &mut e, 2.0);
     e.key_off(&mut cpu);
-    harness::key_cycle(&mut cpu, common::kam());
+    harness::key_cycle(&mut cpu, &common::kam());
     cpu.bus.periph.clear_lso_log();
     cpu.bus.periph.set_hsi_pins(cpu.bus.periph.hsi_pins() & common::sti_grounded());
     run(&mut cpu, &mut e, 57.0);

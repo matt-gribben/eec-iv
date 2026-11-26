@@ -899,7 +899,7 @@ fn key_acc_does_not_power_the_module() {
         ClosedTest::Set(Bit::NonZero(v)) => v.addr,
         other => panic!("GUFB's closed test is Clflg: {other:?}"),
     };
-    assert!(!common::kam().contains(&clflg));
+    assert!(!common::kam().contains(clflg));
     s.execute(Command::WriteRam { addr: clflg, bytes: vec![0xFF] }).unwrap();
     assert!(RoutineHost::readings(&s).is_some());
     let r = s.execute(key(KeyPosition::Acc)).unwrap();

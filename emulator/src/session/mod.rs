@@ -55,7 +55,7 @@ use crate::engine::{DashboardReadings, Control, EngineMode, EngineSim, IgnitionC
 use crate::harness::{BenchPlant, InputModel};
 use crate::details::{self, LookupKind};
 use crate::identity;
-use crate::ledger::{Capability, DclProfile, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, Strategy, StrategyLedger};
+use crate::ledger::{Capability, DclProfile, Kam, DclRelease, DclReply, DclSti, LedgerMatch, Origin, Pin, Profile, Registry, Strategy, StrategyLedger};
 use std::sync::Arc;
 use crate::library;
 pub use crate::addr::Addr;
@@ -67,7 +67,6 @@ use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerE
 use crate::routine::{self, routine_poll_states, LogKind, RoutineClock, RoutineHost, RoutineRun, RunStatus, ROUTINE_POLL_SLACK_S};
 use crate::sto::StoBlock;
 use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
-use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 mod inspect;
@@ -744,6 +743,16 @@ impl Session {
     pub fn load_found(&mut self, path: String, bytes: Vec<u8>, layout: Option<BankLayout>, find: impl FnOnce(&[u8], &identity::Identity) -> (library::Located, Option<Strategy>)) -> Response {
         let name = path.rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(&path).to_string();
         check(!bytes.is_empty(), || "the image is empty".into())?;
+        // A dump whose bank order detection cannot find loads with the order a ledger's member
+        // gives its file (by sha256); the strategy found for it must then be that ledger.
+        let mut supplier = None;
+        let mut layout = layout;
+        if layout.is_none() && matches!(crate::image::classify(&bytes), Err(crate::image::LoadError::NeedsBankMap { .. })) {
+            if let Some((l, lay)) = self.registry().layout_for(&crate::sha256::hex(&bytes)) {
+                supplier = Some(l);
+                layout = Some(lay);
+            }
+        }
         let cpu = crate::machine_with_layout(&bytes, layout.as_ref()).map_err(|e| format!("cannot load {name}: {e}"))?;
         // Bus::load_rom's mapping (`ImageInfo::slots`): a 64K file maps whole (its first 8K is
         // under RAM and is not used); anything up to 56K maps at 0x2000; a 56K file with a short
@@ -762,6 +771,9 @@ impl Session {
             Some(Strategy::Ledger(l)) => Some(l),
             _ => None,
         };
+        if let Some(s) = &supplier {
+            check(ledger.as_ref().is_some_and(|l| l.key == s.key), || format!("cannot load {name}: its bank order is {}'s, but its code is not that strategy's", s.short_name))?;
+        }
         // A verified ledger with no definition (a stub: identity and vehicle data only) leaves the
         // definition side as it is without it: related to the nearest other ledger, or none
         // (ledger-format.md §14.7). So does an image whose ledger withholds the definition from
@@ -818,9 +830,11 @@ impl Session {
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         // A reset rebuilds the machine, not its crystal.
         cpu.bus.periph.states_per_second = st.cpu.states_per_second();
-        // An 8065's host settings outlive the reset: its odd word-direct rule and its expander model.
+        // An 8065's host settings outlive the reset: its odd word-direct rule, its window map and
+        // its expander model.
         if let (Some(x), Some(old)) = (cpu.bus.x65.as_deref_mut(), st.cpu.bus.x65.as_deref()) {
             x.word_direct_a0 = old.word_direct_a0;
+            x.set_windows(old.windows().clone());
             if x.lsi_model() != old.lsi_model() {
                 x.set_lsi_model(old.lsi_model());
             }
@@ -848,12 +862,12 @@ impl Session {
     }
 
     /// The Keep-Alive Memory range, where the key-cycle profile gives it.
-    fn kam(&self) -> Result<RangeInclusive<u16>, String> {
+    fn kam(&self) -> Result<Kam, String> {
         self.kam_of(self.img())
     }
 
     /// [`Session::kam`] for `img`, which `load` asks of before the session holds it.
-    fn kam_of(&self, img: &Image) -> Result<RangeInclusive<u16>, String> {
+    fn kam_of(&self, img: &Image) -> Result<Kam, String> {
         // Gate: CONSUMERS[key_cycle] "session key_cycle".
         let l = self.need_of(img, Capability::KeyCycle, "key_cycle", "; use reset")?;
         Ok(l.profile.key_cycle.as_ref().expect("declared").kam.clone())
@@ -878,7 +892,7 @@ impl Session {
         if let Plant::Engine(e) = &mut st.plant {
             e.key_off(&mut st.cpu);
         }
-        power::key_cycle(&mut st.cpu, &mut st.power, kam)?;
+        power::key_cycle(&mut st.cpu, &mut st.power, &kam)?;
         after_power(st);
         self.restarts += 1;
         Ok(())

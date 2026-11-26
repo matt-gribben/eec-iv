@@ -560,3 +560,39 @@ fn bbs4_remap_export_reload_passes_its_checksum() {
     let e = s.execute(Command::Remap { order: vec![8, 8] }).unwrap_err();
     assert!(e.contains("each bank of the image once"), "{e}");
 }
+
+/// V4a: a 224 KB dump, whose bank order detection cannot find, loads with no layout given when a
+/// library ledger's member names its sha256 and its `bank_map`; the strategy found is that
+/// ledger's, and a reset keeps the order.
+#[test]
+fn a_member_bank_map_loads_its_dump() {
+    let Some(full) = common::required(NGIC9A5) else { return };
+    let map = machine_with_rom(&full).unwrap().bus.image.clone().unwrap().bank_map;
+    let dump: Vec<u8> = (0..4).flat_map(|s| full[s * 0x10000 + 0x2000..(s + 1) * 0x10000].to_vec()).collect();
+    let sha = eec_emu::sha256::hex(&dump);
+    let dir = std::env::temp_dir().join(format!("eec-v4a-bank-map-{}", std::process::id()));
+    let folder = dir.join("NGIC9");
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = std::fs::read_to_string(common::corpus().join("NGIC9/ledger.toml")).unwrap();
+    let banks = map.iter().map(|b| b.to_string()).collect::<Vec<_>>().join(", ");
+    let member = format!(
+        "[members.ngic9a5-224k-dump]\nimage  = \"roms/ngic9a5-224k.bin\"\nsize   = {}\nsha256 = \"{sha}\"\nbank_map = [{banks}]\ncalibration        = \"f023b60ff5f75074\"\nfingerprint        = \"ck@none-reset7e86e7b9383e7541\"\ndefinition_checked = false\nlabel  = \"FACT\"\nsrc    = \"a test dump: NGIC9A5's four slots, 56 KB each\"\n\n",
+        dump.len()
+    );
+    let at = text.find("[members.dantob-12af-ngic9a5-256k]").expect("the NGIC9A5 member");
+    std::fs::write(folder.join("ledger.toml"), format!("{}{member}{}", &text[..at], &text[at..])).unwrap();
+    std::fs::copy(common::corpus().join("NGIC9/code.sig"), folder.join("code.sig")).unwrap();
+    let reg = eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|r| panic!("{r:?}"));
+    let mut s = Session::with_registry(reg.clone());
+    let r = s.execute(Command::Load { path: "ngic9a5-224k.bin".into(), image: dump.clone(), layout: None });
+    std::fs::remove_dir_all(&dir).ok();
+    r.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(s.cpu().unwrap().bus.image.as_ref().unwrap().bank_map, map);
+    assert_eq!(bank_views(s.cpu().unwrap()), bank_views(&machine_with_rom(&full).unwrap()));
+    s.execute(Command::Reset).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.image.as_ref().unwrap().bank_map, map, "a reset keeps the member's order");
+    // Without the member the dump is refused, as before.
+    let mut plain = Session::with_registry(eec_emu::ledger::Registry::from_ledgers(Vec::new()));
+    let e = plain.execute(Command::Load { path: "ngic9a5-224k.bin".into(), image: dump, layout: None }).unwrap_err();
+    assert!(e.contains("bank map"), "{e}");
+}
