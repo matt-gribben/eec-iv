@@ -767,6 +767,12 @@ fn natural_boost(kind: ThemeKind, rom: &Path, out: &mut Out) {
     let at = s.centre("@readout-boost");
     s.hover(at);
     s.shot_main(out, "144-natural-boost-disabled");
+    // B5: A9L maps no MAP or duty reading: the dial and the bar dimmed, the dial's reason.
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    let at = s.centre_in(win, "@dash-map");
+    s.hover_in(win, at);
+    s.snap(out, "151-natural-dash-map-disabled", win);
     drop(s);
 }
 
@@ -817,6 +823,14 @@ fn anti_boost(kind: ThemeKind, out: &mut Out) {
     let (win, ins) = s.instruments();
     s.show(win, &ins, 1, Pick::Named("Boost target (TP x RPM)"), Pick::Default, false);
     s.shot(out, "147-anti-boost-target-live", win);
+    // B5: the Dashboard's MAP dial and the solenoid's duty bar (WGCV), live.
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    let b = s.draw(win);
+    assert!(b.contains_key("@dash-map") && b.contains_key("@dash-duty"), "149: the MAP dial and the duty bar");
+    s.shot(out, "149-anti-dash-map-duty", win);
+    let at = s.centre_in(win, "@dash-map");
+    s.hover_in(win, at);
+    s.snap(out, "150-anti-dash-map-tip", win);
     s.click_segment("right-select", RightPane::Codes as usize, PANE_SEG_W);
     s.app(|a, _, _| a.engine_ui(EngineSettings { wastegate_shut: Some(true), ..EngineSettings::default() }));
     s.app(|a, _, _| {
