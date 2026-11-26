@@ -153,6 +153,14 @@ from the plant; the tests fit it themselves (`tests/engine_anti.rs`, `tests/turb
   no source). With it (and the turbo's soaked inlet) the base-duty points read 2.7-3.7 kPa over
   target from 3050 to 5000 rpm (the test's band is 10), duty 0 gives 151 kPa at 4350 rpm, and
   2400 rpm reaches 150 kPa. INFERENCE throughout; PassionFord's threads stayed blocked (403).
+- **Restrictions to their notes, and the refit (boost B6, the numerics review).** The intercooler
+  coefficient 3.5e8 gave 18 kPa across the core at 6000 rpm full throttle against its note's
+  "about 5 kPa at full flow": now 1.05e8 (5 kPa at 0.17 kg/s); the filter 7.0e7 gave 6 %: now
+  5.5e7 (4.8 kPa); the dump valve reads the drop across the throttle (intercooler outlet to
+  manifold), as its note says, not across the core too. Less restriction made 7-14 kPa more boost
+  at the base duty, so the actuator bleed area, the fit's free parameter, went from 2.0e-6 to
+  1.7e-6 m²: the base-duty points now read -2.1 to +1.9 kPa from target (3050-5000 rpm), duty 0
+  gives 157.5 kPa at 4350 rpm, 2400 rpm reaches 156.9 kPa, and stuck shut peaks at 290.9 kPa.
 - **The exhaust term.** Without it the fitted boost rose with rpm at a fixed duty (droop the wrong
   way): the base duty rises from 55/128 at 4350 rpm to 63/128 at 5000 for about the same target,
   which a poppet pushed open by exhaust pressure gives (model.md §5.8.4's optional k_e).

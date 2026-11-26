@@ -698,7 +698,9 @@ impl Turbo {
         st.p_act = (st.p_act + dt * k * g0 / (1.0 - dt * slope)).max(P_FLOOR);
         let target = self.wastegate_target(st.p_act, c.p_amb, st.p[4], st.p[5], d.wastegate_shut);
         st.x_wg += (target - st.x_wg) * (1.0 - (-dt / self.tau_wg).exp());
-        let dump = ((p_c - p_im - self.dump_shut) / (self.dump_open - self.dump_shut)).clamp(0.0, 1.0);
+        // The valve reads the drop across the throttle (intercooler outlet to manifold), not the
+        // core's, which is no tip-out.
+        let dump = ((st.p[2] - p_im - self.dump_shut) / (self.dump_open - self.dump_shut)).clamp(0.0, 1.0);
         st.x_dump += (dump - st.x_dump) * (1.0 - (-dt / self.tau_dump).exp());
         if let Some(tau) = self.tau_heat {
             st.heat += (d.burn.clamp(0.0, 1.0) - st.heat) * (1.0 - (-dt / tau).exp());

@@ -117,14 +117,14 @@ wastegate_exhaust_ratio    = { v = 0.07, unit = "1", label = "INFERENCE", src = 
 wastegate_lag              = { v = 0.05, unit = "s", label = "INFERENCE", src = "model.md §5.8.4 τ_x 30-80 ms" }
 actuator_volume            = { v = 5.0e-5, unit = "m3", label = "INFERENCE", src = "model.md §8 prototype (a 50 cm³ actuator can)" }
 actuator_feed_area         = { v = 1.0e-6, unit = "m2", label = "INFERENCE", src = "a 1.1 mm feed restrictor; model.md §8 prototype" }
-actuator_bleed_area        = { v = 2.0e-6, unit = "m2", label = "INFERENCE", src = "fit (D8): the steady boost at the ROM's base duty (0xC64E row 9) is its target (0xC5E0 row 9)" }
+actuator_bleed_area        = { v = 1.7e-6, unit = "m2", label = "INFERENCE", src = "fit (D8): the steady boost at the ROM's base duty (0xC64E row 9) is its target (0xC5E0 row 9); refitted from 2.0e-6 in boost B6 when the intercooler and filter restrictions came down to their notes' figures (the boost at base duty rose 7-14 kPa)" }
 dump_area                  = { v = 3.0e-4, unit = "m2", label = "INFERENCE", src = "a 25 mm recirculating dump valve at C_d 0.6 (no source for the car's valve)" }
 dump_shut                  = { v = 20000, unit = "Pa", label = "INFERENCE", src = "opens on 20-40 kPa across the throttle, so it stays shut at wide-open throttle and opens on a tip-out (model.md §5.8.4)" }
 dump_open                  = { v = 40000, unit = "Pa", label = "INFERENCE", src = "as dump_shut" }
 dump_lag                   = { v = 0.05, unit = "s", label = "INFERENCE", src = "a diaphragm valve's lag, as the wastegate" }
 intercooler_effectiveness  = { v = 0.75, unit = "1", label = "INFERENCE", src = "model.md §5.6 front air-to-air 0.6-0.85; the stock core is smaller than a 695 × 440 × 62 mm replacement (B3-R)" }
-intercooler_coefficient    = { v = 3.5e8, unit = "1", label = "INFERENCE", src = "model.md §8 prototype (about 5 kPa at full flow)" }
-filter_coefficient         = { v = 7.0e7, unit = "1", label = "INFERENCE", src = "model.md §8 prototype (filter drop under 5 %, E02)" }
+intercooler_coefficient    = { v = 1.05e8, unit = "1", label = "INFERENCE", src = "about 5 kPa across the core at full flow (0.17 kg/s, 6000 rpm full throttle; model.md §8 prototype's figure). Was 3.5e8, which gave 18 kPa there (boost B6 numerics review)" }
+filter_coefficient         = { v = 5.5e7, unit = "1", label = "INFERENCE", src = "filter drop under 5 % at full flow (E02): 4.8 kPa at 0.17 kg/s. Was 7.0e7, 6 % (boost B6 numerics review)" }
 exhaust_coefficient        = { v = 1.6e8, unit = "1", label = "INFERENCE", src = "model.md §8 prototype" }
 filter_box_volume          = { v = 3.0e-3, unit = "m3", label = "INFERENCE", src = "model.md §8 prototype" }
 compressor_outlet_volume   = { v = 1.5e-3, unit = "m3", label = "INFERENCE", src = "model.md §8 prototype" }
