@@ -197,6 +197,18 @@ intake air at 30 °C (ECT 206 °F, ACT 132 °F: inside 0xC504's and 0xC512's uni
   1.08 bar until the tip-in ramp 0x02DC runs out at 8.5 s, then about 0.9 bar at 4500 rpm with
   the intake at 30 °C. The magnitudes sit 0.1-0.2 bar under the owners' stock-gauge figures.
 
+- **Spark at full boost (Fable's trace, confirmed by a run).** At 4250 rpm and load 0x031C =
+  47955 (188 kPa, ACT 116 °F on the charge air) ANTI commands 9.75° (0x0238): the spark limit
+  0x0506 = 9.73° wins the min at 0x24C3-0x2506 against base 0x0504 = 19.75° (base A 20.9° less
+  its modifier), reason byte 0x053A = 2; the high-RPM limit 0x0516 (55°) and the ceiling 0x050C
+  (63.75°) are far above. The limit is the table 0xD5CC at row 7.05 (0x0532 = 0x070E, of 0-8 on
+  0xD6A8) and column 6.84 (0x0530 = 0x06D7) plus its adders: the λ modifier (0xD66B, λ byte
+  0x0538 = 99) about +3°, the ACT (0xD64D x 0xD5AA, ACT 58 counts) and ECT (0xD62F x 0xD59C, ECT
+  104 counts) terms about -1.4° and -1.2°, and BP (0xD586) about -0.7°. Knock is calibrated off
+  (0xD35F = 0, HSI1 masked). So the low spark is the calibration's at this load, not a plant
+  artefact; it is sensitive to load (a row of 0xD6A8 is worth 5-7°), which rests on the plant's
+  MAF. The 5500 rpm pull's 5.9° is the same table's row 7, columns 8-9.
+
 Findings for the owner:
 
 - **Hot intake against the spring (fixed, from Fable's review).** The turbo's compressor drew

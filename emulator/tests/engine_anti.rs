@@ -827,7 +827,8 @@ fn routines_anti_highway() {
 /// The pull boosts: L16 reaches 5500 rpm, L17 `expect airflow > 400` reads 603 kg/h and L19 λ 0.8
 /// (ANTI's rich boost cells); no code is stored. L18 `expect spark 10..40` reads 5.9°: the
 /// module's own spark at 5500 rpm and full boost, under the routine's band, which is written for
-/// any engine.
+/// any engine. The spark limit table 0xD5CC wins the min against base spark at boost loads
+/// (0x053A = 2; at 4250 rpm, load 47955: limit 9.73°, base 19.75°; trace-8 section 9).
 ///
 /// Re-pinned (boost B4, "ANTI reads its MAP from the plant", with the turbo fitted): it was 2
 /// passed with L13, L16, L17 and L19 failing (147 kg/h, λ 1.0, code 352): the plant had no turbo.
