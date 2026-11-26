@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 17] = [
+const FILES: [&str; 18] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -39,6 +39,7 @@ const FILES: [&str; 17] = [
     "vehicles/generic-rwd-manual-5.toml",
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
+    "transmissions/4r70w.toml",
 ];
 
 #[test]
@@ -629,4 +630,86 @@ fn engine_ledgers_link_their_vehicles() {
         assert_eq!((v.gears.clone(), v.final_drive, v.driveline_efficiency, v.wheel_radius_m, v.mass_kg, v.cda_m2, v.crr), (vec![2.95, 1.94, 1.34, 1.00, 0.63], 2.73, 0.92, 0.316, 1550.0, 0.72, 0.012), "{id}");
         assert!((v.vss_mph_per_hz().unwrap() - 0.9).abs() < 1e-12, "{id}");
     }
+}
+
+fn transmission(edit: impl Fn(String) -> String) -> Result<TransmissionDef, Refusal> {
+    let text = edit(read("transmissions/4r70w.toml"));
+    TransmissionDef::from_doc(&Doc::parse(&text, "transmissions/4r70w.toml")?)
+}
+
+fn refused_naming(r: Result<TransmissionDef, Refusal>, field: &str, why: &str) {
+    let r = r.expect_err("refused");
+    assert!(r.problems.iter().any(|p| p.field == field && p.reason.contains(why)), "{field} / {why}: {r}");
+}
+
+/// Automatics T1: the 4R70W file reads into its gears, lever, solenoids, truth table, converter
+/// and sensors, in SI.
+#[test]
+fn transmission_file_parses() {
+    let near = [root()];
+    let near: Vec<&std::path::Path> = near.iter().map(|p| p.as_path()).collect();
+    let t = TransmissionDef::find(&near, "4r70w").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!((t.forward.clone(), t.reverse), (vec![2.84, 1.55, 1.00, 0.70], 2.32));
+    assert_eq!(t.lever.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["P", "R", "N", "OD", "2", "1"]);
+    assert_eq!((t.default_lever, t.lever[0].park, t.lever[1].drive, t.lever[3].drive), (0, true, Drive::Reverse, Drive::Forward));
+    assert_eq!((t.lever[4].hold_gear, t.lever[5].max_gear), (Some(2), Some(2)));
+    let table = t.shift.as_ref().unwrap();
+    assert_eq!(table.solenoids, ["ss1", "ss2"]);
+    let gears: Vec<_> = [[true, false], [false, false], [false, true], [true, true]].iter().map(|p| table.gear_for(p)).collect();
+    assert_eq!(gears, [Some(1), Some(2), Some(3), Some(4)]);
+    assert_eq!(table.failsafe_gear(), Some(2));
+    let tcc = t.solenoid("tcc").unwrap();
+    assert_eq!((tcc.kind, tcc.apply_duty, tcc.release_duty), (SolenoidKind::Pwm, Some(0.9), Some(0.2)));
+    assert_eq!(t.solenoid("epc").unwrap().kind, SolenoidKind::Vfs);
+    // K-factor in rpm per root N*m: 140 per root lbf*ft is about 120.
+    assert!((t.converter.k_factor.eval(0.0) - 120.23).abs() < 0.01, "{}", t.converter.k_factor.eval(0.0));
+    assert_eq!((t.converter.torque_ratio.eval(0.0), t.converter.torque_ratio.eval(0.9)), (2.0, 1.0));
+    let lock = t.converter.lockup.as_ref().unwrap();
+    assert_eq!((lock.gears.clone(), lock.capacity_nm, lock.apply_time_s), (vec![2, 3, 4], 600.0, 0.5));
+    assert_eq!(t.range_resistance_ohm.as_deref(), Some(&[4188.0, 1448.0, 734.0, 402.0, 211.0, 87.0][..]));
+    let tft = t.tft.as_ref().unwrap();
+    assert!((tft.curve.eval(293.15) - 37_000.0).abs() < 1e-6);
+    assert_eq!((tft.rise_over_coolant_k, tft.time_constant_s, t.oss_pulses_per_rev, t.tss_pulses_per_rev), (0.0, 600.0, Some(6), None));
+    assert!(t.hydraulic.is_empty());
+    // Typed refusals name the field.
+    refused_naming(transmission(|s| s.replace("[lever.N]\ndrive = { v = \"none\"", "[lever.N]\ndrive = { v = \"sideways\"")), "lever.N.drive", "sideways");
+    refused_naming(transmission(|s| s.replace("hold_gear = { v = 2,", "hold_gear = { v = 5,")), "lever.2.hold_gear", "1..4");
+    refused_naming(transmission(|s| s.replace("park  = { v = true,", "park  = { v = true, label = \"FACT\" }\nspin = { v = 1,")), "lever.P.spin", "not a transmission field");
+    refused_naming(transmission(|s| s.replace("[lever.R]\ndrive = { v = \"reverse\"", "[lever.R]\npark = { v = true, label = \"FACT\" }\ndrive = { v = \"reverse\"")), "lever.R.park", "drives nothing");
+    refused_naming(transmission(|s| s.replace("[[1, 1, 0], [2, 0, 0]", "[[1, 1, 0], [2, 1, 0]")), "shift.table", "listed twice");
+    refused_naming(transmission(|s| s.replace("x      = [0.0, 0.85, 1.0]", "x      = [0.0, 0.85, 1.0]\nz = 1")), "converter.torque_ratio.z", "not a curve key");
+    refused_naming(transmission(|s| s.replace("y_unit = \"rpm/sqrt(lbf*ft)\"", "y_unit = \"rpm\"")), "converter.k_factor", "expected 1 to rpm/sqrt(N*m)");
+}
+
+/// Automatics T1: a vehicle names its gears (a manual) or its transmission file, exactly one.
+#[test]
+fn vehicle_names_gears_or_a_transmission_not_both() {
+    let base = read("vehicles/mustang-50-t5-1989.toml");
+    let link = "transmission = { v = \"4r70w\", label = \"FACT\", src = \"test\" }\n";
+    let vehicle = |text: &str| VehicleDef::from_doc(&Doc::parse(text, "vehicles/test.toml").unwrap());
+    let manual = vehicle(&base).unwrap();
+    assert_eq!((manual.gears.len(), manual.transmission.clone()), (5, None));
+    let both = base.replace("[driveline]\n", &format!("[driveline]\n{link}"));
+    assert!(vehicle(&both).unwrap_err().problems.iter().any(|p| p.field == "driveline.gears" && p.reason.contains("not both")));
+    let gears_line = base.lines().find(|l| l.starts_with("gears")).unwrap().to_string();
+    let auto = both.replace(&format!("{gears_line}\n"), "");
+    let a = vehicle(&auto).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((a.gears.len(), a.transmission.as_deref()), (0, Some("4r70w")));
+    let neither = base.replace(&format!("{gears_line}\n"), "");
+    assert!(vehicle(&neither).unwrap_err().names("driveline.gears"));
+    let bad = auto.replace("v = \"4r70w\"", "v = \"../4r70w\"");
+    assert!(vehicle(&bad).unwrap_err().names("driveline.transmission"));
+}
+
+/// Automatics T1: a shift table must say what the box does with no power.
+#[test]
+fn shift_table_needs_a_failsafe_row() {
+    refused_naming(transmission(|s| s.replace("[2, 0, 0], ", "")), "shift.table", "failsafe");
+    // Without a table and with no hydraulic shifts, gears past the first cannot be reached.
+    let r = transmission(|s| {
+        let start = s.find("[shift]").unwrap();
+        let end = s.find("[converter]").unwrap();
+        format!("{}{}", &s[..start], &s[end..])
+    });
+    refused_naming(r, "hydraulic", "gear 2");
 }

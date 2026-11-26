@@ -88,6 +88,9 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "hp" => ("W", 745.699_871_582_270_2, 0.0),
         "PS" => ("W", 735.498_75, 0.0),
         "N*m" => ("N*m", 1.0, 0.0),
+        // A torque converter's K-factor: impeller speed over the square root of its torque.
+        "rpm/sqrt(N*m)" => ("rpm/sqrt(N*m)", 1.0, 0.0),
+        "rpm/sqrt(lbf*ft)" => ("rpm/sqrt(N*m)", 0.858_815_738_1, 0.0),
         "Pa" => ("Pa", 1.0, 0.0),
         "kPa" => ("Pa", 1e3, 0.0),
         "bar" => ("Pa", 1e5, 0.0),
@@ -364,6 +367,7 @@ pub enum Schema {
     Vehicle,
     Environment,
     Build,
+    Transmission,
 }
 
 impl Schema {
@@ -374,6 +378,7 @@ impl Schema {
             "vehicle/1" => Some(Schema::Vehicle),
             "environment/1" => Some(Schema::Environment),
             "build/1" => Some(Schema::Build),
+            "transmission/1" => Some(Schema::Transmission),
             _ => None,
         }
     }
@@ -385,6 +390,7 @@ impl Schema {
             Schema::Vehicle => "vehicle",
             Schema::Environment => "environment",
             Schema::Build => "build",
+            Schema::Transmission => "transmission",
         }
     }
 
@@ -430,7 +436,7 @@ impl Doc {
                     problems: vec![Problem {
                         layer: origin.to_string(),
                         field: "schema".into(),
-                        reason: format!("unknown or missing schema {schema_str:?}; expected engine/1, hardware/1, vehicle/1, environment/1 or build/1"),
+                        reason: format!("unknown or missing schema {schema_str:?}; expected engine/1, hardware/1, vehicle/1, environment/1, build/1 or transmission/1"),
                     }],
                 })
             }
@@ -905,23 +911,108 @@ impl<'a> Need<'a> {
                 }
                 Some(Curve { origin: Origin::Cal { catch: catch.clone(), addr: Some(lc.addr) }, label: c.label, x_unit: rx.into(), y_unit: ry.into(), x, y })
             }
-            Some(o) => {
-                let xu = c.x_unit.as_deref().unwrap_or("");
-                let yu = c.y_unit.as_deref().unwrap_or("");
-                let (Some((mut x, dx)), Some((mut y, dy))) = (points_si(&c.x, xu), points_si(&c.y, yu)) else {
-                    self.pr.add(path, format!("unknown unit ('{xu}' or '{yu}')"));
-                    return None;
-                };
-                if (dx, dy) != (rx, ry) {
-                    self.pr.add(path, format!("units {xu} to {yu} are {dx} to {dy}, expected {rx} to {ry}"));
-                    return None;
-                }
-                if x.len() >= 2 && x[0] > x[1] {
-                    x.reverse();
-                    y.reverse();
-                }
-                Some(Curve { origin: o.clone(), label: c.label, x_unit: rx.into(), y_unit: ry.into(), x, y })
+            Some(_) => {
+                let c = c.clone();
+                self.points_curve(&c, rx, ry)
             }
+        }
+    }
+
+    /// A curve whose points are in the file (origin `part` or `model`), on the axes `rx` to `ry`
+    /// (SI dimension names), ascending in X.
+    fn points_curve(&mut self, c: &CurveDef, rx: &str, ry: &str) -> Option<Curve> {
+        let path = c.path.as_str();
+        let o = c.origin.clone()?;
+        let xu = c.x_unit.as_deref().unwrap_or("");
+        let yu = c.y_unit.as_deref().unwrap_or("");
+        let (Some((mut x, dx)), Some((mut y, dy))) = (points_si(&c.x, xu), points_si(&c.y, yu)) else {
+            self.pr.add(path, format!("unknown unit ('{xu}' or '{yu}')"));
+            return None;
+        };
+        if (dx, dy) != (rx, ry) {
+            self.pr.add(path, format!("units {xu} to {yu} are {dx} to {dy}, expected {rx} to {ry}"));
+            return None;
+        }
+        if x.len() >= 2 && x[0] > x[1] {
+            x.reverse();
+            y.reverse();
+        }
+        Some(Curve { origin: o, label: c.label, x_unit: rx.to_string(), y_unit: ry.to_string(), x, y })
+    }
+
+    /// An optional string field.
+    fn opt_string(&mut self, path: &str) -> Option<String> {
+        match self.doc.field(path).and_then(|f| f.v.as_ref())? {
+            Value::Str(s) => Some(s.clone()),
+            v => {
+                self.pr.add(path, format!("expected a string, found {}", v.kind()));
+                None
+            }
+        }
+    }
+
+    /// An optional true or false.
+    fn opt_bool(&mut self, path: &str) -> Option<bool> {
+        match self.doc.field(path).and_then(|f| f.v.as_ref())? {
+            Value::Bool(b) => Some(*b),
+            v => {
+                self.pr.add(path, format!("expected true or false, found {}", v.kind()));
+                None
+            }
+        }
+    }
+
+    /// An optional whole number `lo..=hi`.
+    fn opt_whole(&mut self, path: &str, lo: u32, hi: u32) -> Option<u32> {
+        let v = self.opt_num(path, "1")?;
+        if v.fract() != 0.0 || v < f64::from(lo) || v > f64::from(hi) {
+            self.pr.add(path, format!("must be a whole number {lo}..{hi}"));
+            return None;
+        }
+        Some(v as u32)
+    }
+
+    /// A required array of short names (letters, digits, `_`), each at most once.
+    fn names(&mut self, path: &str) -> Vec<String> {
+        let Some(v) = self.doc.field(path).and_then(|f| f.v.as_ref()) else {
+            self.missing(path);
+            return Vec::new();
+        };
+        let list: Option<Vec<String>> = match v {
+            Value::Array(a) => a.iter().map(|x| x.as_str().map(str::to_string)).collect(),
+            _ => None,
+        };
+        let Some(list) = list.filter(|l| !l.is_empty()) else {
+            self.pr.add(path, "expected a non-empty array of names");
+            return Vec::new();
+        };
+        for (i, name) in list.iter().enumerate() {
+            if !is_name(name) {
+                self.pr.add(path, format!("'{name}' is not a name (1 to 16 letters, digits or '_')"));
+            } else if list[..i].contains(name) {
+                self.pr.add(path, format!("'{name}' is listed twice"));
+            }
+        }
+        list
+    }
+
+    /// A curve whose points are in the file, on the axes `rx` to `ry` (SI dimension names): the
+    /// part's own data or a model placeholder, never a `cal:` reference.
+    fn file_curve(&mut self, path: &str, rx: &str, ry: &str) -> Option<Curve> {
+        let Some(c) = self.doc.curve_def(path).cloned() else {
+            self.pr.add(path, "curve not in the file");
+            return None;
+        };
+        match c.origin {
+            None => {
+                self.pr.add(path, "curve is UNKNOWN; give its points");
+                None
+            }
+            Some(Origin::Cal { .. }) => {
+                self.pr.add(path, "this curve is the part's: give its points (origin part or model), not a cal: reference");
+                None
+            }
+            Some(_) => self.points_curve(&c, rx, ry),
         }
     }
 
@@ -1603,7 +1694,10 @@ impl HardwareDef {
 #[derive(Clone, Debug, PartialEq)]
 pub struct VehicleDef {
     pub id: String,
+    /// A manual gearbox's forward ratios (`driveline.gears`); empty for an automatic.
     pub gears: Vec<f64>,
+    /// The automatic's transmission file id (`driveline.transmission`), in place of `gears`.
+    pub transmission: Option<String>,
     pub final_drive: f64,
     /// Driveline efficiency, clutch to wheels.
     pub driveline_efficiency: f64,
@@ -1620,7 +1714,7 @@ pub struct VehicleDef {
 impl VehicleDef {
     pub const REQUIRED: [&'static str; 7] =
         ["driveline.gears", "driveline.final_drive", "driveline.efficiency", "wheels.radius", "body.mass", "body.cda", "body.crr"];
-    pub const OPTIONAL: [&'static str; 1] = ["wheels.vss_pulses_per_mile"];
+    pub const OPTIONAL: [&'static str; 2] = ["wheels.vss_pulses_per_mile", "driveline.transmission"];
 
     /// Miles per hour per VSS hertz, where the file gives the sensor's pulses per mile.
     pub fn vss_mph_per_hz(&self) -> Option<f64> {
@@ -1640,7 +1734,19 @@ impl VehicleDef {
             return Err(wrong_schema(doc, Schema::Vehicle));
         }
         let mut n = Need::new(doc);
+        let transmission = match doc.field("driveline.transmission").and_then(|f| f.v.as_ref()) {
+            None => None,
+            Some(Value::Str(id)) if is_file_id(id) => Some(id.clone()),
+            Some(_) => {
+                n.pr.add("driveline.transmission", "a transmission file id (letters, digits, '-', '_', '.')");
+                None
+            }
+        };
         let gears = match doc.field("driveline.gears").and_then(|f| f.v.as_ref()) {
+            Some(_) if transmission.is_some() => {
+                n.pr.add("driveline.gears", "a vehicle names its gears or a transmission file, not both");
+                Vec::new()
+            }
             Some(v) => match v.as_f64_vec() {
                 Some(g) if !g.is_empty() && g.iter().all(|x| *x > 0.0) => g,
                 _ => {
@@ -1648,11 +1754,13 @@ impl VehicleDef {
                     Vec::new()
                 }
             },
+            None if transmission.is_some() || doc.field("driveline.transmission").is_some_and(|f| f.v.is_some()) => Vec::new(),
             None => {
                 n.missing("driveline.gears");
                 Vec::new()
             }
         };
+
         let final_drive = n.positive("driveline.final_drive", "1");
         let driveline_efficiency = n.positive("driveline.efficiency", "1");
         if driveline_efficiency > 1.0 {
@@ -1661,6 +1769,7 @@ impl VehicleDef {
         let def = VehicleDef {
             id: doc.id.clone(),
             gears,
+            transmission,
             final_drive,
             driveline_efficiency,
             wheel_radius_m: n.positive("wheels.radius", "m"),
@@ -1668,6 +1777,513 @@ impl VehicleDef {
             cda_m2: n.positive("body.cda", "m2"),
             crr: n.num("body.crr", "1"),
             vss_pulses_per_mile: n.opt_positive("wheels.vss_pulses_per_mile", "1"),
+            doc: doc.clone(),
+        };
+        n.done(def)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Transmissions (docs/plans/automatics.md §1)
+// ---------------------------------------------------------------------------------------------
+
+/// Whether `s` can name a definition file: 1 to 64 letters, digits, `-`, `_` and `.`, not
+/// starting with `.`.
+fn is_file_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
+
+/// Whether `s` is a short name a file uses as a key: 1 to 16 letters, digits or `_`.
+fn is_name(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 16 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// What a lever position connects the output to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drive {
+    /// Park or neutral: nothing drives the output.
+    None,
+    Reverse,
+    Forward,
+}
+
+/// One position of the selector lever (`[lever.<name>]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LeverPosition {
+    pub name: String,
+    pub drive: Drive,
+    /// The parking pawl holds the output.
+    pub park: bool,
+    /// A gear the valve body holds in this position whatever the solenoids command.
+    pub hold_gear: Option<u8>,
+    /// The lowest and highest gears the valve body allows in this position, applied after the
+    /// shift table.
+    pub min_gear: Option<u8>,
+    pub max_gear: Option<u8>,
+}
+
+/// How a solenoid is driven.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SolenoidKind {
+    /// On or off (a shift solenoid).
+    OnOff,
+    /// Pulse-width modulated (a converter clutch solenoid).
+    Pwm,
+    /// A variable-force solenoid driven by current (line pressure control).
+    Vfs,
+}
+
+/// A solenoid in the valve body (`[solenoids.<role>]`); the role is the name a strategy's ledger
+/// maps its output to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SolenoidDef {
+    pub role: String,
+    pub kind: SolenoidKind,
+    pub resistance_ohm: Option<f64>,
+    /// A PWM clutch solenoid: the duty (0..1) at and above which the clutch it feeds applies fully,
+    /// and at and below which it releases.
+    pub apply_duty: Option<f64>,
+    pub release_duty: Option<f64>,
+}
+
+/// One row of the shift table: the gear a pattern of solenoid states selects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShiftRow {
+    pub gear: u8,
+    /// On (true) or off per solenoid, in [`ShiftTable::solenoids`] order.
+    pub pattern: Vec<bool>,
+}
+
+/// The shift solenoids' truth table (`[shift]`). Its all-off row is the gear the box holds with
+/// no power (the failsafe); a pattern no row lists keeps the gear the box is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShiftTable {
+    pub solenoids: Vec<String>,
+    pub rows: Vec<ShiftRow>,
+}
+
+impl ShiftTable {
+    /// The gear `pattern` selects, if a row lists it.
+    pub fn gear_for(&self, pattern: &[bool]) -> Option<u8> {
+        self.rows.iter().find(|r| r.pattern == pattern).map(|r| r.gear)
+    }
+
+    /// The gear with every solenoid off.
+    pub fn failsafe_gear(&self) -> Option<u8> {
+        self.rows.iter().find(|r| r.pattern.iter().all(|on| !on)).map(|r| r.gear)
+    }
+}
+
+/// A shift the valve body makes by itself on road speed and throttle (`[hydraulic.<name>]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HydraulicShift {
+    pub from: u8,
+    pub to: u8,
+    /// Throttle (0..1) to the output shaft speed (rpm) at which the box shifts up.
+    pub up: Curve,
+    /// Throttle (0..1) to the output shaft speed (rpm) at which it shifts back down.
+    pub down: Curve,
+    /// A solenoid that must be on (`true`) or off for the upshift to happen, and the state.
+    pub gate: Option<(String, bool)>,
+}
+
+/// The converter's lock-up clutch (`[converter.lockup]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LockupDef {
+    /// The gears the valve body lets it apply in.
+    pub gears: Vec<u8>,
+    /// The torque it holds fully applied, N·m.
+    pub capacity_nm: f64,
+    /// Time from release to full apply, s.
+    pub apply_time_s: f64,
+}
+
+/// The torque converter (`[converter]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConverterDef {
+    /// Speed ratio (turbine over impeller) to K-factor (impeller rpm over the square root of its
+    /// torque in N·m).
+    pub k_factor: Curve,
+    /// Speed ratio to torque ratio (turbine torque over impeller torque).
+    pub torque_ratio: Curve,
+    /// The K-factor when the turbine drives the impeller (coasting).
+    pub overrun_k: f64,
+    pub lockup: Option<LockupDef>,
+}
+
+/// The fluid temperature sensor (`[sensors.tft]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TftDef {
+    /// Temperature (K) to the thermistor's resistance (ohm).
+    pub curve: Curve,
+    /// How far the fluid settles above the coolant, K.
+    pub rise_over_coolant_k: f64,
+    /// The first-order time constant towards it, s.
+    pub time_constant_s: f64,
+}
+
+/// An automatic transmission (`definitions/transmissions/<id>.toml`, schema `transmission/1`):
+/// its gears, lever, solenoids, shift logic, converter and sensors. Nothing in the plant is
+/// specific to one gearbox; a vehicle file names one by `driveline.transmission`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransmissionDef {
+    pub id: String,
+    pub forward: Vec<f64>,
+    pub reverse: f64,
+    /// Time a ratio change takes, s.
+    pub shift_time_s: f64,
+    pub lever: Vec<LeverPosition>,
+    /// The index in `lever` the lever starts in.
+    pub default_lever: usize,
+    pub solenoids: Vec<SolenoidDef>,
+    /// The solenoid truth table; `None` for a box that shifts on its hydraulic rows alone.
+    pub shift: Option<ShiftTable>,
+    pub hydraulic: Vec<HydraulicShift>,
+    pub converter: ConverterDef,
+    /// The range sensor's resistance per lever position (in `lever` order), ohm.
+    pub range_resistance_ohm: Option<Vec<f64>>,
+    pub tft: Option<TftDef>,
+    pub oss_pulses_per_rev: Option<u32>,
+    pub tss_pulses_per_rev: Option<u32>,
+    pub doc: Doc,
+}
+
+/// Most forward gears a transmission file may give.
+const MAX_GEARS: usize = 10;
+
+impl TransmissionDef {
+    /// The transmission file `id` (`definitions/transmissions/<id>.toml`), found as
+    /// [`VehicleDef::find`] finds a vehicle.
+    pub fn find(near: &[&std::path::Path], id: &str) -> Result<TransmissionDef, DefFileError> {
+        if !is_file_id(id) {
+            return Err(DefFileError::Missing { file: format!("transmissions/{id}.toml"), near: near.first().map_or_else(Default::default, |n| n.to_path_buf()) });
+        }
+        let doc = find_doc(near, "transmissions", id)?;
+        TransmissionDef::from_doc(&doc).map_err(DefFileError::Refused)
+    }
+
+    /// The lever position named `name`.
+    pub fn lever_index(&self, name: &str) -> Option<usize> {
+        self.lever.iter().position(|p| p.name == name)
+    }
+
+    pub fn solenoid(&self, role: &str) -> Option<&SolenoidDef> {
+        self.solenoids.iter().find(|s| s.role == role)
+    }
+
+    pub fn from_doc(doc: &Doc) -> Result<TransmissionDef, Refusal> {
+        if doc.schema != Schema::Transmission {
+            return Err(wrong_schema(doc, Schema::Transmission));
+        }
+        let mut n = Need::new(doc);
+        let forward = match doc.field("gears.forward").and_then(|f| f.v.as_ref()) {
+            Some(v) => match v.as_f64_vec() {
+                Some(g) if !g.is_empty() && g.len() <= MAX_GEARS && g.iter().all(|x| *x > 0.0) => g,
+                _ => {
+                    n.pr.add("gears.forward", format!("1 to {MAX_GEARS} positive ratios"));
+                    Vec::new()
+                }
+            },
+            None => {
+                n.missing("gears.forward");
+                Vec::new()
+            }
+        };
+        let gears = forward.len() as u32;
+        let top = gears.max(1);
+        let reverse = n.positive("gears.reverse", "1");
+        let shift_time_s = n.positive("gears.shift_time", "s");
+
+        // The lever.
+        let names = n.names("lever.positions");
+        let mut lever = Vec::new();
+        for name in &names {
+            let at = |k: &str| format!("lever.{name}.{k}");
+            let drive = match n.string(&at("drive")).as_str() {
+                "none" => Drive::None,
+                "reverse" => Drive::Reverse,
+                "forward" => Drive::Forward,
+                "" => Drive::None,
+                other => {
+                    n.pr.add(at("drive"), format!("'{other}' is not none, reverse or forward"));
+                    Drive::None
+                }
+            };
+            let park = n.opt_bool(&at("park")).unwrap_or(false);
+            if park && drive != Drive::None {
+                n.pr.add(at("park"), "only a position that drives nothing can park");
+            }
+            let mut gear = |k: &str| {
+                let g = n.opt_whole(&at(k), 1, top).map(|g| g as u8);
+                if g.is_some() && drive != Drive::Forward {
+                    n.pr.add(at(k), "only a forward position limits the gear");
+                }
+                g
+            };
+            let (hold_gear, min_gear, max_gear) = (gear("hold_gear"), gear("min_gear"), gear("max_gear"));
+            if let (Some(lo), Some(hi)) = (min_gear, max_gear) {
+                if lo > hi {
+                    n.pr.add(at("min_gear"), "above max_gear");
+                }
+            }
+            lever.push(LeverPosition { name: name.clone(), drive, park, hold_gear, min_gear, max_gear });
+        }
+        if !lever.is_empty() && !lever.iter().any(|p| p.drive == Drive::Forward) {
+            n.pr.add("lever.positions", "no position drives forward");
+        }
+        let default_lever = match n.opt_string("lever.default") {
+            Some(d) => names.iter().position(|x| *x == d).unwrap_or_else(|| {
+                n.pr.add("lever.default", format!("'{d}' is not a lever position"));
+                0
+            }),
+            None => lever.iter().position(|p| p.park).unwrap_or(0),
+        };
+
+        // Solenoids, by role.
+        let mut roles: Vec<String> = Vec::new();
+        for f in &doc.fields {
+            if let Some(role) = f.path.strip_prefix("solenoids.").and_then(|r| r.split('.').next()) {
+                if !roles.iter().any(|r| r == role) {
+                    roles.push(role.to_string());
+                }
+            }
+        }
+        let mut solenoids = Vec::new();
+        for role in roles {
+            let at = |k: &str| format!("solenoids.{role}.{k}");
+            if !is_name(&role) {
+                n.pr.add(format!("solenoids.{role}"), "a solenoid role is 1 to 16 letters, digits or '_'");
+            }
+            let kind = match n.string(&at("kind")).as_str() {
+                "on_off" => SolenoidKind::OnOff,
+                "pwm" => SolenoidKind::Pwm,
+                "vfs" => SolenoidKind::Vfs,
+                "" => SolenoidKind::OnOff,
+                other => {
+                    n.pr.add(at("kind"), format!("'{other}' is not on_off, pwm or vfs"));
+                    SolenoidKind::OnOff
+                }
+            };
+            let resistance_ohm = n.opt_positive(&at("resistance"), "ohm");
+            let mut duty = |k: &str| {
+                let d = n.opt_num(&at(k), "1");
+                if let Some(d) = d {
+                    if !(0.0..=1.0).contains(&d) {
+                        n.pr.add(at(k), "a duty 0..1 (or 0..100 %)");
+                    }
+                    if kind != SolenoidKind::Pwm {
+                        n.pr.add(at(k), "only a pwm solenoid has a duty");
+                    }
+                }
+                d
+            };
+            let (apply_duty, release_duty) = (duty("apply_duty"), duty("release_duty"));
+            if let (Some(a), Some(r)) = (apply_duty, release_duty) {
+                if r >= a {
+                    n.pr.add(at("release_duty"), "must be below apply_duty");
+                }
+            }
+            solenoids.push(SolenoidDef { role, kind, resistance_ohm, apply_duty, release_duty });
+        }
+
+        // The shift table.
+        let shift = if doc.field("shift.table").is_some() || doc.field("shift.solenoids").is_some() {
+            let sols = n.names("shift.solenoids");
+            for s in &sols {
+                match solenoids.iter().find(|d| d.role == *s) {
+                    None => n.pr.add("shift.solenoids", format!("no [solenoids.{s}]")),
+                    Some(d) if d.kind != SolenoidKind::OnOff => n.pr.add("shift.solenoids", format!("{s} is not an on_off solenoid")),
+                    Some(_) => {}
+                }
+            }
+            let mut rows = Vec::new();
+            match doc.field("shift.table").and_then(|f| f.v.as_ref()) {
+                None => n.missing("shift.table"),
+                Some(Value::Array(a)) if !a.is_empty() => {
+                    for (i, row) in a.iter().enumerate() {
+                        let nums = row.as_f64_vec().filter(|r| r.len() == sols.len() + 1 && r.iter().all(|x| x.fract() == 0.0));
+                        let Some(r) = nums else {
+                            n.pr.add("shift.table", format!("row {}: a gear then one 0 or 1 per solenoid ({} numbers)", i + 1, sols.len() + 1));
+                            continue;
+                        };
+                        if r[0] < 1.0 || r[0] > f64::from(top) || r[1..].iter().any(|b| *b != 0.0 && *b != 1.0) {
+                            n.pr.add("shift.table", format!("row {}: gear 1..{top}, then 0 or 1 per solenoid", i + 1));
+                            continue;
+                        }
+                        let pattern: Vec<bool> = r[1..].iter().map(|b| *b == 1.0).collect();
+                        if rows.iter().any(|x: &ShiftRow| x.pattern == pattern) {
+                            n.pr.add("shift.table", format!("row {}: a pattern listed twice", i + 1));
+                            continue;
+                        }
+                        rows.push(ShiftRow { gear: r[0] as u8, pattern });
+                    }
+                }
+                Some(_) => n.pr.add("shift.table", "a non-empty array of rows"),
+            }
+            let table = ShiftTable { solenoids: sols, rows };
+            if !table.rows.is_empty() && table.failsafe_gear().is_none() {
+                n.pr.add("shift.table", "needs an all-off row: the gear the box holds with no power (the failsafe)");
+            }
+            match n.opt_string("shift.unknown_pattern").as_deref() {
+                None | Some("hold") => {}
+                Some(other) => n.pr.add("shift.unknown_pattern", format!("'{other}' is not hold")),
+            }
+            Some(table)
+        } else {
+            None
+        };
+
+        // Hydraulic shifts.
+        let mut hyd_names: Vec<String> = Vec::new();
+        for path in doc.fields.iter().map(|f| &f.path).chain(doc.curves.iter().map(|c| &c.path)) {
+            if let Some(name) = path.strip_prefix("hydraulic.").and_then(|r| r.split('.').next()) {
+                if !hyd_names.iter().any(|h| h == name) {
+                    hyd_names.push(name.to_string());
+                }
+            }
+        }
+        let mut hydraulic = Vec::new();
+        for name in hyd_names {
+            let at = |k: &str| format!("hydraulic.{name}.{k}");
+            let from = n.opt_whole(&at("from"), 1, top).map(|g| g as u8);
+            let to = n.opt_whole(&at("to"), 1, top).map(|g| g as u8);
+            let (Some(from), Some(to)) = (from, to) else {
+                for k in ["from", "to"] {
+                    if doc.field(&at(k)).is_none() {
+                        n.missing(&at(k));
+                    }
+                }
+                continue;
+            };
+            if to != from + 1 {
+                n.pr.add(at("to"), "a hydraulic shift goes up one gear (to = from + 1)");
+            }
+            let up = n.file_curve(&at("up"), "1", "rpm");
+            let down = n.file_curve(&at("down"), "1", "rpm");
+            let gate = n.opt_string(&at("gate")).map(|g| {
+                if !solenoids.iter().any(|s| s.role == g) {
+                    n.pr.add(at("gate"), format!("no [solenoids.{g}]"));
+                }
+                (g, n.opt_bool(&at("gate_on")).unwrap_or(true))
+            });
+            if let (Some(up), Some(down)) = (up, down) {
+                hydraulic.push(HydraulicShift { from, to, up, down, gate });
+            }
+        }
+        // Every forward gear must be reachable.
+        if gears > 0 {
+            let in_table = |g: u8| shift.as_ref().is_some_and(|t| t.rows.iter().any(|r| r.gear == g));
+            let by_rows = |g: u8| g == 1 || hydraulic.iter().any(|h| h.to == g);
+            if let Some(g) = (1..=gears as u8).find(|g| !in_table(*g) && !by_rows(*g)) {
+                let what = if shift.is_some() { "shift.table" } else { "hydraulic" };
+                n.pr.add(what, format!("no shift table row or hydraulic shift reaches gear {g}"));
+            }
+        }
+
+        // The converter.
+        let k_factor = n.file_curve("converter.k_factor", "1", "rpm/sqrt(N*m)");
+        let torque_ratio = n.file_curve("converter.torque_ratio", "1", "1");
+        let overrun_k = n.positive("converter.overrun_k", "rpm/sqrt(N*m)");
+        let lockup = if doc.fields.iter().any(|f| f.path.starts_with("converter.lockup.")) {
+            let gears_l: Vec<u8> = n.index_list("converter.lockup.gears", top, false).into_iter().map(|g| g as u8).collect();
+            let capacity_nm = n.positive("converter.lockup.capacity", "N*m");
+            let apply_time_s = n.positive("converter.lockup.apply_time", "s");
+            Some(LockupDef { gears: gears_l, capacity_nm, apply_time_s })
+        } else {
+            None
+        };
+
+        // Sensors.
+        let range_resistance_ohm = if doc.fields.iter().any(|f| f.path.starts_with("sensors.range.")) {
+            match n.string("sensors.range.kind").as_str() {
+                "analog" | "" => {}
+                other => n.pr.add("sensors.range.kind", format!("'{other}' is not a modelled range sensor (analog)")),
+            }
+            match doc.field("sensors.range.resistance") {
+                None => {
+                    n.missing("sensors.range.resistance");
+                    None
+                }
+                Some(f) => match (f.v.as_ref().and_then(Value::as_f64_vec), f.dimension()) {
+                    (Some(r), Some("ohm")) if r.len() == lever.len() && r.iter().all(|x| *x > 0.0) => {
+                        let k = unit_si(f.unit.as_deref().unwrap_or("1")).map_or(1.0, |u| u.1);
+                        Some(r.iter().map(|x| x * k).collect())
+                    }
+                    _ => {
+                        n.pr.add("sensors.range.resistance", format!("one positive resistance (ohm) per lever position ({})", lever.len()));
+                        None
+                    }
+                },
+            }
+        } else {
+            None
+        };
+        let tft = if doc.fields.iter().any(|f| f.path.starts_with("sensors.tft.")) || doc.curve_def("sensors.tft.curve").is_some() {
+            let curve = n.file_curve("sensors.tft.curve", "K", "ohm");
+            let rise = n.verbatim("sensors.tft.rise_over_coolant", Some("K"));
+            let tau = n.positive("sensors.tft.time_constant", "s");
+            curve.map(|curve| TftDef { curve, rise_over_coolant_k: rise, time_constant_s: tau })
+        } else {
+            None
+        };
+        let oss_pulses_per_rev = n.opt_whole("sensors.oss.pulses_per_rev", 1, 1000);
+        let tss_pulses_per_rev = n.opt_whole("sensors.tss.pulses_per_rev", 1, 1000);
+
+        // Every field and curve must be one this reader knows.
+        let known = |path: &str, curve: bool| -> bool {
+            let p: Vec<&str> = path.split('.').collect();
+            let pos = |s: &str| names.iter().any(|x| x == s);
+            match (curve, p.as_slice()) {
+                (false, ["gears", "forward" | "reverse" | "shift_time"]) => true,
+                (false, ["lever", "positions" | "default"]) => true,
+                (false, ["lever", name, "drive" | "park" | "hold_gear" | "min_gear" | "max_gear"]) => pos(name),
+                (false, ["solenoids", _, "kind" | "resistance" | "apply_duty" | "release_duty"]) => true,
+                (false, ["shift", "solenoids" | "table" | "unknown_pattern"]) => true,
+                (false, ["hydraulic", _, "from" | "to" | "gate" | "gate_on"]) => true,
+                (true, ["hydraulic", _, "up" | "down"]) => true,
+                (true, ["converter", "k_factor" | "torque_ratio"]) => true,
+                (false, ["converter", "overrun_k"]) => true,
+                (false, ["converter", "lockup", "gears" | "capacity" | "apply_time"]) => true,
+                (false, ["sensors", "range", "kind" | "resistance"]) => true,
+                (true, ["sensors", "tft", "curve"]) => true,
+                (false, ["sensors", "tft", "rise_over_coolant" | "time_constant"]) => true,
+                (false, ["sensors", "oss" | "tss", "pulses_per_rev"]) => true,
+                _ => false,
+            }
+        };
+        for f in &doc.fields {
+            if !known(&f.path, false) {
+                n.pr.add(&f.path, "not a transmission field");
+            }
+        }
+        for c in &doc.curves {
+            if !known(&c.path, true) {
+                n.pr.add(&c.path, "not a transmission curve");
+            }
+        }
+
+        let converter = match (k_factor, torque_ratio) {
+            (Some(k_factor), Some(torque_ratio)) => Some(ConverterDef { k_factor, torque_ratio, overrun_k, lockup }),
+            _ => None,
+        };
+        let Some(converter) = converter else {
+            return Err(n.done(()).err().unwrap_or_else(|| Refusal { what: doc.layer(), problems: Vec::new() }));
+        };
+        let def = TransmissionDef {
+            id: doc.id.clone(),
+            forward,
+            reverse,
+            shift_time_s,
+            lever,
+            default_lever,
+            solenoids,
+            shift,
+            hydraulic,
+            converter,
+            range_resistance_ohm,
+            tft,
+            oss_pulses_per_rev,
+            tss_pulses_per_rev,
             doc: doc.clone(),
         };
         n.done(def)
@@ -1875,12 +2491,13 @@ pub struct DefSet {
 }
 
 impl DefSet {
-    /// Read every `*.toml` under `root/{engines,hardware,vehicles,builds}` (§6.1 layout). Each
+    /// Read every `*.toml` under `root/{engines,hardware,vehicles,builds,transmissions}` (§6.1 layout). Each
     /// file must declare the schema of its directory and an `id` equal to its file name.
     pub fn load_dir(root: &Path) -> Result<DefSet, Refusal> {
         let mut set = DefSet::default();
         let mut problems = Vec::new();
-        for (dir, schema) in [("engines", Schema::Engine), ("hardware", Schema::Hardware), ("vehicles", Schema::Vehicle), ("builds", Schema::Build)] {
+        let dirs = [("engines", Schema::Engine), ("hardware", Schema::Hardware), ("vehicles", Schema::Vehicle), ("builds", Schema::Build), ("transmissions", Schema::Transmission)];
+        for (dir, schema) in dirs {
             let Ok(rd) = std::fs::read_dir(root.join(dir)) else { continue };
             let mut paths: Vec<_> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
             paths.sort();
