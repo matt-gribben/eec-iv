@@ -761,11 +761,17 @@ fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
     let (inlet_c, ambient_c) = air;
     let cond = crate::induction::Conditions { p_amb, t_amb: inlet_c + 273.15, t_cool: ambient_c + 273.15, throttle, idle: valve, rpm: a.rpm };
     if !running {
+        // Stopped (a stall, not a key-off, which rests everything): the pressures at ambient
+        // and the valves shut, but the shaft runs down on its friction and the exhaust iron
+        // keeps its heat, so a quick restart finds them as they were.
+        let (w, heat) = (st.w * (-dt * parts.friction / parts.inertia).exp(), st.heat);
         *st = crate::induction::Turbo::at_rest(&cond);
+        st.w = w;
+        st.heat = heat;
         *a.map_ratio = 1.0;
         *a.cyl_air_kgh = 0.0;
         *a.airflow_kgh += (0.0 - *a.airflow_kgh) * (dt / 0.015).min(1.0);
-        return BoostOut::at_rest(crate::defs::BoostKind::Turbo, p_amb / 1e3, a.act_c);
+        return BoostOut { turbo_rpm: w * 30.0 / std::f64::consts::PI, ..BoostOut::at_rest(crate::defs::BoostKind::Turbo, p_amb / 1e3, a.act_c) };
     }
     let f = parts.step(&cond, st, drive, dt);
     *a.map_ratio = st.p[3] / p_amb;
@@ -1866,7 +1872,9 @@ impl EngineSim {
                 // Bounded at λ 0.5 (the plant's rich limit): prime pulses over a cranking trickle
                 // of air would otherwise swell the exhaust's mass.
                 let fuel_air = if air_gps > 1e-6 { (s.fuel_gps / air_gps).clamp(0.0, 2.0 / cfg.stoich) } else { 1.0 / cfg.stoich };
-                let burn = (fuel_air * cfg.stoich).min(1.0);
+                // Only a firing engine burns its fuel (cranking or the key off: none).
+                let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
+                let burn = if firing { (fuel_air * cfg.stoich).min(1.0) } else { 0.0 };
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
                 let a = AirOut { map_ratio: &mut s.map_ratio, cyl_air_kgh: &mut s.cyl_air_kgh, airflow_kgh: &mut s.airflow_kgh, act_c: s.act_c, rpm: s.rpm };

@@ -104,10 +104,28 @@ impl<const N: usize> LinearImplicit<N> {
         let dp = solve(a, b);
         let mut out = p;
         for i in 0..N {
-            out[i] = (p[i] + dp[i]).max(P_FLOOR);
+            let v = p[i] + dp[i];
+            // A non-finite pressure (a singular step, a NaN flow) would vanish into the floor
+            // through `max`: count it so tests see a divergence, and keep the last pressure.
+            out[i] = if v.is_finite() { v.max(P_FLOOR) } else { note_nonfinite(p[i]) };
         }
         out
     }
+}
+
+/// Steps whose result was not finite since the program started (every charged path's solver
+/// counts here). Tests assert it stays 0: a divergence is a bug, not a pressure floor.
+static NONFINITE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The count of non-finite solver results so far ([`NONFINITE`]).
+pub fn nonfinite_steps() -> u64 {
+    NONFINITE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Counts one non-finite result and gives back `keep`, the value to hold instead.
+fn note_nonfinite(keep: f64) -> f64 {
+    NONFINITE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    keep
 }
 
 /// Solves `a·x = b` by Gaussian elimination with partial pivoting (fixed work).
@@ -390,6 +408,19 @@ impl Roots {
     pub fn step(&self, c: &Conditions, st: &mut RootsState, vented: bool, dt: f64) -> RootsFlows {
         let s0 = *st;
         st.p = LinearImplicit::<4>::step(st.p, dt, |q| self.derivative(c, &s0, q));
+        self.after_pressures(c, st, vented, dt)
+    }
+
+    /// The same step with explicit Euler pressures (the cross-check in tests, at small `dt`).
+    pub fn step_explicit(&self, c: &Conditions, st: &mut RootsState, vented: bool, dt: f64) -> RootsFlows {
+        let dp = self.derivative(c, st, &st.p);
+        for (p, v) in st.p.iter_mut().zip(dp) {
+            *p = (*p + dt * v).max(P_FLOOR);
+        }
+        self.after_pressures(c, st, vented, dt)
+    }
+
+    fn after_pressures(&self, c: &Conditions, st: &mut RootsState, vented: bool, dt: f64) -> RootsFlows {
         let f = self.flows(c, st, &st.p);
         let target = self.bypass_target(c.p_amb - st.p[3], vented);
         st.x_bp += (target - st.x_bp) * (1.0 - (-dt / self.bypass_tau).exp());
@@ -689,13 +720,15 @@ impl Turbo {
 
     fn after_pressures(&self, c: &Conditions, st: &mut TurboState, d: &TurboDrive, dt: f64) -> TurboFlows {
         let f = self.flows(c, st, &st.p);
-        st.w = (st.w + dt * (f.tau_t - f.tau_c - self.friction * st.w) / self.inertia).max(0.0);
+        let w = st.w + dt * (f.tau_t - f.tau_c - self.friction * st.w) / self.inertia;
+        st.w = if w.is_finite() { w.max(0.0) } else { note_nonfinite(st.w) };
         let (p_af, p_c, p_im) = (st.p[0], st.p[1], st.p[3]);
         let k = gas::R * c.t_amb / self.v_act;
         let g0 = self.actuator_inflow(st.p_act, p_c, p_af, c.t_amb, d.duty);
         let h = (st.p_act.abs() * 1e-6).max(1.0);
         let slope = k * (self.actuator_inflow(st.p_act + h, p_c, p_af, c.t_amb, d.duty) - g0) / h;
-        st.p_act = (st.p_act + dt * k * g0 / (1.0 - dt * slope)).max(P_FLOOR);
+        let p_act = st.p_act + dt * k * g0 / (1.0 - dt * slope);
+        st.p_act = if p_act.is_finite() { p_act.max(P_FLOOR) } else { note_nonfinite(st.p_act) };
         let target = self.wastegate_target(st.p_act, c.p_amb, st.p[4], st.p[5], d.wastegate_shut);
         st.x_wg += (target - st.x_wg) * (1.0 - (-dt / self.tau_wg).exp());
         // The valve reads the drop across the throttle (intercooler outlet to manifold), not the
