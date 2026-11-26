@@ -562,7 +562,9 @@ pub struct EdisParams {
     /// one PIP period; [MM] about 0.5 s. UNKNOWN; default 5.
     pub los_after: u32,
     /// Valid reads in a row that end LOS: 3. INFERENCE, one source: the fordscorpio EDIS page,
-    /// "it returns to normal after three successive SAW signals" (`eec-v.md` §3.8; EEC-V V4c, D13).
+    /// "After three successive SAW signals are identified by the EI module, normal operation is
+    /// resumed" (`eec-v.md` §3.8; EEC-V V4c, D13). The page speaks of recovery from LOS; that the
+    /// same count ends the LOS every start begins on is INFERENCE.
     pub los_exit_after: u32,
     /// LOS advance, degrees BTDC. FACT (every source): 10°.
     pub los_adv: f64,

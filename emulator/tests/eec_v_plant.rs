@@ -139,3 +139,20 @@ fn cam_open_needs_a_cam() {
     let log = format!("{run:?}");
     assert!(log.contains("fault cam-open: this strategy's engine has no cam signal"), "{log}");
 }
+
+/// EEC-V V4c: the plant drives FTE1's cam once per engine cycle: at 2400 rpm (20 cycles a
+/// second) HSI6 rises 20 times in a second, sampled every millisecond (each level lasts one
+/// revolution, 25 ms).
+#[test]
+fn cam_pulse_once_per_cycle() {
+    let Some(mut s) = on_the_dyno(2400.0, 10.0) else { return };
+    let mut rises = 0;
+    let mut last = s.cpu().unwrap().bus.periph.hsi_pins() >> 6 & 1;
+    for _ in 0..1000 {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.001))).unwrap();
+        let now = s.cpu().unwrap().bus.periph.hsi_pins() >> 6 & 1;
+        rises += (last == 0 && now == 1) as u32;
+        last = now;
+    }
+    assert!((19..=21).contains(&rises), "{rises} cam rises in a second at 2400 rpm");
+}

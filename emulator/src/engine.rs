@@ -1655,6 +1655,9 @@ impl EngineSim {
                 self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
                 if self.profile().cid_hsi.is_some() && !self.ctl.faults.cam_open {
                     cid_edges(&mut self.cid_next, &w, &mut cid);
+                } else {
+                    // An open cam forgets its phase: the signal starts again at the next edge.
+                    self.cid_next = None;
                 }
             }
             None => self.ignition.idle(now, end, &mut self.ign_out, self.sps),

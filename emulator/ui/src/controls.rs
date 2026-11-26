@@ -434,6 +434,20 @@ mod tests {
     /// GUFB's ledger text with `edis_from = 4` on the A9L image, under the engine plant.
     /// Hphidres 2 keeps the TFI's switches (Signature PIP, SPOUT, its one coil); 4 fits an
     /// EDIS-8, with the SAW and its four coils, and the Ignition readout follows.
+    /// EEC-V V4c: "Cam open" is a fault switch on an engine whose plant drives a cam (VET1's CID)
+    /// and absent where it drives none (ANY1).
+    #[test]
+    fn cam_open_switch_follows_the_cam() {
+        let lib = crate::test_library::library();
+        let engine = |strategy: &str| {
+            let l = lib.ledgers.iter().find(|l| l.strategy == strategy).unwrap_or_else(|| panic!("{strategy}"));
+            eec_emu::engine::EngineSim::for_ledger(l).unwrap_or_else(|| panic!("{strategy} engine"))
+        };
+        let ids = |e: &eec_emu::engine::EngineSim| super::engine_switches(e);
+        assert!(ids(&engine("50a1cbf8")).iter().any(|(id, label, on)| id == "cam-open" && label == "Cam open" && !on));
+        assert!(!ids(&engine("58665f2f")).iter().any(|(id, ..)| id == "cam-open"));
+    }
+
     #[test]
     fn coil_switches_follow_edis_from() {
         use eec_emu::ledger::{Registry, StrategyLedger};

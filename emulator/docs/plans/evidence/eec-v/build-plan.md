@@ -2332,6 +2332,15 @@ Built on `eecv-v4` (2026-11-26):
   builds'), one SAW pulse per event on HSO8. D18's two ROM questions (0x0C8B/0x0C8D, MPAL6's 0x0C40
   device) stay open for the other families (delta 106), so V4.2 is not struck: it waits for a
   family whose trace finds an integrated coil drive.
+- **The host coil stage default** needs no code: the plant's EDIS-type stage reading one SAW per
+  event (E4's `EdisParams`, with `saw_counter` per profile) is the default every one-pulse image
+  runs on (RUTH, FTE1), as D18 and plan delta 60 put it.
+- **Acceptance: partly met.** The recovery count has its source and the cam reaches the engine
+  image; V4.2 is neither passed nor struck (above). Fable's review of the step added
+  `cam_pulse_once_per_cycle` (20 rises a second at 2400 rpm), the "Cam open" switch test
+  `cam_open_switch_follows_the_cam` (ui), an open cam forgetting its phase (`cid_next` cleared),
+  and in `phase_follows_any1_through_a_hot_start` a check that Cranking clears within 50 ms of the
+  first read with every exit test met.
 - **Shot** 133 (now 157) is owed to the macOS harness.
 
 - **Goal.** D13's EDIS change and the cam line; V4.2 or its striking (D18).

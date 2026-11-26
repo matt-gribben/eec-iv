@@ -547,14 +547,15 @@ field is optional, and `{"cmd":"engine"}` on its own just reports the state.
 | `spark_out_open` | `true`: the module's spark output (SPOUT or SAW) is disconnected, so the ignition goes to its limp-home timing (10° BTDC) |
 | `wastegate_shut` | `true`: the turbo's wastegate held shut, so the engine boosts on its turbine alone (a user fault, boost plan D10); refused on an engine without a turbo |
 | `map_open` | `true`: the MAP sensor unplugged, its frequency wave stopped (a user fault, boost plan D10); refused for a strategy with no MAP sensor input (`[plant] map_input`) |
+| `cam_open` | `true`: the cam (CID) sensor open, its signal stopped and the pin low (EEC-V V4c); refused for a strategy whose plant drives no cam (`[plant] driven_hsi` without `cid`) |
 | `coil_open` | open coils as a bit mask (bit 0 = coil A); an open coil neither sparks nor pulses IDM. Only coils the ignition has (after this command's `ignition`) are accepted: bit 0 on a TFI, bits 0-1 on an EDIS-4, 0-2 on an EDIS-6, 0-3 on an EDIS-8. Bits set before a change to fewer coils stay set and do nothing until a module with that coil is fitted |
 | `signature_pip` | `true` (the default): cylinder 1's PIP is narrow (35 %), once per engine cycle; without it the module never synchronises fuel |
 
 Routine steps (`hold`, `rpm`, `throttle`, `brake`, `rollers`, `ambient`, `engine-temp`,
 `warmup`) are checked against the same ranges, and no field or step takes NaN or an infinity.
 Routines set the ignition with `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected`
-and `coil A-D open|ok`, and the boost faults with `fault wastegate-shut on|off` and `fault map-open
-on|off`; all five are put back when the routine ends. A `coil` step for a coil the ignition does not
+and `coil A-D open|ok`, the boost faults with `fault wastegate-shut on|off` and `fault map-open
+on|off`, and the cam fault with `fault cam-open on|off`; all six are put back when the routine ends. A `coil` step for a coil the ignition does not
 have, a `fault wastegate-shut` step on an engine with no turbo, or a `fault map-open` step for a
 strategy with no MAP sensor input (`[plant] map_input`), fails and changes nothing. The boost signals for
 `expect` and `wait until` are `map` (kPa absolute), `boost` (kPa above ambient; not a ledger signal of
@@ -577,7 +578,7 @@ the same name, such as ANTI's solenoid pin), `boost-duty` (%, the pin's measured
 | `blower_rpm`, `bypass` | a Roots blower's speed and its bypass opening (percent); `null` on an engine without one |
 | `turbo_rpm`, `wastegate` | a turbo's shaft speed and its wastegate opening (percent); `null` on an engine without one |
 | `charge_c` | the charge-air temperature after the intercooler, °C; `null` on an engine with no charger |
-| `wastegate_shut`, `map_open` | the wastegate and MAP-sensor fault switches |
+| `wastegate_shut`, `map_open`, `cam_open` | the wastegate, MAP-sensor and cam-sensor fault switches |
 | `ignition` | the ignition: see below |
 
 The `ignition` object:

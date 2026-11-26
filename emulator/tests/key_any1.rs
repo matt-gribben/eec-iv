@@ -52,6 +52,9 @@ struct HotStart {
     changes: Vec<Change>,
     limits: Limits,
     samples: Vec<(f64, StartPhase, bool, f64, Option<TempBand>)>,
+    /// The first 1 ms read (seconds from the on edge) where Cranking is set and every crank-exit
+    /// test is met.
+    exit_met: Option<f64>,
 }
 
 /// The §11.5 limits, raw, read from the image in the module's memory at the addresses of the
@@ -115,6 +118,8 @@ fn hot_start(rom: &[u8]) -> HotStart {
     host.set_key(KeyPosition::Start, Release::Running { max_s: 10.0 }).unwrap();
     let mut changes = Vec::new();
     let mut last = (host.phase().expect("a reading").phase, module(&profile, &host.cpu));
+    let lim = limits(&host.cpu);
+    let mut exit_met = None;
     while [KeyOn, Prime, Crank, Underspeed].contains(&last.0) {
         let s = host.run_seconds(0.001);
         assert_eq!(s.watchdog_resets + s.illegal, 0);
@@ -122,6 +127,10 @@ fn hot_start(rom: &[u8]) -> HotStart {
         let now = (host.phase().expect("a reading").phase, module(&profile, &host.cpu));
         if now.0 != last.0 {
             changes.push(Change { t: host.now_s() - on, from: last.0, to: now.0, before: last.1, after: now.1 });
+        }
+        let m = &now.1;
+        if exit_met.is_none() && m.cranking && m.rpmx4 > lim.crank_exit && m.ectcnt >= 8 && m.pipcnt >= lim.crank_pips {
+            exit_met = Some(host.now_s() - on);
         }
         last = now;
     }
@@ -138,7 +147,7 @@ fn hot_start(rom: &[u8]) -> HotStart {
         assert!(host.engine.mode() == EngineMode::Run && !host.engine.state.stalled, "running at {:.2} s", host.now_s() - on);
     }
     let phases = host.phase_history().into_iter().filter(|(t, _)| *t >= on).map(|(t, p)| (t - on, p)).collect();
-    HotStart { phases, crank_end, changes, limits: limits(&host.cpu), samples }
+    HotStart { phases, crank_end, changes, limits: limits(&host.cpu), samples, exit_met }
 }
 
 /// S10: a hot start with the key, on ANY1's own engine. The phases are the strategy's own, in
@@ -148,8 +157,9 @@ fn hot_start(rom: &[u8]) -> HotStart {
 /// the ledger's scalars, 80, 300 and 650 rpm and 4 PIPs): Cranking Re2.7 is set before the module
 /// has an RPM, with Ra6 below `scalar.crank_enter`, and Underspeed Re2.2 is set while cranking.
 /// Crank ends on the 1 ms read where Cranking clears, with Ra6 above `scalar.crank_exit`, Ectcnt at
-/// 8 and Pipcnt at `scalar.crank_pips`, one of which failed on the read before (here the fourth
-/// PIP). Underspeed ends where Re2.2 clears, with Ra6 above `scalar.undsp_on` plus
+/// 8 and Pipcnt at `scalar.crank_pips` (before EEC-V V4c one of them failed on the read before;
+/// with the EDIS recovery count 3 all are met a read earlier, and the flag clears on the
+/// strategy's own check within one background pass). Underspeed ends where Re2.2 clears, with Ra6 above `scalar.undsp_on` plus
 /// `scalar.undsp_hyst`, having been at or below it while Underspeed began. Closed loop comes when
 /// Atmr1, the seconds since the crank, reaches 20: the hot band of Check_Timers (FACT,
 /// `scalar.cl_timers`; run `closed_loop`, timed from the run's start: R98.2 clear between 20 and
@@ -179,6 +189,10 @@ fn phase_follows_any1_through_a_hot_start() {
     assert!((c.t - s.crank_end).abs() < 0.002, "{c:?} against the history's {:.3} s", s.crank_end);
     let met = |m: &Module| m.rpmx4 > l.crank_exit && m.ectcnt >= 8 && m.pipcnt >= l.crank_pips;
     assert!(c.before.cranking && c.before.underspeed, "{c:?}");
+    // The flag follows its tests: it clears within 50 ms (a few background passes) of the first
+    // read with every exit test met, and not before it.
+    let first = s.exit_met.expect("the exit tests are met while cranking");
+    assert!(first <= c.t && c.t - first <= 0.05, "tests met at {first:.3} s, Cranking clear at {:.3} s", c.t);
     assert!(!c.after.cranking && c.after.underspeed && met(&c.after), "{c:?}");
     assert!(c.after.rpmx4 <= l.undsp_on + l.undsp_hyst, "below the underspeed exit as it begins: {c:?}");
     // Underspeed to WarmUp: Underspeed clears above its exit RPM.

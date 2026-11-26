@@ -27,7 +27,7 @@
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off` (all
-//! five put back when the routine ends), `wait S`,
+//! six put back when the routine ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
