@@ -1,0 +1,75 @@
+//! Naturally aspirated breathing stays as it was (boost plan B1, D2).
+//!
+//! Each naturally aspirated engine runs 60 s (a warm start, idle, a throttle step on the dyno, a
+//! tip-out, the dyno released) while the engine plant's state is hashed every 100 ms with the
+//! inputs the module reads. The hashes were recorded on the tree before the boost build changed
+//! the plant (B1's first commit) and are pinned: any change to the naturally aspirated path
+//! changes them.
+mod common;
+
+use eec_emu::session::{Command, PlantKind, RoutineSource, Session};
+
+/// FNV-1a, 64 bit: a hash that does not depend on the standard library's version.
+fn fnv(h: &mut u64, bytes: &[u8]) {
+    for b in bytes {
+        *h ^= *b as u64;
+        *h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+}
+
+/// The run's hash for the image at `rel`, or `None` without the corpus.
+fn run_hash(rel: &str) -> Option<u64> {
+    let rom = common::required(rel)?;
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: rel.rsplit('/').next().unwrap().into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let steps = ["ambient 20", "warmup 1", "engine-temp 88", "start", "wait 10", "hold 2500", "throttle 50", "wait 15", "throttle 0", "wait 10", "hold off", "wait 25"];
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut sample = |s: &Session, h: &mut u64| {
+        let e = s.engine().expect("the engine plant");
+        let p = &s.cpu().unwrap().bus.periph;
+        // The fields `EngineState` had before the boost build, by name, so a field it adds
+        // (the charged engines' induction state) does not move the hash.
+        let st = &e.state;
+        let fields = format!(
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            st.rpm, st.ect_c, st.act_c, st.map_ratio, st.airflow_kgh, st.cyl_air_kgh, st.vbat, e.mode(), st.mode_s, st.thermostat, st.lambda, st.lambda_exh, st.ego_v, st.fuel_gps, st.ego_hot_s, st.mph, st.torque_nm, st.clutch, st.stalled, st.starter_overrun
+        );
+        fnv(h, format!("{fields}|{:?}|{:?}", p.ad_inputs, (0..8u8).map(|k| p.hsi_square_wave(k)).collect::<Vec<_>>()).as_bytes());
+    };
+    for line in steps {
+        let wait: Option<f64> = line.strip_prefix("wait ").and_then(|x| x.parse().ok());
+        match wait {
+            Some(secs) => {
+                for _ in 0..(secs * 10.0).round() as usize {
+                    s.execute(Command::Routine { source: RoutineSource::Text("wait 0.1\n".into()), max_seconds: Some(5.0) }).unwrap();
+                    sample(&s, &mut h);
+                }
+            }
+            None => {
+                s.execute(Command::Routine { source: RoutineSource::Text(format!("{line}\n")), max_seconds: Some(30.0) }).unwrap();
+                sample(&s, &mut h);
+            }
+        }
+    }
+    Some(h)
+}
+
+#[test]
+fn natural_breathing_is_unchanged() {
+    let runs = [
+        ("GUFB/roms/A9L.bin", 0xcd866fb56dfa75b4u64),
+        ("58665f2f/roms/ANY1.bin", 0x46af947efff538f3),
+        ("50a1cbf8/roms/VET1.BIN", 0x1dc6f97b5e7bdc10),
+        ("CZAW0-e708e5b1/roms/T4J1.BIN", 0x746942b35e300e9b),
+    ];
+    let mut got = Vec::new();
+    for (rel, want) in runs {
+        let Some(h) = run_hash(rel) else { return };
+        eprintln!("{rel}: {h:#018x}");
+        got.push((rel, h, want));
+    }
+    for (rel, h, want) in got {
+        assert_eq!(h, want, "{rel}: the naturally aspirated plant changed");
+    }
+}
