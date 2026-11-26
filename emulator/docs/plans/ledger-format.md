@@ -715,7 +715,10 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
   (Hx-AD, LSO A = 0x40 | N), the value a 16-bit word (a 10-bit reading × 64). RUTH's MAF is
   `ext:1`, its HEGOs `ext:2` and `ext:3`, its supply `ext:8`.
 - `dev:0xHHHH.C`: channel C of a device behind the 8065's window 0x0C00-0x0C9F, the byte the
-  strategy writes to it with C in the high byte (RUTH's idle air is `dev:0x0C82.2`).
+  strategy writes to it with C in the high byte (RUTH's idle air is `dev:0x0C82.2`), or, for a
+  data word `[machine] device_select` names, while the select register holds the C-th code.
+- `dev:0xHHHH.C.B` (automatics T2): bit B (0-7) of that channel's byte, an on/off output such as
+  a shift solenoid. It is a level, never a duty: `isc` refuses it.
 - The plant's analogue signals (`maf`, `tp`, `ect`, `act`, `ego1`, `ego2`, `vpwr`) take an `ad`
   or an `ext` pin; `isc` may be a `dev` channel.
 
@@ -1220,8 +1223,15 @@ strategy's own listing, not a choice. Keys of an item:
       (at most 16), each through a `[ram]` entry so each write keeps that entry's label and source:
       a bit entry takes 0 or 1, a byte or word entry a value that fits; an entry below 0x24 (the
       8065's SFRs, whose writes have side effects) is refused (V4d);
-    - `lsi_model` and `mmio` touch only an 8065: on an 8061 they are not applied, and a ledger
-      whose catalogue gives the strategy as EEC-IV is refused for them (and for `hlos`).
+    - `device_select` (automatics T2): device data words whose channel a select register picks,
+      `v` an array (1-8) of `"0xHHHH select 0xHHHH codes 0xNN ..."`: the even data word, the
+      select register (both in a `device` window of the machine's map) and each channel's select
+      code in order (1-16, each once). A write of the data word goes to the channel whose code
+      the register holds then, and to none while it holds no code; a word with no entry keeps the
+      odd-byte rule;
+    - `lsi_model`, `mmio` and `device_select` touch only an 8065: on an 8061 they are not
+      applied, and a ledger whose catalogue gives the strategy as EEC-IV is refused for them (and
+      for `hlos`).
     - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);
   - `[checksum]` (workbench phase 5);
   - `[knock]`.

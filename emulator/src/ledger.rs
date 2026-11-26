@@ -181,6 +181,9 @@ pub enum Pin {
     /// writes the word at `addr` with the channel in its high byte and a duty (255 = full) in its
     /// low byte, as RUTH's idle-air valve at 0x0C82 channel 2 (EEC-V; ATAFF-v5r §2.4).
     Dev { addr: u16, ch: u8 },
+    /// One bit of a device channel's data byte (`dev:0xHHHH.<ch>.<bit>`): an on/off output the
+    /// module packs into a channel, as a shift solenoid (EEC-V; automatics plan §3).
+    DevBit { addr: u16, ch: u8, bit: u8 },
 }
 
 /// An analogue input the plant drives: an A/D channel (`ad:<n>`) or a channel of the external
@@ -252,13 +255,21 @@ impl Pin {
             "dco" => Pin::Dco(num(7)?),
             "ext" => Pin::Ext(num(31)?),
             "dev" => {
-                let (a, c) = n.split_once('.').ok_or_else(|| format!("pin {s:?}: a device pin is dev:0xHHHH.<channel>"))?;
+                let (a, c) = n.split_once('.').ok_or_else(|| format!("pin {s:?}: a device pin is dev:0xHHHH.<channel>[.<bit>]"))?;
                 let a = Addr::parse(a)?;
                 if a.bank.is_some() || !(0x0C00..=0x0C9E).contains(&a.addr) || a.addr % 2 == 1 {
                     return Err(format!("pin {s:?}: a device pin's word is even, in 0x0C00-0x0C9E"));
                 }
-                match c.parse::<u8>() {
-                    Ok(v) if c == v.to_string() => Pin::Dev { addr: a.addr, ch: v },
+                let (c, bit) = match c.split_once('.') {
+                    Some((c, b)) => match b.parse::<u8>() {
+                        Ok(v) if v <= 7 && b == v.to_string() => (c, Some(v)),
+                        _ => return Err(format!("pin {s:?}: the bit is 0-7")),
+                    },
+                    None => (c, None),
+                };
+                match (c.parse::<u8>(), bit) {
+                    (Ok(v), None) if c == v.to_string() => Pin::Dev { addr: a.addr, ch: v },
+                    (Ok(v), Some(bit)) if c == v.to_string() => Pin::DevBit { addr: a.addr, ch: v, bit },
                     _ => return Err(format!("pin {s:?}: the channel is 0-255")),
                 }
             }
@@ -284,7 +295,7 @@ impl Pin {
             Pin::Bidi(_) => "bidi",
             Pin::Dco(_) => "dco",
             Pin::Ext(_) => "ext",
-            Pin::Dev { .. } => "dev",
+            Pin::Dev { .. } | Pin::DevBit { .. } => "dev",
             Pin::PortIn { .. } => "port_in",
             Pin::PortOut { .. } => "port_out",
         }
@@ -294,7 +305,7 @@ impl Pin {
     pub fn number(self) -> u8 {
         match self {
             Pin::Ad(n) | Pin::Hsi(n) | Pin::Hso(n) | Pin::Lso(n) | Pin::Bidi(n) | Pin::Dco(n) | Pin::Ext(n) => n,
-            Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } => bit,
+            Pin::PortIn { bit, .. } | Pin::PortOut { bit, .. } | Pin::DevBit { bit, .. } => bit,
             Pin::Dev { ch, .. } => ch,
         }
     }
@@ -307,6 +318,7 @@ impl Pin {
             Pin::PortOut { addr, bit } | Pin::PortIn { addr, bit } => bus.peek8(addr) >> bit & 1 == 1,
             Pin::Dco(n) => Pin::duce_duty(bus, n) > 0.0,
             Pin::Dev { addr, ch } => Pin::device_duty(bus, addr, ch) > 0.0,
+            Pin::DevBit { addr, ch, bit } => Pin::device_byte(bus, addr, ch) >> bit & 1 == 1,
             // The HSO output pins 0-9, as the commands drive them (`Periph::hso_fire`).
             Pin::Hso(n) => n <= 9 && bus.periph.hso_pins >> n & 1 == 1,
             _ => false,
@@ -332,13 +344,19 @@ impl Pin {
             Pin::Ext(n) => PinReading::Counts(bus.x65.as_deref().and_then(|x| x.converter.get(n as usize).copied()).unwrap_or(0)),
             Pin::Dco(n) => PinReading::Duty(Pin::duce_duty(bus, n)),
             Pin::Dev { addr, ch } => PinReading::Duty(Pin::device_duty(bus, addr, ch)),
+            Pin::DevBit { addr, ch, bit } => PinReading::Level(Pin::device_byte(bus, addr, ch) >> bit & 1 == 1),
         }
     }
 
     /// A device channel's duty from the module's last write of it ([`Pin::Dev`]): the low byte
     /// over 255; 0 before the first write, or on an 8061.
     pub fn device_duty(bus: &Bus, addr: u16, ch: u8) -> f64 {
-        bus.x65.as_deref().and_then(|x| x.dev_channels.get(&(addr, ch))).map_or(0.0, |&d| f64::from(d) / 255.0)
+        f64::from(Pin::device_byte(bus, addr, ch)) / 255.0
+    }
+
+    /// A device channel's last data byte; 0 before the first write, or on an 8061.
+    pub fn device_byte(bus: &Bus, addr: u16, ch: u8) -> u8 {
+        bus.x65.as_deref().and_then(|x| x.dev_channels.get(&(addr, ch))).copied().unwrap_or(0)
     }
 
     /// DUCE channel `n`'s duty from its registers ([`crate::companion::DuceView::dco_duty`]): the
@@ -357,6 +375,7 @@ impl fmt::Display for Pin {
         match *self {
             Pin::PortIn { addr, bit } | Pin::PortOut { addr, bit } => write!(f, "{}:0x{addr:04X}.{bit}", self.space()),
             Pin::Dev { addr, ch } => write!(f, "dev:0x{addr:04X}.{ch}"),
+            Pin::DevBit { addr, ch, bit } => write!(f, "dev:0x{addr:04X}.{ch}.{bit}"),
             p => write!(f, "{}:{}", p.space(), p.number()),
         }
     }
@@ -2406,6 +2425,8 @@ pub struct MachineProfile {
     /// PATS route (b): the RAM writes that hold the strategy's "PATS OK" state, each through its
     /// `[ram]` entry (eec-v.md §3.7). Empty without one.
     pub pats_state: Vec<PatsWrite>,
+    /// Device data words whose channel a select register picks (`[machine] device_select`).
+    pub device_select: Vec<crate::bus65::DeviceSelect>,
 }
 
 /// One write of `[machine] pats_state`: a RAM entry and the value it is held at.
@@ -2443,6 +2464,7 @@ impl MachineProfile {
             if let Some(map) = &self.mmio {
                 x.set_windows(map.clone());
             }
+            x.device_select = self.device_select.clone();
         }
     }
 
@@ -3940,7 +3962,7 @@ impl<'t> Walker<'t> {
                 self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -4040,7 +4062,32 @@ impl<'t> Walker<'t> {
                 self.add("machine.pats_state", at("pats_state"), format!("ram.{} at 0x{a:04X} is in a window of the machine's map; the hold writes RAM only", w.ram));
             }
         }
-        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state }
+        let device_select = match t.get("device_select").and_then(|_| self.field("machine", t, line, "device_select", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                let mut out: Vec<crate::bus65::DeviceSelect> = Vec::new();
+                for v in &a {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH select 0xHHHH codes 0xNN ...\"".to_string()).and_then(crate::bus65::DeviceSelect::parse) {
+                        Ok(d) if out.iter().any(|o| o.data == d.data) => self.add("machine.device_select", at("device_select"), format!("0x{:04X} is selected twice", d.data)),
+                        // The select register and the data word are device registers of the map.
+                        Ok(d) if [d.data, d.select].iter().any(|&x| map.at(x).is_none_or(|w| w.kind != crate::bus65::WindowKind::Device)) => {
+                            self.add("machine.device_select", at("device_select"), format!("0x{:04X} or 0x{:04X} is not in a device window of the machine's map", d.data, d.select))
+                        }
+                        Ok(d) => out.push(d),
+                        Err(e) => self.add("machine.device_select", at("device_select"), e),
+                    }
+                }
+                if a.is_empty() || a.len() > 8 {
+                    self.add("machine.device_select", at("device_select"), "device_select holds 1 to 8 entries");
+                }
+                out
+            }
+            Some(_) => {
+                self.add("machine.device_select", at("device_select"), "device_select is an array of entries");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -5782,7 +5829,8 @@ impl<'t> Walker<'t> {
             };
             // A pin in one of several spaces, named in the refusal as "an lso or hso pin".
             let pin_in = |w: &mut Walker, n: &str, spaces: &[&str], what: &str| -> Option<Pin> {
-                let p = sig(n).map(|s| s.pin).filter(|p| spaces.contains(&p.space()));
+                // A device channel's bit is an on/off output, not a duty.
+                let p = sig(n).map(|s| s.pin).filter(|p| spaces.contains(&p.space()) && !matches!(p, Pin::DevBit { .. }));
                 need(w, c, p.is_some(), format!("signal.{n} on {what}"));
                 p
             };
@@ -6256,7 +6304,7 @@ impl<'t> Walker<'t> {
         // The 8065's own keys and capability on a strategy its catalogue entry calls EEC-IV.
         if description.catalogue.as_ref().is_some_and(|c| c.family == "EEC-IV") {
             let mline = self.section("machine").map_or(1, |(_, l)| l);
-            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some())] {
+            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty())] {
                 if set {
                     self.add(format!("machine.{k}"), mline, format!("{k} is an 8065's, and the catalogue gives this strategy as EEC-IV"));
                 }

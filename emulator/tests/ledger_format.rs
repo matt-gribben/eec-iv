@@ -1052,9 +1052,13 @@ fn isc_may_be_an_hso_duty() {
     // A device channel (RUTH's idle-air valve, EEC-V).
     let dev = parse(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dev:0x0C82.2\"")).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(dev.profile.engine.unwrap().isc, Pin::Dev { addr: 0x0C82, ch: 2 });
-    for pin in ["dev:0x0C83.2", "dev:0x2000.1", "dev:1:0x0C82.1", "dev:0x0C82"] {
+    for pin in ["dev:0x0C83.2", "dev:0x2000.1", "dev:1:0x0C82.1", "dev:0x0C82", "dev:0x0C82.2.8", "dev:0x0C82.2.x"] {
         assert!(parse(&edit(text(), ISC_SIGNAL, &format!("isc      = {{ pin = \"{pin}\""))).is_err(), "{pin}");
     }
+    // Automatics T2: a device channel's bit is an on/off pin, not a duty for the valve.
+    assert_eq!(Pin::parse("dev:0x0C82.2.1"), Ok(Pin::DevBit { addr: 0x0C82, ch: 2, bit: 1 }));
+    assert_eq!(Pin::DevBit { addr: 0x0C82, ch: 2, bit: 1 }.to_string(), "dev:0x0C82.2.1");
+    refused(&edit(text(), ISC_SIGNAL, "isc      = { pin = \"dev:0x0C82.2.1\""), "capability.engine", "engine needs signal.isc on an lso, hso, dco or dev pin");
 }
 
 /// `evr` may be an LSO bit (GUFB's LSO 2) or a DUCE channel (VET1's DCO 1); `dco` takes 0-7.
@@ -2112,6 +2116,11 @@ fn machine_keys_load() {
     ));
     let l = parse(&ok).unwrap_or_else(|r| panic!("{r:?}"));
     assert_eq!(l.machine.lsi_model, Some(LsiModel::Fixed([0xFF, 0, 0, 0x7F])));
+    // Automatics T2: a select register keys a device word's channels; both in a device window.
+    let sel = with("device_select = { v = [\"0x0C82 select 0x0C8B codes 0xFE 0xFD 0xFB\"], label = \"FACT\", src = \"x\" }");
+    let d = &parse(&sel).unwrap_or_else(|r| panic!("{r:?}")).machine.device_select;
+    assert_eq!(d.iter().map(|d| (d.data, d.select, d.codes.clone())).collect::<Vec<_>>(), [(0x0C82, 0x0C8B, vec![0xFE, 0xFD, 0xFB])]);
+    refused(&format!("{}\n[machine]\ndevice_select = {{ v = [\"0x0C82 select 0x0C8B codes 0xFE\"], label = \"FACT\", src = \"x\" }}\n", text()), "machine.device_select", "is an 8065's");
     let map = l.machine.mmio.as_ref().expect("mmio");
     assert_eq!(map.windows().len(), 4);
     assert_eq!(map.at(0x0C90).map(|w| (w.kind, w.fill)), Some((WindowKind::Device, 0x08)));
@@ -2131,6 +2140,10 @@ fn machine_keys_load() {
         ("pats_state = { v = [\"ram.cranking=2\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "does not fit ram.cranking"),
         ("pats_state = { v = [], label = \"FACT\", src = \"x\" }", "machine.pats_state", "at least one write"),
         ("pats_state = { v = [\"ram.cranking=0\", \"ram.cranking=1\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "ram.cranking is written twice"),
+        ("device_select = { v = [\"0x0C82 select 0x0C8B codes\"], label = \"FACT\", src = \"x\" }", "machine.device_select", "1 to 16 codes"),
+        ("device_select = { v = [\"0x0C82 select 0x0C8B codes 0xFE\", \"0x0C82 select 0x0C8A codes 0xFE\"], label = \"FACT\", src = \"x\" }", "machine.device_select", "0x0C82 is selected twice"),
+        ("device_select = { v = [\"0x0F00 select 0x0C8B codes 0xFE\"], label = \"FACT\", src = \"x\" }", "machine.device_select", "the data word is even, in 0x0C00-0x0C9E"),
+        ("device_select = { v = \"0x0C82\", label = \"FACT\", src = \"x\" }", "machine.device_select", "an array of entries"),
     ] {
         refused(&with(body), field, reason);
     }

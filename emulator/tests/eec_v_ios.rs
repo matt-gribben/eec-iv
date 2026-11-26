@@ -1090,3 +1090,61 @@ fn a_cart_runs_on_the_8065s_time() {
     }
     assert_eq!(cpu.bus.cart().unwrap().host_uart_queued(), 0, "the byte went out on the line");
 }
+
+/// Automatics T2: a select register keys a device channel. The strategy writes the channel's
+/// select code to one register and the data word with a zero high byte (as FTE1's 0x0C80 device:
+/// research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md §1), so the odd-byte rule would
+/// put every channel on channel 0; with a `DeviceSelect` each lands on its own.
+#[test]
+fn a_select_register_keys_device_channels() {
+    use eec_emu::bus65::DeviceSelect;
+    use eec_emu::ledger::{Pin, PinReading};
+    let mut cpu = irq_machine(&[], &[]);
+    let sel = DeviceSelect::parse("0x0C82 select 0x0C8B codes 0xFE 0xFD 0xFB 0xF7").unwrap();
+    assert_eq!((sel.data, sel.select, sel.codes.clone()), (0x0C82, 0x0C8B, vec![0xFE, 0xFD, 0xFB, 0xF7]));
+    cpu.bus.x65.as_deref_mut().unwrap().device_select = vec![sel];
+    let put = |cpu: &mut Cpu, code: u8, data: u8| {
+        cpu.bus.write65(0x0C8B, code, Space::Data);
+        cpu.bus.write65(0x0C82, data, Space::Data);
+        cpu.bus.write65(0x0C83, 0, Space::Data);
+        // The strategy moves the select on after the write; nothing is stored then.
+        cpu.bus.write65(0x0C8B, 0xFF, Space::Data);
+        cpu.bus.write65(0x0C82, 0x55, Space::Data);
+    };
+    put(&mut cpu, 0xFB, 0x01);
+    put(&mut cpu, 0xFE, 0xCC);
+    let ch = &cpu.bus.x65.as_deref().unwrap().dev_channels;
+    let data: Vec<_> = ch.iter().filter(|(k, _)| k.0 == 0x0C82).map(|(k, v)| (k.1, *v)).collect();
+    assert_eq!(data, [(0, 0xCC), (2, 0x01)], "{ch:?}");
+    let bit = |b: u8| Pin::DevBit { addr: 0x0C82, ch: 2, bit: b }.reading(&cpu.bus);
+    assert_eq!((bit(0), bit(1)), (PinReading::Level(true), PinReading::Level(false)));
+    put(&mut cpu, 0xFB, 0x03);
+    assert_eq!(Pin::DevBit { addr: 0x0C82, ch: 2, bit: 1 }.reading(&cpu.bus), PinReading::Level(true));
+    assert!(Pin::DevBit { addr: 0x0C82, ch: 2, bit: 1 }.output_on(0, 0, &cpu.bus));
+    for bad in [
+        "0x0C83 select 0x0C8B codes 0xFE",
+        "0x0C82 select 0x0C83 codes 0xFE",
+        "0x0C82 select 0x2000 codes 0xFE",
+        "0x0C82 select 0x0C8B codes",
+        "0x0C82 select 0x0C8B codes 0xFE 0xFE",
+        "0x0C82 select 0x0C8B codes 0x100",
+        "0x0C82 0x0C8B 0xFE",
+    ] {
+        assert!(DeviceSelect::parse(bad).is_err(), "{bad}");
+    }
+}
+
+/// Automatics T2: without a select, a device word's odd byte is its channel (RUTH's idle-air
+/// valve at 0x0C82 channel 2: ATAFF-v5r §2.4).
+#[test]
+fn the_odd_byte_rule_stands_without_a_select() {
+    use eec_emu::ledger::Pin;
+    let mut cpu = irq_machine(&[], &[]);
+    cpu.bus.write65(0x0C8B, 0xFB, Space::Data);
+    cpu.bus.write65(0x0C82, 0x80, Space::Data);
+    cpu.bus.write65(0x0C83, 2, Space::Data);
+    let ch = &cpu.bus.x65.as_deref().unwrap().dev_channels;
+    // (The select write is itself a word's odd byte: key (0x0C8A, 0xFB), as before.)
+    assert_eq!(ch.iter().filter(|(k, _)| k.0 == 0x0C82).map(|(k, v)| (*k, *v)).collect::<Vec<_>>(), [((0x0C82, 2), 0x80)]);
+    assert!((Pin::device_duty(&cpu.bus, 0x0C82, 2) - 128.0 / 255.0).abs() < 1e-12);
+}

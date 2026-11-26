@@ -180,6 +180,53 @@ pub enum WindowKind {
 pub const DEVICE_WINDOW: u16 = 0x0C00;
 pub const DEVICE_WINDOW_LEN: usize = 0xA0;
 
+/// The most codes a [`DeviceSelect`] may list (one per channel).
+pub const MAX_SELECT_CODES: usize = 16;
+
+/// A device data word whose channel a select register in the device window picks
+/// (`[machine] device_select`): a write of the data word goes to the channel at the position of
+/// the select register's value in `codes` (0 is the first). A strategy that writes the channel in
+/// the word's odd byte needs none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeviceSelect {
+    /// The even data word, in the device window.
+    pub data: u16,
+    /// The select register, in the device window.
+    pub select: u16,
+    pub codes: Vec<u8>,
+}
+
+impl DeviceSelect {
+    /// `"0xHHHH select 0xHHHH codes 0xNN 0xNN ..."`: the data word, its select register and the
+    /// select code of each channel in order.
+    pub fn parse(s: &str) -> Result<DeviceSelect, String> {
+        let bad = || format!("{s:?} is not \"0xHHHH select 0xHHHH codes 0xNN ...\"");
+        let num = |x: &str| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok();
+        let w: Vec<&str> = s.split_whitespace().collect();
+        let (Some(&d), Some(&"select"), Some(&sel), Some(&"codes")) = (w.first(), w.get(1), w.get(2), w.get(3)) else { return Err(bad()) };
+        let (data, select) = (num(d).ok_or_else(bad)?, num(sel).ok_or_else(bad)?);
+        let in_window = |a: u16| (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&a);
+        if !in_window(data) || data % 2 == 1 {
+            return Err(format!("{s:?}: the data word is even, in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 2));
+        }
+        if !in_window(select) || select & !1 == data {
+            return Err(format!("{s:?}: the select register is in the device window, apart from the data word"));
+        }
+        let mut codes = Vec::new();
+        for c in &w[4..] {
+            let c = num(c).filter(|&c| c <= 0xFF).ok_or_else(|| format!("{s:?}: a code is a byte 0xNN, not {c:?}"))? as u8;
+            if codes.contains(&c) {
+                return Err(format!("{s:?}: code 0x{c:02X} is listed twice"));
+            }
+            codes.push(c);
+        }
+        if codes.is_empty() || codes.len() > MAX_SELECT_CODES {
+            return Err(format!("{s:?}: 1 to {MAX_SELECT_CODES} codes"));
+        }
+        Ok(DeviceSelect { data, select, codes })
+    }
+}
+
 /// One device window ([`WINDOWS`], [`WindowMap`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Window {
@@ -452,7 +499,12 @@ pub struct Ext65 {
     /// is (low byte, channel in the high byte), as RUTH's idle-air duty at 0x0C82 channel 2
     /// (ATAFF-v5r §2.4). Read by the engine plant's `dev:` pins.
     pub dev_shadow: [u8; DEVICE_WINDOW_LEN],
+    /// Each device channel's last data byte, by (even data address, channel): the channel is the
+    /// odd byte of the word, or, for a data word a [`DeviceSelect`] names, the position of the
+    /// select register's code at the time of the write.
     pub dev_channels: std::collections::BTreeMap<(u16, u8), u8>,
+    /// The device data words whose channel a select register picks (`[machine] device_select`).
+    pub device_select: Vec<DeviceSelect>,
     /// Machine states since reset, for the expander refresh.
     pub expander_states: u64,
     /// Data-bank-1 RAM over [`BANK1_RAM`], where the image's bank 1 is 0xFF there (D8).
@@ -536,6 +588,7 @@ impl Ext65 {
             converter: [0; CONVERTER_CHANNELS],
             dev_shadow: [0; DEVICE_WINDOW_LEN],
             dev_channels: std::collections::BTreeMap::new(),
+            device_select: Vec::new(),
             expander_states: 0,
             bank1_ram,
             log,
@@ -1061,8 +1114,20 @@ impl Bus {
                     let x = self.x65m();
                     let i = (addr - DEVICE_WINDOW) as usize;
                     x.dev_shadow[i] = v;
-                    if addr & 1 == 1 {
-                        x.dev_channels.insert((addr & !1, v), x.dev_shadow[i - 1]);
+                    let data = addr & !1;
+                    match x.device_select.iter().find(|d| d.data == data) {
+                        // A select register picks the channel: the data byte goes to the channel
+                        // whose code the register holds now; none while it holds no code.
+                        Some(d) => {
+                            let sel = x.dev_shadow[(d.select - DEVICE_WINDOW) as usize];
+                            if let Some(ch) = d.codes.iter().position(|&c| c == sel) {
+                                x.dev_channels.insert((data, ch as u8), x.dev_shadow[(data - DEVICE_WINDOW) as usize]);
+                            }
+                        }
+                        None if addr & 1 == 1 => {
+                            x.dev_channels.insert((data, v), x.dev_shadow[i - 1]);
+                        }
+                        None => {}
                     }
                 }
                 if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::DuceHlos) {
