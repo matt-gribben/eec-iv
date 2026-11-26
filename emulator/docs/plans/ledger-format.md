@@ -1190,7 +1190,8 @@ strategy's own listing, not a choice. Keys of an item:
     - `pats_state` (V4a): PATS route (b)'s held writes, `v` an array of `"ram.<id>=<value>"`
       (at most 16), each through a `[ram]` entry so each write keeps that entry's label and source:
       a bit entry takes 0 or 1, a byte or word entry a value that fits;
-    - `lsi_model` and `mmio` touch only an 8065: on an 8061 they are not applied.
+    - `lsi_model` and `mmio` touch only an 8065: on an 8061 they are not applied, and a ledger
+      whose catalogue gives the strategy as EEC-IV is refused for them (and for `hlos`).
     - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);
   - `[checksum]` (workbench phase 5);
   - `[knock]`.

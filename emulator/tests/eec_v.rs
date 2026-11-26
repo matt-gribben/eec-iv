@@ -596,3 +596,57 @@ fn a_member_bank_map_loads_its_dump() {
     let e = plain.execute(Command::Load { path: "ngic9a5-224k.bin".into(), image: dump, layout: None }).unwrap_err();
     assert!(e.contains("bank map"), "{e}");
 }
+
+/// A library of one strategy folder of the corpus, its ledger text passed through `edit`, in a
+/// fresh temporary folder (returned for removal).
+fn one_ledger_library(folder: &str, tag: &str, edit: impl FnOnce(String) -> String) -> (std::path::PathBuf, std::sync::Arc<eec_emu::ledger::Registry>) {
+    let dir = std::env::temp_dir().join(format!("eec-v4a-{tag}-{}", std::process::id()));
+    let to = dir.join(folder);
+    std::fs::create_dir_all(&to).unwrap();
+    let text = std::fs::read_to_string(common::corpus().join(folder).join("ledger.toml")).unwrap();
+    std::fs::write(to.join("ledger.toml"), edit(text)).unwrap();
+    std::fs::copy(common::corpus().join(folder).join("code.sig"), to.join("code.sig")).unwrap();
+    let reg = eec_emu::ledger::Registry::load_dir(&dir).unwrap_or_else(|r| panic!("{r:?}"));
+    (dir, reg)
+}
+
+/// V4a (review): a ledger's `[machine] lsi_model` and `mmio` are applied when the session loads
+/// the image, and a reset keeps them.
+#[test]
+fn a_ledgers_machine_keys_apply_at_load_and_survive_a_reset() {
+    let Some(rom) = common::required(NGIC9A5) else { return };
+    let (dir, reg) = one_ledger_library("NGIC9", "machine", |t| {
+        format!("{t}\n[machine]\nlsi_model = {{ v = \"fixed:E4,00,00,00\", label = \"INFERENCE\", src = \"a test\" }}\nmmio = {{ v = [\"0x0C00..0x0C9F device\", \"0x0F00..0x0F3F companion\", \"0x0F40..0x0F7F duce_hlos\"], label = \"INFERENCE\", src = \"a test\" }}\n")
+    });
+    let mut s = Session::with_registry(reg);
+    s.execute(Command::Load { path: "ngic9a5.bin".into(), image: rom, layout: None }).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    let check = |s: &Session, when: &str| {
+        let x = s.cpu().unwrap().bus.x65.as_deref().unwrap();
+        assert_eq!(x.lsi_model(), LsiModel::Fixed([0xE4, 0, 0, 0]), "{when}");
+        assert_eq!(x.windows().windows().len(), 3, "{when}: the ledger's map, not the default's five");
+    };
+    check(&s, "load");
+    s.execute(Command::Reset).unwrap();
+    check(&s, "reset");
+}
+
+/// V4a (review): a member's bank order serves only its own strategy: a dump whose order another
+/// strategy's ledger gives is refused, naming that strategy.
+#[test]
+fn a_bank_map_from_another_strategy_is_refused() {
+    let Some(full) = common::required(NGIC9A5) else { return };
+    let dump: Vec<u8> = (0..4).flat_map(|s| full[s * 0x10000 + 0x2000..(s + 1) * 0x10000].to_vec()).collect();
+    let map = machine_with_rom(&full).unwrap().bus.image.clone().unwrap().bank_map;
+    let sha = eec_emu::sha256::hex(&dump);
+    let banks = map.iter().map(|b| b.to_string()).collect::<Vec<_>>().join(", ");
+    let (dir, reg) = one_ledger_library("CQAB1", "foreign-map", |t| {
+        let member = format!("[members.not-mine]\nimage  = \"roms/not-mine.bin\"\nsize   = {}\nsha256 = \"{sha}\"\nbank_map = [{banks}]\ncalibration        = \"f023b60ff5f75074\"\nfingerprint        = \"ck@none-reset7e86e7b9383e7541\"\ndefinition_checked = false\nlabel  = \"FACT\"\nsrc    = \"a test\"\n\n", dump.len());
+        let at = t.find("[members.").unwrap();
+        format!("{}{member}{}", &t[..at], &t[at..])
+    });
+    let mut s = Session::with_registry(reg);
+    let e = s.execute(Command::Load { path: "x.bin".into(), image: dump, layout: None }).unwrap_err();
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(e.contains("its bank order is") && e.contains("but its code is not that strategy's"), "{e}");
+}

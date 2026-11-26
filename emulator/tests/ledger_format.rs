@@ -2096,7 +2096,10 @@ fn readings_map_and_boost_duty_are_optional_numbers() {
 fn machine_keys_load() {
     use eec_emu::bus65::{LsiModel, WindowKind};
     use eec_emu::ledger::PatsTarget;
-    let with = |body: &str| format!("{}\n[machine]\n{body}\n", text());
+    // GUFB's text as an EEC-V strategy's: lsi_model and mmio are an 8065's keys.
+    let eecv = edit(text(), "family = \"EEC-IV\"", "family = \"EEC-V\"");
+    let with = |body: &str| format!("{eecv}\n[machine]\n{body}\n");
+    refused(&format!("{}\n[machine]\nlsi_model = {{ v = \"echo\", label = \"FACT\", src = \"x\" }}\n", text()), "machine.lsi_model", "is an 8065's, and the catalogue gives this strategy as EEC-IV");
     let ok = with(concat!(
         "lsi_model  = { v = \"fixed:FF,00,00,7F\", label = \"INFERENCE\", src = \"x\" }\n",
         "mmio       = { v = [\"0x0C00..0x0C9F device\", \"0x0C80..0x0C80 device\", \"0x0F40..0x0F7F duce_hlos\"], label = \"FACT\", src = \"x\" }\n",
@@ -2127,6 +2130,7 @@ fn machine_keys_load() {
         ("pats_state = { v = [\"ram.nope=1\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "no ram.nope"),
         ("pats_state = { v = [\"ram.cranking=2\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "does not fit ram.cranking"),
         ("pats_state = { v = [], label = \"FACT\", src = \"x\" }", "machine.pats_state", "at least one write"),
+        ("pats_state = { v = [\"ram.cranking=0\", \"ram.cranking=1\"], label = \"FACT\", src = \"x\" }", "machine.pats_state", "ram.cranking is written twice"),
     ] {
         refused(&with(body), field, reason);
     }
@@ -2161,9 +2165,12 @@ fn pats_obd_hlos_are_capabilities() {
     let l = parse(&caps("\"obd\"")).unwrap_or_else(|r| panic!("{r:?}"));
     assert!(l.profile.has(Capability::Obd));
     refused(&remove_key(&caps("\"obd\""), "self_test", "stored_codes"), "capability.obd", "self_test.code_table and self_test.stored_codes");
-    // hlos: the DUCE and HLOS registers in the machine's window map (the default has them).
-    assert!(parse(&caps("\"hlos\"")).unwrap_or_else(|r| panic!("{r:?}")).profile.has(Capability::Hlos));
-    let no_duce = format!("{}\n[machine]\nmmio = {{ v = [\"0x0C00..0x0C9F device\"], label = \"FACT\", src = \"x\" }}\n", caps("\"hlos\""));
+    // hlos: an EEC-V strategy, with the DUCE and HLOS registers in its machine's window map (the
+    // default map has them).
+    refused(&caps("\"hlos\""), "capability.hlos", "an EEC-V strategy");
+    let eecv_hlos = edit(&caps("\"hlos\""), "family = \"EEC-IV\"", "family = \"EEC-V\"");
+    assert!(parse(&eecv_hlos).unwrap_or_else(|r| panic!("{r:?}")).profile.has(Capability::Hlos));
+    let no_duce = format!("{eecv_hlos}\n[machine]\nmmio = {{ v = [\"0x0C00..0x0C9F device\"], label = \"FACT\", src = \"x\" }}\n");
     refused(&no_duce, "capability.hlos", "the DUCE and HLOS window");
     // pats: a route, the flag for routes state and switch, the switch for route switch, the held
     // writes exactly for route state.
@@ -2189,6 +2196,7 @@ fn pats_obd_hlos_are_capabilities() {
     );
     assert_eq!(parse(&state).unwrap_or_else(|r| panic!("{r:?}")).profile.pats.map(|p| p.route), Some(PatsRoute::State));
     refused(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }\noff = { v = 0, label = \"FACT\", src = \"x\" }"), "profile.pats", "go with route \"switch\"");
+    refused(&pats("route = { v = \"switch\", label = \"FACT\", src = \"x\" }\nimmobilised = \"ram.ect\"\nswitch = \"scalar.hphidres\"\noff = { v = 0, label = \"FACT\", src = \"x\" }"), "profile.pats.immobilised", "ram.ect is not a flag");
 }
 
 /// V4a: a member may give its file's bank order (a dump whose order detection cannot find);

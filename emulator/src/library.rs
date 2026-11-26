@@ -931,6 +931,25 @@ pub fn locate_probe(rom: Option<&Path>, probe: &Probe, lib: &dyn Library) -> Loc
     in_library(probe, lib)
 }
 
+/// The bank order a member gives the file whose sha256 is `sha` (a dump detection cannot order:
+/// ledger-format.md §4.2), with the ledger that gives it: the ledger beside `rom` first (as
+/// [`locate_probe`] reads it), then the library's.
+pub fn layout_for(rom: Option<&Path>, sha: &str, lib: &dyn Library, registry: &Registry) -> Option<(Arc<StrategyLedger>, crate::image::BankLayout)> {
+    let beside = rom.and_then(|rom| {
+        let dir = rom_dir(&std::path::absolute(rom).unwrap_or_else(|_| rom.to_path_buf()));
+        let (path, _) = beside_candidates(rom).into_iter().find(|(p, _)| p.is_file())?;
+        let at = if path.parent() == Some(dir.as_path()) { Where::Beside } else { Where::Library };
+        match read_beside(&path, at, lib).ok()? {
+            Strategy::Ledger(l) => {
+                let lay = l.members.iter().find(|m| m.sha256.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(sha))).and_then(|m| m.layout.clone())?;
+                Some((l, lay))
+            }
+            Strategy::Group(_) => None,
+        }
+    });
+    beside.or_else(|| registry.layout_for(sha))
+}
+
 fn in_library(probe: &Probe, lib: &dyn Library) -> Located {
     let found = probe.key.and_then(|k| lib.by_key(k)).map(Strategy::Ledger).or_else(|| lib.group_for(&probe.sha256, &probe.banks).map(Strategy::Group));
     found.map_or(Located::Unknown, |parent| Located::InLibrary { parent })

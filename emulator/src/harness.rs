@@ -427,6 +427,21 @@ mod tests {
         }))
     }
 
+    /// The fuel-pump monitor drives its own bit of its input port and leaves the others as
+    /// another input set them (it once wrote the whole port).
+    #[test]
+    fn fpm_drives_its_own_bit_only() {
+        let mut cpu = Cpu::new(Bus::new());
+        cpu.bus.set_input_port(0x0930, 0b0000_0101);
+        let mut b = BenchPlant::from_profile(bench(false));
+        cpu.bus.periph.lso = 1 << 7;
+        b.update(&mut cpu);
+        assert_eq!(cpu.bus.input_port(0x0930), 0b0000_1101, "pump on: bit 3 set, bits 0 and 2 kept");
+        cpu.bus.periph.lso = 0;
+        b.update(&mut cpu);
+        assert_eq!(cpu.bus.input_port(0x0930), 0b0000_0101, "pump off: bit 3 clear, the rest kept");
+    }
+
     /// F12 and the IDM heartbeat: the bench holds its rest-low lines low whatever drives them
     /// high, runs the IDM square wave on its pin (owning both), stops it when it leaves, and
     /// leaves the IDM pin alone with `idm` off (inside `EngineSim`). `koeo_inputs` sets the same

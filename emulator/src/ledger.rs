@@ -3799,6 +3799,7 @@ impl<'t> Walker<'t> {
                 let mut out = Vec::new();
                 for v in &a {
                     match v.as_str().ok_or_else(|| "each write is a string \"ram.<id>=<value>\"".to_string()).and_then(|s| parse_pats_write(s, ram)) {
+                        Ok(w) if out.iter().any(|o: &PatsWrite| o.ram == w.ram) => self.add("machine.pats_state", at("pats_state"), format!("ram.{} is written twice", w.ram)),
                         Ok(w) => out.push(w),
                         Err(e) => self.add("machine.pats_state", at("pats_state"), e),
                     }
@@ -5849,6 +5850,9 @@ impl<'t> Walker<'t> {
                     let state = *route == Some(PatsRoute::State);
                     need(self, c, state == !machine.pats_state.is_empty(), "machine.pats_state exactly when the route is \"state\"".into());
                     let immobilised = immobilised.as_deref().and_then(|id| ram.iter().find(|r| r.id == id)).cloned();
+                    if let Some(r) = immobilised.as_ref().filter(|r| !matches!(r.loc, RamLoc::Bit { .. } | RamLoc::Value { flag: true, .. })) {
+                        self.add("profile.pats.immobilised", *l, format!("ram.{} is not a flag (a bit, or a value read as a flag)", r.id));
+                    }
                     let off = match (s, off) {
                         (Some(s), Some(value)) => Some(PatsOff { switch: crate::addr::Addr { bank: s.bank, addr: s.addr.expect("checked") }, value: *value, balance: *balance }),
                         _ => None,
@@ -5864,6 +5868,18 @@ impl<'t> Walker<'t> {
         }
         if has(Capability::Hlos) {
             need(self, Capability::Hlos, machine.has_duce_hlos(), "the DUCE and HLOS window in machine.mmio".into());
+        }
+        // The 8065's own keys and capability on a strategy its catalogue entry calls EEC-IV.
+        if description.catalogue.as_ref().is_some_and(|c| c.family == "EEC-IV") {
+            let mline = self.section("machine").map_or(1, |(_, l)| l);
+            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some())] {
+                if set {
+                    self.add(format!("machine.{k}"), mline, format!("{k} is an 8065's, and the catalogue gives this strategy as EEC-IV"));
+                }
+            }
+            if has(Capability::Hlos) {
+                need(self, Capability::Hlos, false, "an EEC-V strategy (the DUCE is an 8065 machine's)".into());
+            }
         }
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats };
         Some(StrategyLedger {

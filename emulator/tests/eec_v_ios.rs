@@ -1073,3 +1073,20 @@ fn a_cart_answers_in_the_companion_window() {
         assert_eq!(cpu.bus.read65(a, Space::Data), cpu.bus.cart().and_then(|c| c.peek(a)).unwrap_or(v), "{a:04X}");
     }
 }
+
+/// V4a (review): the CART runs on an 8065's time: a byte the host sends over its UART is taken in
+/// while the machine runs, where before nothing stepped it (the 8061 tick alone advanced it).
+#[test]
+fn a_cart_runs_on_the_8065s_time() {
+    let Some(mut cpu) = machine(BBS4) else { return };
+    cpu.bus.attach_cart(0x0F00);
+    cpu.bus.cart_mut().unwrap().host_send_uart(&[0x55]);
+    assert_eq!(cpu.bus.cart().unwrap().host_uart_queued(), 1);
+    for _ in 0..400_000 {
+        if cpu.bus.cart().unwrap().host_uart_queued() == 0 {
+            break;
+        }
+        cpu.step();
+    }
+    assert_eq!(cpu.bus.cart().unwrap().host_uart_queued(), 0, "the byte went out on the line");
+}

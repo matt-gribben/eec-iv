@@ -747,13 +747,19 @@ impl Session {
         // gives its file (by sha256); the strategy found for it must then be that ledger.
         let mut supplier = None;
         let mut layout = layout;
-        if layout.is_none() && matches!(crate::image::classify(&bytes), Err(crate::image::LoadError::NeedsBankMap { .. })) {
-            if let Some((l, lay)) = self.registry().layout_for(&crate::sha256::hex(&bytes)) {
+        let cpu = match crate::machine_with_layout(&bytes, layout.as_ref()) {
+            Ok(cpu) => cpu,
+            Err(e) if layout.is_none() && matches!(crate::image::classify(&bytes), Err(crate::image::LoadError::NeedsBankMap { .. })) => {
+                let registry = self.registry();
+                let file = self.base.as_deref().map_or_else(|| PathBuf::from(&path), |b| b.join(&path));
+                let (l, lay) = library::layout_for(Some(&file), &crate::sha256::hex(&bytes), &library::RegistryLibrary(registry.clone()), &registry).ok_or_else(|| format!("cannot load {name}: {e}"))?;
+                let cpu = crate::machine_with_layout(&bytes, Some(&lay)).map_err(|e| format!("cannot load {name}: {e}"))?;
                 supplier = Some(l);
                 layout = Some(lay);
+                cpu
             }
-        }
-        let cpu = crate::machine_with_layout(&bytes, layout.as_ref()).map_err(|e| format!("cannot load {name}: {e}"))?;
+            Err(e) => return Err(format!("cannot load {name}: {e}")),
+        };
         // Bus::load_rom's mapping (`ImageInfo::slots`): a 64K file maps whole (its first 8K is
         // under RAM and is not used); anything up to 56K maps at 0x2000; a 56K file with a short
         // trailer maps its first 56K; a multi-bank 8065 file holds each bank's 0x2000 upwards in

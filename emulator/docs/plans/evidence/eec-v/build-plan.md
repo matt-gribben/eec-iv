@@ -2188,6 +2188,15 @@ format before it was built:
   KAM range (`Kam` replaces `RangeInclusive`).
 - **Shots:** the README ends at 151 after boost, so this plan's V4 shots move up by 24 (D17): 128-129
   become 152-153, owed to the macOS harness.
+- **Fable's review of the build, fixed:** the CART now runs on an 8065's time (`Ext65::tick`
+  advances it; its interrupt raises source 17, the companion's INT line, INFERENCE), where only the
+  8061 tick stepped it; `dcl_attach` also needs a companion window in the machine's map; a member's
+  bank order is found beside the ROM first, then in the library (`library::layout_for`), and only
+  after the load fails (no second classification); the register file 0x0024-0x03FF skips the window
+  lookup; `[profile.pats] immobilised` must be a flag and `pats_state` writes each entry once;
+  `lsi_model`, `mmio` and `hlos` are refused on a strategy the catalogue gives as EEC-IV. Tests
+  added: `a_cart_runs_on_the_8065s_time`, `a_ledgers_machine_keys_apply_at_load_and_survive_a_reset`,
+  `a_bank_map_from_another_strategy_is_refused`, `fpm_drives_its_own_bit_only`.
 
 - **Goal.** The EEC-V profile fields eec-v.md V4 lists, in the format and the gates.
 - **Files and symbols.**

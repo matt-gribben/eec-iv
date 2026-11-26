@@ -650,6 +650,16 @@ impl Ext65 {
         // The pins and generators outside the chip (D5's handover is complete: the 8061 timer,
         // FIFO, A/D and HSO file stay idle on an 8065).
         periph.tick_io(states);
+        // A CART in the companion window ([dcl] page 0x0F00) runs on the machine's time; its
+        // interrupt reaches the controller as the external INT line's (source 17, the companion's
+        // priority-17 interrupt: eec-v.md §3.7, INFERENCE for the CART on this path).
+        if let Some(c) = periph.cart.as_deref_mut() {
+            let mut int = 0u8;
+            c.advance(periph.states, periph.states_per_second, &mut int);
+            if int != 0 {
+                self.irq.raise(17);
+            }
+        }
         self.hsi_drain(periph);
         self.hlos.tick(states as u64);
         // The A/D: each conversion reads its input at its end, through `ad_sample` (D3).
@@ -981,7 +991,9 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_read8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
-            0x0024..=0x1FFF => match self.x65().windows.at(addr).map(|w| (w.kind, w.fill)) {
+            // The register file never holds a window (WINDOW_SPACE starts at 0x0400).
+            0x0024..=0x03FF => self.mem[addr as usize],
+            0x0400..=0x1FFF => match self.x65().windows.at(addr).map(|w| (w.kind, w.fill)) {
                 Some(w) => {
                     *self.x65m().stats.windows.entry((addr, false)).or_default() += 1;
                     // A CART on the companion's page answers for its registers.
@@ -1038,7 +1050,7 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_write8(addr as u8, v),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
-            0x0024..=0x1FFF if self.x65().windows.at(addr).is_some() => {
+            0x0400..=0x1FFF if self.x65().windows.at(addr).is_some() => {
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
                 if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::Companion) && self.periph.cart.as_deref_mut().is_some_and(|c| c.cpu_write(addr, v)) {
                     return;
@@ -1092,7 +1104,8 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_peek8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
-            0x0024..=0x1FFF => match self.x65().windows.at(addr) {
+            0x0024..=0x03FF => self.mem[addr as usize],
+            0x0400..=0x1FFF => match self.x65().windows.at(addr) {
                 Some(w) if w.kind == WindowKind::Companion && self.periph.cart.as_deref().and_then(|c| c.peek(addr)).is_some() => self.periph.cart.as_deref().and_then(|c| c.peek(addr)).expect("checked"),
                 Some(w) => self.window_peek(addr, (w.kind, w.fill)),
                 None => self.mem[addr as usize],

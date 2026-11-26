@@ -372,6 +372,9 @@ impl Session {
         // The CART's page is the machine's: 0x0900 on an 8061, the companion window on an 8065.
         let want = if self.st().cpu.bus.x65.is_some() { 0x0F00 } else { 0x0900 };
         check(p.page == want, || format!("dcl_attach: the profile's CART page 0x{:04X} is not this machine's (0x{want:04X})", p.page))?;
+        // On an 8065 the CART answers through the companion window, which a ledger's map may drop.
+        let companion = self.st().cpu.bus.x65.as_deref().is_none_or(|x| x.windows().at(p.page).is_some_and(|w| w.kind == crate::bus65::WindowKind::Companion));
+        check(companion, || format!("dcl_attach: this machine's window map has no companion window at 0x{:04X}", p.page))?;
         self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
         // The self-test line open from power-on (the profile's `sti`), unless the user set that
         // input: command 25 stands in for the line, and a line the strategy reads as a request
