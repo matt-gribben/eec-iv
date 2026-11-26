@@ -611,6 +611,7 @@ impl Session {
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
+            Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
             Command::Log => Ok(self.log_value()),
             Command::DclAttach => self.dcl_attach(),
@@ -1548,6 +1549,24 @@ impl Session {
             })
             .collect();
         Ok(map([("blocks", Value::List(blocks))]))
+    }
+
+    /// The `stored_codes` command: the codes the strategy keeps in RAM, by its ledger's code table
+    /// (EEC-V V4f).
+    // Gate: CONSUMERS[obd] "session stored_codes".
+    fn stored_codes_cmd(&self) -> Result<Value, SessionError> {
+        let codes = self.stored_codes().ok_or(SessionError::Lacks { what: "stored_codes", cap: Capability::Obd })?;
+        let list = codes.into_iter().map(|c| map([("index", c.index.into()), ("code", c.code.into())])).collect();
+        Ok(map([("codes", Value::List(list))]))
+    }
+
+    /// The codes the strategy keeps in RAM, read through its ledger's `[self_test]` code table;
+    /// `None` without the `obd` capability. An unpowered module keeps its KAM, so they are read
+    /// whatever the key.
+    pub fn stored_codes(&self) -> Option<Vec<crate::ledger::StoredCode>> {
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        let obd = image.ledger.as_ref().filter(|l| l.profile.has(Capability::Obd))?.profile.obd.as_ref()?;
+        Some(obd.read(&state.cpu))
     }
 
     // -------------------------------------------------------------------------- routines

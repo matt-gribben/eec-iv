@@ -35,11 +35,13 @@ pub enum Control {
     Pats,
     /// The HLOS lamps and the "HLOS writes stopped" fault switch (EEC-V V4e).
     Hlos,
+    /// The stored codes read from RAM in Codes (EEC-V V4f).
+    Obd,
 }
 
 impl Control {
     #[cfg(test)]
-    pub const ALL: [Control; 13] = [
+    pub const ALL: [Control; 14] = [
         Control::VehicleBench,
         Control::VehicleEngine,
         Control::Start,
@@ -53,12 +55,14 @@ impl Control {
         Control::KeySwitch,
         Control::Pats,
         Control::Hlos,
+        Control::Obd,
     ];
 
-    /// A control of an EEC-V capability (PATS, HLOS), which no EEC-IV strategy declares.
+    /// A control of a capability only EEC-V ledgers declare so far (PATS, HLOS, OBD), which no
+    /// EEC-IV reference ledger has.
     #[cfg(test)]
     pub fn eec_v(self) -> bool {
-        matches!(self, Control::Pats | Control::Hlos)
+        matches!(self, Control::Pats | Control::Hlos | Control::Obd)
     }
 
     /// The capability the control needs.
@@ -71,6 +75,7 @@ impl Control {
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => Capability::SelfTest,
             Control::Pats => Capability::Pats,
             Control::Hlos => Capability::Hlos,
+            Control::Obd => Capability::Obd,
         }
     }
 }
@@ -259,6 +264,7 @@ mod tests {
             Control::Codes | Control::RunKoeo | Control::RunKoer | Control::StiSwitch => "No self-test profile for this strategy",
             Control::Pats => "No immobiliser profile for this strategy",
             Control::Hlos => "No limp-home profile for this strategy",
+            Control::Obd => "No stored-code table for this strategy",
         };
         let gufb = &crate::test_library::gufb().profile;
         for c in Control::ALL {
@@ -266,7 +272,7 @@ mod tests {
             assert_eq!(gate(c, false, false, None), Err(UNKNOWN_STRATEGY), "{c:?}");
             // GUFB (EEC-IV) has every control's capability but PATS and HLOS (EEC-V's), which it
             // names first.
-            let eecv = matches!(c, Control::Pats | Control::Hlos);
+            let eecv = c.eec_v();
             assert_eq!(gate(c, false, true, Some(gufb)), Err(if eecv { want(c) } else { UNKNOWN_STRATEGY }), "{c:?}");
             assert_eq!(gate(c, true, true, Some(gufb)), if eecv { Err(want(c)) } else { Ok(()) }, "{c:?}");
             // A matched strategy with no profile (an EEC-V group) names the capability.

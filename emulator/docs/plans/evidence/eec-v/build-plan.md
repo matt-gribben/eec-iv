@@ -2517,6 +2517,28 @@ Built on `eecv-v4` (2026-11-26), on Fable's design review. What was built, and t
 
 ### V4f. D1 codes from RAM; V4.4
 
+Built on `eecv-v4` (2026-11-26), on V4-R item 6's trace
+(`research/05-hardware-io/boards/eec-v/stored-codes-v4r.md`, a Fable research pass with runs):
+- **The model.** All three images keep one 2-byte record per code-table entry, in table order,
+  one bit of its first byte meaning stored; the tables are OBD-II words. `[self_test]` gains
+  `stored_layout` (`bits`, GUFB's and the default; `records`), `stored_record_bytes`,
+  `stored_mask` and `code_format` (`decimal`, the default; `obd2`); `Profile::obd`
+  (`ledger::StoredCodes`) is built with `Capability::Obd`, apart from the self-test profile (an
+  EEC-V strategy has no STO), and its `read` gives the stored codes. A third code source beside
+  STO: session `stored_codes`, eec-bench, the Codes section's Stored row (gated on `Control::Obd`,
+  shown whatever the self-test).
+- **Ledgers.** FTE1 (table 1:5942, 184 entries, the end INFERENCE; records 0x0900-0x0A6F, mask
+  0x20), NGIC9 (1:80A8, 102 entries; 0x0490-0x055B, mask 0x02) and RZAU1 / CBR2 (1:8CD2, 225;
+  0x0900-0x0AC1, 0x20) declare `obd`. GUFB keeps none: its bit order is open.
+- **Tests** (`tests/eec_v_codes.rs`): NGIC9A5 ECT at the top rail stores P0118 in 20 s; FTE1 marks it
+  pending in the first cycle and stores it in the second (the session carries the record RAM across
+  a reset as KAM would: no `[profile] kam` yet), P1000 at once; CBR2 stores B1602, B1213, B1342 and
+  P1000 from blank KAM with no input (its analogue inputs come through the expander converter, so no
+  sensor fault: a change from "a sensor open" for that image). Each test reads the code through the
+  strategy's own table word. `stored_codes_need_obd`, `stored_codes_layout_and_format`.
+- **The MIL**: these images have no self-test profile, so no MIL row (the mapping of MIL to codes is
+  open); the Stored row stands without it.
+
 - **Goal.** D1 reads stored codes from the profile's code table (`[self_test] code_table`/
   `stored_codes`, E4 S3's keys), a third code source beside E4's `sto_line` LSO and HSO.
 - **Files and symbols.** `SelfTestProfile` gains the RAM source (after E4); session and UI read it;

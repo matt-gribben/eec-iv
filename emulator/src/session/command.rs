@@ -121,6 +121,9 @@ pub enum Command {
     /// The "HLOS writes stopped" fault: the DUCE drops the strategy's HLOS count writes, so it
     /// enters HLOS (EEC-V V4e, D15). Needs the `hlos` capability; a reset keeps it.
     StopHlosWrites { on: bool },
+    /// The codes the strategy has stored, read from its RAM through the ledger's code table
+    /// (`Capability::Obd`, EEC-V V4f).
+    StoredCodes,
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
     /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
@@ -300,6 +303,7 @@ impl Command {
             | Command::Definition
             | Command::Readings
             | Command::Codes
+            | Command::StoredCodes
             | Command::Log
             | Command::DclAttach
             | Command::DclDetach
@@ -518,6 +522,7 @@ impl Command {
             | Command::Disassemble { .. }
             | Command::Readings
             | Command::Codes
+            | Command::StoredCodes
             | Command::Log
             | Command::Phase { .. }
             | Command::DclFrames { .. } => false,
@@ -571,6 +576,7 @@ impl Command {
             Command::SetLsi { .. } => "set_lsi",
             Command::SetTransponder { .. } => "set_transponder",
             Command::StopHlosWrites { .. } => "stop_hlos_writes",
+            Command::StoredCodes => "stored_codes",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
             Command::Inputs => "inputs",

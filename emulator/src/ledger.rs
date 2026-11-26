@@ -145,7 +145,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     // info), Hlos since V4e (the fault and the lamps; the plant's limp-home is the DUCE's own,
     // whatever the ledger); Obd from V4f (stored codes).
     (Capability::Pats, &["session pats route", "ui PATS lamp", "ui key transponder"]),
-    (Capability::Obd, &[]),
+    (Capability::Obd, &["session stored_codes", "ui stored codes"]),
     (Capability::Hlos, &["session stop_hlos_writes", "ui HLOS lamp", "ui HLOS writes stopped"]),
 ];
 
@@ -1628,6 +1628,92 @@ pub struct Profile {
     pub dcl: Option<DclProfile>,
     /// The immobiliser and its route (`Capability::Pats`).
     pub pats: Option<PatsProfile>,
+    /// The stored codes in RAM (`Capability::Obd`, EEC-V V4f).
+    pub obd: Option<StoredCodes>,
+}
+
+/// Where a strategy keeps its stored trouble codes (`Capability::Obd`, EEC-V V4f): its code
+/// table (a calibration array, one code per entry), the RAM that marks which entries are stored,
+/// how that RAM is laid out and how a table entry reads as a code
+/// (research/05-hardware-io/boards/eec-v/stored-codes-v4r.md).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoredCodes {
+    pub table: ScalarEntry,
+    pub ram: RamEntry,
+    pub layout: StoredLayout,
+    pub format: CodeFormat,
+}
+
+/// How the stored-code RAM marks an entry of the code table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoredLayout {
+    /// One bit per entry, entry `n` at bit `n % 8` of byte `n / 8` (GUFB's KAM bytes).
+    Bits,
+    /// One record of `bytes` bytes per entry, in table order; the entry is stored when its first
+    /// byte has a bit of `mask` set (FTE1 and CBR2: 2 bytes, 0x20; NGIC9A5: 2 bytes, 0x02).
+    Records { bytes: u8, mask: u8 },
+}
+
+/// How a code-table entry reads as a code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeFormat {
+    /// A byte, the code in decimal (EEC-IV: 81 is code 81).
+    Decimal,
+    /// A word, an OBD-II code: bits 15-14 the letter (P, C, B, U), then four hex digits of which
+    /// the first is two bits (0x0117 = P0117, 0x9602 = B1602).
+    Obd2,
+}
+
+impl CodeFormat {
+    pub fn name(self) -> &'static str {
+        match self {
+            CodeFormat::Decimal => "decimal",
+            CodeFormat::Obd2 => "obd2",
+        }
+    }
+
+    /// The code an entry holds, `None` for an empty one (0, or all ones).
+    pub fn code(self, v: u16) -> Option<String> {
+        match self {
+            CodeFormat::Decimal if v == 0 || v == 0xFF => None,
+            CodeFormat::Decimal => Some(v.to_string()),
+            CodeFormat::Obd2 if v == 0 || v == 0xFFFF => None,
+            CodeFormat::Obd2 => Some(format!("{}{}{:03X}", ['P', 'C', 'B', 'U'][(v >> 14) as usize], (v >> 12) & 3, v & 0x0FFF)),
+        }
+    }
+}
+
+/// One stored code: its entry in the code table and the code.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredCode {
+    pub index: usize,
+    pub code: String,
+}
+
+impl StoredCodes {
+    /// The entry width the format reads.
+    fn entry_width(&self) -> u16 {
+        match self.format {
+            CodeFormat::Decimal => 1,
+            CodeFormat::Obd2 => 2,
+        }
+    }
+
+    /// The codes stored now: each entry of the table its RAM marks, in table order, read from
+    /// the image (the table) and RAM (the marks).
+    pub fn read(&self, cpu: &Cpu) -> Vec<StoredCode> {
+        let (Some(at), RamLoc::Value { addr: ram, .. }) = (self.table.at(), &self.ram.loc) else { return Vec::new() };
+        let w = self.entry_width();
+        let entry = |i: usize| -> u16 {
+            let a = at.offset(i as u16 * w);
+            if w == 1 { u16::from(cpu.bus.rom_at(a)) } else { u16::from_le_bytes([cpu.bus.rom_at(a), cpu.bus.rom_at(a.offset(1))]) }
+        };
+        let marked = |i: usize| match self.layout {
+            StoredLayout::Bits => cpu.bus.peek8(ram.wrapping_add((i / 8) as u16)) >> (i % 8) & 1 == 1,
+            StoredLayout::Records { bytes, mask } => cpu.bus.peek8(ram.wrapping_add((i * bytes as usize) as u16)) & mask != 0,
+        };
+        (0..self.table.count.max(1)).filter(|&i| marked(i)).filter_map(|i| self.format.code(entry(i)).map(|code| StoredCode { index: i, code })).collect()
+    }
 }
 
 /// `[profile.pats]`: how the strategy immobilises and which route stands in for a valid key
@@ -4887,7 +4973,7 @@ impl<'t> Walker<'t> {
         let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "vip", "fast_digit_order"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "code_format", "vip", "fast_digit_order"], false);
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -4902,6 +4988,25 @@ impl<'t> Walker<'t> {
         let st_code_table = st_ref(self, "code_table", "scalar");
         let st_stored = st_ref(self, "stored_codes", "ram");
         let st_vip = st_ref(self, "vip", "ram");
+        // The stored codes' layout and format (EEC-V V4f): bits and decimal unless given.
+        let st_str = |w: &mut Walker, key: &str, allowed: &[&str]| -> Option<String> {
+            let v = w.field("self_test", stt, stline, key, false)?.v.as_ref().and_then(Value::as_str).map(str::to_string);
+            match v {
+                Some(v) if allowed.contains(&v.as_str()) => Some(v),
+                _ => {
+                    w.add(format!("self_test.{key}"), line_of(stt, key).unwrap_or(stline), format!("v is one of {}", allowed.join(", ")));
+                    None
+                }
+            }
+        };
+        let st_layout = st_str(self, "stored_layout", &["bits", "records"]);
+        let st_format = st_str(self, "code_format", &["decimal", "obd2"]);
+        let st_record_bytes = if stt.get("stored_record_bytes").is_some() { self.field_int("self_test", stt, stline, "stored_record_bytes", 1, 8) } else { None };
+        let st_mask = if stt.get("stored_mask").is_some() { self.field_int("self_test", stt, stline, "stored_mask", 1, 255) } else { None };
+        let records = st_layout.as_deref() == Some("records");
+        if records != (st_record_bytes.is_some() && st_mask.is_some()) || st_record_bytes.is_some() != st_mask.is_some() {
+            self.add("self_test.stored_layout", line_of(stt, "stored_layout").unwrap_or(stline), "stored_record_bytes and stored_mask go with stored_layout \"records\", both of them");
+        }
         let st_sti_counts = if stt.get("sti_grounded_counts").is_some() { self.field_int("self_test", stt, stline, "sti_grounded_counts", 0, 1023) } else { None };
         // The fast block's digit order: a permutation of 1, 2, 3.
         let st_order: Option<[u8; 3]> = match self.field("self_test", stt, stline, "fast_digit_order", false) {
@@ -5865,9 +5970,40 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
-        if has(Capability::Obd) {
-            need(self, Capability::Obd, st_code_table.is_some() && st_stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
-        }
+        // The stored codes (EEC-V V4f): the table's entries are bytes for decimal codes, words for
+        // OBD-II ones; the RAM covers every entry (a bit, or a record, each).
+        let obd = if has(Capability::Obd) {
+            let c = Capability::Obd;
+            need(self, c, st_code_table.is_some() && st_stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
+            let table = st_code_table.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i)).cloned();
+            let ram_e = st_stored.as_deref().and_then(|i| ram.iter().find(|r| r.id == i)).cloned();
+            let format = if st_format.as_deref() == Some("obd2") { CodeFormat::Obd2 } else { CodeFormat::Decimal };
+            let layout = match (st_record_bytes, st_mask) {
+                (Some(b), Some(m)) if records => StoredLayout::Records { bytes: b as u8, mask: m as u8 },
+                _ => StoredLayout::Bits,
+            };
+            match (table, ram_e) {
+                (Some(table), Some(ram_e)) => {
+                    let want_width = if format == CodeFormat::Obd2 { Width::Word } else { Width::Byte };
+                    need(self, c, table.addr.is_some() && table.width == Some(want_width), format!("self_test.code_table naming a {} array with an address (code_format {})", if want_width == Width::Word { "word" } else { "byte" }, format.name()));
+                    let bytes = match &ram_e.loc {
+                        RamLoc::Value { width: Width::Byte, .. } => Some(ram_e.count.max(1)),
+                        RamLoc::Value { width: Width::Word, .. } => Some(2 * ram_e.count.max(1)),
+                        _ => None,
+                    };
+                    let entries = table.count.max(1);
+                    let needs = match layout {
+                        StoredLayout::Bits => entries.div_ceil(8),
+                        StoredLayout::Records { bytes, .. } => entries * bytes as usize,
+                    };
+                    need(self, c, bytes.is_some_and(|b| b >= needs), format!("self_test.stored_codes naming a byte or word array of at least {needs} bytes (one {} for each of the table's {entries} entries)", if layout == StoredLayout::Bits { "bit" } else { "record" }));
+                    Some(StoredCodes { table, ram: ram_e, layout, format })
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
         if has(Capability::Hlos) {
             need(self, Capability::Hlos, machine.has_duce_hlos(), "the DUCE and HLOS window in machine.mmio".into());
         }
@@ -5883,7 +6019,7 @@ impl<'t> Walker<'t> {
                 need(self, Capability::Hlos, false, "an EEC-V strategy (the DUCE is an 8065 machine's)".into());
             }
         }
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd };
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {

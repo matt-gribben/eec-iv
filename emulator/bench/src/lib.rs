@@ -145,6 +145,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("transponder", "valid, none or wrong", Required, "valid (the default)")],
     },
     CommandSpec {
+        name: "stored_codes",
+        about: "The codes the strategy keeps in RAM, read through its ledger's code table (needs the obd capability).",
+        fields: &[],
+    },
+    CommandSpec {
         name: "stop_hlos_writes",
         about: "The DUCE drops the strategy's HLOS count writes, so it enters limp-home (needs the hlos capability; a reset keeps it).",
         fields: &[f("on", "true or false", Required, "true stops the writes, false lets them through")],
@@ -731,6 +736,7 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "set_ad" => Command::SetAd { channel: a.req("channel", |v| ranged(v, 0, 15))?, counts: a.req("counts", |v| ranged(v, 0, 1023))? },
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
         "stop_hlos_writes" => Command::StopHlosWrites { on: a.req("on", boolean)? },
+        "stored_codes" => Command::StoredCodes,
         "set_transponder" => Command::SetTransponder {
             transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
         },

@@ -2167,6 +2167,30 @@ fn several_kam_ranges() {
 
 /// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it
 /// needs and is refused without it.
+/// V4f: the stored codes' layout and format. GUFB's are bits and decimal codes (the defaults);
+/// `records` takes its record size and stored mask, both; OBD-II codes need a word table, and the
+/// RAM must cover every entry.
+#[test]
+fn stored_codes_layout_and_format() {
+    use eec_emu::ledger::{CodeFormat, StoredLayout};
+    let caps = edit(text(), "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"obd\"]");
+    let obd = |l: &StrategyLedger| l.profile.obd.clone().expect("obd");
+    let g = obd(&parse(&caps).unwrap_or_else(|r| panic!("{r:?}")));
+    assert_eq!((g.layout, g.format, g.table.count, g.ram.count), (StoredLayout::Bits, CodeFormat::Decimal, 40, 5));
+    let st = |extra: &str| edit(&caps, "stored_codes = \"ram.stored_codes\"\n", &format!("stored_codes = \"ram.stored_codes\"\n{extra}\n"));
+    let records = st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }\nstored_record_bytes = { v = 1, label = \"FACT\", src = \"x\" }\nstored_mask = { v = 0x20, label = \"FACT\", src = \"x\" }");
+    refused(&records, "capability.obd", "at least 40 bytes (one record for each of the table's 40 entries)");
+    refused(&st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "both of them");
+    refused(&st("stored_mask = { v = 1, label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "go with stored_layout \"records\"");
+    refused(&st("stored_layout = { v = \"fifo\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "v is one of bits, records");
+    refused(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "capability.obd", "a word array with an address (code_format obd2)");
+    // OBD-II words: the letter from bits 15-14, the first digit from bits 13-12.
+    for (w, code) in [(0x0117, Some("P0117")), (0x9602, Some("B1602")), (0xD451, Some("U1451")), (0x4300, Some("C0300")), (0x1000, Some("P1000")), (0, None), (0xFFFF, None)] {
+        assert_eq!(CodeFormat::Obd2.code(w).as_deref(), code, "{w:04X}");
+    }
+    assert_eq!((CodeFormat::Decimal.code(81).as_deref(), CodeFormat::Decimal.code(0)), (Some("81"), None));
+}
+
 #[test]
 fn pats_obd_hlos_are_capabilities() {
     use eec_emu::ledger::PatsRoute;

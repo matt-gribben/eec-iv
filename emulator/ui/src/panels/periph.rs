@@ -128,7 +128,7 @@ impl EecApp {
         // every field shows NO_VALUE and the header carries the tooltip.
         let off = self.machine.gate(crate::gates::Control::Codes).err().filter(|_| has_rom);
         let header = theme::section_tip("Trouble codes", "codes-header", glossary::with("codes.Trouble codes", off.unwrap_or("")));
-        let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil()).child(header);
+        let mut panel = v_flex().gap_1().w_full().child(buttons).children(self.render_mil()).child(header).child(self.render_stored(has_rom));
         if off.is_some() {
             return panel.children(CODE_CLASSES.map(|label| {
                 h_flex()
@@ -160,6 +160,27 @@ impl EecApp {
             );
         }
         panel
+    }
+
+    /// The Stored row (EEC-V V4f): the codes the strategy keeps in RAM, through its ledger's code
+    /// table, whatever the self-test; disabled with the reason without the OBD capability.
+    // Gate: CONSUMERS[obd] "ui stored codes".
+    fn render_stored(&self, has_rom: bool) -> Stateful<Div> {
+        let gate = self.machine.gate(crate::gates::Control::Obd);
+        let codes = gate.ok().and_then(|_| self.machine.stored_codes());
+        let text = match &codes {
+            Some(c) if c.is_empty() => "None".to_string(),
+            Some(c) => c.iter().map(|c| c.code.as_str()).collect::<Vec<_>>().join(" "),
+            None => NO_VALUE.to_string(),
+        };
+        let about = glossary::with("codes.Stored", gate.err().filter(|_| has_rom).unwrap_or(""));
+        h_flex()
+            .id("codes-stored")
+            .gap_2()
+            .when(codes.is_none(), |d| d.opacity(theme::DISABLED_ALPHA))
+            .child(div().w(px(CODE_LABEL_W)).flex_none().font_weight(FontWeight::SEMIBOLD).child("Stored"))
+            .child(div().flex_1().min_w_0().font_family(theme::mono()).child(text))
+            .tooltip(theme::tip(about))
     }
 
     /// The MIL row: the self-test profile's lamp bit; gated, off and `--` with the reason; for a

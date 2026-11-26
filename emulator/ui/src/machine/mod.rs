@@ -385,6 +385,11 @@ impl Machine {
         Ok(())
     }
 
+    /// The codes the strategy keeps in RAM (EEC-V V4f); `None` without the OBD capability.
+    pub fn stored_codes(&self) -> Option<Vec<eec_emu::ledger::StoredCode>> {
+        self.session.stored_codes()
+    }
+
     /// The DUCE's HLOS state on an 8065: (entered, the write fault on); `None` on an 8061 or with
     /// no ROM.
     pub fn hlos(&self) -> Option<(bool, bool)> {
