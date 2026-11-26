@@ -128,6 +128,8 @@ struct EngineSnap {
     stoich: f64,
     /// The engine breathes through a charger (the MAP dial's wider scale).
     charged: bool,
+    /// The busiest injector's duty over the last engine cycle, 0-1.
+    inj_duty: f64,
 }
 
 impl Instruments {
@@ -247,6 +249,7 @@ impl Instruments {
             ign_los: e.ignition_status().los,
             stoich: e.cfg.stoich,
             charged: e.out.boost.is_some(),
+            inj_duty: e.out.inj_duty,
         });
         let ledger = m.ledger.as_ref();
         // Gate: CONSUMERS[dashboard] "ui Dashboard".
@@ -523,20 +526,23 @@ fn dial_off(g: Gauge, i: usize, why: &'static str, t: &Tokens) -> Stateful<Div> 
     theme::probe(g.render(t).id(("dial", i)).tooltip(theme::tip(about)).opacity(theme::DISABLED_ALPHA), "@dash-map")
 }
 
-/// The boost solenoid's duty as a read-only bar (`[readings] boost_duty`), under the solenoid's
-/// display name; `off` (dimmed, `--`, [`crate::gates::NO_READING`]) where the profile maps none.
-fn duty_bar(name: Option<&str>, duty_pct: Option<f64>, off: bool, t: &Tokens) -> Stateful<Div> {
-    let label = name.unwrap_or("Boost solenoid").to_string();
-    let about = if off { glossary::with("dash.Boost solenoid", crate::gates::NO_READING) } else { glossary::text("dash.Boost solenoid").to_string() };
+/// Where the injector duty bar turns to the warning colour, %: past it an injector has little of
+/// the cycle left to close in, and near 100 % it is held open (static) and meters no more fuel.
+pub(crate) const INJ_DUTY_WARN: f64 = 85.0;
+
+/// A duty as a read-only bar tile: `label`, its value in % (`--` with none) and a bar, the bar in
+/// the warning colour from `warn_from` %, `about` in its tooltip.
+fn bar_tile(id: &'static str, label: String, about: String, duty_pct: Option<f64>, warn_from: Option<f64>, t: &Tokens) -> Stateful<Div> {
     let share = duty_pct.unwrap_or(0.0).clamp(0.0, 100.0) as f32 / 100.0;
+    let warn = duty_pct.zip(warn_from).is_some_and(|(d, w)| d >= w);
     let bar = div()
         .w_full()
         .h(px(6.))
         .rounded(px(3.))
         .bg(t.c.surface)
-        .child(div().h_full().w(relative(share)).rounded(px(3.)).bg(t.c.accent));
-    let d = v_flex()
-        .id("dash-duty")
+        .child(div().h_full().w(relative(share)).rounded(px(3.)).bg(if warn { t.c.warn } else { t.c.accent }));
+    v_flex()
+        .id(id)
         .tooltip(theme::tip(about))
         .relative()
         .w(px(108.))
@@ -547,8 +553,23 @@ fn duty_bar(name: Option<&str>, duty_pct: Option<f64>, off: bool, t: &Tokens) ->
         .child(div().text_size(px(t.t_note)).text_color(t.c.muted).overflow_hidden().whitespace_nowrap().child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(duty_pct.map_or(NO_VALUE.to_string(), |d| format!("{d:.0} %"))))
         .child(bar)
-        .children(theme::bevel(theme::Frame::Sunken));
+        .children(theme::bevel(theme::Frame::Sunken))
+}
+
+/// The boost solenoid's duty as a read-only bar (`[readings] boost_duty`), under the solenoid's
+/// display name; `off` (dimmed, `--`, [`crate::gates::NO_READING`]) where the profile maps none.
+fn duty_bar(name: Option<&str>, duty_pct: Option<f64>, off: bool, t: &Tokens) -> Stateful<Div> {
+    let label = name.unwrap_or("Boost solenoid").to_string();
+    let about = if off { glossary::with("dash.Boost solenoid", crate::gates::NO_READING) } else { glossary::text("dash.Boost solenoid").to_string() };
+    let d = bar_tile("dash-duty", label, about, duty_pct, None, t);
     theme::probe(if off { d.opacity(theme::DISABLED_ALPHA) } else { d }, "@dash-duty")
+}
+
+/// The injector duty bar: the busiest injector's open share of the engine cycle, measured on the
+/// engine's injector pins (none without the engine), the bar in the warning colour from
+/// [`INJ_DUTY_WARN`].
+fn inj_duty_bar(duty_pct: Option<f64>, t: &Tokens) -> Stateful<Div> {
+    theme::probe(bar_tile("dash-inj-duty", "Injector duty".into(), glossary::text("dash.Injector duty").to_string(), duty_pct, Some(INJ_DUTY_WARN), t), "@dash-inj-duty")
 }
 
 /// What the dials show, from the engine (when it is the vehicle) or the ECU.
@@ -588,10 +609,10 @@ const DASH_ROW_GAP: f32 = 12.0;
 pub(crate) const INS_TABS_H: f32 = 30.0;
 
 /// The centre column's height at most, px, in the type of `t`: the gear line, then its tiles (108
-/// px wide, two to a row of the 250 px column: Injector PW, MAF, Target AFR, ACT and the boost
-/// solenoid's duty bar, so three rows), each a note line over a display line in 4 px padding,
-/// the duty tile's 6 px bar and its 4 px gap beneath, 8 px between rows (gap_2) and 4 px
-/// between tiles in a row (gap_1).
+/// px wide, two to a row of the 250 px column: Injector PW, MAF, Target AFR, ACT, then the
+/// injector duty and boost solenoid duty bars, so three rows), each a note line over a display
+/// line in 4 px padding, a duty tile's 6 px bar and its 4 px gap beneath, 8 px between rows
+/// (gap_2) and 4 px between tiles in a row (gap_1).
 #[cfg(test)]
 pub(crate) fn centre_h(t: &Tokens) -> f32 {
     let line = |px: f32| px * 1.25;
@@ -786,6 +807,7 @@ impl Instruments {
                         Err(why) => readout_off("Target AFR", why, t),
                     })
                     .child(readout("ACT", fmt(r.map(|r| r.act_f), &|v| units::temp_f().show(v, 0)), t))
+                    .child(inj_duty_bar(e.map(|e| e.inj_duty * 100.0), t))
                     .child(duty_bar(s.solenoid.as_deref(), r.and_then(|r| r.boost_duty), duty_off.is_some(), t)),
             );
         v_flex()

@@ -628,6 +628,7 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
     let second = vec![
         own("Torque", &|e| shown(units::torque_nm(), e.state.torque_nm, 0)),
         own("Fuel", &|e| shown(units::mass_gps(), e.state.fuel_gps, 2)),
+        own("Injector duty", &|e| format!("{:.0} %", e.out.inj_duty * 100.0)),
         own("EGO", &|e| format!("{} V", e.state.ego_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / "))),
         own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),

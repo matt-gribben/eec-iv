@@ -563,6 +563,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.Spark", "Spark advance\nDegrees before top dead centre."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
     ("readout.Injector PW", "Injector pulse width\nHow long each injector is held open."),
+    // emulator/src/engine.rs (EngineOutputs::inj_duty)
+    ("readout.Injector duty", "Injector duty\nThe busiest injector's open share of the engine cycle."),
     // 05-hardware-io/engine-sim-a9l.md §6.4 (VPWR, battery)
     ("readout.Battery", "Battery voltage"),
     // 05-hardware-io/engine-sim-a9l.md §6.5 (BP)
@@ -774,6 +776,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("dial.MAP inHg", "Manifold absolute pressure\nThe ECU's own reading, inHg: above baro is boost."),
     // emulator/docs/plans/boost-model.md B5 ([readings] boost_duty)
     ("dash.Boost solenoid", "Boost solenoid duty\nThe ECU's duty on its boost control solenoid."),
+    // emulator/src/engine.rs (EngineOutputs::inj_duty)
+    ("dash.Injector duty", "Injector duty\nThe busiest injector's open share of the engine cycle. Near 100 % it is static."),
     // 00-index/GLOSSARY.md (Function (cal), Table (cal))
     ("ins.Undefined", "Undefined\nLooked up by the strategy but not in the definition: address and size as read."),
     // emulator/src/tables.rs (the lookup hooks)

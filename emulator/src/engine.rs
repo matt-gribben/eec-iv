@@ -1028,6 +1028,11 @@ pub struct EngineOutputs {
     pub inj_pulses: u64,
     /// Injector open time, all cylinders, in the latest step's window (states).
     pub inj_open_states: u64,
+    /// The busiest injector's duty, 0-1: the share of the last engine cycle (720°) its pin was
+    /// high, from the pin's edges, whatever the injection scheme (sequential, bank fire); over
+    /// the last 0.1 s with the engine stopped, so a prime pulse or a stuck injector still shows.
+    /// 1 is an injector held open (static).
+    pub inj_duty: f64,
     /// Idle-air valve (the profile's `isc`: an LSO bit, or an HSO channel's duty over whole
     /// cycles) and EGR vacuum regulator (LSO 2 on A9L) duty, averaged over ~0.1 s.
     pub isc_duty: f64,
@@ -1714,6 +1719,9 @@ impl EngineSim {
         let dead = prof.injector_dead_time(self.state.vbat);
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
+        // Injector duty: one engine cycle at speed (at most 1 s, a slow crank), 0.1 s stopped.
+        let duty_window = if self.state.rpm > 0.0 { cycle.min(sps) } else { 0.1 * sps }.max(1.0) as u64;
+        let mut inj_duty: f64 = 0.0;
         self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
         for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
             let bank = self.cfg.io.injector_bank(cyl);
@@ -1728,6 +1736,8 @@ impl EngineSim {
             }
             open += high;
             self.seen_high[ch] = r.high_states;
+            let (pin_high, _) = p.hso_edges[ch].high_between(now.saturating_sub(duty_window), now);
+            inj_duty = inj_duty.max((pin_high as f64 / duty_window as f64).min(1.0));
             // The pin's openings (`None` with no edges held, or the engine stopped).
             let ops = if self.state.rpm > 0.0 { openings(&p.hso_edges[ch], (dead / 4.0 * sps).max(0.0) as u64) } else { None };
             if let Some(cylinders) = &prof.inj_cylinders {
@@ -1780,6 +1790,7 @@ impl EngineSim {
             }
         }
         self.out.inj_open_states = open;
+        self.out.inj_duty = inj_duty;
         self.fuel_since_crank += open;
         let (lso, bidi) = (p.lso, p.bidir_out);
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
@@ -2871,6 +2882,28 @@ mod tests {
         let (mut cpu, mut g) = dyno(crate::library::tests::gufb());
         run_with(&mut cpu, &mut g, 0.6, &wave(9, period, period / 2));
         assert_eq!(g.out.isc_duty, 0.0);
+    }
+
+    /// The injector duty gauge: the busiest injector's high share of the last engine cycle, from
+    /// its pin's edges. Bank fire at 1500 RPM (an 80 ms cycle), two pulses a cycle: 10 ms on HSO 6
+    /// (25 %) and 20 ms on HSO 7 (50 %) read 50 %; an injector held open reads 100 %; with the
+    /// engine stopped and no pulses, 0.
+    #[test]
+    fn inj_duty_is_the_busiest_injectors_share_of_the_cycle() {
+        let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
+        assert_eq!(e.out.inj_duty, 0.0, "no pulses yet");
+        let half = DEFAULT_STATES_PER_SECOND * 40 / 1000;
+        let (w6, w7) = (wave(6, half, half / 4), wave(7, half, half / 2));
+        run_with(&mut cpu, &mut e, 0.5, &|from, to| [w6(from, to), w7(from, to)].concat());
+        assert!((e.out.inj_duty - 0.5).abs() < 0.01, "50 %: {}", e.out.inj_duty);
+        let now = cpu.bus.periph.states;
+        hso_edge(&mut cpu.bus.periph, 7, now + 1, true);
+        run_with(&mut cpu, &mut e, 0.2, &|from, to| w6(from, to));
+        assert!((e.out.inj_duty - 1.0).abs() < 0.01, "static: {}", e.out.inj_duty);
+        let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
+        (e.ctl.rpm, e.state.rpm) = (0.0, 0.0);
+        run_with(&mut cpu, &mut e, 0.2, &|_, _| Vec::new());
+        assert_eq!(e.out.inj_duty, 0.0, "stopped, no pulses");
     }
 
     /// The grams one pulse of `states` delivers on `e`, less one dead time at its battery.
