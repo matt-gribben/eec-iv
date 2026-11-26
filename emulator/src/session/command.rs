@@ -61,10 +61,10 @@ pub struct EngineSettings {
     pub spark_out_open: Option<bool>,
     /// Open coil primaries, bit n = coil n (A = bit 0), 0-15.
     pub coil_open: Option<u8>,
-    /// The wastegate held shut (boost plan D10; nothing on an engine without one).
+    /// The wastegate held shut (boost plan D10; refused on an engine without one).
     pub wastegate_shut: Option<bool>,
-    /// The MAP sensor unplugged (boost plan D10; nothing on a module that reads no MAP from the
-    /// plant).
+    /// The MAP sensor unplugged (boost plan D10; refused for a strategy with no MAP sensor
+    /// input).
     pub map_open: Option<bool>,
     /// The signature PIP: cylinder 1's PIP narrow (35 %), once per engine cycle. Without it
     /// the module never synchronises fuel.

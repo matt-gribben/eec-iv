@@ -191,6 +191,13 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
         let has = if n == 1 { "one coil (bit 0)".to_string() } else { format!("{n} coils (bits 0-{})", n - 1) };
         check(c >> n == 0, || format!("coil_open {c}: the {} has {has}", kind.name()))?;
     }
+    // The routine's steps refuse these on an engine without the part; so does the session.
+    if s.wastegate_shut == Some(true) {
+        check(matches!(e.charged(), Some(crate::engine::ChargedParts::Turbo { .. })), || "wastegate_shut: this engine has no wastegate".to_string())?;
+    }
+    if s.map_open == Some(true) {
+        check(e.reads_map(), || "map_open: this strategy has no MAP sensor input".to_string())?;
+    }
     if let Some(m) = s.mode {
         e.set_mode(m);
     }

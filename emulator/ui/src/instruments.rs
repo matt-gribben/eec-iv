@@ -544,7 +544,7 @@ fn duty_bar(name: Option<&str>, duty_pct: Option<f64>, off: bool, t: &Tokens) ->
         .gap_1()
         .rounded(px(t.r))
         .bg(t.c.raised)
-        .child(div().text_size(px(t.t_note)).text_color(t.c.muted).child(label))
+        .child(div().text_size(px(t.t_note)).text_color(t.c.muted).overflow_hidden().whitespace_nowrap().child(label))
         .child(div().font_family(t.mono).text_size(px(t.t_display_s)).child(duty_pct.map_or(NO_VALUE.to_string(), |d| format!("{d:.0} %"))))
         .child(bar)
         .children(theme::bevel(theme::Frame::Sunken));
@@ -586,6 +586,17 @@ const DASH_GAP_SMALL: f32 = 12.0;
 const DASH_ROW_GAP: f32 = 12.0;
 /// The Instruments tab bar's height, px (the dashboard body is the window less it).
 pub(crate) const INS_TABS_H: f32 = 30.0;
+
+/// The centre column's height at most, px, in the type of `t`: the gear line, then its tiles (108
+/// px wide, two to a row of the 250 px column: Injector PW, MAF, Target AFR, ACT and the boost
+/// solenoid's duty bar, so three rows), each a note line over a display line in 4 px padding,
+/// the duty tile's 6 px bar and its 4 px gap beneath, 8 px between rows (gap_2) and 4 px
+/// between tiles in a row (gap_1).
+pub(crate) fn centre_h(t: &Tokens) -> f32 {
+    let line = |px: f32| px * 1.25;
+    let tile = 8.0 + line(t.t_note) + line(t.t_display_s) + 6.0 + 4.0;
+    line(t.t_display_xl) + 8.0 + 3.0 * tile + 2.0 * 4.0
+}
 
 /// The strategy's own crank / underspeed / run state, from its flags (not the engine model's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1574,6 +1585,12 @@ mod tests {
             assert!(2.0 * big + DASH_CENTRE_W + 2.0 * DASH_GAP_BIG <= inner, "{w}x{h}: large row {big}");
             assert!(super::SMALL_DIALS as f32 * small + (super::SMALL_DIALS - 1) as f32 * DASH_GAP_SMALL <= inner, "{w}x{h}: small row {small}");
             assert!(DASH_LAMPS_H + DASH_KEY_H + big + small + 3.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: {big} + {small} too tall");
+            // The centre column sits in the big row too: with the duty bar it has three rows of
+            // tiles, which may stand taller than the tachometer in a short window.
+            for t in THEMES {
+                let row = big.max(super::centre_h(t));
+                assert!(DASH_LAMPS_H + DASH_KEY_H + row + small + 3.0 * DASH_ROW_GAP + 2.0 * DASH_PAD <= body_h, "{w}x{h}: the centre column {} with {small} too tall", super::centre_h(t));
+            }
             assert!(big > small, "{w}x{h}: the tachometer is the larger dial");
         }
         // Not fixed: a wider window gets larger dials.
@@ -1632,6 +1649,38 @@ mod tests {
                     assert!(!lay.caption.overlaps(&lay.hub) && !lay.readout.overlaps(&lay.hub), "{w}x{h} {}: text over the hub", g.label);
                     assert!(lay.readout.y + lay.readout.h <= g.size && lay.readout.w <= g.size * 0.9, "{w}x{h} {}: readout outside the dial", g.label);
                     assert!(lay.caption.y >= 0.0 && lay.caption.w <= g.size * 0.9, "{w}x{h} {}: caption outside the dial", g.label);
+                }
+            }
+        }
+    }
+
+    /// The compact type step (gauge.rs COMPACT) across every window width from 900 to 1920 px in
+    /// 10 px steps (at the height of a 16:10 window), with the MAP dial on both pressure units and
+    /// both scales: no caption or readout over a numeral, nor outside its dial (the numerics of
+    /// dial_text_clears_the_numerals, swept: the review's 1006-1050 px band included).
+    #[test]
+    fn dial_text_clears_the_numerals_at_every_width() {
+        use super::{map_scale, MAP_DIAL};
+        for t in THEMES {
+            for w in (900..=1920).step_by(10) {
+                let w = w as f32;
+                let h = (w * 0.625).max(560.0);
+                let (big, small) = dial_sizes(w, h - INS_TABS_H);
+                for charged in [false, true] {
+                    let (_, _, dials) = dash_gauges(&worst_case(charged), big, small);
+                    let mut all: Vec<crate::gauge::Gauge> = dials.to_vec();
+                    for unit in ["kPa", "inHg"] {
+                        let (label, (min, max, major, minor)) = map_scale(unit, charged);
+                        all.push(crate::gauge::Gauge { label, min, max, major, minor, value: Some(max * 0.9), readout: format!("{:.1}", max * 0.9), ..dials[MAP_DIAL].clone() });
+                    }
+                    for g in all {
+                        let lay = g.layout(t);
+                        for (text, b) in &lay.numerals {
+                            assert!(!lay.caption.overlaps(b) && !lay.readout.overlaps(b), "{w} px {}: text over numeral {text}", g.label);
+                        }
+                        assert!(lay.readout.y + lay.readout.h <= g.size && lay.readout.w <= g.size * 0.9, "{w} px {}: readout outside", g.label);
+                        assert!(lay.caption.y >= 0.0 && lay.caption.w <= g.size * 0.9, "{w} px {}: caption outside", g.label);
+                    }
                 }
             }
         }

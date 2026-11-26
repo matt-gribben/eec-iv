@@ -559,7 +559,7 @@ pub struct Readout {
 
 /// Why the Boost group is disabled (boost plan D12).
 pub const NATURALLY_ASPIRATED: &str = "Naturally aspirated: this engine has no supercharger or turbo";
-pub const NO_SOLENOID: &str = "The strategy's profile names no boost solenoid";
+pub const NO_SOLENOID: &str = "No boost solenoid for this strategy";
 pub const NO_BLOWER: &str = "This engine has a turbo, not a supercharger";
 pub const NO_TURBO: &str = "This engine has a supercharger, not a turbo";
 

@@ -134,3 +134,21 @@ fn t4j1_dashboard_closed_loop_is_the_phases() {
         assert_eq!(DashboardReadings::read_with(d, Some(&ph), &cpu).closed_loop, ph.closed_loop(&cpu));
     }
 }
+
+/// The session refuses the boost faults where the part is missing, as the routine's steps do and
+/// the UI hides the switches (boost B6, the UI review): T4J1 has a Roots blower (no wastegate)
+/// and reads no MAP sensor from the plant. Turning either off is always accepted.
+#[test]
+fn boost_faults_are_refused_without_the_part() {
+    use eec_emu::session::{EngineSettings, PlantKind};
+    let Some(mut s) = session() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    for (settings, why) in [
+        (EngineSettings { wastegate_shut: Some(true), ..Default::default() }, "no wastegate"),
+        (EngineSettings { map_open: Some(true), ..Default::default() }, "no MAP sensor input"),
+    ] {
+        let e = s.execute(Command::Engine(settings)).expect_err("refused");
+        assert!(e.to_string().contains(why), "{e}");
+    }
+    s.execute(Command::Engine(EngineSettings { wastegate_shut: Some(false), map_open: Some(false), ..Default::default() })).unwrap();
+}

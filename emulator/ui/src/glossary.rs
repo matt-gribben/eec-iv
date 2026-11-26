@@ -535,9 +535,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.SPOUT disconnected", "Spark output open\nThe SPOUT line from the ECU to the TFI is cut."),
     // 00-index/GLOSSARY.md (SAW); 05-hardware-io/edis.md §3.4 (missing SAW)
     ("switch.SAW disconnected", "Spark angle word open\nThe SAW line from the ECU to the EDIS is cut."),
-    // 05-hardware-io/edis.md (coil packs)
+    // emulator/docs/plans/boost-model.md D10 (the wastegate fault)
     ("switch.Wastegate stuck shut", "Wastegate stuck shut\nThe wastegate cannot open, so the turbo boosts on its turbine alone."),
-    ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal: the ECU sees no boost and turns boost control off."),
+    // emulator/docs/plans/boost-model.md D10 (the MAP fault)
+    ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal."),
+    // 05-hardware-io/edis.md (coil packs)
     ("switch.Coil open", "Coil open\nThe coil's primary circuit is open, so it never fires."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Engine", "The emulated engine's own values"),
@@ -579,8 +581,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.Thermostat", "Thermostat opening"),
     // emulator/docs/plans/boost-model.md (D12, D13); emulator/src/engine.rs (BoostOut)
     ("readout.Boost", "Boost\nManifold pressure above ambient; negative is vacuum."),
-    ("readout.Blower speed", "Supercharger speed\nThe belt-driven blower's rotor speed."),
-    ("readout.Bypass", "Supercharger bypass\nHow far the valve from the blower's outlet to its inlet is open."),
+    ("readout.Blower speed", "Blower speed\nThe supercharger's belt-driven rotor speed."),
+    ("readout.Bypass", "Blower bypass\nHow far the valve from the blower's outlet to its inlet is open."),
     ("readout.Turbo speed", "Turbocharger speed\nThe turbo shaft's speed, in thousands of rpm."),
     ("readout.Wastegate", "Wastegate\nHow far the valve that lets exhaust past the turbine is open."),
     ("readout.Charge temp", "Charge-air temperature\nAir into the cylinders, after the intercooler."),
@@ -771,7 +773,7 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/docs/plans/boost-model.md B5 ([readings] map)
     ("dial.MAP inHg", "Manifold absolute pressure\nThe ECU's own reading, inHg: above baro is boost."),
     // emulator/docs/plans/boost-model.md B5 ([readings] boost_duty)
-    ("dash.Boost solenoid", "Boost solenoid duty\nThe ECU's duty on its boost control solenoid, under the solenoid's name."),
+    ("dash.Boost solenoid", "Boost solenoid duty\nThe ECU's duty on its boost control solenoid."),
     // 00-index/GLOSSARY.md (Function (cal), Table (cal))
     ("ins.Undefined", "Undefined\nLooked up by the strategy but not in the definition: address and size as read."),
     // emulator/src/tables.rs (the lookup hooks)

@@ -971,7 +971,7 @@ impl RoutineRun {
                 if let Some(e) = host.engine() {
                     // A module that reads no MAP from the plant: the switch would do nothing.
                     if !e.reads_map() {
-                        self.push(t, line, LogKind::Fail, "fault map-open: this module reads no MAP sensor from the plant".into());
+                        self.push(t, line, LogKind::Fail, "fault map-open: this strategy has no MAP sensor input".into());
                         return false;
                     }
                     self.faults_was.get_or_insert(e.ctl.faults);
