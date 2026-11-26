@@ -89,24 +89,25 @@ S-XENG       = "https://x-engineer.org/mechanical-efficiency-friction-mean-effec
 [boost]
 # The turbocharger (boost plan B3; research docs/plans/evidence/boost/model.md §3.1, §5.5-§5.9).
 # Staged: no ledger links this section until B4, when ANTI reads manifold pressure from the plant
-# (boost-model.md D1, "no interim boosted ANTI"). Every compressor and turbine figure is generic
-# T25-class (B3-R found no map for this part: profile-trace.md section 16); the wastegate and
-# solenoid are fitted to the ROM's own base-duty cells (D8).
+# (boost-model.md D1, "no interim boosted ANTI"). The compressor and turbine are fitted to Garrett's
+# GT2560R compressor map and GT25 0.64 A/R turbine chart, the nearest published parts
+# (anti-definition/trace-8.md section 8); the wastegate and solenoid are fitted to the ROM's own
+# base-duty cells (D8).
 kind                       = { v = "turbo", label = "FACT", src = "S-WIKI-ESC 'Cosworth YBP turbo I4'; the ANTI ROM's boost controller 0x7915-0x7E2E (anti-definition/trace-4.md)" }
-compressor_diameter        = { v = 0.056, unit = "m", label = "INFERENCE", src = "T25-class compressor wheel 51-60 mm exducer (B3-R: honda-tech T25 60-trim 51.3 mm; Garrett GT2560R 60 mm); model.md §8 prototype value" }
-compressor_a1              = { v = 0.362, unit = "1", label = "INFERENCE", src = "model.md §8 prototype's ellipse (E07 eq. 15 form), not fitted to a map" }
-compressor_a2              = { v = 0.90, unit = "1", label = "INFERENCE", src = "model.md §8 prototype's ellipse" }
-compressor_eta_max         = { v = 0.72, unit = "1", label = "INFERENCE", src = "a T25 55-trim map's peak island 73 % (B3-R, a forum reading of the map); model.md §5.8 range 0.70-0.78" }
-compressor_phi_max         = { v = 0.22, unit = "1", label = "INFERENCE", src = "model.md §8 prototype" }
-compressor_speed_max       = { v = 144000, unit = "rpm", label = "INFERENCE", src = "model.md §8 prototype (2400 rev/s corrected): the speed of peak efficiency" }
-compressor_q_phi           = { v = 10, unit = "1", label = "INFERENCE", src = "model.md §8 prototype's efficiency fall-off" }
+compressor_diameter        = { v = 0.060, unit = "m", label = "INFERENCE", src = "Garrett GT2560R (garrettmotion.com/racing-and-performance/performance-catalog/turbo/gt2560r/, compressor map Comp-Map-GT-2560R; the nearest published wheel to the stock T25 60-trim: the car's TB2807 452062 has no Garrett page): 'Reference Data' exducer 60 mm (FACT for the GT2560R); the stock wheel's size is not published" }
+compressor_a1              = { v = 0.536, unit = "1", label = "INFERENCE", src = "ellipse fitted to the Garrett GT2560R (garrettmotion.com/racing-and-performance/performance-catalog/turbo/gt2560r/, compressor map Comp-Map-GT-2560R; the nearest published wheel to the stock T25 60-trim: the car's TB2807 452062 has no Garrett page) speed lines' surge and choke ends read off the map (rms 0.06 in the flow coefficient), corrected flow taken at 298 K and 101.3 kPa (Garrett does not state its reference)" }
+compressor_a2              = { v = 1.07, unit = "1", label = "INFERENCE", src = "as compressor_a1" }
+compressor_eta_max         = { v = 0.75, unit = "1", label = "INFERENCE", src = "Garrett GT2560R (garrettmotion.com/racing-and-performance/performance-catalog/turbo/gt2560r/, compressor map Comp-Map-GT-2560R; the nearest published wheel to the stock T25 60-trim: the car's TB2807 452062 has no Garrett page): the map's '75%' peak island, at about 18.5 lb/min and a pressure ratio of 1.57 (read off the map)" }
+compressor_phi_max         = { v = 0.33, unit = "1", label = "INFERENCE", src = "the flow coefficient of the map's 75 % point on the fitted ellipse" }
+compressor_speed_max       = { v = 99000, unit = "rpm", label = "INFERENCE", src = "the corrected speed of the map's 75 % point on the fitted ellipse (between its 96104 and 110168 rpm lines)" }
+compressor_q_phi           = { v = 7, unit = "1", label = "INFERENCE", src = "efficiency 60-66 % at the map's choke edge and about 60 % at its surge line" }
 compressor_q_speed         = { v = 0.5, unit = "1", label = "INFERENCE", src = "model.md §8 prototype's efficiency fall-off" }
 compressor_slow_coefficient = { v = 4.0e6, unit = "1", label = "INFERENCE", src = "model.md §5.8 extension 2: the path through a slow compressor (prototype value)" }
-turbine_c0                 = { v = 1.7e-5, unit = "1", label = "INFERENCE", src = "fit (D8): with the wastegate shut the boost passes the ROM's overboost trip; model.md §8 prototype value as the start" }
-turbine_k                  = { v = 2.27, unit = "1", label = "INFERENCE", src = "E07 Fig. 14 'a good agreement with k = 2.27' (model.md §5.9)" }
-turbine_eta_max            = { v = 0.65, unit = "1", label = "INFERENCE", src = "Garrett GT25 turbine 62 trim 0.64 A/R 'maximum efficiency of 65%' (B3-R, catalogue excerpt); model.md §5.9 0.55-0.7" }
+turbine_c0                 = { v = 1.886e-5, unit = "1", label = "INFERENCE", src = "Garrett GT2554R/GT2560R turbine (the same product pages; flow chart Turbine-Flow-GT2554: '62 TRIM 0.64 A/R', 'MAXIMUM EFFICIENCY 65%'), the T25-family turbine the stock unit is reported to share (0.64 A/R): corrected flow against expansion ratio read off the chart at ER 1.2-3.0 (choked at about 14.0 lb/min), fitted with turbine_k within 0.4 lb/min, at 298 K and 101.3 kPa" }
+turbine_k                  = { v = 2.75, unit = "1", label = "INFERENCE", src = "fitted with turbine_c0 to the same chart (E07 found 2.27 on its turbine)" }
+turbine_eta_max            = { v = 0.65, unit = "1", label = "INFERENCE", src = "Garrett GT2554R/GT2560R turbine (the same product pages; flow chart Turbine-Flow-GT2554: '62 TRIM 0.64 A/R', 'MAXIMUM EFFICIENCY 65%'), the T25-family turbine the stock unit is reported to share (0.64 A/R): 'MAXIMUM EFFICIENCY 65%' (FACT for that turbine)" }
 turbine_bsr_max            = { v = 0.65, unit = "1", label = "INFERENCE", src = "model.md §5.9 BSR_max 0.6-0.7" }
-turbine_radius             = { v = 0.0265, unit = "m", label = "INFERENCE", src = "T25 turbine wheel 53 mm inducer (B3-R: itstillruns T25 specification)" }
+turbine_radius             = { v = 0.0265, unit = "m", label = "INFERENCE", src = "Garrett GT2554R/GT2560R turbine (the same product pages; flow chart Turbine-Flow-GT2554: '62 TRIM 0.64 A/R', 'MAXIMUM EFFICIENCY 65%'), the T25-family turbine the stock unit is reported to share (0.64 A/R): inducer 53 mm (FACT for that turbine)" }
 rotor_inertia              = { v = 2.5e-5, unit = "kg*m2", label = "INFERENCE", src = "B3-R bound from wheel sizes, 1-4e-5 kg·m² (10-20 % of solid discs); model.md §5.7 range" }
 rotor_friction             = { v = 1.0e-6, unit = "N*m*s", label = "INFERENCE", src = "S24 eq. 20-21 'c_tc = 1e-6' (model.md §5.7)" }
 wastegate_area             = { v = 3.0e-4, unit = "m2", label = "INFERENCE", src = "model.md §8 prototype (a 22.6 mm poppet at C_d 0.8)" }
@@ -133,7 +134,7 @@ exhaust_manifold_volume    = { v = 0.8e-3, unit = "m3", label = "INFERENCE", src
 turbine_outlet_volume      = { v = 3.0e-3, unit = "m3", label = "INFERENCE", src = "model.md §8 prototype" }
 exhaust_temp_idle          = { v = 650, unit = "K", label = "INFERENCE", src = "model.md §5.5 T_e0 about 650 K (stopgap until EP4)" }
 exhaust_temp_full          = { v = 1200, unit = "K", label = "INFERENCE", src = "model.md §5.5 T_e1 1150-1250 K" }
-exhaust_temp_flow          = { v = 0.05, unit = "kg/s", label = "INFERENCE", src = "model.md §8 prototype" }
+exhaust_temp_flow          = { v = 0.03, unit = "kg/s", label = "INFERENCE", src = "with Garrett's turbine, the cylinder flow that brings the manifold to 1110-1195 K at full throttle from 2400 to 5000 rpm (model.md §5.5: 1150-1250 K at full flow; real WOT gas before a turbo is about that hot)" }
 throttle_bore              = { v = 0.060, unit = "m", label = "INFERENCE", src = "FAF285 (Fast Ford, via Motorsport Developments): the small turbo's throttle body is larger than the 2wd Sierra's; one owner measured a Sierra's at 55 mm (B3-R); 60 mm is a bound, not a measurement" }
 throttle_cd                = { v = 0.8, unit = "1", label = "INFERENCE", src = "D8, as the 3.8 SC" }
 idle_valve_area            = { v = 2.87e-5, unit = "m2", label = "INFERENCE", src = "fit (D8's idle rule): warm idle on the charged path matches the legacy divider" }

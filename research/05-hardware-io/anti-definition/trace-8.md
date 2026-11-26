@@ -104,25 +104,39 @@ from the plant; the tests fit it themselves (`tests/engine_anti.rs`, `tests/turb
   Australia). No compressor or turbine map, rotor inertia or wastegate spring for this part was
   found: the ellipse and turbine figures are model.md §8's generic T25-class values, the inertia
   bounded from the wheel sizes (1-4e-5 kg·m²).
+- **Garrett's parts (2026-11-26, garrettmotion.com opened).** Garrett has no page for 452062.
+  The nearest published parts: the GT2560R compressor (46/60 mm, FACT from its Reference Data)
+  and the GT2554R/GT2560R turbine (53/42 mm, 62 trim, 0.64 A/R, "MAXIMUM EFFICIENCY 65%", FACT).
+  Read off their charts (INFERENCE, about ±0.3 lb/min and ±0.02 PR): the compressor's speed lines
+  56,569-144,864 rpm, surge from (4.7 lb/min, 1.25) to (17.3, 2.50), choke from (22.0, 1.30) to
+  (35.2, 2.09), peak 75 % at about (18.5, 1.57); the turbine choked at about 14.0 lb/min (9.1 at
+  ER 1.2, 12.1 at 1.5, 13.9 at 2.0). Fitted (corrected flow at 298 K and 101.3 kPa, which Garrett
+  does not state): the compressor ellipse a1 0.536, a2 1.07 on a 60 mm wheel (rms 0.06 in Φ), peak
+  efficiency at Φ 0.33 and 99,000 rpm; the turbine c0 1.886e-5 and k 2.75 (within 0.4 lb/min).
+  The ROM-only fit had needed c0 1.7e-5: the two agree within 10 %. Charts and digitising
+  scripts: the session's scratch `dl/garrett/` (not kept in the repository).
 - **The fit (D8).** Base duty is the 0xC64E row-9 cell / 128 (42-49 %, not the cell as a percentage).
   The rpm axis 0xD6CC is linear from 2400 (column 4) to 5000 rpm (column 8). Targets are 0xC5E0 row
-  9 × 256 × 47744/48850 in loop counts (§7, model.md §2.1). Fitted: turbine c0 1.7e-5, wastegate
-  area 3.0e-4 m², spring 52-68 kPa gauge, actuator bleed/feed 2.0, the exhaust's share on the poppet
-  0.07, idle valve 2.87e-5 m² (D8's idle rule: 26.1 kPa against the divider's 24.1).
+  9 × 256 × 47744/48850 in loop counts (§7, model.md §2.1). Fitted to them on Garrett's parts:
+  wastegate area 3.0e-4 m², spring 52-68 kPa gauge, actuator bleed/feed 2.0, the exhaust's share
+  on the poppet 0.07, the exhaust manifold reaching 1110-1195 K at full throttle (flow constant
+  0.03 kg/s), idle valve 2.87e-5 m² (D8's idle rule: 26.1 kPa against the divider's 24.1).
 - **Result** (`anti_boost_follows_the_base_duty`: hot, intake air 30 °C, dyno, full throttle 10 s,
   the solenoid held at the base duty by the plant):
 
   | rpm | duty | MAP kPa | target kPa | turbo rpm | wastegate | load 0x031C |
   |---|---|---|---|---|---|---|
-  | 2400 | 0.469 | 187.5 | 189.6 | 133,324 | 0.02 | 39,503 |
-  | 3050 | 0.422 | 182.0 | 182.0 | 135,738 | 0.21 | 46,436 |
-  | 3700 | 0.430 | 183.2 | 183.0 | 143,545 | 0.33 | 46,052 |
-  | 4350 | 0.430 | 182.0 | 183.0 | 150,588 | 0.42 | 45,184 |
-  | 5000 | 0.492 | 189.1 | 190.5 | 164,648 | 0.44 | 45,918 |
+  | 2400 | 0.469 | 141.3 | 189.6 | 81,181 | 0.00 | 37,157 |
+  | 3050 | 0.422 | 179.7 | 182.0 | 109,467 | 0.10 | 45,679 |
+  | 3700 | 0.430 | 181.8 | 183.0 | 114,155 | 0.25 | 45,737 |
+  | 4350 | 0.430 | 181.5 | 183.0 | 117,971 | 0.36 | 45,184 |
+  | 5000 | 0.492 | 189.5 | 190.5 | 126,905 | 0.40 | 46,337 |
 
-  At 4350 rpm: duty 0 gives 148.5 kPa (the spring's boost), the wastegate stuck shut 301.4 kPa
-  (past the +32.1 kPa overboost trip), and at the spool duty (51 %) the wastegate stays shut while
-  MAP is more than 43.3 kPa under target. The load stays under 0xD302's 57344 at every point.
+  At 2400 rpm Garrett's turbine has not spooled (the wastegate shut): the target there is not met,
+  as the module's spool band allows. At 4350 rpm: duty 0 gives 148.4 kPa (the spring's boost), the
+  wastegate stuck shut 272.7 kPa (past the +32.1 kPa overboost trip), and at the spool duty (51 %)
+  the wastegate stays shut while MAP is more than 43.3 kPa under target. The load stays under
+  0xD302's 57344 at every point.
 - **The exhaust term.** Without it the fitted boost rose with rpm at a fixed duty (droop the wrong
   way): the base duty rises from 55/128 at 4350 rpm to 63/128 at 5000 for about the same target,
   which a poppet pushed open by exhaust pressure gives (model.md §5.8.4's optional k_e).
