@@ -429,6 +429,12 @@ pub fn plant_def_for(l: &StrategyLedger) -> Result<std::sync::Arc<PlantDef>, Eng
     Err(last)
 }
 
+/// The rotating inertia the plant runs an engine on when its file leaves `friction.inertia`
+/// UNKNOWN, kg·m². It is not an engine's figure: every engine ran on it until the plant read the
+/// file's own value (emulator/docs/plans/cold-start-fixes.md, 2026-11-27), and it stays the plant's
+/// stand-in for an unsourced inertia, as the file's UNKNOWN label says.
+pub const INERTIA_STAND_IN_KGM2: f64 = 0.25;
+
 impl EngineConfig {
     /// `l`'s profile on its engine and its vehicle: the I/O map, the MAF unit (the MAF curve's Y
     /// scale) and the EGO input polarity from the profile; the geometry, displacement and
@@ -490,7 +496,7 @@ impl EngineConfig {
             fuel_film: k.fuel_film.clone(),
             torque_per_gram: 88.0,
             fmep_bar: (0.97, 0.15),
-            inertia: 0.25,
+            inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
             stall_rpm: 400.0,
             vehicle: None,
             transmission: None,

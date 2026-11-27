@@ -56,7 +56,7 @@ a       = { v = 0.81, unit = "bar", label = "INFERENCE", src = "prototype: warm 
 b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example value" }
 c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example value" }
 d       = { v = 0.001, unit = "bar*s2/m2", label = "INFERENCE", src = "prototype value; S-XENG gives 8.5e-4" }
-inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "emulator/src/engine.rs default, includes flywheel" }
+inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "PLACEHOLDER: no source found; the stand-in the plant compiled in for every engine (emulator/src/engine.rs) until it read this key (emulator/docs/plans/cold-start-fixes.md, 2026-11-27); includes the flywheel" }
 
 [model]
 burn_ref        = { v = 62, unit = "deg", label = "INFERENCE", src = "prototype value, 2-valve wedge" }

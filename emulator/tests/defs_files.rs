@@ -770,3 +770,19 @@ fn the_other_automatics_read_and_behave() {
     assert_eq!(range(&a4ld, a4_od, &|r: &str| r == "ss34", 3, 2000.0, 0.2), Range::Forward(4));
     assert_eq!((lockup_target(&a4ld, 1.0, Range::Forward(4)), lockup_target(&a4ld, 0.0, Range::Forward(4))), (1.0, 0.0));
 }
+
+/// The plant's inertia is the engine file's `friction.inertia` where the file gives one (the 5.0
+/// and the 4.6 0.25, the 2.5 Duratec 0.16, all placeholders), and none where the file leaves it
+/// UNKNOWN (the 4.0, the 3.8 SC, the YB): the plant then runs on its named stand-in
+/// (cold-start-fixes.md, AGENTS.md rule 2).
+#[test]
+fn the_plant_reads_its_inertia_from_the_engine_file() {
+    let inertia = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap().inertia_kgm2;
+    assert_eq!(inertia("ford-302-ho-1989"), Some(0.25));
+    assert_eq!(inertia("ford-modular-4.6-sohc-2v"), Some(0.25));
+    assert_eq!(inertia("ford-duratec-2.5-24v-v6"), Some(0.16));
+    for id in ["ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo"] {
+        assert_eq!(inertia(id), None, "{id} leaves it UNKNOWN");
+    }
+    assert_eq!(eec_emu::engine::INERTIA_STAND_IN_KGM2, 0.25);
+}
