@@ -1326,6 +1326,9 @@ struct TransPins {
     /// Output and turbine speed captures (`cap:` pins).
     oss: Option<u16>,
     tss: Option<u16>,
+    /// The variable-force solenoid's monitor input (`<role>_monitor`), its command pin and its
+    /// coil's resistance.
+    pressure: Option<(AnalogIn, Pin, f64)>,
 }
 
 impl TransPins {
@@ -1342,6 +1345,10 @@ impl TransPins {
             tft: pin("tft").and_then(AnalogIn::of),
             oss: cap("oss"),
             tss: cap("tss"),
+            pressure: def.solenoids.iter().find(|s| s.kind == crate::defs::SolenoidKind::Vfs).and_then(|s| {
+                let monitor = pin(&format!("{}_monitor", s.role)).and_then(AnalogIn::of)?;
+                Some((monitor, pin(&s.role)?, s.resistance_ohm?))
+            }),
         }
     }
 }
@@ -2561,7 +2568,22 @@ impl EngineSim {
                 }
             }
             if let (Some(input), Some(pull), Some(t)) = (pins.tft.filter(|&i| driven(i)), tr.tft_pull_up_ohm, gb.def.tft.as_ref()) {
-                put.push((input, tr.divider_counts_at(t.curve.eval(gb.tft_c + 273.15), pull, input)));
+                let ohms = crate::ledger::TransmissionInputs::with_pull_down(t.curve.eval_log(gb.tft_c + 273.15), tr.tft_pull_down_ohm);
+                put.push((input, tr.divider_counts_at(ohms, pull, input)));
+            }
+            // A variable-force solenoid's sense feedback: battery less the drop its current makes
+            // across its coil, through the module's divider.
+            if let (Some((input, cmd_pin, ohms)), Some(gain), Some(amps)) = (pins.pressure, tr.pressure_sense_gain, tr.pressure_amps_per_count) {
+                if driven(input) {
+                    let command = match cmd_pin.reading(&cpu.bus) {
+                        crate::ledger::PinReading::Counts(c) => f64::from(c),
+                        crate::ledger::PinReading::Duty(d) => d * 255.0,
+                        crate::ledger::PinReading::Level(b) => f64::from(u8::from(b)) * 255.0,
+                        crate::ledger::PinReading::Hz(_) => 0.0,
+                    };
+                    let volts = gain * (s.vbat - command * amps * ohms).max(0.0);
+                    put.push((input, crate::ledger::TransmissionInputs::volts_counts(volts, input)));
+                }
             }
         }
         let vss = prof.vss_hsi;

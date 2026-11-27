@@ -273,6 +273,24 @@ fn invert(x: &[f64], y: &[f64]) -> Option<(Vec<f64>, Vec<f64>)> {
 }
 
 impl Curve {
+    /// Interpolation of the logarithm of Y (Y positive), clamped to the ends: the way a
+    /// thermistor's resistance runs between the points of its table.
+    pub fn eval_log(&self, x: f64) -> f64 {
+        let n = self.x.len();
+        if n == 0 || self.y.iter().any(|y| *y <= 0.0) {
+            return self.eval(x);
+        }
+        if x <= self.x[0] {
+            return self.y[0];
+        }
+        if x >= self.x[n - 1] {
+            return self.y[n - 1];
+        }
+        let i = self.x.partition_point(|&xi| xi <= x).max(1);
+        let (x0, x1, y0, y1) = (self.x[i - 1], self.x[i], self.y[i - 1].ln(), self.y[i].ln());
+        if x1 == x0 { self.y[i] } else { (y0 + (x - x0) * (y1 - y0) / (x1 - x0)).exp() }
+    }
+
     /// Linear interpolation, clamped to the ends.
     pub fn eval(&self, x: f64) -> f64 {
         let n = self.x.len();

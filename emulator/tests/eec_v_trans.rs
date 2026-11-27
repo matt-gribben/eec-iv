@@ -186,3 +186,17 @@ fn fte1_holds_on_the_brake_creeps_and_reverses() {
         assert!(run.get("failed").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0 || run.get("status").and_then(Value::as_str) != Some("finished"), "{step}: {run:?}");
     }
 }
+
+/// Held-inputs trace (research/05-hardware-io/boards/eec-v/fte1-held-inputs-v4r.md §3): the
+/// fluid temperature the plant drives through the 4R70W's thermistor table, FTE1's 19.2 k pull-up
+/// and 220 k to return reads in FTE1's own word 0x1558 (1/8 F) within 2 K, warm and cold.
+#[test]
+fn fte1_reads_its_fluid_temperature() {
+    let Some(mut s) = fte1() else { return };
+    for c in [88.0, 20.0, -15.0] {
+        routine(&mut s, &format!("engine-temp {c}\nwait 2\n"));
+        let plant = s.engine().unwrap().gearbox.as_ref().unwrap().tft_c;
+        let read_c = (f64::from(word(&s, 0x1558) as i16) / 8.0 - 32.0) / 1.8;
+        assert!((read_c - plant).abs() < 2.0, "{c} C: FTE1 reads {read_c:.1} C for {plant:.1} C");
+    }
+}

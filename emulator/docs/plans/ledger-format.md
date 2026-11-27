@@ -1077,7 +1077,9 @@ pressure control on `reg:`, `dco` or `dev`), and the inputs `range`, `tft` (`ad`
 |---|---|
 | `range_pull_up` | the pull-up (ohm, 1-1000000) above the range sensor's ladder; the plant drives `range` at ladder / (ladder + pull-up) of full scale |
 | `tft_pull_up` | the pull-up (ohm) above the fluid temperature thermistor |
+| `tft_pull_down` | a resistor (ohm) from the fluid temperature pin to signal return, in parallel with the thermistor (none without the key); the plant reads the transmission file's thermistor table by log-resistance interpolation |
 | `reference_volts` | the networks' reference, V (1-15; 5 without the key) |
+| `pressure_sense_gain`, `pressure_amps_per_count` | a variable-force solenoid's sense feedback: with both, the plant drives the signal `<role>_monitor` (the role of the transmission file's `vfs` solenoid) at gain x (battery - command x amps per count x the solenoid's resistance), the command read from the solenoid's own pin |
 
 **`[plant.ignition]`**
 

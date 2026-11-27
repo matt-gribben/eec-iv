@@ -1274,16 +1274,45 @@ pub struct EngineProfile {
 pub struct TransmissionInputs {
     /// The pull-up (ohm) above the range sensor's resistor ladder, to `reference_volts`.
     pub range_pull_up_ohm: Option<f64>,
-    /// The pull-up (ohm) above the fluid temperature thermistor.
+    /// The pull-up (ohm) above the fluid temperature thermistor, and a resistor (ohm) from its
+    /// pin to signal return, in parallel with it (`tft_pull_down`; none without the key).
     pub tft_pull_up_ohm: Option<f64>,
+    pub tft_pull_down_ohm: Option<f64>,
     /// The networks' reference, V; 5 without the key.
     pub reference_volts: Option<f64>,
+    /// A pressure-control solenoid's sense feedback (`pressure_sense_gain`,
+    /// `pressure_amps_per_count`): the module reads the solenoid's low side through a divider
+    /// of this gain, the solenoid carrying this current per count of its command. With both,
+    /// the plant drives the signal `<role>_monitor` of the transmission's variable-force solenoid
+    /// at gain x (battery - command x amps x the solenoid's resistance).
+    pub pressure_sense_gain: Option<f64>,
+    pub pressure_amps_per_count: Option<f64>,
 }
 
 impl TransmissionInputs {
     /// The reference the networks are pulled up to, V.
     pub fn vref(&self) -> f64 {
         self.reference_volts.unwrap_or(5.0)
+    }
+
+    /// The counts `input` reads for `volts` at the pin (the converter's 5 V full scale: 10 bits,
+    /// a converter word 10 bits times 64).
+    pub fn volts_counts(volts: f64, input: AnalogIn) -> u16 {
+        let ten = (volts / 5.0 * 1023.0).round().clamp(0.0, 1023.0) as u16;
+        match input {
+            AnalogIn::Ad(_) => ten,
+            AnalogIn::Ext(_) => ten * 64,
+        }
+    }
+
+    /// A sensor of `ohms` with the optional resistor `pull_down` from its pin to return in
+    /// parallel.
+    pub fn with_pull_down(ohms: f64, pull_down: Option<f64>) -> f64 {
+        match pull_down {
+            Some(d) if d > 0.0 && ohms.is_finite() => ohms * d / (ohms + d),
+            Some(d) if d > 0.0 => d,
+            _ => ohms,
+        }
     }
 
     /// [`TransmissionInputs::divider_counts`] with the networks pulled up to `reference_volts`
@@ -5618,7 +5647,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "transmission").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.transmission", ptt, &["range_pull_up", "tft_pull_up", "reference_volts"], false);
+        self.keys("plant.transmission", ptt, &["range_pull_up", "tft_pull_up", "tft_pull_down", "reference_volts", "pressure_sense_gain", "pressure_amps_per_count"], false);
         let number = |w: &mut Walker, key: &str, lo: f64, hi: f64| -> Option<f64> {
             ptt.get(key)?;
             let f = w.field("plant.transmission", ptt, ptline, key, true)?;
@@ -5633,7 +5662,10 @@ impl<'t> Walker<'t> {
         let transmission = TransmissionInputs {
             range_pull_up_ohm: number(self, "range_pull_up", 1.0, 1e6),
             tft_pull_up_ohm: number(self, "tft_pull_up", 1.0, 1e6),
+            tft_pull_down_ohm: number(self, "tft_pull_down", 1.0, 1e7),
             reference_volts: number(self, "reference_volts", 1.0, 15.0),
+            pressure_sense_gain: number(self, "pressure_sense_gain", 0.001, 1.0),
+            pressure_amps_per_count: number(self, "pressure_amps_per_count", 1e-6, 1.0),
         };
         let (pgt, pgline) = match plt.get("ignition") {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
