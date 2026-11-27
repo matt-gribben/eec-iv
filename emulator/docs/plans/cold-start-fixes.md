@@ -49,6 +49,7 @@ module itself does not decide:
 | F9 | `t4j1_desired_idle_is_the_roms`, cold half: the ROM's side asserted (after-start idle air from the image's tables, off its limits; the torque-ratio spark loop's identities; spark inside the loop's band); rpm printed, not margined. | Test, ROM rule | T4J1 5 |
 | F10 | `t4j1_full_load_mixture_is_its_wot_table`: the film left on (the switch-off and its comment are stale since ae9b449). | Test | T4J1 6 |
 | F11 | Re-pin what F1 moves, each with its cause; ROADMAP, engine-physics.md and the cold-start note's film table pairs corrected. | Docs | all |
+| F12 | Found in verification: `routines_any1_wot_pull` L19 reads the banks' mean at the timeout, within a few PIPs of the engine first reaching 5202 rpm, where ANY1 stops bank 2 (R2f.2): F1 moved the pull 10 ms and the verdict flipped from fail (both banks 0.71) to pass (bank 2 lean, mean 0.87). The test runs to L19's instant and checks each fuelled bank against Lambse with its hot-air trim; L19's verdict is printed, not judged. | Test observes | ANY1.md §11.1, §11.3 |
 
 F1 goes first: it moves the crank and idle numbers of every engine, and the test rewrites are
 checked against it.
