@@ -89,20 +89,20 @@ fuel_film_ref_rpm    = { v = 1000, unit = "rpm", label = "INFERENCE", src = "The
 [plant.fuel_vapour_share]
 origin = "model"
 label  = "INFERENCE"
-src    = "v(T), the share of the fuel arriving at the port that joins the next charge as vapour. 30-80 degC: 1 - X from S-COL96 Fig. 4.12(b), single-spray injector, 1000 rpm, 0.79 bar (X read from the graph, FACT; v = 1 - X with the film's outflow burning warm, INFERENCE), 0.25 at 30 degC where the single-spray reads 0.24 (0.23-0.31 across the four injectors); held at 0.47 above 80 degC. 16 degC: 0.25, Shayler, Isaacs and Ma 1992 as quoted in S-DAR97 p. 25 (25-30 % of the injected fuel in vapour in the first cranking cycles; secondary). -30 to 0 degC: PLACEHOLDER, nothing readable was found (Lang 2004 reports under 10 % cold, not read): chosen inside the first-cycle window the FTE1 and A9L crank fuel give (vapour lambda 0.5-1.6 on a dry port: research fte1-cold-start-v4r.md section 5.3 and the step-2 held-crank runs), so close to fitted to those two ROMs (emulator/docs/plans/evidence/cold-start/film-sources.md)"
+src    = "v(T), the share of the fuel arriving at the port that joins the next charge as vapour. 30-80 degC: 1 - X from S-COL96 Fig. 4.12(b), single-spray injector, 1000 rpm, 0.79 bar (X read from the graph, FACT; v = 1 - X with the film's outflow burning warm, INFERENCE), 0.25 at 30 degC where the single-spray reads 0.24 (0.23-0.31 across the four injectors); held at 0.47 above 80 degC. 16 degC: 0.25, Shayler, Isaacs and Ma 1992 as quoted in S-DAR97 p. 25 (25-30 % of the injected fuel in vapour in the first cranking cycles; secondary). -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm; u from this file): 0.065 at -25, 0.08 at -20 (four tests), 0.07 and 0.11 at -15 degC, 0.09 taken. -30 degC: INFERENCE, weak, that trend carried 5 degC past the coldest test (0.055); not measured. -10 to 0 degC: interpolated from 0.09 at -15 degC to the 16 degC point. This is the share of a running pulse: Ma's first-cycle ratios are about half of it (0.027 at -25, 0.033-0.048 at -20, 0.031-0.065 at -15 degC, flagged by the author as poorly measured) and Lang 2004 (MIT S.M. thesis, abstract) gives under 10 % for the first cycle cold, so the plant overstates a cold crank shot's vapour by about two until v falls with the injected mass (Ma Eq. 2.18). One engine of unknown size and fuel (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
 x_unit = "degC"
 y_unit = "1"
-x = [-30, -20, -7, 0, 16, 30, 40, 50, 60, 70, 80]
-y = [0.045, 0.07, 0.12, 0.15, 0.25, 0.25, 0.27, 0.33, 0.41, 0.43, 0.47]
+x = [-30, -20, -15, -10, -7, 0, 16, 30, 40, 50, 60, 70, 80]
+y = [0.055, 0.08, 0.09, 0.115, 0.13, 0.165, 0.25, 0.25, 0.27, 0.33, 0.41, 0.43, 0.47]
 
 [plant.fuel_film_tau]
 origin = "model"
 label  = "INFERENCE"
-src    = "tau(T), the port film's time constant in seconds. 30-80 degC: S-COL96 Fig. 4.12(a), single-spray injector, 1000 rpm, 0.79 bar (FACT, graph reading); measured at one speed, so its dependence on speed or air flow is not known and the plant keeps seconds. -30 to 0 degC: PLACEHOLDER, none was found below 30 degC; 2 s at 0 degC rising to 8 s at -30 degC as the prototype ran (research fte1-cold-start-v4r.md section 6), inside engine-physics.md section 4.4's 1-3 s cold where it reaches (emulator/docs/plans/evidence/cold-start/film-sources.md)"
+src    = "tau(T), the port film's time constant in seconds. 30-80 degC: S-COL96 Fig. 4.12(a), single-spray injector, 1000 rpm, 0.79 bar (FACT, graph reading); measured at one speed, so its dependence on speed or air flow is not known and the plant keeps seconds. -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm, so seconds = cycles x 0.12): 6.7 s at -25, 5.2 s at -20 (four tests), 7.6 and 6.4 s at -15 degC, no trend, pooled to 6.0 s at -20 and -15 degC. The data fix tau / (1 - u), about 8 to 12 s, so these values hold only with this file's u of 0.36 there. -30 degC: INFERENCE, weak, held at 6.0 s; not measured. -10 to 0 degC: log-linear interpolation from 6.0 s at -15 degC to the 30 degC point. One engine of unknown size and fuel. Shayler, Teo and Scarisbrick, SAE 950067 (abstract only) measured tau and x after starts down to -30 degC and against speed; it is the open source for this range (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
 x_unit = "degC"
 y_unit = "s"
-x = [-30, -20, -7, 0, 30, 40, 50, 60, 70, 80]
-y = [8.0, 5.0, 3.0, 2.0, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
+x = [-30, -20, -15, -10, -7, 0, 30, 40, 50, 60, 70, 80]
+y = [6.0, 6.0, 6.0, 4.8, 4.3, 3.2, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
 
 [plant.fuel_film_unburned]
 origin = "model"
