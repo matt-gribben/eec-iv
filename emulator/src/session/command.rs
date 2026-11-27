@@ -122,6 +122,10 @@ pub enum Command {
     /// The key's transponder as the immobiliser reads it (`valid`, the default; `none`;
     /// `wrong`): a PATS route is laid only with a valid key (EEC-V V4d).
     SetTransponder { transponder: crate::power::Transponder },
+    /// The PATS route in place of the ledger's (`[profile.pats] route`), one the profile holds
+    /// the data for: `switch` is the PATS-delete tune of a `module` ledger. `None` is the
+    /// ledger's own again. A load drops the choice.
+    SetPatsRoute { route: Option<crate::ledger::PatsRoute> },
     /// The "HLOS writes stopped" fault: the DUCE drops the strategy's HLOS count writes, so it
     /// enters HLOS (EEC-V V4e, D15). Needs the `hlos` capability; a reset keeps it.
     StopHlosWrites { on: bool },
@@ -381,6 +385,7 @@ impl Command {
             Command::SetHsi { pins } => put("pins", (*pins).into()),
             Command::SetLsi { model } => put("lsi_model", model.name().into()),
             Command::SetTransponder { transponder } => put("transponder", transponder.name().into()),
+            Command::SetPatsRoute { route } => put("route", route.map_or("ledger", |r| r.name()).into()),
             Command::StopHlosWrites { on } => put("on", (*on).into()),
             Command::SetPipRpm { rpm, pips_per_rev } => {
                 put("rpm", Value::Num(*rpm));
@@ -545,6 +550,7 @@ impl Command {
             | Command::SetHsi { .. }
             | Command::SetLsi { .. }
             | Command::SetTransponder { .. }
+            | Command::SetPatsRoute { .. }
             | Command::StopHlosWrites { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
@@ -585,6 +591,7 @@ impl Command {
             Command::SetHsi { .. } => "set_hsi",
             Command::SetLsi { .. } => "set_lsi",
             Command::SetTransponder { .. } => "set_transponder",
+            Command::SetPatsRoute { .. } => "set_pats_route",
             Command::StopHlosWrites { .. } => "stop_hlos_writes",
             Command::StoredCodes => "stored_codes",
             Command::SetPipRpm { .. } => "set_pip_rpm",

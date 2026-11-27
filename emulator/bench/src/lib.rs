@@ -145,6 +145,11 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("transponder", "valid, none or wrong", Required, "valid (the default)")],
     },
     CommandSpec {
+        name: "set_pats_route",
+        about: "Chooses the PATS route in place of the ledger's, one its [profile.pats] holds the data for (switch is the PATS-delete tune of a module ledger); a load drops the choice.",
+        fields: &[f("route", "ledger, module, switch or state", Required, "ledger: the ledger's own route again")],
+    },
+    CommandSpec {
         name: "stored_codes",
         about: "The codes the strategy keeps in RAM, read through its ledger's code table (needs the obd capability).",
         fields: &[],
@@ -741,6 +746,13 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "stored_codes" => Command::StoredCodes,
         "set_transponder" => Command::SetTransponder {
             transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
+        },
+        "set_pats_route" => Command::SetPatsRoute {
+            route: a.req("route", |v| match v.as_str() {
+                Some("ledger") => Ok(None),
+                Some(s) => eec_emu::ledger::PatsRoute::parse(s).map(Some).ok_or_else(|| "ledger, module, switch or state".to_string()),
+                None => Err("a string".to_string()),
+            })?,
         },
         "set_lsi" => Command::SetLsi { model: a.req("lsi_model", |v| v.as_str().ok_or_else(|| "a string".to_string()).and_then(|s| LsiModel::parse(s).map_err(|e| e.to_string())))? },
         "set_pip_rpm" => Command::SetPipRpm { rpm: a.req("rpm", num)?, pips_per_rev: a.opt("pips_per_rev", |v| ranged(v, 1, 16))? },

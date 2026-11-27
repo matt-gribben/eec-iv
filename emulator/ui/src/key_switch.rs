@@ -109,11 +109,13 @@ pub const TRANSPONDERS: [(eec_emu::power::Transponder, &str); 3] =
 /// The glossary key of a transponder segment's tooltip. A valid key under a route that does not
 /// check the key says which real condition stands in for it: route `switch` is a calibration with
 /// the immobiliser switched off (a tune), route `state` the key-accepted state held in memory.
+/// Under route `module` the strategy asks the PATS module about every key, so each says that.
 pub fn transponder_key(label: &str, route: Option<eec_emu::ledger::PatsRoute>) -> String {
     use eec_emu::ledger::PatsRoute;
     match (label, route) {
         ("Valid", Some(PatsRoute::Switch)) => "transponder.Valid.switch".into(),
         ("Valid", Some(PatsRoute::State)) => "transponder.Valid.state".into(),
+        (_, Some(PatsRoute::Module)) => format!("transponder.{label}.module"),
         _ => format!("transponder.{label}"),
     }
 }

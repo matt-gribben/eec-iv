@@ -154,6 +154,8 @@ const RESERVED_SECTIONS: [(&str, &str); 3] = [("checksum", "workbench phase 5"),
 /// `[machine]` keys refused with where they belong: a dump's bank order is the file's, so it is
 /// a member's (`[members.<id>] bank_map`).
 const MISPLACED_MACHINE_KEYS: [(&str, &str); 1] = [("bank_map", "a dump's bank order belongs to its file: give it as [members.<id>] bank_map")];
+/// The bus controllers `[machine.scp] controller` can name.
+const SCP_CONTROLLERS: [&str; 1] = ["ebc"];
 const RESERVED_CAPABILITIES: [(&str, &str); 3] = [("faults", "faults"), ("checksum", "workbench phase 5"), ("knock", "engine-physics knock")];
 const RESERVED_SIGNAL_KEYS: [(&str, &str); 2] = [("class", "faults"), ("expect", "faults")];
 /// Keys of table, function and scalar entries reserved for conversions that are not raw × scale.
@@ -1959,9 +1961,45 @@ pub struct PatsProfile {
     pub route: PatsRoute,
     /// The strategy's own immobilised flag; none for a variant with PATS switched off.
     pub immobilised: Option<RamEntry>,
-    /// Route `switch`: the calibration byte and the value that turns PATS off.
+    /// Route `switch`: the calibration byte and the value that turns PATS off. A `module` ledger
+    /// may give it too, for a session that chooses the PATS-delete tune.
     pub off: Option<PatsOff>,
+    /// Route `module`: the query the strategy sends and what the PATS module answers.
+    pub module: Option<PatsModule>,
 }
+
+/// Route (d) (`[profile.pats]` route "module"): the separate PATS module on the SCP bus. The
+/// strategy's own code sends the query and judges the answer; the session only puts the module on
+/// the bus (`[machine.scp]`), answering for the key in the lock.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PatsModule {
+    /// The bytes the strategy's query frame starts with, as it writes them to the controller.
+    pub query: Vec<u8>,
+    /// The in-frame response for a valid key.
+    pub ok: u8,
+    /// The response for a wrong key and with no transponder; `None` is no answer.
+    pub wrong: Option<u8>,
+    pub none: Option<u8>,
+}
+
+impl PatsModule {
+    /// The name of the module's node on the bus.
+    pub const NODE: &'static str = "pats";
+
+    /// The module as a node, answering for `key`.
+    pub fn node(&self, key: crate::power::Transponder) -> crate::scp::Node {
+        use crate::power::Transponder;
+        let reply = match key {
+            Transponder::Valid => Some(self.ok),
+            Transponder::Wrong => self.wrong,
+            Transponder::None => self.none,
+        };
+        crate::scp::Node::answering(Self::NODE, &self.query, reply)
+    }
+}
+
+/// The most bytes `[profile.pats] query` may hold.
+pub const MAX_PATS_QUERY: usize = 8;
 
 /// The routes of eec-v.md §3.7 a ledger can name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1972,6 +2010,8 @@ pub enum PatsRoute {
     State,
     /// (c) A calibration or code switch.
     Switch,
+    /// (d) The PATS module on the SCP bus: the unmodified strategy checks the key.
+    Module,
 }
 
 impl PatsRoute {
@@ -1980,11 +2020,12 @@ impl PatsRoute {
             PatsRoute::Variant => "variant",
             PatsRoute::State => "state",
             PatsRoute::Switch => "switch",
+            PatsRoute::Module => "module",
         }
     }
 
     pub fn parse(s: &str) -> Option<PatsRoute> {
-        [PatsRoute::Variant, PatsRoute::State, PatsRoute::Switch].into_iter().find(|r| r.name() == s)
+        [PatsRoute::Variant, PatsRoute::State, PatsRoute::Switch, PatsRoute::Module].into_iter().find(|r| r.name() == s)
     }
 }
 
@@ -2554,6 +2595,9 @@ pub struct MachineProfile {
     /// initialises its keep-alive tables only when their checksum fails needs content that does
     /// not happen to checksum (all zero does).
     pub power_on_ram: Vec<(std::ops::RangeInclusive<u16>, u8)>,
+    /// The SCP bus controller in the 8065's companion window (`[machine.scp]`); `None` leaves the
+    /// window silent.
+    pub scp: Option<crate::scp::ScpProfile>,
 }
 
 /// One write of `[machine] pats_state`: a RAM entry and the value it is held at.
@@ -2593,6 +2637,7 @@ impl MachineProfile {
             }
             x.device_select = self.device_select.clone();
             x.captures = self.captures.iter().map(|&c| crate::bus65::Capture::new(c)).collect();
+            x.scp = self.scp.map(|p| Box::new(crate::scp::Controller::new(p)));
         }
         for (r, v) in &self.power_on_ram {
             for a in r.clone() {
@@ -4109,7 +4154,7 @@ impl<'t> Walker<'t> {
                 self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "power_on_ram"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "power_on_ram", "scp"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -4285,7 +4330,38 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
-        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures, power_on_ram }
+        // [machine.scp]: the bus controller in the companion window (the chip's registers are the
+        // model's, `scp.rs`; the ledger says the machine has one and where its INT line goes).
+        let scp = match t.get("scp") {
+            Some(Value::Table(st)) if !st.is_inline() => {
+                let sl = at("scp");
+                self.keys("machine.scp", st, &["controller", "interrupt", "bit_rate"], false);
+                let controller = match self.field("machine.scp", st, sl, "controller", true).and_then(|f| f.v) {
+                    Some(Value::Str(c)) if SCP_CONTROLLERS.contains(&c.as_str()) => true,
+                    Some(_) => {
+                        self.add("machine.scp.controller", line_of(st, "controller").unwrap_or(sl), format!("v is one of {}", SCP_CONTROLLERS.join(", ")));
+                        false
+                    }
+                    None => false,
+                };
+                let default = crate::scp::ScpProfile::default();
+                let interrupt = if st.get("interrupt").is_some() { self.field_int("machine.scp", st, sl, "interrupt", 0, crate::periph65::SOURCES as i64 - 1).map(|v| v as u8) } else { Some(default.interrupt) };
+                let bit_rate = if st.get("bit_rate").is_some() { self.field_int("machine.scp", st, sl, "bit_rate", 1_000, 1_000_000).map(|v| v as u32) } else { Some(default.bit_rate) };
+                if !map.at(*crate::bus65::COMPANION_WINDOW.start()).is_some_and(|w| w.kind == crate::bus65::WindowKind::Companion) {
+                    self.add("machine.scp", sl, "the machine's map has no companion window for the controller");
+                }
+                match (controller, interrupt, bit_rate) {
+                    (true, Some(interrupt), Some(bit_rate)) => Some(crate::scp::ScpProfile { interrupt, bit_rate }),
+                    _ => None,
+                }
+            }
+            Some(_) => {
+                self.add("machine.scp", at("scp"), "scp is a section, [machine.scp]");
+                None
+            }
+            None => None,
+        };
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures, power_on_ram, scp }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -5294,12 +5370,12 @@ impl<'t> Walker<'t> {
             None => None,
         };
         let pats_fields = pats_section.map(|(t, l)| {
-            self.keys("profile.pats", t, &["route", "immobilised", "switch", "off", "balance"], false);
+            self.keys("profile.pats", t, &["route", "immobilised", "switch", "off", "balance", "query", "ok", "wrong", "none"], false);
             let route = match self.field("profile.pats", t, l, "route", true).and_then(|f| f.v) {
                 Some(Value::Str(s)) => match PatsRoute::parse(&s) {
                     Some(r) => Some(r),
                     None => {
-                        self.add("profile.pats.route", line_of(t, "route").unwrap_or(l), format!("route is \"variant\", \"state\" or \"switch\", not {s:?}"));
+                        self.add("profile.pats.route", line_of(t, "route").unwrap_or(l), format!("route is \"variant\", \"state\", \"switch\" or \"module\", not {s:?}"));
                         None
                     }
                 },
@@ -5340,7 +5416,26 @@ impl<'t> Walker<'t> {
                     }
                 },
             };
-            (l, route, immobilised, switch, off, balance)
+            // Route "module": the query's first bytes and the module's answers.
+            let query = match t.get("query").and_then(|_| self.field("profile.pats", t, l, "query", true)) {
+                Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                    let bytes: Vec<u8> = a.iter().filter_map(|v| if let Value::Int(i) = v { u8::try_from(*i).ok() } else { None }).collect();
+                    if bytes.len() != a.len() || bytes.is_empty() || bytes.len() > MAX_PATS_QUERY {
+                        self.add("profile.pats.query", line_of(t, "query").unwrap_or(l), format!("v is an array of 1 to {MAX_PATS_QUERY} bytes"));
+                        None
+                    } else {
+                        Some(bytes)
+                    }
+                }
+                Some(_) => {
+                    self.add("profile.pats.query", line_of(t, "query").unwrap_or(l), format!("v is an array of 1 to {MAX_PATS_QUERY} bytes"));
+                    None
+                }
+                None => None,
+            };
+            let byte = |w: &mut Walker, k: &str| if t.get(k).is_some() { w.field_int("profile.pats", t, l, k, 0, 255).map(|v| v as u8) } else { None };
+            let answers = (byte(self, "ok"), byte(self, "wrong"), byte(self, "none"));
+            (l, route, immobilised, switch, off, balance, query, answers)
         });
 
         // Mapping sections: check every line names an entry of the right kind.
@@ -6471,16 +6566,33 @@ impl<'t> Walker<'t> {
                     need(self, c, false, "[profile.pats]".into());
                     None
                 }
-                Some((l, route, immobilised, switch, off, balance)) => {
+                Some((l, route, immobilised, switch, off, balance, query, (ok, wrong, none))) => {
                     need(self, c, route.is_some(), "profile.pats.route".into());
-                    let flagged = matches!(route, Some(PatsRoute::State | PatsRoute::Switch));
-                    need(self, c, !flagged || immobilised.is_some(), "profile.pats.immobilised (the strategy's own flag) for route state or switch".into());
+                    let flagged = matches!(route, Some(PatsRoute::State | PatsRoute::Switch | PatsRoute::Module));
+                    need(self, c, !flagged || immobilised.is_some(), "profile.pats.immobilised (the strategy's own flag) for route state, switch or module".into());
+                    let is_module = *route == Some(PatsRoute::Module);
+                    if is_module {
+                        need(self, c, query.is_some(), "profile.pats.query".into());
+                        need(self, c, ok.is_some(), "profile.pats.ok".into());
+                        need(self, c, machine.scp.is_some(), "[machine.scp], the bus controller the module answers through".into());
+                    } else if query.is_some() || ok.is_some() || wrong.is_some() || none.is_some() {
+                        self.add("profile.pats", *l, "query, ok, wrong and none go with route \"module\"");
+                    }
+                    let module = match (is_module, query, ok) {
+                        (true, Some(query), Some(ok)) => Some(PatsModule { query: query.clone(), ok: *ok, wrong: *wrong, none: *none }),
+                        _ => None,
+                    };
                     let s = switch.as_deref().and_then(|id| scalars.iter().find(|s| s.id == id && s.addr.is_some() && s.width == Some(Width::Byte)));
                     if *route == Some(PatsRoute::Switch) {
                         need(self, c, s.is_some(), "profile.pats.switch naming a byte scalar with an address".into());
                         need(self, c, off.is_some(), "profile.pats.off".into());
+                    } else if is_module {
+                        // The PATS-delete tune a session may choose in the module's place.
+                        if switch.is_some() != off.is_some() || (balance.is_some() && off.is_none()) || (switch.is_some() && s.is_none()) {
+                            self.add("profile.pats", *l, "with route \"module\", switch (a byte scalar with an address) and off come together, balance only with them");
+                        }
                     } else if switch.is_some() || off.is_some() || balance.is_some() {
-                        self.add("profile.pats", *l, "switch, off and balance go with route \"switch\"");
+                        self.add("profile.pats", *l, "switch, off and balance go with route \"switch\" (or \"module\", as the tune a session may choose)");
                     }
                     let state = *route == Some(PatsRoute::State);
                     need(self, c, state == !machine.pats_state.is_empty(), "machine.pats_state exactly when the route is \"state\"".into());
@@ -6492,7 +6604,7 @@ impl<'t> Walker<'t> {
                         (Some(s), Some(value)) => Some(PatsOff { switch: crate::addr::Addr { bank: s.bank, addr: s.addr.expect("checked") }, value: *value, balance: *balance }),
                         _ => None,
                     };
-                    route.map(|route| PatsProfile { route, immobilised, off })
+                    route.map(|route| PatsProfile { route, immobilised, off, module })
                 }
             }
         } else {
@@ -6556,7 +6668,7 @@ impl<'t> Walker<'t> {
         // The 8065's own keys and capability on a strategy its catalogue entry calls EEC-IV.
         if description.catalogue.as_ref().is_some_and(|c| c.family == "EEC-IV") {
             let mline = self.section("machine").map_or(1, |(_, l)| l);
-            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty()), ("captures", !machine.captures.is_empty())] {
+            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty()), ("captures", !machine.captures.is_empty()), ("scp", machine.scp.is_some())] {
                 if set {
                     self.add(format!("machine.{k}"), mline, format!("{k} is an 8065's, and the catalogue gives this strategy as EEC-IV"));
                 }
