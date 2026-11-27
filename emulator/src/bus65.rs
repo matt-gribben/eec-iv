@@ -1405,7 +1405,7 @@ impl Bus {
                         Some(d) => {
                             let sel = x.dev_shadow[(d.select - DEVICE_WINDOW) as usize];
                             if d.odd_codes.contains(&sel) {
-                                if let Some(ch) = u8::try_from(d.codes.len() + usize::from(v)).ok() {
+                                if let Ok(ch) = u8::try_from(d.codes.len() + usize::from(v)) {
                                     x.dev_channels.insert((data, ch), x.dev_shadow[i - 1]);
                                 }
                             }
