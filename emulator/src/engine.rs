@@ -1337,7 +1337,7 @@ impl TransPins {
         };
         TransPins {
             solenoids: def.solenoids.iter().map(|s| pin(&s.role)).collect(),
-            lockup: def.converter.lockup.as_ref().and_then(|lk| pin(&lk.solenoid)),
+            lockup: def.converter.lockup.as_ref().and_then(|lk| lk.solenoid.as_deref()).and_then(pin),
             range: pin("range").and_then(AnalogIn::of),
             tft: pin("tft").and_then(AnalogIn::of),
             oss: cap("oss"),

@@ -1,6 +1,6 @@
 # Plan: automatic transmissions in the engine plant
 
-**Status:** building (T1-T8 built 2026-11-26/27); planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
+**Status:** built T1-T10 (2026-11-26/27); full suite and review at the end; planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
 `research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md` and
 `research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md`). Building on `eecv-v4`.
 
@@ -74,7 +74,7 @@ becomes one call; the manual arm is today's clutch code moved verbatim.
 | T7 | FTE1 ledger, a Thunderbird vehicle file | `fte1_reads_the_lever`, `fte1_drives_through_its_gears_and_locks_its_converter` (tests/eec_v_trans.rs) |
 | T8 | routine (`lever`, `hold-speed`), session, bench | parse and refusal tests |
 | T9 | UI: lever control, readouts | controls tests |
-| T10 | `a4ld.toml`, `aod.toml`, `e4od.toml` | definition tests |
+| T10 | `a4ld.toml`, `aod.toml`, `e4od.toml` | `the_other_automatics_read_and_behave` |
 
 Faults the plant must keep away on FTE1: P0705-08, P0711-13, P0720/21, P0500/03, P0781-83,
 P0751/56, P0741, P0743/50/55, P1747. Deferred: an EPC feedback law, slip heating, digital range
@@ -96,3 +96,11 @@ from the latched channel only.
 - T8: routine `lever NAME`, `hold-speed MPH|off`; session and eec-bench `lever`, `hold_speed`;
   the engine status carries `gearbox` (lever, range, ratio, output and turbine rpm, slip, lock-up,
   duty, fluid temperature, solenoids).
+- T9: on an automatic the Vehicle tab's Gear choice is the lever (its file's names), usable on the
+  dyno; Lock-up stands beside it; Gear shows the range with the lever; Turbine speed and Lock-up
+  readouts (disabled with the reason on a manual car).
+- T10: `e4od.toml` (table with the all-off 4th failsafe, on/off clutch, coast clutch solenoid),
+  `aod.toml` (hydraulic rows only; D holds out 4th; its direct drive is a lock-up with no solenoid,
+  applied in 3rd and 4th: the 40 % that still slips in 3rd is not modelled), `a4ld.toml` (1-2 and
+  2-3 hydraulic, 3-4 gated by its solenoid, on/off clutch). Shift curves, converters and manual
+  ranges are INFERENCE where the note found nothing. No strategy is linked to them yet.

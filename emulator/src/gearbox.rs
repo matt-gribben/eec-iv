@@ -133,10 +133,12 @@ pub fn converter(def: &TransmissionDef, ne: f64, nt: f64) -> ConverterTorque {
 /// How far the lock-up clutch is applied (0..1) for its solenoid's duty (0..1): released at or
 /// below the solenoid's `release_duty`, fully applied at or above its `apply_duty`, in proportion
 /// between; an on/off solenoid applies at any duty above 0. 0 in a gear the file's lock-up does
-/// not allow, or with no lock-up clutch.
+/// not allow, or with no lock-up clutch; a lock-up with no solenoid is applied in its gears.
 pub fn lockup_target(def: &TransmissionDef, duty: f64, r: Range) -> f64 {
     let Some(l) = &def.converter.lockup else { return 0.0 };
-    let role = l.solenoid.as_str();
+    let Some(role) = l.solenoid.as_deref() else {
+        return f64::from(u8::from(matches!(r, Range::Forward(g) if l.gears.contains(&g))));
+    };
     let allowed = matches!(r, Range::Forward(g) if l.gears.contains(&g));
     if !allowed {
         return 0.0;

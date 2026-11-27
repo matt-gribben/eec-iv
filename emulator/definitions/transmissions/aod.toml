@@ -1,0 +1,133 @@
+# Transmission definition (schema transmission/1). Format: docs/plans/automatics.md §1.
+# Research: research/05-hardware-io/ford-automatics.md §1 (AOD row), §2.1 (ratios).
+
+schema = "transmission/1"
+id     = "aod"
+name   = "Ford AOD four-speed automatic"
+note   = "Fully hydraulic: the throttle-valve cable and the governor shift it, and the module drives nothing. Its direct-drive input shaft takes 60 % of the torque past the converter in 3rd and all of it in 4th; the file holds the converter's path closed in both (the 40 % that still slips in 3rd is not modelled)."
+
+[gears]
+forward    = { v = [2.40, 1.47, 1.00, 0.67], label = "FACT", src = "S-WIKI-AOD: 2.40, 1.47, 1.00, 0.67" }
+reverse    = { v = 2.00, label = "FACT", src = "S-WIKI-AOD: reverse 2.00" }
+shift_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "a band-to-clutch hydraulic shift; not measured" }
+
+[lever]
+positions = { v = ["P", "R", "N", "OD", "D", "1"], label = "FACT", src = "S-CT-AOD: overdrive, drive (1-3) and low" }
+default   = { v = "P", label = "INFERENCE", src = "a parked car" }
+
+[lever.P]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+park = { v = true, label = "FACT", src = "the parking pawl" }
+
+[lever.R]
+drive = { v = "reverse", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.N]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.OD]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.D]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+max_gear = { v = 3, label = "FACT", src = "S-CT-AOD: the drive position holds out overdrive" }
+
+[lever.1]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+hold_gear = { v = 1, label = "INFERENCE", src = "manual low holds 1st (a governor downshift from speed is not modelled)" }
+
+[hydraulic.s12]
+from = { v = 1, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 2, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+
+[hydraulic.s12.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [450, 900, 1500]
+
+[hydraulic.s12.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [300, 500, 900]
+
+[hydraulic.s23]
+from = { v = 2, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 3, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+
+[hydraulic.s23.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [800, 1600, 2600]
+
+[hydraulic.s23.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [500, 1000, 1700]
+
+[hydraulic.s34]
+from = { v = 3, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 4, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+
+[hydraulic.s34.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [1300, 2200, 9000]
+
+[hydraulic.s34.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [900, 1500, 2600]
+
+[converter]
+overrun_k = { v = 260, unit = "rpm/sqrt(lbf*ft)", label = "INFERENCE", src = "as the 4r70w file: a weak reverse capacity; no data found" }
+
+[converter.k_factor]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found; K about 150 at stall, rising steeply towards coupling (as the 4r70w file's shape)"
+x_unit = "1"
+y_unit = "rpm/sqrt(lbf*ft)"
+x      = [0.0, 0.4, 0.7, 0.85, 0.9, 0.95, 0.98]
+y      = [150, 152, 160, 185, 220, 330, 710]
+
+[converter.torque_ratio]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found; a passenger-car three-element converter as the 4r70w file's (research note section 2.1, Converter): about 2 at stall, coupling near 0.85"
+x_unit = "1"
+y_unit = "1"
+x      = [0.0, 0.85, 1.0]
+y      = [2.0, 1.0, 1.0]
+
+[converter.lockup]
+gears      = { v = [3, 4], label = "FACT", src = "S-CT-AOD and S-WIKI-AOD: the direct-drive shaft carries 60 % of the torque in 3rd and all of it in 4th" }
+capacity   = { v = 700, unit = "N*m", label = "INFERENCE", src = "above a 5.0's torque; the shaft does not slip" }
+apply_time = { v = 0.4, unit = "s", label = "INFERENCE", src = "as the shift" }
+
+[sources]
+S-WIKI-AOD = "https://en.wikipedia.org/wiki/Ford_AOD_transmission"
+S-CT-AOD   = "CarTech, Ford AOD and 4R70W Transmission History and Evolution: https://cartechbooks.com/techtips/ford-aod-and-4r70w-transmission-history-and-evolution"

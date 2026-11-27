@@ -1890,8 +1890,9 @@ pub struct HydraulicShift {
 /// The converter's lock-up clutch (`[converter.lockup]`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LockupDef {
-    /// The solenoid role whose duty applies it.
-    pub solenoid: String,
+    /// The solenoid role whose duty applies it; `None` for a mechanical path the valve body
+    /// applies by itself in its gears (the AOD's direct drive).
+    pub solenoid: Option<String>,
     /// The gears the valve body lets it apply in.
     pub gears: Vec<u8>,
     /// The torque it holds fully applied, N·m.
@@ -2215,9 +2216,9 @@ impl TransmissionDef {
         }
         let overrun_k = n.positive("converter.overrun_k", "rpm/sqrt(N*m)");
         let lockup = if doc.fields.iter().any(|f| f.path.starts_with("converter.lockup.")) {
-            let solenoid = n.string("converter.lockup.solenoid");
-            if !solenoid.is_empty() && !solenoids.iter().any(|s| s.role == solenoid) {
-                n.pr.add("converter.lockup.solenoid", format!("no [solenoids.{solenoid}]"));
+            let solenoid = n.opt_string("converter.lockup.solenoid");
+            if let Some(sol) = solenoid.as_deref().filter(|sol| !solenoids.iter().any(|s| s.role == *sol)) {
+                n.pr.add("converter.lockup.solenoid", format!("no [solenoids.{sol}]"));
             }
             let gears_l: Vec<u8> = n.index_list("converter.lockup.gears", top, false).into_iter().map(|g| g as u8).collect();
             let capacity_nm = n.positive("converter.lockup.capacity", "N*m");

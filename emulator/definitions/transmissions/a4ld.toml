@@ -1,0 +1,141 @@
+# Transmission definition (schema transmission/1). Format: docs/plans/automatics.md §1.
+# Research: research/05-hardware-io/ford-automatics.md §2.3.
+
+schema = "transmission/1"
+id     = "a4ld"
+name   = "Ford A4LD four-speed automatic"
+note   = "1-2 and 2-3 shift hydraulically; the module's 3-4 shift solenoid allows 4th, and an on/off converter clutch solenoid locks it. The 4R44E and 4R55E that followed share the ratios but have more solenoids."
+
+[gears]
+forward    = { v = [2.474, 1.474, 1.000, 0.750], label = "FACT", src = "S-TRS-A4LD: 2.474, 1.474, 1.000, 0.750" }
+reverse    = { v = 2.111, label = "FACT", src = "S-TRS-A4LD: reverse 2.111" }
+shift_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "a hydraulic shift; not measured" }
+
+[lever]
+positions = { v = ["P", "R", "N", "OD", "2", "1"], label = "INFERENCE", src = "the Ford overdrive lever; S-TRS-A4LD does not list them" }
+default   = { v = "P", label = "INFERENCE", src = "a parked car" }
+
+[lever.P]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+park = { v = true, label = "FACT", src = "the parking pawl" }
+
+[lever.R]
+drive = { v = "reverse", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.N]
+drive = { v = "none", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.OD]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+
+[lever.2]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+hold_gear = { v = 2, label = "INFERENCE", src = "manual 2 holds 2nd hydraulically; not read" }
+
+[lever.1]
+drive = { v = "forward", label = "FACT", src = "research/05-hardware-io/ford-automatics.md section 1: the manual valve" }
+hold_gear = { v = 1, label = "INFERENCE", src = "manual 1 holds 1st; not read" }
+
+[solenoids.ss34]
+kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the 3-4 shift solenoid (3-pin connector, mid-1988 on)" }
+
+[solenoids.tcc]
+kind       = { v = "on_off", label = "FACT", src = "S-TRS-A4LD: the converter clutch solenoid" }
+
+[hydraulic.s12]
+from = { v = 1, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 2, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+
+[hydraulic.s12.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [450, 900, 1500]
+
+[hydraulic.s12.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [300, 500, 900]
+
+[hydraulic.s23]
+from = { v = 2, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 3, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+
+[hydraulic.s23.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [800, 1600, 2600]
+
+[hydraulic.s23.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [500, 1000, 1700]
+
+[hydraulic.s34]
+from = { v = 3, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+to   = { v = 4, label = "FACT", src = "a hydraulic shift (research note section 1)" }
+gate    = { v = "ss34", label = "INFERENCE", src = "research note section 2.3: 4th only with the 3-4 solenoid on and the hydraulics in 3rd (INFERENCE)" }
+gate_on = { v = true, label = "INFERENCE", src = "research note section 2.3: 4th only with the 3-4 solenoid on and the hydraulics in 3rd (INFERENCE)" }
+
+[hydraulic.s34.up]
+origin = "model"
+label  = "INFERENCE"
+src    = "governor and throttle valve: an up-shift output speed against throttle; the box's own calibration is not read (INFERENCE, a typical car's shift points)"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [1000, 1600, 9000]
+
+[hydraulic.s34.down]
+origin = "model"
+label  = "INFERENCE"
+src    = "the down-shift below the up-shift at each throttle (hysteresis); not read"
+x_unit = "1"
+y_unit = "rpm"
+x      = [0.0, 0.5, 1.0]
+y      = [700, 1100, 2400]
+
+[converter]
+overrun_k = { v = 260, unit = "rpm/sqrt(lbf*ft)", label = "INFERENCE", src = "as the 4r70w file: a weak reverse capacity; no data found" }
+
+[converter.k_factor]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found; K about 140 at stall, rising steeply towards coupling (as the 4r70w file's shape)"
+x_unit = "1"
+y_unit = "rpm/sqrt(lbf*ft)"
+x      = [0.0, 0.4, 0.7, 0.85, 0.9, 0.95, 0.98]
+y      = [140, 142, 150, 175, 210, 320, 700]
+
+[converter.torque_ratio]
+origin = "model"
+label  = "INFERENCE"
+src    = "no published curve found; a passenger-car three-element converter as the 4r70w file's (research note section 2.1, Converter): about 2 at stall, coupling near 0.85"
+x_unit = "1"
+y_unit = "1"
+x      = [0.0, 0.85, 1.0]
+y      = [2.0, 1.0, 1.0]
+
+[converter.lockup]
+solenoid   = { v = "tcc", label = "FACT", src = "S-TRS-A4LD: the converter clutch solenoid" }
+gears      = { v = [3, 4], label = "INFERENCE", src = "the upper gears; not read" }
+capacity   = { v = 500, unit = "N*m", label = "INFERENCE", src = "above a 4.0 V6's torque; not measured" }
+apply_time = { v = 0.5, unit = "s", label = "INFERENCE", src = "as the 4r70w file" }
+
+[sources]
+S-TRS-A4LD = "https://therangerstation.com/tech_library/a4ld.shtml"

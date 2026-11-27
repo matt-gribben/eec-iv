@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 19] = [
+const FILES: [&str; 22] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -41,6 +41,9 @@ const FILES: [&str; 19] = [
     "builds/t4j1-on-boa.toml",
     "transmissions/4r70w.toml",
     "vehicles/ford-thunderbird-46-auto-1997.toml",
+    "transmissions/a4ld.toml",
+    "transmissions/aod.toml",
+    "transmissions/e4od.toml",
 ];
 
 #[test]
@@ -733,4 +736,37 @@ fn shift_table_needs_a_failsafe_row() {
         format!("{}{}", &s[..start], &s[end..])
     });
     refused_naming(r, "hydraulic", "gear 2");
+}
+
+/// Automatics T10: the other Ford automatics read as transmission files and behave as their
+/// kind: the E4OD's all-off failsafe is 4th; the AOD shifts on speed alone, D holds out
+/// overdrive and its direct drive closes the converter's path in 3rd and 4th with no solenoid;
+/// the A4LD reaches 4th only with its 3-4 solenoid on.
+#[test]
+fn the_other_automatics_read_and_behave() {
+    use eec_emu::gearbox::{lockup_target, range, Range};
+    let near = [root()];
+    let near: Vec<&std::path::Path> = near.iter().map(|p| p.as_path()).collect();
+    let def = |id: &str| TransmissionDef::find(&near, id).unwrap_or_else(|e| panic!("{id}: {e}"));
+    let off = |_: &str| false;
+    let e4od = def("e4od");
+    assert_eq!((e4od.forward.clone(), e4od.reverse, e4od.shift.as_ref().unwrap().failsafe_gear()), (vec![2.71, 1.538, 1.00, 0.71], 2.18, Some(4)));
+    assert_eq!(range(&e4od, e4od.lever_index("OD").unwrap(), &|r: &str| r == "ss1", 1, 500.0, 0.2), Range::Forward(1));
+    let aod = def("aod");
+    assert!(aod.shift.is_none() && aod.solenoids.is_empty());
+    let od = aod.lever_index("OD").unwrap();
+    let mut g = 1;
+    for rpm in [600.0, 1000.0, 1500.0, 1500.0] {
+        if let Range::Forward(x) = range(&aod, od, &off, g, rpm, 0.0) {
+            g = x;
+        }
+    }
+    assert_eq!(g, 4, "up through the gears on speed");
+    assert_eq!(range(&aod, aod.lever_index("D").unwrap(), &off, 3, 3000.0, 0.0), Range::Forward(3), "D holds out overdrive");
+    assert_eq!((lockup_target(&aod, 0.0, Range::Forward(3)), lockup_target(&aod, 0.0, Range::Forward(2))), (1.0, 0.0), "direct drive in 3rd, none in 2nd");
+    let a4ld = def("a4ld");
+    let a4_od = a4ld.lever_index("OD").unwrap();
+    assert_eq!(range(&a4ld, a4_od, &off, 3, 2000.0, 0.2), Range::Forward(3), "no 4th without the 3-4 solenoid");
+    assert_eq!(range(&a4ld, a4_od, &|r: &str| r == "ss34", 3, 2000.0, 0.2), Range::Forward(4));
+    assert_eq!((lockup_target(&a4ld, 1.0, Range::Forward(4)), lockup_target(&a4ld, 0.0, Range::Forward(4))), (1.0, 0.0));
 }
