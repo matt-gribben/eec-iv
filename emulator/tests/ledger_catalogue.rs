@@ -110,7 +110,7 @@ fn catalogue_ledgers_load() {
         assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
         // RUTH's (ATAFF) carries its definitions since EEC-V V3 and its engine profile since it
         // runs on the engine plant; FTE1's (CDAN4-1ade4466) its engine profile since EEC-V V4b;
-        // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (d since R3, c and b); the others are stubs.
+        // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (c, with d selectable since R3, c and b); the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
         let want: &[&str] = match l.strategy.as_str() {
             "ATAFF" => &["definition", "bench", "engine", "pats", "key_cycle"],

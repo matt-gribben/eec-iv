@@ -6571,23 +6571,27 @@ impl<'t> Walker<'t> {
                     let flagged = matches!(route, Some(PatsRoute::State | PatsRoute::Switch | PatsRoute::Module));
                     need(self, c, !flagged || immobilised.is_some(), "profile.pats.immobilised (the strategy's own flag) for route state, switch or module".into());
                     let is_module = *route == Some(PatsRoute::Module);
-                    if is_module {
+                    let is_switch = *route == Some(PatsRoute::Switch);
+                    // The module's keys: required for route "module"; with route "switch" they
+                    // make route "module" a choice a session may take in the tune's place.
+                    let module_keys = query.is_some() || ok.is_some() || wrong.is_some() || none.is_some();
+                    if is_module || (is_switch && module_keys) {
                         need(self, c, query.is_some(), "profile.pats.query".into());
                         need(self, c, ok.is_some(), "profile.pats.ok".into());
                         need(self, c, machine.scp.is_some(), "[machine.scp], the bus controller the module answers through".into());
-                    } else if query.is_some() || ok.is_some() || wrong.is_some() || none.is_some() {
-                        self.add("profile.pats", *l, "query, ok, wrong and none go with route \"module\"");
+                    } else if module_keys {
+                        self.add("profile.pats", *l, "query, ok, wrong and none go with route \"module\" (or \"switch\", as the module a session may choose)");
                     }
-                    let module = match (is_module, query, ok) {
+                    let module = match (is_module || is_switch, query, ok) {
                         (true, Some(query), Some(ok)) => Some(PatsModule { query: query.clone(), ok: *ok, wrong: *wrong, none: *none }),
                         _ => None,
                     };
                     let s = switch.as_deref().and_then(|id| scalars.iter().find(|s| s.id == id && s.addr.is_some() && s.width == Some(Width::Byte)));
-                    if *route == Some(PatsRoute::Switch) {
+                    if is_switch {
                         need(self, c, s.is_some(), "profile.pats.switch naming a byte scalar with an address".into());
                         need(self, c, off.is_some(), "profile.pats.off".into());
                     } else if is_module {
-                        // The PATS-delete tune a session may choose in the module's place.
+                        // The tune with the immobiliser switched off, a session may choose in the module's place.
                         if switch.is_some() != off.is_some() || (balance.is_some() && off.is_none()) || (switch.is_some() && s.is_none()) {
                             self.add("profile.pats", *l, "with route \"module\", switch (a byte scalar with an address) and off come together, balance only with them");
                         }

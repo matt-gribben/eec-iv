@@ -1,7 +1,8 @@
 //! RUTH full build R3, PATS route (d) (ruth-full-build.md; the trace is
 //! `research/05-hardware-io/ataff-definition/r3-ebc-pats.md`): the PATS module is a node on the
 //! machine's SCP bus, and RUTH's own unmodified code queries it through the bus controller and
-//! judges the key. Nothing here writes the module's RAM, calibration or code: the checks read
+//! judges the key. RUTH's ledger route is (c), PATS mapped out of the tune (owner, 2026-11-27);
+//! these tests choose route (d) with `set_pats_route`, as a session may. Nothing here writes the module's RAM, calibration or code: the checks read
 //! RAM and the plant as a datalogger would, and wait for the state they mean to test.
 //!
 //! RAM read (the ledger's `[ram]` entries of the same trace): 0x08F4 the PATS state, 0x08F5 the
@@ -26,11 +27,19 @@ const U1451: u16 = 0x0A7A;
 const RECORD_SET: u16 = 0x0080;
 const RECORD_STORED: u16 = 0x0020;
 
-fn ruth_in(registry: Arc<Registry>) -> Option<Session> {
+fn ruth_on_ledger_route(registry: Arc<Registry>) -> Option<Session> {
     let rom = common::required("ATAFF/roms/RUTH.bin")?;
     let mut s = Session::with_registry(registry);
     s.execute(Command::Load { path: "RUTH.bin".into(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    Some(s)
+}
+
+/// RUTH on route (d): the PATS module on the bus, chosen in place of the ledger's route (c).
+fn ruth_in(registry: Arc<Registry>) -> Option<Session> {
+    let mut s = ruth_on_ledger_route(registry)?;
+    let p = s.execute(Command::SetPatsRoute { route: Some(PatsRoute::Module) }).unwrap();
+    assert!(matches!(p.get("patches"), Some(Value::List(l)) if l.is_empty()), "{p:?}");
     Some(s)
 }
 
@@ -238,21 +247,25 @@ fn a_silent_module_sets_u1451() {
     assert!(last.len() == 4 && last.iter().all(|f| f.reply.is_empty()) && scp.refused == 0, "{last:?}");
 }
 
-/// Route (c) stays selectable as the PATS-delete tune: the session lays the switch byte 1:2067 =
-/// 00 and the checksum balance as host patches (the calibration change a tuner makes), under
-/// which RUTH's immobiliser code is off (state 1) and the engine starts whatever the module says.
-/// Back on the ledger's route the patches are gone.
+/// Route (c), PATS mapped out of the tune, is RUTH's ledger route (owner, 2026-11-27): with the
+/// valid key the session lays the switch byte 1:2067 = 00 and the checksum balance as host
+/// patches (the calibration change a tuner makes), under which RUTH's immobiliser code is off
+/// (state 1) and the engine starts whatever the module says. Route (d) lifts the patches; back on
+/// the ledger's route they are laid again.
 #[test]
-fn route_c_is_still_selectable_as_the_pats_delete_tune() {
-    let Some(mut s) = ruth() else { return };
-    let p = s.execute(Command::SetPatsRoute { route: Some(PatsRoute::Switch) }).unwrap();
-    assert_eq!((p.get("route").and_then(Value::as_str), p.get("ledger_route").and_then(Value::as_str)), (Some("switch"), Some("module")), "{p:?}");
+fn route_c_is_the_ledger_route_and_d_is_selectable() {
+    let Some(mut s) = ruth_on_ledger_route(common::library().clone()) else { return };
+    let p = s.execute(Command::Info).unwrap().get("pats").cloned().expect("pats");
+    assert_eq!(p.get("route").and_then(Value::as_str), Some("switch"), "{p:?}");
     assert!(matches!(p.get("patches"), Some(Value::List(l)) if !l.is_empty()), "{p:?}");
     assert!(s.current_image().unwrap() == common::required("ATAFF/roms/RUTH.bin").unwrap(), "host patches are not the image's");
     s.execute(Command::Reset).unwrap();
     routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\n");
     assert!(!immobilised(&s) && byte(&s, STATE) == 1 && rpm(&mut s) > 600.0, "state {}", byte(&s, STATE));
     assert!(s.execute(Command::SetPatsRoute { route: Some(PatsRoute::State) }).is_err(), "no data for route (b)");
+    let p = s.execute(Command::SetPatsRoute { route: Some(PatsRoute::Module) }).unwrap();
+    assert_eq!((p.get("route").and_then(Value::as_str), p.get("ledger_route").and_then(Value::as_str)), (Some("module"), Some("switch")), "{p:?}");
+    assert!(matches!(p.get("patches"), Some(Value::List(l)) if l.is_empty()), "{p:?}");
     let p = s.execute(Command::SetPatsRoute { route: None }).unwrap();
-    assert!(matches!(p.get("patches"), Some(Value::List(l)) if l.is_empty()) && p.get("route").and_then(Value::as_str) == Some("module"), "{p:?}");
+    assert!(matches!(p.get("patches"), Some(Value::List(l)) if !l.is_empty()) && p.get("route").and_then(Value::as_str) == Some("switch"), "{p:?}");
 }

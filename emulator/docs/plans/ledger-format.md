@@ -812,10 +812,10 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
   | `switch` | mapping line, a byte `scalar.<id>` with an address | with `switch`; allowed with `module` | the switch byte |
   | `off` | field, 0-255 | with `switch`; with `module` exactly when `switch` is given | the value that turns PATS off |
   | `balance` | field, an address | no, only with `switch` and `off` | the checksum word rebalanced after the poke |
-  | `query` | field, `v` = array of 1-8 bytes (decimal) | with `module` | the bytes the strategy's query frame starts with, as it writes them to the bus controller (RUTH `[67, 151]`, 43 97) |
-  | `ok` | field, 0-255 | with `module` | the module's in-frame response for a valid key (RUTH 127, 0x7F) |
-  | `wrong` | field, 0-255 | no, only with `module` | its response for a wrong key; absent: no answer |
-  | `none` | field, 0-255 | no, only with `module` | its response with no transponder; absent: no answer |
+  | `query` | field, `v` = array of 1-8 bytes (decimal) | with `module`; allowed with `switch` (then with `ok`) | the bytes the strategy's query frame starts with, as it writes them to the bus controller (RUTH `[67, 151]`, 43 97) |
+  | `ok` | field, 0-255 | with `module`, and with `switch` when `query` is given | the module's in-frame response for a valid key (RUTH 127, 0x7F) |
+  | `wrong` | field, 0-255 | no, only with `module` or with `switch` and `query` | its response for a wrong key; absent: no answer |
+  | `none` | field, 0-255 | no, only with `module` or with `switch` and `query` | its response with no transponder; absent: no answer |
 
   `[machine] pats_state` is given exactly when the route is `state`.
 
@@ -828,7 +828,8 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
   before each instruction while the module is powered. With `none` or `wrong` nothing is laid and
   the strategy's own logic runs; a change takes effect at once (a route (c) strategy reads its
   switch at power-up, so Reset to see it). `info` gives `pats`: the route, the transponder, the
-  patches and the number of held writes. Ledgers: RUTH (ATAFF) route `module`, NGIC9 route
+  patches and the number of held writes. Ledgers: RUTH (ATAFF) route `switch` with the module's keys
+  (owner, 2026-11-27: PATS mapped out of the tune by default, the module a choice), NGIC9 route
   `switch`, RZAU1 route `state`.
 
   Route (d), `module` (RUTH full build R3), changes nothing in the engine computer: it needs
@@ -839,7 +840,10 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
   adds `module` (`queries` sent, the last `answer`, `frames`) and `ledger_route`. A `module`
   profile may also give `switch`, `off` and `balance`: the PATS-delete tune, which a session
   chooses with `set_pats_route` (`switch`; `ledger` goes back; a load drops the choice). It is
-  then laid as route (c) is, with a valid key. `set_pats_route` refuses a route the profile has
+  then laid as route (c) is, with a valid key. The other way round, a `switch` profile may give
+  `query`, `ok`, `wrong` and `none` (with `[machine.scp]`): the PATS module, which a session
+  chooses with `set_pats_route` (`module`). The module is on the bus whenever its keys are given,
+  so with a key that is not valid, on either route, the strategy's own code queries it. `set_pats_route` refuses a route the profile has
   no data for. The `[plant] pats_*` keys of §4.16 are refused since V4d, with where they went.
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)

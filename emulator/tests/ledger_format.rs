@@ -2341,6 +2341,20 @@ fn pats_obd_hlos_are_capabilities() {
     refused(&module(&format!("{keys}off = {{ v = 0, label = \"FACT\", src = \"x\" }}\n"), scp), "profile.pats", "switch (a byte scalar with an address) and off come together");
     refused(&module(keys, &scp.replace("ebc", "other")), "machine.scp.controller", "ebc");
     refused(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }\nok = { v = 127, label = \"FACT\", src = \"x\" }"), "profile.pats", "go with route \"module\"");
+    // Route "switch" may carry the module's keys: route (d) as the choice a session may take in
+    // the tune's place (RUTH, owner 2026-11-27); then [machine.scp] is needed as for "module".
+    let switch_with_module = |machine: &str| {
+        let section = format!("route = {{ v = \"switch\", label = \"FACT\", src = \"x\" }}\nimmobilised = \"ram.cranking\"\nswitch = \"scalar.hphidres\"\noff = {{ v = 0, label = \"FACT\", src = \"x\" }}\n{keys}");
+        edit(&format!("{}\n{machine}", pats(&section)), "family = \"EEC-IV\"", "family = \"EEC-V\"")
+    };
+    match parse(&switch_with_module(scp)) {
+        Ok(l) => {
+            let p = l.profile.pats.as_ref().expect("pats");
+            assert!(p.route == PatsRoute::Switch && p.off.is_some() && p.module.as_ref().is_some_and(|m| m.ok == 0x7F), "{p:?}");
+        }
+        Err(r) => panic!("{r:?}"),
+    }
+    refused(&switch_with_module(""), "capability.pats", "[machine.scp]");
     // An 8061 has no companion bus controller.
     refused(&format!("{}\n{scp}", text()), "machine.scp", "an 8065's");
 }
