@@ -14,6 +14,16 @@ Specifically:
 5. **Ledgers are optional overlays, not hard gates:** Core simulation, debugging, power/key control, STO decoding, bench/engine plants, and disassembly/decompilation must work on unknown or modified ROMs using user-supplied or generic configurations, without requiring a verified strategy ledger match.
 6. **Tests vs. production:** Strategy/ROM-specific fixtures (such as A9L regression tests) belong strictly in test code and external test data, never in production code paths or embedded production assets.
 
+## Non-Negotiable Research Rule: Trace It Through the ROM, Don't Assume
+
+Every ECU behaviour the system models or a ledger declares must be traced through the ROM and defined in the system's own terms, never guessed or patched around.
+
+1. **Trace first:** Before mapping a pin, register, RAM value, scale, polarity, table or control loop, trace it in the ROM (disassembly with `eec-dis`, runs in `eec-bench` or the session) and record the evidence (`bank:addr`, run numbers) with FACT / INFERENCE / UNKNOWN labels in a research note and in the ledger's `src`.
+2. **Define it in the system:** Express what the trace finds through the system's generic mechanisms (ledger signals, `[machine]`, `[plant]` keys, definition files, pin kinds). If the mechanism is missing, extend the system generically; do not special-case the strategy.
+3. **No placeholders that pass for answers:** A pin, value or role that is not traced is marked UNKNOWN or `PLACEHOLDER` in its `src`, said so in the report, and tracked until traced. Never leave a stand-in that makes a test pass silently.
+4. **No fixes by assumption:** When a strategy misbehaves on the plant (stalls, runs lean, sets a code), find the cause in the ROM and the trace before changing the plant, a ledger value or a test. Do not tune plant constants, hold inputs, or work around a run (for example starting it on the dyno) to hide a behaviour that is not understood; if a workaround is unavoidable for now, label it and list the open trace that will remove it.
+5. **INFERENCE needs reasons:** An inference states the evidence it rests on and what would confirm it. Facts from documents or the web are cited, and are confirmed against the ROM where the ROM decides them.
+
 ## Engineering Standards
 
 * **No `Box::leak` for runtime-loaded data:** Use `Arc<T>` for shared immutable state (registries, ledgers, profiles, labels) so reloads and long-lived sessions never leak memory.
