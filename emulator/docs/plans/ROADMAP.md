@@ -4,7 +4,7 @@ Written 2026-11-25 so the work can continue on another machine. This file and th
 are the source of truth for the build order and the owner's decisions. Update it when either
 changes.
 
-## 1. Where things stand (2026-11-26)
+## 1. Where things stand (2026-11-27)
 
 Everything below is on `main`, except where marked.
 
@@ -24,14 +24,14 @@ Everything below is on `main`, except where marked.
   manifold pressure as a state, the induction solver, the Roots and turbo parts, the Dashboard's
   MAP dial, boost and injector duty bars. Open: spark and torque at boost wait for EP4 (the plan's
   open item 7); shots 142-151 and the Dashboard retakes are owed to the macOS harness.
-- **EEC-V V4: built** on branch `eecv-v4` (2026-11-26), awaiting the owner's merge: the `[machine]`
+- **EEC-V V4: done** (built on `eecv-v4` 2026-11-26, merged to `main` 2026-11-27): the `[machine]`
   keys and capabilities (V4a), FTE1 on the engine plant (V4b), EDIS recovery and the cam line (V4c),
   PATS routes, lamp and transponder (V4d), the DUCE on the 8065 and HLOS (V4e), stored codes from RAM
   (V4f), FTE1's extra inputs held in range (V4g) and the Pinout tab (V4h); each with Fable's design
   and review. Open: shots 128-141 owed to the macOS harness; FTE1's HEGO network (its downstream
   sensors wait for it), an automatic vehicle file (its range sensor), VSS/OSS capture and the
   8065's A/D 13-15; a Pinout shortcut. Build plan §V4a-V4h "Built" notes.
-- **Cold-start plant: built, not finished** on `eecv-v4` (2026-11-27, from
+- **Cold-start plant: done** (merged to `main` 2026-11-27, with the fixes of `cold-start-fixes.md`; from
   `research/05-hardware-io/boards/eec-v/fte1-cold-start-v4r.md`): byte 0x18 reads the 8065 HSO pins
   (0f437ea); fuel by injector opening into ports, a port fuel film (v, tau, u curves and
   `fuel_film_ref_rpm` in the engine files), a starter torque curve and catch on combustion, per-charge
