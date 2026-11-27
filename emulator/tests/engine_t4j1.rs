@@ -14,6 +14,7 @@ use eec_emu::phase::StartPhase;
 use eec_emu::routine::{self, BenchHost, LogKind, RoutineHost, RoutineRun, RunStatus};
 use eec_emu::session::{Command, PlantKind, RoutineSource, Session, Value};
 use eec_emu::sto::PulseClass;
+use eec_emu::tables::{read_function, FuncDef, Width};
 
 /// T4J1's strategy key.
 const T4J1: &str = "v3-e708e5b1cf7b8d36";
@@ -408,9 +409,20 @@ fn t4j1_koer_enters_and_sends_the_engine_id() {
 ///   warm base [0xE74E] / 2 = 44 (704 rpm), where the engine settles too. L22 `expect rpm 600..950` at Rc7 = 5 reads
 ///   1255 rpm against the ROM's 1008, above the band itself; the engine is still coming down from
 ///   the restart and reaches about 1020 rpm by Rc7 = 7.
-/// - the cold-start routine (−7 °C): 85 (1360 rpm), inside L11's band 700-1600; the engine runs
-///   about 275 rpm above it at the idle-air duty the ROM commands (0.69), so L11's miss is the
-///   plant's cold idle air and friction, as on ANY1.
+/// - the cold-start routine (−7 °C): 85 (1360 rpm), inside L11's band 700-1600. What the ROM
+///   does with it is checked, not where the engine lands (research t4j1-definition/
+///   cold-start-plant.md sections 2 and 5; cold-start-fixes.md F9). The idle air is its
+///   after-start schedule, open loop and off its limits: mode 0x015D = 1 (RPM control), the
+///   demand 0x014E = 2 x (fn 0xEA08(0x015C) x table 0xE9CC[fn 0xE872(0x0139), fn 0xE886(Rad)] / 4
+///   + the kick 0x05B2 + the integrator 0x021E / 2) (0xA1E4-0xA239, 0xA277-0xA2A9, 0xA657), the P
+///   and D terms 0x02C8 / 0x02CA 0 (flat functions 0xE5A6 / 0xE58E), the integrator inside its
+///   ±1638 and Rbe under the hold point 0x7D70, the valve at Rbe / 32768. The spark is the
+///   torque-ratio loop on the RPM error (0x23DA with 0x058C set): 0x057C = 32768 x (target -
+///   RPM) / target ([0xEA80] = 16384, 0x28E8-0x293F), 0x0562 = 0x0568 + fn 0xEF20(0x8000 +
+///   0x057C - 0x057E) (0x27EC-0x283C), inside the curve's 40 degrees below 0x0568: the loop is
+///   neither saturated nor at rest. Where the engine settles inside that band is the plant's
+///   (the film's cold v and tau are PLACEHOLDER, its friction has no coolant term; 1487 rpm
+///   before the cold-start plant, 1421-1449 with it), so the RPM is printed, not margined.
 #[test]
 fn t4j1_desired_idle_is_the_roms() {
     let Some(rom) = image() else { return };
@@ -457,12 +469,37 @@ fn t4j1_desired_idle_is_the_roms() {
     let (cold, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("cold start: Rc7 {} Dsd {cold} ({} rpm), engine {rpm:.0} rpm, idle air {:.2}", rc7(&h), cold as u32 * 16, h.engine.out.isc_duty);
     assert_eq!((rc7(&h), cold), (5, 85), "Rc7 and the desired idle 5 s after a -7 °C start");
-    // Boost B2: at least 200 rpm above the target on the naturally aspirated plant (about 275 as
-    // run); the blower's drag takes about 70 rpm (1489 rpm against the target 1360 as run).
-    // Named (cold-start plant, changes 3 and 4): 1449 rpm, 89 above the target (was 1489, and
-    // checked at 100 above; 1423 with the film in seconds): the cold charges now burn what the
-    // port film gives them, cylinder by cylinder, in place of the plant's flat cold-fuel loss.
-    assert!(rpm > cold as f64 * 16.0 + 30.0, "the engine above the ROM's target: {rpm:.0} rpm");
+    let m = &h.cpu.bus;
+    let (w, sw) = (|a: u16| m.peek16(a), |a: u16| m.peek16(a) as i16 as f64);
+    // The ROM's own functions and table, read from the image on the module's bus.
+    let f = |a: u16, width, xs, ys, x: f64| FuncDef::eval(&read_function(m, a, width, xs, ys), x);
+    // Idle air: the after-start schedule, open loop and off its limits.
+    let integ = sw(0x021E);
+    assert_eq!(m.peek8(0x015D), 1, "idle air in RPM control");
+    assert_eq!((w(0x02C8), w(0x02CA)), (0, 0), "no proportional or derivative air");
+    assert!(integ.abs() < 1638.0 && w(0x00BE) < 0x7D70, "the integrator ({integ}) and Rbe ({}) inside their limits", w(0x00BE));
+    let row = f(0xE872, Width::Word, false, false, m.peek8(0x0139) as f64) / 256.0;
+    let col = f(0xE886, Width::Byte, true, false, m.peek8(0x00AD) as i8 as f64) / 16.0;
+    let cell = |r: usize, c: usize| rom[0xE9CC - 0x2000 + r.min(5) * 7 + c.min(6)] as f64;
+    let (r0, c0) = (row.floor() as usize, col.floor() as usize);
+    let (fr, fc) = (row - r0 as f64, col - c0 as f64);
+    let base = (cell(r0, c0) * (1.0 - fc) + cell(r0, c0 + 1) * fc) * (1.0 - fr) + (cell(r0 + 1, c0) * (1.0 - fc) + cell(r0 + 1, c0 + 1) * fc) * fr;
+    let demand = f(0xEA08, Width::Byte, false, false, cold as f64) * base / 4.0 + w(0x05B2) as f64 + integ / 2.0;
+    let air = w(0x014E) as f64 / 2.0;
+    eprintln!("idle air: row {row:.2} col {col:.2} cell {base:.1}, schedule {demand:.0} against 0x014E / 2 {air:.0}");
+    assert!((air / demand - 1.0).abs() < 0.02, "the idle-air demand is the ROM's after-start schedule: {air:.0} against {demand:.0}");
+    assert!((h.engine.out.isc_duty - w(0x00BE) as f64 / 32768.0).abs() < 0.01, "the valve at Rbe");
+    // Spark: the torque-ratio loop on the RPM error, inside its band.
+    let (target, raa) = (cold as f64 * 64.0, w(0x00AA) as f64);
+    let (p, q, mbt, spark) = (sw(0x057C), w(0x057E) as f64, w(0x0568) as f64, w(0x0562) as f64);
+    assert_ne!(m.peek8(0x058C), 0, "the loop's spark in use");
+    let want_p = (32768.0 * (target - raa) / target).trunc();
+    let ratio = (32768.0 + p - q).clamp(0.0, 32768.0);
+    let want_spark = mbt + f(0xEF20, Width::Word, false, true, ratio);
+    eprintln!("spark loop: 0x057C {p} (target {target}, Raa {raa}: {want_p}), 0x0562 {spark} = 0x0568 {mbt} + fn 0xEF20({ratio}) = {want_spark:.0}");
+    assert!((p - want_p).abs() <= 1.0, "0x057C {p} is the RPM error's {want_p}");
+    assert!((spark - want_spark).abs() <= 1.0, "0x0562 {spark} is 0x0568 plus the loop's retard, {want_spark:.0}");
+    assert!(spark > mbt - 5120.0 && spark < mbt, "the loop inside its band: 0x0562 {spark}, 0x0568 {mbt}");
 }
 
 /// The full-load mixture is the ROM's own: Lambse at WOT is the cell of table 0xE0D4 (0x8A4F-0x8ABD,
@@ -491,14 +528,10 @@ fn t4j1_full_load_mixture_is_its_wot_table() {
             r[0xE0D4 - 0x2000..0xE0D4 + 80 - 0x2000].fill(128);
         }
         let mut h = BenchHost::new(machine_with_rom(&r).unwrap(), engine());
-        // Named (cold-start plant, change 3): the fuel delivered, so the port film is turned off
-        // once the engine runs (at L7's wait); with it the pull's rising fuel goes partly to the
-        // wall and the flat table reads λ 1.037.
-        let at = text.find("gear 1").unwrap();
-        let run = h.run(routine::parse(&text[..at]).unwrap(), 200.0);
-        assert_eq!(run.status, RunStatus::Finished);
-        h.engine.cfg.fuel_film = None;
-        let run = h.run(routine::parse(&text[at..]).unwrap(), 200.0);
+        // With the port film: at the pull's 5500 rpm it holds little (its time constant in engine
+        // cycles) and the flat table reads λ 1.011 (t4j1-definition/cold-start-plant.md section 6;
+        // 1.037 with the film in seconds at every speed, when the film was turned off here).
+        let run = h.run(routine::parse(text).unwrap(), 200.0);
         assert_eq!(run.status, RunStatus::Finished);
         let m = &h.cpu.bus;
         let (l1, l2) = (m.peek16(0x02D8) as f64 / 32768.0, m.peek16(0x02DA) as f64 / 32768.0);
