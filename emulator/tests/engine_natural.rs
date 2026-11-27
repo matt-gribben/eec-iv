@@ -58,8 +58,14 @@ fn run_hash(rel: &str) -> Option<u64> {
 
 #[test]
 fn natural_breathing_is_unchanged() {
+    // Named (cold-start plant, changes 2-4 and torque per cylinder): every run moves. Fuel is
+    // counted by opening into each cylinder's port and burns through a port film, the crank
+    // follows the starter's torque line and is caught on combustion (no 200 rpm pin, no 0.8 s
+    // assist), and each cylinder burns its own charge. Re-pinned with the Linux values (Docker,
+    // rust:1.91, from 69cffbe); was A9L 0xcd866fb56dfa75b4, ANY1 0x138ba2ff5a4e834d, VET1
+    // 0xcc3a2279c90217a4.
     let runs = [
-        ("GUFB/roms/A9L.bin", 0xcd866fb56dfa75b4u64),
+        ("GUFB/roms/A9L.bin", 0xa2df5114afcea5ecu64),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -68,8 +74,8 @@ fn natural_breathing_is_unchanged() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0x138ba2ff5a4e834d),
-        ("50a1cbf8/roms/VET1.BIN", 0xcc3a2279c90217a4),
+        ("58665f2f/roms/ANY1.bin", 0xb30dd32074a4db6a),
+        ("50a1cbf8/roms/VET1.BIN", 0x7de6666b7432f273),
     ];
     let mut got = Vec::new();
     for (rel, want) in runs {
