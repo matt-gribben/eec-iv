@@ -12,7 +12,10 @@ switches used: `VARIANT=nofilm` (`cfg.fuel_film = None`), `VARIANT=seconds` (`fu
 None`, the film's tau in seconds: the plant as it was before ae9b449; the only code change of ae9b449
 is the rpm argument of `FuelFilm::at`, so this was not rebuilt as a commit), and for the spark test
 the plant's coolant and air temperature held. No file under `emulator/` was changed. Reading aids are
-those of `fte1-idle-air-v4r.md`; base registers as `rom-evidence-v4r.md` section 7 (Rd4 = 0x0280,
+those of `fte1-idle-air-v4r.md`. **Rule for the recommendations (owner, 2026-11-27):** a recommended
+test or fix does not change the module's calibration or memory and does not hold plant inputs at
+values a real engine would not have; such runs appear here as diagnostics only, and are marked.
+Section 3.3 was reworked under it; sections 1 and 2 were checked against it (1.6, 2.4). Base registers as `rom-evidence-v4r.md` section 7 (Rd4 = 0x0280,
 Re2 = 0x1080, Re8 = 0x1380, Ree = 0x1680; short displacements are signed; word R8D is 0x018C).
 
 ## Summary
@@ -44,9 +47,11 @@ Re2 = 0x1080, Re8 = 0x1380, Ree = 0x1680; short displacements are signed; word R
 5. **Base spark: the table is followed exactly; the bracket was 0.275 off before as well.** What
    drifts is two adders on the plant's temperatures: table 1:3BEE x function 1:3B5F of the air
    temperature byte R7A, and table 1:3BD0 x function 1:3B51 of the coolant byte R79. They move in
-   quarter-degree steps and not in a straight line. The later catch only shifts one step by one
-   0.2 s sample (0.05 degree in the mean). With both tables zeroed the commanded spark is 16.00 and
-   18.00 in every sample. Verdict (a): rewrite the test to cancel them; 0.3 (or tighter) then holds.
+   quarter-degree steps and not in a straight line, because the test brackets 7 s after a hot-soak
+   restart with the intake air at coolant temperature. The later catch only shifts one step by one
+   0.2 s sample (0.05 degree in the mean). Verdict (a): run the bracket as a dyno operator would, on
+   the rollers with road-speed cooling and after the temperatures settle (180 s): the bracket is
+   then 2.000 with every sample constant, and 0.3 holds with one quarter-degree step to spare.
 
 ## 1. `downstream_sensors_follow_the_catalyst` (emulator/tests/eec_v_plant.rs:324)
 
@@ -195,6 +200,9 @@ lengthens the cycle (0.83 -> 1.09 s) and so the LAMBSE travel (0.044 -> 0.057). 
   here (1.4); the warm film at 2000 rpm (0.285 s) is close to the module's own 0.33-0.36 s, not too
   large or slow at this point; the 0.019 was an artefact of the test.
 - The film does shrink the true exhaust swing, 0.046 to 0.038, as the arithmetic of 1.5 gives.
+- Against the owner's rule: the recommendation only reads RAM (the source bytes, as a datalogger
+  would) and waits longer; no calibration or memory is changed and no plant input is held. The
+  `nofilm` and `seconds` runs are plant diagnostics, not proposals.
 - **Recommendation:** rewrite the test to sample after the loop closes: run until the source bytes
   0x13E6 and 0x13E7 read 0 (test data, as the file's other FTE1 addresses), let 4 s pass, then take
   the same 200 samples, and assert the bytes stay 0 through the window so it cannot straddle again.
@@ -276,6 +284,8 @@ speed, below 1000 rpm and above 3000 rpm too (unsourced)".
   (FTE1: constant seconds), which would also change the high-speed side and needs the T4J1 and ANY1
   cases re-run. Until one is done the 90 C figures are the placeholder's, and should be labelled so
   where they are pinned.
+- Against the owner's rule: this is a change to the plant's physics (the speed law of an engine-file
+  curve), not to the module or to a held input.
 - What would settle it: a cranking-speed film or first-cycle measurement (Shayler / Curtis SAE
   961186, already listed open in the cold-start note); the same read of [0x0272]-like constants in
   A9L's and VET1's transient fuel.
@@ -291,10 +301,14 @@ speed, below 1000 rpm and above 3000 rpm too (unsourced)".
 | bb48a9f | 10.70 | 12.95 | 11.75 | 1.725 |
 | 3752246 `seconds`, `nofilm` | 10.80 | 13.00 | 11.75 | 1.725 |
 | 3752246 | 10.90 | 13.00 | 11.75 | 1.675 |
-| 3752246, plant coolant held | 10.90 | 13.50 | 12.25 | 1.925 |
-| 3752246, plant air temperature held | 10.25 | 11.75 | 9.75 | 1.750 |
-| 3752246, both held | 10.25 | 12.25 | 10.25 | **2.000** |
-| 3752246, tables 1:3BD0 and 1:3BEE zeroed (60 bytes) | 16.00 | 18.00 | 16.00 | **2.000** (all 150 samples exact) |
+| *Diagnostic:* 3752246, plant coolant held | 10.90 | 13.50 | 12.25 | 1.925 |
+| *Diagnostic:* 3752246, plant air temperature held | 10.25 | 11.75 | 9.75 | 1.750 |
+| *Diagnostic:* 3752246, both held | 10.25 | 12.25 | 10.25 | **2.000** |
+| *Diagnostic:* 3752246, tables 1:3BD0 and 1:3BEE zeroed (60 bytes) | 16.00 | 18.00 | 16.00 | **2.000** (all 150 samples exact) |
+
+The four diagnostic rows prove which terms drift and nothing more: holding the plant's
+temperatures frozen from one step to the next, and writing zeros over two calibration tables, are
+not things that happen to a module in use, and neither is proposed as the test (section 3.3).
 
 ```
 PEEKS="w17c w139a 79 7a w135a w1682" cargo test --test fte1_plant_probe spark -- --nocapture
@@ -334,19 +348,92 @@ as the catch gets later (section 2; the plant's air is 80.95, 80.70 and 80.59 C 
 0.85 C/s). The test samples at 2.2, 2.4, ..., 3.0 s: two, three, then four of the five samples read
 11.0, means 10.7, 10.8, 10.9. Nothing in the spark path changed.
 
-### 3.3 Verdict: (a); the test can cancel the terms
+### 3.3 Verdict: (a); run the bracket at steady state, as on a chassis dyno
 
-- The base table is followed exactly; the tolerance was absorbing two temperature adders that the
-  bracket cannot cancel, and was 0.025 from failing before the cold-start plant. 0.35 is justified
-  by nothing but the arithmetic of where one quarter-degree step falls among five samples.
-- **Recommendation:** in the test, before the three holds, zero the two adder tables with the same
-  kind of calibration edit it already makes (`PokeCal` 1:3BD0, 60 bytes of 0: tables 1:3BD0 and
-  1:3BEE are adjacent, 30 bytes each). The commanded word is then 16.00 / 18.00 / 16.00 in every
-  sample on 3752246, so the bracket can be asserted at 2.0 within 0.05 (or the 0.3 restored), and
-  the fired bracket keeps its 0.4. Zeroing the two multiplier functions' Y bytes (1:3B51, 1:3B5F)
-  does the same. Holding the plant's temperatures instead needs a plant control the session does
-  not have for the air temperature.
-- Confidence: high. Refuted if the zeroed run showed any sample off 16.00 or 18.00 (none of 150).
+**Why the temperatures move in the test as written (FACT, engine.rs and run).** `engine-temp 88` sets
+the coolant and the intake air both to 88 C (`set_temperature`, engine.rs 1639: "a cold start at a
+given temperature, or a hot restart"), and the bracket begins 7 s after the start. So the test runs
+a wide-throttle pull straight after a full hot soak. The plant then takes the intake air toward
+ambient + (coolant - ambient) x (0.08 + 0.25 / (1 + air / 15)) with a 60 s time constant (engine.rs
+786, 2624-2625; both INFERENCE in the code, no source): 27 C at this air flow (run), from 88.
+The direction is right for a real car (the air sensor recovers from heat soak once air flows); the
+start value is the extreme case (a soak rarely brings the intake air all the way to coolant
+temperature) and the 60 s is unsourced. The coolant rises because the test holds 3000 rpm and 60 %
+throttle with no road speed: the plant's radiator term is (150 + 0.15 rpm + 15 km/h) W/K, so with
+the rollers at 0 it cannot shed the heat and the coolant goes on to 104 C at 67 s, 111 C at 127 s
+and **121.8 C at 307 s** (run). A car held there on a dyno with no fan would do the same; an
+operator would not run it so.
+
+**The options, run on 3752246** (bracket = mean at 36 counts less the mean of the two holds at 32;
+first and second bracket of a 32 / 36 / 32 / 36 / 32 sequence; R79 and R7A are the module's bytes):
+
+| Run | Coolant C (R79) | Intake air C (R7A) through the bracket | Brackets | Samples |
+|---|---|---|---|---|
+| As the test: no settle, rollers 0 | 91.1 -> 97.6 (0x62 -> 0x67) | 80.6 -> 68.9 (0x58 -> 0x4E) | 1.675, 1.900 | drifting |
+| Settle 60 s, rollers 0 | 104.2 rising | 47.1 falling | 2.000, 1.775 | drifting |
+| Settle 300 s, rollers 0 | 121.8 (0x7D) | 29.6 | 2.000, 2.000 | constant, but overheated |
+| Rollers 40 mph, settle 60 s | 94.5 (0x65, constant) | 46.7 -> 42.4 (0x3A -> 0x36) | 2.000, 2.000 | 17.75 / 19.75, constant |
+| Rollers 62 mph, settle 60 s | 93.1 (0x63) | 46.7 -> 42.3 | 2.000, 2.000 | 18.00 / 20.00, constant |
+| Rollers 62 mph, settle 120 s | 93.3 (0x64) | 34.2 -> 32.6 (0x2E -> 0x2D) | 1.950, 2.050 | one step of dither |
+| Rollers 62 mph, settle 180 s | 93.3 (0x64) | 29.5 -> 29.0 (0x2A) | 2.000, 2.000 | constant |
+| Rollers 62 mph, settle 300 s | 93.4 (0x64) | 27.2 (0x28) | 2.000, 2.000 | constant |
+| Rollers 100 mph, settle 60 s | 91.8 (0x62) | 46.6 -> 42.2 | 2.000, 2.000 | constant |
+| Rollers 100 mph, settle 120 s | 91.9 (0x62) | 34.1 -> 32.4 | 2.025, 2.000 | one step of dither |
+| **Rollers 100 mph, settle 180 s** | 92.0 (0x62, constant) | 29.4 -> 28.8 (0x2A, constant) | **2.000, 2.000** | 18.25 / 20.25 in all 150 |
+
+```
+BEFORE_START="rollers 100;" SETTLE=180 PEEKS="w139a 79 7a" cargo test --test fte1_plant_probe spark -- --nocapture
+SETTLE=300 PEEKS="w139a 79 7a" cargo test --test fte1_plant_probe spark -- --nocapture     # rollers 0: 121.8 C
+```
+
+- With road speed on the rollers the thermostat regulates (91.8-94.7 C) and R79 does not move
+  during the bracket. The air term is nothing once R7A is below 65 (130 F, 54 C: function 1:3B5F is
+  0 from 65 down to 40), which the plant reaches about 50 s after the start; that is why 60 s
+  already gives 2.000.
+- The dither at 120 s is a third term, not a temperature one (FACT, run): 0x139A flips between
+  0x08E0 and 0x0900 (17.75 / 18.00) while the load word 0x135A wanders 16716-16947 across 0x4200,
+  in step with the open-loop LAMBSE flipping 26880 / 26624. Its high byte 0x135B is the input of
+  function 1:3B2F (the 1:3C0C term of section 3.2; INFERENCE that this is the term, from the
+  matching input). By 180 s the cooler, denser air has taken the load past the edge (17000-17100)
+  and every sample is the same.
+- Term code 0x13CD stays 2 in every sample of every run above, so the base table still decides.
+
+**Option (a), observing as a datalogger: not recommended.** Reading the adders from the module's own
+word (0x139A less the table's 64 x counts) and taking them off the commanded spark is circular: the
+result is the table value by construction and would pass whatever the table did. Computing the
+adders independently from the image's tables at the bytes the module read (R79, R7A, 0x135B and the
+1:D051 / 1:D06B indexes) is honest observation, but it puts a second copy of four of the ROM's
+lookups, their interpolation and their scaling into the test; any difference would be the copy's as
+likely as the module's. Not run.
+
+**Option (b), steady state: recommended.** It is what a dyno operator does before reading a spark
+table point: car in drive on the rollers, road-speed cooling, wait for coolant and intake air to
+stop moving, then read. Nothing is held and nothing in the module is changed beyond what the test
+already does.
+
+- **Recommendation:** in `fte1_spark_follows_its_base_table`, put `rollers 100` in the routine (40, 62
+  and 100 mph all regulate the coolant; the road speed that 3000 rpm gives in overdrive on the
+  vehicle file's gearing was not worked out) and run 180 s after the routine before the three holds; if wanted,
+  also assert the module's R79 and R7A read the same at the first and last sample, so a drifting
+  run fails loudly instead of leaning on the tolerance. **Tolerance: 0.3 restored.** The runs give
+  0.000 at 180 s and at 300 s; the worst case seen while one term still dithers is 0.05 (120 s); the
+  commanded word moves in 0.25 degree steps, so 0.3 leaves exactly one step for a term on a cell
+  edge and no room for the two-step drift the 0.35 was absorbing. 0.05 would pass today but would
+  fail on the first such edge.
+- Cost: 180 s of emulated time more (the 300 s run took 39 s of wall time here, so about 20 s).
+- **To be decided by the owner:** the test's own method, which this does not change, is a
+  calibration edit: it writes 1:3B6D flat at 32, 36 and 32 counts with `PokeCal` and watches the
+  spark follow (proof P2 of build plan V4b: "a table poke through the lookup records"). That is what
+  a tuner does to a chip, so it is real use of the module in one sense; but it is a change to the
+  ECU's calibration, and if the rule excludes it too, the test needs a different proof (the base
+  table's own cells read at several settled speed and load points against the commanded word, which
+  needs the adders known and so comes back to option (a)).
+- Found on the way, for the plant (not this test's fix): on a dyno hold with the rollers at 0 the
+  coolant has no limit short of 122 C at this load. The 15 s tests that hold a loaded point at 0 mph
+  never see it; anything longer should put road speed on the rollers.
+- Confidence: high for the mechanism and for the settled numbers (runs at three road speeds and
+  four settle times); the 60 s intake-air time constant and the hot-soak start value are the
+  plant's INFERENCE, so "180 s" is a property of this plant, not of a Thunderbird.
 
 ## Still open
 
@@ -362,7 +449,12 @@ as the catch gets later (section 2; the plant's air is 80.95, 80.70 and 80.59 C 
   ROM scale its film time with speed? That decides `fuel_film_ref_rpm` better than one thesis figure.
 - Hot v: a first-cycle fuel fraction at 80-100 C (section 2.4).
 - Table 1:3C0C's term (function 1:3B2F of 0x135B, x byte 0x147C) and the 1:D051 / 1:D06B column and
-  row inputs 0x13C6-0x13C8 were not followed; they did not move with both temperatures held.
+  row inputs 0x13C6-0x13C8 were not followed; they did not move with both temperatures held. It is
+  the likely source of the one-step dither at a load of 0x4200 (section 3.3).
+- The plant's intake-air model: the 60 s time constant, the soak shares and `engine-temp` setting
+  the air to the coolant's temperature are INFERENCE with no source; and a dyno hold at 0 mph has
+  no cooling (121.8 C after 5 min at 3000 rpm, 60 %).
+- Whether the base-spark test may keep its `PokeCal` of 1:3B6D under the owner's rule (section 3.3).
 - Intermediate commits (4effc30, b7a459f, 69cffbe) were not built: the three results are reproduced
   at bb48a9f, at 3752246 and with 3752246's two plant switches, which give the numbers recorded for
   the film in seconds (0.0194, 576 rpm at 1 s and 0.78 s, 10.8 -> 13 -> 11.75).

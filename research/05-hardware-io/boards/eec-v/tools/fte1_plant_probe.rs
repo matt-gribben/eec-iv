@@ -14,7 +14,8 @@
 //! Environment: VARIANT = "" (the plant as built), "nofilm" (`fuel_film = None`), "seconds"
 //! (`fuel_film.ref_rpm = None`: tau in seconds, the plant before ae9b449); PEEKS / WATCH = hex RAM
 //! addresses, a leading `w` for a word; DT, SECS, SKIP in seconds; RPM, THR, ECT_C for `swing`; TEMP
-//! for `keystart`; HOLD_ECT=1, HOLD_ACT=1, ZERO=1, FLAT=0 for `spark`; SETUP=key, STEPS for `writers`.
+//! for `keystart`; HOLD_ECT=1, HOLD_ACT=1, ZERO=1 (diagnostic only: not real use), FLAT=0, SETTLE,
+//! BEFORE_START for `spark`; SETUP=key, STEPS for `writers`.
 //! On a tree before 4effc30 remove `variant`'s body, `combustion_nm()` and `dbg_ports()`.
 //!
 //!   cargo test --test fte1_plant_probe swing -- --nocapture      # closed-loop trace at 2000 rpm, 15 %
@@ -230,11 +231,17 @@ fn spark() {
     let Some(mut s) = fte1() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     variant(&mut s);
-    let text = "ambient 20\nwarmup 1\nengine-temp 88\nlever OD\nhold 3000\nstart\nwait 3\nthrottle 60\nwait 4\n".to_string();
+    // BEFORE_START: extra routine steps before `start`, `;` between them (e.g. "rollers 100;").
+    let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nlever OD\nhold 3000\n{}start\nwait 3\nthrottle 60\nwait 4\n", env("BEFORE_START").replace(';', "\n"));
     let run = s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
     let dt: f64 = env("DT").parse().unwrap_or(0.1);
     let hold: f64 = env("HOLD").parse().unwrap_or(3.0);
+    // SETTLE: seconds run after the routine and before the bracket.
+    let settle: f64 = env("SETTLE").parse().unwrap_or(0.0);
+    if settle > 0.0 {
+        s.execute(Command::Run(RunLength::Seconds(settle))).unwrap();
+    }
     let peeks: Vec<(bool, u16)> = env("PEEKS").split_whitespace().map(|p| (p.starts_with('w'), u16::from_str_radix(p.trim_start_matches('w'), 16).unwrap())).collect();
     let at = eec_emu::addr::Addr::banked(1, 0x3B6D);
     if env("ZERO") == "1" {
