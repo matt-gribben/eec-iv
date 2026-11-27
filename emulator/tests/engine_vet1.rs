@@ -153,7 +153,12 @@ fn vet1_koeo_passes_on_the_bench() {
 /// neutral, [0xCA9E] = 100 x 8 rpm) and closes the loop; over 30 s of closed loop both banks' λ
 /// average within 0.03 of 1 (EGO network 1071 - 480 x V: the trip at 0.45 V) and the idle-air
 /// valve (DUCE 0) sits in its working range; the dashboard reads closed loop on every one of the
-/// 300 samples and the engine never falls below 700 rpm. Whenever the RPM is steady (it moved less
+/// 300 samples and the engine never falls below 700 rpm. A sample that reads open is read again
+/// 2 ms later, as a datalogger confirming a change would: VET1 clears chain flag R25.6 and sets it
+/// again three instructions later on every pass (0xA8DC, 0xA8E8; Wrmego the same at 0x88E5 /
+/// 0x88F2), and the dashboard's reading evaluates the chain at one instant, so a sample can land
+/// in that window (at most 1.48 ms, about 0.08 % of the time) with the module never out of
+/// closed loop (research/05-hardware-io/vet1-definition/cold-start-plant.md section 1). Whenever the RPM is steady (it moved less
 /// than 1 % in the last 0.1 s) the module reads it within 2 %.
 ///
 /// The idle-air valve flows by `[plant] isc_flow`, the inverse of the module's own transfer
@@ -183,7 +188,11 @@ fn vet1_starts_idles_and_closes_the_loop() {
         was = e.state.rpm;
         lo = lo.min(e.state.rpm);
         if i >= 200 {
-            open += !r.closed_loop as usize;
+            if !r.closed_loop {
+                run(&mut host, 0.002);
+                open += !readings(&host).closed_loop as usize;
+            }
+            let e = &host.engine;
             for (sum, l) in lam.iter_mut().zip(&e.state.lambda) {
                 *sum += l;
             }
@@ -341,8 +350,19 @@ fn vet1_phase_follows_a_hot_start() {
 /// and free in neutral, at full throttle the engine is held at 5200 rpm. The module's limits are
 /// those speeds as PIP periods (0x0392 = 1602 and 0x0390 = 2083 ticks of 2.4 µs at 3 PIPs per
 /// revolution), it cuts every other injection (Re1.1) from 4000 rpm and all fuel (Re1.0) at the
-/// top, and for 8 s the engine stays between 5050 and 5400 rpm (run revlimit_neutral; it rises
-/// to about 5350 as the cut lifts, with the top-up pulses counted).
+/// top, and for 8 s the engine stays between 5050 and 5300 rpm.
+///
+/// The all-fuel cut has no hysteresis (cold-start-plant.md section 3.2): it is set on a PIP whose
+/// period and the one before are under 1602 ticks and lifts on the first one of 1602 or more,
+/// 5201.8 rpm. How far the engine falls below that is the plant's: the coast with no fuel (about
+/// 2454 rpm/s in neutral) over the 8 to 12 PIPs until the first cylinders burn again (the pulse,
+/// then each cylinder's own intake), 76-114 rpm, so troughs of 5088-5126 rpm; the peaks are
+/// 5250-5264 as the fuel comes back. (Before the cold-start plant a closing injector's fuel burned
+/// at once for its whole bank: troughs 5133-5204 and peaks to 5434.)
+///
+/// The PIP handler clears both bits and sets one again on every PIP (0x607C / 0x607F, then 0x60BF
+/// cut or 0x60CA half fuel), so a sample with neither is read again 0.2 ms later (the window is at
+/// most 61 µs): then every sample has one.
 #[test]
 fn vet1_rev_limit_in_neutral() {
     let Some(mut host) = host() else { return };
@@ -357,20 +377,17 @@ fn vet1_rev_limit_in_neutral() {
         run(&mut host, 0.1);
         let rpm = host.engine.state.rpm;
         (lo, hi) = (lo.min(rpm), hi.max(rpm));
-        let re1 = host.cpu.bus.peek8(0x00E1);
+        let mut re1 = host.cpu.bus.peek8(0x00E1);
+        if re1 & 3 == 0 {
+            run(&mut host, 0.0002);
+            re1 = host.cpu.bus.peek8(0x00E1);
+        }
         cuts += (re1 & 1) as usize;
         half += (re1 >> 1 & 1) as usize;
     }
     eprintln!("{lo:.0}-{hi:.0} rpm, all-fuel cut in {cuts} and half fuel in {half} of 80 samples");
-    // Named (cold-start plant, change 3 and torque by charge): every other injection falls on
-    // one bank (1-4-2-5-3-6), so half fuel burns in half the cylinders (was: the banks' mean λ,
-    // which a cut bank's λ 4 took past the misfire limit: no torque at all), and the warm port
-    // film (v 0.47) takes up part of the first pulses after an all-fuel cut. Low edge 5050 (was
-    // 5100): 5097 with the film, 5111 without it, 5139 before.
-    assert!(lo > 5050.0 && hi < 5400.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
-    // Named (cold-start plant, the film held in engine cycles): 28 + 51 of 80 now, one sample with
-    // neither bit set (5093-5263 rpm, inside the half-fuel band); 22 + 58 with the film in seconds.
-    assert!(cuts > 0 && half > 0 && cuts + half >= 79, "the module cuts all fuel at the top and half below it: {cuts} + {half}");
+    assert!(lo > 5050.0 && hi < 5300.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
+    assert!(cuts > 0 && half > 0 && cuts + half == 80, "the module cuts all fuel at the top and half below it: {cuts} + {half}");
 }
 
 /// KOEO under the engine plant (key on, engine stopped) sends 226: the EDIS key-on heartbeat is
@@ -435,7 +452,7 @@ fn routines_vet1_edis_los() {
 /// 240 W per kg/h, engine.rs), and on the valve of `[plant] isc_flow` VET1 holds its own idle
 /// target through the warm-up (800-850 rpm from about 25 s, the RPM error 0x014C under 60, the
 /// integrator 0x0438 at +900, inside its clip; 19-21 kg/h), reaching 80 °C at about 131 s (run
-/// cold_warmup). L15 and L16 (λ and the warm idle once the loop closes) pass after it.
+/// cold_warmup). L16 and L17 (λ 3 s after the loop closes, and the warm idle) pass after it.
 #[test]
 fn routines_vet1_cold_start() {
     routine_on_vet1("cold-start.routine", 5, &[12]);
