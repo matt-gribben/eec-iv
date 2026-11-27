@@ -2263,12 +2263,12 @@ note         = "Written to 0x0352 when R7C bit 2 is set (8:30AC, 8:30C9); otherw
 
 [function.f_319e]
 addr   = "1:0x319E"
-name   = "Spark multiplier vs (run mode FF)"
+name   = "Spark multiplier vs dashpot air (decel mode)"
 group  = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Dashpot air"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -2276,9 +2276,9 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[65535, 127], [0, 127]]
 label  = "FACT"
-field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §2 (call sites 8:6000,8:60ea); census.tsv row 1:319e"
-note   = "127 everywhere in RUTH (x 0.99). Role not traced yet: input 0x26E ([Rd2+EE], written 8:6A7C from fn 1:38D6 and a filter) and run mode FF (8:6B73) not traced. The census name 'Spark multiplier vs 0x026E (run mode FF)' and input 'Value 0x026E'."
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.2 (8:5FF7-600A, 8:60E1-60F4; mode 8:6AB4-6B76; input 8:6A46-6A7C); trace-3.md §2; census.tsv row 1:319e"
+note   = "FACT (code): when the idle mode byte 0x0286 is FF (8:5FF7, 8:60E1) the base-spark sum and the borderline sum are each multiplied by y / 128. Mode FF is set at 8:6B73 with the throttle closed (Rca bit 7) when the engine is not in the closed-loop idle window: the decel state. The input 0x026E is the idle-air term that decays on a closed throttle by fn 1:38D6 of itself (8:6A66-6A7C) and is rebuilt at part throttle (8:6A31-6A44): the dashpot air, INFERENCE from that decay. 127 for every input in RUTH (x 0.99). Run: mode read 1 at idle and 0 at part throttle (r2-spark run 3); FF needs a closed throttle above the idle window. The census name 'Spark multiplier vs 0x026E (run mode FF)' and input 'Value 0x026E'."
 
 [function.f_31c6]
 addr       = "1:0x31C6"
@@ -2396,22 +2396,22 @@ note         = "Columns of 1:3277 (9:6835-9:6842). Task 44 product -> 0x1220 (9:
 
 [function.fn_32b0]
 addr       = "1:0x32B0"
-name       = "Untraced input vs untraced input"
+name       = "Injector offset vs battery voltage"
 group      = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+x_name     = "Battery voltage"
+x_scale    = "1/16"
+x_unit     = "V"
+y_scale    = 0.03125
+y_unit     = "ms"
+y_decimals = 3
 reference  = [[255, 28], [240, 28], [224, 31], [192, 42], [160, 58], [128, 94], [96, 240], [0, 240]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:32b0; called at 8:3426,9:6ba1; 8 pairs read from the image to the X minimum"
-note       = "8:3426 (task 6) and 9:6BA1 (task 29, plus [0x06D9], clipped): Y to [0x1526] and Y x [Ree+4] (HSO time constant) to [0x02C6]. Role: not traced yet. Input: 0x1239. The census name 'Byte 0x1526 vs byte 0x1239' and input 'Byte 0x1239'."
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE" }
+src        = "research/05-hardware-io/ataff-definition/r2-spark.md §8 (8:3426-343A, 9:6BA1-6BC0; added at 0:3CCC, 0:3D12, 0:37D8; input 8:3F4F-3F7C); trace-2.md section 5; census row 1:32b0; 8 pairs read from the image to the X minimum"
+note       = "FACT (code): y x [Ree+4] / 256 (1:8582 = 1500 timer ticks) goes to the word 0x02C6, which the injector code adds to each pulse (0:3CCC and 0:3D12 on the open and close times, 0:37D8 in the pulse sum); 9:6BA1 adds the byte 0x06D9 first. Input 0x1239 is the high byte of the filtered supply word 0x1238 (8:3F4F-3F7C, signal vpwr). Units INFERENCE: x = volts x 16 under the vpwr reading; y = 1/32 ms because 1500 ticks are 8.0 ms on the 18 MHz clock table (5.33 us a tick), so 0.97 ms at 14 V, 1.31 ms at 12 V and 2.9 ms at 8 V. The curve fits the role injectors.dead_time, which is left undeclared for now: with it the plant takes this time off every pulse and the warm open-loop idle goes from lambda 0.81 to 1.21 (tests/ruth.rs fails), because the engine file's injector flow was fitted with no dead time; both change together (r2-spark.md, proposed entries). The census name 'Byte 0x1526 vs byte 0x1239' and input 'Byte 0x1239'."
 
 [function.f_32ca]
 addr       = "1:0x32CA"
@@ -3061,22 +3061,22 @@ note         = "Used when 1:36F4 > 3 and R56 bit 6 is set (0:7E8A-0:7E9A). With 
 
 [function.f_39fe]
 addr   = "1:0x39FE"
-name   = "Untraced input to row (spark cap and idle tables)"
+name   = "Time since start to row (spark cap and idle tables)"
 group  = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time since start"
 x_scale    = 1
-x_unit     = "counts"
+x_unit     = "s"
 y_scale    = "1/256"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 1280], [80, 1280], [20, 768], [10, 512], [0, 0]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §5 (call sites 0:7eb9,8:621a); census.tsv row 1:39fe"
-note   = "0x17DE has ten readers and no direct store; a background timer (INFERENCE). Shared with task 77 (fuel-and-transient batch). The census name 'Timer 0x17DE to row (spark cap and idle tables)' and input 'Timer 0x17DE'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §4.1 (8:6216-6221, 0:7EB5-7EC1; timer 1:8394 entry 0x17DE, 0:729D-7323); trace-3.md §5; census.tsv row 1:39fe"
+note   = "FACT (code): the row of table 1:4656 (8:622F) and of the idle tables at 0:7EE0. Its input, the byte 0x17DE, is a timer of the list at 1:8394 walked by 0:729D-7323: it counts up in seconds while R5F bit 2, the underspeed flag, is clear, and stops at 255. Run: 16 at 16.7 s, 25 at 25.7 s, 225 at 225.7 s after key-on with a start in the first second (r2-spark run 4), which confirms the 1 s unit. The census name 'Timer 0x17DE to row (spark cap and idle tables)' and input 'Timer 0x17DE'."
 
 [function.f_3a12]
 addr   = "1:0x3A12"
@@ -3877,7 +3877,7 @@ note   = "The census name 'MBT margin to row (knock table 1:412C)'."
 
 [function.f_3ffe]
 addr   = "1:0x3FFE"
-name   = "Knock word vs RPM"
+name   = "Knock window end vs RPM"
 group  = "spark"
 width      = "word"
 x_signed   = false
@@ -3885,14 +3885,14 @@ y_signed   = false
 x_name     = "RPM"
 x_scale    = 0.25
 x_unit     = "rpm"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/65536"
+y_unit     = "× PIP period"
+y_decimals = 3
 reference  = [[65535, 65535], [0, 65535]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e2a1); census.tsv row 1:3ffe"
-note   = "Role not traced yet: consumer of 0x112C not traced. The census name 'Knock word vs RPM (to 0x112C)'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.2 (8:E2A1-E2A8; used 0:2140-216E); trace-3.md §9; census.tsv row 1:3ffe"
+note   = "FACT (code): y goes to the word 0x112C. On a rising HSI 1 edge with Raf bit 6 set, the HSI handler takes the PIP period R67 x 0x112C / 65536 as a time after the last PIP edge (0:2151-2164); an edge at or before that time sets Raf bit 5, knock heard. So y is the end of the listening window as a share of the PIP period. 65535 for every RPM in RUTH: the whole period. The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). Run: looked up on every pass of task 64 (r2-spark run 3); with 1:3F04 poked to 01 as an experiment the handler branch 0:2149 was still never taken, because the plant drives no HSI 1 edges. The census name 'Knock word vs RPM (to 0x112C)'."
 
 [function.f_401a]
 addr   = "1:0x401A"
@@ -3915,7 +3915,7 @@ note   = "The census name 'ACT factor of knock term 0x1120'."
 
 [function.f_4026]
 addr   = "1:0x4026"
-name   = "Knock byte vs RPM"
+name   = "Knock retard step vs RPM"
 group  = "spark"
 width      = "byte"
 x_signed   = false
@@ -3923,18 +3923,18 @@ y_signed   = false
 x_name     = "RPM"
 x_scale    = 32
 x_unit     = "rpm"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = 0.25
+y_unit     = "° per knock event"
+y_decimals = 2
 reference  = [[255, 0], [172, 0], [171, 4], [0, 5]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e25d); census.tsv row 1:4026"
-note   = "Role not traced yet: consumer of 0x14B9 not traced. The census name 'Knock byte vs RPM (to 0x14B9)'."
+field_labels = { name = "INFERENCE", y_scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.2 (8:E25D-E264; used 0:2A70-2AA6); trace-3.md §9; census.tsv row 1:4026"
+note   = "FACT (code): y goes to the byte 0x14B9. At a PIP edge that follows a knock (Raf bit 7) below 1:3EF6 = 7000 rpm, the knock adder 0x1110 drops by y x step / 32, down to the limit 0x110C, and the recovery timer 0x1718 and the quiet count 0x110E are cleared (0:2A79-2AA6). The step is one of 1:2628-262B by the count of quiet PIPs against 1:262C-262E; all four are 32 in RUTH, so the drop is y counts of 0x1110, which is added to the spark in 1/4 deg (0:2FA7): 1.25 deg at low speed, 1 deg near 5470 rpm, 0 from 5500 rpm. The degree unit is the SAW coding's (INFERENCE). The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). The census name 'Knock byte vs RPM (to 0x14B9)'."
 
 [function.f_4032]
 addr   = "1:0x4032"
-name   = "Knock term vs RPM"
+name   = "Knock window start vs RPM"
 group  = "spark"
 width      = "byte"
 x_signed   = false
@@ -3947,9 +3947,9 @@ y_unit     = "counts"
 y_decimals = 0
 reference  = [[255, 0], [0, 0]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e1c9); census.tsv row 1:4032"
-note   = "Role not traced yet: consumer of 0x111E not traced. The census name 'Knock term vs RPM (to 0x111E)'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.3 (8:E1C9-E1DC; used 0:2CD0-2CED); trace-3.md §9; census.tsv row 1:4032"
+note   = "FACT (code): y x 128 + 1:3EFA (34406) goes to the word 0x111E. The window routine 0:2C73 raises HSO 9 at the last PIP edge + R7F x 0x111E x 4 / 65536 ticks (0:2CD0-2D34) and drops it 0x1120 ticks later, so y moves the start of the HSO 9 pulse after the PIP edge. That HSO 9 gates the knock sensor's circuit is INFERENCE (it is timed from PIP beside the knock input and switched by the knock byte); what it drives is UNKNOWN (hardware). 0 for every RPM in RUTH. The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). The writer of R7F was not followed. The census name 'Knock term vs RPM (to 0x111E)'."
 
 [function.f_403c]
 addr   = "1:0x403C"
@@ -4064,7 +4064,7 @@ src    = "trace-3.md §1 (call sites 8:5fdd); census.tsv row 1:424a"
 
 [function.f_4256]
 addr   = "1:0x4256"
-name   = "Base-spark adder vs load, times untraced input"
+name   = "Base-spark adder per EGR rate vs load"
 group  = "spark"
 width      = "byte"
 x_signed   = false
@@ -4073,13 +4073,13 @@ x_name     = "Load"
 x_scale    = "1/128"
 x_unit     = ""
 y_scale    = 1
-y_unit     = ""
+y_unit     = "° per 128 counts of EGR rate"
 y_decimals = 0
 reference  = [[255, 0], [128, 0], [38, 28], [26, 29], [0, 29]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §2 (call sites 8:5fcc); census.tsv row 1:4256"
-note   = "y x 0x133C is added in 1/128 deg (FACT, relative). 0x133C is written at 0:737C (routine 0:732F, a filter of 0x1332 and R71); its meaning is not traced. Its shape (29 at light load, 0 from load 0.5) matches an EGR spark adder, unverified. The census name 'Base-spark adder vs load, times byte 0x133C'."
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.3 (8:5FCC-5FDA; EGR rate 0:732F-737C, 9:69FE-6A49); trace-3.md §2; census.tsv row 1:4256"
+note   = "FACT (code): y x byte 0x133C is added to the base-spark sum in 1/128 deg (8:5FCC-5FDA). 0x133C is half the filtered byte 0x133D = 0x1332 x 100 / (0x1332 / 32 + air charge 0x0170) (0:7330-737C), and 0x1332 is a flow built from a filtered sensor word, a barometric term (fn 1:2088) and fn 1:4A6C, zero while R7C bit 4 is set (9:69FE-6A49): the EGR share of the charge, INFERENCE from that ratio and from the shape (29 at light load, 0 from load 0.5). Run: 0x133C stayed 0 (r2-spark run 3): the plant drives no EGR flow input, so the adder is 0 until it does. The census name 'Base-spark adder vs load, times byte 0x133C'."
 
 [function.f_4260]
 addr   = "1:0x4260"
@@ -4102,7 +4102,7 @@ note   = "0x89B is the high byte of word 0x89A, filtered at 8:32E5-330B towards 
 
 [function.f_43ed]
 addr   = "1:0x43ED"
-name   = "Borderline adder vs load, times untraced input"
+name   = "Borderline adder per EGR rate vs load"
 group  = "spark"
 width      = "byte"
 x_signed   = false
@@ -4111,13 +4111,13 @@ x_name     = "Load"
 x_scale    = "1/128"
 x_unit     = ""
 y_scale    = 1
-y_unit     = ""
+y_unit     = "° per 128 counts of EGR rate"
 y_decimals = 0
 reference  = [[255, 0], [128, 0], [90, 14], [70, 18], [26, 29], [0, 29]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §3 (call sites 8:6044); census.tsv row 1:43ed"
-note   = "As 1:4256, for the borderline sum. The census name 'Borderline adder vs load, times byte 0x133C'."
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.3 (8:6044-6052); trace-3.md §3; census.tsv row 1:43ed"
+note   = "FACT (code): y x byte 0x133C is added to the borderline sum in 1/128 deg (8:6044-6052). 0x133C is the EGR share of the charge (INFERENCE, as 1:4256). Run: 0x133C stayed 0, so the adder was 0 (r2-spark run 3). The census name 'Borderline adder vs load, times byte 0x133C'."
 
 [function.f_43f9]
 addr   = "1:0x43F9"
@@ -4140,22 +4140,22 @@ note   = "0 in RUTH."
 
 [function.f_4401]
 addr   = "1:0x4401"
-name   = "Weight vs untraced input"
+name   = "Weight vs time at high load (borderline adder)"
 group  = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = true
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = "counts"
+x_name     = "Time at high load"
+x_scale    = 0.125
+x_unit     = "s"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[255, 192], [80, 192], [72, 0], [0, 0]]
 label  = "FACT"
-field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §3 (call sites 8:602a); census.tsv row 1:4401"
-note   = "0x1785 has no direct incrementer: 0:7214 caps it at [Rf8+2] = 16 when the 0:71F2 RPM/load test passes; the 0x17xx bytes are background timers, most likely advanced by the descriptor loop at 0:72A7-7323 (INFERENCE). The census name 'Weight vs timer 0x1785 (borderline adder 1:44E8)' and input 'Timer 0x1785'."
+field_labels = { name = "INFERENCE", x_scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.4 (8:602A-603A; timer 1:8394 entry 0x1785, 0:71F2-721A); trace-3.md §3; census.tsv row 1:4401"
+note   = "FACT (code): the signed weight multiplies table 1:44E8 into the borderline sum (8:6020-603A). Its input 0x1785 is a byte timer of the list at 1:8394: it counts up in 1/8 s while R6D bit 7 is set and down while R6D bit 6 is set; 0:71F2-721A sets bit 7 when the load 0x1314 is above fn 1:3F68 of RPM and holds the timer at the cap 1:3EE6 = 16 (2 s). The weight is 0 up to 72 counts, so with the cap at 16 this calibration never applies the adder (FACT, bytes). Run: 0x1785 stayed 0 at idle (r2-spark run 4). The 1/8 s unit rests on the 18 MHz clock table (INFERENCE). The census name 'Weight vs timer 0x1785 (borderline adder 1:44E8)' and input 'Timer 0x1785'."
 
 [function.f_440f]
 addr   = "1:0x440F"
@@ -4271,22 +4271,22 @@ src    = "trace-3.md §1 (call sites 8:612c,8:e0f1); census.tsv row 1:45c8"
 
 [function.f_463a]
 addr   = "1:0x463A"
-name   = "Spark cap vs untraced input"
+name   = "Spark cap vs time at idle"
 group  = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time at idle"
 x_scale    = 1
-x_unit     = "counts"
+x_unit     = "s"
 y_scale    = 0.25
 y_unit     = "° BTDC"
 y_decimals = 1
 reference  = [[65535, 20], [180, 20], [120, 28], [100, 36], [90, 60], [0, 220]]
 label  = "FACT"
-field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §5 (call sites 8:61f1); census.tsv row 1:463a"
-note   = "0x17A2 is cleared at 8:61E6 while the run mode [Rd2+6] <= 0; no incrementing store was found (a background timer, INFERENCE). The census name 'Spark cap vs timer 0x17A2' and input 'Timer 0x17A2'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §4.2 (8:61CA-61F8; timer 1:8394 entry 0x17A2); trace-3.md §5; census.tsv row 1:463a"
+note   = "FACT (code and run): y caps the spark through [Rd2+1C] = min(1:4656 + 1:4680, y) x 32 (8:6242-6252), unless R56 bit 6 is set (then 1:3EF2). Its input, the word 0x17A2, is a timer of the list at 1:8394: with the idle mode 0x0286 above 0 it counts up in seconds while the air charge 0x0170 is at or below 1:3F2A = 666 (R55 bit 0, 8:61DC) and down while it is above (R55 bit 1); outside the idle modes it is cleared (8:61E6). Run 4, a 225 s warm idle: the timer rose 1 a second, the cap fell from 52 to 13 deg BTDC by 94 s, the spark followed it, the air charge rose past 666 and the timer then held between 76 and 94. A retard that grows with idle time is FACT; its purpose (exhaust heat) is INFERENCE. The census name 'Spark cap vs timer 0x17A2' and input 'Timer 0x17A2'."
 
 [function.f_469e]
 addr   = "1:0x469E"
@@ -4308,7 +4308,7 @@ src    = "trace-3.md §4 (call sites 8:62a3); census.tsv row 1:469e"
 
 [function.f_46ac]
 addr   = "1:0x46AC"
-name   = "MBT adder vs load, times untraced input"
+name   = "MBT adder per EGR rate vs load"
 group  = "spark"
 width      = "byte"
 x_signed   = false
@@ -4317,17 +4317,17 @@ x_name     = "Load"
 x_scale    = "1/128"
 x_unit     = ""
 y_scale    = 1
-y_unit     = ""
+y_unit     = "° per 128 counts of EGR rate"
 y_decimals = 0
 reference  = [[255, 0], [128, 0], [38, 28], [26, 29], [0, 29]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §4 (call sites 8:6292); census.tsv row 1:46ac"
-note   = "As 1:4256, for the MBT sum. The census name 'MBT adder vs load, times byte 0x133C'."
+field_labels = { name = "INFERENCE", y_unit = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.3 (8:6292-62A0); trace-3.md §4; census.tsv row 1:46ac"
+note   = "FACT (code): y x byte 0x133C is added to the MBT sum in 1/128 deg (8:6292-62A0). 0x133C is the EGR share of the charge (INFERENCE, as 1:4256). Run: 0x133C stayed 0, so the adder was 0 (r2-spark run 3). The census name 'MBT adder vs load, times byte 0x133C'."
 
 [function.f_475c]
 addr   = "1:0x475C"
-name   = "Weight vs RPM rate (stored untraced input)"
+name   = "Weight vs RPM rate (result unused)"
 group  = "spark"
 width      = "word"
 x_signed   = true
@@ -4341,8 +4341,8 @@ y_decimals = 3
 reference  = [[32767, 0], [32768, 0]]
 label  = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §6 (call sites 8:62db); census.tsv row 1:475c"
-note   = "0x690 is a filter (8:4CBE-4CC9) of the RPMx4 change [Rd6+E] (8:4C9E-4CBA). 0 in RUTH. Role not traced yet: [Rd2+22] (0x2A2) has no reader in banks 0, 8, 9. The census name 'Weight vs RPM rate (stored [Rd2+22])' and input 'RPM rate (0x0690)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.5 (8:62DB-62E9); trace-3.md §6; census.tsv row 1:475c"
+note   = "FACT (code): the adder [Rd2+24] (table 1:478E x fn 1:477C) times y / 128 is stored in 0x02A2 (8:62E9). A listing of banks 0, 8 and 9 that steps over inline arguments shows no reader of 0x02A2 (indexed, absolute or inline), so the product changes nothing (INFERENCE: a datalog word). The input 0x0690 is the filtered change of RPM x 4 (8:4C9E-4CC9). 0 for every input in RUTH, and 1:478E and 1:477C are 0 too. The census name 'Weight vs RPM rate (stored [Rd2+22])' and input 'RPM rate (0x0690)'."
 
 [function.f_477c]
 addr   = "1:0x477C"
@@ -5010,26 +5010,26 @@ note       = "9:875C: Y to [0x16A6]. Role: not traced yet. Input: R34 as for 1:4
 
 [function.t70_fn_4d11]
 addr       = "1:0x4D11"
-name       = "Task 70 untraced input vs computed temperature"
+name       = "Cam-timing enable delay vs blended temperature"
 group      = "spark"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Blended temperature"
 x_scale    = 1
-x_unit     = ""
+x_unit     = "°C"
 y_scale    = 1
-y_unit     = ""
+y_unit     = "s"
 y_decimals = 0
 reference  = [[127, 0], [128, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:4d11; called at 8:e463; 2 pairs read from the image to the X minimum"
-note       = "8:E463 (task 70, after the knock DTC sites 8:E3D0/E3D9): Y to [0x1492], compared with Rc8 (8:E475). Flat 0. Role: not traced yet. Input: R46 = weighted sum formed at 8:E455-E45C, also stored to [0x1491]. The census name 'Task 70 byte 0x1492 vs computed temperature' and input 'Signed word R46 at 8:E463'."
+field_labels = { name = "INFERENCE", x_unit = "INFERENCE", y_unit = "INFERENCE" }
+src        = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E435-E4FB); trace-2.md; census row 1:4d11"
+note       = "FACT (code): task 70 (8:E435) blends the bytes 0x122C and 0x02DF by 1:4D10 into 0x1491, looks y up into 0x1492 and holds the enable (0x148D bit 7, then R72 bit 4) until the time since the start Rc8 passes it (8:E475). Flat 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'Task 70 byte 0x1492 vs computed temperature' and input 'Signed word R46 at 8:E463'."
 
 [function.f_4d36]
 addr   = "1:0x4D36"
-name   = "ECT term (feature switched off)"
+name   = "Cam target at idle, ECT term"
 group  = "spark"
 width      = "word"
 x_signed   = true
@@ -5043,12 +5043,12 @@ y_decimals = 0
 reference  = [[32767, 0], [32768, 0]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e55a); census.tsv row 1:4d36"
-note   = "Role not traced yet: task 71 is off; 0x1486 not traced. The census name 'ECT term of 0x1486 (feature switched off)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E551-E588); trace-3.md §8; census.tsv row 1:4d36"
+note   = "FACT (code): at idle (0x148D bit 0 and a closed throttle) the target 0x1486 = this + fn 1:4D52 of ACT, held to +-0x500 (8:E557-E588). 0 for every ECT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ECT term of 0x1486 (feature switched off)'."
 
 [function.f_4d52]
 addr   = "1:0x4D52"
-name   = "ACT term (feature switched off)"
+name   = "Cam target at idle, ACT term"
 group  = "spark"
 width      = "word"
 x_signed   = true
@@ -5062,12 +5062,12 @@ y_decimals = 0
 reference  = [[32767, 0], [32768, 0]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e567); census.tsv row 1:4d52"
-note   = "Role not traced yet: as 1:4D36. The census name 'ACT term of 0x1486 (feature switched off)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E564-E56E); trace-3.md §8; census.tsv row 1:4d52"
+note   = "FACT (code): added to fn 1:4D36 of ECT for the idle target 0x1486 (8:E564-E588). 0 for every ACT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ACT term of 0x1486 (feature switched off)'."
 
 [function.f_4d6e]
 addr   = "1:0x4D6E"
-name   = "ACT factor"
+name   = "Cam target factor vs ACT"
 group  = "spark"
 width      = "byte"
 x_signed   = true
@@ -5081,12 +5081,12 @@ y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e507); census.tsv row 1:4d6e"
-note   = "Role not traced yet: task 71 is off (1:4D32 = 0); output 0x1484 not traced. The census name 'ACT factor (feature switched off by 1:4D32)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E507-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d6e"
+note   = "FACT (code): y x fn 1:4D7C of ECT / 16 goes to 0x1484, which scales the off-idle target (the lower of tables 1:4D8A and 1:4DED) at 8:E5CE. 128 for every ACT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ACT factor (feature switched off by 1:4D32)'."
 
 [function.f_4d7c]
 addr   = "1:0x4D7C"
-name   = "ECT factor"
+name   = "Cam target factor vs ECT"
 group  = "spark"
 width      = "byte"
 x_signed   = true
@@ -5100,8 +5100,8 @@ y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e511); census.tsv row 1:4d7c"
-note   = "Role not traced yet: as 1:4D6E. The census name 'ECT factor (feature switched off by 1:4D32)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E511-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d7c"
+note   = "FACT (code): multiplied with fn 1:4D6E of ACT into 0x1484, the scale of the off-idle target (8:E511-E51E, 8:E5CE). 128 for every ECT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ECT factor (feature switched off by 1:4D32)'."
 
 [function.f_4e50]
 addr   = "1:0x4E50"
@@ -5124,7 +5124,7 @@ note   = "The census name 'Relative throttle to row (table 1:4DED)' and input 'R
 
 [function.f_4e8c]
 addr   = "1:0x4E8C"
-name   = "ECT term of task 73 (feature switched off)"
+name   = "Cam phase offset vs ECT"
 group  = "spark"
 width      = "word"
 x_signed   = true
@@ -5138,8 +5138,8 @@ y_decimals = 0
 reference  = [[32767, 0], [32768, 0]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e7ab); census.tsv row 1:4e8c"
-note   = "Role not traced yet: task 73 is off; 0x147C not traced."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E7A8-E7B2; used 0:414D); trace-3.md §8; census.tsv row 1:4e8c"
+note   = "FACT (code): y goes to the word 0x147C, which the cam-edge handler takes off the measured phase (0:414D) with 0x147A and the table term 0x147E, before the result is held to 0-0x5A0 into 0x146C. 0 for every ECT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read)."
 
 [function.t87_fn_52d8]
 addr       = "1:0x52D8"
@@ -8101,12 +8101,12 @@ note   = "131/128 at lambda 0.85-0.9, 125/128 at 1.05: the rich-mixture torque p
 
 [function.f_6c78]
 addr   = "1:0x6C78"
-name   = "Torque term vs ratio"
+name   = "Lean limit for torque reduction vs torque ratio"
 group  = "spark"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Ratio"
+x_name     = "Torque ratio left after spark and cylinder cut"
 x_scale    = "1/128"
 x_unit     = ""
 y_scale    = "1/32768"
@@ -8114,9 +8114,9 @@ y_unit     = "λ"
 y_decimals = 3
 reference  = [[65535, 32768], [128, 32768], [110, 40960], [0, 40960]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:2c3f,9:2de7); census.tsv row 1:6c78"
-note   = "Role not traced yet: meaning of 0x778 not traced (it caps the mixture value at 9:7ABB). The census name 'Torque term vs ratio (0x778 cap)' and input 'Ratio (0x002C)'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.3 (9:2C0B-2C58, 9:2DE3-2DF8; used 9:7AAF); trace-3.md §10; census.tsv row 1:6c78"
+note   = "FACT (code and run): while cylinders are cut for a torque limit, the input 0x078B is the requested ratio 0x0793 over the share of injectors left on and the spark ratio 0x078A (9:2C0B-2C38); y, capped by table 1:3E8A, goes to the word 0x0778 (9:2C58), which caps the commanded lambda of each bank at 9:7AAF. 1.0 at a ratio of 128 or more, 1.25 at 110 or less: the fuelled cylinders run lean to trim torque. Run 2 (free revving to the limit): 15 lookups during the cylinder cut, last input 114. The census name 'Torque term vs ratio (0x778 cap)' and input 'Ratio (0x002C)'."
 
 [function.f_6c94]
 addr   = "1:0x6C94"
@@ -8139,12 +8139,12 @@ note   = "0 for every ECT in RUTH."
 
 [function.f_6ca0]
 addr   = "1:0x6CA0"
-name   = "Torque ratio vs limiter index"
+name   = "Lowest spark torque ratio vs torque-limit source"
 group  = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Limiter index"
+x_name     = "Torque-limit source"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -8152,18 +8152,18 @@ y_unit     = "torque ratio"
 y_decimals = 3
 reference  = [[255, 102], [7, 102], [6, 64], [5, 64], [4, 90], [3, 128], [2, 102], [0, 102]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:242f,9:28cf,9:2d42); census.tsv row 1:6ca0"
-note   = "Role not traced yet: what each index 0-7 means is not traced."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.2 (9:2D42-2D5F; sources 9:2A17-2AC1; also 9:242C, 9:28CC); trace-3.md §10; census.tsv row 1:6ca0"
+note   = "FACT (code and run): the input is the source byte 0x079A that 9:2A17 sets to the lowest torque limit: 0 none, 1 0x0766 (written at 8:94D8), 2 0x076C, 3 vehicle speed 0x0764, 4 engine speed 0x076E, 5 tip-in ramp 0x0768, 6 0x0762, 7 0x075E, 8 0x0770, 9 0x0760, 10 the floor of fn 1:6EAC. y, raised by fn 1:6C94 of ECT, is the byte 0x079C: the lowest ratio spark retard alone may give (9:2D5F); a request below it cuts cylinders (0x07B9 bit 6, 9:2D69-2D73). 9:242C reads it at 6 and 9:28CC at 5 as fixed floors. Run 2: at the rev limit the source was 4, the floor 90 / 128, the spark ratio 0x079B stayed at 108 or more and three cylinders were cut. Sources 2, 6, 7 and 9 are not named (their writers are outside this group)."
 
 [function.f_6cb4]
 addr   = "1:0x6CB4"
-name   = "To column"
+name   = "Throttle step to column (tip-in torque ramp)"
 group  = "spark"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Throttle above its filtered value"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -8171,9 +8171,9 @@ y_unit     = "column"
 y_decimals = 2
 reference  = [[32767, 1536], [6400, 1536], [960, 1280], [640, 768], [320, 512], [160, 0], [32768, 0]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:2848,9:288a); census.tsv row 1:6cb4"
-note   = "The census name '0x12BE to column (limits 1:6D04/1:6D35)' and input 'Input 0x12BE'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.4 (9:2848-2851, 9:288A-2893; input 0:AD80-ADB6); trace-3.md §10; census.tsv row 1:6cb4"
+note   = "FACT (code and run): the column of tables 1:6D04 and 1:6D35. Its input, the signed word 0x12BE, is half the throttle position R79 less half its filtered value 0x12B4 (0:AD95-ADB6): the size of a throttle step. Run 5 (wide-open throttle from closed, first gear): 0x12BE jumped to 5654 and fell back in about 1 s. The census name '0x12BE to column (limits 1:6D04/1:6D35)' and input 'Input 0x12BE'."
 
 [function.f_6cdc]
 addr   = "1:0x6CDC"
@@ -8233,7 +8233,7 @@ src    = "trace-3.md §10 (call sites 9:222f); census.tsv row 1:6d74"
 
 [function.f_6d90]
 addr   = "1:0x6D90"
-name   = "Torque loss vs RPM, switched by a load flag"
+name   = "Torque loss vs RPM, air conditioning on"
 group  = "spark"
 width      = "word"
 x_signed   = false
@@ -8246,9 +8246,9 @@ y_unit     = "counts"
 y_decimals = 0
 reference  = [[65535, 1536], [12000, 1536], [4000, 1152], [0, 896]]
 label  = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", group = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:218d); census.tsv row 1:6d90"
-note   = "R6A bit 6 is not traced (an accessory load such as A/C is INFERENCE only)."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.1 (9:2189-2196, 9:2246; flag 8:CCAD-CCE0); trace-3.md §10; census.tsv row 1:6d90"
+note   = "FACT (code): y / 4 is added to the loss sum 0x07A0 only while R6A bit 6 is set (9:2189, 9:2246). The flag is written at 8:CCC3 and 8:CCDD from the request bits R65 bits 4 and 5 and two RPM-against-timer tests, and the same routine switches bit 2 of the output byte R9E by it (8:CCEE-CCF9). An air-conditioning clutch is INFERENCE from that output and from 8:6AF6, where the flag raises the idle load threshold. Run: never looked up; the plant sends no request (r2-spark runs 2 to 5)."
 
 [function.f_6df4]
 addr   = "1:0x6DF4"
@@ -8327,12 +8327,12 @@ note   = "The census input 'Speed byte (0x101B)'."
 
 [function.f_6e6c]
 addr   = "1:0x6E6C"
-name   = "Torque ratio limit vs speed byte, untraced input bit 1"
+name   = "Torque ratio limit vs vehicle speed, switch input set"
 group  = "spark"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Speed byte"
+x_name     = "Vehicle speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -8340,9 +8340,9 @@ y_unit     = "torque ratio"
 y_decimals = 3
 reference  = [[255, 128], [0, 128]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:25b5); census.tsv row 1:6e6c"
-note   = "The census name 'Torque ratio limit vs speed byte, R6D bit 1' and input 'Speed byte (0x101B)'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.5 (9:25B2-25BE; flag 9:66A7-66AD); trace-3.md §10; census.tsv row 1:6e6c"
+note   = "FACT (code): the vehicle-speed limit's curve while R6D bit 1 is set, in place of fn 1:6E50 (9:25B2). R6D bit 1 copies bit 6 of the debounced input byte 0x150E (9:65FE, 9:66AA); which pin that is belongs to the input scan (8:4944-4952), outside this group. 128 for every speed in RUTH: no limit on that path. The limiter itself arms above the speed byte 1:6414 = 138 and disarms at 1:6415 = 135 (9:253E-2582); fn 1:6E50 falls from 128 at 138 to 0 at 140. Miles per hour is INFERENCE (140 mph is 225 km/h, a Mondeo 2.5's top speed). Run: never looked up; the speed byte 0x1019 stayed 0 and the ratio 0x100F at 255 in a first-gear run (r2-spark run 5), because the plant drives no vehicle-speed input. The census name 'Torque ratio limit vs speed byte, R6D bit 1' and input 'Speed byte (0x101B)'."
 
 [function.f_6e76]
 addr   = "1:0x6E76"
@@ -8384,12 +8384,12 @@ note   = "128 everywhere in RUTH. The census name 'Torque ratio vs RPM (0x770 li
 
 [function.f_6e9e]
 addr   = "1:0x6E9E"
-name   = "Torque ratio vs untraced input"
+name   = "Torque ratio vs byte 0x148B (path closed in this calibration)"
 group  = "spark"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Byte 0x148B"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -8398,8 +8398,8 @@ y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:294d); census.tsv row 1:6e9e"
-note   = "Role not traced yet: 0x148B not traced; 128 everywhere in RUTH. The census name 'Torque ratio vs byte 0x148B (0x770 limit)' and input 'Input 0x148B'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.5 (9:292F-2956); trace-3.md §10; census.tsv row 1:6e9e"
+note   = "FACT (code and bytes): reached only when 1:6464 is not 00 and 0x13AE bit 4 is clear, above 1:6468 rpm (9:292F-2949). 1:6464 = 00 in RUTH, so 9:2933 always takes the other path (9:298B) and this curve is never read: unreachable on this calibration. No instruction in banks 0, 8 and 9 writes its input 0x148B, so its meaning is UNKNOWN; 128 for every input. Run: never looked up (r2-spark runs 2 to 5). The census name 'Torque ratio vs byte 0x148B (0x770 limit)' and input 'Input 0x148B'."
 
 [function.f_6eac]
 addr   = "1:0x6EAC"
@@ -10475,35 +10475,35 @@ note   = "Compared with the knock A/D value after >> 6, so table byte = reading 
 
 [table.t_4050]
 addr   = "1:0x4050"
-name   = "Knock adder vs ACT and load"
+name   = "Knock retard limit vs ACT and load"
 group  = "spark"
 signed   = true
-scale    = 1
-unit     = "counts"
-decimals = 0
+scale    = 0.25
+unit     = "°"
+decimals = 2
 rows     = "b3_load5"
 cols     = "b3_idx6"
 used_when = "Always while running"
 label  = "FACT"
-field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e28e); census.tsv row 1:4050"
-note   = "Role not traced yet: as 1:406E. All 0 in RUTH. The census name 'Knock adder vs ACT and load (to 0x110C)'."
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.2 (8:E27E-E29D; used 0:2A94-2A9E); trace-3.md §9 (call sites 8:e28e); census.tsv row 1:4050"
+note   = "FACT (code): added to table 1:406E with signed saturation into the byte 0x110C (8:E291-E29D), the floor of the knock adder 0x1110: a knock step never takes 0x1110 below it (0:2A94-2A9E). Counts of 0x1110, 1/4 deg in the spark word (0:2FA7; the degree is INFERENCE). The column is the byte 0x110A from fn 1:3FC4 of ACT, flat 0 in RUTH. All 0 in RUTH, so the limit is 0: no retard. The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). Run: looked up on every pass of task 64 (r2-spark run 3). The census name 'Knock adder vs ACT and load (to 0x110C)'."
 
 [table.t_406e]
 addr   = "1:0x406E"
-name   = "Knock adder vs RPM and load"
+name   = "Knock retard limit vs RPM and load"
 group  = "spark"
 signed   = true
-scale    = 1
-unit     = "counts"
-decimals = 0
+scale    = 0.25
+unit     = "°"
+decimals = 2
 rows     = "b3_load5"
 cols     = "b3_rpm6"
 used_when = "Always while running"
 label  = "FACT"
-field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e278); census.tsv row 1:406e"
-note   = "Role not traced yet: 0x110C consumer not traced. All 0 in RUTH. The census name 'Knock adder vs RPM and load (to 0x110C)'."
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.2 (8:E268-E27B; used 0:2A94-2A9E); trace-3.md §9 (call sites 8:e278); census.tsv row 1:406e"
+note   = "FACT (code): the first term of the byte 0x110C = this + table 1:4050 (8:E268-E29D), the floor of the knock adder 0x1110 (0:2A94-2A9E), in counts of 0x1110, 1/4 deg in the spark word (0:2FA7; the degree is INFERENCE). All 0 in RUTH, so the limit is 0: no retard. The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). Run: looked up on every pass of task 64 (r2-spark run 3). The census name 'Knock adder vs RPM and load (to 0x110C)'."
 
 [table.t_408c]
 addr   = "1:0x408C"
@@ -10523,35 +10523,35 @@ note   = "Raf bit 6 needs 1:3F04 = 1 (8:E134-E13B) and is cleared otherwise; 1:3
 
 [table.t_40dc]
 addr   = "1:0x40DC"
-name   = "Knock term vs RPM and load"
+name   = "Knock window length vs RPM and load"
 group  = "spark"
 signed   = false
-scale    = 1
-unit     = "counts"
+scale    = 16
+unit     = "/65536 of the PIP period"
 decimals = 0
 rows     = "b3_load8k"
 cols     = "b3_rpm10k"
 used_when = "Always while running"
 label  = "FACT"
-field_labels = { name = "INFERENCE", rows = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e22d); census.tsv row 1:40dc; rows: at most 8 by the spacing to the next known structure (census.tsv dims), INFERENCE"
-note   = "Role not traced yet: 0x1120 consumer not traced; rises with RPM (20..102, 254 at 7000 rpm), same in every row. The census name 'Knock term vs RPM and load (to 0x1120)'."
+field_labels = { name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.3 (8:E21D-E259; used 0:2C99, 0:2D3F); trace-3.md §9 (call sites 8:e22d); census.tsv row 1:40dc"
+note   = "FACT (code): (cell x 16 + 1:3EFC (77) - table 1:412C / 2) x fn 1:401A of ACT / 64, as a share of the PIP period R67 over 65536, goes to the word 0x1120 in timer ticks (8:E230-E259). The window routine 0:2C73 keeps HSO 9 high for 0x1120 ticks (0:2D3F), and does nothing when it is 0 (0:2C99). So the cell sets the length of the HSO 9 pulse: 0.6 % of the PIP period at cell 20, 6.3 % at 254. That HSO 9 gates the knock sensor's circuit is INFERENCE; what it drives is UNKNOWN (hardware). The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). Run: looked up on every pass of task 64, 0x1120 = 29 ticks at idle and 17 at 3000 rpm (r2-spark run 3). The census name 'Knock term vs RPM and load (to 0x1120)'."
 
 [table.t_412c]
 addr   = "1:0x412C"
-name   = "Knock term vs RPM and MBT margin"
+name   = "Knock window shortening vs RPM and MBT margin"
 group  = "spark"
 signed   = false
-scale    = 1
-unit     = "counts"
-decimals = 0
+scale    = 0.5
+unit     = "/65536 of the PIP period"
+decimals = 1
 rows     = "b3_mbtdel4"
 cols     = "b3_rpm6k"
 used_when = "Always while running"
 label  = "FACT"
 field_labels = { name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e214); census.tsv row 1:412c"
-note   = "Role not traced yet: output chain to 0x1120 not traced. All 0 in RUTH."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §5.3 (8:E1E0-E21A, 8:E239); trace-3.md §9; census.tsv row 1:412c"
+note   = "FACT (code): cell / 2 is taken off the window-length term of table 1:40DC before the ACT factor (8:E217-E23F), so it shortens the HSO 9 pulse 0x1120. The row is fn 1:3FEE of the byte 0x110B = MBT / 32 minus the commanded advance 0x121E, held to 0-255 (8:E1E0-E1FA). All 0 in RUTH. The knock control is off in RUTH: 1:3F04 = 00 keeps Raf bit 6 clear (8:E134-E13B), HSI 1 out of the HSI mask (8:2458-246E) and the window routine 0:2C73 uncalled (0:2C38). Run: looked up on every pass of task 64 (r2-spark run 3)."
 
 [table.tp_air_corr]
 addr      = "1:0x4166"
@@ -10633,7 +10633,7 @@ src    = "trace-3.md §2 (call sites 8:63c6); census.tsv row 1:4330"
 
 [table.t_434e]
 addr   = "1:0x434E"
-name   = "Base-spark adder vs ECT and load, alternate"
+name   = "Base-spark adder vs ECT and load, new-vehicle flag set"
 group  = "spark"
 signed   = true
 scale    = 0.25
@@ -10641,11 +10641,11 @@ unit     = "°"
 decimals = 2
 rows     = "b3_load5"
 cols     = "b3_ect6a"
-used_when = "When an engine-state flag selects it"
+used_when = "While the new-vehicle flag is set"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §2 (call sites 8:63c6); census.tsv row 1:434e"
-note   = "R72 bit 2 selects it; that flag also selects the clip at 8:6422 in the idle-spark path. Its meaning is not traced. Same bytes as 1:4330 in RUTH."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.6 (8:5FB6-5FC9; flag 8:BA29-BA9F); trace-3.md §2; census.tsv row 1:434e"
+note   = "FACT (code): R72 bit 2 selects it in place of 1:4330 (8:5FB6). The flag is set at 8:BA9C while the keep-alive byte pair 0x08A4/0x08A5 holds a count and its complement, and cleared at 8:BA5E once the distance word 0x03C0 passes 1:3858; 8:BA63 moves the pair one step per call. So it marks a new vehicle, by distance and a start count (INFERENCE). Run: R72 = 0xE1, the flag clear, so 8:5FB9 was never reached (r2-spark run 3): the cleared keep-alive RAM holds no valid pair. Whether a car's module holds one is UNKNOWN (hardware history), and it changes nothing here: the bytes equal 1:4330 in RUTH."
 
 [table.t_436c]
 addr   = "1:0x436C"
@@ -10664,7 +10664,7 @@ src    = "trace-3.md §2 (call sites 8:5fed); census.tsv row 1:436c"
 
 [table.t_438a]
 addr   = "1:0x438A"
-name   = "Spark adder 11x9 times (to base spark sum)"
+name   = "Spark adder per cam phase vs RPM and load (base-spark sum)"
 group  = "spark"
 signed   = true
 scale    = 0.25
@@ -10675,8 +10675,8 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 0:8d42); census.tsv row 1:438a"
-note   = "Scale at weight 0x1454 = 512 (not traced). 0x1454 is set at 8:E796 by task 73, also gated by 1:4D32. All 0 in RUTH. Role not traced yet: feature switched off by 1:4D32 = 0; the meaning of 0x1454 is not traced. The census name 'Spark adder 11x9 times 0x1454 (to base spark sum)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (0:8D3D-8D52; phase 8:E792-E796); trace-3.md §8; census.tsv row 1:438a"
+note   = "FACT (code): task 59 multiplies the signed cell by the cam phase word 0x1454 (the measured phase 0x146A, copied at 8:E796), / 16, into 0x165E, which is added to the base-spark sum (8:5FF3). It runs only with R72 bit 4 set and 1:4D32 not 00 (0:8D33-8D3B); otherwise 0x165E is 0. All 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). Run: 0:8D36 was never reached (r2-spark run 3). The census name 'Spark adder 11x9 times 0x1454 (to base spark sum)'."
 
 [table.t_442b]
 addr   = "1:0x442B"
@@ -10759,7 +10759,7 @@ note   = "Scale is per unit weight (w = 128); fn 1:4401 is 0 or -64 in RUTH, so 
 
 [table.t_4506]
 addr   = "1:0x4506"
-name   = "Borderline adder, start-up option bit 5"
+name   = "Borderline adder, octane-adjust option"
 group  = "spark"
 signed   = true
 scale    = 0.25
@@ -10767,11 +10767,11 @@ unit     = "°"
 decimals = 2
 rows     = "b3_load5"
 cols     = "b3_rpm6"
-used_when = "When a start-up option is set"
+used_when = "When the octane-adjust option is selected"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §3 (call sites 8:60aa); census.tsv row 1:4506"
-note   = "0x3AC bits 4 and 5 are set by the start-up configuration read at 8:39F7-3B42 (reads of an external device through 8:3AC5); what the option is is not traced."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §3.7 (8:609E-60B1; option 8:39D2-3A6E; VID byte 9:FF96); trace-3.md §3; census.tsv row 1:4506"
+note   = "FACT (code): added to the borderline sum, cell x 32 in 1/128 deg, while 0x03AC bit 5 is set (8:609E). The start-up routine 8:39D2 sets the bit when the VID byte at offset 0x96 (9:FF96) is 'A' with 1:3F1C = 00, or from the debounced input Rc0 bit 3 when 1:3F1C is not 00. RUTH: 1:3F1C = 00 and 9:FF96 = '0', so the bit is clear (FACT, bytes); run: 0x03AC = 0xC0 (r2-spark run 3). The cells are 0 in the lowest load row and -16 (-4 deg) elsewhere. Octane adjust is INFERENCE from the fixed retard and the companion option (9:FF97 selects the 91 octane table 1:4524)."
 
 [table.t_4524]
 addr   = "1:0x4524"
@@ -10790,7 +10790,7 @@ src    = "trace-3.md §3 (call sites 8:60cb); census.tsv row 1:4524"
 
 [table.t_45d6]
 addr   = "1:0x45D6"
-name   = "Spark adder 11x9 times (to borderline sum)"
+name   = "Spark adder per cam phase vs RPM and load (borderline sum)"
 group  = "spark"
 signed   = true
 scale    = 0.25
@@ -10801,8 +10801,8 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 0:8d5a); census.tsv row 1:45d6"
-note   = "Scale at weight 0x1454 = 512 (not traced). 0x1454 is set at 8:E796 by task 73, also gated by 1:4D32. All 0 in RUTH. Role not traced yet: feature switched off by 1:4D32 = 0; the meaning of 0x1454 is not traced. The census name 'Spark adder 11x9 times 0x1454 (to borderline sum)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (0:8D55-8D6A; phase 8:E792-E796); trace-3.md §8; census.tsv row 1:45d6"
+note   = "FACT (code): task 59 multiplies the signed cell by the cam phase word 0x1454 (the measured phase 0x146A, copied at 8:E796), / 16, into 0x1660, which is added to the borderline sum (8:60DD). It runs only with R72 bit 4 set and 1:4D32 not 00 (0:8D33-8D3B); otherwise 0x1660 is 0. All 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). Run: 0:8D36 was never reached (r2-spark run 3). The census name 'Spark adder 11x9 times 0x1454 (to borderline sum)'."
 
 [table.t_4656]
 addr   = "1:0x4656"
@@ -10869,7 +10869,7 @@ src    = "trace-3.md §4 (call sites 8:63c6); census.tsv row 1:46da"
 
 [table.t_46f8]
 addr   = "1:0x46F8"
-name   = "Spark adder 11x9 times (to MBT sum)"
+name   = "Spark adder per cam phase vs RPM and load (MBT sum)"
 group  = "spark"
 signed   = true
 scale    = 0.25
@@ -10880,8 +10880,8 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { scale = "INFERENCE", unit = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 0:8d72); census.tsv row 1:46f8"
-note   = "Scale at weight 0x1454 = 512 (not traced). 0x1454 is set at 8:E796 by task 73, also gated by 1:4D32. All 0 in RUTH. Role not traced yet: feature switched off by 1:4D32 = 0; the meaning of 0x1454 is not traced. The census name 'Spark adder 11x9 times 0x1454 (to MBT sum)'."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (0:8D6D-8D82; phase 8:E792-E796); trace-3.md §8; census.tsv row 1:46f8"
+note   = "FACT (code): task 59 multiplies the signed cell by the cam phase word 0x1454 (the measured phase 0x146A, copied at 8:E796), / 16, into 0x1662, which is added to the MBT sum (8:62B6). It runs only with R72 bit 4 set and 1:4D32 not 00 (0:8D33-8D3B); otherwise 0x1662 is 0. All 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). Run: 0:8D36 was never reached (r2-spark run 3). The census name 'Spark adder 11x9 times 0x1454 (to MBT sum)'."
 
 [table.t_478e]
 addr   = "1:0x478E"
@@ -10997,7 +10997,7 @@ note      = "9:8848: cell to [0x02D8]; 9:8ACF: cell into 8:5B68 with the 0x1296/
 
 [table.t_4d8a]
 addr   = "1:0x4D8A"
-name   = "Table 11x9 of task 71 (feature switched off)"
+name   = "Cam target vs RPM and load"
 group  = "spark"
 signed   = true
 scale    = 1
@@ -11008,12 +11008,12 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e599); census.tsv row 1:4d8a"
-note   = "Role not traced yet: task 71 is off (1:4D32 = 0); output 0x1486 not traced. All 0 in RUTH."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E58D-E5D5); trace-3.md §8; census.tsv row 1:4d8a"
+note   = "FACT (code): off idle and below 1:4D2C rpm, the target 0x1486 = the lower of this cell and table 1:4DED, x 0x1484 / 64 (8:E594-E5D5). The count per degree of cam phase was not derived. All 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read)."
 
 [table.t_4ded]
 addr   = "1:0x4DED"
-name   = "Table 11x9 vs RPM and throttle of task 71 (feature switched off)"
+name   = "Cam target vs RPM and throttle"
 group  = "spark"
 signed   = true
 scale    = 1
@@ -11024,12 +11024,12 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e5bb); census.tsv row 1:4ded"
-note   = "Role not traced yet: as 1:4D8A."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E59F-E5CB); trace-3.md §8; census.tsv row 1:4ded"
+note   = "FACT (code): the second candidate of the off-idle target: the lower of this cell and table 1:4D8A is used (8:E5C4-E5CB). Row: fn 1:4E50 of the relative throttle 0x017A. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read)."
 
 [table.t_4ea8]
 addr   = "1:0x4EA8"
-name   = "Table 11x9 of task 73 (feature switched off)"
+name   = "Cam phase offset vs RPM and load"
 group  = "spark"
 signed   = true
 scale    = 1
@@ -11040,8 +11040,8 @@ cols     = "b3_rpm11"
 used_when = "Only when its feature switch is on"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §8 (call sites 8:e7bb); census.tsv row 1:4ea8"
-note   = "Role not traced yet: task 73 is off; 0x147E not traced. All 0 in RUTH."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E7B6-E7C1; used 0:4153); trace-3.md §8; census.tsv row 1:4ea8"
+note   = "FACT (code): the signed cell goes to the word 0x147E, which the cam-edge handler takes off the measured phase (0:4153). All 0 in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read)."
 
 [table.t_55aa]
 addr      = "1:0x55AA"
@@ -11285,35 +11285,35 @@ note   = "Role not traced yet: the monitor's thresholds and flags are not traced
 
 [table.t_6d04]
 addr   = "1:0x6D04"
-name   = "Torque ratio limit vs and RPM/speed ratio, A"
+name   = "Tip-in torque ramp rate, cylinders cut"
 group  = "spark"
 signed   = false
-scale    = "1/128"
-unit     = "torque ratio"
-decimals = 3
+scale    = 0.25
+unit     = "torque ratio per s"
+decimals = 2
 rows     = "b3_idx7b"
 cols     = "b3_slip7"
-used_when = "Only on one limiting path"
+used_when = "During a tip-in ramp while cylinders are cut"
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:286c); census.tsv row 1:6d04"
-note   = "Role not traced yet: 0x12BE (written 0:ADB6) and [Rd2+E6] are not traced; the limiter it serves is not named. The census name 'Torque ratio limit vs 0x12BE and RPM/speed ratio, A'."
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.4 (9:2714-2742, 9:2848-2889); trace-3.md §10; census.tsv row 1:6d04"
+note   = "FACT (code): on the tip-in path with 1:6425 not 00 and the injector share 0x0799 below 128, the ramp ratio 0x0797 steps by cell x loop time 0x0266 / 32 x (128 - 0x0799) / 128 per pass (9:2727-2737). 0x0266 is the background loop time in 1/1024 s (0:7245-7254), so a cell is 1/4 of a torque ratio per second (the second rests on the 18 MHz clock table, INFERENCE). Columns: the throttle step 0x12BE; rows: the RPM over speed ratio 0x100F. Run: never looked up (r2-spark runs 2 and 5): it needs a throttle step in gear while cylinders are cut. The census name 'Torque ratio limit vs 0x12BE and RPM/speed ratio, A'."
 
 [table.t_6d35]
 addr   = "1:0x6D35"
-name   = "Torque ratio limit vs and RPM/speed ratio, B"
+name   = "Tip-in torque ramp rate"
 group  = "spark"
 signed   = false
-scale    = "1/128"
-unit     = "torque ratio"
-decimals = 3
+scale    = 0.25
+unit     = "torque ratio per s"
+decimals = 2
 rows     = "b3_idx7b"
 cols     = "b3_slip7"
-used_when = "Only on one limiting path"
+used_when = "During a tip-in ramp"
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:28ae); census.tsv row 1:6d35"
-note   = "Role not traced yet: as 1:6D04. The census name 'Torque ratio limit vs 0x12BE and RPM/speed ratio, B'."
+field_labels = { name = "INFERENCE", scale = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.4 (9:2764-27CD, 9:288A-28CB); trace-3.md §10; census.tsv row 1:6d35"
+note   = "FACT (code and run): after a torque step in gear (R73 bit 4, ECT at or above 1:6424), the ramp ratio 0x0797 starts from the floor of fn 1:6CA0 at 5 and rises by cell x loop time 0x0266 / 32 per pass (9:2791-27CD); x the indicated torque 0x07A8 less the losses it is the limit 0x0768, source 5 of the torque limits. 0x0266 is the background loop time in 1/1024 s (0:7245-7254), so a cell is 1/4 of a torque ratio per second (the second rests on the 18 MHz clock table, INFERENCE). Run 5 (wide-open throttle from closed, first gear): the source was 5 for about 0.2 s with the request at 102 / 128, 182 lookups, row 6 because the speed ratio 0x100F read 255 with no vehicle-speed input. The census name 'Torque ratio limit vs 0x12BE and RPM/speed ratio, B'."
 
 [table.t_6dac]
 addr   = "1:0x6DAC"
@@ -11328,8 +11328,8 @@ cols     = "b3_rpm6t"
 used_when = "Always"
 label  = "FACT"
 field_labels = { name = "INFERENCE", group = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:21c2,9:37bc); census.tsv row 1:6dac"
-note   = "Name INFERENCE: 0x7A8 is the torque that torque-ratio limits multiply (9:2444, 9:2504, 9:25DA, 9:27D8: ratio x 0x7A8 >> 7 - 0x79E). Torque unit not traced (byte x 64 in 0x7AC)."
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §7.1 (9:219C-220C; also 9:37B7); trace-3.md §10; census.tsv row 1:6dac"
+note   = "FACT (code and run): cell x 64 goes to 0x07AC and is filtered into 0x07A8 (9:21BD-220C), the torque every limit multiplies its ratio by (9:2444, 9:2504, 9:25DA, 9:27D8) before the loss 0x079E is taken off. Run 2: 0x07A8 read 1344 at idle and 5483 at wide-open throttle near 3600 rpm, and fell to 4417 with three cylinders cut. The unit is not decided by the code, which only ever uses ratios of it. INFERENCE (weak): 2 lb ft a count, which puts the best net figure, 85 counts, at 230 N m against the engine's 220 N m."
 
 [table.t_6dd0]
 addr   = "1:0x6DD0"
