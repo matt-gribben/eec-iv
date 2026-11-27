@@ -86,7 +86,12 @@ Everything below is on `main`, except where marked.
    - the faults build (`faults.md`);
    - the library view (`library-view.md`);
    - the DCL scan-tool panel (no plan yet);
-   - the ghost-cam patch lab (`ghost-cam-patch-lab.md`).
+   - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
+   - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27). Its pinned hashes are
+     Linux values (cloud sessions); macOS's libm rounds differently, so the test fails on a Mac at
+     every commit, and a re-pin today needs a Linux build in Docker. Pin a macOS value beside each
+     Linux one, picked by `cfg(target_os)`, so both pass and a Linux build is needed only when the
+     plant changes.
 
 **The AGENTS.md decoupling is interleaved** (owner decision): each build fixes the violations in
 the areas it touches, as step 1 assigns them. There is no separate refactor pass.
