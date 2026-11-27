@@ -63,7 +63,7 @@ fn fte1_fires_the_spark_it_commands() {
     assert!(terms.contains(&2), "the base table wins somewhere in the sweep: {terms:?}");
 }
 
-/// V4.1 P2: at 3000 rpm and 40 % throttle FTE1's spark comes from its base table (1:3B6D, 11 x 9
+/// V4.1 P2: at 3000 rpm and 60 % throttle FTE1's spark comes from its base table (1:3B6D, 11 x 9
 /// signed bytes, 0.5 degree; term code 2), which the session's lookup records show in data bank
 /// 1 with 11 columns. The table is made flat (every cell the same, so the operating point's drift
 /// across cells does not enter) at 32 counts, then 36, then 32 again, each a calibration edit in
@@ -72,7 +72,9 @@ fn fte1_fires_the_spark_it_commands() {
 /// warms (about 0.15 degree a second in the run).
 #[test]
 fn fte1_spark_follows_its_base_table() {
-    let Some(mut s) = on_the_dyno(3000.0, 40.0) else { return };
+    // 60 %: with the MAF read in FTE1's own unit (fte1-fuel-v4r.md) its load at 40 % is lower
+    // than when the plant fed it 1.43 x its air, and another term wins there.
+    let Some(mut s) = on_the_dyno(3000.0, 60.0) else { return };
     let (_, _, term) = spark(&mut s);
     assert!(term == 2 || term == 12, "the base table wins: term {term}");
     let seen = s.cursor().unwrap().tables();
@@ -355,5 +357,23 @@ fn fte1_closes_its_loop_on_its_own_network() {
     let x = s.cpu().unwrap().bus.x65.as_deref().unwrap();
     for ch in [2, 3, 4, 5] {
         assert_eq!(x.converter[ch] % 64, 0, "ext {ch}: 0x{:04X}", x.converter[ch]);
+    }
+}
+
+
+/// FTE1 fuel trace (research/05-hardware-io/boards/eec-v/fte1-fuel-v4r.md): with its MAF read in
+/// its own unit, its injector offset and two-slope injector, and its adaptive fuel tables given
+/// battery-connect content, the λ the plant delivers follows the λ FTE1 commands (LAMBSE, word
+/// 0x044E bank 1 = 0x1322 plus bias, 0x8000 = 1.0) at part throttle, where it ran about 1.3 lean.
+#[test]
+fn fte1_delivers_the_lambda_it_commands() {
+    for (rpm, throttle) in [(3000.0, 30.0), (1300.0, 25.0), (2500.0, 50.0)] {
+        let Some(mut s) = on_the_dyno(rpm, throttle) else { return };
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(5.0))).unwrap();
+        let cmd = s.cpu().unwrap().bus.peek16(0x044E) as f64 / 32768.0;
+        let got = s.engine().unwrap().state.lambda_exh.bank_or_last(0);
+        eprintln!("{rpm} rpm {throttle} %: lambda {got:.3}, commanded {cmd:.3}, torque {:.0} N*m", s.engine().unwrap().state.torque_nm);
+        assert!((got / cmd - 1.0).abs() < 0.03, "{rpm} rpm {throttle} %: delivered {got:.3}, commanded {cmd:.3}");
+        assert!((0.75..1.1).contains(&got), "{rpm} rpm {throttle} %: lambda {got:.3}");
     }
 }

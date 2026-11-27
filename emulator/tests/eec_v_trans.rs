@@ -56,7 +56,7 @@ fn fte1_reads_the_lever() {
 }
 
 /// One second of a drive: (commanded gear code 0x12B3, the plant's range, engine rpm, plant
-/// output rpm, FTE1's output speed word 0x1274 (rpm x 4), mph, FTE1's speed word 0x12D6 (mph x
+/// output rpm, FTE1's raw output speed word 0x127A (rpm x 4; 0x1274 is its filtered copy), mph, FTE1's speed word 0x12D6 (mph x
 /// 256), its converter clutch duty word 0x1240, the plant's lock-up and slip).
 struct Sample {
     gear: u8,
@@ -72,7 +72,7 @@ struct Sample {
 }
 
 fn sample(s: &mut Session) -> Sample {
-    let (gear, oss, vss, tcc) = (byte(s, 0x12B3), f64::from(word(s, 0x1274)) / 4.0, f64::from(word(s, 0x12D6)) / 256.0, word(s, 0x1240));
+    let (gear, oss, vss, tcc) = (byte(s, 0x12B3), f64::from(word(s, 0x127A)) / 4.0, f64::from(word(s, 0x12D6)) / 256.0, word(s, 0x1240));
     let e = s.engine().unwrap();
     let gb = e.gearbox.as_ref().unwrap();
     Sample { gear, range: gb.range.name(), rpm: e.state.rpm, out_rpm: gb.output_rpm, oss, mph: e.state.mph, vss, tcc, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
@@ -122,7 +122,11 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
     let last = seen.last().unwrap();
     assert_eq!((last.gear, last.tcc, last.lock), (0x08, 0x8000, 1.0));
     assert!(last.slip.abs() < 5.0, "slip {} rpm", last.slip);
-    assert_eq!(codes_set(&s), ["P1000"]);
+    // INTERIM (AGENTS.md research rule 4): P1443, the purge flow monitor, is allowed while the
+    // purge flow sensor is a held stand-in ([plant.inputs] held purge_flow) that does not answer
+    // the purge valve; the open trace is research/05-hardware-io/boards/eec-v/fte1-held-inputs-v4r.md.
+    let set = codes_set(&s);
+    assert!(set.iter().all(|c| c == "P1000" || c == "P1443") && set.contains(&"P1000".to_string()), "{set:?}");
 }
 
 /// FTE1 idles on its own idle-air valve (research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md):

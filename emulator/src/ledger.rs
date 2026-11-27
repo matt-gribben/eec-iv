@@ -2508,6 +2508,11 @@ pub struct MachineProfile {
     pub device_select: Vec<crate::bus65::DeviceSelect>,
     /// Frequency inputs the device times (`[machine] captures`).
     pub captures: Vec<crate::bus65::CaptureSpec>,
+    /// What RAM holds at the first power-up, where it is not zero (`[machine] power_on_ram`): a
+    /// battery-backed RAM's content at battery connect is undefined, and a strategy that
+    /// initialises its keep-alive tables only when their checksum fails needs content that does
+    /// not happen to checksum (all zero does).
+    pub power_on_ram: Vec<(std::ops::RangeInclusive<u16>, u8)>,
 }
 
 /// One write of `[machine] pats_state`: a RAM entry and the value it is held at.
@@ -2548,6 +2553,11 @@ impl MachineProfile {
             x.device_select = self.device_select.clone();
             x.captures = self.captures.iter().map(|&c| crate::bus65::Capture::new(c)).collect();
         }
+        for (r, v) in &self.power_on_ram {
+            for a in r.clone() {
+                cpu.bus.mem[a as usize] = *v;
+            }
+        }
     }
 
     /// Whether the machine has the DUCE and HLOS registers (the default map does).
@@ -2587,6 +2597,20 @@ fn parse_window(s: &str) -> Result<crate::bus65::Window, String> {
         None => (WindowKind::parse(kind.trim()).ok_or_else(bad)?, 0),
     };
     Ok(Window { range: a..=b, kind, fill })
+}
+
+/// One `[machine] power_on_ram` range: `"0xHHHH..0xHHHH 0xNN"`, inclusive, in RAM (0x0024 to
+/// 0x1FFF: never the 8065's SFRs or the code).
+fn parse_power_on_ram(s: &str) -> Result<(std::ops::RangeInclusive<u16>, u8), String> {
+    let bad = || format!("{s:?} is not \"0xHHHH..0xHHHH 0xNN\"");
+    let num = |x: &str| u16::from_str_radix(x.trim().strip_prefix("0x").or_else(|| x.trim().strip_prefix("0X"))?, 16).ok();
+    let (range, v) = s.trim().split_once(char::is_whitespace).ok_or_else(bad)?;
+    let (a, b) = range.split_once("..").ok_or_else(bad)?;
+    let (a, b, v) = (num(a).ok_or_else(bad)?, num(b).ok_or_else(bad)?, num(v).filter(|&v| v <= 0xFF).ok_or_else(bad)?);
+    if a > b || a < PATS_RAM_FROM || b >= PATS_RAM_TO {
+        return Err(format!("{s:?}: an ascending range in RAM, 0x{PATS_RAM_FROM:04X}..0x{:04X}", PATS_RAM_TO - 1));
+    }
+    Ok((a..=b, v as u8))
 }
 
 /// One `[machine] pats_state` write: `"ram.<id>=<value>"`, the RAM entry a bit (value 0 or 1), a
@@ -4044,7 +4068,7 @@ impl<'t> Walker<'t> {
                 self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "power_on_ram"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -4198,7 +4222,29 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
-        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures }
+        let power_on_ram = match t.get("power_on_ram").and_then(|_| self.field("machine", t, line, "power_on_ram", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) => {
+                let mut out: Vec<(std::ops::RangeInclusive<u16>, u8)> = Vec::new();
+                for v in &a {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH..0xHHHH 0xNN\"".to_string()).and_then(parse_power_on_ram) {
+                        Ok((r, _)) if r.clone().any(|x| map.at(x).is_some()) => self.add("machine.power_on_ram", at("power_on_ram"), format!("0x{:04X}..0x{:04X} reaches a device window of the machine's map; RAM only", r.start(), r.end())),
+                        Ok((r, _)) if out.iter().any(|(o, _)| o.start() <= r.end() && r.start() <= o.end()) => self.add("machine.power_on_ram", at("power_on_ram"), format!("0x{:04X}..0x{:04X} overlaps another range", r.start(), r.end())),
+                        Ok(e) => out.push(e),
+                        Err(e) => self.add("machine.power_on_ram", at("power_on_ram"), e),
+                    }
+                }
+                if a.is_empty() || a.len() > 8 {
+                    self.add("machine.power_on_ram", at("power_on_ram"), "power_on_ram holds 1 to 8 ranges");
+                }
+                out
+            }
+            Some(_) => {
+                self.add("machine.power_on_ram", at("power_on_ram"), "power_on_ram is an array of ranges");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures, power_on_ram }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.

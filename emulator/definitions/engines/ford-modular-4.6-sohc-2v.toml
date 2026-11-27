@@ -39,16 +39,17 @@ inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "placeholder, n
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
 displacement        = { v = 4.601, unit = "L", label = "INFERENCE", src = "geometry.displacement 4601 cm3" }
-injector_low_flow   = { v = 2.39, unit = "g/s", label = "INFERENCE", src = "S-GK: a 19 lb/h class injector (19 x 453.6 / 3600 = 2.39 g/s); FTE1's own injector slope scalars are not traced. One slope" }
-injector_flow       = { v = 2.39, unit = "g/s", label = "INFERENCE", src = "S-GK: a 19 lb/h class injector; one slope" }
-injector_breakpoint = { v = 0.0, unit = "g", label = "INFERENCE", src = "one slope" }
+injector_low_flow   = { v = 2.7506, unit = "g/s", label = "FACT", src = "S-FTE1-FUEL section 4: FTE1's low slope 0x31AD = 21.83 lb/h below the breakpoint (immediates 8:600B-8:6041)" }
+injector_flow       = { v = 2.4741, unit = "g/s", label = "FACT", src = "S-FTE1-FUEL section 4: FTE1's high slope 0x2CAF = 19.636 lb/h" }
+injector_breakpoint = { v = 0.0041771, unit = "g", label = "FACT", src = "S-FTE1-FUEL section 4: the breakpoint 0x0135 = 4.177 mg" }
 thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "the plant's stand-in (engine.rs EngineConfig before the boost build); S-GK puts the 4.6's thermostat at about 188-195 F" }
 thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "the plant's stand-in (engine.rs EngineConfig before the boost build)" }
 tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in (the EEC-IV profiles' and RUTH's closed TP)" }
 tp_wot              = { v = 900, label = "INFERENCE", src = "the plant's stand-in" }
-stoich              = { v = 14.64, label = "INFERENCE", src = "the plant's stand-in; FTE1's stoich word is not traced" }
+stoich              = { v = 14.64, label = "FACT", src = "S-FTE1-FUEL: FTE1's stoichiometric word 0x3A8F (8:5EE0)" }
 max_rpm             = { v = 6400, unit = "rpm", label = "INFERENCE", src = "the plant's stand-in; no FTE1 fuel cut traced" }
 
 [sources]
 S-ROM = "research/09-calibrations/CDAN4-1ade4466/roms/FTE1.BIN, read directly (bank:address; bank 1 at file offset 0); research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7"
 S-GK  = "General knowledge: no fetched source"
+S-FTE1-FUEL = "research/05-hardware-io/boards/eec-v/fte1-fuel-v4r.md (FTE1's fuel path traced from the ROM)"

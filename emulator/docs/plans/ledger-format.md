@@ -1264,6 +1264,12 @@ strategy's own listing, not a choice. Keys of an item:
       register's largest value; the stamp wraps. From a stop the first new edge comes one new
       period after the start (no edge from the start itself). A word read latches bits 16-23
       for the odd byte's read, so the two halves agree;
+    - `power_on_ram` (FTE1 fuel trace): what RAM holds at the first power-up, `v` an array (1-8)
+      of `"0xHHHH..0xHHHH 0xNN"`, inclusive ranges in RAM (0x0024-0x1FFF, outside the machine's
+      device windows), applied when the strategy is loaded. A battery-backed RAM's content at
+      battery connect is undefined; a strategy that initialises a keep-alive table only when its
+      checksum fails needs content that does not happen to checksum, which all zero (the default)
+      does. Any machine, 8061 or 8065;
     - `lsi_model`, `mmio`, `device_select` and `captures` touch only an 8065: on an 8061 they are not
       applied, and a ledger whose catalogue gives the strategy as EEC-IV is refused for them (and
       for `hlos`).
