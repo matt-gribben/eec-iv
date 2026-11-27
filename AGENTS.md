@@ -24,6 +24,16 @@ Every ECU behaviour the system models or a ledger declares must be traced throug
 4. **No fixes by assumption:** When a strategy misbehaves on the plant (stalls, runs lean, sets a code), find the cause in the ROM and the trace before changing the plant, a ledger value or a test. Do not tune plant constants, hold inputs, or work around a run (for example starting it on the dyno) to hide a behaviour that is not understood; if a workaround is unavoidable for now, label it and list the open trace that will remove it.
 5. **INFERENCE needs reasons:** An inference states the evidence it rests on and what would confirm it. Facts from documents or the web are cited, and are confirmed against the ROM where the ROM decides them.
 
+## Non-Negotiable Simulation Rule: Emulate Real-World Use
+
+The system simulates and emulates how these ECUs are really used. Every fix, test and check must stay within what could happen to a real module in a real vehicle, on a real bench or on a real dyno.
+
+1. **Never change the ECU to make a check pass:** No test, fix or workaround writes the module's calibration, RAM or code (`PokeCal`, pokes, patched images) to remove or quieten a behaviour the real ECU would show. A calibration edit is allowed only when the edit is itself the subject of the test, as a tuner's change to a table followed by the module being seen to follow it.
+2. **Never hold the plant where a real engine could not be:** Do not pin a plant input (coolant, intake air, speed, a sensor) at a value or rate that a real engine, vehicle or test cell would not give it. A real test condition (a cold-soaked vehicle, rollers turning, a dyno cell's conditioned coolant or air) is allowed when the test names which one it is.
+3. **Observe like a datalogger or a dyno operator:** Checks read the engine, the module's RAM and the image's bytes, and wait for the state they mean to test (temperatures settled, the loop closed, a flag confirmed on a second read) instead of sampling at an arbitrary instant the module does not decide.
+4. **Plant changes are physical modelling:** A change to the plant models the physics, with its source or its PLACEHOLDER / INFERENCE label under the research rule. It is never a constant tuned until a test passes.
+5. **Experiments are not fixes:** Pokes, input holds and plant toggles are legitimate diagnostic experiments in research, to isolate a cause, when the note labels them as experiments. They never become the fix or a test's method.
+
 ## Engineering Standards
 
 * **No `Box::leak` for runtime-loaded data:** Use `Arc<T>` for shared immutable state (registries, ledgers, profiles, labels) so reloads and long-lived sessions never leak memory.
