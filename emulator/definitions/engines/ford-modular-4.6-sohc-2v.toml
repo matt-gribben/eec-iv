@@ -22,6 +22,17 @@ valves_per_cyl   = { v = 2, label = "INFERENCE", src = "the strategy ledger's ap
 [induction]
 aspiration      = { v = "NA", label = "INFERENCE", src = "S-GK" }
 manifold_volume = { v = 4.6, unit = "L", label = "INFERENCE", src = "placeholder, no source: about one displacement, as the other engine files" }
+# The intake the plant breathes through (emulator/docs/plans/na-breathing.md, step N1): filter,
+# throttle, idle valve, manifold, pumping and exhaust back-pressure. All of these keys or none.
+throttle_bore          = { v = 65, unit = "mm", label = "INFERENCE", src = "S-LMR-TB (search summary, not fetched): '96-04 4.6L (GT) - 65mm' for the Mustang's 4.6 2V; a Crown Victoria owner reports 65 mm (S-JEGS-CV). The 1996-97 Thunderbird's own body was not found: taken as the same part family" }
+throttle_cd            = { v = 0.8, label = "INFERENCE", src = "a fully open butterfly (boost plan D8, as the charged engines' files); not measured for this body" }
+idle_valve_area        = { v = 7.5e-05, unit = "m2", label = "INFERENCE", src = "the FTE1 module's own model of its valve: its transfer table 1:361C tops out at 9708 (function 1:3494, ROM FACT; research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md sections 3 and 5), 2.37 lb/min if the unit is 1/4096 lb/min (INFERENCE); choked through an orifice from 29.875 inHg (the module's reference, 239 / 8) and 20 degC: area = flow x sqrt(R T) / (p x 0.6847). What the real valve passes is not measured" }
+closed_leak_area       = { v = 1.42e-05, unit = "m2", label = "INFERENCE", src = "the air the FTE1 module takes to pass the closed plate: 0x0733 = 1843 (ROM FACT, 1:B098-1:B0CB, fte1-idle-air-v4r.md section 3), 0.45 lb/min on the same unit; choked through an orifice from 29.875 inHg (the module's reference, 239 / 8) and 20 degC: area = flow x sqrt(R T) / (p x 0.6847)" }
+filter_coefficient     = { v = 3.8e+07, label = "INFERENCE", src = "sized, not measured: 3 kPa across the filter and its ducts (dp = c T m^2 / p) at the air of the peak-power speed, 0.1662 kg/s (0.8 x 4.601 L x 4500 rpm / 120 x 1.204 kg/m3); the middle of the 2-4 kPa of emulator/docs/plans/evidence/boost/model.md 5.2, inside the 5 % of ambient S-E02 gives as the most" }
+filter_box_volume      = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: the duct between the filter and the throttle, where the air meter sits (the charged engines' value). It only shapes what the meter reads on a throttle step" }
+volumetric_efficiency  = { v = 0.8, label = "INFERENCE", src = "PLACEHOLDER: the bottom of the 0.80-0.90 S-HEY gives for naturally aspirated engines, for a two-valve engine of 45 hp per litre, and the value the plant ran every engine on. No wide-open load of the CDAN4 module was traced for it (open, na-breathing.md)" }
+exhaust_backpressure   = { v = 10, unit = "kPa", label = "INFERENCE", src = "not measured: the middle of the 5-15 kPa a stock exhaust gives at wide open (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
+exhaust_reference_flow = { v = 0.1662, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
 
 [ratings]
 standard    = { v = "SAE net", label = "INFERENCE", src = "S-GK" }
@@ -93,3 +104,7 @@ S-DAR97      = "N. J. Darnton, Fuel consumption and pollutant emissions of spark
 S-F93-START  = "Ford 1993 Mustang Workshop Manual, section 03-06 Starting System, specifications: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSPB/~MUS~LEN/19/SPB36013.HTM"
 S-HALD       = "Halderman, Automotive Technology, ch. 52 lecture slides, Fig. 52-22 (ring gear to pinion usually 15:1 to 20:1; fetch summary): https://www.slideshare.net/slideshow/halderman-ch052-lecture/9501694"
 S-LOC04      = "M. Locatelli, Modeling and compensation of the fuel path dynamics of a spark ignited engine, doctoral thesis, ETH Zurich, 2004, sections 4.4 and 6, Fig. 4.21: https://www.research-collection.ethz.ch/handle/20.500.11850/85531"
+S-HEY        = "J. B. Heywood, Internal Combustion Engine Fundamentals, McGraw-Hill, 1988, section 2.10: typical maximum volumetric efficiency of naturally aspirated engines 80 to 90 percent (recalled, not re-read)"
+S-E02        = "L. Eriksson et al., Modeling of a turbocharged SI engine, Annual Reviews in Control 26 (2002), section 3.1: the air filter's pressure drop can be as high as 5 % of ambient (emulator/docs/plans/evidence/boost/model.md 5.2)"
+S-LMR-TB     = "https://lmr.com/products/mustang-throttle-body-size-guide and https://lmr.com/products/50-engine-specs-fox-body-mustang (search summaries, not fetched)"
+S-JEGS-CV    = "https://www.jegs.com/i/JET-Performance/561/76126/10002/-1 (an owner's question, search summary, not fetched)"

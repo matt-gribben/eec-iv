@@ -31,8 +31,19 @@ drive    = { v = "single duplex chain", label = "FACT", src = "S-FS24V" }
 [induction]
 aspiration      = { v = "NA", label = "FACT", src = "S-AUTODATA-BOA" }
 variable_intake = { v = false, label = "FACT", src = "S-FS24V" }
-manifold_volume = { unit = "L", label = "UNKNOWN" }
+manifold_volume = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: about one displacement, as the other engine files and the 3.0 L of definitions/builds/t4j1-on-boa.toml" }
 runner_length   = { unit = "mm", label = "UNKNOWN" }
+# The intake the plant breathes through (emulator/docs/plans/na-breathing.md, step N1): filter,
+# throttle, idle valve, manifold, pumping and exhaust back-pressure. All of these keys or none.
+throttle_bore          = { v = 60, unit = "mm", label = "INFERENCE", src = "PLACEHOLDER: no bore was found (S-FSC24 says only that the 24-valve engine kept the 12-valve 2.9's throttle body). Sized so the open plate's area per kg/s of air at the peak-power speed is the mean of the two engines with a published bore (the 5.0's 60 mm and the 4.6's 65 mm: 1.83e-2 m2 per kg/s), na-breathing.md" }
+throttle_cd            = { v = 0.8, label = "INFERENCE", src = "a fully open butterfly (boost plan D8, as the charged engines' files); not measured for this body" }
+idle_valve_area        = { v = 7.53e-05, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER, not traced: 2.38 lb/min fully open, the mean of the four engines whose strategies give it (2.35 to 2.40 lb/min on engines of 2.5 to 5.0 litres: the valve does not grow with the engine), as an orifice area choked from 29.875 inHg and 20 degC. No strategy on this engine is in the corpus to give its own figure (emulator/docs/plans/na-breathing.md)" }
+closed_leak_area       = { v = 9.09e-06, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER, not traced: 0.29 lb/min past the closed plate, 0.098 lb/min per litre, the mean of the four engines whose strategies give it (0.067 to 0.126), as an orifice area choked from 29.875 inHg and 20 degC. No strategy on this engine is in the corpus to give its own figure (emulator/docs/plans/na-breathing.md)" }
+filter_coefficient     = { v = 4.5e+07, label = "INFERENCE", src = "sized, not measured: 3 kPa across the filter and its ducts (dp = c T m^2 / p) at the air of the peak-power speed, 0.1524 kg/s (0.9 x 2.935 L x 5750 rpm / 120 x 1.204 kg/m3); the middle of the 2-4 kPa of emulator/docs/plans/evidence/boost/model.md 5.2, inside the 5 % of ambient S-E02 gives as the most" }
+filter_box_volume      = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: the duct between the filter and the throttle, where the air meter sits (the charged engines' value). It only shapes what the meter reads on a throttle step" }
+volumetric_efficiency  = { v = 0.9, label = "INFERENCE", src = "INFERENCE: the top of the 0.80-0.90 S-HEY gives for naturally aspirated engines, for a four-valve engine: the closed-cycle model needs 0.95-1.04 to meet its ratings (emulator/docs/plans/evidence/engine-physics/run_calibrated.txt [3], on placeholder valve events). No strategy on this engine is in the corpus to confirm it" }
+exhaust_backpressure   = { v = 10, unit = "kPa", label = "INFERENCE", src = "not measured: the middle of the 5-15 kPa a stock exhaust gives at wide open (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
+exhaust_reference_flow = { v = 0.1524, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
 
 [ratings]
 standard        = { v = "DIN, flywheel (PS)", label = "INFERENCE" }
@@ -111,3 +122,6 @@ S-DAR97      = "N. J. Darnton, Fuel consumption and pollutant emissions of spark
 S-F93-START  = "Ford 1993 Mustang Workshop Manual, section 03-06 Starting System, specifications: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSPB/~MUS~LEN/19/SPB36013.HTM"
 S-HALD       = "Halderman, Automotive Technology, ch. 52 lecture slides, Fig. 52-22 (ring gear to pinion usually 15:1 to 20:1; fetch summary): https://www.slideshare.net/slideshow/halderman-ch052-lecture/9501694"
 S-LOC04      = "M. Locatelli, Modeling and compensation of the fuel path dynamics of a spark ignited engine, doctoral thesis, ETH Zurich, 2004, sections 4.4 and 6, Fig. 4.21: https://www.research-collection.ethz.ch/handle/20.500.11850/85531"
+S-HEY        = "J. B. Heywood, Internal Combustion Engine Fundamentals, McGraw-Hill, 1988, section 2.10: typical maximum volumetric efficiency of naturally aspirated engines 80 to 90 percent (recalled, not re-read)"
+S-E02        = "L. Eriksson et al., Modeling of a turbocharged SI engine, Annual Reviews in Control 26 (2002), section 3.1: the air filter's pressure drop can be as high as 5 % of ambient (emulator/docs/plans/evidence/boost/model.md 5.2)"
+S-FSC24      = "https://fordscorpio.co.uk/24valve.htm (search summary, not fetched)"

@@ -1387,6 +1387,56 @@ impl IntakeDef {
         "induction.exhaust_backpressure",
         "induction.exhaust_reference_flow",
     ];
+
+    /// The intake `doc` (an engine file) gives: `None` with none of [`IntakeDef::KEYS`]; refused
+    /// with some of them missing, or beside a `[boost]`.
+    pub fn from_doc(doc: &Doc) -> Result<Option<IntakeDef>, Refusal> {
+        if doc.schema != Schema::Engine {
+            return Err(wrong_schema(doc, Schema::Engine));
+        }
+        let mut n = Need::new(doc);
+        let d = IntakeDef::read(&mut n, doc.field("boost.kind").is_some());
+        n.done(d)
+    }
+
+    /// As [`IntakeDef::from_doc`], inside another reader: every key or none; a `[boost]` engine
+    /// names its intake there.
+    fn read(n: &mut Need, boost: bool) -> Option<IntakeDef> {
+        let doc = n.doc;
+        let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
+        if !IntakeDef::KEYS.iter().any(|p| given(p)) {
+            return None;
+        }
+        if boost {
+            for p in IntakeDef::KEYS.iter().filter(|p| given(p)) {
+                n.pr.add(*p, "an engine with [boost] gives its intake there");
+            }
+            return None;
+        }
+        let d = IntakeDef {
+            filter_coefficient: n.positive("induction.filter_coefficient", "1"),
+            filter_box_volume_m3: n.positive("induction.filter_box_volume", "m3"),
+            manifold_volume_m3: n.positive("induction.manifold_volume", "m3"),
+            throttle_bore_m: n.positive("induction.throttle_bore", "m"),
+            throttle_cd: n.positive("induction.throttle_cd", "1"),
+            idle_valve_area_m2: n.positive("induction.idle_valve_area", "m2"),
+            closed_leak_area_m2: n.num("induction.closed_leak_area", "m2"),
+            volumetric_efficiency: n.positive("induction.volumetric_efficiency", "1"),
+            compression: n.positive("geometry.compression", "1"),
+            exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
+            exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
+        };
+        if d.throttle_cd > 1.0 {
+            n.pr.add("induction.throttle_cd", "a discharge coefficient is at most 1");
+        }
+        if d.closed_leak_area_m2 < 0.0 {
+            n.pr.add("induction.closed_leak_area", "must not be negative");
+        }
+        if d.exhaust_backpressure_pa < 0.0 {
+            n.pr.add("induction.exhaust_backpressure", "must not be negative");
+        }
+        Some(d)
+    }
 }
 
 /// The breathing parts of a Roots engine (`[boost]`, SI). Every field is labelled in the file.
@@ -1656,43 +1706,7 @@ impl PlantDef {
             maf_at: station(&mut n, "boost.maf_at"),
             act_at: station(&mut n, "boost.act_at"),
         });
-        // The intake of an engine with no compressor: every key or none; a `[boost]` engine names
-        // its intake there.
-        let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
-        let intake = if IntakeDef::KEYS.iter().any(|p| given(p)) {
-            if boost.is_some() {
-                for p in IntakeDef::KEYS.iter().filter(|p| given(p)) {
-                    n.pr.add(*p, "an engine with [boost] gives its intake there");
-                }
-                None
-            } else {
-                let d = IntakeDef {
-                    filter_coefficient: n.positive("induction.filter_coefficient", "1"),
-                    filter_box_volume_m3: n.positive("induction.filter_box_volume", "m3"),
-                    manifold_volume_m3: n.positive("induction.manifold_volume", "m3"),
-                    throttle_bore_m: n.positive("induction.throttle_bore", "m"),
-                    throttle_cd: n.positive("induction.throttle_cd", "1"),
-                    idle_valve_area_m2: n.positive("induction.idle_valve_area", "m2"),
-                    closed_leak_area_m2: n.num("induction.closed_leak_area", "m2"),
-                    volumetric_efficiency: n.positive("induction.volumetric_efficiency", "1"),
-                    compression: n.positive("geometry.compression", "1"),
-                    exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
-                    exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
-                };
-                if d.throttle_cd > 1.0 {
-                    n.pr.add("induction.throttle_cd", "a discharge coefficient is at most 1");
-                }
-                if d.closed_leak_area_m2 < 0.0 {
-                    n.pr.add("induction.closed_leak_area", "must not be negative");
-                }
-                if d.exhaust_backpressure_pa < 0.0 {
-                    n.pr.add("induction.exhaust_backpressure", "must not be negative");
-                }
-                Some(d)
-            }
-        } else {
-            None
-        };
+        let intake = IntakeDef::read(&mut n, boost.is_some());
         if let Some(d) = &turbo {
             if d.wastegate_full_pa <= d.wastegate_crack_pa {
                 n.pr.add("boost.wastegate_full", "must be above boost.wastegate_crack");

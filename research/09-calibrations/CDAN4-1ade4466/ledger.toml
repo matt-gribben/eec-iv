@@ -478,6 +478,7 @@ koeo_ad_counts = { v = [["tp", 176], ["ect", 631], ["act", 631]], label = "INFER
 
 [plant]
 injector_banks = { v = [0, 0, 0, 0, 1, 1, 1, 1], label = "INFERENCE", src = "bank bytes 1:2E5D = 00 00 00 00 02 02 02 02 (FACT, read at 1:7B3C and 1:7E72), RUTH's group bytes in CDAN4's layout; one fuel bank per group is INFERENCE" }
+isc_flow       = { v = [[0.0, 0.0169], [0.1992, 0.0422], [0.3008, 0.1055], [0.3984, 0.1687], [0.5313, 0.3122], [0.6016, 0.4999], [0.6992, 0.6877], [0.8086, 0.8269], [0.8906, 0.9535], [0.9883, 1.0]], label = "INFERENCE", src = "table 1:361C row 0 (duty byte / 256) over the column air of function 1:3494 / 9708 (FACT bytes; research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md section 5, which left the key out until the plant's valve had the ROM's full-open flow: the engine file's induction.idle_valve_area is now that 9708 = 2.37 lb/min, emulator/docs/plans/na-breathing.md). INFERENCE: the valve passes what the module takes it to pass; the unit 1/4096 lb/min" }
 driven_hsi     = { v = ["pip", "cid", "idm"], label = "INFERENCE", src = "HSI mask 0xC1 (8:2446): HSI0, HSI6 and HSI7 enabled; the plant drives PIP, the cam signal on HSI6 (EEC-V V4c; its position is the plant's, 20 degrees after cylinder 1's TDC) and IDM" }
 driven_ad      = { v = ["tp", "ect", "act", "maf", "ego1", "ego2", "vpwr", "tft", "evp", "epc_monitor", "purge_flow", "ego3", "ego4", "range"], label = "INFERENCE", src = "the inputs above" }
 pips_per_rev   = { v = 4, label = "INFERENCE", src = "one PIP per cylinder event (scalar.pipsc): 8 per cycle" }
