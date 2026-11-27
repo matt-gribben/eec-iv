@@ -1279,6 +1279,9 @@ pub struct PlantDef {
     /// `plant.starter_stall_torque` and `plant.starter_free_rpm` (both or neither). `None`: the
     /// engine has no starter, so it cannot be cranked.
     pub starter: Option<Starter>,
+    /// `plant.cid_rise`, degrees after cylinder 1's compression TDC at which the camshaft signal
+    /// rises (it falls 360 degrees later). `None`: the plant's own convention.
+    pub cid_rise_deg: Option<f64>,
 }
 
 /// The port fuel film (research fte1-cold-start-v4r.md section 5.3; Aquino's x-tau with a cold
@@ -1646,9 +1649,14 @@ impl PlantDef {
                 Some(Starter { stall_torque_nm, free_rpm })
             }
         };
+        let cid_rise_deg = doc.field("plant.cid_rise").is_some().then(|| n.verbatim("plant.cid_rise", Some("deg")));
+        if cid_rise_deg.is_some_and(|d| !(0.0..720.0).contains(&d)) {
+            n.pr.add("plant.cid_rise", "must be 0 to 720 degrees");
+        }
         n.done(PlantDef {
             fuel_film,
             starter,
+            cid_rise_deg,
             id: doc.id.clone(),
             firing_order,
             bank_of,

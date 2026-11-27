@@ -54,7 +54,8 @@ const RECENT_SPARKS: usize = 4;
 /// TDC. INFERENCE: where the cam sensor sits is hardware; the shape (both edges, one crank
 /// revolution apart) is what VET1's handler 0x64DF checks (the rise at Synctr = PIPsC x 32, the
 /// fall at PIPsC x 16), and 20 degrees keeps the edges between the PIP edges (rise 10 BTDC,
-/// fall at least 35 ATDC).
+/// fall at least 35 ATDC). The engine file's `[plant] cid_rise` moves it (a module that syncs on
+/// the fall: FTE1); this is the plant's own convention where the file gives none.
 const CID_RISE_ATDC: f64 = 20.0;
 
 /// Most banks an engine has.
@@ -197,17 +198,17 @@ fn f_from_c(c: f64) -> f64 {
 /// Where a spark at machine state `state` on cylinder `cyl` landed, degrees BTDC: the crank
 /// angle at `state` against the nearest TDC of that cylinder. `None` if the cylinder is not in
 /// the firing order.
-/// The camshaft signal's edges in window `w`, each once: high from cylinder 1's TDC +
-/// [`CID_RISE_ATDC`] for 360 degrees, low for the next 360 (cylinder 1's TDC is at crank angle 0
+/// The camshaft signal's edges in window `w`, each once: high from cylinder 1's TDC + `rise`
+/// degrees ([`EngineConfig::cid_rise_deg`]) for 360 degrees, low for the next 360 (cylinder 1's TDC is at crank angle 0
 /// mod 720, `EngineGeometry::tdc`). The first window, or one after the crank angle moved on by
 /// more than half a cam turn or went back (a new geometry starts the crank over at 0), starts
 /// at the next edge ahead.
-fn cid_edges(next: &mut Option<(f64, bool)>, w: &Window, out: &mut Vec<(u64, bool)>) {
+fn cid_edges(next: &mut Option<(f64, bool)>, w: &Window, rise: f64, out: &mut Vec<(u64, bool)>) {
     let (mut angle, mut level) = match *next {
         Some((a, l)) if a >= w.theta_now - 360.0 && a <= w.theta_now + 720.0 => (a, l),
         _ => {
-            let n = ((w.theta_now - CID_RISE_ATDC) / 360.0).ceil();
-            (CID_RISE_ATDC + 360.0 * n, (n as i64).rem_euclid(2) == 0)
+            let n = ((w.theta_now - rise) / 360.0).ceil();
+            (rise + 360.0 * n, (n as i64).rem_euclid(2) == 0)
         }
     };
     while angle < w.theta_end {
@@ -313,6 +314,9 @@ pub struct EngineConfig {
     /// The starter (`[plant] starter_stall_torque`, `starter_free_rpm`); `None`: the engine file
     /// gives none, so the engine cannot be cranked.
     pub starter: Option<crate::defs::Starter>,
+    /// Where the camshaft signal rises, degrees after cylinder 1's compression TDC (`[plant]
+    /// cid_rise`; the plant's convention, [`CID_RISE_ATDC`], where the engine file gives none).
+    pub cid_rise_deg: f64,
     /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
     pub ve: f64,
     /// Intake manifold volume (plenum and runners), litres. INFERENCE.
@@ -463,6 +467,7 @@ impl EngineConfig {
             ignition_from_calibration: true,
             max_rpm: k.max_rpm,
             starter: k.starter,
+            cid_rise_deg: k.cid_rise_deg.unwrap_or(CID_RISE_ATDC),
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
@@ -1178,9 +1183,10 @@ struct Port {
     film: f64,
     /// The machine state the film was last brought up to.
     at: u64,
-    /// The latest charge: the fuel injected for it, and the fuel in it that burns, g.
+    /// The latest charge: the fuel injected for it, the fuel in it that burns, and its air, g.
     charge: f64,
     charge_vapour: f64,
+    charge_air: f64,
     /// It has drawn a charge with fuel in it since the crank last started turning.
     fuelled: bool,
 }
@@ -1214,8 +1220,9 @@ impl Port {
         self.film += (1.0 - f.v) * g;
     }
 
-    /// The cylinder takes its charge.
-    fn draw(&mut self) {
+    /// The cylinder takes its charge, with `air` grams of air.
+    fn draw(&mut self, air: f64) {
+        self.charge_air = air;
         self.charge = std::mem::take(&mut self.fuel);
         self.charge_vapour = std::mem::take(&mut self.vapour);
         self.fuelled |= self.charge > 0.0 || self.charge_vapour > 0.0;
@@ -1384,6 +1391,8 @@ pub struct EngineSim {
     /// The share of each bank's cylinders that have drawn a fuelled charge since the crank
     /// started turning.
     fuelled_share: PerBank,
+    /// The air of those cylinders' latest charges, g per engine cycle per bank.
+    air_step: PerBank,
     /// The latest step's combustion torque, N·m (the catch reads it).
     combustion_nm: f64,
     /// One reader per injector signal (in `IoMap::inj_hso` order).
@@ -1554,6 +1563,7 @@ impl EngineSim {
             fuel_step: PerBank::new(banks),
             vapour_step: PerBank::new(banks),
             fuelled_share: PerBank::new(banks),
+            air_step: PerBank::new(banks),
             combustion_nm: 0.0,
             inj_readers: vec![InjectorReader::default(); injectors],
             // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
@@ -1994,7 +2004,7 @@ impl EngineSim {
             Some(w) => {
                 self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
                 if self.profile().cid_hsi.is_some() && !self.ctl.faults.cam_open {
-                    cid_edges(&mut self.cid_next, &w, &mut cid);
+                    cid_edges(&mut self.cid_next, &w, self.cfg.cid_rise_deg, &mut cid);
                 } else {
                     // An open cam forgets its phase: the signal starts again at the next edge.
                     self.cid_next = None;
@@ -2178,8 +2188,13 @@ impl EngineSim {
                 let (v, tau, u) = f.at(self.state.ect_c);
                 FilmNow { v, tau, u }
             }
-            None => FilmNow { v: 1.0, tau: 1.0, u: 0.0 },
+            // No film: every gram is the next charge's, and a film left from before (the curves
+            // removed while running) goes at once.
+            None => FilmNow { v: 1.0, tau: 1e-3, u: 0.0 },
         };
+        // The air each cylinder draws at its intake: the engine's air per cycle shared over the
+        // fuelled cylinders, as the latest physics step left it.
+        let air_per_draw = if self.state.rpm > 0.0 && !self.ports.is_empty() { self.state.cyl_air_kgh / 3.6 * 120.0 / self.state.rpm / self.ports.len() as f64 } else { 0.0 };
         let readers = &mut self.inj_readers;
         let ports = &mut self.ports;
         let mut bring = |s: usize, t: u64, ports: &mut Vec<Port>| {
@@ -2191,7 +2206,7 @@ impl EngineSim {
         };
         for (t, k) in events {
             bring(ports[k].signal, t, ports);
-            ports[k].draw();
+            ports[k].draw(air_per_draw);
         }
         for s in 0..rings.len() {
             bring(s, now, ports);
@@ -2199,17 +2214,21 @@ impl EngineSim {
         // A stopped crank draws nothing: the fuel and film stay in the ports (a key-on prime
         // waits for the first intake), the charges and the fuelled cylinders start again.
         if !turning {
-            ports.iter_mut().for_each(|port| (port.charge, port.charge_vapour, port.fuelled) = (0.0, 0.0, false));
+            ports.iter_mut().for_each(|port| (port.charge, port.charge_vapour, port.charge_air, port.fuelled) = (0.0, 0.0, 0.0, false));
         }
         let banks = cfg.io.fuel_banks();
         self.fuel_step = PerBank::new(banks);
         self.vapour_step = PerBank::new(banks);
         self.fuelled_share = PerBank::new(banks);
+        self.air_step = PerBank::new(banks);
         let mut cylinders = PerBank::new(banks);
         for port in ports.iter() {
             self.fuel_step[port.bank] += port.charge; // per engine cycle
             self.vapour_step[port.bank] += port.charge_vapour;
-            self.fuelled_share[port.bank] += if port.fuelled { 1.0 } else { 0.0 };
+            if port.fuelled {
+                self.fuelled_share[port.bank] += 1.0;
+                self.air_step[port.bank] += port.charge_air;
+            }
             cylinders[port.bank] += 1.0;
         }
         for b in 0..banks {
@@ -2346,22 +2365,19 @@ impl EngineSim {
             s.ego_post_v = PerBank::new(banks);
         }
         // `fuel_bank_gps` is what burns (the vapour in the charges, [`Port`]); `fuel_gps` what was
-        // injected for them. The mixture is read over the cylinders that have drawn a fuelled
-        // charge (a bank's first charges against its own cylinders' air, not the whole bank's).
+        // injected for them. The mixture is the charges' own: the air and the burning fuel of the
+        // latest charges of the cylinders that have drawn fuel, each taken at its intake (so a
+        // bank's first charges are read against their own air, and a step in the air is seen as
+        // the cylinders draw it, with the fuel injected for them).
         let mut injected = 0.0;
         for b in 0..banks {
             self.fuel_bank_gps[b] = if running { self.vapour_step.bank_or_last(b) / cycle_s } else { 0.0 };
             injected += if running { self.fuel_step.bank_or_last(b) / cycle_s } else { 0.0 };
         }
         s.fuel_gps = injected;
-        let air_bank_gps = s.cyl_air_kgh / 3.6 / banks as f64;
         for b in 0..banks {
-            let share = self.fuelled_share.bank_or_last(b);
-            s.lambda[b] = if running && share > 0.0 && self.fuel_bank_gps[b] > 1e-4 {
-                (air_bank_gps * share / (self.fuel_bank_gps[b] * cfg.stoich)).min(4.0)
-            } else {
-                0.0
-            };
+            let (air, vapour) = (self.air_step.bank_or_last(b), self.vapour_step.bank_or_last(b));
+            s.lambda[b] = if running && air > 0.0 && self.fuel_bank_gps[b] > 1e-4 { (air / (vapour * cfg.stoich)).min(4.0) } else { 0.0 };
         }
         // Exhaust: the mixture reaches the sensors after the exhaust stroke and the pipe
         // (INFERENCE: 40 ms plus one engine cycle). Thermactor air added upstream (AM1 and AM2
@@ -3139,12 +3155,12 @@ mod tests {
         let mut p = super::Port::default();
         p.receive(0.1, none);
         p.flow(1_000_000, WSPS, none, true);
-        p.draw();
+        p.draw(1.0);
         assert_eq!((p.charge, p.charge_vapour, p.film), (0.1, 0.1, 0.0));
         let f = super::FilmNow { v: 0.25, tau: 1.0, u: 0.2 };
         let mut p = super::Port::default();
         p.receive(0.1, f);
-        p.draw();
+        p.draw(1.0);
         assert!((p.charge_vapour - 0.025).abs() < 1e-15 && (p.film - 0.075).abs() < 1e-15, "{p:?}");
         // Stopped, the film stays.
         p.flow(500_000, WSPS, f, false);
@@ -3153,7 +3169,7 @@ mod tests {
         for k in 1..=200u64 {
             p.flow(500_000 + k * 100_000, WSPS, f, true);
             p.receive(0.1, f);
-            p.draw();
+            p.draw(1.0);
         }
         assert!((p.charge_vapour / 0.1 - (1.0 - 0.75 * 0.2)).abs() < 1e-3, "{}", p.charge_vapour / 0.1);
     }
@@ -3703,7 +3719,9 @@ mod tests {
             let ratio = e.fuel_step[0] / want;
             assert!((ratio - 1.0).abs() < 1e-6, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
             let lambda = e.state.lambda[0];
-            if lambda_was > 0.0 {
+            // Named (cold-start plant, per-charge air): λ is the latest charges' own air and fuel,
+            // so before 0.45 s on the dyno it still holds charges drawn as the manifold emptied.
+            if lambda_was > 0.0 && t >= 0.45 {
                 assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
             }
             lambda_was = lambda;

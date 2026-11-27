@@ -536,6 +536,7 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 | `tp_closed`, `tp_wot` | (counts) | yes | TP sensor at closed and wide-open throttle |
 | `stoich` | (none) | yes | Stoichiometric air/fuel mass ratio of the fuel |
 | `max_rpm` | rpm | yes | The crank signal's ceiling |
+| `cid_rise` | deg | no | Where the camshaft signal (driven when the profile's `driven_hsi` names `cid`) rises, after cylinder 1's compression TDC; it falls 360° later. Without it, 20° (the plant's convention, where the EEC-IV strategies sync on the rise). The 4.6 gives 380: FTE1 re-phases on the fall |
 | `starter_stall_torque` | N*m | with `starter_free_rpm` | The starter's torque at the crank at rest |
 | `starter_free_rpm` | rpm | with `starter_stall_torque` | Engine speed past which the starter gives nothing (its drive overruns) |
 | `[plant.fuel_vapour_share]` | curve, degC to 1 | all three film curves or none | v(T) of §4.4 |

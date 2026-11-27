@@ -415,3 +415,60 @@ fn fte1_closes_a_crank_pulse_longer_than_a_timer_turn() {
     assert!(opened, "an injector opened in 2 s of cranking at -30 C");
     assert!(closed_after, "the long crank pulse closed (HSO pins read through 0x18)");
 }
+
+/// One free key start (the key held until the engine runs) at coolant `t` °C, followed for
+/// `secs`: (first positive combustion torque, the module leaving crank, the lowest speed in the 3 s
+/// after it left, the engine running at the end, its speed then). FTE1's crank flag is R9b bit 7
+/// (fte1-start-and-pump-v4r.md section 3: set below 50 rpm, cleared after eight PIPs above 225).
+fn fte1_key_start(t: f64, secs: f64) -> Option<(Option<f64>, Option<f64>, f64, bool, f64)> {
+    let mut s = fte1()?;
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let text = format!("ambient {}\nwarmup 1\nengine-temp {t}\nwait 0.3\n", t.min(20.0));
+    s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
+    s.execute(Command::Key { position: eec_emu::power::KeyPosition::Start, hold_s: None, hold: false, release: true, until: false, max_s: Some(10.0) }).unwrap();
+    let (mut fired, mut left, mut low, mut seen) = (None, None, f64::MAX, false);
+    let mut k = 0;
+    while (k as f64) * 0.01 < secs {
+        k += 1;
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.01))).unwrap();
+        let now = k as f64 * 0.01;
+        let e = s.engine().unwrap();
+        if fired.is_none() && e.combustion_nm() > 0.0 {
+            fired = Some(now);
+        }
+        let cranking = s.cpu().unwrap().bus.peek8(0x9B) & 0x80 != 0;
+        seen |= cranking;
+        if left.is_none() && seen && !cranking {
+            left = Some(now);
+        }
+        if left.is_some_and(|l| now < l + 3.0) {
+            low = low.min(e.state.rpm);
+        }
+    }
+    let e = s.engine().unwrap();
+    Some((fired, left, low, e.mode() == eec_emu::engine::EngineMode::Run, e.state.rpm))
+}
+
+/// Cold-start plant (fte1-cold-start-v4r.md sections 5.2-5.4 and 7): from the key FTE1 starts on
+/// combustion at -30 to 90 °C. The plant's combustion torque is positive before the module leaves
+/// crank (it leaves on the engine's own speed, not the starter's), and the engine idles 6 s after
+/// the key. At 20 °C the handover to the run fuel (the module's first run pulses land on the film
+/// its crank fuel laid) is the tightest moment of the start: the lowest speed in the 3 s after the
+/// module leaves crank stays above the plant's stall speed.
+#[test]
+fn fte1_starts_on_combustion_from_the_key() {
+    for t in [-30.0, -20.0, -7.0, 0.0, 20.0, 90.0] {
+        let Some((fired, left, low, running, rpm)) = fte1_key_start(t, 6.0) else { return };
+        eprintln!("{t} °C: combustion from {fired:?} s, crank left at {left:?} s, lowest {low:.0} rpm after, {rpm:.0} rpm at 6 s");
+        let (fired, left) = (fired.expect("combustion"), left.expect("the module leaves crank"));
+        assert!(fired < left, "{t} °C: it fired ({fired} s) before the module left crank ({left} s)");
+        assert!(running && (600.0..2600.0).contains(&rpm), "{t} °C: idling at 6 s ({rpm:.0} rpm)");
+        if t == 20.0 {
+            let stall = fte1().map(|mut s| {
+                s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+                s.engine().unwrap().cfg.stall_rpm
+            });
+            assert!(stall.is_some_and(|stall| low > stall), "{t} °C: the handover dips to {low:.0} rpm (stall {stall:?})");
+        }
+    }
+}

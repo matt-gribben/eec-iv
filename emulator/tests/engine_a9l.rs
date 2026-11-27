@@ -497,3 +497,37 @@ fn off_to_run_direct_does_not_self_start() {
     assert_eq!(e.mode(), EngineMode::Off, "it stalls back to Off");
     assert!(e.state.stalled);
 }
+
+/// Cold-start plant (fte1-cold-start-v4r.md sections 5.2-5.4): from the key at -20 °C A9L starts
+/// on combustion. Its eight crank pulses per cycle are counted, the port film takes most of them,
+/// the plant's combustion torque is positive before the module's cranking flag clears, and the
+/// engine runs 6 s after the key.
+#[test]
+fn a9l_starts_on_combustion_from_the_key_at_minus_20() {
+    use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session};
+    let Some(rom) = common::a9l_image() else { return };
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let text = "ambient -20\nwarmup 1\nengine-temp -20\nwait 0.3\n".to_string();
+    s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
+    s.execute(Command::Key { position: eec_emu::power::KeyPosition::Start, hold_s: None, hold: false, release: true, until: false, max_s: Some(10.0) }).unwrap();
+    let (mut fired, mut left, mut seen) = (None, None, false);
+    for k in 1..=600 {
+        s.execute(Command::Run(RunLength::Seconds(0.01))).unwrap();
+        let now = k as f64 * 0.01;
+        if fired.is_none() && s.engine().unwrap().combustion_nm() > 0.0 {
+            fired = Some(now);
+        }
+        let cranking = common::readings(s.cpu().unwrap()).cranking;
+        seen |= cranking;
+        if left.is_none() && seen && !cranking {
+            left = Some(now);
+        }
+    }
+    let e = s.engine().unwrap();
+    eprintln!("-20 °C: combustion from {fired:?} s, cranking flag clear at {left:?} s, {:.0} rpm at 6 s", e.state.rpm);
+    let (fired, left) = (fired.expect("combustion"), left.expect("the module leaves crank"));
+    assert!(fired < left, "it fired ({fired} s) before the module left crank ({left} s)");
+    assert!(e.mode() == EngineMode::Run && (600.0..2600.0).contains(&e.state.rpm), "running at 6 s: {:.0} rpm", e.state.rpm);
+}
