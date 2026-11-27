@@ -650,9 +650,10 @@ fn a_plant_swap_keeps_the_key() {
     assert!(!swapped.state.starter_overrun);
 }
 
-/// START held while the engine is stopped from outside (a routine's `stop`, or a stall): the
-/// starter is still turning, so the plant cranks again at once and restarts through its crank
-/// gate, with START still held.
+/// START held while the engine is stopped from outside (a routine's `stop`): the starter is still
+/// turning, so the plant cranks again at once, and an engine still turning above the starter's
+/// free speed with fuel in its ports fires and is caught in the same step, with START still held.
+/// Named (cold-start plant, change 4): it cranked for the plant's 0.5 s gate before.
 #[test]
 fn start_held_cranks_an_engine_stopped_from_outside() {
     let Some(rom) = common::required(A9L) else { return };
@@ -671,22 +672,11 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     }
     g.run(&mut e, 0.2);
     e.set_mode(EngineMode::Off);
-    let stop = g.cpu.states;
     g.run(&mut e, 0.01);
     assert_eq!(g.power.key(), KeyPosition::Start);
-    assert_eq!(e.mode(), EngineMode::Crank, "START held cranks the stopped engine");
-    // Named (cold-start plant, change 4): the starter's curve from rest, not a pinned 200 RPM.
-    assert!(e.state.rpm > 0.0, "the starter turns it at {} RPM", e.state.rpm);
-    while e.mode() != EngineMode::Run {
-        g.run(&mut e, 0.005);
-        assert_eq!(g.power.key(), KeyPosition::Start);
-        assert!(g.since(stop) < 3.0, "restarted with START held: {:?} at {} RPM", e.mode(), e.state.rpm);
-    }
-    let again = g.since(stop);
-    eprintln!("Run again {again:.3} s after the stop");
-    // The gate counts 0.5 s of plant steps (1 ms each) from the first crank step, which comes
-    // up to one step after the stop.
-    assert!(again >= 0.5 - secs(eec_emu::engine::STEP_STATES), "the crank gate: {again:.6} s");
+    let free = e.cfg.starter.expect("the 5.0 has a starter").free_rpm;
+    assert_eq!(e.mode(), EngineMode::Run, "START held: cranked and caught again at {} RPM", e.state.rpm);
+    assert!(e.state.rpm > free && e.combustion_nm() > 0.0, "caught on combustion above {free} RPM: {} RPM", e.state.rpm);
     g.turn(&mut e, KeyPosition::On, Release::None);
     g.run(&mut e, 0.5);
     assert_eq!(e.mode(), EngineMode::Run, "released after it ran: it keeps running");
@@ -694,7 +684,7 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
 
 /// START held through a natural stall: the engine runs past its first second, its speed falls
 /// under the stall speed (only the speed is changed; the plant's own stall rule drops it to Off),
-/// and the starter, still turning, cranks it again and it restarts through its crank gate.
+/// and the starter, still turning, cranks it again and it restarts on combustion.
 #[test]
 fn start_held_cranks_an_engine_that_stalls() {
     let Some(rom) = common::required(A9L) else { return };
@@ -733,8 +723,10 @@ fn start_held_cranks_an_engine_that_stalls() {
     }
     let again = g.since(stall);
     eprintln!("Run again {again:.3} s after the stall");
-    // As above: 0.5 s of plant steps from the first crank step, up to one step after the stall.
-    assert!(again >= 0.5 - secs(eec_emu::engine::STEP_STATES), "the crank gate: {again:.6} s");
+    // Named (cold-start plant, change 4): caught on combustion above the starter's free speed
+    // (0.436 s from rest), not at the plant's fixed 0.5 s crank gate.
+    let free = e.cfg.starter.expect("the 5.0 has a starter").free_rpm;
+    assert!(e.state.rpm > free && e.combustion_nm() > 0.0, "caught on combustion above {free} RPM: {} RPM", e.state.rpm);
 }
 
 /// T19: with a test-only brown-out threshold of 11.0 V, a cold crank pulls VPWR under it 0.4 s

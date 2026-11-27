@@ -268,7 +268,13 @@ fn any1_cranks_with_a_ten_degree_saw() {
     eprintln!("{pips} PIPs, {} SAWs: {:?}", saws.len(), &saws[..saws.len().min(8)]);
     assert!(pips >= 20, "{pips} PIPs in 3 s");
     assert!(saws.len() as u64 + 1 >= pips && saws.len() as u64 <= pips + 1, "a SAW on every PIP: {} SAWs, {pips} PIPs", saws.len());
-    assert!(saws.iter().all(|&us| (us - 1284.0).abs() <= 2.5), "{saws:?}");
+    // Named (cold-start plant, change 4): the first SAW of the crank is 1132.8 µs, every later
+    // one 1284 (before: all 1284). The starter now spins the crank up from rest (the first
+    // SAW at 208 RPM, 1.36 s, 0.36 s into the crank; before, 200 RPM from the first step). The
+    // SAW rises 943 states after the module's first PIP edge, as the later ones do, and falls
+    // 756 states early. Open: which of the module's start values sets that first width.
+    assert!((saws[0] - 1132.8).abs() <= 2.5, "the first SAW: {saws:?}");
+    assert!(saws[1..].iter().all(|&us| (us - 1284.0).abs() <= 2.5), "{saws:?}");
     let st = e.ignition_status();
     assert!(st.synced && !st.los, "{st:?}");
     assert!(st.coil_fires.iter().sum::<u64>() > st.los_fires, "SAW-timed firings while cranking: {st:?}");

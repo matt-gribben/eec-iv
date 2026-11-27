@@ -56,7 +56,7 @@ All FACT from `emulator/src/engine.rs`, `EngineSim::physics()` (line 793), unles
 | Fuel | Each injector's HSO width, less the **ROM's** dead time (`INJ_OFFSET` 136, used at 742), through the **ROM's** two-slope model (287-289, used at 759) | Editable flow (`injector_*`) but not dead time. No regulator or fuel-pressure model |
 | λ / AFR | Per bank: air ÷ (fuel × burned × 14.64). "burned" is a steady cold loss of up to 30 % at −7 °C, none at 80 °C (`cold_fuel_loss`, 833). Since the cold-start plant (2026-11-27): the port film of §4.4, the engine file's curves | Stoichiometric ratio fixed at 14.64. No ethanol |
 | Exhaust and EGO | λ delayed 40 ms plus one cycle. Thermactor air leans it by a fixed `air_injection` = 0.35 (850). EGO "hot" after a fixed 15 s | No gas temperature, no misfire oxygen |
-| Torque | `88 N·m per g of air per cycle × f_spark × f_λ` (865-876). 88.4 = 43 MJ/kg ÷ 14.7 × 0.38 ÷ 4π (FACT, arithmetic). `f_spark = 1 − ((adv − MBT)/40)²` with an invented MBT = 25 + 15·(1 − MAP ratio). `f_λ = 1 − 1.2(λ − 0.9)²` inside λ 0.5-1.6; below λ 0.5 a straight line from f_λ(0.5) to 0 at λ 0.3 (`mixture_efficiency`, INFERENCE; EDIS E4 branch review; from the first firing since the cold-start plant, where λ is the vapour mixture) | Efficiency does not depend on compression ratio, burn rate, chamber or charge. **No knock, no octane** |
+| Torque | `88 N·m per g of air per cycle × f_spark × f_λ` (865-876). 88.4 = 43 MJ/kg ÷ 14.7 × 0.38 ÷ 4π (FACT, arithmetic). `f_spark = 1 − ((adv − MBT)/40)²` with an invented MBT = 25 + 15·(1 − MAP ratio). `f_λ = 1 − 1.2(λ − 0.9)²` inside λ 0.5-1.6; below λ 0.5 a straight line from f_λ(0.5) to 0 at λ 0.3 (`mixture_efficiency`, INFERENCE; EDIS E4 branch review; from the first firing since the cold-start plant, where λ is the vapour mixture). Since the cold-start plant f_λ is the mean over every cylinder of its latest charge's f_λ (a cylinder with no fuelled charge, or its fuel cut, gives 0), not f_λ of the banks' mean λ | Efficiency does not depend on compression ratio, burn rate, chamber or charge. **No knock, no octane** |
 | Losses | FMEP = 0.97 + 0.15·kRPM bar, plus pumping (1 − MAP ratio) bar (877-878) | Not per engine. Source of 0.97/0.15 UNKNOWN |
 | RPM | `ω += (combustion + starter − loss − clutch) / 0.25 kg·m² · dt` every 1 ms (894-904). Since the cold-start plant, in Crank too, with the engine file's starter curve (§6.1) | Inertia not per engine |
 | Coolant heat | 244 W per kg/h of air (928), which is 29.6 % of fuel heat at λ 1 (FACT, arithmetic: 1 kg/h air carries 68.3 g/h fuel = 824 W) | Not tied to combustion |
@@ -250,12 +250,14 @@ out      = F / tau(T)                 film leaving the wall (only while the cran
 vapour   = v(T) * i + (1 - u(T)) * out   joins the next charge and burns
 dF/dt    = (1 - v(T)) * i - out
 unburned = u(T) * out                 reaches the cylinder, does not burn
-lambda   = air of the cylinders that have drawn fuel / (vapour * stoich)
+lambda   = air of the cylinders that have drawn fuel / (vapour * stoich)   per bank, for the sensors
+f_lambda = mean over all cylinders of mixture_efficiency(charge air / (charge vapour * stoich))
 ```
 
 - Steady state burns 1 − (1 − v)u of the fuel, so one mechanism gives the crank behaviour and the steady cold loss; `cold_fuel_loss`, `cold_fuel_ref_c` and `warm_fuel_c` are gone.
 - v(T): 1 − X from Colechin 1996 (Aquino X, 30-80 °C, single-spray injector; 0.47 at 80 °C, held above). Warm, the film's outflow burns (u → 0), so the steady mixture is the fuel delivered and only transients see the film. Below 30 °C the values are PLACEHOLDER inside the FTE1 and A9L first-cycle window (close to fitted to those two ROMs).
-- τ(T) in seconds: Colechin 1996, 30-80 °C at 1000 rpm only; PLACEHOLDER below. A film emptying per second against air per revolution makes a slowing engine richer; whether τ should follow air flow is not sourced.
+- τ(T) in seconds: Colechin 1996, 30-80 °C at 1000 rpm only; PLACEHOLDER below. A film emptying per second against air per revolution makes a slowing engine richer; whether τ should follow air flow is not sourced. Open, seen on T4J1: the film built at full load and 5500 rpm empties into the closing-throttle charges after a tip-out (λ 0.09-0.37 for 2 s) and the warm engine stalls.
+- Torque is per cylinder: each cylinder burns its own latest charge, so a fuel cut on one bank (VET1's half fuel, every other injection) gives half the torque, and a flooded cylinder does not borrow from a lean one.
 - u(T): Darnton 1997's fuel unaccounted for from a −15 °C start on the production EEC-IV strategy taken as (1 − v)u, an upper bound.
 - Sources and readings: `docs/plans/evidence/cold-start/film-sources.md`. An engine file without the three curves has no film: v = 1, every gram burns in the charge it was injected for.
 - Fuel delivered with the crank stopped (a key-on prime) stays in the port and its film until the first intake; the film does not flow out with no air through the port (INFERENCE). The ports empty when the key goes off or the CPU is rebuilt.

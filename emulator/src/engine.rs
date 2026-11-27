@@ -674,8 +674,9 @@ pub struct EngineState {
     /// Thermostat opening, 0-1.
     pub thermostat: f64,
     /// Air/fuel ratio relative to stoichiometric in each bank's cylinders (on the V8,
-    /// cylinders 1-4 and 5-8), from the fuel the injectors delivered less what a cold engine
-    /// fails to burn (`EngineConfig::cold_fuel_loss`). Above 1 is lean. 0 when not measured.
+    /// cylinders 1-4 and 5-8): the air and burning (vapour) fuel of the fuelled cylinders'
+    /// latest charges, after the port film (`EngineConfig::fuel_film`). Above 1 is lean. 0 when
+    /// not measured.
     pub lambda: PerBank,
     /// λ seen by each bank's EGO sensor: after the exhaust delay and any injected air.
     pub lambda_exh: PerBank,
@@ -1388,10 +1389,10 @@ pub struct EngineSim {
     fuel_step: PerBank,
     /// Of it, what burns (g per engine cycle): the vapour in those charges, film included.
     vapour_step: PerBank,
-    /// The share of each bank's cylinders that have drawn a fuelled charge since the crank
-    /// started turning.
-    fuelled_share: PerBank,
-    /// The air of those cylinders' latest charges, g per engine cycle per bank.
+    /// The mixture's share of the best torque over every cylinder: the mean of each cylinder's
+    /// latest charge's [`mixture_efficiency`] (a cylinder with no fuelled charge gives nothing).
+    charge_burn: f64,
+    /// The air of the fuelled cylinders' latest charges, g per engine cycle per bank.
     air_step: PerBank,
     /// The latest step's combustion torque, N·m (the catch reads it).
     combustion_nm: f64,
@@ -1562,7 +1563,7 @@ impl EngineSim {
             attached: false,
             fuel_step: PerBank::new(banks),
             vapour_step: PerBank::new(banks),
-            fuelled_share: PerBank::new(banks),
+            charge_burn: 0.0,
             air_step: PerBank::new(banks),
             combustion_nm: 0.0,
             inj_readers: vec![InjectorReader::default(); injectors],
@@ -2219,23 +2220,19 @@ impl EngineSim {
         let banks = cfg.io.fuel_banks();
         self.fuel_step = PerBank::new(banks);
         self.vapour_step = PerBank::new(banks);
-        self.fuelled_share = PerBank::new(banks);
         self.air_step = PerBank::new(banks);
-        let mut cylinders = PerBank::new(banks);
+        let mut burn = 0.0;
         for port in ports.iter() {
             self.fuel_step[port.bank] += port.charge; // per engine cycle
             self.vapour_step[port.bank] += port.charge_vapour;
             if port.fuelled {
-                self.fuelled_share[port.bank] += 1.0;
                 self.air_step[port.bank] += port.charge_air;
-            }
-            cylinders[port.bank] += 1.0;
-        }
-        for b in 0..banks {
-            if cylinders[b] > 0.0 {
-                self.fuelled_share[b] /= cylinders[b];
+                if port.charge_vapour > 0.0 && port.charge_air > 0.0 {
+                    burn += mixture_efficiency(port.charge_air / (port.charge_vapour * cfg.stoich));
+                }
             }
         }
+        self.charge_burn = if ports.is_empty() { 0.0 } else { burn / ports.len() as f64 };
         self.out.inj_open_states = open;
         self.out.inj_duty = inj_duty;
         let (lso, bidi) = (p.lso, p.bidir_out);
@@ -2421,12 +2418,9 @@ impl EngineSim {
             }
         }
 
-        // Torque and motion (not on the dyno). The mixture is the banks' whose cylinders have drawn
-        // fuel; the cylinders that have not yet give nothing.
+        // Torque and motion (not on the dyno). Each cylinder burns its own latest charge; the
+        // cylinders that have not yet drawn fuel, or whose fuel is cut, give nothing.
         let now = self.step_state;
-        let fuelled: Vec<usize> = (0..banks).filter(|&b| self.fuelled_share.bank_or_last(b) > 0.0).collect();
-        let lam = if fuelled.is_empty() { 0.0 } else { fuelled.iter().map(|&b| s.lambda[b]).sum::<f64>() / fuelled.len() as f64 };
-        let fuelled_share = (0..banks).map(|b| self.fuelled_share.bank_or_last(b)).sum::<f64>() / banks as f64;
         let air_g_cycle = s.cyl_air_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
         // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
         // Each firing counts at its own advance: the efficiency is the mean over the latest
@@ -2453,8 +2447,8 @@ impl EngineSim {
             }
             _ => 0.0,
         };
-        // The burning (vapour) mixture, from the first firing.
-        let f_lambda = mixture_efficiency(lam) * fuelled_share;
+        // The burning (vapour) mixture, from the first firing, charge by charge.
+        let f_lambda = self.charge_burn;
         // Combustion needs the ignition and injector supply the key gives, cranking or running (a
         // crank held by `auto_start` off does not fire).
         let firing = match s.mode {
@@ -3719,9 +3713,10 @@ mod tests {
             let ratio = e.fuel_step[0] / want;
             assert!((ratio - 1.0).abs() < 1e-6, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
             let lambda = e.state.lambda[0];
-            // Named (cold-start plant, per-charge air): λ is the latest charges' own air and fuel,
-            // so before 0.45 s on the dyno it still holds charges drawn as the manifold emptied.
-            if lambda_was > 0.0 && t >= 0.45 {
+            // Named (cold-start plant, per-charge air): λ is the latest charges' own air and
+            // fuel, so while the dyno's manifold pumps down (to about 0.8 s, MAP 0.111 to 0.05)
+            // it steps 4-6 % with the air each charge drew (was: within 3 % from 0.3 s).
+            if lambda_was > 0.0 && t >= 0.8 {
                 assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
             }
             lambda_was = lambda;

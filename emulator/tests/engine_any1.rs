@@ -169,8 +169,11 @@ fn byte_fn(rom: &[u8], addr: usize, x: i32) -> f64 {
 ///   88 °C (ECT 0, ACT about +152, after-start +328).
 /// - Hot and free running, from 60 s it is Nubase alone, 47 (752 rpm), and the engine idles
 ///   within 3 % of it: the plant follows the ROM's target once warm.
-/// - At the two routine checks that miss their band: 99 (1584 rpm) at `cold-start.routine` L11
-///   (5 s after a −7 °C start), and 70 (1120 rpm) at `stall.routine` L22 (5 s after the restart).
+/// - At the two routine checks that miss their band: 98 (1568 rpm) at `cold-start.routine` L11
+///   (5 s after a −7 °C start; Named (cold-start plant, change 4): 99 before, when the catch came
+///   at 0.62 s, now 0.68 s, so the check reads the falling after-start adder 0.08 s later), and
+///   69 (1104 rpm) at `stall.routine` L22 (5 s after the restart; Named (change 4): 70 before,
+///   the restart caught at the fixed 0.5 s, now 0.42 s into its crank).
 ///   (71, 1136 rpm, before the EDIS E4 branch review: the plant then stalled the engine on its
 ///   take-off in first, λ 0.31-0.5 at 3.8-3.9 s, where it now burns that charge partly and
 ///   stalls lugging in fifth at 7.6 s, as the routine means, so the restart comes later.)
@@ -205,7 +208,7 @@ fn any1_desired_idle_is_the_roms() {
     assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
     assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
     // The routines up to the check that misses: the text before L11, and before L22.
-    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 70)] {
+    for (file, upto, want) in [("cold-start.routine", "expect running", 98), ("stall.routine", "expect running", 69)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
@@ -218,7 +221,7 @@ fn any1_desired_idle_is_the_roms() {
 
 /// The fuel ANY1 asks for is the fuel the 4.0 gets, and its closed loop holds λ at 1.
 /// - Open loop on the dyno (1000 rpm closed throttle, 2500 rpm part throttle), cold (20 °C) and
-///   hot (88 °C), with the plant's cold-fuel loss off so the fuel delivered is compared: the
+///   hot (88 °C), with the port film off so the fuel delivered is compared: the
 ///   mixture from the injector pulses, through the module's own two-slope model, is what the
 ///   module commanded within 2 % (the "matched" band, engine-physics.md §3). What it commanded
 ///   is Lambse with the ROM's hot-air trim: both slopes in use are divided by
@@ -377,10 +380,18 @@ fn routine_on_any1(file: &str, passed: usize, failed_lines: &[usize]) {
     assert_eq!(run.failed, failed_lines.len(), "{file}");
 }
 
-/// The warm idle the routine expects holds, and the restart after a heat soak idles in band.
+/// The warm idle holds, but the restart after a heat soak stalls: L12-L14 fail. Named (cold-start
+/// plant, changes 3 and 4, torque by charge): it passed before. Traced: ANY1 sends no injector
+/// pulse for the first 0.87 s of the restart crank (the same before), while the fuel left in the
+/// ports at the stop fires the engine from 0.33 s; `start` lets go of the key at the catch (250
+/// rpm, 0.54 s), the engine runs on to 490 rpm on that fuel alone, and the module's first opening,
+/// 46 ms on both channels at its crank exit (23 ms on the first start), floods it (λ 0.36-0.5)
+/// and it stalls. With the key held 1.5 s (`key start for 1.5`) it restarts and idles at 1000
+/// rpm. Before, the plant's 80 N·m catch assist carried it through the flood. Open: why the
+/// restart's first opening is 46 ms.
 #[test]
 fn routines_any1_hot_restart() {
-    routine_on_any1("hot-restart.routine", 3, &[]);
+    routine_on_any1("hot-restart.routine", 0, &[12, 13, 14]);
 }
 
 /// The EDIS limp-home: SAW wire pulled at idle, 10° from the EDIS, the engine runs on, back.
@@ -389,15 +400,18 @@ fn routines_any1_edis_los() {
     routine_on_any1("edis-los.routine", 10, &[]);
 }
 
-/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 2126 rpm. The ROM's desired idle
-/// then is 1584 rpm (Dsdrpm 99, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
+/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 1991 rpm. The ROM's desired idle
+/// then is 1568 rpm (Dsdrpm 98, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
 /// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11), inside the band: the engine runs
-/// about 540 rpm above the ROM's target at the idle-air duty the ROM commands (0.64), so the miss
-/// is the plant's (its idle air and friction when cold), not the ROM's. L15 and L16 pass (λ 1.0
-/// and 712 rpm when the loop closes). Run with the S9 review's fuel accounting.
+/// about 420 rpm above the ROM's target at the idle-air duty the ROM commands, so the miss is the
+/// plant's (its idle air and friction when cold), not the ROM's. L16 passes (714 rpm when the
+/// loop closes). Named (cold-start plant, changes 3 and per-charge air): L15 fails, λ 0.93
+/// against Lambse 0.966 as the coolant reaches 80 °C and the loop closes, in a sag from 707 to
+/// 690 rpm whose charges now carry their own air and the film's return (was λ 1.0, 2126 rpm at
+/// L11, 4 passed).
 #[test]
 fn routines_any1_cold_start() {
-    routine_on_any1("cold-start.routine", 4, &[11]);
+    routine_on_any1("cold-start.routine", 3, &[11, 15]);
 }
 
 /// L13 `expect synced` fails: R2E.6 is never set on an EDIS PIP (D9, FACT); the module reads
@@ -408,7 +422,7 @@ fn routines_any1_dyno_sweep() {
 }
 
 /// L22 `expect rpm 600..950` 5 s after the restart reads 1241 rpm. The ROM's desired idle then is
-/// 1120 rpm (Dsdrpm 70): Nubase 752 plus the after-start adders, still falling through Desnlo's
+/// 1104 rpm (Dsdrpm 69; 70 before change 4): Nubase 752 plus the after-start adders, still falling through Desnlo's
 /// filter ([`any1_desired_idle_is_the_roms`], ANY1.md §11.11), so the ROM's own target is above
 /// the band, and the engine runs about 120 rpm above it. The stall is the lug in fifth (L13). It falls to 752 rpm by 55 s
 /// ([`any1_starts_and_idles_on_its_own_engine`]).

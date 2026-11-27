@@ -314,8 +314,11 @@ With those, the bench plant gets the same monitor (it has none for FTE1 today).
   effect is recorded (section 3).
 - The spark base term's rate limit at the handover; the word scale of 0x1396-0x13AC (1/128 degree fits
   the cap 0x13A2 = 15 degrees).
-- Cold cranking in the plant (5.1, 5.2), the -30 C crank that never catches, and the MAF zero-flow
-  word (5.3).
+- Cold cranking in the plant (5.1, 5.2) and the -30 C crank that never catches: closed. Byte 0x18 reads
+  the HSO pins (0f437ea); the cold-start plant step (fte1-cold-start-v4r.md section 9) counts fuel by
+  opening, adds the port film, makes the starter a torque curve and catches on combustion: FTE1 now
+  starts from the key on combustion at -30 to 90 C, firing before it leaves crank, and the module leaves
+  crank on the engine's own speed, not the starter's. The MAF zero-flow word (5.3) stays open.
 - The pump: the level at the pin; the device's width unit and PWM clock (0xDBB3 x 2 = 112,486 per second
   if the period is 1/120 s: INFERENCE); the other three channels of the 0x0C40 block; the tester
   override's bytes; the counter unit of 0x16B7-0x16B9; the timer 0x160E and byte 0x1486 in the gates;

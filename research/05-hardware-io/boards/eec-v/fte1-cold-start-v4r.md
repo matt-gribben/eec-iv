@@ -463,10 +463,54 @@ Not proposed: any change to FTE1's ledger values for the start, any plant consta
 
 ## 9. Open
 
-- A sourced v(T) and tau(T) (the full text of [SC], Curtis et al. SAE 961186, or [CE]'s curves), and
-  starter torque figures. Without them 5.3 and 5.4 are a model with placeholder numbers.
-- A9L (and VET1, ANY1, ANTI, T4J1, RUTH) cranking: injector pulses per cycle against the plant's count,
-  each at 20 C and -7 C, before and after change 2.
+**Closed by the cold-start plant step (2026-11-27, branch `eecv-v4`, commits 4effc30, b7a459f and the
+re-pins after them):** changes 2, 3 and 4 of section 8 are built (engine-physics.md sections 4.4 and 6.1).
+Fuel is counted by opening into each cylinder's port, so A9L's eight crank pulses per cycle count (its
+held crank now reads the fuel it injects, 1.00x, where it read 0.13x); a port film with v(T), tau(T)
+and u(T) curves in every engine file replaces `cold_fuel_loss`; the starter is a torque line from the
+engine file, the crank follows the torque balance, and Crank becomes Run when combustion takes the
+engine past the starter's free speed; `mixture_efficiency` reads the vapour mixture from the first
+firing. A bank's mixture is its charges' own air and fuel. Two plant conventions this exposed:
+
+- FTE1 re-phases its event index on the **falling** edge of the cam signal (1:64D3-1:650A calls 1:707B
+  on any HSI6 change; with 1:32EF = 01 it re-phases when the pin reads low, FACT). With the plant's cam
+  signal rising 20 degrees after cylinder 1's compression TDC, FTE1's injectors closed 567 degrees before
+  their cylinders' intake BDC, about a cycle later than A9L (185), VET1 (235), T4J1 (153), ANTI (333) and
+  RUTH (178); the extra cycle of port lag read a warm tip-in at lambda 1.70 and stalled the drive-away.
+  The engine file's new `cid_rise` gives the 4.6 380 (its fall where the others' rise is): 207 degrees,
+  and both transmission sequences pass.
+- FTE1 fires its first crank batch promptly only above about 199 rpm of cranking: on the plant at 197 rpm
+  the first batch came at 1.05 s (the tenth PIP), at 199 rpm on the second PIP as section 2.1 describes
+  (run sweep of the starter's free speed). The instruction was not found (open below).
+
+Values, sources and the start table are in the step's report; film-sources.md holds the readings.
+Free key starts now fire before the module leaves crank at -30 to 90 C on FTE1, A9L, ANY1, VET1, T4J1,
+ANTI and RUTH (sweep at -30, -20, -7, 0, 10, 20, 30, 40, 88 and 90 C, every one idling after). Torque is
+per cylinder: each cylinder burns its own latest charge. With the banks' mean lambda a cut bank (VET1's
+half fuel, every other injection) took the mean past the misfire limit and gave no torque at all, and
+ANTI at 20 C flooded on its second crank batch; both are gone with the per-cylinder burn.
+
+Still open:
+
+- v(T) and tau(T) below 30 C are PLACEHOLDER (chosen inside the FTE1 and A9L first-cycle window), and
+  the starter's free speed is PLACEHOLDER (set so each engine cranks at about 200 rpm on the plant):
+  the full text of [SC], Curtis et al. SAE 961186, Lang 2004 or [CE]'s curves, and a starter's
+  torque-speed curve, would replace them. Colechin's warm film (v 0.47, tau 0.57 s at 80 C) is used as
+  measured at 0.79 bar; its dependence on manifold pressure and speed is not sourced.
+- ANY1's hot restart after a 60 s soak (hot-restart routine) stalls: the module sends no injector pulse
+  for the first 0.87 s of the restart crank (the same before this step), the fuel left in the ports at the
+  stop fires the engine, `start` lets go of the key at the catch (250 rpm), and the module's first opening
+  at its crank exit, 46 ms on both channels (23 ms on the first start), floods it. With the key held 1.5 s
+  it restarts and idles. Why the restart's first opening is 46 ms is not traced.
+- The warm film's tau is held in seconds at every speed (Colechin, 1000 rpm). On T4J1 the film built at
+  full load and 5500 rpm empties into the charges after a tip-out (lambda 0.09-0.37 for 2 s with the
+  module's fuel cut) and the engine stalls (wot-pull routine L26). Its dependence on speed and load is the
+  open item above.
+- ANY1's first SAW of a crank from rest is 1132.8 us where every later one is 1284 (10 degrees); before
+  this step the crank began at 200 rpm and the first was 1284. Which start value sets it is not traced.
+- What gates FTE1's first crank batch near 199 rpm of cranking (sweep above).
+- A9L (and VET1, ANY1, ANTI, T4J1, RUTH) cranking at 20 C and -7 C against the plant's count: done for
+  A9L and FTE1 (held cranks, 1.00x); the others not compared pulse by pulse.
 - The film words' unit (section 2.2 item 3) and the rate tables' time scale (1:2D7A, 1:2CDA, 1:2D2A,
   1:2C8A through 8:6722 and 1:76FC-1:7795): read, not converted to seconds.
 - Which monitor tests set byte 0x0425 bit 6 (source 7) and R80 bit 3 (source 0x0C), and the meaning of

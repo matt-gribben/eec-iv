@@ -167,7 +167,7 @@ fn anti_koeo_passes_on_the_bench() {
 }
 
 /// The fuel ANTI asks for is the fuel the YB gets: open loop on the dyno at 20 °C (coolant and
-/// intake air), with the plant's cold-fuel loss off, λ from the four sequential pulses through
+/// intake air), with the port film off, λ from the four sequential pulses through
 /// the engine's injector model against what the module commanded (Lambse). ANTI's two slope words
 /// are equal ([0xC802] = [0xC804] = 18707) and its breakpoint [0xC7B6] is 0, so the plant has one
 /// slope. The module's fuel is its fuel factor 0x04EA (= constant / Lambse) times its air-charge
@@ -211,7 +211,11 @@ fn anti_fuel_asked_is_fuel_delivered() {
         let lambda = host.engine.state.lambda[0];
         let air_g = host.engine.state.airflow_kgh / 3.6 / (rpm / 60.0 * 2.0);
         let charge = host.cpu.bus.peek16(0x03DC) as f64 / air_g;
-        assert!((host.engine.out.inj_pw_ms[0] - r.pw_ms).abs() < 0.01, "the dashboard's pulse is the injector's");
+        // Named (cold-start plant): at 3500 rpm and 168 kPa the module's pulse moves between
+        // injections (152 of 200 one-millisecond samples differ from the latest pulse, by up to
+        // 0.41 ms of 19.5), so an exact match passed or failed by the moment read, which the
+        // start's catch (0.64 s or 0.66 s) moves. Within 3 % (was 0.01 ms).
+        assert!((host.engine.out.inj_pw_ms[0] - r.pw_ms).abs() <= 0.03 * r.pw_ms, "the dashboard's pulse is the injector's");
         eprintln!("{rpm} rpm throttle {throttle}: λ {lambda:.3}, Lambse {:.3}, pulse {:.2} ms, 0x03DC per g {charge:.0}, MAP {:.1} kPa, 0x04D0 settled after {waited} s more", r.lambse1, r.pw_ms, host.engine.out.boost.map_or(0.0, |b| b.map_kpa));
         ratios.push(lambda / r.lambse1);
         corrected.push(lambda / r.lambse1 * charge);
@@ -764,15 +768,17 @@ fn routines_anti_edis_los() {
     routine_on_anti("edis-los.routine", 10, &[]);
 }
 
-/// The engine does not start at −7 °C: it fires and floods. Just after the crank exit ANTI's
-/// transient fuel 0x04D0 adds about twice its base fuel (0x04EA x 0x03DC, at 0x6F16-0x6F2B, run
-/// cold_start_m7: λ 0.12-0.26 at about 500 rpm), fuel a real port's wall film would take up; the
-/// plant has no wall film (only its cold-fuel loss), so every check after the start fails. From
-/// the starter ANTI starts at 40 °C and above on the plant, not at 20 °C or below (runs
-/// cold_start_*); on the dyno it starts at 20 °C ([`anti_fuel_asked_is_fuel_delivered`]).
+/// The engine starts at −7 °C and idles. Just after the crank exit ANTI's transient fuel 0x04D0
+/// adds about twice its base fuel (0x04EA x 0x03DC, at 0x6F16-0x6F2B, run cold_start_m7), and the
+/// port film takes it up. L11 fails at 1603 rpm, on the edge of the band (its top is 1600), L12
+/// with the coolant at 50 °C after 120 s (the 2.3 warms slower than the routine's timeout at
+/// 10x), and L15 with λ 0.90 as the loop closes, at about 210 s. Named (cold-start plant,
+/// change 3 and torque by charge): it was 0 passed with L8, L9, L11, L12, L14, L15 and L16
+/// failing, the engine flooding with no wall film (only the cold-fuel loss). From the starter
+/// ANTI now starts at every temperature run, −30 °C to 90 °C (the step's start sweep).
 #[test]
 fn routines_anti_cold_start() {
-    routine_on_anti("cold-start.routine", 0, &[8, 9, 11, 12, 14, 15, 16]);
+    routine_on_anti("cold-start.routine", 3, &[11, 12, 15]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x6548).
@@ -851,8 +857,10 @@ fn routines_anti_key_start() {
     routine_on_anti("key-start.routine", 4, &[15, 16]);
 }
 
-/// The engine starts at −7 °C from the key but floods within seconds, as in
-/// [`routines_anti_cold_start`]; L14-L16 fail (no closed loop, no after-start phase).
+/// The engine starts at −7 °C from the key and idles, as in [`routines_anti_cold_start`]; L14-L16
+/// fail: the loop closes at about 210 s, after the routine's 180 s, and ANTI has no after-start
+/// phase. Named (cold-start plant, change 3): the same checks failed before, the engine flooding
+/// within seconds.
 #[test]
 fn routines_anti_cold_start_key() {
     routine_on_anti("cold-start-key.routine", 2, &[14, 15, 16]);

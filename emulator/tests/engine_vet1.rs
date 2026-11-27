@@ -203,7 +203,7 @@ fn vet1_starts_idles_and_closes_the_loop() {
 }
 
 /// The fuel VET1 asks for is the fuel the 4.0 gets: open loop on the dyno, cold (20 °C) and hot
-/// (88 °C), with the plant's cold-fuel loss off, each bank's λ from the six sequential pulses
+/// (88 °C), with the port film off, each bank's λ from the six sequential pulses
 /// through the engine's injector model is what the module commanded within 3 %. VET1 turns its
 /// fuel into a pulse by its own rule (fuel / 0x0176 above the breakpoint [0xC382], fuel / 0x0174
 /// less 0x017A below it; profile-trace.md section 3), not ANY1's two-slope split: at 20 °C every
@@ -228,10 +228,18 @@ fn vet1_fuel_asked_is_fuel_delivered() {
         for (rpm, throttle) in [(1000.0, 0.0), (1500.0, 0.03), (2500.0, 0.2), (3500.0, 0.4), (2000.0, 0.0)] {
             host.engine.ctl.rpm = rpm;
             host.engine.ctl.throttle = throttle;
-            run(&mut host, 3.0);
+            // Named (cold-start plant): hot, the slope word steps about 2 % every 2.5 s as the
+            // intake air cools, and the pulse follows it about 0.25 s later, so a read just after
+            // a step asks 2 % more than the pulse delivers (88 °C 1500 rpm: 0x0176 14290 against
+            // the 3.12 ms pulse of 14019, stepping at 3.0 s now, 3.25 s before). A word that
+            // stepped in the last 0.25 s is not yet in the pulse: the one before it is used (was:
+            // the word at 3 s).
+            run(&mut host, 2.75);
+            let before = host.cpu.bus.peek16(0x0176);
+            run(&mut host, 0.25);
             let r = readings(&host);
             assert!(!r.closed_loop, "{temp} °C {rpm} rpm: open loop");
-            let slope = host.cpu.bus.peek16(0x0176) as f64;
+            let slope = before as f64;
             let cold = *cold_slope.get_or_insert(slope);
             if temp < 50.0 {
                 assert_eq!(slope, cold, "the slope word is not trimmed with the air at 20 °C");
@@ -333,7 +341,7 @@ fn vet1_phase_follows_a_hot_start() {
 /// and free in neutral, at full throttle the engine is held at 5200 rpm. The module's limits are
 /// those speeds as PIP periods (0x0392 = 1602 and 0x0390 = 2083 ticks of 2.4 µs at 3 PIPs per
 /// revolution), it cuts every other injection (Re1.1) from 4000 rpm and all fuel (Re1.0) at the
-/// top, and for 8 s the engine stays between 5100 and 5400 rpm (run revlimit_neutral; it rises
+/// top, and for 8 s the engine stays between 5050 and 5400 rpm (run revlimit_neutral; it rises
 /// to about 5350 as the cut lifts, with the top-up pulses counted).
 #[test]
 fn vet1_rev_limit_in_neutral() {
@@ -354,7 +362,12 @@ fn vet1_rev_limit_in_neutral() {
         half += (re1 >> 1 & 1) as usize;
     }
     eprintln!("{lo:.0}-{hi:.0} rpm, all-fuel cut in {cuts} and half fuel in {half} of 80 samples");
-    assert!(lo > 5100.0 && hi < 5400.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
+    // Named (cold-start plant, change 3 and torque by charge): every other injection falls on
+    // one bank (1-4-2-5-3-6), so half fuel burns in half the cylinders (was: the banks' mean λ,
+    // which a cut bank's λ 4 took past the misfire limit: no torque at all), and the warm port
+    // film (v 0.47) takes up part of the first pulses after an all-fuel cut. Low edge 5050 (was
+    // 5100): 5097 with the film, 5111 without it, 5139 before.
+    assert!(lo > 5050.0 && hi < 5400.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
     assert!(cuts > 0 && half > 0 && cuts + half == 80, "the module cuts all fuel at the top and half below it");
 }
 
