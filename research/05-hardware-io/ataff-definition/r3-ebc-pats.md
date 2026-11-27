@@ -221,8 +221,13 @@ built: it would be a host that calls `receive_wire` and reads `Controller::log`.
 
 ## 8. Tests
 
-`cargo test --release -p eec-emu --test ruth_pats`: 5 pass (runs 2-6). `scp.rs` unit tests: 6.
-The other suites and the EEC-IV regression are reported with the commit.
+`cargo test --release -p eec-emu --test ruth_pats`: 5 pass (runs 2-6). `scp.rs` unit tests: 6;
+`tests/ledger_format.rs` covers the new keys. As run 2026-11-27: `cargo test --release -j 4 -p
+eec-emu --no-fail-fast`, 62 suites, all pass after two expectations followed the ledger (RUTH now
+lists `key_cycle`); the EEC-IV regression `eec_iv_images_match_the_pre_8065_baseline` passes
+unchanged; `eec_v_pats` (NGIC9 route (c), CBR2 route (b)) and `ruth` pass; `eec-bench` passes;
+`cargo clippy --release -p eec-emu -p eec-bench --all-targets -- -D warnings` is clean. The UI
+crate (two glossary and tooltip edits for route `module`) was not built here.
 
 ## Still open
 

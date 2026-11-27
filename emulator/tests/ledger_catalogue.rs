@@ -360,6 +360,9 @@ fn stubs_change_no_gate() {
         // name them.
         let list = if matches!(c, Capability::Engine | Capability::Bench) {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+        } else if c == Capability::KeyCycle {
+            // RUTH keeps its PATS start counter in keep-alive memory (R3), so it declares key_cycle.
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         } else {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         };
