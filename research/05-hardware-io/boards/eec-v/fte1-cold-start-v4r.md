@@ -189,8 +189,10 @@ Fuel: FACT (run, word 0x1364 x 2^-25 lb; at -30 C the pulse x the injector slope
    ```
    5.3 times as much at -40 F as at 240 F; 2.3 times as much at 30 C (column 3.1) as at 80 C (column
    6.9). The per-event gain by coolant, word function 1:2BFA, is 2990 at 250 F, 3482 at 180 F, 5857 at
-   120 F, 10650 at 40 F and 14008 at 0 F (4.7 times). The rate tables are 1:2D7A with 1:2CDA (filling)
-   and 1:2D2A with 1:2C8A (emptying), through 8:6722. The film words' unit was not derived
+   120 F, 10650 at 40 F and 14008 at 0 F (4.7 times). The rate tables are 1:2D7A with 1:2CDA (emptying)
+   and 1:2D2A with 1:2C8A (filling), through 8:6722 (corrected 2026-11-27 from the reverse by
+   fte1-plant-regressions-v4r.md section 1.4, which also reads word 0x0272 as the film time constant in
+   1/256 s). The film words' unit was not derived
    (**INFERENCE** that it is the fuel mass scale of 1:77A5: run at 20 C idle, equilibrium 2.79e6 against
    4.0e6 for one injection, 0.7 of an injection). Confirming it: integrate 0x0256:0x0258 over a throttle
    step against the change of 0x025C.

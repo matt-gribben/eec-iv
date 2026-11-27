@@ -36,21 +36,24 @@ Everything below is on `main`, except where marked.
   (0f437ea); fuel by injector opening into ports, a port fuel film (v, tau, u curves and
   `fuel_film_ref_rpm` in the engine files), a starter torque curve and catch on combustion, per-charge
   air, `cid_rise` (4effc30..05305ed). Every engine-plant strategy starts on combustion from -30 to
-  90 C. **Open before merge:**
-  1. `downstream_sensors_follow_the_catalyst` fails: FTE1's closed-loop exhaust lambda swing is
-     0.004 (was 0.019); likely the film damping the limit cycle; trace FTE1's own transient-fuel
-     compensation (1:7682-1:779D) against it.
-  2. `vet1_starts_idles_and_closes_the_loop` fails: one open-loop sample of 300 (was 0). Untraced.
-  3. ANY1 cold-start L15 still pinned as a failing check (lambda 0.9 as the loop closes).
-  4. Side effects: VET1 stalls 1.8 s after a -30 C start; FTE1's 90 C catch is slower (0.91 s,
-     312 rpm at 1 s; was 0.78 s, 576 rpm).
-  5. Loosened without a traced cause: a `key_any1` Underspeed-entry assertion removed, FTE1's
-     base-spark tolerance 0.3 -> 0.35, VET1 rev-limit 79 of 80 samples, T4J1 cold idle 89 rpm over
-     target, ANY1's first SAW 1132.8 us. Trace or restore each.
-  6. Below 30 C the film's v and tau are PLACEHOLDER (inside the ROMs' first-cycle window); the
-     starter free speeds are set so each engine cranks at about 200 rpm (Ford spec 140-220).
-  7. Not done: report item 5, declaring FTE1's after-start tables (1:2B12, 1:2AC2, 1:2A72), the
-     crank function 1:28A0, a `[phase]` after-start timer (0x1682) and the closed-loop delay 1:56C6.
+  90 C. Items 1-5 of the open list were traced (FTE1, VET1, ANY1 and T4J1 research notes, 2026-11-27)
+  and fixed on `claude/busy-gauss-4n3rk0` by `cold-start-fixes.md` F1-F11: the film is held in
+  engine cycles only from `fuel_film_ref_rpm` up (its stretch below 1000 rpm was the cause of the
+  slower FTE1 catch, the VET1 -30 C stall and the ANY1 Underspeed entry); the checks that read at
+  an instant the module does not decide now read as a datalogger would (FTE1's swing window and
+  spark bracket, VET1's open-loop and rev-limit samples, the cold-start routine's lambda after the
+  loop closes, T4J1's cold idle as the ROM's own schedule and loop); the phase tracker holds a
+  moment of open loop on the way into closed loop as it already did on the way out. **Still open:**
+  1. v and tau below 0 C are PLACEHOLDER (a VET1 -30 C key start test waits for a source); the
+     starter free speeds are set so each engine cranks at about 200 rpm (Ford spec 140-220); the
+     film's speed law above 3000 rpm is unsourced.
+  2. The plant terms the traces named (`cold-start-fixes.md`, "Not in this round"): the engine's
+     inertia in the engine file, the idle-air split against the calibrations' closed-throttle air,
+     cold friction and best-torque spark, cooling on a 0 mph dyno hold, a hot first-cycle vapour
+     share, the dashboard's `closed_loop` with the tracker's debounce.
+  3. Not done: report item 5 of the FTE1 cold-start note, declaring FTE1's after-start tables
+     (1:2B12, 1:2AC2, 1:2A72), the crank function 1:28A0, a `[phase]` after-start timer (0x1682)
+     and the closed-loop delay 1:56C6.
   `engine_natural` is pinned to Linux values (fails on macOS by design; re-pin in Docker, rust:1.91).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
