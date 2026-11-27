@@ -51,9 +51,10 @@ Everything below is on `main`, except where marked.
      inertia in the engine file, the idle-air split against the calibrations' closed-throttle air,
      cold friction and best-torque spark, cooling on a 0 mph dyno hold, a hot first-cycle vapour
      share, the dashboard's `closed_loop` with the tracker's debounce.
-  3. Not done: report item 5 of the FTE1 cold-start note, declaring FTE1's after-start tables
-     (1:2B12, 1:2AC2, 1:2A72), the crank function 1:28A0, a `[phase]` after-start timer (0x1682)
-     and the closed-loop delay 1:56C6.
+  3. Done 2026-11-27: FTE1's after-start tables (1:2B12, 1:2AC2, 1:2A72) with their normalisers,
+     the crank function 1:28A0, the closed-loop delay 1:56C6 and RAM 0x1682 are in its ledger; the
+     `[phase]` after-start timer waits for an FTE1 phase profile. The plant reads its inertia from
+     the engine file (a named stand-in where the file says UNKNOWN).
   `engine_natural` pins a Linux and a macOS hash per run (2026-11-27); the macOS ones are not
   recorded yet: the test fails on a Mac once, printing the three values to paste beside the Linux ones.
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
