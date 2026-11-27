@@ -413,8 +413,8 @@ fn t4j1_koer_enters_and_sends_the_engine_id() {
 ///   does with it is checked, not where the engine lands (research t4j1-definition/
 ///   cold-start-plant.md sections 2 and 5; cold-start-fixes.md F9). The idle air is its
 ///   after-start schedule, open loop and off its limits: mode 0x015D = 1 (RPM control), the
-///   demand 0x014E = 2 x (fn 0xEA08(0x015C) x table 0xE9CC[fn 0xE872(0x0139), fn 0xE886(Rad)] / 4
-///   + the kick 0x05B2 + the integrator 0x021E / 2) (0xA1E4-0xA239, 0xA277-0xA2A9, 0xA657), the P
+///   demand 0x014E = 2 x (fn 0xEA08(0x015C) x table 0xE9CC[fn 0xE872(0x0139), fn 0xE886(Rad)] / 4,
+///   plus the kick 0x05B2, plus the integrator 0x021E / 2) (0xA1E4-0xA239, 0xA277-0xA2A9, 0xA657), the P
 ///   and D terms 0x02C8 / 0x02CA 0 (flat functions 0xE5A6 / 0xE58E), the integrator inside its
 ///   ±1638 and Rbe under the hold point 0x7D70, the valve at Rbe / 32768. The spark is the
 ///   torque-ratio loop on the RPM error (0x23DA with 0x058C set): 0x057C = 32768 x (target -

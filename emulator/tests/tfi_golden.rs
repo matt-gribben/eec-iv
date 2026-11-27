@@ -82,11 +82,15 @@ fn stock_a9l_dyno_edge_trace_from_t0() {
 /// Named (cold-start plant, change 4): the crank spins up from rest on the starter's torque line
 /// (it was 200 RPM from the first crank step) and becomes Run on combustion past the starter's
 /// free speed (it was the 0.5 s gate), so the crank's edges move and fewer come in the run; and
-/// again with the port film held in engine cycles (the catch comes later on the starter).
+/// again with the port film held in engine cycles (the catch came later on the starter), which
+/// cold-start-fixes.md F1 limits to 1000 rpm and above: the crank is below it, so the trace is
+/// back, bit for bit, at the film-in-seconds pin (it was [(1342, 5739933983698709582), (1340,
+/// 17033885683115775776), (1342, 6910727181853215454)] from ae9b449).
 /// Was [(1355, 14361000547692163304), (1354, 5327513320362983410), (1355, 2053099999670061872)].
-const GOLDEN: [(usize, u64); 3] = [(1342, 5739933983698709582), (1340, 17033885683115775776), (1342, 6910727181853215454)];
+const GOLDEN: [(usize, u64); 3] = [(1348, 9722376859334651941), (1346, 2678288852555881833), (1347, 16576902852139014403)];
 
 /// Recorded at 9958288 (main's engine code) for the run cranked at t = 0. Named (cold-start plant,
 /// change 4), as `GOLDEN`: was [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355,
-/// 13612275399909798381)].
-const GOLDEN_T0: [(usize, u64); 3] = [(1351, 17596511081906699187), (1350, 14648594969154725072), (1351, 1592359654743049620)];
+/// 13612275399909798381)]. Back at the film-in-seconds pin with F1, as `GOLDEN` (from ae9b449 it was
+/// [(1351, 17596511081906699187), (1350, 14648594969154725072), (1351, 1592359654743049620)]).
+const GOLDEN_T0: [(usize, u64); 3] = [(1354, 1206452217230405090), (1352, 6963075298582619967), (1353, 15669970289105380084)];
