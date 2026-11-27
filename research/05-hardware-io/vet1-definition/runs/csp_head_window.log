@@ -1,0 +1,16 @@
+#  cargo test --test zz_vet1_cs probe_closed_loop -- --nocapture
+closed loop 16.5 s after the dyno let go
+     i 0 rpm 820.3 ect 89.0 pc 77CF R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 20 ctc 0
+     i 50 rpm 791.6 ect 89.2 pc 369A R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 25 ctc 0
+     i 100 rpm 787.9 ect 89.4 pc 217B R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 30 ctc 0
+     i 150 rpm 789.1 ect 89.6 pc 2167 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 35 ctc 0
+     i 200 rpm 791.9 ect 89.7 pc 7736 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 40 ctc 0
+     i 250 rpm 794.8 ect 89.8 pc 7719 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 45 ctc 0
+OPEN i 257.0 t 42.3000 rpm 795.5 (module 795.25) ect 89.9 lam 0.991 0.993 pc A8DF R69 11 R24 42 Reb A5 R25 0C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 46 ctc 0
+     i 300 rpm 790.5 ect 90.0 pc 9872 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 50 ctc 0
+     i 350 rpm 798.1 ect 90.1 pc 4195 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 55 ctc 0
+     i 400 rpm 794.3 ect 90.2 pc 9856 R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 60 ctc 0
+     i 450 rpm 798.3 ect 90.3 pc A7EA R69 11 R24 42 Reb A5 R25 4C R87 00 Re1 A0 Re5 00 Raf 02 Re8 4A Re4 06 hltmr 0 Raa 1 ctn 65 ctc 0
+open loop in 1 of 300 (on the 0.1 s grid)
+test probe_closed_loop ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 7.66s

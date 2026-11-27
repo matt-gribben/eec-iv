@@ -1,0 +1,86 @@
+# VET1_FILM_AT_LIMIT=off VET1_PIPS=0.3 cargo test --test zz_vet1_cs probe_rev -- --nocapture
+PIP t 0.0000 per 1606 last 1607 Re1 C2 R60 99 Re3 00 rpm 5195.7 net 38.0 lam 0.98 4.00 fuel 4.26 g/s pins 000010 pw 13.69 n 1376
+PIP t 0.0039 per 1604 last 1606 Re1 C2 R60 99 Re3 02 rpm 5200.0 net 38.0 lam 0.98 4.00 fuel 4.26 g/s pins 000110 pw 13.69 n 1376
+PIP t 0.0077 per 1602 last 1604 Re1 C2 R60 89 Re3 00 rpm 5204.5 net 4.5 lam 0.56 4.00 fuel 4.27 g/s pins 000101 pw 13.69 n 1377
+PIP t 0.0116 per 1601 last 1602 Re1 C2 R60 99 Re3 02 rpm 5205.2 net 4.4 lam 0.56 4.00 fuel 4.27 g/s pins 000101 pw 13.69 n 1377
+PIP t 0.0154 per 1601 last 1601 Re1 C1 R60 99 Re3 00 rpm 5203.3 net -29.8 lam 0.39 4.00 fuel 4.26 g/s pins 000001 pw 13.68 n 1378
+PIP t 0.0192 per 1601 last 1601 Re1 C1 R60 99 Re3 00 rpm 5198.7 net -29.8 lam 0.39 4.00 fuel 4.26 g/s pins 000011 pw 13.68 n 1378
+PIP t 0.0231 per 1604 last 1601 Re1 C2 R60 99 Re3 00 rpm 5191.6 net -64.1 lam 0.30 4.00 fuel 4.25 g/s pins 000010 pw 13.67 n 1379
+PIP t 0.0270 per 1605 last 1604 Re1 C2 R60 99 Re3 02 rpm 5181.8 net -64.0 lam 0.30 4.00 fuel 4.24 g/s pins 000010 pw 13.67 n 1379
+PIP t 0.0308 per 1608 last 1605 Re1 C2 R60 99 Re3 00 rpm 5175.7 net -30.3 lam 0.37 4.00 fuel 4.24 g/s pins 000001 pw 13.66 n 1380
+PIP t 0.0347 per 1611 last 1608 Re1 C2 R60 99 Re3 02 rpm 5171.1 net -30.3 lam 0.37 4.00 fuel 4.23 g/s pins 000001 pw 13.66 n 1380
+PIP t 0.0385 per 1612 last 1611 Re1 C2 R60 99 Re3 00 rpm 5169.1 net 4.0 lam 0.51 4.00 fuel 4.23 g/s pins 000001 pw 13.66 n 1380
+PIP t 0.0424 per 1612 last 1612 Re1 C2 R60 99 Re3 02 rpm 5169.7 net 4.0 lam 0.51 4.00 fuel 4.23 g/s pins 000011 pw 13.66 n 1380
+PIP t 0.0463 per 1612 last 1612 Re1 C2 R60 99 Re3 00 rpm 5170.3 net 4.0 lam 1.25 4.00 fuel 2.82 g/s pins 000010 pw 13.66 n 1381
+PIP t 0.0501 per 1612 last 1612 Re1 C2 R60 99 Re3 02 rpm 5170.9 net 4.0 lam 1.25 0.00 fuel 2.82 g/s pins 000110 pw 13.66 n 1381
+PIP t 0.0540 per 1611 last 1612 Re1 C2 R60 89 Re3 00 rpm 5171.5 net 4.0 lam 1.25 0.00 fuel 2.82 g/s pins 000100 pw 13.68 n 1382
+PIP t 0.0579 per 1612 last 1611 Re1 C2 R60 99 Re3 02 rpm 5172.0 net 4.0 lam 1.25 0.00 fuel 2.82 g/s pins 000101 pw 13.68 n 1382
+PIP t 0.0618 per 1611 last 1612 Re1 C2 R60 99 Re3 00 rpm 5172.6 net 4.0 lam 1.25 0.00 fuel 2.82 g/s pins 000001 pw 13.68 n 1383
+PIP t 0.0656 per 1611 last 1611 Re1 C2 R60 99 Re3 02 rpm 5173.2 net 4.0 lam 1.25 0.00 fuel 2.82 g/s pins 000011 pw 13.68 n 1383
+PIP t 0.0695 per 1611 last 1611 Re1 C2 R60 99 Re3 00 rpm 5176.5 net 38.3 lam 0.83 0.00 fuel 4.24 g/s pins 000010 pw 13.68 n 1384
+PIP t 0.0733 per 1609 last 1611 Re1 C2 R60 99 Re3 02 rpm 5182.3 net 38.3 lam 0.83 0.00 fuel 4.24 g/s pins 000110 pw 13.68 n 1384
+PIP t 0.0772 per 1608 last 1609 Re1 C2 R60 99 Re3 00 rpm 5188.2 net 38.2 lam 0.83 0.00 fuel 4.25 g/s pins 000100 pw 13.67 n 1385
+PIP t 0.0811 per 1606 last 1608 Re1 C2 R60 99 Re3 02 rpm 5194.0 net 38.2 lam 0.83 0.00 fuel 4.25 g/s pins 000101 pw 13.67 n 1385
+PIP t 0.0849 per 1604 last 1606 Re1 C2 R60 99 Re3 00 rpm 5198.4 net 38.2 lam 0.83 0.00 fuel 4.26 g/s pins 000001 pw 13.67 n 1386
+PIP t 0.0888 per 1603 last 1604 Re1 C2 R60 99 Re3 02 rpm 5204.2 net 38.1 lam 0.83 0.00 fuel 4.26 g/s pins 000011 pw 13.67 n 1386
+PIP t 0.0926 per 1601 last 1603 Re1 C2 R60 99 Re3 00 rpm 5210.0 net 38.1 lam 0.83 0.00 fuel 4.26 g/s pins 000010 pw 13.67 n 1387
+PIP t 0.0964 per 1599 last 1601 Re1 C1 R60 99 Re3 02 rpm 5215.8 net 38.0 lam 0.83 0.00 fuel 4.27 g/s pins 000110 pw 13.67 n 1387
+PIP t 0.1002 per 1597 last 1599 Re1 C1 R60 99 Re3 00 rpm 5221.6 net 38.0 lam 0.83 0.00 fuel 4.27 g/s pins 000100 pw 13.67 n 1388
+PIP t 0.1041 per 1596 last 1597 Re1 C1 R60 89 Re3 00 rpm 5227.4 net 37.9 lam 0.83 0.00 fuel 4.28 g/s pins 000100 pw 13.67 n 1388
+PIP t 0.1079 per 1594 last 1596 Re1 C1 R60 99 Re3 00 rpm 5231.8 net 37.9 lam 0.83 0.00 fuel 4.28 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1118 per 1592 last 1594 Re1 C1 R60 99 Re3 00 rpm 5237.5 net 37.8 lam 0.83 0.00 fuel 4.28 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1155 per 1591 last 1592 Re1 C1 R60 99 Re3 00 rpm 5243.3 net 37.7 lam 0.83 0.00 fuel 4.29 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1193 per 1589 last 1591 Re1 C1 R60 99 Re3 00 rpm 5249.1 net 37.7 lam 0.83 0.00 fuel 4.29 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1232 per 1587 last 1589 Re1 C1 R60 99 Re3 00 rpm 5252.2 net 3.4 lam 1.25 0.00 fuel 2.86 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1270 per 1587 last 1587 Re1 C1 R60 99 Re3 00 rpm 5252.6 net 3.4 lam 1.25 0.00 fuel 2.86 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1308 per 1586 last 1587 Re1 C1 R60 99 Re3 00 rpm 5251.8 net -30.8 lam 2.49 0.00 fuel 1.43 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1346 per 1588 last 1586 Re1 C1 R60 99 Re3 00 rpm 5247.1 net -30.8 lam 2.49 0.00 fuel 1.43 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1384 per 1588 last 1588 Re1 C1 R60 99 Re3 00 rpm 5239.8 net -64.9 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1422 per 1591 last 1588 Re1 C1 R60 99 Re3 00 rpm 5229.9 net -64.9 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1461 per 1594 last 1591 Re1 C1 R60 89 Re3 00 rpm 5220.0 net -64.9 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1499 per 1597 last 1594 Re1 C1 R60 99 Re3 00 rpm 5212.5 net -64.8 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1538 per 1599 last 1597 Re1 C1 R60 99 Re3 00 rpm 5202.6 net -64.8 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1576 per 1603 last 1599 Re1 C2 R60 99 Re3 00 rpm 5192.7 net -64.7 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1614 per 1605 last 1603 Re1 C2 R60 99 Re3 02 rpm 5182.9 net -64.7 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1653 per 1609 last 1605 Re1 C2 R60 99 Re3 00 rpm 5173.0 net -64.6 lam 0.00 0.00 fuel 0.00 g/s pins 000000 pw 13.66 n 1389
+PIP t 0.1692 per 1611 last 1609 Re1 C2 R60 99 Re3 02 rpm 5163.1 net -64.6 lam 0.00 0.00 fuel 0.00 g/s pins 100000 pw 13.66 n 1389
+PIP t 0.1731 per 1614 last 1611 Re1 C2 R60 99 Re3 00 rpm 5153.3 net -64.5 lam 0.00 0.00 fuel 0.00 g/s pins 101000 pw 13.66 n 1389
+PIP t 0.1769 per 1618 last 1614 Re1 C2 R60 99 Re3 02 rpm 5145.9 net -64.5 lam 0.00 0.00 fuel 0.00 g/s pins 101000 pw 13.66 n 1389
+PIP t 0.1808 per 1620 last 1618 Re1 C2 R60 99 Re3 00 rpm 5136.0 net -64.4 lam 0.00 0.00 fuel 0.00 g/s pins 011000 pw 13.68 n 1390
+PIP t 0.1847 per 1623 last 1620 Re1 C2 R60 99 Re3 02 rpm 5126.2 net -64.3 lam 0.00 0.00 fuel 0.00 g/s pins 011000 pw 13.68 n 1390
+PIP t 0.1886 per 1627 last 1623 Re1 C2 R60 99 Re3 00 rpm 5119.0 net -30.0 lam 0.00 2.49 fuel 1.40 g/s pins 010000 pw 13.68 n 1391
+PIP t 0.1925 per 1628 last 1627 Re1 C2 R60 99 Re3 02 rpm 5114.4 net -30.0 lam 0.00 2.49 fuel 1.40 g/s pins 110000 pw 13.68 n 1391
+PIP t 0.1964 per 1629 last 1628 Re1 C2 R60 89 Re3 00 rpm 5112.5 net 4.4 lam 0.00 1.25 fuel 2.79 g/s pins 100000 pw 13.69 n 1392
+PIP t 0.2003 per 1630 last 1629 Re1 C2 R60 99 Re3 02 rpm 5113.1 net 4.4 lam 0.00 1.25 fuel 2.79 g/s pins 101000 pw 13.69 n 1392
+PIP t 0.2042 per 1630 last 1630 Re1 C2 R60 99 Re3 00 rpm 5116.4 net 38.8 lam 0.00 0.83 fuel 4.19 g/s pins 001000 pw 13.73 n 1393
+PIP t 0.2082 per 1629 last 1630 Re1 C2 R60 99 Re3 02 rpm 5122.4 net 38.8 lam 0.00 0.83 fuel 4.20 g/s pins 011000 pw 13.73 n 1393
+PIP t 0.2121 per 1626 last 1629 Re1 C2 R60 99 Re3 00 rpm 5126.8 net 38.8 lam 0.00 0.83 fuel 4.21 g/s pins 010000 pw 13.73 n 1394
+PIP t 0.2160 per 1625 last 1626 Re1 C2 R60 99 Re3 02 rpm 5132.7 net 38.8 lam 0.00 0.83 fuel 4.21 g/s pins 110000 pw 13.73 n 1394
+PIP t 0.2199 per 1623 last 1625 Re1 C2 R60 99 Re3 00 rpm 5138.7 net 38.7 lam 0.00 0.83 fuel 4.22 g/s pins 100000 pw 13.73 n 1395
+PIP t 0.2238 per 1621 last 1623 Re1 C2 R60 99 Re3 02 rpm 5144.6 net 38.7 lam 0.00 0.83 fuel 4.23 g/s pins 101000 pw 13.73 n 1395
+PIP t 0.2276 per 1620 last 1621 Re1 C2 R60 99 Re3 00 rpm 5150.5 net 38.7 lam 0.00 0.83 fuel 4.23 g/s pins 001000 pw 13.73 n 1396
+PIP t 0.2315 per 1617 last 1620 Re1 C2 R60 99 Re3 02 rpm 5156.4 net 38.6 lam 0.00 0.83 fuel 4.24 g/s pins 011000 pw 13.73 n 1396
+PIP t 0.2354 per 1616 last 1617 Re1 C2 R60 99 Re3 00 rpm 5162.3 net 38.6 lam 0.00 0.83 fuel 4.24 g/s pins 010000 pw 13.73 n 1397
+PIP t 0.2393 per 1614 last 1616 Re1 C2 R60 99 Re3 02 rpm 5168.2 net 38.5 lam 0.00 0.83 fuel 4.25 g/s pins 110000 pw 13.73 n 1397
+PIP t 0.2431 per 1612 last 1614 Re1 C2 R60 89 Re3 00 rpm 5174.1 net 38.5 lam 0.00 0.83 fuel 4.25 g/s pins 100000 pw 13.72 n 1398
+PIP t 0.2470 per 1611 last 1612 Re1 C2 R60 99 Re3 02 rpm 5178.5 net 38.5 lam 0.00 0.83 fuel 4.25 g/s pins 101000 pw 13.72 n 1398
+PIP t 0.2509 per 1608 last 1611 Re1 C2 R60 99 Re3 00 rpm 5184.3 net 38.4 lam 0.00 0.83 fuel 4.26 g/s pins 001000 pw 13.72 n 1399
+PIP t 0.2547 per 1607 last 1608 Re1 C2 R60 99 Re3 02 rpm 5190.2 net 38.3 lam 0.00 0.83 fuel 4.26 g/s pins 011000 pw 13.72 n 1399
+PIP t 0.2585 per 1605 last 1607 Re1 C2 R60 99 Re3 00 rpm 5196.1 net 38.3 lam 0.00 0.83 fuel 4.26 g/s pins 010000 pw 13.72 n 1400
+PIP t 0.2624 per 1604 last 1605 Re1 C2 R60 99 Re3 02 rpm 5201.9 net 38.2 lam 0.00 0.83 fuel 4.27 g/s pins 110000 pw 13.72 n 1400
+PIP t 0.2663 per 1602 last 1604 Re1 C2 R60 99 Re3 00 rpm 5207.7 net 38.2 lam 0.00 0.83 fuel 4.27 g/s pins 101000 pw 13.69 n 1401
+PIP t 0.2701 per 1600 last 1602 Re1 C2 R60 99 Re3 02 rpm 5212.1 net 38.1 lam 0.00 0.83 fuel 4.27 g/s pins 101000 pw 13.69 n 1401
+PIP t 0.2740 per 1598 last 1600 Re1 C1 R60 99 Re3 00 rpm 5217.9 net 38.1 lam 0.00 0.83 fuel 4.28 g/s pins 011000 pw 13.68 n 1402
+PIP t 0.2778 per 1597 last 1598 Re1 C1 R60 99 Re3 00 rpm 5223.8 net 38.0 lam 0.00 0.83 fuel 4.28 g/s pins 011000 pw 13.68 n 1402
+PIP t 0.2816 per 1594 last 1597 Re1 C1 R60 99 Re3 00 rpm 5229.6 net 38.0 lam 0.00 0.83 fuel 4.28 g/s pins 010000 pw 13.68 n 1403
+PIP t 0.2854 per 1594 last 1594 Re1 C1 R60 99 Re3 00 rpm 5235.4 net 37.9 lam 0.00 0.83 fuel 4.29 g/s pins 010000 pw 13.68 n 1403
+PIP t 0.2893 per 1591 last 1594 Re1 C1 R60 99 Re3 00 rpm 5241.1 net 37.8 lam 0.00 0.83 fuel 4.29 g/s pins 000000 pw 13.67 n 1404
+PIP t 0.2931 per 1590 last 1591 Re1 C1 R60 89 Re3 00 rpm 5245.5 net 37.8 lam 0.00 0.83 fuel 4.29 g/s pins 000000 pw 13.67 n 1404
+PIP t 0.2969 per 1588 last 1590 Re1 C1 R60 99 Re3 00 rpm 5251.2 net 37.7 lam 0.00 0.83 fuel 4.29 g/s pins 000000 pw 13.67 n 1404
+1000 grids of 80 samples 0.1 s apart, each 0.1 ms after the last: 667 read 0 with neither bit, 280 read 1, 50 read 2, 3 more; the test's own grid reads 0
+grid: 5110-5259 rpm, all-fuel cut in 29, half in 51, neither in 0 of 80
+true: 5105-5264 rpm; 2074 PIPs: cut 747, half 1327, neither 0 (at 0x60CD)
+neither bit set 0.4872 % of the time: 2074 windows, longest 305 states (61.0 us); 0.39 expected in 80; P(none in 80) 0.677; pcs {576E, 576F, 5773, 5777, 577C, 577E, 5781, 5784, 5788, 578B, 578E, 57BA, 57BD, 57C0, 57C3, 57C6, 57C8, 57CD, 57D0, 57D2, 57D5, 580D, 5810, 5813, 5816, 581A, 581D, 5821, 5824, 5827, 582A, 582D, 582E, 582F, 607F, 6082, 6086, 6089, 6090, 6094, 6096, 609A, 609C, 609F, 60B0, 60B3, 60B7, 60B9, 60BD, 60BF, 60C4, 60C7, 60CA}
+44 cut episodes in 8 s (181.8 ms a cycle); troughs 5105/5112/5169 (min/mean/max), peaks 5249/5256/5264
+test probe_rev ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 4.24s

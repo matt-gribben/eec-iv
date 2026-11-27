@@ -1,0 +1,8 @@
+# VET1_FILM=sec cargo test --test zz_vet1_cs probe_rev -- --nocapture
+1000 grids of 80 samples 0.1 s apart, each 0.1 ms after the last: 674 read 0 with neither bit, 265 read 1, 53 read 2, 8 more; the test's own grid reads 0
+grid: 5097-5260 rpm, all-fuel cut in 22, half in 58, neither in 0 of 80
+true: 5096-5262 rpm; 2069 PIPs: cut 597, half 1472, neither 0 (at 0x60CD)
+neither bit set 0.4905 % of the time: 2069 windows, longest 249 states (49.8 us); 0.39 expected in 80; P(none in 80) 0.675; pcs {576E, 576F, 5773, 5777, 577C, 577E, 5781, 5784, 5788, 578B, 578E, 57BA, 57BD, 581D, 5821, 5824, 5827, 582A, 582D, 582E, 582F, 607F, 6082, 6086, 6089, 6090, 6094, 6096, 609A, 609C, 609F, 60B0, 60B3, 60B7, 60B9, 60BD, 60BF, 60C4, 60C7, 60CA}
+37 cut episodes in 8 s (216.2 ms a cycle); troughs 5096/5107/5116 (min/mean/max), peaks 5238/5248/5262
+test probe_rev ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 4.36s

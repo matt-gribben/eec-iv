@@ -1,0 +1,356 @@
+# VET1_T=-7 VET1_SECS=4 VET1_EVERY=50 VET1_PULSES=1 cargo test --test zz_vet1_cs probe_cold -- --nocapture
+t  0.050 inj  0.000 g Crank rpm  177.8 mod     0 comb    NaN net  -32.2 lam 0.00 0.00 fuel  0.000 g/s air  22.2 kg/h map 0.99 isc 0.96 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.100 inj  0.000 g Crank rpm  205.6 mod     0 comb    NaN net  -32.9 lam 0.00 0.00 fuel  0.000 g/s air  25.3 kg/h map 0.97 isc 0.97 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.150 inj  0.000 g Crank rpm  209.6 mod     0 comb    NaN net  -33.6 lam 0.00 0.00 fuel  0.000 g/s air  25.2 kg/h map 0.95 isc 0.98 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.200 inj  0.000 g Crank rpm  209.7 mod     0 comb    NaN net  -34.1 lam 0.00 0.00 fuel  0.000 g/s air  24.8 kg/h map 0.93 isc 0.98 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.250 inj  0.000 g Crank rpm  209.2 mod     0 comb    NaN net  -34.6 lam 0.00 0.00 fuel  0.000 g/s air  24.3 kg/h map 0.91 isc 0.99 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.300 inj  0.000 g Crank rpm  208.7 mod     0 comb    NaN net  -35.1 lam 0.00 0.00 fuel  0.000 g/s air  23.9 kg/h map 0.90 isc 0.99 adv   NaN pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.350 inj  0.000 g Crank rpm  208.3 mod     0 comb    NaN net  -35.5 lam 0.00 0.00 fuel  0.000 g/s air  23.5 kg/h map 0.89 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf     0 R69 30 R2e 00 m15a 256 perload 0
+t  0.400 inj  0.000 g Crank rpm  207.9 mod     0 comb    NaN net  -35.8 lam 0.00 0.00 fuel  0.000 g/s air  23.2 kg/h map 0.88 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.000 maf    59 R69 30 R2e 08 m15a 256 perload 0
+t  0.450 inj  0.000 g Crank rpm  207.5 mod     0 comb    NaN net  -36.2 lam 0.00 0.00 fuel  0.000 g/s air  22.8 kg/h map 0.86 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.516 maf    59 R69 30 R2e 08 m15a 256 perload 24377
+t  0.500 inj  0.000 g Crank rpm  207.2 mod     0 comb    NaN net  -36.5 lam 2.44 0.00 fuel  0.234 g/s air  22.6 kg/h map 0.86 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.516 maf    60 R69 30 R2e 08 m15a 256 perload 24377
+t  0.550 inj  0.000 g Crank rpm  206.9 mod   207 comb    NaN net  -36.7 lam 2.44 0.00 fuel  0.234 g/s air  22.3 kg/h map 0.85 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.630 maf    60 R69 30 R2e 08 m15a 256 perload 29672
+t  0.600 inj  0.000 g Crank rpm  223.7 mod   207 comb    NaN net   -9.1 lam 2.44 0.81 fuel  0.947 g/s air  23.8 kg/h map 0.84 isc 0.99 adv  10.0 pw  0.00 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.630 maf    60 R69 30 R2e 08 m15a 256 perload 29672
+   inj1 closed at 0.6034 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+   inj4 closed at 0.6037 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+   inj2 closed at 0.6039 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+   inj5 closed at 0.6042 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+   inj3 closed at 0.6044 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+   inj6 closed at 0.6047 s after 193.50 ms; rpm 225 Re1 80 Re3 01 Re7 00 Raf 02 R2e 08 Rdc 84 fuelpw 0 0
+t  0.650 inj  2.852 g Crank rpm  233.8 mod   210 comb    NaN net   -9.9 lam 2.44 0.81 fuel  0.991 g/s air  24.7 kg/h map 0.83 isc 0.99 adv  10.0 pw 193.50 ms | Rdc 84 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.640 maf    67 R69 30 R2e 08 m15a 256 perload 30141
+--- caught at 0.669 s, 247 rpm; 2.852 g injected so far; crank fuel word [0x0372] 12626
+t  0.700 inj  2.852 g Run rpm  270.3 mod   236 comb    NaN net   25.4 lam 0.93 0.81 fuel  2.210 g/s air  28.1 kg/h map 0.82 isc 0.99 adv   9.8 pw 193.50 ms | Rdc A4 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.631 maf    70 R69 30 R2e 08 m15a 256 perload 29720
+t  0.750 inj  2.852 g Run rpm  341.0 mod   236 comb    NaN net   50.5 lam 0.93 0.62 fuel  4.126 g/s air  34.9 kg/h map 0.81 isc 0.99 adv   9.8 pw 193.50 ms | Rdc A4 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.631 maf    78 R69 30 R2e 08 m15a 256 perload 29720
+t  0.800 inj  2.852 g Run rpm  458.9 mod   292 comb    NaN net   66.6 lam 0.70 0.62 fuel  7.363 g/s air  45.7 kg/h map 0.79 isc 0.99 adv   9.8 pw 193.50 ms | Rdc A4 ect   10 atmr1   0 lambse 1.000 fuelpw     0 load 0.612 maf    97 R69 30 R2e 08 m15a 256 perload 28805
+t  0.850 inj  2.852 g Run rpm  586.8 mod   511 comb    NaN net   73.9 lam 0.70 0.54 fuel 11.738 g/s air  55.9 kg/h map 0.75 isc 0.99 adv   9.8 pw 193.50 ms | Rdc 66 ect   10 atmr1   0 lambse 0.344 fuelpw 10475 load 0.519 maf   119 R69 30 R2e 00 m15a 256 perload 24344
+   inj4 closed at 0.8942 s after 51.10 ms; rpm 727 Re1 84 Re3 01 Re7 00 Raf 02 R2e 00 Rdc 66 fuelpw 9702 9702
+t  0.900 inj  2.976 g Run rpm  742.9 mod   608 comb    NaN net   80.0 lam 0.50 0.50 fuel 15.200 g/s air  66.3 kg/h map 0.70 isc 0.99 adv   9.8 pw 193.50 ms | Rdc 62 ect   10 atmr1   0 lambse 0.367 fuelpw  9702 load 0.502 maf   134 R69 30 R2e 00 m15a 256 perload 23547
+   inj2 closed at 0.9177 s after 41.70 ms; rpm 806 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 42 fuelpw 6011 6011
+   inj5 closed at 0.9340 s after 29.70 ms; rpm 857 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 62 fuelpw 6011 6011
+t  0.950 inj  3.148 g Run rpm  917.8 mod   796 comb    NaN net  137.8 lam 0.55 0.59 fuel 12.840 g/s air  74.6 kg/h map 0.64 isc 0.98 adv  23.9 pw 193.50 ms | Rdc 62 ect   10 atmr1   0 lambse 0.375 fuelpw  5649 load 0.459 maf   149 R69 30 R2e D0 m15a 256 perload 22329
+   inj3 closed at 0.9586 s after 29.50 ms; rpm 964 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 62 fuelpw 5649 5649
+   inj6 closed at 0.9797 s after 27.80 ms; rpm 1072 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 62 fuelpw 5430 5430
+t  1.000 inj  3.285 g Run rpm 1174.5 mod   974 comb    NaN net  129.6 lam 0.73 0.88 fuel  8.546 g/s air  84.6 kg/h map 0.57 isc 0.97 adv  23.8 pw 193.50 ms | Rdc 62 ect   10 atmr1   0 lambse 0.414 fuelpw  4995 load 0.423 maf   166 R69 30 R2e D0 m15a 256 perload 19706
+   inj1 closed at 1.0010 s after 26.80 ms; rpm 1179 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 62 fuelpw 4525 4525
+   inj4 closed at 1.0171 s after 24.60 ms; rpm 1254 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 4197 4197
+   inj2 closed at 1.0316 s after 22.50 ms; rpm 1318 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 4197 4197
+   inj3 closed at 1.0457 s after 20.90 ms; rpm 1369 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 4039 4039
+   inj5 closed at 1.0457 s after 20.90 ms; rpm 1369 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 4039 4039
+t  1.050 inj  3.559 g Run rpm 1382.7 mod  1245 comb    NaN net   82.3 lam 1.29 1.29 fuel  4.307 g/s air  85.7 kg/h map 0.49 isc 0.96 adv  22.2 pw 27.83 ms | Rdc 60 ect   10 atmr1   0 lambse 0.445 fuelpw  3771 load 0.376 maf   176 R69 30 R2e D0 m15a 256 perload 18162
+   inj6 closed at 1.0599 s after 20.10 ms; rpm 1413 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 3771 3771
+   inj1 closed at 1.0676 s after 20.00 ms; rpm 1434 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 3458 3458
+   inj4 closed at 1.0806 s after 18.80 ms; rpm 1464 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 3345 3345
+   inj2 closed at 1.0905 s after 17.20 ms; rpm 1484 Re1 84 Re3 01 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 3200 3200
+t  1.100 inj  3.738 g Run rpm 1500.7 mod  1477 comb    NaN net   46.7 lam 1.37 1.33 fuel  3.982 g/s air  80.2 kg/h map 0.42 isc 0.95 adv  20.5 pw 20.83 ms | Rdc 60 ect   10 atmr1   0 lambse 0.477 fuelpw  3200 load 0.340 maf   180 R69 30 R2e D0 m15a 256 perload 16303
+   inj5 closed at 1.1035 s after 16.70 ms; rpm 1508 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 3109 3109
+   inj3 closed at 1.1161 s after 15.90 ms; rpm 1527 Re1 80 Re3 00 Re7 00 Raf 02 R2e F4 Rdc 40 fuelpw 2980 2980
+   inj6 closed at 1.1288 s after 15.50 ms; rpm 1545 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2980 2980
+   inj1 closed at 1.1421 s after 14.90 ms; rpm 1563 Re1 80 Re3 00 Re7 00 Raf 02 R2e F0 Rdc 60 fuelpw 2845 2845
+t  1.150 inj  3.885 g Run rpm 1572.7 mod  1542 comb    NaN net   32.1 lam 1.36 1.34 fuel  3.456 g/s air  74.2 kg/h map 0.37 isc 0.94 adv  20.0 pw 18.76 ms | Rdc 60 ect   10 atmr1   0 lambse 0.484 fuelpw  2845 load 0.299 maf   182 R69 30 R2e D0 m15a 256 perload 13852
+   inj4 closed at 1.1550 s after 14.60 ms; rpm 1579 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2749 2749
+   inj2 closed at 1.1674 s after 14.20 ms; rpm 1594 Re1 80 Re3 00 Re7 00 Raf 02 R2e F4 Rdc 60 fuelpw 2701 2701
+   inj5 closed at 1.1800 s after 13.80 ms; rpm 1607 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2651 2651
+   inj3 closed at 1.1922 s after 13.50 ms; rpm 1620 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2609 2609
+t  1.200 inj  4.014 g Run rpm 1628.1 mod  1605 comb    NaN net   26.2 lam 1.31 1.30 fuel  2.996 g/s air  69.6 kg/h map 0.34 isc 0.93 adv  20.0 pw 15.52 ms | Rdc 60 ect   10 atmr1   0 lambse 0.492 fuelpw  2609 load 0.279 maf   184 R69 30 R2e D0 m15a 256 perload 13111
+   inj6 closed at 1.2047 s after 13.20 ms; rpm 1633 Re1 80 Re3 00 Re7 00 Raf 02 R2e F4 Rdc 60 fuelpw 2569 2569
+   inj1 closed at 1.2196 s after 12.90 ms; rpm 1648 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2539 2539
+   inj4 closed at 1.2316 s after 12.70 ms; rpm 1659 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2502 2502
+   inj2 closed at 1.2411 s after 12.80 ms; rpm 1668 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2472 2472
+t  1.250 inj  4.133 g Run rpm 1676.1 mod  1654 comb    NaN net   24.1 lam 1.25 1.24 fuel  2.754 g/s air  66.5 kg/h map 0.31 isc 0.92 adv  20.0 pw 13.79 ms | Rdc 60 ect   10 atmr1   0 lambse 0.492 fuelpw  2472 load 0.265 maf   185 R69 30 R2e D0 m15a 256 perload 12374
+   inj5 closed at 1.2529 s after 12.50 ms; rpm 1679 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2444 2444
+   inj3 closed at 1.2651 s after 12.40 ms; rpm 1690 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2416 2416
+   inj6 closed at 1.2768 s after 12.20 ms; rpm 1700 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2392 2392
+   inj1 closed at 1.2885 s after 12.10 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2376 2376
+t  1.300 inj  4.245 g Run rpm 1719.5 mod  1698 comb    NaN net   21.4 lam 1.21 1.19 fuel  2.623 g/s air  64.5 kg/h map 0.29 isc 0.92 adv  20.0 pw 12.75 ms | Rdc 60 ect   10 atmr1   0 lambse 0.492 fuelpw  2351 load 0.254 maf   186 R69 30 R2e D0 m15a 256 perload 11828
+   inj4 closed at 1.3001 s after 12.00 ms; rpm 1720 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2351 2351
+   inj2 closed at 1.3117 s after 11.90 ms; rpm 1729 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2333 2333
+   inj5 closed at 1.3232 s after 11.80 ms; rpm 1738 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2277 2277
+   inj3 closed at 1.3346 s after 11.70 ms; rpm 1748 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2261 2261
+   inj6 closed at 1.3462 s after 11.40 ms; rpm 1756 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2244 2244
+t  1.350 inj  4.379 g Run rpm 1759.3 mod  1736 comb    NaN net   19.8 lam 1.17 1.14 fuel  2.531 g/s air  63.3 kg/h map 0.28 isc 0.92 adv  20.0 pw 12.10 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2244 load 0.246 maf   186 R69 30 R2e D0 m15a 256 perload 11434
+   inj1 closed at 1.3576 s after 11.40 ms; rpm 1765 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2236 2236
+   inj4 closed at 1.3688 s after 11.20 ms; rpm 1773 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2218 2218
+   inj2 closed at 1.3801 s after 11.20 ms; rpm 1781 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2133 2133
+   inj5 closed at 1.3913 s after 11.20 ms; rpm 1789 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2120 2120
+t  1.400 inj  4.481 g Run rpm 1795.1 mod  1771 comb    NaN net   17.7 lam 1.14 1.12 fuel  2.474 g/s air  62.5 kg/h map 0.27 isc 0.92 adv  20.0 pw 11.70 ms | Rdc 40 ect   10 atmr1   0 lambse 0.500 fuelpw  2120 load 0.232 maf   187 R69 30 R2e D0 m15a 256 perload 11138
+   inj3 closed at 1.4021 s after 10.80 ms; rpm 1796 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2120 2120
+   inj6 closed at 1.4132 s after 10.70 ms; rpm 1804 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2107 2107
+   inj1 closed at 1.4242 s after 10.60 ms; rpm 1811 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2097 2097
+   inj4 closed at 1.4356 s after 10.60 ms; rpm 1812 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2100 2100
+   inj2 closed at 1.4469 s after 10.50 ms; rpm 1811 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2099 2099
+t  1.450 inj  4.602 g Run rpm 1811.1 mod  1802 comb    NaN net   -2.6 lam 1.12 1.10 fuel  2.357 g/s air  61.6 kg/h map 0.27 isc 0.91 adv  12.0 pw 11.15 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2099 load 0.228 maf   188 R69 30 R2e D0 m15a 256 perload 10497
+   inj5 closed at 1.4580 s after 10.60 ms; rpm 1810 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2099 2099
+   inj3 closed at 1.4690 s after 10.50 ms; rpm 1809 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2102 2102
+   inj6 closed at 1.4801 s after 10.60 ms; rpm 1808 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2084 2084
+   inj1 closed at 1.4908 s after 10.60 ms; rpm 1806 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2094 2094
+t  1.500 inj  4.697 g Run rpm 1805.2 mod  1806 comb    NaN net   -3.3 lam 1.11 1.10 fuel  2.270 g/s air  60.5 kg/h map 0.26 isc 0.91 adv  12.0 pw 10.59 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2094 load 0.227 maf   187 R69 30 R2e D0 m15a 256 perload 10553
+   inj4 closed at 1.5018 s after 10.50 ms; rpm 1805 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2094 2094
+   inj2 closed at 1.5129 s after 10.50 ms; rpm 1804 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2097 2097
+   inj5 closed at 1.5240 s after 10.50 ms; rpm 1802 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2099 2097
+   inj3 closed at 1.5355 s after 10.60 ms; rpm 1801 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2097 2097
+   inj6 closed at 1.5462 s after 10.60 ms; rpm 1799 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2102 2097
+t  1.550 inj  4.816 g Run rpm 1799.0 mod  1801 comb    NaN net   -3.1 lam 1.09 1.07 fuel  2.255 g/s air  59.9 kg/h map 0.26 isc 0.91 adv  12.0 pw 10.59 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2102 load 0.228 maf   187 R69 30 R2e D0 m15a 256 perload 10528
+   inj1 closed at 1.5573 s after 10.50 ms; rpm 1798 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2102 2102
+   inj4 closed at 1.5685 s after 10.60 ms; rpm 1797 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2103 2102
+   inj2 closed at 1.5796 s after 10.60 ms; rpm 1796 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2104 2104
+   inj5 closed at 1.5907 s after 10.60 ms; rpm 1794 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2105 2104
+t  1.600 inj  4.912 g Run rpm 1793.3 mod  1795 comb    NaN net   -2.9 lam 1.07 1.05 fuel  2.250 g/s air  59.5 kg/h map 0.26 isc 0.91 adv  12.0 pw 10.59 ms | Rdc 40 ect   10 atmr1   0 lambse 0.500 fuelpw  2105 load 0.229 maf   187 R69 30 R2e D0 m15a 256 perload 10573
+   inj3 closed at 1.6019 s after 10.60 ms; rpm 1793 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2109 2109
+   inj6 closed at 1.6130 s after 10.60 ms; rpm 1792 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2107 2109
+   inj1 closed at 1.6242 s after 10.60 ms; rpm 1791 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2112 2107
+   inj4 closed at 1.6354 s after 10.60 ms; rpm 1790 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2112 2112
+   inj2 closed at 1.6466 s after 10.70 ms; rpm 1789 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2113 2113
+t  1.650 inj  5.031 g Run rpm 1788.3 mod  1789 comb    NaN net   -2.4 lam 1.05 1.03 fuel  2.251 g/s air  59.3 kg/h map 0.26 isc 0.91 adv  12.0 pw 10.64 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2113 load 0.230 maf   187 R69 30 R2e D0 m15a 256 perload 10604
+   inj5 closed at 1.6577 s after 10.60 ms; rpm 1788 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2112 2113
+   inj3 closed at 1.6689 s after 10.60 ms; rpm 1787 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 2117 2112
+   inj6 closed at 1.6801 s after 10.60 ms; rpm 1786 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2117 2117
+   inj1 closed at 1.6913 s after 10.60 ms; rpm 1785 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2118 2117
+t  1.700 inj  5.127 g Run rpm 1783.8 mod  1785 comb    NaN net   -2.2 lam 1.04 1.02 fuel  2.251 g/s air  59.2 kg/h map 0.26 isc 0.91 adv  12.0 pw 10.66 ms | Rdc 60 ect   10 atmr1   0 lambse 0.500 fuelpw  2118 load 0.231 maf   186 R69 30 R2e D0 m15a 256 perload 10629
+   inj4 closed at 1.7025 s after 10.60 ms; rpm 1784 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2102 2118
+   inj2 closed at 1.7138 s after 10.70 ms; rpm 1783 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 2109 2109
+   inj5 closed at 1.7249 s after 10.60 ms; rpm 1782 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1956 2109
+   inj3 closed at 1.7361 s after 10.60 ms; rpm 1781 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1956 1956
+   inj6 closed at 1.7466 s after 9.80 ms; rpm 1780 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1956 1956
+t  1.750 inj  5.245 g Run rpm 1779.9 mod  1781 comb    NaN net   -1.9 lam 1.03 1.01 fuel  2.250 g/s air  59.1 kg/h map 0.26 isc 0.90 adv  12.0 pw 10.67 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1957 load 0.230 maf   186 R69 30 R2e D0 m15a 256 perload 10599
+   inj1 closed at 1.7582 s after 9.90 ms; rpm 1779 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1957 1957
+   inj4 closed at 1.7695 s after 9.90 ms; rpm 1779 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1959 1959
+   inj2 closed at 1.7814 s after 9.90 ms; rpm 1778 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1959 1959
+   inj5 closed at 1.7927 s after 9.90 ms; rpm 1777 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1942 1942
+t  1.800 inj  5.334 g Run rpm 1776.2 mod  1778 comb    NaN net   -2.0 lam 1.02 1.01 fuel  2.161 g/s air  58.8 kg/h map 0.26 isc 0.90 adv  12.0 pw 10.62 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1942 load 0.228 maf   185 R69 30 R2e D0 m15a 256 perload 10612
+   inj3 closed at 1.8039 s after 9.90 ms; rpm 1776 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1953 1953
+   inj6 closed at 1.8151 s after 9.80 ms; rpm 1775 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1953 1953
+   inj1 closed at 1.8264 s after 9.90 ms; rpm 1774 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1954 1954
+   inj4 closed at 1.8377 s after 9.90 ms; rpm 1773 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1953 1953
+   inj2 closed at 1.8490 s after 9.90 ms; rpm 1772 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1939
+t  1.850 inj  5.445 g Run rpm 1772.3 mod  1774 comb    NaN net   -2.1 lam 1.02 1.01 fuel  2.074 g/s air  58.6 kg/h map 0.26 isc 0.89 adv  12.0 pw  9.91 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1939 load 0.229 maf   184 R69 30 R2e D0 m15a 256 perload 10589
+   inj5 closed at 1.8602 s after 9.80 ms; rpm 1771 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1946 1946
+   inj3 closed at 1.8715 s after 9.80 ms; rpm 1771 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1948 1948
+   inj6 closed at 1.8828 s after 9.90 ms; rpm 1770 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1947 1947
+   inj1 closed at 1.8941 s after 9.90 ms; rpm 1769 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1950 1950
+t  1.900 inj  5.533 g Run rpm 1768.3 mod  1770 comb    NaN net   -2.1 lam 1.01 1.00 fuel  2.061 g/s air  58.4 kg/h map 0.26 isc 0.89 adv  12.0 pw  9.88 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1950 load 0.229 maf   184 R69 30 R2e D0 m15a 256 perload 10558
+   inj4 closed at 1.9054 s after 9.80 ms; rpm 1768 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1948 1948
+   inj2 closed at 1.9167 s after 9.80 ms; rpm 1767 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1953 1953
+   inj5 closed at 1.9280 s after 9.80 ms; rpm 1766 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1950 1950
+   inj3 closed at 1.9394 s after 9.90 ms; rpm 1765 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1953 1953
+t  1.950 inj  5.621 g Run rpm 1764.6 mod  1767 comb    NaN net   -2.0 lam 1.00 0.99 fuel  2.054 g/s air  58.2 kg/h map 0.26 isc 0.89 adv  12.0 pw  9.87 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1953 load 0.229 maf   184 R69 30 R2e D0 m15a 256 perload 10570
+   inj6 closed at 1.9507 s after 9.90 ms; rpm 1765 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1954 1954
+   inj1 closed at 1.9620 s after 9.80 ms; rpm 1764 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1937
+   inj4 closed at 1.9734 s after 9.90 ms; rpm 1763 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1927 1927
+   inj2 closed at 1.9846 s after 9.80 ms; rpm 1762 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1938 1938
+   inj5 closed at 1.9959 s after 9.70 ms; rpm 1761 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1938
+t  2.000 inj  5.731 g Run rpm 1761.0 mod  1763 comb    NaN net   -1.8 lam 0.99 0.97 fuel  2.057 g/s air  58.0 kg/h map 0.26 isc 0.89 adv  12.0 pw  9.88 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1937 load 0.228 maf   182 R69 30 R2e D0 m15a 256 perload 10448
+   inj3 closed at 2.0073 s after 9.80 ms; rpm 1760 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1939 1937
+   inj6 closed at 2.0187 s after 9.80 ms; rpm 1760 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1937
+   inj1 closed at 2.0301 s after 9.80 ms; rpm 1759 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1937
+   inj4 closed at 2.0414 s after 9.80 ms; rpm 1758 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1937
+t  2.050 inj  5.819 g Run rpm 1757.6 mod  1758 comb    NaN net   -1.7 lam 0.98 0.97 fuel  2.042 g/s air  57.9 kg/h map 0.26 isc 0.89 adv  12.0 pw  9.81 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1941 load 0.227 maf   182 R69 30 R2e D0 m15a 256 perload 10498
+   inj2 closed at 2.0528 s after 9.80 ms; rpm 1757 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1939
+   inj5 closed at 2.0642 s after 9.80 ms; rpm 1757 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+   inj3 closed at 2.0756 s after 9.80 ms; rpm 1756 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1942 1942
+   inj6 closed at 2.0870 s after 9.80 ms; rpm 1755 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+   inj1 closed at 2.0984 s after 9.90 ms; rpm 1754 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+t  2.100 inj  5.929 g Run rpm 1754.3 mod  1755 comb    NaN net   -1.6 lam 0.97 0.96 fuel  2.036 g/s air  57.8 kg/h map 0.26 isc 0.88 adv  12.0 pw  9.82 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1944 load 0.228 maf   182 R69 30 R2e D0 m15a 256 perload 10522
+   inj4 closed at 2.1098 s after 9.90 ms; rpm 1754 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1945
+   inj2 closed at 2.1212 s after 9.90 ms; rpm 1753 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj5 closed at 2.1326 s after 9.90 ms; rpm 1752 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj3 closed at 2.1440 s after 9.80 ms; rpm 1752 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1930 1930
+t  2.150 inj  6.018 g Run rpm 1751.3 mod  1752 comb    NaN net   -1.5 lam 0.97 0.95 fuel  2.035 g/s air  57.7 kg/h map 0.26 isc 0.88 adv  12.0 pw  9.83 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1930 load 0.228 maf   181 R69 30 R2e D0 m15a 256 perload 10535
+   inj6 closed at 2.1554 s after 9.80 ms; rpm 1751 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1930
+   inj1 closed at 2.1668 s after 9.80 ms; rpm 1750 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1939
+   inj4 closed at 2.1782 s after 9.80 ms; rpm 1750 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1939
+   inj2 closed at 2.1897 s after 9.80 ms; rpm 1749 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1939 1939
+t  2.200 inj  6.106 g Run rpm 1748.5 mod  1749 comb    NaN net   -1.4 lam 0.96 0.95 fuel  2.032 g/s air  57.6 kg/h map 0.26 isc 0.88 adv  12.0 pw  9.83 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1939 load 0.228 maf   181 R69 30 R2e D0 m15a 256 perload 10512
+   inj5 closed at 2.2014 s after 9.80 ms; rpm 1748 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1940 1940
+   inj3 closed at 2.2125 s after 9.80 ms; rpm 1748 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1939 1939
+   inj6 closed at 2.2240 s after 9.80 ms; rpm 1747 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+   inj1 closed at 2.2354 s after 9.80 ms; rpm 1747 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1942 1941
+   inj4 closed at 2.2469 s after 9.80 ms; rpm 1746 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+t  2.250 inj  6.216 g Run rpm 1746.1 mod  1747 comb    NaN net   -0.9 lam 0.95 0.94 fuel  2.026 g/s air  57.6 kg/h map 0.26 isc 0.88 adv  12.2 pw  9.82 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1941 load 0.228 maf   181 R69 30 R2e D0 m15a 256 perload 10530
+   inj2 closed at 2.2583 s after 9.80 ms; rpm 1746 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+   inj5 closed at 2.2698 s after 9.80 ms; rpm 1745 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1941 1941
+   inj3 closed at 2.2812 s after 9.80 ms; rpm 1745 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1944 1944
+   inj6 closed at 2.2927 s after 9.80 ms; rpm 1745 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1944
+t  2.300 inj  6.303 g Run rpm 1744.4 mod  1745 comb    NaN net   -0.9 lam 0.95 0.93 fuel  2.026 g/s air  57.5 kg/h map 0.26 isc 0.88 adv  12.2 pw  9.83 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1945 load 0.228 maf   181 R69 30 R2e D0 m15a 256 perload 10536
+   inj1 closed at 2.3042 s after 9.90 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj4 closed at 2.3156 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj2 closed at 2.3271 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj5 closed at 2.3386 s after 9.90 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1944 1944
+   inj3 closed at 2.3500 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1946 1944
+t  2.350 inj  6.414 g Run rpm 1743.1 mod  1743 comb    NaN net    0.1 lam 0.94 0.93 fuel  2.027 g/s air  57.5 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.84 ms | Rdc 40 ect   10 atmr1   1 lambse 0.539 fuelpw  1946 load 0.228 maf   181 R69 30 R2e D0 m15a 256 perload 10537
+   inj6 closed at 2.3615 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1946
+   inj1 closed at 2.3730 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1945
+   inj4 closed at 2.3845 s after 9.90 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1946 1946
+   inj2 closed at 2.3960 s after 9.90 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1945
+t  2.400 inj  6.502 g Run rpm 1743.3 mod  1743 comb    NaN net    0.1 lam 0.93 0.92 fuel  2.029 g/s air  57.5 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.84 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1945 load 0.229 maf   181 R69 30 R2e D0 m15a 256 perload 10542
+   inj5 closed at 2.4074 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1945 1945
+   inj3 closed at 2.4189 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1945 1945
+   inj6 closed at 2.4304 s after 9.90 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1930 1930
+   inj1 closed at 2.4418 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1937
+t  2.450 inj  6.590 g Run rpm 1743.5 mod  1743 comb    NaN net    0.1 lam 0.93 0.92 fuel  2.030 g/s air  57.5 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.84 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1937 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10542
+   inj4 closed at 2.4532 s after 9.70 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1937 1937
+   inj2 closed at 2.4647 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1934 1937
+   inj5 closed at 2.4762 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1934
+   inj3 closed at 2.4880 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1934 1934
+   inj6 closed at 2.4995 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+t  2.500 inj  6.700 g Run rpm 1743.7 mod  1743 comb    NaN net    0.0 lam 0.92 0.91 fuel  2.025 g/s air  57.4 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.84 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1936 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10487
+   inj1 closed at 2.5110 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj4 closed at 2.5224 s after 9.70 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1934 1934
+   inj2 closed at 2.5339 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj5 closed at 2.5454 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+t  2.550 inj  6.787 g Run rpm 1743.7 mod  1743 comb    NaN net    0.0 lam 0.92 0.91 fuel  2.021 g/s air  57.4 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.79 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1936 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10487
+   inj3 closed at 2.5569 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1936 1936
+   inj6 closed at 2.5683 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj1 closed at 2.5798 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj4 closed at 2.5913 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+t  2.600 inj  6.875 g Run rpm 1743.7 mod  1743 comb    NaN net   -0.0 lam 0.91 0.90 fuel  2.020 g/s air  57.3 kg/h map 0.26 isc 0.88 adv  12.5 pw  9.79 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1936 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10493
+   inj2 closed at 2.6027 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1934 1934
+   inj5 closed at 2.6142 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj3 closed at 2.6257 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1936 1936
+   inj6 closed at 2.6371 s after 9.70 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj1 closed at 2.6486 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+t  2.650 inj  6.985 g Run rpm 1743.6 mod  1743 comb    NaN net   -0.1 lam 0.91 0.90 fuel  2.020 g/s air  57.3 kg/h map 0.26 isc 0.87 adv  12.5 pw  9.79 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1936 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10493
+   inj4 closed at 2.6601 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1934 1934
+   inj2 closed at 2.6716 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj5 closed at 2.6830 s after 9.80 ms; rpm 1744 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj3 closed at 2.6945 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1936 1936
+t  2.700 inj  7.073 g Run rpm 1743.4 mod  1743 comb    NaN net   -0.1 lam 0.90 0.89 fuel  2.020 g/s air  57.3 kg/h map 0.26 isc 0.87 adv  12.5 pw  9.79 ms | Rdc 60 ect   10 atmr1   1 lambse 0.539 fuelpw  1936 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10493
+   inj6 closed at 2.7060 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1934 1934
+   inj1 closed at 2.7174 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1936 1936
+   inj4 closed at 2.7289 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1828 1828
+   inj2 closed at 2.7404 s after 9.80 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1828 1828
+t  2.750 inj  7.160 g Run rpm 1743.2 mod  1743 comb    NaN net   -0.2 lam 0.90 0.89 fuel  2.020 g/s air  57.2 kg/h map 0.26 isc 0.87 adv  12.5 pw  9.79 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1828 load 0.227 maf   180 R69 30 R2e D0 m15a 256 perload 10493
+   inj5 closed at 2.7513 s after 9.20 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1828 1828
+   inj3 closed at 2.7628 s after 9.31 ms; rpm 1743 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1828 1828
+   inj6 closed at 2.7742 s after 9.20 ms; rpm 1742 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1819
+   inj1 closed at 2.7861 s after 9.30 ms; rpm 1741 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1821 1821
+   inj4 closed at 2.7975 s after 9.20 ms; rpm 1741 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1821 1821
+t  2.800 inj  7.263 g Run rpm 1740.3 mod  1742 comb    NaN net   -1.7 lam 0.90 0.89 fuel  1.959 g/s air  57.0 kg/h map 0.26 isc 0.86 adv  12.0 pw  9.79 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1821 load 0.226 maf   179 R69 30 R2e D0 m15a 256 perload 10420
+   inj2 closed at 2.8091 s after 9.30 ms; rpm 1740 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1821 1821
+   inj5 closed at 2.8206 s after 9.30 ms; rpm 1739 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj3 closed at 2.8321 s after 9.30 ms; rpm 1738 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1810 1810
+   inj6 closed at 2.8435 s after 9.20 ms; rpm 1737 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+t  2.850 inj  7.346 g Run rpm 1736.9 mod  1739 comb    NaN net   -1.9 lam 0.90 0.89 fuel  1.894 g/s air  56.7 kg/h map 0.26 isc 0.86 adv  12.0 pw  9.24 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1815 load 0.225 maf   178 R69 30 R2e D0 m15a 256 perload 10413
+   inj1 closed at 2.8550 s after 9.20 ms; rpm 1736 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+   inj4 closed at 2.8666 s after 9.30 ms; rpm 1736 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+   inj2 closed at 2.8781 s after 9.20 ms; rpm 1735 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj5 closed at 2.8896 s after 9.20 ms; rpm 1734 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1818 1818
+t  2.900 inj  7.428 g Run rpm 1733.0 mod  1735 comb    NaN net   -2.1 lam 0.89 0.88 fuel  1.887 g/s air  56.5 kg/h map 0.26 isc 0.86 adv  12.0 pw  9.24 ms | Rdc 40 ect   10 atmr1   2 lambse 0.570 fuelpw  1818 load 0.226 maf   177 R69 30 R2e D0 m15a 256 perload 10433
+   inj3 closed at 2.9012 s after 9.30 ms; rpm 1733 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1802 1802
+   inj6 closed at 2.9126 s after 9.10 ms; rpm 1732 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1812 1802
+   inj1 closed at 2.9242 s after 9.20 ms; rpm 1731 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1812 1812
+   inj4 closed at 2.9358 s after 9.20 ms; rpm 1730 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1812 1812
+   inj2 closed at 2.9473 s after 9.20 ms; rpm 1729 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1812 1812
+t  2.950 inj  7.531 g Run rpm 1729.0 mod  1732 comb    NaN net   -2.2 lam 0.88 0.88 fuel  1.876 g/s air  56.3 kg/h map 0.26 isc 0.85 adv  12.0 pw  9.23 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1812 load 0.225 maf   177 R69 30 R2e D0 m15a 256 perload 10403
+   inj5 closed at 2.9589 s after 9.20 ms; rpm 1728 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1813 1813
+   inj3 closed at 2.9704 s after 9.20 ms; rpm 1727 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1814 1814
+   inj6 closed at 2.9820 s after 9.20 ms; rpm 1726 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1814
+   inj1 closed at 2.9936 s after 9.20 ms; rpm 1725 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+t  3.000 inj  7.613 g Run rpm 1724.8 mod  1725 comb    NaN net   -2.2 lam 0.88 0.87 fuel  1.869 g/s air  56.1 kg/h map 0.26 isc 0.85 adv  12.0 pw  9.21 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1816 load 0.226 maf   177 R69 30 R2e D0 m15a 256 perload 10415
+   inj4 closed at 3.0052 s after 9.20 ms; rpm 1724 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1816
+   inj2 closed at 3.0168 s after 9.20 ms; rpm 1724 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1818 1818
+   inj5 closed at 3.0284 s after 9.20 ms; rpm 1723 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj3 closed at 3.0400 s after 9.20 ms; rpm 1722 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1817 1817
+t  3.050 inj  7.695 g Run rpm 1721.3 mod  1722 comb    NaN net   -1.7 lam 0.87 0.87 fuel  1.871 g/s air  56.0 kg/h map 0.26 isc 0.85 adv  12.2 pw  9.23 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1822 load 0.227 maf   177 R69 30 R2e D0 m15a 256 perload 10460
+   inj6 closed at 3.0516 s after 9.20 ms; rpm 1721 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1822
+   inj1 closed at 3.0633 s after 9.30 ms; rpm 1720 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj4 closed at 3.0749 s after 9.20 ms; rpm 1720 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1822
+   inj2 closed at 3.0865 s after 9.20 ms; rpm 1719 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1811 1811
+   inj5 closed at 3.0981 s after 9.20 ms; rpm 1718 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1811
+t  3.100 inj  7.797 g Run rpm 1717.9 mod  1718 comb    NaN net   -1.7 lam 0.87 0.86 fuel  1.871 g/s air  55.9 kg/h map 0.26 isc 0.85 adv  12.2 pw  9.24 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1815 load 0.225 maf   176 R69 30 R2e D0 m15a 256 perload 10398
+   inj3 closed at 3.1097 s after 9.10 ms; rpm 1718 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1815 1815
+   inj6 closed at 3.1214 s after 9.20 ms; rpm 1717 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+   inj1 closed at 3.1334 s after 9.20 ms; rpm 1717 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+   inj4 closed at 3.1451 s after 9.20 ms; rpm 1716 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+t  3.150 inj  7.879 g Run rpm 1716.3 mod  1717 comb    NaN net   -0.9 lam 0.87 0.86 fuel  1.867 g/s air  55.9 kg/h map 0.26 isc 0.85 adv  12.5 pw  9.21 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1815 load 0.226 maf   176 R69 30 R2e F0 m15a 256 perload 10423
+   inj2 closed at 3.1567 s after 9.20 ms; rpm 1716 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+   inj5 closed at 3.1684 s after 9.20 ms; rpm 1716 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+   inj3 closed at 3.1800 s after 9.20 ms; rpm 1715 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1815 1815
+   inj6 closed at 3.1917 s after 9.20 ms; rpm 1715 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+t  3.200 inj  7.961 g Run rpm 1714.7 mod  1715 comb    NaN net   -0.9 lam 0.86 0.85 fuel  1.864 g/s air  55.8 kg/h map 0.26 isc 0.85 adv  12.5 pw  9.21 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1817 load 0.226 maf   176 R69 30 R2e D0 m15a 256 perload 10424
+   inj1 closed at 3.2034 s after 9.30 ms; rpm 1715 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+   inj4 closed at 3.2150 s after 9.20 ms; rpm 1714 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1818 1818
+   inj2 closed at 3.2267 s after 9.20 ms; rpm 1714 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj5 closed at 3.2384 s after 9.30 ms; rpm 1713 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1819
+   inj3 closed at 3.2500 s after 9.20 ms; rpm 1713 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1818 1818
+t  3.250 inj  8.064 g Run rpm 1713.0 mod  1713 comb    NaN net   -0.9 lam 0.86 0.85 fuel  1.863 g/s air  55.8 kg/h map 0.26 isc 0.85 adv  12.5 pw  9.23 ms | Rdc 40 ect   10 atmr1   2 lambse 0.570 fuelpw  1818 load 0.226 maf   176 R69 30 R2e D0 m15a 256 perload 10436
+   inj6 closed at 3.2617 s after 9.20 ms; rpm 1713 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1821 1821
+   inj1 closed at 3.2734 s after 9.20 ms; rpm 1712 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1819
+   inj4 closed at 3.2851 s after 9.30 ms; rpm 1712 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1819
+   inj2 closed at 3.2967 s after 9.20 ms; rpm 1712 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1819 1819
+t  3.300 inj  8.146 g Run rpm 1711.4 mod  1712 comb    NaN net   -0.8 lam 0.85 0.85 fuel  1.864 g/s air  55.7 kg/h map 0.26 isc 0.85 adv  12.5 pw  9.24 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1819 load 0.226 maf   176 R69 30 R2e D0 m15a 256 perload 10448
+   inj5 closed at 3.3084 s after 9.20 ms; rpm 1711 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj3 closed at 3.3201 s after 9.20 ms; rpm 1711 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1823 1823
+   inj6 closed at 3.3318 s after 9.20 ms; rpm 1711 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj1 closed at 3.3435 s after 9.20 ms; rpm 1711 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+t  3.350 inj  8.228 g Run rpm 1710.7 mod  1711 comb    NaN net   -0.4 lam 0.85 0.85 fuel  1.865 g/s air  55.7 kg/h map 0.26 isc 0.85 adv  12.7 pw  9.25 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1822 load 0.227 maf   176 R69 30 R2e D0 m15a 256 perload 10466
+   inj4 closed at 3.3552 s after 9.20 ms; rpm 1711 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj2 closed at 3.3669 s after 9.30 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj5 closed at 3.3786 s after 9.30 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1822 1822
+   inj3 closed at 3.3903 s after 9.30 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1822 1822
+t  3.400 inj  8.311 g Run rpm 1709.8 mod  1710 comb    NaN net   -0.4 lam 0.85 0.84 fuel  1.866 g/s air  55.7 kg/h map 0.26 isc 0.85 adv  12.7 pw  9.25 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1822 load 0.227 maf   176 R69 30 R2e D0 m15a 256 perload 10461
+   inj6 closed at 3.4020 s after 9.30 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj1 closed at 3.4136 s after 9.20 ms; rpm 1710 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1810 1810
+   inj4 closed at 3.4253 s after 9.20 ms; rpm 1709 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1813 1813
+   inj2 closed at 3.4370 s after 9.20 ms; rpm 1709 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj5 closed at 3.4487 s after 9.20 ms; rpm 1709 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+t  3.450 inj  8.413 g Run rpm 1708.9 mod  1709 comb    NaN net   -0.5 lam 0.85 0.84 fuel  1.862 g/s air  55.6 kg/h map 0.26 isc 0.84 adv  12.7 pw  9.24 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1814 load 0.225 maf   175 R69 30 R2e D0 m15a 256 perload 10393
+   inj3 closed at 3.4604 s after 9.20 ms; rpm 1709 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1814 1814
+   inj6 closed at 3.4721 s after 9.20 ms; rpm 1709 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj1 closed at 3.4838 s after 9.20 ms; rpm 1708 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj4 closed at 3.4955 s after 9.20 ms; rpm 1708 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+t  3.500 inj  8.495 g Run rpm 1708.0 mod  1708 comb    NaN net   -0.5 lam 0.84 0.84 fuel  1.855 g/s air  55.6 kg/h map 0.26 isc 0.84 adv  12.7 pw  9.21 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1814 load 0.226 maf   175 R69 30 R2e D0 m15a 256 perload 10417
+   inj2 closed at 3.5073 s after 9.30 ms; rpm 1708 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj5 closed at 3.5190 s after 9.20 ms; rpm 1708 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj3 closed at 3.5307 s after 9.20 ms; rpm 1707 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1815 1815
+   inj6 closed at 3.5424 s after 9.20 ms; rpm 1707 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+t  3.550 inj  8.577 g Run rpm 1706.9 mod  1707 comb    NaN net   -0.6 lam 0.84 0.84 fuel  1.855 g/s air  55.5 kg/h map 0.26 isc 0.84 adv  12.7 pw  9.21 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1814 load 0.226 maf   175 R69 30 R2e D0 m15a 256 perload 10425
+   inj1 closed at 3.5541 s after 9.20 ms; rpm 1707 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1814 1814
+   inj4 closed at 3.5658 s after 9.20 ms; rpm 1707 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+   inj2 closed at 3.5775 s after 9.20 ms; rpm 1706 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+   inj5 closed at 3.5893 s after 9.30 ms; rpm 1706 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1815 1815
+t  3.600 inj  8.659 g Run rpm 1705.8 mod  1706 comb    NaN net   -0.6 lam 0.84 0.83 fuel  1.854 g/s air  55.5 kg/h map 0.26 isc 0.84 adv  12.7 pw  9.22 ms | Rdc 40 ect   10 atmr1   2 lambse 0.570 fuelpw  1815 load 0.226 maf   175 R69 30 R2e D0 m15a 256 perload 10425
+   inj3 closed at 3.6010 s after 9.20 ms; rpm 1706 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1817 1817
+   inj6 closed at 3.6127 s after 9.20 ms; rpm 1706 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1816 1816
+   inj1 closed at 3.6244 s after 9.20 ms; rpm 1705 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1818 1818
+   inj4 closed at 3.6362 s after 9.30 ms; rpm 1705 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj2 closed at 3.6479 s after 9.20 ms; rpm 1705 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+t  3.650 inj  8.762 g Run rpm 1704.7 mod  1705 comb    NaN net   -0.6 lam 0.84 0.83 fuel  1.854 g/s air  55.4 kg/h map 0.26 isc 0.84 adv  12.7 pw  9.23 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1817 load 0.226 maf   175 R69 30 R2e D0 m15a 256 perload 10437
+   inj5 closed at 3.6596 s after 9.20 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj3 closed at 3.6714 s after 9.30 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1817 1817
+   inj6 closed at 3.6831 s after 9.20 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj1 closed at 3.6948 s after 9.20 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+t  3.700 inj  8.844 g Run rpm 1704.3 mod  1704 comb    NaN net    0.2 lam 0.83 0.83 fuel  1.855 g/s air  55.4 kg/h map 0.26 isc 0.84 adv  13.0 pw  9.23 ms | Rdc 60 ect   10 atmr1   2 lambse 0.570 fuelpw  1817 load 0.226 maf   175 R69 30 R2e F4 m15a 256 perload 10437
+   inj4 closed at 3.7066 s after 9.30 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj2 closed at 3.7183 s after 9.20 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1817 1817
+   inj5 closed at 3.7300 s after 9.20 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1678 1678
+   inj3 closed at 3.7411 s after 8.50 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1678 1678
+t  3.750 inj  8.925 g Run rpm 1704.1 mod  1704 comb    NaN net   -2.1 lam 0.83 0.83 fuel  1.855 g/s air  55.4 kg/h map 0.26 isc 0.84 adv  12.2 pw  9.22 ms | Rdc 60 ect   10 atmr1   3 lambse 0.617 fuelpw  1678 load 0.226 maf   173 R69 30 R2e D0 m15a 256 perload 10437
+   inj6 closed at 3.7528 s after 8.50 ms; rpm 1704 Re1 80 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1678 1678
+   inj1 closed at 3.7644 s after 8.40 ms; rpm 1703 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1649 1649
+   inj4 closed at 3.7762 s after 8.40 ms; rpm 1702 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1662 1662
+   inj2 closed at 3.7887 s after 8.50 ms; rpm 1701 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1664 1664
+t  3.800 inj  8.999 g Run rpm 1700.0 mod  1702 comb    NaN net   -2.2 lam 0.84 0.83 fuel  1.776 g/s air  55.1 kg/h map 0.25 isc 0.83 adv  12.2 pw  9.22 ms | Rdc 60 ect   10 atmr1   3 lambse 0.617 fuelpw  1664 load 0.224 maf   173 R69 31 R2e D0 m15a 256 perload 10350
+   inj5 closed at 3.8005 s after 8.50 ms; rpm 1700 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1664 1664
+   inj3 closed at 3.8122 s after 8.40 ms; rpm 1699 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1659 1659
+   inj6 closed at 3.8240 s after 8.50 ms; rpm 1698 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1654 1654
+   inj1 closed at 3.8357 s after 8.40 ms; rpm 1697 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1637 1637
+   inj4 closed at 3.8474 s after 8.30 ms; rpm 1696 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1639 1639
+t  3.850 inj  9.092 g Run rpm 1695.7 mod  1697 comb    NaN net   -2.3 lam 0.84 0.83 fuel  1.688 g/s air  54.9 kg/h map 0.25 isc 0.83 adv  12.2 pw  8.49 ms | Rdc 60 ect   11 atmr1   3 lambse 0.625 fuelpw  1639 load 0.223 maf   172 R69 31 R2e D0 m15a 256 perload 10320
+   inj2 closed at 3.8592 s after 8.30 ms; rpm 1695 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1637 1637
+   inj5 closed at 3.8710 s after 8.30 ms; rpm 1694 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1632 1632
+   inj3 closed at 3.8828 s after 8.30 ms; rpm 1693 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1628 1628
+   inj6 closed at 3.8946 s after 8.30 ms; rpm 1692 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1633 1633
+t  3.900 inj  9.165 g Run rpm 1691.1 mod  1695 comb    NaN net   -2.6 lam 0.83 0.83 fuel  1.672 g/s air  54.5 kg/h map 0.25 isc 0.82 adv  12.2 pw  8.44 ms | Rdc 60 ect   11 atmr1   3 lambse 0.625 fuelpw  1633 load 0.223 maf   171 R69 31 R2e F4 m15a 256 perload 10284
+   inj1 closed at 3.9065 s after 8.40 ms; rpm 1690 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1633 1633
+   inj4 closed at 3.9183 s after 8.40 ms; rpm 1690 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1619 1619
+   inj2 closed at 3.9301 s after 8.30 ms; rpm 1689 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1628 1628
+   inj5 closed at 3.9419 s after 8.30 ms; rpm 1688 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1627 1628
+t  3.950 inj  9.239 g Run rpm 1687.1 mod  1689 comb    NaN net   -2.1 lam 0.83 0.82 fuel  1.653 g/s air  54.2 kg/h map 0.25 isc 0.81 adv  12.5 pw  8.34 ms | Rdc 40 ect   11 atmr1   3 lambse 0.625 fuelpw  1627 load 0.222 maf   170 R69 31 R2e D0 m15a 256 perload 10259
+   inj3 closed at 3.9538 s after 8.30 ms; rpm 1687 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 40 fuelpw 1620 1620
+   inj6 closed at 3.9656 s after 8.30 ms; rpm 1686 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1616 1620
+   inj1 closed at 3.9774 s after 8.20 ms; rpm 1685 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1619 1616
+   inj4 closed at 3.9893 s after 8.20 ms; rpm 1684 Re1 A0 Re3 00 Re7 00 Raf 02 R2e D0 Rdc 60 fuelpw 1621 1619
+t  4.000 inj  9.311 g Run rpm 1683.2 mod  1685 comb    NaN net   -1.1 lam 0.83 0.82 fuel  1.642 g/s air  53.8 kg/h map 0.25 isc 0.81 adv  13.0 pw  8.31 ms | Rdc 60 ect   11 atmr1   3 lambse 0.625 fuelpw  1621 load 0.221 maf   169 R69 31 R2e D0 m15a 256 perload 10205
+-7 degC: caught Some(0.6690002); lowest 247 rpm at 0.67 s; stalled None; mode Run, 1683 rpm at the end
+test probe_cold ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.63s

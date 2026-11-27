@@ -1,0 +1,15 @@
+#  cargo test --test zz_vet1_cs probe_cl_window -- --nocapture
+1000 grids of 300 samples 0.1 s apart, each 0.1 ms after the last: 793 read 0 open, 184 read 1, 22 read 2, 1 more; the test's own grid reads 1
+1142 passes of the chain in 30 s (26.27 ms each); the chain at 0x898C read R25.6 clear 0 times
+R24.0 wot      open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+Reb.2 wrmego   open    91189 states = 0.06079 % of the time, 1142 windows, longest 7396 states (1479.2 us), pcs {576E, 576F, 5773, 5777, 788D, 7891, 7893, 7896, 88E8, 88ED, 88F0, 88F2}
+R25.6 chkair   open    28157 states = 0.01877 % of the time, 1142 windows, longest 1598 states (319.6 us), pcs {576E, 576F, 5773, 5777, 577C, 577E, 5781, 5784, A8DF, A8E3, A8E5, A8E8}
+R87.0          open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+Re1.1          open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+Re5.1          open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+Raf.5          open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+Re8.5          open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+R69.5 olflg    open        0 states = 0.00000 % of the time, 0 windows, longest 0 states (0.0 us), pcs {}
+any item open 0.07956 % of the time: 0.24 expected in 300 samples; P(none in 300) = 0.788
+test probe_cl_window ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 8.36s
