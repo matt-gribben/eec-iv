@@ -92,12 +92,14 @@ pub struct UserEngine {
     pub sliders: [f64; 5],
     /// Gear and dyno, when an engine was there to read them.
     pub gear_hold: Option<(u8, bool)>,
+    /// An automatic's lever position, when the engine has one.
+    pub lever: Option<usize>,
 }
 
 impl UserEngine {
     /// The user's values: the slider positions and the engine's gear and dyno.
     pub fn read(sliders: [f64; 5], e: Option<&EngineSim>) -> UserEngine {
-        UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)) }
+        UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)), lever: e.and_then(|e| e.gearbox.as_ref().map(|g| g.lever)) }
     }
 
     /// The engine command that hands the user's values back to `e`: only the controls whose
@@ -107,6 +109,9 @@ impl UserEngine {
         if let Some((gear, hold)) = self.gear_hold {
             s.gear = (gear != e.ctl.gear).then_some(gear);
             s.hold = (hold != e.ctl.hold_rpm).then_some(hold);
+        }
+        if let (Some(l), Some(gb)) = (self.lever, &e.gearbox) {
+            s.lever = (l != gb.lever).then(|| gb.def.lever.get(l).map(|p| p.name.clone())).flatten();
         }
         s
     }
@@ -269,9 +274,22 @@ pub const HSO_CHANNELS: usize = 10;
 /// Warm-up rates the Warm-up choice offers.
 pub const WARMUP_RATES: [f64; 4] = [1.0, 10.0, 60.0, 300.0];
 /// Gears the Gear choice offers.
-/// The gear choice's labels: neutral, then the linked vehicle's gears (neutral alone with none).
+/// The gear choice's labels: neutral, then the linked vehicle's gears (neutral alone with none);
+/// on an automatic, its lever positions as its transmission file names them.
 pub fn gear_labels(e: &EngineSim) -> Vec<String> {
+    if let Some(gb) = &e.gearbox {
+        return gb.def.lever.iter().map(|p| p.name.clone()).collect();
+    }
     std::iter::once("N".to_string()).chain((1..=e.cfg.gear_count()).map(|g| g.to_string())).collect()
+}
+
+/// The engine command the gear choice's option `ix` sends: the gear, or on an automatic the
+/// lever position.
+pub fn gear_choice_settings(e: &EngineSim, ix: usize) -> EngineSettings {
+    match &e.gearbox {
+        Some(gb) => EngineSettings { lever: gb.def.lever.get(ix).map(|p| p.name.clone()), ..EngineSettings::default() },
+        None => EngineSettings { gear: Some(ix as u8), ..EngineSettings::default() },
+    }
 }
 
 /// One engine slider: its id, label, range and the control value it shows.
@@ -384,8 +402,13 @@ pub fn engine(e: &EngineSim, scripted: bool) -> Vec<Ctl> {
     let mut v: Vec<Ctl> = EngineSlider::ALL.iter().map(|&s| engine_slider(e, s, scripted)).collect();
     v.extend(engine_switches(e).into_iter().map(|(id, _, on)| engine_switch(id, on, scripted)));
     let labels = gear_labels(e);
-    let gear = (e.ctl.gear as usize).min(labels.len() - 1);
-    v.push(engine_choice("gear", Some(gear), labels[gear].clone(), !e.ctl.hold_rpm, scripted));
+    // An automatic's lever moves on the dyno too (a car on rollers); a manual's gear does not.
+    let (gear, enabled) = match &e.gearbox {
+        Some(gb) => (gb.lever, true),
+        None => (e.ctl.gear as usize, !e.ctl.hold_rpm),
+    };
+    let gear = gear.min(labels.len() - 1);
+    v.push(engine_choice("gear", Some(gear), labels[gear].clone(), enabled, scripted));
     let rate = WARMUP_RATES.iter().position(|&r| r == e.ctl.warmup_rate);
     v.push(engine_choice("warmup", rate, format!("{}x", e.ctl.warmup_rate), true, scripted));
     let ign = IgnitionChoice::ALL.iter().position(|&i| i == e.ctl.ignition);
@@ -606,8 +629,8 @@ wait 1
     /// (no frame in between with the engine free) keeps the first values.
     #[test]
     fn the_users_slider_values_come_back_when_the_routine_lets_go() {
-        let user = UserEngine { sliders: [700.0, 5.0, 3.0, 10.0, 25.0], gear_hold: Some((0, false)) };
-        let routine = UserEngine { sliders: [1500.0, 30.0, 0.0, 0.0, 25.0], gear_hold: Some((3, true)) };
+        let user = UserEngine { sliders: [700.0, 5.0, 3.0, 10.0, 25.0], gear_hold: Some((0, false)), lever: None };
+        let routine = UserEngine { sliders: [1500.0, 30.0, 0.0, 0.0, 25.0], gear_hold: Some((3, true)), lever: None };
         let mut held = HeldControls::default();
         assert_eq!(held.track(false, || user), None, "free: nothing held");
         assert_eq!(held.track(true, || user), None, "taken: held");

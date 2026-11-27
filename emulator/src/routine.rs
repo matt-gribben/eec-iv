@@ -955,7 +955,7 @@ impl RoutineRun {
             Action::Lever(name) => {
                 if let Some(e) = host.engine() {
                     match crate::session::lever_index(e, name) {
-                        Ok(i) => e.ctl.lever = Some(i),
+                        Ok(i) => e.set_lever(i),
                         Err(why) => {
                             self.push(t, line, LogKind::Fail, why);
                             return false;

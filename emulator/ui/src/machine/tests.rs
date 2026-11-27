@@ -2721,10 +2721,10 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     assert!(num(value(&second, "Charge temp")) > 30.0);
     assert_eq!(value(&second, "Boost solenoid"), "100 %");
     // A Roots engine disables only the turbo's rows (and, since V4g, the downstream sensors' it has
-    // none of).
+    // none of, and since automatics T9 the automatic's on its manual car).
     let off: Vec<_> = first.iter().chain(&second).filter(|r| r.off.is_some()).map(|r| (r.label, r.off.unwrap())).collect();
-    use crate::panels::engine::{NO_DOWNSTREAM, NO_TURBO};
-    assert_eq!(off, [("λ 3/4", NO_DOWNSTREAM), ("EGO 3/4", NO_DOWNSTREAM), ("Turbo speed", NO_TURBO), ("Wastegate", NO_TURBO)]);
+    use crate::panels::engine::{NO_AUTOMATIC, NO_DOWNSTREAM, NO_TURBO};
+    assert_eq!(off, [("λ 3/4", NO_DOWNSTREAM), ("EGO 3/4", NO_DOWNSTREAM), ("Turbine speed", NO_AUTOMATIC), ("Lock-up", NO_AUTOMATIC), ("Turbo speed", NO_TURBO), ("Wastegate", NO_TURBO)]);
     assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "wastegate-shut"), "no wastegate switch on a blower");
     assert!(!crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, _)| id == "map-open"), "T4J1 reads no MAP sensor from the plant");
 }
@@ -2741,8 +2741,8 @@ fn a9l_boost_group_is_disabled() {
         assert_eq!((r.engine.as_str(), r.off), (crate::theme::NO_VALUE, Some(crate::panels::engine::NATURALLY_ASPIRATED)), "{l}");
     }
     // Rows that are not the charging parts are never disabled, but for the downstream sensors' (V4g:
-    // A9L has none).
-    assert_eq!(second.iter().chain(&first).filter(|r| r.off.is_some()).count(), 7 + 2);
+    // A9L has none) and an automatic's (T9: A9L's car is a manual).
+    assert_eq!(second.iter().chain(&first).filter(|r| r.off.is_some()).count(), 7 + 2 + 2);
     let map = &first.iter().find(|r| r.label == "MAP").unwrap().engine;
     assert!(map.ends_with("kPa") || map.ends_with("inHg"), "{map}");
 }
@@ -2781,4 +2781,33 @@ fn a_turbo_engine_panel_shows_the_turbo() {
     assert!(m.readings().is_some_and(|r| r.map_inhg.is_some_and(|v| v > 20.0) && r.boost_duty.is_some()), "ANTI's readings carry map and boost_duty");
     // ANTI's module reads its MAP from the plant ([plant] map_input, F2): the unplug switch.
     assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, label, on)| id == "map-open" && label == "MAP sensor unplugged" && !on));
+}
+
+/// Automatics T9: FTE1's car is an automatic: the Gear choice offers its lever positions (and
+/// stays usable on the dyno), choosing one sends the lever, Lock-up and Turbine speed are live
+/// readouts, and a routine stopped mid-run gives the lever back.
+#[test]
+fn an_automatic_gear_choice_is_its_lever() {
+    use eec_emu::session::EngineSettings;
+    let Some(rom) = member_rom("CDAN4-1ade4466", "FTE1") else { return };
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(rom).unwrap();
+    let e = m.engine().unwrap();
+    assert_eq!(crate::controls::gear_labels(e), ["P", "R", "N", "OD", "2", "1"]);
+    assert_eq!(crate::controls::gear_choice_settings(e, 3).lever.as_deref(), Some("OD"));
+    m.engine_command(EngineSettings { hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    let gear = crate::controls::engine(m.engine().unwrap(), false).into_iter().find(|c| c.id == "gear").unwrap();
+    assert!(matches!(gear.kind, crate::controls::Kind::Choice { index: Some(0), enabled: true }), "{:?}", gear.kind);
+    m.engine_command(crate::controls::gear_choice_settings(m.engine().unwrap(), 3), Origin::Ui).unwrap();
+    assert_eq!(m.engine().unwrap().gearbox.as_ref().unwrap().lever_name(), "OD");
+    let user = crate::controls::UserEngine::read([700.0, 0.0, 0.0, 0.0, 20.0], m.engine());
+    assert_eq!(user.lever, Some(3));
+    m.engine_command(EngineSettings { lever: Some("2".into()), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    assert_eq!(user.settings(m.engine().unwrap()).lever.as_deref(), Some("OD"), "handed back");
+    let (_, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
+    for l in ["Turbine speed", "Lock-up", "Gear"] {
+        assert_eq!(second.iter().find(|r| r.label == l).unwrap().off, None, "{l}");
+    }
+    assert_eq!(m.engine_command(EngineSettings { lever: Some("D".into()), ..EngineSettings::default() }, Origin::Ui).unwrap_err(), "lever \"D\": the 4r70w has P R N OD 2 1");
 }

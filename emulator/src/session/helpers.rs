@@ -229,7 +229,7 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
         e.ctl.gear = g;
     }
     if let Some(l) = lever {
-        e.ctl.lever = Some(l);
+        e.set_lever(l);
     }
     if let Some(h) = s.hold_speed {
         e.ctl.hold_speed = h;

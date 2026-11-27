@@ -1531,6 +1531,16 @@ impl EngineSim {
         self.boost_duty_override = duty;
     }
 
+    /// Moves an automatic's lever to position `i` (an index into its file's lever), at once for
+    /// the readouts and from the next step for the plant. Nothing without an automatic.
+    pub fn set_lever(&mut self, i: usize) {
+        if let Some(gb) = self.gearbox.as_mut() {
+            let i = i.min(gb.def.lever.len().saturating_sub(1));
+            gb.lever = i;
+            self.ctl.lever = Some(i);
+        }
+    }
+
     /// Hold an automatic's solenoids at `states` (in its file's solenoid order) and its lock-up
     /// solenoid at a duty 0-1, whatever the module drives (`None`: the pins again); a tester's
     /// output test, and for tests of the gearbox alone. Nothing without an automatic.

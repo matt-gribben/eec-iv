@@ -520,7 +520,9 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/panels/engine.rs
     ("veh.Throttle", "Throttle\nPedal position."),
     // emulator/ui/src/panels/engine.rs
-    ("veh.Gear", "Gear\nN neutral, 1-5."),
+    ("veh.Gear", "Gear\nN neutral, 1-5; on an automatic, the lever (P, R, N, D and the rest)."),
+    // emulator/ui/src/panels/engine.rs; docs/plans/automatics.md §2
+    ("veh.Lock-up", "Converter lock-up\nHow far the converter clutch is applied; at 100 % engine and turbine turn together."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Clutch", "Clutch engagement"),
     // emulator/ui/src/panels/engine.rs; 00-index/GLOSSARY.md (BOO)
@@ -607,7 +609,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("readout.λ 3/4", "Lambda after the catalyst, bank 1 / bank 2\nThe exhaust's, slowed by the catalyst's oxygen storage."),
     ("readout.EGO 3/4", "Downstream oxygen sensors\nEach bank's sensor after the catalyst, volts."),
     ("readout.EGR position", "EGR position\nThe EGR feedback input the plant drives, counts: closed, rising as the valve opens."),
-    ("readout.Gear", "Gear\nThe gear the vehicle is in; N is neutral."),
+    ("readout.Gear", "Gear\nThe gear the vehicle is in; N is neutral. On an automatic, the gear and the lever."),
+    ("readout.Turbine speed", "Turbine speed\nThe torque converter's output, rpm; below the engine while the converter slips."),
+    ("readout.Lock-up", "Converter lock-up\nHow far the converter clutch is applied; at 100 % engine and turbine turn together."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (ISC-BPA, 160 Hz duty)
     ("readout.ISC duty", "Idle speed control duty\nThe bypass air valve's duty cycle."),
     // 10-sources/pdfs/GUFB-strategy-book.txt ch.3 (EVR)
@@ -1470,6 +1474,7 @@ mod tests {
         ("Vehicle", "Throttle", "veh.Throttle"),
         ("Vehicle", "Gear", "veh.Gear"),
         ("Vehicle", "Clutch", "veh.Clutch"),
+        ("Vehicle", "Lock-up", "veh.Lock-up"),
         ("Vehicle", "Brake", "veh.Brake"),
         ("Vehicle", "RPM", "veh.RPM"),
         ("Vehicle", "Rollers", "veh.Rollers"),

@@ -405,7 +405,7 @@ impl EecApp {
         }
         // A choice the user owns: segments of `w` px; while a routine runs, its value.
         // `prefix.LABEL` is each option's definition, `about` the choice's.
-        let choice = |id: &'static str, prefix: &'static str, about: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(usize) -> EngineSettings, cx: &mut Context<EecApp>| -> AnyElement {
+        let choice = |id: &'static str, prefix: &'static str, about: &'static str, labels: Vec<String>, c: controls::Ctl, w: f32, set: fn(&EngineSim, usize) -> EngineSettings, cx: &mut Context<EecApp>| -> AnyElement {
             let n = labels.len();
             match c.kind {
                 Kind::Choice { index, enabled } => theme::segmented(
@@ -419,8 +419,8 @@ impl EecApp {
                     w,
                     cx.listener(move |this: &mut EecApp, ix: &usize, window, cx| {
                         let free = !this.routine_drives_engine();
-                        if free && this.machine.engine().is_some() {
-                            this.engine_ui(set(*ix));
+                        if let Some(s) = this.machine.engine().filter(|_| free).map(|e| set(e, *ix)) {
+                            this.engine_ui(s);
                         }
                         this.refocus(window, cx);
                         cx.notify();
@@ -433,7 +433,7 @@ impl EecApp {
         };
         let all = controls::engine(e, scripted);
         let find = |id: &str| all.iter().find(|c| c.id == id).cloned().unwrap_or_else(|| controls::engine_choice(id.to_string(), None, String::new(), false, scripted));
-        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::gear_labels(e), find("gear"), 22.0, |g| EngineSettings { gear: Some(g as u8), ..EngineSettings::default() }, cx);
+        let gear = choice("gear", "gear", glossary::text("veh.Gear"), controls::gear_labels(e), find("gear"), if e.gearbox.is_some() { 28.0 } else { 22.0 }, controls::gear_choice_settings, cx);
         let ignition = choice(
             "ignition",
             "ign",
@@ -441,10 +441,10 @@ impl EecApp {
             IgnitionChoice::ALL.iter().map(|&c| controls::ignition_label(c)).collect(),
             find("ignition"),
             52.0,
-            |i| EngineSettings { ignition: Some(IgnitionChoice::ALL[i]), ..EngineSettings::default() },
+            |_, i| EngineSettings { ignition: Some(IgnitionChoice::ALL[i]), ..EngineSettings::default() },
             cx,
         );
-        let warmup = choice("warmup", "warmup", glossary::text("veh.Warm-up"), controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |i| EngineSettings { warmup_rate: Some(controls::WARMUP_RATES[i]), ..EngineSettings::default() }, cx);
+        let warmup = choice("warmup", "warmup", glossary::text("veh.Warm-up"), controls::WARMUP_RATES.iter().map(|r| format!("{r}x")).collect(), find("warmup"), 40.0, |_, i| EngineSettings { warmup_rate: Some(controls::WARMUP_RATES[i]), ..EngineSettings::default() }, cx);
         let labelled = |label: &'static str, control: AnyElement| {
             h_flex()
                 .gap_2()
@@ -458,7 +458,11 @@ impl EecApp {
             .flex_none()
             .w(px(CONTROLS_W))
             .child(row(EngineSlider::Throttle, "Throttle", &|v| format!("{v:.0} %")))
-            .child(labelled("Gear", gear).child(div().id("clutch").font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0)).tooltip(theme::gloss("veh.Clutch"))))
+            .child(labelled("Gear", gear).child(match &e.gearbox {
+                // An automatic: the converter clutch in place of the driver's.
+                Some(gb) => div().id("clutch").font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Lock-up {:.0} %", gb.lock * 100.0)).tooltip(theme::gloss("veh.Lock-up")),
+                None => div().id("clutch").font_family(t.mono).text_color(muted).whitespace_nowrap().child(format!("Clutch {:.0} %", e.state.clutch * 100.0)).tooltip(theme::gloss("veh.Clutch")),
+            }))
             .child(row(EngineSlider::Brake, "Brake", &|v| format!("{v:.0} %")))
             .child(h_flex().w_full().children(main_switches))
             .child(theme::probe(row(EngineSlider::Rpm, "RPM", &|v| format!("{v:.0}")), "rpm-row"))
@@ -620,6 +624,20 @@ pub const NO_TURBO: &str = "This engine has a supercharger, not a turbo";
 pub const NO_DOWNSTREAM: &str = "No downstream oxygen sensors in this strategy's profile";
 pub const NO_EGR_FEEDBACK: &str = "No EGR position input in this strategy's profile";
 pub const NO_GEARS: &str = "No vehicle for this strategy: neutral only";
+pub const NO_AUTOMATIC: &str = "This vehicle has no automatic gearbox";
+
+/// The gear readout: a manual's gear (N for neutral), or an automatic's range with its lever
+/// position (`3 (OD)`, `P`).
+fn gear_shown(e: &EngineSim) -> String {
+    match &e.gearbox {
+        Some(gb) => {
+            let r = gb.range.name();
+            if r == gb.lever_name() { r } else { format!("{r} ({})", gb.lever_name()) }
+        }
+        None if e.ctl.gear == 0 => "N".to_string(),
+        None => e.ctl.gear.to_string(),
+    }
+}
 
 /// The readouts in two groups side by side: the rows the ECU also reads (Engine and ECU
 /// columns), then the engine's own (Engine column). With no engine (Manual, Bench) the engine's
@@ -694,7 +712,9 @@ pub fn readouts(e: Option<&EngineSim>, r: Option<&DashboardReadings>) -> (Vec<Re
         part("λ 3/4", &|e| e.state.lambda_post.iter().map(|&l| if l > 0.0 { format!("{l:.3}") } else { NO_VALUE.to_string() }).collect::<Vec<_>>().join(" / "), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
         part("EGO 3/4", &|e| format!("{} V", e.state.ego_post_v.iter().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(" / ")), e.filter(|e| e.cfg.ledger.engine().ad.ego3.is_none() && e.cfg.ledger.engine().ad.ego4.is_none()).map(|_| NO_DOWNSTREAM)),
         part("EGR position", &|e| format!("{}", e.evp_counts()), e.filter(|e| e.cfg.ledger.engine().ad.evp.is_none()).map(|_| NO_EGR_FEEDBACK)),
-        part("Gear", &|e| if e.ctl.gear == 0 { "N".to_string() } else { e.ctl.gear.to_string() }, e.filter(|e| e.cfg.gear_count() == 0).map(|_| NO_GEARS)),
+        part("Gear", &gear_shown, e.filter(|e| e.cfg.gear_count() == 0 && e.gearbox.is_none()).map(|_| NO_GEARS)),
+        part("Turbine speed", &|e| e.gearbox.as_ref().map_or_else(|| NO_VALUE.to_string(), |g| format!("{:.0} rpm", g.turbine_rpm)), e.filter(|e| e.gearbox.is_none()).map(|_| NO_AUTOMATIC)),
+        part("Lock-up", &|e| e.gearbox.as_ref().map_or_else(|| NO_VALUE.to_string(), |g| format!("{:.0} %", g.lock * 100.0)), e.filter(|e| e.gearbox.is_none()).map(|_| NO_AUTOMATIC)),
         own("ISC duty", &|e| format!("{:.0} %", e.out.isc_duty * 100.0)),
         own("EGR duty", &|e| format!("{:.0} %", e.out.evr_duty * 100.0)),
         own("Thermostat", &|e| format!("{:.0} % open", e.state.thermostat * 100.0)),
