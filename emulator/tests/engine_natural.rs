@@ -68,8 +68,13 @@ fn natural_breathing_is_unchanged() {
     // from 1000 rpm up, in seconds below, and each run's crank and hot idle are below it; was
     // A9L 0x6602603bb356806c, ANY1 0xc73fba083057f2ee, VET1 0x24aff032aeaa7d2a (Linux, the same
     // values the Docker pin gave on this tree before F1).
-    let runs = [
-        ("GUFB/roms/A9L.bin", 0x495a7b69693eda4au64),
+    // Per-OS pins (ROADMAP build order 6): the plant's floating point goes through the platform's
+    // libm, and macOS's rounds differently from Linux's, so each run has a Linux pin (the cloud
+    // sessions' and Docker's) and a macOS pin, picked by `target_os`; other systems check the
+    // Linux one. A macOS pin not yet recorded fails with the value to record, so a Mac re-pins
+    // natively and a Linux build is needed only for the Linux pin. Pins: (run, Linux, macOS).
+    let runs: [(&str, u64, Option<u64>); 3] = [
+        ("GUFB/roms/A9L.bin", 0x495a7b69693eda4a, None),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -78,16 +83,18 @@ fn natural_breathing_is_unchanged() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0xe2fa9af2212371c2),
-        ("50a1cbf8/roms/VET1.BIN", 0x8e2c343aced9ecbd),
+        ("58665f2f/roms/ANY1.bin", 0xe2fa9af2212371c2, None),
+        ("50a1cbf8/roms/VET1.BIN", 0x8e2c343aced9ecbd, None),
     ];
     let mut got = Vec::new();
-    for (rel, want) in runs {
+    for (rel, linux, macos) in runs {
         let Some(h) = run_hash(rel) else { return };
         eprintln!("{rel}: {h:#018x}");
-        got.push((rel, h, want));
+        got.push((rel, h, if cfg!(target_os = "macos") { macos } else { Some(linux) }));
     }
+    let unpinned: Vec<String> = got.iter().filter(|g| g.2.is_none()).map(|(rel, h, _)| format!("{rel}: {h:#018x}")).collect();
+    assert!(unpinned.is_empty(), "no pin recorded for this system ({}); record these values beside the Linux ones:\n{}", std::env::consts::OS, unpinned.join("\n"));
     for (rel, h, want) in got {
-        assert_eq!(h, want, "{rel}: the naturally aspirated plant changed");
+        assert_eq!(Some(h), want, "{rel}: the naturally aspirated plant changed");
     }
 }

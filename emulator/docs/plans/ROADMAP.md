@@ -54,7 +54,8 @@ Everything below is on `main`, except where marked.
   3. Not done: report item 5 of the FTE1 cold-start note, declaring FTE1's after-start tables
      (1:2B12, 1:2AC2, 1:2A72), the crank function 1:28A0, a `[phase]` after-start timer (0x1682)
      and the closed-loop delay 1:56C6.
-  `engine_natural` is pinned to Linux values (fails on macOS by design; re-pin in Docker, rust:1.91).
+  `engine_natural` pins a Linux and a macOS hash per run (2026-11-27); the macOS ones are not
+  recorded yet: the test fails on a Mac once, printing the three values to paste beside the Linux ones.
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
   architecture rule.
@@ -111,11 +112,9 @@ Everything below is on `main`, except where marked.
    - the library view (`library-view.md`);
    - the DCL scan-tool panel (no plan yet);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
-   - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27). Its pinned hashes are
-     Linux values (cloud sessions); macOS's libm rounds differently, so the test fails on a Mac at
-     every commit, and a re-pin today needs a Linux build in Docker. Pin a macOS value beside each
-     Linux one, picked by `cfg(target_os)`, so both pass and a Linux build is needed only when the
-     plant changes.
+   - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27): **built 2026-11-27** (a
+     Linux and a macOS pin per run, picked by `target_os`). Open: record the three macOS values on
+     a Mac (the test prints them on its first run there).
 
 **The AGENTS.md decoupling is interleaved** (owner decision): each build fixes the violations in
 the areas it touches, as step 1 assigns them. There is no separate refactor pass.
