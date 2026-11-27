@@ -2281,6 +2281,10 @@ impl EngineSim {
             gb.lever = ctl.lever.unwrap_or(gb.def.default_lever).min(gb.def.lever.len().saturating_sub(1));
             gb.output_rpm = self.speed_ms / radius * fd / rad;
             gb.select(ctl.throttle, dt);
+            // P locks the output shaft whatever the wheels were doing.
+            if gb.range == crate::gearbox::Range::Park {
+                gb.output_rpm = 0.0;
+            }
             gb.warm(s.ect_c, dt * ctl.warmup_rate.max(0.0));
             let total = gb.ratio * fd;
             let drives = gb.range.drives() && total > 0.0 && car.is_some();
@@ -2322,9 +2326,19 @@ impl EngineSim {
                     // Rollers: the road speed is the dyno's.
                     self.speed_ms = ctl.mph.max(0.0) / 2.23694;
                 } else if let Some(car) = &car {
-                    if gb.range == crate::gearbox::Range::Park && !moving {
-                        // The pawl holds a standing output; at speed it ratchets past the gear.
-                        self.speed_ms = 0.0;
+                    if gb.range == crate::gearbox::Range::Park {
+                        // The pawl locks the output shaft, and through it the driven wheels: a
+                        // moving car skids to a stand on them (sliding friction times the weight
+                        // on the driven axle), the brake slowing it on the other axle; a standing
+                        // one is held. Without the vehicle file's two values, locked wheels slow
+                        // it as the plant's full brake does.
+                        let g = car.mass_kg * 9.81;
+                        let skid = match (car.slide_friction, car.driven_axle_share) {
+                            (Some(mu), Some(share)) => mu * g * share + ctl.brake.clamp(0.0, 1.0) * g * 0.9 * (1.0 - share),
+                            _ => g * 0.9,
+                        };
+                        let aero = 0.5 * 1.2 * car.cda_m2 * v * v;
+                        self.speed_ms = if moving { (v - (skid + aero) / car.mass_kg * dt).max(0.0) } else { 0.0 };
                     } else {
                         // Power to the wheels loses the driveline's share; power back from them
                         // (engine braking) loses it the other way.
@@ -3279,18 +3293,18 @@ mod tests {
         assert_eq!(e.gearbox.as_ref().unwrap().range, crate::gearbox::Range::Forward(3));
         assert!(mid < output_rpm * 1.55 - 20.0 && mid > output_rpm + 20.0, "mid-shift {mid}");
         assert!((e.state.rpm - output_rpm).abs() < 15.0, "3rd: {} rpm, want {output_rpm}", e.state.rpm);
-        // P at 40 mph: the pawl ratchets past the gear and the car coasts; braked to a stand,
-        // the pawl holds it.
+        // P at 40 mph: the pawl locks the output (its speed reads nothing at once) and the car
+        // skids to a stand on the locked wheels, then stays there. This vehicle file gives no
+        // sliding friction or axle share, so locked wheels slow it as the full brake (0.9 g:
+        // 17.9 m/s in about 2 s).
         e.ctl.lever = def.lever_index("P");
         e.ctl.hold_speed = false;
         run(&mut cpu, &mut e, 0.5);
-        assert_eq!(e.gearbox.as_ref().unwrap().range, crate::gearbox::Range::Park);
-        assert!(e.state.mph > 30.0, "coasting: {}", e.state.mph);
-        e.ctl.brake = 1.0;
-        run(&mut cpu, &mut e, 10.0);
-        e.ctl.brake = 0.0;
-        run(&mut cpu, &mut e, 1.0);
-        assert_eq!(e.state.mph, 0.0, "held by the pawl");
+        let gb = e.gearbox.as_ref().unwrap();
+        assert_eq!((gb.range, gb.output_rpm), (crate::gearbox::Range::Park, 0.0));
+        assert!(e.state.mph < 32.0 && e.state.mph > 25.0, "skidding: {}", e.state.mph);
+        run(&mut cpu, &mut e, 3.0);
+        assert_eq!(e.state.mph, 0.0, "stopped and held by the pawl");
     }
 
     /// Review fixes: a solenoid reads its pin while the module has power and the key is on, and

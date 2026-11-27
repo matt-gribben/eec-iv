@@ -168,6 +168,18 @@ fn fte1_holds_on_the_brake_creeps_and_reverses() {
     routine(&mut s, "lever R\nwait 15\n");
     let gb = s.engine().unwrap().gearbox.as_ref().unwrap();
     assert!(gb.backward && gb.range.name() == "R", "backing in R: {:?}", (gb.backward, gb.range));
+    // P at speed: the pawl locks the output and the car skids to a stand on its locked rear
+    // wheels (0.7 x 45 % of its weight: about 3 m/s2), then stays there.
+    routine(&mut s, "lever OD\nthrottle 40\nwait 15\nthrottle 0\n");
+    let mph = s.engine().unwrap().state.mph;
+    assert!(mph > 15.0, "moving: {mph}");
+    routine(&mut s, "lever P\nwait 1\n");
+    let e = s.engine().unwrap();
+    assert_eq!(e.gearbox.as_ref().unwrap().output_rpm, 0.0);
+    assert!(e.state.mph < mph && e.state.mph > mph - 10.0, "skidding: {} from {mph}", e.state.mph);
+    routine(&mut s, "wait 10
+");
+    assert_eq!(s.engine().unwrap().state.mph, 0.0, "stopped and held");
     // A gear step on an automatic is refused, as an unknown lever position is.
     for step in ["gear 2\n", "lever D\n"] {
         let run = s.execute(Command::Routine { source: RoutineSource::Text(step.into()), max_seconds: Some(5.0) }).unwrap();

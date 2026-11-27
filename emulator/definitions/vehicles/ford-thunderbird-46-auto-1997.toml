@@ -15,11 +15,13 @@ efficiency   = { v = 0.90, label = "INFERENCE", src = "a torque-converter automa
 
 [wheels]
 radius             = { v = 0.341, unit = "m", label = "INFERENCE", src = "calc from S-GY-97's P215/70R15 on the 1997 LX: 215 x 0.70 = 150.5 mm sidewall + 190.5 mm, unloaded" }
+slide_friction      = { v = 0.7, label = "INFERENCE", src = "a locked tyre on dry asphalt: S-BAST-SKID gives 4 to 7.5 m/s2 (0.4-0.76 g) across published locked-wheel decelerations on asphalt; not measured for this car" }
 vss_pulses_per_mile = { v = 8000, label = "INFERENCE", src = "FTE1's speed word 0x12D6 = 103,783,776 / period reads mph x 256 with 8000 pulses per mile at its 900.9 kHz capture clock (fte1-transmission-v4r.md §3); not confirmed for the car" }
 
 [body]
 mass = { v = 1610, unit = "kg", label = "INFERENCE", src = "about 3,550 lb for a 1997 Thunderbird LX 4.6 (S-WTB10 gives 3,500-3,600 lb across the years); no driver or load" }
 cda  = { v = 0.65, unit = "m2", label = "INFERENCE", src = "a drag coefficient near 0.31 on about 2.1 m2 of frontal area; not measured" }
+driven_axle_share = { v = 0.45, label = "INFERENCE", src = "a front-engined rear-drive V8 coupe carries a little under half its weight on the rear axle; no published front/rear split found (S-KBB-97 gives the curb weight only, 3,561 lb)" }
 crr  = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the Mustang file; not measured" }
 
 [sources]
@@ -28,3 +30,5 @@ S-APP-97  = "https://autopartsprime.com/p/1997-ford-thunderbird-ring-and-pinion"
 S-FPD-96  = "https://www.fordpartsdeal.com/parts-list/1996-ford-thunderbird/driveline-axles/rear-axle-differential-propeller-shaft"
 S-GY-97   = "https://www.goodyear.com/en-us/vehicles/Ford/Thunderbird/1997/LX"
 S-WTB10   = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"
+S-BAST-SKID = "BASt (GIDAS-based) survey of braking deceleration: https://bast.opus.hbz-nrw.de/opus45-bast/files/638/15_Uhlenhof.pdf"
+S-KBB-97  = "https://www.kbb.com/ford/thunderbird/1997/specs"

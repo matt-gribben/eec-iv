@@ -1711,13 +1711,18 @@ pub struct VehicleDef {
     /// Road-speed sensor pulses per mile (`wheels.vss_pulses_per_mile`); `None` where the file
     /// gives none, and the plant then drives no VSS.
     pub vss_pulses_per_mile: Option<f64>,
+    /// The tyres' sliding friction on the road (`wheels.slide_friction`) and the share of the
+    /// car's weight on the driven axle (`body.driven_axle_share`): how hard locked driven wheels
+    /// (an automatic put in P at speed) slow the car. `None` where the file gives none.
+    pub slide_friction: Option<f64>,
+    pub driven_axle_share: Option<f64>,
     pub doc: Doc,
 }
 
 impl VehicleDef {
     pub const REQUIRED: [&'static str; 7] =
         ["driveline.gears", "driveline.final_drive", "driveline.efficiency", "wheels.radius", "body.mass", "body.cda", "body.crr"];
-    pub const OPTIONAL: [&'static str; 2] = ["wheels.vss_pulses_per_mile", "driveline.transmission"];
+    pub const OPTIONAL: [&'static str; 4] = ["wheels.vss_pulses_per_mile", "driveline.transmission", "wheels.slide_friction", "body.driven_axle_share"];
 
     /// Miles per hour per VSS hertz, where the file gives the sensor's pulses per mile.
     pub fn vss_mph_per_hz(&self) -> Option<f64> {
@@ -1780,6 +1785,14 @@ impl VehicleDef {
             cda_m2: n.positive("body.cda", "m2"),
             crr: n.num("body.crr", "1"),
             vss_pulses_per_mile: n.opt_positive("wheels.vss_pulses_per_mile", "1"),
+            slide_friction: n.opt_positive("wheels.slide_friction", "1"),
+            driven_axle_share: {
+                let s = n.opt_positive("body.driven_axle_share", "1");
+                if s.is_some_and(|s| s > 1.0) {
+                    n.pr.add("body.driven_axle_share", "a share of the weight, at most 1");
+                }
+                s
+            },
             doc: doc.clone(),
         };
         n.done(def)

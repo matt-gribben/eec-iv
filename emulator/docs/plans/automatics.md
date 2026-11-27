@@ -104,3 +104,8 @@ from the latched channel only.
   applied in 3rd and 4th: the 40 % that still slips in 3rd is not modelled), `a4ld.toml` (1-2 and
   2-3 hydraulic, 3-4 gated by its solenoid, on/off clutch). Shift curves, converters and manual
   ranges are INFERENCE where the note found nothing. No strategy is linked to them yet.
+- Park (owner, 2026-11-27): the pawl locks the output shaft, and through it the driven wheels, at
+  any speed. A moving car skids to a stand on them: sliding friction (`wheels.slide_friction`)
+  times the weight on the driven axle (`body.driven_axle_share`), the brake on the other axle;
+  without the two vehicle values locked wheels slow it as the plant's full brake does. The turbine
+  and the engine stay free (nothing is applied in the box).
