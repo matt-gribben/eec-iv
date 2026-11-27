@@ -233,10 +233,13 @@ fn any1_reaches_closed_loop_with_lambda_near_one() {
     let Some(rom) = image() else { return };
     for temp in [20.0, 88.0] {
         let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
-        host.engine.cfg.cold_fuel_loss = 0.0;
         let text = format!("ambient 20\nwarmup 1\nengine-temp {temp}\nhold 1000\nstart\nwait 4\n");
         let r = run_text(&mut host, &text, 30.0);
         assert_eq!((r.status, r.failed), (RunStatus::Finished, 0));
+        // The fuel delivered, not what burns: no port film. Named (cold-start plant, change 3): the
+        // film is turned off once the engine runs, not before the start: with no film a cold
+        // crank's fuel (many times stoichiometric) cannot burn, so the engine would never catch.
+        host.engine.cfg.fuel_film = None;
         for (rpm, throttle) in [(1000.0, 0.0), (2500.0, 0.2)] {
             host.engine.ctl.rpm = rpm;
             host.engine.ctl.throttle = throttle;

@@ -1272,6 +1272,50 @@ pub struct PlantDef {
     pub roots: Option<RootsDef>,
     /// A turbocharged engine's `[boost]` data (with `kind = "turbo"`).
     pub turbo: Option<TurboDef>,
+    /// `plant.fuel_vapour_share`, `plant.fuel_film_tau` and `plant.fuel_film_unburned`: the port
+    /// fuel film (all three or none). `None`: no film, every gram injected burns in the charge it
+    /// was injected for.
+    pub fuel_film: Option<FuelFilm>,
+    /// `plant.starter_stall_torque` and `plant.starter_free_rpm` (both or neither). `None`: the
+    /// engine has no starter, so it cannot be cranked.
+    pub starter: Option<Starter>,
+}
+
+/// The port fuel film (research fte1-cold-start-v4r.md section 5.3; Aquino's x-tau with a cold
+/// unburned share). Each curve runs against coolant temperature in kelvin (the file writes it in
+/// degC), linear between its points and held past its ends.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FuelFilm {
+    /// v(T): the share of the fuel arriving at the port that joins the charge drawn next, as
+    /// vapour; the rest wets the port wall (the film).
+    pub vapour_share: Curve,
+    /// tau(T): the film's time constant, s (its outflow is film mass / tau).
+    pub tau: Curve,
+    /// u(T): the share of the film's outflow that reaches the cylinder but does not burn.
+    pub unburned: Curve,
+}
+
+impl FuelFilm {
+    /// (v, tau, u) at coolant `c` degC.
+    pub fn at(&self, c: f64) -> (f64, f64, f64) {
+        let k = c + 273.15;
+        (self.vapour_share.eval(k).clamp(0.0, 1.0), self.tau.eval(k).max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
+    }
+}
+
+/// The starter as the crank sees it: a torque falling in a straight line from `stall_torque_nm`
+/// at rest to nothing at `free_rpm` (the speed past which its drive overruns), while engaged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Starter {
+    pub stall_torque_nm: f64,
+    pub free_rpm: f64,
+}
+
+impl Starter {
+    /// The torque at the crank at `rpm`, N·m.
+    pub fn torque(&self, rpm: f64) -> f64 {
+        (self.stall_torque_nm * (1.0 - rpm / self.free_rpm)).clamp(0.0, self.stall_torque_nm)
+    }
 }
 
 /// Where a sensor sits in the intake (`[boost] maf_at`, `act_at`).
@@ -1558,7 +1602,53 @@ impl PlantDef {
                 n.pr.add("boost.dump_open", "must be above boost.dump_shut");
             }
         }
+        // The port fuel film: three curves against coolant, all or none.
+        let film_paths = ["plant.fuel_vapour_share", "plant.fuel_film_tau", "plant.fuel_film_unburned"];
+        let given = film_paths.iter().filter(|p| doc.curve_def(p).is_some()).count();
+        let fuel_film = match given {
+            0 => None,
+            3 => {
+                let v = n.file_curve(film_paths[0], "K", "1");
+                let tau = n.file_curve(film_paths[1], "K", "s");
+                let u = n.file_curve(film_paths[2], "K", "1");
+                for (path, c, lo, lo_open) in [(film_paths[0], &v, 0.0, true), (film_paths[1], &tau, 0.0, true), (film_paths[2], &u, 0.0, false)] {
+                    let Some(c) = c else { continue };
+                    if c.y.iter().any(|&y| if lo_open { y <= lo } else { y < lo }) {
+                        n.pr.add(path, if lo_open { "must be positive" } else { "must not be negative" });
+                    }
+                }
+                for (path, c) in [(film_paths[0], &v), (film_paths[2], &u)] {
+                    if c.as_ref().is_some_and(|c| c.y.iter().any(|&y| y > 1.0)) {
+                        n.pr.add(path, "a share is at most 1");
+                    }
+                }
+                match (v, tau, u) {
+                    (Some(vapour_share), Some(tau), Some(unburned)) => Some(FuelFilm { vapour_share, tau, unburned }),
+                    _ => None,
+                }
+            }
+            _ => {
+                for p in film_paths.iter().filter(|p| doc.curve_def(p).is_none()) {
+                    n.pr.add(*p, "the fuel film needs all three curves (fuel_vapour_share, fuel_film_tau, fuel_film_unburned) or none");
+                }
+                None
+            }
+        };
+        // The starter: both values or neither.
+        let starter = match (doc.field("plant.starter_stall_torque").is_some(), doc.field("plant.starter_free_rpm").is_some()) {
+            (false, false) => None,
+            _ => {
+                let stall_torque_nm = n.positive("plant.starter_stall_torque", "N*m");
+                let free_rpm = n.verbatim("plant.starter_free_rpm", Some("rpm"));
+                if free_rpm <= 0.0 {
+                    n.pr.add("plant.starter_free_rpm", "must be positive");
+                }
+                Some(Starter { stall_torque_nm, free_rpm })
+            }
+        };
         n.done(PlantDef {
+            fuel_film,
+            starter,
             id: doc.id.clone(),
             firing_order,
             bank_of,

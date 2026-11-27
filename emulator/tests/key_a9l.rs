@@ -285,7 +285,9 @@ fn start_cranks_only_while_held() {
         low = low.min(e.state.vbat);
         if g.power.key() == KeyPosition::Start {
             assert_eq!(e.mode(), EngineMode::Crank);
-            assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+            // Named (cold-start plant, changes 3 and 4): the starter is a torque curve from the
+            // engine file, so the crank speed rises from rest rather than being pinned at 200.
+            assert!(e.state.rpm > 0.0, "the starter turns it at {} RPM", e.state.rpm);
         }
         assert!(g.since(t0) < 0.2, "START springs back");
     }
@@ -634,7 +636,9 @@ fn a_plant_swap_keeps_the_key() {
     swapped.set_supply(g.power.supply());
     assert_eq!(swapped.mode(), EngineMode::Crank, "START held cranks the new plant");
     g.run(&mut swapped, 0.2);
-    assert!(swapped.state.rpm >= swapped.cfg.crank_rpm);
+    // Named (cold-start plant, change 4): the starter's curve, not a pinned 200 RPM; Ford's
+    // cranking band is 140-220 RPM.
+    assert!(swapped.state.rpm > 140.0, "{} RPM", swapped.state.rpm);
     g.run(&mut swapped, 0.6);
     assert_eq!(swapped.mode(), EngineMode::Run);
     assert!(!swapped.state.starter_overrun, "not yet 1 s after Run");
@@ -671,7 +675,8 @@ fn start_held_cranks_an_engine_stopped_from_outside() {
     g.run(&mut e, 0.01);
     assert_eq!(g.power.key(), KeyPosition::Start);
     assert_eq!(e.mode(), EngineMode::Crank, "START held cranks the stopped engine");
-    assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+    // Named (cold-start plant, change 4): the starter's curve from rest, not a pinned 200 RPM.
+    assert!(e.state.rpm > 0.0, "the starter turns it at {} RPM", e.state.rpm);
     while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert_eq!(g.power.key(), KeyPosition::Start);
@@ -719,7 +724,8 @@ fn start_held_cranks_an_engine_that_stalls() {
     g.run(&mut e, 0.01);
     assert_eq!(g.power.key(), KeyPosition::Start);
     assert_eq!(e.mode(), EngineMode::Crank, "START held cranks the stalled engine (stall flag seen: {stalled})");
-    assert!(e.state.rpm >= e.cfg.crank_rpm, "the starter turns it at {} RPM", e.state.rpm);
+    // Named (cold-start plant, change 4): the starter's curve from rest, not a pinned 200 RPM.
+    assert!(e.state.rpm > 0.0, "the starter turns it at {} RPM", e.state.rpm);
     while e.mode() != EngineMode::Run {
         g.run(&mut e, 0.005);
         assert_eq!(g.power.key(), KeyPosition::Start);

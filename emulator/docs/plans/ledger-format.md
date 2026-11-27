@@ -974,14 +974,12 @@ but `fuel_in_sync`.
 - `injector_cylinders` gives the cylinders each injector signal feeds, in `inj1`…`injN` order
   (EDIS E4 S6). Absent, each feeds one. Present, it has one entry per injector ("engine needs
   plant.injector_cylinders with one entry per injector"), each 1-8 ("v is an array of cylinder
-  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it. With it the plant counts
-  every pulse (bank fire, EDIS E4 S7, smoothed in the S9 review): fuel per engine cycle on a
-  signal is its cylinders times its pulses' grams, each less its own dead time, weighted by a
-  triangle over the last cycle (0 as the pulse ends, 1 half a cycle later, 0 a cycle after it
-  ends) and doubled. With a pulse every half cycle or every quarter the weights add to one
-  cycle's worth at any phase, so the fuel does not jump as a pulse leaves the cycle, and each
-  pulse still counts for one cycle in all (`PulseLog::cycle_grams`). Without it
-  the plant takes each injector's latest pulse once per cycle. `EngineSim::fuelled_cylinders` is
+  counts 1-8, one per injector"). `EngineProfile.inj_cylinders` holds it. The plant gives each
+  signal that many intake ports and counts fuel by opening (cold-start plant, 2026-11-27,
+  engine-physics §4.4): every opening of the pin delivers its two-slope fuel, less one dead
+  time, into each of its ports as it flows, and each cylinder takes its port's fuel as its charge
+  at its intake point. So bank fire, a pulse on every PIP while cranking, a top-up and an
+  injector held open are one rule. `EngineSim::fuelled_cylinders` is
   the sum (or the signal count), and the session's `spark_only` compares it with the geometry's
   cylinders.
 - `isc_flow` is the idle-air valve's flow against its duty (VET1 profile review): at least two
@@ -2077,7 +2075,7 @@ is compiled in: the wrappers and generated items it names are deleted (§1.4, §
 | `EngineConfig::default()` (479-522): `io` | ledger `[plant]` and signals |
 | `EngineConfig::default()`: `maf_kgh_per_unit` 0.3168 | `function.maf.y_scale` |
 | `EngineConfig::default()`: `ego_inverted` | `[plant.inputs] ego_inverted` |
-| `EngineConfig::default()`: `geometry` (`v8_a9l`), `tfi`, `crank_rpm`, `ve`, `manifold_l`, `heat_capacity`, thermostat, `vss_mph_per_hz`, `baro_kpa`, `vbat_*`, `tp_closed`/`tp_wot`, `inertia`, gears and vehicle | Stays (EHV): EP1 moves `EngineConfig` to `definitions/` |
+| `EngineConfig::default()`: `geometry` (`v8_a9l`), `tfi`, `crank_rpm` (gone: the engine file's starter, engine-physics §6.1), `ve`, `manifold_l`, `heat_capacity`, thermostat, `vss_mph_per_hz`, `baro_kpa`, `vbat_*`, `tp_closed`/`tp_wot`, `inertia`, gears and vehicle | Stays (EHV): EP1 moves `EngineConfig` to `definitions/` |
 | `EngineConfig::default()`: injector slopes, breakpoint, `stoich` | Stays (EHV): the plant's injector and fuel. The strategy's own values are evidence (ALOSL/AHISL 0x901C/0x901E; `scalar.stoich`) for EP1. |
 | `EngineConfig::default()`: `max_rpm` 6400, `air_injection` and the other INFERENCE model constants | Stays (PM) |
 | `EngineSim.bench` (718, 796) | `A9lBench::from_profile(bench profile)` |
@@ -2461,6 +2459,14 @@ VET1, T4J1 and ANTI do; GUFB links its Mustang and ATAFF its Mondeo.
 - ANY1 (58665f2f) links `ford-cologne-4.0-ohv-1993` (FACT: the 4.0 of the 1993-94 Explorer and
   Ranger is the pushrod Cologne V6, `research/05-hardware-io/engine-4.0-ohv.md` §1).
 
+
+**The engine file's `[plant]`** holds the numbers the engine plant runs the engine on
+(engine-physics §6.1): displacement, injectors, thermostat, TP counts, stoich and RPM ceiling,
+and, optional, the starter (`starter_stall_torque`, `starter_free_rpm`: both or neither; without
+them the engine cannot be cranked) and the port fuel film (`[plant.fuel_vapour_share]`,
+`[plant.fuel_film_tau]`, `[plant.fuel_film_unburned]`: all three curves or none; without them
+every gram burns in the charge it was injected for). They are engine and fuel properties, not
+the strategy's: the same curves serve every strategy that runs the engine.
 
 **The plant's injectors.** An engine with a compiled row keeps that row's injectors. One without
 (the Duratec 2.5 V6 of RUTH) gives them in its file's `[injectors]`: `low_flow` and `flow`

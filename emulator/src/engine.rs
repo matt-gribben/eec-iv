@@ -41,10 +41,6 @@ fn isc_hso_window(sps: f64) -> u64 {
     (sps / 20.0) as u64
 }
 
-/// Ended pulses kept per injector signal for bank-fire fuel (more than one engine cycle's worth
-/// at any speed the strategies run: two scheduled pulses per cycle and their extra ones).
-const PULSES_KEPT: usize = 32;
-
 /// Physics step: 1 ms of emulated time.
 pub const STEP_STATES: u64 = 5_000;
 
@@ -314,8 +310,9 @@ pub struct EngineConfig {
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
     pub max_rpm: f64,
-    /// Starter speed.
-    pub crank_rpm: f64,
+    /// The starter (`[plant] starter_stall_torque`, `starter_free_rpm`); `None`: the engine file
+    /// gives none, so the engine cannot be cranked.
+    pub starter: Option<crate::defs::Starter>,
     /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
     pub ve: f64,
     /// Intake manifold volume (plenum and runners), litres. INFERENCE.
@@ -360,14 +357,12 @@ pub struct EngineConfig {
     pub air_injection: f64,
     /// Seconds of running before the heated EGO sensors switch. INFERENCE.
     pub ego_warmup_s: f64,
-    /// Cold fuel that does not burn (wets the port and cylinder walls, or leaves as unburned
-    /// hydrocarbons): this fraction at `cold_fuel_ref_c`, falling linearly to none at
-    /// `warm_fuel_c` (°C, coolant). It is why a cold engine needs the rich mixture the module
-    /// commands. INFERENCE: sized so the module's cold enrichment (Lambse about 0.65 at -7 °C and
-    /// 0.76 at 20 °C, at 1000 RPM) burns at about λ 0.93-0.96.
-    pub cold_fuel_loss: f64,
-    pub cold_fuel_ref_c: f64,
-    pub warm_fuel_c: f64,
+    /// The port fuel film (`[plant] fuel_vapour_share`, `fuel_film_tau`, `fuel_film_unburned`):
+    /// the share of each gram that reaches the next charge as vapour, the wall film's time
+    /// constant and the share of its outflow that does not burn, against coolant. It is why a
+    /// cold engine needs the rich mixture the module commands, and why its crank fuel is many
+    /// times stoichiometric. `None`: no film, every gram burns in the charge it was injected for.
+    pub fuel_film: Option<crate::defs::FuelFilm>,
     /// Combustion torque per gram of air per engine cycle at best spark and λ 0.9, N·m.
     /// INFERENCE: fuel energy (43 MJ/kg at 14.7:1) at 38 % indicated efficiency over 4π rad.
     pub torque_per_gram: f64,
@@ -467,7 +462,7 @@ impl EngineConfig {
             tfi: TfiParams::default(),
             ignition_from_calibration: true,
             max_rpm: k.max_rpm,
-            crank_rpm: 200.0,
+            starter: k.starter,
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
@@ -487,9 +482,7 @@ impl EngineConfig {
             ego_inverted: p.inputs.ego_inverted,
             air_injection: 0.35,
             ego_warmup_s: 15.0,
-            cold_fuel_loss: 0.3,
-            cold_fuel_ref_c: -7.0,
-            warm_fuel_c: 80.0,
+            fuel_film: k.fuel_film.clone(),
             torque_per_gram: 88.0,
             fmep_bar: (0.97, 0.15),
             inertia: 0.25,
@@ -504,8 +497,9 @@ impl EngineConfig {
 pub enum EngineMode {
     /// Key on, engine stopped: no PIP.
     Off,
-    /// Starter turning the engine at `crank_rpm`. With `auto_start`, it becomes `Run` once the
-    /// module has fired injectors and spark for at least half a second.
+    /// The starter engaged (`[plant] starter_*`): the engine turns at the speed where the starter
+    /// meets its losses, with whatever combustion adds. With `auto_start`, it becomes `Run` once
+    /// combustion takes it past the starter's free speed.
     Crank,
     /// Running. RPM comes from the torque balance (air, spark and fuel from the module against
     /// friction, pumping and the vehicle), or is held at the target with `hold_rpm`.
@@ -522,7 +516,7 @@ enum Cause {
     /// The key: Start engages the starter (and keeps cranking a stopped engine while held),
     /// leaving Start before the engine runs stops it, and losing the ignition stops combustion.
     Key,
-    /// The engine caught: Crank to Run once fuel and spark arrived (`auto_start`).
+    /// The engine caught: Crank to Run once combustion overruns the starter (`auto_start`).
     Caught,
     /// Run to Off below the stall speed.
     Stall,
@@ -617,8 +611,8 @@ pub struct EngineControls {
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
     pub signature_pip: bool,
-    /// Crank becomes Run by itself once fuel and spark arrive (injector pulses and coil
-    /// firings).
+    /// Crank becomes Run by itself once combustion takes the engine past the starter's free
+    /// speed. Off: a crank does not fire (the starter turns the engine and nothing burns).
     pub auto_start: bool,
     /// Ignition fault switches (spark output disconnected, open coils).
     pub faults: Faults,
@@ -1078,75 +1072,175 @@ pub struct EngineOutputs {
     pub evr_duty: f64,
 }
 
-/// One injector signal's pulses for bank-fire fuel (D12): a cursor on its HSO edge ring, the
-/// rising edge of the pulse in progress, and the pulses that ended, (clear state, grams), oldest
-/// first, at most [`PULSES_KEPT`].
-#[derive(Clone, Default)]
-struct PulseLog {
-    seen: u64,
-    rise: Option<u64>,
-    ended: VecDeque<(u64, f64)>,
+/// One opening of an injector: the pin's high segments merged where the gap between them is
+/// shorter than a quarter of the dead time, so its dead time is charged once. INFERENCE: the
+/// needle does not close in a gap that short (the swallowed-set gaps of overlapping pulses are
+/// a few timer ticks, about 0.1 ms on T4J1); in a longer one it does, and the module's own
+/// injector model charges every pulse its dead time (A9L's open loop at -7 °C and 5000 rpm runs
+/// gaps under its 0.91 ms dead time and delivers what it asks only so).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Opening {
+    /// The rising edge that opened it.
+    rise: u64,
+    /// The falling edge that closed it; `None` while it is open.
+    fall: Option<u64>,
+    /// Grams already credited to its ports.
+    credited: f64,
 }
 
-impl PulseLog {
-    /// A log that reads `ring` from now on; a pulse in progress keeps its rising edge.
-    fn at(ring: &HsoEdgeRing) -> PulseLog {
-        PulseLog { seen: ring.total(), rise: ring.iter().last().filter(|e| e.high).map(|e| e.state), ended: VecDeque::new() }
+/// What one injector signal's pin delivers (fuel by opening: research
+/// 05-hardware-io/boards/eec-v/fte1-cold-start-v4r.md section 5.2): a cursor on its HSO edge ring that reads
+/// each edge once, and the latest [`Opening`]. An opening delivers its two-slope fuel for its
+/// open time less one dead time as it flows, so whatever the rhythm (one pulse a cycle, a top-up,
+/// a pulse on every PIP while cranking, bank fire, an injector held open) every gram reaches the
+/// ports, once.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct InjectorReader {
+    /// The ring's edge count read so far.
+    seen: u64,
+    /// The latest opening.
+    latest: Option<Opening>,
+}
+
+impl InjectorReader {
+    /// A reader that takes `ring` from now on; an opening in progress keeps its rising edge, so
+    /// it is credited whole.
+    fn at(ring: &HsoEdgeRing) -> InjectorReader {
+        let latest = ring.iter().last().filter(|e| e.high).map(|e| Opening { rise: e.state, fall: None, credited: 0.0 });
+        InjectorReader { seen: ring.total(), latest }
     }
 
-    /// Reads the edges pushed since the last read, pairing each falling edge with the rising edge
-    /// before it, and logs each pulse's `grams` of its width in states. If the ring overwrote
-    /// edges not yet read, the step's `pulses` (the record's new clears) share its `high` states
-    /// evenly instead, ending at the record's latest clear, and this returns false.
-    fn read(&mut self, ring: &HsoEdgeRing, rec: &HsoPinRecord, pulses: u64, high: u64, grams: impl Fn(u64) -> f64) -> bool {
-        let new = ring.total().saturating_sub(self.seen);
-        self.seen = ring.total();
-        if new > HSO_EDGE_RING as u64 {
-            for _ in 0..pulses {
-                self.push(rec.last_clear, grams(high / pulses));
-            }
-            self.rise = ring.iter().last().filter(|e| e.high).map(|e| e.state);
-            return false;
-        }
-        let held = ring.total().min(HSO_EDGE_RING as u64);
-        for e in ring.iter().skip((held - new) as usize) {
-            if e.high {
-                self.rise = Some(e.state);
-            } else if let Some(r) = self.rise.take() {
-                self.push(e.state, grams(e.state.saturating_sub(r)));
-            }
-        }
-        true
+    /// Whether the ring overwrote edges this reader has not read.
+    fn lost(&self, ring: &HsoEdgeRing) -> bool {
+        ring.total().saturating_sub(self.seen) > HSO_EDGE_RING as u64
     }
 
-    fn push(&mut self, clear: u64, grams: f64) {
-        if self.ended.len() == PULSES_KEPT {
-            self.ended.pop_front();
-        }
-        self.ended.push_back((clear, grams));
-    }
-
-    /// Grams per engine cycle of `cycle` states at state `now`: the signal's fuel rate, each
-    /// pulse's grams weighted by a triangle over the last cycle (0 as it ends, 1 half a cycle
-    /// later, 0 again a cycle after it ends), times two. A pulse's weight changes smoothly as it
-    /// ages, so the result does not jump when the cycle's edge passes a pulse; with a pulse every
-    /// half cycle (bank fire, once per revolution) or every quarter, the weights add to exactly
-    /// two per cycle's worth at any phase. Each pulse counts for one cycle in all, so fuel is
-    /// kept over time, and a signal with no pulse for a cycle gives none (fuel cut). A lone
-    /// longer pulse peaks at twice its grams half a cycle after it ends, as if both pulses of
-    /// that cycle were as long (the mixture of the cylinders it feeds); a count of the cycle's
-    /// pulses would show it at once for a whole cycle.
-    fn cycle_grams(&self, now: u64, cycle: f64) -> f64 {
-        if !cycle.is_finite() || cycle <= 0.0 {
-            return 0.0;
-        }
-        let half = cycle / 2.0;
-        let weight = |clear: u64| {
-            let age = now.saturating_sub(clear) as f64;
-            (1.0 - (age - half).abs() / half).max(0.0)
+    /// The fuel the pin delivered up to state `t` and not yet credited, g. The edges up to `t` are
+    /// read in order: a rising edge less than `close` states after the latest opening closed opens
+    /// it again (one opening, one dead time), any other starts a new one. Each opening delivers
+    /// `grams(open time - dead)` (nothing inside its dead time), credited up to its close or `t`.
+    fn deliver(&mut self, ring: &HsoEdgeRing, t: u64, close: u64, sps: f64, dead: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
+        let credit = |o: &mut Opening, to: u64| {
+            let end = o.fall.map_or(to, |f| f.min(to));
+            let open = end.saturating_sub(o.rise) as f64 / sps - dead;
+            let g = if open > 0.0 { grams(open) } else { 0.0 };
+            // (A dead time that grew with a falling battery takes nothing back.)
+            let add = (g - o.credited).max(0.0);
+            o.credited = o.credited.max(g);
+            add
         };
-        2.0 * self.ended.iter().map(|&(t, g)| g * weight(t)).sum::<f64>()
+        let total = ring.total();
+        let held = total.min(HSO_EDGE_RING as u64);
+        let unread = total.saturating_sub(self.seen).min(held);
+        let mut sum = 0.0;
+        for e in ring.iter().skip((held - unread) as usize) {
+            if e.state > t {
+                break;
+            }
+            self.seen += 1;
+            if e.high {
+                match &mut self.latest {
+                    Some(o) if o.fall.is_some_and(|f| e.state.saturating_sub(f) < close) => o.fall = None,
+                    Some(o) if o.fall.is_none() => {}
+                    _ => self.latest = Some(Opening { rise: e.state, fall: None, credited: 0.0 }),
+                }
+            } else if let Some(o) = self.latest.as_mut().filter(|o| o.fall.is_none()) {
+                o.fall = Some(e.state);
+                sum += credit(o, e.state);
+            }
+        }
+        if let Some(o) = &mut self.latest {
+            sum += credit(o, t);
+        }
+        sum
     }
+}
+
+/// One cylinder's intake port (fte1-cold-start-v4r.md sections 5.2 and 5.3): the fuel its
+/// injector delivered since the cylinder last took a charge, the wall film, and what of both
+/// will burn in the next charge. Every opening of the injector adds its grams as it flows: the
+/// vapour share v joins the next charge, the rest wets the wall; the film flows out at film / tau
+/// while the crank turns, and of that outflow the share u reaches the cylinder unburned. Each
+/// intake event takes what is waiting as the charge. With no film (`[plant]` gives none) v is 1:
+/// every gram burns in the charge it was injected for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Port {
+    /// The injector signal feeding it (in `IoMap::inj_hso` order).
+    signal: usize,
+    /// Its bank on the fuel side.
+    bank: usize,
+    /// Fuel the injector delivered since the latest charge, g.
+    fuel: f64,
+    /// What will burn in the next charge, g: the vapour share of that fuel and the film's burning
+    /// outflow since the latest charge.
+    vapour: f64,
+    /// The wall film, g.
+    film: f64,
+    /// The machine state the film was last brought up to.
+    at: u64,
+    /// The latest charge: the fuel injected for it, and the fuel in it that burns, g.
+    charge: f64,
+    charge_vapour: f64,
+    /// It has drawn a charge with fuel in it since the crank last started turning.
+    fuelled: bool,
+}
+
+/// The film's (v, tau, u) for a step: the engine file's curves at the coolant, or with no film
+/// v = 1 (the film never fills).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct FilmNow {
+    v: f64,
+    tau: f64,
+    u: f64,
+}
+
+impl Port {
+    /// The film flows out up to state `t` (only while the crank turns: with no air through the
+    /// port, INFERENCE, the vapour stays where it is and the wall keeps its fuel).
+    fn flow(&mut self, t: u64, sps: f64, f: FilmNow, turning: bool) {
+        let dt = t.saturating_sub(self.at) as f64 / sps;
+        self.at = t;
+        if turning && self.film > 0.0 && dt > 0.0 {
+            let out = self.film * (1.0 - (-dt / f.tau).exp());
+            self.film -= out;
+            self.vapour += (1.0 - f.u) * out;
+        }
+    }
+
+    /// `g` grams arrive from the injector.
+    fn receive(&mut self, g: f64, f: FilmNow) {
+        self.fuel += g;
+        self.vapour += f.v * g;
+        self.film += (1.0 - f.v) * g;
+    }
+
+    /// The cylinder takes its charge.
+    fn draw(&mut self) {
+        self.charge = std::mem::take(&mut self.fuel);
+        self.charge_vapour = std::mem::take(&mut self.vapour);
+        self.fuelled |= self.charge > 0.0 || self.charge_vapour > 0.0;
+    }
+}
+
+/// The ports for `io` and the profile's `[plant] injector_cylinders` (one each without it): a
+/// signal feeding n cylinders is n injectors on one driver, each port receiving its pulse.
+fn ports_for(io: &IoMap, cylinders: Option<&[u8]>) -> Vec<Port> {
+    let fed = |i: usize| cylinders.and_then(|c| c.get(i)).map_or(1, |&n| n as usize);
+    (0..io.inj_hso.len()).flat_map(|i| std::iter::repeat_n(Port { signal: i, bank: io.injector_bank(i), ..Port::default() }, fed(i))).collect()
+}
+
+/// The crank angle in the 720° cycle (from cylinder event 0's TDC) at which port `p` takes its
+/// charge. INFERENCE: the ports are the cylinders in order (port p feeds cylinder p + 1: the
+/// injector signals are numbered inj1...injN, and a bank-fire signal's cylinders follow on), and
+/// the charge is taken at the end of its intake stroke, bottom dead centre 180° before its
+/// firing TDC; the format names neither the cylinder an injector feeds nor the valve timing,
+/// and the mixture is read per bank over whole cycles, so this places a pulse in one charge or
+/// the next, never changes how much fuel arrives.
+fn charge_deg(g: &EngineGeometry, p: usize) -> f64 {
+    let n = g.firing_order.len().max(1);
+    let cyl = (p % n) as u8 + 1;
+    let k = g.firing_order.iter().position(|&c| c == cyl).unwrap_or(p % n);
+    (g.tdc(k as u64) - 180.0).rem_euclid(720.0)
 }
 
 /// The richest mixture that still burns, λ (INFERENCE: about the rich flammability limit of
@@ -1154,17 +1248,17 @@ impl PulseLog {
 const RICH_BURN_LIMIT: f64 = 0.3;
 
 /// The share of the best torque a mixture of `lam` gives: best near λ 0.9, falling as the square
-/// either side; a misfire beyond λ 1.6 or below λ 0.5 (and nothing with no fuel). Once the engine
-/// is `running` past its catch, below λ 0.5 the burn instead falls in a straight line to nothing
-/// at [`RICH_BURN_LIMIT`] (INFERENCE: an over-rich charge in a warm running engine burns slowly
+/// either side; a misfire beyond λ 1.6 (and nothing with no fuel). Below λ 0.5 the burn falls in a
+/// straight line to nothing at [`RICH_BURN_LIMIT`] (INFERENCE: an over-rich charge burns slowly
 /// and partly rather than not at all), so a rich pulse or two costs torque, not the engine (EDIS
-/// E4 branch review: ANY1's KOER, where one rich pulse pair stalled the engine at idle). The
-/// catch keeps the hard limit.
-fn mixture_efficiency(lam: f64, running: bool) -> f64 {
+/// E4 branch review: ANY1's KOER, where one rich pulse pair stalled the engine at idle). `lam` is
+/// the burning (vapour) mixture, so this holds from the first firing (fte1-cold-start-v4r.md
+/// section 5.4: the hard limit at the catch was there while the plant judged the supplied fuel).
+fn mixture_efficiency(lam: f64) -> f64 {
     let peak = |l: f64| (1.0 - 1.2 * (l - 0.9).powi(2)).max(0.0);
     if (0.5..1.6).contains(&lam) {
         peak(lam)
-    } else if running && (RICH_BURN_LIMIT..0.5).contains(&lam) {
+    } else if (RICH_BURN_LIMIT..0.5).contains(&lam) {
         peak(0.5) * (lam - RICH_BURN_LIMIT) / (0.5 - RICH_BURN_LIMIT)
     } else {
         0.0
@@ -1275,8 +1369,6 @@ pub struct EngineSim {
     /// Bookkeeping for output measurement.
     seen_clears: [u64; 10],
     seen_high: [u64; 10],
-    fuel_since_crank: u64,
-    sparks_since_crank: u64,
     lso_last: u8,
     lso_since: u64,
     lso_high: [u64; 8],
@@ -1284,11 +1376,22 @@ pub struct EngineSim {
     /// The MAP wave's half period as last set, machine states (0: stopped).
     map_half: u64,
     attached: bool,
-    /// Fuel per engine cycle per bank (g), from each injector's latest pulse, or with
-    /// `[plant] injector_cylinders` from every pulse of the last cycle, weighted by its age.
+    /// Fuel per engine cycle per bank (g): the fuel injected for each of the bank's cylinders'
+    /// latest charges ([`Port`]).
     fuel_step: PerBank,
-    /// Bank-fire bookkeeping, one per injector signal (in `IoMap::inj_hso` order).
-    pulse_logs: Vec<PulseLog>,
+    /// Of it, what burns (g per engine cycle): the vapour in those charges, film included.
+    vapour_step: PerBank,
+    /// The share of each bank's cylinders that have drawn a fuelled charge since the crank
+    /// started turning.
+    fuelled_share: PerBank,
+    /// The latest step's combustion torque, N·m (the catch reads it).
+    combustion_nm: f64,
+    /// One reader per injector signal (in `IoMap::inj_hso` order).
+    inj_readers: Vec<InjectorReader>,
+    /// The intake ports, one per fuelled cylinder.
+    ports: Vec<Port>,
+    /// The machine state and crank angle the ports were last brought up to.
+    port_mark: (u64, f64),
     /// The DUCE's HLOS injector pin, which feeds every injector in HLOS (V4e).
     hlos_inj: HlosInjector,
     /// Steps at which an injector signal's edge ring had overwritten edges not yet read, so its
@@ -1442,8 +1545,6 @@ impl EngineSim {
             step_state: 0,
             seen_clears: [0; 10],
             seen_high: [0; 10],
-            fuel_since_crank: 0,
-            sparks_since_crank: 0,
             lso_last: 0,
             lso_since: 0,
             lso_high: [0; 8],
@@ -1451,7 +1552,13 @@ impl EngineSim {
             map_half: 0,
             attached: false,
             fuel_step: PerBank::new(banks),
-            pulse_logs: vec![PulseLog::default(); injectors],
+            vapour_step: PerBank::new(banks),
+            fuelled_share: PerBank::new(banks),
+            combustion_nm: 0.0,
+            inj_readers: vec![InjectorReader::default(); injectors],
+            // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
+            ports: ports_for(&cfg.io, cfg.ledger.engine().inj_cylinders.as_deref()),
+            port_mark: (0, 0.0),
             hlos_inj: HlosInjector { seen: vec![(0, 0); injectors], ..HlosInjector::default() },
             pulse_overruns: 0,
             am_on: false,
@@ -1536,10 +1643,20 @@ impl EngineSim {
         self.enter(EngineMode::Off, Cause::PowerLost);
         self.state.rpm = 0.0;
         self.rest_induction();
+        self.clear_ports();
         self.state.mode_s = 0.0;
         cpu.bus.periph.clear_hsi_schedule(self.profile().driven_hsi);
         self.cid_next = None;
         self.attached = false;
+    }
+
+    /// The intake ports empty: no fuel waiting, no film (the key went off, or the CPU was rebuilt).
+    /// INFERENCE: what a stopped engine's ports hold over a key cycle is not modelled; a key-on
+    /// prime then lays the first fuel.
+    fn clear_ports(&mut self) {
+        for port in &mut self.ports {
+            *port = Port { signal: port.signal, bank: port.bank, ..Port::default() };
+        }
     }
 
     /// A charged engine's pressures back to ambient (the engine stopped with the key: D9). Not in
@@ -1609,6 +1726,11 @@ impl EngineSim {
         self.state.mode
     }
 
+    /// The latest step's combustion torque, N·m (0 when nothing burns): what the catch reads.
+    pub fn combustion_nm(&self) -> f64 {
+        self.combustion_nm
+    }
+
     /// A host sets the mode (the session's `engine` command, a test). It changes as any other
     /// change does ([`EngineSim::enter`]); with the ignition off the next update stops the
     /// engine again.
@@ -1626,8 +1748,9 @@ impl EngineSim {
         self.enter(EngineMode::Off, Cause::Host);
     }
 
+    /// Crank, unless the engine runs or has no starter (its engine file gives none).
     fn crank_by(&mut self, cause: Cause) {
-        if self.state.mode != EngineMode::Run {
+        if self.state.mode != EngineMode::Run && self.cfg.starter.is_some() {
             self.enter(EngineMode::Crank, cause);
         }
     }
@@ -1636,14 +1759,11 @@ impl EngineSim {
     ///
     /// | Change | Cause | Also |
     /// |---|---|---|
-    /// | any → Crank | any | `mode_s` = 0 (the crank gate counts from the crank); `stalled` cleared (the starter turns) |
-    /// | Crank → Run | `Caught` | `mode_s` = 0 (the run time, and the starter's help after the catch, count from here) |
+    /// | any → Crank | any | `mode_s` = 0 (the crank time counts from the crank); `stalled` cleared (the starter turns) |
+    /// | Crank → Run | `Caught` | `mode_s` = 0 (the run time, and the stall rule's first second, count from here) |
     /// | Crank → Run | `Host` | nothing: the crank time carries on |
-    /// | Off → Run | any | nothing: `mode_s` carries on, so no starter help; a `stalled` engine stalls again at the next step |
+    /// | Off → Run | any | nothing: `mode_s` carries on; a `stalled` engine stalls again at the next step |
     /// | → Off | any | nothing (`key_off`, a rebuilt CPU and losing the ignition do their own work at the call) |
-    ///
-    /// The crank's fuel and spark counts are not reset here: they count from the last step that
-    /// was not cranking ([`EngineSim::run_mode`]), which includes the firings after that step.
     fn enter(&mut self, to: EngineMode, cause: Cause) {
         let s = &mut self.state;
         if s.mode == to {
@@ -1707,11 +1827,17 @@ impl EngineSim {
             self.seen_clears[ch] = p.hso_records[ch].clears;
             self.seen_high[ch] = p.hso_records[ch].high_states;
         }
-        for (log, &ch) in self.pulse_logs.iter_mut().zip(&self.cfg.io.inj_hso) {
-            *log = PulseLog::at(&p.hso_edges[ch as usize]);
+        for (reader, &ch) in self.inj_readers.iter_mut().zip(&self.cfg.io.inj_hso) {
+            *reader = InjectorReader::at(&p.hso_edges[ch as usize]);
         }
-        // The logs now follow the HSO channels: the next measurement attaches them to the HLOS
-        // pin again if it is the source.
+        // The ports keep their fuel and film (the engine is what it was); they are brought up
+        // from now.
+        self.port_mark = (p.states, self.crank.angle_at(p.states));
+        for port in &mut self.ports {
+            port.at = p.states;
+        }
+        // The readers now follow the HSO channels: the next measurement attaches them to the
+        // HLOS pin again if it is the source.
         self.hlos_inj.on = false;
         self.lso_last = p.lso;
         self.lso_since = p.states;
@@ -1823,7 +1949,8 @@ impl EngineSim {
     }
 
     /// The mode's part of a step: the key cranks a stopped engine, the mode time advances, a
-    /// crank that has fired catches, and RPM follows the starter or the dyno.
+    /// crank that combustion has taken past the starter catches, and a running engine on the dyno
+    /// follows its target.
     fn run_mode(&mut self, dt: f64) {
         // The key held in Start cranks a stopped engine, whatever stopped it (a stall, or a host
         // setting Off): the starter is turning, so the plant is cranking (build plan D19).
@@ -1833,19 +1960,16 @@ impl EngineSim {
         // An entry to Crank zeroed the mode time, so a crank set before this step counts `dt`.
         self.state.mode_s += dt;
         if self.state.mode == EngineMode::Crank {
-            let fired = self.fuel_since_crank > 0 && self.sparks_since_crank > 0;
-            if self.ctl.auto_start && fired && self.state.mode_s >= 0.5 {
+            // The catch (fte1-cold-start-v4r.md section 5.4): combustion has taken the engine past
+            // the starter's free speed, so the engine overruns it. (Without combustion the
+            // starter alone cannot get there.)
+            let overrun = self.cfg.starter.is_some_and(|st| self.state.rpm > st.free_rpm);
+            if self.ctl.auto_start && self.combustion_nm > 0.0 && overrun {
                 self.enter(EngineMode::Run, Cause::Caught);
             }
-        } else {
-            self.fuel_since_crank = 0;
-            self.sparks_since_crank = 0;
         }
         let s = &mut self.state;
-        if s.mode == EngineMode::Crank {
-            // The starter turns the engine at its own speed.
-            s.rpm = s.rpm.max(self.cfg.crank_rpm);
-        } else if self.ctl.hold_rpm {
+        if s.mode != EngineMode::Crank && self.ctl.hold_rpm {
             // Dyno: RPM follows the target at about 3,000 RPM/s; Off spins down the same way.
             let target = if s.mode == EngineMode::Run { self.ctl.rpm.clamp(0.0, self.cfg.max_rpm) } else { 0.0 };
             let rate = 3_000.0 * dt;
@@ -1854,7 +1978,7 @@ impl EngineSim {
                 s.rpm = 0.0;
             }
         }
-        // Otherwise `physics` integrates the torque balance.
+        // Otherwise (cranking too) `physics` integrates the torque balance.
     }
 
     /// The ignition's PIP edges and firings for the window to `end`. Each edge is scheduled
@@ -1911,7 +2035,6 @@ impl EngineSim {
         }
         for s in &self.ign_out.sparks {
             self.out.sparks += 1;
-            self.sparks_since_crank += 1;
             self.out.spark_adv = Some(s.adv_deg);
             self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);
             if let Some(slot) = self.cyl_spark.get_mut(s.cyl as usize - 1) {
@@ -1948,29 +2071,19 @@ impl EngineSim {
         let m = Moment { now, rpm: self.state.rpm, faults: self.ctl.faults, sps };
         self.ignition.measure(so, &self.crank, &self.cfg.geometry, m, &mut self.ign_out);
         self.apply_ignition(cpu);
-        // Injectors: each injector's pin is read as openings ([`openings`]): high segments
-        // merged where the gap between them is shorter than a quarter of the dead time (the
-        // needle does not close), each charged one dead time, at the injector's two-slope flow.
-        // Fuel per engine cycle is the latest closed opening's fuel while it is recent (closed
-        // within one and a half cycles), with the opening before it when the latest is a top-up
-        // out of the injector's rhythm (the same intake event), or nothing after that (fuel cut)
-        // ([`sequential_grams`]). Near static (an opening in the last cycle a whole cycle long or
-        // more: [`near_static`]) the fuel is instead what every opening delivered over the last
-        // cycle, which a near-continuous flow gives without flicker. One rule for a pulse a cycle,
-        // overlapping pulses (the next set swallowed while the pin is high), a top-up and an
-        // injector held open (boost B3 follow-up, after two reviews of the per-pulse rules).
-        // Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever ignition
-        // geometry is fitted.
-        //
-        // With `[plant] injector_cylinders` (bank fire, D12) every opening counts instead: fuel
-        // per engine cycle on a signal is its cylinders times its openings' fuel, weighted by the
-        // age of each close over the last cycle ([`bank_grams`]), so a change of RPM does not make
-        // the count of pulses in the cycle jump between one, two and three; near static (an
-        // opening half a cycle long or more), the last cycle's fuel, as above.
-        //
-        // With no edges held (a record written without them) or the engine stopped, the pulse
-        // records stand in, as before the openings: the latest pulse (with its top-up), or with
-        // `injector_cylinders` every pulse weighted by its age ([`PulseLog::cycle_grams`]).
+        // Injectors: fuel by opening, into the cylinders' ports (fte1-cold-start-v4r.md section
+        // 5.2). Each injector's pin is read edge by edge ([`InjectorReader`]): its openings (high
+        // segments merged across gaps shorter than a quarter of the dead time, where the needle
+        // does not close) deliver their two-slope fuel less one dead time as they flow, into the
+        // port of every cylinder the signal feeds (`[plant] injector_cylinders`, one without it).
+        // Each cylinder takes all its port holds as its charge at its intake event
+        // ([`charge_deg`]), by crank angle. Fuel per engine cycle on a bank is its cylinders'
+        // latest charges. So a pulse on every PIP while cranking, a top-up, bank fire, overlapping
+        // pulses and an injector held open are one rule, and every gram injected reaches one
+        // charge. Fuel counts while the crank turns: what the injectors deliver with the engine
+        // stopped, and what is left in the ports when it stops, is not tracked (as before the
+        // ports). Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever
+        // ignition geometry is fitted.
         let held = self.cfg.ledger.clone();
         let prof = held.engine();
         // HLOS (V4e): every injector follows the DUCE's HLOS pin instead of its own channel. On a
@@ -1989,25 +2102,28 @@ impl EngineSim {
                     self.seen_clears[ch as usize] = r.clears;
                     self.seen_high[ch as usize] = r.high_states;
                 }
-                self.pulse_logs[cyl] = PulseLog::at(ring);
+                self.inj_readers[cyl] = InjectorReader::at(ring);
             }
         }
         // A copy of the HLOS pin while it is the source (none otherwise: the ring is 512 bytes).
         let hlos_pin = if hlos { Some((self.hlos_inj.record, self.hlos_inj.ring, self.hlos_inj.high)) } else { None };
         let dead = prof.injector_dead_time(self.state.vbat);
+        let close = (dead / 4.0 * sps).max(0.0) as u64;
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
         // Injector duty: one engine cycle at speed (at most 1 s, a slow crank), 0.1 s stopped.
         let duty_window = if self.state.rpm > 0.0 { cycle.min(sps) } else { 0.1 * sps }.max(1.0) as u64;
         let mut inj_duty: f64 = 0.0;
-        self.fuel_step = PerBank::new(self.cfg.io.fuel_banks());
-        for (cyl, &ch) in self.cfg.io.inj_hso.iter().enumerate() {
-            let bank = self.cfg.io.injector_bank(cyl);
+        let cfg = &self.cfg;
+        let grams = |t: f64| cfg.injector_grams(t);
+        let turning = self.crank.turning();
+        let mut rings: Vec<&HsoEdgeRing> = Vec::with_capacity(cfg.io.inj_hso.len());
+        for (cyl, &ch) in cfg.io.inj_hso.iter().enumerate() {
             let ch = ch as usize;
             // The injector's source: its HSO channel, or the HLOS pin in HLOS.
-            let (r, ring, level) = match &hlos_pin {
-                Some((r, ring, level)) => (*r, ring, *level),
-                None => (p.hso_records[ch], &p.hso_edges[ch], p.hso_pins >> ch & 1 == 1),
+            let (r, ring) = match &hlos_pin {
+                Some((r, ring, _)) => (*r, ring),
+                None => (p.hso_records[ch], &p.hso_edges[ch]),
             };
             let (seen_clears, seen_high) = if hlos { self.hlos_inj.seen[cyl] } else { (self.seen_clears[ch], self.seen_high[ch]) };
             let pulses = r.clears - seen_clears;
@@ -2025,67 +2141,84 @@ impl EngineSim {
             open += high;
             let (pin_high, _) = ring.high_between(now.saturating_sub(duty_window), now);
             inj_duty = inj_duty.max((pin_high as f64 / duty_window as f64).min(1.0));
-            // The pin's openings (`None` with no edges held, or the engine stopped).
-            let ops = if self.state.rpm > 0.0 { openings(ring, (dead / 4.0 * sps).max(0.0) as u64) } else { None };
-            // Bank fire: `[plant] injector_cylinders`, or HLOS (every injector pulses on every PIP,
-            // each feeding its own cylinder).
-            let fed = match &prof.inj_cylinders {
-                Some(cylinders) => Some(cylinders[cyl] as f64),
-                None => hlos.then_some(1.0),
-            };
-            if let Some(fed) = fed {
-                let cfg = &self.cfg;
-                let grams = |width: u64| cfg.injector_grams((width as f64 / sps - dead).max(0.0));
-                let log = &mut self.pulse_logs[cyl];
-                if !log.read(ring, &r, pulses, high, grams) {
-                    self.pulse_overruns += 1;
-                }
-                let per_cycle = match &ops {
-                    Some(ops) => bank_grams(ops, now, cycle, sps, dead, cfg.injector_gps, &|t| cfg.injector_grams(t)),
-                    None => log.cycle_grams(now, cycle),
-                };
-                self.fuel_step[bank] += fed * per_cycle; // per engine cycle
-                continue;
-            }
-            // A pulse that came out of the injector's rhythm fed the same intake event as the one
-            // before it: a second pulse less than half a cycle after the main one, and less than
-            // half the gap between the main one and the pulse before that (VET1 in sequential sync
-            // tops a cylinder up so on a tip-in), adds to it rather than replacing it. Pulses that
-            // keep a steady rhythm (once a cycle, or the simultaneous pulses of a crank) count one
-            // at a time, as before.
-            let cfg = &self.cfg;
-            let log = &mut self.pulse_logs[cyl];
-            if !log.read(ring, &r, pulses, high, |width| cfg.injector_grams((width as f64 / sps - dead).max(0.0))) {
+            // Edges overwritten before they were read (not expected at 1 ms steps): the step's
+            // pulses from the record's totals, its high states shared evenly, and the reader
+            // starts again from the ring.
+            if self.inj_readers[cyl].lost(ring) {
                 self.pulse_overruns += 1;
+                let g = if pulses > 0 { pulses as f64 * grams((high as f64 / pulses as f64 / sps - dead).max(0.0)) } else { 0.0 };
+                for port in self.ports.iter_mut().filter(|port| port.signal == cyl) {
+                    port.fuel += g;
+                }
+                self.inj_readers[cyl] = InjectorReader::at(ring);
             }
-            if let Some(ops) = &ops {
-                let cfg = &self.cfg;
-                self.fuel_step[bank] += sequential_grams(ops, now, cycle, sps, dead, cfg.injector_gps, &|t| cfg.injector_grams(t)); // per engine cycle
-                continue;
+            rings.push(ring);
+        }
+        // The intake events since the ports were last brought up, in time order, each at the
+        // state its crank angle was reached (the angle runs linearly over the step).
+        let (from, theta_from) = self.port_mark;
+        let theta = self.crank.angle_at(now);
+        self.port_mark = (now, theta);
+        let mut events: Vec<(u64, usize)> = Vec::new();
+        if turning && theta > theta_from && now > from {
+            let span = (now - from) as f64 / (theta - theta_from);
+            for k in 0..self.ports.len() {
+                let phase = charge_deg(&cfg.geometry, k);
+                let mut x = phase + 720.0 * (((theta_from - phase) / 720.0).floor() + 1.0);
+                while x <= theta {
+                    events.push(((from as f64 + (x - theta_from) * span).round().min(now as f64) as u64, k));
+                    x += 720.0;
+                }
             }
-            let recent = r.clears > 0 && (now.saturating_sub(r.last_clear) as f64) < 1.5 * cycle;
-            // An injector held open for a whole cycle flows for the whole cycle: static, not cut.
-            // (Not reached in HLOS: its pin is read as bank fire above, `near_static` there.)
-            let held_open = level && (now.saturating_sub(r.last_set) as f64) >= cycle;
-            if held_open {
-                self.fuel_step[bank] += self.cfg.injector_grams((cycle / sps - dead).max(0.0)); // per engine cycle
-            } else if recent {
-                let grams = self.cfg.injector_grams((self.out.inj_pw_ms[cyl] * 1e-3 - dead).max(0.0));
-                let n = log.ended.len();
-                let topped_up = match (n >= 3).then(|| (log.ended[n - 1].0, log.ended[n - 2], log.ended[n - 3].0)) {
-                    Some((last, (main, main_grams), before)) if last == r.last_clear => {
-                        let gap = last.saturating_sub(main) as f64;
-                        let rhythm = main.saturating_sub(before) as f64;
-                        if gap < 0.5 * cycle && gap < 0.5 * rhythm { main_grams } else { 0.0 }
-                    }
-                    _ => 0.0,
-                };
-                self.fuel_step[bank] += grams + topped_up; // per engine cycle
+            events.sort_by_key(|&(t, _)| t);
+        }
+        // The film's values for this step, at the coolant.
+        let film = match &cfg.fuel_film {
+            Some(f) => {
+                let (v, tau, u) = f.at(self.state.ect_c);
+                FilmNow { v, tau, u }
+            }
+            None => FilmNow { v: 1.0, tau: 1.0, u: 0.0 },
+        };
+        let readers = &mut self.inj_readers;
+        let ports = &mut self.ports;
+        let mut bring = |s: usize, t: u64, ports: &mut Vec<Port>| {
+            let g = readers[s].deliver(rings[s], t, close, sps, dead, &grams);
+            for port in ports.iter_mut().filter(|port| port.signal == s) {
+                port.flow(t, sps, film, turning);
+                port.receive(g, film);
+            }
+        };
+        for (t, k) in events {
+            bring(ports[k].signal, t, ports);
+            ports[k].draw();
+        }
+        for s in 0..rings.len() {
+            bring(s, now, ports);
+        }
+        // A stopped crank draws nothing: the fuel and film stay in the ports (a key-on prime
+        // waits for the first intake), the charges and the fuelled cylinders start again.
+        if !turning {
+            ports.iter_mut().for_each(|port| (port.charge, port.charge_vapour, port.fuelled) = (0.0, 0.0, false));
+        }
+        let banks = cfg.io.fuel_banks();
+        self.fuel_step = PerBank::new(banks);
+        self.vapour_step = PerBank::new(banks);
+        self.fuelled_share = PerBank::new(banks);
+        let mut cylinders = PerBank::new(banks);
+        for port in ports.iter() {
+            self.fuel_step[port.bank] += port.charge; // per engine cycle
+            self.vapour_step[port.bank] += port.charge_vapour;
+            self.fuelled_share[port.bank] += if port.fuelled { 1.0 } else { 0.0 };
+            cylinders[port.bank] += 1.0;
+        }
+        for b in 0..banks {
+            if cylinders[b] > 0.0 {
+                self.fuelled_share[b] /= cylinders[b];
             }
         }
         self.out.inj_open_states = open;
         self.out.inj_duty = inj_duty;
-        self.fuel_since_crank += open;
         let (lso, bidi) = (p.lso, p.bidir_out);
         // LSO duty cycles over the step, then smoothed (tau 0.1 s).
         self.lso_account(now, lso);
@@ -2185,8 +2318,13 @@ impl EngineSim {
                 // Bounded at λ 0.5 (the plant's rich limit): prime pulses over a cranking trickle
                 // of air would otherwise swell the exhaust's mass.
                 let fuel_air = if air_gps > 1e-6 { (s.fuel_gps / air_gps).clamp(0.0, 2.0 / cfg.stoich) } else { 1.0 / cfg.stoich };
-                // Only a firing engine burns its fuel (cranking or the key off: none).
-                let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
+                // Only a firing engine burns its fuel (the key off, or a crank that does not fire:
+                // none).
+                let firing = match s.mode {
+                    EngineMode::Run => ctl.supply.key.ignition(),
+                    EngineMode::Crank => ctl.supply.key.ignition() && ctl.auto_start,
+                    EngineMode::Off => false,
+                };
                 let burn = if firing { (fuel_air * cfg.stoich).min(1.0) } else { 0.0 };
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
@@ -2207,16 +2345,20 @@ impl EngineSim {
             s.lambda_post = PerBank::new(banks);
             s.ego_post_v = PerBank::new(banks);
         }
+        // `fuel_bank_gps` is what burns (the vapour in the charges, [`Port`]); `fuel_gps` what was
+        // injected for them. The mixture is read over the cylinders that have drawn a fuelled
+        // charge (a bank's first charges against its own cylinders' air, not the whole bank's).
+        let mut injected = 0.0;
         for b in 0..banks {
-            self.fuel_bank_gps[b] = if running { self.fuel_step.bank_or_last(b) / cycle_s } else { 0.0 };
+            self.fuel_bank_gps[b] = if running { self.vapour_step.bank_or_last(b) / cycle_s } else { 0.0 };
+            injected += if running { self.fuel_step.bank_or_last(b) / cycle_s } else { 0.0 };
         }
-        s.fuel_gps = self.fuel_bank_gps.iter().sum();
+        s.fuel_gps = injected;
         let air_bank_gps = s.cyl_air_kgh / 3.6 / banks as f64;
-        let cold = ((cfg.warm_fuel_c - s.ect_c) / (cfg.warm_fuel_c - cfg.cold_fuel_ref_c)).clamp(0.0, 1.0);
-        let burned = 1.0 - cfg.cold_fuel_loss * cold;
         for b in 0..banks {
-            s.lambda[b] = if running && self.fuel_bank_gps[b] > 1e-4 {
-                (air_bank_gps / (self.fuel_bank_gps[b] * burned * cfg.stoich)).min(4.0)
+            let share = self.fuelled_share.bank_or_last(b);
+            s.lambda[b] = if running && share > 0.0 && self.fuel_bank_gps[b] > 1e-4 {
+                (air_bank_gps * share / (self.fuel_bank_gps[b] * cfg.stoich)).min(4.0)
             } else {
                 0.0
             };
@@ -2263,9 +2405,12 @@ impl EngineSim {
             }
         }
 
-        // Torque and motion (not while cranking or on the dyno).
+        // Torque and motion (not on the dyno). The mixture is the banks' whose cylinders have drawn
+        // fuel; the cylinders that have not yet give nothing.
         let now = self.step_state;
-        let lam = s.lambda.mean();
+        let fuelled: Vec<usize> = (0..banks).filter(|&b| self.fuelled_share.bank_or_last(b) > 0.0).collect();
+        let lam = if fuelled.is_empty() { 0.0 } else { fuelled.iter().map(|&b| s.lambda[b]).sum::<f64>() / fuelled.len() as f64 };
+        let fuelled_share = (0..banks).map(|b| self.fuelled_share.bank_or_last(b)).sum::<f64>() / banks as f64;
         let air_g_cycle = s.cyl_air_kgh / 3.6 * 120.0 / s.rpm.max(50.0);
         // Spark: MBT about 25° at full load, 40° at high vacuum; efficiency falls off either side.
         // Each firing counts at its own advance: the efficiency is the mean over the latest
@@ -2292,10 +2437,15 @@ impl EngineSim {
             }
             _ => 0.0,
         };
-        // A rich charge burns partly once the engine is past its catch (after the stall rule's 1 s).
-        let f_lambda = mixture_efficiency(lam, s.mode_s > 1.0);
-        // Combustion needs the ignition and injector supply the key gives.
-        let firing = s.mode == EngineMode::Run && ctl.supply.key.ignition();
+        // The burning (vapour) mixture, from the first firing.
+        let f_lambda = mixture_efficiency(lam) * fuelled_share;
+        // Combustion needs the ignition and injector supply the key gives, cranking or running (a
+        // crank held by `auto_start` off does not fire).
+        let firing = match s.mode {
+            EngineMode::Run => ctl.supply.key.ignition(),
+            EngineMode::Crank => ctl.supply.key.ignition() && ctl.auto_start,
+            EngineMode::Off => false,
+        };
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
         let mut loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
@@ -2305,7 +2455,16 @@ impl EngineSim {
             loss += b.drive_torque_nm;
         }
         s.torque_nm = combustion - loss;
-        let free = s.mode != EngineMode::Crank && !ctl.hold_rpm;
+        self.combustion_nm = combustion;
+        // The starter: engaged while cranking (whatever started the crank) and while the key holds
+        // Start; it gives nothing past its free speed (its drive overruns).
+        let engaged = s.mode == EngineMode::Crank || ctl.supply.key.starter();
+        let starter = match cfg.starter {
+            Some(st) if engaged => st.torque(s.rpm),
+            _ => 0.0,
+        };
+        // The dyno holds a running engine; a crank always follows its torque balance.
+        let free = s.mode == EngineMode::Crank || !ctl.hold_rpm;
         let w_e = s.rpm * std::f64::consts::PI / 30.0;
         if let Some(gb) = self.gearbox.as_mut() {
             // An automatic (automatics plan §2): the lever and the module's solenoids pick the
@@ -2346,8 +2505,6 @@ impl EngineSim {
                 _ => (f64::INFINITY, 0.0),
             };
             if free {
-                let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
-                let starter = if engaged && s.rpm < 500.0 { 80.0 } else { 0.0 };
                 let net = combustion + starter - loss;
                 let (load, into) = gb.couple(s.rpm, net, cfg.inertia, out_inertia, out_load, dt);
                 let w = (w_e + (net - load) / cfg.inertia * dt).max(0.0);
@@ -2355,7 +2512,7 @@ impl EngineSim {
                 if s.rpm < 1.0 && combustion == 0.0 {
                     s.rpm = 0.0;
                 }
-                if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
+                if firing && s.mode == EngineMode::Run && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
                     s.stalled = true;
                 }
                 if ctl.hold_speed {
@@ -2398,7 +2555,8 @@ impl EngineSim {
             let car = cfg.vehicle.clone();
             let wheel_radius = car.as_ref().map_or(1.0, |v| v.wheel_radius_m);
             // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
-            if ratio == 0.0 || !free {
+            // Cranking, the clutch is held down (INFERENCE: as the clutch interlock asks).
+            if ratio == 0.0 || !free || s.mode == EngineMode::Crank {
                 s.clutch = 0.0;
             } else {
                 let slip = w_e - self.speed_ms / wheel_radius * ratio;
@@ -2408,16 +2566,12 @@ impl EngineSim {
             let w_wheel_e = self.speed_ms / wheel_radius * ratio;
             let t_clutch = if ratio > 0.0 { (30.0 * (w_e - w_wheel_e)).clamp(-600.0 * s.clutch, 600.0 * s.clutch) } else { 0.0 };
             if free {
-                // The starter helps for the first moments after the engine catches, and whenever the
-                // key holds Start (it overruns once the engine pulls past 500 RPM).
-                let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
-                let starter = if engaged && s.rpm < 500.0 { 80.0 } else { 0.0 };
                 let w = (w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt).max(0.0);
                 s.rpm = (w * 30.0 / std::f64::consts::PI).min(cfg.max_rpm);
                 if s.rpm < 1.0 && combustion == 0.0 {
                     s.rpm = 0.0;
                 }
-                if firing && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
+                if firing && s.mode == EngineMode::Run && s.mode_s > 1.0 && s.rpm < cfg.stall_rpm {
                     s.stalled = true;
                 }
                 // Vehicle: clutch torque through the gearbox against drag, rolling and the brake. With
@@ -2705,6 +2859,7 @@ impl InputModel for EngineSim {
                 self.enter(EngineMode::Off, Cause::PowerLost);
                 self.state.rpm = 0.0;
                 self.rest_induction();
+                self.clear_ports();
             }
             self.attach(cpu);
         }
@@ -2762,8 +2917,9 @@ impl InputModel for EngineSim {
         self.state.mode == EngineMode::Run
     }
 
+    /// Only an engine whose file gives a starter can be cranked.
     fn can_crank(&self) -> bool {
-        true
+        self.cfg.starter.is_some()
     }
 
     /// The module's power-on reset with the engine attached: the output bookkeeping is lined up
@@ -2853,133 +3009,6 @@ impl DashboardReadings {
     }
 }
 
-/// One opening of an injector: the pin's high segments merged where the gap between them is
-/// shorter than a quarter of the dead time, so its dead time is charged once. INFERENCE: the
-/// needle does not close in a gap that short (the swallowed-set gaps of overlapping pulses are
-/// a few timer ticks, about 0.1 ms on T4J1); in a longer one it does, and the module's own
-/// injector model charges every pulse its dead time (A9L's open loop at -7 °C and 5000 rpm runs
-/// gaps under its 0.91 ms dead time and delivers what it asks only so).
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Opening {
-    /// The rising edge that opened it; `None` when the ring no longer holds it (open since before
-    /// the oldest held edge).
-    rise: Option<u64>,
-    /// The falling edge that closed it; `None` while it is open.
-    fall: Option<u64>,
-}
-
-/// The openings of one injector pin from its edges, oldest first; `None` when the ring holds no
-/// edge at all (a record written without its edges).
-fn openings(ring: &crate::periph::HsoEdgeRing, close: u64) -> Option<Vec<Opening>> {
-    if ring.total() == 0 {
-        return None;
-    }
-    let mut out: Vec<Opening> = Vec::new();
-    let mut open: Option<Option<u64>> = None;
-    for (i, e) in ring.iter().enumerate() {
-        if i == 0 && !ring.complete() && !e.high {
-            out.push(Opening { rise: None, fall: Some(e.state) });
-            continue;
-        }
-        if e.high {
-            if open.is_none() {
-                match out.last() {
-                    Some(&Opening { rise, fall: Some(f) }) if e.state.saturating_sub(f) < close => {
-                        out.pop();
-                        open = Some(rise);
-                    }
-                    _ => open = Some(Some(e.state)),
-                }
-            }
-        } else if let Some(rise) = open.take() {
-            out.push(Opening { rise, fall: Some(e.state) });
-        }
-    }
-    if let Some(rise) = open {
-        out.push(Opening { rise, fall: None });
-    }
-    Some(out)
-}
-
-/// What one opening delivered in the last `cycle` states before `now`, g: its two-slope fuel
-/// over its part of the window, measured from its own opening (no dead time inside it), or the
-/// static flow for an opening whose start the ring no longer holds.
-fn last_cycle_grams(o: &Opening, now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
-    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
-    let end = o.fall.unwrap_or(now).min(now);
-    let from = now as f64 - cycle;
-    match o.rise {
-        Some(r) => {
-            let (a, b) = ((from - r as f64).max(0.0), end.saturating_sub(r) as f64);
-            if b <= a { 0.0 } else { g(b / sps - dead) - g(a / sps - dead) }
-        }
-        None => static_gps * ((end as f64 - from).max(0.0) / sps),
-    }
-}
-
-/// Whether the injector is running near static: an opening in the last cycle at least `period`
-/// states long (the spacing of its pulses), or one whose start the ring no longer holds. Then its
-/// fuel is a near-continuous flow, which the last cycle's window reads without flicker, and the
-/// pulse rules (a pulse's grams standing for its cycle) no longer describe it.
-fn near_static(ops: &[Opening], now: u64, cycle: f64, period: f64) -> bool {
-    let from = now as f64 - cycle;
-    ops.iter().any(|o| o.fall.is_none_or(|f| f as f64 > from) && o.rise.is_none_or(|r| (o.fall.unwrap_or(now).saturating_sub(r)) as f64 >= period))
-}
-
-/// What an injector's openings deliver per engine cycle of `cycle` states at `now`, g (the
-/// sequential rule: one injector, one intake event a cycle). Near static ([`near_static`] with a
-/// period of one cycle), the fuel every opening delivered over the last cycle. Otherwise the
-/// latest closed opening's fuel, its open time less one dead time at the two-slope flow
-/// (`grams`), stands for the cycle while it is recent (closed within one and a half cycles), plus
-/// the opening before it when the latest is a top-up out of rhythm (the same intake event);
-/// nothing after that (fuel cut).
-fn sequential_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
-    if near_static(ops, now, cycle, cycle) {
-        return ops.iter().map(|o| last_cycle_grams(o, now, cycle, sps, dead, static_gps, grams)).sum();
-    }
-    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
-    let len = |o: &Opening| o.rise.map_or(f64::INFINITY, |r| (o.fall.unwrap_or(now) - r) as f64);
-    let closed: Vec<&Opening> = ops.iter().filter(|o| o.fall.is_some()).collect();
-    let Some(&&l) = closed.last() else { return 0.0 };
-    let fall = l.fall.unwrap_or(now);
-    if now.saturating_sub(fall) as f64 >= 1.5 * cycle {
-        return 0.0;
-    }
-    // The open time in milliseconds and back, as the pulse record's width was read before the
-    // openings, so ordinary pulses keep their bits (D2: the naturally aspirated goldens).
-    let secs = |o: &Opening| len(o) / sps * 1e3 * 1e-3;
-    let mut total = g(secs(&l) - dead);
-    // A top-up: the latest less than half a cycle after the main one closed, and less than half
-    // the gap between the main one and the opening before it (VET1 in sequential sync tops a
-    // cylinder up so on a tip-in), adds the main one's fuel.
-    let n = closed.len();
-    if n >= 3 {
-        let (main, before) = (closed[n - 2], closed[n - 3]);
-        let (mf, bf) = (main.fall.unwrap_or(now), before.fall.unwrap_or(now));
-        let gap = fall.saturating_sub(mf) as f64;
-        let rhythm = mf.saturating_sub(bf) as f64;
-        if gap < 0.5 * cycle && gap < 0.5 * rhythm {
-            // (The main pulse's grams came from the pulse log, its width straight in seconds.)
-            total += g(len(main) / sps - dead);
-        }
-    }
-    total
-}
-
-/// The bank-fire rule ([`PulseLog::cycle_grams`] over openings): each closed opening's fuel
-/// weighted by a triangle over the last cycle by the age of its close, times two. Near static
-/// ([`near_static`] with a period of half a cycle: a signal fired once a revolution), the fuel
-/// every opening delivered over the last cycle instead.
-fn bank_grams(ops: &[Opening], now: u64, cycle: f64, sps: f64, dead: f64, static_gps: f64, grams: &dyn Fn(f64) -> f64) -> f64 {
-    if near_static(ops, now, cycle, cycle / 2.0) {
-        return ops.iter().map(|o| last_cycle_grams(o, now, cycle, sps, dead, static_gps, grams)).sum();
-    }
-    let g = |t: f64| if t > 0.0 { grams(t) } else { 0.0 };
-    let half = cycle / 2.0;
-    let weight = |fall: u64| (1.0 - (now.saturating_sub(fall) as f64 - half).abs() / half).max(0.0);
-    2.0 * ops.iter().filter_map(|o| Some((o.rise?, o.fall?))).map(|(r, f)| g(f.saturating_sub(r) as f64 / sps - dead) * weight(f)).sum::<f64>()
-}
-
 #[cfg(test)]
 mod tests {
 
@@ -3024,17 +3053,10 @@ mod tests {
     /// The merge gap: a quarter of the dead time, in states.
     const CLOSE: u64 = 250;
     const CYCLE: u64 = 20_000;
-    /// What the needle flows held open for a cycle.
-    const HELD: f64 = 4.0 * CYCLE as f64 / WSPS;
 
-    fn seq(r: &crate::periph::HsoEdgeRing, now: u64) -> f64 {
-        let ops = super::openings(r, CLOSE).unwrap();
-        super::sequential_grams(&ops, now, CYCLE as f64, WSPS, DEAD, 4.0, &two_slope)
-    }
-
-    fn bank(r: &crate::periph::HsoEdgeRing, now: u64) -> f64 {
-        let ops = super::openings(r, CLOSE).unwrap();
-        super::bank_grams(&ops, now, CYCLE as f64, WSPS, DEAD, 4.0, &two_slope)
+    /// What a fresh reader credits from `r` up to `now`, read in one go.
+    fn delivered(r: &crate::periph::HsoEdgeRing, now: u64) -> f64 {
+        super::InjectorReader::default().deliver(r, now, CLOSE, WSPS, DEAD, &two_slope)
     }
 
     /// Pulses of `width` every `period` states over `[start, end)`.
@@ -3047,123 +3069,93 @@ mod tests {
         }
     }
 
-    /// Held open: after a cycle the fuel per cycle is the second slope's flow for a cycle, on
-    /// either rule; a break shorter than a quarter of the dead time (the module's next set
-    /// swallowed, its clear landing just before the next set) is the same opening.
+    /// Held open, an injector delivers its two-slope fuel for the whole time less one dead time;
+    /// a break shorter than a quarter of the dead time (the module's next set swallowed, its clear
+    /// landing just before the next set) is the same opening, its dead time charged once.
     #[test]
     fn a_held_or_barely_broken_injector_flows_its_static_rate() {
         let held = ring(&[(0, true)]);
-        assert!((seq(&held, 200_000) - HELD).abs() < 1e-12, "{}", seq(&held, 200_000));
-        assert!((bank(&held, 200_000) - HELD).abs() < 1e-12, "{}", bank(&held, 200_000));
+        assert!((delivered(&held, 200_000) - two_slope(0.2 - DEAD)).abs() < 1e-12, "{}", delivered(&held, 200_000));
         let broken = ring(&[(0, true), (180_000, false), (180_200, true)]);
-        assert!((seq(&broken, 200_000) - HELD).abs() < 1e-12);
-        assert!((bank(&broken, 200_000) - HELD).abs() < 1e-12);
+        assert!((delivered(&broken, 200_000) - two_slope(0.2 - DEAD)).abs() < 1e-12);
+        // A longer break closes the needle: two openings, two dead times.
+        let two = ring(&[(0, true), (180_000, false), (180_300, true)]);
+        assert!((delivered(&two, 200_000) - two_slope(0.18 - DEAD) - two_slope(0.0197 - DEAD)).abs() < 1e-12, "{}", delivered(&two, 200_000));
     }
 
-    /// Through full duty, sampled every 100 states: each pulse's own fuel while the gap is longer
-    /// than the merge gap, the held flow once it is shorter; never above the held flow plus the
-    /// first slope's extra, never a dip.
+    /// Every opening counts, whatever the rhythm (fte1-cold-start-v4r.md section 5.2): one a cycle,
+    /// eight a cycle as A9L cranks, or a top-up; up to full duty, where the openings merge.
     #[test]
-    fn fuel_rises_through_full_duty_to_the_static_rate() {
-        let mut last = 0.0;
-        for duty in [0.90, 0.95, 0.97, 0.985, 0.995] {
-            let width = (duty * CYCLE as f64) as u64;
+    fn every_opening_delivers_its_fuel() {
+        for (period, width) in [(CYCLE, 10_000u64), (CYCLE / 8, 1_500), (CYCLE, 19_800), (CYCLE, 19_900)] {
             let mut e = Vec::new();
-            pulses(&mut e, 0, 10 * CYCLE, CYCLE, width);
-            let r = ring(&e);
-            let samples: Vec<f64> = (6 * CYCLE..7 * CYCLE).step_by(100).map(|now| seq(&r, now)).collect();
-            let (lo, hi) = samples.iter().fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
-            let want = if CYCLE - width >= CLOSE { two_slope(width as f64 / WSPS - DEAD) } else { HELD };
-            assert!((lo - want).abs() < 0.002 && hi <= HELD + 0.003, "{duty}: {lo}..{hi} against {want}");
-            assert!(lo >= last - 1e-12, "{duty}: {last} -> {lo}");
-            last = lo;
-        }
-    }
-
-    /// A top-up (a second, shorter opening more than the merge gap after the main one) adds its
-    /// main one's fuel at any duty; within the merge gap it is part of the main opening.
-    #[test]
-    fn a_top_up_adds_its_fuel() {
-        for width in [10_000u64, 15_000] {
-            let mut e = Vec::new();
-            pulses(&mut e, 0, 8 * CYCLE, CYCLE, width);
-            let mut topped = e.clone();
-            let mut merged = e.clone();
-            topped.extend([(7 * CYCLE + width + 1_200, true), (7 * CYCLE + width + 3_200, false)]);
-            merged.extend([(7 * CYCLE + width + 200, true), (7 * CYCLE + width + 2_200, false)]);
-            topped.sort_unstable();
-            merged.sort_unstable();
-            let alone = two_slope(width as f64 / WSPS - DEAD);
-            let both = seq(&ring(&topped), 7 * CYCLE + width + 3_300);
-            assert!((both - alone - two_slope(0.002 - DEAD)).abs() < 1e-12, "{width}: {both} against {alone}");
-            let one = seq(&ring(&merged), 7 * CYCLE + width + 2_300);
-            assert!((one - two_slope((width + 2_200) as f64 / WSPS - DEAD)).abs() < 1e-12, "{width}: {one}");
-        }
-    }
-
-    /// A long opening (2.8 cycles) closing into 80 % pulses, sampled every 100 states (Fable's
-    /// second review): no sawtooth to nothing while the next pulse is open, never above the held
-    /// flow, and back to the pulses' own fuel once the long one has left the cycle.
-    #[test]
-    fn a_long_opening_hands_over_to_the_pulses() {
-        let width = 16_000u64;
-        let p = two_slope(width as f64 / WSPS - DEAD);
-        for (rule, period) in [("sequential", CYCLE), ("bank", CYCLE / 2)] {
-            let w = if period == CYCLE { width } else { width / 2 };
-            let pp = if period == CYCLE { p } else { 2.0 * two_slope(w as f64 / WSPS - DEAD) };
-            let mut e = vec![(0, true), (56_000, false)];
-            pulses(&mut e, 56_000 + period - w, 10 * CYCLE, period, w);
-            let r = ring(&e);
-            let f = |now| if period == CYCLE { seq(&r, now) } else { bank(&r, now) };
-            for now in (CYCLE..10 * CYCLE).step_by(100) {
-                let g = f(now);
-                assert!(g <= HELD + 0.003 + 1e-12, "{rule} {now}: {g}");
-                assert!(g >= 0.6 * pp, "{rule} {now}: {g} against the pulses' {pp}");
+            pulses(&mut e, 0, 10 * CYCLE, period, width);
+            let n = (10 * CYCLE / period) as f64;
+            let want = if period - width >= CLOSE { n * two_slope(width as f64 / WSPS - DEAD) } else { two_slope((10 * CYCLE - period + width) as f64 / WSPS - DEAD) };
+            let mut r = crate::periph::HsoEdgeRing::default();
+            let mut reader = super::InjectorReader::default();
+            let mut got = 0.0;
+            // Read in 1 ms steps, the edges arriving as they happen (the ring holds 40).
+            let mut i = 0;
+            for now in (1_000..=11 * CYCLE).step_by(1_000) {
+                while i < e.len() && e[i].0 <= now {
+                    r.push(crate::periph::HsoEdge { state: e[i].0, high: e[i].1 });
+                    i += 1;
+                }
+                let before = got;
+                got += reader.deliver(&r, now, CLOSE, WSPS, DEAD, &two_slope);
+                assert!(got >= before, "credited as it flows, never taken back");
             }
-            assert!((f(9 * CYCLE + 100) - pp).abs() < 0.05 * pp, "{rule}: {} against {pp}", f(9 * CYCLE + 100));
+            assert!((got - want).abs() < 1e-9, "{period}/{width}: {got} against {want}");
         }
+        // A top-up a little after the main pulse is its own opening, with its own dead time.
+        let topped = ring(&[(0, true), (10_000, false), (11_200, true), (13_200, false)]);
+        assert!((delivered(&topped, CYCLE) - two_slope(0.01 - DEAD) - two_slope(0.002 - DEAD)).abs() < 1e-12);
+        // Within the merge gap it stretches the main one.
+        let merged = ring(&[(0, true), (10_000, false), (10_200, true), (12_200, false)]);
+        assert!((delivered(&merged, CYCLE) - two_slope(0.0122 - DEAD)).abs() < 1e-12);
     }
 
-    /// Bank fire from 80 % to 95 % duty and back, sampled every 100 states, inside the gaps
-    /// too: no lean hole on the way into static or out of it.
+    /// An opening in progress is credited up to the time asked, and the rest when it closes; an
+    /// opening no longer than its dead time delivers nothing.
     #[test]
-    fn bank_fire_has_no_hole_through_full_duty() {
-        let half = CYCLE / 2;
-        let lean = 2.0 * two_slope((0.8 * half as f64) / WSPS - DEAD);
-        let mut e = Vec::new();
-        pulses(&mut e, 0, 4 * CYCLE, half, (0.80 * half as f64) as u64);
-        pulses(&mut e, 4 * CYCLE, 8 * CYCLE, half, (0.99 * half as f64) as u64);
-        pulses(&mut e, 8 * CYCLE, 12 * CYCLE, half, (0.80 * half as f64) as u64);
-        let mut r = crate::periph::HsoEdgeRing::default();
-        let mut i = 0;
-        for now in (CYCLE..12 * CYCLE).step_by(100) {
-            while i < e.len() && e[i].0 <= now {
-                r.push(crate::periph::HsoEdge { state: e[i].0, high: e[i].1 });
-                i += 1;
-            }
-            let g = bank(&r, now);
-            assert!(g >= 0.8 * lean && g <= HELD + 0.006, "{now}: {g} (80 % gives {lean})");
-        }
+    fn an_opening_is_credited_as_it_flows() {
+        let r = ring(&[(0, true), (10_000, false)]);
+        let mut reader = super::InjectorReader::default();
+        let part = reader.deliver(&r, 5_000, CLOSE, WSPS, DEAD, &two_slope);
+        assert!((part - two_slope(0.005 - DEAD)).abs() < 1e-12, "{part}");
+        let rest = reader.deliver(&r, 20_000, CLOSE, WSPS, DEAD, &two_slope);
+        assert!((part + rest - two_slope(0.01 - DEAD)).abs() < 1e-12);
+        assert_eq!(reader.deliver(&r, 30_000, CLOSE, WSPS, DEAD, &two_slope), 0.0, "each edge read once");
+        assert_eq!(delivered(&ring(&[(0, true), (900, false)]), 2_000), 0.0, "inside the dead time");
     }
 
-    /// A ring that has lost the start of a long opening that has since closed reads it as static
-    /// flow up to its close (bank fire too), not nothing.
+    /// The port film (section 5.3): with no film every gram is the next charge's; with one, v of
+    /// it is, the rest wets the wall and comes back at film / tau, (1 - u) of that burning. Over
+    /// a steady run the burned share settles at 1 - (1 - v) u.
     #[test]
-    fn a_long_opening_older_than_the_ring_still_counts() {
-        // Nine edges the ring will lose (the last a rise at state 8), the long opening's close at
-        // 15,000, then 31 edges of short pulses: 41 edges, so the oldest held is that close.
-        let mut r = crate::periph::HsoEdgeRing::default();
-        for k in 0..9u64 {
-            r.push(crate::periph::HsoEdge { state: k, high: k % 2 == 0 });
+    fn the_port_film_holds_fuel_back_and_returns_it() {
+        let none = super::FilmNow { v: 1.0, tau: 1.0, u: 0.0 };
+        let mut p = super::Port::default();
+        p.receive(0.1, none);
+        p.flow(1_000_000, WSPS, none, true);
+        p.draw();
+        assert_eq!((p.charge, p.charge_vapour, p.film), (0.1, 0.1, 0.0));
+        let f = super::FilmNow { v: 0.25, tau: 1.0, u: 0.2 };
+        let mut p = super::Port::default();
+        p.receive(0.1, f);
+        p.draw();
+        assert!((p.charge_vapour - 0.025).abs() < 1e-15 && (p.film - 0.075).abs() < 1e-15, "{p:?}");
+        // Stopped, the film stays.
+        p.flow(500_000, WSPS, f, false);
+        assert!((p.film - 0.075).abs() < 1e-15);
+        // A steady 0.1 g every 0.1 s: the charges burn 1 - (1 - v) u of it.
+        for k in 1..=200u64 {
+            p.flow(500_000 + k * 100_000, WSPS, f, true);
+            p.receive(0.1, f);
+            p.draw();
         }
-        r.push(crate::periph::HsoEdge { state: 15_000, high: false });
-        for k in 0..31u64 {
-            r.push(crate::periph::HsoEdge { state: 15_500 + 100 * k, high: k % 2 == 0 });
-        }
-        let ops = super::openings(&r, CLOSE).unwrap();
-        assert_eq!((ops[0].rise, ops[0].fall), (None, Some(15_000)));
-        let now = 20_000;
-        assert!((bank(&r, now) - seq(&r, now)).abs() < 1e-12 && seq(&r, now) > 0.5 * HELD * 10_000.0 / CYCLE as f64, "{}", seq(&r, now));
+        assert!((p.charge_vapour / 0.1 - (1.0 - 0.75 * 0.2)).abs() < 1e-3, "{}", p.charge_vapour / 0.1);
     }
 
     use super::*;
@@ -3192,23 +3184,21 @@ mod tests {
     /// The default machine rate these tests run at.
     const SPS: f64 = DEFAULT_STATES_PER_SECOND as f64;
 
-    /// The mixture curve: unchanged on λ 0.5 to 1.6 and at the catch; past the catch the rich side
-    /// is continuous at λ 0.5 and falls to nothing at the rich burn limit.
+    /// The mixture curve: unchanged on λ 0.5 to 1.6; the rich side is continuous at λ 0.5 and
+    /// falls to nothing at the rich burn limit, from the first firing (it reads the vapour
+    /// mixture; named, cold-start plant change 4: the hard limit at the catch is gone).
     #[test]
-    fn mixture_efficiency_burns_rich_charges_partly_once_running() {
+    fn mixture_efficiency_burns_rich_charges_partly() {
         for lam in [0.5, 0.7, 0.9, 1.2, 1.59] {
             let want = (1.0 - 1.2 * (lam - 0.9f64).powi(2)).max(0.0);
-            assert_eq!((mixture_efficiency(lam, false), mixture_efficiency(lam, true)), (want, want), "λ {lam}");
+            assert_eq!(mixture_efficiency(lam), want, "λ {lam}");
         }
-        for lam in [0.0, 0.29, 0.31, 0.45, 0.4999, 1.6, 2.0, 4.0] {
-            assert_eq!(mixture_efficiency(lam, false), 0.0, "λ {lam} at the catch");
-        }
-        let at_half = mixture_efficiency(0.5, true);
-        assert!((mixture_efficiency(0.5 - 1e-9, true) - at_half).abs() < 1e-6, "continuous at λ 0.5");
-        assert_eq!(mixture_efficiency(RICH_BURN_LIMIT, true), 0.0);
-        assert!((mixture_efficiency(0.4, true) - at_half / 2.0).abs() < 1e-12, "a straight line");
-        for lam in [0.0, 0.29, 1.6, 2.0] {
-            assert_eq!(mixture_efficiency(lam, true), 0.0, "λ {lam} running");
+        let at_half = mixture_efficiency(0.5);
+        assert!((mixture_efficiency(0.5 - 1e-9) - at_half).abs() < 1e-6, "continuous at λ 0.5");
+        assert_eq!(mixture_efficiency(RICH_BURN_LIMIT), 0.0);
+        assert!((mixture_efficiency(0.4) - at_half / 2.0).abs() < 1e-12, "a straight line");
+        for lam in [0.0, 0.29, 1.6, 2.0, 4.0] {
+            assert_eq!(mixture_efficiency(lam), 0.0, "λ {lam}");
         }
     }
 
@@ -3236,6 +3226,11 @@ mod tests {
             r.sets += 1;
             r.clears += 1;
             r.high_states += 15_000;
+            // Named (cold-start plant, change 2): the plant reads an injector pin's edges, as the
+            // HSO writes them, not the pulse record alone.
+            let states = p.states;
+            p.hso_edges[ch].push(crate::periph::HsoEdge { state: states - 16_000, high: true });
+            p.hso_edges[ch].push(crate::periph::HsoEdge { state: states - 1_000, high: false });
             e.update(&mut cpu);
         }
         (e.fuel_step.as_slice().to_vec(), e.state.lambda.len())
@@ -3473,7 +3468,9 @@ mod tests {
     fn dyno(l: &std::sync::Arc<StrategyLedger>) -> (Cpu, EngineSim) {
         let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
         let cfg = EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l.clone()).unwrap()).unwrap() };
-        let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, ..cfg };
+        // Named (cold-start plant, change 3): no port film, so the mixture is the fuel delivered
+        // (the film is tested on its own).
+        let cfg = EngineConfig { vbat_rest: cfg.vbat_charging, vbat_crank: cfg.vbat_charging, fuel_film: None, ..cfg };
         let mut e = EngineSim::new(cfg);
         (e.ctl.hold_rpm, e.ctl.rpm, e.state.rpm) = (true, 1500.0, 1500.0);
         e.set_mode(EngineMode::Run);
@@ -3598,11 +3595,13 @@ mod tests {
         assert!((e.fuel_step[0] - want).abs() < 1e-12 * want, "{} against {want}", e.fuel_step[0]);
         assert_eq!(e.fuel_step[1], 0.0);
         assert_eq!(e.pulse_overruns, 0);
-        // Without the key the same pulses give the latest pulse once per cycle, one cylinder.
+        // Without the key the same pulses feed one cylinder. Named (cold-start plant, change 2:
+        // fuel by opening): both of its pulses each cycle reach its charge (was: the latest pulse
+        // once per cycle, want / 6).
         let (mut cpu, mut a) = dyno(&gufb_with(|p| (p.inj_hso, p.inj_bank) = (vec![6, 7], vec![0, 1])));
         assert_eq!(a.fuelled_cylinders(), 2);
         run_with(&mut cpu, &mut a, 0.5, &wave(6, rev, width));
-        assert!((a.fuel_step[0] - want / 6.0).abs() < 1e-12 * want);
+        assert!((a.fuel_step[0] - want / 3.0).abs() < 1e-12 * want, "{} against {}", a.fuel_step[0], want / 3.0);
     }
 
     /// D12: an asynchronous short pulse that ends in the same step as a scheduled one adds its
@@ -3638,7 +3637,10 @@ mod tests {
         };
         let cycle = 2 * rev;
         let mut added = 0.0;
-        for _ in 0..(x_rise + extra + cycle).div_ceil(STEP_STATES) + 2 - cpu.bus.periph.states / STEP_STATES {
+        // Named (cold-start plant, change 2): the extra fuel waits in each cylinder's port until
+        // its intake (up to a cycle) and then stands for that charge's cycle, so the sum runs two
+        // cycles past the pulse (was one).
+        for _ in 0..(x_rise + extra + 2 * cycle).div_ceil(STEP_STATES) + 2 - cpu.bus.periph.states / STEP_STATES {
             run_with(&mut cpu, &mut e, 0.001, &pulses);
             added += (e.fuel_step[0] - steady) * STEP_STATES as f64 / cycle as f64;
         }
@@ -3658,19 +3660,16 @@ mod tests {
     /// D12: bank-fire fuel per cycle does not depend on where the cycle's edge falls among the
     /// pulses. On the dyno the RPM rises from 1000 to 3000 and falls back at 1000 RPM/s, with one
     /// 3 ms pulse per revolution, rising at each revolution of the crank. At every 1 ms step the
-    /// fuel per cycle is within 5 % of the signal's cylinders times one pulse's grams times the
-    /// revolutions the crank turned in the last cycle (the pulses a cycle holds, not rounded to
-    /// whole pulses; about 4 % apart at most, at 1000 RPM on the ramp, where the pulses come
-    /// further apart than half a cycle at the engine's RPM), and λ moves less than 3 % from one
-    /// step to the next. Counting the pulses that ended in the last cycle gave one or three in
-    /// place of two whenever the RPM changed (0.52 and 1.46 of the revolutions turned here).
+    /// fuel per cycle is the signal's cylinders times two pulses' grams (each cylinder's charge
+    /// holds what reached its port since its last intake, crank-locked as the pulses are), and λ
+    /// moves less than 3 % from one step to the next. Counting the pulses that ended in the last
+    /// cycle gave one or three in place of two whenever the RPM changed.
     #[test]
     fn bank_fire_fuel_is_smooth_through_rpm_changes() {
         let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
         let width = 15_000;
         let g = 3.0 * pulse_grams(&e, width);
-        // (state, crank revolutions) at each step's start; edges not yet applied.
-        let mut turned: Vec<(u64, f64)> = Vec::new();
+        // Edges not yet applied.
         let mut pending: Vec<(u64, bool)> = Vec::new();
         let (mut revs, mut lambda_was, mut checked) = (0.0f64, 0.0f64, 0);
         let ramp = |t: f64| 1000.0 + 1000.0 * (t - 0.5).clamp(0.0, 2.0) - 1000.0 * (t - 3.0).clamp(0.0, 2.0);
@@ -3680,7 +3679,6 @@ mod tests {
             e.ctl.rpm = ramp(t);
             let from = cpu.bus.periph.states;
             let to = from + STEP_STATES;
-            turned.push((from, revs));
             let per_state = e.state.rpm / 60.0 / SPS;
             let next = revs + per_state * STEP_STATES as f64;
             for n in (revs.floor() as u64 + 1)..=(next.floor() as u64) {
@@ -3698,18 +3696,12 @@ mod tests {
             if t < 0.3 {
                 continue;
             }
-            // Revolutions turned in the last cycle at the engine's RPM, ending at the latest clear.
-            let cycle = 120.0 / e.state.rpm * SPS;
-            let at = |s: f64| {
-                let i = turned.partition_point(|&(st, _)| (st as f64) <= s).max(1) - 1;
-                let (s0, r0) = turned[i];
-                let (s1, r1) = turned.get(i + 1).copied().unwrap_or((to, revs));
-                r0 + (r1 - r0) * (s - s0 as f64) / (s1 - s0) as f64
-            };
-            let now = to as f64;
-            let want = g * (at(now) - at(now - cycle));
+            // Named (cold-start plant, change 2): each cylinder's charge holds what reached its
+            // port since its last intake, crank-locked as the pulses are: two pulses (was: the
+            // revolutions turned in the last cycle at the engine's RPM, within 5 %).
+            let want = 2.0 * g;
             let ratio = e.fuel_step[0] / want;
-            assert!((ratio - 1.0).abs() < 0.05, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
+            assert!((ratio - 1.0).abs() < 1e-6, "{t:.3} s, {:.0} rpm: {:.4} g against {want:.4} ({ratio:.3})", e.state.rpm, e.fuel_step[0]);
             let lambda = e.state.lambda[0];
             if lambda_was > 0.0 {
                 assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);

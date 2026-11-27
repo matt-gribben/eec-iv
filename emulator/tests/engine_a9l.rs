@@ -408,7 +408,6 @@ fn open_loop_lambda_matches_lambse() {
     for temp in [88.0, 20.0, -7.0] {
         let mut cpu = machine_with_rom(&rom).unwrap();
         let mut e = common::engine();
-        e.cfg.cold_fuel_loss = 0.0; // compare the fuel delivered, not what burns
         e.ctl.hold_rpm = true;
         e.ctl.rpm = 1000.0;
         e.ctl.ambient_c = temp;
@@ -416,6 +415,11 @@ fn open_loop_lambda_matches_lambse() {
         run(&mut cpu, &mut e, 1.0);
         e.set_mode(EngineMode::Crank);
         run(&mut cpu, &mut e, 10.0);
+        // Compare the fuel delivered, not what burns: no port film. Named (cold-start plant, change
+        // 3): the film is turned off once the engine runs, not before the start: with no film a
+        // cold crank's fuel (many times stoichiometric) cannot burn, so the engine would never
+        // catch.
+        e.cfg.fuel_film = None;
         for (rpm, throttle) in [(1000.0, 0.0), (2500.0, 0.3), (3000.0, 1.0), (5000.0, 1.0)] {
             e.ctl.rpm = rpm;
             e.ctl.throttle = throttle;

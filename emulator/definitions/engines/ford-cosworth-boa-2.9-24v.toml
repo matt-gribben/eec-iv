@@ -63,9 +63,49 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
 
+[plant]
+# This engine's file gives only its starter and fuel film in [plant]: without the plant's other
+# [plant] values the engine plant does not run it.
+# The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
+# figures in emulator/docs/plans/evidence/cold-start/film-sources.md).
+# The same figures in every engine file: none is known per engine.
+starter_stall_torque = { v = 230, unit = "N*m", label = "INFERENCE", src = "S-F93-START minimum stall torque 14.7 N*m (11.0 lb-ft) at 5 V at the starter, times a ring-to-pinion ratio of 15.7 (157-tooth ring, 10-tooth pinion; S-HALD gives 15:1 to 20:1); a minimum at a reduced-voltage bench test, not this engine's starter (emulator/docs/plans/evidence/cold-start/film-sources.md section 4)" }
+starter_free_rpm     = { v = 232, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER: no free speed was found (emulator/docs/plans/evidence/cold-start/film-sources.md section 5). Chosen so the starter line meets the plant's cranking loss on this engine (FMEP and pumping of about 1.36 bar over 2.9 L as the plant runs while cranking, 31 N*m) at about 200 rpm, the plant's former fixed cranking speed, inside S-F93-START's normal cranking speed of 140-220 rpm" }
+
+[plant.fuel_vapour_share]
+origin = "model"
+label  = "INFERENCE"
+src    = "v(T), the share of the fuel arriving at the port that joins the next charge as vapour. 30-80 degC: 1 - X from S-COL96 Fig. 4.12(b), single-spray injector, 1000 rpm, 0.79 bar (X read from the graph, FACT; v = 1 - X with the film's outflow burning warm, INFERENCE), 0.25 at 30 degC where the single-spray reads 0.24 (0.23-0.31 across the four injectors); held at 0.47 above 80 degC. 16 degC: 0.25, Shayler, Isaacs and Ma 1992 as quoted in S-DAR97 p. 25 (25-30 % of the injected fuel in vapour in the first cranking cycles; secondary). -30 to 0 degC: PLACEHOLDER, nothing readable was found (Lang 2004 reports under 10 % cold, not read): chosen inside the first-cycle window the FTE1 and A9L crank fuel give (vapour lambda 0.5-1.6 on a dry port: research fte1-cold-start-v4r.md section 5.3 and the step-2 held-crank runs), so close to fitted to those two ROMs (emulator/docs/plans/evidence/cold-start/film-sources.md)"
+x_unit = "degC"
+y_unit = "1"
+x = [-30, -20, -7, 0, 16, 30, 40, 50, 60, 70, 80]
+y = [0.045, 0.07, 0.12, 0.15, 0.25, 0.25, 0.27, 0.33, 0.41, 0.43, 0.47]
+
+[plant.fuel_film_tau]
+origin = "model"
+label  = "INFERENCE"
+src    = "tau(T), the port film's time constant in seconds. 30-80 degC: S-COL96 Fig. 4.12(a), single-spray injector, 1000 rpm, 0.79 bar (FACT, graph reading); measured at one speed, so its dependence on speed or air flow is not known and the plant keeps seconds. -30 to 0 degC: PLACEHOLDER, none was found below 30 degC; 2 s at 0 degC rising to 8 s at -30 degC as the prototype ran (research fte1-cold-start-v4r.md section 6), inside engine-physics.md section 4.4's 1-3 s cold where it reaches (emulator/docs/plans/evidence/cold-start/film-sources.md)"
+x_unit = "degC"
+y_unit = "s"
+x = [-30, -20, -7, 0, 30, 40, 50, 60, 70, 80]
+y = [8.0, 5.0, 3.0, 2.0, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
+
+[plant.fuel_film_unburned]
+origin = "model"
+label  = "INFERENCE"
+src    = "u(T), the share of the film's outflow that reaches the cylinder unburned. Taken so the steady loss (1 - v) u equals the fuel unaccounted for during a -15 degC start on the production EEC-IV strategy, S-DAR97 Fig. 4.3(b) read against its coolant trace (FACT: about 33 % at -15, 19 % at 1, 9.5 % at 16, 5 % at 31, 3.5 % at 49, 2 % at 69, 1 % at 86, 0 by 90 degC), divided by (1 - v) of this file's v curve. That share also holds fuel stored in films and in the oil, so it is an upper bound and u an upper bound (INFERENCE); held at 0.36 below -15 degC (emulator/docs/plans/evidence/cold-start/film-sources.md section 3)"
+x_unit = "degC"
+y_unit = "1"
+x = [-15, 1, 16, 31, 49, 69, 86, 90]
+y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
+
 [sources]
 S-AUTODATA-BOA = "https://auto-data.net/en/ford-scorpio-i-gae-gge-2.9i-24v-195hp-8168"
 S-WIKI-COLOGNE = "https://en.wikipedia.org/wiki/Cologne_V6"
 S-FS24V        = "https://fordscorpio.co.uk/24valve.htm"
 S-WSM-BOB      = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/321_engine/321-05_29_v6_24v_cosworth_engine/specificationsgeneral_specifications/"
 S-XENG         = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"
+S-COL96      = "M. J. F. Colechin, Heat transfer and fuel transport in the intake port of a spark ignition engine, PhD thesis, University of Nottingham, 1996, ch. 4 and Fig. 4.12: https://eprints.nottingham.ac.uk/35983"
+S-DAR97      = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, University of Nottingham, 1997, ch. 3-4, Figs 4.3-4.4: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-F93-START  = "Ford 1993 Mustang Workshop Manual, section 03-06 Starting System, specifications: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSPB/~MUS~LEN/19/SPB36013.HTM"
+S-HALD       = "Halderman, Automotive Technology, ch. 52 lecture slides, Fig. 52-22 (ring gear to pinion usually 15:1 to 20:1; fetch summary): https://www.slideshare.net/slideshow/halderman-ch052-lecture/9501694"

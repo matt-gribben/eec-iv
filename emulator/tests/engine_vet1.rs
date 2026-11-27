@@ -219,9 +219,12 @@ fn vet1_fuel_asked_is_fuel_delivered() {
     let mut cold_slope = None;
     for temp in [20.0, 88.0] {
         let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
-        host.engine.cfg.cold_fuel_loss = 0.0;
         let r = run_text(&mut host, &format!("ambient 20\nwarmup 1\nengine-temp {temp}\nhold 1000\nstart\nwait 4\n"), 30.0);
         assert_eq!((r.status, r.failed), (RunStatus::Finished, 0));
+        // The fuel delivered, not what burns: no port film. Named (cold-start plant, change 3): the
+        // film is turned off once the engine runs, not before the start: with no film a cold
+        // crank's fuel (many times stoichiometric) cannot burn, so the engine would never catch.
+        host.engine.cfg.fuel_film = None;
         for (rpm, throttle) in [(1000.0, 0.0), (1500.0, 0.03), (2500.0, 0.2), (3500.0, 0.4), (2000.0, 0.0)] {
             host.engine.ctl.rpm = rpm;
             host.engine.ctl.throttle = throttle;

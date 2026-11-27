@@ -54,11 +54,11 @@ All FACT from `emulator/src/engine.rs`, `EngineSim::physics()` (line 793), unles
 | MAF signal | Throttle plus manifold filling, never negative, lagged 15 ms, then turned into a voltage by **inverting the ROM's own MAF curve** (`MAF_CURVE` 74, used at 961) | The meter is always exactly the strategy's meter |
 | ECT/ACT signals | Inverse of the ROM thermistor curve (`THERMISTOR` 69, used at 964) | The sensor is always exactly the strategy's sensor |
 | Fuel | Each injector's HSO width, less the **ROM's** dead time (`INJ_OFFSET` 136, used at 742), through the **ROM's** two-slope model (287-289, used at 759) | Editable flow (`injector_*`) but not dead time. No regulator or fuel-pressure model |
-| λ / AFR | Per bank: air ÷ (fuel × burned × 14.64). "burned" is a steady cold loss of up to 30 % at −7 °C, none at 80 °C (`cold_fuel_loss`, 833) | Stoichiometric ratio fixed at 14.64. No fuel film, no ethanol |
+| λ / AFR | Per bank: air ÷ (fuel × burned × 14.64). "burned" is a steady cold loss of up to 30 % at −7 °C, none at 80 °C (`cold_fuel_loss`, 833). Since the cold-start plant (2026-11-27): the port film of §4.4, the engine file's curves | Stoichiometric ratio fixed at 14.64. No ethanol |
 | Exhaust and EGO | λ delayed 40 ms plus one cycle. Thermactor air leans it by a fixed `air_injection` = 0.35 (850). EGO "hot" after a fixed 15 s | No gas temperature, no misfire oxygen |
-| Torque | `88 N·m per g of air per cycle × f_spark × f_λ` (865-876). 88.4 = 43 MJ/kg ÷ 14.7 × 0.38 ÷ 4π (FACT, arithmetic). `f_spark = 1 − ((adv − MBT)/40)²` with an invented MBT = 25 + 15·(1 − MAP ratio). `f_λ = 1 − 1.2(λ − 0.9)²` inside λ 0.5-1.6; once the engine has run 1 s past its catch, below λ 0.5 a straight line from f_λ(0.5) to 0 at λ 0.3 (`mixture_efficiency`, INFERENCE; EDIS E4 branch review) | Efficiency does not depend on compression ratio, burn rate, chamber or charge. **No knock, no octane** |
+| Torque | `88 N·m per g of air per cycle × f_spark × f_λ` (865-876). 88.4 = 43 MJ/kg ÷ 14.7 × 0.38 ÷ 4π (FACT, arithmetic). `f_spark = 1 − ((adv − MBT)/40)²` with an invented MBT = 25 + 15·(1 − MAP ratio). `f_λ = 1 − 1.2(λ − 0.9)²` inside λ 0.5-1.6; below λ 0.5 a straight line from f_λ(0.5) to 0 at λ 0.3 (`mixture_efficiency`, INFERENCE; EDIS E4 branch review; from the first firing since the cold-start plant, where λ is the vapour mixture) | Efficiency does not depend on compression ratio, burn rate, chamber or charge. **No knock, no octane** |
 | Losses | FMEP = 0.97 + 0.15·kRPM bar, plus pumping (1 − MAP ratio) bar (877-878) | Not per engine. Source of 0.97/0.15 UNKNOWN |
-| RPM | `ω += (combustion + starter − loss − clutch) / 0.25 kg·m² · dt` every 1 ms (894-904) | Inertia not per engine |
+| RPM | `ω += (combustion + starter − loss − clutch) / 0.25 kg·m² · dt` every 1 ms (894-904). Since the cold-start plant, in Crank too, with the engine file's starter curve (§6.1) | Inertia not per engine |
 | Coolant heat | 244 W per kg/h of air (928), which is 29.6 % of fuel heat at λ 1 (FACT, arithmetic: 1 kg/h air carries 68.3 g/h fuel = 824 W) | Not tied to combustion |
 | Power | Not computed. Routines see only `torque` (`routine.rs:828`) | hp = torque × ω, nowhere reported |
 
@@ -243,7 +243,23 @@ As in `proto.rs` `cycle_fast()`.
 - Typical values: X 0.2-0.6; τ 0.1 s warm to 1-3 s cold (INFERENCE).
 - The film must settle inside the open-loop test's 3 s, so cold τ ≤ about 1 s.
 
-**Keep `cold_fuel_loss` as a steady term.** Pure x-τ conserves fuel at steady state. On its own it would delete the cold-λ behaviour the cold-start routine depends on (INFERENCE). Physically it stands for fuel that leaves unburned or goes into the oil.
+**Built (cold-start plant, 2026-11-27; research `fte1-cold-start-v4r.md` §5.2-5.4).** Fuel is counted by opening: each injector opening delivers its two-slope fuel, less one dead time, into the port of every cylinder its signal feeds, as it flows; each cylinder takes what its port holds as its charge at its intake point (BDC 180° before its firing TDC, injector N feeding cylinder N: both INFERENCE, the ledger names neither). Each port has an x-τ film with a cold unburned share, three curves against coolant in the engine file's `[plant]` (§6.1):
+
+```
+out      = F / tau(T)                 film leaving the wall (only while the crank turns)
+vapour   = v(T) * i + (1 - u(T)) * out   joins the next charge and burns
+dF/dt    = (1 - v(T)) * i - out
+unburned = u(T) * out                 reaches the cylinder, does not burn
+lambda   = air of the cylinders that have drawn fuel / (vapour * stoich)
+```
+
+- Steady state burns 1 − (1 − v)u of the fuel, so one mechanism gives the crank behaviour and the steady cold loss; `cold_fuel_loss`, `cold_fuel_ref_c` and `warm_fuel_c` are gone.
+- v(T): 1 − X from Colechin 1996 (Aquino X, 30-80 °C, single-spray injector; 0.47 at 80 °C, held above). Warm, the film's outflow burns (u → 0), so the steady mixture is the fuel delivered and only transients see the film. Below 30 °C the values are PLACEHOLDER inside the FTE1 and A9L first-cycle window (close to fitted to those two ROMs).
+- τ(T) in seconds: Colechin 1996, 30-80 °C at 1000 rpm only; PLACEHOLDER below. A film emptying per second against air per revolution makes a slowing engine richer; whether τ should follow air flow is not sourced.
+- u(T): Darnton 1997's fuel unaccounted for from a −15 °C start on the production EEC-IV strategy taken as (1 − v)u, an upper bound.
+- Sources and readings: `docs/plans/evidence/cold-start/film-sources.md`. An engine file without the three curves has no film: v = 1, every gram burns in the charge it was injected for.
+- Fuel delivered with the crank stopped (a key-on prime) stays in the port and its film until the first intake; the film does not flow out with no air through the port (INFERENCE). The ports empty when the key goes off or the CPU is rebuilt.
+- Open-loop tests that compare λ with LAMBSE turn the film off (`EngineConfig::fuel_film = None`), as they set `cold_fuel_loss` to 0 before.
 
 **Injectors:**
 - Flow at the fitted regulator pressure: `flow × √(Δp/Δp_rated)·√(ρ_fuel/ρ_rated)` (INFERENCE, square-root law).
@@ -509,6 +525,26 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 **Units:** SI, except where a source unit is kept and named (lb/h, PS, hp). The loader converts, and refuses a field or curve whose unit is the wrong kind of quantity (a bore in kg).
 
 **In the UI:** labels and sources are never shown (§8). Session output carries them.
+
+**The engine file's `[plant]`** (boost plan B1: the numbers the engine plant runs the engine on, read with no unit conversion where a golden depends on the bits):
+
+| Key | Unit | Required | What |
+|---|---|---|---|
+| `displacement` | L | yes | Swept volume the plant breathes |
+| `injector_low_flow`, `injector_flow`, `injector_breakpoint` | g/s, g/s, g | yes | The two-slope injector |
+| `thermostat_open`, `thermostat_full` | degC | yes | The thermostat |
+| `tp_closed`, `tp_wot` | (counts) | yes | TP sensor at closed and wide-open throttle |
+| `stoich` | (none) | yes | Stoichiometric air/fuel mass ratio of the fuel |
+| `max_rpm` | rpm | yes | The crank signal's ceiling |
+| `starter_stall_torque` | N*m | with `starter_free_rpm` | The starter's torque at the crank at rest |
+| `starter_free_rpm` | rpm | with `starter_stall_torque` | Engine speed past which the starter gives nothing (its drive overruns) |
+| `[plant.fuel_vapour_share]` | curve, degC to 1 | all three film curves or none | v(T) of §4.4 |
+| `[plant.fuel_film_tau]` | curve, degC to s | all three or none | τ(T) of §4.4 |
+| `[plant.fuel_film_unburned]` | curve, degC to 1 | all three or none | u(T) of §4.4 |
+
+- **The starter** is a straight line from `starter_stall_torque` at rest to nothing at `starter_free_rpm`, engaged while the plant cranks (whatever started the crank) and while the key holds Start. The crank speed is where it meets the losses: there is no fixed cranking speed. The engine catches (Crank to Run) when combustion takes it past `starter_free_rpm`. **Without the two keys the engine has no starter:** the key's Start is refused ("a model that cannot crank", `can_crank`), a host's crank does nothing, and the engine runs only on the dyno.
+- **The film curves** are curve tables (`origin = "model"`, INFERENCE, with PLACEHOLDER ranges named in `src`). Without them there is no film (v = 1, no loss).
+- All seven engine files carry the same starter figures and film curves (sources in `docs/plans/evidence/cold-start/film-sources.md`): none is known per engine. `starter_free_rpm` differs per file only so the line meets each engine's cranking loss at about 200 rpm (PLACEHOLDER). `ford-cosworth-boa-2.9-24v` has only these keys in its `[plant]`, so the plant does not run it.
 
 ### 6.2 Engine: Ford 5.0 HO (A9L's own engine)
 
@@ -1087,14 +1123,14 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
 
 | Invariant | What protects it |
 |---|---|
-| Open-loop λ ÷ Lambse ±2 % at 1000-5000 RPM, −7/20/88 °C, `cold_fuel_loss` 0 | Matched hardware default; MAF reads throttle + idle flow; λ from fuel delivered into the cylinder; film settles in 3 s; RH 0 default; EGR off |
+| Open-loop λ ÷ Lambse ±2 % at 1000-5000 RPM, −7/20/88 °C, no port film (was `cold_fuel_loss` 0) | Matched hardware default; MAF reads throttle + idle flow; λ from fuel delivered into the cylinder; film settles in 3 s; RH 0 default; EGR off |
 | Closed loop holds λ 1 ±2 %, Lambse oscillates | EGO model per §4.8 |
 | Idle 600-900 RPM, band < 80; ISC 0.1-0.8; ECU RPM within 15 | Friction A from the idle balance; leak about 0.5 lb/min plus fn9256 gives about 35 % duty; torque spread over 180°; idle MBT > 31° |
 | KOER idle-up 1350-1850 RPM at 30°, λ 0.9 | Idle valve reaches 2.35 lb/min; torque surplus checked |
 | Blip > 2500 RPM and back; gears; lugging in 5th stalls | Same idle calibration; low-RPM WOT torque from the VE shape |
 | Warm-up to 80 °C in 5-20 min, then 88-102 °C | Coolant heat ≈ 30 % of fuel heat at idle and light load |
 | WOT pull: airflow > 400, spark 10-40°, λ 0.75-0.98 | VE about 0.85 |
-| Cold start −7 °C: 700-1600 RPM, later closed loop at λ 0.95-1.05 | `cold_fuel_loss` kept with x-τ; misfire limits wider than the cold enrichment |
+| Cold start −7 °C: 700-1600 RPM, later closed loop at λ 0.95-1.05 | The port film's steady loss (1 − v)u; misfire limits wider than the cold enrichment |
 | No codes 14/18; KOEO/KOER 11; no dropped PIP | Crank scheduling unchanged; BP at the default baro equals today's constant |
 
 **Known A9L behaviours that must emerge:**
