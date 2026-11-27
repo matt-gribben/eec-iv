@@ -772,13 +772,16 @@ fn routines_anti_edis_los() {
 /// adds about twice its base fuel (0x04EA x 0x03DC, at 0x6F16-0x6F2B, run cold_start_m7), and the
 /// port film takes it up. L11 fails at 1603 rpm, on the edge of the band (its top is 1600), L12
 /// with the coolant at 50 °C after 120 s (the 2.3 warms slower than the routine's timeout at
-/// 10x), and L15 with λ 0.90 as the loop closes, at about 210 s. Named (cold-start plant,
+/// 10x). The loop closes at about 210 s and L16 reads λ 1.0 3 s later (L15 waits 3 s since
+/// cold-start-fixes.md F6; read at the instant the loop closed, the check failed at λ 0.90:
+/// on ANY1 that instant is the open-loop command plus the ROM's own idle-air step, ANY1-cold-
+/// start-plant.md section 1; on ANTI it is not traced). Named (cold-start plant,
 /// change 3 and torque by charge): it was 0 passed with L8, L9, L11, L12, L14, L15 and L16
 /// failing, the engine flooding with no wall film (only the cold-fuel loss). From the starter
 /// ANTI now starts at every temperature run, −30 °C to 90 °C (the step's start sweep).
 #[test]
 fn routines_anti_cold_start() {
-    routine_on_anti("cold-start.routine", 3, &[11, 12, 15]);
+    routine_on_anti("cold-start.routine", 4, &[11, 12]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x6548).

@@ -12,6 +12,7 @@ expect rpm 700..1600
 wait until ect >= 80 timeout 120
 log thermostat open
 wait until closed-loop timeout 180
+wait 3  # the loop's own mixture, not the open-loop one at the instant it closes
 expect lambda 0.95..1.05
 expect rpm 600..950
 warmup 1

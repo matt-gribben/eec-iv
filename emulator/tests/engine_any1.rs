@@ -395,14 +395,21 @@ fn routines_any1_edis_los() {
 /// then is 1584 rpm (Dsdrpm 99, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
 /// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11), inside the band: the engine runs
 /// about 470 rpm above the ROM's target at the idle-air duty the ROM commands, so the miss is the
-/// plant's (its idle air and friction when cold), not the ROM's. L16 passes (714 rpm when the
-/// loop closes). Named (cold-start plant, changes 3 and per-charge air): L15 fails, λ 0.93
-/// against Lambse 0.966 as the coolant reaches 80 °C and the loop closes, in a sag from 707 to
-/// 690 rpm whose charges now carry their own air and the film's return (was λ 1.0, 2126 rpm at
-/// L11, 4 passed).
+/// plant's (its idle air and friction when cold), not the ROM's. L16 and L17 pass: λ 1.0 3 s
+/// after the loop closes, and the warm idle.
+///
+/// L15 waits 3 s after the loop closes (cold-start-fixes.md F6). Read at the instant it closed
+/// (ANY1-cold-start-plant.md section 1) the check tested the open-loop mixture: ANY1 commands
+/// Lambse 0.961 there (0xC958 less 0xC908, not re-initialised at the switch, 0x73A3-0x73B6), and
+/// the 10x warm-up closes the loop (Atmr2 at 80 s from 60 °F) as the ECT byte steps to 80 °C,
+/// where the ROM drops its desired air and takes the closed-throttle air [0xCC40] off the valve
+/// (0x968C-0x96C4): a sag from 754 to 689 rpm that runs about 3.5 % rich on the old plant and the
+/// new alike. The old plant passed because its dip was over 0.2 s before the read; with the film
+/// it lasted longer and the read fell in it (λ 0.942). ANY1's own film compensation
+/// (0x7FD5-0x8133) has no gain at closed throttle (Rec.3, 0x80A3).
 #[test]
 fn routines_any1_cold_start() {
-    routine_on_any1("cold-start.routine", 3, &[11, 15]);
+    routine_on_any1("cold-start.routine", 4, &[11]);
 }
 
 /// L13 `expect synced` fails: R2E.6 is never set on an EDIS PIP (D9, FACT); the module reads
