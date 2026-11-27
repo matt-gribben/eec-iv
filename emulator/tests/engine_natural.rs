@@ -64,9 +64,12 @@ fn natural_breathing_is_unchanged() {
     // assist), and each cylinder burns its own charge. Re-pinned with the Linux values (Docker,
     // rust:1.91, from 69cffbe; again from ae9b449 with the film held in engine cycles: was A9L
     // 0xa2df5114afcea5ec, ANY1 0xb30dd32074a4db6a, VET1 0x7de6666b7432f273); before that, A9L 0xcd866fb56dfa75b4, ANY1 0x138ba2ff5a4e834d, VET1
-    // 0xcc3a2279c90217a4.
+    // 0xcc3a2279c90217a4. Named (cold-start-fixes.md F1): the film is held in engine cycles only
+    // from 1000 rpm up, in seconds below, and each run's crank and hot idle are below it; was
+    // A9L 0x6602603bb356806c, ANY1 0xc73fba083057f2ee, VET1 0x24aff032aeaa7d2a (Linux, the same
+    // values the Docker pin gave on this tree before F1).
     let runs = [
-        ("GUFB/roms/A9L.bin", 0x6602603bb356806cu64),
+        ("GUFB/roms/A9L.bin", 0x495a7b69693eda4au64),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -75,8 +78,8 @@ fn natural_breathing_is_unchanged() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0xc73fba083057f2ee),
-        ("50a1cbf8/roms/VET1.BIN", 0x24aff032aeaa7d2a),
+        ("58665f2f/roms/ANY1.bin", 0xe2fa9af2212371c2),
+        ("50a1cbf8/roms/VET1.BIN", 0x8e2c343aced9ecbd),
     ];
     let mut got = Vec::new();
     for (rel, want) in runs {

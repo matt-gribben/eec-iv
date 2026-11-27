@@ -379,6 +379,19 @@ fn routine_on_any1(file: &str, passed: usize, failed_lines: &[usize]) {
     assert_eq!(run.failed, failed_lines.len(), "{file}");
 }
 
+/// Built-in routine `file` on ANY1 up to (not including) the first line that starts with
+/// `upto`, so a test can read the module and the plant at that instant; the host and the run.
+fn routine_upto_on_any1(file: &str, upto: &str) -> Option<(BenchHost, RoutineRun)> {
+    let mut host = host()?;
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+    let at = text.find(&format!("\n{upto}")).expect("the step") + 1;
+    let run = host.run(routine::parse(&text[..at]).unwrap(), 900.0);
+    for l in &run.log {
+        eprintln!("{file} {:7.2}s  L{:<3} {:?} {}", l.t, l.line, l.kind, l.text);
+    }
+    Some((host, run))
+}
+
 /// The warm idle the routine expects holds, and the restart after a heat soak idles in band.
 #[test]
 fn routines_any1_hot_restart() {
@@ -461,18 +474,41 @@ fn routines_any1_highway() {
     routine_on_any1("highway.routine", 4, &[]);
 }
 
-/// The pull reaches 5203 rpm and goes no further: ANY1 stops bank 2's pulses above 5202 rpm and
-/// cuts all fuel above 5400 rpm (R2f.0 and R2f.3, ANY1.md §11.3, FACT), so the engine hunts
-/// just under 5202 rpm and L16 `wait until rpm >= 5500` times out (5206 rpm). L17
-/// `expect airflow > 400` reads 379.5 kg/h: the 4.0 at 5206 rpm. L19 `expect lambda 0.75..0.98`
-/// reads 0.70: both banks have been at 0.70-0.71 since about 4400 rpm, where the module's Lambse steps from 0.91
-/// to 0.781. Through the whole pull λ is what the module asks within 1 %: Lambse with its hot-air
-/// slope trim, Lambse × 4096 / (4096 + [0x0310]) (ANY1.md §11.1; run in the S9 review: 0x0310
-/// 825 at 1675 rpm, 418-456 above 4400 rpm, asking 0.703-0.709 there), the ROM's own full-load
-/// mixture.
+/// The pull reaches about 5205 rpm and goes no further: ANY1 stops bank 2's pulses on a PIP pair
+/// under 1602 ticks, 5202 rpm, and holds that until both are over 1720 ticks, 4845 rpm (R2f.0,
+/// R2f.2: no HSO 7 pulse), and cuts all fuel above 5400 rpm (R2f.3; ANY1.md §11.3, FACT), so the
+/// engine hunts just under 5202 rpm on bank 1. L16 `wait until rpm >= 5500` times out and L17
+/// `expect airflow > 400` reads about 380 kg/h, the 4.0 at 5200 rpm. Through the whole pull each
+/// fuelled bank's λ is what the module asks: Lambse with its hot-air slope trim, Lambse × 4096 /
+/// (4096 + [0x0310]) (ANY1.md §11.1; 0x0310 418-456 above 4400 rpm, asking 0.703-0.709 there),
+/// the ROM's own full-load mixture, checked per bank at L19's instant.
+///
+/// L19 `expect lambda 0.75..0.98` reads the banks' mean at the timeout, which lands within a
+/// few PIPs of the engine first reaching 5202 rpm: 10 ms before it both banks read 0.71 and the
+/// check fails; 10 ms after it bank 2 carries no fuel and goes lean, and the mean reads 0.87 and
+/// passes (cold-start-fixes.md F1 moved the pull 10 ms earlier). Its verdict is the limiter's
+/// instant, not the mixture, so it is printed and not judged.
 #[test]
 fn routines_any1_wot_pull() {
-    routine_on_any1("wot-pull.routine", 2, &[16, 17, 19]);
+    let Some((mut host, run)) = routine_upto_on_any1("wot-pull.routine", "throttle 0") else { return };
+    let verdict = |line: usize| run.log.iter().find(|l| l.line == line && matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| l.kind);
+    assert_eq!(run.status, RunStatus::Finished);
+    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Fail), Some(LogKind::Pass)), "L16 and L17 fail, L18 passes");
+    let m = &host.cpu.bus;
+    let trim = 4096.0 / (4096.0 + m.peek16(0x0310) as f64);
+    let ask = [m.peek16(0x0360), m.peek16(0x0362)].map(|w| w as f64 / 32768.0 * trim);
+    let lam = [host.engine.state.lambda.bank_or_last(0), host.engine.state.lambda.bank_or_last(1)];
+    let bank2_cut = m.peek8(0x2F) & 4 != 0;
+    eprintln!("at L19: {:.0} rpm, asked {ask:.3?}, λ {lam:.3?}, bank 2 cut {bank2_cut}, L19 {:?}", host.engine.state.rpm, verdict(19));
+    assert!((0.69..0.72).contains(&ask[0]), "the ROM's full-load mixture: {ask:?}");
+    assert!((lam[0] / ask[0] - 1.0).abs() < 0.015, "bank 1 delivers the λ it asks: {lam:?} against {ask:?}");
+    if !bank2_cut {
+        assert!((lam[1] / ask[1] - 1.0).abs() < 0.015, "bank 2 delivers the λ it asks: {lam:?} against {ask:?}");
+    }
+    // Back to neutral and idle: the rest of the routine passes.
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1;
+    let rest = host.run(routine::parse(&text[text.find("\nthrottle 0").unwrap() + 1..]).unwrap(), 200.0);
+    assert_eq!((rest.status, rest.failed), (RunStatus::Finished, 0), "{:?}", rest.log);
 }
 
 /// The prime, crank and warm-up phases are ANY1's own (EDIS E4 S10): L10 `expect phases power-up
@@ -508,6 +544,6 @@ fn routines_any1_flood_clear() {
 fn routines_any1_cover_every_builtin() {
     let src = include_str!("engine_any1.rs");
     for (file, _) in routine::BUILTIN {
-        assert!(src.contains(&format!("routine_on_any1(\"{file}\"")), "{file} has no test");
+        assert!(src.contains(&format!("routine_on_any1(\"{file}\"")) || src.contains(&format!("routine_upto_on_any1(\"{file}\"")), "{file} has no test");
     }
 }
