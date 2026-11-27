@@ -44,8 +44,12 @@ Everything below is on `main`, except where marked.
   spark bracket, VET1's open-loop and rev-limit samples, the cold-start routine's lambda after the
   loop closes, T4J1's cold idle as the ROM's own schedule and loop); the phase tracker holds a
   moment of open loop on the way into closed loop as it already did on the way out. **Still open:**
-  1. v and tau below 0 C are PLACEHOLDER (a VET1 -30 C key start test waits for a source); the
-     starter free speeds are set so each engine cranks at about 200 rpm (Ford spec 140-220); the
+  1. v and tau below 0 C are now INFERENCE from Qi Ma 2005's measured cold starts (-25 to -15 C,
+     the plant's film law fitted per cycle; `evidence/cold-start/film-sources.md` section 6); -30 C
+     is carried 5 C past the coldest test, tau holds only with u 0.36, and the plant has no fall of
+     v with injected mass (a cold crank shot's vapour about twice the measured). SAE 950067
+     (Shayler, Teo and Scarisbrick, to -30 C and against speed) would close it; it is paywalled.
+     The starter free speeds are set so each engine cranks at about 200 rpm (Ford spec 140-220); the
      film's speed law above 3000 rpm is unsourced.
   2. The plant terms the traces named (`cold-start-fixes.md`, "Not in this round"): the engine's
      inertia in the engine file, the idle-air split against the calibrations' closed-throttle air,

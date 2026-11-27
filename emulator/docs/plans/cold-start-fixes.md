@@ -56,8 +56,9 @@ checked against it.
 
 ## Not in this round (open, need a source or more tracing)
 
-- v(T) and tau(T) below 0 C are PLACEHOLDER; a VET1 -30 C free key start test waits for them
-  (VET1 2.4: VET1's handover is a third ROM constraint on them, beside FTE1 and A9L).
+- v(T) and tau(T) below 0 C: sourced since (Qi Ma 2005, INFERENCE, to -25 C; film-sources.md
+  section 6), -30 C still extrapolated, so a VET1 -30 C free key start test still waits (VET1 2.4).
+  Open: the tau / u split, v falling with injected mass (a generic plant term), SAE 950067.
 - The film's rpm law above 3000 rpm is still unsourced (kept as ae9b449 has it: the T4J1 tip-out and
   ANY1's hot restart rest on it).
 - A hot first-cycle vapour share (v 0.47 above 80 C makes the first hot charge lambda 1.7-1.8 where
