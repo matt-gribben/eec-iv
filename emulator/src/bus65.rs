@@ -960,7 +960,7 @@ impl Ext65 {
         }
         // The bus controller's INT line reaches the source its profile names.
         if let Some(c) = self.scp.as_deref_mut() {
-            if c.advance(states as u64) {
+            if c.advance(states as u64, periph.states_per_second) {
                 self.irq.raise(c.profile().interrupt);
             }
         }

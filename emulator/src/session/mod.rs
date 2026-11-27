@@ -78,6 +78,8 @@ mod dcl_link;
 pub use dcl_link::*;
 mod helpers;
 pub use helpers::*;
+mod scp_link;
+pub use scp_link::*;
 
 // ------------------------------------------------------------------------------ limits
 
@@ -294,6 +296,12 @@ pub enum SessionError {
     NotSummed(Addr),
     /// The strategy's ledger does not declare the capability the command needs.
     Lacks { what: &'static str, cap: Capability },
+    /// The machine has no SCP bus controller.
+    NoScp,
+    /// A tester's request is refused.
+    Scp(crate::scp::RequestError),
+    /// `scp_request`'s `wait_s` is out of range.
+    ScpWait,
 }
 
 impl std::fmt::Display for SessionError {
@@ -310,6 +318,9 @@ impl std::fmt::Display for SessionError {
             SessionError::NoChecksumLoop => f.write_str("fix_checksum: no checksum loop found in the image's code"),
             SessionError::NotSummed(at) => write!(f, "fix_checksum: {at} is not an even word inside a range the checksum sums"),
             SessionError::Lacks { what, cap } => write!(f, "{what}: the strategy's ledger does not declare `{}`", cap.name()),
+            SessionError::NoScp => f.write_str("No SCP bus controller on this machine (the strategy's ledger has no [machine.scp])"),
+            SessionError::Scp(e) => write!(f, "scp_request: {e}"),
+            SessionError::ScpWait => write!(f, "scp_request: wait_s must be more than 0 and at most {SCP_MAX_WAIT_S}"),
         }
     }
 }
@@ -583,6 +594,8 @@ impl Session {
             Command::StopHlosWrites { on } => self.stop_hlos_writes(on).map_err(String::from),
             Command::SetTransponder { transponder } => self.set_transponder(transponder),
             Command::SetPatsRoute { route } => self.set_pats_route(route),
+            Command::ScpRequest { request, wait_s } => self.scp_request(&request, wait_s).map_err(String::from),
+            Command::ScpFrames { last } => self.scp_frames(last).map_err(String::from),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
             Command::Inputs => Ok(self.inputs()),
@@ -1693,6 +1706,12 @@ impl RoutineHost for Session {
     }
     fn poll_slack_s(&self) -> f64 {
         ROUTINE_POLL_SLACK_S
+    }
+    fn scp_send(&mut self, request: &crate::scp::Request) -> Result<(), String> {
+        Session::scp_send(self, request).map_err(String::from)
+    }
+    fn scp_exchange(&self) -> Option<crate::scp::Exchange> {
+        Session::scp_exchange(self)
     }
     fn stop_hlos_writes(&mut self, on: bool) -> Result<bool, String> {
         let was = self.cpu().and_then(|c| c.bus.x65.as_deref()).is_some_and(|x| x.hlos.writes_stopped);
