@@ -192,99 +192,163 @@ I found no clean u(T) that separates unburned fuel from film storage, and no "ov
 
 ---
 
-## 6. Cold port film below 0 °C: second search (2026-11-27)
+## 6. Cold port film below 0 °C: second search (2026-11-27, revised the same day once the network was opened)
 
-**Result in one line: no measured v or tau below 0 °C was read. Every document that holds the numbers was out of reach, so the points below stay PLACEHOLDER, with one weak bound on v near −6 °C.**
+**Result in one line: one open document holds measured cold-start fuel data down to −25 °C (S-MA05). It supports the present v and tau at −20 and −25 °C, says tau is too short from −15 to 0 °C, and shows that a crank shot delivers about half the share a running pulse does. Nothing measured reaches −30 °C. The Cheng-group theses and Shayler's cold X and tau paper could still not be read.**
 
-Extra label used here:
-- **REPORTED**: stated by a search-result summary of an abstract or a catalogue record. I did not read the document, so it is not a FACT under the research rule.
+Labels as in the header, plus:
+- **REPORTED**: stated by a search-result summary only. Not a FACT.
+- Graph readings from S-MA05 are mine, from 110-220 dpi renders. Where a figure prints totals, my per-cycle readings sum to within 1 % of them (Figs 2.11, 2.14, 2.16). Fig. 2.12's panels are coarser: about ±4 mg on the burned mass.
 
-### 6.1 What blocked the reading
+### 6.1 What was read, and what still could not be
 
-This session's network is limited, with an empty host allowlist (package registries and MCP servers only). Web search worked; fetching any document did not. I did not work around it.
-
-| Host | What was blocked | How it failed |
+| ID | Source | Access |
 |---|---|---|
-| dspace.mit.edu | Lang 2004 (1721.1/27074), Santoso 2002 (1721.1/89880), Cuseo 2005 (1721.1/32380), Lang PhD 2006 (1721.1/36191) | fetch tool: host not resolved; curl: proxy CONNECT 403 |
-| repository.nottingham.ac.uk | re-reading S-COL96 and S-DAR97, other Shayler-group theses | curl: no connection |
-| saemobilus.sae.org | SAE 2002-01-2805, 2004-01-3057, 961186, 950074, 971656 | curl: no connection |
-| core.ac.uk, www.research-collection.ethz.ch, journals.sagepub.com, www.osti.gov, par.nsf.gov, www.scilit.com, www.researchgate.net | mirrors, Locatelli's ETH thesis, Shayler, Isaacs and Ma 1992 (Proc IMechE D 206), abstracts | curl: no connection |
+| S-MA05 | Qi Ma, *Model based control and efficient calibration for crank-to-run transition in SI engines*, PhD dissertation, Ohio State Univ., 2005. https://etd.ohiolink.edu/acprod/odb_etd/ws/send_file/send?accession=osu1125429289&disposition=attachment | **Full text.** pp. 45-57 (Figs 2.9, 2.11-2.16, Eqs 2.18-2.19), pp. 68-71 (Fig. 3.6), pp. 125-133 (Tables 5.1, 5.3, Figs 5.5, 5.6) |
+| S-LAN04 | K. R. Lang, *Effect of fuel properties on the first cycle fuel delivery in a Port Fuel Injected Spark Ignition Engine*, S.M. thesis, MIT, 2004. https://dspace.mit.edu/handle/1721.1/27074 | Abstract only (record page read). The PDF download returned HTTP 429 four times over the session. |
+| S-STS95 | Shayler, Teo and Scarisbrick, *Fuel transport characteristics of spark ignition engines for transient fuel compensation*, SAE 950067, 1995. https://saemobilus.sae.org/content/950067 | Abstract only (page read); paper paywalled |
+| S-COL96, S-DAR97 | as in the table at the top | Re-read for cold values of S-STS95: none quoted. S-COL96 cites Y. C. Teo's Nottingham thesis (*Mixture ratio control of a spark ignition engine during transient...*, ref. 4.22); it is not in the Nottingham repository. |
 
-Not tried, because the allowlist is empty: etd.ohiolink.edu (S-MA05), asmedigitalcollection.asme.org (S-SHB10), www.jstage.jst.go.jp (S-TAK09), digitalcommons.mtu.edu, kb.osu.edu, scholarsmine.mst.edu.
+Not reached, and why (nothing was worked around):
 
-### 6.2 What the search summaries state (all REPORTED, none read)
+| Host | Document | How it failed |
+|---|---|---|
+| dspace.mit.edu | PDFs of Lang 2004, Santoso 2002, Cuseo 2005, Lang PhD 2006 | the site's own firewall: HTTP 429, "service is under heavy load", Retry-After 900 s. The fetch tool also still could not resolve the host; curl reached it. |
+| asmedigitalcollection.asme.org | S-SHB10 (Shahbakhti et al. 2010, doi 10.1115/1.4000150) | HTTP 403 |
+| saemobilus.sae.org | SAE 950067, 2002-01-2805, 2004-01-3057, 961186, 971656 | reachable; papers paywalled |
+| journals.sagepub.com | Shayler, Isaacs and Ma 1992 | HTTP 403 |
+| www.researchgate.net, www.scilit.com | abstracts and copies | HTTP 403 |
+| api.core.ac.uk | mirrors of the MIT theses | HTTP 429 |
+| discovery-pp.ucl.ac.uk | a UCL mixture-preparation thesis | HTTP 403 |
+| www.research-collection.ethz.ch | Locatelli's thesis | HTTP 429 |
 
-| ID | Source | Conditions as reported | What is reported | Use |
+### 6.2 S-MA05: what it measured (FACT unless marked)
+
+Conditions: cold starts of a "production inline-4 cylinder engine" with port injection (p. 45; maker, displacement, injector and fuel are not stated). Quantities are a cylinder's per engine cycle: RINJ, the raw injected fuel mass, and MBFM, the "measured burned fuel mass" from the exhaust equivalence ratio and the cylinder's air. That they are per cylinder is INFERENCE: Fig. 2.9 gives the cylinder air (GPO) as 450-570 mg at cranking and about 230 mg at idle. Tests were run at −25, −20, −15, −10, −5, 0, 10, 25 and 45 °C (Table 5.1, p. 125); traces are shown for −25, −20, −15 and 25 °C only.
+
+Speed and pressure (Fig. 2.9, p. 46, two starts, temperature not stated): speed passes 1000 rpm within 3-8 firing events of the first and then holds 1300-1800 rpm; manifold pressure falls from about 90 kPa to 20-40 kPa over 30 events. So from the second or third cycle these engines are above the plant's `fuel_film_ref_rpm`.
+
+Caveat the author states (p. 131, footnote 26; Fig. 3.5): MBFM in cycles 1 and 2 is "not accurate due to poor exhaust EQR measurement". Cycles 3 on are his good data.
+
+**Per-cycle traces at −20 °C, four tests (Fig. 2.14 RINJ and Fig. 2.16 MBFM, p. 53-54), mg:**
+
+| Cycle | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Printed total |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| RINJ test 1 | 660 | 678 | 360 | 175 | 152 | 133 | 110 | 102 | 95 | 92 | 2557 |
+| RINJ test 2 | 668 | 405 | 225 | 140 | 128 | 113 | 103 | 97 | 93 | 88 | 2071 |
+| RINJ test 3 | 882 | 440 | 187 | 157 | 138 | 110 | 103 | 96 | 92 | 92 | 2305 |
+| RINJ test 4 | 585 | 458 | 262 | 137 | 130 | 115 | 103 | 95 | 90 | 88 | 2058 |
+| MBFM test 1 | 32 | 40.8 | 38 | 36 | 35 | 35.3 | 34.5 | 34 | 33.2 | 32.8 | 352 |
+| MBFM test 2 | 22 | 38.5 | 34 | 33.6 | 32 | 31.5 | 30.2 | 29.8 | 29 | 29 | 310 |
+| MBFM test 3 | 31 | 37.6 | 36 | 36.3 | 35.7 | 34.7 | 33.3 | 32.6 | 32 | 32.4 | 342 |
+| MBFM test 4 | 27 | 38.4 | 38 | 34.4 | 33.6 | 31.4 | 31 | 29.9 | 29.3 | 28.4 | 321 |
+
+**Other traces:**
+- −15 °C (Fig. 2.11, p. 49), 20 cycles. RINJ 955, 595, 510, 450, 272, 210, 175, 145, 133, 128, 125, 120, 118, 117, 117, 115, 113, 110, 108, 108 (printed total 4729). MBFM 30, 30, 43, 50, 48, 45, 45, 42, 42, 40, 40, 38, 40, 40, 39, 39, 39, 38, 38, 38 (printed total 800).
+- −15 °C, a second test (Fig. 2.12, p. 50, coarse). RINJ 688, 690, 280, 170, 140, 103, 80, then 76 falling to 64. MBFM 45, 46, 42, 38, 37, 35, 34, then 33 falling to 28.
+- −25 °C (Fig. 2.12, coarse). RINJ 480, 485, 305, 265, 193, 158, 138, 120, 113, 106, then 101 falling to 84. MBFM 13, 18, 25, 30, 33, 33, 33, 32, 31, then 30.
+- 25 °C (Fig. 2.12). RINJ 103, 80, 33, 35, 28, 24, 21, 20, then 19 falling to 17.5. MBFM 21, 28, 22, 21, 19, 18, 15, 16, 17, then 18 falling to 16.
+
+**Burned share of the injected fuel:**
+
+| Coolant °C | First cycle, MBFM(1) / RINJ(1) | First 10 cycles | First 20 cycles | At cycle 20 ("UFF20", Fig. 2.13, p. 51) |
 |---|---|---|---|---|
-| S-LAN04 | K. R. Lang, *Effect of fuel properties on the first cycle fuel delivery in a Port Fuel Injected Spark Ignition Engine*, S.M. thesis, MIT, 2004 (advisor W. K. Cheng), abstract; and Lang and Cheng, SAE 2004-01-3057 | production PFI engine, skip-firing to imitate the first cranking cycle, four fuels of Driveability Index 1083-1257. Speed and manifold pressure not reported. | The share of the injected fuel that forms the combustible mixture is "less than 10% at cold ambient temperatures". A citing paper's summary says the required fuel mass tracks the T20 distillation point "at −6 °C" and T50 at 40 °C, and that the minimum mass for a combustible mixture rises sharply below 20 °C. | The one number found. The −6 °C is the lowest test point by INFERENCE only (it is the cold point the citing summary names; a second summary gives a Cheng-group test range of −6 to 80 °C without naming the study). |
-| S-MA05 | Qi Ma, *Model based control and efficient calibration for crank-to-run transition in SI engines*, PhD dissertation, Ohio State Univ., 2005 (OhioLINK osu1125429289) | production inline-4 PFI engines | "at roughly −5 °C, fuel utilization efficiency can fall as low as 10 %" | Agrees with S-LAN04. Whether it is Ma's own measurement or a citation of the Cheng group is not known, so it may not be independent. |
-| S-SC02 | Santoso and Cheng, *Mixture preparation and hydrocarbon emissions behaviors in the first cycle of SI engine cranking*, SAE 2002-01-2805, abstract | single-cylinder PFI engine on a dynamometer imitating the first cranking cycle; coolant temperature, speed and pulse width varied | The first-cycle fuel needed for a combustible mixture at low temperature is "roughly an order of magnitude" above the warm stoichiometric amount. Delivery efficiency falls with temperature and with the amount injected. | INFERENCE: about 10 times stoichiometric for a mixture that fires means v of about 0.1 at their lowest temperature. That temperature is not reported. |
-| S-SIM92 | Shayler, Isaacs and Ma, *The variation of in-cylinder mixture ratios during engine cranking at low ambient temperatures*, Proc IMechE D 206 (1992) 55-62, abstract | fuel-injected SI engine, cranking, ambient down to −20 °C | Airborne fuel in the cylinder is "only a small percentage" of that supplied. The upper limit for a successful first fire is an air-fuel ratio "near 35:1 by mass" at the spark plug. | No number below 16 °C. The 35:1 is a mixture at the plug, not a cylinder mean; see 6.5. |
-| S-SHB10 | Shahbakhti, Ghafuri, Aslani, Sahraeian, Jazayeri and Azadi, *A method to determine fuel transport dynamics model parameters in port fuel injected gasoline engines during cold start and warm-up conditions*, J. Eng. Gas Turbines Power 132 (2010), doi 10.1115/1.4000150, abstract | four-cylinder PFI engine, closed-valve injection, −15 to 82 °C, a range of speeds and manifold pressures; a running engine, not cranking | Both the deposit factor X and the film time constant tau_f fall as coolant temperature rises and as engine speed rises. No values in the abstract. | **The best lead for tau(T) and X(T) below 0 °C and for their dependence on speed.** Its tables should give both down to −15 °C. |
-| S-TAK09 | Takahashi, Nakase, Katou and Tomimatsu, *Quantitative analysis of intake port and cylinder wall-wet during cold start of port fuel injection engine*, Review of Automotive Engineering 30 (2009) 355-361 (also Trans. JSAE 40(3) 741-746) | single-cylinder research engine with a valve-train shutdown; coolant temperature not reported | Of the first cycle's injected fuel, about 64 % wets the port, 24 % wets the cylinder and 12 % burns. | No temperature, so not a point on v(T). It names a sink the plant lacks: a cylinder film a third the size of the port's. |
-| S-CUR96 | Curtis, Aquino, Trumpy and Davis, *A new port and cylinder wall wetting model to predict transient air/fuel excursions in a port fuel injected engine*, SAE 961186 | not reported | A follow-on paper says the model with its cylinder film runs for cold starts "down to 290 K" (17 °C). | Not a source below 0 °C on this evidence. |
+| −25 | 0.027 | | 0.18 | 0.32-0.33 |
+| −20 | 0.048, 0.033, 0.035, 0.046 | 0.138, 0.150, 0.148, 0.156 | | 0.35-0.36 |
+| −15 | 0.031, 0.065 | | 0.17, 0.22 | 0.37-0.44 |
+| 10 | | | | 0.63-0.67 |
+| 25 | 0.20 | | 0.64 | 0.84-0.91 |
 
-Search summaries of S-SC02 disagreed on the direction of the temperature effect (one read "decreased significantly with temperature"). The later Cheng-group wording, delivery fraction "increased with ECT", is the physical one and the one used here.
+The first-cycle column carries the author's caveat. The last column is FACT (graph reading); the others are my arithmetic on the readings and the printed totals.
 
-### 6.3 What can be said about v(T) below 0 °C
+**Text findings:**
+- p. 49: at low coolant temperature "a certain amount of the RINJ does not appear in the MBFM", most of it "stored temporally in engine subsystems, while the rest escaped through the exhaust".
+- pp. 52-54, the "diminishing return": the burned mass barely moves with the injected mass. At −20 °C, first pulses of 585 to 882 mg give 27 to 32 mg burned.
+- Eq. 2.18, p. 54: the author's correction is CINJ = UFF20(ECT) × (1 − (2/π) arctan(RINJ / γ(ECT))) × RINJ. γ rises from 200 mg at 10 °C and above to 500 mg at −20 °C and below (Fig. 5.6 and Table 5.3, p. 130; the table calls them starting values).
+- p. 71: the directly delivered share of his film model rises with speed and rises as manifold pressure falls, citing Cowart SAE 2004-01-1915, Lang and Cheng SAE 2004-01-3057 and Santoso and Cheng SAE 2002-01-2805. No values.
+- p. 17: "At lower ECTs, such as at −5 °C, fuel utilization efficiency can reach as low as 10%" is his summary of Cowart SAE 2004-01-1915 and Lang and Cheng SAE 2004-01-3057, not his own measurement. It is a secondary quote that puts a temperature on S-LAN04's "less than 10%".
+- His identified film parameters (X and the per-cycle return, scheduled by coolant) are not printed.
 
-- INFERENCE, weak: **v ≤ 0.10 at about −6 °C** for a first-cycle shot onto a dry port. It rests on S-LAN04's abstract ("less than 10 %") and on reading its cold point as −6 °C; S-MA05 and S-SC02 point the same way. Reading S-LAN04's delivery-fraction figure, or Lang and Cheng's, would confirm it and give the curve to −6 °C.
-- The engine file's present 0.12 at −7 °C sits above that bound. 0.10 is the highest value the bound allows.
-- INFERENCE, weak: v ≤ 0.14 at 0 °C, a straight line from 0.25 at 16 °C (Shayler, Isaacs and Ma as quoted in S-DAR97 p. 25) to 0.10 at −6 °C. Both ends are secondary.
-- The same line reaches zero near −21 °C, so it cannot be carried on. Below −6 °C there is no evidence at all: S-SIM92 went to −20 °C but its abstract gives no number, and nothing found reaches −30 °C.
-- Two caveats on using a first-cycle delivery fraction as v:
-  - it falls as the injected mass rises (S-SC02, S-LAN04), so one curve against temperature is an approximation whatever its values;
-  - part of what does not arrive wets the cylinder, not the port (S-TAK09), so 1 − v is not all port film.
+### 6.3 Reading S-MA05 with the plant's film law (INFERENCE)
 
-### 6.4 What can be said about tau(T) below 0 °C
+Method: the plant's law per cylinder and per cycle, started with a dry port: return = F / N; burned = v × RINJ + (1 − u) × return; F gains (1 − v) × RINJ and loses the return. N is tau in engine cycles. v and N were fitted by least squares to MBFM over cycles 3 on, with u = 0.36 from the engine file. Since the engines ran above 1000 rpm in those cycles, the plant's tau(T) is N × 0.12 s.
 
-Nothing numeric. S-SHB10 reports that tau_f keeps rising as coolant falls to −15 °C and rises as speed falls, which is the direction of the present placeholder and no more than that.
+| Coolant °C | Data | v | N, cycles | tau, s | rms, mg | N / (1 − u) |
+|---|---|---|---|---|---|---|
+| −25 | Fig. 2.12, one test, coarse | 0.065 | 56 | 6.7 | 2.9 | 88 |
+| −20 | Figs 2.14 and 2.16, four tests | 0.082 | 43 | 5.2 | 3.0 | 67 |
+| −15 | Fig. 2.11, one test | 0.068 | 63 | 7.6 | 3.9 | 98 |
+| −15 | Fig. 2.12, one test, coarse | 0.110 | 53 | 6.4 | 2.8 | 83 |
+| 25 | Fig. 2.12, one test (u = 0.09) | 0.47 | 17 | 2.0 | 0.9 | 19 |
+
+What the fits can and cannot carry:
+- **Only N / (1 − u) is fixed by the data, not N.** Over 10-20 cycles the film barely drains, so a smaller u with a longer tau fits as well (at −20 °C: u = 0 gives 8.5 s, u = 0.6 gives 2.9 s). The tau column holds only with the file's u, which the file labels an upper bound.
+- **The present curve at −20 °C (v 0.07, tau 5.0 s) reproduces all four tests** to 2.8-3.7 mg rms over cycles 3-10, as well as the best fit does. At −25 °C the present curve read by interpolation (0.058, 6.5 s) fits to 3.0 mg. The placeholder was chosen before this data was seen.
+- **At −15 °C the present curve (0.088, 4.2 s) burns too much**: 1126 mg against 744 measured over cycles 3-20 of Fig. 2.11, and 713 against 580 for Fig. 2.12. Both tests want 6.4-7.6 s.
+- tau shows no trend from −25 to −15 °C: 5.2-7.6 s, with the scatter between tests as large as any slope.
+- **The crank shot delivers about half the fitted share.** First-cycle ratios are 0.027-0.065 against fitted 0.065-0.11. Eq. 2.18 gives the same factor: with γ = 450-500 mg, a 660 mg pulse is delivered at 0.38-0.41 of the small-pulse rate and a 92 mg pulse at 0.87-0.88. A single v(T) cannot hold both. The first-cycle ratios carry the author's measurement caveat, so this is two lines of evidence, neither clean.
+- The 25 °C fit (0.47, 2.0 s) does not agree with S-COL96 at 30 °C (0.24, 0.87 s). The transient there is small and the engine differs. Read it as a warning that this method's v is uncertain by about a factor of two; the cold fits have much larger transients to work on.
+- Other limits: one engine of unknown size and fuel; the law has one sink, where S-TAK09 reports a cylinder film a third the size of the port's.
+
+### 6.4 Abstracts read, and search summaries
+
+- **S-LAN04 (FACT, abstract):** "only a small fraction of the injected fuel mass contributes to the combustible mixture; the fraction is less than 10% at cold ambient temperatures". Method: skip-firing to imitate the first cranking cycle on a production PFI engine, four fuels of Driveability Index 1083-1257. The abstract does not give the temperature. S-MA05 p. 17, summarising Lang and Cheng's paper, puts 10 % at about −5 °C (FACT, secondary quote). S-MA05's first-cycle ratios (0.03-0.065 at −15 to −25 °C, 0.20 at 25 °C) agree with it.
+- **S-STS95 (FACT, abstract):** tau and x were determined "for engine warm-up conditions following cold starts at temperature down to −30°C", by perturbing the injection rate and recording the AFR response, over ranges of temperature, speed, AFR and load. "Temperature and speed have greatest influence, AFR and load effects are small." **This is the paper that holds tau(T) and X(T) to −30 °C and their speed dependence.** It is the Ford and Nottingham group whose 30-80 °C data the plant already uses.
+- REPORTED only: S-SHB10 (X and tau_f fall as coolant or speed rises, −15 to 82 °C); S-SIM92, Shayler, Isaacs and Ma 1992 (cranking to −20 °C, airborne fuel "a small percentage", first-fire limit near 35:1 at the plug); S-TAK09, Takahashi et al. 2009 (first cycle: 64 % port film, 24 % cylinder film, 12 % burned; temperature not given); S-SC02, Santoso and Cheng SAE 2002-01-2805 (about ten times the warm stoichiometric fuel at low temperature).
 
 ### 6.5 Secondary questions
 
-- **tau against speed below 1000 rpm and at cranking: not found.** S-SHB10 reports tau_f (in seconds, INFERENCE from "time constant") falling as speed rises on a running engine. That agrees in direction with holding tau in engine cycles above the reference speed. It says nothing of how strongly, and nothing below idle. Holding tau in seconds below `fuel_film_ref_rpm` stays an unsourced choice.
-- **Hot first-cycle vapour share at 90 °C: not found.** INFERENCE from text already read: S-COL96 p. 32 says fuel landing on the hot backs of closed valves evaporates before they open and is left out of X. So 1 − X = 0.47 at 80 °C understates what a closed-valve crank shot delivers to a hot port, and 0.47 is a lower bound there. How far above it the true figure lies is unsourced. A search summary gives a firing threshold of in-cylinder lambda 1.1 "for both hot and ambient starts" in a paper on fast starts of a PFI engine in a hybrid; its authors and numbers were not confirmed.
-- **Lean limit of the first fire.** S-SIM92's 35:1 at the plug is lambda 2.4, against the plant's limit of 1.6 on the cylinder's mean vapour mixture. The two are not the same quantity (the abstract also reports large variation of the local mixture during compression), so this does not move the plant's limit. It is a reason to read the paper.
+- **tau against speed below 1000 rpm and at cranking: not found as numbers.** FACT, qualitative: speed is one of the two strongest influences on tau and x (S-STS95 abstract); the directly delivered share rises with speed and with falling manifold pressure (S-MA05 p. 71). Holding tau in seconds below `fuel_film_ref_rpm` stays unsourced. S-STS95 is the document to read.
+- **Hot first-cycle share: well above 0.47 (INFERENCE).** S-MA05 Fig. 3.6 (p. 69): in 100 hot restarts the first firing event took 22-38 mg of fuel and gave an IMEP of 200-950 kPa, mostly 400-900. Cranking air is 450-570 mg a cylinder (Fig. 2.9, temperature not stated), so stoichiometric fuel is 31-39 mg, less for hot air. The engine therefore fired strongly on 0.6-1.2 times stoichiometric fuel. A charge that gives 400 kPa or more cannot be much leaner than lambda 1.4, so at least about 0.7 of a 25-30 mg shot reached it. Unknowns: the coolant temperature of a "hot restart" and its cylinder air are not given. This agrees with S-COL96 p. 32 (fuel on hot closed valves evaporates before they open and is left out of X), and with FTE1 supplying 0.90 of stoichiometric, which is a cross-check only.
+- **Lean limit of the first fire.** S-SIM92's 35:1 at the plug (REPORTED) is lambda 2.4, against the plant's 1.6 on the cylinder mean. S-MA05 sets the first two cycles to an equivalence ratio of 0.7 "at the lean limit" (p. 131), lambda 1.43, for his identification. Neither moves the plant's limit by itself.
 
 ### 6.6 Proposed points
 
-Cross-check only, not a source: the window from FTE1's crank fuel (research fte1-cold-start-v4r.md section 5.3) is 0.085-0.27 at 0 °C, 0.059-0.19 at −7 °C, 0.032-0.10 at −20 °C and 0.018-0.056 at −30 °C. Every point below lies inside it. That is no evidence for them.
+The v points are the running-pulse share, which is what the curve is above 30 °C (S-COL96, a running engine) and what S-MA05's good cycles measure. Cross-check only, not a source: FTE1's first-cycle window (research fte1-cold-start-v4r.md section 5.3) is 0.032-0.10 at −20 °C and 0.018-0.056 at −30 °C.
 
 **v(T)**
 
 | Coolant °C | Now | Proposed | Label | Basis |
 |---|---|---|---|---|
-| 0 | 0.15 | 0.14 | INFERENCE, weak (an upper bound) | line from 0.25 at 16 °C to 0.10 at −6 °C |
-| −7 (present breakpoint) | 0.12 | 0.10 | INFERENCE, weak (an upper bound) | S-LAN04 "less than 10 %", cold point read as −6 °C |
-| −10 | none (0.108 by interpolation) | 0.09 | PLACEHOLDER | below the −6 °C bound; the amount below it is not sourced |
-| −20 | 0.07 | 0.07 | PLACEHOLDER | unchanged; no evidence |
-| −30 | 0.045 | 0.045 | PLACEHOLDER | unchanged; no evidence |
+| 0 | 0.15 | 0.165 | INFERENCE (interpolation) | line from 0.09 at −15 °C to 0.25 at 16 °C; S-MA05 tested at 0 °C but shows no trace |
+| −7 (present breakpoint) | 0.12 | 0.13 | INFERENCE (interpolation) | the same line |
+| −10 | none (0.108) | 0.115 | INFERENCE (interpolation) | the same line |
+| −15 (new breakpoint) | none (0.088) | 0.09 | INFERENCE (fit) | S-MA05 Figs 2.11 and 2.12: 0.068 and 0.110 |
+| −20 | 0.07 | 0.08 | INFERENCE (fit) | S-MA05 Figs 2.14 and 2.16, four tests: 0.082 (0.072-0.086 as u goes 0.6 to 0); the present 0.07 fits as well |
+| −30 | 0.045 | 0.055 | INFERENCE, weak; not measured | the −15 to −25 °C fits (0.09, 0.08, 0.065) carried 5 °C past the coldest test |
+
+The changes from the present values are inside the scatter of the fits. The finding is that the present values are supported, not that they should move.
 
 Src text for `[plant.fuel_vapour_share]`, to replace the sentence that starts "-30 to 0 degC: PLACEHOLDER":
 
-> -7 and 0 degC: INFERENCE, weak, and upper bounds: 0.10 at -7 degC from Lang 2004 (MIT S.M. thesis, abstract only: under 10 % of the first cycle's injected fuel forms the charge 'at cold ambient temperatures', taken as its -6 degC test point; thesis not read), 0.14 at 0 degC on the line from there to 0.25 at 16 degC. -30 to -10 degC: PLACEHOLDER, nothing measured was found below -6 degC (Shayler, Isaacs and Ma 1992 cranked to -20 degC; only its abstract was seen and it gives no number): 0.09, 0.07 and 0.045 at -10, -20 and -30 degC are stand-ins that lie inside the first-cycle window FTE1's and A9L's crank fuel give, which is a cross-check and not a source (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)
+> -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm; u from this file): 0.065 at -25, 0.08 at -20 (four tests), 0.07 and 0.11 at -15 degC. -30 degC: INFERENCE, weak, that trend carried 5 degC past the coldest test; not measured. -10 to 0 degC: interpolated from 0.09 at -15 degC to the 16 degC point. This is the share of a running pulse: Ma's first-cycle ratios are about half of it (0.027 at -25, 0.033-0.048 at -20, 0.031-0.065 at -15, 0.20 at 25 degC, which the author flags as poorly measured) and Lang 2004 (MIT S.M. thesis, abstract) gives under 10 % for the first cycle cold, so the plant overstates a cold crank shot's vapour by about two until v falls with the injected mass (Ma Eq. 2.18). One engine of unknown size and fuel (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)
 
 **tau(T)**
 
 | Coolant °C | Now | Proposed | Label | Basis |
 |---|---|---|---|---|
-| 0 | 2.0 s | 2.0 s | PLACEHOLDER | unchanged; no evidence |
-| −10 | none (3.5 s by interpolation between −20 and −7) | 3.5 s | PLACEHOLDER | the present curve read at −10 °C |
-| −20 | 5.0 s | 5.0 s | PLACEHOLDER | unchanged; no evidence |
-| −30 | 8.0 s | 8.0 s | PLACEHOLDER | unchanged; no evidence |
+| 0 | 2.0 s | 3.2 s | INFERENCE (interpolation) | log-linear from 6.0 s at −15 °C to S-COL96's 0.87 s at 30 °C |
+| −7 (present breakpoint) | 3.0 s | 4.3 s | INFERENCE (interpolation) | the same line |
+| −10 | none (3.5 s) | 4.8 s | INFERENCE (interpolation) | the same line |
+| −15 (new breakpoint) | none (4.2 s) | 6.0 s | INFERENCE (fit) | S-MA05 Figs 2.11 and 2.12: 7.6 and 6.4 s |
+| −20 | 5.0 s | 6.0 s, or leave 5.0 s | INFERENCE (fit) | its own four tests give 5.2 s; 6.0 s is the value pooled over −25 to −15 °C (5.2-7.6 s, no trend) |
+| −30 | 8.0 s | 6.0 s | INFERENCE, weak; not measured | held at the pooled value: the fits show no rise from −15 to −25 °C to carry on |
+
+All of these hold only with u = 0.36. What the data fix is tau / (1 − u): about 8 s at −20 °C and 10-12 s at −15 and −25 °C.
 
 Src text for `[plant.fuel_film_tau]`, to replace the sentence that starts "-30 to 0 degC: PLACEHOLDER":
 
-> -30 to 0 degC: PLACEHOLDER, no measured value was found below 30 degC in two searches: 2 s at 0 degC rising to 8 s at -30 degC as the prototype ran (research fte1-cold-start-v4r.md section 6). Shahbakhti et al. 2010 (J. Eng. Gas Turbines Power 132, doi 10.1115/1.4000150; abstract only) measured the film's time constant from -15 to 82 degC and report that it falls as coolant or speed rises, which gives the direction and no value; its tables are the open source for this range (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)
+> -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm, so seconds = cycles x 0.12): 6.7 s at -25, 5.2 s at -20 (four tests), 7.6 and 6.4 s at -15 degC, no trend, pooled to 6.0 s. The data fix tau / (1 - u), about 8 to 12 s, so these values hold only with this file's u of 0.36 there. -30 degC: INFERENCE, weak, held at 6.0 s; not measured. -10 to 0 degC: log-linear interpolation from 6.0 s at -15 degC to the 30 degC point. One engine of unknown size and fuel. Shayler, Teo and Scarisbrick, SAE 950067 (abstract only) measured tau and x after starts down to -30 degC and against speed; it is the open source for this range (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)
 
-### 6.7 Still PLACEHOLDER, and what would close each
+### 6.7 Still open, and what would close each
 
-| Open item | Document to read | Where |
+| Open item | State | Document to read |
 |---|---|---|
-| v from −6 to 80 °C on the first cycle, and its fall with injected mass | S-LAN04; Lang and Cheng SAE 2004-01-3057; Santoso 2002; S-SC02 | dspace.mit.edu handles 1721.1/27074 and 1721.1/89880; saemobilus.sae.org |
-| v at −20 °C during cranking | S-SIM92 | journals.sagepub.com (Proc IMechE D 206, 1992, 55-62) |
-| tau and X from −15 °C, and against speed | S-SHB10 | asmedigitalcollection.asme.org, doi 10.1115/1.4000150; a ResearchGate record of the conference version exists |
-| crank-to-run fuel dynamics and the −5 °C figure | S-MA05 | etd.ohiolink.edu, accession osu1125429289 |
-| v and tau at −30 °C | nothing found that reaches it | Isaacs, Eade and Shayler 1991 (*Improved start quality from revised cold start calibration methods*) mapped starts to −30 °C; its abstract mentions calibration, not film values |
-| hot first-cycle vapour share | not found | the Cheng-group theses above are the likeliest to hold a warm point |
-| tau below idle speed | not found | S-SHB10 for the running range only |
+| v and tau at −30 °C | not measured anywhere I could read; the proposed points are extrapolations | S-STS95 (SAE 950067), paywalled |
+| tau(T) and X(T) measured directly, −30 °C to warm, and against speed | abstract only | S-STS95; Y. C. Teo's Nottingham thesis (not in the repository); S-SHB10 (ASME, HTTP 403) |
+| the split between tau and u | the cold fits fix only tau / (1 − u) | a longer trace than 20 cycles, or S-STS95's tau from perturbation tests |
+| the first-cycle share against temperature and injected mass | S-MA05's first-cycle ratios are flagged by their author; S-LAN04 is an abstract | S-LAN04 and Santoso 2002 (dspace.mit.edu, HTTP 429); Lang and Cheng SAE 2004-01-3057 |
+| v falling with the injected mass | measured (S-MA05 Eq. 2.18, Figs 2.14-2.16) but not in the plant | a generic plant term; γ(T) from S-MA05 Fig. 5.6 is a starting point |
+| hot first-cycle share | bounded below at about 0.7 by INFERENCE from S-MA05 Fig. 3.6 | Cowart SAE 2004-01-1915; the Cheng-group theses |
+| tau below idle speed and at cranking | not found | S-STS95 |
+| a cylinder film | reported by S-TAK09 (not read) | Takahashi et al. 2009, Review of Automotive Engineering 30, 355-361 |
