@@ -205,22 +205,22 @@ src    = "index axis: the cols input has no normaliser in the calibration (trace
 note   = "The census name 'Column (input 0x1344 / 16)'."
 
 [axis.ax_2db0]
-name   = "Untraced input"
+name   = "Fuel level (filtered)"
 unit   = ""
 values = [0, 8192, 16384, 24576, 32768]
 source = "function.f_2db0"
 label  = "INFERENCE"
-src    = "normaliser 1:2DB0, breakpoints where its output reaches each row (output / 256), input 0x1442 (writer not traced); trace-1.md"
-note   = "The census name 'Input 0x1442'."
+src    = "normaliser 1:2DB0, breakpoints where its output reaches each row (output / 256), input 0x1442; r2-io-monitors.md section 5.7: 0x1442 is the filtered fuel level of 8:7FE0-8:813F (expander channels 0x0F and 0x11, supply-compensated; P0460 at 8:80FB in the same routine)"
+note   = "Word 0x1442 (raw). The path is FACT; the name is INFERENCE from the P0460 routine. The census name 'Input 0x1442'."
 
 [axis.ax_2d98]
-name   = "Untraced input"
+name   = "EVAP test peak of word 0x02D6"
 unit   = ""
 values = [0, 10486, 11010, 26214, 65012]
 source = "function.f_2d98"
 label  = "INFERENCE"
-src    = "normaliser 1:2D98, breakpoints where its output reaches each column (output / 256), input 0x143C (written 8:8661); trace-1.md"
-note   = "The census name 'Input 0x143C'."
+src    = "normaliser 1:2D98, breakpoints where its output reaches each column (output / 256), input 0x143C; r2-io-monitors.md section 5.7: 0x143C keeps the largest [0x02D6] of the EVAP test (8:8657-8:8661, cleared 8:8A55); 0x02D6 is written by the purge task at 9:8B87"
+note   = "What word 0x02D6 measures is still open (UNKNOWN until the purge task is read). The EVAP monitor is off on RUTH: 1:6816 bit 2 = 0. The census name 'Input 0x143C'."
 
 [axis.ax_2e74]
 name   = "RPM"
@@ -319,13 +319,13 @@ label  = "INFERENCE"
 src    = "normaliser 1:31F6, breakpoints where its output reaches each row (output / 256), input R34 = 0x0898 x 1:31C5/128 + 0x0899, limited -40..255 (9:6818-9:6827); trace-1.md"
 
 [axis.ax_323e]
-name   = "Untraced input"
+name   = "Engine-off time accumulator"
 unit   = ""
 values = [0, 30, 70, 300, 400]
 source = "function.f_323e"
 label  = "INFERENCE"
-src    = "normaliser 1:323E, breakpoints where its output reaches each column (output / 256), input 0x08EA, copy of 0x08EC (9:674E-9:6752); trace-1.md"
-note   = "The census name 'Input 0x08EA'."
+src    = "normaliser 1:323E, breakpoints where its output reaches each column (output / 256), input 0x08EA; r2-io-monitors.md section 5.1: 0x08EA is the copy of KAM word 0x08EC taken on the first pass (9:674E-9:6752); 0x08EC adds the engine-off time the boot reads from the expander (command 0x65, 8:2312-8:2338, word 0x12F0) once per power-up (8:233C, 8:4544-8:4558), capped at 3360, and is zeroed 15 s (1:31BF) after the engine runs (9:6756-9:6761)"
+note   = "Unit INFERENCE: minutes (breakpoints 30, 70, 300 and 400; the cap 3360 is 56 h). The plant does not answer the expander's engine-off timer yet, so runs keep it at 0. The census name 'Input 0x08EA'."
 
 [axis.ax_320e]
 name   = "Air per intake event"
@@ -336,22 +336,22 @@ label  = "INFERENCE"
 src    = "normaliser 1:320E, breakpoints where its output reaches each row (output / 256), input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; trace-1.md"
 
 [axis.ax_3226]
-name   = "Untraced input"
-unit   = ""
+name   = "Time since start"
+unit   = "s"
 values = [0, 5, 20, 40, 70]
 source = "function.f_3226"
 label  = "INFERENCE"
-src    = "normaliser 1:3226, breakpoints where its output reaches each column (output / 256), input 0x17DE (byte timer); trace-1.md"
-note   = "The census name 'Timer 0x17DE'."
+src    = "normaliser 1:3226, breakpoints where its output reaches each column (output / 256), input 0x17DE; r2-io-monitors.md section 5.8: byte timer 0x17DE counts 1 s while R5F bit 2 (underspeed) is clear (timer list 1:8394 walked by 0:729D-0:7323, tools/ruth_timers.py)"
+note   = "FACT: seconds the engine has run above underspeed. The census name 'Timer 0x17DE'."
 
 [axis.ax_2320_16]
-name   = "Untraced input"
+name   = "Load"
 unit   = ""
 values = [4096, 8192, 12288, 16384, 20480, 24576, 28672, 32768]
 source = "function.f_2320"
 label  = "INFERENCE"
-src    = "normaliser 1:2320, breakpoints where its output reaches each row (output / 16), input None; trace-1.md"
-note   = "The census name 'Input'."
+src    = "normaliser 1:2320 (called at 9:7064), breakpoints where its output reaches each row (output / 16), input 0x1316; r2-io-monitors.md section 5.8: 0x1316 is the load word chosen by 1:3E1C (8:3021-8:304D); bit 0 is set (01), so it equals the load 0x1314 = air charge 0x0198 x 32768 / 1:3004 (8:2EBA-8:2EC9)"
+note   = "Raw word; 32768 = 1.0 is INFERENCE. The census name 'Input'."
 
 [axis.ax_233c_16]
 name   = "ECT/ACT blend"
@@ -370,22 +370,22 @@ label  = "INFERENCE"
 src    = "normaliser 1:3E6A, breakpoints where its output reaches each row (output / 256), input 0x06D7 = 8:4EA1 blend with weight 1:34F4; trace-1.md"
 
 [axis.ax_3e4a]
-name   = "Untraced input"
+name   = "PIPs since start"
 unit   = ""
 values = [7, 13, 25, 49, 61, 125.7, 190.3, 255]
 source = "function.f_3e4a"
 label  = "INFERENCE"
-src    = "normaliser 1:3E4A, breakpoints where its output reaches each column (output / 256), input 0x02D0 (writer not traced); trace-1.md"
-note   = "The census name 'Input 0x02D0'."
+src    = "normaliser 1:3E4A (called at 9:7830), breakpoints where its output reaches each column (output / 256), input 0x02D0; r2-io-monitors.md section 5.8: 0x02D0 copies the PIP counter 0x02CE, which the PIP handler counts up to 0xFFFF (0:29B1-0:29B9); 8:4DB7-8:4DF0 keeps the copy while cranking and presets both to 1:2622 = 41 on a restart with byte 0x122B at or below 1:2621"
+note   = "FACT path. The census name 'Input 0x02D0'."
 
 [axis.ax_35d6]
-name   = "Untraced input"
+name   = "Load"
 unit   = ""
 values = [4915, 8191.9, 11468.7, 14745.6, 18022.4, 21299.3, 24576.1, 27853]
 source = "function.f_35d6"
 label  = "INFERENCE"
-src    = "normaliser 1:35D6, breakpoints where its output reaches each row (output / 256), input None; trace-1.md"
-note   = "The census name 'Input'."
+src    = "normaliser 1:35D6 (called at 9:7A03), breakpoints where its output reaches each row (output / 256), input 0x1316; r2-io-monitors.md section 5.8: 0x1316 equals the load 0x1314 on RUTH (1:3E1C = 01, 8:3021-8:304D)"
+note   = "Raw word; 32768 = 1.0 is INFERENCE. The census name 'Input'."
 
 [axis.ax_35be]
 name   = "RPM"
@@ -396,13 +396,13 @@ label  = "INFERENCE"
 src    = "normaliser 1:35BE, breakpoints where its output reaches each column (output / 256), input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; trace-1.md"
 
 [axis.ax_21cc_16]
-name   = "Untraced input"
+name   = "Time since crank (1/8 s)"
 unit   = ""
 values = [0, 16, 32, 96, 160, 224, 480, 2040]
 source = "function.f_21cc"
 label  = "INFERENCE"
-src    = "normaliser 1:21CC, breakpoints where its output reaches each row (output / 16), input 0x173A (timer word); trace-1.md"
-note   = "The census name 'Timer 0x173A'."
+src    = "normaliser 1:21CC (called at 9:79AA), breakpoints where its output reaches each row (output / 16), input 0x173A; r2-io-monitors.md section 5.8: word timer 0x173A counts 1/8 s while R5F bit 7 (crank) is clear (timer list 1:8394, tools/ruth_timers.py)"
+note   = "FACT: the values are counts of 1/8 s (2040 = 255 s). The census name 'Timer 0x173A'."
 
 [axis.ax_392e]
 name   = "Load relative to the RPM curve"
@@ -435,13 +435,13 @@ label  = "INFERENCE"
 src    = "normaliser 1:3A12, breakpoints where its output reaches each column (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md"
 
 [axis.ax_3b5c]
-name   = "Untraced input"
+name   = "Power-steering pressure (filtered)"
 unit   = ""
 values = [0, 10922.7, 21845.3, 32768, 65535]
 source = "function.f_3b5c"
 label  = "INFERENCE"
-src    = "normaliser 1:3B5C, breakpoints where its output reaches each row (output / 256), input 0x152C (writer not traced); trace-1.md"
-note   = "The census name 'Input 0x152C'."
+src    = "normaliser 1:3B5C (called at 0:80A4), breakpoints where its output reaches each row (output / 256), input 0x152C; r2-io-monitors.md section 2: 0x152C is the filtered output of the pressure transfer 1:3B90 (8:436D-8:4400)"
+note   = "Zero on RUTH: the calibration takes the pressure switch on A/D channel 6, not the sensor (1:36F1 = 00, 1:36F0 = 01, 8:42A5-8:42B5). The census name 'Input 0x152C'."
 
 [axis.ax_3b4c]
 name   = "RPM"
@@ -468,13 +468,13 @@ label  = "INFERENCE"
 src    = "normaliser 1:6370, breakpoints where its output reaches each column (output / 256), input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; trace-1.md"
 
 [axis.ax_63da]
-name   = "Untraced input"
+name   = "Inferred exhaust temperature"
 unit   = ""
 values = [-32768, 1600, 8000, 10800, 13600, 32767]
 source = "function.f_63da"
 label  = "INFERENCE"
-src    = "normaliser 1:63DA, breakpoints where its output reaches each row (output / 256), input 0x1164 (signed word, idle routine 0:91F2); trace-1.md"
-note   = "The census name 'Input 0x1164'."
+src    = "normaliser 1:63DA (called at 9:7AD9), breakpoints where its output reaches each row (output / 256), input 0x1164; r2-io-monitors.md section 5.8: signed word 0x1164 = KAM word 0x08D0 (ACT x 16 kept at a cold start, 0:8DE5) + the filtered rise 0x1166 toward fn 1:3D06 of the air-flow word 0x0170 (0:91A8-0:91D0)"
+note   = "INFERENCE: an inferred exhaust or catalyst temperature in 1/8 °F (the breakpoints read 200, 1000, 1350 and 1700 °F with ACT at 2 °F per count). The census name 'Input 0x1164'."
 
 [axis.ax_63c2]
 name   = "ECT"
@@ -485,13 +485,13 @@ label  = "INFERENCE"
 src    = "normaliser 1:63C2, breakpoints where its output reaches each column (output / 256), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md"
 
 [axis.ax2_530e]
-name   = "Untraced input"
+name   = "Vehicle speed x ratio (byte 0x102D)"
 unit   = ""
 values = [0, 36.4286, 72.8571, 109.2857, 145.7143, 182.1429, 218.5714, 255]
 source = "function.t81_102d_row_2a20"
 label  = "INFERENCE"
-src    = "trace-2.md section 14: inverse of normaliser 1:0x530E at index 0-7"
-note   = "The census name 'Byte 0x102D'."
+src    = "trace-2.md section 14: inverse of normaliser 1:0x530E at index 0-7; r2-io-monitors.md section 5.6: 0x102D = high byte of 4 x [0x118E] x [0x12A0], clipped at 0xFF (0:ADCF-0:ADE7); 0x118E is the filtered vehicle speed (8:3CF0-8:3CFC), 0x12A0 a ratio word written at 8:BFE6"
+note   = "Gear-indexed block (task 81). INFERENCE: a shaft speed from road speed and ratio; what 0x12A0 holds is still open. Zero in runs, because the plant does not drive the speed capture yet. The census name 'Byte 0x102D'."
 
 [axis.ax2_5f7f]
 name   = "TP above closed, high byte"
@@ -502,13 +502,13 @@ label  = "INFERENCE"
 src    = "trace-2.md section 18: inverse of normaliser 1:0x5F7F at index 0-7"
 
 [axis.ax2_5f8f]
-name   = "Untraced input"
+name   = "Vehicle speed x ratio (byte 0x102D)"
 unit   = ""
 values = [20, 30, 40, 50, 70, 90, 110, 130]
 source = "function.t81_102d_col_a1fe"
 label  = "INFERENCE"
-src    = "trace-2.md section 18: inverse of normaliser 1:0x5F8F at index 0-7"
-note   = "The census name 'Byte 0x102D'."
+src    = "trace-2.md section 18: inverse of normaliser 1:0x5F8F at index 0-7; r2-io-monitors.md section 5.6: 0x102D = high byte of 4 x [0x118E] x [0x12A0], clipped at 0xFF (0:ADCF-0:ADE7); 0x118E is the filtered vehicle speed (8:3CF0-8:3CFC), 0x12A0 a ratio word written at 8:BFE6"
+note   = "Gear-indexed block (task 81). INFERENCE: a shaft speed from road speed and ratio; what 0x12A0 holds is still open. Zero in runs, because the plant does not drive the speed capture yet. The census name 'Byte 0x102D'."
 
 [axis.ax2_6278]
 name   = "TP above closed"
@@ -527,22 +527,22 @@ label  = "INFERENCE"
 src    = "trace-2.md section 25: inverse of normaliser 1:0x6294 at index 0-7"
 
 [axis.ax2_6eec]
-name   = "Untraced input"
+name   = "Position between two limits (byte 0x1693)"
 unit   = ""
 values = [0, 28.3333, 56.6667, 85, 113.3333, 141.6667, 170, 198.3333, 226.6667, 255]
 source = "function.t81_1693_row"
 label  = "INFERENCE"
-src    = "trace-2.md section 24: inverse of normaliser 1:0x6EEC at index 0-9"
-note   = "The census name 'Byte 0x1693'."
+src    = "trace-2.md section 24: inverse of normaliser 1:0x6EEC at index 0-9; r2-io-monitors.md section 5.6: 0x1693 = 256 x ([0x1022] - a) / (b - a), clipped to 0..255, a and b from fn 1:6F10 and its neighbour (9:6021-9:6051)"
+note   = "Gear-indexed block (task 81); what word 0x1022 is remains open. 255 in runs. The census name 'Byte 0x1693'."
 
 [axis.ax2_6f48]
-name   = "Untraced input"
+name   = "Vehicle speed x ratio (byte 0x102D)"
 unit   = ""
 values = [0, 40, 60, 70, 80, 100, 120, 140, 200, 255]
 source = "function.t81_102d_row_6f48"
 label  = "INFERENCE"
-src    = "trace-2.md section 24: inverse of normaliser 1:0x6F48 at index 0-9"
-note   = "The census name 'Byte 0x102D'."
+src    = "trace-2.md section 24: inverse of normaliser 1:0x6F48 at index 0-9; r2-io-monitors.md section 5.6: 0x102D = high byte of 4 x [0x118E] x [0x12A0], clipped at 0xFF (0:ADCF-0:ADE7); 0x118E is the filtered vehicle speed (8:3CF0-8:3CFC), 0x12A0 a ratio word written at 8:BFE6"
+note   = "Gear-indexed block (task 81). INFERENCE: a shaft speed from road speed and ratio; what 0x12A0 holds is still open. Zero in runs, because the plant does not drive the speed capture yet. The census name 'Byte 0x102D'."
 
 [axis.ax2_77b8]
 name   = "Engine speed (transmission block)"
@@ -581,21 +581,21 @@ name   = "Index"
 unit   = ""
 values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 label  = "FACT"
-src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat, partial or fed by an untraced value"
+src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat or partial, or where the table's entry names its input itself"
 
 [axis.ax2_idx6]
 name   = "Index"
 unit   = ""
 values = [0, 1, 2, 3, 4, 5]
 label  = "FACT"
-src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat, partial or fed by an untraced value"
+src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat or partial, or where the table's entry names its input itself"
 
 [axis.ax2_idx8]
 name   = "Index"
 unit   = ""
 values = [0, 1, 2, 3, 4, 5, 6, 7]
 label  = "FACT"
-src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat, partial or fed by an untraced value"
+src    = "trace-2.md section 0: integer row or column number, used where the normaliser is flat or partial, or where the table's entry names its input itself"
 
 [axis.b3_rpm11]
 name   = "RPM"
@@ -670,13 +670,13 @@ label  = "INFERENCE"
 src    = "trace-3.md §5; fn 1:3A12 << 4 (ECT -10/30/40/100/110 -> 0/2/3/5/6)"
 
 [axis.b3_tmr6]
-name   = "Untraced input"
-unit   = "counts"
+name   = "Time since start"
+unit   = "s"
 values = [0, 5, 10, 20, 50, 80]
 source = "function.f_39fe"
 label  = "INFERENCE"
-src    = "trace-3.md §5; fn 1:39FE (timer 0/10/20/80 -> rows 0/2/3/5)"
-note   = "The census name 'Timer 0x17DE'."
+src    = "trace-3.md §5; fn 1:39FE (timer 0/10/20/80 -> rows 0/2/3/5); r2-io-monitors.md section 5.8: byte timer 0x17DE counts 1 s while R5F bit 2 (underspeed) is clear (timer list 1:8394, tools/ruth_timers.py)"
+note   = "FACT: seconds the engine has run above underspeed. The census name 'Timer 0x17DE'."
 
 [axis.b3_rpm6t]
 name   = "RPM"
@@ -766,13 +766,13 @@ src    = "trace-3.md §8; fn 1:4E50 (0x17A 0/65472 -> rows 0/8)"
 note   = "The census name 'Relative throttle (0x017A)'."
 
 [axis.b3_slip7]
-name   = "Untraced input"
+name   = "Throttle rise above its filtered value"
 unit   = "counts"
 values = [160, 240, 320, 640, 800, 960, 6400]
 source = "function.f_6cb4"
 label  = "INFERENCE"
-src    = "trace-3.md §10; fn 1:6CB4 (0x12BE 160/320/640/960/6400 -> 0/2/3/5/6)"
-note   = "The census name 'Input 0x12BE'."
+src    = "trace-3.md §10; fn 1:6CB4 (0x12BE 160/320/640/960/6400 -> 0/2/3/5/6); r2-io-monitors.md section 5.8: signed word 0x12BE = R79 / 2 - [0x12B4] / 2, the processed TP against its filtered copy (0:AD95-0:ADB6)"
+note   = "A throttle-transient term (FACT path); the misfire monitor also windows it (9:3546-9:3556). The census name 'Input 0x12BE'."
 
 [axis.b3_idx7b]
 name   = "Row index"
@@ -1271,7 +1271,7 @@ reference  = [[65535, 6806], [62198, 5807], [58925, 4922], [55651, 4142], [52378
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md A1; listing 8:3294-8:32E3, 0:331C-0:33BB, 8:248B-8:24AF; P1101 sites 0:6938, 8:322A (rom-scout dtc-sites.txt); call sites 8:32d8 (census.tsv row 1:22a8, 29 pairs, X falls to the type minimum); input 0x0046 = the word read from the A/D at 8:32BF-8:32D4 (also stored 0x0376); the same word feeds the interrupt-level walk of this curve at 0:331C"
-note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit not traced (raw air-flow counts): 0.1 kg/h per count is INFERENCE, so the top of the curve (6806) reads 681 kg/h, above the 2.5 V6's rated-power air flow of about 550 kg/h (125 kW at a 0.30 kg/kWh specific fuel use and 14.7:1). The engine plant's injector flow (definitions/engines/ford-duratec-2.5-24v-v6.toml) is fitted with this unit, so the product of the two is what the run checks."
+note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit INFERENCE, which the R2 trace does not decide (raw air-flow counts; runs agree with the plant only because the plant reads this same curve, r2-io-monitors.md section 4.7): 0.1 kg/h per count is INFERENCE, so the top of the curve (6806) reads 681 kg/h, above the 2.5 V6's rated-power air flow of about 550 kg/h (125 kW at a 0.30 kg/kWh specific fuel use and 14.7:1). The engine plant's injector flow (definitions/engines/ford-duratec-2.5-24v-v6.toml) is fitted with this unit, so the product of the two is what the run checks."
 
 [function.f_2320]
 addr       = "1:0x2320"
@@ -2282,12 +2282,12 @@ note   = "FACT (code): when the idle mode byte 0x0286 is FF (8:5FF7, 8:60E1) the
 
 [function.f_31c6]
 addr       = "1:0x31C6"
-name       = "Column scaler (temperature blend)"
+name       = "Hot-restart column vs temperature rise since shutdown"
 group      = "sensor"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Temperature blend"
+x_name     = "ACT and ECT rise over the kept values"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2297,16 +2297,16 @@ reference  = [[32767, 1024], [22, 768], [13, 512], [12, 256], [0, 0], [32768, 0]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:679d (census.tsv row 1:31c6, 6 pairs, X falls to the type minimum); input R34 = ACT - ACT at start and ECT terms weighted by 1:31C2/1:31C3, limited -40..255 (9:6765-9:679B)"
-note         = "Columns of 1:325E. Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Column scaler of 1:325E (temperature blend)'."
+note         = "Columns of 1:325E. Input R34 = (ACT - kept ACT 0x0898) x 1:31C3 / 128 + (ECT - kept ECT 0x0899) x 1:31C2 / 128, limited -40..255 (9:6774-9:679B), in the temperature bytes' 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_31de]
 addr       = "1:0x31DE"
-name       = "Row scaler (temperature blend)"
+name       = "Hot-restart row vs ACT plus ECT"
 group      = "sensor"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Temperature blend"
+x_name     = "ACT x weight + ECT"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2316,16 +2316,16 @@ reference  = [[32767, 1024], [220, 768], [208, 512], [207, 256], [0, 0], [32768,
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67c0 (census.tsv row 1:31de, 6 pairs, X falls to the type minimum); input R34 = ACT x 1:31C4/128 + ECT, limited -40..255 (9:67A9-9:67BE)"
-note         = "Rows of 1:325E. Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Row scaler of 1:325E (temperature blend)'."
+note         = "Rows of 1:325E. Input R34 = ACT x 1:31C4 / 128 + ECT, limited -40..255 (9:67A9-9:67BE), 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_31f6]
 addr       = "1:0x31F6"
-name       = "Row scaler (temperature blend)"
+name       = "Hot-restart row vs kept ACT plus ECT"
 group      = "sensor"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Temperature blend"
+x_name     = "Kept ACT x weight + kept ECT"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2335,16 +2335,16 @@ reference  = [[32767, 1024], [197, 768], [165, 512], [150, 256], [0, 0], [32768,
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:6829 (census.tsv row 1:31f6, 6 pairs, X falls to the type minimum); input R34 = 0x0898 x 1:31C5/128 + 0x0899, limited -40..255 (9:6818-9:6827)"
-note         = "Rows of 1:3277. Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Row scaler of 1:3277 (temperature blend)'."
+note         = "Rows of 1:3277. Input R34 = kept ACT 0x0898 x 1:31C5 / 128 + kept ECT 0x0899 (9:6818-9:6827); the kept bytes follow ACT and ECT while the product is at or below 1:31C0 (9:686A-9:6875) and after a KAM loss (9:6740). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_320e]
 addr       = "1:0x320E"
-name       = "Row scaler vs air per event"
+name       = "Hot-restart row vs air flow"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Air per intake event"
+x_name     = "Air-flow word 0x0170"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2354,18 +2354,18 @@ reference  = [[65535, 1024], [10240, 1024], [6144, 768], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67f9 (census.tsv row 1:320e, 4 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Rows of 1:3290 (9:67F6-9:6802). Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Row scaler of 1:3290 vs air per event'."
+note         = "Rows of 1:3290 (9:67F6-9:6802). Input 0x0170 (R71) = air charge 0x0198 x cylinders x RPM (8:2EA0-8:2EB7), a flow, not a charge per event (runs: 636 at 11.4 kg/h, 5998 at 111 kg/h). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_3226]
 addr       = "1:0x3226"
-name       = "Column scaler vs untraced input"
+name       = "Hot-restart column vs time since start"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time since start"
 x_scale    = 1
-x_unit     = ""
+x_unit     = "s"
 y_scale    = "1/256"
 y_unit     = "column"
 y_decimals = 2
@@ -2373,16 +2373,16 @@ reference  = [[65535, 1024], [70, 1024], [40, 768], [20, 512], [5, 256], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67ea (census.tsv row 1:3226, 6 pairs, X falls to the type minimum); input 0x17DE (byte timer)"
-note         = "Columns of 1:3290 (9:67E6-9:67F3). Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Column scaler of 1:3290 vs timer 0x17DE' and input 'Timer 0x17DE'."
+note         = "Columns of 1:3290 (9:67E6-9:67F3). Input byte timer 0x17DE: 1 s per count while not underspeed (timer list 1:8394). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_323e]
 addr       = "1:0x323E"
-name       = "Column scaler vs untraced input"
+name       = "Hot-restart column vs engine-off time"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine-off time accumulator"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2392,7 +2392,7 @@ reference  = [[65535, 1024], [400, 1024], [300, 768], [70, 512], [30, 256], [0, 
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:6839 (census.tsv row 1:323e, 6 pairs, X falls to the type minimum); input 0x08EA, copy of 0x08EC (9:674E-9:6752)"
-note         = "Columns of 1:3277 (9:6835-9:6842). Task 44 product -> 0x1220 (9:6866), read only at 9:7DD4; role not traced. The census name 'Column scaler of 1:3277 vs input 0x08EA' and input 'Input 0x08EA'."
+note         = "Columns of 1:3277 (9:6835-9:6842). Input 0x08EA, the engine-off time accumulator (axis ax_323e; minutes by INFERENCE). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.fn_32b0]
 addr       = "1:0x32B0"
@@ -2795,12 +2795,12 @@ note         = "TP above closed (0x017A) at or above Y sets bit 7 of 0x03AB (9:7
 
 [function.ad5_transfer]
 addr       = "1:0x385E"
-name       = "A/D channel 5 transfer"
+name       = "A/C pressure transfer (A/D channel 5)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "A/D channel 5"
+x_name     = "A/C pressure signal"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -2809,8 +2809,8 @@ y_decimals = 0
 reference  = [[65535, 255], [64000, 255], [2560, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:385e; called at 8:3492; 4 pairs read from the image to the X minimum"
-note       = "8:3492 (task 20): Y clipped to 0xFF into [0x1321] and copied to [0x1322]. 0 below 0x0A00, 255 above 0xFA00. Which sensor is on channel 5: not traced yet. Input: 0x036A (A/D channel 5, table 1:7B85)."
+src        = "trace-2.md section 5; census row 1:385e; called at 8:3492; 4 pairs read from the image to the X minimum; r2-io-monitors.md section 2: routine 8:345A (task 20) sets P1461, P1462 and P1463 on this input"
+note       = "8:3492 (task 20): Y clipped to 0xFF into [0x1321], copied to [0x1322]; 0 below 0x0A00, 255 above 0xFA00. Input 0x036A = A/D channel 5 (list 1:7B82). The routine is the A/C pressure transducer's: range faults P1461 (above 1:3736 = 0xFA00) and P1462 (below 1:3738 = 0x0280), no-change fault P1463, and the high-pressure flags R64 bit 0 and R32 bit 3 (FACT sites; the sensor name follows the codes). Off on RUTH: 1:373D = 00 skips the lookup and clears the outputs (8:345E-8:3490), so no run reaches it."
 
 [function.egr_tp_cutout]
 addr       = "1:0x386E"
@@ -2833,12 +2833,12 @@ note       = "8:5C38: TP above closed above Y + [Rf6+46] sets bit 1 of 0x0744, b
 
 [function.ad12_transfer]
 addr       = "1:0x3896"
-name       = "A/D channel 12 transfer"
+name       = "HO2S heater current transfer (A/D channel 12)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "A/D channel 12"
+x_name     = "Heater current signal"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -2847,8 +2847,8 @@ y_decimals = 0
 reference  = [[65535, 768], [38400, 768], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:3896; called at 9:919d; 3 pairs read from the image to the X minimum"
-note       = "9:919D in subroutine 9:9090 (called from 9:90B7): Y x [Rfe+398] / [0x1239] (the input of 1:32B0) into [0x03DA]. No background task reaches 9:90B7 statically. Which sensor: not traced yet. Input: 0x0374 (A/D channel 12, table 1:7B85)."
+src        = "trace-2.md section 5; census row 1:3896; called at 9:919d; 3 pairs read from the image to the X minimum; r2-io-monitors.md section 2 and 4.5"
+note       = "9:919D, in the HO2S heater monitor (states 0x64-0x68 of the byte R24, 9:9114-9:9277): Y x 1:678C (208) / supply byte 0x1239, stored per heater in 0x03DA, 0x03D8, 0x03D6 and 0x03D4 and compared with the limits 1:6782-1:6788; the fault records come from table 8:8378. Input 0x0374 = A/D channel 12 (list 1:7B82). INFERENCE (strong): the heater current sense, one input stepped across the heaters. Not reached on RUTH: the monitor needs R89 bit 5, and the monitor mask 1:6816 = 0x12 has bit 5 clear (8:7564-8:75BB)."
 
 [function.tp_from_air]
 addr       = "1:0x38A2"
@@ -3359,8 +3359,8 @@ y_decimals = 0
 reference  = [[65535, 48000], [65472, 48000], [52480, 38400], [13120, 6720], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D4; listing 8:42A4-8:4302; call sites 8:42d6 (census.tsv row 1:3b90, 5 pairs, X falls to the type minimum); input 0x02DC (writer not traced)"
-note         = "-> 0x02DA (8:42D6-8:42DD) in routine 8:42C2, which runs only when 1:36F1 is non-zero (8:42A5); it is 00 here."
+src          = "trace-1.md D4; listing 8:42A4-8:4302; call sites 8:42d6 (census.tsv row 1:3b90, 5 pairs, X falls to the type minimum); input 0x02DC = A/D channel 6 (list 1:7B82); r2-io-monitors.md section 2"
+note         = "-> 0x02DA (8:42D6-8:42DD) in routine 8:42C2, with the range faults P0553 and P0552 and P1550. It runs only when 1:36F1 is non-zero (8:42A5); it is 00 here, and 1:36F0 = 01 takes the same pin as a pressure switch instead (8:445F: above 1:6488 = 0x0200 sets R57 bit 4; P1650 and P1651). So no run reaches it."
 
 [function.f_3bc0]
 addr       = "1:0x3BC0"
@@ -3649,41 +3649,41 @@ note         = "At the first pass after power-up with keep-alive memory kept (R5
 
 [function.f_3dfe]
 addr   = "1:0x3DFE"
-name   = "Timer threshold vs start-up ECT, low (task 66)"
+name   = "Secondary air start time vs start-up ECT"
 group  = "sensor"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
-y_unit     = "counts"
+y_unit     = "s"
 y_decimals = 0
 reference  = [[127, 3], [50, 3], [30, 10], [10, 15], [0, 20], [128, 20]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §12 (call sites 8:2ae0); census.tsv row 1:3dfe"
-note   = "Role not traced yet: what task 66 (8:2976) controls is not traced."
+src    = "trace-3.md §12 (call sites 8:2ae0); census.tsv row 1:3dfe; r2-io-monitors.md section 5.2"
+note   = "Task 66 (8:2976) is the secondary air injection control: it writes output byte R9C, whose bit 0 is the air pump (read-back Ra1 bit 0, P0412 at 8:2AC8 and 8:2B4B). The pump is on while fn 1:3DFE < Rc8 < fn 1:3E0A (8:2AE0-8:2B18), Rc8 = seconds since the crank ended (timer list 1:8394) and X = the ECT kept at start (0x02DF, 8:398C), 2 °F per count (run: 9 at a -7 °C start). Off on RUTH: 1:3851 = 00 takes the not-fitted path 8:2A44, so no run reaches it."
 
 [function.f_3e0a]
 addr   = "1:0x3E0A"
-name   = "Timer threshold vs start-up ECT, high (task 66)"
+name   = "Secondary air end time vs start-up ECT"
 group  = "sensor"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
-y_unit     = "counts"
+y_unit     = "s"
 y_decimals = 0
 reference  = [[127, 13], [50, 13], [30, 50], [10, 50], [0, 23], [128, 23]]
 label  = "FACT"
 field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §12 (call sites 8:2aec); census.tsv row 1:3e0a"
-note   = "Role not traced yet: as 1:3DFE."
+src    = "trace-3.md §12 (call sites 8:2aec); census.tsv row 1:3e0a; r2-io-monitors.md section 5.2"
+note   = "As 1:3DFE: the secondary air pump (R9C bit 0) runs until Rc8, the seconds since the crank ended, reaches this value (8:2AEC-8:2AF6). Off on RUTH (1:3851 = 00)."
 
 [function.tpair_tp_threshold]
 addr       = "1:0x3E1E"
@@ -5143,7 +5143,7 @@ note   = "FACT (code): y goes to the word 0x147C, which the cam-edge handler tak
 
 [function.t87_fn_52d8]
 addr       = "1:0x52D8"
-name       = "Engine-speed threshold vs TP"
+name       = "Engine-speed threshold vs TP (gear code above 4)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -5158,7 +5158,7 @@ reference  = [[65535, 10600], [0, 10600]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 5; census row 1:52d8; called at 8:c3ee; 2 pairs read from the image to the X minimum"
-note       = "8:C3EE (task 87): engine speed [0x1290] above Y sets bit 3 of [0x13AE]. Flat 10600 (2650 rpm). Role: not traced yet. Input: 0x017A (R7B = R79 - R7D clamped at 0, written 8:4870). The census name 'Engine-speed threshold vs TP (flag 0x13AE bit 3)'."
+note       = "8:C3EE (task 87, 8:CA60 -> 8:C3AD): engine speed [0x1290] above Y sets bits 3 and 2 of [0x13AE]. Flat 10600 (2650 rpm). Gates: 1:52F4 non-zero (8:CA61) and the gear code [0x12CB] above 4 (8:C3C3-8:C3CA), so it belongs to the automatic and no run of RUTH reaches it. Input: 0x017A (R7B = R79 - R7D clamped at 0, written 8:4870). The census name 'Engine-speed threshold vs TP (flag 0x13AE bit 3)'."
 
 [function.t81_tp_col_2a20]
 addr       = "1:0x52FE"
@@ -5181,12 +5181,12 @@ note       = "0:AA5E: Y to R34, the 4.4 column of 1:2A20. Input: 0x017B (high by
 
 [function.t81_102d_row_2a20]
 addr       = "1:0x530E"
-name       = "Untraced input to row"
+name       = "Row vs vehicle speed x ratio (table 1:2A20)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Vehicle speed x ratio (byte 0x102D)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -5196,7 +5196,7 @@ reference  = [[255, 112], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 14; census row 1:530e; called at 0:aa6a; 2 pairs read from the image to the X minimum"
-note       = "0:AA6A: Y to R36, the 4.4 row of 1:2A20. Input: 0x102D ([Rde+AD], written 0:ADE7: high byte of 4 x [0x118E] x [0x12A0], clipped to 0xFF). The census name 'Byte 0x102D to row (table 1:2A20)' and input 'Byte 0x102D'."
+note       = "0:AA6A: Y to R36, the 4.4 row of 1:2A20. Input: 0x102D = high byte of 4 x [0x118E] x [0x12A0], clipped to 0xFF (0:ADCF-0:ADE7); 0x118E is the filtered vehicle speed. Gear-indexed block (task 81); not reached in runs. The census name 'Byte 0x102D to row (table 1:2A20)'."
 
 [function.f_531e]
 addr       = "1:0x531E"
@@ -5637,12 +5637,12 @@ note       = "0:AEED: fluid temperature at or above Y, or the timer 0x17A4 at or
 
 [function.t81_row_55aa]
 addr       = "1:0x5546"
-name       = "Row normaliser"
+name       = "Row vs filtered TP (table 1:55AA)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Filtered TP above closed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -5652,16 +5652,16 @@ reference  = [[65535, 144], [38400, 128], [32000, 112], [25600, 80], [19200, 64]
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 16; census row 1:5546; called at 8:41da; 7 pairs read from the image to the X minimum"
-note       = "8:41DA: Y byte to R36, the 4.4 row of 1:55AA. Input: R42 set in 8:4189 (not traced). The census name 'Row normaliser (table 1:55AA)' and input 'R42 at 8:41DA'."
+note       = "8:41DA: Y byte to R36, the 4.4 row of 1:55AA. Input R42 = word 0x12B6, R7B (TP above closed) filtered by 1:6870 (8:418A-8:4199). Reached in runs. The census name 'Row normaliser (table 1:55AA)'."
 
 [function.t81_col_55aa]
 addr       = "1:0x5572"
-name       = "Column normaliser"
+name       = "Column vs engine speed (table 1:55AA)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed x 4"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -5671,7 +5671,7 @@ reference  = [[65535, 144], [24000, 144], [12000, 48], [10000, 16], [8000, 0], [
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 16; census row 1:5572; called at 8:41d0; 6 pairs read from the image to the X minimum"
-note       = "8:41D0: Y byte to R34, the 4.4 column of 1:55AA. Input: R34 set in 8:4189 (not traced). The census name 'Column normaliser (table 1:55AA)' and input 'R34 at 8:41D0'."
+note       = "8:41D0: Y byte to R34, the 4.4 column of 1:55AA. Input R34 = word 0x1290, the engine speed (rpm x 4; run: 11990 at 3000 rpm) (8:41AD). The lookup runs when the byte timer 0x1779 is 0 (8:41C9). Reached in runs. The census name 'Column normaliser (table 1:55AA)'."
 
 [function.f_559e]
 addr       = "1:0x559E"
@@ -7345,12 +7345,12 @@ note       = "8:A37E: Y byte to R36 and R33, the 4.4 row of the four tables. Inp
 
 [function.t81_102d_col_a1fe]
 addr       = "1:0x5F8F"
-name       = "Untraced input to column"
+name       = "Column vs vehicle speed x ratio (tables 1:5FC1-1:6081)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Vehicle speed x ratio (byte 0x102D)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -7360,7 +7360,7 @@ reference  = [[255, 112], [130, 112], [50, 48], [20, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 18; census row 1:5f8f; called at 8:a371; 5 pairs read from the image to the X minimum"
-note       = "8:A371: Y byte to R34 and R32, the 4.4 column of the four tables. Input: 0x102D ([Rde+AD], written 0:ADE7: high byte of 4 x [0x118E] x [0x12A0], clipped to 0xFF). The census name 'Byte 0x102D to column (tables 1:5FC1-1:6081)' and input 'Byte 0x102D'."
+note       = "8:A371: Y byte to R34 and R32, the 4.4 column of the four tables. Input: 0x102D, as 1:530E. Not reached in runs. The census name 'Byte 0x102D to column (tables 1:5FC1-1:6081)'."
 
 [function.f_5fa1]
 addr       = "1:0x5FA1"
@@ -7858,7 +7858,7 @@ note         = "Rows of 1:3D72 (0:8ED7). The census name 'Load row scaler of 1:3
 
 [function.t16_rpm]
 addr       = "1:0x63A8"
-name       = "Task 16 RPM-based limit"
+name       = "A/C re-engage delay vs RPM"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -7872,8 +7872,8 @@ y_decimals = 0
 reference  = [[65535, 4096], [2840, 4096], [2720, 10240], [0, 10240]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:63a8; called at 8:cc4e; 4 pairs read from the image to the X minimum"
-note       = "8:CC4E: Y >> 1 compared with [0x171A]; Rad bit 7. Role: not traced yet. Input: 0x0176 (R77, written 8:4C88; rpm x 4). The census name 'Task 16 RPM-based limit (flag Rad bit 7)'."
+src        = "trace-2.md section 5; census row 1:63a8; called at 8:cc4e; 4 pairs read from the image to the X minimum; r2-io-monitors.md section 3.3"
+note       = "8:CC4E (task 16, 8:CB7B, the A/C permission): with the A/C asked for (Rad bit 3 from the demand input Rc1 bit 4) and no inhibit, Rad bit 7 (A/C allowed) is set only once the off-timer 0x171A reaches Y / 2. 0x171A counts 1/1024 s while Rad bit 7 is clear (R73 bit 5, 8:CD51; timer list 1:8394), so Y = 4096 is 2 s above 710 rpm and 10240 is 5 s below 680 rpm. Not reached in runs: the plant never raises the A/C demand input. Input: 0x0176 (R77; rpm x 4)."
 
 [function.f_63c2]
 addr       = "1:0x63C2"
@@ -7915,7 +7915,7 @@ note         = "Rows of 1:3EB4 (9:7AD9). X = 0x1164, a state of the exhaust temp
 
 [function.t83_tft_a]
 addr       = "1:0x6884"
-name       = "Task 83 value vs TFT (gear 1)"
+name       = "Shift timer vs TFT (commanded gear code above the current)"
 group      = "sensor"
 width      = "word"
 x_signed   = true
@@ -7930,11 +7930,11 @@ reference  = [[32767, 24], [400, 24], [160, 32], [32768, 32]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
 src        = "trace-2.md section 6; census row 1:6884; called at 9:5cd9; 4 pairs read from the image to the X minimum"
-note       = "9:5CD9 (byte [Re2+4C] above the gear code [0x12CB]): Y used with R46 = 10 (9:5CE2). Role: not traced yet. Input: 0x12B0 ([Re2+30], written 8:C8E6: filtered 0x14D0 = fn 1:20C6 of A/D channel 0)."
+note       = "9:5CD9 (9:5CAB, called from 8:CA25): on a change of the commanded gear code [0x12CC] against the current [0x12CB], Y loads the byte timer 0x1778 (1/8 s, counting down) with state 10 in 0x1146. Automatic only: the two gear codes never differ on RUTH, so no run reaches it. Input: 0x12B0 ([Re2+30], written 8:C8E6: filtered 0x14D0 = fn 1:20C6 of A/D channel 0, the transmission fluid temperature)."
 
 [function.t83_tft_b]
 addr       = "1:0x68A4"
-name       = "Task 83 value vs TFT (other gears)"
+name       = "Shift timer vs TFT (commanded gear code not above the current)"
 group      = "sensor"
 width      = "word"
 x_signed   = true
@@ -7949,11 +7949,11 @@ reference  = [[32767, 24], [2800, 24], [1920, 16], [1200, 16], [400, 24], [160, 
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
 src        = "trace-2.md section 6; census row 1:68a4; called at 9:5cce; 7 pairs read from the image to the X minimum"
-note       = "9:5CCE: Y to 9:5D2D. Role: not traced yet. Input: 0x12B0 ([Re2+30], written 8:C8E6: filtered 0x14D0 = fn 1:20C6 of A/D channel 0)."
+note       = "9:5CCE: as 1:6884 for the other direction (state 1 in 0x1146); Y loads the byte timer 0x1778 (1/8 s, counting down). Automatic only; not reached on RUTH. Input: 0x12B0, the filtered transmission fluid temperature."
 
 [function.t83_ect]
 addr       = "1:0x68D4"
-name       = "Task 83 threshold vs ECT"
+name       = "Vehicle-speed test load threshold vs ECT"
 group      = "sensor"
 width      = "word"
 x_signed   = true
@@ -7967,8 +7967,8 @@ y_decimals = 0
 reference  = [[32767, 14746], [75, 14746], [50, 18022], [25, 18022], [0, 22938], [65516, 27853], [32768, 27853]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
-src        = "trace-2.md section 6; census row 1:68d4; called at 8:baf4; 7 pairs read from the image to the X minimum"
-note       = "8:BAF4: X = ECT (ldsbw R44,Rc5); R46 compared with Y, with RPM windows [Rfe+4D8..4DE]. Role: not traced yet. Input: 0x00C5 (Rc5, signed byte)."
+src        = "trace-2.md section 6; census row 1:68d4; called at 8:baf4; 7 pairs read from the image to the X minimum; r2-io-monitors.md section 4.6"
+note       = "8:BAE2: sets byte R67 bit 6, 'the vehicle should be moving', which arms the vehicle-speed fault P0500 (8:40B6-8:4116). Set when RPM is 1800 to 4000 (1:68CE, 1:68CC), the load 0x1314 is at or above Y and Rb0 bit 0 is set, or when RPM is 2000 or more (1:68D0) with the load at or below 1:68D2 (overrun). Y is a load word (14746 = 0.45 warm to 27853 = 0.85 cold, 32768 = 1.0). X = ECT (Rc5), 2 °F per count (run: 96 at 89 °C). Reached in runs, and a dyno hold at 2500 rpm sets P0500 pending because the plant drives no speed input."
 
 [function.f_6920]
 addr   = "1:0x6920"
@@ -8441,12 +8441,12 @@ note       = "9:6018: Y (signed) is the lower of two reference accelerations; th
 
 [function.t81_1693_row]
 addr       = "1:0x6EEC"
-name       = "Untraced input to row"
+name       = "Row vs position between two limits (byte 0x1693)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Position byte 0x1693"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -8456,7 +8456,7 @@ reference  = [[255, 144], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 24; census row 1:6eec; called at 9:6108; 2 pairs read from the image to the X minimum"
-note       = "9:6108: Y to R28, the 4.4 row. Input: 0x1693 ([Rea+13], written 9:6051). The census name 'Byte 0x1693 to row (tables 1:7024-1:70EC)' and input 'Byte 0x1693'."
+note       = "9:6108: Y to R28, the 4.4 row. Input: 0x1693 = 256 x ([0x1022] - a) / (b - a), clipped 0..255 (9:6021-9:6051). Gear-indexed block (task 81); reached in runs with the input at 255. What word 0x1022 is remains open. The census name 'Byte 0x1693 to row (tables 1:7024-1:70EC)'."
 
 [function.t81_tp_col_6efc]
 addr       = "1:0x6EFC"
@@ -8517,12 +8517,12 @@ note       = "9:5FFC: Y is subtracted from the drive term (torque byte 0x07C1 x 
 
 [function.t81_102d_row_6f48]
 addr       = "1:0x6F48"
-name       = "Untraced input to row"
+name       = "Row vs vehicle speed x ratio (tables 1:6F5C and 1:6FC0)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Vehicle speed x ratio (byte 0x102D)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -8532,7 +8532,7 @@ reference  = [[255, 144], [200, 128], [140, 112], [80, 64], [60, 32], [40, 16], 
 label      = "FACT"
 field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
 src        = "trace-2.md section 24; census row 1:6f48; called at 9:6079; 7 pairs read from the image to the X minimum"
-note       = "9:6079: Y to R28, the 4.4 row. Input: 0x102D ([Rde+AD], written 0:ADE7: high byte of 4 x [0x118E] x [0x12A0], clipped to 0xFF). The census name 'Byte 0x102D to row (tables 1:6F5C and 1:6FC0)' and input 'Byte 0x102D'."
+note       = "9:6079: Y to R28, the 4.4 row. Input: 0x102D, as 1:530E. Reached in runs with the input at 0. The census name 'Byte 0x102D to row (tables 1:6F5C and 1:6FC0)'."
 
 [function.f_7150]
 addr       = "1:0x7150"
@@ -9467,12 +9467,12 @@ note       = "0:A210: Y = 8.8 row. Normaliser of axis ax2_77d4. Input: 0x12B0 ([
 
 [function.t12_fn_77f0]
 addr       = "1:0x77F0"
-name       = "Task 12 untraced input vs untraced input"
+name       = "VID fuel-grade letter to octane number"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "VID byte at +0x97 (ASCII)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9481,12 +9481,12 @@ y_decimals = 0
 reference  = [[255, 109], [90, 109], [87, 100], [69, 82], [65, 70], [0, 70]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:77f0; called at 8:3a8d; 6 pairs read from the image to the X minimum"
-note       = "8:3A8D: Y equal to [Rfe+8F] is stored to [0x06DE] and sets bit 4 of [0x03AC]. Role: not traced yet. Input: R2C from 8:3AC5. The census name 'Task 12 byte 0x06DE vs R2C' and input 'R2C at 8:3A8D'."
+src        = "trace-2.md section 5; census row 1:77f0; called at 8:3a8d; 6 pairs read from the image to the X minimum; r2-io-monitors.md section 5.5"
+note       = "Task 12 (8:39D2) reads the VID block through the pointer 1:36FA = 0xFF00 in bank 1:36FC = 9 when 1:6481 is non-zero (01): byte +0x95 not 0xFF, the words +0x80..+0xFF summing to 0 (else P0605), then byte +0x97 through this function (8:3A86-8:3A8D, reader 8:3AC5). Y equal to 1:6483 (91) is stored in 0x06DE and sets bit 4 of 0x03AC, which adds the spark table 1:4524 at 8:60B8; otherwise 0x06DE = 1:6482 (95). RUTH's VID holds 'R' (82), Y = 95, so the bit stays clear. INFERENCE: Y is a fuel octane number (95 and 91 RON). Reached in runs."
 
 [function.t18_rpm_a]
 addr       = "1:0x7800"
-name       = "Task 18 RPM-based limit"
+name       = "A/C load flag release delay vs RPM"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -9500,12 +9500,12 @@ y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:7800; called at 8:cc80; 2 pairs read from the image to the X minimum"
-note       = "8:CC80: Y compared with [0x171A]; R64 bit 6. Flat 0. Role: not traced yet. Input: 0x0176 (R77, written 8:4C88; rpm x 4). The census name 'Task 18 RPM-based limit (R64 bit 6)'."
+src        = "trace-2.md section 5; census row 1:7800; called at 8:cc80; 2 pairs read from the image to the X minimum; r2-io-monitors.md section 3.3"
+note       = "8:CC80 (task 18, 8:CC7C): with A/C not allowed (Rad bit 7 clear), R64 bit 6 is cleared once the off-timer 0x171A (1/1024 s) reaches Y; with A/C allowed it is set once the high byte of the on-timer 0x171C reaches 1:3804 (1:381C when R64 bit 7). Flat 0: no delay. Reached in runs. Input: 0x0176 (R77; rpm x 4)."
 
 [function.t18_rpm_b]
 addr       = "1:0x7818"
-name       = "Task 18 RPM-based limit"
+name       = "A/C clutch release delay vs RPM"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -9519,36 +9519,36 @@ y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:7818; called at 8:ccb6; 2 pairs read from the image to the X minimum"
-note       = "8:CCB6: Y compared with [0x171A]; R6A bit 6. Flat 0. Role: not traced yet. Input: 0x0176 (R77, written 8:4C88; rpm x 4). The census name 'Task 18 RPM-based limit (R6A bit 6)'."
+src        = "trace-2.md section 5; census row 1:7818; called at 8:ccb6; 2 pairs read from the image to the X minimum; r2-io-monitors.md section 3.3"
+note       = "8:CCB6: with A/C not allowed, the clutch command R6A bit 6 is cleared once the off-timer 0x171A (1/1024 s) reaches Y; with A/C allowed it is set after the on-timer 0x171C passes 1:3816 = 3072, 3 s (1:381A when R64 bit 7). R6A bit 6 drives output R9E bit 2 through the polarity byte 1:3822 (8:CCE0-8:CCF9). Flat 0: no delay. Reached in runs. Input: 0x0176 (R77; rpm x 4)."
 
 [function.t5_fn_7858]
 addr       = "1:0x7858"
-name       = "Task 5 monitor threshold vs untraced input"
+name       = "P0125 time limit vs inferred ambient temperature"
 group      = "sensor"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Inferred ambient temperature"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
-y_unit     = ""
+y_unit     = "s"
 y_decimals = 0
 reference  = [[32767, 800], [2560, 800], [832, 1000], [0, 1200], [64256, 1400], [32768, 1400]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:7858; called at 8:39b8; 6 pairs read from the image to the X minimum"
-note       = "8:39B8 (end of the ECT routine 8:37BA): [0x179C] above Y raises a DTC through 0:8525 (args 08 09 01). Role: not traced yet. Input: 0x0A7E ([Rdc+FE], written 0:8DDE/8E1C/931A/9332). The census name 'Task 5 monitor threshold vs word 0x0A7E' and input 'Word 0x0A7E'."
+src        = "trace-2.md section 5; census row 1:7858; called at 8:39b8; 6 pairs read from the image to the X minimum; r2-io-monitors.md section 4.6"
+note       = "8:39B8 (end of the ECT routine 8:37BA): with ECT at or below 1:3E40 (-20 counts, -40 °F), the 1 s timer 0x179C above Y sets P0125 through 0:8525 (args 08 09 01); a warmer ECT clears the code (8:39A6-8:39B0). So on RUTH's calibration the check can only fail below -40 °F and no run reaches the lookup. Input: signed word 0x0A7E = ACT x 64 (128 counts per 2 °F count), the lowest ACT kept by 0:8DD6-0:8E1C and filtered at 0:9311; breakpoints 80, 26, 0 and -40 °F. The name 'inferred ambient' is INFERENCE."
 
 [function.t39_set1_a]
 addr       = "1:0x7870"
-name       = "Task 39 set 1 value A vs untraced input"
+name       = "Throttle-release TP threshold vs engine speed per road speed (set 1)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9558,16 +9558,16 @@ reference  = [[65535, 3840], [200, 3840], [120, 5120], [80, 7680], [0, 7680]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:7870; called at 9:724b; 5 pairs read from the image to the X minimum"
-note       = "9:7225: set 1 (Rc3 bit 3 set); Y to [0x06C4]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 1 value A vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06C4]: the TP above closed kept at the release (0x06C8) must exceed it (9:7579-9:7581). Set 1 is read when Rc3 bit 3 is set (9:7248), which needs 1:34BC non-zero and 0x08AC bit 7 clear (9:7228-9:723E); 1:34BC = 00, so RUTH reads set 2 and no run reaches this entry."
 
 [function.t39_set1_b]
 addr       = "1:0x7898"
-name       = "Task 39 set 1 value B vs untraced input"
+name       = "Throttle-release rate threshold vs engine speed per road speed (set 1)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9577,16 +9577,16 @@ reference  = [[65535, 2000], [255, 2000], [200, 2400], [120, 2400], [80, 3200], 
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:7898; called at 9:7257; 7 pairs read from the image to the X minimum"
-note       = "9:7225: set 1 (Rc3 bit 3 set); Y to [0x06C6]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 1 value B vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06C6]: the release rate 0x03C8 = kept TP x 1024 / release time (9:74FE-9:7510) must exceed it (9:7583-9:758B). Set 1 is read when Rc3 bit 3 is set (9:7248), which needs 1:34BC non-zero and 0x08AC bit 7 clear (9:7228-9:723E); 1:34BC = 00, so RUTH reads set 2 and no run reaches this entry."
 
 [function.t39_set1_c]
 addr       = "1:0x78C0"
-name       = "Task 39 set 1 value C vs untraced input"
+name       = "Throttle-release time limit vs engine speed per road speed (set 1)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9596,16 +9596,16 @@ reference  = [[255, 120], [120, 120], [80, 80], [0, 80]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:78c0; called at 9:7263; 4 pairs read from the image to the X minimum"
-note       = "9:7225: set 1 (Rc3 bit 3 set); Y to [0x06D2]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 1 value C vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06D2]: compared with the byte timer 0x1784 (1/8 s while R5F bit 6) at 9:758D-9:7595. Set 1 is read when Rc3 bit 3 is set (9:7248), which needs 1:34BC non-zero and 0x08AC bit 7 clear (9:7228-9:723E); 1:34BC = 00, so RUTH reads set 2 and no run reaches this entry."
 
 [function.t39_set1_d]
 addr       = "1:0x78D4"
-name       = "Task 39 set 1 value D vs untraced input"
+name       = "Throttle-release speed band vs engine speed per road speed (set 1)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9615,16 +9615,16 @@ reference  = [[255, 40], [190, 40], [120, 60], [80, 80], [57, 90], [42, 110], [0
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:78d4; called at 9:726f; 7 pairs read from the image to the X minimum"
-note       = "9:7225: set 1 (Rc3 bit 3 set); Y to [0x06D3]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 1 value D vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06D3]: compared with the road-speed byte kept at the release, 0x06D1, and with it plus 1:34C1 (9:759A-9:75AF). Set 1 is read when Rc3 bit 3 is set (9:7248), which needs 1:34BC non-zero and 0x08AC bit 7 clear (9:7228-9:723E); 1:34BC = 00, so RUTH reads set 2 and no run reaches this entry."
 
 [function.t39_set2_a]
 addr       = "1:0x78E8"
-name       = "Task 39 set 2 value A vs untraced input"
+name       = "Throttle-release TP threshold vs engine speed per road speed (set 2)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9634,16 +9634,16 @@ reference  = [[65535, 3840], [200, 3840], [120, 5120], [80, 7680], [57, 8960], [
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:78e8; called at 9:727d; 6 pairs read from the image to the X minimum"
-note       = "9:7225: set 2 (Rc3 bit 3 clear); Y to [0x06C4]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 2 value A vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06C4]: the TP above closed kept at the release (0x06C8) must exceed it (9:7579-9:7581). Set 2 is the one RUTH reads (1:34BC = 00 clears Rc3 bit 3, 9:7228-9:7241); reached in runs with X at 255, because the plant drives no speed input."
 
 [function.t39_set2_b]
 addr       = "1:0x7910"
-name       = "Task 39 set 2 value B vs untraced input"
+name       = "Throttle-release rate threshold vs engine speed per road speed (set 2)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9653,16 +9653,16 @@ reference  = [[65535, 2000], [255, 2000], [200, 2400], [120, 2400], [80, 3200], 
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:7910; called at 9:7289; 8 pairs read from the image to the X minimum"
-note       = "9:7225: set 2 (Rc3 bit 3 clear); Y to [0x06C6]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 2 value B vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06C6]: the release rate 0x03C8 = kept TP x 1024 / release time (9:74FE-9:7510) must exceed it (9:7583-9:758B). Set 2 is the one RUTH reads (1:34BC = 00 clears Rc3 bit 3, 9:7228-9:7241); reached in runs with X at 255, because the plant drives no speed input."
 
 [function.t39_set2_c]
 addr       = "1:0x7938"
-name       = "Task 39 set 2 value C vs untraced input"
+name       = "Throttle-release time limit vs engine speed per road speed (set 2)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9672,16 +9672,16 @@ reference  = [[255, 200], [120, 200], [80, 160], [0, 160]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:7938; called at 9:7295; 4 pairs read from the image to the X minimum"
-note       = "9:7225: set 2 (Rc3 bit 3 clear); Y to [0x06D2]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 2 value C vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06D2]: compared with the byte timer 0x1784 (1/8 s while R5F bit 6) at 9:758D-9:7595. Set 2 is the one RUTH reads (1:34BC = 00 clears Rc3 bit 3, 9:7228-9:7241); reached in runs with X at 255, because the plant drives no speed input."
 
 [function.t39_set2_d]
 addr       = "1:0x794C"
-name       = "Task 39 set 2 value D vs untraced input"
+name       = "Throttle-release speed band vs engine speed per road speed (set 2)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Engine speed per road speed (byte 0x100F)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9691,7 +9691,7 @@ reference  = [[255, 50], [190, 50], [120, 70], [80, 80], [0, 80]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:794c; called at 9:72a1; 5 pairs read from the image to the X minimum"
-note       = "9:7225: set 2 (Rc3 bit 3 clear); Y to [0x06D3]. Breakpoints 200/190, 120, 80, 57, 42 (the scout read them as per-gear N/V points, INFERENCE weak). Role: not traced yet. Input: [Rde+8F] = 0x100F (short offset), loaded to R44 at 9:7244. The census name 'Task 39 set 2 value D vs byte 0x100F' and input 'Byte 0x100F'."
+note       = "Task 39 (9:7206) watches a throttle release in gear to shape the torque request word 0x0762 (9:2321-9:23C6, 0x7F80 = none). X = byte 0x100F = (RPM x 4 / 2) / vehicle-speed byte 0x1019, clipped at 0xFF (8:3D1E-8:3D30): engine speed over road speed, so the breakpoints 190, 120, 80, 57 and 42 are the five gears (INFERENCE: rpm per mph, 0x1019 at 0.5 mph per count). Y to [0x06D3]: compared with the road-speed byte kept at the release, 0x06D1, and with it plus 1:34C1 (9:759A-9:75AF). Set 2 is the one RUTH reads (1:34BC = 00 clears Rc3 bit 3, 9:7228-9:7241); reached in runs with X at 255, because the plant drives no speed input."
 
 [function.t39_fn_7960]
 addr       = "1:0x7960"
@@ -9714,7 +9714,7 @@ note       = "9:7603 (task 39, routine 9:75DD): Y to byte 0x03CA, the length of 
 
 [function.t39_fn_7988]
 addr       = "1:0x7988"
-name       = "Task 39 untraced input vs captured RPM"
+name       = "Gear-change upper limit vs captured RPM"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -9729,11 +9729,11 @@ reference  = [[65535, 0], [8000, 819], [7600, 8192], [0, 8192]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:7988; called at 9:7620; 4 pairs read from the image to the X minimum"
-note       = "9:7620: Y to [0x06CA]. Same gate as 1:7960 (not read in RUTH). Role: not traced yet. Input: 0x03C6 ([Rd4+46] = R77 copied at 9:75FF; rpm x 4). The census name 'Task 39 word 0x06CA vs captured RPM'."
+note       = "9:75DD: on a manual (1:36F4 at most 3) with the drive flag R73 bit 4 clear and 0x06D8 bit 2 set, the engine speed is captured into 0x03C6 (9:75FF) and looked up; 0x06CE (captured from 0x026E) is then compared with the two results to pick the byte 0x06D0 (0, 1:34BF or 0x80) while the 1/8 s timer 0x175F is below fn 1:7960 (9:7636-9:7667). 0x06D0 scales the torque request 0x0762 at 9:236B. Not reached in runs: the gate needs the drive flag to drop after a release in gear, and the plant drives no speed input. Y to [0x06CA]: 0x06CE above it gives 0x06D0 = 0. Input: 0x03C6 (rpm x 4)."
 
 [function.t39_fn_79b0]
 addr       = "1:0x79B0"
-name       = "Task 39 untraced input vs captured RPM"
+name       = "Gear-change lower limit vs captured RPM"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -9748,7 +9748,7 @@ reference  = [[65535, 1229], [20000, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
 src        = "trace-2.md section 7; census row 1:79b0; called at 9:7613; 3 pairs read from the image to the X minimum"
-note       = "9:7613: Y to [0x06CC]. Same gate as 1:7960 (not read in RUTH). Role: not traced yet. Input: 0x03C6, as 1:7988. The census name 'Task 39 word 0x06CC vs captured RPM'."
+note       = "9:75DD: on a manual (1:36F4 at most 3) with the drive flag R73 bit 4 clear and 0x06D8 bit 2 set, the engine speed is captured into 0x03C6 (9:75FF) and looked up; 0x06CE (captured from 0x026E) is then compared with the two results to pick the byte 0x06D0 (0, 1:34BF or 0x80) while the 1/8 s timer 0x175F is below fn 1:7960 (9:7636-9:7667). 0x06D0 scales the torque request 0x0762 at 9:236B. Not reached in runs: the gate needs the drive flag to drop after a release in gear, and the plant drives no speed input. Y to [0x06CC]: 0x06CE above it (and at or below 0x06CA) gives 0x06D0 = 1:34BF. Input: 0x03C6 (rpm x 4)."
 
 
 # ======================================================================== tables (115)
@@ -10219,7 +10219,7 @@ note         = "Cell -> 0x1513 (8:2CC2-8:2CC9), read by the air sample routine a
 
 [table.t_325e]
 addr      = "1:0x325E"
-name      = "Table vs two temperature blends"
+name      = "Hot-restart factor vs temperature rise and temperature"
 group     = "sensor"
 signed    = false
 scale     = 1
@@ -10231,11 +10231,11 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:6765-9:67E3; call site 9:67d7 (census.tsv row 1:325e: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell -> 0x12F2 and R24 (9:67D7-9:67E3). Role not traced."
+note         = "Cell -> 0x12F2 and R24 (9:67D7-9:67E3), once per power-up (Rac bit 6). Columns: rise of ACT and ECT over the kept values; rows: ACT x weight + ECT. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_3277]
 addr      = "1:0x3277"
-name      = "Table vs start-temperature blend and untraced input"
+name      = "Hot-restart factor vs kept temperature and engine-off time"
 group     = "sensor"
 signed    = false
 scale     = 1
@@ -10247,11 +10247,11 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:6829-9:687A; call site 9:6850 (census.tsv row 1:3277: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells); rows: at most 5 by the spacing to the next known structure (census.tsv dims), INFERENCE"
-note         = "Product x cell >> 6 -> 0x1220 (9:6850-9:6866); 0x1220 > 1:31C0 keeps the start temperatures 0x0898/0x0899. Role not traced. The census name 'Table vs start-temperature blend and input 0x08EA'."
+note         = "Product x cell >> 6 -> 0x1220 (9:6850-9:6866); while 0x1220 is at or below 1:31C0 the kept temperatures 0x0898/0x0899 follow ACT and ECT. Rows: kept ACT x weight + kept ECT; columns: the engine-off time accumulator 0x08EA. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_3290]
 addr      = "1:0x3290"
-name      = "Table vs timer and air per event"
+name      = "Hot-restart factor vs time since start and air flow"
 group     = "sensor"
 signed    = false
 scale     = 1
@@ -10263,7 +10263,7 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:67E6-9:6815; call site 9:6810 (census.tsv row 1:3290: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "R24 x cell (9:6810-9:6815). Role not traced."
+note         = "R24 x cell (9:6810-9:6815). Columns: seconds since start (0x17DE); rows: the air-flow word 0x0170. The cells fall from 17 to 0 across 70 s. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_33c6]
 addr      = "1:0x33C6"
@@ -11157,7 +11157,7 @@ note      = "9:63AF (R56 bit 4 clear): as 1:62B0. Gate (FACT): 9:636F-9:6382 loo
 
 [table.t_69ea]
 addr   = "1:0x69EA"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire threshold vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11168,12 +11168,12 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:39e9); census.tsv row 1:69ea"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:69EA vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:39e9); census.tsv row 1:69ea; r2-io-monitors.md section 4.1"
+note   = "9:39C9-9:3A1A: cell << 8, filtered by 1:64BF into word 0x0DCE, when byte 0x0DF3 is 0. The site is on the evaluation path 9:377A, reached only while R79 bit 7 and the monitor run (R89 bit 7 or test mode); not reached in runs. INFERENCE: the misfire threshold, from its place in the evaluation; what compares 0x0DCE is still open. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6a3a]
 addr   = "1:0x6A3A"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire monitor region gate A vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11184,12 +11184,12 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:35a9); census.tsv row 1:6a3a"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:6A3A vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:35a9); census.tsv row 1:6a3a; r2-io-monitors.md section 4.1"
+note   = "9:35A4-9:35C5: cell -> byte 0x0DF5; a cell below 1:64D5 (64) sets bit 4 of 0x0E0F, else clears it. Runs every pass of 9:3453; reached in runs. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6a8a]
 addr   = "1:0x6A8A"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire monitor region gate B vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11200,8 +11200,8 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:35d8); census.tsv row 1:6a8a"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:6A8A vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:35d8); census.tsv row 1:6a8a; r2-io-monitors.md section 4.1"
+note   = "9:35D3-9:35FE: cell -> byte 0x0DF6; a cell at or below 1:64D6 (64) sets bits 7 and 6 of 0x0E0E. Runs every pass of 9:3453; reached in runs. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6ada]
 addr   = "1:0x6ADA"
@@ -11232,12 +11232,12 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:37f8); census.tsv row 1:6b2a"
-note   = "Role not traced yet: 0xDBE consumer not traced."
+src    = "trace-3.md §11 (call sites 9:37f8); census.tsv row 1:6b2a; r2-io-monitors.md section 4.1"
+note   = "9:37F3 (when 1:64EB is non-zero; it is 01): R46 x cell << 8 >> 14 -> word 0x0DBE, after the indicated-torque table 1:6ADA. On the evaluation path 9:377A, as 1:69EA; not reached in runs. What reads 0x0DBE is still open. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6b7a]
 addr   = "1:0x6B7A"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire chip setting A vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11248,12 +11248,12 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:5821); census.tsv row 1:6b7a"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:6B7A vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:5821); census.tsv row 1:6b7a; r2-io-monitors.md section 4.1"
+note   = "9:5801-9:584D (when 1:655B = 00): the cell against 1:6570 and 1:656A picks the bytes 1:6565-1:6568 for the setting 0x11B7 sent to the misfire chip. Reached in runs. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6bca]
 addr   = "1:0x6BCA"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire chip setting B vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11264,12 +11264,12 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:5913); census.tsv row 1:6bca"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:6BCA vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:5913); census.tsv row 1:6bca; r2-io-monitors.md section 4.1"
+note   = "9:58F3-9:5945 (when 1:655C = 00): the cell against 1:6572 and 1:6574, with hysteresis, sets or clears bit 7 of 0x0E0D. Reached in runs. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6c1a]
 addr   = "1:0x6C1A"
-name   = "Misfire-monitor vs RPM and load"
+name   = "Misfire chip setting C vs RPM and load"
 group  = "sensor"
 signed   = false
 scale    = 1
@@ -11280,8 +11280,8 @@ cols     = "b3_rpm10m"
 used_when = "During a diagnostic check"
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §11 (call sites 9:5a1d); census.tsv row 1:6c1a"
-note   = "Role not traced yet: the monitor's thresholds and flags are not traced to a named quantity. The census name 'Misfire-monitor table 1:6C1A vs RPM and load'."
+src    = "trace-3.md §11 (call sites 9:5a1d); census.tsv row 1:6c1a; r2-io-monitors.md section 4.1"
+note   = "9:59FD-9:5A22: cell -> byte 0x11BF, one of the settings sent to the misfire chip. Reached in runs. Misfire monitor (task 97, 8:F182 -> 9:3163). On RUTH the monitor mask 1:6816 = 0x12 has bit 7 clear, so R89 bit 7 is never set and the monitor runs only in a test mode (R76 bit 1, 9:3727-9:372A); 1:64B4 = 01 selects the path that talks to a misfire chip behind the expander (9:5658; fault P1309 at 9:597A)."
 
 [table.t_6d04]
 addr   = "1:0x6D04"

@@ -1,0 +1,8 @@
+routine ambient 20;warmup 1;engine-temp 88;start;wait 90 | 150
+json {"cmd":"read","addr":2304,"len":380}
+b 0057 0e0c 0e0b 0e0e 0e0f 0e0d 0089 0076 0077 0058 1568 1569 13b1 009b 00c0 00c1 0096
+w 0e04 0e06 0dbe 0dce 1404 143e 1440 127c 13d0 036a 02dc 0374 0372 0368 01b8 01c2 1130 1132 036c 0364 0366
+routine hold 2500;throttle 30;wait 30;hold off;throttle 0;wait 20 | 100
+json {"cmd":"read","addr":2304,"len":380}
+b 0057 0e0c 0e0b 0e0e 0e0f 0e0d 0089
+json {"cmd":"read","addr":5693,"len":16}

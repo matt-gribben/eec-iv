@@ -1,0 +1,7 @@
+routine ambient 20;warmup 1;engine-temp 88;start;wait 100 | 150
+b 00ae 007c 0065 00ad 009b 009e 00a0 00a3 005c 0064 006b 008c 0067 0079 007a 007b 0089 13b0 0076 0077
+w 16e2 171a 171c 0872 086c 1558
+json {"cmd":"engine","temperature":108}
+routine wait 30 | 60
+json {"cmd":"engine"}
+b 00c5 00ae 009b 009e

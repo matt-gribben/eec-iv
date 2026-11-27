@@ -1,0 +1,13 @@
+routine ambient -7;engine-temp -7;warmup 10;start;wait 120;warmup 1 | 200
+routine wait 20 | 40
+w 0176 0170 017a 1312 0198 1238 1200 1018 118e 1290 1314 0a7e 1220 06b8 0762
+b 00c5 00c6 02df 0898 0899 0060 005f 009b 009c 009d 009e 009f 0099 009a 100f 1019 0286 0073 00ad 006a 0064
+routine hold 1500;throttle 10;wait 5;hold 2500;throttle 30;wait 5;hold 3500;throttle 60;wait 5;hold 4500;throttle 100;wait 5;hold 5500;wait 5;hold 6500;wait 3;throttle 0;wait 3;hold 2000;wait 3;hold off;wait 10 | 120
+routine throttle 100;wait 6;throttle 0;wait 10 | 40
+routine gear 1;throttle 30 over 1;wait 4;gear 2;wait 4;gear 3;wait 4 | 60
+json {"cmd":"engine"}
+w 0176 0170 017a 1312 0198 1238 1200 1018 118e 1290 1314 0a7e 1220 06b8 0762 10f6
+b 00c5 00c6 02df 0898 0899 0060 005f 009b 009c 009d 009e 009f 0099 009a 100f 1019 0286 0073 00ad 006a 0064 102d 1693
+routine gear 4;throttle 60;wait 6;throttle 0;wait 6;gear N;brake 60;wait until mph < 1 timeout 30;brake 0;wait 10 | 120
+json {"cmd":"stored_codes"}
+json {"cmd":"codes"}

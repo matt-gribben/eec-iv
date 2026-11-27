@@ -1,0 +1,7 @@
+routine ambient 20;warmup 1;engine-temp 88;start;wait 20 | 60
+json {"cmd":"engine"}
+json {"cmd":"read","addr":374,"len":2}
+w 0176 0170 017a 1312 0198 1238 1200 1018
+b 00c5 00c6 0060 005f 009b 009c 009d 009e 009f 00a0 00a1 00a2 00a3 00a4 00a5 0099 009a
+json {"cmd":"outputs","last":12}
+json {"cmd":"inputs"}

@@ -1,0 +1,4 @@
+routine ambient 20;warmup 1;engine-temp 88;start;wait 30 | 150
+routine hold 3000;throttle 40;wait 10 | 60
+w 1208 120a 0176 0166
+json {"cmd":"outputs","last":300}
