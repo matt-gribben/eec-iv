@@ -2060,7 +2060,12 @@ impl EngineSim {
         // pulse's end, a whole 6.25 ms pulse at 160 Hz), or the pin's level when no cycle lies in
         // the window (0 % or 100 %). On a DUCE channel: its registers' duty (the DUCE runs the
         // waveform itself, so the commanded duty is the output's).
-        let isc = match prof.isc {
+        // In HLOS the DUCE drives the valve itself where the strategy names that output.
+        let isc_pin = match prof.isc_hlos {
+            Some(p) if hlos => p,
+            _ => prof.isc,
+        };
+        let isc = match isc_pin {
             Pin::Lso(b) => duty(b, &mut self.lso_high),
             Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
                 ring.rate(now, isc_hso_window(sps)).map_or(f64::from(p.hso_pins >> ch & 1), |(_, d)| d.min(1.0))

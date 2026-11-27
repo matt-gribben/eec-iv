@@ -1249,7 +1249,10 @@ strategy's own listing, not a choice. Keys of an item:
       select register (both in a `device` window of the machine's map) and each channel's select
       code in order (1-16, each once). A write of the data word goes to the channel whose code
       the register holds then, and to none while it holds no code; a word with no entry keeps the
-      odd-byte rule;
+      odd-byte rule. After the codes, `odd 0xNN ...` lists select codes under which the word's odd
+      byte names the channel: a write goes to channel (number of codes) + the odd byte, after the
+      listed codes' channels (FTE1's idle air under 0xDF with 2 in the odd byte is channel 8
+      after its six codes);
     - `captures` (automatics T3): frequency inputs a device times, `v` an array (1-8) of
       `"0xHHHH periods N count_hz F [bits 16|24]"`: at the base the stamp of the last edge, then
       N (1-4) periods between edges, newest first, each in counts of an F Hz clock

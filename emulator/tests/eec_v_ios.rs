@@ -1272,3 +1272,30 @@ fn device_writes_follow_the_select_and_reset() {
     cpu.bus.x65.as_deref_mut().unwrap().reset();
     assert_eq!((Pin::device_byte(&cpu.bus, 0x0C82, 0), Pin::Reg { addr: 0x0C8B }.reading(&cpu.bus)), (0, PinReading::Counts(0)));
 }
+
+/// FTE1's idle air (research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md): a second loop
+/// over the same data word selects 0xDF and writes the channel in the odd byte. Under an `odd`
+/// code the odd byte names the channel, numbered after the listed codes' channels, so the two
+/// kinds of write never share a channel.
+#[test]
+fn an_odd_select_code_takes_its_channel_from_the_odd_byte() {
+    use eec_emu::bus65::DeviceSelect;
+    let mut cpu = irq_machine(&[], &[]);
+    let d = DeviceSelect::parse("0x0C82 select 0x0C8B codes 0xFE 0xFD 0xFB odd 0xDF").unwrap();
+    assert_eq!((d.codes.len(), d.odd_codes.clone()), (3, vec![0xDF]));
+    cpu.bus.x65.as_deref_mut().unwrap().device_select = vec![d];
+    // The listed loop: channel 2 under 0xFB.
+    cpu.bus.write65(0x0C8B, 0xFB, Space::Data);
+    cpu.bus.write65(0x0C82, 0x03, Space::Data);
+    cpu.bus.write65(0x0C83, 0x00, Space::Data);
+    // The odd loop: duty 0x80 on odd byte 2, under 0xDF: channel 3 + 2 = 5.
+    cpu.bus.write65(0x0C8B, 0xDF, Space::Data);
+    cpu.bus.write65(0x0C82, 0x80, Space::Data);
+    cpu.bus.write65(0x0C83, 0x02, Space::Data);
+    let ch = &cpu.bus.x65.as_deref().unwrap().dev_channels;
+    let data: Vec<_> = ch.iter().filter(|(k, _)| k.0 == 0x0C82).map(|(k, v)| (k.1, *v)).collect();
+    assert_eq!(data, [(2, 0x03), (5, 0x80)], "{ch:?}");
+    for bad in ["0x0C82 select 0x0C8B codes 0xFE odd", "0x0C82 select 0x0C8B codes 0xFE odd 0xFE", "0x0C82 select 0x0C8B codes 0xFE odd 0xDF odd 0xDE"] {
+        assert!(DeviceSelect::parse(bad).is_err(), "{bad}");
+    }
+}

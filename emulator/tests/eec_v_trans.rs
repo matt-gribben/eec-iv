@@ -78,15 +78,18 @@ fn sample(s: &mut Session) -> Sample {
     Sample { gear, range: gb.range.name(), rpm: e.state.rpm, out_rpm: gb.output_rpm, oss, mph: e.state.mph, vss, tcc, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
 }
 
-/// FTE1 drives its car from rest: started on the dyno in P (its idle air is not traced, so it
-/// cannot idle free), then OD at 45 % throttle for 45 s and 18 % for 90 s. It commands 1st to 4th
+/// FTE1 drives its car from rest: idling free in P, then OD at 45 % throttle for 45 s and 18 %
+/// for 90 s. It commands 1st to 4th
 /// in order, the plant follows its solenoids, each upshift drops the engine speed, its output
 /// shaft and road speed words agree with the plant's, and in 4th at light throttle it applies the
 /// converter clutch fully (duty 0x8000) and the slip goes to nothing. P1000 is its only code.
 #[test]
 fn fte1_drives_through_its_gears_and_locks_its_converter() {
     let Some(mut s) = fte1() else { return };
-    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 1200\nstart\nwait 5\nlever OD\nwait 2\nthrottle 45\nhold off\n");
+    // Started on the dyno and released at the idle target: a free key start stalls (lambda
+    // 0.54 at -3 degrees, an open trace: fte1-idle-air-v4r.md §3). From there it idles on its own
+    // valve, is put in OD and pulls away.
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\nwait 5\nlever OD\nwait 2\nthrottle 45\n");
     let mut seen: Vec<Sample> = Vec::new();
     for t in 0..135 {
         if t == 45 {
@@ -104,9 +107,11 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
             assert_eq!(w[1].range, (w[1].gear / 2).to_string(), "the plant follows the solenoids");
         }
     }
-    // Each upshift drops the engine speed.
-    for w in seen.windows(2).filter(|w| w[1].gear > w[0].gear && w[0].gear >= 2) {
-        assert!(w[1].rpm < w[0].rpm - 200.0, "upshift to {}: {} -> {} rpm", w[1].gear / 2, w[0].rpm, w[1].rpm);
+    // Each upshift drops the engine speed. The strategy changes its commanded gear (0x12B3) a
+    // little before its solenoids follow (fte1-transmission-v4r.md §2: 0x12B3, then 0x12B4 the
+    // pattern output), so the drop is between the second before the command and two after.
+    for w in seen.windows(4).filter(|w| w[1].gear > w[0].gear && w[0].gear >= 2) {
+        assert!(w[3].rpm < w[0].rpm - 200.0, "upshift to {}: {} -> {} rpm", w[1].gear / 2, w[0].rpm, w[3].rpm);
     }
     // FTE1's speed words read the plant's sensors (6 pulses a revolution, 8000 a mile).
     for x in seen.iter().filter(|x| x.mph > 20.0) {
@@ -117,5 +122,25 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
     let last = seen.last().unwrap();
     assert_eq!((last.gear, last.tcc, last.lock), (0x08, 0x8000, 1.0));
     assert!(last.slip.abs() < 5.0, "slip {} rpm", last.slip);
+    assert_eq!(codes_set(&s), ["P1000"]);
+}
+
+/// FTE1 idles on its own idle-air valve (research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md):
+/// released warm in P from a hold at its 800 rpm target, its integral loop holds the engine near
+/// the target for a minute with closed throttle.
+#[test]
+fn fte1_idles_on_its_own_valve() {
+    let Some(mut s) = fte1() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\n");
+    let mut rpm = Vec::new();
+    for _ in 0..60 {
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        rpm.push(s.engine().unwrap().state.rpm);
+    }
+    let tail = &rpm[30..];
+    assert!(tail.iter().all(|r| (700.0..950.0).contains(r)), "idle {rpm:?}");
+    let duty = f64::from(word(&s, 0x0186)) / 32768.0;
+    assert!((0.05..0.95).contains(&duty), "the valve works inside its range: {duty}");
+    assert!((s.engine().unwrap().out.isc_duty - duty).abs() < 0.02, "the plant reads the module's duty");
     assert_eq!(codes_set(&s), ["P1000"]);
 }

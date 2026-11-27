@@ -161,12 +161,12 @@ fn cam_pulse_once_per_cycle() {
 
 /// V4e: the DUCE's PWM reaches the plant on an 8065. FTE1 writes its DCO periods into the 8065's
 /// DUCE window (0x0F40: DCO0's period 0x0682 - 1 from 8:FB38, fte1-engine-profile.md line 145),
-/// and the DCO0 pin (FTE1's idle-air placeholder) reads that window's width over its period; a word
-/// written where an 8061 keeps its DUCE (0x0940) does not move it.
+/// and a DCO0 pin reads that window's width over its period; a word written where an 8061 keeps
+/// its DUCE (0x0940) does not move it. FTE1's idle air is its device channel (fte1-idle-air-v4r.md),
+/// which the plant reads outside HLOS.
 #[test]
 fn duce_pwm_reaches_the_plant() {
-    // On the dyno at 800 rpm (FTE1 does not idle on its own on the plant: its idle air is a
-    // placeholder), so the PIP keeps coming.
+    // On the dyno at 800 rpm, so the PIP keeps coming whatever the idle loop does.
     let Some(mut s) = on_the_dyno(800.0, 0.0) else { return };
     let bus = |s: &Session, a: u16| s.cpu().unwrap().bus.peek16(a);
     assert_eq!(bus(&s, 0x0F40), 0x0681, "the ROM wrote DCO0's period into the 8065 window");
@@ -176,12 +176,12 @@ fn duce_pwm_reaches_the_plant() {
     let before = duty(&s);
     s.execute(Command::WriteRam { addr: 0x0942, bytes: vec![0x34, 0x12] }).unwrap();
     assert_eq!(duty(&s), before, "the 8061's address is plain RAM here");
-    // The plant's idle air reads the same pin: equal here, but FTE1 leaves DCO0's width at 0 on
-    // the dyno (a word at its RAM source 0x1306 is not copied), so the plant's path through the
-    // 0x0F40 window with a non-zero duty is shown by `stopping_the_hlos_writes_enters_hlos`
-    // (idle air at the HLOS ISC ratio, about 97 %).
+    // Outside HLOS the plant's idle air is the device channel FTE1 writes (its isc signal); the
+    // DUCE's idle-air path is shown by `stopping_the_hlos_writes_enters_hlos` (idle air at the
+    // HLOS ISC ratio, about 97 %, through isc_hlos).
     s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.3))).unwrap();
-    assert!((s.engine().unwrap().out.isc_duty - duty(&s)).abs() < 0.02);
+    let dev = eec_emu::ledger::Pin::device_duty(&s.cpu().unwrap().bus, 0x0C82, 8);
+    assert!((s.engine().unwrap().out.isc_duty - dev).abs() < 0.02, "{} against {dev}", s.engine().unwrap().out.isc_duty);
     assert!(!s.cpu().unwrap().bus.duce().unwrap().hlos_active());
 }
 
@@ -192,8 +192,7 @@ fn duce_pwm_reaches_the_plant() {
 /// is INFERENCE).
 #[test]
 fn stopping_the_hlos_writes_enters_hlos() {
-    // On the dyno at 800 rpm (FTE1 does not idle on its own on the plant: its idle air is a
-    // placeholder), so the PIP keeps coming.
+    // On the dyno at 800 rpm, so the PIP keeps coming whatever HLOS does to fuel and air.
     let Some(mut s) = on_the_dyno(800.0, 0.0) else { return };
     assert_eq!(s.hlos(), Some((false, false)));
     s.execute(Command::StopHlosWrites { on: true }).unwrap();

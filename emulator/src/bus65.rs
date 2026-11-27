@@ -402,6 +402,11 @@ pub struct DeviceSelect {
     /// The select register, in the device window.
     pub select: u16,
     pub codes: Vec<u8>,
+    /// Select codes under which the word's odd byte names the channel (`odd 0xNN ...`): a write
+    /// goes to channel `codes.len()` + the odd byte, after the listed codes' channels, so the two
+    /// kinds never share a channel (FTE1's idle air under 0xDF with 2 in the odd byte:
+    /// research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md).
+    pub odd_codes: Vec<u8>,
 }
 
 impl DeviceSelect {
@@ -412,7 +417,7 @@ impl DeviceSelect {
     }
 
     fn parse_text(s: &str) -> Result<DeviceSelect, String> {
-        let bad = || "not \"0xHHHH select 0xHHHH codes 0xNN ...\"".to_string();
+        let bad = || "not \"0xHHHH select 0xHHHH codes 0xNN ... [odd 0xNN ...]\"".to_string();
         let num = |x: &str| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok();
         let w: Vec<&str> = s.split_whitespace().collect();
         let (Some(&d), Some(&"select"), Some(&sel), Some(&"codes")) = (w.first(), w.get(1), w.get(2), w.get(3)) else { return Err(bad()) };
@@ -424,18 +429,26 @@ impl DeviceSelect {
         if !in_window(select) || select & !1 == data {
             return Err("the select register is in the device window, apart from the data word".to_string());
         }
-        let mut codes = Vec::new();
+        let (mut codes, mut odd_codes) = (Vec::new(), Vec::new());
+        let mut odd = false;
         for c in &w[4..] {
+            if *c == "odd" {
+                if odd {
+                    return Err("odd is given twice".to_string());
+                }
+                odd = true;
+                continue;
+            }
             let c = num(c).filter(|&c| c <= 0xFF).ok_or_else(|| format!("a code is a byte 0xNN, not {c:?}"))? as u8;
-            if codes.contains(&c) {
+            if codes.contains(&c) || odd_codes.contains(&c) {
                 return Err(format!("code 0x{c:02X} is listed twice"));
             }
-            codes.push(c);
+            if odd { odd_codes.push(c) } else { codes.push(c) }
         }
-        if codes.is_empty() || codes.len() > MAX_SELECT_CODES {
-            return Err(format!("1 to {MAX_SELECT_CODES} codes"));
+        if codes.is_empty() || codes.len() > MAX_SELECT_CODES || odd_codes.len() > MAX_SELECT_CODES || (odd && odd_codes.is_empty()) {
+            return Err(format!("1 to {MAX_SELECT_CODES} codes, and after odd 1 to {MAX_SELECT_CODES}"));
         }
-        Ok(DeviceSelect { data, select, codes })
+        Ok(DeviceSelect { data, select, codes, odd_codes })
     }
 }
 
@@ -1387,8 +1400,16 @@ impl Bus {
                                 x.dev_channels.insert((data, ch as u8), x.dev_shadow[(data - DEVICE_WINDOW) as usize]);
                             }
                         }
-                        // The data word's odd byte: no channel byte of its own.
-                        Some(_) => {}
+                        // The data word's odd byte: under an `odd` code it names the channel (after
+                        // the listed codes'); otherwise it is no channel byte of its own.
+                        Some(d) => {
+                            let sel = x.dev_shadow[(d.select - DEVICE_WINDOW) as usize];
+                            if d.odd_codes.contains(&sel) {
+                                if let Some(ch) = u8::try_from(d.codes.len() + usize::from(v)).ok() {
+                                    x.dev_channels.insert((data, ch), x.dev_shadow[i - 1]);
+                                }
+                            }
+                        }
                         None if addr & 1 == 1 => {
                             x.dev_channels.insert((data, v), x.dev_shadow[i - 1]);
                         }

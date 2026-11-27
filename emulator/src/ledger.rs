@@ -1230,6 +1230,10 @@ pub struct EngineProfile {
     /// The idle-air valve's drive: an LSO bit, an HSO channel, a DUCE channel or a device
     /// channel (`signal.isc`).
     pub isc: Pin,
+    /// The idle air while the DUCE is in HLOS (limp home): the DUCE channel whose HLOS ISC output
+    /// the board wires to the valve (`signal.isc_hlos`, a `dco` pin); `None` where the strategy
+    /// names none, and `isc` then stands.
+    pub isc_hlos: Option<Pin>,
     /// The boost solenoid's drive (`[plant] boost_solenoid`, format F1): an LSO bit, an HSO
     /// channel or a DUCE channel; `None` for an engine without one.
     pub boost_solenoid: Option<Pin>,
@@ -5982,6 +5986,7 @@ impl<'t> Walker<'t> {
                 p
             });
             let isc = pin_in(self, "isc", &["lso", "hso", "dco", "dev"], "an lso, hso, dco or dev pin");
+            let isc_hlos = if sig("isc_hlos").is_some() { pin_in(self, "isc_hlos", &["dco"], "a dco pin").map(Some) } else { Some(None) };
             let boost_solenoid = match &pl_boost_solenoid {
                 None => Some(None),
                 Some(n) => {
@@ -6225,6 +6230,7 @@ impl<'t> Walker<'t> {
                     },
                     evr: evr?,
                     isc: isc?,
+                    isc_hlos: isc_hlos?,
                     boost_solenoid: boost_solenoid?,
                     map: map?,
                     am1: am1?,
@@ -6353,7 +6359,7 @@ impl<'t> Walker<'t> {
             // A channel of a selected data word is one of its select's codes.
             if let Pin::Dev { addr, ch } | Pin::DevBit { addr, ch, .. } = sg.pin {
                 if let Some(d) = machine.device_select.iter().find(|d| d.data == addr) {
-                    if usize::from(ch) >= d.codes.len() {
+                    if usize::from(ch) >= d.codes.len() && d.odd_codes.is_empty() {
                         let l = self.section("signals").map_or(1, |(_, l)| l);
                         self.add(format!("signal.{}.pin", sg.name), l, format!("{}: device_select gives 0x{addr:04X} {} channels", sg.pin, d.codes.len()));
                     }
