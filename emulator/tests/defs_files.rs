@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 18] = [
+const FILES: [&str; 19] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -40,6 +40,7 @@ const FILES: [&str; 18] = [
     "builds/a9l-stock.toml",
     "builds/t4j1-on-boa.toml",
     "transmissions/4r70w.toml",
+    "vehicles/ford-thunderbird-46-auto-1997.toml",
 ];
 
 #[test]

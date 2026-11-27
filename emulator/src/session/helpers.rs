@@ -182,7 +182,15 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     }
     if let Some(g) = s.gear {
         let n = e.cfg.gear_count();
+        check(e.gearbox.is_none() || g == 0, || "gear: the car has an automatic; use lever".to_string())?;
         check(g <= n, || format!("gear must be 0 (neutral) to {n}: {}", crate::routine::gear_limit(n)))?;
+    }
+    let lever = match &s.lever {
+        Some(name) => Some(lever_index(e, name)?),
+        None => None,
+    };
+    if s.hold_speed == Some(true) {
+        check(e.gearbox.is_some(), || "hold_speed: the car has no automatic (hold the rpm instead)".to_string())?;
     }
     if let Some(c) = s.coil_open {
         check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
@@ -219,6 +227,12 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     }
     if let Some(g) = s.gear {
         e.ctl.gear = g;
+    }
+    if let Some(l) = lever {
+        e.ctl.lever = Some(l);
+    }
+    if let Some(h) = s.hold_speed {
+        e.ctl.hold_speed = h;
     }
     if let Some(m) = s.mph {
         e.ctl.mph = m;
@@ -262,6 +276,31 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     Ok(())
 }
 
+/// The index of lever position `name` on the car's automatic; refused with the positions it has.
+pub fn lever_index(e: &EngineSim, name: &str) -> Result<usize, String> {
+    let Some(gb) = &e.gearbox else { return Err("lever: the car has no automatic".to_string()) };
+    gb.def.lever_index(name).ok_or_else(|| format!("lever {name:?}: the {} has {}", gb.def.id, gb.def.lever.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" ")))
+}
+
+/// An automatic's state for the engine status; null for a manual car.
+fn gearbox_status(e: &EngineSim) -> Value {
+    let Some(gb) = &e.gearbox else { return Value::Null };
+    let solenoids: Vec<(String, Value)> = gb.def.solenoids.iter().zip(&gb.solenoids).map(|(d, on)| (d.role.clone(), (*on).into())).collect();
+    map([
+        ("transmission", gb.def.id.as_str().into()),
+        ("lever", gb.lever_name().into()),
+        ("range", gb.range.name().into()),
+        ("ratio", gb.ratio.into()),
+        ("output_rpm", gb.output_rpm.into()),
+        ("turbine_rpm", gb.turbine_rpm.into()),
+        ("slip_rpm", (e.state.rpm - gb.turbine_rpm).into()),
+        ("lockup", (gb.lock * 100.0).into()),
+        ("lockup_duty", (gb.lockup_duty * 100.0).into()),
+        ("tft_c", gb.tft_c.into()),
+        ("solenoids", Value::Map(solenoids)),
+    ])
+}
+
 pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
     let s = &e.state;
     let kind = |k: crate::defs::BoostKind| e.out.boost.filter(|b| b.kind == k);
@@ -300,5 +339,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("cam_open", e.ctl.faults.cam_open.into()),
         ("charge_c", e.out.boost.map(|b| b.charge_c).into()),
         ("ignition", ignition_status(e, commanded)),
+        ("hold_speed", e.ctl.hold_speed.into()),
+        ("gearbox", gearbox_status(e)),
     ])
 }

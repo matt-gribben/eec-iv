@@ -1,0 +1,30 @@
+# Vehicle definition (schema vehicle/1): the driveline onwards. Format: docs/plans/engine-physics.md
+# §3, §6; an automatic names its transmission file (docs/plans/automatics.md §1). The vehicle
+# FTE1's application names (research/09-calibrations/CDAN4-1ade4466/ledger.toml [application.fte1]:
+# 1997 Ford Thunderbird / Mercury Cougar 4.6 V8). Research: research/05-hardware-io/ford-automatics.md §3.
+
+schema = "vehicle/1"
+id     = "ford-thunderbird-46-auto-1997"
+name   = "1997 Ford Thunderbird / Mercury Cougar 4.6, 4R70W automatic"
+note   = "The axle ratio is not settled (3.08 and 3.27 are both listed for these cars); the file takes 3.27, which agrees with the strategy's own speed scaling (research note §3)."
+
+[driveline]
+transmission = { v = "4r70w", label = "FACT", src = "S-WM-TB97: the 4R70W on the 1997 Thunderbird 4.6; the ROM reads its range sensor, fluid temperature and output shaft speed (research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md)" }
+final_drive  = { v = 3.27, label = "INFERENCE", src = "S-APP-97 and S-FPD-96 list 3.08 and 3.27 gear sets for 1996-97 Thunderbird/Cougar; 3.27 makes FTE1's OSS and VSS scalings agree (2550 output revs per mile on a 780 rev/mile tyre: fte1-transmission-v4r.md §3)" }
+efficiency   = { v = 0.90, label = "INFERENCE", src = "a torque-converter automatic, as the Explorer file (emulator/definitions/vehicles/ford-explorer-40-auto-1994.toml); not measured" }
+
+[wheels]
+radius             = { v = 0.341, unit = "m", label = "INFERENCE", src = "calc from S-GY-97's P215/70R15 on the 1997 LX: 215 x 0.70 = 150.5 mm sidewall + 190.5 mm, unloaded" }
+vss_pulses_per_mile = { v = 8000, label = "INFERENCE", src = "FTE1's speed word 0x12D6 = 103,783,776 / period reads mph x 256 with 8000 pulses per mile at its 900.9 kHz capture clock (fte1-transmission-v4r.md §3); not confirmed for the car" }
+
+[body]
+mass = { v = 1610, unit = "kg", label = "INFERENCE", src = "about 3,550 lb for a 1997 Thunderbird LX 4.6 (S-WTB10 gives 3,500-3,600 lb across the years); no driver or load" }
+cda  = { v = 0.65, unit = "m2", label = "INFERENCE", src = "a drag coefficient near 0.31 on about 2.1 m2 of frontal area; not measured" }
+crr  = { v = 0.012, label = "INFERENCE", src = "generic rolling resistance, as the Mustang file; not measured" }
+
+[sources]
+S-WM-TB97 = "1997 Ford Thunderbird V8-4.6L workshop manual copy: https://workshop-manuals.com/ford/thunderbird/v8-4.6l_vin_w/fullindex/"
+S-APP-97  = "https://autopartsprime.com/p/1997-ford-thunderbird-ring-and-pinion"
+S-FPD-96  = "https://www.fordpartsdeal.com/parts-list/1996-ford-thunderbird/driveline-axles/rear-axle-differential-propeller-shaft"
+S-GY-97   = "https://www.goodyear.com/en-us/vehicles/Ford/Thunderbird/1997/LX"
+S-WTB10   = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"

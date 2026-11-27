@@ -45,8 +45,12 @@ pub struct EngineSettings {
     pub throttle: Option<f64>,
     /// Brake pedal, percent (0-100).
     pub brake: Option<f64>,
-    /// 0 = neutral, 1-5.
+    /// 0 = neutral, 1-5 (a manual car).
     pub gear: Option<u8>,
+    /// An automatic's lever position, by its transmission file's name (P, R, N, OD, ...).
+    pub lever: Option<String>,
+    /// An automatic on rollers: road speed held at `mph`, the engine free.
+    pub hold_speed: Option<bool>,
     /// Roller speed with `hold` on, MPH.
     pub mph: Option<f64>,
     /// Ambient air, °C.
@@ -412,6 +416,12 @@ impl Command {
                 }
                 if let Some(g) = s.gear {
                     put("gear", g.into());
+                }
+                if let Some(l) = &s.lever {
+                    put("lever", l.as_str().into());
+                }
+                if let Some(h) = s.hold_speed {
+                    put("hold_speed", h.into());
                 }
                 for (k, v) in nums {
                     if let Some(x) = v {

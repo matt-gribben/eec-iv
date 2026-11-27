@@ -1,6 +1,6 @@
 # Plan: automatic transmissions in the engine plant
 
-**Status:** building (T1-T6 built 2026-11-26); planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
+**Status:** building (T1-T8 built 2026-11-26/27); planned 2026-11-26 (Fable's design, on `research/05-hardware-io/ford-automatics.md`,
 `research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md` and
 `research/05-hardware-io/boards/eec-v/fte1-extra-inputs-v4r.md`). Building on `eecv-v4`.
 
@@ -71,7 +71,7 @@ becomes one call; the manual arm is today's clutch code moved verbatim.
 | T4 | transmission roles, `[plant.transmission]`; ledger-format | `ledger_format` cases |
 | T5 | `gearbox.rs` pure functions | `truth_table_selects_the_gear`, `all_off_is_the_failsafe`, `hydraulic_rows_shift_by_speed`, `converter_stalls_and_couples`, `lockup_pulls_slip_to_zero` |
 | T6 | wire into `EngineSim`, lever, `hold_speed`, sensors driven | `engine_natural` hashes unchanged, `an_upshift_drops_engine_rpm` |
-| T7 | FTE1 ledger, a Thunderbird vehicle file | `fte1_reads_the_lever`, `fte1_drives_through_its_gears_fault_free`, `fte1_locks_its_converter` |
+| T7 | FTE1 ledger, a Thunderbird vehicle file | `fte1_reads_the_lever`, `fte1_drives_through_its_gears_and_locks_its_converter` (tests/eec_v_trans.rs) |
 | T8 | routine (`lever`, `hold-speed`), session, bench | parse and refusal tests |
 | T9 | UI: lever control, readouts | controls tests |
 | T10 | `a4ld.toml`, `aod.toml`, `e4od.toml` | definition tests |
@@ -83,3 +83,16 @@ lines, TSS, coast clutch, self-test switch cycling.
 Pitfalls: `tests/engine_natural.rs` pins plant state hashes (keep the manual arm identical); VET1
 keeps its `gears`; capture stamps from machine time, not the physics step; sample solenoid bits
 from the latched channel only.
+
+## 5. Built notes
+
+- T7 (FTE1): with the 1997 Thunderbird file (3.27 axle, 215/70R15, 8000 pulses per mile) FTE1
+  reads every lever position in its own TR windows, starts in 1st, shifts 1-2 near 24 mph and 2-3
+  near 41 mph at 45 % throttle, takes 4th and locks its converter (duty 0x8000, slip 0) at 18 %,
+  with its OSS and VSS words within 3 % of the plant and P1000 its only code. It is started on the
+  dyno: its idle-air output is not traced (the ledger's `isc` is a placeholder), so it cannot idle
+  free; at 25 % throttle it runs lean (λ about 1.3, the open-loop fuelling item) and the converter
+  pulls it down in gear. TFT stays a held input until FTE1's thermistor pull-up is traced.
+- T8: routine `lever NAME`, `hold-speed MPH|off`; session and eec-bench `lever`, `hold_speed`;
+  the engine status carries `gearbox` (lever, range, ratio, output and turbine rpm, slip, lock-up,
+  duty, fluid temperature, solenoids).

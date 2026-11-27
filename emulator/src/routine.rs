@@ -21,7 +21,9 @@
 //! ```
 //!
 //! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0|n` (n up to the vehicle's gears),
-//! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `ambient C`,
+//! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `lever NAME` (an automatic's
+//! lever position by its transmission file's name: P, R, N, OD, ...), `hold-speed MPH` /
+//! `hold-speed off` (an automatic on rollers, the engine free), `ambient C`,
 //! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `key off|acc|on` (also `run`,
 //! `i`, `ii`), `key start for S` (START, springing back after S seconds), `key start` (START
 //! until the engine runs, as `start` waits),
@@ -267,6 +269,11 @@ pub enum Action {
     Stop,
     Set { what: Ramp, to: f64, over: f64 },
     Gear(u8),
+    /// An automatic's lever position, by name (refused on the run without an automatic or with a
+    /// name its file does not have).
+    Lever(String),
+    /// An automatic's road speed held (rollers, the engine free), or released.
+    HoldSpeed(Option<f64>),
     Hold(Option<f64>),
     Rollers(f64),
     Ambient(f64),
@@ -491,6 +498,14 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
             "hold" => match words.get(1).copied() {
                 Some("off") => Action::Hold(None),
                 _ => Action::Hold(Some(control_value(line, words.get(1).copied(), Control::Rpm)?)),
+            },
+            "lever" => match words.get(1).copied() {
+                Some(n) if words.len() == 2 && n.len() <= 16 => Action::Lever(n.to_string()),
+                _ => return Err(err("lever NAME: one lever position (P, R, N, OD, ...)".into())),
+            },
+            "hold-speed" => match words.get(1).copied() {
+                Some("off") => Action::HoldSpeed(None),
+                _ => Action::HoldSpeed(Some(control_value(line, words.get(1).copied(), Control::Mph)?)),
             },
             "rollers" => Action::Rollers(control_value(line, words.get(1).copied(), Control::Mph)?),
             "ambient" => Action::Ambient(control_value(line, words.get(1).copied(), Control::Ambient)?),
@@ -936,6 +951,31 @@ impl RoutineRun {
                     }
                 }
                 note(self, h.map_or("Dyno off".into(), |r| format!("Dyno {r:.0} rpm")));
+            }
+            Action::Lever(name) => {
+                if let Some(e) = host.engine() {
+                    match crate::session::lever_index(e, name) {
+                        Ok(i) => e.ctl.lever = Some(i),
+                        Err(why) => {
+                            self.push(t, line, LogKind::Fail, why);
+                            return false;
+                        }
+                    }
+                }
+                note(self, format!("lever {name}"));
+            }
+            &Action::HoldSpeed(h) => {
+                if let Some(e) = host.engine() {
+                    if e.gearbox.is_none() && h.is_some() {
+                        self.push(t, line, LogKind::Fail, "hold-speed: the car has no automatic (hold the rpm instead)".into());
+                        return false;
+                    }
+                    e.ctl.hold_speed = h.is_some();
+                    if let Some(m) = h {
+                        e.ctl.mph = m;
+                    }
+                }
+                note(self, h.map_or_else(|| "hold-speed off".to_string(), |m| format!("hold-speed {m} mph")));
             }
             &Action::Rollers(m) => {
                 if let Some(e) = host.engine() {
@@ -1495,6 +1535,17 @@ pub fn gear_limit(gears: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Automatics T8: an automatic's lever and its rollers.
+    #[test]
+    fn parses_lever_and_hold_speed() {
+        let r = parse("lever OD\nhold-speed 40\nhold-speed off\nlever 2\n").unwrap();
+        let actions: Vec<_> = r.steps.iter().map(|s| s.action.clone()).collect();
+        assert_eq!(actions, [Action::Lever("OD".into()), Action::HoldSpeed(Some(40.0)), Action::HoldSpeed(None), Action::Lever("2".into())]);
+        for bad in ["lever\n", "lever OD 2\n", "hold-speed fast\n", "hold-speed 500\n"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
 
     #[test]
     fn parses_steps_repeats_and_comments() {

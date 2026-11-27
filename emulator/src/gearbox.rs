@@ -21,6 +21,16 @@ pub enum Range {
 }
 
 impl Range {
+    /// "P", "N", "R" or the forward gear's number.
+    pub fn name(self) -> String {
+        match self {
+            Range::Park => "P".into(),
+            Range::Neutral => "N".into(),
+            Range::Reverse => "R".into(),
+            Range::Forward(g) => g.to_string(),
+        }
+    }
+
     /// Whether the turbine drives the output.
     pub fn drives(self) -> bool {
         matches!(self, Range::Reverse | Range::Forward(_))
