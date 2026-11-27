@@ -27,3 +27,33 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
 | R6 | README section "RUTH and the Cosworth 2.9 24v (BOA/BOB)": what transfers to a BOB profile and what will differ, each row labelled. | Written |
 | R7 | Tests: `tests/engine_ruth.rs` (starts, idles, closes the loop on both banks, the rev and fuel cuts), `tests/ledger_ruth.rs` (the readings against RAM, the phase), every built-in routine as run. | Full suite and clippy clean |
 | R8 | UI: RUTH opens through its ledger with every capability it proves, glossary terms for its new signals, capability gating, shots in both themes from the Linux harness (`ui/shoot-linux.sh`). | Shots read; then V5a |
+
+## Status
+
+- **R1 done (2026-11-27).** `tests/ruth.rs` `ruth_lookups_over_its_range_match_their_declarations`:
+  67 of 115 tables and 219 of 466 functions reached in the runs, every one as declared, none
+  undeclared.
+- **R2 done (2026-11-27).** Four notes in `research/05-hardware-io/ataff-definition/`:
+  `r2-fuel-air.md`, `r2-spark.md`, `r2-io-monitors.md`, `r2-transmission.md`. Of the 425 entries
+  whose text named an untraced input or role, 410 now have their role FACT or INFERENCE; 15 of
+  group A stay UNKNOWN, each bounded in its note. 67 RAM and calibration scalars added to the
+  ledger. Corrections: the automatic block is switched off by 1:36F3 = 00 (not 1:36F4); RUTH's ECT
+  and ACT bytes are 2 °F a count (25 entries fixed; 12 read through a scratch register still to
+  check); the "idle routine" 0:8EAA is an exhaust and catalyst temperature model; 0x089B is the
+  learned barometric pressure; the rev limit is a torque limit from 6790 rpm and an all-injector
+  cut at 7000 rpm (unit FACT by run); knock control, cam timing and most OBD monitors are off in
+  this calibration (1:3F04, 1:4D32, mask 1:6816 = 0x12). Still open from R2: fuel scaling (base
+  fuel constant, injector slope, stoich; anchor 9:76A5-9:76FB), the 15 group-A entries, the
+  twelve scratch-register temperatures.
+- **For R4, the plant inputs the R2 groups found missing or wrong** (details in the notes):
+  `plant.max_rpm` above 7100 (6400 hides both rev limits); `[plant.ignition] msd_max_rpm` 1250 (a
+  new key; the stage rejects RUTH's SAWs from 1200 to 1250 rpm); vehicle speed as a period capture
+  at 0x0C2C (900 kHz count, INFERENCE); the A/C pressure switch on ad:5 at rest high and the
+  power-steering switch on ad:6 at rest low (mid-scale today forces both fans on and a steering
+  load); the fuel-pump monitor (0x0F30 bit 0), the intake-runner monitor (ad:13, following R9C
+  bit 3), the purge-valve monitor (ad:15), EGR pressure feedback (ad:7, following the EGR duty);
+  the misfire chip and engine-off timer behind the expander; A/C demand and brake (LSSI B bits 4,
+  3); fuel level (ext:15, ext:17); keep-alive RAM across key-off. Profile entries proposed with
+  them: `[readings]` (r2-io-monitors.md), `[machine] device_select` (moves `signal.isc` to
+  `dev:0x0C82.7`) and `captures`, `[signals]` pins, and the injector dead-time role for 1:32B0
+  together with a refit of the Duratec file's injector flow (r2-spark.md).

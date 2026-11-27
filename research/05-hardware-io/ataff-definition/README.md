@@ -50,14 +50,24 @@ every lookup with its bank, column count and rows reached (tables) or width and 
 | Functions | 466 | 219 | 219 (bank 1, width, x and y signs) | 0 |
 
 So every structure these runs reach is declared, and declared as the run reads it (FACT). Not
-reached: 167 entries named in the transmission block (the gearbox byte 1:36F4 = 02 selects the
-manual side, section "Gearbox"; that this gate keeps each one off is not yet traced), and about
+reached: 167 entries named in the transmission block, and about
 130 others: desired EGR and its multipliers, purge, knock, the misfire monitor's normalisation,
 power-steering pressure, A/D channels 5 and 12, the alternate HEGO modes, the TP-failed air
 charge, tasks 39, 51, 54, 66, 69-71 and 73 (several "feature switched off" in trace 3). Those need
 the plant inputs and the traces of R2 and R4; `definition_checked` stays false until they are
 reached or shown unreachable on this calibration. Axis binding and scale are not checked by the
 cursor; R2 traces them with the roles.
+
+**After R2 (2026-11-27; `r2-fuel-air.md`, `r2-spark.md`, `r2-io-monitors.md`,
+`r2-transmission.md`).** The transmission block is switched off by **1:36F3 = 00** (not 1:36F4,
+which picks the gearbox type): 167 of its 209 entries never run, and task 81 runs on frozen inputs.
+Most of the other unreached entries are gated by the calibration: the OBD monitor mask 1:6816 =
+0x12 (catalyst, EVAP, HO2S, EGR and misfire off), knock 1:3F04 = 00, cam timing 1:4D32 = 00, the
+simple purge 1:3794 = 01, and the TP-failed path behind 1:4D32. EGR is not off: it waits for the
+barometric learn (R7C bit 6), which a warm cruise clears. The rest wait on plant inputs listed for
+R4 in the four notes. RUTH's ECT and ACT bytes (Rc5, Rc6, 0x02DF) are 2 °F a count (FACT by run),
+and the entries read from them directly now say so; twelve that read a temperature through a
+scratch register still say °C until their callers are traced.
 
 ## Engine verdict
 

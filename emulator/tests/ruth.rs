@@ -131,12 +131,12 @@ fn ruth_starts_idles_and_closes_the_loop() {
 /// and every lookup the session's cursor records checked against its ledger entry: a table's
 /// bank, its column count and the rows reached; a function's bank, width and signs. Every
 /// structure the runs reach is declared, and declared as the run reads it. As run 2026-11-27: 67
-/// of 115 tables and 219 of 466 functions reached. Of the rest, 167 are named in the
-/// transmission block, where RUTH's gearbox byte 1:36F4 = 02 selects the side with no automatic
-/// inputs (ataff-definition/README.md, FACT branches; that this gate keeps each one off is R2's
-/// trace); the others wait on inputs the plant does not drive yet (EGR, purge, knock, misfire,
-/// power steering, A/D channels 5 and 12) or on features the trace found switched off (R2 and
-/// R4). The floors keep the reached set from shrinking unseen.
+/// of 115 tables and 219 of 466 functions reached. Of the rest, R2 found 167 in the automatic
+/// transmission block, which 1:36F3 = 00 switches off on this calibration (r2-transmission.md);
+/// the others are gated by calibration (the OBD monitor mask 1:6816 = 0x12, knock 1:3F04 = 00,
+/// cam timing 1:4D32 = 00, purge and EGR choices) or wait on inputs the plant does not drive yet
+/// (vehicle speed, EGR feedback, A/C and power-steering switches, the runner and purge monitors;
+/// r2-*.md, R4). The floors keep the reached set from shrinking unseen.
 #[test]
 fn ruth_lookups_over_its_range_match_their_declarations() {
     use eec_emu::tables::Width;

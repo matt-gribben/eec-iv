@@ -58,7 +58,7 @@ engine_code = { v = "SEA: Duratec 25, 2.5 24V 60-degree V6, from 1997 MY [WM97]"
 displacement = { v = "2.5", label = "INFERENCE", src = "S-WM97, S-ATD", note = "From the engine, not the ROM: no displacement constant was traced. The 1997 manual gives 2543 cm3 (2499 from 99.75 MY) [WM97]; other sources give 2544 and 2495 (emulator/definitions/engines/ford-duratec-2.5-24v-v6.toml)." }
 valves = { v = "4 per cylinder (24 valves, four camshafts, two timing chains)", label = "INFERENCE", src = "S-WM97, S-ATD", note = "FACT for the Duratec 25 [WM97]; INFERENCE that RUTH runs that engine." }
 aspiration = { v = "naturally aspirated", label = "INFERENCE", src = "S-WM97, S-ATD", note = "The manual's 2.5 engine description lists no turbocharger [WM97]; the ROM has MAF fault codes (P0102/P0103, P1100/P1101) and no MAP codes (P0105-P0108) [ATD]." }
-transmission = { v = "manual, most likely the MTX-75 five-speed", label = "INFERENCE", src = "S-ATD, S-WM97", note = "Moderate. One transmission-type byte decides it: 1:36F4 = 02, and every branch on it puts 02 on the side with no automatic inputs (range-sensor test P1705 only for 3 or more at 0:690A; the automatic gear byte only for 4 or more at 9:7ECB, a digital input 0x074A bit 0 below that; clutch test P0704 eligible only below 4 at 9:65BA but off, 1:373F = 00). The automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic (CD4E-style) code is present as shared family code. Gear set A, INFERENCE (weak): the points at 1:78D6 (190/120/80/57/42) divided by the MTX-75 set A ratios give 55.6/56.2/55.2/55.4/54.8, by the sports set B1 55.6/56.2/53.9/51.2/49.2 [WM97]; what the points are was not traced [ATD]. The vehicle file takes set A on this reading." }
+transmission = { v = "manual, most likely the MTX-75 five-speed", label = "INFERENCE", src = "S-ATD, S-WM97", note = "Strong (R2, research/05-hardware-io/ataff-definition/r2-transmission.md): the automatic control is switched off by 1:36F3 = 00 (13 readers; no fluid-temperature read, no range decode, no solenoid or pressure output), and the speed-scale block by 1:52F4 = 00; the in-gear flag R73 bit 4 is made from engine behaviour and a switch voltage (A/D word 0x0368), never a selector; task 39's manual-only block is enabled. MTX-75 itself stays moderate (task 39's five ratio points). The transmission-type byte 1:36F4 = 02 puts every branch on it on the side with no automatic inputs (range-sensor test P1705 only for 3 or more at 0:690A; the automatic gear byte only for 4 or more at 9:7ECB, a digital input 0x074A bit 0 below that; clutch test P0704 eligible only below 4 at 9:65BA but off, 1:373F = 00). The automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic (CD4E-style) code is present as shared family code. Gear set A, INFERENCE (weak): the points at 1:78D6 (190/120/80/57/42) divided by the MTX-75 set A ratios give 55.6/56.2/55.2/55.4/54.8, by the sports set B1 55.6/56.2/53.9/51.2/49.2 [WM97]; what the points are was not traced [ATD]. The vehicle file takes set A on this reading." }
 engine = { v = "ford-duratec-2.5-24v-v6", label = "INFERENCE", src = "S-ATD, S-WM97, S-A24" }
 
 vehicle_def = { v = "mondeo-2.5-v6-mtx75-1997", label = "INFERENCE", src = "emulator/definitions/vehicles/mondeo-2.5-v6-mtx75-1997.toml: RUTH's car by its VIN field and transmission byte (the file's note)" }
@@ -71,7 +71,7 @@ cylinders = { v = "6 (three cal settings: 1:3716 = 06 picks the 6-cylinder rpm n
 ignition = { v = "EDIS-6, strong INFERENCE: one spark-angle pulse on HSO8 (slots 0x11/0x13, 0:3079-31C0), width 0x604 (1540 us) less 6.4 us per count (25.6 us per degree), 0x504 when the underspeed flag R5F bit 2 is set; a low-speed block switched on by 1:3EF0 = 01 makes the word exactly 0x0800 and sets R6C bit 6 when the crank flag R5F bit 7 is set, or when R6C bit 6 is clear and R77 is below 1:3EEC = 0x0898, and adds 0x800 to the word while R6C bit 6 is set and R77 is below 1:3EEE = 0x1388 (0:30B7-0:30DB; 550 and 1250 rpm, INFERENCE from R77 = rpm x 4); what the receiver does with these words is not traced yet: the constants and paths are FACT and match Ford's SAW coding. No per-coil driver output was found. The manual has no separate ignition module on the 2.5: the PCM converts the 36-1 crank sensor's signal into PIP and triggers the waste-spark coil pairs [WM97, 303-07B and 303-14], so the EDIS function is inside the PCM and the 8065 drives it over PIP, SAW and IDM (INFERENCE; the run needs a stage that reads the last SAW pulse, `[plant.ignition] saw_counter`; research/05-hardware-io/ataff-definition/ignition-hardware.md). The coil count follows from the waste-spark pairs: three. HSO9 is off (1:3F04 = 00, 0:2C38) [ATD]", label = "INFERENCE", src = "S-ATD, S-ROM, S-WM97" }
 fuel_metering = { v = "MAF, strong INFERENCE: P0102/P0103 and P1100/P1101 in the fault-code table, P1101 set at 0:6938 and 8:322A, no MAP codes (P0105-P0108); air per cylinder = flow / (rpm x cylinders) at 9:8B0B; MAF transfer pairs at 1:22A8, walked at 0:3320-0:3369. Sequential injection on HSO0-5, channel = cylinder - 1 (FACT, 0:3D0B and 0:3D3A) [ATD]", label = "INFERENCE", src = "S-ATD, S-ROM" }
 injection = { v = "sequential: one injector per cylinder on HSO0-5, channel = cylinder - 1 (open 0:3D0B ad3b Rd,Rb2,20; close 0:3D3A); the fuel cut at 0:3AD0-3AF1 stops the injectors above the limit at 1:6450 = 1:6452 = 0x1B58 (7000 rpm; the rpm unit is INFERENCE)", label = "FACT", src = "S-ATD, S-ROM" }
-transmission_control = { v = "none in this calibration (INFERENCE): the transmission-type byte 1:36F4 = 02 takes every branch without automatic inputs and the automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic code (P0731-P0734, P0741, shift solenoids at 8:A16B and 8:A1D1, gear-to-solenoid tables 1:2102 and 1:2132) is present as shared family code, and task 81's gear-indexed lookups run whatever the gearbox (FACT); what their outputs do on a manual car is not traced", label = "INFERENCE", src = "S-ATD, S-ROM" }
+transmission_control = { v = "none in this calibration: the automatic control is switched off by 1:36F3 = 00 (FACT, research/05-hardware-io/ataff-definition/r2-transmission.md; 167 of its 209 entries never run, task 81 runs on frozen inputs and drives no output, its one live effect the torque ceiling 0x0766), and the transmission-type byte 1:36F4 = 02 takes every branch without automatic inputs and the automatic monitors are off (1:65E6 = 00, 1:6609 = 00). Automatic code (P0731-P0734, P0741, shift solenoids at 8:A16B and 8:A1D1, gear-to-solenoid tables 1:2102 and 1:2132) is present as shared family code, and task 81's gear-indexed lookups run whatever the gearbox (FACT)", label = "FACT", src = "S-ATD, S-ROM" }
 lookups = { v = "byte functions 8:26BA/26AA/26B5/26B0 and word functions 8:271D/270D/2718/2713 (unsigned, x signed, y signed, both), 4 inline bytes read by 8:276E (word 1 bits 13-15 pick Rf0+2n, bits 0-12 the offset; word 2 the input address); register entry 8:26C1 (byte) and 8:2724 (word), R36 = function, R38 = input; 2-D byte tables 8:2814/280F (8.8 indexes) and 8:2802/27FD (4.4), R3C = table, R38 = columns, row-major, bilinear, no header; calibration bases copied at 8:F062 from 8:2062 (Rf0 = 2060 ... Rfe = 63F4, bank 1)", label = "FACT", src = "S-ATD, S-ROM" }
 dcl = { v = "'no' by the window-scan rule in one idle start-up run (5,964,877 instructions, 180 watchdog resets, 2026-11-23): no access to the CART control registers was seen; the only CART-range accesses are 1220/1222, on a page also used as RAM. The run kept restarting and never reached 0:5A1D, the EBC helper that statically uses 0F00/0F01 (the EBC on an 81C66, as the PATS query uses it)", label = "FACT", src = "S-RUN, S-WS, S-ROM" }
 duce = { v = "DUCE/HLOS window 0F40-0F6E used (DCO0-7 at 0F40-0F5E and HLOS 0F61-0F6E written by start-up code)", label = "FACT", src = "S-RUN, S-WS" }
@@ -150,11 +150,11 @@ src    = "normaliser 1:27C4, breakpoints where its output reaches each row (outp
 
 [axis.ax_27b8_16]
 name   = "ECT"
-unit   = "°C"
-values = [-15, 0, 15, 30, 40, 50, 60, 75, 90, 105]
+unit   = "°F"
+values = [-30, 0, 30, 60, 80, 100, 120, 150, 180, 210]
 source = "function.tf_ect_scale"
 label  = "INFERENCE"
-src    = "normaliser 1:27B8, breakpoints where its output reaches each column (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md"
+src    = "normaliser 1:27B8, breakpoints where its output reaches each column (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.ax_21be_16]
 name   = "Time since start"
@@ -264,11 +264,11 @@ src    = "normaliser 1:2FE8, breakpoints where its output reaches each column (o
 
 [axis.ax_304e_16]
 name   = "Temperature"
-unit   = "°C"
-values = [-10, 0, 10, 30, 50, 75, 100, 120]
+unit   = "°F"
+values = [-20, 0, 20, 60, 100, 150, 200, 240]
 source = "function.tpair_temp_scale"
 label  = "INFERENCE"
-src    = "normaliser 1:304E, breakpoints where its output reaches each row (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md"
+src    = "normaliser 1:304E, breakpoints where its output reaches each row (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.ax_30d8_r]
 name   = "Row"
@@ -429,10 +429,10 @@ src    = "normaliser 1:39FE, breakpoints where its output reaches each row (outp
 
 [axis.ax_3a12_16]
 name   = "ECT"
-unit   = "°C"
-values = [-10, 10, 30, 40, 70, 100, 110]
+unit   = "°F"
+values = [-20, 20, 60, 80, 140, 200, 220]
 label  = "INFERENCE"
-src    = "normaliser 1:3A12, breakpoints where its output reaches each column (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md"
+src    = "normaliser 1:3A12, breakpoints where its output reaches each column (output / 16), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.ax_3b5c]
 name   = "Power-steering pressure (filtered)"
@@ -647,27 +647,27 @@ src    = "trace-3.md §1; fn 1:424A (0x2B6 102/109/128/134 -> 4.4 row 0/1/3/4; �
 
 [axis.b3_ect6a]
 name   = "ECT"
-unit   = "°C"
-values = [-10, 0, 30, 60, 90, 120]
+unit   = "°F"
+values = [-20, 0, 60, 120, 180, 240]
 source = "function.f_423c"
 label  = "INFERENCE"
-src    = "trace-3.md §1; fn 1:423C (ECT -10/0/120 -> 4.4 column 0/1/5)"
+src    = "trace-3.md §1; fn 1:423C (ECT -10/0/120 -> 4.4 column 0/1/5); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.b3_ect6b]
 name   = "ECT"
-unit   = "°C"
-values = [-10, 0, 30, 60, 90, 120]
+unit   = "°F"
+values = [-20, 0, 60, 120, 180, 240]
 source = "function.f_422e"
 label  = "INFERENCE"
-src    = "trace-3.md §1; fn 1:422E (ECT -10/0/120 -> 4.4 column 0/1/5; also 8.8 row after <<4 at 9:225A/9:27FD)"
+src    = "trace-3.md §1; fn 1:422E (ECT -10/0/120 -> 4.4 column 0/1/5; also 8.8 row after <<4 at 9:225A/9:27FD); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.b3_ect7]
 name   = "ECT"
-unit   = "°C"
-values = [-10, 10, 30, 40, 70, 100, 110]
+unit   = "°F"
+values = [-20, 20, 60, 80, 140, 200, 220]
 source = "function.f_3a12"
 label  = "INFERENCE"
-src    = "trace-3.md §5; fn 1:3A12 << 4 (ECT -10/30/40/100/110 -> 0/2/3/5/6)"
+src    = "trace-3.md §5; fn 1:3A12 << 4 (ECT -10/30/40/100/110 -> 0/2/3/5/6); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.b3_tmr6]
 name   = "Time since start"
@@ -1222,15 +1222,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 0], [128, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:81CC-0:81D5; call sites 0:81cc (census.tsv row 1:2282, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:81CC-0:81D5; call sites 0:81cc (census.tsv row 1:2282, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Added to the ECT adder (0:81CC-0:81D5); flat 0 here. Same role as GUFB function.idle_rpm_act."
 
 [function.hego_delay_mult2]
@@ -1509,15 +1509,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 144], [105, 144], [60, 96], [30, 48], [241, 0], [128, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md C1; listing 8:5AC5-8:5ADC; call sites 8:5ac5 (census.tsv row 1:27b8, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md C1; listing 8:5AC5-8:5ADC; call sites 8:5ac5 (census.tsv row 1:27b8, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Y << 4 -> RBD (0x01BC) (8:5AC5-8:5ACF): columns of 1:2840, 1:2890, 1:28E0, 1:2930, 1:2980. Same role as GUFB function.ect_fuel_scale."
 
 [function.tf_load_scale]
@@ -2117,15 +2117,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "Temperature"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 112], [120, 112], [100, 96], [50, 64], [10, 32], [246, 0], [128, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A6; listing 8:2C08-8:2C24; call sites 8:2c08,8:2c12 (census.tsv row 1:304e, 7 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md A6; listing 8:2C08-8:2C24; call sites 8:2c08,8:2c12 (census.tsv row 1:304e, 7 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Called twice: ACT (Rc6) gives the column and ECT (Rc5) the row of 1:3098 (8:2C08-8:2C19)."
 
 [function.f_305c]
@@ -2212,15 +2212,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = true
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 0], [128, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A9; listing 8:2D72-8:2D92; call sites 8:2d7d (census.tsv row 1:3144, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md A9; listing 8:2D72-8:2D92; call sites 8:2d7d (census.tsv row 1:3144, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Added with 1:3138 into 0x0356 (8:2D7D-8:2D8D); flat 0 here."
 
 [function.tpair_corr_weight]
@@ -2554,15 +2554,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 64], [128, 64]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:708B-9:70A6; call sites 9:7099 (census.tsv row 1:33b4, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F1; listing 9:708B-9:70A6; call sites 9:7099 (census.tsv row 1:33b4, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "As 1:33A2 when R72 bit 2 is set."
 
 [function.f_3466]
@@ -3086,15 +3086,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 96], [110, 96], [100, 80], [40, 48], [30, 32], [246, 0], [128, 0]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §5 (call sites 0:7ea6,8:620c); census.tsv row 1:3a12"
+field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §5 (call sites 0:7ea6,8:620c); census.tsv row 1:3a12; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 
 [function.idle_rpm_start]
 addr       = "1:0x3A20"
@@ -3104,15 +3104,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT at start"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 31], [118, 31], [105, 12], [85, 12], [37, 42], [246, 13], [128, 13]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:820C-0:8261; call sites 0:8250 (census.tsv row 1:3a20, 7 pairs, X falls to the type minimum); input 0x02DF (signed byte), written 8:398C from Rc5 (ECT)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:820C-0:8261; call sites 0:8250 (census.tsv row 1:3a20, 7 pairs, X falls to the type minimum); input 0x02DF (signed byte), written 8:398C from Rc5 (ECT); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Added to R44 while the start conditions hold (0:820C-0:8259). Same role as GUFB function.idle_rpm_start."
 
 [function.f_3a2e]
@@ -3123,15 +3123,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 0], [128, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:826B-0:8281; call sites 0:8275 (census.tsv row 1:3a2e, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:826B-0:8281; call sites 0:8275 (census.tsv row 1:3a2e, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "Added while Rc8 (time since start) < 1:37C6 (0:826B-0:827E); flat 0."
 
 [function.isc_air_neutral]
@@ -3161,15 +3161,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT at start"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 70], [100, 60], [80, 50], [40, 77], [10, 127], [128, 127]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D5; listing 8:66D2-8:6716; call sites 8:66fb (census.tsv row 1:3a60, 6 pairs, X falls to the type minimum); input 0x02DF (signed byte), written 8:398C from Rc5 (ECT)"
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D5; listing 8:66D2-8:6716; call sites 8:66fb (census.tsv row 1:3a60, 6 pairs, X falls to the type minimum); input 0x02DF (signed byte), written 8:398C from Rc5 (ECT); the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note         = "R73 (idle-air output) = Y x 256 while cranking (8:66F4-8:6713). Same role as GUFB function.isc_crank_duty."
 
 [function.f_3ac0]
@@ -3845,15 +3845,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 0], [128, 0]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e0fc); census.tsv row 1:3fc4"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §9 (call sites 8:e0fc); census.tsv row 1:3fc4; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "0 for every ACT in RUTH. The census name 'ACT to column (knock adder 1:4050)'."
 
 [function.f_3fee]
@@ -3902,15 +3902,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/64"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[127, 64], [128, 64]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", y_scale = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §9 (call sites 8:e241); census.tsv row 1:401a"
+field_labels = { y_scale = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §9 (call sites 8:e241); census.tsv row 1:401a; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "The census name 'ACT factor of knock term 0x1120'."
 
 [function.f_4026]
@@ -4016,15 +4016,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 80], [120, 80], [0, 16], [246, 0], [128, 0]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §1 (call sites 8:63b2,9:2251,9:27f4); census.tsv row 1:422e"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §1 (call sites 8:63b2,9:2251,9:27f4); census.tsv row 1:422e; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 
 [function.f_423c]
 addr   = "1:0x423C"
@@ -4034,15 +4034,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/16"
 y_unit     = "column"
 y_decimals = 2
 reference  = [[127, 80], [120, 80], [0, 16], [246, 0], [128, 0]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §1 (call sites 8:63a8); census.tsv row 1:423c"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §1 (call sites 8:63a8); census.tsv row 1:423c; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 
 [function.f_424a]
 addr   = "1:0x424A"
@@ -4165,15 +4165,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = true
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[127, 201], [105, 231], [102, 0], [38, 10], [10, 25], [246, 125], [128, 125]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §3 (call sites 8:605f); census.tsv row 1:440f"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §3 (call sites 8:605f); census.tsv row 1:440f; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "The census name 'ECT weight for borderline adder 1:448E'."
 
 [function.f_441d]
@@ -4184,15 +4184,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = true
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[127, 236], [80, 236], [60, 0], [38, 0], [0, 10], [246, 38], [128, 38]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §3 (call sites 8:607c); census.tsv row 1:441d"
+field_labels = { name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §3 (call sites 8:607c); census.tsv row 1:441d; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "The census name 'ACT weight for borderline adder 1:44AC'."
 
 [function.f_4588]
@@ -5073,15 +5073,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E507-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d6e"
+field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E507-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d6e; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "FACT (code): y x fn 1:4D7C of ECT / 16 goes to 0x1484, which scales the off-idle target (the lower of tables 1:4D8A and 1:4DED) at 8:E5CE. 128 for every ACT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ACT factor (feature switched off by 1:4D32)'."
 
 [function.f_4d7c]
@@ -5092,15 +5092,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E511-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d7c"
+field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "research/05-hardware-io/ataff-definition/r2-spark.md §6 (8:E511-E51E, 8:E5CE); trace-3.md §8; census.tsv row 1:4d7c; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "FACT (code): multiplied with fn 1:4D6E of ACT into 0x1484, the scale of the off-idle target (8:E511-E51E, 8:E5CE). 128 for every ECT in RUTH. The block is switched off: 1:4D32 = 00 (FACT, byte), and R72 bit 4, its enable from task 70, is clear in every run (r2-spark run 3). Variable cam timing is INFERENCE: with 1:4D32 set, HSI 6 goes to the handler 0:4052, which times the cam edge against the PIP edge into the phase word 0x146A (0:4120-41CF), and task 71 forms a target for it (the duty side, 8:E63A on, was not read). The census name 'ECT factor (feature switched off by 1:4D32)'."
 
 [function.f_4e50]
@@ -8126,15 +8126,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "torque ratio"
 y_decimals = 3
 reference  = [[127, 0], [128, 0]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:2d4e,9:2d95); census.tsv row 1:6c94"
+field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §10 (call sites 9:2d4e,9:2d95); census.tsv row 1:6c94; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "0 for every ECT in RUTH."
 
 [function.f_6ca0]
@@ -8352,15 +8352,15 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/128"
 y_unit     = "torque ratio"
 y_decimals = 3
 reference  = [[127, 128], [128, 128]]
 label  = "FACT"
-field_labels = { x_unit = "INFERENCE", group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src    = "trace-3.md §10 (call sites 9:29d3); census.tsv row 1:6e76"
+field_labels = { group = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
+src    = "trace-3.md §10 (call sites 9:29d3); census.tsv row 1:6e76; the input byte (Rc5 ECT, Rc6 ACT or 0x02DF start ECT) is 2 °F a count (FACT by run: 96 at 89.6 °C, research/05-hardware-io/ataff-definition/r2-io-monitors.md), so x_scale 2, x_unit °F"
 note   = "128 everywhere in RUTH. The census name 'Torque ratio vs ECT (0x770 limit)'."
 
 [function.f_6e82]
@@ -11620,6 +11620,700 @@ addr  = "0x0060"
 bit   = 3
 label = "INFERENCE"
 src   = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: set at 0:48A4 (the PATS task), 0:47EF and 8:2397 (boot), cleared by authorising (0:4859-485C) and each task pass with 1:2067 = 00 (0:47D4-47DA); with the switch on it sets R82 bit 6 at the fuel gate (0:3AE5-3AF1). That it is the immobilised flag is INFERENCE"
+
+# ------------------------------------------------------------------- RUTH full build R2
+# RAM and calibration scalars traced by the R2 groups (research/05-hardware-io/ataff-definition/
+# r2-*.md). Profile entries the groups proposed ([readings], [signals] pins, [machine] device select
+# and capture, [plant.ignition]) wait for R4, where they change what the plant drives.
+
+# From r2-io-monitors.md (group C)
+
+[ram.rpmx4]
+name   = "RPM"
+addr   = "0x0176"
+width  = "word"
+signed = false
+scale  = 0.25
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 6: written 8:4C88; run 4 reads 2789 at 697.4 rpm and 12000 at 3000 rpm"
+
+[ram.ect]
+name   = "ECT"
+addr   = "0x00C5"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "r2-io-monitors.md section 6: runs 1, 2 and 4 (96 at 89.6 °C, 100 at 93.5 °C)"
+
+[ram.act]
+name   = "ACT"
+addr   = "0x00C6"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "r2-io-monitors.md section 6: runs 1 and 4 (56 at 45.3 °C, 52 at 40.4 °C)"
+
+[ram.spark]
+name   = "Spark advance"
+addr   = "0x121E"
+width  = "word"
+signed = true
+scale  = 0.25
+unit   = "°"
+label  = "FACT"
+src    = "ATAFF-v5r.md section 2.2 (0:3048); r2-io-monitors.md section 6: run 4 reads 70 at 17.3 ° fired and 112 at 28.0 °"
+
+[ram.pw1]
+name   = "Fuel pulse width, cylinders 1-3"
+addr   = "0x1208"
+width  = "word"
+signed = false
+scale  = 0.0128
+unit   = "ms"
+label  = "FACT"
+src    = "r2-io-monitors.md section 6: run 5, word 429 against injector pulses of 5.43 to 5.59 ms; the 12.8 us unit is from the run, to 1 %"
+
+[ram.pw2]
+name   = "Fuel pulse width, cylinders 4-6"
+addr   = "0x120A"
+width  = "word"
+signed = false
+scale  = 0.0128
+unit   = "ms"
+label  = "FACT"
+src    = "as ram.pw1"
+
+[ram.lambse1]
+name   = "Lambda, bank 1"
+addr   = "0x120C"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = "lambda"
+label  = "INFERENCE"
+src    = "trace-1.md (limit cycle 8:5420, reset to 0x8000 at 8:53FE); r2-io-monitors.md section 6: run 4 reads 31612 in closed loop. R3 owns the chain"
+
+[ram.lambse2]
+name   = "Lambda, bank 2"
+addr   = "0x120E"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = "lambda"
+label  = "INFERENCE"
+src    = "as ram.lambse1"
+
+[ram.open_loop]
+name  = "Open loop"
+addr  = "0x0060"
+bit   = 4
+label = "FACT"
+src   = "ATAFF-v5r.md section 2.7 (9:7124, 9:7161): set = open loop; a `closed_loop` reading needs the inverse"
+
+[ram.vbat]
+name   = "Supply volts"
+addr   = "0x1238"
+width  = "word"
+signed = false
+scale  = 0.000244140625
+unit   = "V"
+label  = "FACT"
+src    = "r2-io-monitors.md section 6: 8:3F4F-8:3F7C; run 4 reads 58240 at 14.2 V"
+
+[ram.maf]
+name   = "MAF flow"
+addr   = "0x1312"
+width  = "word"
+signed = false
+scale  = 0.1
+unit   = "kg/h"
+label  = "INFERENCE"
+src    = "r2-io-monitors.md section 4.7: output of 1:22A8 (8:32DF); the unit is the curve's INFERENCE"
+
+[ram.load]
+name   = "Load"
+addr   = "0x1314"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = ""
+label  = "INFERENCE"
+src    = "r2-io-monitors.md section 6: air charge 0x0198 x 32768 / 1:3004 (8:2EBA-8:2EC9)"
+
+[ram.vss]
+name   = "Vehicle speed"
+addr   = "0x1019"
+width  = "byte"
+signed = false
+scale  = 0.5
+unit   = "mph"
+label  = "INFERENCE"
+src    = "r2-io-monitors.md section 5.4: high byte of the filtered word 0x1018 (8:3CDC-8:3CEC); 0.5 mph per count from the per-gear breakpoints of task 39; not confirmed by a run"
+
+[scalar.monitor_mask]
+name      = "OBD monitor enable mask"
+addr      = "1:0x6816"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 18
+label     = "FACT"
+src       = "r2-io-monitors.md section 4.1: read at 8:7564; bit 0 catalyst, 1 component tests, 2 EVAP, 4 fuel system, 5 HO2S, 6 EGR, 7 misfire (names INFERENCE)"
+
+[scalar.misfire_path]
+name      = "Misfire detection path"
+addr      = "1:0x64B4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r2-io-monitors.md section 4.2: read at 9:3164 and 0:28D5; non-zero = the chip behind the expander"
+
+[scalar.ac_pressure_switch]
+name      = "A/C pressure switch on A/D channel 5"
+addr      = "1:0x373A"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r2-io-monitors.md section 3.4: read at 0:AC58"
+
+[scalar.psp_switch]
+name      = "Power-steering pressure switch on A/D channel 6"
+addr      = "1:0x36F0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r2-io-monitors.md section 2: read at 8:42AF; 1:36F1 = 00 leaves the sensor path off"
+
+[scalar.secondary_air]
+name      = "Secondary air fitted"
+addr      = "1:0x3851"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "r2-io-monitors.md section 5.2: read at 8:29CA and 8:2A1A"
+
+# From r2-fuel-air.md (group A)
+
+[ram.baro]
+name   = "Inferred barometric pressure"
+addr   = "0x089B"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "inHg"
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 3: high byte of the keep-alive word 0x089A, learned at 8:3311-8:33F6; default 1:3785 = 0xD8"
+
+[ram.baro_not_learned]
+name  = "Barometric pressure not learned"
+addr  = "0x007C"
+bit   = 6
+label = "FACT"
+src   = "r2-fuel-air.md section 3: set 8:3329 with keep-alive memory lost, cleared 8:33D5; holds EGR off at 8:5CAA"
+
+[ram.throttle_mode]
+name   = "Throttle mode (0xFF closed, 0 part, 1 wide open)"
+addr   = "0x00CA"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r2-fuel-air.md section 2.3: 8:292A-8:2965; runs 2 and 3"
+
+[ram.time_since_start]
+name   = "Time since start"
+addr   = "0x00C8"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "r2-fuel-air.md section 2.1: the register copy of timer 0x17CE (0:7295, 0:7329), 1 s base, runs while R5F bit 7 is clear; run 2"
+
+[ram.idle_base_rpm]
+name   = "Desired idle, base"
+addr   = "0x10A2"
+width  = "word"
+signed = false
+scale  = 0.03125
+unit   = "rpm"
+label  = "FACT"
+src    = "r2-fuel-air.md section 4: 0:831B from 1:520A (set B 1:520C); >> 4 gives rpm x 2 at 0:8418"
+
+[ram.idle_adder]
+name   = "Desired idle adder sum"
+addr   = "0x10A5"
+width  = "byte"
+signed = false
+scale  = 8
+unit   = "rpm"
+label  = "FACT"
+src    = "r2-fuel-air.md section 4: 0:82A8/0:82E9; << 4 in rpm x 2 at 0:843A"
+
+[ram.idle_state]
+name   = "Idle state (1 = closed-loop idle)"
+addr   = "0x0286"
+width  = "byte"
+signed = true
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 2.3: 8:6B60-8:6B76; run 3"
+
+[ram.supply_volts]
+name   = "Supply voltage"
+addr   = "0x1239"
+width  = "byte"
+signed = false
+scale  = 0.0625
+unit   = "V"
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 2.3: 0xE3 at the plant's 14.2 V; limits 1:48CC, 1:48CD, 1:6700"
+
+[ram.rel_tp_air]
+name   = "TP air relative to wide-open air"
+addr   = "0x0264"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = ""
+label  = "FACT"
+src    = "r2-fuel-air.md section 2.3: 8:3006-8:301D"
+
+[ram.egr_desired]
+name   = "Desired EGR"
+addr   = "0x133E"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "%"
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 5: 8:5DB4; 800 = 100 % at 8:5DC0"
+
+[ram.egr_enabled]
+name  = "EGR enabled"
+addr  = "0x0059"
+bit   = 6
+label = "FACT"
+src   = "r2-fuel-air.md section 5: 8:5CBD/8:5CC2; run 2"
+
+[ram.egr_feedback]
+name   = "EGR pressure feedback (A/D)"
+addr   = "0x036C"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 5: 9:6903-9:6983"
+
+[ram.exhaust_temp]
+name   = "Inferred exhaust temperature"
+addr   = "0x1152"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 7: 0:9094; run 3"
+
+[ram.catalyst_temp]
+name   = "Inferred catalyst temperature"
+addr   = "0x1164"
+width  = "word"
+signed = true
+scale  = 0.125
+unit   = "°F"
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 7: 0:91D0; run 3"
+
+[ram.open_loop_lambda]
+name   = "Open-loop lambda word"
+addr   = "0x15CC"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "INFERENCE"
+src    = "r2-fuel-air.md section 8: 9:7A6D; scale not traced"
+
+[ram.runner_request]
+name  = "Intake runner open request"
+addr  = "0x1143"
+bit   = 7
+label = "FACT"
+src   = "r2-fuel-air.md section 10: 8:EB87/8:EBA0; run 4"
+
+[ram.runner_command]
+name  = "Intake runner command (output image R9C bit 3)"
+addr  = "0x009C"
+bit   = 3
+label = "FACT"
+src   = "r2-fuel-air.md section 10: 8:F021/8:F029"
+
+[scalar.idle_base]
+name      = "Desired idle, base"
+addr      = "1:0x520A"
+width     = "word"
+signed    = false
+scale     = 0.03125
+unit      = "rpm"
+reference = 23200
+label     = "FACT"
+src       = "r2-fuel-air.md section 4: 0:82F8 -> 0x10A2; 725 rpm"
+
+[scalar.idle_adder_limit]
+name      = "Desired idle adder limit"
+addr      = "1:0x48CA"
+width     = "byte"
+signed    = false
+scale     = 8
+unit      = "rpm"
+reference = 63
+label     = "FACT"
+src       = "r2-fuel-air.md section 4: 0:81E9, 0:8207"
+
+[scalar.purge_strategy]
+name      = "Purge strategy select (1 = flow based)"
+addr      = "1:0x3794"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r2-fuel-air.md section 12: 9:8212"
+
+[scalar.baro_default]
+name      = "Barometric pressure default"
+addr      = "1:0x3785"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "inHg"
+reference = 216
+label     = "INFERENCE"
+src       = "r2-fuel-air.md section 3: 8:3332"
+
+[scalar.high_load_time_gate]
+name      = "Hot high-load lambda: high-load time needed"
+addr      = "1:0x32D8"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 40
+label     = "FACT"
+src       = "r2-fuel-air.md section 8: 9:6D4E; above the timer's cap 1:3EE6 = 16, so the branch is off"
+
+[scalar.runner_polarity]
+name      = "Intake runner output polarity"
+addr      = "1:0x2358"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "r2-fuel-air.md section 10: 8:F018"
+
+# From r2-spark.md (group B)
+
+[scalar.rev_cut_rpm_driving]
+name      = "Fuel cut speed, drive state"
+addr      = "1:0x6450"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 7000
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "research/05-hardware-io/ataff-definition/r2-spark.md section 1.2: divisor of 15,000,000 at 9:24E0-24F6 while R73 bit 4 is set; the period limit 0x07FC = 535 ticks cuts every injector at 0:3ACB-3AF1; run 2"
+
+[scalar.rev_cut_rpm]
+name      = "Fuel cut speed"
+addr      = "1:0x6452"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "rpm"
+reference = 7000
+label     = "FACT"
+src       = "r2-spark.md section 1.2: the divisor while R73 bit 4 is clear (9:24E7)"
+
+[scalar.torque_control_enable]
+name      = "Torque limit control enable"
+addr      = "1:0x640E"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r2-spark.md section 1.4: 9:2AD5, 00 leaves the request 0x0793 at 128 whatever the limit source"
+
+[scalar.cut_test_bypass]
+name      = "Injector cut tests bypass"
+addr      = "1:0x25F0"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+src       = "r2-spark.md section 1.1: 0:3ABA, not 00 skips the mask, the speed cut and the PATS gate"
+
+[scalar.msd_on_rpm]
+name      = "Multi-spark on below"
+addr      = "1:0x3EEC"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 2200
+label     = "FACT"
+src       = "r2-spark.md section 2.2: 0:30B7-30DB, run 6 (set at a 540 rpm hold, not at 600)"
+
+[scalar.msd_off_rpm]
+name      = "Multi-spark off from"
+addr      = "1:0x3EEE"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 5000
+label     = "FACT"
+src       = "r2-spark.md section 2.2: run 6 (set at a 1240 rpm hold, clear at 1260)"
+
+[ram.torque_limit_source]
+name   = "Torque limit source"
+addr   = "0x079A"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r2-spark.md section 7.2: 9:2AC1; 4 at the rev limit, 5 on tip-in (runs 2 and 5)"
+
+[ram.injectors_on]
+name   = "Injectors fuelled"
+addr   = "0x0782"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r2-spark.md section 1.4: 9:2C06, 9:2CDC; 3 and 4 of 6 at the rev limit (run 2)"
+
+[ram.cylinder_cut_mask]
+name   = "Cylinder cut mask"
+addr   = "0x0780"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r2-spark.md section 1.1: bit n cuts the injector of firing index n (0:3AC0-3AC8); written 9:2FEB"
+
+[ram.seconds_since_start]
+name   = "Time since start"
+addr   = "0x17DE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "r2-spark.md section 4.1: timer list 1:8394, up while R5F bit 2 is clear; run 4"
+
+[ram.fuel_cut]
+name  = "Injector cut"
+addr  = "0x0082"
+bit   = 6
+label = "FACT"
+src   = "r2-spark.md section 1.1: set at 0:3AF1 by the cylinder mask, the speed cut or PATS"
+
+[ram.msd_band]
+name  = "Multi-spark band"
+addr  = "0x006C"
+bit   = 6
+label = "FACT"
+src   = "r2-spark.md section 2.2: 0:30B7-30DB; run 6"
+
+[ram.knock_control_on]
+name  = "Knock control on"
+addr  = "0x00AF"
+bit   = 6
+label = "FACT"
+src   = "r2-spark.md section 5.1: 8:E16D, 8:E172; never set in RUTH (1:3F04 = 00)"
+
+# Engine profile (R4). `msd_max_rpm` is not a ledger key yet.
+
+# From r2-transmission.md (group D)
+
+[scalar.trans_control]
+name      = "Transmission control fitted"
+addr      = "1:0x36F3"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "r2-transmission.md section 1.1: 13 readers, 12 with the limit 3 or 4 (8:48B1, 8:9F5B, 8:ABF9, 8:CA73, 0:A63D and others); below 4 the fluid-temperature read, the selector decode, the solenoid routine and both duty outputs are skipped"
+
+[scalar.gearbox_type]
+name      = "Gearbox type"
+addr      = "1:0x36F4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 2
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "r2-transmission.md section 6.1 (9:65FD-9:667B: 0 never in gear, 1-2 in-gear state from the engine and a switch voltage, up to 4 the switch voltage, 6 and more the selector); 21 readers; ataff-definition/README.md Gearbox"
+
+[scalar.trans_speed_block]
+name      = "Transmission speed block enable"
+addr      = "1:0x52F4"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 0
+label     = "FACT"
+field_labels = { name = "INFERENCE" }
+src       = "r2-transmission.md section 1.1 (8:CA12, 8:CA37, 8:CA47, 8:CA61: zero skips four routine groups, among them 8:BF57, the only writer of the speed scale 0x12A0)"
+
+[scalar.trans_torque_limit]
+name      = "Transmission torque limit by gear"
+addr      = "1:0x5F7A"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = ""
+reference = [250, 251, 251, 252, 252]
+label     = "FACT"
+field_labels = { name = "INFERENCE", count = "INFERENCE" }
+src       = "r2-transmission.md section 2.1 (8:9496-8:94D8: byte at 1:5F7A + gear code / 2, index 0 when R6D bit 1 is set, x 2^21 / torque ratio to 0x0766, a ceiling of the torque model at 9:2A89); count from gear codes 0-8, the next byte 1:5F7F is 0xFF"
+
+[ram.selector_code]
+name  = "Selector code"
+addr  = "0x06FD"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 1.2: written only at 8:4B86 and 8:4BDA (behind 1:36F3 >= 4); power-up value 0x0E from table 1:7CCD; codes 02-0E INFERENCE from 8:48DA-8:48FA"
+
+[ram.gear_commanded]
+name  = "Commanded gear code"
+addr  = "0x12CB"
+width = "byte"
+signed = false
+scale = 0.5
+unit  = "gear"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 1.2: written at 8:9B2C (through the tester helper 0:43CB); 2 x gear (compared with 2, 4, 6, 8); 02 on every pass of the R1 segments"
+
+[ram.gear_desired]
+name  = "Desired gear code"
+addr  = "0x12CF"
+width = "byte"
+signed = false
+scale = 0.5
+unit  = "gear"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 1.2: written at 8:96CB (and by the shift steps 8:9C9D, 8:9CEB); compared with the commanded gear at 8:96D9 and 8:A528"
+
+[ram.trans_fluid_temp]
+name  = "Transmission fluid temperature"
+addr  = "0x12B0"
+width = "word"
+signed = true
+scale = 0.125
+unit  = "°F"
+label = "FACT"
+field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE" }
+src   = "r2-transmission.md section 1.1: filtered at 8:C8E6 from the thermistor curve 1:20C6 of A/D word 0x0364, only when 1:36F3 >= 4; otherwise the power-up value 0x01E0. Unit as trace-2.md section 0 (INFERENCE)"
+
+[ram.trans_speed]
+name  = "Scaled vehicle speed"
+addr  = "0x102D"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 1.2: high byte of 4 x vehicle speed 0x118E x scale 0x12A0, 0xFF on overflow (0:ADCF-0:ADE7); 0 on this calibration (scale never written, 1:52F4 = 00)"
+
+[ram.trans_torque_ceiling]
+name  = "Transmission torque ceiling"
+addr  = "0x0766"
+width = "word"
+signed = true
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 2.1: written at 8:94D8, read at 9:2A89; 0x3A5F on every running pass of the R1 segments"
+
+[ram.pressure_command]
+name  = "Line pressure command"
+addr  = "0x12E4"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md sections 1.1 and 4: written at 8:A617, filtered to 0x10F4 at 8:A636; the output stage 8:AC03-8:AC65 (device register 0x0F63) is behind 1:36F3 > 3"
+
+[ram.learned_torque_ratio]
+name  = "Learned torque ratio"
+addr  = "0x1055"
+width = "byte"
+signed = false
+scale = 0.0078125
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 4: 8:41FB-8:4293, torque byte 0x12DF x 128 / the expected byte of table 1:55AA, rate-limited and filtered; kept in 0x089C"
+
+[ram.in_gear]
+name  = "In gear"
+addr  = "0x0073"
+bit   = 4
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r2-transmission.md section 6.1: cleared at 9:6670, set at 9:6678, by the path 1:36F4 selects"
 
 [signals]
 pip  = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: PIP on HSI0, 6 per cycle (0:28D5-0:2A24)" }
