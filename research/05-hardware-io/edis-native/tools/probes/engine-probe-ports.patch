@@ -1,0 +1,16 @@
+diff --git a/emulator/src/engine.rs b/emulator/src/engine.rs
+index 652a847..b92cc76 100644
+--- a/emulator/src/engine.rs
++++ b/emulator/src/engine.rs
+@@ -1661,6 +1661,11 @@ impl EngineSim {
+         self.attached = false;
+     }
+ 
++    /// PROBE (uncommitted): per port (film g, charge g, charge_vapour g, charge_air g, bank).
++    pub fn probe_ports(&self) -> Vec<[f64; 5]> {
++        self.ports.iter().map(|p| [p.film, p.charge, p.charge_vapour, p.charge_air, p.bank as f64]).collect()
++    }
++
+     /// The intake ports empty: no fuel waiting, no film (the key went off, or the CPU was rebuilt).
+     /// INFERENCE: what a stopped engine's ports hold over a key cycle is not modelled; a key-on
+     /// prime then lays the first fuel.

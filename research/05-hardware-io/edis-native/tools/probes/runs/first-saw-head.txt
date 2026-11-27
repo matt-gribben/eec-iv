@@ -1,0 +1,22 @@
+# head: PROBE_T=0.5 cargo test --test probe_any1_cs probe_first_saw -- --nocapture (around the first PIP edge)
+  1732347 states   0.3465 s HSO command 05 for time 36743 loaded by pc 485C (timer 36741, R80 35678, R86 36744, Rb4 0, Rb8 0, [0x02A8] 0, [0x0364] 0)
+  1773221 states   0.3546 s HSO command 05 for time 40149 loaded by pc 485C (timer 40147, R80 39603, R86 40150, Rb4 0, Rb8 0, [0x02A8] 0, [0x0364] 0)
+  1809354 states   0.3619 s PIP edge 1 (rpm 208)
+  1810063 states   0.3620 s pc 5951: Rb4     0 Rb6   0 Rb8 43155 Rba 32768 R80 43155 R82   8 R27 14 R2d 00 R4f 10 Re2 84 Ra6     0 timer 43217 rpm 208
+  1810237 states   0.3620 s HSO command 15 for time 43234 loaded by pc 485C (timer 43231, R80 43155, R86 43235, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1810268 states   0.3621 s SAW edge 1
+  1810480 states   0.3621 s HSO command 05 for time 43769 loaded by pc 485C (timer 43252, R80 43155, R86 43770, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1815905 states   0.3632 s HSO command 05 for time 43706 loaded by pc 485C (timer 43704, R80 43155, R86 43707, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1815931 states   0.3632 s SAW edge 2
+  1857274 states   0.3715 s HSO command 05 for time 47154 loaded by pc 485C (timer 47151, R80 46145, R86 47155, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1898102 states   0.3796 s HSO command 05 for time 50556 loaded by pc 485C (timer 50553, R80 50070, R86 50557, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1940683 states   0.3881 s HSO command 05 for time 54105 loaded by pc 485C (timer 54102, R80 52687, R86 54106, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  1981983 states   0.3964 s HSO command 05 for time 57546 loaded by pc 485C (timer 57544, R80 56612, R86 57547, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  2023481 states   0.4047 s HSO command 05 for time 61004 loaded by pc 485C (timer 61002, R80 60537, R86 61005, Rb4 0, Rb8 43155, [0x02A8] 0, [0x0364] 0)
+  2049695 states   0.4099 s PIP edge 2 (rpm 208)
+  2290473 states   0.4581 s PIP edge 3 (rpm 207)
+  2291190 states   0.4582 s pc 5951: Rb4 63184 Rb6   8 Rb8 20065 Rba 32768 R80 17713 R82   9 R27 14 R2d 10 R4f 10 Re2 84 Ra6     0 timer 17775 rpm 207
+  2291364 states   0.4583 s HSO command 15 for time 17792 loaded by pc 485C (timer 17789, R80 17713, R86 17793, Rb4 63184, Rb8 20065, [0x02A8] 0, [0x0364] 0)
+  2291395 states   0.4583 s SAW edge 3
+  2291607 states   0.4583 s HSO command 05 for time 18327 loaded by pc 485C (timer 17810, R80 17713, R86 18328, Rb4 63184, Rb8 20065, [0x02A8] 0, [0x0364] 0)
+  2297812 states   0.4596 s SAW edge 4
