@@ -493,11 +493,14 @@ fn t4j1_desired_idle_is_the_roms() {
     let (target, raa) = (cold as f64 * 64.0, w(0x00AA) as f64);
     let (p, q, mbt, spark) = (sw(0x057C), w(0x057E) as f64, w(0x0568) as f64, w(0x0562) as f64);
     assert_ne!(m.peek8(0x058C), 0, "the loop's spark in use");
-    let want_p = (32768.0 * (target - raa) / target).trunc();
+    // 0x057C is computed on the module's last pass from that pass's Raa; the engine moves between
+    // passes (it is still climbing at 5 s), so the Raa it implies is compared with the one read
+    // now within 32 counts (8 rpm).
+    let implied = target - p * target / 32768.0;
     let ratio = (32768.0 + p - q).clamp(0.0, 32768.0);
     let want_spark = mbt + f(0xEF20, Width::Word, false, true, ratio);
-    eprintln!("spark loop: 0x057C {p} (target {target}, Raa {raa}: {want_p}), 0x0562 {spark} = 0x0568 {mbt} + fn 0xEF20({ratio}) = {want_spark:.0}");
-    assert!((p - want_p).abs() <= 1.0, "0x057C {p} is the RPM error's {want_p}");
+    eprintln!("spark loop: 0x057C {p} (target {target}: Raa {implied:.0} implied, {raa} now), 0x0562 {spark} = 0x0568 {mbt} + fn 0xEF20({ratio}) = {want_spark:.0}");
+    assert!((implied - raa).abs() <= 32.0, "0x057C {p} is the RPM error's: Raa {implied:.0} implied, {raa} now");
     assert!((spark - want_spark).abs() <= 1.0, "0x0562 {spark} is 0x0568 plus the loop's retard, {want_spark:.0}");
     assert!(spark > mbt - 5120.0 && spark < mbt, "the loop inside its band: 0x0562 {spark}, 0x0568 {mbt}");
 }
