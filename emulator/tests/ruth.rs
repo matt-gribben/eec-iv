@@ -94,7 +94,10 @@ fn ruth_profile_reads_its_supply_and_its_spark_stage() {
 fn ruth_starts_idles_and_closes_the_loop() {
     let Some(mut s) = ruth() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    // Route (c) with the valid key: the switch byte and the balance word laid as host patches.
+    // Route (c) with the valid key: the switch byte and the balance word laid as host patches,
+    // which is a PATS-delete tune (the real condition this test runs under: the immobiliser is
+    // switched off in the calibration). Route (d), the PATS module emulated over the EBC, is the
+    // target (ruth-full-build.md R3).
     let info = s.execute(Command::Info).unwrap();
     let pats = info.get("pats").expect("pats");
     assert_eq!(pats.get("route").and_then(Value::as_str), Some("switch"), "{pats:?}");

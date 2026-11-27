@@ -218,9 +218,10 @@ impl EecApp {
         // strategy's PATS route. Disabled with the profile's reason without the PATS capability.
         // Gate: CONSUMERS[pats] "ui key transponder".
         let pats_gate = if has_rom { self.machine.gate(Control::Pats) } else { Ok(()) };
+        let route = self.machine.profile().and_then(|p| p.pats.as_ref()).map(|p| p.route);
         let transponder = theme::segmented(
             "transponder",
-            key_switch::TRANSPONDERS.iter().map(|(_, l)| theme::Segment::new(*l).about(glossary::text(&format!("transponder.{l}"))).gated(pats_gate)).collect(),
+            key_switch::TRANSPONDERS.iter().map(|(_, l)| theme::Segment::new(*l).about(glossary::text(&key_switch::transponder_key(l, route))).gated(pats_gate)).collect(),
             key_switch::TRANSPONDERS.iter().position(|(t, _)| *t == self.machine.transponder()),
             // Locked while a routine runs, as the key is.
             has_rom && pats_gate.is_ok() && !self.routine_running(),

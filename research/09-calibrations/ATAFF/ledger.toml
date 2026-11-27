@@ -11670,7 +11670,7 @@ states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-proce
 capabilities = ["definition", "bench", "engine", "pats"]
 
 [profile.pats]
-route       = { v = "switch", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): the calibration byte 1:2067 arms the immobiliser" }
+route       = { v = "switch", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): the calibration byte 1:2067 arms the immobiliser. With a valid key the session lays 1:2067 = 00 and the checksum balance as host patches: a PATS-delete tune, the real condition this route stands for (AGENTS.md simulation rule), under which the immobiliser code does not run. It stays until route (d), the PATS module emulated over the EBC so the unmodified ROM checks the key, is built (emulator/docs/plans/ruth-full-build.md, R3)" }
 immobilised = "ram.pats_immobilised"
 switch      = "scalar.pats_enable"
 off         = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB)" }

@@ -106,6 +106,18 @@ pub const KEY_SEG_W: f32 = 40.0;
 pub const TRANSPONDERS: [(eec_emu::power::Transponder, &str); 3] =
     [(eec_emu::power::Transponder::Valid, "Valid"), (eec_emu::power::Transponder::None, "None"), (eec_emu::power::Transponder::Wrong, "Wrong")];
 
+/// The glossary key of a transponder segment's tooltip. A valid key under a route that does not
+/// check the key says which real condition stands in for it: route `switch` is a calibration with
+/// the immobiliser switched off (a tune), route `state` the key-accepted state held in memory.
+pub fn transponder_key(label: &str, route: Option<eec_emu::ledger::PatsRoute>) -> String {
+    use eec_emu::ledger::PatsRoute;
+    match (label, route) {
+        ("Valid", Some(PatsRoute::Switch)) => "transponder.Valid.switch".into(),
+        ("Valid", Some(PatsRoute::State)) => "transponder.Valid.state".into(),
+        _ => format!("transponder.{label}"),
+    }
+}
+
 /// Width of a segment of the transponder choice, px.
 pub const TRANSPONDER_SEG_W: f32 = 44.0;
 
