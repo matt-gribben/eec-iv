@@ -84,12 +84,17 @@ fn ruth_profile_reads_its_supply_and_its_spark_stage() {
     let held = common::library().by_key("v3-f0e22827c84a6637".parse().unwrap()).expect("RUTH's ledger");
     let e = held.profile.engine.as_ref().expect("RUTH's engine profile");
     assert_eq!(e.ad.vpwr, Some(eec_emu::ledger::AnalogIn::Ext(8)));
-    assert!(e.ignition.saw_restart && e.inputs.ego_inverted);
+    assert!(e.ignition.saw_restart);
+    // The HEGO word as 9:8C1C reads it: upright, no offset, 39285 counts a volt, a 10-bit
+    // reading x 64 with bit 5 as the sign (r3-closed-loop.md section 4).
+    assert!(!e.inputs.ego_inverted);
+    assert_eq!(e.inputs.ego_network, Some((0.0, 39285.0)));
+    assert_eq!(e.inputs.ego_word_step, 64);
 }
 
 /// A warm start with no RPM hold: the PATS route of the profile lets RUTH fuel; it sends the
 /// multi-spark code while cranking, then multi-spark SAWs the plant's EDIS-6 accepts, idles on
-/// its own, and closes the loop on its HEGOs near lambda 1.
+/// its own, and closes the loop on its HEGOs near lambda 1, both banks switching.
 #[test]
 fn ruth_starts_idles_and_closes_the_loop() {
     let Some(mut s) = ruth() else { return };
@@ -112,17 +117,34 @@ fn ruth_starts_idles_and_closes_the_loop() {
     assert_eq!(st.ignition("msd_enabled").as_bool(), Some(true), "the 2048 us code was read while cranking");
     assert_eq!(st.ignition("rejects").as_i64(), Some(0));
     assert!((0.7..1.0).contains(&st.lambda()), "open loop, warm: {}", st.lambda());
-    // Closed loop comes about a minute after the start.
-    s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
+    // Closed loop comes about a minute after the start (r3-closed-loop.md runs 2-3: R60 bit 4
+    // clears at 54 s, the sensors first cross at 64 s). Wait, as a datalogger would, for the
+    // open-loop flag R60 bit 4 to clear and for both banks' switch counts (0x122E, 0x122F) to
+    // advance, then check that each bank keeps switching and the mixture holds near lambda 1.
+    let ram = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    let mut waited = 0;
+    loop {
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        waited += 1;
+        let st = Status::of(&mut s);
+        assert!(!st.stalled(), "{:?}", st.0);
+        if ram(&s, 0x0060) & 0x10 == 0 && ram(&s, 0x122E) >= 4 && ram(&s, 0x122F) >= 4 {
+            break;
+        }
+        assert!(waited < 120, "the loop did not close and switch on both banks in 120 s: R60 {:02X}, switches {} {}", ram(&s, 0x0060), ram(&s, 0x122E), ram(&s, 0x122F));
+    }
+    let (sw1, sw2) = (ram(&s, 0x122E), ram(&s, 0x122F));
     let mut lambda = Vec::new();
     for _ in 0..10 {
         s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
         let st = Status::of(&mut s);
         assert!(!st.stalled() && (600.0..1000.0).contains(&st.num("rpm")), "{:?}", st.0);
+        assert_eq!(ram(&s, 0x0060) & 0x10, 0, "the loop stays closed");
         lambda.push(st.lambda());
     }
+    assert!(ram(&s, 0x122E).wrapping_sub(sw1) >= 4 && ram(&s, 0x122F).wrapping_sub(sw2) >= 4, "both banks keep switching");
     let mean = lambda.iter().sum::<f64>() / lambda.len() as f64;
-    assert!((0.92..1.04).contains(&mean), "closed loop: lambda {lambda:?}");
+    assert!((0.97..1.03).contains(&mean) && lambda.iter().all(|l| (0.95..1.05).contains(l)), "closed loop: lambda {lambda:?}");
 }
 
 /// RUTH full build R1 (ruth-full-build.md): RUTH driven through its range on the engine plant (a
