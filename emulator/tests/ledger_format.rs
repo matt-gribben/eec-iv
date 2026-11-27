@@ -865,7 +865,7 @@ fn values_the_consumers_cannot_use_are_refused() {
     let rising = "reference  = [[0, 127], [13, 127], [20, 111], [37, 90], [73, 67], [184, 23], [209, 10], [224, 251], [232, 236], [255, 236]]";
     let cases: Vec<(String, &str, &str)> = vec![
         (edit(t, "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"am2_port\"]", "v = [\"fp\", \"evr\", \"canp\", \"am1_port\", \"tar\"]"), "capability.bench", "bench.occ_outputs naming signals on lso, bidi, dco, hso or port pins"),
-        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin"),
+        (edit(t, "fpm_follows           = { v = \"fp\"", "fpm_follows           = { v = \"tar\""), "capability.bench", "bench.fpm_follows naming a signal on an lso, bidi, dco, port, dev or reg pin"),
         (edit(t, "pips_per_cycle = \"scalar.pipsc\"", "pips_per_cycle = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.pips_per_cycle naming a byte scalar with an address"),
         (edit(t, "selector       = \"scalar.hphidres\"", "selector       = \"scalar.tkyon2\""), "capability.engine", "plant.ignition.selector naming a byte scalar with an address"),
         (edit(t, "vcal_counts          = { v = 512,", "vcal_counts          = { v = 0,"), "plant.inputs.vcal_counts", "0 is outside 1-1023"),

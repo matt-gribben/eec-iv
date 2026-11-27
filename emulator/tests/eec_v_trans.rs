@@ -86,10 +86,8 @@ fn sample(s: &mut Session) -> Sample {
 #[test]
 fn fte1_drives_through_its_gears_and_locks_its_converter() {
     let Some(mut s) = fte1() else { return };
-    // Started on the dyno and released at the idle target: a free key start stalls (lambda
-    // 0.54 at -3 degrees, an open trace: fte1-idle-air-v4r.md §3). From there it idles on its own
-    // valve, is put in OD and pulls away.
-    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\nwait 5\nlever OD\nwait 2\nthrottle 45\n");
+    // A free key start (fte1-start-and-pump-v4r.md: it catches and idles), then OD and away.
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\nlever OD\nwait 2\nthrottle 45\n");
     let mut seen: Vec<Sample> = Vec::new();
     for t in 0..135 {
         if t == 45 {
@@ -131,12 +129,12 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
 }
 
 /// FTE1 idles on its own idle-air valve (research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md):
-/// released warm in P from a hold at its 800 rpm target, its integral loop holds the engine near
-/// the target for a minute with closed throttle.
+/// started warm with the key in P (no dyno: fte1-start-and-pump-v4r.md), it catches and its
+/// integral loop holds the engine near its 800 rpm target for a minute with closed throttle.
 #[test]
 fn fte1_idles_on_its_own_valve() {
     let Some(mut s) = fte1() else { return };
-    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\n");
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 35\n");
     let mut rpm = Vec::new();
     for _ in 0..60 {
         s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
@@ -156,7 +154,7 @@ fn fte1_idles_on_its_own_valve() {
 #[test]
 fn fte1_holds_on_the_brake_creeps_and_reverses() {
     let Some(mut s) = fte1() else { return };
-    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\nwait 5\nbrake 100\nlever OD\nwait 15\n");
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\nbrake 100\nlever OD\nwait 15\n");
     let still = |s: &mut Session| {
         let e = s.engine().unwrap();
         (e.state.mph, e.gearbox.as_ref().unwrap().output_rpm, e.gearbox.as_ref().unwrap().range.name())
@@ -199,5 +197,28 @@ fn fte1_reads_its_fluid_temperature() {
         let plant = s.engine().unwrap().gearbox.as_ref().unwrap().tft_c;
         let read_c = (f64::from(word(&s, 0x1558) as i16) / 8.0 - 32.0) / 1.8;
         assert!((read_c - plant).abs() < 2.0, "{c} C: FTE1 reads {read_c:.1} C for {plant:.1} C");
+    }
+}
+
+/// Start-and-pump trace (research/05-hardware-io/boards/eec-v/fte1-start-and-pump-v4r.md): FTE1
+/// starts with the key from cold and warm, with no dyno; its fuel pump monitor follows the pump
+/// output (the 0x0C40 PWM block's width word, `reg:0x0C4C`): a prime of about a second at key-on,
+/// on while the engine turns, off a second after it stops, and no pump code (P0230-P0232).
+#[test]
+fn fte1_starts_with_the_key_and_its_pump_monitor_follows_the_pump() {
+    for temp in [88.0, 0.0] {
+        let Some(mut s) = fte1() else { return };
+        routine(&mut s, &format!("ambient 20\nwarmup 1\nengine-temp {temp}\nwait 0.3\n"));
+        let bit = |s: &Session| s.cpu().unwrap().bus.input_port(0x0F30) & 1;
+        assert_eq!(bit(&s), 1, "{temp} C: primed at key-on");
+        routine(&mut s, "wait 2\n");
+        assert_eq!(bit(&s), 0, "{temp} C: the prime ends with no PIP");
+        routine(&mut s, "start\nwait 30\n");
+        let rpm = s.engine().unwrap().state.rpm;
+        assert!((600.0..1500.0).contains(&rpm), "{temp} C: idling after a key start, {rpm} rpm");
+        assert_eq!(bit(&s), 1, "{temp} C: the pump runs with the engine");
+        let set = codes_set(&s);
+        assert!(set.iter().all(|c| !c.starts_with("P023")), "{temp} C: {set:?}");
+        assert!(set.iter().all(|c| c == "P1000"), "{temp} C: {set:?}");
     }
 }

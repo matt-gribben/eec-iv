@@ -5977,7 +5977,9 @@ impl<'t> Walker<'t> {
             need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad or ext pins".into());
             // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE, HSO and
             // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
-            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
+            // An output a monitor can follow: any pin `Pin::output_on` reads (a device channel or a
+            // register, EEC-V, as well as the 8061 kinds).
+            let output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::PortIn { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
             let occ_output = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Dco(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::PortIn { .. }));
             // OCC is optional, its four keys together (a module with no output current check).
             let occ: Option<Option<BenchOcc>> = match (b_occ.is_some(), b_occ_outputs.is_some(), b_base, b_step) {
@@ -6009,7 +6011,7 @@ impl<'t> Walker<'t> {
                     });
                     need(self, c, fpm.is_some(), "bench.fpm naming a signal on a port_in pin, or on an ad pin with bench.fpm_ad_counts".into());
                     let follows = b_fpm_follows.as_ref().and_then(|v| v.first()).and_then(output);
-                    need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi, dco or port pin".into());
+                    need(self, c, follows.is_some(), "bench.fpm_follows naming a signal on an lso, bidi, dco, port, dev or reg pin".into());
                     match (fpm, follows) {
                         (Some(line), Some(follows)) => Some(Some(FpmMirror { line, follows })),
                         _ => None,
