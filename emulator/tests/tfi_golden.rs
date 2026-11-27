@@ -3,9 +3,11 @@
 //! - The run with a 1 s wait before the crank (`GOLDEN`) was recorded at 614d947 plus the crank
 //!   gate fix (build plan D3, in the commit that adds this line): Run now comes 0.5 s or more
 //!   after the crank starts, where main's engine let the wait count towards that gate.
-//! - The run cranked at t = 0 (`GOLDEN_T0`) is still main's: recorded at 9958288, before the fix,
-//!   which cannot move it. That engine code passed the old `GOLDEN` (recorded at 4b52fdb, before
-//!   the ignition models were generalised), so this keeps the pin to that TFI decode.
+//! - The run cranked at t = 0 (`GOLDEN_T0`) was main's: recorded at 9958288, before the fix,
+//!   which could not move it. That engine code passed the old `GOLDEN` (recorded at 4b52fdb,
+//!   before the ignition models were generalised).
+//! - Both were re-recorded for the cold-start plant (the crank on the starter's torque line, Run
+//!   on combustion), the same on Linux and macOS.
 //!
 //! Skips if the A9L image is not in the research corpus.
 mod common;

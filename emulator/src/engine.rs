@@ -3674,6 +3674,26 @@ mod tests {
     /// holds what reached its port since its last intake, crank-locked as the pulses are), and λ
     /// moves less than 3 % from one step to the next. Counting the pulses that ended in the last
     /// cycle gave one or three in place of two whenever the RPM changed.
+    /// An engine file with no starter and no film keys: the engine cannot be cranked from the key
+    /// or the host (no starter to turn it), and run on the dyno every gram injected burns in the
+    /// charge it was injected for (the bank's λ is the fuel delivered).
+    #[test]
+    fn an_engine_file_without_starter_or_film_keys_runs_without_them() {
+        use crate::harness::InputModel;
+        let (mut cpu, mut e) = dyno(&gufb_with(|_| {}));
+        let cfg = EngineConfig { starter: None, fuel_film: None, ..e.cfg.clone() };
+        let mut off = EngineSim::new(cfg);
+        assert!(!off.can_crank(), "no starter: nothing cranks it");
+        off.crank();
+        assert_eq!(off.mode(), EngineMode::Off, "crank() does nothing without a starter");
+        e.cfg.starter = None;
+        for _ in 0..500 {
+            cpu.bus.periph.states += STEP_STATES;
+            e.update(&mut cpu);
+        }
+        assert_eq!(e.mode(), EngineMode::Run, "the dyno runs it with no starter");
+    }
+
     #[test]
     fn bank_fire_fuel_is_smooth_through_rpm_changes() {
         let (mut cpu, mut e) = dyno(&gufb_with(bank_fire));
