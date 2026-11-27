@@ -317,9 +317,14 @@ pub struct EngineConfig {
     /// Where the camshaft signal rises, degrees after cylinder 1's compression TDC (`[plant]
     /// cid_rise`; the plant's convention, [`CID_RISE_ATDC`], where the engine file gives none).
     pub cid_rise_deg: f64,
-    /// Volumetric efficiency at full manifold pressure. INFERENCE (generic).
+    /// The intake of an engine with no compressor, from its engine file's `[induction]`
+    /// ([`crate::defs::IntakeDef`]): filter, throttle, idle valve, manifold, pumping. `None`: the
+    /// file gives none, and the plant breathes through the PLACEHOLDER divider on `ve` and
+    /// `manifold_l` below.
+    pub intake: Option<crate::induction::Passthrough>,
+    /// PLACEHOLDER (the legacy divider only): volumetric efficiency at full manifold pressure.
     pub ve: f64,
-    /// Intake manifold volume (plenum and runners), litres. INFERENCE.
+    /// PLACEHOLDER (the legacy divider only): intake manifold volume, litres.
     pub manifold_l: f64,
     /// kg/h per ROM MAF unit: 0.3168 (0.011642 lb/min), Cloud's figure. FACT chain, physical unit
     /// INFERENCE (strong): research `a9l-tables-and-idle.md` §4.1, where Load 1.0 is a full
@@ -474,6 +479,7 @@ impl EngineConfig {
             max_rpm: k.max_rpm,
             starter: k.starter,
             cid_rise_deg: k.cid_rise_deg.unwrap_or(CID_RISE_ATDC),
+            intake: k.intake.as_ref().map(|d| ChargedParts::intake(d, k.displacement_l)),
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
@@ -708,21 +714,23 @@ pub struct EngineState {
     pub stalled: bool,
     /// The key has been held in Start for more than 1 s after the engine ran.
     pub starter_overrun: bool,
-    /// A charged engine's intake and boost state; `Natural` otherwise.
+    /// The intake's pressures (and a charged engine's boost state); `Natural` only on the
+    /// PLACEHOLDER divider.
     pub induction: InductionState,
 }
 
-/// The legacy plant's breathing (naturally aspirated, D2), moved from `physics` unchanged.
+/// PLACEHOLDER breathing, for an engine file that gives no intake (`[induction]`'s
+/// [`crate::defs::IntakeDef::KEYS`]) and no `[boost]`: the legacy divider. Its constants are
+/// dimensionless and unsourced; it knows no throttle bore, and at wide-open throttle it leaves a
+/// vacuum no real engine has (0.75 of ambient at 4500 rpm). Every shipped engine file gives its
+/// intake and breathes through [`breathe_charged`] (docs/plans/na-breathing.md).
 fn breathe_natural(cfg: &EngineConfig, throttle: f64, valve: f64, s: &mut EngineState, dt: f64, running: bool) {
-    // Air. INFERENCE: the manifold is a divider between the inlet openings (throttle, idle
+    // PLACEHOLDER: the manifold is a divider between the inlet openings (throttle, idle
     // bypass, leakage) and the engine's pumping; constants give about 0.3 bar at idle.
-    // The idle bypass valve can take a warm engine in neutral from about 600 to over 2,000
-    // RPM (A9L's KOER asks for 1600), with idle near 30 % duty.
     //
     // Manifold filling: pressure moves towards that balance with the time the engine takes to
     // pump the manifold's volume (about 0.2 s at idle, 0.03 s at 5000 RPM). The cylinders get
-    // air at manifold pressure; the MAF meter also sees the air that fills the manifold, so
-    // it overshoots on a tip-in, which the module's own filter (Archfg) allows for.
+    // air at manifold pressure; the MAF meter also sees the air that fills the manifold.
     let area = 0.01 + 0.10 * valve + 2.0 * throttle.clamp(0.0, 1.0).powf(1.5);
     let rho = cfg.baro_kpa * 1000.0 / (287.05 * (s.act_c + 273.15));
     let map_was = s.map_ratio;
@@ -838,7 +846,8 @@ fn breathe_turbo(cfg: &EngineConfig, throttle: f64, valve: f64, parts: &crate::i
     }
 }
 
-/// A charged engine's breathing: one implicit step of its control volumes (D4). `map_ratio` is
+/// Breathing through an intake with no compressor (a naturally aspirated engine's `[induction]`):
+/// one implicit step of its control volumes (D4). `map_ratio` is
 /// written from the manifold pressure each step so every reader keeps working (D9); the MAF reads
 /// the flow into the filter box, with the meter's 15 ms response.
 #[allow(clippy::too_many_arguments)]
@@ -878,9 +887,11 @@ pub enum InductionState {
     Turbo(crate::induction::TurboState),
 }
 
-/// A charged engine's breathing parts, from its engine file's `[boost]`.
+/// An engine's breathing parts, from its engine file: `[induction]` for one with no compressor
+/// (`Pass`), `[boost]` for a charged one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChargedParts {
+    /// The intake alone: a naturally aspirated engine.
     Pass(crate::induction::Passthrough),
     Roots { parts: crate::induction::Roots, belt_efficiency: f64 },
     /// A turbocharger; `act_charge` when the ACT sensor sits after the intercooler (it then reads
@@ -918,6 +929,25 @@ impl BoostOut {
 }
 
 impl ChargedParts {
+    /// The intake an `[induction]` describes on an engine of `displacement_l` litres: no
+    /// compressor ([`ChargedParts::Pass`]).
+    pub fn intake(d: &crate::defs::IntakeDef, displacement_l: f64) -> crate::induction::Passthrough {
+        crate::induction::Passthrough {
+            v_af: d.filter_box_volume_m3,
+            v_im: d.manifold_volume_m3,
+            c_af: d.filter_coefficient,
+            a_throttle: std::f64::consts::PI / 4.0 * d.throttle_bore_m * d.throttle_bore_m * d.throttle_cd,
+            a_leak: d.closed_leak_area_m2,
+            a_idle: d.idle_valve_area_m2,
+            vd: displacement_l * 1e-3,
+            ve0: d.volumetric_efficiency,
+            rc: d.compression,
+            dp_exh_ref: d.exhaust_backpressure_pa,
+            m_exh_ref: d.exhaust_reference_flow_kg_s,
+            pi_li: 0.99,
+        }
+    }
+
     /// The parts a Roots `[boost]` describes on an engine of `displacement_l` litres.
     pub fn roots(d: &crate::defs::RootsDef, displacement_l: f64) -> ChargedParts {
         let intake = crate::induction::Passthrough {
@@ -1349,8 +1379,9 @@ impl HlosInjector {
 #[derive(Clone)]
 pub struct EngineSim {
     pub cfg: EngineConfig,
-    /// The charged engine's breathing parts; `None` for a naturally aspirated one, which breathes
-    /// through the legacy divider (D2).
+    /// The breathing parts: the intake of a naturally aspirated engine (`Pass`, from `[induction]`)
+    /// or a charged engine's. `None`: the engine file gives neither, and the plant breathes through
+    /// the PLACEHOLDER divider.
     charged: Option<ChargedParts>,
     /// The boost solenoid's duty held by the plant itself instead of the module's pin (a test
     /// hook: the boost against duty, without the ROM's loop). `None`: the pin.
@@ -1512,7 +1543,8 @@ impl EngineSim {
         let banks = cfg.io.fuel_banks();
         let cylinders = cfg.geometry.cylinders() as usize;
         let injectors = cfg.io.inj_hso.len();
-        EngineSim {
+        let intake = cfg.intake;
+        let mut e = EngineSim {
             charged: None,
             boost_duty_override: None,
             state: EngineState {
@@ -1593,7 +1625,11 @@ impl EngineSim {
                 ..Purge::default()
             },
             cfg,
+        };
+        if let Some(parts) = intake {
+            e.set_charged(ChargedParts::Pass(parts));
         }
+        e
     }
 
     /// The engine for a strategy whose ledger declares `engine` and links an engine file with a
@@ -1684,15 +1720,15 @@ impl EngineSim {
         }
     }
 
-    /// Breathe through `parts` instead of the legacy divider: the charged path, which an engine
-    /// file's `[boost]` selects (B2, B3); tests reach it directly.
+    /// Breathe through `parts`: the path an engine file's `[induction]` or `[boost]` selects;
+    /// tests reach it directly.
     #[doc(hidden)]
     pub fn with_induction(mut self, parts: crate::induction::Passthrough) -> EngineSim {
         self.set_charged(ChargedParts::Pass(parts));
         self
     }
 
-    /// Fit the charged breathing parts `parts` (an engine file's `[boost]`).
+    /// Fit the breathing parts `parts` (an engine file's `[induction]` or `[boost]`).
     pub fn set_charged(&mut self, parts: ChargedParts) {
         self.state.induction = parts.at_rest(self.cfg.baro_kpa * 1e3, self.state.act_c + 273.15);
         self.charged = Some(parts);
@@ -1721,7 +1757,7 @@ impl EngineSim {
         self.solenoid_override = states;
     }
 
-    /// The charged breathing parts, if any.
+    /// The breathing parts, if the engine file gives any (`Pass`: no compressor).
     pub fn charged(&self) -> Option<&ChargedParts> {
         self.charged.as_ref()
     }
@@ -2317,8 +2353,8 @@ impl EngineSim {
         let s = &mut self.state;
         let running = s.rpm > 0.0;
 
-        // Air: the legacy divider for a naturally aspirated engine, the charged path's control
-        // volumes for one with a `[boost]`.
+        // Air: the control volumes of the engine file's `[induction]` or `[boost]`; the
+        // PLACEHOLDER divider for a file with neither.
         let vented = self.out.boost_duty.is_some_and(|d| d > 0.5);
         match (&self.charged, &mut s.induction) {
             (Some(ChargedParts::Pass(parts)), InductionState::Charged(c)) => {
@@ -2437,7 +2473,7 @@ impl EngineSim {
         // the mean-value figure for that advance.
         // D11: above 1 bar the charged engines' MBT falls 3° per bar (INFERENCE stopgap until
         // EP4); a naturally aspirated engine keeps the legacy line.
-        let charged = self.charged.is_some();
+        let charged = matches!(self.charged, Some(ChargedParts::Roots { .. } | ChargedParts::Turbo { .. }));
         let mbt = if charged { 25.0 + 15.0 * (1.0 - s.map_ratio).max(0.0) - 3.0 * (s.map_ratio - 1.0).max(0.0) } else { 25.0 + 15.0 * (1.0 - s.map_ratio) };
         let n_cyl = self.cyl_spark.len().max(1);
         let cycle_states = if running { 120.0 / s.rpm * sps } else { 0.0 };

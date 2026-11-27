@@ -1272,6 +1272,10 @@ pub struct PlantDef {
     pub roots: Option<RootsDef>,
     /// A turbocharged engine's `[boost]` data (with `kind = "turbo"`).
     pub turbo: Option<TurboDef>,
+    /// `[induction]`: the intake of an engine with no compressor ([`IntakeDef`]). `None` where the
+    /// file gives none of [`IntakeDef::KEYS`] (and for a `[boost]` engine, whose intake is named
+    /// there): the plant then breathes through its legacy divider, a PLACEHOLDER.
+    pub intake: Option<IntakeDef>,
     /// `plant.fuel_vapour_share`, `plant.fuel_film_tau` and `plant.fuel_film_unburned`: the port
     /// fuel film (all three or none). `None`: no film, every gram injected burns in the charge it
     /// was injected for.
@@ -1341,6 +1345,48 @@ pub enum IntakeStation {
     Inlet,
     /// After the intercooler: the charge air.
     ChargeAir,
+}
+
+/// The intake of an engine with no compressor (`[induction]`, SI; plan na-breathing.md): the air
+/// filter and its box, the throttle and idle valve, the manifold, the cylinders' pumping and the
+/// exhaust's back-pressure. The same parts a `[boost]` engine names around its compressor. Every
+/// field is labelled in the file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IntakeDef {
+    /// Air-filter coefficient (dp = c T m^2 / p) and the volume between the filter and the
+    /// throttle, where the air meter sits.
+    pub filter_coefficient: f64,
+    pub filter_box_volume_m3: f64,
+    pub manifold_volume_m3: f64,
+    /// Throttle bore and the discharge coefficient of the open plate.
+    pub throttle_bore_m: f64,
+    pub throttle_cd: f64,
+    /// Effective areas: the idle valve fully open, and what passes the closed throttle plate.
+    pub idle_valve_area_m2: f64,
+    pub closed_leak_area_m2: f64,
+    /// Volumetric efficiency with the exhaust at manifold pressure (the reference of the
+    /// pressure-ratio term), and the compression ratio that term needs (`geometry.compression`).
+    pub volumetric_efficiency: f64,
+    pub compression: f64,
+    /// Exhaust pressure above ambient at `exhaust_reference_flow_kg_s` (quadratic in flow).
+    pub exhaust_backpressure_pa: f64,
+    pub exhaust_reference_flow_kg_s: f64,
+}
+
+impl IntakeDef {
+    /// The `[induction]` keys that describe the intake, besides `manifold_volume` (which every
+    /// engine file gives): all of them or none.
+    pub const KEYS: [&'static str; 9] = [
+        "induction.throttle_bore",
+        "induction.throttle_cd",
+        "induction.idle_valve_area",
+        "induction.closed_leak_area",
+        "induction.filter_coefficient",
+        "induction.filter_box_volume",
+        "induction.volumetric_efficiency",
+        "induction.exhaust_backpressure",
+        "induction.exhaust_reference_flow",
+    ];
 }
 
 /// The breathing parts of a Roots engine (`[boost]`, SI). Every field is labelled in the file.
@@ -1610,6 +1656,43 @@ impl PlantDef {
             maf_at: station(&mut n, "boost.maf_at"),
             act_at: station(&mut n, "boost.act_at"),
         });
+        // The intake of an engine with no compressor: every key or none; a `[boost]` engine names
+        // its intake there.
+        let given = |p: &str| doc.field(p).is_some_and(|f| f.v.is_some());
+        let intake = if IntakeDef::KEYS.iter().any(|p| given(p)) {
+            if boost.is_some() {
+                for p in IntakeDef::KEYS.iter().filter(|p| given(p)) {
+                    n.pr.add(*p, "an engine with [boost] gives its intake there");
+                }
+                None
+            } else {
+                let d = IntakeDef {
+                    filter_coefficient: n.positive("induction.filter_coefficient", "1"),
+                    filter_box_volume_m3: n.positive("induction.filter_box_volume", "m3"),
+                    manifold_volume_m3: n.positive("induction.manifold_volume", "m3"),
+                    throttle_bore_m: n.positive("induction.throttle_bore", "m"),
+                    throttle_cd: n.positive("induction.throttle_cd", "1"),
+                    idle_valve_area_m2: n.positive("induction.idle_valve_area", "m2"),
+                    closed_leak_area_m2: n.num("induction.closed_leak_area", "m2"),
+                    volumetric_efficiency: n.positive("induction.volumetric_efficiency", "1"),
+                    compression: n.positive("geometry.compression", "1"),
+                    exhaust_backpressure_pa: n.num("induction.exhaust_backpressure", "Pa"),
+                    exhaust_reference_flow_kg_s: n.positive("induction.exhaust_reference_flow", "kg/s"),
+                };
+                if d.throttle_cd > 1.0 {
+                    n.pr.add("induction.throttle_cd", "a discharge coefficient is at most 1");
+                }
+                if d.closed_leak_area_m2 < 0.0 {
+                    n.pr.add("induction.closed_leak_area", "must not be negative");
+                }
+                if d.exhaust_backpressure_pa < 0.0 {
+                    n.pr.add("induction.exhaust_backpressure", "must not be negative");
+                }
+                Some(d)
+            }
+        } else {
+            None
+        };
         if let Some(d) = &turbo {
             if d.wastegate_full_pa <= d.wastegate_crack_pa {
                 n.pr.add("boost.wastegate_full", "must be above boost.wastegate_crack");
@@ -1694,6 +1777,7 @@ impl PlantDef {
             roots,
             turbo,
             boost,
+            intake,
         })
     }
 
