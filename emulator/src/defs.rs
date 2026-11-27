@@ -1164,6 +1164,8 @@ pub enum EngineFileError {
     Refused(Refusal),
     /// The vehicle file the ledger links (`[application.*] vehicle_def`) is not usable.
     Vehicle(DefFileError),
+    /// The transmission file the vehicle names (`driveline.transmission`) is not usable.
+    Transmission(DefFileError),
 }
 
 impl std::fmt::Display for EngineFileError {
@@ -1174,6 +1176,7 @@ impl std::fmt::Display for EngineFileError {
             EngineFileError::Read { path, error } => write!(f, "{}: {error}", path.display()),
             EngineFileError::Refused(r) => write!(f, "{r}"),
             EngineFileError::Vehicle(e) => write!(f, "the vehicle: {e}"),
+            EngineFileError::Transmission(e) => write!(f, "the vehicle's transmission: {e}"),
         }
     }
 }

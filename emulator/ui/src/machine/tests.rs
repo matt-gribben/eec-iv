@@ -2802,9 +2802,11 @@ fn an_automatic_gear_choice_is_its_lever() {
     m.engine_command(crate::controls::gear_choice_settings(m.engine().unwrap(), 3), Origin::Ui).unwrap();
     assert_eq!(m.engine().unwrap().gearbox.as_ref().unwrap().lever_name(), "OD");
     let user = crate::controls::UserEngine::read([700.0, 0.0, 0.0, 0.0, 20.0], m.engine());
-    assert_eq!(user.lever, Some(3));
-    m.engine_command(EngineSettings { lever: Some("2".into()), ..EngineSettings::default() }, Origin::Ui).unwrap();
-    assert_eq!(user.settings(m.engine().unwrap()).lever.as_deref(), Some("OD"), "handed back");
+    assert_eq!((user.lever, user.hold_speed), (Some(3), Some(false)));
+    m.engine_command(EngineSettings { lever: Some("2".into()), hold_speed: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
+    let back = user.settings(m.engine().unwrap());
+    assert_eq!((back.lever.as_deref(), back.hold_speed), (Some("OD"), Some(false)), "lever and rollers handed back");
+    assert!(crate::controls::engine_switches(m.engine().unwrap()).iter().any(|(id, _, on)| id == "hold-speed" && *on), "the rollers switch shows the hold");
     let (_, second) = crate::panels::engine::readouts(m.engine(), m.readings().as_ref());
     for l in ["Turbine speed", "Lock-up", "Gear"] {
         assert_eq!(second.iter().find(|r| r.label == l).unwrap().off, None, "{l}");

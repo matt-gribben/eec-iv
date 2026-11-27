@@ -439,7 +439,7 @@ impl EngineConfig {
     pub fn for_ledger(l: LedgerRef) -> Result<EngineConfig, EngineFileError> {
         let k = plant_def_for(l.ledger())?;
         let vehicle = vehicle_def_for(l.ledger()).map_err(EngineFileError::Vehicle)?;
-        let transmission = transmission_def_for(l.ledger(), vehicle.as_deref()).map_err(EngineFileError::Vehicle)?;
+        let transmission = transmission_def_for(l.ledger(), vehicle.as_deref()).map_err(EngineFileError::Transmission)?;
         Ok(EngineConfig { vehicle, transmission, ..EngineConfig::with_engine(l, &k) })
     }
 
@@ -1486,6 +1486,10 @@ impl EngineSim {
     pub fn set_temperature(&mut self, c: f64) {
         self.state.ect_c = c;
         self.state.act_c = c;
+        // An automatic's fluid soaks to the same temperature (a cold start, or a hot restart).
+        if let Some(gb) = self.gearbox.as_mut() {
+            gb.tft_c = c;
+        }
     }
 
     /// Key off: the engine stops at once and the module loses power at the same moment, so call
@@ -2282,13 +2286,24 @@ impl EngineSim {
             let drives = gb.range.drives() && total > 0.0 && car.is_some();
             let v = self.speed_ms;
             let moving = v > 0.05;
-            let resist = car.as_ref().map_or(0.0, |car| {
-                0.5 * 1.2 * car.cda_m2 * v * v + if moving { car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9 } else { 0.0 }
-            });
-            // The car as the turbine sees it: its mass through the ratio, and the road's load.
+            // Which way the car moves: set by the range while it stands; the speed is its size.
+            if !moving {
+                gb.backward = gb.range == crate::gearbox::Range::Reverse;
+            }
+            // Drive pushes the car the way it moves, or against it (R at forward speed, or a
+            // forward range while rolling back).
+            let along = (gb.range == crate::gearbox::Range::Reverse) == gb.backward;
+            // Rolling resistance and the brake hold a standing car as well as slowing a moving
+            // one (static friction): a car stopped in gear stays stopped against the converter's
+            // creep while the brake holds it.
+            let resist = car.as_ref().map_or(0.0, |car| 0.5 * 1.2 * car.cda_m2 * v * v + car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9);
+            // The car as the turbine sees it: its mass through the ratio and the driveline's
+            // efficiency, and the road's load; an output that cannot turn (on rollers, or a car
+            // held standing) is seen as infinitely heavy.
             let (out_inertia, out_load) = match &car {
-                Some(car) if drives => (car.mass_kg * radius * radius / (total * total) + crate::gearbox::FREE_TURBINE_INERTIA, resist * radius / (total * eff)),
-                _ => (crate::gearbox::FREE_TURBINE_INERTIA, 0.0),
+                _ if ctl.hold_speed => (f64::INFINITY, 0.0),
+                Some(car) if drives => (car.mass_kg * radius * radius / (total * total * eff), resist * radius / (total * eff)),
+                _ => (f64::INFINITY, 0.0),
             };
             if free {
                 let engaged = firing && s.mode_s < 0.8 || ctl.supply.key.starter();
@@ -2307,16 +2322,15 @@ impl EngineSim {
                     // Rollers: the road speed is the dyno's.
                     self.speed_ms = ctl.mph.max(0.0) / 2.23694;
                 } else if let Some(car) = &car {
-                    if gb.range == crate::gearbox::Range::Park {
-                        // The pawl holds the output.
+                    if gb.range == crate::gearbox::Range::Park && !moving {
+                        // The pawl holds a standing output; at speed it ratchets past the gear.
                         self.speed_ms = 0.0;
                     } else {
-                        let drive = if drives { into * total * eff / radius } else { 0.0 };
-                        let mut v_new = v + (drive - resist) / car.mass_kg * dt;
-                        if !moving && drive <= 0.0 {
-                            v_new = 0.0;
-                        }
-                        self.speed_ms = v_new.max(0.0);
+                        // Power to the wheels loses the driveline's share; power back from them
+                        // (engine braking) loses it the other way.
+                        let wheel = if !drives { 0.0 } else if into >= 0.0 { into * total * eff / radius } else { into * total / (eff * radius) };
+                        let push = if along { wheel } else { -wheel };
+                        self.speed_ms = if !moving && push <= resist { 0.0 } else { (v + (push - resist) / car.mass_kg * dt).max(0.0) };
                     }
                 } else {
                     self.speed_ms = 0.0;
@@ -2522,13 +2536,18 @@ impl EngineSim {
         if let Some(gb) = &self.gearbox {
             let tr = &prof.transmission;
             let pins = &self.trans_pins;
-            if let (Some(input), Some(pull), Some(ladder)) = (pins.range, tr.range_pull_up_ohm, gb.def.range_resistance_ohm.as_ref()) {
+            // Only an input the strategy says the plant drives (`[plant] driven_ad`).
+            let driven = |i: AnalogIn| match i {
+                AnalogIn::Ad(n) => prof.driven_ad >> n & 1 == 1,
+                AnalogIn::Ext(n) => prof.driven_ext >> n & 1 == 1,
+            };
+            if let (Some(input), Some(pull), Some(ladder)) = (pins.range.filter(|&i| driven(i)), tr.range_pull_up_ohm, gb.def.range_resistance_ohm.as_ref()) {
                 if let Some(&ohms) = ladder.get(gb.lever) {
-                    put.push((input, crate::ledger::TransmissionInputs::divider_counts(ohms, pull, input)));
+                    put.push((input, tr.divider_counts_at(ohms, pull, input)));
                 }
             }
-            if let (Some(input), Some(pull), Some(t)) = (pins.tft, tr.tft_pull_up_ohm, gb.def.tft.as_ref()) {
-                put.push((input, crate::ledger::TransmissionInputs::divider_counts(t.curve.eval(gb.tft_c + 273.15), pull, input)));
+            if let (Some(input), Some(pull), Some(t)) = (pins.tft.filter(|&i| driven(i)), tr.tft_pull_up_ohm, gb.def.tft.as_ref()) {
+                put.push((input, tr.divider_counts_at(t.curve.eval(gb.tft_c + 273.15), pull, input)));
             }
         }
         let vss = prof.vss_hsi;
@@ -3260,11 +3279,87 @@ mod tests {
         assert_eq!(e.gearbox.as_ref().unwrap().range, crate::gearbox::Range::Forward(3));
         assert!(mid < output_rpm * 1.55 - 20.0 && mid > output_rpm + 20.0, "mid-shift {mid}");
         assert!((e.state.rpm - output_rpm).abs() < 15.0, "3rd: {} rpm, want {output_rpm}", e.state.rpm);
-        // P: the pawl, and the converter alone loads the engine.
+        // P at 40 mph: the pawl ratchets past the gear and the car coasts; braked to a stand,
+        // the pawl holds it.
         e.ctl.lever = def.lever_index("P");
         e.ctl.hold_speed = false;
         run(&mut cpu, &mut e, 0.5);
-        assert_eq!((e.gearbox.as_ref().unwrap().range, e.state.mph), (crate::gearbox::Range::Park, 0.0));
+        assert_eq!(e.gearbox.as_ref().unwrap().range, crate::gearbox::Range::Park);
+        assert!(e.state.mph > 30.0, "coasting: {}", e.state.mph);
+        e.ctl.brake = 1.0;
+        run(&mut cpu, &mut e, 10.0);
+        e.ctl.brake = 0.0;
+        run(&mut cpu, &mut e, 1.0);
+        assert_eq!(e.state.mph, 0.0, "held by the pawl");
+    }
+
+    /// Review fixes: a solenoid reads its pin while the module has power and the key is on, and
+    /// drops with the key off (the valve body's failsafe), whatever the pin holds.
+    #[test]
+    fn solenoids_drop_with_the_key() {
+        let here = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let def = std::sync::Arc::new(crate::defs::TransmissionDef::find(&[here.as_path()], "4r70w").unwrap());
+        let mut l = StrategyLedger::clone(crate::library::tests::gufb());
+        let mut sg = l.signals[0].clone();
+        (sg.name, sg.pin) = ("ss1".into(), Pin::Lso(4));
+        l.signals.push(sg);
+        let l = std::sync::Arc::new(l);
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let cfg = EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()).unwrap() };
+        let mut e = EngineSim::new(EngineConfig { transmission: Some(def.clone()), ..cfg });
+        let ss1 = def.solenoids.iter().position(|s| s.role == "ss1").unwrap();
+        cpu.bus.periph.lso = 1 << 4;
+        let step = |cpu: &mut Cpu, e: &mut EngineSim| {
+            for _ in 0..20 {
+                cpu.bus.periph.states += STEP_STATES;
+                e.update(cpu);
+            }
+        };
+        step(&mut cpu, &mut e);
+        assert!(e.gearbox.as_ref().unwrap().solenoids[ss1], "the pin is high: on");
+        e.set_supply(Supply { key: crate::power::KeyPosition::Off, module_on: true });
+        step(&mut cpu, &mut e);
+        assert!(e.gearbox.as_ref().unwrap().solenoids.iter().all(|on| !on), "key off: all off");
+    }
+
+    /// Review fixes: an AOD (hydraulic shifts, no solenoids, its direct drive a lock-up with no
+    /// solenoid) driven on rollers shifts up through its gears on road speed alone and closes
+    /// its direct drive in 3rd and 4th; the lever in D holds out 4th.
+    #[test]
+    fn a_hydraulic_box_shifts_on_road_speed() {
+        let here = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let def = std::sync::Arc::new(crate::defs::TransmissionDef::find(&[here.as_path()], "aod").unwrap());
+        let l = std::sync::Arc::new(StrategyLedger::clone(crate::library::tests::gufb()));
+        let mut cpu = crate::machine_with_rom(&[0xFF; 0x8000]).unwrap();
+        let cfg = EngineConfig { ignition_from_calibration: false, ..EngineConfig::for_ledger(LedgerRef::new(l).unwrap()).unwrap() };
+        let mut e = EngineSim::new(EngineConfig { transmission: Some(def.clone()), ..cfg });
+        (e.ctl.hold_speed, e.ctl.throttle, e.state.rpm) = (true, 0.0, 1500.0);
+        e.set_lever(def.lever_index("OD").unwrap());
+        e.set_mode(EngineMode::Run);
+        let mut seen = Vec::new();
+        for mph in [5, 15, 25, 35, 45, 60, 70] {
+            e.ctl.mph = f64::from(mph);
+            for _ in 0..1000 {
+                cpu.bus.periph.states += STEP_STATES;
+                e.update(&mut cpu);
+            }
+            let gb = e.gearbox.as_ref().unwrap();
+            seen.push((gb.range, gb.lock));
+        }
+        use crate::gearbox::Range::Forward;
+        let ranges: Vec<_> = seen.iter().map(|s| s.0).collect();
+        assert_eq!(ranges.first(), Some(&Forward(1)));
+        assert_eq!(ranges.last(), Some(&Forward(4)), "{seen:?}");
+        assert!(ranges.windows(2).all(|w| matches!((w[0], w[1]), (Forward(a), Forward(b)) if b >= a)), "{seen:?}");
+        for (r, lock) in &seen {
+            assert_eq!(*lock > 0.99, matches!(r, Forward(3 | 4)), "{seen:?}");
+        }
+        e.set_lever(def.lever_index("D").unwrap());
+        for _ in 0..1000 {
+            cpu.bus.periph.states += STEP_STATES;
+            e.update(&mut cpu);
+        }
+        assert_eq!(e.gearbox.as_ref().unwrap().range, Forward(3), "D holds out overdrive");
     }
 
     fn gufb_with(edit: impl FnOnce(&mut EngineProfile)) -> std::sync::Arc<StrategyLedger> {

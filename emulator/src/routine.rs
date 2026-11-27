@@ -930,6 +930,10 @@ impl RoutineRun {
             }
             &Action::Gear(g) => {
                 if let Some(e) = host.engine() {
+                    if e.gearbox.is_some() && g > 0 {
+                        self.push(t, line, LogKind::Fail, format!("gear {g}: the car has an automatic; use lever"));
+                        return false;
+                    }
                     // The linked vehicle's gears; with none, neutral only.
                     let n = e.cfg.gear_count();
                     if g > n {

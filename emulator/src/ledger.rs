@@ -1286,6 +1286,18 @@ impl TransmissionInputs {
         self.reference_volts.unwrap_or(5.0)
     }
 
+    /// [`TransmissionInputs::divider_counts`] with the networks pulled up to `reference_volts`
+    /// against the converter's 5 V full scale.
+    pub fn divider_counts_at(&self, ohms: f64, pull_up: f64, input: AnalogIn) -> u16 {
+        let full = Self::divider_counts(ohms, pull_up, input);
+        let scale = self.vref() / 5.0;
+        if scale == 1.0 {
+            return full;
+        }
+        let max = f64::from(input.max_counts());
+        (f64::from(full) * scale).round().clamp(0.0, max) as u16
+    }
+
     /// The counts `input` reads for a sensor of `ohms` under `pull_up` ohms: the divider's
     /// share of the converter's full scale (an A/D channel's 10 bits; a converter word is 10 bits
     /// times 64).

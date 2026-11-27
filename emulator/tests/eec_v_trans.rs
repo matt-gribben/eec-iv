@@ -148,3 +148,29 @@ fn fte1_idles_on_its_own_valve() {
     assert!((s.engine().unwrap().out.isc_duty - duty).abs() < 0.02, "the plant reads the module's duty");
     assert_eq!(codes_set(&s), ["P1000"]);
 }
+
+/// Review fixes (automatics T6): from a free idle FTE1's car stays still in OD with the brake on
+/// (no creep: the road speed and the output shaft read nothing), creeps off when the brake is
+/// let go, and in R it stops and backs; a gear step and an unknown lever position are refused.
+#[test]
+fn fte1_holds_on_the_brake_creeps_and_reverses() {
+    let Some(mut s) = fte1() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 800\nstart\nwait 35\nhold off\nwait 5\nbrake 100\nlever OD\nwait 15\n");
+    let still = |s: &mut Session| {
+        let e = s.engine().unwrap();
+        (e.state.mph, e.gearbox.as_ref().unwrap().output_rpm, e.gearbox.as_ref().unwrap().range.name())
+    };
+    assert_eq!(still(&mut s), (0.0, 0.0, "1".to_string()), "held in 1st on the brake");
+    assert!(s.engine().unwrap().state.rpm > 400.0, "still running against the converter: {}", s.engine().unwrap().state.rpm);
+    routine(&mut s, "brake 0\nwait 8\n");
+    let creep = s.engine().unwrap().state.mph;
+    assert!(creep > 0.5, "creeps off the brake: {creep} mph");
+    routine(&mut s, "lever R\nwait 15\n");
+    let gb = s.engine().unwrap().gearbox.as_ref().unwrap();
+    assert!(gb.backward && gb.range.name() == "R", "backing in R: {:?}", (gb.backward, gb.range));
+    // A gear step on an automatic is refused, as an unknown lever position is.
+    for step in ["gear 2\n", "lever D\n"] {
+        let run = s.execute(Command::Routine { source: RoutineSource::Text(step.into()), max_seconds: Some(5.0) }).unwrap();
+        assert!(run.get("failed").and_then(Value::as_f64).unwrap_or(0.0) >= 1.0 || run.get("status").and_then(Value::as_str) != Some("finished"), "{step}: {run:?}");
+    }
+}

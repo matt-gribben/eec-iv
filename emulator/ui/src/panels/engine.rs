@@ -391,7 +391,7 @@ impl EecApp {
         // Dyno and Signature PIP sit with the controls; the fault switches have a column.
         let (mut main_switches, mut faults) = (Vec::new(), Vec::new());
         for (id, label, on) in controls::engine_switches(e) {
-            if id == "hold-rpm" || id == "sig-pip" {
+            if id == "hold-rpm" || id == "hold-speed" || id == "sig-pip" {
                 main_switches.push(switch(id, label, on, SWITCH_CELL_W));
             } else {
                 faults.push(switch(id, label, on, FAULTS_W));
@@ -528,6 +528,7 @@ fn switch_settings(e: &EngineSim, cpu: &Cpu, id: &str, on: bool) -> EngineSettin
     let mut s = EngineSettings::default();
     match id {
         "hold-rpm" => s.hold = Some(on),
+        "hold-speed" => s.hold_speed = Some(on),
         "sig-pip" => s.signature_pip = Some(on),
         "spark-out-open" => s.spark_out_open = Some(on),
         "wastegate-shut" => s.wastegate_shut = Some(on),

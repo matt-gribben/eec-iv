@@ -92,14 +92,15 @@ pub struct UserEngine {
     pub sliders: [f64; 5],
     /// Gear and dyno, when an engine was there to read them.
     pub gear_hold: Option<(u8, bool)>,
-    /// An automatic's lever position, when the engine has one.
+    /// An automatic's lever position and rollers hold, when the engine has one.
     pub lever: Option<usize>,
+    pub hold_speed: Option<bool>,
 }
 
 impl UserEngine {
     /// The user's values: the slider positions and the engine's gear and dyno.
     pub fn read(sliders: [f64; 5], e: Option<&EngineSim>) -> UserEngine {
-        UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)), lever: e.and_then(|e| e.gearbox.as_ref().map(|g| g.lever)) }
+        UserEngine { sliders, gear_hold: e.map(|e| (e.ctl.gear, e.ctl.hold_rpm)), lever: e.and_then(|e| e.gearbox.as_ref().map(|g| g.lever)), hold_speed: e.filter(|e| e.gearbox.is_some()).map(|e| e.ctl.hold_speed) }
     }
 
     /// The engine command that hands the user's values back to `e`: only the controls whose
@@ -109,6 +110,9 @@ impl UserEngine {
         if let Some((gear, hold)) = self.gear_hold {
             s.gear = (gear != e.ctl.gear).then_some(gear);
             s.hold = (hold != e.ctl.hold_rpm).then_some(hold);
+        }
+        if let Some(h) = self.hold_speed.filter(|&h| h != e.ctl.hold_speed && e.gearbox.is_some()) {
+            s.hold_speed = Some(h);
         }
         if let (Some(l), Some(gb)) = (self.lever, &e.gearbox) {
             s.lever = (l != gb.lever).then(|| gb.def.lever.get(l).map(|p| p.name.clone())).flatten();
@@ -375,6 +379,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     use eec_emu::ignition::IgnitionKind;
     let tfi = e.ignition.kind() == IgnitionKind::Tfi;
     let mut v = vec![("hold-rpm".to_string(), "Dyno".to_string(), e.ctl.hold_rpm)];
+    // An automatic on rollers: the road speed held, the engine free.
+    if e.gearbox.is_some() {
+        v.push(("hold-speed".into(), "Rollers hold".into(), e.ctl.hold_speed));
+    }
     if tfi {
         v.push(("sig-pip".into(), "Signature PIP".into(), e.ctl.signature_pip));
     }
@@ -629,8 +637,8 @@ wait 1
     /// (no frame in between with the engine free) keeps the first values.
     #[test]
     fn the_users_slider_values_come_back_when_the_routine_lets_go() {
-        let user = UserEngine { sliders: [700.0, 5.0, 3.0, 10.0, 25.0], gear_hold: Some((0, false)), lever: None };
-        let routine = UserEngine { sliders: [1500.0, 30.0, 0.0, 0.0, 25.0], gear_hold: Some((3, true)), lever: None };
+        let user = UserEngine { sliders: [700.0, 5.0, 3.0, 10.0, 25.0], gear_hold: Some((0, false)), lever: None, hold_speed: None };
+        let routine = UserEngine { sliders: [1500.0, 30.0, 0.0, 0.0, 25.0], gear_hold: Some((3, true)), lever: None, hold_speed: None };
         let mut held = HeldControls::default();
         assert_eq!(held.track(false, || user), None, "free: nothing held");
         assert_eq!(held.track(true, || user), None, "taken: held");

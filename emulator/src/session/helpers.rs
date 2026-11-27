@@ -285,7 +285,8 @@ pub fn lever_index(e: &EngineSim, name: &str) -> Result<usize, String> {
 /// An automatic's state for the engine status; null for a manual car.
 fn gearbox_status(e: &EngineSim) -> Value {
     let Some(gb) = &e.gearbox else { return Value::Null };
-    let solenoids: Vec<(String, Value)> = gb.def.solenoids.iter().zip(&gb.solenoids).map(|(d, on)| (d.role.clone(), (*on).into())).collect();
+    // The on/off and PWM solenoids as on or off; a pressure control is not an on/off output.
+    let solenoids: Vec<(String, Value)> = gb.def.solenoids.iter().zip(&gb.solenoids).filter(|(d, _)| d.kind != crate::defs::SolenoidKind::Vfs).map(|(d, on)| (d.role.clone(), (*on).into())).collect();
     map([
         ("transmission", gb.def.id.as_str().into()),
         ("lever", gb.lever_name().into()),
@@ -298,6 +299,7 @@ fn gearbox_status(e: &EngineSim) -> Value {
         ("lockup_duty", (gb.lockup_duty * 100.0).into()),
         ("tft_c", gb.tft_c.into()),
         ("solenoids", Value::Map(solenoids)),
+        ("backward", gb.backward.into()),
     ])
 }
 

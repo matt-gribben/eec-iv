@@ -529,6 +529,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Brake", "Brake\nPedal pressure."),
     // emulator/ui/src/panels/engine.rs
     ("switch.Dyno", "Dyno\nHolds the engine at the RPM and the rollers at the speed set below."),
+    // emulator/ui/src/panels/engine.rs; docs/plans/automatics.md §2
+    ("switch.Rollers hold", "Rollers hold\nAn automatic on the rollers: the road speed held at the speed set below, the engine free."),
     // 05-hardware-io/engine-sim-a9l.md §2 (narrow signature PIP marks cylinder 1)
     ("switch.Signature PIP", "Signature PIP\nOne narrow PIP pulse per engine cycle marks cylinder 1."),
     // emulator/ui/src/panels/engine.rs

@@ -120,7 +120,11 @@ pub fn converter(def: &TransmissionDef, ne: f64, nt: f64) -> ConverterTorque {
     if nt <= ne {
         let sr = if ne > 0.0 { nt / ne } else { 0.0 };
         let k = c.k_factor.eval(sr);
-        let t = (ne / k).powi(2);
+        // Past the K curve's last point the capacity rises without bound towards coupling: the
+        // torque falls in a straight line to nothing at a speed ratio of 1.
+        let last = c.k_factor.x.last().copied().unwrap_or(1.0);
+        let taper = if sr > last && last < 1.0 { ((1.0 - sr) / (1.0 - last)).clamp(0.0, 1.0) } else { 1.0 };
+        let t = (ne / k).powi(2) * taper;
         ConverterTorque { impeller: t, turbine: t * c.torque_ratio.eval(sr) }
     } else {
         // Overrun: the slip drives the engine.
@@ -229,6 +233,8 @@ pub struct Gearbox {
     /// The lock-up clutch's engagement, 0..1.
     pub lock: f64,
     pub tft_c: f64,
+    /// The car rolls backward (the plant's speed is a size; this is its direction).
+    pub backward: bool,
     /// Each solenoid's state as the plant last read it, in the file's solenoid order, and the
     /// lock-up solenoid's duty (0..1).
     pub solenoids: Vec<bool>,
@@ -239,10 +245,6 @@ pub struct Gearbox {
     pub turbine_nm: f64,
     pub clutch_nm: f64,
 }
-
-/// Inertia of the turbine and the gearbox input it turns in P and N, kg·m². INFERENCE: a small
-/// share of the engine's; it only sets how fast the turbine follows the engine there.
-pub const FREE_TURBINE_INERTIA: f64 = 0.05;
 
 impl Gearbox {
     pub fn new(def: std::sync::Arc<TransmissionDef>, fluid_c: f64) -> Gearbox {
@@ -257,6 +259,7 @@ impl Gearbox {
             output_rpm: 0.0,
             lock: 0.0,
             tft_c: fluid_c,
+            backward: false,
             solenoids: vec![false; n],
             lockup_duty: 0.0,
             impeller_nm: 0.0,
@@ -287,13 +290,17 @@ impl Gearbox {
         let target = ratio(&def, r);
         if r != self.range {
             self.shift_from = self.ratio;
-            if let Range::Forward(g) = r {
-                self.gear = g;
-            }
+            // A forward range's gear; none outside them, so a forward range starts again from
+            // what the solenoids and the hydraulics give.
+            self.gear = match r {
+                Range::Forward(g) => g,
+                _ => 0,
+            };
             self.range = r;
         }
         self.ratio = match r {
-            // A garage shift engages over the shift time from no drive.
+            // From P or N the drive engages at once (the garage shift's own timing is not
+            // modelled); between gears the ratio moves over the shift time.
             Range::Park | Range::Neutral => 0.0,
             _ if self.shift_from == 0.0 => target,
             _ => ratio_step(self.ratio, target, self.shift_from, def.shift_time_s, dt),
@@ -307,14 +314,16 @@ impl Gearbox {
     /// sides (engine and the car seen at the turbine); without, the turbine follows the engine
     /// freely. Returns (load on the engine, torque into the gearbox), N·m.
     pub fn couple(&mut self, ne_rpm: f64, engine_net_nm: f64, engine_inertia: f64, out_inertia: f64, out_load_nm: f64, dt: f64) -> (f64, f64) {
-        if self.range.drives() {
-            self.turbine_rpm = self.output_rpm * self.ratio;
+        self.turbine_rpm = if self.range.drives() {
+            // Turned by the output; against the way the car moves the turbine is held (taken
+            // as standing: the converter at stall).
+            let along = (self.range == Range::Reverse) == self.backward;
+            if along { self.output_rpm * self.ratio } else { 0.0 }
         } else {
-            // Free: the turbine settles a little below the engine (where the converter passes
-            // almost nothing), over FREE_TURBINE_INERTIA's worth of time.
-            let tau = 0.3;
-            self.turbine_rpm += (0.98 * ne_rpm - self.turbine_rpm) * (dt / tau).min(1.0);
-        }
+            // Free: nothing loads the turbine, so it turns with the impeller and the converter
+            // passes nothing (its drag in P and N is not modelled).
+            ne_rpm
+        };
         let c = converter(&self.def, ne_rpm, self.turbine_rpm);
         let rad = std::f64::consts::PI / 30.0;
         let clutch = match &self.def.converter.lockup {
@@ -506,6 +515,31 @@ mod tests {
         let big = ClutchSides { slip: 100.0, free_slip_accel: 0.0, input_inertia: ie, output_inertia: it };
         assert_eq!((clutch_torque(big, 600.0, 0.5, dt), clutch_torque(ClutchSides { slip: -100.0, ..big }, 600.0, 0.5, dt)), (300.0, -300.0));
         assert_eq!(clutch_torque(big, 600.0, 0.0, dt), 0.0);
+    }
+
+    /// Review fixes: in P and N nothing loads the engine (the free turbine turns with it), and
+    /// the converter passes nothing at coupling, so there is no step there on a light coast.
+    #[test]
+    fn a_free_turbine_loads_nothing() {
+        let d = std::sync::Arc::new(r4());
+        let mut g = Gearbox::new(d.clone(), 20.0);
+        for ne in [800.0, 3000.0, 6000.0] {
+            let (load, into) = g.couple(ne, 100.0, 0.25, f64::INFINITY, 0.0, 0.001);
+            assert_eq!((load, into, g.turbine_rpm), (0.0, 0.0, ne), "{ne} rpm in P");
+        }
+        assert_eq!(converter(&d, 2000.0, 2000.0), ConverterTorque::default());
+        let just_below = converter(&d, 2000.0, 1999.0);
+        let just_above = converter(&d, 2000.0, 2001.0);
+        assert!(just_below.impeller.abs() < 0.5 && just_above.impeller.abs() < 0.5, "{just_below:?} {just_above:?}");
+        // Leaving the forward ranges forgets the gear.
+        let on = |_: &str| false;
+        let _ = on;
+        g.lever = d.lever_index("OD").unwrap();
+        g.select(0.2, 0.01);
+        assert_eq!((g.range, g.gear), (Range::Forward(2), 2));
+        g.lever = d.lever_index("N").unwrap();
+        g.select(0.2, 0.01);
+        assert_eq!((g.range, g.gear), (Range::Neutral, 0));
     }
 
     #[test]
