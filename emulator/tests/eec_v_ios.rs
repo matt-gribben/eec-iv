@@ -461,16 +461,17 @@ fn pending_and_mask_survive_reset() {
     assert_eq!(cpu.bus.x65.as_deref().unwrap().irq, before);
 }
 
-/// H9: byte reads of 0x10 and 0x18 return the low byte; the pairs read as words and take a
-/// sign-extended byte write.
+/// H9: a byte read of 0x10 returns the low byte; the pairs read as words and take a
+/// sign-extended byte write. Byte 0x18 reads the HSO output state (HWREF Table 6-5), not RAM.
 #[test]
 fn byte_reads_of_0x10_and_0x18_give_the_low_byte() {
     let mut cpu = irq_machine(&[NOP], &[NOP]);
     cpu.bus.write65w(0x10, 0x1234, Space::Data);
     assert_eq!((cpu.bus.read65(0x10, Space::Data), cpu.bus.read65w(0x10, Space::Data)), (0x34, 0x1234));
     cpu.bus.mem[0x18] = 0x56;
-    cpu.bus.mem[0x19] = 0x78;
-    assert_eq!(cpu.bus.read65(0x18, Space::Data), 0x56);
+    cpu.bus.periph.hso_pins = 0x1_A5;
+    assert_eq!(cpu.bus.read65(0x18, Space::Data), 0xA5, "the HSO pins 0-7, not the RAM byte");
+    assert_eq!(cpu.bus.read65w(0x18, Space::Data) & 0xFF, 0xA5);
     cpu.bus.write65(0x16, 0x80, Space::Data);
     assert_eq!(cpu.bus.read65w(0x16, Space::Data), 0xFF80, "sign-extended");
     cpu.bus.write65(0x09, 0x06, Space::Data);

@@ -1192,6 +1192,11 @@ impl Bus {
             0x15 | 0x17 | 0x19 | 0x1D => self.x65().lsi_in[lsi_index(a)],
             0x1E => self.x65().cam.last_used,
             0x1F => self.x65().cam.select,
+            // HSO output state, pins 0-7 (FACT: HWREF Table 6-5; io-timing.md section 7.1). A
+            // program reads it to see which outputs are high: CDAN4 re-runs an injector close too
+            // far ahead for one timer turn only for the pins this byte shows open
+            // (fte1-cold-start-v4r.md section 3).
+            0x18 => self.periph.hso_pins as u8,
             _ => self.mem[a as usize],
         }
     }
@@ -1211,6 +1216,8 @@ impl Bus {
             }
             0x02 | 0x04 => self.sfr65_peek8(a) as u16 | (self.sfr65_peek8(a + 1) as u16) << 8,
             0x0E => self.x65().hsi.hold.map_or(0, |e| e.time),
+            // The HSO output state and the LSI byte above it, as the two byte reads give them.
+            0x18 => self.sfr65_peek8(0x18) as u16 | (self.sfr65_peek8(0x19) as u16) << 8,
             _ => self.mem[a as usize] as u16 | (self.mem[a as usize + 1] as u16) << 8,
         }
     }

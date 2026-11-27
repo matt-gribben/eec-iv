@@ -390,3 +390,28 @@ fn fte1_delivers_the_lambda_it_commands() {
         assert!((0.75..1.1).contains(&got), "{rpm} rpm {throttle} %: lambda {got:.3}");
     }
 }
+
+/// Cold-start trace (research/05-hardware-io/boards/eec-v/fte1-cold-start-v4r.md section 3): at
+/// -30 C FTE1's crank pulse (about 534 ms) is longer than one turn of the 16-bit timer, so the
+/// ROM queues a software timer and closes the injector on a retry that reads the HSO output state
+/// at byte 0x18. With the register reading the pins, the injectors close again during the crank
+/// (they used to stay open: 0x18 read RAM, 0).
+#[test]
+fn fte1_closes_a_crank_pulse_longer_than_a_timer_turn() {
+    let Some(mut s) = fte1() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let run = |s: &mut Session, text: &str| {
+        let r = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(30.0) }).unwrap();
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    };
+    run(&mut s, "ambient -30\nwarmup 1\nengine-temp -30\nwait 0.3\nstart\n");
+    let (mut opened, mut closed_after) = (false, false);
+    for _ in 0..100 {
+        run(&mut s, "wait 0.02\n");
+        let pins = s.cpu().unwrap().bus.periph.hso_pins & 0xFF;
+        opened |= pins != 0;
+        closed_after |= opened && pins == 0;
+    }
+    assert!(opened, "an injector opened in 2 s of cranking at -30 C");
+    assert!(closed_after, "the long crank pulse closed (HSO pins read through 0x18)");
+}
