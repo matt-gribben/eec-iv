@@ -36,6 +36,29 @@ sources, application, features and catalogue (`emulator/docs/plans/ledger-format
 The ledger loader also refuses banked addresses until EEC-V T1 (§2.2). The entries wait here until
 EEC-V V3 gives 8065 code a key. Then they can move into `research/09-calibrations/ATAFF/ledger.toml`.
 
+## Run validation (RUTH full build R1, 2026-11-27)
+
+RUTH run on the engine plant through a -7 °C start and warm-up (10x), hot idle, a dyno sweep
+1500-6500 rpm to wide-open throttle with overrun, the rev limit free in neutral, and a drive
+through four gears to rest (`emulator/tests/ruth.rs`
+`ruth_lookups_over_its_range_match_their_declarations`, about 25 s). The session's cursor records
+every lookup with its bank, column count and rows reached (tables) or width and signs (functions).
+
+| | Declared | Reached | Matches its entry | Looked up but undeclared |
+|---|---|---|---|---|
+| Tables | 115 | 67 | 67 (bank 1, columns, rows within the declared count) | 0 |
+| Functions | 466 | 219 | 219 (bank 1, width, x and y signs) | 0 |
+
+So every structure these runs reach is declared, and declared as the run reads it (FACT). Not
+reached: 167 entries named in the transmission block (the gearbox byte 1:36F4 = 02 selects the
+manual side, section "Gearbox"; that this gate keeps each one off is not yet traced), and about
+130 others: desired EGR and its multipliers, purge, knock, the misfire monitor's normalisation,
+power-steering pressure, A/D channels 5 and 12, the alternate HEGO modes, the TP-failed air
+charge, tasks 39, 51, 54, 66, 69-71 and 73 (several "feature switched off" in trace 3). Those need
+the plant inputs and the traces of R2 and R4; `definition_checked` stays false until they are
+reached or shown unreachable on this calibration. Axis binding and scale are not checked by the
+cursor; R2 traces them with the roles.
+
 ## Engine verdict
 
 **The owner's hypothesis, "Mondeo 2.5 V6", is supported.** Engine: Ford Duratec 25, engine code

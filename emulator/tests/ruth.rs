@@ -121,3 +121,56 @@ fn ruth_starts_idles_and_closes_the_loop() {
     let mean = lambda.iter().sum::<f64>() / lambda.len() as f64;
     assert!((0.92..1.04).contains(&mean), "closed loop: lambda {lambda:?}");
 }
+
+/// RUTH full build R1 (ruth-full-build.md): RUTH driven through its range on the engine plant (a
+/// -7 °C start and warm-up at 10x, hot idle, a dyno sweep 1500-6500 rpm to wide-open throttle
+/// with overrun, the rev limit free in neutral, a drive through four gears and a brake to rest),
+/// and every lookup the session's cursor records checked against its ledger entry: a table's
+/// bank, its column count and the rows reached; a function's bank, width and signs. Every
+/// structure the runs reach is declared, and declared as the run reads it. As run 2026-11-27: 67
+/// of 115 tables and 219 of 466 functions reached. Of the rest, 167 are named in the
+/// transmission block, where RUTH's gearbox byte 1:36F4 = 02 selects the side with no automatic
+/// inputs (ataff-definition/README.md, FACT branches; that this gate keeps each one off is R2's
+/// trace); the others wait on inputs the plant does not drive yet (EGR, purge, knock, misfire,
+/// power steering, A/D channels 5 and 12) or on features the trace found switched off (R2 and
+/// R4). The floors keep the reached set from shrinking unseen.
+#[test]
+fn ruth_lookups_over_its_range_match_their_declarations() {
+    use eec_emu::tables::Width;
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    // The definition as the session matched it at load (PATS route (c) then lays host patches,
+    // which a fresh identity walk of the bus would see).
+    let def = eec_emu::tables::definition_for(common::library(), &s.cpu().unwrap().bus).expect("RUTH's definition at load");
+    let segments = [
+        ("ambient -7\nengine-temp -7\nwarmup 10\nstart\nwait 120\nwarmup 1\n", 200.0),
+        ("wait 20\n", 40.0),
+        ("hold 1500\nthrottle 10\nwait 5\nhold 2500\nthrottle 30\nwait 5\nhold 3500\nthrottle 60\nwait 5\nhold 4500\nthrottle 100\nwait 5\nhold 5500\nwait 5\nhold 6500\nwait 3\nthrottle 0\nwait 3\nhold 2000\nwait 3\nhold off\nwait 10\n", 120.0),
+        ("throttle 100\nwait 6\nthrottle 0\nwait 10\n", 40.0),
+        ("gear 1\nthrottle 30 over 1\nwait 4\ngear 2\nwait 4\ngear 3\nwait 4\ngear 4\nthrottle 60\nwait 6\nthrottle 0\nwait 6\ngear N\nbrake 60\nwait until mph < 1 timeout 30\nbrake 0\nwait 10\n", 120.0),
+    ];
+    for (text, max) in segments {
+        let r = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(max) }).unwrap();
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{text}: {r:?}");
+    }
+    let cur = s.cursor().unwrap();
+    let (seen_t, seen_f): (BTreeMap<u16, _>, BTreeMap<u16, _>) = (cur.tables().into_iter().collect(), cur.functions().into_iter().collect());
+    let mut wrong = Vec::new();
+    for (a, h) in &seen_t {
+        match def.table_at(*a) {
+            Some(t) if h.bank == t.bank && h.ncols as usize == t.ncols() && (h.max_row as usize) < t.nrows() => {}
+            Some(t) => wrong.push(format!("table {a:04X} {}: bank {:?}/{:?}, columns {}/{}, row {} of {}", t.name, h.bank, t.bank, h.ncols, t.ncols(), h.max_row, t.nrows())),
+            None => wrong.push(format!("table {a:04X} looked up, not declared")),
+        }
+    }
+    for (a, h) in &seen_f {
+        match def.function_at(*a) {
+            Some(f) if h.bank == f.bank && h.word == matches!(f.width, Width::Word) && h.x_signed == f.x_signed && h.y_signed.is_none_or(|y| y == f.y_signed) => {}
+            Some(f) => wrong.push(format!("function {a:04X} {}: bank {:?}/{:?}, word {}/{:?}, x signed {}/{}, y signed {:?}/{}", f.name, h.bank, f.bank, h.word, f.width, h.x_signed, f.x_signed, h.y_signed, f.y_signed)),
+            None => wrong.push(format!("function {a:04X} looked up, not declared")),
+        }
+    }
+    eprintln!("{} of {} tables and {} of {} functions reached", seen_t.len(), def.tables.len(), seen_f.len(), def.functions.len());
+    assert!(wrong.is_empty(), "lookups that differ from their declarations:\n{}", wrong.join("\n"));
+    assert!(seen_t.len() >= 67 && seen_f.len() >= 219, "reached {} tables and {} functions (67 and 219 as run)", seen_t.len(), seen_f.len());
+}
