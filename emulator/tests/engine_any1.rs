@@ -169,9 +169,8 @@ fn byte_fn(rom: &[u8], addr: usize, x: i32) -> f64 {
 ///   88 °C (ECT 0, ACT about +152, after-start +328).
 /// - Hot and free running, from 60 s it is Nubase alone, 47 (752 rpm), and the engine idles
 ///   within 3 % of it: the plant follows the ROM's target once warm.
-/// - At the two routine checks that miss their band: 98 (1568 rpm) at `cold-start.routine` L11
-///   (5 s after a −7 °C start; Named (cold-start plant, change 4): 99 before, when the catch came
-///   at 0.62 s, now 0.68 s, so the check reads the falling after-start adder 0.08 s later), and
+/// - At the two routine checks that miss their band: 99 (1584 rpm) at `cold-start.routine` L11
+///   (5 s after a −7 °C start), and
 ///   69 (1104 rpm) at `stall.routine` L22 (5 s after the restart; Named (change 4): 70 before,
 ///   the restart caught at the fixed 0.5 s, now 0.42 s into its crank).
 ///   (71, 1136 rpm, before the EDIS E4 branch review: the plant then stalled the engine on its
@@ -208,7 +207,7 @@ fn any1_desired_idle_is_the_roms() {
     assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
     assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
     // The routines up to the check that misses: the text before L11, and before L22.
-    for (file, upto, want) in [("cold-start.routine", "expect running", 98), ("stall.routine", "expect running", 69)] {
+    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 69)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
@@ -380,18 +379,10 @@ fn routine_on_any1(file: &str, passed: usize, failed_lines: &[usize]) {
     assert_eq!(run.failed, failed_lines.len(), "{file}");
 }
 
-/// The warm idle holds, but the restart after a heat soak stalls: L12-L14 fail. Named (cold-start
-/// plant, changes 3 and 4, torque by charge): it passed before. Traced: ANY1 sends no injector
-/// pulse for the first 0.87 s of the restart crank (the same before), while the fuel left in the
-/// ports at the stop fires the engine from 0.33 s; `start` lets go of the key at the catch (250
-/// rpm, 0.54 s), the engine runs on to 490 rpm on that fuel alone, and the module's first opening,
-/// 46 ms on both channels at its crank exit (23 ms on the first start), floods it (λ 0.36-0.5)
-/// and it stalls. With the key held 1.5 s (`key start for 1.5`) it restarts and idles at 1000
-/// rpm. Before, the plant's 80 N·m catch assist carried it through the flood. Open: why the
-/// restart's first opening is 46 ms.
+/// The warm idle the routine expects holds, and the restart after a heat soak idles in band.
 #[test]
 fn routines_any1_hot_restart() {
-    routine_on_any1("hot-restart.routine", 0, &[12, 13, 14]);
+    routine_on_any1("hot-restart.routine", 3, &[]);
 }
 
 /// The EDIS limp-home: SAW wire pulled at idle, 10° from the EDIS, the engine runs on, back.
@@ -400,10 +391,10 @@ fn routines_any1_edis_los() {
     routine_on_any1("edis-los.routine", 10, &[]);
 }
 
-/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 1991 rpm. The ROM's desired idle
-/// then is 1568 rpm (Dsdrpm 98, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
+/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 2059 rpm. The ROM's desired idle
+/// then is 1584 rpm (Dsdrpm 99, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
 /// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11), inside the band: the engine runs
-/// about 420 rpm above the ROM's target at the idle-air duty the ROM commands, so the miss is the
+/// about 470 rpm above the ROM's target at the idle-air duty the ROM commands, so the miss is the
 /// plant's (its idle air and friction when cold), not the ROM's. L16 passes (714 rpm when the
 /// loop closes). Named (cold-start plant, changes 3 and per-charge air): L15 fails, λ 0.93
 /// against Lambse 0.966 as the coolant reaches 80 °C and the loop closes, in a sag from 707 to

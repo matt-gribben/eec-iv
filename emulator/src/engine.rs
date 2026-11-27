@@ -2186,7 +2186,7 @@ impl EngineSim {
         // The film's values for this step, at the coolant.
         let film = match &cfg.fuel_film {
             Some(f) => {
-                let (v, tau, u) = f.at(self.state.ect_c);
+                let (v, tau, u) = f.at(self.state.ect_c, self.state.rpm);
                 FilmNow { v, tau, u }
             }
             // No film: every gram is the next charge's, and a film left from before (the curves

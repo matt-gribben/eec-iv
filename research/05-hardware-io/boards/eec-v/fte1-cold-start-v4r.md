@@ -497,15 +497,18 @@ Still open:
   the full text of [SC], Curtis et al. SAE 961186, Lang 2004 or [CE]'s curves, and a starter's
   torque-speed curve, would replace them. Colechin's warm film (v 0.47, tau 0.57 s at 80 C) is used as
   measured at 0.79 bar; its dependence on manifold pressure and speed is not sourced.
-- ANY1's hot restart after a 60 s soak (hot-restart routine) stalls: the module sends no injector pulse
-  for the first 0.87 s of the restart crank (the same before this step), the fuel left in the ports at the
-  stop fires the engine, `start` lets go of the key at the catch (250 rpm), and the module's first opening
-  at its crank exit, 46 ms on both channels (23 ms on the first start), floods it. With the key held 1.5 s
-  it restarts and idles. Why the restart's first opening is 46 ms is not traced.
-- The warm film's tau is held in seconds at every speed (Colechin, 1000 rpm). On T4J1 the film built at
-  full load and 5500 rpm empties into the charges after a tip-out (lambda 0.09-0.37 for 2 s with the
-  module's fuel cut) and the engine stalls (wot-pull routine L26). Its dependence on speed and load is the
-  open item above.
+- The film's time constant is now held in engine cycles from Colechin's 1000 rpm (engine file
+  `fuel_film_ref_rpm`; Locatelli 2004's reading of Simons' per-cycle retention, 1000-3000 rpm). With it the
+  T4J1 tip-out after the WOT pull and ANY1's hot restart after a 60 s soak both run, as they did before this
+  step. ANY1's hot restart, traced on the way (run, HSO CAM writes from the scheduler at 0x4824-0x4872):
+  after a stall with the key on, the restart's first crank pulse (due after the second PIP, as on a first
+  start) is not sent, and after the eighth PIP one opening of 46 ms (two crank pulses' fuel, 2 x 22.3 ms
+  plus one dead time) goes out; which code holds the first pulse back is not traced. The fuel left in the
+  ports at the stop (nothing sourced takes it away over a hot soak) fires the engine first.
+- Moved with the film in cycles and not traced: VET1 leaves closed loop for one of 300 idle samples;
+  FTE1's exhaust lambda swings 0.004 in closed loop at 2000 rpm against 0.019 before, so the catalyst
+  comparison fails; VET1 at -30 C stalls 1.78 s after starting (not a required temperature); ANY1's
+  cold-start L15 still reads lambda 0.9 as the loop closes.
 - ANY1's first SAW of a crank from rest is 1132.8 us where every later one is 1284 (10 degrees); before
   this step the crank began at 200 rpm and the first was 1284. Which start value sets it is not traced.
 - What gates FTE1's first crank batch near 199 rpm of cranking (sweep above).

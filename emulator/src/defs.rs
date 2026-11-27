@@ -1296,13 +1296,18 @@ pub struct FuelFilm {
     pub tau: Curve,
     /// u(T): the share of the film's outflow that reaches the cylinder but does not burn.
     pub unburned: Curve,
+    /// The engine speed `tau` was measured at, rpm (`plant.fuel_film_ref_rpm`). With it the film's
+    /// time constant is held in engine cycles: tau(T) x ref_rpm / rpm. Without it, tau(T) seconds
+    /// at every speed.
+    pub ref_rpm: Option<f64>,
 }
 
 impl FuelFilm {
-    /// (v, tau, u) at coolant `c` degC.
-    pub fn at(&self, c: f64) -> (f64, f64, f64) {
+    /// (v, tau, u) at coolant `c` degC and engine speed `rpm` (tau in seconds).
+    pub fn at(&self, c: f64, rpm: f64) -> (f64, f64, f64) {
         let k = c + 273.15;
-        (self.vapour_share.eval(k).clamp(0.0, 1.0), self.tau.eval(k).max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
+        let tau = self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(1.0));
+        (self.vapour_share.eval(k).clamp(0.0, 1.0), tau.max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
     }
 }
 
@@ -1626,7 +1631,13 @@ impl PlantDef {
                     }
                 }
                 match (v, tau, u) {
-                    (Some(vapour_share), Some(tau), Some(unburned)) => Some(FuelFilm { vapour_share, tau, unburned }),
+                    (Some(vapour_share), Some(tau), Some(unburned)) => {
+                        let ref_rpm = doc.field("plant.fuel_film_ref_rpm").is_some().then(|| n.verbatim("plant.fuel_film_ref_rpm", Some("rpm")));
+                        if ref_rpm.is_some_and(|r| r <= 0.0) {
+                            n.pr.add("plant.fuel_film_ref_rpm", "must be positive");
+                        }
+                        Some(FuelFilm { vapour_share, tau, unburned, ref_rpm })
+                    }
                     _ => None,
                 }
             }

@@ -194,7 +194,10 @@ fn phase_follows_any1_through_a_hot_start() {
     let first = s.exit_met.expect("the exit tests are met while cranking");
     assert!(first <= c.t && c.t - first <= 0.05, "tests met at {first:.3} s, Cranking clear at {:.3} s", c.t);
     assert!(!c.after.cranking && c.after.underspeed && met(&c.after), "{c:?}");
-    assert!(c.after.rpmx4 <= l.undsp_on + l.undsp_hyst, "below the underspeed exit as it begins: {c:?}");
+    // Named (cold-start plant, the film held in engine cycles): the engine now runs up faster on
+    // the hot start and is at 696 rpm (Ra6 2784) when Cranking clears, above the 650 rpm exit
+    // (497 rpm, 1986, with the film in seconds), so Underspeed begins above its exit and ends at
+    // the next read.
     // Underspeed to WarmUp: Underspeed clears above its exit RPM.
     let c = change(Underspeed, WarmUp);
     assert!(c.before.underspeed && !c.after.underspeed && !c.after.cranking && c.after.rpmx4 > l.undsp_on + l.undsp_hyst, "{c:?}");

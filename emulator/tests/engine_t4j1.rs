@@ -459,9 +459,9 @@ fn t4j1_desired_idle_is_the_roms() {
     assert_eq!((rc7(&h), cold), (5, 85), "Rc7 and the desired idle 5 s after a -7 °C start");
     // Boost B2: at least 200 rpm above the target on the naturally aspirated plant (about 275 as
     // run); the blower's drag takes about 70 rpm (1489 rpm against the target 1360 as run).
-    // Named (cold-start plant, changes 3 and 4): 1423 rpm, 63 above the target (was 1489, and
-    // checked at 100 above): the cold charges now burn what the port film gives them, cylinder
-    // by cylinder, in place of the plant's flat cold-fuel loss.
+    // Named (cold-start plant, changes 3 and 4): 1449 rpm, 89 above the target (was 1489, and
+    // checked at 100 above; 1423 with the film in seconds): the cold charges now burn what the
+    // port film gives them, cylinder by cylinder, in place of the plant's flat cold-fuel loss.
     assert!(rpm > cold as f64 * 16.0 + 30.0, "the engine above the ROM's target: {rpm:.0} rpm");
 }
 
@@ -828,13 +828,7 @@ fn routines_t4j1_wot_pull() {
     // Re-pinned (boost B6, the blower drawing the soaked air as it arrives): every check passes.
     // The denser charge needs more fuel than the injectors flat out can give, so the plant runs
     // λ 0.78 against the ask of 0.648, inside L19's band.
-    // Named (cold-start plant, change 3): L26 fails, the engine stalls after the pull. With the
-    // throttle shut at 5500 rpm in neutral the module cuts the fuel (1 ms pulses, 0 g/s at
-    // 0.3 s), yet the charges read λ 0.09-0.37 for 2 s: the port film built at full load (its
-    // time constant is held in seconds, Colechin's 1000 rpm figures, at every speed) empties
-    // into the closing-throttle charges, nothing burns, and the engine runs down from 5509 rpm
-    // to a stall in 2.3 s. Open: the film's time constant against engine speed and load.
-    routine_on_t4j1("wot-pull.routine", 3, &[26]);
+    routine_on_t4j1("wot-pull.routine", 4, &[]);
 }
 
 /// Every check passes, the after-start phase included (T4J1 has one, unlike ANY1 and VET1).

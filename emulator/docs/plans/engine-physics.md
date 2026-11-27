@@ -256,7 +256,7 @@ f_lambda = mean over all cylinders of mixture_efficiency(charge air / (charge va
 
 - Steady state burns 1 − (1 − v)u of the fuel, so one mechanism gives the crank behaviour and the steady cold loss; `cold_fuel_loss`, `cold_fuel_ref_c` and `warm_fuel_c` are gone.
 - v(T): 1 − X from Colechin 1996 (Aquino X, 30-80 °C, single-spray injector; 0.47 at 80 °C, held above). Warm, the film's outflow burns (u → 0), so the steady mixture is the fuel delivered and only transients see the film. Below 30 °C the values are PLACEHOLDER inside the FTE1 and A9L first-cycle window (close to fitted to those two ROMs).
-- τ(T) in seconds: Colechin 1996, 30-80 °C at 1000 rpm only; PLACEHOLDER below. A film emptying per second against air per revolution makes a slowing engine richer; whether τ should follow air flow is not sourced. Open, seen on T4J1: the film built at full load and 5500 rpm empties into the closing-throttle charges after a tip-out (λ 0.09-0.37 for 2 s) and the warm engine stalls.
+- τ(T): Colechin 1996, 30-80 °C, measured at 1000 rpm only; PLACEHOLDER below 30 °C. The engine file's `fuel_film_ref_rpm` (1000) holds it in engine cycles: τ = τ(T) × 1000 / rpm (INFERENCE from Locatelli 2004, ETH thesis, p. 98 and Fig. 4.21: Simons' measured per-cycle film retention changes little from 1000 to 3000 rpm at high load, so τ in seconds falls about as 1/rpm; applied outside 1000-3000 rpm unsourced). With τ in seconds at every speed the film at 5500 rpm full load held about 1.3 g per port and, after a tip-out, emptied into the closing-throttle charges at λ 0.09-0.37 and stalled T4J1. Without the key, τ(T) seconds at every speed.
 - Torque is per cylinder: each cylinder burns its own latest charge, so a fuel cut on one bank (VET1's half fuel, every other injection) gives half the torque, and a flooded cylinder does not borrow from a lean one.
 - u(T): Darnton 1997's fuel unaccounted for from a −15 °C start on the production EEC-IV strategy taken as (1 − v)u, an upper bound.
 - Sources and readings: `docs/plans/evidence/cold-start/film-sources.md`. An engine file without the three curves has no film: v = 1, every gram burns in the charge it was injected for.
@@ -541,6 +541,7 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 | `cid_rise` | deg | no | Where the camshaft signal (driven when the profile's `driven_hsi` names `cid`) rises, after cylinder 1's compression TDC; it falls 360° later. Without it, 20° (the plant's convention, where the EEC-IV strategies sync on the rise). The 4.6 gives 380: FTE1 re-phases on the fall |
 | `starter_stall_torque` | N*m | with `starter_free_rpm` | The starter's torque at the crank at rest |
 | `starter_free_rpm` | rpm | with `starter_stall_torque` | Engine speed past which the starter gives nothing (its drive overruns) |
+| `fuel_film_ref_rpm` | rpm | with the film curves | The speed `fuel_film_tau` was measured at; the film time constant is held in engine cycles from it |
 | `[plant.fuel_vapour_share]` | curve, degC to 1 | all three film curves or none | v(T) of §4.4 |
 | `[plant.fuel_film_tau]` | curve, degC to s | all three or none | τ(T) of §4.4 |
 | `[plant.fuel_film_unburned]` | curve, degC to 1 | all three or none | u(T) of §4.4 |
