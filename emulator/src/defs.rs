@@ -1297,8 +1297,11 @@ pub struct FuelFilm {
     /// u(T): the share of the film's outflow that reaches the cylinder but does not burn.
     pub unburned: Curve,
     /// The engine speed `tau` was measured at, rpm (`plant.fuel_film_ref_rpm`). With it the film's
-    /// time constant is held in engine cycles: tau(T) x ref_rpm / rpm. Without it, tau(T) seconds
-    /// at every speed.
+    /// time constant is held in engine cycles at and above that speed, tau(T) x ref_rpm / rpm, and
+    /// in seconds below it, tau(T): the per-cycle source covers 1000-3000 rpm, nothing sourced
+    /// stretches the film at cranking or idle speed, and FTE1's own film model keeps its time
+    /// constant in seconds from 700 to 4000 rpm (cold-start-fixes.md F1). Without it, tau(T)
+    /// seconds at every speed.
     pub ref_rpm: Option<f64>,
 }
 
@@ -1306,7 +1309,7 @@ impl FuelFilm {
     /// (v, tau, u) at coolant `c` degC and engine speed `rpm` (tau in seconds).
     pub fn at(&self, c: f64, rpm: f64) -> (f64, f64, f64) {
         let k = c + 273.15;
-        let tau = self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(1.0));
+        let tau = self.tau.eval(k) * self.ref_rpm.map_or(1.0, |r| r / rpm.max(r));
         (self.vapour_share.eval(k).clamp(0.0, 1.0), tau.max(1e-3), self.unburned.eval(k).clamp(0.0, 1.0))
     }
 }
@@ -3048,5 +3051,19 @@ S-A = "x"
         assert_eq!((x, y), (vec![5.0, 7.0, 9.0], vec![2.0, 1.0, 0.0]));
         assert_eq!(invert(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0]), None);
         assert_eq!(invert(&[0.0, 1.0, 2.0], &[4.0, 4.0, 4.0]), None);
+    }
+
+    /// The film's time constant (cold-start-fixes.md F1): in engine cycles from its reference
+    /// speed up (half at twice the speed), in seconds below it (the cranking and idle speeds keep
+    /// tau(T)); without a reference speed, seconds everywhere.
+    #[test]
+    fn the_film_is_held_in_cycles_only_from_its_reference_speed() {
+        let flat = |y: f64| Curve { origin: Origin::Part, label: Label::Inference, x_unit: "K".into(), y_unit: "s".into(), x: vec![243.15, 353.15], y: vec![y, y] };
+        let film = FuelFilm { vapour_share: flat(0.47), tau: flat(0.6), unburned: flat(0.0), ref_rpm: Some(1000.0) };
+        let tau = |rpm: f64| film.at(80.0, rpm).1;
+        assert_eq!((tau(0.0), tau(200.0), tau(800.0), tau(1000.0)), (0.6, 0.6, 0.6, 0.6));
+        assert!((tau(2000.0) - 0.3).abs() < 1e-12 && (tau(5000.0) - 0.12).abs() < 1e-12);
+        let seconds = FuelFilm { ref_rpm: None, ..film.clone() };
+        assert_eq!((seconds.at(80.0, 200.0).1, seconds.at(80.0, 5000.0).1), (0.6, 0.6));
     }
 }
