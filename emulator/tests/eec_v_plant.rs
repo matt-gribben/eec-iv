@@ -416,11 +416,24 @@ fn fte1_closes_a_crank_pulse_longer_than_a_timer_turn() {
     assert!(closed_after, "the long crank pulse closed (HSO pins read through 0x18)");
 }
 
+/// What one free key start showed.
+struct KeyStart {
+    /// The first positive combustion torque, s.
+    fired: Option<f64>,
+    /// The module leaving crank, s.
+    left: Option<f64>,
+    /// The lowest speed in the 3 s after it left, rpm.
+    low: f64,
+    /// The engine running at the end.
+    running: bool,
+    /// Its speed then, rpm.
+    rpm: f64,
+}
+
 /// One free key start (the key held until the engine runs) at coolant `t` °C, followed for
-/// `secs`: (first positive combustion torque, the module leaving crank, the lowest speed in the 3 s
-/// after it left, the engine running at the end, its speed then). FTE1's crank flag is R9b bit 7
-/// (fte1-start-and-pump-v4r.md section 3: set below 50 rpm, cleared after eight PIPs above 225).
-fn fte1_key_start(t: f64, secs: f64) -> Option<(Option<f64>, Option<f64>, f64, bool, f64)> {
+/// `secs`. FTE1's crank flag is R9b bit 7 (fte1-start-and-pump-v4r.md section 3: set below 50 rpm,
+/// cleared after eight PIPs above 225).
+fn fte1_key_start(t: f64, secs: f64) -> Option<KeyStart> {
     let mut s = fte1()?;
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let text = format!("ambient {}\nwarmup 1\nengine-temp {t}\nwait 0.3\n", t.min(20.0));
@@ -446,7 +459,7 @@ fn fte1_key_start(t: f64, secs: f64) -> Option<(Option<f64>, Option<f64>, f64, b
         }
     }
     let e = s.engine().unwrap();
-    Some((fired, left, low, e.mode() == eec_emu::engine::EngineMode::Run, e.state.rpm))
+    Some(KeyStart { fired, left, low, running: e.mode() == eec_emu::engine::EngineMode::Run, rpm: e.state.rpm })
 }
 
 /// Cold-start plant (fte1-cold-start-v4r.md sections 5.2-5.4 and 7): from the key FTE1 starts on
@@ -458,7 +471,7 @@ fn fte1_key_start(t: f64, secs: f64) -> Option<(Option<f64>, Option<f64>, f64, b
 #[test]
 fn fte1_starts_on_combustion_from_the_key() {
     for t in [-30.0, -20.0, -7.0, 0.0, 20.0, 90.0] {
-        let Some((fired, left, low, running, rpm)) = fte1_key_start(t, 6.0) else { return };
+        let Some(KeyStart { fired, left, low, running, rpm }) = fte1_key_start(t, 6.0) else { return };
         eprintln!("{t} °C: combustion from {fired:?} s, crank left at {left:?} s, lowest {low:.0} rpm after, {rpm:.0} rpm at 6 s");
         let (fired, left) = (fired.expect("combustion"), left.expect("the module leaves crank"));
         assert!(fired < left, "{t} °C: it fired ({fired} s) before the module left crank ({left} s)");

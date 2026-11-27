@@ -77,7 +77,13 @@ fn stock_a9l_dyno_edge_trace_from_t0() {
 }
 
 /// Recorded at 614d947 plus the crank gate fix: (edges, FNV-1a hash) for PIP, IDM and SPOUT.
-const GOLDEN: [(usize, u64); 3] = [(1355, 14361000547692163304), (1354, 5327513320362983410), (1355, 2053099999670061872)];
+/// Named (cold-start plant, change 4): the crank spins up from rest on the starter's torque line
+/// (it was 200 RPM from the first crank step) and becomes Run on combustion past the starter's
+/// free speed (it was the 0.5 s gate), so the crank's edges move and seven fewer come in the run.
+/// Was [(1355, 14361000547692163304), (1354, 5327513320362983410), (1355, 2053099999670061872)].
+const GOLDEN: [(usize, u64); 3] = [(1348, 9722376859334651941), (1346, 2678288852555881833), (1347, 16576902852139014403)];
 
-/// Recorded at 9958288 (main's engine code) for the run cranked at t = 0.
-const GOLDEN_T0: [(usize, u64); 3] = [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355, 13612275399909798381)];
+/// Recorded at 9958288 (main's engine code) for the run cranked at t = 0. Named (cold-start plant,
+/// change 4), as `GOLDEN`: was [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355,
+/// 13612275399909798381)].
+const GOLDEN_T0: [(usize, u64); 3] = [(1354, 1206452217230405090), (1352, 6963075298582619967), (1353, 15669970289105380084)];
