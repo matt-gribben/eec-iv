@@ -1,0 +1,609 @@
+# RUTH R3 group B, run 1 (2026-11-27): the exploratory run of tests/ruth_pats.rs before its checks were written.
+# Load (blank keep-alive), 1 s in 0.1 s steps, a warm start with the valid key, 5 s idle; then no transponder:
+# six times key off 3 s, key on 1 s, key start, 3 s in 0.25 s steps. RAM read through the session; nothing written.
+# Columns: R60 (bit 3 immobilised), R62 (bit 5 bus up), state 0x08F4, verdict 0x08F5, answer 0x08F6, starts 0x08F7,
+# T 0x16BE, t0 0x16C8, fault records 0x0A78 (P1260) and 0x0A7A (U1451), 0x08AA, queue head 0x1391 and tail 0x1392,
+# the controller's frames sent / answered / resets / refused, injector pulses ended. Frame lines: chip states, bytes written -> in-frame response.
+Some(Map([("route", Str("module")), ("ledger_route", Str("module")), ("transponder", Str("valid")), ("patches", List([])), ("held", Int(0)), ("module", Map([("queries", Int(0)), ("answer", Null), ("frames", Int(0))]))]))
+load: rpm 0 stalled false R60 00 R62 00 state 0 verdict 00 answer 00 starts 0 T 0000 t0 0000 0A78 0000 0A7A 0000 08AA 00 head 00 tail 00 frames 0 answered 0 resets 0 refused 0 pulses 0
+t1: rpm 0 stalled false R60 5A R62 21 state 0 verdict 00 answer 80 starts 4 T 0035 t0 0084 0A78 2800 0A7A 2800 08AA 04 head FF tail 00 frames 0 answered 0 resets 1 refused 0 pulses 0
+t2: rpm 0 stalled false R60 58 R62 21 state 0 verdict 00 answer 80 starts 4 T 0000 t0 00E1 0A78 2800 0A7A 2800 08AA 04 head FF tail 00 frames 0 answered 0 resets 1 refused 0 pulses 0
+t3: rpm 0 stalled false R60 58 R62 21 state 0 verdict 00 answer 80 starts 4 T 0000 t0 013D 0A78 2800 0A7A 2800 08AA 04 head FF tail 00 frames 0 answered 0 resets 1 refused 0 pulses 0
+t4: rpm 0 stalled false R60 58 R62 21 state 0 verdict 00 answer 80 starts 4 T 0000 t0 0199 0A78 2800 0A7A 2800 08AA 04 head FF tail 00 frames 0 answered 0 resets 1 refused 0 pulses 0
+t5: rpm 0 stalled false R60 58 R62 21 state 3 verdict 00 answer 7F starts 4 T 002E t0 0223 0A78 2800 0A7A 2800 08AA 04 head FF tail 02 frames 1 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+t6: rpm 0 stalled false R60 50 R62 21 state 2 verdict 81 answer 7F starts 0 T 0000 t0 027F 0A78 2800 0A7A 2800 08AA 04 head FF tail 04 frames 2 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+      3055047 [41, 93, 81, 7F] -> [] None
+t7: rpm 0 stalled false R60 50 R62 21 state 2 verdict 81 answer 7F starts 0 T 0000 t0 02D9 0A78 2800 0A7A 2800 08AA 04 head FF tail 04 frames 2 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+      3055047 [41, 93, 81, 7F] -> [] None
+t8: rpm 0 stalled false R60 50 R62 21 state 2 verdict 81 answer 7F starts 0 T 0000 t0 0336 0A78 2800 0A7A 2800 08AA 04 head FF tail 04 frames 2 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+      3055047 [41, 93, 81, 7F] -> [] None
+t9: rpm 0 stalled false R60 50 R62 21 state 2 verdict 81 answer 7F starts 0 T 002D t0 03BF 0A78 2800 0A7A 2800 08AA 04 head FF tail 04 frames 2 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+      3055047 [41, 93, 81, 7F] -> [] None
+t10: rpm 0 stalled false R60 50 R62 21 state 2 verdict 81 answer 7F starts 0 T 002D t0 041C 0A78 2800 0A7A 2800 08AA 04 head FF tail 04 frames 2 answered 1 resets 1 refused 0 pulses 0
+      2788777 [43, 97] -> [7F] Some("pats")
+      3055047 [41, 93, 81, 7F] -> [] None
+Some(Str("finished"))
+started: rpm 1037 stalled false R60 10 R62 21 state 2 verdict 81 answer 7F starts 0 T 0A71 t0 1C8B 0A78 2800 0A7A 2800 08AA 00 head FF tail 10 frames 8 answered 7 resets 1 refused 0 pulses 164
+      8504153 [43, 97] -> [7F] Some("pats")
+     14577148 [43, 97] -> [7F] Some("pats")
+     20641134 [43, 97] -> [7F] Some("pats")
+     26439832 [43, 97] -> [7F] Some("pats")
+     32663856 [43, 97] -> [7F] Some("pats")
+     38657292 [43, 97] -> [7F] Some("pats")
+idle: rpm 1201 stalled false R60 10 R62 21 state 2 verdict 81 answer 7F starts 0 T 1E65 t0 307F 0A78 2800 0A7A 2800 08AA 00 head FF tail 06 frames 13 answered 12 resets 1 refused 0 pulses 440
+     38657292 [43, 97] -> [7F] Some("pats")
+     44595941 [43, 97] -> [7F] Some("pats")
+     50558434 [43, 97] -> [7F] Some("pats")
+     56672830 [43, 97] -> [7F] Some("pats")
+     62632253 [43, 97] -> [7F] Some("pats")
+     68652973 [43, 97] -> [7F] Some("pats")
+Map([("route", Str("module")), ("ledger_route", Str("module")), ("transponder", Str("none")), ("patches", List([])), ("held", Int(0)), ("module", Map([("queries", Int(12)), ("answer", Int(127)), ("frames", Int(13))]))])
+Some(Str("finished"))
+cycle 0 on: rpm 0 stalled false R60 50 R62 21 state 3 verdict 81 answer 01 starts 1 T 002F t0 0424 0A78 2800 0A7A 2800 08AA 04 head FF tail 02 frames 24 answered 23 resets 3 refused 0 pulses 440
+     77015370 [43, 97] -> [01] Some("pats")
+     77294660 [43, 97] -> [01] Some("pats")
+     77563793 [43, 97] -> [01] Some("pats")
+     77834610 [43, 97] -> [01] Some("pats")
+     78119146 [43, 97] -> [01] Some("pats")
+     78389635 [43, 97] -> [01] Some("pats")
+Some(Str("finished")) None
+cycle 0 +0: rpm 991 stalled false R60 10 R62 21 state 3 verdict 81 answer 01 starts 1 T 01F5 t0 0919 0A78 2800 0A7A 2800 08AA 00 head FF tail 0A frames 48 answered 47 resets 3 refused 0 pulses 473
+     83940858 [43, 97] -> [01] Some("pats")
+     84324307 [43, 97] -> [01] Some("pats")
+     84690113 [43, 97] -> [01] Some("pats")
+     85076419 [43, 97] -> [01] Some("pats")
+     85431286 [43, 97] -> [01] Some("pats")
+     85804554 [43, 97] -> [01] Some("pats")
+cycle 0 +1: rpm 1095 stalled false R60 10 R62 21 state 3 verdict 81 answer 01 starts 1 T 02F2 t0 0A16 0A78 2800 0A7A 2800 08AA 00 head FF tail 12 frames 52 answered 51 resets 3 refused 0 pulses 485
+     85431286 [43, 97] -> [01] Some("pats")
+     85804554 [43, 97] -> [01] Some("pats")
+     86165527 [43, 97] -> [01] Some("pats")
+     86538509 [43, 97] -> [01] Some("pats")
+     86902830 [43, 97] -> [01] Some("pats")
+     87287204 [43, 97] -> [01] Some("pats")
+cycle 0 +2: rpm 999 stalled false R60 10 R62 21 state 3 verdict 81 answer 01 starts 1 T 03F2 t0 0B16 0A78 2800 0A7A 2800 08AA 00 head FF tail 06 frames 56 answered 55 resets 3 refused 0 pulses 497
+     86902830 [43, 97] -> [01] Some("pats")
+     87287204 [43, 97] -> [01] Some("pats")
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+cycle 0 +3: rpm 892 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 04EF t0 0C13 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +4: rpm 439 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 05E7 t0 0D0B 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +5: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 002D t0 0E1B 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +6: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 0000 t0 0F02 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +7: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 0000 t0 1016 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +8: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 0000 t0 1101 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +9: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 002E t0 121A 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +10: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 0000 t0 1305 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+cycle 0 +11: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 1 T 002F t0 141F 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0A frames 58 answered 56 resets 3 refused 0 pulses 504
+     87655874 [43, 97] -> [01] Some("pats")
+     88043080 [43, 97] -> [01] Some("pats")
+     88409570 [43, 97] -> [01] Some("pats")
+     88792681 [43, 97] -> [01] Some("pats")
+     89154502 [43, 97] -> [01] Some("pats")
+     89538651 [41, 93, 01, 01] -> [] None
+pulses in cycle 0: 64
+Some(Str("finished"))
+cycle 1 on: rpm 0 stalled false R60 50 R62 21 state 3 verdict 01 answer 01 starts 2 T 002E t0 0423 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 69 answered 67 resets 5 refused 0 pulses 504
+    107013258 [43, 97] -> [01] Some("pats")
+    107293406 [43, 97] -> [01] Some("pats")
+    107561579 [43, 97] -> [01] Some("pats")
+    107832776 [43, 97] -> [01] Some("pats")
+    108117649 [43, 97] -> [01] Some("pats")
+    108387086 [43, 97] -> [01] Some("pats")
+Some(Str("finished")) None
+cycle 1 +0: rpm 943 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 2 T 01B4 t0 0936 0A78 8020 0A7A 2800 08AA 00 head FF tail 0E frames 95 answered 93 resets 5 refused 0 pulses 536
+    114488527 [43, 97] -> [01] Some("pats")
+    114883299 [43, 97] -> [01] Some("pats")
+    115249877 [43, 97] -> [01] Some("pats")
+    115623326 [43, 97] -> [01] Some("pats")
+    115979984 [43, 97] -> [01] Some("pats")
+    116353543 [43, 97] -> [01] Some("pats")
+cycle 1 +1: rpm 1084 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 2 T 02AF t0 0A31 0A78 8020 0A7A 2800 08AA 00 head FF tail 02 frames 99 answered 97 resets 5 refused 0 pulses 548
+    115979984 [43, 97] -> [01] Some("pats")
+    116353543 [43, 97] -> [01] Some("pats")
+    116707685 [43, 97] -> [01] Some("pats")
+    117088604 [43, 97] -> [01] Some("pats")
+    117449226 [43, 97] -> [01] Some("pats")
+    117831029 [43, 97] -> [01] Some("pats")
+cycle 1 +2: rpm 995 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 2 T 03B0 t0 0B32 0A78 8020 0A7A 2800 08AA 00 head FF tail 0A frames 103 answered 101 resets 5 refused 0 pulses 560
+    117449226 [43, 97] -> [01] Some("pats")
+    117831029 [43, 97] -> [01] Some("pats")
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+cycle 1 +3: rpm 921 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 04AD t0 0C2F 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +4: rpm 504 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 05E3 t0 0D65 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +5: rpm 1 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0000 t0 0E49 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +6: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0030 t0 0F5F 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +7: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0000 t0 1043 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +8: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0030 t0 115F 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +9: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0000 t0 1248 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +10: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0030 t0 1363 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+cycle 1 +11: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 2 T 0000 t0 144D 0A78 80A0 0A7A 2800 08AA 00 head FF tail 0E frames 105 answered 102 resets 5 refused 0 pulses 568
+    118200358 [43, 97] -> [01] Some("pats")
+    118586247 [43, 97] -> [01] Some("pats")
+    118952789 [43, 97] -> [01] Some("pats")
+    119332032 [43, 97] -> [01] Some("pats")
+    119697906 [43, 97] -> [01] Some("pats")
+    120082765 [41, 93, 01, 01] -> [] None
+pulses in cycle 1: 64
+Some(Str("finished"))
+cycle 2 on: rpm 0 stalled false R60 50 R62 21 state 3 verdict 01 answer 01 starts 3 T 002E t0 0423 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 116 answered 113 resets 7 refused 0 pulses 568
+    137374481 [43, 97] -> [01] Some("pats")
+    137653698 [43, 97] -> [01] Some("pats")
+    137922833 [43, 97] -> [01] Some("pats")
+    138193885 [43, 97] -> [01] Some("pats")
+    138478203 [43, 97] -> [01] Some("pats")
+    138748487 [43, 97] -> [01] Some("pats")
+Some(Str("finished")) None
+cycle 2 +0: rpm 1125 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 3 T 01F6 t0 08EB 0A78 8020 0A7A 2800 08AA 00 head FF tail 08 frames 139 answered 136 resets 7 refused 0 pulses 603
+    144018598 [43, 97] -> [01] Some("pats")
+    144384080 [43, 97] -> [01] Some("pats")
+    144765114 [43, 97] -> [01] Some("pats")
+    145136461 [43, 97] -> [01] Some("pats")
+    145529489 [43, 97] -> [01] Some("pats")
+    145889996 [43, 97] -> [01] Some("pats")
+cycle 2 +1: rpm 1090 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 3 T 02FA t0 09EF 0A78 8020 0A7A 2800 08AA 00 head FF tail 10 frames 143 answered 140 resets 7 refused 0 pulses 615
+    145529489 [43, 97] -> [01] Some("pats")
+    145889996 [43, 97] -> [01] Some("pats")
+    146278969 [43, 97] -> [01] Some("pats")
+    146651804 [43, 97] -> [01] Some("pats")
+    147036819 [43, 97] -> [01] Some("pats")
+    147419133 [43, 97] -> [01] Some("pats")
+cycle 2 +2: rpm 1064 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 3 T 03FE t0 0AF3 0A78 8020 0A7A 2800 08AA 00 head FF tail 04 frames 147 answered 144 resets 7 refused 0 pulses 629
+    147036819 [43, 97] -> [01] Some("pats")
+    147419133 [43, 97] -> [01] Some("pats")
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+cycle 2 +3: rpm 1005 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 04FF t0 0BF4 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +4: rpm 493 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 05FC t0 0CF1 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +5: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 0DD3 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +6: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 0EED 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +7: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0030 t0 1001 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +8: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 10EB 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +9: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 11D4 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +10: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 12F0 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+cycle 2 +11: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 3 T 0000 t0 13DA 0A78 80A0 0A7A 2800 08AA 00 head FF tail 08 frames 149 answered 145 resets 7 refused 0 pulses 634
+    147793797 [43, 97] -> [01] Some("pats")
+    148181430 [43, 97] -> [01] Some("pats")
+    148558124 [43, 97] -> [01] Some("pats")
+    148943819 [43, 97] -> [01] Some("pats")
+    149311618 [43, 97] -> [01] Some("pats")
+    149704859 [41, 93, 01, 01] -> [] None
+pulses in cycle 2: 66
+Some(Str("finished"))
+cycle 3 on: rpm 0 stalled false R60 50 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 0424 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 160 answered 156 resets 9 refused 0 pulses 634
+    167136107 [43, 97] -> [01] Some("pats")
+    167415450 [43, 97] -> [01] Some("pats")
+    167684627 [43, 97] -> [01] Some("pats")
+    167955492 [43, 97] -> [01] Some("pats")
+    168240055 [43, 97] -> [01] Some("pats")
+    168510372 [43, 97] -> [01] Some("pats")
+Some(Str("finished")) None
+cycle 3 +0: rpm 1150 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 4 T 01BA t0 08B0 0A78 8020 0A7A 2800 08AA 00 head FF tail 08 frames 183 answered 179 resets 9 refused 0 pulses 667
+    173784718 [43, 97] -> [01] Some("pats")
+    174168370 [43, 97] -> [01] Some("pats")
+    174536934 [43, 97] -> [01] Some("pats")
+    174939499 [43, 97] -> [01] Some("pats")
+    175303230 [43, 97] -> [01] Some("pats")
+    175692602 [43, 97] -> [01] Some("pats")
+cycle 3 +1: rpm 1097 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 4 T 02BB t0 09B1 0A78 8020 0A7A 2800 08AA 00 head FF tail 10 frames 187 answered 183 resets 9 refused 0 pulses 681
+    175303230 [43, 97] -> [01] Some("pats")
+    175692602 [43, 97] -> [01] Some("pats")
+    176063752 [43, 97] -> [01] Some("pats")
+    176444188 [43, 97] -> [01] Some("pats")
+    176817201 [43, 97] -> [01] Some("pats")
+    177203670 [43, 97] -> [01] Some("pats")
+cycle 3 +2: rpm 1074 stalled false R60 10 R62 21 state 3 verdict 01 answer 01 starts 4 T 03BF t0 0AB5 0A78 8020 0A7A 2800 08AA 00 head FF tail 04 frames 191 answered 187 resets 9 refused 0 pulses 694
+    176817201 [43, 97] -> [01] Some("pats")
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+cycle 3 +3: rpm 938 stalled false R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 04C2 t0 0BB8 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +4: rpm 395 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 05BE t0 0CB4 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +5: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0000 t0 0DC4 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +6: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0000 t0 0ED8 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +7: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 002F t0 0FEE 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +8: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0000 t0 10D7 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +9: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0000 t0 11C2 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +10: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0030 t0 12DE 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+cycle 3 +11: rpm 0 stalled true R60 18 R62 21 state 4 verdict 01 answer 01 starts 4 T 0000 t0 13C7 0A78 80A0 0A7A 2800 08AA 00 head FF tail 06 frames 192 answered 187 resets 9 refused 0 pulses 697
+    177203670 [43, 97] -> [01] Some("pats")
+    177577453 [43, 97] -> [01] Some("pats")
+    177965382 [43, 97] -> [01] Some("pats")
+    178342950 [43, 97] -> [01] Some("pats")
+    178729069 [43, 97] -> [01] Some("pats")
+    179097675 [41, 93, 01, 01] -> [] None
+pulses in cycle 3: 63
+Some(Str("finished"))
+cycle 4 on: rpm 0 stalled false R60 58 R62 21 state 3 verdict 01 answer 01 starts 4 T 002E t0 0424 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 203 answered 198 resets 11 refused 0 pulses 697
+    196778550 [43, 97] -> [01] Some("pats")
+    197059166 [43, 97] -> [01] Some("pats")
+    197328205 [43, 97] -> [01] Some("pats")
+    197599801 [43, 97] -> [01] Some("pats")
+    197883778 [43, 97] -> [01] Some("pats")
+    198155132 [43, 97] -> [01] Some("pats")
+Some(Str("aborted")) None
+cycle 4 +0: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 2D09 0A78 8020 0A7A 2800 08AA 04 head FF tail 10 frames 420 answered 415 resets 11 refused 0 pulses 697
+    258351516 [43, 97] -> [01] Some("pats")
+    258657948 [43, 97] -> [01] Some("pats")
+    258934915 [43, 97] -> [01] Some("pats")
+    259208079 [43, 97] -> [01] Some("pats")
+    259492444 [43, 97] -> [01] Some("pats")
+    259766239 [43, 97] -> [01] Some("pats")
+cycle 4 +1: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 2E25 0A78 8020 0A7A 2800 08AA 04 head FF tail 06 frames 425 answered 420 resets 11 refused 0 pulses 697
+    259766239 [43, 97] -> [01] Some("pats")
+    260051783 [43, 97] -> [01] Some("pats")
+    260326539 [43, 97] -> [01] Some("pats")
+    260600899 [43, 97] -> [01] Some("pats")
+    260886091 [43, 97] -> [01] Some("pats")
+    261160361 [43, 97] -> [01] Some("pats")
+cycle 4 +2: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 2F13 0A78 8020 0A7A 2800 08AA 04 head FF tail 12 frames 431 answered 426 resets 11 refused 0 pulses 697
+    261433245 [43, 97] -> [01] Some("pats")
+    261720608 [43, 97] -> [01] Some("pats")
+    261994328 [43, 97] -> [01] Some("pats")
+    262279159 [43, 97] -> [01] Some("pats")
+    262553258 [43, 97] -> [01] Some("pats")
+    262826329 [43, 97] -> [01] Some("pats")
+cycle 4 +3: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3002 0A78 8020 0A7A 2800 08AA 04 head FF tail 08 frames 436 answered 431 resets 11 refused 0 pulses 697
+    262826329 [43, 97] -> [01] Some("pats")
+    263113782 [43, 97] -> [01] Some("pats")
+    263386936 [43, 97] -> [01] Some("pats")
+    263663541 [43, 97] -> [01] Some("pats")
+    263952425 [43, 97] -> [01] Some("pats")
+    264228953 [43, 97] -> [01] Some("pats")
+cycle 4 +4: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 3124 0A78 8020 0A7A 2800 08AA 04 head FF tail 12 frames 441 answered 436 resets 11 refused 0 pulses 697
+    264228953 [43, 97] -> [01] Some("pats")
+    264532323 [43, 97] -> [01] Some("pats")
+    264809389 [43, 97] -> [01] Some("pats")
+    265086666 [43, 97] -> [01] Some("pats")
+    265375025 [43, 97] -> [01] Some("pats")
+    265652740 [43, 97] -> [01] Some("pats")
+cycle 4 +5: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3215 0A78 8020 0A7A 2800 08AA 04 head FF tail 0A frames 447 answered 442 resets 11 refused 0 pulses 697
+    265932191 [43, 97] -> [01] Some("pats")
+    266220915 [43, 97] -> [01] Some("pats")
+    266497918 [43, 97] -> [01] Some("pats")
+    266786594 [43, 97] -> [01] Some("pats")
+    267064143 [43, 97] -> [01] Some("pats")
+    267343497 [43, 97] -> [01] Some("pats")
+cycle 4 +6: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3306 0A78 8020 0A7A 2800 08AA 04 head FF tail 00 frames 452 answered 447 resets 11 refused 0 pulses 697
+    267343497 [43, 97] -> [01] Some("pats")
+    267632331 [43, 97] -> [01] Some("pats")
+    267909432 [43, 97] -> [01] Some("pats")
+    268186794 [43, 97] -> [01] Some("pats")
+    268475324 [43, 97] -> [01] Some("pats")
+    268756323 [43, 97] -> [01] Some("pats")
+cycle 4 +7: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0030 t0 3427 0A78 8020 0A7A 2800 08AA 04 head FF tail 0A frames 457 answered 452 resets 11 refused 0 pulses 697
+    268756323 [43, 97] -> [01] Some("pats")
+    269044988 [43, 97] -> [01] Some("pats")
+    269322252 [43, 97] -> [01] Some("pats")
+    269599484 [43, 97] -> [01] Some("pats")
+    269886934 [43, 97] -> [01] Some("pats")
+    270167994 [43, 97] -> [01] Some("pats")
+cycle 4 +8: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3515 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 463 answered 458 resets 11 refused 0 pulses 697
+    270438964 [43, 97] -> [01] Some("pats")
+    270734388 [43, 97] -> [01] Some("pats")
+    271005622 [43, 97] -> [01] Some("pats")
+    271288363 [43, 97] -> [01] Some("pats")
+    271561394 [43, 97] -> [01] Some("pats")
+    271833384 [43, 97] -> [01] Some("pats")
+cycle 4 +9: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3601 0A78 8020 0A7A 2800 08AA 04 head FF tail 0C frames 468 answered 463 resets 11 refused 0 pulses 697
+    271833384 [43, 97] -> [01] Some("pats")
+    272115705 [43, 97] -> [01] Some("pats")
+    272387619 [43, 97] -> [01] Some("pats")
+    272658210 [43, 97] -> [01] Some("pats")
+    272943133 [43, 97] -> [01] Some("pats")
+    273214220 [43, 97] -> [01] Some("pats")
+cycle 4 +10: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002E t0 371B 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 473 answered 468 resets 11 refused 0 pulses 697
+    273214220 [43, 97] -> [01] Some("pats")
+    273497475 [43, 97] -> [01] Some("pats")
+    273768402 [43, 97] -> [01] Some("pats")
+    274039782 [43, 97] -> [01] Some("pats")
+    274324431 [43, 97] -> [01] Some("pats")
+    274595884 [43, 97] -> [01] Some("pats")
+cycle 4 +11: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3807 0A78 8020 0A7A 2800 08AA 04 head FF tail 0E frames 479 answered 474 resets 11 refused 0 pulses 697
+    274867753 [43, 97] -> [01] Some("pats")
+    275150376 [43, 97] -> [01] Some("pats")
+    275421386 [43, 97] -> [01] Some("pats")
+    275695678 [43, 97] -> [01] Some("pats")
+    275978322 [43, 97] -> [01] Some("pats")
+    276249566 [43, 97] -> [01] Some("pats")
+pulses in cycle 4: 0
+Some(Str("finished"))
+cycle 5 on: rpm 0 stalled false R60 58 R62 21 state 3 verdict 01 answer 01 starts 4 T 002E t0 0424 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 490 answered 485 resets 13 refused 0 pulses 697
+    280778365 [43, 97] -> [01] Some("pats")
+    281058843 [43, 97] -> [01] Some("pats")
+    281327762 [43, 97] -> [01] Some("pats")
+    281599333 [43, 97] -> [01] Some("pats")
+    281883334 [43, 97] -> [01] Some("pats")
+    282154667 [43, 97] -> [01] Some("pats")
+Some(Str("aborted")) None
+cycle 5 +0: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 2D09 0A78 8020 0A7A 2800 08AA 04 head FF tail 10 frames 707 answered 702 resets 13 refused 0 pulses 697
+    342354032 [43, 97] -> [01] Some("pats")
+    342660047 [43, 97] -> [01] Some("pats")
+    342936747 [43, 97] -> [01] Some("pats")
+    343211144 [43, 97] -> [01] Some("pats")
+    343495499 [43, 97] -> [01] Some("pats")
+    343769620 [43, 97] -> [01] Some("pats")
+cycle 5 +1: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 2E26 0A78 8020 0A7A 2800 08AA 04 head FF tail 06 frames 712 answered 707 resets 13 refused 0 pulses 697
+    343769620 [43, 97] -> [01] Some("pats")
+    344055200 [43, 97] -> [01] Some("pats")
+    344331201 [43, 97] -> [01] Some("pats")
+    344604390 [43, 97] -> [01] Some("pats")
+    344889543 [43, 97] -> [01] Some("pats")
+    345163872 [43, 97] -> [01] Some("pats")
+cycle 5 +2: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 2F14 0A78 8020 0A7A 2800 08AA 04 head FF tail 12 frames 718 answered 713 resets 13 refused 0 pulses 697
+    345436847 [43, 97] -> [01] Some("pats")
+    345724286 [43, 97] -> [01] Some("pats")
+    345998064 [43, 97] -> [01] Some("pats")
+    346282835 [43, 97] -> [01] Some("pats")
+    346556596 [43, 97] -> [01] Some("pats")
+    346830066 [43, 97] -> [01] Some("pats")
+cycle 5 +3: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3003 0A78 8020 0A7A 2800 08AA 04 head FF tail 08 frames 723 answered 718 resets 13 refused 0 pulses 697
+    346830066 [43, 97] -> [01] Some("pats")
+    347116338 [43, 97] -> [01] Some("pats")
+    347390656 [43, 97] -> [01] Some("pats")
+    347666929 [43, 97] -> [01] Some("pats")
+    347955721 [43, 97] -> [01] Some("pats")
+    348232693 [43, 97] -> [01] Some("pats")
+cycle 5 +4: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 3125 0A78 8020 0A7A 2800 08AA 04 head FF tail 12 frames 728 answered 723 resets 13 refused 0 pulses 697
+    348232693 [43, 97] -> [01] Some("pats")
+    348535646 [43, 97] -> [01] Some("pats")
+    348813003 [43, 97] -> [01] Some("pats")
+    349090171 [43, 97] -> [01] Some("pats")
+    349378885 [43, 97] -> [01] Some("pats")
+    349656721 [43, 97] -> [01] Some("pats")
+cycle 5 +5: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3216 0A78 8020 0A7A 2800 08AA 04 head FF tail 0A frames 734 answered 729 resets 13 refused 0 pulses 697
+    349935807 [43, 97] -> [01] Some("pats")
+    350224725 [43, 97] -> [01] Some("pats")
+    350502405 [43, 97] -> [01] Some("pats")
+    350790995 [43, 97] -> [01] Some("pats")
+    351068614 [43, 97] -> [01] Some("pats")
+    351349297 [43, 97] -> [01] Some("pats")
+cycle 5 +6: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3307 0A78 8020 0A7A 2800 08AA 04 head FF tail 00 frames 739 answered 734 resets 13 refused 0 pulses 697
+    351349297 [43, 97] -> [01] Some("pats")
+    351638033 [43, 97] -> [01] Some("pats")
+    351915313 [43, 97] -> [01] Some("pats")
+    352192763 [43, 97] -> [01] Some("pats")
+    352481490 [43, 97] -> [01] Some("pats")
+    352761384 [43, 97] -> [01] Some("pats")
+cycle 5 +7: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0030 t0 3428 0A78 8020 0A7A 2800 08AA 04 head FF tail 0A frames 744 answered 739 resets 13 refused 0 pulses 697
+    352761384 [43, 97] -> [01] Some("pats")
+    353050219 [43, 97] -> [01] Some("pats")
+    353327748 [43, 97] -> [01] Some("pats")
+    353605217 [43, 97] -> [01] Some("pats")
+    353893961 [43, 97] -> [01] Some("pats")
+    354174695 [43, 97] -> [01] Some("pats")
+cycle 5 +8: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3516 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 750 answered 745 resets 13 refused 0 pulses 697
+    354446507 [43, 97] -> [01] Some("pats")
+    354741687 [43, 97] -> [01] Some("pats")
+    355013390 [43, 97] -> [01] Some("pats")
+    355295654 [43, 97] -> [01] Some("pats")
+    355569072 [43, 97] -> [01] Some("pats")
+    355840765 [43, 97] -> [01] Some("pats")
+cycle 5 +9: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3602 0A78 8020 0A7A 2800 08AA 04 head FF tail 0C frames 755 answered 750 resets 13 refused 0 pulses 697
+    355840765 [43, 97] -> [01] Some("pats")
+    356123707 [43, 97] -> [01] Some("pats")
+    356394996 [43, 97] -> [01] Some("pats")
+    356666765 [43, 97] -> [01] Some("pats")
+    356952743 [43, 97] -> [01] Some("pats")
+    357223803 [43, 97] -> [01] Some("pats")
+cycle 5 +10: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 002F t0 371D 0A78 8020 0A7A 2800 08AA 04 head FF tail 02 frames 760 answered 755 resets 13 refused 0 pulses 697
+    357223803 [43, 97] -> [01] Some("pats")
+    357507122 [43, 97] -> [01] Some("pats")
+    357778112 [43, 97] -> [01] Some("pats")
+    358049659 [43, 97] -> [01] Some("pats")
+    358334232 [43, 97] -> [01] Some("pats")
+    358605757 [43, 97] -> [01] Some("pats")
+cycle 5 +11: rpm 0 stalled false R60 18 R62 21 state 3 verdict 01 answer 01 starts 4 T 0000 t0 3808 0A78 8020 0A7A 2800 08AA 04 head FF tail 0E frames 766 answered 761 resets 13 refused 0 pulses 697
+    358877572 [43, 97] -> [01] Some("pats")
+    359160412 [43, 97] -> [01] Some("pats")
+    359431611 [43, 97] -> [01] Some("pats")
+    359706119 [43, 97] -> [01] Some("pats")
+    359988926 [43, 97] -> [01] Some("pats")
+    360260242 [43, 97] -> [01] Some("pats")
+pulses in cycle 5: 0

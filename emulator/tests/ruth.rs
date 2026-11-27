@@ -87,21 +87,19 @@ fn ruth_profile_reads_its_supply_and_its_spark_stage() {
     assert!(e.ignition.saw_restart && e.inputs.ego_inverted);
 }
 
-/// A warm start with no RPM hold: the PATS route of the profile lets RUTH fuel; it sends the
+/// A warm start with no RPM hold: the PATS module of the profile answers and RUTH fuels; it sends the
 /// multi-spark code while cranking, then multi-spark SAWs the plant's EDIS-6 accepts, idles on
 /// its own, and closes the loop on its HEGOs near lambda 1.
 #[test]
 fn ruth_starts_idles_and_closes_the_loop() {
     let Some(mut s) = ruth() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    // Route (c) with the valid key: the switch byte and the balance word laid as host patches,
-    // which is a PATS-delete tune (the real condition this test runs under: the immobiliser is
-    // switched off in the calibration). Route (d), the PATS module emulated over the EBC, is the
-    // target (ruth-full-build.md R3).
+    // Route (d) with the valid key (R3): the PATS module on the SCP bus answers RUTH's query and
+    // RUTH's own code authorises; nothing is patched or held (tests/ruth_pats.rs has the routes).
     let info = s.execute(Command::Info).unwrap();
     let pats = info.get("pats").expect("pats");
-    assert_eq!(pats.get("route").and_then(Value::as_str), Some("switch"), "{pats:?}");
-    assert!(matches!(pats.get("patches"), Some(Value::List(p)) if !p.is_empty()), "{pats:?}");
+    assert_eq!(pats.get("route").and_then(Value::as_str), Some("module"), "{pats:?}");
+    assert!(matches!(pats.get("patches"), Some(Value::List(p)) if p.is_empty()), "{pats:?}");
     let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n";
     let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
@@ -142,8 +140,7 @@ fn ruth_lookups_over_its_range_match_their_declarations() {
     use eec_emu::tables::Width;
     let Some(mut s) = ruth() else { return };
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-    // The definition as the session matched it at load (PATS route (c) then lays host patches,
-    // which a fresh identity walk of the bus would see).
+    // The definition as the session matched it at load.
     let def = eec_emu::tables::definition_for(common::library(), &s.cpu().unwrap().bus).expect("RUTH's definition at load");
     let segments = [
         ("ambient -7\nengine-temp -7\nwarmup 10\nstart\nwait 120\nwarmup 1\n", 200.0),
