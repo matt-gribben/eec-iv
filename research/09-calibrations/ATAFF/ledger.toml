@@ -12315,6 +12315,75 @@ label = "FACT"
 field_labels = { name = "INFERENCE" }
 src   = "r2-transmission.md section 6.1: cleared at 9:6670, set at 9:6678, by the path 1:36F4 selects"
 
+# ------------------------------------------------------------------- RUTH full build R3
+# The immobiliser's state, traced in research/05-hardware-io/ataff-definition/r3-ebc-pats.md (group B).
+
+[ram.pats_state]
+name  = "PATS state"
+addr  = "0x08F4"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: 0 at every boot with PATS on (8:23AC), 3 once the first query window has passed with no decided answer (0:4883), 2 authorised (0:4831, 0:48C7), 1 authorised with the link lost or PATS off (0:4826, 0:47DF), 4 immobilised (0:4862); in keep-alive memory"
+
+[ram.pats_verdict]
+name  = "PATS verdict sent on the bus"
+addr  = "0x08F5"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: 0x81 on authorising (0:4823), 0x01 on immobilising (0:48BA); sent with 0x08F6 in message 0x24 (descriptor 1:7F33 = 8C 02 41 93 21 F5 08)"
+
+[ram.pats_answer]
+name  = "PATS module answer"
+addr  = "0x08F6"
+width = "byte"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: 0x80 at boot (8:2384) and by 0:495F, then the in-frame response byte of the query when it is 00, 01 or 7F (callback 0:35BE-35D3, bus-controller register 0x00)"
+
+[ram.pats_starts]
+name  = "PATS starts without a valid key"
+addr  = "0x08F7"
+width = "byte"
+signed = false
+scale = 1
+unit  = "starts"
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: each boot with PATS on counts it up while it is below 4 and lets the engine fuel; at 4 the boot leaves R60 bit 3 set (8:2394-23A8); authorising clears it (0:485C); a keep-alive loss sets it to 4 (0:4802). Run 3: 1, 2, 3, 4 over four starts with no valid answer, no fuel on the fifth"
+
+[ram.pats_fault_theft]
+name  = "Fault record: PATS, key not accepted"
+addr  = "0x0A78"
+width = "word"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: set through 8:7A23 at 0:48B3 when the answer is 00, or 01 past the timeout; its code word 1:7B52 = 0x1260 (P1260), from 1:79DA + (record - 0x0900)"
+
+[ram.pats_fault_link]
+name  = "Fault record: PATS, no answer"
+addr  = "0x0A7A"
+width = "word"
+signed = false
+scale = 1
+unit  = ""
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: set through 8:7A23 at 0:48AA when the answer is still 0x80 past the timeout, and at 0:494B after three sends of the query that no answer completed; its code word 1:7B54 = 0xD451 (U1451)"
+
 [signals]
 pip  = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: PIP on HSI0, 6 per cycle (0:28D5-0:2A24)" }
 cid  = { pin = "hsi:6", display = "CID", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: one level re-phases Rcc to 6, the other to 3 (0:27E5-0:283F); the name is INFERENCE" }
@@ -12361,12 +12430,21 @@ saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-
 [machine]
 states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md section f: RUTH selects the 18 MHz clock tables (INFERENCE, strong); 18 MHz / 3" }
 
+[machine.scp]
+controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md sections 2 and 3: RUTH drives a bus controller through 0x0F00-0x0F03 (helper 0:5A1D, the transmit builder 0:4D68, the receive poll 0:4E4E) and takes it as present when its register 0x54 reads 02 (0:496F-497F); the registers and their use match CDAN4's (S-PATS section 3.4). That the chip is the 81C66's EBC is INFERENCE (research/05-hardware-io/boards/eec-v/chipset.md: EBC in the companion window)" }
+interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 3: the handler of the controller's events is the priority-17 vector (8:2032 -> 8:20C7 -> 0:31C7), unmasked by 0:49DB (mask byte 0x08 = 06) once the probe passes" }
+
 [profile]
-capabilities = ["definition", "bench", "engine", "pats"]
+capabilities = ["definition", "bench", "engine", "pats", "key_cycle"]
+kam          = { v = ["0x0800..0x0AFF"], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: the boot clears 0x34-0x7C1 less two gaps, 0x1000-0x17EB and 0x0D00-0x0EFF (8:2145-2194) and nothing in 0x0800-0x0CFF; the three signature bytes 0x0886, 0x08C7 and 0x0A7C guard the pages of Rd8, Rda and Rdc (8:265B-2694). That the board keeps exactly these pages powered is a hardware fact not in the ROM. research/05-hardware-io/ataff-definition/r3-ebc-pats.md run 3: with this range kept the start counter 0x08F7 and the fault records carry over key-off" }
 
 [profile.pats]
-route       = { v = "switch", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): the calibration byte 1:2067 arms the immobiliser. With a valid key the session lays 1:2067 = 00 and the checksum balance as host patches: a PATS-delete tune, the real condition this route stands for (AGENTS.md simulation rule), under which the immobiliser code does not run. It stays until route (d), the PATS module emulated over the EBC so the unmodified ROM checks the key, is built (emulator/docs/plans/ruth-full-build.md, R3)" }
+route       = { v = "module", label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5, route (d): the unmodified ROM sends its query (message 0x26, descriptor 1:7F3A = 8E 52 43 97 00 91 BE 35) through the bus controller and judges the in-frame response itself (callback 0:35BE, task 0:47D3). The session only puts the PATS module on the bus. Route (c), the PATS-delete tune below, stays selectable (set_pats_route switch)" }
 immobilised = "ram.pats_immobilised"
+query       = { v = [67, 151], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 4: the two bytes descriptor 1:7F3A writes to the transmit buffer (registers 0x0E and 0x0F, 0:4D9D-4DD0). INFERENCE for their meaning: an SAE J1850 function read (type 3, an in-frame response of data from one node) of function 0x97, which Ford's CDAN2 book names ANTI_THEFT_STATUS (S-PATS section 3.2)" }
+ok          = { v = 127, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: the only answer that authorises (0:483C-4859)" }
+wrong       = { v = 0, label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: FACT that the answer 00 immobilises at once, in state 0 or 3, with P1260 (0:4895-48B8). INFERENCE that it is what the module sends for a key it refuses (CDAN2's P1260 'theft', S-PATS section 3.2); how long a real module takes to read a key before it says so is UNKNOWN (outside the ROM), so the module here refuses from the first query" }
+none        = { v = 1, label = "INFERENCE", src = "PLACEHOLDER for the key state, FACT for the code path. research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: the answer 01 leaves the query repeating (state 0 to 3) and immobilises with P1260 once the engine has run 0x400 counts (1 s) above underspeed (0:4867-48A4). That a module with no transponder to read answers 01 (not yet decided) is weak INFERENCE: what a real module sends then, and when, is outside the ROM. A module that does not answer at all gives U1451 by the same timer (0:486C-48AF)" }
 switch      = "scalar.pats_enable"
-off         = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c): 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB)" }
+off         = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c), the PATS-delete tune: 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB). Laid as host patches only when a session chooses route switch" }
 balance     = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum loop 8:7E43, research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1), inside the FF fill 1:8766-9FFF that no census entry names; that nothing reads it is INFERENCE" }

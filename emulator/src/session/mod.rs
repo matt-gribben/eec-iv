@@ -358,6 +358,8 @@ pub struct Session {
     /// The key's transponder (EEC-V V4d): kept across loads, read when the PATS route is laid
     /// (load and reset; route (b)'s hold follows a change at once).
     transponder: crate::power::Transponder,
+    /// The PATS route chosen in place of the ledger's (`set_pats_route`); a load drops it.
+    pats_route: Option<crate::ledger::PatsRoute>,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -580,6 +582,7 @@ impl Session {
             Command::SetLsi { model } => self.set_lsi(model),
             Command::StopHlosWrites { on } => self.stop_hlos_writes(on).map_err(String::from),
             Command::SetTransponder { transponder } => self.set_transponder(transponder),
+            Command::SetPatsRoute { route } => self.set_pats_route(route),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
             Command::Inputs => Ok(self.inputs()),
@@ -855,6 +858,7 @@ impl Session {
         after_power(&mut st);
         // The image and its machine replace the old ones together.
         self.loaded = Some(Loaded { image, state: st });
+        self.pats_route = None;
         self.lay_pats_route();
         self.snapshots.clear();
         self.restarts += 1;
@@ -875,6 +879,8 @@ impl Session {
                 x.set_lsi_model(old.lsi_model());
             }
             x.hlos.writes_stopped = old.hlos.writes_stopped;
+            // The bus controller and the nodes on its bus are the machine's too.
+            x.scp = old.scp.as_deref().map(|c| Box::new(c.rebuilt()));
         }
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
@@ -984,9 +990,13 @@ impl Session {
 
     /// Lays the strategy's PATS route for the key's transponder (`[profile.pats]`, eec-v.md §3.7):
     /// with a valid key, route (c)'s switch and its checksum balance as host patches, route (b)'s
-    /// held RAM; with none or a wrong key, nothing, and the strategy's own logic decides. Called
-    /// at load and reset (the patches were cleared with the machine), and when the transponder
-    /// changes (route (b) follows at once; route (c)'s patch is laid or lifted at once too).
+    /// held RAM; with none or a wrong key, nothing, and the strategy's own logic decides. Route
+    /// (d) changes nothing in the module: the PATS module is a node on the machine's SCP bus,
+    /// which answers the strategy's query for whatever key is in the lock (it is on the bus under
+    /// every route of a profile that describes it). Called at load and reset (the patches were
+    /// cleared with the machine), and when the transponder or the route changes (route (b)
+    /// follows at once; route (c)'s patch is laid or lifted at once too; the module answers the
+    /// next query for the new key).
     // Gate: CONSUMERS[pats] "session pats route".
     fn lay_pats_route(&mut self) {
         self.lift_patches();
@@ -996,11 +1006,14 @@ impl Session {
         st.pats_hold.clear();
         let Some(l) = loaded.image.ledger.as_ref().filter(|l| l.profile.has(Capability::Pats)) else { return };
         let Some(p) = l.profile.pats.as_ref() else { return };
+        if let (Some(m), Some(c)) = (p.module.as_ref(), st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut())) {
+            c.set_node(m.node(self.transponder));
+        }
         if self.transponder != crate::power::Transponder::Valid {
             return;
         }
-        match p.route {
-            crate::ledger::PatsRoute::Variant => {}
+        match self.pats_route.unwrap_or(p.route) {
+            crate::ledger::PatsRoute::Variant | crate::ledger::PatsRoute::Module => {}
             crate::ledger::PatsRoute::State => st.pats_hold = l.machine.pats_state.iter().map(|w| w.at).collect(),
             crate::ledger::PatsRoute::Switch => {
                 let Some(off) = p.off else { return };
@@ -1072,16 +1085,52 @@ impl Session {
         r
     }
 
-    /// The `pats` field of `info`: the route, the transponder and what is laid.
+    /// The loaded strategy's PATS profile, with the capability.
+    fn pats_profile(&self) -> Option<&crate::ledger::PatsProfile> {
+        self.image()?.ledger.as_ref().filter(|l| l.profile.has(Capability::Pats))?.profile.pats.as_ref()
+    }
+
+    /// The `pats` field of `info`: the route in use (and the ledger's, where a session chose
+    /// another), the transponder, what is laid and, for a profile with a PATS module, the queries
+    /// the strategy has sent it and its last answer.
     fn pats_value(&self) -> Value {
-        let (img, st) = (self.img(), self.st());
-        let route = img.ledger.as_ref().filter(|l| l.profile.has(Capability::Pats)).and_then(|l| l.profile.pats.as_ref()).map(|p| p.route.name());
-        map([
+        let st = self.st();
+        let profile = self.pats_profile();
+        let route = profile.map(|p| self.pats_route.unwrap_or(p.route).name());
+        let mut fields = vec![
             ("route", route.into()),
+            ("ledger_route", profile.map(|p| p.route.name()).into()),
             ("transponder", self.transponder.name().into()),
             ("patches", Value::List(st.host_patches.iter().map(|p| map([("addr", p.at.to_string().into()), ("old", (p.old as u64).into()), ("new", (p.new as u64).into())])).collect())),
             ("held", st.pats_hold.len().into()),
-        ])
+        ];
+        if let (Some(m), Some(c)) = (profile.and_then(|p| p.module.as_ref()), st.cpu.bus.x65.as_deref().and_then(|x| x.scp.as_deref())) {
+            let queries: Vec<&crate::scp::Sent> = c.log.iter().filter(|s| s.bytes.starts_with(&m.query)).collect();
+            let answer: Value = queries.last().and_then(|s| s.reply.first()).map(|&b| u64::from(b)).into();
+            fields.push(("module", map([("queries", queries.len().into()), ("answer", answer), ("frames", c.frames.into())])));
+        }
+        Value::Map(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    }
+
+    /// The `set_pats_route` command: the route in place of the ledger's, one its profile has the
+    /// data for; `None` is the ledger's again.
+    pub(super) fn set_pats_route(&mut self, route: Option<crate::ledger::PatsRoute>) -> Response {
+        use crate::ledger::PatsRoute;
+        let p = self.pats_profile().ok_or("No immobiliser profile for this strategy")?;
+        let has_bus = self.st().cpu.bus.x65.as_deref().is_some_and(|x| x.scp.is_some());
+        let state = self.image().and_then(|i| i.ledger.as_ref()).is_some_and(|l| !l.machine.pats_state.is_empty());
+        let ok = match route {
+            None => true,
+            Some(r) if r == p.route => true,
+            Some(PatsRoute::Switch) => p.off.is_some(),
+            Some(PatsRoute::Module) => p.module.is_some() && has_bus,
+            Some(PatsRoute::State) => state,
+            Some(PatsRoute::Variant) => false,
+        };
+        check(ok, || format!("the strategy's [profile.pats] has no data for route {:?}", route.map_or("ledger", PatsRoute::name)))?;
+        self.pats_route = route;
+        self.lay_pats_route();
+        Ok(self.pats_value())
     }
 
     /// The `set_transponder` command: the key's transponder from now on, the route laid again.

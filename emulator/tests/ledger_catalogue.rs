@@ -110,10 +110,10 @@ fn catalogue_ledgers_load() {
         assert!(l.signature.as_ref().is_some_and(|s| s.key == l.key), "{}", l.source);
         // RUTH's (ATAFF) carries its definitions since EEC-V V3 and its engine profile since it
         // runs on the engine plant; FTE1's (CDAN4-1ade4466) its engine profile since EEC-V V4b;
-        // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (c, c and b); the others are stubs.
+        // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (d since R3, c and b); the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
         let want: &[&str] = match l.strategy.as_str() {
-            "ATAFF" => &["definition", "bench", "engine", "pats"],
+            "ATAFF" => &["definition", "bench", "engine", "pats", "key_cycle"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.
@@ -360,6 +360,9 @@ fn stubs_change_no_gate() {
         // name them.
         let list = if matches!(c, Capability::Engine | Capability::Bench) {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CDAN4-1ade4466 (CDAN4-1ade4466), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
+        } else if c == Capability::KeyCycle {
+            // RUTH keeps its PATS start counter in keep-alive memory (R3), so it declares key_cycle.
+            "not 50a1cbf8 (VET1), 58665f2f (ANY1), ATAFF (ATAFF), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         } else {
             "not 50a1cbf8 (VET1), 58665f2f (ANY1), CZAW0-e708e5b1 (T4J1), GHAJ0 (ANTI) or GUFB (A9L) ("
         };

@@ -492,6 +492,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("transponder.Valid", "Valid key\nA key paired with this ECU: the strategy's PATS route is laid, so it runs."),
     ("transponder.Valid.switch", "Valid key\nThis calibration's immobiliser is switched off, as in a tune: the strategy does not check the key."),
     ("transponder.Valid.state", "Valid key\nThe strategy's key-accepted state is held in its memory: it does not check the key."),
+    ("transponder.Valid.module", "Valid key\nThe PATS module answers the strategy's query with its key-accepted code: the strategy's own code authorises the start."),
+    ("transponder.None.module", "No transponder\nThe PATS module has no key code to accept: the strategy's own code immobilises the engine."),
+    ("transponder.Wrong.module", "Wrong key\nThe PATS module refuses the key: the strategy's own code immobilises the engine."),
     ("transponder.None", "No transponder\nNo answer from the key: no route is laid and the strategy immobilises itself."),
     ("transponder.Wrong", "Wrong key\nA key not paired with this ECU: no route is laid and the strategy immobilises itself."),
     // emulator/ui/src/panels/engine.rs
@@ -1600,7 +1603,7 @@ mod tests {
         // The phase strip's badges, by key.
         keys.extend(crate::phase_strip::BADGES.iter().map(|b| b.1.to_string()));
         keys.extend(crate::key_switch::TRANSPONDERS.iter().map(|t| format!("transponder.{}", t.1)));
-        for route in [eec_emu::ledger::PatsRoute::Variant, eec_emu::ledger::PatsRoute::State, eec_emu::ledger::PatsRoute::Switch] {
+        for route in [eec_emu::ledger::PatsRoute::Variant, eec_emu::ledger::PatsRoute::State, eec_emu::ledger::PatsRoute::Switch, eec_emu::ledger::PatsRoute::Module] {
             keys.extend(crate::key_switch::TRANSPONDERS.iter().map(|t| crate::key_switch::transponder_key(t.1, Some(route))));
         }
         // The DUCE's lamp in the Vehicle header and its fault switch (V4e).

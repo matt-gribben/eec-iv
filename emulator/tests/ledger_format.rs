@@ -2310,7 +2310,7 @@ fn pats_obd_hlos_are_capabilities() {
     assert_eq!((p.route, p.immobilised.as_ref().map(|r| r.id.as_str()), p.off.map(|o| (o.switch.addr, o.value))), (PatsRoute::Switch, Some("cranking"), Some((0x9449, 0))));
     refused(&caps("\"pats\""), "capability.pats", "pats needs [profile.pats]");
     refused(&pats("route = { v = \"switch\", label = \"FACT\", src = \"x\" }"), "capability.pats", "profile.pats.immobilised");
-    refused(&pats("route = { v = \"teleport\", label = \"FACT\", src = \"x\" }"), "profile.pats.route", "\"variant\", \"state\" or \"switch\"");
+    refused(&pats("route = { v = \"teleport\", label = \"FACT\", src = \"x\" }"), "profile.pats.route", "\"variant\", \"state\", \"switch\" or \"module\"");
     refused(&pats("route = { v = \"state\", label = \"FACT\", src = \"x\" }\nimmobilised = \"ram.cranking\""), "capability.pats", "machine.pats_state exactly when");
     let state = format!(
         "{}\n[machine]\npats_state = {{ v = [\"ram.cranking=0\"], label = \"INFERENCE\", src = \"x\" }}\n",
@@ -2319,6 +2319,30 @@ fn pats_obd_hlos_are_capabilities() {
     assert_eq!(parse(&state).unwrap_or_else(|r| panic!("{r:?}")).profile.pats.map(|p| p.route), Some(PatsRoute::State));
     refused(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }\noff = { v = 0, label = \"FACT\", src = \"x\" }"), "profile.pats", "go with route \"switch\"");
     refused(&pats("route = { v = \"switch\", label = \"FACT\", src = \"x\" }\nimmobilised = \"ram.ect\"\nswitch = \"scalar.hphidres\"\noff = { v = 0, label = \"FACT\", src = \"x\" }"), "profile.pats.immobilised", "ram.ect is not a flag");
+    // Route module (RUTH R3): the query's bytes, the accepted answer and the machine's bus
+    // controller (an 8065's); the answers for the other keys and the delete tune's switch are
+    // optional.
+    let module = |keys: &str, machine: &str| {
+        let section = format!("route = {{ v = \"module\", label = \"FACT\", src = \"x\" }}\nimmobilised = \"ram.cranking\"\n{keys}");
+        edit(&format!("{}\n{machine}", pats(&section)), "family = \"EEC-IV\"", "family = \"EEC-V\"")
+    };
+    let keys = "query = { v = [67, 151], label = \"FACT\", src = \"x\" }\nok = { v = 127, label = \"FACT\", src = \"x\" }\nwrong = { v = 0, label = \"INFERENCE\", src = \"x\" }\n";
+    let scp = "[machine.scp]\ncontroller = { v = \"ebc\", label = \"INFERENCE\", src = \"x\" }\ninterrupt = { v = 17, label = \"FACT\", src = \"x\" }\n";
+    let l = parse(&module(keys, scp)).unwrap_or_else(|r| panic!("{r:?}"));
+    let p = l.profile.pats.as_ref().expect("pats");
+    assert_eq!((p.route, p.module.clone()), (PatsRoute::Module, Some(eec_emu::ledger::PatsModule { query: vec![0x43, 0x97], ok: 0x7F, wrong: Some(0), none: None })));
+    assert_eq!(l.machine.scp, Some(eec_emu::scp::ScpProfile { interrupt: 17, bit_rate: 41_600 }));
+    let node = |key| p.module.as_ref().unwrap().node(key).answers[0].reply.clone();
+    use eec_emu::power::Transponder;
+    assert_eq!((node(Transponder::Valid), node(Transponder::Wrong), node(Transponder::None)), (vec![0x7F], vec![0], vec![]), "no `none` answer: the module is silent");
+    refused(&module(keys, ""), "capability.pats", "[machine.scp]");
+    refused(&module("ok = { v = 127, label = \"FACT\", src = \"x\" }\n", scp), "capability.pats", "profile.pats.query");
+    refused(&module(&keys.replace("[67, 151]", "[67, 300]"), scp), "profile.pats.query", "1 to 8 bytes");
+    refused(&module(&format!("{keys}off = {{ v = 0, label = \"FACT\", src = \"x\" }}\n"), scp), "profile.pats", "switch (a byte scalar with an address) and off come together");
+    refused(&module(keys, &scp.replace("ebc", "other")), "machine.scp.controller", "ebc");
+    refused(&pats("route = { v = \"variant\", label = \"FACT\", src = \"x\" }\nok = { v = 127, label = \"FACT\", src = \"x\" }"), "profile.pats", "go with route \"module\"");
+    // An 8061 has no companion bus controller.
+    refused(&format!("{}\n{scp}", text()), "machine.scp", "an 8065's");
 }
 
 /// V4a: a member may give its file's bank order (a dump whose order detection cannot find);

@@ -807,11 +807,15 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 
   | Key | Form | Required | Notes |
   |---|---|---|---|
-  | `route` | field, `v` = `"variant"`, `"state"` or `"switch"` | yes | (a) a variant with PATS switched off; (b) the "PATS OK" state held in RAM, the writes in `[machine] pats_state`; (c) a calibration or code switch |
-  | `immobilised` | mapping line, `ram.<id>` | with `state` and `switch` | the strategy's own immobilised flag (RUTH R60 bit 3, NGIC9 R9E.b6) |
-  | `switch` | mapping line, a byte `scalar.<id>` with an address | with `switch` | the switch byte |
-  | `off` | field, 0-255 | with `switch` | the value that turns PATS off |
-  | `balance` | field, an address | no, only with `switch` | the checksum word rebalanced after the poke |
+  | `route` | field, `v` = `"variant"`, `"state"`, `"switch"` or `"module"` | yes | (a) a variant with PATS switched off; (b) the "PATS OK" state held in RAM, the writes in `[machine] pats_state`; (c) a calibration or code switch; (d) the PATS module on the SCP bus (RUTH R3) |
+  | `immobilised` | mapping line, `ram.<id>` | with `state`, `switch` and `module` | the strategy's own immobilised flag (RUTH R60 bit 3, NGIC9 R9E.b6) |
+  | `switch` | mapping line, a byte `scalar.<id>` with an address | with `switch`; allowed with `module` | the switch byte |
+  | `off` | field, 0-255 | with `switch`; with `module` exactly when `switch` is given | the value that turns PATS off |
+  | `balance` | field, an address | no, only with `switch` and `off` | the checksum word rebalanced after the poke |
+  | `query` | field, `v` = array of 1-8 bytes (decimal) | with `module` | the bytes the strategy's query frame starts with, as it writes them to the bus controller (RUTH `[67, 151]`, 43 97) |
+  | `ok` | field, 0-255 | with `module` | the module's in-frame response for a valid key (RUTH 127, 0x7F) |
+  | `wrong` | field, 0-255 | no, only with `module` | its response for a wrong key; absent: no answer |
+  | `none` | field, 0-255 | no, only with `module` | its response with no transponder; absent: no answer |
 
   `[machine] pats_state` is given exactly when the route is `state`.
 
@@ -824,8 +828,19 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
   before each instruction while the module is powered. With `none` or `wrong` nothing is laid and
   the strategy's own logic runs; a change takes effect at once (a route (c) strategy reads its
   switch at power-up, so Reset to see it). `info` gives `pats`: the route, the transponder, the
-  patches and the number of held writes. Ledgers: RUTH (ATAFF) and NGIC9 route `switch`, RZAU1
-  route `state`. The `[plant] pats_*` keys of §4.16 are refused since V4d, with where they went.
+  patches and the number of held writes. Ledgers: RUTH (ATAFF) route `module`, NGIC9 route
+  `switch`, RZAU1 route `state`.
+
+  Route (d), `module` (RUTH full build R3), changes nothing in the engine computer: it needs
+  `[machine.scp]` (§4.18, `[machine]`), and the session puts the PATS module on that bus as a node
+  (`ledger::PatsModule::node`, `scp::Node`) that answers a frame starting with `query` in-frame:
+  `ok` for a valid key, `wrong` or `none` for the other two, and nothing where that key is absent.
+  The strategy's own code sends the query and judges the answer, with every key. `info`'s `pats`
+  adds `module` (`queries` sent, the last `answer`, `frames`) and `ledger_route`. A `module`
+  profile may also give `switch`, `off` and `balance`: the PATS-delete tune, which a session
+  chooses with `set_pats_route` (`switch`; `ledger` goes back; a load drops the choice). It is
+  then laid as route (c) is, with a valid key. `set_pats_route` refuses a route the profile has
+  no data for. The `[plant] pats_*` keys of §4.16 are refused since V4d, with where they went.
 
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
@@ -1244,6 +1259,14 @@ strategy's own listing, not a choice. Keys of an item:
       (at most 16), each through a `[ram]` entry so each write keeps that entry's label and source:
       a bit entry takes 0 or 1, a byte or word entry a value that fits; an entry below 0x24 (the
       8065's SFRs, whose writes have side effects) is refused (V4d);
+    - `[machine.scp]` (RUTH R3): the SCP bus controller in the companion window, a section:
+      `controller` (field, `v` = `"ebc"`, the one chip modelled: `scp.rs` holds its registers as
+      traced from the strategies' code, r3-ebc-pats.md), `interrupt` (field, 0-39, the 8065
+      source its INT line raises; default 17, the external INT pin) and `bit_rate` (field,
+      1,000-1,000,000 bits per second; default 41,600). The machine's map must have the companion
+      window. Without the section the window stays silent (reads 0x00), as before, and the
+      strategy's probe of the chip fails. With it the probe passes and the strategy unmasks the
+      interrupt itself. An EEC-IV catalogue entry refuses it;
     - `device_select` (automatics T2): device data words whose channel a select register picks,
       `v` an array (1-8) of `"0xHHHH select 0xHHHH codes 0xNN ..."`: the even data word, the
       select register (both in a `device` window of the machine's map) and each channel's select
@@ -1621,7 +1644,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `bench` | `[bench]` every key of §4.15 but the two optional ones; signals `bp`, `occ`, `fpm` and every `occ_outputs` and `koeo_ad_counts` signal; every `koeo_hsi_low` signal on an `hsi` pin, and `idm` on an `hsi` pin with `koeo_idm_half_period_states`; every `occ_outputs` signal and the `fpm_follows` signal on an `lso`, `bidi`, `dco`, port, `dev` or `reg` pin (the bench reads them through `Pin::output_on`); `fpm` and `fpm_follows` both or neither | session `plant bench`; UI Vehicle: Bench; `eec-run --a9l-koeo` (also needs `self_test`) | refused / segment disabled | `No engine profile for this strategy` (ui-polish §1.1 groups Bench under the engine profile) |
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key but the optional ones (`injector_cylinders`, with one entry per injector when present; `maf_zero_flow_counts`; `tar_counts` and `sccs_counts`, each exactly with its signal; `nds_neutral_counts` and `nds_in_gear_counts`, exactly with signal `nds`; `selector`, `edis_from`, `idm_inverted`); signals `pip`, `idm`, `vss`, `bp` on `hsi` pins; the spark signal `output` names (by name or alias) on an `hso` pin; `inj1`… on `hso` pins; `isc` on an `lso`, `hso` or `dco` pin; `evr` on an `lso` or `dco` pin; `am1` and `am2` (both or neither) on `lso`, `bidi` or `port_out` pins; `vcal`, `vpwr`, `maf`, `tp`, `ect`, `act`, `ego1`, `evp` (and `tar`, `sccs`, `ego2`, `nds` when present) on `ad` pins; every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every required role of §4.17 (the optional `clflg`, and `egosss` with `egocl1`, when present) and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
-| `pats` | `[profile.pats]` (§4.12): a `route`; `immobilised` for `state` and `switch`; `switch` and `off` for `switch`; `[machine] pats_state` exactly for `state` | V4d: the route, the PATS lamp and the key's transponder input | no route applied | `No immobiliser profile for this strategy` |
+| `pats` | `[profile.pats]` (§4.12): a `route`; `immobilised` for `state`, `switch` and `module`; `switch` and `off` for `switch`; `query`, `ok` and `[machine.scp]` for `module`; `[machine] pats_state` exactly for `state` | V4d: the route, the PATS lamp and the key's transponder input | no route applied | `No immobiliser profile for this strategy` |
 | `obd` | `[self_test] code_table` and `stored_codes` (with `stored_layout`, `code_format`; §4.14) | V4f: session `stored_codes` (eec-bench too) and the Codes section's Stored row; not the self-test profile: an EEC-V strategy declares it without one | no Stored row, `stored_codes` refused | `No stored-code table for this strategy` |
 | `hlos` | the DUCE and HLOS window in the machine's map (the default map has it; an `mmio` map must keep it) | V4e: the HLOS lamps (Vehicle header and Dashboard) and the "HLOS writes stopped" fault (session `stop_hlos_writes`, routine `fault hlos-writes on|off`, eec-bench, the Vehicle switch). The plant's limp-home idle and pulse width are the DUCE's own and need no capability | no HLOS lamp, no fault | `No limp-home profile for this strategy` |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |

@@ -757,6 +757,9 @@ pub struct Ext65 {
     pub int_pin: bool,
     /// The DUCE's HLOS countdown (D15, V2g).
     pub hlos: Hlos,
+    /// The SCP bus controller in the companion window, where the machine has one
+    /// (`[machine.scp]`); without it the window is silent.
+    pub scp: Option<Box<crate::scp::Controller>>,
     /// 0x1B bit 6: the last reset was a watchdog reset (FACT: HWREF Table 6-14). A read of 0x1B
     /// clears it (FACT: HWREF §6-5.17.3).
     pub watchdog_reset_flag: bool,
@@ -829,6 +832,7 @@ impl Ext65 {
             ad: Ad65::default(),
             int_pin: true,
             hlos: Hlos::default(),
+            scp: None,
             watchdog_reset_flag: false,
             watchdog_running: false,
             watchdog_count: 0,
@@ -862,6 +866,11 @@ impl Ext65 {
         // kept).
         self.cam = Cam65::default();
         self.hlos.reset();
+        // The bus controller shares the module's reset (INFERENCE: the strategy configures it
+        // again after every reset).
+        if let Some(c) = self.scp.as_deref_mut() {
+            c.reset();
+        }
         self.hsi.fifo.clear();
         self.hsi.hold = None;
         self.ad.immediate.busy = 0;
@@ -947,6 +956,12 @@ impl Ext65 {
             c.advance(periph.states, periph.states_per_second, &mut int);
             if int != 0 {
                 self.irq.raise(17);
+            }
+        }
+        // The bus controller's INT line reaches the source its profile names.
+        if let Some(c) = self.scp.as_deref_mut() {
+            if c.advance(states as u64) {
+                self.irq.raise(c.profile().interrupt);
             }
         }
         self.hsi_drain(periph);
@@ -1297,6 +1312,10 @@ impl Bus {
                         if let Some(v) = self.periph.cart.as_deref_mut().and_then(|c| c.cpu_read(addr)) {
                             return v;
                         }
+                        // So does a bus controller, for its ports.
+                        if let Some(v) = self.x65m().scp.as_deref_mut().and_then(|c| c.cpu_read(addr - COMPANION_WINDOW.start())) {
+                            return v;
+                        }
                     }
                     let sps = self.periph.states_per_second;
                     let x = self.x65m();
@@ -1390,8 +1409,14 @@ impl Bus {
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
             0x0400..=0x1FFF if self.x65().windows.at(addr).is_some() => {
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
-                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::Companion) && self.periph.cart.as_deref_mut().is_some_and(|c| c.cpu_write(addr, v)) {
-                    return;
+                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::Companion) {
+                    if self.periph.cart.as_deref_mut().is_some_and(|c| c.cpu_write(addr, v)) {
+                        return;
+                    }
+                    let sps = self.periph.states_per_second;
+                    if self.x65m().scp.as_deref_mut().is_some_and(|c| c.cpu_write(addr - COMPANION_WINDOW.start(), v, sps)) {
+                        return;
+                    }
                 }
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&addr) {
                     let x = self.x65m();
@@ -1467,6 +1492,7 @@ impl Bus {
             0x0024..=0x03FF => self.mem[addr as usize],
             0x0400..=0x1FFF => match self.x65().windows.at(addr) {
                 Some(w) if w.kind == WindowKind::Companion && self.periph.cart.as_deref().and_then(|c| c.peek(addr)).is_some() => self.periph.cart.as_deref().and_then(|c| c.peek(addr)).expect("checked"),
+                Some(w) if w.kind == WindowKind::Companion && self.x65().scp.as_deref().and_then(|c| c.peek(addr - COMPANION_WINDOW.start())).is_some() => self.x65().scp.as_deref().and_then(|c| c.peek(addr - COMPANION_WINDOW.start())).expect("checked"),
                 Some(w) => self.capture_read(addr, false).map_or_else(|| self.window_peek(addr, (w.kind, w.fill)), |v| v as u8),
                 None => self.mem[addr as usize],
             },
