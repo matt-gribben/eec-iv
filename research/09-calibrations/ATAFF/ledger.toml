@@ -909,12 +909,12 @@ src       = "trace-3.md §11 (9:3795: non-zero reads 1:6ADA (10 columns) and 1:6
 
 [function.f_2088]
 addr       = "1:0x2088"
-name       = "Curve vs TP-air ratio (task 51)"
+name       = "EGR flow correction vs barometric pressure"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
+x_name     = "Barometric pressure word / 0x3BC"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -923,8 +923,8 @@ y_decimals = 0
 reference  = [[65535, 65533], [44973, 54289], [36700, 49042], [26214, 41448], [13107, 29308], [5243, 18537], [2621, 13106], [1311, 9322], [262, 4668], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G2; listing 9:6892-9:6A75, 0:7330-0:737C; call sites 9:6a26 (census.tsv row 1:2088, 10 pairs, X falls to the type minimum); input R34 = 0x089A x 256 / 0x3BC (9:6A12-9:6A22)"
-note         = "Y x Y(1:4A6C) -> 0x1332 (9:6A26-9:6A49), which feeds the filter 0x133C (0:7330-0:737C). Role not traced."
+src          = "trace-1.md G2; listing 9:6892-9:6A75, 0:7330-0:737C; call sites 9:6a26 (census.tsv row 1:2088, 10 pairs, X falls to the type minimum); input R34 = 0x089A x 256 / 0x3BC (9:6A12-9:6A22); r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:4A6C) x 2 -> 0x1332, the EGR mass flow measured by the pressure feedback sensor (9:6A26-9:6A49); 0x1332 feeds the EGR rate bytes 0x133D/0x133C (0:7330-0:737C). Y is close to 256 x sqrt(X), an orifice-flow pressure correction (INFERENCE). Gate: R7C bit 4 clear, the pressure word 0x1336 above 0 and the timer test on 0x1754 against 1:261E (9:6A00-9:6A10). Not reached in any run: the feedback A/D word 0x036C stays at 0x8000, so 0x1336 never rises; the plant needs the EGR pressure feedback input."
 
 [function.hego_delay_mult]
 addr       = "1:0x20B0"
@@ -969,7 +969,7 @@ note       = "X in A/D counts: the 8065 converter's 10-bit result sits left-just
 
 [function.f_2162]
 addr       = "1:0x2162"
-name       = "Load term"
+name       = "Adaptive fuel cell row vs load"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -977,18 +977,18 @@ y_signed   = false
 x_name     = "Load"
 x_scale    = "1/32768"
 x_unit     = ""
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/256"
+y_unit     = "row"
+y_decimals = 2
 reference  = [[65535, 1792], [26214, 1792], [16384, 1024], [9830, 768], [6554, 512], [3277, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G1; listing 0:9A09-0:9A93; call sites 0:9a6e (census.tsv row 1:2162, 7 pairs, X falls to the type minimum); input 0x1314, written 8:2EC9 and 8:5952: air per event 0x0170 (or 0x019A) / 1:3004; 32768 = 1.0 as in A9L"
-note         = "Used when 1:263C = 0 (it is): (Y + 0x80 + R24) high byte -> 0x1235 (0:9A68-0:9A8F). Role not traced. The census name 'Load term to 0x1235'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md G1; listing 0:9A09-0:9A93; call sites 0:9a6e (census.tsv row 1:2162, 7 pairs, X falls to the type minimum); input 0x1314, written 8:2EC9 and 8:5952: air per event 0x0170 (or 0x019A) / 1:3004; 32768 = 1.0 as in A9L; r2-fuel-air.md section 6 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Row of the adaptive fuel cell: (Y + 0x80 + a random byte from the generator at 0x035A, 0:9A09-0:9A15) high byte -> 0x1235 (0:9A6E-0:9A8F); Y itself -> 0x0362. The cell is row x 10 + column in the keep-alive table at 0x0B00 and in the sign table 1:2DE1 (0:9B73-0:9BA2). Used when 1:263C = 0 (it is). At closed-loop idle (0x0286 = 1) the row is 8 and the column is the idle state 0x0287 instead (0:9A19-0:9A4C). Run 1: 905 lookups, X 0 to 32761."
 
 [function.f_2182]
 addr       = "1:0x2182"
-name       = "RPM term"
+name       = "Adaptive fuel cell column vs RPM"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -996,18 +996,18 @@ y_signed   = false
 x_name     = "RPM"
 x_scale    = "1/4"
 x_unit     = "rpm"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/256"
+y_unit     = "column"
+y_decimals = 2
 reference  = [[65535, 2304], [24000, 2304], [12000, 1536], [4000, 512], [3200, 256], [2800, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G1; listing 0:9A09-0:9A93; call sites 0:9a4e (census.tsv row 1:2182, 7 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "(Y + 0x80 + R25) high byte -> 0x1234, Y -> 0x0360 (0:9A4E-0:9A93). Role not traced. The census name 'RPM term to 0x1234'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md G1; listing 0:9A09-0:9A93; call sites 0:9a4e (census.tsv row 1:2182, 7 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 6 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Column of the adaptive fuel cell: (Y + 0x80 + a random byte) high byte -> 0x1234, Y -> 0x0360 (0:9A4E-0:9A64, 0:9A93). The cell is row x 10 + column in the keep-alive table at 0x0B00 (0:9B73-0:9BA2). Run 1: 905 lookups, X 0 to 25641 (6410 rpm)."
 
 [function.f_219e]
 addr       = "1:0x219E"
-name       = "Air term"
+name       = "Adaptive fuel cell row vs air per event (alternative)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -1020,9 +1020,9 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 1792], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G1; listing 0:9A68-0:9A8F; call sites 0:9a79 (census.tsv row 1:219e, 2 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Used instead of 1:2162 when 1:263C is non-zero (00 here) (0:9A79). Role not traced. The census name 'Air term to 0x1235'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md G1; listing 0:9A68-0:9A8F; call sites 0:9a79 (census.tsv row 1:219e, 2 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 6 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Replaces 1:2162 as the adaptive cell row when 1:263C is non-zero (0:9A68-0:9A79). 1:263C = 00 in RUTH, so this calibration never reads it (FACT; not reached in any run)."
 
 [function.tf_time_scale]
 addr       = "1:0x21BE"
@@ -1045,22 +1045,22 @@ note         = "Y << 4: rows of 1:2930 and 1:2980 (8:5A91-8:5A9B) and columns of
 
 [function.f_21cc]
 addr       = "1:0x21CC"
-name       = "Time row scaler"
+name       = "After-start table row vs time since start"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since start"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = "1/16"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 112], [2040, 112], [480, 96], [224, 80], [32, 32], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F4; listing 9:79AA-9:79BE; call sites 9:79aa (census.tsv row 1:21cc, 6 pairs, X falls to the type minimum); input 0x173A (timer word)"
-note         = "Low byte as the 4.4 row of 1:363E (9:79AA-9:79B3). The census name 'Time row scaler of 1:363E' and input 'Timer 0x173A'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F4; listing 9:79AA-9:79BE; call sites 9:79aa (census.tsv row 1:21cc, 6 pairs, X falls to the type minimum); input 0x173A (timer word); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Low byte = the 4.4 row of the after-start table 1:363E (9:79AA-9:79B3). X = 0x173A, a word timer of the table at 1:8394 on the 1/8 s base that runs while R5F bit 7 (crank) is clear (tools/r2_timers.py; run 2: 80 counts per 10 s). Run 1: 1774 lookups, X 0 to 1632."
 
 [function.hego_load_scale]
 addr       = "1:0x21E8"
@@ -1184,16 +1184,16 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
-y_scale    = 1
-y_unit     = ""
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
 y_decimals = 0
 reference  = [[127, 0], [80, 0], [50, 23], [35, 23], [246, 63], [128, 63]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:8139-0:8281; call sites 0:81aa (census.tsv row 1:2262, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "Summed with 1:2282 (ACT), 1:4158 and 1:4B82 into R44, limited to 1:48CA = 63 (0:81AA-0:8207). Used when R72 bit 2 is clear; 1:2272 otherwise. Same role as GUFB function.idle_rpm_ect; Y scale not traced."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:8139-0:8281; call sites 0:81aa (census.tsv row 1:2262, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Summed with 1:2282 (ACT), 1:4158 and 1:4B82 into R44, limited to 1:48CA = 63, then the start adders (0:81AA-0:8281) -> 0x10A5. The desired idle is 0x10A2 / 16 + 0x10A5 x 16 in rpm x 2 (0:8418-0:8460), so one count is 8 rpm; the base 0x10A2 = 1:520A = 0x5AA0 is 725 rpm at rpm x 32. Run 3: 0x10A5 = 2, engine at 748 rpm. Used when R72 bit 2 is clear. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.idle_rpm_ect_b]
 addr       = "1:0x2272"
@@ -1203,16 +1203,16 @@ width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
-y_scale    = 1
-y_unit     = ""
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = 8
+y_unit     = "rpm"
 y_decimals = 0
 reference  = [[127, 0], [80, 0], [50, 23], [35, 23], [246, 63], [128, 63]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:81B3-0:81C9, 8:BA40-8:BA9F; call sites 0:81c0 (census.tsv row 1:2272, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "Replaces 1:2262 when R72 bit 2 is set (0:81B3-0:81C9). R72 bit 2 is set from the counter word 0x08A4 at 8:BA83-8:BA9F (role not traced)."
+src          = "trace-1.md D1; listing 0:81B3-0:81C9, 8:BA40-8:BA9F; call sites 0:81c0 (census.tsv row 1:2272, 6 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Replaces 1:2262 when R72 bit 2 is set (0:81B3-0:81C9); the same flag picks the base 1:520C = 800 rpm and the set B fuel curves. R72 bit 2 is set at 8:BA83-8:BA9F while the keep-alive word 0x08A4 holds a non-zero high byte that is the complement of its low byte; 8:BA63-8:BA7C then counts the low byte up and the high byte down until the pair ends at FF/00. 0x08A4 is 0 in every run, so set B is not reached. What first loads the pair is open (no store of a non-zero pair was found in this pass). ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.idle_rpm_act]
 addr       = "1:0x2282"
@@ -1235,22 +1235,22 @@ note         = "Added to the ECT adder (0:81CC-0:81D5); flat 0 here. Same role a
 
 [function.hego_delay_mult2]
 addr       = "1:0x2290"
-name       = "HEGO delay multiplier vs untraced input"
+name       = "HEGO delay multiplier vs inferred exhaust temperature"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Delay input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Inferred exhaust temperature"
+x_scale    = "1/8"
+x_unit     = "°F"
 y_scale    = "1/64"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[32767, 64], [32768, 64]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md B2; listing 8:5864-8:5883; call sites 8:586e (census.tsv row 1:2290, 2 pairs, X falls to the type minimum); input 0x1152 (signed word), writer not traced"
-note         = "R28 = delay cell x Y >> 6 (8:586E-8:5880); flat 64 (x 1.0) here. The census name 'HEGO delay multiplier vs input 0x1152'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md B2; listing 8:5864-8:5883; call sites 8:586e (census.tsv row 1:2290, 2 pairs, X falls to the type minimum); input 0x1152 (signed word), written 0:9094; r2-fuel-air.md section 9 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "R28 = delay cell x Y >> 6 (8:586E-8:5880); flat 64 (x 1.0) here. X = 0x1152, written at 0:9094 by the temperature model (r2-fuel-air.md section 7); it reads as an inferred exhaust temperature in 1/8 °F (INFERENCE). Run 1: X 7483 to 10623."
 
 [function.maf]
 addr       = "1:0x22A8"
@@ -1313,98 +1313,98 @@ note         = "Columns of 1:33C6/1:3416 (9:7058) and 1:363E (9:799E). The censu
 
 [function.t54_fn_239c]
 addr       = "1:0x239C"
-name       = "Task 54 byte pair (first set, low byte)"
+name       = "Intake runner weight after release vs time"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since the command changed"
+x_scale    = "1/1024"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 0], [307, 0], [205, 128], [0, 128]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:239c; called at 8:ea3e; 4 pairs read from the image to the X minimum"
-note       = "8:EA3E (R45 bit 1 clear): low byte of Y to [0x1653] (8:EA69); its partner 1:23E0 fills [0x1654] and [0x15C2]. Role: not traced yet. Input: R2A set in 8:E98F (not traced). The census input 'R2A at 8:EA3E'."
+field_labels = {  }
+src        = "trace-2.md section 5; census row 1:239c; called at 8:ea3e; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 10 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "Low byte of Y -> 0x1653 and 0x1654 while the command bit is clear (8:EA3B-8:EA6D). X = the 1/1024 s timer 0x16C4, restarted when the command changes (8:E9ED). Y: 128 up to 205 counts after the change, 0 from 307. 0x1653/0x1654 weight the spark adders of 0:8C9F-0:8D26. Run 1: 82 lookups, X 34 to 5238. The task at 8:E98F is the intake runner control: R44 bit 7 (0x1143) is the open request, R45 bit 1 (0x1140) the command, and 8:F013 copies the command to bit 3 of the output image R9C (1:2358 = 00: set = commanded). In the runs the monitor state 0x15C4 = 2 (from 0x1141 bit 6) forces the command on from the first throttle opening; the plant gives no runner feedback."
 
 [function.t54_fn_23b0]
 addr       = "1:0x23B0"
-name       = "Task 54 byte pair (second set, low byte)"
+name       = "Intake runner weight after actuation vs time"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since the command changed"
+x_scale    = "1/1024"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 128], [154, 128], [0, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:23b0; called at 8:ea51; 3 pairs read from the image to the X minimum"
-note       = "8:EA51 (R45 bit 1 set): low byte of Y to [0x1653]. Role: not traced yet. Input: as 1:239C. The census input 'R2A at 8:EA51'."
+field_labels = {  }
+src        = "trace-2.md section 5; census row 1:23b0; called at 8:ea51; 3 pairs read from the image to the X minimum; r2-fuel-air.md section 10 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "Low byte of Y -> 0x1653 and 0x1654 while the command bit is set (8:EA51): 0 at the change, 128 from 154 counts. Not reached: with the monitor state 0x15C0 = 2 the task writes 0x80 to both without a lookup (8:EA1C-8:EA25). The task at 8:E98F is the intake runner control: R44 bit 7 (0x1143) is the open request, R45 bit 1 (0x1140) the command, and 8:F013 copies the command to bit 3 of the output image R9C (1:2358 = 00: set = commanded). In the runs the monitor state 0x15C4 = 2 (from 0x1141 bit 6) forces the command on from the first throttle opening; the plant gives no runner feedback."
 
 [function.t54_tp_limit]
 addr       = "1:0x23C4"
-name       = "Task 54 TP limits from untraced input"
+name       = "Intake runner opening: TP threshold vs RPM"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "RPM (with rate term)"
+x_scale    = "1/4"
+x_unit     = "rpm"
 y_scale    = 1
 y_unit     = "A/D counts"
 y_decimals = 0
 reference  = [[65535, 11200], [20000, 11200], [14000, 12800], [13100, 19200], [12800, 65472], [0, 65472]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:23c4; called at 8:eb6c,8:eb77; 6 pairs read from the image to the X minimum"
-note       = "Two calls: 8:EB6C (X = R28 + [Rf2+C]) to [0x15BC], 8:EB77 (X = R28) to [0x15BA]; both compared with TP above closed R7B, setting or clearing R44 bit 7 (8:EB82-EBA0). Role: not traced yet. Input: R28 = [0x15BE] (stored 8:EB5E); R46 = R28 + [Rf2+C]. The census name 'Task 54 TP limits from word 0x15BE' and input 'Word R28/R46 at 8:EB6C'."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 5; census row 1:23c4; called at 8:eb6c,8:eb77; 6 pairs read from the image to the X minimum; r2-fuel-air.md section 10 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "Two calls: X = R28 + 1:2354 (100 rpm) -> 0x15BC, X = R28 -> 0x15BA; R28 = RPM plus a rate term (8:EB21-8:EB5E), stored 0x15BE. TP above closed over Y sets the open request R44 bit 7; it clears when TP is below both the 0x15BC value and Y - 1:234E (8:EB82-8:EBA0). Y is 65472 (never) up to 3200 rpm, 19200 at 3275, 12800 at 3500 and 11200 from 5000: the runners open from about 3275 rpm at enough throttle. Run 4: bit 7 clear at 2500 rpm, set at 3600 and 4500 rpm with TP 0x6C62. The task at 8:E98F is the intake runner control: R44 bit 7 (0x1143) is the open request, R45 bit 1 (0x1140) the command, and 8:F013 copies the command to bit 3 of the output image R9C (1:2358 = 00: set = commanded). In the runs the monitor state 0x15C4 = 2 (from 0x1141 bit 6) forces the command on from the first throttle opening; the plant gives no runner feedback."
 
 [function.t54_fn_23e0]
 addr       = "1:0x23E0"
-name       = "Task 54 byte pair (first set, high byte)"
+name       = "Intake runner fuel word after release vs time"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since the command changed"
+x_scale    = "1/1024"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 32768], [359, 32768], [307, 42599], [0, 49152]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:23e0; called at 8:ea48; 4 pairs read from the image to the X minimum"
-note       = "8:EA48: Y to [0x15C2]; its low byte to [0x1654]. Role: not traced yet. Input: as 1:239C. The census input 'R2A at 8:EA48'."
+field_labels = {  }
+src        = "trace-2.md section 5; census row 1:23e0; called at 8:ea48; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 10 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "Y -> 0x15C2 while the command bit is clear (8:EA48-8:EA62): 49152 at the change, 32768 from 359 counts. 0x15C2 is read by the fuel routine at 8:59EE. Run 1: 82 lookups. The task at 8:E98F is the intake runner control: R44 bit 7 (0x1143) is the open request, R45 bit 1 (0x1140) the command, and 8:F013 copies the command to bit 3 of the output image R9C (1:2358 = 00: set = commanded). In the runs the monitor state 0x15C4 = 2 (from 0x1141 bit 6) forces the command on from the first throttle opening; the plant gives no runner feedback."
 
 [function.t54_fn_23f8]
 addr       = "1:0x23F8"
-name       = "Task 54 byte pair (second set, high byte)"
+name       = "Intake runner fuel word after actuation vs time"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since the command changed"
+x_scale    = "1/1024"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 49152], [338, 49152], [185, 44237], [0, 32768]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:23f8; called at 8:ea5b; 4 pairs read from the image to the X minimum"
-note       = "8:EA5B: Y to [0x15C2] and [0x1654]. Role: not traced yet. Input: as 1:239C. The census input 'R2A at 8:EA5B'."
+field_labels = {  }
+src        = "trace-2.md section 5; census row 1:23f8; called at 8:ea5b; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 10 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "Y -> 0x15C2 while the command bit is set (8:EA5B): 32768 at the change, 49152 from 338 counts. Not reached, as 1:23B0. The task at 8:E98F is the intake runner control: R44 bit 7 (0x1143) is the open request, R45 bit 1 (0x1140) the command, and 8:F013 copies the command to bit 3 of the output image R9C (1:2358 = 00: set = commanded). In the runs the monitor state 0x15C4 = 2 (from 0x1141 bit 6) forces the command on from the first throttle opening; the plant gives no runner feedback."
 
 [function.act_density]
 addr       = "1:0x2410"
@@ -1623,16 +1623,16 @@ width      = "byte"
 x_signed   = true
 y_signed   = true
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 0], [128, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md C4; listing 9:80AB-9:80C6; call sites 9:80ac (census.tsv row 1:2ae8, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "Y -> R46 (9:80AC-9:80B5); flat 0. Consumer 9:806D/9:81F7 not traced."
+src          = "trace-1.md C4; listing 9:80AB-9:80C6; call sites 9:80ac (census.tsv row 1:2ae8, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y -> R46 (9:80AC-9:80B5), passed to 9:81F7; flat 0, so it adds nothing here. Consumer 9:81F7 not traced. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.underspeed_rpm_ect]
 addr       = "1:0x2AF4"
@@ -1655,41 +1655,41 @@ note       = "8:2904 (task 2, running): RPM x 4 below Y sets R5F bit 2 (underspe
 
 [function.f_2b0c]
 addr       = "1:0x2B0C"
-name       = "Timer limit vs untraced input, set A"
+name       = "Delay after leaving idle vs temperature word 0x12B0, set A"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Temperature word 0x12B0"
 x_scale    = 1
 x_unit     = ""
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/8"
+y_unit     = "s"
+y_decimals = 1
 reference  = [[32767, 4], [560, 4], [0, 14], [65376, 16], [65216, 32], [32768, 32]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G4; listing 9:65FD-9:66F5; call sites 9:66c6 (census.tsv row 1:2b0c, 6 pairs, X falls to the type minimum); input 0x12B0 (signed word; it replaces ECT when the ECT sensor fails, 8:3897-8:38B3; read widely by the transmission code)"
-note         = "Compared with the timer 0x175F; sets R66 bit 2 (9:66C3-9:66E0). Role not traced. The census name 'Timer limit vs input 0x12B0, set A' and input 'Input 0x12B0'."
+src          = "trace-1.md G4; listing 9:65FD-9:66F5; call sites 9:66c6 (census.tsv row 1:2b0c, 6 pairs, X falls to the type minimum); input 0x12B0 (signed word; it replaces ECT when the ECT sensor fails, 8:3897-8:38B3; read widely by the transmission code); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "After R73 bit 4 changes the 1/8 s timer 0x175F restarts (9:666D-9:667B); when it passes Y, R66 bit 2 is set (9:66C3-9:66E0). R73 bit 4 on the manual side (1:36F4 = 02) is set when the idle state 0x0286 is not 1 (9:65FD-9:6678): INFERENCE, a debounce of leaving idle. X = the signed word 0x12B0, the temperature of A/D channel 0 that replaces ECT when ECT fails (8:3897-8:38B3). Run 1: X 480 constant. The consumer of R66 bit 2 is not followed."
 
 [function.f_2b28]
 addr       = "1:0x2B28"
-name       = "Timer limit vs untraced input, set B"
+name       = "Delay after leaving idle vs temperature word 0x12B0, set B"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Temperature word 0x12B0"
 x_scale    = 1
 x_unit     = ""
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/8"
+y_unit     = "s"
+y_decimals = 1
 reference  = [[32767, 4], [960, 4], [65376, 16], [65216, 32], [32768, 32]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G4; listing 9:66C3-9:66E0; call sites 9:66d1 (census.tsv row 1:2b28, 5 pairs, X falls to the type minimum); input 0x12B0 (signed word)"
-note         = "As 1:2B0C when R6D bit 1 is set (9:66D1). The census name 'Timer limit vs input 0x12B0, set B' and input 'Input 0x12B0'."
+src          = "trace-1.md G4; listing 9:66C3-9:66E0; call sites 9:66d1 (census.tsv row 1:2b28, 5 pairs, X falls to the type minimum); input 0x12B0 (signed word); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "As 1:2B0C when R6D bit 1 is set (9:66D1); R6D bit 1 copies bit 6 of 0x150E (9:66A7-9:66AD). Not reached in any run."
 
 [function.hego_rpm_scale]
 addr       = "1:0x2B44"
@@ -1750,50 +1750,50 @@ note         = "Low byte as a 4.4 row (9:80EF-9:80F8). Reached only when 1:2602 
 
 [function.t52_fn_2c45]
 addr       = "1:0x2C45"
-name       = "Task 52 byte vs untraced input"
+name       = "Task 52 limit vs manifold vacuum"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Manifold vacuum"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 41], [160, 41], [120, 47], [0, 58]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:2c45; called at 0:7443; 4 pairs read from the image to the X minimum"
-note       = "0:7443: Y in the high byte of R3E, subtracted from [Rfa+22] and used as a limit (0:744C-746A). Role: not traced yet. Input: 0x139D ([Re4+1D], written 0:7847). The census name 'Task 52 byte vs byte 0x139D' and input 'Byte 0x139D'."
+src        = "trace-2.md section 5; census row 1:2c45; called at 0:7443; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "0:7443: Y in the high byte of R3E, subtracted from 1:4846 and used as a limit (0:744C-0:746A). X = 0x139D, the filtered manifold vacuum (see 1:2C4F). Not reached in any run; the role of the block is not traced."
 
 [function.f_2c4f]
 addr       = "1:0x2C4F"
-name       = "Curve"
+name       = "Byte 0x139A vs manifold vacuum"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Manifold vacuum"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 12], [0, 12]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G3; listing 0:784E-0:7880; call sites 0:7863 (census.tsv row 1:2c4f, 2 pairs, X falls to the type minimum); input 0x139D (writer not traced)"
-note         = "-> 0x139A (0:7863-0:786C); flat 12. Role not traced. The census name 'Curve to 0x139A' and input 'Input 0x139D'."
+src          = "trace-1.md G3; listing 0:784E-0:7880; call sites 0:7863 (census.tsv row 1:2c4f, 2 pairs, X falls to the type minimum); input 0x139D (writer not traced); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x139A (0:7863-0:786C); flat 12. X = 0x139D, the filtered copy (0:783B-0:7847) of 0x139C = barometric byte less the inferred manifold pressure 0x139B (8:2CEF-8:2D41): manifold vacuum in 1/8 inHg (run 3: 0x79 at idle, 0x0F at 2500 rpm and half throttle). The block around it (0:7400-0:7930) tests R8A/R8B flags and the fault word 0x0744; what it monitors is not traced."
 
 [function.f_2cfc]
 addr       = "1:0x2CFC"
-name       = "Signed curve"
+name       = "Idle control term vs change of RPM error"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = true
-x_name     = "Difference input"
+x_name     = "Change of idle RPM error"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -1802,17 +1802,17 @@ y_decimals = 0
 reference  = [[32767, 65331], [800, 65331], [80, 0], [65456, 0], [64736, 246], [57536, 307], [32768, 307]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G7; listing 8:6B7C-8:6C81; call sites 8:6c5b (census.tsv row 1:2cfc, 7 pairs, X falls to the type minimum); input R34 = 0x1370 - 0x0284 (8:6C53-8:6C57)"
-note         = "-> 0x1374 (8:6C5B-8:6C62). Role not traced. The census name 'Signed curve to 0x1374'."
+src          = "trace-1.md G7; listing 8:6B7C-8:6C81; call sites 8:6c5b (census.tsv row 1:2cfc, 7 pairs, X falls to the type minimum); input R34 = 0x1370 - 0x0284 (8:6C53-8:6C57); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "X = 0x1370 - 0x0284 (8:6C53-8:6C57), Y -> 0x1374, summed with 0x1372 at 8:6D23-8:6D27 in the idle speed control. 0x0284 is the idle RPM error stored at 8:6D4E and 0x1370 the value kept at 8:6D6F/8:6D85 (INFERENCE: the previous error, so this is the rate term). Run 1: 2386 lookups."
 
 [function.f_2d1c]
 addr       = "1:0x2D1C"
-name       = "Signed curve"
+name       = "Idle control term vs RPM error"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = true
-x_name     = "Untraced input"
+x_name     = "Idle RPM error"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -1821,8 +1821,8 @@ y_decimals = 0
 reference  = [[32767, 205], [1200, 205], [800, 123], [100, 0], [65436, 0], [64776, 65434], [32768, 65434]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G7; listing 8:6C66-8:6C71; call sites 8:6c66 (census.tsv row 1:2d1c, 7 pairs, X falls to the type minimum); input 0x0284 (signed word)"
-note         = "-> 0x1372 (8:6C66-8:6C6D). Role not traced. The census name 'Signed curve to 0x1372' and input 'Input 0x0284'."
+src          = "trace-1.md G7; listing 8:6C66-8:6C71; call sites 8:6c66 (census.tsv row 1:2d1c, 7 pairs, X falls to the type minimum); input 0x0284 (signed word); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "X = 0x0284, the idle RPM error (stored 8:6D4E). Y -> 0x1372, summed with 0x1374 at 8:6D23-8:6D27 (INFERENCE: the proportional term of the idle speed control). Run 1: 2386 lookups."
 
 [function.f_2d3c]
 addr       = "1:0x2D3C"
@@ -1850,7 +1850,7 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = true
-x_name     = "Untraced input"
+x_name     = "Word 0x0366"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -1859,8 +1859,8 @@ y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G8; listing 8:7F23-8:7F43; call sites 8:7f24 (census.tsv row 1:2d5c, 2 pairs, X falls to the type minimum); input 0x0366 (writer not traced)"
-note         = "-> 0x1404 (8:7F24-8:7F2B) at the head of the EVAP routines (P0442-P0455 sites 8:7F62-8:8A00). Flat 0. Role not traced. The census name 'Curve vs input 0x0366' and input 'Input 0x0366'."
+src          = "trace-1.md G8; listing 8:7F23-8:7F43; call sites 8:7f24 (census.tsv row 1:2d5c, 2 pairs, X falls to the type minimum); input 0x0366 (writer not traced); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x1404 (8:7F24-8:7F2B). Flat 0. X = the word 0x0366; it reads 0x8000 in every run and its writer is not traced. In the evaporative-system block 8:7F24-8:8A00 (fault sites P0442-P0455)."
 
 [function.f_2d74]
 addr       = "1:0x2D74"
@@ -1869,7 +1869,7 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x1408"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -1878,8 +1878,8 @@ y_decimals = 0
 reference  = [[65535, 32440], [40960, 32440], [37120, 29491], [29338, 22774], [21530, 16056], [13670, 9339], [5734, 2621], [3840, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G8; listing 8:7FE0-8:806D; call sites 8:804f (census.tsv row 1:2d74, 9 pairs, X falls to the type minimum); input 0x1408, limited 0x0F00-0xA000 (8:8031-8:804B)"
-note         = "-> 0x1406 (8:804F-8:8056). Role not traced. The census name 'Curve vs input 0x1408' and input 'Input 0x1408'."
+src          = "trace-1.md G8; listing 8:7FE0-8:806D; call sites 8:804f (census.tsv row 1:2d74, 9 pairs, X falls to the type minimum); input 0x1408, limited 0x0F00-0xA000 (8:8031-8:804B); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x1406 (8:804F-8:8056), read at 8:8078, 8:8133, 8:831B and 9:36EA. X = 0x1408, limited 0x0F00-0xA000 (8:8031-8:804B). Run 1: X 15456 to 20095. Role not traced. In the evaporative-system block 8:7F24-8:8A00 (fault sites P0442-P0455)."
 
 [function.f_2d98]
 addr       = "1:0x2D98"
@@ -1888,7 +1888,7 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x143C"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1897,8 +1897,8 @@ y_decimals = 2
 reference  = [[65535, 1024], [65012, 1024], [26214, 768], [11010, 512], [10486, 256], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G8; listing 8:881B-8:8862; call sites 8:883a (census.tsv row 1:2d98, 6 pairs, X falls to the type minimum); input 0x143C (written 8:8661)"
-note         = "Columns of 1:2DC8 (8:883A). The census name 'Column scaler of 1:2DC8' and input 'Input 0x143C'."
+src          = "trace-1.md G8; listing 8:881B-8:8862; call sites 8:883a (census.tsv row 1:2d98, 6 pairs, X falls to the type minimum); input 0x143C (written 8:8661); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns of 1:2DC8 (8:883A). X = 0x143C (written 8:8661). Not reached in any run: the leak test of this block does not start on the plant. Role not traced. In the evaporative-system block 8:7F24-8:8A00 (fault sites P0442-P0455)."
 
 [function.f_2db0]
 addr       = "1:0x2DB0"
@@ -1907,7 +1907,7 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x1442"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -1916,8 +1916,8 @@ y_decimals = 2
 reference  = [[65535, 1024], [32768, 1024], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G8; listing 8:881B-8:8862; call sites 8:8844 (census.tsv row 1:2db0, 3 pairs, X falls to the type minimum); input 0x1442 (writer not traced)"
-note         = "Rows of 1:2DC8 (8:8844). The census name 'Row scaler of 1:2DC8' and input 'Input 0x1442'."
+src          = "trace-1.md G8; listing 8:881B-8:8862; call sites 8:8844 (census.tsv row 1:2db0, 3 pairs, X falls to the type minimum); input 0x1442 (writer not traced); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Rows of 1:2DC8 (8:8844). X = 0x1442 (written 8:8125, 8:813F). Not reached in any run. Role not traced. In the evaporative-system block 8:7F24-8:8A00 (fault sites P0442-P0455)."
 
 [function.f_2e3c]
 addr       = "1:0x2E3C"
@@ -2092,12 +2092,12 @@ note         = "Column index of 1:3108 and 1:30D8 (8:2CA0-8:2CDA). The census na
 
 [function.f_302e]
 addr       = "1:0x302E"
-name       = "Row scaler for air"
+name       = "Air charge table row vs word 0x1454"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x1454"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2105,9 +2105,9 @@ y_unit     = "row"
 y_decimals = 2
 reference  = [[32767, 0], [32768, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A7; listing 8:2C7D-8:2CB7; call sites 8:2cad (census.tsv row 1:302e, 2 pairs, X falls to the type minimum); input 0x1474 = copy of 0x1454 (8:2C7D-8:2C81)"
-note         = "Flat 0 in this calibration, so only row 0 of 1:3108 and 1:30D8 is read. The census name 'Row scaler for air tables 1:3108 and 1:30D8' and input 'Input 0x1474'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md A7; listing 8:2C7D-8:2CB7; call sites 8:2cad (census.tsv row 1:302e, 2 pairs, X falls to the type minimum); input 0x1474 = copy of 0x1454 (8:2C7D-8:2C81); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Rows of 1:3108 and 1:30D8 (8:2CAD). X = 0x1474, a copy of 0x1454 (8:2C7D-8:2C81); 0x1454 is written only at 8:E796 when 1:4D32 is non-zero, and 1:4D32 = 00, so X is 0 in every run and the function is flat 0: only row 0 is read (FACT)."
 
 [function.tpair_temp_scale]
 addr       = "1:0x304E"
@@ -2130,22 +2130,22 @@ note         = "Called twice: ACT (Rc6) gives the column and ECT (Rc5) the row o
 
 [function.f_305c]
 addr       = "1:0x305C"
-name       = "Multiplier vs TP-air ratio"
+name       = "Manifold filling intercept multiplier vs barometric pressure"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 128], [224, 128], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A7; listing 8:2CDD-8:2CEF; call sites 8:2cdd (census.tsv row 1:305c, 3 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6"
-note         = "0x0340 = Y x cell(1:30D8) >> 5 (8:2CDD-8:2CEB). Consumer of 0x0340 not traced. The census name 'Multiplier vs TP-air ratio (air term 0x0340)'."
+src          = "trace-1.md A7; listing 8:2CDD-8:2CEF; call sites 8:2cdd (census.tsv row 1:305c, 3 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6; r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "0x0340 = Y x cell(1:30D8) >> 5 (8:2CDD-8:2CEB), read at 0:3430. Y is proportional to X up to 224 (28 inHg), 128 above. X is the barometric byte 0x089B (r2-fuel-air.md section 3). Runs: X 216 before the pressure is learned."
 
 [function.crank_air_ect]
 addr       = "1:0x3068"
@@ -2187,22 +2187,22 @@ note         = "0x0350 = cell(1:3098) x 0x089B x Y / 0x7780 (8:2C27-8:2C48); 0x0
 
 [function.f_3138]
 addr       = "1:0x3138"
-name       = "Air term adder vs ACT"
+name       = "Air charge temperature term vs ACT"
 group      = "air"
 width      = "byte"
 x_signed   = true
 y_signed   = true
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 13], [60, 13], [55, 0], [128, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A9; listing 8:2D72-8:2D92; call sites 8:2d73 (census.tsv row 1:3138, 4 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803)"
-note         = "0x0356 = 0x200 + Y(ACT) + Y(1:3144, ECT) (8:2D72-8:2D8D). Consumer of 0x0356 not traced."
+src          = "trace-1.md A9; listing 8:2D72-8:2D92; call sites 8:2d73 (census.tsv row 1:3138, 4 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "0x0356 = 0x200 + Y(ACT) + Y(1:3144, ECT) (8:2D72-8:2D8D); the air sample routine multiplies the charge word 0x0302 by it >> 9 (0:3402-0:340A), so 0x200 is 1.0. INFERENCE: the temperature correction of the air charge. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_3144]
 addr       = "1:0x3144"
@@ -2225,12 +2225,12 @@ note         = "Added with 1:3138 into 0x0356 (8:2D7D-8:2D8D); flat 0 here."
 
 [function.tpair_corr_weight]
 addr       = "1:0x315A"
-name       = "TP air correction weight vs untraced input"
+name       = "TP air correction weight vs word 0x1454"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x1454"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -2238,9 +2238,9 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[32767, 128], [800, 128], [0, 30], [65296, 0], [32768, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md A2; listing 8:2F51-8:2F87, 8:E78A-8:E796; call sites 8:2f51 (census.tsv row 1:315a, 5 pairs, X falls to the type minimum); input 0x1454, written only at 8:E796 when 1:4D32 is non-zero (it is 00 here)"
-note         = "Signed product with the cell of 1:4166 is subtracted from the TP air (8:2F51-8:2F76). Input 0x1454 is written only when 1:4D32 is non-zero (00 in RUTH), so the input stays at its start value. The census name 'TP air correction weight vs input 0x1454' and input 'Input 0x1454'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md A2; listing 8:2F51-8:2F87, 8:E78A-8:E796; call sites 8:2f51 (census.tsv row 1:315a, 5 pairs, X falls to the type minimum); input 0x1454, written only at 8:E796 when 1:4D32 is non-zero (it is 00 here); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Signed product with the cell of 1:4166 is subtracted from the TP air (8:2F51-8:2F76). X = 0x1454, written only at 8:E796 when 1:4D32 is non-zero; 1:4D32 = 00, so X is 0 in every run (FACT)."
 
 [function.maf_tp_fail_air]
 addr       = "1:0x317E"
@@ -2415,22 +2415,22 @@ note       = "FACT (code): y x [Ree+4] / 256 (1:8582 = 1500 timer ticks) goes to
 
 [function.f_32ca]
 addr       = "1:0x32CA"
-name       = "Multiplier vs TP-air ratio"
+name       = "Crank fuel multiplier vs barometric pressure"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 64], [239, 64], [160, 45], [0, 45]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F2; listing 9:6C0E-9:6C49; call sites 9:6c24 (census.tsv row 1:32ca, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6"
-note         = "x 0x06D6 (9:6C24-9:6C31), when TP above closed < 1:3E48 and R5F bit 7 set. Role not traced. The census name 'Multiplier vs TP-air ratio (9:6C24)'."
+src          = "trace-1.md F2; listing 9:6C0E-9:6C49; call sites 9:6c24 (census.tsv row 1:32ca, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "While cranking (R5F bit 7) with TP above closed below 1:3E48: Y x the cell of 1:34F5 (0x06D6) x 0x06DD x 0x06C0 -> 0x02CA, the crank fuel word (9:6C15-9:6C4E). Run 1: 311 lookups, X 216 (27 inHg, the default before the pressure is learned)."
 
 [function.load_thr_ect]
 addr       = "1:0x32FA"
@@ -2440,16 +2440,16 @@ width      = "word"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = "1/32768"
 y_unit     = ""
 y_decimals = 3
 reference  = [[32767, 32768], [50, 32768], [40, 27853], [32768, 27853]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G5; listing 9:6D5D-9:6D85; call sites 9:6d61 (census.tsv row 1:32fa, 4 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "Load 0x1316 at or above Y sets R68 bit 7, cleared below Y - 1:32F6 (9:6D5D-9:6D82). Compare GUFB function.hl_perload; the consumer of R68 bit 7 is not traced."
+src          = "trace-1.md G5; listing 9:6D5D-9:6D85; call sites 9:6d61 (census.tsv row 1:32fa, 4 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Load 0x1316 at or above Y sets R68 bit 7, cleared below Y - 1:32F6 (9:6D5D-9:6D82). The consumer of R68 bit 7 is not traced. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.load_thr_rpm_r60]
 addr       = "1:0x3316"
@@ -2467,8 +2467,8 @@ y_decimals = 3
 reference  = [[65535, 18022], [20000, 18022], [16000, 24576], [0, 24576]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G5; listing 9:6D85-9:6DB5; call sites 9:6d85 (census.tsv row 1:3316, 4 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "Load 0x1316 at or above Y sets R60 bit 7, cleared below Y - 1:32F6 (9:6D85-9:6DA6). Consumer not traced."
+src          = "trace-1.md G5; listing 9:6D85-9:6DB5; call sites 9:6d85 (census.tsv row 1:3316, 4 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Load 0x1316 at or above Y sets R60 bit 7, cleared below Y - 1:32F6 (9:6D85-9:6DA6); R60 bit 7 with R56 bit 2 sets R68 bit 6 (9:6DA9-9:6DB2). The consumer of R68 bit 6 is not traced."
 
 [function.f_3346]
 addr       = "1:0x3346"
@@ -2486,27 +2486,27 @@ y_decimals = 3
 reference  = [[65535, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G5; listing 9:6DB5-9:6DD9; call sites 9:6db5 (census.tsv row 1:3346, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "Load 0x1314 above Y sets R60 bit 6, with hysteresis 1:32F8 (9:6DB5-9:6DD9); Y = 0 here. Consumer not traced. The census name 'Load threshold vs RPM (R60 bit 6)'."
+src          = "trace-1.md G5; listing 9:6DB5-9:6DD9; call sites 9:6db5 (census.tsv row 1:3346, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Load 0x1314 above Y sets R60 bit 6, with hysteresis 1:32F8 (9:6DB5-9:6DD9); Y = 0 here, so the bit is set whenever there is load. Consumer not traced."
 
 [function.f_3362]
 addr       = "1:0x3362"
-name       = "ECT multiplier, set A (task 36)"
+name       = "Start value of the lambda multiplier 0x027A vs ECT, set A"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[32767, 246], [90, 246], [55, 230], [50, 230], [40, 197], [0, 154], [65526, 128], [32768, 128]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:7030-9:70C5; call sites 9:7037 (census.tsv row 1:3362, 8 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "-> 0x06BC when R72 bit 2 is clear (9:7031-9:704B); 0x06BC is copied to 0x027A (9:70BD-9:70C1), a multiplier in 9:7970. Role not traced."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F1; listing 9:7030-9:70C5; call sites 9:7037 (census.tsv row 1:3362, 8 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y -> 0x06BC when R72 bit 2 is clear (9:7031-9:704B). Its only reader copies it to the multiplier 0x027A at 9:70BD-9:70C1, inside the branch for transmission types 4 and above (9:70A9-9:70B0); 1:36F4 = 02, so in RUTH the value is computed and never used (FACT; 0x027A stays 0x0100 in runs 1 to 3). ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_3382]
 addr       = "1:0x3382"
@@ -2529,22 +2529,22 @@ note         = "As 1:3362 when R72 bit 2 is set."
 
 [function.f_33a2]
 addr       = "1:0x33A2"
-name       = "ECT term, set A (task 36)"
+name       = "Underspeed fuel multiplier vs ECT, set A"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+x_scale    = 2
+x_unit     = "°F"
+y_scale    = "1/64"
+y_unit     = "×"
+y_decimals = 3
 reference  = [[127, 64], [128, 64]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:708B-9:70A6; call sites 9:708e (census.tsv row 1:33a2, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "-> 0x06DA (9:708E-9:70A2), read at 9:76AB. Role not traced."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F1; listing 9:708B-9:70A6; call sites 9:708e (census.tsv row 1:33a2, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y -> 0x06DA (9:708E-9:70A2); while R5F bit 2 (underspeed) is set it replaces 0x40 as the multiplier of 0x06BE in the fuel-per-bank product at 9:76A5-9:76FB. Flat 64 (x 1.0). ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_33b4]
 addr       = "1:0x33B4"
@@ -2567,64 +2567,64 @@ note         = "As 1:33A2 when R72 bit 2 is set."
 
 [function.f_3466]
 addr       = "1:0x3466"
-name       = "ECT limit A for untraced input"
+name       = "Step time of the lambda multiplier 0x027A vs ECT, set A"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 154], [128, 154]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:70A8-9:70F0; call sites 9:70cb (census.tsv row 1:3466, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "Compared with the timer 0x1722 (9:70CB-9:70E3). Role not traced. The census name 'ECT limit A for timer 0x1722'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F1; listing 9:70A8-9:70F0; call sites 9:70cb (census.tsv row 1:3466, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y is compared with the byte timer 0x1722 (the 1/1024 s base, free running); when the timer passes Y the multiplier 0x027A steps 1 toward 0x0100 and the timer restarts (9:70CB-9:70FB). 0x027A is 0x0100 in every run (its start value 1:3362 is loaded only for transmission types 4 and above), so the step never runs here. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_3474]
 addr       = "1:0x3474"
-name       = "ECT limit B for untraced input"
+name       = "Step time of the lambda multiplier 0x027A vs ECT, set B"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 154], [128, 154]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:70C8-9:70E3; call sites 9:70d6 (census.tsv row 1:3474, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "As 1:3466 when R6D bit 1 is set. The census name 'ECT limit B for timer 0x1722'."
+src          = "trace-1.md F1; listing 9:70C8-9:70E3; call sites 9:70d6 (census.tsv row 1:3474, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "As 1:3466 when R6D bit 1 is set; R6D bit 1 copies bit 6 of 0x150E (9:66A7-9:66AD). Not reached in any run; what sets 0x150E bit 6 belongs to the transmission inputs. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_34c8]
 addr       = "1:0x34C8"
-name       = "ECT curve"
+name       = "Crank fuel vs ECT"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[32767, 118], [102, 118], [85, 207], [50, 393], [38, 557], [20, 847], [10, 1166], [0, 1589], [65526, 2884], [65521, 3408], [32768, 3408]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F2; listing 9:780E-9:7820, 9:6C24-9:6C49; call sites 9:7812 (census.tsv row 1:34c8, 11 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "-> 0x06C0 (9:780E-9:781B), used at 9:6C3D. Role not traced. The census name 'ECT curve to 0x06C0'."
+src          = "trace-1.md F2; listing 9:780E-9:7820, 9:6C24-9:6C49; call sites 9:7812 (census.tsv row 1:34c8, 11 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x06C0 (9:780E-9:781B), a factor of the crank fuel word 0x02CA (9:6C3D). Y falls from 1589 at 0 counts to 118 at 204 °F. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_352c]
 addr       = "1:0x352C"
-name       = "Multiplier C vs RPM"
+name       = "Open-loop lambda multiplier vs RPM, closed throttle"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -2637,13 +2637,13 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[65535, 128], [0, 128]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:78bb (census.tsv row 1:352c, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "R40 when the throttle-closed branch holds (9:78BB). Result -> 0x06D4 (9:792F), x 0x06D5 in 9:7970. Role not traced. The census name 'Multiplier C vs RPM (0x06D4)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:78bb (census.tsv row 1:352c, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x06D4 at closed throttle (Rca bit 7) on the manual side (9:78A6-9:78C4, 9:792F); 0x06D4 multiplies the open-loop lambda word 0x15CC (9:79CC, 9:7A1C). Flat 128 (x 1.0). Run 1: 1568 lookups."
 
 [function.f_3544]
 addr       = "1:0x3544"
-name       = "Multiplier D vs RPM"
+name       = "Open-loop lambda multiplier vs RPM, wide-open throttle"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -2656,13 +2656,13 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[65535, 120], [0, 120]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:791b (census.tsv row 1:3544, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "When 0x1020 >= 1:352A (9:791B). Result -> 0x06D4 (9:792F), x 0x06D5 in 9:7970. Role not traced. The census name 'Multiplier D vs RPM (0x06D4)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:791b (census.tsv row 1:3544, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x06D4 at wide-open throttle (Rca bit 0) when the signed word 0x1020 is at or above 1:352A (9:790D-9:792F). Flat 120 (x 0.94). Run 1: 147 lookups."
 
 [function.f_3564]
 addr       = "1:0x3564"
-name       = "Multiplier A vs RPM"
+name       = "Hot high-load lambda multiplier A vs RPM"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -2675,13 +2675,13 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[65535, 123], [0, 123]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:7865 (census.tsv row 1:3564, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "x 1:4942 (9:7865-9:787A). Result -> 0x06D4 (9:792F), x 0x06D5 in 9:7970. Role not traced. The census name 'Multiplier A vs RPM (0x06D4)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:7865 (census.tsv row 1:3564, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:4942, barometric pressure), plus 1:3580 x 1:4818, -> 0x06D4 (9:7862-9:78A4), when R69 bit 1 is set. R69 bit 1 is set at 9:6D1A-9:6D58 only with the high-load timer 0x1785 at or above 1:32D8 = 40, but 0:7207-0:7214 caps that timer at 1:3EE6 = 16, so the branch is off in this calibration (FACT; not reached in any run). The other gates: R69 bit 0 (load 0x1316 at or above 1:32DC), not wide open, ECT above 1:32D7 = 200 °F and below 1:32D6 = 254 °F, and R69 bit 5."
 
 [function.f_3580]
 addr       = "1:0x3580"
-name       = "Multiplier B vs RPM"
+name       = "Hot high-load lambda multiplier B vs RPM"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -2694,47 +2694,47 @@ y_unit     = "×"
 y_decimals = 3
 reference  = [[65535, 123], [0, 123]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:7882 (census.tsv row 1:3580, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "x 1:4818 (9:7882-9:789F). Result -> 0x06D4 (9:792F), x 0x06D5 in 9:7970. Role not traced. The census name 'Multiplier B vs RPM (0x06D4)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:7882 (census.tsv row 1:3580, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:4818), added to 1:3564 x 1:4942, -> 0x06D4 (9:7882-9:78A4), when R69 bit 1 is set. R69 bit 1 is set at 9:6D1A-9:6D58 only with the high-load timer 0x1785 at or above 1:32D8 = 40, but 0:7207-0:7214 caps that timer at 1:3EE6 = 16, so the branch is off in this calibration (FACT; not reached in any run). The other gates: R69 bit 0 (load 0x1316 at or above 1:32DC), not wide open, ECT above 1:32D7 = 200 °F and below 1:32D6 = 254 °F, and R69 bit 5."
 
 [function.f_35a4]
 addr       = "1:0x35A4"
-name       = "ACT multiplier"
+name       = "Open-loop lambda multiplier vs ACT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ACT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 64], [128, 64]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F4; listing 9:7970-9:7A71; call sites 9:797a,9:7a2b (census.tsv row 1:35a4, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803)"
-note         = "Two calls (9:797A, 9:7A2B). Role not traced. The census name 'ACT multiplier (9:7970)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F4; listing 9:7970-9:7A71; call sites 9:797a,9:7a2b (census.tsv row 1:35a4, 2 pairs, X falls to the type minimum); input Rc6 (signed byte): written by the P0112/P0113 path 8:35C4-8:36E5 (fault words 0x0900/0x0902 = P0112/P0113 by 1:79DA); = 1:20C6(A/D) / 16, clamped -63..127 at 8:365A-8:366E; failure value 50 (1:3803); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x 0x06D5 on the after-start path (9:797A-9:7992) and x Y(1:35B0) x the cell of 1:35EE on the warm path (9:7A2B-9:7A37), both into the open-loop lambda word 0x15CC. Flat 64 (x 1.0). ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_35b0]
 addr       = "1:0x35B0"
-name       = "ECT multiplier"
+name       = "Warm open-loop lambda multiplier vs ECT"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
 y_signed   = false
 x_name     = "ECT"
-x_scale    = 1
-x_unit     = "°C"
+x_scale    = 2
+x_unit     = "°F"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[127, 128], [128, 128]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F4; listing 9:7A1F-9:7A37; call sites 9:7a1f (census.tsv row 1:35b0, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849)"
-note         = "x 1:35A4 (9:7A1F-9:7A34). Role not traced. The census name 'ECT multiplier (9:7970)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F4; listing 9:7A1F-9:7A37; call sites 9:7a1f (census.tsv row 1:35b0, 2 pairs, X falls to the type minimum); input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:35A4) x the cell of 1:35EE -> 0x15CC, reason 5 (9:7A1F-9:7A37). Flat 128 (x 1.0). Run 1: 53 lookups, X 80 to 84. ECT and ACT bytes read as 2 °F per count (r2-fuel-air.md section 2, INFERENCE)."
 
 [function.f_35be]
 addr       = "1:0x35BE"
@@ -2790,8 +2790,8 @@ y_decimals = 0
 reference  = [[65535, 32000], [0, 32000]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G6; listing 9:7E7D-9:7EA3; call sites 9:7e81 (census.tsv row 1:36c0, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L"
-note         = "TP above closed (0x017A) at or above Y sets bit 7 of 0x03AB (9:7E81-9:7E92). Consumer not traced. The census name 'TP threshold vs RPM (0x03AB bit 7)'."
+src          = "trace-1.md G6; listing 9:7E7D-9:7EA3; call sites 9:7e81 (census.tsv row 1:36c0, 2 pairs, X falls to the type minimum); input 0x0176 (R77 word), written 8:4C88 after the period division chosen by 1:3716 = 6 cylinders; RPM x 4 as in A9L; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "TP above closed (0x017A) at or above Y sets bit 7 of 0x03AB (9:7E81-9:7E92). Flat 32000. The consumer of that bit is not traced."
 
 [function.ad5_transfer]
 addr       = "1:0x385E"
@@ -3023,22 +3023,22 @@ note         = "Y << 4 is subtracted from the desired idle air 0x0272 to give th
 
 [function.f_39ba]
 addr       = "1:0x39BA"
-name       = "Start timer limit vs untraced input"
+name       = "Start idle adder duration vs start temperature"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Start temperature byte 0x122C"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
-y_unit     = ""
+y_unit     = "s"
 y_decimals = 0
 reference  = [[32767, 10], [10, 10], [0, 30], [32768, 30]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:8221-0:8261; call sites 0:822a (census.tsv row 1:39ba, 4 pairs, X falls to the type minimum); input 0x122C (signed byte, writer not traced)"
-note         = "Compared with the timer 0x1786; when the timer exceeds Y the start adder 1:3A20 is skipped and R57 bit 1 set (0:8226-0:8261). The census name 'Start timer limit vs input 0x122C' and input 'Input 0x122C'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:8221-0:8261; call sites 0:822a (census.tsv row 1:39ba, 4 pairs, X falls to the type minimum); input 0x122C (signed byte; its writer is open); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y is compared with the 1 s timer 0x1786 (cleared while cranking, 0:8264-0:8267): while the timer is below Y the start adder 1:3A20 is added to the desired idle; after that R57 bit 1 is set (0:8226-0:8261). X = the signed byte 0x122C, the same start temperature the EGR delay blends (8:5C22); its writer is open. Y: 10 s from 10 counts up, 30 s at 0. Run 1: X 0 to 9."
 
 [function.isc_air_drive]
 addr       = "1:0x39D6"
@@ -3174,12 +3174,12 @@ note         = "R73 (idle-air output) = Y x 256 while cranking (8:66F4-8:6713). 
 
 [function.f_3ac0]
 addr       = "1:0x3AC0"
-name       = "Idle air adder vs untraced input"
+name       = "A/C idle air adder vs byte 0x1320 (alternative)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Byte 0x1320"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3187,28 +3187,28 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 1024], [200, 1024], [175, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D3; listing 0:7FB9-0:800D; call sites 0:7fc3,0:8004 (census.tsv row 1:3ac0, 4 pairs, X falls to the type minimum); input 0x1320 (byte written 8:3589)"
-note         = "Used only when 1:373D is non-zero (0:7FB9, 0:7FFA); it is 00 here, so 1:3B1C is used. The census name 'Idle air adder vs input 0x1320' and input 'Input 0x1320'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D3; listing 0:7FB9-0:800D; call sites 0:7fc3,0:8004 (census.tsv row 1:3ac0, 4 pairs, X falls to the type minimum); input 0x1320 (byte written 8:3589); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Replaces 1:3B1C in the idle air adder 0x109A when 1:373D is non-zero (0:7FB9, 0:7FFA). 1:373D = 00, so RUTH never reads it (FACT). X = the byte 0x1320 (8:3589), compared with pressure-like limits 1:3829/1:382A at 8:358D-8:35A4."
 
 [function.f_3adc]
 addr       = "1:0x3ADC"
-name       = "Idle air adder weight"
+name       = "A/C idle air adder weight (alternative)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since R64 bit 6 set"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D3; listing 0:7FCF-0:7FD8; call sites 0:7fcf (census.tsv row 1:3adc, 2 pairs, X falls to the type minimum); input R42 = 0x174E"
-note         = "Used only with 1:3AC0 (1:373D non-zero); flat 0. The census name 'Idle air adder weight for 1:3AC0' and input 'Timer 0x174E'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D3; listing 0:7FCF-0:7FD8; call sites 0:7fcf (census.tsv row 1:3adc, 2 pairs, X falls to the type minimum); input R42 = 0x174E; r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Weight of 1:3AC0 (0:7FCF); read only when 1:373D is non-zero. 1:373D = 00, so RUTH never reads it (FACT). Flat 0."
 
 [function.f_3af4]
 addr       = "1:0x3AF4"
@@ -3231,22 +3231,22 @@ note         = "0x109A = Y x Y(1:3B0C, timer 0x174E) >> 11 + temperature term (0
 
 [function.f_3b0c]
 addr       = "1:0x3B0C"
-name       = "Idle air adder weight vs untraced input"
+name       = "A/C idle air weight vs time since engagement"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since R64 bit 6 set"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 1024], [10, 1024], [5, 1536], [0, 1536]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D3; listing 0:7FA3-0:7FB3; call sites 0:7fa7 (census.tsv row 1:3b0c, 4 pairs, X falls to the type minimum); input 0x174E (byte timer)"
-note         = "Multiplies 1:3AF4 (0:7FA3-0:7FB3). The census name 'Idle air adder weight vs timer 0x174E' and input 'Timer 0x174E'."
+src          = "trace-1.md D3; listing 0:7FA3-0:7FB3; call sites 0:7fa7 (census.tsv row 1:3b0c, 4 pairs, X falls to the type minimum); input 0x174E (byte timer); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:3AF4, RPM) >> 11 -> the idle air adder 0x109A (0:7F97-0:801E), one term of the idle air sum 0x109E (0:7F6B-0:7F83). Computed only while R64 bit 6 is set; otherwise 0x109A and the timer are cleared (0:7F8A-0:7F95). R64 bit 6 is set at 8:CC92-8:CCAA from the timer 0x171C (runs while R71 bit 6) and cleared at 8:CC8D; the block around it drives R6A bit 6 and R9E bit 2 with a wide-open cut-out. INFERENCE: air conditioning load, R71 bit 6 the request input. Not reached: nothing sets R71 bit 6 on the plant."
 
 [function.f_3b1c]
 addr       = "1:0x3B1C"
@@ -3269,22 +3269,22 @@ note         = "Input ACT sign-extended; x Y(1:3B34) >> 11 added into 0x109A (0:
 
 [function.f_3b34]
 addr       = "1:0x3B34"
-name       = "Idle air ACT-adder weight vs untraced input"
+name       = "A/C idle air ACT-adder weight vs time since engagement"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since R64 bit 6 set"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 2048], [2, 2048], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D3; listing 0:7FE9-0:7FF5; call sites 0:7fe9 (census.tsv row 1:3b34, 3 pairs, X falls to the type minimum); input R42 = 0x174E"
-note         = "Multiplies 1:3B1C (0:7FE9-0:7FF5). The census name 'Idle air ACT-adder weight vs timer 0x174E' and input 'Timer 0x174E'."
+src          = "trace-1.md D3; listing 0:7FE9-0:7FF5; call sites 0:7fe9 (census.tsv row 1:3b34, 3 pairs, X falls to the type minimum); input R42 = 0x174E; r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:3B1C, ACT) >> 11, added to the RPM term in 0x109A (0:7FE9-0:801E), while R64 bit 6 is set and R64 bit 7 clear. Gate and reach as 1:3B0C."
 
 [function.f_3b4c]
 addr       = "1:0x3B4C"
@@ -3312,7 +3312,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x152C"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -3320,18 +3320,18 @@ y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 1024], [32768, 768], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D4; listing 0:80A4-0:80B8; call sites 0:80a4 (census.tsv row 1:3b5c, 3 pairs, X falls to the type minimum); input 0x152C (writer not traced)"
-note         = "Reached only when 1:36F1 is non-zero; it is 00. The census name 'Row scaler of 1:3BAC' and input 'Input 0x152C'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D4; listing 0:80A4-0:80B8; call sites 0:80a4 (census.tsv row 1:3b5c, 3 pairs, X falls to the type minimum); input 0x152C (written 8:436D, 8:4385, 8:4400); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Rows of 1:3BAC (0:80A4). The path needs 1:36F1 non-zero (0:808B-0:808F); 1:36F1 = 00, so RUTH never reads it (FACT)."
 
 [function.f_3b70]
 addr       = "1:0x3B70"
-name       = "Idle adder vs untraced input"
+name       = "Idle adder vs word 0x1528"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = true
-x_name     = "Untraced input"
+x_name     = "Word 0x1528"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3339,9 +3339,9 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[32767, 0], [32768, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D4; listing 0:8053-0:8087; call sites 0:807e (census.tsv row 1:3b70, 2 pairs, X falls to the type minimum); input R24/R26 compared with 0x1370 (0:806B-0:807E)"
-note         = "-> 0x1532 (0:807E-0:8087); flat 0. The census name 'Idle adder vs input R26' and input 'Input R26'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D4; listing 0:8053-0:8087; call sites 0:807e (census.tsv row 1:3b70, 2 pairs, X falls to the type minimum); input R24/R26 compared with 0x1370 (0:806B-0:807E); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x1532 (0:807E-0:8087) when 1:36F1 is non-zero (0:8055-0:8059); 1:36F1 = 00, so RUTH never reads it and 0x1532 is 0 (FACT). X = 0x1528 against the idle RPM error (0:805E-0:807C)."
 
 [function.f_3b90]
 addr       = "1:0x3B90"
@@ -3364,12 +3364,12 @@ note         = "-> 0x02DA (8:42D6-8:42DD) in routine 8:42C2, which runs only whe
 
 [function.f_3bc0]
 addr       = "1:0x3BC0"
-name       = "Curve vs untraced input"
+name       = "Exhaust temperature multiplier vs lambda byte"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Lambda byte 0x02B6"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3378,17 +3378,17 @@ y_decimals = 0
 reference  = [[255, 128], [128, 128], [122, 125], [118, 124], [112, 118], [102, 112], [90, 102], [0, 102]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8f86,9:7c3f (census.tsv row 1:3bc0, 8 pairs, X falls to the type minimum); input 0x02B6 (0:8F86) or R45 (9:7C3F)"
-note         = "Signed product -> 0x1160 (0:8F86-0:8FAC); at 9:7C3F x 0x1184 >> 7. Role not traced. The census name 'Curve vs input 0x02B6' and input 'Input 0x02B6'."
+src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8f86,9:7c3f (census.tsv row 1:3bc0, 8 pairs, X falls to the type minimum); input 0x02B6 (0:8F86) or R45 (9:7C3F); r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Signed product with the temperature term -> 0x1160 (0:8F86-0:8FAC); at 9:7C3F x 0x1184 >> 7. X = the byte 0x02B6 (93 to 128 in the runs: 128 at lambda 1 and lower when rich, INFERENCE) or R45 at 9:7C3F. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3bd4]
 addr       = "1:0x3BD4"
-name       = "Multiplier vs untraced input"
+name       = "Exhaust temperature multiplier vs spark retard"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Spark retard byte 0x118B"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3397,17 +3397,17 @@ y_decimals = 0
 reference  = [[255, 150], [80, 150], [60, 141], [48, 137], [0, 128]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8ef5 (census.tsv row 1:3bd4, 5 pairs, X falls to the type minimum); input R30 = 0x118B-derived byte (0:8EBD-0:8EC7)"
-note         = "Multiplies the 1:3D72 cell (0:8EF5-0:8F01). Role not traced. The census name 'Multiplier vs input R30 (routine 0:8EAA)' and input 'Input R30'."
+src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8ef5 (census.tsv row 1:3bd4, 5 pairs, X falls to the type minimum); input R30 = 0x118B-derived byte (0:8EBD-0:8EC7); r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Multiplies the cell of 1:3D72 (0:8EF5-0:8F01). X = 0x118B = (0x029E - 0x121E x 32) / 32, clamped 0 to 255 (0:8EAA-0:8EC7); INFERENCE: a spark retard, by the place this multiplier has in the model; the writers of the two words belong to the spark group. Run 1: X 0 to 176. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3be8]
 addr       = "1:0x3BE8"
-name       = "Multiplier vs filtered untraced input"
+name       = "Exhaust temperature multiplier vs EGR rate"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Measured EGR rate byte 0x133C"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3416,12 +3416,12 @@ y_decimals = 0
 reference  = [[255, 122], [40, 122], [20, 126], [0, 128]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8f09 (census.tsv row 1:3be8, 4 pairs, X falls to the type minimum); input 0x133C, filtered byte written 0:737C"
-note         = "Multiplies the 1:3D72 term (0:8F09-0:8F15). Role not traced. The census name 'Multiplier vs filtered input 0x133C' and input 'Input 0x133C'."
+src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8f09 (census.tsv row 1:3be8, 4 pairs, X falls to the type minimum); input 0x133C, filtered byte written 0:737C; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Multiplies the 1:3D72 term (0:8F09-0:8F15). X = 0x133C, the measured EGR rate byte (0:737C); it is 0 in every run because the plant gives no EGR feedback. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3bf6]
 addr       = "1:0x3BF6"
-name       = "ECT weight vs air per event"
+name       = "Exhaust temperature ECT weight vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3435,12 +3435,12 @@ y_decimals = 0
 reference  = [[65535, 96], [3072, 84], [1024, 74], [0, 74]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8f1f (census.tsv row 1:3bf6, 4 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8f1f (census.tsv row 1:3bf6, 4 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x (ECT - 100 counts) / 4 is added to the steady-state temperature (0:8F1F-0:8F36); 100 counts is 200 °F. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3c12]
 addr       = "1:0x3C12"
-name       = "Curve A vs air per event"
+name       = "Exhaust temperature model gain A vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3454,12 +3454,12 @@ y_decimals = 0
 reference  = [[65535, 6144], [5120, 6144], [3072, 8192], [1024, 15360], [922, 25600], [818, 25600], [717, 57344], [0, 57344]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8fb0 (census.tsv row 1:3c12, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve A vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8fb0 (census.tsv row 1:3c12, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3c3a]
 addr       = "1:0x3C3A"
-name       = "Curve C vs air per event"
+name       = "Exhaust temperature model gain C vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3473,12 +3473,12 @@ y_decimals = 0
 reference  = [[65535, 640], [2560, 640], [1024, 960], [614, 1280], [0, 1280]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9019 (census.tsv row 1:3c3a, 5 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve C vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9019 (census.tsv row 1:3c3a, 5 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3c62]
 addr       = "1:0x3C62"
-name       = "Curve B vs air per event"
+name       = "Exhaust temperature model gain B vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3492,12 +3492,12 @@ y_decimals = 0
 reference  = [[65535, 1], [5120, 1], [3072, 8], [2048, 10], [1024, 6], [717, 32], [0, 32]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8fef (census.tsv row 1:3c62, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve B vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:8fef (census.tsv row 1:3c62, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3c7e]
 addr       = "1:0x3C7E"
-name       = "Curve D vs air per event"
+name       = "Exhaust temperature model gain D vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3511,12 +3511,12 @@ y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:90bd (census.tsv row 1:3c7e, 2 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve D vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:90bd (census.tsv row 1:3c7e, 2 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3c9a]
 addr       = "1:0x3C9A"
-name       = "Curve E vs air per event"
+name       = "Exhaust temperature model gain E vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3530,17 +3530,17 @@ y_decimals = 0
 reference  = [[65535, 179], [7168, 154], [5120, 149], [3072, 134], [1638, 141], [614, 105], [0, 105]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:90fb,9:7c21 (census.tsv row 1:3c9a, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve E vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:90fb,9:7c21 (census.tsv row 1:3c9a, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3cb6]
 addr       = "1:0x3CB6"
-name       = "Curve vs input byte"
+name       = "Exhaust temperature curve vs lambda byte"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Lambda byte 0x02B6 (or 0x80)"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3549,12 +3549,12 @@ y_decimals = 0
 reference  = [[65535, 20480], [128, 20480], [126, 19200], [125, 17920], [124, 17280], [122, 16640], [113, 14080], [96, 7168], [90, 5888], [0, 5888]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:9127-0:92D4, 9:7C21-9:7C3C; call sites 0:912b,0:916a,0:917a,0:92bd,9:7c30 (census.tsv row 1:3cb6, 10 pairs, X falls to the type minimum); input R42 = 0x80 (0:9127, 0:9176) or 0x02B6 (0:9166, 0:92B9), R46 = R45 (9:7C2D)"
-note         = "Five calls in 0:8EAA and 9:7B87; products with 0x1156 -> 0x1168, 0x1182. Role not traced. The census name 'Curve vs input byte (routine 0:8EAA)' and input 'Input byte'."
+src          = "trace-1.md D8; listing 0:9127-0:92D4, 9:7C21-9:7C3C; call sites 0:912b,0:916a,0:917a,0:92bd,9:7c30 (census.tsv row 1:3cb6, 10 pairs, X falls to the type minimum); input R42 = 0x80 (0:9127, 0:9176) or 0x02B6 (0:9166, 0:92B9), R46 = R45 (9:7C2D); r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Five calls (0:912B, 0:916A, 0:917A, 0:92BD, 9:7C30); products with 0x1156 -> 0x1168 and 0x1182. X = 0x80, the byte 0x02B6 or R45. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3cde]
 addr       = "1:0x3CDE"
-name       = "Curve F vs air per event"
+name       = "Exhaust temperature model gain F vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3568,12 +3568,12 @@ y_decimals = 0
 reference  = [[65535, 128], [10240, 128], [9216, 256], [5120, 256], [2048, 320], [1024, 1920], [819, 2560], [0, 2560]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9153 (census.tsv row 1:3cde, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve F vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9153 (census.tsv row 1:3cde, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3d06]
 addr       = "1:0x3D06"
-name       = "Curve G vs air per event"
+name       = "Exhaust temperature model gain G vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3587,12 +3587,12 @@ y_decimals = 0
 reference  = [[65535, 128], [10240, 128], [9216, 256], [5120, 256], [2048, 320], [1024, 1920], [819, 2560], [0, 2560]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:91ac (census.tsv row 1:3d06, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve G vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:91ac (census.tsv row 1:3d06, 8 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3d2e]
 addr       = "1:0x3D2E"
-name       = "Curve I vs air per event"
+name       = "Exhaust temperature model gain I vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3606,12 +3606,12 @@ y_decimals = 0
 reference  = [[65535, 640], [2560, 640], [1024, 960], [614, 1600], [0, 1600]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9228 (census.tsv row 1:3d2e, 5 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve I vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:9228 (census.tsv row 1:3d2e, 5 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3d56]
 addr       = "1:0x3D56"
-name       = "Curve H vs air per event"
+name       = "Exhaust temperature model gain H vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -3625,17 +3625,17 @@ y_decimals = 0
 reference  = [[65535, 26], [6144, 26], [3584, 35], [2355, 36], [1536, 42], [819, 63], [0, 63]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:91e9 (census.tsv row 1:3d56, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Called in the idle routine 0:8EAA (0:8F1F-0:9231; 1:3C9A also at 9:7C21); its product or filter (0:934C) feeds 0x1170-0x1188, 0x08CC-0x08D2. Role not traced. The census name 'Curve H vs air per event (routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:92D4, 9:7B87-9:7C88; call sites 0:91e9 (census.tsv row 1:3d56, 7 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "A gain of the temperature model vs air per event: it sets how fast a state follows its target through the filter 0:934C, or scales the difference between two states (0:8FB0-0:9231; 1:3C9A also at 9:7C21). Which state each curve serves is listed in r2-fuel-air.md section 7. Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3d96]
 addr       = "1:0x3D96"
-name       = "Curve vs negative error input"
+name       = "Exhaust temperature soak decay"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Error input"
+x_name     = "Minus soak time over time constant"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3644,8 +3644,8 @@ y_decimals = 0
 reference  = [[32767, 32768], [0, 32768], [65535, 18678], [65534, 14746], [65533, 12780], [65532, 11796], [65530, 10813], [65528, 6881], [65522, 2949], [32768, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8e5a (census.tsv row 1:3d96, 10 pairs, X falls to the type minimum); input R34 = -(R30:R32 / divisor) (0:8E47-0:8E58)"
-note         = "Signed x input (0:8E5A). Role not traced. The census name 'Curve vs negative error input (routine 0:8D93)'."
+src          = "trace-1.md D8; listing 0:8D93-0:92D4, 9:7B87-9:7C88; call sites 0:8e5a (census.tsv row 1:3d96, 10 pairs, X falls to the type minimum); input R34 = -(R30:R32 / divisor) (0:8E47-0:8E58); r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "At the first pass after power-up with keep-alive memory kept (R58 bit 7 clear) and ACT and ECT at least 1:2662 = 6 counts apart: X = -(the engine-off time 0x08E8 x 4 / a time constant from 1:266A...), and Y scales each state's distance from ACT x 64 (0x0A7E), so the states cool toward ambient over the soak (0:8E0B-0:8E9D). Not reached: every run starts with keep-alive memory blank (R58 bit 7 set), which loads the states from ACT and ECT instead (0:8DD6-0:8E05). Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3)."
 
 [function.f_3dfe]
 addr   = "1:0x3DFE"
@@ -3706,12 +3706,12 @@ note         = "Sets R61 bit 0 (use the TP air) when TP above closed (0x017A) re
 
 [function.f_3e4a]
 addr       = "1:0x3E4A"
-name       = "Column scaler"
+name       = "Crank fuel table column vs crank count"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Crank PIP count"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -3720,8 +3720,8 @@ y_decimals = 2
 reference  = [[65535, 1792], [255, 1792], [61, 1024], [49, 768], [25, 512], [13, 256], [7, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F2; listing 9:7821-9:785E; call sites 9:7830 (census.tsv row 1:3e4a, 8 pairs, X falls to the type minimum); input 0x02D0 (writer not traced)"
-note         = "Columns of 1:34F5 (9:7830). The census name 'Column scaler of 1:34F5' and input 'Input 0x02D0'."
+src          = "trace-1.md F2; listing 9:7821-9:785E; call sites 9:7830 (census.tsv row 1:3e4a, 8 pairs, X falls to the type minimum); input 0x02D0 (written 8:4DCF, 8:4DE6); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns of the crank fuel table 1:34F5 (9:7830). X = 0x02D0, written at 8:4DCF/8:4DE6; it counts from 0 to 41 through the cold crank of run 1 and holds 6 after a warm start (run 3). INFERENCE: the count of PIP edges while cranking."
 
 [function.f_3e6a]
 addr       = "1:0x3E6A"
@@ -3782,7 +3782,7 @@ note   = "y signed, 0 at ratio >= 1.0 down to -64 deg at 0."
 
 [function.load_thr_rpm_r6d]
 addr       = "1:0x3F68"
-name       = "Load threshold vs RPM"
+name       = "High-load threshold vs RPM (high-load timer)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -3795,9 +3795,9 @@ y_unit     = ""
 y_decimals = 3
 reference  = [[65535, 24576], [12000, 24576], [8000, 26214], [0, 26214]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:3f68; called at 0:71f2; 4 pairs read from the image to the X minimum"
-note       = "0:71F2 (task 23): load [0x1314] above Y, or R54 bit 0 set, sets R6D bit 7 and runs the [Rf8+2] counter (0:7204-7218); otherwise R6D bit 6 is set (0:721A). Role of R6D bits 6/7: not traced yet. Input: 0x0176 (R77, written 8:4C88; rpm x 4). The census name 'Load threshold vs RPM (flag R6D bit 7)'."
+field_labels = { x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 5; census row 1:3f68; called at 0:71f2; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "0:71F2: load 0x1314 above Y, or R54 bit 0 (wide open), sets R6D bit 7; otherwise R6D bit 6 (0:71FB-0:721A). The byte timer 0x1785 (1/8 s) runs up while bit 7 is set and down while bit 6 is (timer table 1:8394), capped at 1:3EE6 = 16 (0:7207-0:7214): the time at high load, read by the hot high-load lambda gate at 9:6D4A, which wants 1:32D8 = 40 and so never opens. Run 1: 3116 lookups."
 
 [function.f_3f7c]
 addr   = "1:0x3F7C"
@@ -3991,22 +3991,22 @@ note   = "The census name 'RPM to column (knock table 1:412C)'."
 
 [function.f_4158]
 addr       = "1:0x4158"
-name       = "Desired idle RPM adder vs untraced input"
+name       = "Desired idle RPM adder vs time at warm idle"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time at warm idle"
 x_scale    = 1
-x_unit     = ""
-y_scale    = 1
-y_unit     = ""
+x_unit     = "s"
+y_scale    = 8
+y_unit     = "rpm"
 y_decimals = 0
 reference  = [[255, 2], [140, 2], [120, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:81D8-0:81F3; call sites 0:81dd (census.tsv row 1:4158, 4 pairs, X falls to the type minimum); input 0x17DC (byte, writer not traced)"
-note         = "Added when R68 bit 2 is set (0:81DA-0:81F3). The census name 'Desired idle RPM adder vs input 0x17DC' and input 'Timer 0x17DC'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:81D8-0:81F3; call sites 0:81dd (census.tsv row 1:4158, 4 pairs, X falls to the type minimum); input 0x17DC (byte timer of the table 1:8394); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Added to the desired idle sum when R68 bit 2 is set (0:81DA-0:81F3). R68 bit 2: ECT above 1:36EB = 150 °F, closed throttle, R54 bit 1 (RPM below 1:371C = 800) and R73 bit 4 clear (0:71B8-0:71CA). X = 0x17DC, a 1 s timer that runs up while R68 bit 1 is set and down while R68 bit 0 is (timer table 1:8394). Y: 0 up to 120 s, 2 (16 rpm) from 140 s. Reached in runs 2 and 3 (X 0 to 16)."
 
 [function.f_422e]
 addr   = "1:0x422E"
@@ -4383,22 +4383,22 @@ src    = "trace-3.md §1 (call sites 8:6137); census.tsv row 1:480a"
 
 [function.f_4818]
 addr       = "1:0x4818"
-name       = "Multiplier vs TP-air ratio"
+name       = "Hot high-load lambda multiplier B vs barometric pressure"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 0], [224, 0], [192, 128], [0, 128]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:788e (census.tsv row 1:4818, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6"
-note         = "x 1:3580 (9:7882-9:789F) into 0x06D4. Role not traced. The census name 'Multiplier vs TP-air ratio (9:788E)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 9:785F-9:792F; call sites 9:788e (census.tsv row 1:4818, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x Y(1:3580, RPM) into 0x06D4 (9:788E-9:789F), when R69 bit 1 is set. X is the barometric byte 0x089B. R69 bit 1 is set at 9:6D1A-9:6D58 only with the high-load timer 0x1785 at or above 1:32D8 = 40, but 0:7207-0:7214 caps that timer at 1:3EE6 = 16, so the branch is off in this calibration (FACT; not reached in any run). The other gates: R69 bit 0 (load 0x1316 at or above 1:32DC), not wide open, ECT above 1:32D7 = 200 °F and below 1:32D6 = 254 °F, and R69 bit 5."
 
 [function.run_rpm_ect]
 addr       = "1:0x492A"
@@ -4421,26 +4421,26 @@ note       = "8:28A7 (task 2): X = ECT (ldsbw R46,Rc5), Y to Rbb; with crank mod
 
 [function.f_4942]
 addr       = "1:0x4942"
-name       = "Multiplier vs TP-air ratio"
+name       = "EGR and lambda multiplier vs barometric pressure"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 128], [224, 128], [216, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F3; listing 8:3426-8:3458, 9:785F-9:78A4; call sites 8:343e,9:7871 (census.tsv row 1:4942, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6"
-note         = "-> 0x123B (8:343E-8:3445); also x 1:3564 at 9:7871. Role not traced. The census name 'Multiplier vs TP-air ratio (0x123B)'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md F3; listing 8:3426-8:3458, 9:785F-9:78A4; call sites 8:343e,9:7871 (census.tsv row 1:4942, 4 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x123B (8:343E-8:3445), the multiplier of the base EGR table cell (8:5D19-8:5D1D): 128 at or above 28 inHg, 0 at or below 27. Also x 1:3564 on the hot high-load lambda path (9:7871), which is off in this calibration. X is the barometric byte 0x089B. Runs: X 196 to 216."
 
 [function.tp_rpm_threshold]
 addr       = "1:0x494C"
-name       = "TP threshold vs RPM"
+name       = "Wide-open throttle TP threshold vs RPM"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -4453,9 +4453,9 @@ y_unit     = "A/D counts"
 y_decimals = 0
 reference  = [[65535, 32000], [0, 32000]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 3; census row 1:494c; called at 8:2948; 2 pairs read from the image to the X minimum"
-note       = "8:2948 (task 8): TP above closed above Y + [Rfa+C] sets Rca = 1 and R54 bit 0 (8:2962); at or below Y clears Rca. Flat 32000 in RUTH. Role of Rca = 1 (part/wide-open throttle mode): not traced yet. Input: 0x0176 (R77, written 8:4C88; rpm x 4). The census name 'TP threshold vs RPM (Rca mode)'."
+field_labels = { x_name = "INFERENCE", x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 3; census row 1:494c; called at 8:2948; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "8:2948: TP above closed over Y + 1:4830 sets the throttle mode Rca = 1 and R54 bit 0 (8:294E-8:2965); at or below Y it leaves that mode. Rca is 0xFF at closed throttle (TP at or below 1:482C) and 0 between (8:292A-8:2945; runs 2 and 3: 0xFF at idle, 0 at 15 to 50 % throttle). Flat 32000."
 
 [function.egr_ect]
 addr       = "1:0x4964"
@@ -4478,22 +4478,22 @@ note       = "8:5D40: Y x ACT multiplier (ml2b 8:5D51) x the EGR sum. Same role 
 
 [function.egr_second_weight]
 addr       = "1:0x4970"
-name       = "Second EGR table weight vs untraced input"
+name       = "Second EGR table weight vs barometric pressure"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[255, 0], [224, 0], [216, 128], [192, 128], [160, 0], [0, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 2; census row 1:4970; called at 8:5d34; 6 pairs read from the image to the X minimum"
-note       = "8:5D34: Y x the second EGR table cell (8:5D3B, 5E25 = signed product >> 7). Y = 128 (1.0) only for X 0xC0-0xD8. What 0x089B holds: not traced yet. Input: 0x089B ([Rd8+1B], written 8:229C from [Rf6+A7] under an RPM window). The census name 'Second EGR table weight vs byte 0x089B' and input 'Byte 0x089B'."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 2; census row 1:4970; called at 8:5d34; 6 pairs read from the image to the X minimum; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "8:5D34: Y x the second EGR table cell / 128 (8:5D3B, 8:5E25). X = the barometric byte 0x089B (r2-fuel-air.md section 3): Y = 128 from 24 to 27 inHg and 0 at or above 28 and at or below 20, so the second table serves altitude. Run 2: 3732 lookups, X 196 to 208."
 
 [function.egr_act]
 addr       = "1:0x497C"
@@ -4516,45 +4516,45 @@ note       = "8:5D4A: Y x the ECT multiplier (8:5D51). Same role as GUFB functio
 
 [function.f_4986]
 addr   = "1:0x4986"
-name   = "Multiplier vs untraced input"
+name   = "EGR multiplier vs inferred ambient temperature"
 group  = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Inferred ambient temperature"
+x_scale    = "1/32"
+x_unit     = "°F"
 y_scale    = "1/32768"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[32767, 32768], [1024, 32768], [800, 0], [32768, 0]]
 label  = "FACT"
 field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §12 (call sites 8:5d57); census.tsv row 1:4986"
-note   = "Role not traced yet: not part of task 61: the census reached it through a misdecoded scall at 8:5F51 (inline bytes of 0:43CB); its routine is the Rfa block around 8:5C0E. The census name 'Multiplier vs word 0x0A7E (routine at 8:5C0E)' and input 'Input 0x0A7E'."
+src    = "trace-3.md §12 (call sites 8:5d57); census.tsv row 1:4986; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note   = "8:5D57: Y x the ECT and ACT multipliers into the desired EGR (8:5D5E-8:5D64); 32768 = 1.0. X = 0x0A7E, a state of the temperature model at 0:8DDE: ACT x 64 at start-up, then the lower of that and its own value. In 1/32 °F Y is 0 at or below 25 °F and 1.0 from 32 °F: EGR is held off near freezing (INFERENCE: an inferred ambient temperature). Run 2: 3732 lookups, X 2496 to 3072."
 
 [function.f_4a3a]
 addr       = "1:0x4A3A"
-name       = "Curve vs TP-air ratio"
+name       = "Barometric divisor (0:76BE)"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "TP-air ratio"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Barometric pressure"
+x_scale    = "1/8"
+x_unit     = "inHg"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[255, 255], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G3; listing 0:7553-0:76F0; call sites 0:76be (census.tsv row 1:4a3a, 2 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6"
-note         = "Y -> high byte of R44, divisor of 1:4A44 x 0xEF00 (0:76BE-0:76DC). Role not traced. The census name 'Curve vs TP-air ratio (0:76BE)'."
+src          = "trace-1.md G3; listing 0:7553-0:76F0; call sites 0:76be (census.tsv row 1:4a3a, 2 pairs, X falls to the type minimum); input 0x089B, high byte of 0x089A: the filtered ratio of MAF load to the TP-predicted air, written 8:32E5-8:330B (clamped 0x7000-0xFC00), learned at 8:3311-8:33F6; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y -> high byte of R44, halved: the divisor of 1:4A44 x 0xEF00 (0:76BE-0:76DC). Y = X, so the divisor is the barometric byte; 0xEF is 29.875 inHg, the standard pressure. Runs: X 216."
 
 [function.f_4a44]
 addr       = "1:0x4A44"
-name       = "Curve vs air per event"
+name       = "Curve vs air per event, pressure corrected (0:76CF)"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -4568,17 +4568,17 @@ y_decimals = 0
 reference  = [[65535, 15360], [8397, 15360], [7373, 15232], [6144, 11136], [5294, 6656], [4096, 3200], [3072, 1869], [2048, 947], [1024, 0], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G3; listing 0:76CF-0:76F0; call sites 0:76cf (census.tsv row 1:4a44, 10 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Y x 0xEF00 / R44 (0:76CF-0:76E4). Role not traced. The census name 'Curve vs air per event (0:76CF)'."
+src          = "trace-1.md G3; listing 0:76CF-0:76F0; call sites 0:76cf (census.tsv row 1:4a44, 10 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM; r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Y x 0xEF00 / (barometric byte x 128), halved -> 0x13A4 (0:76CF-0:76EA), read at 0:7720 and 0:7825. INFERENCE: a value against air per event, scaled from standard pressure to the present barometric pressure; what 0x13A4 is compared with is not followed."
 
 [function.f_4a6c]
 addr       = "1:0x4A6C"
-name       = "Curve A (task 51)"
+name       = "EGR flow vs feedback pressure"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "EGR feedback pressure x 2"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4587,17 +4587,17 @@ y_decimals = 0
 reference  = [[65535, 18055], [30720, 18055], [25600, 17596], [20736, 16679], [16384, 15335], [12544, 13763], [9216, 11895], [6400, 9929], [4096, 7864], [2304, 5898], [1024, 3736], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G2; listing 9:6A32-9:6A49; call sites 9:6a35 (census.tsv row 1:4a6c, 12 pairs, X falls to the type minimum); input R42 doubled at 9:6A32"
-note         = "Multiplies 1:2088 into 0x1332 (9:6A35-9:6A49). 1:4A9C holds the same pairs with X and Y swapped (the inverse). Role not traced. The census input 'Input R42 x 2'."
+src          = "trace-1.md G2; listing 9:6A32-9:6A49; call sites 9:6a35 (census.tsv row 1:4a6c, 12 pairs, X falls to the type minimum); input R42 doubled at 9:6A32; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "X = 2 x 0x1336, the filtered pressure-feedback word less its learned offset 0x08A0 (9:69CD-9:69FA, 9:6A32). Y x Y(1:2088) x 2 -> 0x1332, the measured EGR mass flow (9:6A35-9:6A49). 1:4A9C holds the same pairs with X and Y swapped. Not reached in any run (as 1:2088): the plant gives no EGR pressure feedback."
 
 [function.f_4a9c]
 addr       = "1:0x4A9C"
-name       = "Curve A inverse (task 51)"
+name       = "Feedback pressure for the desired EGR mass"
 group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Desired EGR mass"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4606,27 +4606,27 @@ y_decimals = 0
 reference  = [[65535, 65280], [18055, 30720], [17596, 25600], [16679, 20736], [15335, 16384], [13763, 12544], [11895, 9216], [9929, 6400], [7864, 4096], [5898, 2304], [3736, 1024], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md G2; listing 9:6A4F-9:6A75; call sites 9:6a52 (census.tsv row 1:4a9c, 12 pairs, X falls to the type minimum); input 0x1326 (writer not traced)"
-note         = "Y x 0x7780 / 0x089A, halved and negated (9:6A52-9:6A6D), when R64 bit 1 is set. Role not traced. The census input 'Input 0x1326'."
+src          = "trace-1.md G2; listing 9:6A4F-9:6A75; call sites 9:6a52 (census.tsv row 1:4a9c, 12 pairs, X falls to the type minimum); input 0x1326 (written 8:5DCC); r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "X = 0x1326, the desired EGR mass (8:5DCC). Y x 0x7780 / barometric word 0x089A, halved and negated (9:6A52-9:6A6D): the feedback pressure the desired mass should give, for the control error 0x132C (9:6AAF-9:6ABF). Gate: R64 bit 1, set from R64 bit 2 while the desired mass >> 5 is at or above 1:485C = 0x2E (9:699F-9:69BD). Not reached: in the cruise of run 2 the desired mass stayed below that."
 
 [function.f_4acc]
 addr   = "1:0x4ACC"
-name   = "Cap vs untraced input"
+name   = "Desired EGR cap vs relative TP air"
 group  = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
+x_name     = "TP air relative to wide-open air"
+x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 255], [0, 255]]
 label  = "FACT"
-field_labels = { group = "INFERENCE", name = "INFERENCE" }
-src    = "trace-3.md §12 (call sites 8:5d8b); census.tsv row 1:4acc"
-note   = "Role not traced yet: as 1:4986. The census name 'Cap vs word 0x0264 (routine at 8:5C0E)' and input 'Input 0x0264'."
+field_labels = { group = "INFERENCE" }
+src    = "trace-3.md §12 (call sites 8:5d8b); census.tsv row 1:4acc; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note   = "8:5D8B: the desired EGR is limited to Y before the final scaling (8:5D92-8:5D97). X = 0x0264, the TP air as a share of the wide-open TP air at this RPM (8:3006-8:301D; 32768 = 1.0). Flat 255 (no limit). Run 2: 3732 lookups."
 
 [function.egr_start_delay]
 addr       = "1:0x4AE4"
@@ -4639,13 +4639,13 @@ x_name     = "Blended start temperature"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 8
-y_unit     = "timer counts"
+y_unit     = "s"
 y_decimals = 0
 reference  = [[127, 4], [25, 5], [0, 30], [231, 30], [128, 255]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 2; census row 1:4ae4; called at 8:5c2d; 5 pairs read from the image to the X minimum"
-note       = "8:5C2D: Y to [0x139F]; 8:5CB0-5CBB leave R59 bit 6 clear (EGR off; set = EGR computed, 8:5CE9) while the timer [0x1788] (cleared in crank, 8:5C11) is below Y x 8. Timer rate not traced. Input: R42 = blend of signed bytes [0x02DF] and [0x122C] by [Rf6+48] (8:5C1E-5C2A, routine 8:27B2)."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 2; census row 1:4ae4; called at 8:5c2d; 5 pairs read from the image to the X minimum; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "8:5C2D: Y to 0x139F; EGR stays off (R59 bit 6 clear) while the 1 s timer 0x1788 (cleared in crank, 8:5C11) is below Y x 8 (8:5CB0-8:5CBB). X = the blend of the signed bytes 0x02DF and 0x122C by 1:3726 (8:5C1E-8:5C2A). Y: 30 (240 s) at 0, 5 (40 s) at 25 counts, 4 above. Reached in every run (X 9 to 95)."
 
 [function.f_4af4]
 addr       = "1:0x4AF4"
@@ -4692,7 +4692,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Word 0x1340 less R44"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4700,18 +4700,18 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D6; listing 8:699E-8:6A08; call sites 8:69d9 (census.tsv row 1:4b38, 2 pairs, X falls to the type minimum); input R40 = 0x1340 - R44, clamped at 0 (8:69CE-8:69D7)"
-note         = "Flat 0 (8:69D9-8:69FD). The census input 'Input R40'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D6; listing 8:699E-8:6A08; call sites 8:69d9 (census.tsv row 1:4b38, 2 pairs, X falls to the type minimum); input R40 = 0x1340 - R44, clamped at 0 (8:69CE-8:69D7); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "In the gear-indexed idle block (8:6880-8:69FD), which no run enters. Flat 0, so it adds nothing in this calibration (FACT). X = 0x1340 - R44, clamped at 0 (8:69CE-8:69D7)."
 
 [function.f_4b50]
 addr       = "1:0x4B50"
-name       = "Gear-dependent idle term vs untraced input"
+name       = "Gear-dependent idle term vs byte 0x118F"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Byte 0x118F"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4719,9 +4719,9 @@ y_unit     = ""
 y_decimals = 0
 reference  = [[255, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D6; listing 8:68E7-8:6952; call sites 8:6903,8:6931 (census.tsv row 1:4b50, 2 pairs, X falls to the type minimum); input 0x118F (byte, writer not traced)"
-note         = "-> 0x1323 (8:6903-8:6943); flat 0. The census name 'Gear-dependent idle term vs input 0x118F' and input 'Input 0x118F'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D6; listing 8:68E7-8:6952; call sites 8:6903,8:6931 (census.tsv row 1:4b50, 2 pairs, X falls to the type minimum); input 0x118F (byte; its writer is open); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "-> 0x1323 (8:6903-8:6943) in the gear-indexed idle block, which no run enters. Flat 0, so it adds nothing in this calibration (FACT). X = the byte 0x118F."
 
 [function.f_4b5e]
 addr       = "1:0x4B5E"
@@ -4763,60 +4763,60 @@ note         = "R30 = R30 x Y >> 7 when 1:239B is non-zero and the byte 0x12CB i
 
 [function.f_4b82]
 addr       = "1:0x4B82"
-name       = "Desired idle RPM adder vs untraced input"
+name       = "Desired idle RPM adder vs time at low supply voltage"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time at low supply voltage"
 x_scale    = 1
-x_unit     = ""
-y_scale    = 1
-y_unit     = ""
+x_unit     = "s"
+y_scale    = 8
+y_unit     = "rpm"
 y_decimals = 0
 reference  = [[255, 15], [180, 15], [120, 13], [60, 0], [0, 0]]
 label        = "FACT"
-field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md D1; listing 0:8191-0:8207; call sites 0:81f6 (census.tsv row 1:4b82, 5 pairs, X falls to the type minimum); input 0x17E2 (byte, loaded from 1:5204 at 0:8191-0:819C)"
-note         = "Added to R44 before the limit 1:48CA (0:81F6-0:8207). The census name 'Desired idle RPM adder vs timer 0x17E2' and input 'Timer 0x17E2'."
+field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
+src          = "trace-1.md D1; listing 0:8191-0:8207; call sites 0:81f6 (census.tsv row 1:4b82, 5 pairs, X falls to the type minimum); input 0x17E2 (byte, loaded from 1:5204 at 0:8191-0:819C); r2-fuel-air.md section 4 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Added to the desired idle sum before the limit 1:48CA (0:81F6-0:8207). X = 0x17E2, a 1 s timer that runs up while 0x15C6 bit 0 is set and down while bit 1 is (timer table 1:8394). 0x15C6 bit 0: not cranking, closed throttle and Rac bit 3; Rac bit 3 is set while the filtered supply byte 0x1107 is below 1:48CD = 0xBC and cleared at 1:48CC = 0xC9 (0:813A-0:818D); the source 0x1239 reads 0xE3 at the plant's 14.2 V, 16 counts per volt. So: an idle rise that grows with time at low supply voltage (11.75 V, 12.56 V), to 15 counts = 120 rpm after 180 s. Runs: X 0 to 1 (supply normal)."
 
 [function.purge_mult_17dd]
 addr       = "1:0x4B96"
-name       = "Purge multiplier vs untraced input"
+name       = "Purge multiplier vs time purging (simple strategy)"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Time with purge on"
 x_scale    = 1
-x_unit     = ""
+x_unit     = "s"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[255, 0], [0, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4b96; called at 9:831d; 2 pairs read from the image to the X minimum"
-note       = "9:831D: Y x fn 1:4BC6 (ml2b, shl 1). Flat 0 in RUTH. What 0x17DD counts: not traced yet. Input: 0x17DD ([Rec+5D]). The census name 'Purge multiplier vs byte 0x17DD' and input 'Byte 0x17DD'."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 4; census row 1:4b96; called at 9:831d; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:831D: Y x Y(1:4BC6) x 2 in the simple purge routine 9:82D2. Not reachable in RUTH: 1:3794 = 01 runs the flow-based routines instead (9:8212-9:8229), and 1:4BC6, this function and 1:4BA2 are all flat 0. X = 0x17DD, a 1 s timer that runs while R6F bit 6 (purge on) is set."
 
 [function.purge_mult_1781]
 addr       = "1:0x4BA2"
-name       = "Purge multiplier vs untraced input"
+name       = "Purge multiplier vs time since purge start (simple strategy)"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Time since purge start"
+x_scale    = "1/8"
+x_unit     = "s"
 y_scale    = "1/128"
 y_unit     = "×"
 y_decimals = 3
 reference  = [[255, 0], [0, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4ba2; called at 9:832c; 2 pairs read from the image to the X minimum"
-note       = "9:832C: Y x the previous product. 0x1781 is cleared when purge stops (INFERENCE: time since purge start). Input: 0x1781 ([Rec+1], cleared at 9:8348 when purge stops). The census name 'Purge multiplier vs byte 0x1781' and input 'Byte 0x1781'."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 4; census row 1:4ba2; called at 9:832c; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:832C: Y x the previous product in the simple purge routine 9:82D2. Not reachable in RUTH, as 1:4B96. X = 0x1781, a 1/8 s timer that runs while R6F bit 6 is set and is cleared when purge stops (9:8348)."
 
 [function.purge_act]
 addr       = "1:0x4BAE"
@@ -4877,26 +4877,26 @@ note       = "9:8828 and 9:8AAF: Y = 8.8 column of 1:4CCE. Flat 0 in RUTH, so on
 
 [function.t69_row_264]
 addr       = "1:0x4BFE"
-name       = "Untraced input to row"
+name       = "Purge table row vs relative TP air"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
+x_name     = "TP air relative to wide-open air"
+x_scale    = "1/32768"
 x_unit     = ""
 y_scale    = "1/256"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[65535, 0], [0, 0]]
 label      = "FACT"
-field_labels = { name = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4bfe; called at 9:8834,9:8abb; 2 pairs read from the image to the X minimum"
-note       = "9:8834 and 9:8ABB: Y = 8.8 row of 1:4CCE. Flat 0 in RUTH. Input: 0x0264 ([Rd2+E4], written 8:301D). The census name 'Word 0x0264 to row (table 1:4CCE)' and input 'Word 0x0264'."
+field_labels = { y_scale = "INFERENCE", y_unit = "INFERENCE" }
+src        = "trace-2.md section 4; census row 1:4bfe; called at 9:8834,9:8abb; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:8834 and 9:8ABB: Y = the 8.8 row of 1:4CCE. Flat 0 in RUTH, so only row 0 is read. X = 0x0264, the TP air as a share of the wide-open TP air (8:3006-8:301D). Runs: X 6702 to 32768. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4c1e]
 addr       = "1:0x4C1E"
-name       = "Task 69 untraced input vs air per event"
+name       = "Purge ramp up step vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -4910,12 +4910,12 @@ y_decimals = 0
 reference  = [[65535, 66], [8192, 229], [7168, 229], [2560, 328], [0, 328]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4c1e; called at 9:8933; 5 pairs read from the image to the X minimum"
-note       = "9:8933: Y to [0x1514]. Role: not traced yet. Input: 0x0170 (R71, written 8:2EB7). The census name 'Task 69 word 0x1514 vs air per event'."
+src        = "trace-2.md section 4; census row 1:4c1e; called at 9:8933; 5 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:8933: Y to 0x1514, the step added to the purge ramp word 0x111C each pass it may rise (9:8993-9:899C). Reached in every run. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4c3a]
 addr       = "1:0x4C3A"
-name       = "Task 69 untraced input vs air per event"
+name       = "Purge ramp down step vs air per event"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -4929,12 +4929,12 @@ y_decimals = 0
 reference  = [[65535, 131], [1536, 131], [1024, 66], [0, 66]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4c3a; called at 9:8940; 4 pairs read from the image to the X minimum"
-note       = "9:8940: Y to [0x1516]. Role: not traced yet. Input: 0x0170 (R71, written 8:2EB7). The census name 'Task 69 word 0x1516 vs air per event'."
+src        = "trace-2.md section 4; census row 1:4c3a; called at 9:8940; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:8940: Y to 0x1516, the step taken from the purge ramp word 0x111C when it must fall (9:8983-9:8987). Reached in every run. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4c56]
 addr       = "1:0x4C56"
-name       = "Task 69 gain vs air per event (first)"
+name       = "Purge flow request vs air per event (first)"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -4948,12 +4948,12 @@ y_decimals = 0
 reference  = [[65535, 24576], [5120, 24576], [4403, 18022], [4301, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4c56; called at 9:89ca; 5 pairs read from the image to the X minimum"
-note       = "9:89CA (one branch): Y to R42, the multiplier of the 9:89F6 path. Role: not traced yet. Input: 0x0170 (R71, written 8:2EB7)."
+src        = "trace-2.md section 4; census row 1:4c56; called at 9:89ca; 5 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:89CA: Y to R42, the purge flow request, when Rca bit 0 is clear; the branch needs R60 bit 4, bit 4 of 0x16AA clear and the warm timer 0x17BB above 1:663E = 25 s (9:89A0-9:89B8). Not reached in runs 1 to 3; which of the three gates holds it is open. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4c76]
 addr       = "1:0x4C76"
-name       = "Task 69 gain vs air per event (second)"
+name       = "Purge flow request vs air per event (second)"
 group      = "air"
 width      = "word"
 x_signed   = false
@@ -4967,46 +4967,46 @@ y_decimals = 0
 reference  = [[65535, 24576], [5120, 24576], [3072, 0], [0, 0]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4c76; called at 9:89d5; 4 pairs read from the image to the X minimum"
-note       = "9:89D5 (other branch): Y to R42. Role: not traced yet. Input: 0x0170 (R71, written 8:2EB7)."
+src        = "trace-2.md section 4; census row 1:4c76; called at 9:89d5; 4 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:89D5: Y to R42 at part throttle (Rca bit 0 set, bit 7 clear); gate and reach as 1:4C56. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4c96]
 addr       = "1:0x4C96"
-name       = "Task 69 untraced input (first)"
+name       = "Purge compensation gain vs commanded lambda (first)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Mean commanded lambda 0x16A2"
+x_scale    = "1/32768"
+x_unit     = "λ"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 655], [0, 655]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4c96; called at 9:8751; 2 pairs read from the image to the X minimum"
-note       = "9:8751 when [Re8+EC] differs from the mode byte: Y to [0x16A6]. Role: not traced yet. Input: R34 set in 9:8649 before 9:8746 (not traced). The census name 'Task 69 word 0x16A6 (first)' and input 'R34 at 9:8751'."
+src        = "trace-2.md section 4; census row 1:4c96; called at 9:8751; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:8751: Y to 0x16A6, a gain read at 9:87BA. X = 0x16A2, the mean of the two banks' commanded lambda words 0x120C and 0x120E (9:8676-9:8688). Flat 655. Run 1: 1778 lookups. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t69_fn_4cb2]
 addr       = "1:0x4CB2"
-name       = "Task 69 untraced input (second)"
+name       = "Purge compensation gain vs commanded lambda (second)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Mean commanded lambda 0x16A2"
+x_scale    = "1/32768"
+x_unit     = "λ"
 y_scale    = 1
 y_unit     = ""
 y_decimals = 0
 reference  = [[65535, 655], [0, 655]]
 label      = "FACT"
 field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 4; census row 1:4cb2; called at 9:875c; 2 pairs read from the image to the X minimum"
-note       = "9:875C: Y to [0x16A6]. Role: not traced yet. Input: R34 as for 1:4C96. The census name 'Task 69 word 0x16A6 (second)' and input 'R34 at 9:875C'."
+src        = "trace-2.md section 4; census row 1:4cb2; called at 9:875c; 2 pairs read from the image to the X minimum; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:875C: Y to 0x16A6 when the lambda side matches the mode byte 0x156C (9:8739-9:874F). X = 0x16A2, as 1:4C96. Flat 655. Run 1: 1648 lookups. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [function.t70_fn_4d11]
 addr       = "1:0x4D11"
@@ -5599,22 +5599,22 @@ note       = "0:AF1D (2713, X and Y signed): Y above TFT, and ECT not below [Rfc
 
 [function.t32_fn_5516]
 addr       = "1:0x5516"
-name       = "Task 32 time limit vs temperature untraced input"
+name       = "Warm fuel delay after start vs start temperature"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
+x_name     = "Start temperature byte 0x02DF"
 x_scale    = 1
 x_unit     = ""
-y_scale    = 1
-y_unit     = ""
-y_decimals = 0
+y_scale    = "1/8"
+y_unit     = "s"
+y_decimals = 1
 reference  = [[32767, 120], [90, 120], [35, 200], [10, 400], [0, 1200], [32768, 1200]]
 label      = "FACT"
-field_labels = { name = "INFERENCE" }
-src        = "trace-2.md section 5; census row 1:5516; called at 9:6cc7; 6 pairs read from the image to the X minimum"
-note       = "9:6CC7: Y compared with [0x173A]; above, R69 bit 5 set. Role: not traced yet. Input: [Rd2+5F] = 0x02DF, sign-extended. The census name 'Task 32 time limit vs temperature byte 0x02DF' and input 'Signed byte 0x02DF'."
+field_labels = {  }
+src        = "trace-2.md section 5; census row 1:5516; called at 9:6cc7; 6 pairs read from the image to the X minimum; r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note       = "9:6CC7: once the inferred exhaust temperature 0x1152 is above 1:25E6 (850 °F in 1/8 °F), R69 bit 5 is set when the time since start 0x173A (1/8 s) passes Y (9:6CB8-9:6CE0). R69 bit 5 opens the warm open-loop table 1:35EE and the hot high-load branch. X = the signed start temperature byte 0x02DF. Y: 120 (15 s) from 90 counts, 1200 (150 s) at 0. Run 1: 2861 lookups."
 
 [function.f_552e]
 addr       = "1:0x552E"
@@ -7896,22 +7896,22 @@ note         = "Columns of 1:3EB4 (9:7ACA-9:7AD6). The census name 'ECT column s
 
 [function.f_63da]
 addr       = "1:0x63DA"
-name       = "Row scaler"
+name       = "Catalyst protection row vs inferred temperature"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Untraced input"
-x_scale    = 1
-x_unit     = ""
+x_name     = "Inferred catalyst temperature"
+x_scale    = "1/8"
+x_unit     = "°F"
 y_scale    = "1/256"
 y_unit     = "row"
 y_decimals = 2
 reference  = [[32767, 1280], [13600, 1024], [8000, 512], [1600, 256], [32768, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
-src          = "trace-1.md F5; listing 9:7AD9-9:7AED; call sites 9:7ad9 (census.tsv row 1:63da, 5 pairs, X falls to the type minimum); input 0x1164 (signed word, idle routine 0:91F2)"
-note         = "Rows of 1:3EB4 (9:7AD9). The census name 'Row scaler of 1:3EB4' and input 'Input 0x1164'."
+src          = "trace-1.md F5; listing 9:7AD9-9:7AED; call sites 9:7ad9 (census.tsv row 1:63da, 5 pairs, X falls to the type minimum); input 0x1164 (signed word, idle routine 0:91F2); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Rows of 1:3EB4 (9:7AD9). X = 0x1164, a state of the exhaust temperature model (0:8EAA; run 3: 256 °F after 30 s of idle, 1584 °F at the end of the sweep to 4500 rpm, read as 1/8 °F). Reached only on the path of 1:3EB4."
 
 [function.t83_tft_a]
 addr       = "1:0x6884"
@@ -9803,7 +9803,7 @@ note         = "Cell (high byte) -> 0x0358 and x 256 into the TP air 0x0258 (8:2
 
 [table.tp_air_sub]
 addr      = "1:0x24FE"
-name      = "TP air subtractor vs TP and RPM"
+name      = "TP air reduction per EGR rate vs TP and RPM"
 group     = "air"
 signed    = false
 scale     = 1
@@ -9813,9 +9813,9 @@ rows      = "ax_242e"
 cols      = "ax_244e"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md A2; listing 8:2F26-8:2F4E, 0:7360-0:737C; call site 8:2f34 (census.tsv row 1:24fe: 10 cols x 10 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x byte 0x133C / 10, x 64, subtracted from the TP air (8:2F26-8:2F4E). 0x133C is a filtered value written 0:7368-0:737C. Role of 0x133C not traced."
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "trace-1.md A2; listing 8:2F26-8:2F4E, 0:7360-0:737C; call site 8:2f34 (census.tsv row 1:24fe: 10 cols x 10 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Cell x the byte 0x133C / 10, x 64, subtracted from the TP air (8:2F26-8:2F4E). 0x133C is the measured EGR rate: the filtered ratio of the feedback flow 0x1332 to air plus EGR (0:7330-0:737C). It is 0 in every run (no EGR feedback on the plant), so nothing is subtracted."
 
 [table.t_2562]
 addr      = "1:0x2562"
@@ -9830,8 +9830,8 @@ cols      = "ax_247e"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md A3; listing 8:2F8B-8:2FCF; call site 8:2fa7 (census.tsv row 1:2562: 11 cols x 9 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell -> 0x025E (8:2FA7-8:2FAC); 0x025C = cell << 7 / (cylinders x RPM / 8 x 1:3004) (8:2FB0-8:2FCF). Consumers of 0x025C/0x025E not traced. Column input is the idle-air output R73."
+src          = "trace-1.md A3; listing 8:2F8B-8:2FCF; call site 8:2fa7 (census.tsv row 1:2562: 11 cols x 9 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns 1:247E of the idle-air output word 0x0172, rows 1:246A of the relative TP air 0x0264 (8:2F8B-8:2FA7). Cell -> 0x025E; 0x025C = cell << 7 / (cylinders x RPM / 8 x 1:3004) (8:2FB0-8:2FCF). INFERENCE: the idle bypass air and its share per intake event. No reader of 0x025C or 0x025E was found in a scan of the indexed and absolute forms, so what consumes them is not traced."
 
 [table.tf_surface_fuel]
 addr      = "1:0x2840"
@@ -10038,8 +10038,8 @@ cols      = "ax_2be4_c"
 used_when = "Only with the alternate calibration switch"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md C4; listing 9:80AB-9:8121; call site 9:810a (census.tsv row 1:2be4: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells)"
-note         = "4.4 indexes: column = 0x1344 >> 4, row = low byte of 1:2BCC(load) (9:80EF-9:810A); cell -> R42 -> 9:81F7. The path needs 1:2602 = 0; the switch is off in this calibration (1:2602 = 01), so 9:80D9-9:80ED runs instead. Role not traced. The census name 'Table vs load and input 0x1344'."
+src          = "trace-1.md C4; listing 9:80AB-9:8121; call site 9:810a (census.tsv row 1:2be4: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "4.4 indexes: column = 0x1344 >> 4, row = low byte of 1:2BCC(load) (9:80EF-9:810A); cell -> R42 -> 9:81F7. Taken whenever R5C bit 0 is clear (9:80D6); R5C bit 0 is set at 0:7182 only with R56 bit 6, closed throttle and R5F bit 1. Run 1: 3116 lookups, so the earlier reading that 1:2602 = 01 switches it off was wrong. Role not traced (9:81F7 not followed)."
 
 [table.egr_alt_adder]
 addr      = "1:0x2C5B"
@@ -10086,8 +10086,8 @@ cols      = "ax_2d98"
 used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md G8; listing 8:881B-8:8870; call site 8:8856 (census.tsv row 1:2dc8: 5 cols x 5 rows, row-major, 8.8 indexes, signed cells)"
-note         = "Signed cell (high byte) / 4 -> 0x1438 and 0x0880 (8:8856-8:8862), in the routine beside the P0455 site 8:8757 (INFERENCE: EVAP code). Role not traced. The census name 'Signed table vs inputs 0x143C and 0x1442'."
+src          = "trace-1.md G8; listing 8:881B-8:8870; call site 8:8856 (census.tsv row 1:2dc8: 5 cols x 5 rows, row-major, 8.8 indexes, signed cells); r2-fuel-air.md section 13 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Signed cell (high byte) / 4 -> 0x1438 and 0x0880 (8:8856-8:8862), beside the P0455 site 8:8757. Not reached in any run. Role not traced. In the evaporative-system block 8:7F24-8:8A00 (fault sites P0442-P0455)."
 
 [table.hego_bias_b1]
 addr      = "1:0x2E9C"
@@ -10102,8 +10102,8 @@ cols      = "ax_2e74"
 used_when = "Closed loop"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md B3; listing 8:576A-8:57DF, 8:5420-8:5470; call site 8:5785 (census.tsv row 1:2e9c: 10 cols x 8 rows, row-major, 8.8 indexes, signed cells)"
-note         = "Signed cell x Y(1:2B64) >> 7 + 0x08C2 -> 0x1498, limited to 1:4926/1:4928 (8:5792-8:57DA, R2A = 0). Its magnitude sets the input of the ramp and jump multipliers; its sign picks the jump multiplier (8:5420-8:5459). Same role as GUFB table.hego_bias; scale not traced here (A9L: 1/2048 λ)."
+src          = "trace-1.md B3; listing 8:576A-8:57DF, 8:5420-8:5470; call site 8:5785 (census.tsv row 1:2e9c: 10 cols x 8 rows, row-major, 8.8 indexes, signed cells); r2-fuel-air.md section 9 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Signed cell x Y(1:2B64) >> 7 + 0x08C2 -> 0x1498, limited to 1:4926/1:4928 (8:5792-8:57DA, R2A = 0). Its magnitude sets the input of the ramp and jump multipliers; its sign picks the jump multiplier (8:5420-8:5459). Same role as GUFB table.hego_bias. Run 1: 1598 lookups. The cell scale is not decided by this code (A9L: 1/2048 λ)."
 
 [table.hego_bias_b2]
 addr      = "1:0x2EEC"
@@ -10123,7 +10123,7 @@ note         = "As 1:2E9C for the second bank: R2A = 2, adder 0x08C4, output 0x1
 
 [table.t_2f3c]
 addr      = "1:0x2F3C"
-name      = "Offset vs RPM and load (filtered-word test)"
+name      = "Rear oxygen sensor offset vs RPM and load"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10133,9 +10133,9 @@ rows      = "ax_21e8"
 cols      = "ax_2e74"
 used_when = "Inside the RPM, load, temperature and speed window of its routine"
 label        = "FACT"
-field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md B6; listing 8:4F02-8:5070, 8:51F0-8:5285, 0:6099-0:60F5; call site 8:5018,8:5249 (census.tsv row 1:2f3c: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell >> 6 is subtracted from the filtered word 0x149C (bank index R28) and the difference goes to 1:2E58 (8:4FFC-8:502F) or 1:2E3C (8:522D-8:5260). 0x149C filters R A7 (0x01A6), which 0:60B5-0:60CF holds at 0 when 1:273A = 0 (as here). Role of the test not traced."
+field_labels = { scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
+src          = "trace-1.md B6; listing 8:4F02-8:5070, 8:51F0-8:5285, 0:6099-0:60F5; call site 8:5018,8:5249 (census.tsv row 1:2f3c: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 9 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Cell >> 6 is subtracted from the filtered word 0x149C (bank index R28) at 8:4FFC-8:502F and 8:522D-8:5260. Both sites sit behind an RPM window whose lower limit is 1:48FE = 0xFFFC (8:4FCE-8:4FD3), which no engine speed passes, and behind 1:273A = 0 (no downstream sensors): off in this calibration (FACT; the routine is not entered in any run)."
 
 [table.hego_delay_alt]
 addr      = "1:0x2FAC"
@@ -10150,8 +10150,8 @@ cols      = "ax_2f9c"
 used_when = "Closed loop, alternate mode"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md B5; listing 8:5839-8:5862; call site 8:585c (census.tsv row 1:2fac: 2 cols x 2 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Used in place of 1:2B70 when bit 7 of 0x1577 is set (8:5839-8:5862). What sets 0x1577 bit 7 is not traced."
+src          = "trace-1.md B5; listing 8:5839-8:5862; call site 8:585c (census.tsv row 1:2fac: 2 cols x 2 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 9 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Used in place of 1:2B70 when bit 7 of 0x1577 is set (8:5839-8:5862). 0x1577 is written only in the monitor block 8:D08F-8:DC2D; bit 7 was never set in the runs. Which test sets it is not traced (it belongs to the monitors)."
 
 [table.hego_bias_alt]
 addr      = "1:0x2FF8"
@@ -10187,7 +10187,7 @@ note         = "4.4 indexes (8:2802). Cell x 0x089B x Y(1:3080) / 0x7780 -> 0x03
 
 [table.t_30d8]
 addr      = "1:0x30D8"
-name      = "Air table vs RPM, second"
+name      = "Manifold filling intercept vs RPM"
 group     = "air"
 signed    = false
 scale     = 1
@@ -10198,12 +10198,12 @@ cols      = "ax_3006"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
-src          = "trace-1.md A7; listing 8:2CCC-8:2CEF; rows: 6 by spacing (0x30D8 + 48 = 0x3108, the next table), INFERENCE; call site 8:2cda (census.tsv row 1:30d8: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x Y(1:305C) >> 5 -> 0x0340 (8:2CCC-8:2CEB). Row normaliser 1:302E is flat 0 here, so only row 0 is read. Consumer of 0x0340 not traced. The census name 'Air table vs RPM, second (input 0x1474 rows)'."
+src          = "trace-1.md A7; listing 8:2CCC-8:2CEF; rows: 6 by spacing (0x30D8 + 48 = 0x3108, the next table), INFERENCE; call site 8:2cda (census.tsv row 1:30d8: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Cell x Y(1:305C, barometric pressure) >> 5 -> 0x0340 (8:2CCC-8:2CEB), the second term of the filling divisor at 0:3430-0:343C. INFERENCE: the intercept of the manifold filling model against RPM. Only row 0 is read (1:302E)."
 
 [table.t_3108]
 addr      = "1:0x3108"
-name      = "Air table vs RPM"
+name      = "Manifold filling slope vs RPM"
 group     = "air"
 signed    = false
 scale     = 1
@@ -10214,8 +10214,8 @@ cols      = "ax_3006"
 used_when = "Every pass, with the TP air table"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
-src          = "trace-1.md A7; listing 8:2CA0-8:2CC9; rows: 6 by spacing (0x3108 + 48 = 0x3138, the next structure 1:3138), INFERENCE; call site 8:2cc2 (census.tsv row 1:3108: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell -> 0x1513 and R24 (8:2CC2-8:2CC9). Row normaliser 1:302E is flat 0 here, so only row 0 is read. Consumers of 0x1513 not traced. The census name 'Air table vs RPM (input 0x1474 rows)'."
+src          = "trace-1.md A7; listing 8:2CA0-8:2CC9; rows: 6 by spacing (0x3108 + 48 = 0x3138, the next structure 1:3138), INFERENCE; call site 8:2cc2 (census.tsv row 1:3108: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Cell -> 0x1513 (8:2CC2-8:2CC9), read by the air sample routine at 0:3429: with 0x0340 it forms the divisor of the filter word R97 = 0x034A x R8B / (0x1513 x R8B + 0x0340 x 256) (0:3421-0:3462). INFERENCE: the slope of the manifold filling model against RPM. Only row 0 is read (1:302E)."
 
 [table.t_325e]
 addr      = "1:0x325E"
@@ -10267,7 +10267,7 @@ note         = "R24 x cell (9:6810-9:6815). Role not traced."
 
 [table.t_33c6]
 addr      = "1:0x33C6"
-name      = "Multiplier vs ECT and load, set A"
+name      = "Open-loop lambda base vs temperature and load, set A"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10278,8 +10278,8 @@ cols      = "ax_233c_16"
 used_when = "When its routine runs, first calibration set"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md F1; listing 9:7058-9:7087, 9:797A-9:79F5; call site 9:7082 (census.tsv row 1:33c6: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells)"
-note         = "4.4 indexes; cell -> 0x06D5 (9:7076-9:7087), x 1:35A4(ACT) in 9:797A-9:7992. Set A when R72 bit 2 clear. Role not traced."
+src          = "trace-1.md F1; listing 9:7058-9:7087, 9:797A-9:79F5; call site 9:7082 (census.tsv row 1:33c6: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "4.4 indexes: column = 1:233C of the temperature blend (9:704F-9:705D), row = 1:2320 of the load 0x1316. Cell -> 0x06D5 (9:7076-9:7087), the base term of the after-start path: 0x06D5 x Y(1:35A4, ACT) less the cell of 1:363E (9:797A-9:79CC). Set A when R72 bit 2 is clear (it is in every run). Run 1: 3427 lookups."
 
 [table.t_3416]
 addr      = "1:0x3416"
@@ -10299,7 +10299,7 @@ note         = "As 1:33C6 when R72 bit 2 is set (9:707D)."
 
 [table.t_34f5]
 addr      = "1:0x34F5"
-name      = "Table vs untraced input and temperature blend"
+name      = "Crank fuel vs crank count and temperature"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10310,12 +10310,12 @@ cols      = "ax_3e4a"
 used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md F2; listing 9:7821-9:785E, 9:6C24-9:6C49; call site 9:7854 (census.tsv row 1:34f5: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell -> 0x06D6 (9:7854-9:7859), read at 9:6C2D (x 1:32CA). Role not traced. The census name 'Table vs input 0x02D0 and temperature blend'."
+src          = "trace-1.md F2; listing 9:7821-9:785E, 9:6C24-9:6C49; call site 9:7854 (census.tsv row 1:34f5: 8 cols x 6 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns 1:3E4A (crank count 0x02D0), rows 1:3E6A of the temperature blend 0x06D7 (9:7821-9:7854). Cell -> 0x06D6, x Y(1:32CA) x 0x06DD x 0x06C0 -> the crank fuel word 0x02CA (9:6C2D-9:6C4E). Run 1: 3427 lookups."
 
 [table.t_35ee]
 addr      = "1:0x35EE"
-name      = "Table vs RPM and load"
+name      = "Warm open-loop lambda vs RPM and load"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10326,12 +10326,12 @@ cols      = "ax_35be"
 used_when = "When its routine runs, second branch"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md F4; listing 9:79F7-9:7A71; call site 9:7a17 (census.tsv row 1:35ee: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell x 1:35B0 x 1:35A4 x 0x027A -> 0x15CC with reason 5 (9:79F7-9:7A6D), when R69 bit 5 and R56 bit 2 are set. Role not traced. The census name 'Table vs RPM and load (9:7970 branch B)'."
+src          = "trace-1.md F4; listing 9:79F7-9:7A71; call site 9:7a17 (census.tsv row 1:35ee: 10 cols x 8 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns 1:35BE (RPM), rows 1:35D6 (load 0x1316). Cell x Y(1:35B0, ECT) x Y(1:35A4, ACT) x 0x06D4 x 0x027A x 1:359C, normalised -> 0x15CC with reason 5 (9:79F7-9:7A6D). Used when R69 bit 5 (set at 9:6CE0 once the inferred exhaust temperature 0x1152 is above 1:25E6 and the time since start is above 1:5516) and R56 bit 2 (ECT at or above 1:25E1 = 160 °F for longer than 1:25E2 s, 9:6CE8-9:6D15) are set. INFERENCE: the warm open-loop lambda table. Run 1: 53 lookups."
 
 [table.t_363e]
 addr      = "1:0x363E"
-name      = "Table vs temperature and time"
+name      = "After-start enrichment vs start temperature and time"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10342,8 +10342,8 @@ cols      = "ax_233c_16"
 used_when = "When its routine runs, first branch"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md F4; listing 9:7970-9:79F5; call site 9:79be (census.tsv row 1:363e: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells)"
-note         = "4.4 indexes; subtracted from the ACT x 0x06D5 product, x 0x027A -> 0x15CC with reason 4 (9:79BE-9:79F5, 9:7A66-9:7A6D). Role not traced. The census name 'Table vs temperature and time (9:7970 branch A)'."
+src          = "trace-1.md F4; listing 9:7970-9:79F5; call site 9:79be (census.tsv row 1:363e: 10 cols x 8 rows, row-major, 4.4 indexes, unsigned cells); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "4.4 indexes: column = 1:233C of the start-temperature blend (9:7995-9:79A3), row = 1:21CC of the time since start. The cell is subtracted from the high byte of 0x06D5 x Y(1:35A4, ACT) x 4; the rest x 0x06D4 x 0x027A x 1:359C, normalised -> 0x15CC with reason 4 (9:797A-9:79F5, 9:7A66-9:7A6D). 0x15CC is the open-loop lambda word each bank's 9:7A72 turns into 0x120C / 0x120E (9:7937-9:796A). INFERENCE: the after-start enrichment that decays with time. Used unless R69 bit 5 and R56 bit 2 are both set. Run 1: 1774 lookups."
 
 [table.isc_duty]
 addr      = "1:0x397E"
@@ -10411,7 +10411,7 @@ note         = "Cell + 0x1532 (0:80B8-0:80C4), on the path that needs 1:36F1 non
 
 [table.t_3d72]
 addr      = "1:0x3D72"
-name      = "Table vs RPM and load"
+name      = "Steady-state exhaust temperature vs RPM and load"
 group     = "air"
 signed    = false
 scale     = 1
@@ -10422,8 +10422,8 @@ cols      = "ax_6370"
 used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md D8; listing 0:8EAA-0:8F82; call site 0:8eeb (census.tsv row 1:3d72: 6 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell high byte -> R34, multiplied by 1:3BD4 and 1:3BE8 terms (8:5B64/5B68/5B54), plus 1:3BF6 x (ECT - 100) / 4 (0:8EEB-0:8F36), into 0x1184. Role of 0x1184 not traced. The census name 'Table vs RPM and load (6 x 6, routine 0:8EAA)'."
+src          = "trace-1.md D8; listing 0:8EAA-0:8F82; call site 0:8eeb (census.tsv row 1:3d72: 6 cols x 6 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 7 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns 1:6370 (RPM), rows 1:638C (load). Cell high byte x Y(1:3BD4) x Y(1:3BE8), plus Y(1:3BF6) x (ECT - 100 counts) / 4, weighted by the byte 0x0796 against (ECT + ACT) -> 0x1184 (0:8ECB-0:8F82). Part of the temperature model at 0:8D93-0:9340 (states 0x08CA, 0x08CC, 0x08D0, 0x08D2, 0x0A7E, outputs 0x1152, 0x1160, 0x1164, 0x1170-0x1188). INFERENCE: Ford's inferred exhaust and catalyst temperatures; the states read as 1/8 °F (0x1152 is 708 °F after 30 s of idle and 1532 °F at 4500 rpm in run 3). This table is the steady-state temperature."
 
 [table.t_3e8a]
 addr   = "1:0x3E8A"
@@ -10443,7 +10443,7 @@ note   = "128 (1.0) at low RPM and load, 141 (1.10) elsewhere. Shared with the f
 
 [table.t_3eb4]
 addr      = "1:0x3EB4"
-name      = "Table vs ECT and untraced input"
+name      = "Catalyst protection enrichment vs ECT and inferred temperature"
 group     = "fuel"
 signed    = false
 scale     = 1
@@ -10454,8 +10454,8 @@ cols      = "ax_63c2"
 used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
-src          = "trace-1.md F5; listing 9:7A72-9:7AFC; call site 9:7aed (census.tsv row 1:3eb4: 6 cols x 6 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell high byte, limited by the previous result, then subtracted from 0x15CC (9:7AED-9:7AFC). Role not traced. The census name 'Table vs ECT and input 0x1164'."
+src          = "trace-1.md F5; listing 9:7A72-9:7AFC; call site 9:7aed (census.tsv row 1:3eb4: 6 cols x 6 rows, row-major, 8.8 indexes, unsigned cells); r2-fuel-air.md section 8 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note         = "Columns 1:63C2 (ECT), rows 1:63DA (inferred temperature 0x1164). The cell, limited by the cell of 1:3E8A and by 0x0778, is subtracted from the open-loop lambda word 0x15CC per bank (9:7A94-9:7B0E). INFERENCE: enrichment that protects the catalyst. Gate: 1:3483 = 0 and the byte 0x0789 = 0 (9:7A72-9:7A92). 0x0789 counts up at 0:29DB-0:29E7 and is cleared at 9:741F; it is 0xFF in every run, so the path was not reached. The conditions of 9:73F2-9:741C that clear it are open."
 
 [table.t_3fd0]
 addr   = "1:0x3FD0"
@@ -10959,9 +10959,9 @@ rows      = "ax2_egr_load"
 cols      = "ax2_egr_rpm"
 used_when = "Part throttle with EGR enabled. × the ECT and ACT multipliers"
 label     = "FACT"
-field_labels = { name = "INFERENCE" }
-src       = "trace-2.md section 2; census row 1:499a; looked up at 8:5d17"
-note      = "8:5D17: wrapper 8:5DD1 (R3C = Rfa+176, 10 columns, 8.8) with the altitude adder 1:2C5B; result x [0x123B]/128 (8:5D1D, scall 5E25), added to the second-table term, then x ECT mult x ACT mult, capped, scaled by [Rfa+18]/[Rfa+19] into the desired-EGR byte [0x133E] (8:5DB4). 8:5DB8-5DCC turn it into an EGR mass R71 x D / (800 - D) into [0x1326]; so D is in 1/8 % (INFERENCE from 800 = 100 %). Cell unit before those factors: not traced. Index type 8.8; 8 x 10 cells, first row [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]."
+field_labels = {  }
+src       = "trace-2.md section 2; census row 1:499a; looked up at 8:5d17; r2-fuel-air.md section 5 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note      = "8:5D17: wrapper 8:5DD1 (10 columns, 8.8; column 0x1344, row 1:2224 of the load) with the adder table 1:2C5B scaled by 1:4D24 - 0x1454 (0 here). Cell x Y(1:4942, barometric) / 128, plus the second table x 1:4970, then x ECT x ACT multipliers x 1:4986, the ramp 0x17E1 / 1:483B, the cap 1:4ACC and 1:483C/1:483D -> the desired EGR byte 0x133E (8:5DB4); 8:5DB8-8:5DCC turn it into the mass 0x1326 = air x D / (800 - D), so D reads as 1/8 % (INFERENCE). Enable R59 bit 6 (8:5C6C-8:5CC2): 1:2612 = 0, no sensor fault and R7C bit 6 clear, not closed throttle, TP below 1:386E + 1:3724, running, and the timer 0x1788 past 1:4AE4 x 8 s. R7C bit 6 stays set after a keep-alive loss until the barometric pressure is learned (8:3311-8:33F6): ECT above 140 °F for 100 s, 1000 to 3050 rpm, TP above closed 0x2580 to 0x8980, steady. Run 1 never learns it; run 2 (a 2000 rpm, 30 % throttle cruise) clears it at about 110 s and then reads this table 3732 times. Index type 8.8; 8 x 10 cells, first row all 0."
 
 [table.egr_second]
 addr      = "1:0x49EA"
@@ -10981,7 +10981,7 @@ note      = "8:5D32: same wrapper with 1:2CAB; result x fn 1:4970([0x089B])/128 
 
 [table.t69_table]
 addr      = "1:0x4CCE"
-name      = "Task 69 multiplier table"
+name      = "Purge flow multiplier vs RPM and relative TP air"
 group     = "air"
 signed    = false
 scale     = "1/128"
@@ -10992,8 +10992,8 @@ cols      = "ax2_idx8"
 used_when = "Every pass of the purge and air-charge routine"
 label     = "FACT"
 field_labels = { name = "INFERENCE", used_when = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", rows = "INFERENCE" }
-src       = "trace-2.md section 4; census row 1:4cce; looked up at 9:8848,9:8acf"
-note      = "9:8848: cell to [0x02D8]; 9:8ACF: cell into 8:5B68 with the 0x1296/0x1298 long. Rows 1-8 by spacing (rows reached: 1, since the row normaliser is flat 0). Cells read 128. Role: not traced yet. Index type 8.8; 8 x 8 cells, first row [128, 128, 128, 128, 128, 128, 128, 128]. The census name 'Task 69 multiplier table (RPM x word 0x0264)'."
+src       = "trace-2.md section 4; census row 1:4cce; looked up at 9:8848,9:8acf; r2-fuel-air.md section 12 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
+note      = "Columns 1:4BDE (RPM), rows 1:4BFE (flat 0). 9:8848: cell to 0x02D8; 9:8ACF: cell x the long 0x151C/0x151E in the purge flow calculation. Every cell is 128 (x 1.0). Run 2: 5917 lookups, row 0. 1:3794 = 01 selects the flow-based purge routines (9:83D7, 9:84B4, 9:84FD, 9:8649, 9:8BA5) at 9:8212-9:8225; the simple routine 9:82D2 is never called."
 
 [table.t_4d8a]
 addr   = "1:0x4D8A"
