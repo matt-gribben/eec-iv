@@ -27,12 +27,19 @@ const DECODE_OFFSET: f64 = 4.0 / 25.6;
 
 /// FTE1 warm on the dyno at `rpm` with the throttle at `throttle` percent, 7 s after its start.
 fn on_the_dyno(rpm: f64, throttle: f64) -> Option<Session> {
+    on_the_rollers(rpm, throttle, 0.0)
+}
+
+/// [`on_the_dyno`] with the rollers turning at `mph` (`rollers`): the road speed's air through
+/// the radiator, as a chassis dyno's fan gives it.
+fn on_the_rollers(rpm: f64, throttle: f64, mph: f64) -> Option<Session> {
     let mut s = fte1()?;
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let info = s.execute(Command::Info).unwrap();
     assert_eq!(info.get("pats").and_then(|p| p.get("route")), Some(&Value::Null), "FTE1 has PATS switched off in its own bytes: no route");
     // In drive, as a car on a dyno (FTE1's spark has its own terms in P and N).
-    let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nlever OD\nhold {rpm}\nstart\nwait 3\nthrottle {throttle}\nwait 4\n");
+    let rollers = if mph > 0.0 { format!("rollers {mph}\n") } else { String::new() };
+    let text = format!("ambient 20\nwarmup 1\nengine-temp 88\nlever OD\nhold {rpm}\n{rollers}start\nwait 3\nthrottle {throttle}\nwait 4\n");
     let run = s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
     Some(s)
@@ -67,14 +74,28 @@ fn fte1_fires_the_spark_it_commands() {
 /// signed bytes, 0.5 degree; term code 2), which the session's lookup records show in data bank
 /// 1 with 11 columns. The table is made flat (every cell the same, so the operating point's drift
 /// across cells does not enter) at 32 counts, then 36, then 32 again, each a calibration edit in
-/// bank 1 held 3 s: the commanded and the fired advance at 36 stand 2 degrees above the mean of
-/// the two at 32. The bracket cancels the slow rise of the strategy's other terms as the plant
-/// warms (about 0.15 degree a second in the run).
+/// bank 1 held 3 s, as a tuner would: the commanded and the fired advance at 36 stand 2 degrees
+/// above the mean of the two at 32.
+///
+/// The bracket is read at steady state, as a dyno operator reads a spark point: the rollers at
+/// 100 mph (the radiator's air, so the thermostat holds the coolant) and 180 s after the routine,
+/// so the intake air has come down from the hot soak `engine-temp 88` gives it. The strategy's
+/// coolant adder (1:3BD0 x fn 1:3B51 of R79) and air adder (1:3BEE x fn 1:3B5F of R7A, nothing
+/// below R7A 65) then stand still, and the module's R79 and R7A read the same at the first and
+/// the last sample (fte1-plant-regressions-v4r.md section 3: read 7 s after a hot start at
+/// 0 mph, the coolant rose and the air fell through the bracket and moved those adders in
+/// quarter-degree steps; the tolerance had been raised to 0.35 for it, back to 0.3).
 #[test]
 fn fte1_spark_follows_its_base_table() {
     // 60 %: with the MAF read in FTE1's own unit (fte1-fuel-v4r.md) its load at 40 % is lower
     // than when the plant fed it 1.43 x its air, and another term wins there.
-    let Some(mut s) = on_the_dyno(3000.0, 60.0) else { return };
+    let Some(mut s) = on_the_rollers(3000.0, 60.0, 100.0) else { return };
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(180.0))).unwrap();
+    let temps = |s: &Session| {
+        let b = &s.cpu().unwrap().bus;
+        (b.peek8(0x79), b.peek8(0x7A))
+    };
+    let settled = temps(&s);
     let (_, _, term) = spark(&mut s);
     assert!(term == 2 || term == 12, "the base table wins: term {term}");
     let seen = s.cursor().unwrap().tables();
@@ -97,10 +118,9 @@ fn fte1_spark_follows_its_base_table() {
     let (cmd1, fired1) = flat(&mut s, 36);
     let (cmd2, fired2) = flat(&mut s, 32);
     let (dc, df) = (cmd1 - (cmd0 + cmd2) / 2.0, fired1 - (fired0 + fired2) / 2.0);
-    // Named (cold-start plant, the film held in engine cycles): the other terms drift faster than
-    // the bracket's straight line (10.9 -> 13 -> 11.75 now, 10.8 -> 13 -> 11.75 with the film in
-    // seconds: 1.725, already 0.275 from 2); 0.35 (was 0.3).
-    assert!((dc - 2.0).abs() <= 0.35, "commanded {cmd0} -> {cmd1} -> {cmd2}: {dc}");
+    assert_eq!(temps(&s), settled, "the module's coolant and air bytes (R79, R7A) held through the bracket");
+    // 0.3: one 0.25 degree step of the commanded word for a term sitting on a cell edge.
+    assert!((dc - 2.0).abs() <= 0.3, "commanded {cmd0} -> {cmd1} -> {cmd2}: {dc}");
     assert!((df - 2.0).abs() <= 0.4, "fired {fired0} -> {fired1} -> {fired2}: {df}");
 }
 
@@ -326,11 +346,29 @@ fn downstream_sensors_follow_the_catalyst() {
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nhold 2000\nstart\nwait 3\nthrottle 15\nwait 4\n".into()), max_seconds: Some(30.0) }).unwrap();
     assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
-    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(10.0))).unwrap();
-    // The catalyst's lag: over 10 s the post-catalyst λ swings less than the exhaust's.
+    // The window is the closed-loop limit cycle, read as a datalogger would: from 4 s after the
+    // module's open-loop source bytes 0x13E6 and 0x13E7 (fte1-cold-start-v4r.md section 1.3)
+    // read 0, and they stay 0 through it. FTE1 closes its loop on the 27th whole-second tick of
+    // R7C after it leaves crank (8:500D, 8:30B1 at 1:25A8; fte1-plant-regressions-v4r.md section
+    // 1.2), so a fixed 10 s wait straddled the closing: it read the loop's first 0.44 s on the
+    // old plant (exhaust swing 0.019) and open-loop drift when the catch came later (0.004).
+    let open = |s: &Session| {
+        let b = &s.cpu().unwrap().bus;
+        b.peek8(0x13E6) | b.peek8(0x13E7) != 0
+    };
+    let mut waited = 0.0;
+    while open(&s) {
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.25))).unwrap();
+        waited += 0.25;
+        assert!(waited <= 40.0, "the loop closes within 40 s of the routine");
+    }
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(4.0))).unwrap();
+    // The catalyst's lag: over 10 s of closed loop the post-catalyst λ swings less than the
+    // exhaust's.
     let (mut exh_range, mut post_range) = ((f64::MAX, f64::MIN), (f64::MAX, f64::MIN));
     for _ in 0..200 {
         s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.05))).unwrap();
+        assert!(!open(&s), "closed loop through the window");
         let st = &s.engine().unwrap().state;
         let (x, p) = (st.lambda_exh[0], st.lambda_post[0]);
         exh_range = (exh_range.0.min(x), exh_range.1.max(x));
