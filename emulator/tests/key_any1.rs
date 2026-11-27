@@ -160,7 +160,11 @@ fn hot_start(rom: &[u8]) -> HotStart {
 /// 8 and Pipcnt at `scalar.crank_pips` (before EEC-V V4c one of them failed on the read before;
 /// with the EDIS recovery count 3 all are met a read earlier, and the flag clears on the
 /// strategy's own check within one background pass). Underspeed ends where Re2.2 clears, with Ra6 above `scalar.undsp_on` plus
-/// `scalar.undsp_hyst`, having been at or below it while Underspeed began. Closed loop comes when
+/// `scalar.undsp_hyst`. It is set in the pass that clears Cranking (0x6406) and cleared by any
+/// later pass with Ra6 above that exit (0x63C0-0x63FF): nothing makes it begin below the exit, so a
+/// start that has run past 650 rpm by the fourth counted PIP leaves Underspeed on the next pass
+/// (ANY1-cold-start-plant.md section 2; which side of the exit a start falls on is a matter of one
+/// PIP, so no RPM at the clear is pinned). Closed loop comes when
 /// Atmr1, the seconds since the crank, reaches 20: the hot band of Check_Timers (FACT,
 /// `scalar.cl_timers`; run `closed_loop`, timed from the run's start: R98.2 clear between 20 and
 /// 22.5 s). Atmr1 counts whole seconds on the module's own one-second tick,
@@ -186,6 +190,7 @@ fn phase_follows_any1_through_a_hot_start() {
     // longer on LOS and the tests are all met a read before the strategy's own check clears the
     // flag, so that read no longer tells the tests apart.)
     let c = change(Crank, Underspeed);
+    let entry = c;
     assert!((c.t - s.crank_end).abs() < 0.002, "{c:?} against the history's {:.3} s", s.crank_end);
     let met = |m: &Module| m.rpmx4 > l.crank_exit && m.ectcnt >= 8 && m.pipcnt >= l.crank_pips;
     assert!(c.before.cranking && c.before.underspeed, "{c:?}");
@@ -194,13 +199,13 @@ fn phase_follows_any1_through_a_hot_start() {
     let first = s.exit_met.expect("the exit tests are met while cranking");
     assert!(first <= c.t && c.t - first <= 0.05, "tests met at {first:.3} s, Cranking clear at {:.3} s", c.t);
     assert!(!c.after.cranking && c.after.underspeed && met(&c.after), "{c:?}");
-    // Named (cold-start plant, the film held in engine cycles): the engine now runs up faster on
-    // the hot start and is at 696 rpm (Ra6 2784) when Cranking clears, above the 650 rpm exit
-    // (497 rpm, 1986, with the film in seconds), so Underspeed begins above its exit and ends at
-    // the next read.
-    // Underspeed to WarmUp: Underspeed clears above its exit RPM.
+    // Underspeed to WarmUp: Underspeed clears above its exit RPM; begun above it, on the next
+    // pass (two passes allowed).
     let c = change(Underspeed, WarmUp);
     assert!(c.before.underspeed && !c.after.underspeed && !c.after.cranking && c.after.rpmx4 > l.undsp_on + l.undsp_hyst, "{c:?}");
+    if entry.after.rpmx4 > l.undsp_on + l.undsp_hyst {
+        assert!(c.t - entry.t <= 0.03, "Underspeed begun above its exit at {:.3} s lasts to {:.3} s", entry.t, c.t);
+    }
     use StartPhase::*;
     let phases: Vec<StartPhase> = s.phases.iter().map(|c| c.1).collect();
     assert!(in_order(&phases, &[PowerUp, Prime, KeyOn, Crank, WarmUp, ClosedLoop]), "{:?}", s.phases);

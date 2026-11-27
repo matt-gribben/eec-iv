@@ -268,12 +268,15 @@ fn any1_cranks_with_a_ten_degree_saw() {
     eprintln!("{pips} PIPs, {} SAWs: {:?}", saws.len(), &saws[..saws.len().min(8)]);
     assert!(pips >= 20, "{pips} PIPs in 3 s");
     assert!(saws.len() as u64 + 1 >= pips && saws.len() as u64 <= pips + 1, "a SAW on every PIP: {} SAWs, {pips} PIPs", saws.len());
-    // Named (cold-start plant, change 4): the first SAW of the crank is 1132.8 µs, every later
-    // one 1284 (before: all 1284). The starter now spins the crank up from rest (the first
-    // SAW at 208 RPM, 1.36 s, 0.36 s into the crank; before, 200 RPM from the first step). The
-    // SAW rises 943 states after the module's first PIP edge, as the later ones do, and falls
-    // 756 states early. Open: which of the module's start values sets that first width.
-    assert!((saws[0] - 1132.8).abs() <= 2.5, "the first SAW: {saws:?}");
+    // The first SAW of a crank can be cut short, by the module itself: until the handler of the
+    // first PIP's second edge sets R2d.4 (0x54BD, its only site), every background pass loads
+    // "SAW low, now" on HSO 5 (0x6D7F-0x6D9C, through the loader 0x4824), about every 8.2 ms,
+    // and one landing inside the 1284 µs SAW ends it early. The SAW's own width is 535 ticks on
+    // every SAW (the limit at 0x5951 does not act), so no start value sets it; where the first
+    // PIP falls against the background pass does, and a crank from rest on the starter puts
+    // it at 0.3619 s (a pass at 0.3631 s: 472 ticks, 1132.8 µs; at a fixed 200 RPM, 0.3508 s,
+    // the pass missed it). About one start in six (ANY1-cold-start-plant.md section 3).
+    assert!(saws[0] > 0.0 && saws[0] <= 1284.0 + 2.5, "the first SAW, at most the commanded width: {saws:?}");
     assert!(saws[1..].iter().all(|&us| (us - 1284.0).abs() <= 2.5), "{saws:?}");
     let st = e.ignition_status();
     assert!(st.synced && !st.los, "{st:?}");

@@ -958,6 +958,11 @@ pub struct PhaseTracker {
     /// and sets it again at 0x88F2, a few instructions later; T4J1 clears it at 0x8805 and sets
     /// it at 0x8812 after the timer check 0x7662, a window of up to 1.4 ms with the interrupts
     /// it takes (FACT, listing; run in the T4J1 profile review), so two samples can fall in it.
+    /// A change into open loop is held the same way, and closed loop following it drops it: a
+    /// strategy that sets its warm-up flag a few instructions before the chain that clears its
+    /// open-loop flag reads open loop, warm, for part of the pass the loop closes on (ANY1 sets
+    /// Wrmego at 0x7215, after Check_Timers, and clears R98.2 at 0x7323, testing Wrmego at
+    /// 0x7329: ANY1.md; seen on one sample of a hot start, cold-start-fixes.md F7).
     pending: Option<(u64, StartPhase, u8)>,
 }
 
@@ -965,7 +970,8 @@ impl PhaseTracker {
     /// States between samples: 1 ms of machine time.
     pub const STRIDE: u64 = 5_000;
 
-    /// Samples in a row out of closed loop before the change is taken (see `pending`).
+    /// Samples in a row out of closed loop, or into open loop, before the change is taken (see
+    /// `pending`).
     pub const OUT_SAMPLES: u8 = 3;
 
     /// A sample is due at `now`.
@@ -983,6 +989,9 @@ impl PhaseTracker {
             Some((at, p, n)) if r.phase != p || n + 1 >= Self::OUT_SAMPLES => self.change(at, p),
             Some((at, p, n)) => self.pending = Some((at, p, n + 1)),
             None if self.current == Some(StartPhase::ClosedLoop) && r.phase != StartPhase::ClosedLoop => {
+                self.pending = Some((now, r.phase, 1));
+            }
+            None if r.phase == StartPhase::OpenLoop && self.current != Some(StartPhase::OpenLoop) => {
                 self.pending = Some((now, r.phase, 1));
             }
             None => {}
@@ -1427,6 +1436,19 @@ mod tests {
             t.sample(i as u64 * step, &r(p));
         }
         assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, ClosedLoop), (4 * step, OpenLoop)]);
+        // ANY1's pass that closes the loop (Wrmego at 0x7215 before R98.2 at 0x7323): open loop
+        // on one sample on the way in is no change; held three samples, or followed by another
+        // phase, it is, at its first sample's state.
+        let mut t = PhaseTracker::default();
+        for (i, p) in [WarmUp, OpenLoop, ClosedLoop, ClosedLoop].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, WarmUp), (2 * step, ClosedLoop)]);
+        let mut t = PhaseTracker::default();
+        for (i, p) in [WarmUp, OpenLoop, OpenLoop, OpenLoop, ClosedLoop, OpenLoop, WarmUp].into_iter().enumerate() {
+            t.sample(i as u64 * step, &r(p));
+        }
+        assert_eq!(t.history.iter().copied().collect::<Vec<_>>(), [(0, WarmUp), (step, OpenLoop), (4 * step, ClosedLoop), (5 * step, OpenLoop), (6 * step, WarmUp)]);
     }
 
     /// Through the run slot: the history is the same however the run is sliced, and records the
