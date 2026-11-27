@@ -1734,13 +1734,26 @@ pub struct VehicleDef {
     /// (an automatic put in P at speed) slow the car. `None` where the file gives none.
     pub slide_friction: Option<f64>,
     pub driven_axle_share: Option<f64>,
+    /// The fuel vapour purge (`[evap]`); `None` where the file gives none.
+    pub evap: Option<EvapDef>,
     pub doc: Doc,
+}
+
+/// A vehicle's canister purge (`[evap]`): what the valve passes and what its flow sensor reads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EvapDef {
+    /// The valve's flow fully open at full manifold vacuum, kg/s.
+    pub max_flow: f64,
+    /// The valve's response: its flow follows the duty over this time, s.
+    pub response_s: f64,
+    /// The flow sensor's output against the flow (kg/s to V); `None` for a car with none.
+    pub flow_sensor: Option<Curve>,
 }
 
 impl VehicleDef {
     pub const REQUIRED: [&'static str; 7] =
         ["driveline.gears", "driveline.final_drive", "driveline.efficiency", "wheels.radius", "body.mass", "body.cda", "body.crr"];
-    pub const OPTIONAL: [&'static str; 4] = ["wheels.vss_pulses_per_mile", "driveline.transmission", "wheels.slide_friction", "body.driven_axle_share"];
+    pub const OPTIONAL: [&'static str; 6] = ["wheels.vss_pulses_per_mile", "driveline.transmission", "wheels.slide_friction", "body.driven_axle_share", "evap.max_flow", "evap.response"];
 
     /// Miles per hour per VSS hertz, where the file gives the sensor's pulses per mile.
     pub fn vss_mph_per_hz(&self) -> Option<f64> {
@@ -1803,6 +1816,14 @@ impl VehicleDef {
             cda_m2: n.positive("body.cda", "m2"),
             crr: n.num("body.crr", "1"),
             vss_pulses_per_mile: n.opt_positive("wheels.vss_pulses_per_mile", "1"),
+            evap: if doc.fields.iter().any(|f| f.path.starts_with("evap.")) || doc.curve_def("evap.flow_sensor").is_some() {
+                let max_flow = n.positive("evap.max_flow", "kg/s");
+                let response_s = n.positive("evap.response", "s");
+                let flow_sensor = doc.curve_def("evap.flow_sensor").map(|_| n.file_curve("evap.flow_sensor", "kg/s", "V"));
+                Some(EvapDef { max_flow, response_s, flow_sensor: flow_sensor.flatten() })
+            } else {
+                None
+            },
             slide_friction: n.opt_positive("wheels.slide_friction", "1"),
             driven_axle_share: {
                 let s = n.opt_positive("body.driven_axle_share", "1");
@@ -2536,7 +2557,7 @@ impl<'a> Ledger<'a> {
 const ENGINE_SECTIONS: [&str; 7] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
-const VEHICLE_SECTIONS: [&str; 3] = ["driveline", "wheels", "body"];
+const VEHICLE_SECTIONS: [&str; 4] = ["driveline", "wheels", "body", "evap"];
 
 /// A resolved build: everything a plant needs, checked.
 #[derive(Clone, Debug, PartialEq)]

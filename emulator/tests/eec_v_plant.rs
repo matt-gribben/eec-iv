@@ -265,12 +265,12 @@ fn fte1_codes_set(s: &Session) -> Vec<String> {
         .collect()
 }
 
-/// V4g: with its extra inputs in range (the purge flow sensor and the pump monitor bit held,
-/// [plant.inputs] held and held_running; the fluid temperature and the EPC monitor driven
-/// through [plant.transmission] since the held-inputs trace, fte1-held-inputs-v4r.md; the DPFE
-/// through the evp role), FTE1 sets none of the codes its own table gives for them over 60 s on
-/// the dyno (fte1-extra-inputs-v4r.md). Without them (the held lists and the pressure sense keys
-/// taken out) it sets P0231, P1747 and P1444.
+/// V4g: with its extra inputs in range (the pump monitor bit held, [plant.inputs] held_running;
+/// since the held-inputs trace, fte1-held-inputs-v4r.md, the fluid temperature and the EPC
+/// monitor driven through [plant.transmission] and the purge flow sensor from the vehicle's
+/// purge; the DPFE through the evp role), FTE1 sets none of the codes its own table gives for
+/// them over 60 s on the dyno (fte1-extra-inputs-v4r.md). Without them (the held list, the
+/// pressure sense keys and the purge sensor's drive taken out) it sets P0231, P1747 and P1444.
 #[test]
 fn extra_inputs_in_range() {
     let Some(mut s) = on_the_dyno(2000.0, 15.0) else { return };
@@ -288,7 +288,12 @@ fn extra_inputs_in_range() {
 
     // The control: FTE1's ledger with its held lists and its pressure sense taken out, in a
     // library of its own.
-    let (_lib, reg) = fte1_edited("held", |t| t.lines().filter(|l| !l.starts_with("held ") && !l.starts_with("held_running ") && !l.starts_with("pressure_")).map(|l| format!("{l}\n")).collect());
+    let (_lib, reg) = fte1_edited("held", |t| {
+        let t: String = t.lines().filter(|l| !l.starts_with("held ") && !l.starts_with("held_running ") && !l.starts_with("pressure_")).map(|l| format!("{l}\n")).collect();
+        // The purge flow sensor no longer driven (the plant drives it from the purge since the
+        // held-inputs trace).
+        t.replace("\"epc_monitor\", \"purge_flow\", ", "\"epc_monitor\", ")
+    });
     let mut c = Session::with_registry(reg);
     c.execute(Command::Load { path: "FTE1.BIN".into(), image: common::required(FTE1).unwrap(), layout: None }).unwrap();
     c.execute(Command::Plant(PlantKind::Engine)).unwrap();

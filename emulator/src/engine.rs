@@ -1311,6 +1311,7 @@ pub struct EngineSim {
     /// Where the strategy's signals put the automatic's solenoids and sensors.
     trans_pins: TransPins,
     solenoid_override: Option<(Vec<bool>, f64)>,
+    purge: Purge,
 }
 
 /// The strategy's signals for an automatic's roles (automatics plan §3): each solenoid's pin, by
@@ -1329,6 +1330,28 @@ struct TransPins {
     /// The variable-force solenoid's monitor input (`<role>_monitor`), its command pin and its
     /// coil's resistance.
     pressure: Option<(AnalogIn, Pin, f64)>,
+}
+
+/// The canister purge as the plant runs it: the strategy's valve output (`signal.purge`) and
+/// flow sensor input (`signal.purge_flow`), the valve's averaged opening and its flow.
+#[derive(Clone, Debug, Default)]
+struct Purge {
+    valve: Option<Pin>,
+    sensor: Option<AnalogIn>,
+    /// The valve's opening (0..1), its pin's on-time averaged over the valve's response.
+    opening: f64,
+    /// The flow it passes now, kg/s.
+    flow: f64,
+}
+
+/// The critical pressure ratio of air through an orifice: below it the flow is choked (it no
+/// longer rises with more vacuum). Physics, not a vehicle's value.
+const CHOKED_RATIO: f64 = 0.528;
+
+/// An orifice's flow at manifold-to-ambient pressure ratio `pr`, as a share of its choked flow.
+fn orifice_share(pr: f64) -> f64 {
+    let pr = pr.clamp(0.0, 1.0);
+    if pr <= CHOKED_RATIO { 1.0 } else { ((1.0 - pr) / (1.0 - CHOKED_RATIO)).sqrt() }
 }
 
 impl TransPins {
@@ -1440,6 +1463,11 @@ impl EngineSim {
             gearbox: cfg.transmission.clone().map(|d| crate::gearbox::Gearbox::new(d, ambient)),
             trans_pins: cfg.transmission.as_deref().map(|d| TransPins::resolve(cfg.ledger.ledger(), d)).unwrap_or_default(),
             solenoid_override: None,
+            purge: Purge {
+                valve: cfg.vehicle.as_ref().and(cfg.ledger.ledger().signal("purge").map(|s| s.pin)),
+                sensor: cfg.vehicle.as_ref().and(cfg.ledger.ledger().signal("purge_flow").and_then(|s| AnalogIn::of(s.pin))),
+                ..Purge::default()
+            },
             cfg,
         }
     }
@@ -1786,6 +1814,7 @@ impl EngineSim {
         self.next_step = now + STEP_STATES;
         self.measure(cpu, now, dt);
         self.read_gearbox(cpu);
+        self.run_purge(cpu, dt);
         self.run_mode(dt);
         self.step_state = now;
         self.schedule_crank(cpu, now, now + STEP_STATES);
@@ -2446,6 +2475,24 @@ impl EngineSim {
         }
     }
 
+    /// The canister purge one step on: the valve's pin (a level the module pulses, or a duty)
+    /// averaged over the valve's response, its flow by the opening and the manifold vacuum
+    /// through an orifice (the vehicle's `[evap]`). Nothing without the valve's signal or the
+    /// vehicle's purge.
+    fn run_purge(&mut self, cpu: &Cpu, dt: f64) {
+        let (Some(pin), Some(evap)) = (self.purge.valve, self.cfg.vehicle.as_ref().and_then(|v| v.evap.as_ref())) else { return };
+        let powered = self.ctl.supply.module_on && self.ctl.supply.key.ignition();
+        let now = if powered { pin_duty(pin, &cpu.bus) } else { 0.0 };
+        self.purge.opening += (now - self.purge.opening) * (dt / evap.response_s).min(1.0);
+        let running = self.state.rpm > 0.0;
+        self.purge.flow = if running { self.purge.opening * evap.max_flow * orifice_share(self.state.map_ratio) } else { 0.0 };
+    }
+
+    /// The canister purge flow, kg/s (0 without one).
+    pub fn purge_flow(&self) -> f64 {
+        self.purge.flow
+    }
+
     /// The automatic's solenoids as the module drives them now: all off without module power or
     /// with the key off (the valve body's failsafe).
     fn read_gearbox(&mut self, cpu: &Cpu) {
@@ -2584,6 +2631,16 @@ impl EngineSim {
                     let volts = gain * (s.vbat - command * amps * ohms).max(0.0);
                     put.push((input, crate::ledger::TransmissionInputs::volts_counts(volts, input)));
                 }
+            }
+        }
+        // The purge flow sensor, from the purge the plant passes (the vehicle's `[evap]`).
+        if let (Some(input), Some(curve)) = (self.purge.sensor, c.vehicle.as_ref().and_then(|v| v.evap.as_ref()).and_then(|e| e.flow_sensor.as_ref())) {
+            let driven = match input {
+                AnalogIn::Ad(n) => prof.driven_ad >> n & 1 == 1,
+                AnalogIn::Ext(n) => prof.driven_ext >> n & 1 == 1,
+            };
+            if driven {
+                put.push((input, crate::ledger::TransmissionInputs::volts_counts(curve.eval(self.purge.flow), input)));
             }
         }
         let vss = prof.vss_hsi;

@@ -122,11 +122,12 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
     let last = seen.last().unwrap();
     assert_eq!((last.gear, last.tcc, last.lock), (0x08, 0x8000, 1.0));
     assert!(last.slip.abs() < 5.0, "slip {} rpm", last.slip);
-    // INTERIM (AGENTS.md research rule 4): P1443, the purge flow monitor, is allowed while the
-    // purge flow sensor is a held stand-in ([plant.inputs] held purge_flow) that does not answer
-    // the purge valve; the open trace is research/05-hardware-io/boards/eec-v/fte1-held-inputs-v4r.md.
-    let set = codes_set(&s);
-    assert!(set.iter().all(|c| c == "P1000" || c == "P1443") && set.contains(&"P1000".to_string()), "{set:?}");
+    // The purge flow monitor (P1443) runs on this drive and passes: the plant's purge flow
+    // sensor answers the purge valve (fte1-held-inputs-v4r.md section 1).
+    assert_eq!(codes_set(&s), ["P1000"]);
+    assert!(byte(&s, 0x096A) & 0x2F == 0, "P1443's record clear");
+    // It ran: the open-minus-shut difference it measured (0x14AE) is past its 0x0C80 limit.
+    assert!(word(&s, 0x14AE) > 0x0C80, "purge flow test difference 0x{:04X}", word(&s, 0x14AE));
 }
 
 /// FTE1 idles on its own idle-air valve (research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md):

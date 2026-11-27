@@ -109,3 +109,9 @@ from the latched channel only.
   times the weight on the driven axle (`body.driven_axle_share`), the brake on the other axle;
   without the two vehicle values locked wheels slow it as the plant's full brake does. The turbine
   and the engine stay free (nothing is applied in the box).
+- Vehicle `[evap]` (FTE1 held-inputs trace, 2026-11-27): `max_flow` (the purge valve's flow fully
+  open at full vacuum), `response` (s) and the curve `[evap.flow_sensor]` (flow to volts). The
+  plant averages the strategy's `signal.purge` pin over the response, passes `max_flow` x opening
+  x an orifice's share at the manifold pressure ratio (choked below 0.528), and drives
+  `signal.purge_flow` through the curve where `driven_ad` names it. Purge vapour's effect on the
+  mixture is not modelled (FTE1 has no purge fuel term: its closed loop takes it).
