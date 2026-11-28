@@ -1,108 +1,142 @@
 # Plan: virtual dyno (power runs, mapping and A/B compare against the emulated ECU)
 
-**Status:** planned, 2026-11-20. Nothing below is implemented except what §2 lists. D1 starts after definition-workbench phase 4a (the strategy ledger, branch `ledger-4a`) merges (merged 2026-11-20, `5287289`).
-**Scope:** `eec-emu` core (`src/engine.rs`, `src/session.rs`, `src/routine.rs`, a new `src/dyno.rs`), `eec-bench`, the planned MCP server, `eec-ui`.
+**Status:** planned 2026-11-20, re-baselined 2026-11-28 against `910ec3d` (branch `claude/affectionate-albattani-xd77hv`). Nothing below is implemented except what §2 lists. Build order (owner): D1 (mechanism) with D3 (UI), then D4 (chassis). All three can start now (§8).
+**Scope:** `eec-emu` core (`src/engine.rs`, `src/runtime.rs`, `src/session/`, `src/routine.rs`, a new `src/dyno.rs`), `eec-bench`, the planned MCP server, `eec-ui`.
 **Replaces:** the "Dyno routine" item and the `dyno { rpm, hold_s }` routine step of [engine-physics](./engine-physics.md) §8. This plan owns the dyno; engine-physics owns the engine model the dyno measures.
-**Related plans:** [engine-physics](./engine-physics.md) (EP1 layers and environment, EP4 combustion, EP5 knock, EP8 UI), [definition-workbench](./definition-workbench.md) (phase 4a ledger, phase 5 remap, component 6 agent interface), `ledger-format.md` (on branch `ledger-4a`: capabilities, `[readings]`, reserved names), [ui-polish](./ui-polish.md) (copy rules, homes), [controller](./controller.md) (the UI apply point and command log), [faults](./faults.md) and [ignition-switch](./ignition-switch.md) (they change the same `Action`, `Signal` and `RoutineHost` code), [ignition-edis](./ignition-edis.md) (torque per firing).
+**Related plans:** [engine-physics](./engine-physics.md) (EP4, EP5), [na-breathing](./na-breathing.md), [boost-model](./boost-model.md), [ruth-full-build](./ruth-full-build.md) (R11, R13), [ruth-on-bob](./ruth-on-bob.md) (B4), [automatics](./automatics.md), [ledger-format](./ledger-format.md), [ui-polish](./ui-polish.md) (§6, §8), [emissions-cycles](./emissions-cycles.md), [definition-workbench](./definition-workbench.md) (phase 5, MCP), [controller](./controller.md), [faults](./faults.md).
 
-**Labels.** Claims carry **FACT** (a file and line at main `089278d`, a ROM address from the research files, a source with its exact words, or arithmetic shown), **INFERENCE** (reasoning, or a source read only as a summary) or **UNKNOWN**. Design statements (what to build) are proposals and carry no label. Lines marked "4a" are on branch `ledger-4a`. `engine.rs` is being rewritten by other work, so function names are the stable reference; the line numbers are for `089278d`.
+**Re-baselined 2026-11-28. What changed:**
+- **Every code reference re-read at `910ec3d`.** The plan was written against `089278d`; `session.rs` is now `src/session/` over a shared `src/runtime.rs`, the UI's `Machine` holds a `Session`, and `engine.rs` has more than tripled. Function names are the reference; line numbers are hints.
+- **Dependencies now met:** ledger phase 4a, controller C2 and Q1, the ignition switch, EDIS E4, optional `[readings]` roles, and the vehicle half of engine-physics EP1 (engine, vehicle and transmission files drive the plant). So D3 no longer waits for a UI log, and D4 no longer waits for EP1.
+- **Still blocking calibrated numbers:** EP4 (the plant still computes torque from the mean-value model; `cycle.rs` is not called by it), EP5 (no knock), R11 (running loss, thermal model, inertia), the breathing against engine speed, and the environment half of EP1 (baro, humidity).
+- **Measured today's WOT curve** (§2): torque is nearly flat and power climbs to the plant's speed limit. The graph D3 draws is correct for the model and does not yet look like an engine's.
+- **Changed for AGENTS.md's simulation rule:** the absorber only absorbs unless the run names a motoring dyno (§3.2); conditioning is a named cell condition, a fan or conditioned coolant, never a silent hold (§3.4); a sweep starts when the engine has settled, not after a fixed wait.
+- **Changed for the single runtime:** the run store and the ECU, cursor and phase columns live in `Runtime` and `Session`, which the bench and the UI both drive. A non-blocking `dyno_start` joins the blocking `dyno` so the UI can run one (§4.4).
+- **New facts folded in:** strategies with a neutral rev limiter (VET1, T4J1), charged engines, automatics on rollers, engine-file ratings, and the owner's copy rule that nothing on screen names a thing that does not exist.
 
-**Source handling.** The research step read some sources directly (the text, an equation image, or preview pages) and saw others only as fetched summaries. "Read directly" below means read by that research step. A later review re-opened the 80/1269 consolidated and 1980 texts, wahiduddin's equation images, MAHA BA052301, DTec, SuperFlow, Ford Racing, the ISO 1585:2020 preview and Sodré; the DIN offset, the 80/1269 clause numbers and the §6.4.1 wording rest on that re-reading. R85 (the PDF came back empty), 1999/99/EC and MAHA TH052301 were not re-opened. Claims from sources read directly are FACT with the source's words. Claims from summaries are INFERENCE. Claims that came only from search-engine summaries are left out.
+**Labels.** Claims carry **FACT** (a function and line at `910ec3d`, a ROM address from the research files, a source with its exact words, a run with its commands, or arithmetic shown), **INFERENCE** (reasoning, or a source read only as a summary) or **UNKNOWN**. Design statements (what to build) are proposals and carry no label.
+
+**Source handling.** The 2026-11-20 research read some sources directly and saw others only as fetched summaries; a review then re-opened the 80/1269 texts, wahiduddin's equation images, MAHA BA052301, DTec, SuperFlow, Ford Racing, the ISO 1585:2020 preview and Sodré (R85, 1999/99/EC and MAHA TH052301 were not re-opened). Claims from sources read directly are FACT with the source's words; claims from summaries are INFERENCE. The re-baseline re-opened no external source: §3.5 and §12 stand as written. The A9L research lines quoted in §2 were re-found by text, not re-traced.
 
 ---
 
 ## 0. Summary
 
-- **A kinematic engine dyno already exists, without power or records.** FACT: with `ctl.hold_rpm` set, `run_mode` holds RPM at the target and slews at 3,000 RPM/s (`engine.rs:975-981`). `physics` still computes `torque_nm = combustion - loss` every step (`engine.rs:1206-1209`), because the free-running branch comes after (`let free`, `engine.rs:1210`). `routines/dyno-sweep.routine` ramps 700 → 6000 RPM over 30 s at 25 % throttle. `tests/edis_a9l.rs:256-275` already uses hold plus `torque_nm` as a dyno measurement. Missing: power, a smooth sweep made in the plant, inertia runs, a chassis rig, correction, recording, run storage and compare.
+- **A kinematic hold exists; power, runs and records do not.** FACT: with `ctl.hold_rpm` set, `run_mode` slews RPM to the target at 3,000 RPM/s (`engine.rs:2051-2059`). `physics` still computes `s.torque_nm = combustion - loss` every step (`engine.rs:2549`), before the `free` test (`engine.rs:2559`). `routines/dyno-sweep.routine` ramps 700 to 6000 RPM over 30 s at 25 % throttle. Tests already use the hold as a dyno (`tests/edis_a9l.rs` `an_open_coil_loses_its_cylinders`, `tests/eec_v_plant.rs` `ruth_on_the_dyno`). Missing: power, a ramp made in the plant, inertia runs, a chassis rig, correction, recording, run storage, compare, and a graph.
 - **Three run types, one plant hook.**
-  - Steady: the absorber holds RPM; the reading is the mean after a settle time.
+  - Steady: the absorber holds RPM; the reading is the mean once two windows agree.
   - Sweep: the RPM target ramps at a set rate inside the plant, every 1 ms.
   - Inertia: the engine accelerates a drum freely; torque comes from the drum's acceleration.
-  - All three live in a `Dyno` sub-state of `EngineSim`. When no run is active, the existing hold path is unchanged, and `tests/tfi_golden.rs` pins that.
-- **Two rigs.** Engine (crank torque, no gearbox) and chassis (gear, final drive, driveline loss and tyre from the vehicle definition; wheel torque and power). The chassis rig waits for engine-physics EP1, which makes `VehicleDef` drive the plant.
-- **Correction** (SAE J1349, DIN 70020, EEC 80/1269, Uncorrected) is a pure function of the stored raw run and its environment. It is applied when the run is read, so any standard can be shown for any run.
-- **Every run logs what the ECU did** alongside torque and power, read from strategy RAM through the ledger's `[readings]` and `[ram]` entries: spark, target λ against plant λ, load, MAF, injector PW, and WOT, rev-limit and knock events where the ledger names them.
+  - All three live in a `Dyno` sub-state of `EngineSim`. With no run active the hold path is unchanged; existing tests pin that.
+- **Two rigs.** Engine (crank torque, no gearbox) and chassis (gear, final drive, driveline loss and tyre from the vehicle file; wheel torque and power). The vehicle file already drives the plant, so the chassis rig follows D1 directly.
+- **Correction** (SAE J1349, DIN 70020, EEC 80/1269, Uncorrected) is a pure function of the stored raw run and its environment, applied when the run is read.
+- **Every run logs what the ECU did** alongside torque and power: spark, target λ against plant λ, load, MAF or MAP, injector PW and duty, boost, and WOT, open-loop, rev-limit and misfire events.
 - **Runs are deterministic.** The same command log from the same image gives a byte-identical run record. A and B taken from one restored snapshot differ only by the edit between them.
-- **Trust, stated plainly:**
-  - The ECU side is the real strategy code.
-  - On today's engine model the spark and λ efficiency curves are invented (§5). D1 therefore proves the mechanism; a spark delta means something about an engine only from EP4.
-  - From EP4, numbers are calibrated on one engine (5.0 HO, ±5 %), and other engines are illustrative (±10 %).
-  - Knock limits exist only after EP5. Before EP5, advancing spark past where a real engine knocks shows a gain.
+- **What the numbers mean today:**
+  - The ECU side is the real strategy code, and the air and fuel are physical (the engine file's intake or boost hardware, the injectors' own pulses, the port film).
+  - Spark and mixture efficiency, friction and the heat to the coolant are stand-ins (§5). D1 proves the mechanism and D3 draws it; a spark delta means something about an engine only from EP4, and a knock limit exists only after EP5.
   - These labels go in run records and session output, never in the UI (§5.3).
 
 ## 1. Goal
 
-The owner's request: a virtual dyno to do power runs and see the effect of tuning adjustments, "I know it's not real life but possibly helpful for making tuning adjustments and seeing what happens".
+The owner's request: a virtual dyno to do power runs, with proper hp and torque graphing, and see the effect of tuning adjustments: "I know it's not real life but possibly helpful for making tuning adjustments and seeing what happens".
 
 Agreed scope:
 
 1. Steady-state, sweep and inertia runs.
-2. Engine dyno and chassis dyno; the chassis rig takes gearing, driveline loss and tyre from the vehicle definition, and the gear is chosen per run.
-3. Correction to SAE J1349, DIN 70020 and EEC 80/1269 from the environment (baro, air temperature, humidity, fuel), with others noted.
-4. A log of what the ECU did alongside torque and power: spark, target against actual λ, load, MAP/MAF, injector PW, knock margin, rev-limiter and WOT-enrichment events.
-5. Run storage, overlay and delta plots, and an A/B workflow tied to workbench phase 5 remap: edit a cell, rerun, compare.
+2. Engine dyno and chassis dyno; the chassis rig takes gearing, driveline loss and tyre from the vehicle file, and the gear is chosen per run.
+3. Correction to SAE J1349, DIN 70020 and EEC 80/1269 from the environment, with others noted.
+4. A log of what the ECU did alongside torque and power.
+5. Run storage, overlay and delta plots, and an A/B workflow: edit a cell, rerun, compare.
 6. Scriptable from routines, `eec-bench` and later MCP, so an agent can run "advance 2° in these cells, run, compare".
-7. Trust shown honestly, and the work staged on the engine-physics phases (§8).
+7. Any engine, vehicle and strategy the library holds; nothing in the dyno names one (AGENTS.md).
+8. Real use only (AGENTS.md simulation rule): a run is something a dyno operator could do to a real engine or car, and an edit is a tuner's change the module is then seen to follow.
 
-## 2. What exists (main `089278d`)
+## 2. What exists (`910ec3d`)
 
-| Piece | Where | What it gives the dyno |
+| Piece | Where (FACT unless marked) | What it gives the dyno |
 |---|---|---|
-| Plant step, 1 ms | FACT: `STEP_STATES` = 5,000 states = 1 ms (`engine.rs:33`); `step` runs `select_ignition`, `measure`, `run_mode`, `schedule_crank`, `physics`, `drive_inputs` in that order (`engine.rs:944-954`); `update` (`engine.rs:1316`) calls `step` only when `now >= next_step` (`engine.rs:1332-1333`) | A fixed 1 ms clock in emulated time, independent of the host |
-| Speed hold | FACT: `run_mode` hold branch, target clamped to `cfg.max_rpm`, slew `3_000.0 * dt` (`engine.rs:975-981`) | An ideal speed-controlled absorber |
-| Net torque every step | FACT: `s.torque_nm = combustion - loss` (`engine.rs:1209`); the field is documented as "combustion less friction and pumping" (`engine.rs:679-680`) | The quantity every run type measures |
-| Free integration | FACT: `w = w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt`, clamped to `cfg.max_rpm` (`engine.rs:1227-1228`); `inertia` 0.25 kg·m² (`engine.rs:458, 513`); `max_rpm` 6400 (`engine.rs:486`) | The inertia run's equation, with a different inertia |
-| Vehicle | FACT: clutch torque `30·(w_e − w_wheel)` clamped to ±600·clutch (`engine.rs:1223`); drive force uses a literal 0.92 efficiency (`engine.rs:1237`); in hold, `mph = ctl.mph` (`engine.rs:1247-1249`); NDS reads in gear whenever `gear > 0 && (hold_rpm \|\| clutch > 0.5)` (`engine.rs:1297-1298`) | INFERENCE: a held "chassis" run today feeds the ECU an RPM/VSS ratio unrelated to the gear. The chassis rig fixes that |
-| Spark into the plant | FACT: each coil firing is stored with its advance in `cyl_spark` and `recent_sparks` (`apply_ignition`, `engine.rs:1002-1024`); `f_spark` is the mean over the latest N/4 firings times the share of cylinders fired (`engine.rs:1189-1202`) | Spark edits reach torque per firing. An EDIS open coil already shows as lost torque (`tests/edis_a9l.rs:256-275`) |
-| Fuel into the plant | FACT: injector HSO records become fuel per cycle per bank (`measure`, `engine.rs:1052-1069`), then λ per bank, then `f_lambda` (`engine.rs:1204`) | λ is computed from the injector pulses the ECU actually commanded |
-| Outputs | FACT: `EngineState` (`engine.rs:648`) has `torque_nm`, `map_ratio`, `airflow_kgh`, `cyl_air_kgh`, `lambda` and `lambda_exh` per bank, `fuel_gps`, `clutch`. `EngineOutputs` (`engine.rs:689`) has `spark_adv`, `spark_landed`, `inj_pw_ms` per injector, ISC and EVR duty. Power is computed nowhere | Plant columns of the run record |
-| ECU readings | FACT: `A9lReadings` (`engine.rs:1349`): rpm, spark_adv (Saftot), pw_ms, lambse1, closed_loop, load, maf, lugtmr and others. 4a: `A9lReadings::read_with` reads them through the ledger's `[readings]` roles (ledger-format §4.13) | ECU columns of the run record |
-| Table cursor | FACT: `TableCursor` lives in session `State` (`session.rs:760`); a `Hit` carries fractional row and column (`tables.rs:112`) | Which spark or fuel cell the ECU was reading at each sample |
-| Edits and snapshots | FACT: `poke_cal` (`session.rs:1382`), `undo_edits` (`session.rs:1407`), `snapshot` (`session.rs:1420`), `restore` (`session.rs:1449`); `State` holds `edits` (`session.rs:764`), and `restore` replaces the whole `State` (`session.rs:1450-1451`), so it puts the snapshot's edit record and ROM back; at most 64 snapshots (`session.rs:581`) | A/B today: snapshot the base, run A, restore, re-apply the edit, run B |
-| Command log | FACT: `execute` logs state-changing commands (`session.rs:833-848`), up to `MAX_LOG` 100,000 (`session.rs:600`); determinism invariants at `session.rs:21-26` (no wall-clock time in responses, non-finite numbers become `Null`, a replayed log gives the same machine) | The reproducibility contract a run record inherits |
-| Routines | FACT: `rpm R over S` ramps the target, applied only at `poll` (`routine.rs:643-649`); `Session::routine` polls every 20 ms of emulated time (`session.rs:607, 1716`); default limit 1,200 s (`session.rs:583`), at most 3,600 s (`session.rs:575`); `torque` is the only dyno-related signal and there is no power signal (`routine.rs:125, 923`); other plant output signals exist, such as airflow, lambda, spark and isc (`routine.rs:118-125`) | INFERENCE: a routine-ramped sweep is a staircase of 20 ms steps (6 RPM steps at 300 RPM/s) |
-| UI routine slices | FACT (when written): the UI ran `min(budget − total, ROUTINE_SLICE)` and stopped at a wall-clock deadline, polling the routine wherever a run stopped. Since the EDIS E4 leftovers the UI polls a routine on a fixed 20 ms grid from its start (`machine::RoutineClock`, `ROUTINE_POLL_STATES`), so its poll instants no longer depend on wall time or slice size (`a_routine_runs_the_same_in_any_slice`) | A routine-ramped sweep is reproducible in the UI at 20 ms steps; a finer sweep must still be generated inside the plant |
-| Engine definitions (EP0) | FACT: `EngineDef.inertia_kgm2` (`defs.rs:1348`); `VehicleDef` with gears, final drive, `driveline_efficiency`, wheel radius, mass, CdA, Crr (`defs.rs:1574-1627`); `Environment` with `baro_pa`, `temp_k`, `rh`, `fuel` (`defs.rs:1665`); `cycle.rs` `brake_torque_nm` (`:236`), `mbt` (`:507`), `borderline` (`:542`), `knock_margin` (`:561`). No production code reads `defs` or `cycle` yet | Engine inertia, vehicle driveline, environment and knock margin, once EP1/EP4/EP5 connect them |
+| One runtime | `runtime::Runtime` holds the CPU, plant, table cursor, edits, key and phase tracker (`runtime.rs:242`) and the one stepping loop (`advance_with`, `:385`). `Session` answers commands over it; the UI's `Machine` holds a `Session` (`ui/src/machine/mod.rs:68`) and runs through `Session::advance_with` and `poll_routine` (`session/mod.rs:1286, 1299`) | One place for the sampler and the run store; the bench and the UI cannot drift |
+| Plant step, 1 ms | `STEP_STATES` = 5,000 states (`engine.rs:45`); `step` runs `select_ignition`, `measure`, `read_gearbox`, `run_purge`, `run_mode`, `schedule_crank`, `physics`, `drive_inputs` (`engine.rs:2016-2029`) | A fixed 1 ms clock in emulated time |
+| Speed hold | `run_mode` hold branch, target clamped to `cfg.max_rpm`, slew `3_000.0 * dt` (`engine.rs:2051-2059`) | An ideal speed-controlled absorber that also motors the engine |
+| Net torque | `combustion = torque_per_gram * air_g_cycle * f_spark * f_lambda` (`engine.rs:2541`); loss = (`fmep_bar.0 + fmep_bar.1·kRPM + (1 − map_ratio)`) bar over the displacement, plus a blower's drive torque (`:2542-2548`); `s.torque_nm = combustion - loss` (`:2549`) | The quantity every run type measures |
+| Free integration | `w = w_e + (combustion + starter - loss - t_clutch) / cfg.inertia * dt`, clamped to `cfg.max_rpm` (`engine.rs:2661-2662`); an automatic couples through `gb.couple` (`:2561-2640`) | The inertia run's equation, with a different inertia |
+| Engine files | `EngineConfig::for_ledger` (`engine.rs:449`) reads the file the ledger's `[application.*] engine` link names into `defs::PlantDef` (`defs.rs:1246`): geometry, displacement, injectors, thermostat, TP counts, stoichiometry, `max_rpm`, `[induction]`, `[boost]`, the port film, the starter, `friction.inertia`. Seven ship | The dyno runs any engine with a file |
+| Still compiled in | `EngineConfig::with_engine` (`engine.rs:470-510`): `torque_per_gram` 88, `fmep_bar` (0.97, 0.15), `heat_capacity` 70 kJ/K, `baro_kpa` 101.3, `stall_rpm` 400, for every engine | These set the absolute numbers; R11 and EP4 replace them (§9) |
+| Inertia | `cfg.inertia` is the file's `friction.inertia`, else `INERTIA_STAND_IN_KGM2` 0.25 (`engine.rs:441, 505`). The 5.0 and 4.6 give 0.25 and the Duratec 0.16, each a labelled placeholder; the 4.0, 3.8 SC, YB and BOA are UNKNOWN | `J_e`. No figure is sourced (R11c) |
+| Breathing | The file's intake (`breathe_charged`, `induction::Passthrough`), a Roots blower (`breathe_roots`) or a turbo (`breathe_turbo`); the legacy divider is a PLACEHOLDER for a file with neither (`engine.rs:2392-2430`). na-breathing N1 and boost B0-B6 are built | WOT manifold pressure is physical (97 to 99 kPa, na-breathing §6) |
+| Fuel and spark | Injector openings feed ports with a film (`Port`, `defs::FuelFilm`); `charge_burn` is the mean `mixture_efficiency` of the cylinders' own charges (`engine.rs:1301, 2306-2317`). Each firing is stored with its advance (`apply_ignition`, `:2100`); `f_spark` is the mean over the latest firings times the share of cylinders that fired (`:2520-2531`) | The ECU's own pulses and sparks reach torque, charge by charge; an open coil shows as lost torque |
+| Vehicle and gearbox | `cfg.vehicle` is the vehicle file the ledger links (`defs::VehicleDef`, `defs.rs:1933`: gears, final drive, `driveline_efficiency`, wheel radius, mass, CdA, Crr, VSS pulses per mile); `cfg.drive_ratio(gear)` (`engine.rs:458`); an automatic is a transmission file and `gearbox.rs`. Seven vehicle and four transmission files ship | The chassis rig's driveline. The 0.92 literal is gone |
+| Rollers today | With `hold_rpm`, `s.mph = ctl.mph` (`engine.rs:2687`) and NDS reads in gear whenever `gear > 0` (`:2821-2824`); the step `rollers MPH` sets it (`routine.rs:1053`); `hold_speed` holds an automatic's road speed with the engine free against the converter (`engine.rs:2595, 2610`) | INFERENCE: a held manual run feeds the ECU a road speed unrelated to the gear. The chassis rig fixes that |
+| Cooling | Heat in is 244 W per kg/h of air; the radiator passes `(150 + 0.15·RPM + 15·kph)·thermostat` W/K, `kph` from `s.mph` (`engine.rs:2698-2703`). Tests turn the rollers at 60 mph for the radiator's air "as a chassis dyno's fan gives it" (`tests/eec_v_plant.rs` `ruth_on_the_dyno`) | At 0 mph a loaded hold has almost no cooling (measured below; `cold-start-fixes.md`) |
+| Plant and ECU values | `EngineState` (`engine.rs:667`) and `EngineOutputs` (`:1084`): torque, MAP ratio, airflow, λ per bank, spark fired and landed, injector PW and duty, boost. `DashboardReadings::read_with` (`:3086`) reads the ledger's `[readings]` roles, some optional (`lugtmr`, `map`, `boost_duty`). Power is computed nowhere | The record's plant and ECU columns |
+| Throttle region, phase, cursor | The `[phase]` profile has a `wot` flag (`phase.rs:466`) and the tracker lives in `Runtime`; so does the table cursor, observed before every instruction (`runtime.rs:245, 406`), whose `Hit` carries fractional row and column (`tables.rs:143`) | `wot` and open-loop events with no new role; which cell the ECU read, in every front end |
+| Edits, snapshots, log | `poke_cal`, `snapshot`, `restore` (`session/inspect.rs:38, 119, 148`); `restore` replaces the whole state, edits and ROM included; at most 64 snapshots. `execute` logs state-changing commands (`session/mod.rs:541`); the module doc states the invariants (no wall-clock time, non-finite numbers become `Null`, a replayed log gives the same machine) | A/B from one snapshot; the reproducibility contract a run record inherits |
+| Routines | `rpm R over S` ramps the target at each poll; every host polls on a fixed 20 ms grid (`routine_poll_states`, `RoutineClock`, `routine.rs:1437, 1454`); limits 1,200 s default, 3,600 s at most (`session/mod.rs:95, 87`). Signals include `torque`, `ve`, `map`, `boost`, `spark-cmd`; none for power. `RoutineHost` (`routine.rs:684`) is implemented by `Session` and `BenchHost` only | INFERENCE: a routine-ramped sweep is a staircase of 20 ms steps (6 RPM at 300 RPM/s); a finer ramp must be made in the plant |
+| UI | Instruments has four tabs, `Dashboard`, `Tables`, `Curves`, `Engine bay` (`ui/src/instruments.rs:407-410`); a disabled tab carries its gate's tooltip. The Engine tab has the `Dyno` switch and, for an automatic, `Rollers hold` (`controls.rs:378`); the `DYNO` lamp follows `hold_rpm` (`instruments.rs:252`). `render_curve` is the only plot, hand-drawn on a canvas in one series colour (`:1425`). `units.rs` converts torque by View > Units and has no power unit | The dyno tab is the fifth. The plot, series colours and power units are new |
+| Ratings | Every engine file has `[ratings] peak_power` and `peak_torque`, with `rpm` on all but the YB's (`defs::Field.rpm`, `defs.rs:136`). They are generic fields of the checked `Doc`; `PlantDef` does not carry them | Rated points for the graph |
+| Cycle model | `cycle.rs`: `brake_torque_nm` (`:236`), `mbt` (`:508`), `borderline` (`:543`), `knock_margin` (`:562`), checked by `tests/cycle_calibrated.rs`. The plant does not call it | EP4 and EP5 connect it |
+| Environment | `defs::Environment` (`defs.rs:2636`) is used by no production code. `baro_kpa` is fixed and no command sets it; `ambient` is an engine control. A strategy with a BP sensor gets the ledger's fixed `[bench] bp_half_period_states`; one that reads MAP gets `map_ratio × baro_kpa` | Correction inputs today: ambient temperature, 101.3 kPa, RH 0 |
 
-**Absolute numbers today are far from the rating.** FACT (engine-physics.md:70-78, arithmetic): at WOT, 263 N·m at 3200 RPM and 236 N·m at 4200 RPM, 62-71 % of the published ratings (65 % and 62 % of the 1987-92 rating, 71 % and 68 % of the re-rating). The cause is airflow (INFERENCE there).
+**Today's WOT curve, measured.** FACT (an experiment, not a test: the release `eec-bench` built from this tree, A9L, `plant engine`, routine `engine-temp 88 / hold 1500 / rollers 60 / start / wait 5 / throttle 100 / wait 20`, then `engine rpm=N`, `run 6 s`, `engine` at each speed):
 
-**What the ECU can do on this plant.** These matter for every dyno result on A9L:
-- **WOT needs about 77 % throttle.** FACT (engine-sim-a9l.md:416-418): the WOT flag is Apt bit 0 at 0xD0, set when TP > TPS_Min + 555 + 5 counts. FACT: the plant's TP is `tp_closed + throttle·(tp_wot − tp_closed)` with 176 and 900 (`engine.rs:1292, 499-500`). INFERENCE, arithmetic, assuming TPS_Min settles at 176: WOT needs throttle > 560/724 = 77.3 %. `dyno-sweep.routine`'s 25 % is a part-throttle sweep.
-- **WOT spark is a curve, not a table.** FACT (a9l-tables-and-idle.md:170): at WOT, spark = `fn9504(Rpmx4) + fn9528(Bp) + fn9532(ECT) + fn9540(ACT) + [943A] − R18`. A WOT power run on A9L therefore tests the 1-D WOT curve; per-cell mapping of the 2-D spark tables needs part throttle (§3.2).
-- **WOT spark depends on coolant.** FACT (a9l-tables-and-idle.md:259): fn9532 gives −4° at ≥ 246 °F and −2° at 236 °F.
-- **The rev limiter cannot fire.** FACT (engine-physics.md:905): A9L Nlmt_flg sets at 8000 RPM; the ROM ignores PIP periods under 2.306 ms (6503 RPM, `engine.rs:393-394`); the plant clamps at 6400. UNKNOWN: the RAM address of Nlmt_flg.
-- **Part-throttle spark blends over 4 s.** FACT (a9l-tables-and-idle.md:184): Lugtmr counts in 1/8 s steps to 32 (4 s) while Load is above fn94DA(RPM). A steady point at high part load needs at least 4 s to settle.
-- **Accel enrichment never arms.** FACT: the plant holds the TAR input at 700 counts (`engine.rs:1287`, "below 654 counts arms acceleration enrichment"); 4a moves the value into the profile (`ad[ch.tar] = inp.tar_counts`) but keeps it constant. FACT (engine-sim-a9l.md:464-466): Tar (0x29E) ≈ max(0, 654 − counts) × 0.37, so it is 0 at 700 counts, and accel enrichment is armed only when Tar > Aetar [0x900a] = 20 and load is rising. So no throttle movement arms A9L accel enrichment on this plant, and a sweep cannot show the enrichment artefact SuperFlow describes (§3.2.2). UNKNOWN (engine-sim-a9l.md:467): what drives TAR on a real module.
-- **KAM learns between runs.** FACT (engine-physics.md:884-891): KAM cells clip at 97-159 and apply in open loop too. Each run of an A/B pair must start from the same restored state.
+| RPM | Torque (N·m) | Power (hp) | MAP (kPa) | Plant λ | Spark fired (°) | ECT (°C) |
+|---|---|---|---|---|---|---|
+| 1500 | 284 | 60 | 100.2 | 0.73 | 14.5 | 92 |
+| 2500 | 314 | 110 | 99.5 | 0.81 | 22.3 | 94 |
+| 3200 | 311 | 140 | 98.7 | 0.80 | 22.1 | 96 |
+| 4200 | 306 | 180 | 96.9 | 0.82 | 23.6 | 97 |
+| 5000 | 296 | 208 | 95.2 | 0.80 | 25.9 | 98 |
+| 6000 | 281 | 237 | 92.8 | 0.80 | 25.7 | 99 |
+| 6200 | 279 | 243 | 92.3 | 0.80 | 25.6 | 99 |
+
+- Against the engine file's ratings (406.7 N·m at 3200, 225 hp at 4200; re-rated 372.9 N·m at 3000, 205 hp at 4200): the torque peak is 77 % and 84 %, and 4200 RPM power is 80 % and 88 % (arithmetic). engine-physics §2's 263 and 236 N·m predate na-breathing.
+- **The shape is not an engine's:** torque falls 11 % from 2500 to 6200 RPM and power never peaks below the plant's 6400 RPM limit. FACT (na-breathing §8 item 1): one volumetric efficiency per engine holds from idle to the red line, so "its wide-open air is flat with speed"; the fix named there is a `VE(rpm)` curve in `[induction]`. INFERENCE: the compiled loss line adds to it. A run confirms each once it changes.
+- **Without the rollers' air the coolant runs away:** the same run at 0 mph went from 88 to 139 °C in 78 s of WOT, past A9L's WOT spark retard (below) and past the 130 °C the `temperature` control accepts. The radiator and heat terms are INFERENCE and are R11(b)'s to replace.
+- Speed: 83 s of emulated time took 7.5 s of wall time (11×).
+
+**What strategies do on this plant.** These matter for every dyno result:
+- **A9L WOT needs about 77 % throttle.** FACT (engine-sim-a9l.md:416-418, Update_WOT): the WOT flag is Apt bit 0 at 0xD0, set when TP > TPS_Min + 555 + 5 counts. FACT: the plant's TP is `tp_closed + throttle·(tp_wot − tp_closed)` (`engine.rs:2810`) with the engine file's 176 and 900 (INFERENCE values there). INFERENCE, arithmetic, assuming TPS_Min settles at 176: throttle > 560/724 = 77.3 %. Other strategies have their own thresholds; the `wot` event shows where each falls.
+- **A9L WOT spark is a curve, not a table.** FACT (a9l-tables-and-idle.md:170): `fn9504(Rpmx4) + fn9528(Bp) + fn9532(ECT) + fn9540(ACT) + [943A] − R18`. A WOT run tests the 1-D curve; per-cell mapping of the 2-D spark tables needs part throttle (§3.2). fn9532 takes 2° at 236 °F and 4° at 246 °F and above (FACT, a9l-tables-and-idle.md:259), which the 0 mph run above crosses.
+- **A9L part-throttle spark blends over 4 s.** FACT (a9l-tables-and-idle.md:184): Lugtmr counts in 1/8 s steps to 32. A steady point at high part load needs at least 4 s.
+- **Rev limiters fire on some strategies and not on A9L.** FACT (engine-physics.md:970): A9L's Nlmt_flg sets at 8000 RPM, above the PIP floor (6503 RPM) and the plant's 6400. FACT (`tests/engine_vet1.rs` `vet1_rev_limit_in_neutral`): VET1 in neutral halves fuel from 4000 RPM and cuts it at 5200. FACT (`tests/engine_t4j1.rs` `t4j1_rev_limit_in_neutral`, `tests/engine_anti.rs` `anti_rev_limit_on_the_dyno`, ruth-full-build R8): T4J1, ANTI and RUTH have limits the plant can reach. So an engine-rig run, where the module reads neutral, measures a neutral limiter where the strategy has one; power past it is a chassis-rig run in gear.
+- **A9L accel enrichment never arms.** FACT: the plant feeds TAR the profile's constant `tar_counts` (`engine.rs:2797`). FACT (engine-sim-a9l.md:464-466): Tar is 0 at 654 counts and above, and enrichment arms only when Tar > 20 with load rising. So a sweep cannot show the enrichment artefact SuperFlow describes (§3.2.2). UNKNOWN: what drives TAR on a real module.
+- **Adaptive fuel learns between runs.** FACT (engine-physics.md:949): A9L's KAM cells clip at 97 and 159 and apply in open loop too. Each run of an A/B pair starts from the same restored state.
 
 ## 3. Design
 
 ### 3.1 Where the dyno lives
 
-A new `src/dyno.rs` holds the run settings, the control law, the sampler and the correction functions. It has no dependencies, and its types are `Clone` and `PartialEq`. `EngineSim` owns a `dyno: Dyno` field, so a snapshot carries it.
+A new `src/dyno.rs` holds the run settings, the control law, the sampler and the correction functions, with typed errors (`DynoError`, not `String`) and typed settings; its types are `Clone` and `PartialEq`. Three owners:
 
-Inside `step`:
-1. **Control**, in `run_mode`: a new branch *before* the existing hold branch: `else if let Some(target) = self.dyno.speed_target(t)`. The hold branch stays textually the same.
-2. **Physics**: `physics` computes torque as now. For an inertia run the `free` test and the inertia term change (§3.2.3). For a kinematic run, `free` is false, as under hold.
-3. **Sample**, after `physics` and before `drive_inputs`: `Dyno::sample` reads the step's plant values and, at a bin edge, the ECU's RAM through the ledger (`step` already has `&mut Cpu`).
-4. **Cursor columns, in the host** (D2). FACT: the table cursor is not in `EngineSim`. It is a field of session `State` (`session.rs:760`) and of the UI `Machine` (`ui/src/machine.rs:320`), and each host observes it once per instruction, after the plant update and before the instruction (`session.rs:1077-1080`, `ui/src/machine.rs:660`). `step` (`engine.rs:944`) cannot reach it, and `BenchHost` (`routine.rs:940-943`) has only `cpu` and `engine`. So `spark_cell` and `fuel_cell` are filled by the host: when `plant.update` closes a bin, the host copies the cursor's latest spark and fuel `Hit`s into that bin before it calls `cursor.observe` for the same instruction. That ties the value to the bin edge in plant time, not to when the host drains the record (§3.7).
-   - `BenchHost` gains a `TableCursor` field, built with `TableCursor::for_image(&cpu.bus)` as `Session` builds its own (`session.rs:977`, `tables.rs:164`), and its run loop (today `harness::run_seconds`, `harness.rs:145`, which takes only the CPU and the model) observes it in the same order as `Session`. That means a cursor-aware variant of `run_seconds` or a loop of its own in `BenchHost`.
-   - A host without a cursor writes `null` in those two columns. Every other column comes from `EngineSim` and is the same in every host.
+1. **`EngineSim.dyno: Dyno`** (in the plant, so a snapshot carries it; not in `EngineState`, whose fields `tests/engine_natural.rs` hashes by name): the control state and the bins not yet drained.
+   - **Control**, in `run_mode`: a new branch before the hold branch, `else if let Some(target) = self.dyno.speed_target(t)`. The hold branch stays textually the same.
+   - **Physics**: torque as now. An inertia run, and a kinematic run whose absorber is unloaded (§3.2), use the free equation with the run's inertia.
+   - **Sample**, after `physics` and before `drive_inputs`: `Dyno::sample` takes the step's plant values and, at a bin edge, the ECU's readings through the ledger's dashboard profile (`step` has `&mut Cpu` and `cfg.ledger`).
+2. **`Runtime`** (the one loop): at the instruction boundary where `plant.update` closed a bin, `advance_with` copies the cursor's latest spark and fuel `Hit`s and the phase tracker's region and phase into that bin. Every front end gets these columns from the same code. The bin edge is fixed in plant time, not by when a host drains it (§3.7).
+3. **`Session.dyno_runs`** (the run store, outside the snapshot state): `Session::advance_with` moves a finished run from the plant into it. The UI reads the store through its `Session`; it has no store of its own.
 
-**Bit-identical when off.** With `dyno` idle, no branch, field or arithmetic on the hold or free path changes. `tests/tfi_golden.rs` (`stock_a9l_dyno_edge_trace_matches_main`, hold-mode PIP/IDM/SPOUT edge counts and hashes) and every engine test must pass unchanged. That is proof D1-P1.
+`BenchHost` (`routine.rs:1502`, tests and `eec-run --routine`) has its own loop and no cursor: it runs the control and the plant and ECU columns, and writes `null` in the cursor and phase columns. Its loop is not extended; a test that wants a full record uses `Session`.
 
-**The dyno owns some controls during a run.** While a run is active the dyno sets `ctl.rpm` and `ctl.throttle`, and `ctl.gear` and `ctl.mph` on the rig's terms (§3.3). An `engine` command that writes one of those during a run is refused with "dyno run in progress". The UI shows those controls as driven (ui-polish §5.3).
+**Bit-identical when off.** With `dyno` idle, no branch, field or arithmetic on the hold or free path changes. `tests/tfi_golden.rs` (`stock_a9l_dyno_edge_trace_matches_main`), `tests/engine_natural.rs` (`natural_breathing_is_pinned`) and every engine test pass unchanged. That is proof P1.
 
-**A run does not set `ctl.hold_rpm`; it adds a predicate.** An inertia run needs the free equation, and FACT `free = ctl.mode != EngineMode::Crank && !ctl.hold_rpm` (`engine.rs:1210`), so setting `hold_rpm` would block it. Instead `Dyno` gives `kinematic()` (a steady or sweep run, or the hold and return phases of an inertia run) and `active()` (any run). With no run both are false, so P1 holds. The sites that read `hold_rpm` today and must also read the predicate:
-- `free` (`engine.rs:1210`): false while `kinematic()`, as under hold; an inertia run's free phase uses the §3.2.3 equation.
-- The clutch (`engine.rs:1215-1216`, set to 0 when `!free`): 0 on the engine rig; locked (1) on the chassis rig while a run is active.
-- NDS (`engine.rs:1297`, `in_gear = gear > 0 && (hold_rpm || clutch > 0.5)`): in gear on the chassis rig during a run, through the locked clutch or `active()`. Without this, a kinematic chassis run with gear > 0 would read neutral.
-- The `DYNO` lamp (`ui/src/instruments.rs:276`, from `e.ctl.hold_rpm` at `:137`): on while `hold_rpm` or `active()`.
-- The Engine panel (`ui/src/panels/engine.rs:83`, the hold switch at `:102`): the switch shows as driven during a run.
+**The dyno owns some controls during a run.** While a run is active the dyno sets `ctl.rpm` and `ctl.throttle`, and `ctl.gear`, `ctl.lever` and `ctl.mph` on the rig's terms (§3.3). `apply_engine_settings` (`session/helpers.rs:162`) refuses a write to one of those during a run. The UI shows those controls as driven (ui-polish §5.3; `controls::Driver` gains `Dyno`).
+
+**A run does not set `ctl.hold_rpm`; it adds a predicate.** An inertia run needs the free equation, and FACT `free = s.mode == EngineMode::Crank || !ctl.hold_rpm` (`engine.rs:2559`). `Dyno` gives `kinematic()` (the absorber is holding or ramping the speed this step) and `active()` (any run). With no run both are false, so P1 holds. The sites that read `hold_rpm` and must also read the predicate:
+- `free` (`engine.rs:2559`): false while `kinematic()`.
+- The manual clutch (`engine.rs:2651-2653`, 0 when `!free`): 0 on the engine rig; locked on the chassis rig while a run is active.
+- NDS (`engine.rs:2821-2824`): in gear on the chassis rig during a run.
+- Road speed in hold (`engine.rs:2639, 2687`): from the gear on the chassis rig (§3.3), not `ctl.mph`.
+- The `DYNO` lamp (`instruments.rs:252`) and the Engine tab's `Dyno` switch (`controls.rs:381`): lit, and shown as driven, while `active()`.
 
 ### 3.2 Run types and how the plant controls them
 
-Symbols: `J_e` is engine, flywheel and clutch inertia (`cfg.inertia`, 0.25 kg·m² on A9L; from `EngineDef.inertia_kgm2` after EP1). ω = RPM·π/30. α = dω/dt. `T_net` is the plant's `torque_nm`.
+Symbols: `J_e` is `cfg.inertia` (engine, flywheel and clutch; §2). ω = RPM·π/30. α = dω/dt. `T_net` is the plant's `torque_nm`.
+
+**The absorber.** A setting, recorded in the run: `brake` (default) or `motoring`.
+- `brake` is an eddy-current or water brake: it absorbs and cannot drive. When holding the target would need a negative absorber torque (`T_net − J_e·α_target < 0`: a fuel cut at a rev limiter, a closed throttle, a misfire), the absorber unloads, the engine runs the free equation with no absorber torque, and the bins are flagged `unloaded`. A sweep that stays unloaded for `stall_s` (default 2 s) ends there with the event `limit`: a pull to the rev limiter ends at the limiter, as on a real dyno. This is what ruth-on-bob B4's "wide open on the dyno to the rev limit" runs.
+- `motoring` is an AC dyno: it holds the target either way, as `hold_rpm` does today. It is for friction and overrun measurements, and the record names it.
+- INFERENCE: the absorb-only rule is standard dyno behaviour, not from a source read for this plan. The existing `hold` switch stays a motoring hold, unchanged.
 
 #### 3.2.1 Steady state (absorber holds RPM)
 
@@ -110,16 +144,17 @@ Symbols: `J_e` is engine, flywheel and clutch inertia (`cfg.inertia`, 0.25 kg·m
 - **Control:** the target moves to each point at the existing 3,000 RPM/s slew, then holds. α is 0 during the hold, so the absorber torque equals `T_net`.
 - **Reading:** after `settle_s`, two consecutive windows of `average_s`.
   - The point is accepted when the two window means of torque differ by at most 2 %. That follows ISO 1585 §5.3.9 and 80/1269 §5.3.6. FACT (80/1269 consolidated 1989, §5.3.6, read directly): readings "shall be the average of two stabilized consecutive values which do not vary more than 2 % for the brake load and fuel consumption".
-  - Otherwise the point waits one more window, up to `settle_max_s` (default 20 s), and is stored with `stable: false`.
-  - The standards' timing and speed band apply to real rigs with noise and thermal drift: one-minute stabilisation and a speed band (FACT, 80/1269: "for at least one minute"; "± 1 % or ± 10 min−1"), and a second reading "approximately 1 min after the first" (FACT, ISO 1585:2020 §5.3.9, preview read directly: "The second reading shall be determined without any adjustment of the engine, approximately 1 min after the first"). Here the speed is exact, and ECT can be held (§3.4). The shorter defaults (5 s settle, back-to-back 2 s windows) depart from both, as a cost choice recorded in the run.
+  - Otherwise the point waits one more window, up to `settle_max_s` (default 20 s), and is stored with `stable: false`. A point the brake absorber cannot hold is stored `unloaded`.
+  - The standards ask more of real rigs: stabilisation "for at least one minute" within "± 1 % or ± 10 min−1" (FACT, 80/1269), and a second reading "approximately 1 min after the first" (FACT, ISO 1585:2020 §5.3.9, preview read directly). The shorter defaults depart from both, a cost choice recorded in the run.
 - **Use:** mapping. DTec (read directly): steady state is "excellent for setting mixtures and timing at individual operating points for mapping". SuperFlow (read directly): steady-state is where "inertia is not a factor in the power equation".
 
 #### 3.2.2 Sweep (ramp under load: the classic power run)
 
-- **Settings:** `from`, `to`, `rate` (RPM/s; default 300), `throttle` (percent, as the `engine` command; default 100), `pre_s` (hold at `from` first; default 3 s), `back` (return to `from` afterwards; default true).
-- **Control:** the target is evaluated every 1 ms in the plant: `rpm(t) = from + rate·(t − t0)`, clamped at `to`. The RPM is set to the target exactly (no slew), so α equals the commanded rate. Rates above 3,000 RPM/s are refused.
+- **Settings:** `from`, `to`, `rate` (RPM/s; default 300), `throttle` (percent; default 100), `back` (return to `from` afterwards; default true). With no `from` or `to` the run takes 25 % of the engine's `max_rpm` and `max_rpm − 100` (INFERENCE choice, recorded), so a built-in routine holds no engine's number (ruth-full-build R13).
+- **Start:** the dyno holds `from` at the sweep throttle until the steady test of §3.2.1 passes (two `average_s` windows of torque within 2 %), up to `settle_max_s`; the ramp then starts, and the record says whether it started settled. The manifold has then filled and the λ step from the throttle is over, by observation and not by a fixed wait.
+- **Control:** the target is evaluated every 1 ms in the plant: `rpm(t) = from + rate·(t − t0)`, clamped at `to`. While loaded the RPM is the target exactly, so α equals the commanded rate. Rates above 3,000 RPM/s are refused.
 - **Absorber torque** (what a load cell would read): `T_brake = T_net − J_e·α`.
-- **Inertia-corrected torque:** `T_brake + J_e·α`, which is `T_net`. Both are stored. Display defaults to inertia-corrected, so a sweep and a steady run on the same engine overlay directly (open decision 6).
+- **Inertia-corrected torque:** `T_brake + J_e·α`, which is `T_net`. Both are stored. Display defaults to inertia-corrected, so a sweep and a steady run overlay directly, and so the displayed curve does not depend on the placeholder `J_e` (open decision 6).
 - **Size of the J_e·α term,** FACT (arithmetic, J_e = 0.25, α = rate·2π/60):
 
   | Rate (RPM/s) | J_e·α (N·m) | Source of the rate |
@@ -130,62 +165,60 @@ Symbols: `J_e` is engine, flywheel and clutch inertia (`cfg.inertia`, 0.25 kg·m
   | 600 | 15.7 | "Most folks dyno using a 600 RPM/Sec" (speed-talk, summary) |
   | 3,000 | 78.5 | the hold slew cap |
 
-  INFERENCE: at 300-600 RPM/s that is 2-4 % of a 370 N·m peak, the same order as the published sweep-rate effects (SuperFlow, read directly: a 600 RPM/s test "makes the least power", a step test "makes the most").
-- **Why in the plant and not in a routine:** see §2. A routine step `dyno sweep` starts the run and waits for it (§4.6). Generated at 1 ms in emulated time, the ramp is identical in `Session`, `BenchHost` and the UI's `Machine`.
-- **Throttle is fixed for the whole sweep.** The run starts with `pre_s` at the sweep throttle, so that the manifold has filled (`engine.rs:1118-1122`) and the λ transient from the throttle step is over before sampling starts.
-  - FACT (SuperFlow, read directly): "A sweep test ... will often trigger the acceleration fuel map along with the main fuel map". On A9L this cannot happen on this plant: TAR is held constant, so Tar is 0 and accel enrichment never arms (§2). A strategy whose accel enrichment reads a signal the plant does move would show it in the λ columns.
+  INFERENCE: at 300-600 RPM/s that is 2-5 % of today's 314 N·m peak, the same order as the published sweep-rate effects (SuperFlow, read directly: a 600 RPM/s test "makes the least power", a step test "makes the most").
+- **Why in the plant and not in a routine:** see §2. A routine step `dyno sweep` starts the run and waits for it (§4.6). Made at 1 ms in emulated time, the ramp is identical in every host.
+- FACT (SuperFlow, read directly): "A sweep test ... will often trigger the acceleration fuel map along with the main fuel map". On A9L this cannot happen on this plant (§2). A strategy whose accel enrichment reads a signal the plant moves shows it in the λ columns.
 
 #### 3.2.3 Inertia (drum)
 
-- **Settings:** `from`, `to`, `drum` (kg·m² on the engine rig, equivalent mass at the roller surface in kg on the chassis rig), `throttle` (percent; default 100), optional `parasitic` coefficients `[a, b, c]` (default zero). On the engine rig they give a drum torque loss `T_par = a + b·ω + c·ω²` in N·m. On the chassis rig they give a force at the roller surface, `F_par = a + b·v + c·v²` in N, with v the roller surface speed in m/s, so no roller radius is needed.
-- **Control:** the dyno holds `from` for `pre_s`, then releases. On the engine rig the engine runs the free equation against the combined inertia, with no clutch slip:
+- **Settings:** `from`, `to`, `drum` (kg·m² on the engine rig, equivalent mass at the roller surface in kg on the chassis rig), `throttle` (percent; default 100), optional `parasitic` coefficients `[a, b, c]` (default zero). On the engine rig they give a drum torque loss `T_par = a + b·ω + c·ω²` in N·m. On the chassis rig they give a force at the roller surface, `F_par = a + b·v + c·v²` in N.
+- **Control:** the dyno settles at `from` as a sweep does, then releases. On the engine rig the engine runs the free equation against the combined inertia, with no clutch slip:
   `ω += (T_net − T_par(ω)) / (J_e + J_drum_eff) · dt`
-  - `J_drum_eff` is `drum` on the engine rig.
-  - On the chassis rig (D4) the same step goes through the driveline: `ω += (T_net − (F_par(v)·r_tyre + T_loss(ω) + T_tyre) / (i·η)) / (J_e + J_wheels/i² + J_roll_eff/i²) · dt`, where i = i_gear · i_final, v = ω·r_tyre/i (the tyre and roller surfaces move together), and `J_roll_eff = drum_kg · r_tyre²` (the rollers' equivalent mass at the tyre). INFERENCE: standard rigid-body mechanics; the exact placement of η on the inertia terms is settled in D4.
+  - On the chassis rig (D4) the same step goes through the driveline: `ω += (T_net − (F_par(v)·r_tyre + T_loss(ω) + T_tyre) / (i·η)) / (J_e + J_wheels/i² + J_roll_eff/i²) · dt`, where i = i_gear · i_final, v = ω·r_tyre/i, and `J_roll_eff = drum_kg · r_tyre²`. INFERENCE: standard rigid-body mechanics; the exact placement of η on the inertia terms is settled in D4.
   - At `to` the run ends; the dyno returns to speed hold at `to` and slews back to `from`.
 - **Measurement as an inertia dyno makes it:** α is found by a finite difference of RPM across each 10 ms bin, not read from the plant. Then `T_drum = J_drum_eff·α + T_par`; inertia-corrected `T = T_drum + J_e·α`.
   - FACT (DTec, read directly): "P[kW] = ΔE_rot / Δt / 1000" with E_rot = J·ω²/2.
   - FACT (Ford Racing, read directly): power from "knowing the inertia of the drum and how quickly it was accelerated".
-- **Self-test:** the inertia-corrected drum torque must equal the plant's mean `T_net` over the bin, to within the finite-difference error (proof D1-P5). That checks the whole measurement chain against the plant.
+- **Self-test:** the inertia-corrected drum torque must equal the plant's mean `T_net` over the bin, to within the finite-difference error (proof P5). That checks the whole measurement chain against the plant. Both sides use the same `J_e`, so the check holds whatever the placeholder is; the run's length and the uncorrected drum torque do move with it.
 - **Drum size.** FACT (DTec): a flywheel giving a run of "around the 10 second mark generally gives good results"; "If the acceleration is too quick then the engines own inertia plays a significant part".
-  - INFERENCE, arithmetic, with T ≈ 260 N·m: 300 RPM/s (31.4 rad/s²) needs J_total ≈ 8.3 kg·m². Proposed engine-rig default: `drum` 8 kg·m².
-  - Chassis rig: FACT (MAHA BA052301 §9.1.4, read directly): roller inertia "ca. 250…300 kg (LPS 3000)" equivalent mass per axle. Proposed default: 300 kg.
-  - The plant clamps at 6400 RPM (`engine.rs:1228`), so `to` must be at most `cfg.max_rpm − 100`.
+  - Proposed default: the drum is sized per run for a 10 s pull from the engine's own steady torque at `from` (`J = T·10 s / Δω − J_e`), recorded in the run. A fixed 8 kg·m² suited one 5.0 (INFERENCE, arithmetic: 300 N·m over 31.4 rad/s²) and is no default for a general system.
+  - Chassis rig: FACT (MAHA BA052301 §9.1.4, read directly): roller inertia "ca. 250…300 kg (LPS 3000)" equivalent mass per axle. Proposed default: 300 kg, a property of the rig, not of the car.
+  - `to` must be at most `cfg.max_rpm − 100` (the plant clamps there, `engine.rs:2662`).
 
 ### 3.3 Engine rig and chassis rig
 
 **Engine rig** (D1):
-- Gear 0. The ECU sees neutral (NDS 704 counts) and VSS from `rollers` (default 0 mph).
+- No gearbox: gear 0 (an automatic's lever at its default). The module's gear input reads neutral and its VSS reads 0, as on an engine in a cell with no driveline.
 - The measured value is crank torque: `T_brake` (sweep), `T_drum` (inertia) or `T_net` (steady).
-- UNKNOWN: whether any strategy limits RPM or changes spark in neutral with VSS 0 at high RPM. For A9L, no such limit is listed in the research files read. Runs record NDS and VSS, so a strategy that does so shows it in the ECU columns.
+- Strategies that limit speed or change fuel or spark in neutral do so here (§2: VET1 cuts at 5200 RPM). The run records NDS, VSS and the events, so the limiter shows as what it is. A run past it is a chassis-rig run.
 
-**Chassis rig** (D4, after EP1). FACT (Ford Racing, read directly): most chassis tests are roll-on runs where the wheels "are accelerated in a particular gear from a low speed to a high speed ... in one continuous sweep", and "most dyno runs are run in the 1:1 gear ... whenever possible".
-- **Settings:** `gear` (default: the gear whose ratio is nearest 1.0, i.e. 4th on the T5), driveline and tyre values from the build's `VehicleDef`.
-- **Clutch locked**, wheel speed = ω_e / (i_gear · i_final), road speed = wheel speed × r_tyre. VSS is driven from that speed, not from `ctl.mph`, and NDS reads in gear. The ECU sees the RPM/VSS ratio of the chosen gear.
+**Chassis rig** (D4). FACT (Ford Racing, read directly): most chassis tests are roll-on runs where the wheels "are accelerated in a particular gear from a low speed to a high speed ... in one continuous sweep", and "most dyno runs are run in the 1:1 gear ... whenever possible".
+- **Settings:** `gear` (default: the gear whose ratio is nearest 1.0), driveline and tyre values from `cfg.vehicle`. With no vehicle file the rig is refused. FACT: ANY1, VET1, T4J1 and ANTI link the stand-in `generic-rwd-manual-5` (INFERENCE in their ledgers), so their wheel figures are a stand-in car's until each has its own file; the record names the vehicle file.
+- **Manual car:** clutch locked, wheel speed = ω_e / (i_gear · i_final), road speed = wheel speed × r_tyre. VSS is driven from that speed (through the file's `vss_pulses_per_mile`; a file without it drives no VSS, recorded), and NDS reads in gear. The ECU sees the RPM/VSS ratio of the chosen gear.
+- **Automatic car:** the rollers are the controlled speed (`hold_speed`'s path), the lever position is a setting, and the engine runs against the converter or its lock-up clutch. The sweep is a roller-speed ramp; RPM is measured, not commanded, and the record carries the converter slip and the gear the module chose. Built second within D4.
 - **Wheel torque** (what the tyre delivers to the rollers):
   `T_wheel = (T_net − J_drv·α) · i_gear · i_final · η − T_loss(ω) − T_tyre`
   - `J_drv = J_e + J_wheels / (i_gear·i_final)²`: only the parts on the car's side of the tyre. INFERENCE: standard rigid-body mechanics.
-  - The rollers' own inertia is *not* subtracted. It is the load the tyre accelerates, so its J·α is part of wheel power. FACT (SuperFlow, read directly; its equation in words): wheel power = inertia power + dyno losses + absorber power.
-  - For the RPM dynamics of an inertia run the full reflected inertia `J_e + (J_wheels + J_roll_eff)/(i_gear·i_final)²` applies (§3.2.3).
-  - η is `VehicleDef.driveline_efficiency`, which replaces the literal 0.92 (`engine.rs:1237`).
-  - `T_loss(ω) = T0 + c·ω` and `T_tyre` are new optional vehicle fields (an amendment requested of engine-physics §6; default 0). INFERENCE (S&B, summary): losses "do increase with speed", and the fixed part "can be taken to remain constant even if the engine is tuned".
-  - FACT (Ford Racing): "as the gear ratio strays from a 1:1, the efficiency drops". A per-gear η is an open decision (7).
-- **Reported:**
-  - wheel torque and wheel power, as the measured values;
-  - the plant's crank torque as a separate column. A real chassis dyno must back-calculate crank power; the sim knows it exactly.
-  - A coast-down (MAHA's method, FACT, BA052301 §9.2.2: "the drag power, which is automatically determined after the clutch is disengaged") can be offered as a run option, to show the drag-added estimate against the known crank torque. Not in D4's minimum.
-- **Reflected car mass is not on a chassis dyno.** The car does not move on rollers. FACT, arithmetic: the 1,550 kg car on the road reflects 1550·0.316²/(1.94·2.73)² = 5.5 kg·m² in 2nd and 20.8 kg·m² in 4th. On the dyno only the rollers (`drum`), wheels and driveline are reflected.
+  - The rollers' own inertia is not subtracted. It is the load the tyre accelerates, so its J·α is part of wheel power. FACT (SuperFlow, read directly; its equation in words): wheel power = inertia power + dyno losses + absorber power.
+  - η is `VehicleDef.driveline_efficiency` (0.92 in the Mustang file, INFERENCE there).
+  - `T_loss(ω) = T0 + c·ω`, `T_tyre` and `J_wheels` are new optional vehicle-file keys (`driveline.loss_fixed`, `driveline.loss_per_speed`, `wheels.inertia`, `wheels.tyre_loss`), each with its label and source like every other field. A file without them runs with those terms absent, and the record says so. INFERENCE (S&B, summary): losses "do increase with speed", and the fixed part "can be taken to remain constant even if the engine is tuned".
+  - FACT (Ford Racing): "as the gear ratio strays from a 1:1, the efficiency drops". A per-gear η is open decision 7.
+- **Reported:** wheel torque and wheel power as the measured values, and the plant's crank torque as a separate column. A real chassis dyno must back-calculate crank power; the sim knows it. A coast-down (MAHA's method, FACT, BA052301 §9.2.2: "the drag power, which is automatically determined after the clutch is disengaged") can be offered later as a run option; not in D4's minimum.
+- **The radiator's air is the cell fan (§3.4), not the roller speed.** Today the radiator term reads `s.mph`, so turning the rollers cools the engine; on a chassis dyno the car stands still.
+- **Reflected car mass is not on a chassis dyno.** FACT, arithmetic: the 1,550 kg car on the road reflects 1550·0.316²/(1.94·2.73)² = 5.5 kg·m² in 2nd and 20.8 kg·m² in 4th. On the dyno only the rollers, wheels and driveline are reflected.
 
 ### 3.4 Start state and conditioning
 
-The sim has no sensor noise. INFERENCE: run-to-run spread comes only from state (ECT, ACT, KAM and its timers, the starting RPM and the transient into the run). FACT (DTec, read directly): "Accuracy is not important, repeatability is!"
+The sim has no sensor noise. INFERENCE: run-to-run spread comes only from state (ECT, ACT, adaptive memory and its timers, the starting RPM and the transient into the run). FACT (DTec, read directly): "Accuracy is not important, repeatability is!"
 
 - **Start state:** each run records the snapshot it started from (name and a `fnv1a64` hash of the snapshot's RAM, KAM and plant state), or `none`. For A/B, both runs start from the same snapshot (§4.7).
-- **Coolant hold** (`ect_c`, default: hold at the value at run start): a cooling tower. The thermal block (`engine.rs:1256-1268`) is bypassed for ECT while the hold is on.
-  - INFERENCE: at WOT, `heat_in` is 244 W per kg/h (`engine.rs:1258`) against a radiator of (150 + 0.15·RPM + 15·kph)·thermostat (`engine.rs:1261`). With 0 mph a long mapping session can creep ECT. A9L takes 2-4° of WOT spark at 236-246 °F (§2).
-  - FACT (80/1269 consolidated 1989): coolant within "± 5 K" of the thermostat temperature.
-- **Intake air hold** (`act_c`, optional): ACT normally relaxes to ambient plus soak with τ 60 s (`engine.rs:1266-1268`). The record stores ACT at start and end either way.
-- **Ambient** comes from `ctl.ambient_c` (default 20 °C, `engine.rs:632`) and `cfg.baro_kpa` until EP1, then from the build's `Environment`.
+- **Conditioning is a named cell condition, recorded in the run** (AGENTS.md simulation rule 2: a dyno cell's conditioned coolant or air is real when the run names it). Nothing is held silently, and the thermal model is never bypassed without the record saying which condition did it.
+  - `fan` (km/h of air at the radiator; chassis and engine rig): a new plant input that replaces road speed in the radiator term during a run. It is physical modelling, not a hold: ECT still follows the thermal model. Default 100 km/h, a PLACEHOLDER with no source (the 60 mph the existing tests turn the rollers at); UNKNOWN: a real cell fan's air speed at the radiator.
+  - `coolant` (°C; engine rig only): the cell's cooling tower holds the coolant at this temperature. FACT (80/1269 consolidated 1989): coolant within "± 5 K" of the thermostat temperature. The record names it as conditioned coolant.
+  - `intake_air` (°C; optional): conditioned intake air. Without it ACT follows ambient and heat soak (`soaked_air_c`, `engine.rs:800`).
+  - With none set, the engine has only its own radiator at 0 mph, and a loaded run overheats within a minute or two (§2). The run is allowed and records the drift; it ends with the event `overheat` if ECT passes the range the sensor curve covers.
+- **Ambient** comes from `ctl.ambient_c` (default 20 °C) and `cfg.baro_kpa` (101.3, fixed) until the environment half of EP1.
+- These rest on the plant's INFERENCE radiator and heat figures; R11(b) replaces them and the settings stay.
 
 ### 3.5 Correction standards
 
@@ -245,10 +278,11 @@ Evidence for each row:
 **What correction can and cannot do:**
 - Two runs under the same environment have the same CF. A percentage delta is unchanged by correction; an absolute delta is scaled by CF.
 - FACT (Ford Racing, read directly): the factors correct "only for the change in the density of the air ... and cannot account for things like engine borderline spark sensitivity. As inlet air temperature increases, the PCM will generally retard spark." The ECU columns show when that happened.
-- **Before EP1 the environment is partial.** No command sets `baro_kpa` (FACT: it is a config field, `engine.rs:417`). The plant has no humidity term. The ECU's BP input is fixed at `A9L_BP_HALF_PERIOD` whatever baro is (`engine.rs:852-853`).
-  - So in D1 the correction is a pure function with unit proofs. Its inputs are `ambient_c`, `baro_kpa` and RH 0.
-  - The RH and baro fields of a run's environment are accepted only once EP1 makes the plant breathe that air. An RH input before then would move corrected numbers while raw ones stay put.
-- **Fuel** (from `Environment.fuel`) is recorded with the run. No listed standard corrects for it, except J1349's UNKNOWN fuel clause.
+- **The environment is partial until the rest of EP1.** Only `ambient` can be set; baro is 101.3 kPa and the plant has no humidity term (§2).
+  - So in D1 the correction is a pure function with unit proofs, and a run's CF comes from `ambient_c`, 101.3 kPa and RH 0.
+  - The RH and baro fields of a run's environment are accepted only once the plant breathes that air and the module's BP or MAP input follows it. An RH input before then would move corrected numbers while raw ones stay put.
+- **Charged engines.** The listed formulas are for naturally aspirated engines; ISO 1585:2020's turbocharged factor is UNKNOWN (below). For a `[boost]` engine the run stores CF but `dyno_run` returns `in_range: false` for every standard but `raw`, and the UI shows such a run uncorrected.
+- **Fuel** is recorded with the run once `Environment.fuel` reaches the plant. No listed standard corrects for it, except J1349's UNKNOWN fuel clause.
 
 ### 3.6 Logged channels
 
@@ -258,6 +292,8 @@ Each column has a `kind`, which tells a reader how far to trust it:
 - `model`: computed by the engine model.
 - `dyno`: the rig's own quantities.
 
+A column whose source the engine, vehicle or ledger does not have is absent from the record's `columns`, not zero.
+
 | Column | Unit | Kind | Source |
 |---|---|---|---|
 | `t_s` | s | dyno | emulated time since run start |
@@ -265,46 +301,43 @@ Each column has a `kind`, which tells a reader how far to trust it:
 | `alpha` | rad/s² | dyno | commanded rate (sweep), finite difference (inertia), 0 (steady) |
 | `torque_nm` | N·m | model | plant `torque_nm`, inertia-corrected (`T_net`) |
 | `torque_brake_nm` | N·m | dyno | sweep `T_net − J_e·α`; inertia `T_drum`; steady `T_net` |
-| `power_kw` | kW | dyno | torque_nm·ω/1000; `power_hp` = W/745.6999, `power_ps` = W/735.49875 are derived when the run is read |
-| `wheel_torque_nm`, `wheel_power_kw` | N·m, kW | dyno | chassis rig only (D4) |
+| `power_kw` | kW | dyno | torque_nm·ω/1000; hp = W/745.6999 and PS = W/735.49875 are derived when the run is read (the constants `defs::unit_si` already uses) |
+| `wheel_torque_nm`, `wheel_power_kw`, `mph`, `gear`, `slip` | | dyno | chassis rig only (D4); `slip` for an automatic |
 | `throttle` | % | dyno | `ctl.throttle` × 100 |
-| `spark_cmd` | ° BTDC | ecu | `[readings] spark_adv` (A9L Saftot 0x029A) |
-| `spark_fired` | ° BTDC | measured | `EngineOutputs.spark_adv` (decoded advance) |
-| `spark_landed` | ° BTDC | measured | `EngineOutputs.spark_landed` (timing-light measure) |
-| `lambda_target` | λ | ecu | `[readings] lambse1` (A9L 0x020A) |
-| `lambda_b1`, `lambda_b2` | λ | model | plant λ per bank, in the cylinder (from the ECU's injector pulses) |
-| `lambda_exh_b1`, `lambda_exh_b2` | λ | model | plant λ at the EGO after the exhaust delay |
+| `unloaded` | flag | dyno | the brake absorber is unloaded (§3.2) |
+| `spark_cmd` | ° BTDC | ecu | `[readings] spark_adv` |
+| `spark_fired`, `spark_landed` | ° BTDC | measured | `EngineOutputs.spark_adv`, `.spark_landed` |
+| `lambda_target` | λ | ecu | `[readings] lambse1` |
+| `lambda`, `lambda_exh` | λ per bank | model | plant λ in the cylinders (from the ECU's injector pulses, after the port film) and at the sensors |
 | `closed_loop` | flag | ecu | `[readings] closed_loop` |
-| `load` | (strategy units) | ecu | `[readings] load` (A9L 0x025C) |
-| `maf_ecu` | raw | ecu | `[readings] maf` (A9L 0x0250); kg/h by the ledger scale |
-| `airflow_kgh` | kg/h | model | plant `airflow_kgh` (what the meter sees) |
-| `map_kpa` | kPa | model | plant `map_ratio × baro_kpa`. A9L has no MAP sensor; a speed-density strategy adds its own ECU column through `[ram]` |
+| `load` | strategy units | ecu | `[readings] load` |
+| `maf_ecu` | raw | ecu | `[readings] maf`; kg/h by the ledger scale |
+| `map_ecu`, `boost_duty_ecu` | inHg, % | ecu | the optional `[readings] map`, `boost_duty` |
+| `airflow_kgh`, `ve` | kg/h, ratio | model | plant `airflow_kgh`; the routine signal `ve` (`routine.rs:1399`) |
+| `map_kpa`, `boost_kpa`, `charge_c`, `turbo_rpm`, `wastegate`, `bypass` | | model | `map_ratio × baro_kpa`; `EngineOutputs.boost` on a charged engine |
 | `pw_ms_ecu` | ms | ecu | `[readings] pw_ms` |
-| `pw_ms_inj` | ms per injector | measured | `EngineOutputs.inj_pw_ms` |
+| `pw_ms_inj`, `inj_duty` | ms per injector, % | measured | `EngineOutputs.inj_pw_ms`, `.inj_duty` |
 | `ect_c`, `act_c` | °C | model | plant temperatures |
 | `ect_ecu_f`, `act_ecu_f` | °F | ecu | `[readings] ect_f`, `act_f` |
-| `spark_cell`, `fuel_cell` | row, column (fractional) | ecu | the table cursor's latest `Hit` for the spark and open-loop fuel tables in use, copied by the host at the bin edge (§3.1 step 4; D2) |
-| `wot` | flag | ecu | optional `[readings] wot` (A9L Apt bit 0 at 0xD0); D2, needs a 4a amendment |
-| `rev_limit` | flag | ecu | optional `[readings] rev_limit` (A9L Nlmt_flg, address UNKNOWN); D2 |
+| `region`, `phase` | name | ecu | the phase tracker (`[phase]` profile), copied by `Runtime` at the bin edge; D1 where the ledger has `phase` |
+| `spark_cell`, `fuel_cell` | row, column (fractional) | ecu | the table cursor's latest `Hit` for the spark and fuel tables in use, copied by `Runtime` at the bin edge (D2) |
+| `rev_limit` | flag | ecu | a new optional `[readings] rev_limit` role, traced per strategy (VET1's Re1.0 and Re1.1 are in its tests; A9L's Nlmt_flg address is UNKNOWN); D2 |
 | `knock_margin_deg` | ° | model | `cycle::knock_margin` (D6, after EP5) |
 | `knock_retard_deg` | ° | ecu | strategies with a knock sensor, behind the reserved `knock` capability (D6) |
 
-**Events** are derived from flag columns and recorded as `{t_s, rpm, kind, on}`. Kinds: `wot`, `open_loop` (closed_loop falls), `rev_limit`, `knock` (after EP5), `misfire` (the share of cylinders fired drops below 1, from the `f_spark` term), `unstable` (a steady point that did not settle). A run summary lists the events, so a comparison shows when, for example, WOT enrichment started in one run and not the other.
+**Events** are derived from flag columns and recorded as `{t_s, rpm, kind, on}`. Kinds: `wot` (the phase tracker's region), `open_loop`, `rev_limit`, `limit` (a brake sweep that stopped pulling, §3.2), `misfire` (the share of cylinders fired drops below 1), `unstable` (a steady point that did not settle), `overheat`, and `knock` (after EP5). A run summary lists the events, so a comparison shows when, for example, WOT enrichment started in one run and not the other.
 - FACT (Ford Racing, read directly): a 420 → 430 hp "gain" after a part swap was catalyst-temperature protection richening the first run; "If the operator was monitoring the A/F ratio commanded by the PCM, the activation of catalyst temperature protection would become self-evident".
 
 ### 3.7 Sampling and determinism
 
-- **Bins of 10 ms of plant time** (10 steps):
-  - plant values are the mean over the bin;
-  - ECU values are read once at the bin's last step, as a logger would;
-  - flags are OR-ed over every step of the bin.
-- Bin edges are fixed in plant time from the run's start. So the record does not depend on when the host drains it (every 1M instructions in `harvest`, every 20 ms routine poll, or a UI frame).
-- **Steady points** are stored as one row per point (window means). Their raw bins are dropped once the point's means are taken, unless the run sets `keep_bins` (default false). INFERENCE, arithmetic: a steady run is long: 256 points at 9 s or more each is at least 230,400 bins, about 74 MB with its raw bins, and about 80 KB without them (256 rows × about 40 columns × 8 bytes).
-- **The run store is outside `State`.** It is a `Session` field next to `log` and `snapshots`, so 64 snapshots do not each copy every stored run. The plant's `Dyno` holds only the control state and the bins not yet drained.
-- **Size,** INFERENCE, arithmetic: a 30 s sweep is 3,000 bins × about 40 columns × 8 bytes, about 1 MB. A run of the default 1,200 s limit with every bin kept is 120,000 bins, about 38 MB (same arithmetic).
-- **Snapshots during a run** are refused ("dyno run in progress"). `restore` during a run aborts it: the partial run is dropped and the restored plant's dyno state is reset to idle.
-- **Replay:** `dyno` is a state-changing command, so the command log records it. Replaying the log rebuilds the run store, with the same ids and byte-identical records.
-- **Run hash:** `fnv1a64` over the canonical encoding of settings, start state hash, edits and every sample's bits (the same hash the command log uses for images, bench/src/lib.rs `load` `image_hash`).
+- **Bins of 10 ms of plant time** (10 steps): plant values are the mean over the bin; ECU values are read once at the bin's last step, as a logger would; flags are OR-ed over every step of the bin.
+- Bin edges are fixed in plant time from the run's start, so the record does not depend on when the host drains it (every `HARVEST_EVERY` instructions, a routine poll or a UI frame).
+- **Steady points** are stored as one row per point (window means). Their raw bins are dropped unless the run sets `keep_bins` (default false). INFERENCE, arithmetic: 256 points at 9 s or more each is at least 230,400 bins, about 74 MB with its raw bins and about 80 KB without (256 rows × about 40 columns × 8 bytes).
+- **Bounded.** The plant's undrained bins are capped (1 s of bins; the runtime drains every instruction batch, so the cap is a guard). The run store is bounded by count and bytes (§4.2).
+- **Size,** INFERENCE, arithmetic: a 30 s sweep is 3,000 bins × about 40 columns × 8 bytes, about 1 MB; a run of the default 1,200 s limit with every bin kept is about 38 MB.
+- **Snapshots during a run** are refused. `restore`, `reset`, `load`, a key-off and a stall abort the run: the partial run is dropped and the plant's dyno state returns to idle.
+- **Replay:** `dyno`, `dyno_start` and `dyno_stop` are state-changing commands, so the command log records them. Replaying the log rebuilds the run store, with the same ids and byte-identical records.
+- **Run hash:** `fnv1a64` over the canonical encoding of settings, start state hash, edits and every sample's bits (the hash `session::image_hash` uses, `session/command.rs:276`).
 
 ## 4. Data and API
 
@@ -316,20 +349,20 @@ Each column has a `kind`, which tells a reader how far to trust it:
   "id": 3,
   "name": "wot spark +2",
   "hash": "fnv1a64:9c1e...",
-  "strategy": { "key": "GUFB", "ledger": "fnv1a64:...", "image": "fnv1a64:..." },
-  "edits": [ { "addr": 38150, "bytes": "<2 bytes>" } ],
-  "start": { "snapshot": "base-warm", "state_hash": "fnv1a64:..." },
+  "strategy": { "key": "<strategy key>", "ledger": "fnv1a64:...", "image": "fnv1a64:..." },
+  "edits": [ { "addr": "0x9506", "bytes": "<2 bytes>" } ],
+  "start": { "snapshot": "base-warm", "state_hash": "fnv1a64:...", "settled": true },
   "settings": {
-    "mode": "sweep", "rig": "engine", "from": 2000, "to": 6000, "rate": 300,
-    "throttle": 100, "pre_s": 3.0, "ect_c": 88.0, "act_c": null, "drum": null, "gear": null
+    "mode": "sweep", "rig": "engine", "absorber": "brake", "from": 2000, "to": 6000, "rate": 300,
+    "throttle": 100, "fan_kph": 100.0, "coolant_c": null, "intake_air_c": null, "drum": null, "gear": null
   },
-  "environment": { "ambient_c": 20.0, "baro_kpa": 101.3, "rh": 0.0, "fuel": null, "to_ecu": "fixed_bp" },
-  "engine": { "build": null, "j_e": 0.25, "max_rpm": 6400 },
+  "environment": { "ambient_c": 20.0, "baro_kpa": 101.3, "rh": 0.0, "fuel": null },
+  "engine": { "file": "<engine id>", "j_e": 0.25, "j_e_label": "PLACEHOLDER", "max_rpm": 6400, "vehicle": null },
   "trust": {
-    "plant_model": "legacy",
-    "spark_response": "invented",
-    "lambda_response": "invented",
-    "engine_def": null,
+    "breathing": "intake",
+    "combustion": "placeholder",
+    "running_loss": "placeholder",
+    "thermal": "placeholder",
     "absolute": "uncalibrated",
     "knock": "none"
   },
@@ -337,75 +370,78 @@ Each column has a `kind`, which tells a reader how far to trust it:
   "samples": [ [2000.0, 18.5], [2003.0, 18.5] ],
   "points": [],
   "events": [ { "t_s": 0.0, "rpm": 2000.0, "kind": "wot", "on": true } ],
-  "summary": { "peak_torque_nm": 255.1, "peak_torque_rpm": 3250, "peak_power_kw": 103.0, "peak_power_rpm": 4600 }
+  "summary": { "peak_torque_nm": 314.0, "peak_torque_rpm": 2500, "peak_power_kw": 181.0, "peak_power_rpm": 6200 }
 }
 ```
 
-- Values in the example are illustrative, not measured.
-- The `edits` entry is the Y word of fn9504's first (X, Y) pair: 38150 = 0x9506 = 0x9504 + 4·0 + 2. FACT: fn9504 has word width (`tables.rs:712`), and a word function is read as 4-byte pairs, X then Y (`read_function`, `tables.rs:467-483`: step 4, X at `a`, Y at `a + 2`), so 0x9504 itself is an X (RPM) value. The two bytes are a placeholder.
-- `trust` values:
-  - `plant_model`: `legacy` | `cycle` (EP4);
-  - `spark_response` and `lambda_response`: `invented` | `cycle`;
-  - `absolute`: `uncalibrated` | `calibrated` (an engine whose EP4 proof holds: the 5.0 HO, ±5 %) | `illustrative` (other engines, ±10 %);
+- Values in the example are illustrative, not a run's.
+- `trust` values, each read from the plant's configuration and never typed by hand:
+  - `breathing`: `intake` | `roots` | `turbo` | `legacy_divider` (the PLACEHOLDER path);
+  - `combustion`: `placeholder` (today's spark and mixture curves) | `cycle` (EP4);
+  - `running_loss`: `placeholder` (the compiled line) | `engine_file` (R11a);
+  - `thermal`: `placeholder` | `engine_file` (R11b);
+  - `absolute`: `uncalibrated` | `calibrated` (an engine whose EP4 proof holds) | `illustrative`;
   - `knock`: `none` | `model` (EP5).
 - `samples` is row-major in `columns` order. Non-finite values become `null` (session invariant). No field carries wall-clock time.
 - Correction is not stored in `samples`. `dyno_run` and `dyno_compare` return corrected values on request, with `cf`, `standard`, `revision` and `in_range`.
 
 ### 4.2 Storage
 
-- **In the session:** `Session.dyno_runs`, at most 64 runs (the snapshot limit) and at most 256 MB of samples, ids counting from 1 per session. `load` clears it, as it clears snapshots and the log.
-  - A `dyno` request is refused with "dyno store full" when its largest possible size (`max_seconds` × 100 bins × its column count × 8 bytes, or one row per point for a steady run without `keep_bins`) would take the store past 256 MB. `dyno_drop` frees space. The count limit alone does not bound memory, because one steady run with raw bins can be tens of MB (INFERENCE, arithmetic, §3.7).
-- **On disk:** `eec-bench` writes a run as JSON or CSV with `dyno_export`. The core stays dependency-free and does no file I/O.
-  - Until the workbench's project folder exists (component 6: "a session is a project folder per image"), the request gives the path.
-  - After that, runs go to `<project>/dyno/<id>-<name>.json` (open decision 4).
+- **In the session:** `Session.dyno_runs`, at most 64 runs and at most 256 MB of samples, ids counting from 1 per load. `load` clears it, as it clears snapshots and the log. The UI uses the same store through its `Session`.
+  - A run is refused with `DynoError::StoreFull` when its largest possible size (`max_seconds` × 100 bins × its column count × 8 bytes, or one row per point for a steady run without `keep_bins`) would take the store past 256 MB. `dyno_drop` frees space.
+- **On disk:** `eec-bench` writes a run as JSON or CSV with `dyno_export`; the UI's `Export` writes the same bytes through a save dialog. The core does no file I/O for runs.
+  - Runs go to a path the request or the dialog gives. A project folder (`<project>/dyno/`) is open decision 4.
 - **CSV:** one header row of `name [unit]`, then the samples. The record's metadata goes in a sidecar `.json`, so the CSV opens cleanly in a spreadsheet.
 
 ### 4.3 Overlay and delta
 
 - **Alignment:**
-  - Sweeps and inertia runs are resampled onto a common RPM grid (default 50 RPM, `grid_rpm`) by linear interpolation of the raw bins. The ramp is monotonic in RPM, so this is exact to the bin resolution.
+  - Sweeps and inertia runs are resampled onto a common RPM grid (default 50 RPM, `grid_rpm`) by linear interpolation of the loaded, rising bins. An automatic's chassis run is aligned on road speed.
   - Steady runs are matched point by point on RPM (and load, from D2).
   - Points in only one run are listed and not differenced.
 - **Delta** = B − A per column, plus `pct` for torque and power. ECU columns are differenced too, so "spark +2.00°" is visible beside "torque +x N·m".
-- **Mismatch list:** `dyno_compare` returns a `mismatch` array naming every setting that differs between the runs (mode, rig, rate, gear, drum, throttle, environment, strategy key, start state hash, plant model). It refuses only when the modes differ or the RPM ranges do not overlap.
+- **Mismatch list:** `dyno_compare` returns a `mismatch` array naming every setting that differs between the runs (mode, rig, absorber, rate, gear, drum, throttle, conditioning, environment, strategy key, engine file, start state hash, `trust`). It refuses only when the modes differ or the ranges do not overlap.
 - **Smoothing** is display-only, with one filter for every run in an overlay (a centred moving average over `smooth` bins, default 0). Deltas are computed from the unsmoothed grid.
   - INFERENCE (HP Academy forum, summary): "The more smoothing applied the less precise the final curve will be". Dynomax (summary) warns against a different "sample filter" between runs.
 - **Overlay count:** up to four runs (one plus three). FACT (MAHA §9.2.2, read directly): "A max. of 3 additional curves can be placed in the background."
 
 ### 4.4 Session commands
 
-All go through `Session::execute`, are validated like `engine::Control` ranges (`engine.rs:541`), and appear in `eec-bench`'s `COMMANDS` table (`bench/src/lib.rs:85`) and therefore in MCP.
+All go through `Session::execute`, are checked like `engine::Control` ranges (`engine.rs:548-600`), return typed errors (a `SessionError` variant carrying `DynoError`), and appear in `eec-bench`'s `COMMANDS` table (`bench/src/lib.rs:90`) and therefore in MCP.
 
 | Command | Fields | Logged | Response |
 |---|---|---|---|
-| `dyno` | `mode` ("steady"/"sweep"/"inertia"), `rig` ("engine"/"chassis", default engine), `from`, `to`, `rate`, `points` [rpm], `step`, `throttle` (percent 0-100, as the `engine` command), `load` (D2), `settle_s`, `settle_max_s`, `average_s`, `pre_s`, `back`, `drum`, `parasitic` [a, b, c], `gear`, `ect_c`, `act_c`, `keep_bins` (steady only), `name`, `max_seconds` | yes | the run summary: `id`, `hash`, `summary`, `events`, `time_s` |
+| `dyno_start` | `mode` ("steady"/"sweep"/"inertia"), `rig` ("engine"/"chassis", default engine), `absorber` ("brake"/"motoring"), `from`, `to`, `rate`, `points` [rpm], `step`, `throttle` (percent), `load` (D2), `settle_s`, `settle_max_s`, `average_s`, `back`, `drum`, `parasitic` [a, b, c], `gear`, `lever`, `fan_kph`, `coolant_c`, `intake_air_c`, `keep_bins` (steady only), `name`, `max_seconds` | yes | the run's `id`; the run then advances with the machine (`run`, a routine, or the UI's frames) |
+| `dyno` | as `dyno_start` | yes | starts the run and runs the machine until it ends: `id`, `hash`, `summary`, `events`, `time_s` |
+| `dyno_stop` | none | yes | ends the active run; the partial run is dropped |
+| `dyno_status` | none | no | `{ mode, phase, run_id, t_s, rpm, progress }` or idle |
 | `dyno_runs` | none | no | per run: `id`, `name`, `mode`, `rig`, key settings, `summary`, `hash`, `edits` count, `start.snapshot` |
 | `dyno_run` | `id`, `standard` (default `raw`), `columns` (default all), `every` (thin to every Nth bin) | no | the record, corrected as asked |
 | `dyno_compare` | `a`, `b`, `standard`, `grid_rpm`, `smooth`, `columns` | no | `grid`, `a`, `b`, `delta`, `pct`, `mismatch`, `cf_a`, `cf_b` |
-| `dyno_ab` | `base` (snapshot name), `edits` (as `poke_cal`: list of `{addr, bytes}`; from phase 5 also remap edits, §4.7), `run` (the `dyno` fields), `standard` | yes | runs A and B and returns their ids plus the `dyno_compare` result |
+| `dyno_ab` | `base` (snapshot name), `edits` (as `poke_cal`: list of `{addr, bytes}`; later also engineering-unit edits, §4.7), `run` (the `dyno` fields), `standard` | yes | runs A and B and returns their ids plus the `dyno_compare` result |
 | `dyno_drop` | `id` or `all` | yes | the remaining count |
 
-- `dyno` blocks until the run ends, like `routine`. It is limited by `max_seconds` (default 1,200 s, at most `MAX_RUN_SECONDS` 3,600 s).
-  - Cost, INFERENCE, arithmetic from the §3.2.1 defaults: each steady point takes at least `settle_s` plus two `average_s` windows, 5 + 2·2 = 9 s, plus the slew between points, and up to `settle_max_s` 20 s when it does not settle. A 16 × 16 map is therefore at least 256 × 9 = 2,304 s emulated, and up to 256 × 20 = 5,120 s. The minimum is over the 1,200 s default, and the worst case is over `MAX_RUN_SECONDS` 3,600 s (`session.rs:575`), so a full map is one request per row (16 points, at most 320 s) or per few rows.
-  - FACT (bench README): `eec-bench` runs A9L at about 20× real time, so 2,304 s is about 115 s of wall time.
-- The `engine` status (`engine_status`, `session.rs:1940`) gains `power_kw`, `power_hp`, `power_ps`, `absorber_nm`, and `dyno: { mode, phase, run_id, t_s }`. `power_kw` and `power_hp` keep engine-physics §8's names.
-- Refusals use plain text: "dyno run in progress", "to must be at most <max_rpm − 100>", "rate must be more than 0 and at most 3000", "no snapshot named <x>", "chassis rig needs a vehicle definition", "no engine profile for this strategy", "dyno store full".
+- `dyno` is limited by `max_seconds` (default 1,200 s, at most `MAX_RUN_SECONDS` 3,600 s, `session/mod.rs:87`). The UI uses `dyno_start`, because its frames advance the machine; both end in the same store with the same record.
+  - Cost, INFERENCE, arithmetic from the §3.2.1 defaults: each steady point takes at least 5 + 2·2 = 9 s, plus the slew, and up to 20 s when it does not settle. A 16 × 16 map is at least 2,304 s emulated and up to 5,120 s, so a full map is one request per row (16 points, at most 320 s) or per few rows.
+  - Measured here: A9L at WOT ran at 11× real time (§2), so 2,304 s is about 3.5 minutes of wall time.
+- The `engine` status (`engine_status`, `session/helpers.rs:306`) gains `power_kw` and `dyno: { mode, phase, run_id, t_s }`.
+- Refusals are `DynoError` variants with plain texts: a run in progress, `to` above the engine's limit, a rate out of range, no such snapshot, the chassis rig without a vehicle file, the store full. Texts that reach a UI toast pass ui-polish §8 (`copy_lint`), and none names a model or feature the system lacks.
 
 ### 4.5 eec-bench and MCP
 
-- `eec-bench` gets the command specs above, plus `dyno_export { id, path, format: "json"|"csv", standard }`, which is bench-only because it writes files.
-- MCP reuses `parse_command`, `to_json` and `COMMANDS` (`bench/src/lib.rs:12-13`), so it gets the dyno commands with no further work. Routine progress and cancel (definition-workbench component 6; `RoutineRun::cancel`, `routine.rs:593`) apply to long `dyno` requests too: progress as the point or RPM reached, and cancel drops the partial run.
+- `eec-bench` gets the command specs above, plus `dyno_export { id, path, format: "json"|"csv", standard }`, which is bench-only because it writes files. The path is bounded and written like the bench's other outputs.
+- MCP reuses `parse_command`, `to_json` and `COMMANDS` (`bench/src/lib.rs:713, 435, 90`), so it gets the dyno commands with no further work.
 
-Example, today's commands plus D1 (A/B on one cell of the WOT spark curve, raw edit). `ADDR` and `BYTES` stand for the address of one breakpoint's Y word and that word + 8 written as two bytes (Y is a word at 0.25° per count, `tables.rs:712`), taken from the A9L definition of fn9504; they are placeholders, not values:
+Example, today's commands plus D1 (A/B on one breakpoint of a WOT spark curve, raw edit). `ADDR` and `BYTES` stand for the address of one breakpoint's Y word and its new value, taken from the ledger's definition of the curve (`function_points` reads it); they are placeholders:
 
 ```json
 {"cmd":"plant","plant":"engine"}
-{"cmd":"routine","text":"engine-temp 88\nhold 2000\nstart\nwait 20"}
+{"cmd":"routine","text":"engine-temp 88\nstart\nwait until closed-loop timeout 120"}
 {"cmd":"snapshot","name":"base-warm"}
-{"cmd":"dyno","mode":"sweep","from":2000,"to":6000,"rate":300,"throttle":100,"name":"A"}
+{"cmd":"dyno","mode":"sweep","rate":300,"throttle":100,"name":"A"}
 {"cmd":"restore","name":"base-warm"}
 {"cmd":"poke_cal","addr":ADDR,"bytes":"BYTES"}
-{"cmd":"dyno","mode":"sweep","from":2000,"to":6000,"rate":300,"throttle":100,"name":"B"}
+{"cmd":"dyno","mode":"sweep","rate":300,"throttle":100,"name":"B"}
 {"cmd":"dyno_compare","a":1,"b":2,"standard":"sae_j1349"}
 ```
 
@@ -414,241 +450,232 @@ Example, today's commands plus D1 (A/B on one cell of the WOT spark curve, raw e
 ### 4.6 Routine steps and signals
 
 Steps, replacing engine-physics §8's `dyno { rpm, hold_s }`:
-- `dyno sweep FROM TO rate R [throttle P] [gear N] [as NAME]`
+- `dyno sweep [FROM TO] [rate R] [throttle P] [gear N] [fan K] [as NAME]`
 - `dyno steady RPM[,RPM...] | FROM..TO step S [throttle P] [gear N] [settle S] [average S] [as NAME]`
-- `dyno inertia FROM TO drum J [gear N] [throttle P] [as NAME]`
+- `dyno inertia [FROM TO] [drum J] [gear N] [throttle P] [as NAME]`
 - `dyno stop`
 
 Rules:
 - `rig chassis` is implied by `gear N`.
 - A `dyno` step starts the run and returns at once. `wait until dyno-done [timeout S]` waits for it.
-- A routine that ends with a run still active stops that run (like the coil faults put back at the end).
+- A routine that ends with a run still active stops that run (like the faults put back at the end).
 
-New signals:
-- `power` (kW)
-- `absorber` (N·m)
-- `dyno-done` (flag)
-- `dyno-run` (the id of the latest run, for `log`)
+New signals: `power` (kW), `absorber` (N·m), `dyno-done` (flag), `dyno-run` (the id of the latest run, for `log`).
 
-New `RoutineHost` methods: `dyno_start(settings) -> Result<u32, String>`, `dyno_stop()`, `dyno_status() -> DynoStatus`. Every host (Session, `BenchHost`, the UI's `Machine`, `ui/src/machine.rs:735`) implements them by calling `EngineSim::dyno`. The control, plant and ECU columns come from the core, so all three hosts run the same code for them. The only host-side part is the copy of the cursor columns at each bin edge (§3.1 step 4), which each host's run loop does in the same place.
+New `RoutineHost` methods, with defaults that refuse (as `scp_send` has, `routine.rs:723`): `dyno_start(settings) -> Result<u32, DynoError>`, `dyno_stop()`, `dyno_status() -> DynoStatus`. `Session` and `BenchHost` implement them by calling `EngineSim::dyno`; the UI needs nothing, because its routines run through `Session::poll_routine`.
 
-These changes touch `Action`, `Signal`, `RoutineHost` and the `Control` range table, as the faults, controller and ignition-switch plans do. Land them in the same order those plans agree, or in one refactor (§9).
+`dyno-sweep.routine` stays as it is: it exercises the plain hold path, which P1 keeps unchanged. D1 adds a built-in `dyno-power.routine`: warm up, `dyno sweep` with no range (the engine's own, §3.2.2), `wait until dyno-done`, `expect not stalled`, `expect ve > 0.4` at the top as `wot-pull` does. It holds no engine's number, so every strategy with an engine profile runs it (ruth-full-build R13), and each strategy's routine test pins what its run shows (events, the limiter where it has one).
 
-`dyno-sweep.routine` stays as it is: it is the routine that exercises the plain hold path (the module following a held engine), which P1 keeps unchanged. D1 adds a built-in `dyno-power.routine` (warm up, a WOT sweep 2000 → 6000 at 300 RPM/s, `wait until dyno-done`, `expect power` in a range set from the first run).
+### 4.7 A/B workflow and edits
 
-### 4.7 A/B workflow and remap (workbench phase 5)
+- **An edit is the subject of the test** (AGENTS.md simulation rule 1): `dyno_ab` exists to make a tuner's change and see the module follow it. Its result always carries the ECU columns' delta (`delta.spark_cmd`), so the change is seen in what the module commanded, not only in torque. Nothing else in the dyno writes calibration, RAM or code.
+- **The restore trap.** FACT: `restore` puts back the snapshot's edit record and ROM (§2). So the base snapshot defines the baseline calibration, and B's edits are applied after each restore. `dyno_ab` does exactly this: restore base, run A, restore base, apply edits, run B, compare. B's run record lists its edits. A third run of A from the same base must give A's hash (proof P9).
+- **Raw edits** are `poke_cal` bytes. The agent must know the scale and width, which the ledger's definition gives (`table_cells`, `function_points`).
+- **Engineering-unit edits** (table or curve id, a cell list, a delta with its unit, resolved through the ledger's scale and width) belong to definition-workbench phase 5, which lists "Edit cells, scalars and flags" and does not yet specify this form. If phase 5 does not take it, D2 defines the resolution as a thin layer over `poke_cal`. The session's existing `remap` command reorders an image's banks and is unrelated; this plan says "edit".
+- **Which cells to edit:** the `spark_cell` and `fuel_cell` columns (D2) tell the agent which cells the ECU used at each RPM and load.
+- **Agent loop:** warm up and snapshot; `dyno_ab` with an edit; read `delta.torque_nm` and `delta.spark_cmd`, and check `events` and `mismatch`; keep or drop the edit. The run record's `trust` block tells the agent what the torque response rests on (§5).
 
-- **The restore trap.** FACT: `restore` puts back the snapshot's edit record and ROM (§2). So the base snapshot defines the baseline calibration, and B's edits are applied *after* each restore. `dyno_ab` does exactly this: restore base, run A, restore base, apply edits, run B, compare. B's run record lists its edits. A third run of A from the same base must give A's hash (proof P9).
-- **Edits before phase 5** are raw `poke_cal` bytes. The agent must know the scale and width: A9L 2-D spark table cells are bytes at 0.25° (`tables.rs:672-689`), and the WOT spark curve fn9504 has word values at 0.25° (`tables.rs:712`). Either way +2° is +8 counts.
-- **Edits after phase 5** use an engineering-unit edit: table or curve id, a cell list, and a delta with its unit, resolved through the ledger's scale and width. "Advance 2° in these cells" then needs no scale knowledge.
-  - FACT: definition-workbench phase 5 does not specify such an edit. Its Remap component lists "Edit cells, scalars and flags", a diff, the checksum and export (definition-workbench.md §5), and its phase row is "Edit, diff, checksum, export image". §9 requests it as a phase 5 amendment, so the dyno calls remap and does not duplicate it.
-  - If phase 5 does not take the amendment, D2 defines the resolution itself as a thin layer over `poke_cal`: look up the table or curve in the ledger, convert the delta to counts by its scale, and write each cell at its width.
-  - The `edits` field of `dyno_ab` accepts either form; the record stores the resolved bytes and the remap form.
-- **Which cells to edit:** the `spark_cell` and `fuel_cell` columns (D2) tell the agent which cells the ECU used at each RPM and load. "These cells" can therefore come from a previous run rather than a guess.
-- **Agent loop:**
-  1. Warm up and snapshot.
-  2. `dyno_ab` with an edit.
-  3. Read `delta.torque_nm` and `delta.spark_cmd`, and check `events` and `mismatch`.
-  4. Keep or drop the edit.
+### 4.8 Capability gating
 
-  Before EP5 the loop has no knock limit, and before EP4 the torque response to spark is the invented parabola of §5. The run record's `trust` block says so to the agent.
+- **The dyno rides the existing `engine` capability.** `engine` requires `bench` and `dashboard` (ledger-format §6.1), so every required `[readings]` role the dyno logs is present whenever the dyno is available. No new capability. The `dyno*` session commands, the routine steps and the UI tab are added to `CONSUMERS[engine]`'s gate-site list (`ledger.rs:113`), so the gate-site test covers them.
+- **Optional columns:** optional `[readings]` roles exist (`lugtmr`, `map`, `boost_duty`, `ledger.rs:859-882`); `rev_limit` and later `knock_retard` are added the same way. A ledger without one has no such column and no events of that kind, not a refusal. `region` and `phase` need the `phase` capability and are absent without it.
+- **Knock:** `knock_margin_deg` comes from the plant (EP5) and needs no capability. `knock_retard_deg` reads strategy RAM and goes behind the reserved `knock` capability once that is defined.
+- **Chassis rig:** needs the ledger's `vehicle_def` link to resolve (`cfg.vehicle`). It is not a ledger capability, because the vehicle is not part of the strategy.
+- **Unknown or modified ROM:** the dyno needs what the engine plant needs, an engine profile, and nothing more; a ledger beside the image supplies it (AGENTS.md rule 5). Without one every dyno control is disabled with the existing texts (`gates.rs`: `No engine profile for this strategy`, `Unknown strategy`).
 
-### 4.8 Capability gating (ledger phase 4a)
-
-- **The dyno rides the existing `engine` capability.** The dyno is a feature of the engine plant. `engine` already requires `bench` and `dashboard` (ledger-format §6.1, 4a), so every `[readings]` role the dyno logs is present whenever the dyno is available. No new capability, no new `CONSUMERS` row and no new gate test. The `dyno*` session commands and the routine steps are added to `CONSUMERS[engine]`'s gate-site list, so `consumers_match_the_gate_sites` covers them.
-- **Optional columns:** `wot`, `rev_limit` and later `knock_retard` need new *optional* `[readings]` roles. Today all roles are fixed and all are required for `dashboard` (ledger-format §4.13). This is a format change requested of 4a's follow-up (§9). A ledger without them gives `null` columns and no events of that kind, not a refusal.
-- **Knock:** `knock_margin_deg` comes from the plant (EP5) and needs no capability. `knock_retard_deg` reads strategy RAM and goes behind the reserved `knock` capability (ledger-format §4.18) once that is defined.
-- **Chassis rig:** needs the build's vehicle definition (EP1). It is not a ledger capability, because the vehicle is not part of the strategy.
-- **Unknown strategy:** every dyno control is disabled, and `Unknown strategy` takes precedence (ledger-format §6.1 notes). A disabled `Tab` cannot carry a tooltip, so the text goes on a wrapping `div` (§6).
-
-## 5. Trust: what the numbers mean, per phase
+## 5. What the numbers mean, per phase
 
 ### 5.1 What is real and what is model
 
-- **Real, exact to the emulation:**
-  - the strategy's code and calibration;
-  - what it commands (spark advance, injector pulses, ISC and EVR duty);
-  - every `ecu` and `measured` column.
-- **Model before EP4:**
-  - FACT: MBT = 25 + 15·(1 − MAP ratio) (`engine.rs:1188`);
-  - f_spark = 1 − ((adv − MBT)/40)², clamped 0.1-1 (`engine.rs:1198`);
-  - f_λ = 1 − 1.2·(λ − 0.9)² (`engine.rs:1204`);
-  - a constant VE and an invented throttle area (`engine.rs:1115`).
-  - INFERENCE: so on today's model a spark delta shows the parabola's slope, not the engine's. A fuel delta shows the effect of a real change in delivered fuel through an invented efficiency curve.
-  - D1 therefore proves the *mechanism* (control, measurement, records, compare, determinism) and not tuning truth.
-- **From EP4:**
-  - torque comes from the per-event cycle (`cycle.rs`): MBT from the burn, Chen-Flynn friction;
-  - the 5.0 HO is calibrated: its re-rated peaks hold within ±5 % (engine-physics §9, EP4 proof);
-  - other engines (BOA, Duratec) are illustrative at ±10 %.
-  - INFERENCE: deltas are then more trustworthy than absolutes, because A and B share every systematic error of the model and of the start state. The phrase applies properly only from here.
+- **Real, exact to the emulation:** the strategy's code and calibration; what it commands (spark advance, injector pulses, ISC, boost and EVR duty); every `ecu` and `measured` column.
+- **Physical model today:** the air (the engine file's intake, Roots or turbo hardware, each value labelled in its file) and the fuel that burns (the injectors' pulses through the port film). Open there: efficiency against engine speed, the throttle law, bores (na-breathing §8).
+- **Stand-ins today** (each labelled in the code):
+  - FACT: MBT = 25 + 15·(1 − MAP ratio), less 3° per bar of boost on a charged engine (INFERENCE stopgap, boost D11) (`engine.rs:2513`);
+  - f_spark = 1 − ((adv − MBT)/40)², clamped 0.1-1 (`engine.rs:2520-2531`);
+  - mixture efficiency 1 − 1.2·(λ − 0.9)², with a rich burn limit and a lean misfire at λ 1.6 (INFERENCE; `mixture_efficiency`, `engine.rs:1301`);
+  - 88 N·m per gram of air per cycle, and the loss line 0.97 + 0.15·kRPM bar plus pumping, for every engine (`engine.rs:503-504`).
+  - INFERENCE: so a spark delta shows the parabola's slope, not the engine's, and a fuel delta shows a real change in burning fuel through a stand-in efficiency curve. FACT (boost-model open item 7, measured 2026-11-26): ANTI at full throttle made 251 N·m at 3500 RPM and 178 PS against the published 290 N·m and 220 PS; the air was right and the spark stand-in cost 11-15 %.
+  - D1 and D3 therefore prove and show the mechanism (control, measurement, records, compare, the graph), not tuning truth.
+- **From R11:** the running loss from the engine file's Chen-Flynn friction, the thermal model as data, sourced inertia. Every dyno number moves when it lands.
+- **From EP4:** torque from the per-event cycle (`cycle.rs`): MBT from the burn. An engine whose re-rated peaks then hold within ±5 % is `calibrated` (engine-physics §9 names the 5.0 HO); others are `illustrative`.
+  - INFERENCE: deltas are then more trustworthy than absolutes, because A and B share every systematic error of the model and of the start state.
 - **From EP5:** borderline spark and knock margin exist. Before EP5, spark advanced past the knock limit still shows a torque gain.
 - **Correction** changes absolute numbers, not percentage deltas (§3.5).
 
 ### 5.2 Per-engine status (feeds `trust.absolute`)
 
-| Engine definition | Before EP4 | After EP4 |
+| Engine file | Runs today | After EP4 |
 |---|---|---|
-| None (today's `EngineConfig`, A9L) | `uncalibrated` | n/a (replaced by `ford-302-ho-1989`) |
-| `ford-302-ho-1989` | `uncalibrated` | `calibrated` once the EP4 proof passes |
-| `ford-cosworth-boa-2.9-24v` | not runnable (inertia UNKNOWN, FACT: `definitions/engines/ford-cosworth-boa-2.9-24v.toml:57`) | `illustrative` |
-| Others | n/a | `illustrative` |
+| `ford-302-ho-1989` (A9L) | `uncalibrated`; inertia placeholder | `calibrated` once the EP4 proof passes |
+| `ford-duratec-2.5-24v-v6` (RUTH), `ford-cologne-4.0-ohv-1993` (ANY1, VET1), `ford-modular-4.6-sohc-2v` (FTE1) | `uncalibrated`; inertia placeholder or stand-in | `illustrative` |
+| `ford-essex-3.8-sc-1994` (T4J1), `ford-cosworth-yb-2.0-turbo` (ANTI) | `uncalibrated`; MBT under boost a stopgap; inertia stand-in | `illustrative` |
+| `ford-cosworth-boa-2.9-24v` | no strategy links it yet (ruth-on-bob B1-B3 make a BOB engine runnable) | `illustrative` |
 
 ### 5.3 How it is shown
 
 - **In run records, session output, CSV sidecars and MCP:** the `trust` block and the column `kind`s, as above.
-- **Not in the UI.** The UI copy rule allows no source, hedge or accuracy text, and engine-physics §1.1 already decided "never in the UI; labels in session output and files". The UI steers by function instead:
+- **Not in the UI.** ui-polish §8 allows no source, hedge or accuracy text, and (owner's hard rule, 2026-11-28) no copy names a thing that does not exist: no "not modelled", no trust or accuracy wording, no label for a missing model. `copy_lint` enforces it. The UI steers by function instead:
+  - A column the run does not have is not drawn (no empty `Knock margin` trace before EP5).
   - Compare opens on `Delta`.
-  - Published peaks (EP4, from the parsed `[ratings]`) are drawn as points with no source text, as engine-physics §8 specifies. They appear only for a `calibrated` engine.
+  - Rated peaks from the engine file are drawn as plain points (open decision 11).
 - This file and the bench README carry the explanation.
 
 ## 6. UI
 
-**Home** (an amendment requested of ui-polish §6, which is the only place homes are specified):
-- The Instruments window gets a fourth tab, `Dyno`, after `Curves` (`ui/src/instruments.rs:173-183`).
-- The Engine tab's hold switch becomes `Dyno` (ui-polish §3.1, already decided) and keeps working as today's manual hold.
+**Home** (an amendment requested of ui-polish §6, the only place homes are specified):
+- The Instruments window gets a fifth tab, `Dyno`, after `Engine bay` (`ui/src/instruments.rs:407-410`), gated like `Engine bay` (`bay_gate`).
+- The Engine tab's `Dyno` switch stays the manual hold.
 - Nothing is rendered before D3 ships.
 
 **Layout:**
 - Top row: run type segments `Steady  Sweep  Inertia`; rig segments `Engine  Chassis` (Chassis rendered from D4); fields; `Start run` and `Stop run`.
-- Middle: the plot with `Overlay  Delta` segments and units `kW  hp  PS`.
+- Middle: the plot, torque and power against RPM on two Y axes, with `Overlay  Delta` segments, a cursor readout and the rated points.
 - Under the plot: the ECU traces, sharing the RPM axis.
 - Right: the run list.
 
-**Strings** (ui-polish §3.1 terms, minimal, functional):
+**Strings** (ui-polish §3.1 terms, minimal, functional; every label gets a glossary tooltip):
 
 | Element | Text |
 |---|---|
 | Tab | `Dyno` |
 | Run type | `Steady`, `Sweep`, `Inertia` |
 | Rig | `Engine`, `Chassis` |
-| Fields | `From`, `To`, `Step`, `Rate`, `Throttle`, `Gear`, `Drum`, `Settle`, `Average`, `ECT`, `ACT` (the coolant and intake holds; units as field suffixes: `rpm`, `rpm/s`, `%`, `kg·m²`, `kg`, `s`, `°C`) |
+| Fields | `From`, `To`, `Step`, `Rate`, `Throttle`, `Gear`, `Drum`, `Settle`, `Average`, `Fan`, `Coolant`, `Intake air` (units as field suffixes: `rpm`, `rpm/s`, `%`, `kg·m²`, `kg`, `s`, the speed and temperature units of View > Units) |
 | Correction picker | label `Correction`; items `SAE J1349`, `DIN 70020`, `EEC 80/1269`, `Uncorrected` |
 | Buttons | `Start run`, `Stop run`, `Compare`, `Export` |
-| Plot | `Overlay`, `Delta`; axes `RPM`, `Torque`, `Power`; units `N·m`, `kW`, `hp`, `PS` |
+| Plot | `Overlay`, `Delta`; axes `RPM`, `Torque`, `Power`; units from View > Units (`N·m` or `lb·ft`; `kW`, `hp` or `PS`) |
 | Readouts | `Torque`, `Power`, `Absorber`, `CF` |
 | Run list columns | `Run`, `Type`, `Rate`, `Gear`, `Peak torque`, `Peak power`, `CF` |
-| ECU traces | `Spark`, `λ`, `λ target`, `Load`, `MAF`, `Injector PW`, `Knock margin` (from D6) |
-| Event markers | `WOT`, `Open loop`, `Rev limit`, `Misfire`; `Knock` (from D6) |
+| ECU traces | `Spark`, `λ`, `λ target`, `Load`, `MAF` or `MAP`, `Injector PW`, `Boost` (a charged engine) |
+| Event markers | `WOT`, `Open loop`, `Rev limit`, `Misfire` |
 | No value | `--` |
-| Disabled, no engine profile | tooltip `No engine profile for this strategy`, on a wrapping `div` around the `Dyno` tab (below) |
-| Disabled, Chassis without a vehicle | tooltip `No drivetrain profile` (on a wrapping `div`, below) |
-| Disabled during a run (Engine tab RPM, throttle, gear) | the driven pattern of ui-polish §5.3; tooltip `Driven by Dyno` |
+| Disabled, no engine profile | the tab disabled with the gate's tooltip, as `Engine bay` is |
+| Disabled, Chassis without a vehicle | tooltip `No vehicle profile` (open decision 12) |
+| Disabled during a run (Engine tab RPM, throttle, gear, rollers) | the driven pattern of ui-polish §5.3; tooltip `Driven by Dyno` (`controls::Driver::Dyno`) |
 
 Notes:
-- **Tooltips on tabs and segments.** FACT: the Instruments tabs are gpui-component `Tab`s (`ui/src/instruments.rs:16, 173-183`), and 4a disables the Dashboard tab with no tooltip because "gpui-component 0.8.1's `Tab` has no tooltip" (ledger-format.md §6.6, 4a). ui-polish.md:741 gives the fix: "where a disabled item shows no tooltip, put the tooltip on a wrapping `div` with an id". The `Dyno` tab is disabled on a strategy without the `engine` capability, and its tooltip `No engine profile for this strategy` (or `Unknown strategy`) goes on a wrapping `div` with an id. The `Chassis` segment is a `ToggleGroup` item, which ui-polish.md:741 also flags, so it does the same. Buttons such as `Start run` need no wrapper: a gpui-component `Button` shows its tooltip when disabled (ui-polish.md:741).
-- `Drivetrain` is not yet a glossary term. ui-polish §3.1 keeps `Vehicle` for the Manual / Bench / Engine selector, and "build" is not a glossary term, so the chassis tooltip needs a glossary entry (requested in §9).
 - `Start run` and `Stop run`, not `Run`, because ui-polish keeps `Run` for the transport button and `Start` for the engine.
-- A CF outside the standard's validity range is shown in WARN colour, with no text.
-- Settings that differ between compared runs are shown in WARN colour in the run list, with no text.
-- No source, hedge, accuracy, phase or plan text anywhere. The explanatory note in the Engine panel (`ui/src/panels/engine.rs:269-272`) already breaks the copy rule; ui-polish handles it, and this plan adds nothing like it.
+- A CF outside the standard's validity range is shown in WARN colour, with no text. Settings that differ between compared runs are shown in WARN colour in the run list, with no text.
+- No source, hedge, accuracy, phase or plan text anywhere, and nothing that names what the system lacks (§5.3).
+- Units: `units.rs` gains a power conversion beside `torque_nm`; the graph follows View > Units and offers `PS` as a pick for the power axis.
 
-**Plot primitive:** `render_curve` (`ui/src/instruments.rs:593`) is the only plot and is hand-drawn on canvas; the UI has no plot dependency. D3 factors it into a shared line plot with several series, a shared X axis, a cursor readout and a delta mode. The Curves tab then uses the shared plot too.
+**Plot primitive:** `render_curve` (`ui/src/instruments.rs:1425`) is the only plot and is hand-drawn on canvas; the UI has no plot dependency. D3 factors it into a shared line plot with several series, two Y axes, a shared X axis, a cursor readout, point marks and a delta mode. The Curves tab then uses it, and emissions-cycles E-phases reuse it for speed traces. The theme gains series colours for up to four runs (today only `series_1`), in both themes.
 
-**UI host:**
-- The UI does not use `Session` (controller.md §0, item 1). Its `Machine` implements `RoutineHost`, so the dyno works there through the same core code.
-- A UI run is deterministic from its start state. It is *reproducible from a log* only once the UI has a command log: controller C2 (`apply_engine_settings` and the UI log) or the answer to controller open question Q1. D3 depends on that.
-- The UI's run store is a `Machine` field with the same 64-run and 256 MB limits.
+**UI host:** the UI's `Machine` holds a `Session` and runs through `Session::advance_with`, so a UI run is the same code and the same store as a bench run. `Start run` sends `dyno_start` through `Session::execute`; the frames advance it. The UI's own log (`Machine::engine_command`) records engine and key commands but not plant changes, resets or routines' engine writes (controller.md, "Not in C2"), so a UI run is reproducible from its start snapshot, not from the UI log alone.
+
+**Shots:** headless harness only (`docs/plans/evidence/ui-shots/shoot.sh`), on one naturally aspirated and one charged strategy.
 
 ## 7. Validation
 
+Every proof observes as a dyno operator or a datalogger would (AGENTS.md simulation rule 3): it reads the run record, waits for the state it tests, and edits calibration only where the edit is the subject (P7, P9). Proofs that need a corpus image fail when the image is absent rather than passing on an early return. Absolute torque and power are not pinned before D5: R11 and EP4 will move them.
+
 | Proof | Phase | Pass condition |
 |---|---|---|
-| P1. Off means off | D1 | `tests/tfi_golden.rs` and every existing engine, routine and session test pass unchanged with no run active. The A9L image must be present for this proof: FACT, `tfi_golden.rs` "Skips if the A9L image is not in the research corpus" (`:5`) by returning early when `common::a9l_image()` is `None` (`:26`), as `tests/edis_a9l.rs:259` does. D1's proof run fails if the image is absent rather than passing on an early return |
-| P2. Replay | D1 | The same command log replayed twice gives byte-identical `dyno_run` output and equal hashes. A `dyno` request in `Session` and a `dyno sweep` step in `BenchHost`, both started from the same machine and plant state (the session's `Cpu` and `EngineSim` cloned into the `BenchHost`, since `BenchHost` has no snapshots), give equal sample arrays. The D1 columns are compared; `spark_cell` and `fuel_cell` do not exist until D2 |
-| P3. Inertia term | D1 | Sweep at 300 and 600 RPM/s: `torque_nm − torque_brake_nm` = 7.854 and 15.708 N·m (J_e = 0.25) at every bin of the ramp (after `pre_s`, before `to`; α is 0 in the `pre_s` hold and differs on the `back` ramp), to 1e-9 |
-| P4. Sweep against steady | D1, again in D5 | A9L, WOT, inertia-corrected sweep at 300 RPM/s against steady points every 500 RPM from 1500 to 6000: within 2 % at each point (a proposed threshold, to be confirmed by the first run). Expected sources of difference: manifold filling lag (`engine.rs:1118-1122`), the 15 ms MAF lag, per-PIP ECU updates, and the recent-sparks mean in `f_spark`. At 100 RPM/s the difference must shrink |
-| P5. Inertia chain | D1 | Inertia run 2000 → 6000 with an 8 kg·m² drum: drum torque plus J_e·α equals the bin-mean plant `torque_nm` within 1 % at each bin above 2200 RPM; the run lasts 8-20 s |
-| P6. Correction | D1 | CF = 1.0000 at each standard's reference conditions (J1349 990 mbar dry, 25 °C; DIN 1013 mbar, 20 °C; EEC 99 kPa dry, 298 K). DIN at 936 mbar and 17 °C = 1.07671 (MAHA's worked example). Every row of the §3.5 table to 4 decimals. p_sat(25 °C) = 31.61 hPa |
-| P7. Compare | D1 | A run compared with itself gives zero deltas and an empty `mismatch`. After an A/B with +8 counts on the Y word of one WOT spark curve breakpoint: `delta.spark_cmd` is +2.00° at that breakpoint's RPM, falls linearly to 0 at the neighbouring breakpoints, and is 0 beyond them (beyond the last breakpoint it stays +2.00°). This assumes fn9504 interpolates linearly between its (X, Y) pairs (INFERENCE from the 1-D function format, `tables.rs:411`); the first run confirms it |
-| P8. Conditioning | D1 | Two 16-point steady runs at WOT from the same snapshot, one without the hold and one with it. Without the hold, `ect_c` drifts by more than 2 °C over the run (a proposed threshold; if the plant does not drift that far at 0 mph, the snapshot is taken below thermostat temperature so that it does), and any WOT spark change shows in `spark_cmd`. With the hold, the drift is under 0.5 °C and `spark_cmd` shows no coolant-driven change. The hold-on case alone passes by construction (the thermal block is bypassed for ECT, §3.4), so the proof is the pair |
+| P1. Off means off | D1 | `tests/tfi_golden.rs`, `tests/engine_natural.rs` and every existing engine, routine and session test pass unchanged with no run active |
+| P2. Replay | D1 | The same command log replayed twice gives byte-identical `dyno_run` output and equal hashes. `dyno` and `dyno_start` followed by `run` give the same record. A `dyno sweep` step in `BenchHost` from the same machine and plant state gives equal plant and ECU columns |
+| P3. Inertia term | D1 | Sweep at 300 and 600 RPM/s: `torque_nm − torque_brake_nm` = `J_e`·α (7.854 and 15.708 N·m at 0.25 kg·m²) at every loaded bin of the ramp, to 1e-9 |
+| P4. Sweep against steady | D1, again in D5 | One naturally aspirated and one charged strategy, WOT: the inertia-corrected sweep at 300 RPM/s against steady points every 500 RPM agrees within 2 % at each point (a proposed threshold, to be confirmed by the first run; a turbo's spool lag is expected to exceed it and is then recorded with its cause, not tuned away). At 100 RPM/s the difference shrinks |
+| P5. Inertia chain | D1 | Inertia run with the sized drum: drum torque plus `J_e`·α equals the bin-mean plant `torque_nm` within 1 % at each bin after the first 200 RPM; the run lasts 8-20 s |
+| P6. Correction | D1 | CF = 1.0000 at each standard's reference conditions. DIN at 936 mbar and 17 °C = 1.07671 (MAHA's worked example). Every row of the §3.5 table to 4 decimals. p_sat(25 °C) = 31.61 hPa |
+| P7. Compare | D1 | A run compared with itself gives zero deltas and an empty `mismatch`. After an A/B with +8 counts on the Y word of one WOT spark curve breakpoint on A9L: `delta.spark_cmd` is +2.00° at that breakpoint's RPM and falls to 0 at the neighbouring breakpoints (linear interpolation is INFERENCE from the function format; the run confirms it) |
+| P8. Conditioning | D1 | Two WOT steady runs from the same snapshot. With no conditioning, `ect_c` rises through the run and the record shows it (and, on A9L, the WOT spark retard in `spark_cmd` once past 236 °F). With `fan`, `ect_c` settles and stays within 5 K over the run. With `coolant`, `ect_c` is the set value and the record names conditioned coolant |
 | P9. A/B | D1 | `dyno_ab` gives the same two records as the manual sequence of §4.5. A third run from the base gives A's hash |
-| WOT event | D2 | With the `wot` role on A9L: a sweep at 75 % throttle has no `wot` event; one at 80 % has one, and its `lambda_target` follows the open-loop WOT value |
-| P2 with cursor columns | D2 | P2 rerun with `spark_cell` and `fuel_cell` included, the `BenchHost` cursor cloned from the session's: equal sample arrays |
-| Load hold | D2 | The load controller holds the plant's air per cylinder within ±1 % at every steady point of a 16 × 16 grid, run as 16 requests of one row each (§4.4); `spark_cell` lands in the expected cell |
-| Remap edit | D2 (after phase 5) | "+2° in cells (r, c)" by table id and unit gives `delta.spark_cmd` = +2.00° at points whose `spark_cell` is (r, c) |
-| UI | D3 | Screenshots on A9L; ui-polish §8 copy checklist passes; the `Dyno` tab is disabled on a strategy whose ledger lacks `engine`, and hovering it shows `No engine profile for this strategy` from its wrapping `div`; a UI run and a session run from the same snapshot have equal hashes (after controller C2) |
-| Chassis | D4 | Steady in 4th: `wheel_torque_nm` = T_net·i·η − losses exactly. ECU VSS ÷ RPM matches the gear. 2nd against 4th at the same engine RPM: identical crank torque; wheel torque differs only by ratio and modelled loss |
-| Calibrated | D5 | 5.0 HO re-rating: 372.9 N·m at 3000 and 205 hp at 4200, each within ±5 % (EP4's proof, run as a dyno sweep and as steady points). The run's environment is the J1349 reference, 990 mbar dry, 25 °C, RH 0, so CF = 1 and the raw and `sae_j1349` numbers are the same; the ±5 % applies to that number. A spark sweep at 3000 WOT peaks within 0.5° of `cycle::mbt` |
-| Knock | D6 | `knock_margin_deg` at steady points equals `cycle::knock_margin`. On ON 85 at 3000 RPM, the borderline spark found by the run equals `cycle::borderline` within 0.5° and is 26.0 ± 0.5° (engine-physics §9 gives "26.0° against about 22°" with no tolerance; ±0.5° is proposed); advancing past it raises `knock` events |
+| P10. Brake absorber | D1 | A sweep on a strategy with a reachable limiter (VET1 in neutral) ends with `limit` near its cut speed, with `unloaded` bins and no negative absorber torque; the same sweep with `motoring` runs to `to` and shows negative torque past the cut |
+| P11. Any engine | D1 | `dyno-power.routine` finishes on every strategy with an engine profile; each strategy's test pins its events |
+| WOT event | D1 (phase) | On A9L a sweep at 75 % throttle has no `wot` event; one at 80 % has one, and `lambda_target` follows the open-loop WOT value |
+| Cursor columns | D2 | `spark_cell` and `fuel_cell` are equal in a bench run and a UI-driven `Session` run from the same snapshot |
+| Load hold | D2 | The load controller holds the plant's air per cylinder within ±1 % at every steady point of a grid run row by row; `spark_cell` lands in the expected cell |
+| Unit edit | D2 | "+2° in cells (r, c)" by table id and unit gives `delta.spark_cmd` = +2.00° at points whose `spark_cell` is (r, c) |
+| UI | D3 | Shots on a naturally aspirated and a charged strategy: a sweep's torque and power curves, an overlay and a delta; `copy_lint` and the ui-polish §8 checklist pass; the `Dyno` tab is disabled without an engine profile; a run started in the UI and a `dyno` request from the same snapshot have equal hashes |
+| Chassis | D4 | Manual, steady in the 1:1 gear: `wheel_torque_nm` = T_net·i·η less the file's losses exactly. The module's VSS ÷ RPM matches the gear. Two gears at the same engine RPM: equal crank torque; wheel torque differs only by ratio and loss. A strategy with a neutral limiter runs past it in gear. Automatic: a roller ramp in a held lever position, the record carrying slip and the module's gear |
+| Calibrated | D5 | The 5.0's re-rating: 372.9 N·m at 3000 and 205 hp at 4200, each within ±5 % (EP4's proof, run as a dyno sweep and as steady points) at the J1349 reference (990 mbar dry, 25 °C, RH 0, CF = 1). A spark sweep at 3000 WOT peaks within 0.5° of `cycle::mbt` |
+| Knock | D6 | `knock_margin_deg` at steady points equals `cycle::knock_margin`; the borderline spark found by a run equals `cycle::borderline` within 0.5°; advancing past it raises `knock` events |
 | Agent | D7 | An agent, using only MCP, runs "advance 2° in these cells, run, compare" end to end and reports the delta and events |
 
 ## 8. Phases
 
-| Phase | After | Delivers | Proof |
+Order (owner): **D1, D3, D4**, then D2; D5 to D7 follow their dependencies.
+
+| Phase | Waits for | Delivers | Proof |
 |---|---|---|---|
-| **D1. Mechanism** on today's engine model | workbench 4a merged | `src/dyno.rs`; the `Dyno` sub-state in `EngineSim`; steady, sweep and inertia runs on the engine rig; absorber torque, inertia-corrected torque, power; coolant and intake holds; 10 ms sampler with `ecu` columns from 4a `[readings]`; run store in `Session`; correction functions (§3.5); `dyno`, `dyno_runs`, `dyno_run`, `dyno_compare`, `dyno_ab`, `dyno_drop`; `engine` status power fields; routine steps and signals in every host; `eec-bench` specs and `dyno_export`; a new built-in `dyno-power.routine` | P1-P9 |
-| **D2. Mapping and A/B** | D1; the `[readings]` amendment; workbench phase 5 for the remap edit row | Load controller (target: plant air per cylinder, or the ECU `load` role) for RPM × load grids; `spark_cell` and `fuel_cell` from the table cursor; `wot` and `rev_limit` columns and events; remap edits in `dyno_ab` once phase 5 exists | D2 rows of §7 |
-| **D3. UI** | D1; controller C2 (UI apply point and log); ui-polish §6 home | The `Dyno` tab; the shared plot primitive (overlay, delta, cursor); run list; export; driven Engine-tab controls during runs. This is engine-physics EP8's "Dyno routine plot" | D3 row of §7 |
-| **D4. Chassis rig and environment** | engine-physics EP1 (`VehicleDef` and `Environment` drive the plant, BP from baro, moist air) | Chassis rig (§3.3); driveline loss and tyre fields; wheel-speed VSS; correction from the build's environment including RH and baro; `No drivetrain profile` gate | D4 row of §7 |
-| **D5. Calibrated numbers** | engine-physics EP4; EP1 (the run's environment must drive the plant, §7 D5 row) | Torque from the per-event cycle; `trust` from the engine definition; typed `[ratings]` (peak power and torque with RPM and standard) parsed into `EngineDef`; published peaks drawn on the plot | D5 row of §7, which is EP4's own proof |
-| **D6. Knock** | engine-physics EP5; the `knock` capability defined | `knock_margin_deg`, `knock` events; `knock_retard_deg` for strategies with a knock sensor | D6 row of §7 |
-| **D7. Agent** | workbench phase 6 (MCP) | Nothing new in the core: MCP exposes the commands; progress and cancel for long runs | D7 row of §7 |
+| **D1. Mechanism** | nothing (4a, the runtime layer and the engine files are in) | `src/dyno.rs` with typed settings and errors; the `Dyno` sub-state in `EngineSim`; steady, sweep and inertia runs on the engine rig with the brake and motoring absorbers; absorber torque, inertia-corrected torque, power; the `fan`, `coolant` and `intake_air` conditions; the 10 ms sampler with plant and `[readings]` columns, and `region`/`phase` from `Runtime`; the run store in `Session`; correction functions (§3.5); `dyno_start`, `dyno`, `dyno_stop`, `dyno_status`, `dyno_runs`, `dyno_run`, `dyno_compare`, `dyno_ab`, `dyno_drop`; `engine` status power; routine steps and signals; `eec-bench` specs and `dyno_export`; `dyno-power.routine`; ratings read into `PlantDef` (for D3) | P1-P11, WOT event |
+| **D3. UI** | D1 (it can start once D1's commands and record exist) | The `Dyno` tab; the shared plot (two axes, overlay, delta, cursor, rated points); series colours; power units; run list; export; driven Engine-tab controls during runs. This is engine-physics EP8's "Dyno routine plot" | UI row |
+| **D4. Chassis rig** | D1 | The chassis rig for a manual car, then an automatic (§3.3); the optional driveline loss, wheel inertia and tyre keys in the vehicle schema; VSS from the gear; the `Chassis` segment and its gate | Chassis row |
+| **D2. Mapping and A/B extras** | D1; workbench phase 5 for the unit edit (else D2's thin layer) | Load controller (target: plant air per cylinder, or the ECU `load` role) for RPM × load grids; `spark_cell` and `fuel_cell`; the `rev_limit` role traced per strategy | D2 rows |
+| **D5. Calibrated numbers and environment** | engine-physics EP4; ruth-full-build R11; `VE(rpm)` (na-breathing §8); the environment half of EP1 (baro, RH, BP or MAP input from baro) | `trust` moves off `placeholder`; correction from a settable environment; absolute numbers pinned | Calibrated row, which is EP4's own proof |
+| **D6. Knock** | engine-physics EP5; the `knock` capability defined | `knock_margin_deg`, `knock` events, the `Knock margin` trace; `knock_retard_deg` for strategies with a knock sensor | Knock row |
+| **D7. Agent** | workbench phase 6 (MCP) | Nothing new in the core: MCP exposes the commands; progress and cancel for long runs | Agent row |
 
-The owner's staging holds:
-- the mechanism first, on today's model, after 4a;
-- real numbers after EP4;
-- knock with EP5;
-- the chassis rig after EP1.
-
-D2 and D3 can run in parallel after D1.
+**First build steps (D1), in order:** (1) `dyno.rs` correction functions and P6, no plant change; (2) the `Dyno` sub-state, the `kinematic()`/`active()` predicate sites and P1; (3) the sweep with the brake absorber and the sampler's plant columns, P3 and P10; (4) steady and inertia runs, P4 and P5; (5) the ECU and phase columns, the run store, the session commands and the log, P2; (6) conditioning and P8; (7) compare, `dyno_ab`, P7 and P9; (8) routine steps, `dyno-power.routine`, bench specs and export, P11. D3 starts after step 5.
 
 ## 9. Dependencies and amendments requested
 
-- **definition-workbench phase 4a** (branch `ledger-4a`, 14 commits from `ecfc395`). It rewrites the code the dyno hooks:
-  - `engine.rs`: `EngineConfig.ledger`, `for_ledger`, `A9lReadings::read_with`; `physics` changes by one line (the air-pump bits come from the profile, `prof.bidi_am1` and `bidi_am2`); `run_mode` and `EngineControls` are untouched;
-  - `session.rs`: the `Command` enum, `engine_cmd`, `set_plant`;
-  - `routine.rs` gates; bench; the UI Instruments and Engine panel.
+**Met since 2026-11-20:**
+- **definition-workbench phase 4a** (merged `5287289`): the ledger, capabilities, `[readings]`, `DashboardReadings::read_with`.
+- **One runtime** (`runtime.rs`, EEC-V V2-0b) and **controller C2 and Q1** (`apply_engine_settings`; the UI keeps `Machine`, which now holds a `Session`).
+- **Ignition switch, EDIS E1-E4, faults' first switches:** merged; `Action`, `Signal` and `EngineSettings` have settled. The faults build (ROADMAP §2 item 6) will touch them again; whichever lands second rebases.
+- **Engine, vehicle and transmission files drive the plant** (boost B1, automatics, cold-start-fixes): the vehicle half of EP1, in fact if not in engine-physics.md's status line.
+- **Physical breathing** (na-breathing N1, boost B0-B6) and the **port film and per-charge mixture** (cold-start plant).
+- **Optional `[readings]` roles** and the `[phase]` `wot` flag.
 
-  D1 starts after it merges.
-- **definition-workbench phase 5 (remap):** an edit by table or curve id, a cell list, and a delta with its unit (for example `° BTDC`), resolved through the ledger's scale and width, returning the bytes written. `dyno_ab` and the agent loop (§4.7) depend on it. Without it, D2 adds the same resolution over `poke_cal` (§4.7).
-- **engine-physics §9 and EP4 proof environment.** FACT: EP4's VE is calibrated at "100 kPa / 303 K" (engine-physics.md:167, :331 at 089278d), `Environment::default` is 101.3 kPa, 298.15 K, RH 0 (`defs.rs:1674-1676`), and the ±5 % proof (engine-physics.md:1075) names no correction standard or environment. FACT, arithmetic (J1349 AUG2004 form): CF = 0.9733 at 1013 mbar dry and 25 °C, and 0.9980 at 1000 mbar and 30 °C, so the environment alone moves the result by up to 2.7 points of the ±5 % band. Requested: EP4's proof names the same environment as D5 (the J1349 reference, CF = 1), so D5 and EP4's proof are one test.
-- **ledger-format, 4a follow-up:** optional `[readings]` roles `wot` (flag), `rev_limit` (flag) and later `knock_retard` (number, °). They are optional and outside the `dashboard` requirement. The `dyno*` gate sites are added to `CONSUMERS[engine]`.
-- **engine-physics:**
-  - §8 "Dyno routine" points here (done with this plan: one cross-reference line).
-  - Also requested: §8's routine step `dyno { rpm, hold_s }` is replaced by §4.6 here; EP4's proof "on a dyno routine" is D5's run; EP8's "Dyno routine plot" is D3.
-  - §6 vehicle schema: optional `driveline.loss_fixed_nm`, `driveline.loss_per_rads`, per-gear efficiency, `wheels.inertia`, `tyre.loss_nm`.
-  - `[ratings]` parsed as typed fields of `EngineDef`.
-- **ui-polish §6 and §3.1:** the `Dyno` home and strings of §6 here; `Driven by Dyno` as a third value of the §5.3 driven tooltip; a glossary entry for `Drivetrain` (the chassis gate tooltip `No drivetrain profile`), since `Vehicle` is reserved for the selector; and the wrapping-`div` tooltip for the disabled `Dyno` tab (§6), which the Dashboard tab could share.
-- **controller:** C2's apply point and UI command log cover the dyno commands; open question Q1 decides whether the UI moves onto `Session`.
-- **faults, controller, ignition-switch:** the same `Action`, `Signal`, `RoutineHost`, `EngineSettings`/`Control` and UI apply point are being changed by all four plans. Sequence them or land one refactor first.
-- **ignition-edis:** torque counts per firing (E1-E3 done), so an EDIS limp-home or an open coil shows as lost torque on the dyno. The dyno assumes no TFI, no V8 and no cylinder count.
-- **dcl-model:** no overlap beyond `lib.rs` module lines. DCL is a separate logging path; the dyno reads RAM through the ledger.
+**Still open, and what waits on each:**
+- **engine-physics EP4** (per-event combustion) and **EP5** (knock): D5 and D6. Requested there as before: EP4's proof names the J1349 reference environment (990 mbar dry, 25 °C, RH 0) so it and D5 are one test. FACT, arithmetic: J1349's CF is 0.9733 at 1013 mbar dry and 25 °C, 2.7 points of the ±5 % band.
+- **ruth-full-build R11** (owner, 2026-11-28): the running loss from the engine file, the thermal model as data and physics, sourced inertia, the misfire limit. It changes every dyno number and the conditioning behaviour. D1's proofs are relations, not absolutes, so they survive it; each strategy's `dyno-power` pins are re-read with R11's re-pinning.
+- **ruth-full-build R13**: built-in routines hold no engine's number. `dyno-power.routine` is written that way from the start; `wot-pull`'s `rpm >= 5500` is R13's.
+- **na-breathing §8 item 1** (`VE(rpm)` in `[induction]`): the shape of the torque curve. Not a blocker for D1 or D3; open decision 13 asks whether to pull it forward.
+- **Environment** (the rest of EP1): a settable baro and humidity that the plant breathes and the module's BP or MAP input follows.
+- **definition-workbench phase 5:** the engineering-unit edit (§4.7), and a project folder for runs.
+- **ledger-format:** the optional `[readings] rev_limit` role (D2) and later `knock_retard`; the `dyno*` gate sites in `CONSUMERS[engine]`.
+- **Vehicle schema** (engine-physics §6): optional `driveline.loss_fixed`, `driveline.loss_per_speed`, per-gear efficiency, `wheels.inertia`, `wheels.tyre_loss` (D4).
+- **Engine schema:** `ratings.peak_power` and `peak_torque` (with `rpm`) read into `PlantDef` as optional typed fields with their labels (D1, for D3).
+- **ui-polish §6 and §3.1:** the `Dyno` home and strings of §6 here; `Driven by Dyno`; glossary entries for the new labels.
+- **engine-physics §8:** already points here; its routine step `dyno { rpm, hold_s }` is replaced by §4.6, EP4's proof "on a dyno routine" is D5's run, and EP8's "Dyno routine plot" is D3.
+
+**Uses this plan:**
+- **ruth-on-bob B4** ("wide open on the dyno to the rev limit"): a brake-absorber sweep, engine rig or chassis rig in gear (§3.2). It needs D1, and D4 for the in-gear limit.
+- **emissions-cycles:** the D3 plot primitive; its ASM dyno load (`EngineControls.road_load_n`, planned there) is a road-load absorber on the same rollers and should share D4's chassis code.
 
 ## 10. Open decisions (recommendation first)
 
 1. **What `SAE J1349` computes.** Recommendation: the AUG2004 printed form (1.176/0.176), recorded as `"revision": "AUG2004"`, until the current text is read. Alternative: the measured-friction form CP = (OP + FP)·d − FP, using the plant's own friction, which the sim knows exactly. Its exact wording in the standard is UNKNOWN (INFERENCE from SuperFlow's description), so it waits.
 2. **What `EEC 80/1269` means.** Recommendation: the 88/195 form (= ISO 1585 = ECE R85), with the 1980 form available as `eec_80_1269_1980` in session output only.
-3. **Default correction.** Recommendation: `SAE J1349` for A9L and US engines (the 5.0's rating is "SAE net"); per build later. Alternative: `DIN 70020` for European builds (BOA).
-4. **Where runs live on disk.** Recommendation: the workbench project folder (`<project>/dyno/`) once it exists; until then, explicit paths through `dyno_export`. Alternative: next to the command log.
-5. **Absorber model.** Recommendation: kinematic (ideal speed and ramp control), which is deterministic and needs no tuning. Alternative: a simulated eddy-current absorber with a PI controller and tracking error. It adds realism that does not help a comparison.
-6. **Sweep display torque.** Recommendation: inertia-corrected (`torque_nm`), so sweeps overlay steady runs; the brake value is one switch away in session output. Alternative: brake torque, as an uncorrected load cell reads it.
-7. **Chassis driveline loss.** Recommendation: `T0 + c·ω` plus η from the vehicle file, η per gear optional. Alternative: η only. That is simpler, but it cannot show the fixed losses S&B describe.
-8. **Default drum.** Recommendation: engine rig 8 kg·m², chassis rig 300 kg (MAHA's per-axle figure). Alternative: size the drum per run for a 10 s pull.
-9. **Bin size.** Recommendation: 10 ms. Alternative: 1 ms raw, which is 10× the storage for no gain at sweep rates of 600 RPM/s or less (6 RPM per 10 ms).
-10. **Capability.** Recommendation: ride `engine` (§4.8). Alternative: a new `dyno` capability, which adds a `CONSUMERS` row and a test but gates nothing `engine` does not.
+3. **Default correction.** Recommendation: from data, not a strategy name: the standard the engine file's `[ratings] standard` names where it maps to one offered, else `Uncorrected`. Alternative: one fixed default (`SAE J1349`).
+4. **Where runs live on disk.** Recommendation: explicit paths through `dyno_export` and the UI's save dialog now; the workbench project folder once it exists.
+5. **Absorber model.** Changed by the re-baseline. Recommendation: kinematic speed control that only absorbs (`brake`), with `motoring` as a named option (§3.2). Alternative: a simulated eddy-current absorber with a PI controller and tracking error, which adds realism that does not help a comparison.
+6. **Sweep display torque.** Recommendation: inertia-corrected (`torque_nm`), so sweeps overlay steady runs and the graph does not depend on the placeholder `J_e`. Alternative: brake torque, as an uncorrected load cell reads it.
+7. **Chassis driveline loss.** Recommendation: `T0 + c·ω` plus η from the vehicle file, η per gear optional, all absent when the file gives none. Alternative: η only.
+8. **Default drum.** Changed by the re-baseline. Recommendation: engine rig sized per run for a 10 s pull; chassis rig 300 kg (MAHA's per-axle figure, a rig property). Alternative: a fixed engine-rig drum.
+9. **Bin size.** Recommendation: 10 ms. Alternative: 1 ms raw, 10× the storage for no gain at 600 RPM/s or less.
+10. **Capability.** Decided by later work: ride `engine`, as every plant feature since (boost, automatics, engine bay) has.
+11. **Rated points on the graph.** New. Recommendation: draw the engine file's `peak_power` and `peak_torque` points from D3, as plain marks with a glossary tooltip. Today's curves sit 12-23 % under the 5.0's (§2), and the marks show that with no words. Alternative (the earlier decision): only for a `calibrated` engine, from D5.
+12. **Chassis gate text.** New. Recommendation: `No vehicle profile`. `Vehicle` is the ui-polish term for the Manual / Bench / Engine selector, so this needs the owner's word; the earlier `No drivetrain profile` needed a new glossary term.
+13. **Curve shape before D5.** New. Recommendation: build D1 and D3 now, and pull `VE(rpm)` (na-breathing §8 item 1, traced per engine: the 5.0's from A9L's fn9C90, RUTH's from its TP air table) ahead of D4, because it is what makes the graph look like an engine's. Alternative: accept the flat torque line until EP3/EP4.
+14. **Default conditioning.** New. Recommendation: `fan` on by default at a labelled PLACEHOLDER speed, `coolant` off, so a default run does not overheat and nothing is pinned. Alternative: no conditioning by default (a default WOT run then overheats, §2), or conditioned coolant by default on the engine rig.
+15. **D1 before R11?** New. Recommendation: yes. The mechanism does not depend on R11, and no absolute number is pinned before D5. Alternative: R11 first, so the first graphs already carry the engine files' friction.
 
 ## 11. Risks and UNKNOWNs
 
 **Risks:**
-- **Over-trust before EP4 and EP5.** An agent told "advance 2°, run, compare" gets a confident delta from an invented spark curve and no knock limit. Mitigation: the `trust` block in every record and response, D1-D4 records marked `invented`, and a later D6 rerun of any spark recommendation.
-- **The ECU's view of the environment is fixed until EP1.** INFERENCE: changing `ambient_c` changes the plant's air and ACT, but BP stays at the constant. Corrected numbers across temperatures therefore mix a real density effect with ECU spark-vs-ACT behaviour. That is realistic for ACT but not for baro.
-- **A9L WOT needs > 77 % throttle**, and the rev limiter cannot fire. A "full-throttle" run at 75 % is a part-throttle run, and "rev limiter events" will never appear on A9L.
-- **Hot-spot conflicts** with faults, controller and ignition-switch (§9).
-- **Long mapping runs** exceed the default routine and run limits (§4.4): a 16 × 16 steady map is at least 2,304 s and up to 5,120 s, so it is split into rows. Long `dyno` requests need progress and cancel (component 6).
-- **Memory.** The steady case dominates: one 16 × 16 steady run is about 74 MB if it keeps its raw bins, against about 1 MB for a 30 s sweep. Hence steady runs drop raw bins by default, and the store is bounded at 256 MB as well as 64 runs (§4.2). The UI keeps its own store with the same limits.
-- **Correction constants come from secondary sources** for J1349 (current revision) and DIN 70020. Only EEC 80/1269 and R85 were read as primary texts.
+- **The graph looks wrong for an engine.** Flat torque, power rising to the plant's limit, peaks 12-23 % under the 5.0's ratings, a turbo engine 13-19 % under (§2, §5.1). It is correct for the model. Mitigation: rated points (decision 11), `VE(rpm)` (decision 13), then R11 and EP4.
+- **Over-trust before EP4 and EP5.** An agent told "advance 2°, run, compare" gets a confident delta from a stand-in spark curve and no knock limit. Mitigation: the `trust` block in every record and response, and a D6 rerun of any spark recommendation.
+- **Numbers will move** with R11, `VE(rpm)` and EP4, and each strategy's pinned runs with them. Mitigation: D1 pins relations and events, not absolutes.
+- **Inertia is a placeholder on every engine.** It sets the sweep's absorber torque and an inertia run's length, not the inertia-corrected curve (§3.2). Mitigation: display the corrected curve; the record carries `j_e_label`.
+- **Thermal drift.** At 0 mph a WOT hold gains about 50 °C in 80 s (§2). Mitigation: the `fan` default and the `overheat` event; R11(b).
+- **The environment is partial** (§3.5): baro is fixed, so corrected numbers across temperatures mix a real density effect with the ECU's spark against ACT.
+- **Long mapping runs** exceed the default run limits and are split into rows (§4.4).
+- **Correction constants come from secondary sources** for J1349 (current revision) and DIN 70020. Only EEC 80/1269 and R85 were read as primary texts. No standard read covers a charged engine.
 
 **UNKNOWNs:**
 - The SAE J1349_202511 and _201109 texts: formula, limits, friction method and fuel correction.
 - The DIN 70020 primary text and its validity limits.
 - The ISO 1585:2020 §6 formula and its turbocharged factor.
 - The JIS D1001 temperature exponent.
-- The RAM address of A9L Nlmt_flg.
-- What drives the TAR input on a real A9L module (engine-sim-a9l.md:467), and so whether a real sweep would arm accel enrichment.
-- The A9L background-loop period (a9l-tables-and-idle.md:603). It can be measured as the interval between executions of 0x58B0, and it bounds how fast a steady point can settle.
-- Whether any target strategy limits RPM or alters spark in neutral with VSS 0 at high RPM (engine rig).
-- The BOA engine inertia (`ford-cosworth-boa-2.9-24v.toml:57`); the `t4j1-on-boa` override of 0.18 kg·m² is a placeholder.
-- Representative drum inertia for makes other than MAHA.
+- The RAM address of A9L's Nlmt_flg, and each other strategy's rev-limit flag as a ledger role (some are in tests, none in `[readings]`).
+- What drives the TAR input on a real A9L module, and so whether a real sweep would arm accel enrichment.
+- The A9L background-loop period (it bounds how fast a steady point can settle); measurable as the interval between executions of its loop head.
+- Every engine's rotating inertia (R11c), and the vehicle files' wheel inertia, tyre loss and fixed driveline loss.
+- A real dyno cell fan's air speed at the radiator, and representative drum inertia for makes other than MAHA.
+- Whether a turbo engine's sweep and steady torque agree within P4's 2 % at 300 RPM/s (spool lag); the first run decides the threshold.
 
 ## 12. Sources
 
@@ -666,4 +693,4 @@ D2 and D3 can run in parallel after D1.
 - Sodré and Soares (2003): equations 1-4 (read directly); findings (summary). https://www.scielo.br/j/jbsmse/a/PYvWVw3p3Zbt7syV5zXtSdN/?lang=en
 - SAE J1349_202511 catalogue entry (summary). https://saemobilus.sae.org/standards/j1349_202511-engine-power-test-code-spark-ignition-compression-ignition-installed-net-power-torque-rating
 - Summaries only (INFERENCE): speed-talk t=2523 (sweep rates), HP Academy (ramp rates, steady-state ignition tuning, smoothing), Dynolyze (ramp rate and run time), S&B Race Engineering (coast-down and losses), Dynomax (repeatability), Wikipedia "Dynamometer" (absorber types, 15-20 % wheel loss).
-- Repo: `emulator/src/engine.rs`, `session.rs`, `routine.rs`, `tables.rs`, `defs.rs`, `cycle.rs`, `bench/src/lib.rs`, `ui/src/instruments.rs`, `ui/src/panels/engine.rs`, `ui/src/app.rs`, `ui/src/machine.rs`, `tests/tfi_golden.rs`, `tests/edis_a9l.rs`, `routines/dyno-sweep.routine`; `research/05-hardware-io/engine-sim-a9l.md`, `research/05-hardware-io/a9l-tables-and-idle.md`; the plans listed at the top; `ledger-format.md` on branch `ledger-4a`.
+- Repo, read at `910ec3d`: the files and tests cited inline under `emulator/src/`, `emulator/ui/src/`, `emulator/bench/src/`, `emulator/tests/`, `emulator/routines/` and `emulator/definitions/`; `research/05-hardware-io/engine-sim-a9l.md` and `a9l-tables-and-idle.md`; `AGENTS.md`; the plans listed at the top, `ROADMAP.md` and `cold-start-fixes.md`.
