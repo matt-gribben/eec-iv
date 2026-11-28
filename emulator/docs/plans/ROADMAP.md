@@ -24,6 +24,12 @@ Everything below is on `main`, except where marked.
   manifold pressure as a state, the induction solver, the Roots and turbo parts, the Dashboard's
   MAP dial, boost and injector duty bars. Open: spark and torque at boost wait for EP4 (the plan's
   open item 7); shots 142-151 and the Dashboard retakes are owed to the macOS harness.
+- **N1, physical breathing for naturally aspirated engines: built** (2026-11-27,
+  `na-breathing.md`): the five naturally aspirated engine files give their intake in `[induction]`
+  and the plant breathes through `induction::Passthrough` on it (wide open 97 to 99 kPa, where the
+  legacy divider gave 69 to 82); GUFB, ANY1, FTE1 and RUTH gained `[plant] isc_flow` from their own
+  ROMs. RUTH's barometric learn settles at 29.89 inHg and its 0.75 load threshold is reached.
+  Open: efficiency against engine speed (idle vacuum 21 to 22 inHg), bores still PLACEHOLDER.
 - **EEC-V V4: done** (built on `eecv-v4` 2026-11-26, merged to `main` 2026-11-27): the `[machine]`
   keys and capabilities (V4a), FTE1 on the engine plant (V4b), EDIS recovery and the cam line (V4c),
   PATS routes, lamp and transponder (V4d), the DUCE on the 8065 and HLOS (V4e), stored codes from RAM
