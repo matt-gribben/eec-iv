@@ -97,7 +97,10 @@ fn intake_keys_are_all_or_none() {
     assert!(k.intake.is_none());
     // Beside a [boost]: refused.
     let sc = std::fs::read_to_string(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("definitions/engines/ford-essex-3.8-sc-1994.toml")).unwrap();
+    // The 302's key with a plain src: its own src cites the 302 file's [sources] (S-N1B), which
+    // the supercharged file does not hold, and the refusal must be for the key beside [boost].
     let line = text.lines().find(|l| l.starts_with("throttle_cd")).unwrap();
+    let line = format!("{} src = \"the 302's value, for this test\" }}", &line[..line.find("src =").unwrap()]);
     let both = sc.replace("[induction]\n", &format!("[induction]\n{line}\n"));
     assert_ne!(both, sc);
     let r = PlantDef::from_doc(&Doc::parse(&both, "both").unwrap()).unwrap_err();
@@ -177,10 +180,15 @@ fn strategies_idle_at_a_real_vacuum_and_breathe_at_wide_open() {
         let mut s = Session::with_registry(common::library().clone());
         s.execute(Command::Load { path: rel.rsplit('/').next().unwrap().into(), image: rom, layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-        // A hot engine in a 20 degC shop, idling in neutral: 100 s, so the module's idle loop
-        // has settled (A9L takes 80 s to come down to its target), then the gauge is read as two
-        // 20 s means, which must agree.
-        after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 100");
+        // A hot engine in a 20 degC shop, idling in neutral: 160 s, so the module's idle loop
+        // has settled, then the gauge is read as two 20 s means, which must agree. A9L takes 80 s
+        // to come down to its target. RUTH (since R5's fuel scaling) idles 10-30 rpm under its
+        // 725 rpm target after the start, and its idle-speed integrator 0x136C, which with the
+        // keep-alive cells 0x08B0.. (0 on a first power-up) makes the idle-air trim 0x1300
+        // (8:6CD5-8:6D3D), winds up from -701 at 60 s to +268 at 136 s; the idle holds from
+        // about 150 s (research/05-hardware-io/ataff-definition/r5-engine-vehicle.md, after the
+        // merge).
+        after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 160");
         let (rpm, map, air) = gauge(&mut s, 20.0);
         let (rpm2, map2, _) = gauge(&mut s, 20.0);
         assert!((rpm2 - rpm).abs() < 40.0 && (map2 - map).abs() < 1.5, "{rel}: the idle has settled ({rpm:.0} rpm {map:.1} kPa, then {rpm2:.0} rpm {map2:.1} kPa)");

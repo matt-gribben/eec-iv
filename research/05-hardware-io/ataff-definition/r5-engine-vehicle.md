@@ -52,6 +52,21 @@ the header's displacement text and `ratings.idle_rpm` now cite 1:3004 and 1:520A
 slopes as above and below the breakpoint; `[ram.vss]` is FACT by run; `r2-io-monitors.md` marks
 0x0C2C as the output shaft. Items 2 to 5 and 7 stay open.
 
+**RUTH's warm idle settles later since the fuel scaling (FACT, code and runs of 2026-11-28).**
+`tests/breathing_natural.rs` read two 20 s means after 100 s of idle and they disagreed (709 rpm
+at 33.0 kPa, then 720 rpm at 35.1 kPa). The idle-air request is 0x0272 = 2 x 0x109E + 0x026E +
+0x1300 (8:6DC1-8:6DEF, trace-1 D7), and 0x1300 = 2 x (cell [0x08B0 + 2 x 0x0287] / 2 + 0x136C /
+2 + 0x1372 + 0x1374) (8:6D12-8:6D3D), where 0x136A/0x136C integrates the speed-error term 0x1226
+(8:6CD5-8:6D05, limited by 1:379C / 1:379E). Logged every 4 s from a hot start in a 20 degC
+shop: 0x109E stays 1108, 0x026E 0, the keep-alive cells 0x08B0-0x08B4 0 (a first power-up),
+0x1372 and 0x1374 0, and 0x1300 = 0x136C climbs from -701 at 60 s to +268 at 136 s while the
+engine idles 10-30 rpm under the target 0x118C = 11600 (725 rpm); the air goes 10.0 to 17.2
+kg/h and the manifold 23.9 to 35.3 kPa. From about 150 s it holds (741 +/- 10 rpm, 34.8 to 33.1
+kPa to 250 s as the intake air cools from 39 to 35 degC; 0x118C steps to 11856 at about 150 s,
+not traced). The thermostat change is not the cause (the same run with 89 / 100 degC gives the
+same air to 0.1 kg/h). The test now waits 160 s. Idle vacuum 19.7 inHg: RUTH no longer needs
+the 1 inHg allowance (left item 5); the other engines were not rechecked for it.
+
 ## 2. Displacement: the CONFLICT is settled for 2543 / 2544 cm3
 
 - Workshop manual: 2543 cm3 up to 99.75 MY (FACT). Calculation: 2543.7 cm3.
