@@ -132,8 +132,9 @@ Everything below is on `main`, except where marked.
 6. **Then:**
    - the faults build (`faults.md`);
    - the library view (`library-view.md`);
-   - the scan-tool panel: DCL, and OBD-II over SCP (`scan-tool.md`, written 2026-11-28; SC0-SC8,
-     started 2026-11-28 at the owner's request, flash codes and code descriptions added);
+   - the scan-tool panel: DCL, and OBD-II over SCP (`scan-tool.md`, written 2026-11-28; SC0-SC8
+     **built 2026-11-28** at the owner's request, with the Flash codes tab, every code's
+     description and RUTH's bus self-test (R10); the numbered macOS shots wait for a Mac run);
    - the virtual dyno: power runs, torque and power graphs, A/B compare (`dyno.md`, re-baselined
      2026-11-28; D1 with D3, then D4; owner decisions 5 and 11-15 in its §10 before D1);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);

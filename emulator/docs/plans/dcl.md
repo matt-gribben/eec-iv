@@ -254,4 +254,8 @@ status table).
 
 ## 6. Later
 
-The DCL UI (link panel, PID list, codes over DCL) goes in the UI polish's S9 feature homes.
+The DCL UI (link panel, PID list, codes over DCL) is the scan tool's (`scan-tool.md`, built
+2026-11-28): the Instruments window's Scan tool tab connects on the DCL link, reads the profile's
+PIDs, the codes by command 26 with their descriptions, clears with `[dcl] clear`, and runs the
+self-test by command 25, through the same resumable client the `dcl_*` commands use
+(`src/dcl/task.rs`).

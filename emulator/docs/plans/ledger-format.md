@@ -1867,6 +1867,11 @@ The text is built from ledger data. It must contain "A9L" on the synthetic 0xFF 
   profile the STI switch is disabled and a routine's `sti` step does nothing, but a grounded STI
   set in `Inputs` still pulls HSI3 low: the unchanged UI test
   `inputs_survive_reset_and_pip_follows_rpm` grounds it on a generic image.
+- **Scan tool** (scan-tool SC5, 2026-11-28): `gates::scan_gate(op, offer, connected, powered)`
+  gives each scan-tool control its reason: no scan link, not connected, the ECU unpowered, or
+  the link's own refusal (`ScanRefusal`: flash codes only, no PIDs, no scan profile, a mode not
+  traced, no pending codes, no freeze frame, no clear command, no self-test). The Scan tool tab
+  is disabled without a link; the Flash codes tab without a self-test profile.
 - **No UI string names a strategy.** These come from the ledger:
   - the toolbar's identity text uses `short_name` only where it is the strategy's name;
   - the ignition reason shows the scalar `name`s (`Hphidres`, `PIPsC`) and values;

@@ -79,6 +79,28 @@ same).
 
 ROM images are Ford copyright and are **not** copied into this crate. Tests read them beside their ledgers, `../research/09-calibrations/<strategy folder>/roms/` (`tests/common/mod.rs`; the public images are in the repository); most skip an absent image, the strategy-identity tests fail instead. **Exception:** `testdata/A9L_lst.txt` is the OpenEEC SAD disassembly listing, and it contains the A9L code bytes. Keep this repository private like the rest of the corpus.
 
+## Scan tool
+
+A scan tool on the strategy's diagnostic links (`docs/plans/scan-tool.md`): the DCL link of a
+strategy with a `[dcl]` profile (the CART on the board from the load), the SCP bus of an EEC-V
+machine (OBD-II over J1850, decoded with `definitions/obd/j1979-pids.toml` where the ledger's
+`[scan]` names it), and the self-test connector (STI grounded, codes flashed on STO).
+
+- **UI:** the Instruments window's **Scan tool** tab: Connect or Disconnect; Live data (read once
+  or streamed); Codes (stored, pending, clear after a confirmation, freeze frame); Self-test (KOEO,
+  KOER); the last frames on the link; a request written by hand. The **Flash codes** tab shows the
+  self-test output as the CHECK ENGINE lamp flashes it, the pulses being counted, and the decoded
+  codes. Every code shown, here and in the Codes pane, carries its human description from the
+  ledger's `[codes]` families (`definitions/codes/`, each entry cited;
+  `research/06-diagnostics/code-descriptions.md`).
+- **eec-bench:** `scan_links`, `scan_connect`, `scan_live`, `scan_codes`, `scan_clear`,
+  `scan_freeze`, `scan_self_test`, `scan_state`, `scan_stop`, `scan_disconnect` (bench/README.md).
+- **Routines:** `scan connect`, `scan read codes|pending|freeze`, `scan clear`, `scan live`, `scan
+  self-test koeo|koer`, `expect scan codes`, `expect scan value`; built-in `scan-codes`.
+
+Each request is a job the session runs with the machine, so a tool reads while the engine runs,
+in slices of any size, and gets what one blocking call gets (`tests/scan_session.rs`).
+
 ## Layout
 
 | File | Role |
