@@ -955,7 +955,7 @@ Run it on every string that can reach the screen: labels, tooltips, placeholders
 2. **No time words about the app.** Never "yet", "now" (as narration), "no longer", "new", "since" (about the app), "planned", "coming", "TODO", "not supported", "not known", "assumed", "about" (as a hedge).
 3. **No sources.** No research notes, doc names, plan names, file paths (a user's own file path only in a tooltip), code identifiers, `snake_case`, or "FACT/INFERENCE/UNKNOWN" labels.
 4. **No instructions or explanations.** No how-to sentences, formula explainers, or legends that restate a tooltip. If a procedure matters, make it a button.
-5. **Gaps are states, not text.** A missing capability is a disabled control with a tooltip naming the missing profile part (1.1), or `--` in a readout. Never a sentence.
+5. **Gaps are states, not text.** A missing capability is a disabled control with a tooltip naming the missing profile part (1.1), or `--` in a readout. Never a sentence. No copy ever mentions a thing that does not exist (owner's hard rule, 2026-11-28): a feature or model the system lacks is not named at all, not as "not modelled" or "no model" (`copy_lint` bans those phrases). The engine bay's cylinder tooltip names knock only where the plant reports it.
 6. **Glossary terms only** (3.1). Vehicle / Manual / Bench / Engine / ECU / ROM / Curve / Table / Undefined / Aborted / Off / Acc / On / Start.
 7. **Case and wording.**
    - Sentence case.

@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 /// Banned anywhere in a string, case-sensitive.
 const BANNED: &[&str] = &["\u{2014}", "\u{2013}", "\u{2026}", "...", "(s)", "docs/", ".md", "Cmd-", "(Cmd", "A/F"];
 /// Banned as whole words (or phrases), any case.
-const BANNED_WORDS: &[&str] = &["yet", "todo", "planned", "not supported", "not known", "assumed", "research", "engine simulator", "module"];
+const BANNED_WORDS: &[&str] = &["yet", "todo", "planned", "not supported", "not known", "assumed", "research", "engine simulator", "module", "not modelled", "not modeled", "no model", "unmodelled", "unmodeled"];
 
 const ALLOW: &str = include_str!("copy_lint_allow.txt");
 

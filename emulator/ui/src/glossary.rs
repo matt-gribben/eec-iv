@@ -791,8 +791,8 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/src/phase.rs (OpenLoopReason::Other)
     ("reason.Other", "Other\nAnother closed-loop test holds the loop open, or the flag waits for the ECU's next pass."),
     // emulator/ui/src/panels/engine.rs
-    ("ins.Engine bay", "Engine bay\nThe front of the car from above: hover a cylinder or a part for its state now."),
-    ("bay.Cylinder", "Cylinder\nLights at its spark and fades over one engine cycle; red while it knocks."),
+    ("ins.Engine bay", "Engine bay\nThe front of the car from above, with its cylinders, sensors and parts."),
+    ("bay.Cylinder", "Cylinder\nLights at its spark and fades over one engine cycle."),
     ("bay.Radiator", "Radiator\nCools the coolant once the thermostat opens."),
     ("bay.Thermostat", "Thermostat\nOpens the coolant's way to the radiator as the engine warms."),
     ("bay.Coolant sensor", "Engine coolant temperature sensor\nThe engine's coolant, and what the ECU reads from it."),

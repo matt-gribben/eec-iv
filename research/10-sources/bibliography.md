@@ -13,5 +13,6 @@ Stub bibliography for EEC-IV / 806x research. Add full citations as sources are 
 | wiki-mcs96 | Wikipedia | Intel MCS-96 | — | https://en.wikipedia.org/wiki/Intel_MCS-96 | History / commercial family |
 | open-eec-docs | OpenEEC-Project | Useful-Docs repository | — | https://github.com/OpenEEC-Project/Useful-Docs | Curated PDF/doc archive |
 | kvitek-eec | Pete Kvitek | EEC IV page (tools, dumps) | — | https://www.kvitek.com/ford/ | asm/disasm/sim links |
+| sae-j1979-2002 | SAE Vehicle E/E Diagnostic Systems Standards Committee | SAE J1979 APR2002, E/E Diagnostic Test Modes (equivalent to ISO/DIS 15031-5, April 30 2002) | 2002 | `sae-j1979-apr2002.pdf` (7,980,929 bytes, sha256 `83e8544682221c3ddb6b531bfc09ed0f916ef4c52f8fe863a1e6f7a17bb68231`) | Added 2026-11-28 by the owner. The copy incorporated by reference in 40 CFR 86.1806-05(h)(1)(ii) (its first page is the Office of the Federal Register's certificate). OBD-II services \$01-\$09, PID definitions for \$01/\$02, message formats on SAE J1850 among others (TOC p. 3). A scan with no text layer: read page images (`pdftoppm -f <page> -l <page> -png`). Cited as **J1979** by `emulator/docs/plans/scan-tool.md` |
 
 See also topic bibliographies: `../02-processors/8061/sources.md`.

@@ -6,8 +6,9 @@
 //! names a strategy or an engine.
 //!
 //! A cylinder lights at its spark and fades over one engine cycle (720 degrees), so the firing
-//! order shows at any frame rate; it is drawn red while the plant reports knock in it. The plant
-//! has no knock model, so knock reads as such and no cylinder turns red until one exists.
+//! order shows at any frame rate; it is drawn red, and its tooltip says so, while the plant
+//! reports knock in it (`Cyl::knock`, `None` until the plant reports knock; nothing on screen
+//! mentions knock before then: the copy rule that nothing names what does not exist).
 
 use crate::machine::Machine;
 use crate::theme::{self, Tokens};
@@ -143,7 +144,7 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     if prof.cid_hsi.is_some() {
         put("Cam sensor", None, e.map_or_else(none, |e| if e.ctl.faults.cam_open { "Unplugged".into() } else if rpm > 0.0 { "Turning".into() } else { "Stopped".into() }), rpm > 0.0 && e.is_some_and(|e| !e.ctl.faults.cam_open));
     }
-    put("Ignition", None, e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("Fired at {a:.1} ° BTDC")), rpm > 0.0);
+    put("Ignition", None, e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("Fired at {a:.1}° BTDC")), rpm > 0.0);
     if let Some(pin) = prof.evr {
         let on = cpu.is_some_and(|c| pin.output_on(c.bus.periph.lso, c.bus.periph.bidir_out, &c.bus));
         put("EGR valve", None, if cpu.is_some() { (if on { "Commanded on" } else { "Off" }).to_string() } else { none() }, on);
@@ -349,7 +350,7 @@ pub fn render(bay: &Bay, h: f32, t: &Tokens) -> Div {
     let cyl_d = (CYL_R * 2.0 * h).max(14.0);
     for (i, c) in bay.cyls.iter().enumerate() {
         let at = cyl_at(c, bay.banks, per_bank);
-        root = root.child(target(("bay-cyl", i), at, cyl_d, cyl_about(c, bay.plant)));
+        root = root.child(target(("bay-cyl", i), at, cyl_d, cyl_about(c)));
         // Its number, centred on the bore.
         root = root.child(
             div()
@@ -374,23 +375,21 @@ pub fn render(bay: &Bay, h: f32, t: &Tokens) -> Div {
 }
 
 /// A cylinder's tooltip: its definition, then its number, bank and firing position, its latest
-/// spark, its injector and knock.
-pub fn cyl_about(c: &Cyl, plant: bool) -> String {
+/// spark and its injector, and knock only where the plant reports it.
+pub fn cyl_about(c: &Cyl) -> String {
     let none = theme::NO_VALUE;
-    let spark = c.adv.map_or(none.to_string(), |a| format!("{a:.1} ° BTDC"));
+    let spark = c.adv.map_or(none.to_string(), |a| format!("{a:.1}° BTDC"));
     let inj = match c.inj_open {
         Some(true) => "open",
         Some(false) => "closed",
         None => none,
     };
-    let knock = match (plant, c.knock) {
-        (false, _) => none,
-        (true, None) => "not modelled",
-        (true, Some(true)) => "knocking",
-        (true, Some(false)) => "none",
+    let knock = match c.knock {
+        Some(true) => ", knocking",
+        _ => "",
     };
     format!(
-        "{}\nCylinder {}, bank {}, {} in the firing order. Last spark {spark}; injector {inj}; knock {knock}.",
+        "{}\nCylinder {}, bank {}, {} in the firing order\nLast spark {spark}, injector {inj}{knock}",
         crate::glossary::text("bay.Cylinder"),
         c.num,
         c.bank + 1,
@@ -467,8 +466,10 @@ mod tests {
     #[test]
     fn tooltips_say_what_they_show() {
         let c = Cyl { num: 4, bank: 1, slot: 0, order: 1, glow: 1.0, knock: None, adv: Some(12.5), inj_open: Some(false) };
-        let t = cyl_about(&c, true);
-        assert!(t.contains("Cylinder 4, bank 2, 2nd in the firing order") && t.contains("12.5 ° BTDC") && t.contains("injector closed") && t.contains("knock not modelled"), "{t}");
+        let t = cyl_about(&c);
+        assert!(t.contains("Cylinder 4, bank 2, 2nd in the firing order\nLast spark 12.5° BTDC, injector closed") && !t.contains("knock"), "{t}");
+        // Knock appears only where the plant reports it.
+        assert!(cyl_about(&Cyl { knock: Some(true), ..c.clone() }).ends_with("injector closed, knocking"));
         let p = Part { label: "Exhaust oxygen", bank: Some(1), state: "0.80 V".into(), lit: true };
         assert!(part_about(&p).ends_with("Exhaust oxygen (bank 2): 0.80 V"), "{}", part_about(&p));
         assert_eq!((ordinal(1), ordinal(2), ordinal(3), ordinal(11), ordinal(22)), ("1st".into(), "2nd".into(), "3rd".into(), "11th".into(), "22nd".into()));
