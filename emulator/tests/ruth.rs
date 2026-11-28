@@ -216,6 +216,28 @@ fn ruth_drives_its_device_outputs() {
     assert!(bus.peek8(0x9A) > 0 && l.signal("isc").unwrap().pin.reading(bus) != PinReading::Duty(0.0), "the idle air is driven on channel 7");
 }
 
+/// RUTH full build R4 (r2-io-monitors.md sections 2, 3.4, 4.6; r2-spark.md section 2.2): the
+/// car's switches at rest (A/C off, wheels straight) and its pump monitor wired. A warm idle in a
+/// 20 degC shop then has no A/C-pressure flag (R64 bit 4, which forces both fans) and no steering
+/// load (R57 bit 4), both fans off below their 212 degF switch-on (1:383F), and no P0231 (the
+/// pump monitor, record 0x0A06). The start crosses RUTH's multi-spark band (set below 550 rpm,
+/// cleared at 1250) with no SAW the stage rejects.
+#[test]
+fn ruth_idles_with_its_switches_at_rest() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 3\n".into()), max_seconds: Some(30.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"));
+    let e = s.execute(Command::Engine(Default::default())).unwrap();
+    let ign = e.get("ignition").expect("ignition");
+    assert_eq!(ign.get("rejects").and_then(Value::as_i64), Some(0), "multi-spark SAWs up to 1250 rpm are the stage's: {ign:?}");
+    s.execute(Command::Run(RunLength::Seconds(60.0))).unwrap();
+    let b = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    assert_eq!((b(&s, 0x64) & 0x10, b(&s, 0x57) & 0x10), (0, 0), "no A/C pressure flag, no steering load");
+    assert_eq!((b(&s, 0x9B) & 0x04, b(&s, 0x9E) & 0x08), (0, 0), "both fans off at {} counts of ECT", b(&s, 0xC5));
+    assert_eq!(s.cpu().unwrap().bus.peek16(0x0A06) & 0x002F, 0, "no P0231 record");
+}
+
 /// A reset rebuilds the machine as a load builds it: RAM as at a first power-up (`[machine]
 /// power_on_ram`, so RUTH fills its own adaptive tables 0x0B00-0x0BAB, r3-fuel-scaling.md section
 /// 5) and the ledger's frequency capture (road speed at 0x0C18). Without them a reset left the

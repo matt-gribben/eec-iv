@@ -1934,10 +1934,14 @@ impl EngineSim {
             p.clear_hsi_schedule(1 << self.cfg.io.pip_hsi | 1 << self.cfg.io.idm_hsi);
         }
         self.ignition = Ignition::new(kind, self.cfg.tfi);
-        let (idm_inverted, saw_restart) = (self.profile().ignition.idm_inverted, self.profile().ignition.saw_restart);
+        let (idm_inverted, saw_restart, msd_max_rpm) = (self.profile().ignition.idm_inverted, self.profile().ignition.saw_restart, self.profile().ignition.msd_max_rpm);
         if let Ignition::Edis(e) = &mut self.ignition {
             // `[plant.ignition] saw_counter`.
             e.p.saw_restart = saw_restart;
+            // `[plant.ignition] msd_max_rpm`: the stage's multi-spark limit.
+            if let Some(rpm) = msd_max_rpm {
+                e.p.msd_max_rpm = rpm;
+            }
             // The profile's IDM polarity (`[plant.ignition] idm_inverted`): T4J1 times the low
             // part of each pulse, so its EDIS line rests high and pulses low.
             e.p.idm_inverted = idm_inverted;

@@ -1143,6 +1143,9 @@ pub struct IgnitionProfile {
     /// rising edge, so it reads the last pulse between reads (`"accumulate"`, the default, sums
     /// them as the EDIS module does).
     pub saw_restart: bool,
+    /// `msd_max_rpm`: the ignition stage takes multi-spark SAWs below this engine speed (absent:
+    /// the stage model's own default, 1200 rpm from [P676]).
+    pub msd_max_rpm: Option<f64>,
 }
 
 impl IgnitionProfile {
@@ -5780,7 +5783,18 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "ignition").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted", "saw_counter"], false);
+        self.keys("plant.ignition", pgt, &["output", "selector", "edis_from", "pips_per_cycle", "idm_inverted", "saw_counter", "msd_max_rpm"], false);
+        let g_msd_max_rpm = match pgt.get("msd_max_rpm") {
+            None => None,
+            Some(_) => match self.field("plant.ignition", pgt, pgline, "msd_max_rpm", false).and_then(|f| f.v.clone()) {
+                Some(Value::Int(n)) if (300..=10_000).contains(&n) => Some(n as f64),
+                Some(Value::Float(x)) if (300.0..=10_000.0).contains(&x) => Some(x),
+                _ => {
+                    self.add("plant.ignition.msd_max_rpm", line_of(pgt, "msd_max_rpm").unwrap_or(pgline), "v is an engine speed, 300-10000 rpm");
+                    None
+                }
+            },
+        };
         let g_saw_restart = match pgt.get("saw_counter") {
             None => false,
             Some(_) => match self.field("plant.ignition", pgt, pgline, "saw_counter", false).and_then(|f| f.v.clone()) {
@@ -6457,7 +6471,7 @@ impl<'t> Walker<'t> {
                         held: held.clone(),
                         held_running: held_running.clone(),
                     },
-                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart },
+                    ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart, msd_max_rpm: g_msd_max_rpm },
                     maf: maf?,
                     thermistor: thermistor?,
                     dead_time: dead_time?,

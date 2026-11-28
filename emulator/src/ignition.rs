@@ -1111,7 +1111,7 @@ impl EdisModel {
             Param { name: "los_taper_rpm", value: p.los_taper_rpm, label: d, source: "MM (single source): near TDC up to 10° below about 400 rpm; 0 = off; scope item 9" },
             Param { name: "los_taper_from_adv", value: p.los_taper_from_adv, label: d, source: "MM: 'near TDC'; scope item 9" },
             Param { name: "msd_code_us", value: p.msd_code_us, label: u, source: "P676: 2048 ±64 µs; scope item 6" },
-            Param { name: "msd_max_rpm", value: p.msd_max_rpm, label: d, source: "P676 1200; others 1000 or 1800" },
+            Param { name: "msd_max_rpm", value: p.msd_max_rpm, label: if p.msd_max_rpm != 1200.0 { "INFERENCE" } else { d }, source: "P676 1200; others 1000 or 1800; a profile sets its stage's limit ([plant.ignition] msd_max_rpm)" },
             Param { name: "msd_max_sparks", value: p.msd_max_sparks as f64, label: d, source: "P676 4; DAI 3" },
             Param { name: "msd_spacing_deg", value: p.msd_spacing_deg, label: d, source: "not in any source" },
             Param { name: "msd_counter_wraps", value: (p.msd_counter == MsdCounter::Wrap) as u8 as f64, label: d, source: "P676 wraps bit 9; P874 saturates" },
