@@ -33,9 +33,19 @@ data and user configuration.
 - The real-world attempts: forum threads or notes from people who fitted a Mondeo or similar
   module to a BOA or BOB, and what they saw (B0).
 - The gearbox those cars used: the Scorpio 24v is automatic only (A4LDE), and RUTH's calibration
-  is a manual with its automatic code switched off (B2).
+  is a manual with its automatic code switched off (B2). Answered: Type 9 or MT-75 RWD manual.
 - A scope trace of a running Mondeo's crank signal against its spark, or a Mondeo wiring diagram
   (B1, and the connector map R6 lists as UNKNOWN).
+
+## Owner's answers (2026-11-28)
+
+- **Real-world reports (B0):** the owner recalls a thread on the fordpower forum about fitting
+  a Mondeo / Duratec-type module to a BOA or BOB. Not yet found or read; B0 starts there and
+  cites what it finds (or records that it could not be found).
+- **Gearbox (B2):** the swaps used rear-wheel-drive manual boxes, the Ford Type 9 or the MT-75
+  (RWD). So the Scorpio vehicle file takes a manual, not the Scorpio 24v's A4LDE automatic, which
+  also suits RUTH's calibration (a manual, its automatic code switched off). Which of the two, and
+  its ratios and final drive, are B2's to source per build; both may be offered as vehicle files.
 
 ## Status
 
