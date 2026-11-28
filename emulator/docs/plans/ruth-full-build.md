@@ -49,6 +49,46 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   this calibration (1:3F04, 1:4D32, mask 1:6816 = 0x12). Still open from R2: fuel scaling (base
   fuel constant, injector slope, stoich; anchor 9:76A5-9:76FB), the 15 group-A entries, the
   twelve scratch-register temperatures.
+- **R3 built (2026-11-28); its ledger proposals not yet applied.** Notes in
+  `research/05-hardware-io/ataff-definition/`: `r3-closed-loop.md` (A), `r3-ebc-pats.md` (B),
+  `r3-obd-selftest.md` (C), `r3-fuel-scaling.md` (D, the R2 leftovers), `r3-obd-runs.md` (E).
+  - Closed loop (R60 bit 4) waits on R69 bit 5: the modelled exhaust temperature above 850 °F
+    (1:25E6) with the start-temperature delay 1:5516, or the band timers 1:25DC; it closes 28-61 s
+    after a start. The HEGO inputs were wrong (inverted, 13094 a volt) and the loop closed by
+    chance at lambda 0.90-0.93; now upright, 39285 a volt, word step 64, as 9:8C1C reads them, both
+    banks switch and hold 0.987-1.011, and `ruth_starts_idles_and_closes_the_loop` waits for both
+    banks to switch. The decel fuel cut (Rc3 bit 7) is traced, not reached (vehicle speed reads 0).
+  - The EBC is a generic SCP bus-controller model (`src/scp.rs`, `[machine.scp]`), off unless a
+    ledger configures it. PATS: the query is message 0x26 (not 0x28); P1260 or U1451, never both.
+    **Owner, 2026-11-28: route (c), PATS mapped out of the tune, is RUTH's default**; route (d),
+    the PATS module on the bus, is an option (`set_pats_route module`), and passes the start,
+    wrong-key, silent-module and four-start lock-out runs (`tests/ruth_pats.rs`). The answer a real
+    module gives with no key (`none = 01`) is a PLACEHOLDER.
+  - OBD-II and self-test run on the model through a generic scan-tool node (`scp_request`,
+    `scp_frames`, routine steps `tester`, `scan`, `expect scan`): modes 01, 02, 03, 04, 07, Ford
+    physical 0x13, KOEO and KOER by mode 0x31/0x33, the output test (`tests/ruth_obd.rs`). No
+    self-test pin. Not run: modes 0x14, 06, 08, 22, 23, 27, 30.
+  - Fuel scaling (D): stoich 14.64 (1:34C4), injector slopes 2.5505 / 2.6632 g/s (1:32AA,
+    1:32AC), breakpoint 3.19 mg (1:25DA), dead time fn 1:32B0 (0.97 ms at 14 V), MAF 0.142574 kg/h
+    a count (INFERENCE strong). 14 of the 15 group-A UNKNOWN entries closed; 14 scratch-register
+    temperatures fixed to 2 °F a count.
+  - **Left to close R3:** append the new RAM and scalar entries proposed in `r3-closed-loop.md`
+    §9, `r3-obd-selftest.md` §7 and `r3-obd-runs.md` to RUTH's ledger (the `[phase]` and
+    `[self_test]` blocks belong to R4: `[phase]` cannot load until `tkyon2`, `ectcnt` and `chkair`
+    are optional roles, a generic change), then set R3 done here.
+- **N1 done (2026-11-28; `emulator/docs/plans/na-breathing.md`).** Every naturally aspirated
+  engine breathes through the `induction.rs` orifice model on nine `[induction]` keys; the old
+  divider is a labelled PLACEHOLDER fallback no shipped file uses. RUTH at wide-open throttle: 99 /
+  97 kPa at 4500 / 6000 rpm (was 75 / 69), load 0.83 / 0.81, barometric learn 29.9 inHg, the 0.75
+  open-loop threshold reached. Moved tests are named in the note §7. Open: warm idle vacuum up to
+  22.7 inHg (a labelled 1 inHg PLACEHOLDER allowance; VE against rpm is the fix); T4J1 and ANTI
+  idle areas still fitted to the old divider. The idle check in `tests/breathing_natural.rs` reads
+  two 20 s means: RUTH's closed-loop idle hunts about 17 s per cycle, 702-741 rpm, 25.8-27.5 kPa
+  (cause not traced).
+- **In progress at the handoff (2026-11-28):** R5 (Duratec and Mondeo files; local branch
+  `worktree-agent-aa49da17b80d55aff`) and N1b (sourcing the 302 HO, Cologne 4.0, Modular 4.6 and
+  BOA breathing values now the web is reachable; local branch `worktree-agent-a50283480dd932915`).
+  See `emulator/docs/plans/HANDOFF-2026-11-28.md`.
 - **For R4, the plant inputs the R2 groups found missing or wrong** (details in the notes):
   `plant.max_rpm` above 7100 (6400 hides both rev limits); `[plant.ignition] msd_max_rpm` 1250 (a
   new key; the stage rejects RUTH's SAWs from 1200 to 1250 rpm); vehicle speed as a period capture

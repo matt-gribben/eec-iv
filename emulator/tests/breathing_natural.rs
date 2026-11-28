@@ -148,6 +148,22 @@ fn after(s: &mut Session, routine: &str) -> impl Fn(&str) -> f64 {
     move |k: &str| st.get(k).and_then(|v| v.as_f64()).unwrap_or(f64::NAN)
 }
 
+/// Rpm, manifold kPa and airflow kg/h averaged over `seconds`, read every 0.5 s: what a
+/// gauge shows of an idle that hunts a little (RUTH's warm idle cycles about 17 s, 702-741 rpm and
+/// 25.8-27.5 kPa, with its fuel loop closed), so the reading does not depend on the instant.
+fn gauge(s: &mut Session, seconds: f64) -> (f64, f64, f64) {
+    let n = (seconds / 0.5).round() as usize;
+    let (mut rpm, mut map, mut air) = (0.0, 0.0, 0.0);
+    for _ in 0..n {
+        let st = after(s, "wait 0.5");
+        rpm += st("rpm");
+        map += st("map_kpa");
+        air += st("airflow_kgh");
+    }
+    let n = n as f64;
+    (rpm / n, map / n, air / n)
+}
+
 /// On the plant, with each strategy's own idle control: a warm idle settles at a manifold vacuum
 /// inside Ford's 15 to 22 inHg, and wide open on the dyno the manifold is within 10 kPa of
 /// ambient at the engine's peak-power speed (5 kPa at 3000 rpm). The idle is the module's: the
@@ -161,12 +177,13 @@ fn strategies_idle_at_a_real_vacuum_and_breathe_at_wide_open() {
         let mut s = Session::with_registry(common::library().clone());
         s.execute(Command::Load { path: rel.rsplit('/').next().unwrap().into(), image: rom, layout: None }).unwrap();
         s.execute(Command::Plant(PlantKind::Engine)).unwrap();
-        // A hot engine in a 20 degC shop, idling in neutral: two minutes, so the module's idle
-        // loop has settled (A9L takes 80 s to come down to its target), then the gauge is read.
-        let st = after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 120");
-        let (rpm, map, air) = (st("rpm"), st("map_kpa"), st("airflow_kgh"));
-        let st = after(&mut s, "wait 10");
-        assert!((st("rpm") - rpm).abs() < 40.0 && (st("map_kpa") - map).abs() < 1.5, "{rel}: the idle has settled ({rpm:.0} rpm {map:.1} kPa, then {:.0} rpm {:.1} kPa)", st("rpm"), st("map_kpa"));
+        // A hot engine in a 20 degC shop, idling in neutral: 100 s, so the module's idle loop
+        // has settled (A9L takes 80 s to come down to its target), then the gauge is read as two
+        // 20 s means, which must agree.
+        after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 100");
+        let (rpm, map, air) = gauge(&mut s, 20.0);
+        let (rpm2, map2, _) = gauge(&mut s, 20.0);
+        assert!((rpm2 - rpm).abs() < 40.0 && (map2 - map).abs() < 1.5, "{rel}: the idle has settled ({rpm:.0} rpm {map:.1} kPa, then {rpm2:.0} rpm {map2:.1} kPa)");
         let vacuum = (P_AMB - map * 1e3) / INHG;
         eprintln!("{rel}: warm idle {rpm:.0} rpm, manifold {map:.1} kPa ({vacuum:.1} inHg vacuum), air {air:.1} kg/h");
         assert!((500.0..1100.0).contains(&rpm), "{rel}: idles at {rpm:.0} rpm");
