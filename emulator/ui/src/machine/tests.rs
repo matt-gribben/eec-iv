@@ -2711,6 +2711,27 @@ fn the_engine_bay_shows_a_running_engine() {
     assert_eq!(labels.iter().filter(|l| **l == "Exhaust oxygen").count(), 2);
     assert!(labels.contains(&"Cam sensor") && !labels.contains(&"MAP sensor"), "{labels:?}");
     assert!(bay.parts.iter().any(|p| p.label == "Crank sensor" && p.lit && p.state.ends_with("rpm")));
+    // Three coils, each firing its wasted-spark pair (A,C,B drive order), and no EDIS module box:
+    // RUTH's ledger puts the stage in the ECU (`[plant.ignition] stage = "ecu"`).
+    let pairs: Vec<Vec<u8>> = bay.coils.iter().map(|c| c.cyls.clone()).collect();
+    assert_eq!(pairs, vec![vec![1, 5], vec![2, 6], vec![4, 3]]);
+    assert!(bay.coils.iter().all(|c| c.fires > 0 && c.adv.is_some()), "{:?}", bay.coils);
+    assert!(!labels.contains(&"EDIS") && !labels.contains(&"Distributor"), "{labels:?}");
+}
+
+/// ANY1's EDIS-6 is a module beside the ECU (no `stage` key): the bay draws its box, synced and on
+/// multi-spark or single spark once the engine runs, and its three coils.
+#[test]
+fn the_engine_bay_draws_an_edis_module() {
+    let Some(mut m) = any1_edis6_machine() else { return };
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    run_sliced(&mut m, 4.0, 100_000);
+    let bay = crate::engine_bay::model(&m, m.readings().as_ref()).expect("an engine profile");
+    let edis = bay.parts.iter().find(|p| p.label == "EDIS").expect("the module's box");
+    assert!(edis.lit && ["Multi-spark", "Single spark"].contains(&edis.state.as_str()), "{edis:?}");
+    assert_eq!(bay.coils.len(), 3);
+    assert!(bay.coils.iter().all(|c| c.fires > 0), "{:?}", bay.coils);
 }
 
 /// RUTH R8: the stoichiometric ratio from a calibration word. RUTH's `scalar.stoich` is 1:34C4

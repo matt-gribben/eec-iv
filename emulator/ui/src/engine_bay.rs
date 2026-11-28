@@ -18,9 +18,10 @@ use gpui_kit::*;
 
 /// The parts the bay draws, each with its definition `bay.<label>` in the glossary. The
 /// optional ones (MAP sensor, Cam sensor, EGR valve, Boost valve) are drawn only where the
-/// strategy's engine profile has them; the exhaust oxygen sensors one per bank.
+/// strategy's engine profile has them; the exhaust oxygen sensors one per bank; the EDIS module
+/// for an EDIS stage beside the ECU (`[plant.ignition] stage`), the distributor for TFI.
 #[cfg(test)]
-pub const PARTS: [&str; 17] = [
+pub const PARTS: [&str; 18] = [
     "Radiator",
     "Thermostat",
     "Coolant sensor",
@@ -32,7 +33,8 @@ pub const PARTS: [&str; 17] = [
     "MAP sensor",
     "Crank sensor",
     "Cam sensor",
-    "Ignition",
+    "EDIS",
+    "Distributor",
     "EGR valve",
     "Boost valve",
     "Exhaust oxygen",
@@ -71,11 +73,25 @@ pub struct Part {
     pub lit: bool,
 }
 
+/// One ignition coil as drawn: its letter's index (A = 0), the cylinders it fires, its firings
+/// and how lit it is (1 at its spark, falling to 0 by its next).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Coil {
+    pub index: u8,
+    pub cyls: Vec<u8>,
+    pub fires: u64,
+    pub glow: f32,
+    /// The advance it last fired at, degrees BTDC (the latest of its cylinders').
+    pub adv: Option<f64>,
+}
+
 /// The whole bay for one frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Bay {
     pub cyls: Vec<Cyl>,
     pub banks: u8,
+    /// The coils, A first; one (through the distributor) for TFI.
+    pub coils: Vec<Coil>,
     pub parts: Vec<Part>,
     /// The engine plant is on (else every state reads its absence).
     pub plant: bool,
@@ -124,6 +140,26 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
         slot_in[b as usize] += 1;
     }
     let plant = e.is_some();
+    let coils: Vec<Coil> = e
+        .map(|e| {
+            let status = e.ignition.status(sps as f64);
+            let sparks = e.cylinder_sparks();
+            e.ignition
+                .kind()
+                .coil_cylinders(&e.cfg.geometry)
+                .into_iter()
+                .enumerate()
+                .map(|(i, cyls)| {
+                    // A coil fires once a cylinder of its own: it fades over that interval.
+                    let interval = 720.0 / cyls.len().max(1) as f64;
+                    let since = e.coil_sparks().get(i).copied().flatten().map(|at| states.saturating_sub(at) as f64 / sps as f64 * rpm * 6.0);
+                    let adv = cyls.iter().filter_map(|&c| sparks.get(c as usize - 1).copied().flatten()).max_by_key(|&(at, _)| at).map(|(_, a)| a);
+                    let glow = since.filter(|_| rpm > 0.0).map_or(0.0, |d| (1.0 - d / interval).clamp(0.0, 1.0) as f32);
+                    Coil { index: i as u8, fires: status.coil_fires.get(i).copied().unwrap_or(0), glow, cyls, adv }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let none = || crate::theme::NO_VALUE.to_string();
     let s = e.map(|e| &e.state);
     let mut parts = Vec::new();
@@ -144,7 +180,17 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     if prof.cid_hsi.is_some() {
         put("Cam sensor", None, e.map_or_else(none, |e| if e.ctl.faults.cam_open { "Unplugged".into() } else if rpm > 0.0 { "Turning".into() } else { "Stopped".into() }), rpm > 0.0 && e.is_some_and(|e| !e.ctl.faults.cam_open));
     }
-    put("Ignition", None, e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("{a:.1}° BTDC")), rpm > 0.0);
+    if let Some(e) = e {
+        let st = e.ignition.status(sps as f64);
+        match st.kind {
+            eec_emu::ignition::IgnitionKind::Edis(_) if !prof.ignition.stage_in_ecu => {
+                let state = if !st.synced { "Not synced" } else if st.los { "Limp-home timing" } else if st.msd { "Multi-spark" } else { "Single spark" };
+                put("EDIS", None, state.into(), st.synced && !st.los);
+            }
+            eec_emu::ignition::IgnitionKind::Tfi => put("Distributor", None, st.fired_adv.map_or_else(none, |a| format!("{a:.1}° BTDC")), rpm > 0.0),
+            _ => {}
+        }
+    }
     if let Some(pin) = prof.evr {
         let on = cpu.is_some_and(|c| pin.output_on(c.bus.periph.lso, c.bus.periph.bidir_out, &c.bus));
         put("EGR valve", None, if cpu.is_some() { (if on { "On" } else { "Off" }).to_string() } else { none() }, on);
@@ -162,7 +208,7 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     put("Battery", None, s.map_or_else(none, |s| format!("{:.1} V", s.vbat)), plant);
     let on = m.power().module_on();
     put("ECU", None, if on { "Powered".into() } else { "Unpowered".into() }, on);
-    Some(Bay { cyls, banks, parts, plant })
+    Some(Bay { cyls, banks, coils, parts, plant })
 }
 
 // ------------------------------------------------------------------------------------- layout
@@ -212,7 +258,8 @@ pub fn part_at(label: &str, bank: Option<u8>, banks: u8) -> At {
         "MAP sensor" => At { x: 0.59, y: 0.79 },
         "Crank sensor" => At { x: 0.5, y: 0.225 },
         "Cam sensor" => At { x: 0.6, y: 0.255 },
-        "Ignition" => At { x: 0.4, y: 0.255 },
+        "EDIS" => At { x: 0.315, y: 0.14 },
+        "Distributor" => At { x: 0.5, y: 0.14 },
         "EGR valve" => At { x: 0.66, y: 0.71 },
         "Boost valve" => At { x: 0.3, y: 0.82 },
         "Exhaust oxygen" => At { x: side(bank.unwrap_or(0)), y: 0.8 },
@@ -221,6 +268,18 @@ pub fn part_at(label: &str, bank: Option<u8>, banks: u8) -> At {
         _ => At { x: 0.5, y: 0.5 },
     }
 }
+
+/// Where coil `i` of `n` sits: a row across the front of the engine; TFI's one coil beside the
+/// distributor.
+pub fn coil_at(i: u8, n: usize) -> At {
+    if n <= 1 {
+        return At { x: 0.41, y: 0.14 };
+    }
+    At { x: 0.47 + (i as f32 - (n as f32 - 1.0) / 2.0) * 0.055, y: 0.14 }
+}
+
+/// A coil's half width and half height, bay units.
+pub const COIL_HALF: (f32, f32) = (0.018, 0.016);
 
 /// The parts that cannot share a place: their points are at least this far apart (bay units).
 #[cfg(test)]
@@ -330,6 +389,40 @@ pub fn render(bay: &Bay, h: f32, t: &Tokens) -> Div {
                     let inj = At { x: ix, y: at.y };
                     circle(window, inj, 0.008, if c.inj_open == Some(true) { lit } else { faint }, c.inj_open == Some(true));
                 }
+                // Coils: a box each, filled as it fires and fading by its next firing, with a
+                // faint lead to each cylinder it fires (through the distributor on TFI). The
+                // EDIS module's box beside them.
+                let tfi = bay.parts.iter().any(|p| p.label == "Distributor");
+                let dist = part_at("Distributor", None, bay.banks);
+                for coil in &bay.coils {
+                    let at = coil_at(coil.index, bay.coils.len());
+                    let (hw, hh) = COIL_HALF;
+                    if coil.glow > 0.0 {
+                        let mut b = PathBuilder::fill();
+                        for (k, (x, y)) in [(at.x - hw, at.y - hh), (at.x + hw, at.y - hh), (at.x + hw, at.y + hh), (at.x - hw, at.y + hh)].into_iter().enumerate() {
+                            if k == 0 { b.move_to(p(x, y)) } else { b.line_to(p(x, y)) }
+                        }
+                        b.close();
+                        if let Ok(path) = b.build() {
+                            window.paint_path(path, lit.opacity(0.15 + 0.85 * coil.glow));
+                        }
+                    }
+                    rect(window, at.x - hw, at.y - hh, at.x + hw, at.y + hh, 1.5, line);
+                    let from = if tfi { stroke(window, &[(at.x + hw, at.y), (dist.x - 0.025, dist.y)], 1.0, faint, false); dist } else { At { x: at.x, y: at.y + hh } };
+                    for &n in &coil.cyls {
+                        if let Some(c) = bay.cyls.iter().find(|c| c.num == n) {
+                            let to = cyl_at(c, bay.banks, per_bank);
+                            stroke(window, &[(from.x, from.y), (to.x, to.y - CYL_R)], 1.0, faint, false);
+                        }
+                    }
+                }
+                if tfi {
+                    circle(window, dist, 0.025, line, false);
+                }
+                if bay.parts.iter().any(|p| p.label == "EDIS") {
+                    let m = part_at("EDIS", None, bay.banks);
+                    rect(window, m.x - 0.035, m.y - 0.025, m.x + 0.035, m.y + 0.025, 1.5, line);
+                }
                 // Parts: a ring, filled while live.
                 for part in &bay.parts {
                     let at = part_at(part.label, part.bank, bay.banks);
@@ -367,6 +460,10 @@ pub fn render(bay: &Bay, h: f32, t: &Tokens) -> Div {
                 .child(c.num.to_string()),
         );
     }
+    for coil in &bay.coils {
+        let at = coil_at(coil.index, bay.coils.len());
+        root = root.child(target(("bay-coil", coil.index as usize), at, (COIL_HALF.0 * 2.0 * w).max(14.0), coil_about(coil)));
+    }
     for (i, part) in bay.parts.iter().enumerate() {
         let at = part_at(part.label, part.bank, bay.banks);
         root = root.child(target(("bay-part", i), at, 18.0, part_about(part)));
@@ -391,6 +488,20 @@ pub fn cyl_about(c: &Cyl) -> String {
     format!("Cylinder {}, bank {}, {} in the firing order\nLast spark {spark}, injector {inj}{knock}", c.num, c.bank + 1, ordinal(c.order + 1))
 }
 
+/// A coil's tooltip: its name and letter, then the cylinders it fires, its firings and its
+/// latest spark.
+pub fn coil_about(c: &Coil) -> String {
+    let letter = (b'A' + c.index) as char;
+    let cyls: Vec<String> = c.cyls.iter().map(u8::to_string).collect();
+    let list = match cyls.as_slice() {
+        [] => theme::NO_VALUE.to_string(),
+        [one] => format!("Cylinder {one}"),
+        [rest @ .., last] => format!("Cylinders {} and {last}", rest.join(", ")),
+    };
+    let spark = c.adv.map_or(theme::NO_VALUE.to_string(), |a| format!("{a:.1}° BTDC"));
+    format!("{} {letter}\n{list}, {} fires, last spark {spark}", crate::glossary::text("bay.Coil"), crate::panels::toolbar::group(c.fires))
+}
+
 /// A part's tooltip: its name (bank too, for one a bank), then its state.
 pub fn part_about(p: &Part) -> String {
     let name = crate::glossary::text(&format!("bay.{}", p.label));
@@ -413,7 +524,7 @@ fn ordinal(n: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ASPECT, At, CYL_R, Cyl, MIN_GAP, PARTS, Part, cyl_about, cyl_at, glow, ordinal, part_about, part_at};
+    use super::{ASPECT, At, COIL_HALF, CYL_R, Coil, Cyl, MIN_GAP, PARTS, Part, coil_about, coil_at, cyl_about, cyl_at, glow, ordinal, part_about, part_at};
 
     fn cyls(banks: u8, n: usize) -> Vec<Cyl> {
         let per = n / banks as usize;
@@ -441,7 +552,22 @@ mod tests {
                     assert!(d >= 2.0 * CYL_R, "{banks}x{n}: bores overlap at {a:?} {b:?}");
                 }
             }
-            let mut parts: Vec<At> = PARTS.iter().filter(|l| **l != "Exhaust oxygen").map(|l| part_at(l, None, banks)).collect();
+            let mut parts: Vec<At> = PARTS.iter().filter(|l| !["Exhaust oxygen", "Distributor"].contains(l)).map(|l| part_at(l, None, banks)).collect();
+            // The coil row for any coil count (one for TFI, up to four for EDIS-8), apart from each
+            // other, the parts and the block.
+            for n in 1..=4usize {
+                let row: Vec<At> = (0..n as u8).map(|i| coil_at(i, n)).collect();
+                for (i, a) in row.iter().enumerate() {
+                    assert!(a.y + COIL_HALF.1 < 0.24 && a.y - COIL_HALF.1 > 0.09, "{n} coils: {a:?} between the radiator and the block");
+                    for b in &row[i + 1..] {
+                        assert!((a.x - b.x).abs() > 2.0 * COIL_HALF.0, "{n} coils overlap: {a:?} {b:?}");
+                    }
+                    for q in &parts {
+                        let d = (((a.x - q.x) * ASPECT).powi(2) + (a.y - q.y).powi(2)).sqrt();
+                        assert!(d > COIL_HALF.0 + 0.012, "{n} coils: {a:?} on a part at {q:?}");
+                    }
+                }
+            }
             parts.extend((0..banks).map(|b| part_at("Exhaust oxygen", Some(b), banks)));
             for (i, a) in parts.iter().enumerate() {
                 for b in &parts[i + 1..] {
@@ -467,5 +593,9 @@ mod tests {
         let p = Part { label: "Exhaust oxygen", bank: Some(1), state: "0.80 V".into(), lit: true };
         assert_eq!(part_about(&p), "Exhaust oxygen sensor, bank 2\n0.80 V");
         assert_eq!((ordinal(1), ordinal(2), ordinal(3), ordinal(11), ordinal(22)), ("1st".into(), "2nd".into(), "3rd".into(), "11th".into(), "22nd".into()));
+        let coil = Coil { index: 2, cyls: vec![4, 3], fires: 12345, glow: 0.0, adv: Some(10.0) };
+        assert_eq!(coil_about(&coil), "Ignition coil C\nCylinders 4 and 3, 12,345 fires, last spark 10.0° BTDC");
+        let tfi = Coil { index: 0, cyls: vec![1, 3, 7, 2], fires: 9, glow: 0.0, adv: None };
+        assert!(coil_about(&tfi).contains("Cylinders 1, 3, 7 and 2, 9 fires, last spark --"), "{}", coil_about(&tfi));
     }
 }

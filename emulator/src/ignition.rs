@@ -1150,6 +1150,28 @@ impl IgnitionKind {
         }
     }
 
+    /// The cylinders each coil fires (index = coil, A = 0), in firing order: TFI's one coil
+    /// through the distributor fires every cylinder; an EDIS coil the pair of its turn in the
+    /// variant's drive order, as [`EdisModel`] fires them (cylinder event `k` on coil
+    /// `drive_order[k % (cylinders / 2)]`).
+    pub fn coil_cylinders(self, g: &EngineGeometry) -> Vec<Vec<u8>> {
+        match self {
+            IgnitionKind::Tfi => vec![g.firing_order.clone()],
+            IgnitionKind::Edis(v) => {
+                let order = v.drive_order();
+                let half = (g.cylinders() / 2).max(1) as u64;
+                let mut coils = vec![Vec::new(); self.coils() as usize];
+                for k in 0..g.cylinders() as u64 {
+                    let coil = order[(k % half) as usize % order.len()] as usize;
+                    if let Some(c) = coils.get_mut(coil) {
+                        c.push(g.cyl_of_event(k));
+                    }
+                }
+                coils
+            }
+        }
+    }
+
     /// Parses [`IgnitionKind::name`] (also `edis4`, `edis6`, `edis8`).
     pub fn parse(s: &str) -> Option<IgnitionKind> {
         match s {
@@ -1363,6 +1385,18 @@ mod tests {
             }
             now += 5_000;
         }
+    }
+
+    #[test]
+    fn coils_fire_their_wasted_spark_pairs() {
+        // The pairs 360 degrees apart in each firing order, on the coil the drive order gives:
+        // EDIS-6 A,C,B (A = 1&5, B = 2&6, C = 4&3), EDIS-8 the DAI pairs 1&6, 3&5, 7&4, 2&8,
+        // EDIS-4 1&4, 3&2; TFI's one coil fires every cylinder in order.
+        let g = |n| EngineGeometry::standard(n, 1.0).unwrap();
+        assert_eq!(IgnitionKind::Edis(EdisVariant::Edis6).coil_cylinders(&g(6)), vec![vec![1, 5], vec![2, 6], vec![4, 3]]);
+        assert_eq!(IgnitionKind::Edis(EdisVariant::Edis8).coil_cylinders(&g(8)), vec![vec![1, 6], vec![3, 5], vec![7, 4], vec![2, 8]]);
+        assert_eq!(IgnitionKind::Edis(EdisVariant::Edis4).coil_cylinders(&g(4)), vec![vec![1, 4], vec![3, 2]]);
+        assert_eq!(IgnitionKind::Tfi.coil_cylinders(&g(8)), vec![vec![1, 3, 7, 2, 6, 5, 4, 8]]);
     }
 
     #[test]

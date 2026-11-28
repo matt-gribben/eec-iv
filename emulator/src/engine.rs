@@ -1404,6 +1404,8 @@ pub struct EngineSim {
     cid_next: Option<(f64, bool)>,
     /// Latest firing of each cylinder (machine state, advance), for the torque.
     cyl_spark: Vec<Option<(u64, f64)>>,
+    /// Each coil's latest firing, the machine state (index = coil, A = 0).
+    coil_spark: Vec<Option<u64>>,
     /// The latest firings (machine state, advance), oldest first.
     recent_sparks: std::collections::VecDeque<(u64, f64)>,
     /// The state of the last `update`, to notice a rebuilt CPU (states going backwards).
@@ -1582,6 +1584,7 @@ impl EngineSim {
             ign_out: IgnOut::default(),
             cid_next: None,
             cyl_spark: vec![None; cylinders],
+            coil_spark: Vec::new(),
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
@@ -1680,6 +1683,12 @@ impl EngineSim {
     /// that show the firing (the UI's engine bay).
     pub fn cylinder_sparks(&self) -> &[Option<(u64, f64)>] {
         &self.cyl_spark
+    }
+
+    /// Each coil's latest firing, the machine state (index = coil, A = 0; shorter than the coil
+    /// count until each has fired). Read-only, for the UI's engine bay.
+    pub fn coil_sparks(&self) -> &[Option<u64>] {
+        &self.coil_spark
     }
 
     /// The cylinders the injector signals fuel: the sum of `[plant] injector_cylinders`, or one
@@ -1955,6 +1964,7 @@ impl EngineSim {
         }
         self.ignition.attach(&p.hso_records[self.cfg.io.spark_hso as usize]);
         self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
+        self.coil_spark.clear();
         self.recent_sparks.clear();
     }
 
@@ -2111,6 +2121,11 @@ impl EngineSim {
             if let Some(slot) = self.cyl_spark.get_mut(s.cyl as usize - 1) {
                 *slot = Some((s.state, s.adv_deg));
             }
+            let coil = s.coil as usize;
+            if self.coil_spark.len() <= coil {
+                self.coil_spark.resize(coil + 1, None);
+            }
+            self.coil_spark[coil] = Some(s.state);
             if self.recent_sparks.len() == RECENT_SPARKS {
                 self.recent_sparks.pop_front();
             }

@@ -804,7 +804,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("bay.MAP sensor", "Manifold pressure sensor"),
     ("bay.Crank sensor", "Crank position sensor"),
     ("bay.Cam sensor", "Cam position sensor"),
-    ("bay.Ignition", "Ignition"),
+    ("bay.EDIS", "Electronic distributorless ignition"),
+    ("bay.Distributor", "Distributor"),
+    ("bay.Coil", "Ignition coil"),
     ("bay.EGR valve", "EGR valve"),
     ("bay.Boost valve", "Boost control valve"),
     ("bay.Exhaust oxygen", "Exhaust oxygen sensor"),
@@ -1667,7 +1669,7 @@ mod tests {
         add("isc", &mut crate::phase_strip::ISC_MODES.iter().map(|n| n.to_string()));
         add("ecu", &mut ECU_LAMPS.iter().map(|l| l.0.to_string()));
         add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
-        add("bay", &mut crate::engine_bay::PARTS.iter().chain(&["Cylinder"]).map(|s| s.to_string()));
+        add("bay", &mut crate::engine_bay::PARTS.iter().chain(&["Cylinder", "Coil"]).map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
