@@ -1175,8 +1175,8 @@ code and runs (`research/06-diagnostics/dcl-research/resolved/`).
 
 | Command | Fields | What it does |
 |---|---|---|
-| `dcl_attach` | | Fits the CART at the profile's page and plugs in the host, then powers the module on again (a `reset`: the strategy sets the CART up only at start-up). Before that it opens the profile's self-test line (X1L HSI3 high; CBAZA A/D channel 11 at 1023 counts, where the input's power-on value, 512, reads as a request) unless `set_hsi` or `set_ad` set that input. Response `sti`: `{"input", "level", "request", "label", "opened"}`. `reset` keeps the link, and the host starts again with the module |
-| `dcl_detach` | | Removes the CART and the host. The machine runs on |
+| `dcl_attach` | | Plugs the host into the CART the board carries from the load: the module runs on undisturbed, and the host hears the wire from then. The load fits the CART at the profile's page and leaves the profile's self-test line open (X1L HSI3 high; CBAZA A/D channel 11 at 1023 counts, where the input's power-on value, 512, reads as a request); `set_hsi` or `set_ad` before the first `run` sets it otherwise. Response `sti`: `{"input", "level", "request", "label"}`. `reset` keeps the link, and the host starts again with the module |
+| `dcl_detach` | | Unplugs the host; the CART stays on the board. The machine runs on |
 | `dcl_handshake` | | Echo Module ID at 2400 baud (three tries, one second each), then Go CART; the host follows the frames to their rate. Refused once the link is in CART mode |
 | `dcl_send` | `bytes`, `listen_s` | UART mode: sends the bytes (1-64) at 2400 baud and listens `listen_s` seconds (default 1). Response `reply`: `[{"time_s", "byte"}]` |
 | `dcl_send` | `words`, `rows`, `blocks` | CART mode: IW1 of frames 0-3 (four 12-bit values or `null` for silent), data rows from IW2 (frame f uses row f % rows), in `blocks` consecutive blocks (1-8, default 1). The host adds the parity nibble. Response `blocks` |
@@ -1202,7 +1202,7 @@ X1L, from `eec-bench --ledgers ../research/09-calibrations X1L.bin` (lists short
 
 ```json
 {"cmd":"dcl_attach"}
-{"ok":true,"cmd":"dcl_attach","link":{"page":"0x0900","mode":"cart","ccr":0,"baud":2400,"host_baud":2400,"blocks":0,"frames":0,"uart_bytes":0},"sti":{"input":"HSI3","level":"high","request":false,"label":"FACT","opened":true},"time_s":0.0}
+{"ok":true,"cmd":"dcl_attach","link":{"page":"0x0900","mode":"cart","ccr":0,"baud":2400,"host_baud":2400,"blocks":0,"frames":0,"uart_bytes":0},"sti":{"input":"HSI3","level":"high","request":false,"label":"FACT"},"time_s":0.0}
 {"cmd":"dcl_handshake"}
 {"ok":true,"cmd":"dcl_handshake","outcome":"ok","message":null,"echo":1,"baud":19200,"design_baud":19200,"link":{"page":"0x0900","mode":"cart","ccr":51,"baud":19200,"host_baud":19200,"blocks":0,"frames":2,"uart_bytes":1},"time_s":1.1842978}
 {"cmd":"dcl_faults"}

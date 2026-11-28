@@ -141,6 +141,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session dcl_frames",
             "session scan_links",
             "session scan_start",
+            "session CART on the board",
         ],
     ),
     // Pats is read since V4d (the immobiliser route; the lamp and the key read the session's

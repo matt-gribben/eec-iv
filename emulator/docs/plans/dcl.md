@@ -22,8 +22,10 @@ Labels as in the corpus: **FACT** (strategy code, a run log, Ford's HWREF, cited
 | Ten session commands, `dcl` in `info` | `src/session.rs` |
 | The same commands over JSON | `bench/src/lib.rs`, `bench/README.md` |
 
-Nothing else changes. No other strategy gets a profile, and a session that never attaches the link
-runs exactly as before. (Since 2026-11-23 nothing is built in, `ledger-format.md` §1.2: a session
+Nothing else changes. No other strategy gets a profile. (Until scan-tool SC2, 2026-11-28, a session
+that never attached the link ran exactly as before; since then a DCL strategy's board carries the
+CART from the load and its self-test line is open, as on the real module, so its runs with no tool
+plugged in see the strategy's CART writes land on the chip.) (Since 2026-11-23 nothing is built in, `ledger-format.md` §1.2: a session
 finds X1L's or CBAZA's ledger beside the image or in its library folder. The UI finds it the same
 way and shows the declared `dcl` capability as a tick on its identity card; it has no DCL panel,
 `ledger-beside-rom.md` D19.)
@@ -72,7 +74,7 @@ them.
 | When command 25 stops | X1L and ZA0 re-initialise (CART back in UART mode) 0.25 s (19200) to 1.34 s (2400) after the last block that latched 25, whether the host goes silent, sends 03 or sends 26, and block that self-test until a power-on (`koeo_release = "restart"`). Not while the self-test line requests: the line and the command share one request bit (X1L Re7 bit 1, ZA0 Ree bit 7), so the line holds the test and `release` reads `held`. During ZA0 KOER step 0x21 the handler (`4dbc`) sets Rdf bit 5, which skips the request check (`2ba4`), and keeps it while cal `[R82+77]` is non-zero (1 in ZA0). X1L's steps 0x17-0x1A (handler `36a0`) set Re9 bit 5 likewise (`22fd`) but clear it at once when cal `[R7e+5a]` is 0, as in X1L (`36a3-36a9`) | X1L `22e3-22f7`, `22fa-2300`, `390c`, `3918-3927`; ZA0 `2ba7 → 2b9e → 50ca`, `50db-50e7`; step tables X1L `0x2588`, ZA0 `0x2E78`; resolved `koeo19200.md` §6, `verify.md` §1.4, §3.1; `dcl_session.rs` `restart_after_25_stops_and_koeo_blocked_until_power_on`, `the_requested_line_holds_the_self_test` |
 | KOER | Command 25 with the engine running starts KOER (dispatcher on the engine flags: stopped → KOEO, running above the KOER speed → KOER, in between → nothing). ZA0 first checks the vehicle speed against a calibration limit and Re7 bit 7 (`2bf6-2c10`); either failing sets test-flags bit 3 (`2c2f`) and KOER is blocked until a power-on (`za0_koer_refused_above_its_speed_limit`); X1L sets no bit before KOER starts and aborts a running KOER instead (`2303-231d` → `22f7`: Re7 bit 7, or VSBAR `Rab` above cal `[Rf4+da]`). X1L at 1500 rpm sends 21 26 23 42 18 13 77 74 from 88.6 s after entry (step 0x16); ZA0 159 from 22.5 s (MAF at its power-on value, step 0x28) or 116 121 172 213 334 411 543 from 67.6 s (MAF in range, step 0x18). At every rate | resolved `koer.md` §2-§5; `dcl_session.rs` `x1l_koer_at_every_rate`, `za0_koer_at_every_rate`, `za0_koer_with_the_maf_in_range`, `self_test_branch_from_the_engine_flags` |
 | A list left from a code read | After 26, X1L's list-ready flag stays set, so a later KOER sends its list as it fills. The session therefore takes a KOER list only at the code-output step with the wire list equal to the list in RAM. (koer's "send 26 first" would not clear it: verify §3.2) | X1L `4506-4517`, `22c3-22ce`; resolved `koer.md` §5.3, `verify.md` §3.2; `dcl_session.rs` `koer_after_a_code_read_is_whole` |
-| ZA0's self-test line | A/D channel 11 (`[0x0114]`): below 559 counts it requests the self-test. The model's power-on value of every channel, 512 counts, is a request, so ZA0 self-tests at power-up unless the line is opened; `dcl_attach` opens it (1023) unless the user set the channel. The same input also gives the Rea.7 bit X1L takes from its own channel 11 | ZA0 `778a-7798`, `7988-79a8`; resolved `verify.md` §1.1, §2, `koer.md` §0; `dcl_session.rs` `cbaza_sti_default_starts_koeo` |
+| ZA0's self-test line | A/D channel 11 (`[0x0114]`): below 559 counts it requests the self-test. The model's power-on value of every channel, 512 counts, is a request, so ZA0 self-tests at power-up unless the line is opened; the load opens it (1023, an open connector; scan-tool SC2) unless the user sets the channel before the module runs. The same input also gives the Rea.7 bit X1L takes from its own channel 11 | ZA0 `778a-7798`, `7988-79a8`; resolved `verify.md` §1.1, §2, `koer.md` §0; `dcl_session.rs` `cbaza_sti_default_starts_koeo` |
 | Every command code | What each of the 17 does, its arguments and its reply (`[dcl.commands]`; `dcl_command` decodes the reply by it) | resolved `commands.md` §2 |
 | The error word | Every bit's setter and reader; Go CART's 0xBC1F locks RAM execution (0x8C0F) and turns the 46 overrides off (bit 4) until command 01 | resolved `commands.md` §7; `dcl_session.rs` `command_replies_and_error_bits_decoded` |
 | Command 46 | An A/D input override: 13 values written left-justified into the A/D result words the ROM table names, while bit 4 is clear and the host keeps streaming (ZA0 also needs its arm byte). On ZA0 an override of 0x114 starts and ends the self-test | resolved `commands.md` §3 |
@@ -157,7 +159,7 @@ did not trace why. None is UNKNOWN: each can be read from the code or run.
 | What is wired to ZA0's A/D channels 11 and 4, and the self-test connector's levels | hardware | the session opens the line at 1023 counts; the EGO names of PIDs 08 and 1C are INFERENCE |
 | Which memory answers at 0x1900 (X1L PID 0x25) and the other addresses past the PID tables | hardware (memory fitted) | `dcl_pids` refuses a PID past `pid_count` |
 | Real 8061/CART timing | hardware: which boot phases lose a frame number on a module | the phase counts are the model's |
-| Whether a module has the CART chip and transceiver fitted; which 81C62 design level | hardware | the CART is fitted only on `dcl_attach`; the first-level FLR rule stays off (part 1's choice) |
+| Whether a module has the CART chip and transceiver fitted; which 81C62 design level | hardware | the CART is fitted from the load on a strategy with a DCL profile (scan-tool SC2); the first-level FLR rule stays off (part 1's choice) |
 | Volts (VBAT, MAF), mph, the input dividers and the VSS pulses per mile | hardware | those scales are `scale_label = "INFERENCE"` |
 | Ford's names for PIDs, error bits, command 46 and UART 05 | outside the ROM | names follow doncreat0r's list where it has one; what the ROM does with each is FACT |
 
@@ -226,8 +228,8 @@ deterministic.
 
 | Command | Fields | Does | Response |
 |---|---|---|---|
-| `dcl_attach` | | Opens the profile's self-test line unless the user set that input, fits the CART at the profile's page and plugs in the host, then a power-on reset (the strategy sets the CART up only at start-up: X1L `2152`, ZA0 `216a`). `reset` keeps the link | `link`, `sti`, `time_s` |
-| `dcl_detach` | | Removes the CART and the host; the machine runs on | `link` (`null`), `time_s` |
+| `dcl_attach` | | Plugs the host into the CART the board carries from the load (scan-tool SC2; the strategy set the CART up at start-up: X1L `2152`, ZA0 `216a`); the module runs on, and the host hears the wire from then. `reset` keeps the link | `link`, `sti`, `time_s` |
+| `dcl_detach` | | Unplugs the host; the CART stays on the board and the machine runs on | `link` (`null`), `time_s` |
 | `dcl_handshake` | | Echo Module ID (three tries, 1 s each), then Go CART; the host follows the frames to their rate. Refused once the strategy has the CART in CART mode | `outcome` (`unexpected_rate` when the frames come at another rate than `cart_baud`), `echo`, `baud`, `design_baud`, `link` |
 | `dcl_send` | `bytes`, `listen_s` (UART mode) | Sends raw UART bytes at 2400, listens | `outcome`, `mode`, `sent`, `reply` [`{time_s, byte}`] |
 | `dcl_send` | `words` (4, 12-bit or null), `rows`, `blocks` (CART mode) | Sends a raw block plan (the host adds parity) in `blocks` consecutive blocks | `outcome`, `mode`, `blocks` |

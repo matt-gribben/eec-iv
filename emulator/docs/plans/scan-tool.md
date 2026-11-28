@@ -427,3 +427,19 @@ log on each link; the unpowered state.
   `tests/scan_session.rs`: the DCL connect and a command on X1L and ZA0 and an OBD-II request
   on RUTH give the blocking answer in slices of 997 instructions to 0.25 s (the command in single instructions too); every refusal typed;
   `dcl_session.rs`, `dcl_link.rs`, `ruth_obd.rs` unchanged and passing.
+- **SC2 done** (question 3's default). (a) A DCL strategy's board carries the CART from the load
+  (`Image::dcl_fit`; a reset keeps it), and its self-test line is at the level an open connector
+  leaves it (the profile's `sti`); `dcl_attach` and a DCL connect only plug the host in (the
+  module runs on; the host hears the wire from then), `dcl_detach` and a disconnect unplug it
+  and leave the CART. Goldens moved, each for this reason (`tests/dcl_session.rs`):
+  `attach_handshake_and_detach` (attach no longer powers on; detach leaves the CART),
+  `cbaza_sti_default_starts_koeo` (no `opened` field; the line open from the load), and the
+  paused message's ways back (a power-on is a reset; detach and attach no longer power-cycle) in
+  `a_failure_after_running_is_logged_with_its_outcome`, `pause_after_koeo_needs_a_power_on`,
+  `pause_with_the_engine_running`. (b) An SCP disconnect takes the tester node off the bus; a
+  key-off or a power-on ends a job (`EndReason::Unpowered`, `Restart`). (c) The bus chip's count
+  keeps the machine's time while the module is off (`Controller::idle`), so a frame's time
+  holds across a key-off (before: it moved by the unpowered time). `tests/scan_connect.rs`: an
+  SCP tool on RUTH idling and a DCL tool on X1L and ZA0 plug in and out with no reset or power-on
+  and the engine still idling; RUTH closes a silent tester's session 5.9-6.6 s after the last
+  0x3F (run 10: 6.18 s); a strategy with no DCL has no CART; the key-off and frame-time cases.

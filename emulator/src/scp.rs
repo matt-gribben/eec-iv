@@ -553,6 +553,12 @@ impl Controller {
         self.in_flight = Some(InFlight { states_left: self.frame_states(bytes.len(), reply.len(), states_per_second), reply });
     }
 
+    /// `states` machine states pass with the module unpowered: the chip's count keeps the machine's
+    /// time (so its frames' times stay true across a key-off); no frame moves.
+    pub fn idle(&mut self, states: u64) {
+        self.now += states;
+    }
+
     /// `states` machine states pass at `states_per_second`; true when the INT line has an event
     /// to raise. One frame is on the bus at a time: another node's frame that has started ends
     /// before the chip's own goes out, and one that waits starts when the bus is free.

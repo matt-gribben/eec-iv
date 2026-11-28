@@ -425,6 +425,11 @@ impl Cpu {
     pub fn idle(&mut self, n: u32) {
         self.states += n as u64;
         self.bus.periph.tick_unpowered(n);
+        // The bus chip's clock dates its frames: it keeps time with the machine while the module
+        // is off, though nothing on the bus moves.
+        if let Some(c) = self.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()) {
+            c.idle(n as u64);
+        }
     }
 
     /// Execute one instruction (plus any interrupt entry it allows).  Returns the event, if any.

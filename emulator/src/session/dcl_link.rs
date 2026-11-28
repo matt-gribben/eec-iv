@@ -97,7 +97,7 @@ pub(super) fn pause_text(p: &DclProfile, cpu: &Cpu) -> String {
     let mut not_sti = None;
     for w in &p.pause {
         match w.as_str() {
-            "power-on" => ways.push("a power-on (reset, or dcl_detach and dcl_attach)".to_string()),
+            "power-on" => ways.push("a power-on (reset)".to_string()),
             "sti" => {
                 let Some((s, _)) = p.sti else { continue };
                 match self_test_start(p, cpu, "the self-test line") {
@@ -367,24 +367,16 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_attach".
     pub(super) fn dcl_attach(&mut self) -> Response {
         let p = &self.dcl_profile("dcl_attach")?;
-        let opened = self.link_attach().map_err(|e| format!("dcl_attach: {e}"))?;
-        let sti = match sti_value(self.st(), p) {
-            Value::Map(mut m) => {
-                m.push(("opened".into(), opened.into()));
-                Value::Map(m)
-            }
-            v => v,
-        };
-        Ok(map([("link", link_value(self.st())), ("sti", sti), ("time_s", self.now_s().into())]))
+        self.link_attach().map_err(|e| format!("dcl_attach: {e}"))?;
+        Ok(map([("link", link_value(self.st())), ("sti", sti_value(self.st(), p)), ("time_s", self.now_s().into())]))
     }
 
     // Gate: CONSUMERS[dcl] "session dcl_detach".
     pub(super) fn dcl_detach(&mut self) -> Response {
         self.dcl_profile("dcl_detach")?;
         self.dcl_cart("dcl_detach")?;
-        let st = self.st_mut();
-        st.link = None;
-        st.cpu.bus.detach_cart();
+        // The host unplugs; the CART stays on the board.
+        self.st_mut().link = None;
         Ok(map([("link", Value::Null), ("time_s", self.now_s().into())]))
     }
 

@@ -194,6 +194,39 @@ impl Image {
         self.profile().is_some_and(|p| p.has(c)) && !(c == Capability::Definition && self.definition_withheld)
     }
 
+    /// The page of the CART this machine's board carries: the DCL profile's, where the machine has
+    /// it there ([`AttachError`] where it does not).
+    // Gate: CONSUMERS[dcl] "session CART on the board".
+    fn dcl_fit(&self, cpu: &Cpu) -> Result<u16, AttachError> {
+        let Some(p) = self.has(Capability::Dcl).then(|| self.profile().and_then(|p| p.dcl.as_ref())).flatten() else { return Err(AttachError::NoDcl) };
+        // The CART's page is the machine's: 0x0900 on an 8061, the companion window on an 8065.
+        let want = if cpu.bus.x65.is_some() { 0x0F00 } else { 0x0900 };
+        if p.page != want {
+            return Err(AttachError::Page { profile: p.page, machine: want });
+        }
+        // On an 8065 the CART answers through the companion window, which a ledger's map may drop.
+        let companion = cpu.bus.x65.as_deref().is_none_or(|x| x.windows().at(p.page).is_some_and(|w| w.kind == crate::bus65::WindowKind::Companion));
+        if !companion {
+            return Err(AttachError::NoCompanion(p.page));
+        }
+        Ok(p.page)
+    }
+
+    /// The DCL profile's self-test line at the level an open connector leaves it (its `sti`):
+    /// command 25 stands in for the line, and the strategy reads a line at the model's power-on
+    /// value as a request where it would start a self-test by itself. FACT (`resolved/verify.md`
+    /// §1.1, §2): CBAZA reads A/D channel 11 below 559 counts as a request, and the model's
+    /// power-on value is 512.
+    // Gate: CONSUMERS[dcl] "session CART on the board".
+    fn open_sti(&self, inputs: &mut Inputs) {
+        let Some(p) = self.has(Capability::Dcl).then(|| self.profile().and_then(|p| p.dcl.as_ref())).flatten() else { return };
+        match p.sti {
+            Some((DclSti::Ad { channel, open, .. }, _)) => inputs.ad[channel as usize] = open,
+            Some((DclSti::Hsi { pin, active_low }, _)) => inputs.hsi = if active_low { inputs.hsi | 1 << pin } else { inputs.hsi & !(1 << pin) },
+            None => {}
+        }
+    }
+
     /// PIP pulses per revolution for `set_pip_rpm` ([`pips_per_rev_for`]).
     fn pips_per_rev(&self) -> u8 {
         pips_per_rev_for(self.ledger.as_deref())
@@ -825,8 +858,14 @@ impl Session {
             located,
             phase_profile,
         };
+        // A DCL strategy's board has its CART fitted from power-on, and its self-test line at the
+        // level an open connector leaves it (scan-tool plan SC2a): a tool only plugs in.
+        if let Ok(page) = image.dcl_fit(&cpu) {
+            cpu.bus.attach_cart(page);
+        }
         let outputs = OutputHistory::after_power(cpu.bus.periph.hso_fired);
-        let inputs = Inputs { pips_per_rev: image.pips_per_rev(), ..Inputs::default() };
+        let mut inputs = Inputs { pips_per_rev: image.pips_per_rev(), ..Inputs::default() };
+        image.open_sti(&mut inputs);
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
         let power = ModulePower::new(self.kam_of(&image).ok());
@@ -848,6 +887,7 @@ impl Session {
         if let Some(l) = &self.img().ledger {
             l.machine.fill_power_on_ram(&mut cpu);
         }
+        let cart_page = self.img().dcl_fit(&cpu).ok();
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         // A reset rebuilds the machine, not its crystal.
         cpu.bus.periph.states_per_second = st.cpu.states_per_second();
@@ -873,9 +913,9 @@ impl Session {
         if let Plant::Engine(e) = &mut st.plant {
             e.key_off(&mut cpu);
         }
-        // The CART is on the module: a new machine gets it back while the link is attached.
-        if let Some(l) = &st.link {
-            cpu.bus.attach_cart(l.page);
+        // The CART is on the board: a new machine has it as the old one did.
+        if let Some(page) = cart_page {
+            cpu.bus.attach_cart(page);
         }
         // The new machine has none of the old one's host patches (the route lays them again).
         st.host_patches.clear();

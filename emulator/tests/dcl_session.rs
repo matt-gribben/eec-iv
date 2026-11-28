@@ -158,11 +158,14 @@ fn attach_handshake_and_detach() {
         for c in [Command::DclHandshake, Command::DclFaults, Command::DclFrames { last: None }, Command::DclDetach] {
             assert!(refused(&mut s, c).contains("the DCL link is not attached (send dcl_attach first)"));
         }
+        // The CART is on the board from the load (scan-tool plan SC2a): the strategy set it up at
+        // start-up, and plugging the host in leaves the module running.
+        assert!(s.cpu().unwrap().bus.cart().is_some(), "the board carries the CART");
         ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(0.5)));
         let a = ok(&mut s, Command::DclAttach);
-        assert_eq!(a.get("time_s").and_then(Value::as_f64), Some(0.0), "attach powers the module on again");
+        assert!(a.get("time_s").and_then(Value::as_f64).unwrap() >= 0.5, "attach does not power the module on again");
         let link = a.get("link").unwrap();
-        assert_eq!((str_of(link, "page"), str_of(link, "mode"), int(link, "ccr")), (Some("0x0900"), Some("cart"), Some(0)), "the hardware-reset CART");
+        assert_eq!((str_of(link, "page"), str_of(link, "mode")), (Some("0x0900"), Some("uart")), "the CART as the strategy's start-up left it");
         assert!(refused(&mut s, Command::DclAttach).contains("already attached"));
         let h = ok(&mut s, Command::DclHandshake);
         assert_eq!((int(&h, "echo"), int(&h, "baud")), (Some(1), Some(st.baud)), "{h:?}");
@@ -179,7 +182,7 @@ fn attach_handshake_and_detach() {
         assert!(after > before, "{before} -> {after}");
         let d = ok(&mut s, Command::DclDetach);
         assert_eq!(d.get("link"), Some(&Value::Null));
-        assert!(s.cpu().unwrap().bus.cart().is_none());
+        assert!(s.cpu().unwrap().bus.cart().is_some(), "the host unplugs; the CART stays on the board");
         assert_eq!(ok(&mut s, Command::Info).get("dcl"), Some(&Value::Null));
         let r = ok(&mut s, Command::Run(eec_emu::session::RunLength::Seconds(0.5)));
         assert_eq!((int(&r, "illegal"), int(&r, "watchdog_resets")), (Some(0), Some(0)));
@@ -539,7 +542,7 @@ fn a_failure_after_running_is_logged_with_its_outcome() {
     let Some((r, states, log)) = run() else { return };
     assert_eq!(
         (str_of(&r, "outcome"), str_of(&r, "message")),
-        (Some("paused"), Some("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach), or the self-test line requested and released (HSI3 low, then high: set_hsi)")),
+        (Some("paused"), Some("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset), or the self-test line requested and released (HSI3 low, then high: set_hsi)")),
         "{r:?}"
     );
     assert_eq!(str_of(&r, "handler"), Some("0x4232"));
@@ -737,16 +740,17 @@ fn command_25_through_dcl_command() {
     assert_eq!(str_of(&ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 }), "outcome"), Some("ok"));
 }
 
-/// ZA0 with its self-test line at the model's power-on value (512 counts, set explicitly so
-/// dcl_attach leaves it): the strategy reads a request and runs KOEO from power-up with no
-/// command 25 (koer.md §0, run H2; verify.md §1.1). This pins the model default.
+/// ZA0 with its self-test line at the model's power-on value (512 counts, set explicitly before
+/// the module runs): the strategy reads a request and runs KOEO from power-up with no command 25
+/// (koer.md §0, run H2; verify.md §1.1). This pins the model default. Without it the board's line
+/// is open from the load (scan-tool plan SC2a).
 #[test]
 fn cbaza_sti_default_starts_koeo() {
     let Some(mut s) = session(ZA0) else { return };
     ok(&mut s, Command::SetAd { channel: 11, counts: 512 });
     let a = ok(&mut s, Command::DclAttach);
     let sti = a.get("sti").unwrap();
-    assert_eq!((str_of(sti, "input"), int(sti, "level"), sti.get("request"), sti.get("opened")), (Some("A/D 11"), Some(512), Some(&Value::Bool(true)), Some(&Value::Bool(false))));
+    assert_eq!((str_of(sti, "input"), int(sti, "level"), sti.get("request")), (Some("A/D 11"), Some(512), Some(&Value::Bool(true))));
     ok(&mut s, Command::DclHandshake);
     run(&mut s, 8.0);
     let r = ok(&mut s, Command::DclCommand { code: 0x03, nibble: 1, param: 0 });
@@ -755,11 +759,11 @@ fn cbaza_sti_default_starts_koeo() {
     assert_eq!(cpu.bus.peek8(0x2A) & 0x40, 0x40, "KOEO running (R2a bit 6)");
     let list: Vec<i64> = (0..10u16).map(|i| cpu.bus.peek16(0x72A + 2 * i)).take_while(|&w| w != 0).map(|w| format!("{w:x}").parse().unwrap()).collect();
     assert_eq!(list, ZA0_KOEO);
-    // Without the explicit value, dcl_attach opens the line.
+    // Without the explicit value the line is open from the load.
     let Some(mut s) = session(ZA0) else { return };
     let a = ok(&mut s, Command::DclAttach);
     let sti = a.get("sti").unwrap();
-    assert_eq!((int(sti, "level"), sti.get("request"), sti.get("opened")), (Some(1023), Some(&Value::Bool(false)), Some(&Value::Bool(true))));
+    assert_eq!((int(sti, "level"), sti.get("request")), (Some(1023), Some(&Value::Bool(false))));
 }
 
 /// dcl_koeo stops at max_blocks: when the list has not come in two blocks alike by then, the
@@ -861,7 +865,7 @@ fn pause_after_koeo_needs_a_power_on() {
         let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
         let m = str_of(&r, "message").unwrap().to_string();
         assert_eq!(str_of(&r, "outcome"), Some("paused"), "{what}");
-        assert!(m.starts_with("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset, or dcl_detach and dcl_attach) (the self-test line starts no self-test: test flags 0x002A = 0x1"), "{what}: {m}");
+        assert!(m.starts_with("the module paused its CART (CCR 0x40, bit 6) and serves no link until it re-initialises: a power-on (reset) (the self-test line starts no self-test: test flags 0x002A = 0x1"), "{what}: {m}");
         assert!(m.ends_with(", bit 4 set (KOEO blocked until a power-on; the strategy sets it when a self-test ends or is aborted))"), "{what}: {m}");
         sti_cycle(&mut s, st, 1.5);
         assert_eq!(link_mode(&mut s), (Some("cart".into()), Some(0x40)), "{what}: still paused");
@@ -906,7 +910,7 @@ fn pause_with_the_engine_running() {
         ok(&mut s, Command::DclHandshake);
         let r = ok(&mut s, Command::DclCommand { code: 0x80, nibble: 1, param: 0 });
         let m = str_of(&r, "message").unwrap();
-        assert!(m.contains("a power-on (reset, or dcl_detach and dcl_attach) (the engine is turning below the speed this strategy runs KOER at (engine flags 0x00E"), "{what}: {m}");
+        assert!(m.contains("a power-on (reset) (the engine is turning below the speed this strategy runs KOER at (engine flags 0x00E"), "{what}: {m}");
         assert!(m.ends_with(": bit 7 clear, bit 2 set), so the self-test line starts no self-test)"), "{what}: {m}");
         assert!(!m.contains("requested"), "{what}: {m}");
         sti_cycle(&mut s, st, 4.0);

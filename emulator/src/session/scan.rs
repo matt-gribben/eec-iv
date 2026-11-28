@@ -149,6 +149,8 @@ pub enum ScanResult {
 pub enum EndReason {
     /// The module was reset, its key cycled or it powered on again.
     Restart,
+    /// The module lost its power (the key off, or the battery).
+    Unpowered,
     /// The DCL link was detached.
     Detached,
 }
@@ -193,6 +195,7 @@ impl fmt::Display for ScanError {
             ScanError::NotForLink(k) => write!(f, "the request is not one the {} link carries", link_text(*k)),
             ScanError::Bounds(what) => f.write_str(what),
             ScanError::Ended(EndReason::Restart) => f.write_str("the ECU restarted during the request"),
+            ScanError::Ended(EndReason::Unpowered) => f.write_str("the ECU lost its power during the request"),
             ScanError::Ended(EndReason::Detached) => f.write_str("the DCL link was detached during the request"),
         }
     }
@@ -211,6 +214,10 @@ fn link_text(k: LinkKind) -> &'static str {
 /// Why the DCL link does not attach (`dcl_attach`, a DCL connect).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AttachError {
+    /// The strategy has no DCL profile.
+    NoDcl,
+    /// The board carries no CART (the machine was built without it).
+    NoCart,
     Unpowered,
     Attached,
     /// The profile's CART page is not this machine's.
@@ -222,6 +229,8 @@ pub enum AttachError {
 impl fmt::Display for AttachError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            AttachError::NoDcl => f.write_str("this strategy has no DCL link"),
+            AttachError::NoCart => f.write_str("the board carries no CART"),
             AttachError::Unpowered => f.write_str("the ECU is unpowered"),
             AttachError::Attached => f.write_str("the DCL link is already attached"),
             AttachError::Page { profile, machine } => write!(f, "the profile's CART page 0x{profile:04X} is not this machine's (0x{machine:04X})"),
@@ -306,49 +315,23 @@ impl Session {
         }
     }
 
-    /// Attaches the DCL link: the CART fitted and the module powered on again with it. Returns
-    /// whether the self-test line was opened (the profile's `sti`, unless the user set that
-    /// input).
+    /// Plugs the DCL host into the CART the board carries ([`Image::dcl_fit`]): the module runs
+    /// on undisturbed, and the host hears the wire from now.
     // Gate: CONSUMERS[dcl] "session dcl_attach".
-    pub(super) fn link_attach(&mut self) -> Result<bool, AttachError> {
-        let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("the caller checked the capability");
+    pub(super) fn link_attach(&mut self) -> Result<(), AttachError> {
+        let page = self.img().dcl_fit(&self.st().cpu)?;
+        let row_limit = self.img().profile().and_then(|p| p.dcl.as_ref()).map_or(6, |p| p.row_limit);
         if !self.st().power.module_on() {
             return Err(AttachError::Unpowered);
         }
         if self.st().link.is_some() {
             return Err(AttachError::Attached);
         }
-        // The CART's page is the machine's: 0x0900 on an 8061, the companion window on an 8065.
-        let want = if self.st().cpu.bus.x65.is_some() { 0x0F00 } else { 0x0900 };
-        if p.page != want {
-            return Err(AttachError::Page { profile: p.page, machine: want });
-        }
-        // On an 8065 the CART answers through the companion window, which a ledger's map may drop.
-        let companion = self.st().cpu.bus.x65.as_deref().is_none_or(|x| x.windows().at(p.page).is_some_and(|w| w.kind == crate::bus65::WindowKind::Companion));
-        if !companion {
-            return Err(AttachError::NoCompanion(p.page));
-        }
-        self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new(), task: None, done: None });
-        // The self-test line open from power-on (the profile's `sti`), unless the user set that
-        // input: command 25 stands in for the line, and a line the strategy reads as a request
-        // starts the self-test by itself. FACT (`resolved/verify.md` §1.1, §2): CBAZA reads A/D
-        // channel 11 below 559 counts as a request, and the model's power-on value is 512.
         let st = self.st_mut();
-        let opened = match p.sti {
-            Some((DclSti::Ad { channel, open, .. }, _)) if st.inputs.ad_set >> channel & 1 == 0 => {
-                st.inputs.ad[channel as usize] = open;
-                true
-            }
-            Some((DclSti::Hsi { pin, active_low }, _)) if !st.inputs.hsi_set => {
-                st.inputs.hsi = if active_low { st.inputs.hsi | 1 << pin } else { st.inputs.hsi & !(1 << pin) };
-                true
-            }
-            _ => false,
-        };
-        // The strategy sets the CART up only at start-up (X1L 2152, ZA0 216a: CCR 0x98), so the
-        // module is powered on again with the CART fitted.
-        self.reset().expect("the image reset once at load");
-        Ok(opened)
+        let c = st.cpu.bus.cart_mut().ok_or(AttachError::NoCart)?;
+        c.host_take_events();
+        st.link = Some(DclLink { page, row_limit, client: Dcl::new(), task: None, done: None });
+        Ok(())
     }
 
     /// Starts a job. Refusals come back at once; what the job gives, from [`Session::scan_state`].
@@ -388,10 +371,16 @@ impl Session {
             }
             ScanRequest::Disconnect => {
                 let k = self.scan.link.ok_or(ScanError::NotConnected)?;
-                if k == LinkKind::Dcl && self.st().link.is_some() {
-                    let st = self.st_mut();
-                    st.link = None;
-                    st.cpu.bus.detach_cart();
+                match k {
+                    // The host unplugs; the CART stays on the board.
+                    LinkKind::Dcl => self.st_mut().link = None,
+                    // The tester leaves the bus.
+                    LinkKind::Scp => {
+                        if let Some(c) = self.loaded.as_mut().and_then(|l| l.state.cpu.bus.x65.as_deref_mut()).and_then(|x| x.scp.as_deref_mut()) {
+                            c.remove_node(crate::scp::TESTER);
+                        }
+                    }
+                    LinkKind::SelfTest => {}
                 }
                 self.scan.link = None;
                 self.scan.job = Some(Job::Ready(Ok(ScanResult::Disconnected)));
@@ -429,7 +418,7 @@ impl Session {
     /// Starts `req` on the link's task.
     fn dcl_job(&mut self, op: ScanOp, req: DclRequest) {
         let since = self.st().cpu.states;
-        let restarts = self.restarts;
+        let restarts = self.st().power_ons;
         let st = self.st_mut();
         let l = st.link.as_mut().expect("attached");
         if let Some(r) = l.start(&mut st.cpu, req) {
@@ -469,7 +458,7 @@ impl Session {
                 let since = self.st().cpu.states;
                 let c_since = self.scp().map_or(0, |c| c.now());
                 let wait = (wait_s * self.st().cpu.states_per_second() as f64).round() as u64;
-                self.scan.job = Some(Job::Scp { since, c_since, wait, restarts: self.restarts });
+                self.scan.job = Some(Job::Scp { since, c_since, wait, restarts: self.st().power_ons });
                 Ok(())
             }
             (k, _) => Err(ScanError::NotForLink(k)),
@@ -487,6 +476,19 @@ impl Session {
             }
         }
         self.scan.job = None;
+    }
+
+    /// Why a job started at the module's power-on count `power_ons` cannot finish: the module
+    /// powered on again since (a reset or a key cycle), or it is off.
+    fn scan_ended(&self, power_ons: u64) -> Option<EndReason> {
+        let st = self.st();
+        if st.power_ons != power_ons {
+            Some(EndReason::Restart)
+        } else if !st.power.module_on() {
+            Some(EndReason::Unpowered)
+        } else {
+            None
+        }
     }
 
     fn since_s(&self, since: u64) -> f64 {
@@ -507,8 +509,8 @@ impl Session {
             &Job::Dcl { op, since, restarts } => {
                 let Some(l) = self.st().link.as_ref() else { return ScanState::Failed(ScanError::Ended(EndReason::Detached)) };
                 if l.task.is_some() {
-                    if self.restarts != restarts {
-                        return ScanState::Failed(ScanError::Ended(EndReason::Restart));
+                    if let Some(why) = self.scan_ended(restarts) {
+                        return ScanState::Failed(ScanError::Ended(why));
                     }
                     return ScanState::Busy { op, since_s: self.since_s(since) };
                 }
@@ -525,10 +527,13 @@ impl Session {
                 }
             }
             &Job::Scp { since, c_since, wait, restarts } => {
-                if self.restarts != restarts {
+                if self.st().power_ons != restarts {
                     return ScanState::Failed(ScanError::Ended(EndReason::Restart));
                 }
                 if self.st().cpu.states < since + wait {
+                    if let Some(why) = self.scan_ended(restarts) {
+                        return ScanState::Failed(ScanError::Ended(why));
+                    }
                     return ScanState::Busy { op: ScanOp::Raw, since_s: self.since_s(since) };
                 }
                 let Some(c) = self.scp() else { return ScanState::Failed(ScanError::NoLink(LinkKind::Scp)) };
