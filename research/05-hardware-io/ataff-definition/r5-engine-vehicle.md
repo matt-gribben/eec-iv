@@ -5,53 +5,43 @@ full build step R5 (`emulator/docs/plans/ruth-full-build.md`). Labels as the oth
 code bytes, a run or a fetched document; INFERENCE = reasoned, with what would confirm it; UNKNOWN.
 Addresses are `bank:addr` in `research/09-calibrations/ATAFF/roms/RUTH.bin`.
 
-**State of this note: a checkpoint.** Section 1 lists what is finished and what is not. The work
-was cut short by the session's usage limit; sections 2 to 5 hold the evidence gathered so far.
+Section 1 lists what changed and what is left; sections 2 to 5 hold the evidence. The session
+ran close to its usage limit, so some candidates were found and not applied: they are in "Left".
 
 ## 1. Done and left
 
-Done and committed:
-
 | # | Where | Change | Label and source |
 |---|---|---|---|
-| 1 | engine file `[plant]` | `injector_low_flow` 2.6632 g/s, `injector_flow` 2.5505 g/s, `injector_breakpoint` 0.0031903 g (were 2.33 / 2.33 / 0, fitted) | values FACT from the ROM (1:32AC, 1:32AA, 1:25DA), unit INFERENCE (strong): `r3-fuel-scaling.md` sections 1 to 3. Cross-check in section 3 below |
+| 1 | engine file `[plant]` | `injector_low_flow` 2.6632 g/s, `injector_flow` 2.5505 g/s, `injector_breakpoint` 0.0031903 g (were 2.33 / 2.33 / 0, fitted) | values FACT from the ROM (1:32AC, 1:32AA, 1:25DA), unit INFERENCE (strong): `r3-fuel-scaling.md` sections 1 to 3. Cross-check in section 3 |
 | 2 | engine file `[plant]` | `stoich` 14.64 is now FACT | 1:34C4 = 0x3A8F / 1024 |
 | 3 | engine file `[geometry]` | `displacement` stays 2543 cm3; the CONFLICT with ADAC's 2495 is settled | section 2 |
 | 4 | ledger `[function.maf]`, `[ram.maf]` | `y_scale` / `scale` 0.1 -> 0.142574 kg/h | `r3-fuel-scaling.md` section 3 |
 | 5 | ledger `[function.fn_32b0]` | `role = "injectors.dead_time"`, `axes = "as_role"`, group fuel | FACT (code and run) |
 | 6 | ledger `[machine]` | `power_on_ram = ["0x0B00..0x0BAB 0xFF"]` | INFERENCE, as CDAN4's |
 | 7 | ledger `[ram.pw1]`, `[ram.pw2]` | scale 0.0128 -> 0.0106667 ms, the offset is not in the word | FACT |
+| 8 | ledger `[machine] captures`, `[signals] vss` | `0x0C18 periods 2 count_hz 900000 divider 0x0C14`; `vss = cap:0x0C18` | registers FACT (code), count rate INFERENCE; section 5 |
+| 9 | Mondeo file `[wheels]` | `vss_pulses_per_mile` 8000 | 1:524A = 8000 (value and use FACT, unit INFERENCE, confirmed by run); section 5 |
+| 10 | `src/bus65.rs`, `src/ledger.rs`, `ledger-format.md` | a capture entry may name a `divider` register (generic) | section 5 |
+| 11 | tests | `eec_v_ios::a_capture_divider_widens_the_measure`, `ruth::ruth_reads_road_speed_and_cuts_fuel_on_the_overrun` (new). No existing test was changed | section 5 |
 
-Written but **not finished, not yet run** (committed so the work is not lost):
+Left:
 
-- `emulator/src/bus65.rs`, `src/ledger.rs`, `docs/plans/ledger-format.md`: a `divider 0xHHHH` key
-  on a `[machine] captures` entry (section 5). It compiled at the checkpoint only as far as the
-  build had got; no test of it exists yet and the suite has not been run on it.
-
-Left to do, in order:
-
-1. Build and test the capture divider (a unit test beside `capture_edges_follow_stops_and_long_periods`
-   in `tests/eec_v_ios.rs`).
-2. RUTH's ledger: `[machine] captures = ["0x0C18 periods 2 count_hz 900000 divider 0x0C14"]`,
-   `[signals] vss = cap:0x0C18`; the Mondeo file: `wheels.vss_pulses_per_mile = 8000` (ROM
-   1:524A, section 5). Then a run: drive, read 0x1019 against mph (expected mph x 2), 0x100F in
-   each gear against the five points 190/120/80/57/42 of 1:78D6, and a coast-down in gear from
-   above 1150 rpm with the throttle closed to see Rc3 bit 7 (the decel fuel cut,
-   `r3-closed-loop.md` section 6). **The decel fuel cut has not been reached yet.**
-3. Engine file candidates found but not applied: `thermostat_open` 92 degC and `thermostat_full`
-   106 degC from the workshop manual (section 4), `[plant] max_rpm` above RUTH's 7000 rpm cut
-   (6400 hides both rev limits, `r2-spark.md`); the header note's "No displacement constant was
-   traced" and `ratings.idle_rpm`'s "not traced in RUTH" (1:520A = 725 rpm) are stale.
-4. The Mondeo file: gears and final drive are confirmed against the workshop manual page fetched
-   today (set A, 3.82; unchanged). Tyre, mass and CdA were not re-checked.
-5. The full suite, clippy and the EEC-IV regression have **not** been run on these changes. Only
-   `tests/ruth.rs` (5 passed) and `tests/defs_files.rs` (33 passed) were run, after change 1 to 7.
-6. `tests/breathing_natural.rs`: RUTH's idle vacuum has moved (section 3); the 1 inHg allowance
-   may no longer be needed for RUTH. Not checked.
-7. The Status entry in `ruth-full-build.md`; delete `emulator/tests/probe_r5.rs` if present (an
-   untracked copy of `tools/probes/probe_r3d.rs`).
-8. Ledger notes of 1:325E, 1:3277, 1:3290 still say "each bank's slope word"
-   (`r3-fuel-scaling.md` section 11); not edited.
+1. Engine file candidates found and **not applied**: `thermostat_open` 92 degC and
+   `thermostat_full` 106 degC from the workshop manual (section 4; the file has the 89 / 100
+   stand-in); `[plant] max_rpm` above RUTH's 7000 rpm cut (6400 hides both rev limits,
+   `r2-spark.md`). The header note's "No displacement constant was traced" and
+   `ratings.idle_rpm`'s "not traced in RUTH" (1:520A = 725 rpm) are stale text.
+2. The Mondeo file: gears and final drive are confirmed against the workshop manual page fetched
+   today and by run (section 5). Tyre, mass and CdA were not re-checked against new sources.
+3. `throttle_bore` stays a PLACEHOLDER (section 4); VE and the volumes have no source.
+4. The unmetered-air constant's physical path and what the hot-air term corrects (section 4).
+5. `tests/breathing_natural.rs`: RUTH's idle vacuum moved to about 19.5 inHg (section 3); whether
+   its 1 inHg allowance is still needed for any engine was not checked.
+6. Ledger notes of 1:325E, 1:3277, 1:3290 still say "each bank's slope word"
+   (`r3-fuel-scaling.md` section 11); `[ram.vss]`'s src still says "not confirmed by a run" (it is
+   now: section 5); `r2-io-monitors.md` names 0x0C2C as vehicle speed (it is the output-shaft
+   input; section 5). Not edited, to keep the ledger merge clean.
+7. What the real device shows between a divider write and the next full periods (section 5).
 
 ## 2. Displacement: the CONFLICT is settled for 2543 / 2544 cm3
 
@@ -159,13 +149,30 @@ redline 6750 rpm with "fuel shut-off at 7,000 rpm", which is RUTH's own cut (1:6
   (8:3C31-8:3C7A).
 
 The count rate: [Ree+54] = 1:85D2 = 878 = 900000 / 1024 (INFERENCE: a 900 kHz count, as R2 found
-for 0x0C2C). To be confirmed by the run of "Left to do" 2.
+for 0x0C2C).
 
-The generic extension written for this: `divider 0xHHHH` on a capture entry
-(`emulator/docs/plans/ledger-format.md`). The device then times every N-th edge; a write
-restarts the measure, the stamp standing still and the periods reading 0 until every period
-register holds a full period (INFERENCE: RUTH takes a nonzero pair after a change as valid at
-once, 8:3DE7-8:3E05; what the real device shows in between is UNKNOWN).
+**The generic extension:** `divider 0xHHHH` on a `[machine] captures` entry
+(`emulator/docs/plans/ledger-format.md`). The device times every N-th edge and the register
+reads back (RUTH takes its count from 0x0C14 at 8:3C7C: with the register reading 0 the count
+went to 0 and the speed stayed 0, run drive1). A write restarts the measure, the stamp standing
+still and the periods reading 0 until every period register holds a full period (INFERENCE: RUTH
+takes a nonzero pair after a change as valid at once, 8:3DE7-8:3E05; what the real device shows
+in between is UNKNOWN).
+
+**Runs** (the probe, nothing poked or held; a 20 degC shop, a hot start, 70 s of idle, then a
+drive through the gears at 30 % throttle):
+
+| What | Reading | Against |
+|---|---|---|
+| Speed byte 0x1019 at 59.5 mph | 0x77 = 119 | mph x 2: FACT by run (with 8000 pulses a mile and the 900 kHz count) |
+| Divider 0x1191 | 1, 2 from about 26 mph, 4 from about 47 mph, back to 2 at 35 mph | the thresholds of 8:3E07-8:3E4C |
+| Ratio byte 0x100F (rpm per mph) in second, third, fourth | 121, 80 to 81, 56 to 57 | the ROM's own points 120, 80, 57 (1:78D6): gear set A, 3.82 and the 0.298 m tyre fit |
+| Throttle closed in third at 45 mph, 3387 rpm | Rc3 = 0xC2 within 2 s: **the decel fuel cut**; no injector pulses, R60 bit 4 set, lambda word 0x8000 | `r3-closed-loop.md` section 6 |
+| Coast-down | the cut holds from 3387 rpm down; it ends between 1055 and 1015 rpm (R77 0x107B to 0x0FDD) | 1:348A = 1050 rpm: FACT by run |
+| After the cut | fuel back, lambda 1.39 then 1.00 within 2 s, loop closed, 950 rpm in gear at 12 mph, no stall | |
+
+So the per-gear points of 1:78D6 are engine speed over road speed in rpm per mph (FACT by run),
+which makes the vehicle file's gear set A a stronger INFERENCE than before.
 
 ## Sources
 
