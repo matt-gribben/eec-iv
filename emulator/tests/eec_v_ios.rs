@@ -1255,6 +1255,43 @@ fn capture_edges_follow_stops_and_long_periods() {
     assert_eq!((cpu.bus.read65(0x0C19, Space::Data), lo), (peek_hi, lo));
 }
 
+/// RUTH R5: a capture with a divider register times every N-th edge; the register reads back;
+/// a write restarts the measure, the stamp standing still and the periods reading 0 until both
+/// hold a full period on the new count (RUTH's road speed at 0x0C18 with its count at 0x0C14,
+/// research/05-hardware-io/ataff-definition/r5-engine-vehicle.md section 5).
+#[test]
+fn a_capture_divider_widens_the_measure() {
+    use eec_emu::bus65::{Capture, CaptureSpec};
+    let mut cpu = irq_machine(&[], &[]);
+    let spec = CaptureSpec::parse("0x0C18 periods 2 count_hz 900000 divider 0x0C14").unwrap();
+    assert_eq!(spec.divider, Some(0x0C14));
+    cpu.bus.x65.as_deref_mut().unwrap().captures = vec![Capture::new(spec)];
+    let sps = cpu.bus.periph.states_per_second as f64;
+    let at = |cpu: &mut Cpu, secs: f64| cpu.bus.x65.as_deref_mut().unwrap().expander_states = (secs * sps).round() as u64;
+    let r24 = |cpu: &mut Cpu, a: u16| cpu.bus.read65w(a, Space::Data) as u32 | (cpu.bus.read65(a + 1, Space::Data) as u32) << 16;
+    at(&mut cpu, 0.0);
+    cpu.bus.set_capture_freq(0x0C18, 100.0);
+    at(&mut cpu, 0.105);
+    assert_eq!((r24(&mut cpu, 0x0C18), r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (10 * 9000, 9000, 9000));
+    assert_eq!(cpu.bus.read65w(0x0C14, Space::Data), 0, "nothing written yet");
+    // The module asks for four edges a period: nothing shows until two such periods have passed.
+    cpu.bus.write65w(0x0C14, 4, Space::Data);
+    assert_eq!((cpu.bus.read65w(0x0C14, Space::Data), cpu.bus.read65(0x0C14, Space::Data), cpu.bus.peek65(8, 0x0C15)), (4, 4, 0), "the register reads back");
+    at(&mut cpu, 0.105 + 0.075);
+    assert_eq!((r24(&mut cpu, 0x0C18), r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (10 * 9000, 0, 0), "the measure restarted");
+    at(&mut cpu, 0.105 + 0.085);
+    let stamp = r24(&mut cpu, 0x0C18);
+    assert_ne!(stamp, 10 * 9000, "a new stamp");
+    assert_eq!((r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (36000, 36000), "both periods span four edges");
+    // The plant's updates in between do not disturb it, and the next capture is 40 ms on.
+    cpu.bus.set_capture_freq(0x0C18, 100.0);
+    at(&mut cpu, 0.105 + 0.125);
+    assert_eq!((r24(&mut cpu, 0x0C18), r24(&mut cpu, 0x0C1A), r24(&mut cpu, 0x0C1C)), (stamp + 36000, 36000, 36000));
+    for bad in ["0x0C18 periods 2 count_hz 900000 divider 0x0C1A", "0x0C18 periods 2 count_hz 900000 divider 0x0C15", "0x0C18 periods 2 count_hz 900000 divider 0x0D00", "0x0C18 periods 2 count_hz 900000 divider"] {
+        assert!(CaptureSpec::parse(bad).is_err(), "{bad}");
+    }
+}
+
 /// Review fixes (automatics T2): a select stores only on the data word's even byte; a reset drops
 /// the device's outputs; a register pin in the device window reads what the module wrote there.
 #[test]

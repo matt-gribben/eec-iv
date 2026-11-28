@@ -205,6 +205,8 @@ pub struct Capture {
     pub freq_hz: f64,
     /// Input edges per captured period (1 without a divider register).
     divide: u32,
+    /// The divider register as written: it reads back (RUTH takes its count from it, 8:3C7C).
+    divider_word: u16,
     /// A divider write restarted the measure and no capture has been shown since: the first
     /// one shown fills every period register with a full period.
     fresh: bool,
@@ -299,7 +301,7 @@ impl CaptureSpec {
 impl Capture {
     /// A capture with no edges yet.
     pub fn new(spec: CaptureSpec) -> Capture {
-        Capture { spec, freq_hz: 0.0, divide: 1, fresh: false, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
+        Capture { spec, freq_hz: 0.0, divide: 1, divider_word: 0, fresh: false, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
     }
 
     pub fn span(&self) -> std::ops::Range<u16> {
@@ -372,6 +374,7 @@ impl Capture {
     /// and the periods read 0 until every period register holds a full period on the new count.
     pub fn set_divide(&mut self, n: u32, states: u64, sps: u64) {
         let (edge, _) = self.edges_at(states, sps);
+        self.divider_word = n as u16;
         self.divide = n.max(1);
         self.fresh = true;
         self.anchor_states = states;
@@ -397,6 +400,9 @@ impl Capture {
     /// A read of `addr` (a byte, or the word at an even `addr`) at `states`; `None` outside.
     /// The odd byte of a 24-bit register gives the bits 16-23 the last word read of it latched.
     pub fn read(&self, addr: u16, word: bool, states: u64, sps: u64) -> Option<u16> {
+        if let Some(d) = self.spec.divider.filter(|d| (*d..*d + 2).contains(&addr)) {
+            return Some(if word { self.divider_word } else { self.divider_word >> (8 * (addr - d)) & 0xFF });
+        }
         if !self.span().contains(&addr) {
             return None;
         }
@@ -418,6 +424,9 @@ impl Capture {
     /// A CPU word read of the even register at `addr`: its low 16 bits, latching bits 16-23 for
     /// the odd byte's read.
     pub fn read_word(&mut self, addr: u16, states: u64, sps: u64) -> Option<u16> {
+        if self.spec.divider == Some(addr) {
+            return Some(self.divider_word);
+        }
         if !self.span().contains(&addr) || addr % 2 == 1 {
             return None;
         }
@@ -430,7 +439,7 @@ impl Capture {
     /// A CPU byte read: as [`Capture::read`], and the odd byte uses up the latch.
     pub fn read_byte(&mut self, addr: u16, states: u64, sps: u64) -> Option<u8> {
         let v = self.read(addr, false, states, sps)? as u8;
-        if addr % 2 == 1 {
+        if addr % 2 == 1 && self.span().contains(&addr) {
             self.latch = None;
         }
         Some(v)
