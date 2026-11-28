@@ -188,7 +188,7 @@ fn strategies_idle_at_a_real_vacuum_and_breathe_at_wide_open() {
         // (8:6CD5-8:6D3D), winds up from -701 at 60 s to +268 at 136 s; the idle holds from
         // about 150 s (research/05-hardware-io/ataff-definition/r5-engine-vehicle.md, after the
         // merge).
-        after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 160");
+        let _ = after(&mut s, "ambient 20;warmup 1;engine-temp 88;start;wait 160");
         let (rpm, map, air) = gauge(&mut s, 20.0);
         let (rpm2, map2, _) = gauge(&mut s, 20.0);
         assert!((rpm2 - rpm).abs() < 40.0 && (map2 - map).abs() < 1.5, "{rel}: the idle has settled ({rpm:.0} rpm {map:.1} kPa, then {rpm2:.0} rpm {map2:.1} kPa)");

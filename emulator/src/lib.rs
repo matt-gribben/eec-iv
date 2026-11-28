@@ -16,6 +16,7 @@
 //! per-mode state timing.
 
 pub mod addr;
+pub mod asm;
 pub mod bounded;
 pub mod bus;
 pub mod bus65;

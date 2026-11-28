@@ -1,9 +1,9 @@
-# Large source files kept out of git
+# Large source files
 
-GitHub rejects files over 100 MB, and this repository's Git LFS budget is exhausted, so the five
-files below are **gitignored and kept locally only**. They are the two Ford manuals, each scanned once
-and saved under several names. Everything that cites them (page numbers, quotes) still works once
-the files are restored.
+GitHub rejects files over 100 MB, and this repository's Git LFS budget is exhausted. The two Ford
+manuals are larger than that, and each was scanned once and saved under several names. The full
+PDFs are **gitignored**; everything that cites them (page numbers, quotes) works once they are in
+place.
 
 | Path (relative to this folder) | Bytes | sha256 |
 |---|---|---|
@@ -14,14 +14,27 @@ the files are restored.
 | `EEC-IV_Software_Manual.pdf` | same file | same |
 
 - **Hardware Reference** ("EEC-IV Custom Integrated Circuits Architecture and Hardware Reference",
-  534 pp.) is cited as **HWREF** / **ARCH** across the corpus.
-- **Software Manual** (490 pp.) is cited as **SM** / **SWMAN**.
+  534 pp.) is cited as **HWREF** / **ARCH** across the corpus. Kept locally only.
+- **Software Manual** (490 pp.) is cited as **SM** / **SWMAN**. **In git as two parts** (added
+  2026-11-28): `split/EEC-IV-Software-Manual.pdf.part0` and `.part1`, 86,658,928 bytes each, the
+  original split byte for byte.
 
-## Restoring them
+## Rebuilding the Software Manual from git
+
+```bash
+sh research/10-sources/join-large-files.sh
+```
+
+The script joins the parts, checks the sha256 above, and writes the PDF to both of its paths.
+Text search: `pdftotext -layout` reads the scan's OCR layer; where OCR drops symbols (Table 10-4
+lost its character column), read the page image (`pdftoppm -f <page> -l <page> -png`).
+
+## Restoring them from the web
 
 Both come from <https://github.com/OpenEEC-Project/Useful-Docs> (served through
 media.githubusercontent.com; see [`8065/README.md`](8065/README.md)). Download them, check the
-sha256 values above, then copy each one to all of its paths:
+sha256 values above, then copy each one to all of its paths. The Software Manual's direct URL
+(worked 2026-11-28): <https://media.githubusercontent.com/media/OpenEEC-Project/Useful-Docs/master/EEC-IV%20Software%20Manual.pdf>.
 
 ```bash
 cd research/10-sources

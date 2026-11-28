@@ -33,7 +33,7 @@ use crate::companion::Hlos;
 use crate::image::BOOT_BANK;
 use crate::periph::Periph;
 use crate::periph::{HsiEvent, HsoEvent};
-use crate::periph65::{hso_priority, Ad65, Cam65, Hsi65, HsoFire, Irq65, IrqReg, SOURCES};
+use crate::periph65::{hso_priority, Ad65, Cam65, Hsi65, HsoFire, Irq65, IrqReg, CAM_SLOTS, SOURCES};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::RangeInclusive;
@@ -216,7 +216,7 @@ pub struct Capture {
     anchor_states: u64,
     phase: f64,
     anchor_edge: f64,
-    anchor_periods: Vec<f64>,
+    anchor_periods: [f64; MAX_CAPTURE_PERIODS],
     /// A 24-bit register's bits 16-23 as the last word read of it found them, kept for the read
     /// of its odd byte that follows (one access in the device: the halves agree).
     latch: Option<(usize, u8)>,
@@ -301,7 +301,7 @@ impl CaptureSpec {
 impl Capture {
     /// A capture with no edges yet.
     pub fn new(spec: CaptureSpec) -> Capture {
-        Capture { spec, freq_hz: 0.0, divide: 1, divider_word: 0, fresh: false, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
+        Capture { spec, freq_hz: 0.0, divide: 1, divider_word: 0, fresh: false, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: [0.0; MAX_CAPTURE_PERIODS], latch: None }
     }
 
     pub fn span(&self) -> std::ops::Range<u16> {
@@ -313,8 +313,8 @@ impl Capture {
     }
 
     /// The last edge at or before `states` and the periods then (newest first).
-    fn edges_at(&self, states: u64, sps: u64) -> (f64, Vec<f64>) {
-        let mut periods = self.anchor_periods.clone();
+    fn edges_at(&self, states: u64, sps: u64) -> (f64, [f64; MAX_CAPTURE_PERIODS]) {
+        let mut periods = self.anchor_periods;
         if self.freq_hz <= 0.0 || states <= self.anchor_states {
             return (self.anchor_edge, periods);
         }
@@ -326,16 +326,21 @@ impl Capture {
         }
         if self.fresh {
             // The first captures after a divider write: whole periods on the new count.
-            return (self.phase + k * period, vec![period; periods.len()]);
+            let len = (self.spec.periods as usize).min(MAX_CAPTURE_PERIODS);
+            periods[..len].fill(period);
+            return (self.phase + k * period, periods);
         }
         // Periods between two new edges are whole periods; the first new edge's period runs from
         // the last edge before it (after a stop, the time stopped).
         let first = self.phase + period - self.anchor_edge;
-        let n = (k as usize).min(periods.len());
+        let len = (self.spec.periods as usize).min(MAX_CAPTURE_PERIODS);
+        let n = (k as usize).min(len);
         for j in 0..n {
             let p = if k as usize - (n - 1 - j) == 1 { first } else { period };
-            periods.insert(0, p);
-            periods.pop();
+            if len > 1 {
+                periods.copy_within(0..len - 1, 1);
+            }
+            periods[0] = p;
         }
         (self.phase + k * period, periods)
     }
@@ -379,7 +384,7 @@ impl Capture {
         self.fresh = true;
         self.anchor_states = states;
         self.anchor_edge = edge;
-        self.anchor_periods = vec![0.0; self.spec.periods as usize];
+        self.anchor_periods = [0.0; MAX_CAPTURE_PERIODS];
         // The first capture shown is the one that fills the last period register.
         let period = if self.freq_hz > 0.0 { f64::from(self.spec.count_hz) / self.freq_hz * f64::from(self.divide) } else { 0.0 };
         self.phase = self.counts_at(states, sps) + period * f64::from(self.spec.periods - 1);
@@ -393,7 +398,8 @@ impl Capture {
         if index == 0 {
             (edge.max(0.0) as u64 & mask) as u32
         } else {
-            (periods.get(index - 1).copied().unwrap_or(0.0).max(0.0) as u64).min(mask) as u32
+            let len = (self.spec.periods as usize).min(MAX_CAPTURE_PERIODS);
+            (periods[..len].get(index - 1).copied().unwrap_or(0.0).max(0.0) as u64).min(mask) as u32
         }
     }
 
@@ -999,8 +1005,12 @@ impl Ext65 {
                 self.irq.raise(23);
             }
             self.cam.load();
-            for f in self.cam.matches(c as u16, self.alt_timer) {
-                self.hso_execute(f, periph);
+            if !self.cam.is_empty() {
+                let mut fired = [HsoFire::default(); CAM_SLOTS];
+                let n = self.cam.match_into(c as u16, self.alt_timer, &mut fired);
+                for &f in &fired[..n] {
+                    self.hso_execute(f, periph);
+                }
             }
         }
         // The pins and generators outside the chip (D5's handover is complete: the 8061 timer,
@@ -1045,23 +1055,25 @@ impl Ext65 {
             return;
         }
         let now = periph.states;
-        for (pins, changed, at) in std::mem::take(&mut periph.hsi_capture_queue) {
+        let mask = periph.hsi_mask;
+        let rising_only = self.hsi.edge_mode;
+        for &(pins, changed, at) in &periph.hsi_capture_queue {
             let behind = now.saturating_sub(at);
             let time = (self.timer_states.saturating_sub(behind) / MASTER_TIMER_STATES) as u16;
-            let rising_only = self.hsi.edge_mode;
             for (pin, p) in [(0u8, 18u8), (1, 20)] {
                 if changed >> pin & 1 == 1 && (rising_only >> pin & 1 == 0 || pins >> pin & 1 == 1) {
                     self.irq.raise(p);
                 }
             }
             let before = self.hsi.fifo.len();
-            if self.hsi.edge(pins, changed, periph.hsi_mask, time) && before < 8 && self.hsi.fifo.len() >= 8 {
+            if self.hsi.edge(pins, changed, mask, time) && before < 8 && self.hsi.fifo.len() >= 8 {
                 self.irq.raise(16);
             }
             if self.hsi.transfer() {
                 self.irq.raise(19);
             }
         }
+        periph.hsi_capture_queue.clear();
     }
 
     /// Executes a matched HSO command (HWREF Table 6-11; io-timing.md §3.2): codes 0x00-0x09 set
@@ -1465,9 +1477,13 @@ impl Bus {
         match addr {
             0x0000..=0x0023 => self.sfr65_write8(addr as u8, v),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
-            0x0400..=0x1FFF if self.x65().windows.at(addr).is_some() => {
+            0x0400..=0x1FFF => {
+                let Some(kind) = self.x65().windows.at(addr).map(|w| w.kind) else {
+                    self.mem[addr as usize] = v;
+                    return;
+                };
                 *self.x65m().stats.windows.entry((addr, true)).or_default() += 1;
-                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::Companion) {
+                if kind == WindowKind::Companion {
                     if self.periph.cart.as_deref_mut().is_some_and(|c| c.cpu_write(addr, v)) {
                         return;
                     }
@@ -1513,12 +1529,12 @@ impl Bus {
                         None => {}
                     }
                 }
-                if self.x65().windows.at(addr).is_some_and(|w| w.kind == WindowKind::DuceHlos) {
+                if kind == WindowKind::DuceHlos {
                     self.x65m().hlos.write(addr, v);
                     self.mem[addr as usize] = v;
                 }
             }
-            0x0024..=0x1FFF => self.mem[addr as usize] = v,
+            0x0024..=0x03FF => self.mem[addr as usize] = v,
             _ => {
                 let x = self.x65m();
                 let b = x.bank_for(space);
@@ -1556,9 +1572,17 @@ impl Bus {
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
             0x0024..=0x03FF => self.mem[addr as usize],
             0x0400..=0x1FFF => match self.x65().windows.at(addr) {
-                Some(w) if w.kind == WindowKind::Companion && self.periph.cart.as_deref().and_then(|c| c.peek(addr)).is_some() => self.periph.cart.as_deref().and_then(|c| c.peek(addr)).expect("checked"),
-                Some(w) if w.kind == WindowKind::Companion && self.x65().scp.as_deref().and_then(|c| c.peek(addr - COMPANION_WINDOW.start())).is_some() => self.x65().scp.as_deref().and_then(|c| c.peek(addr - COMPANION_WINDOW.start())).expect("checked"),
-                Some(w) => self.capture_read(addr, false).map_or_else(|| self.window_peek(addr, (w.kind, w.fill)), |v| v as u8),
+                Some(w) => {
+                    if w.kind == WindowKind::Companion {
+                        if let Some(v) = self.periph.cart.as_deref().and_then(|c| c.peek(addr)) {
+                            return v;
+                        }
+                        if let Some(v) = self.x65().scp.as_deref().and_then(|c| c.peek(addr - COMPANION_WINDOW.start())) {
+                            return v;
+                        }
+                    }
+                    self.capture_read(addr, false).map_or_else(|| self.window_peek(addr, (w.kind, w.fill)), |v| v as u8)
+                }
                 None => self.mem[addr as usize],
             },
             _ => match self.x65().bank1_ram_at(bank, addr) {

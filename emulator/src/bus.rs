@@ -259,15 +259,22 @@ impl Bus {
     }
 
     /// Sets one bit of an external input port, keeping the others.
+    #[inline]
     pub fn set_input_bit(&mut self, addr: u16, bit: u8, on: bool) {
+        let mask = 1u8 << bit;
+        if let Some(p) = self.input_ports.iter_mut().find(|p| p.0 == addr) {
+            if on {
+                p.1 |= mask;
+            } else {
+                p.1 &= !mask;
+            }
+            return;
+        }
         // A port not set yet starts from what its address reads: on an 8065 a device or companion
         // window's fill (V4g), so the other bits keep reading as before.
-        let base = match self.input_ports.iter().find(|p| p.0 == addr) {
-            Some(p) => p.1,
-            None => self.x65.as_deref().and_then(|x| x.windows().at(addr)).map_or(0, |w| w.fill),
-        };
-        let v = base & !(1 << bit) | (on as u8) << bit;
-        self.set_input_port(addr, v);
+        let base = self.x65.as_deref().and_then(|x| x.windows().at(addr)).map_or(0, |w| w.fill);
+        let v = if on { base | mask } else { base & !mask };
+        self.input_ports.push((addr, v));
     }
 
     pub fn set_input_port(&mut self, addr: u16, value: u8) {

@@ -3,12 +3,18 @@
 //! 8065 (EEC-V) images are decoded with the 8065 opcodes (ROMBANK and ALT prefixes, BANKn,
 //! RETEI). The start may name a bank, `bank:addr` (e.g. `8:2155`); without one it is the boot
 //! bank 8. Each line then shows the bank: `8:2155: 10,01,ef,..  rombank 1; call b393`.
+//!
+//! `--asm` prints assembler source instead (`docs/plans/assembler.md`): `.cpu`, `.org`, then
+//! one instruction per line in the syntax `eec-asm` reads, so the output reassembles to the
+//! same bytes. A large count runs to the end of the bank.
 use eec_emu::{decode_8065, Bus, CpuKind};
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
+    let mut args: Vec<String> = std::env::args().collect();
+    let asm = args.iter().any(|a| a == "--asm");
+    args.retain(|a| a != "--asm");
     if args.len() < 2 {
-        eprintln!("usage: eec-dis <rom.bin> [[bank:]start_hex=2000] [count=64]");
+        eprintln!("usage: eec-dis <rom.bin> [[bank:]start_hex=2000] [count=64] [--asm]");
         std::process::exit(2);
     }
     let image = eec_emu::bounded::read_file(&args[1], eec_emu::bounded::MAX_IMAGE_BYTES).unwrap_or_else(|e| {
@@ -32,6 +38,18 @@ fn main() {
         None => (None, 0x2000),
     };
     let count: usize = args.get(3).map(|s| s.parse().expect("count")).unwrap_or(64);
+    if asm {
+        let (cpu, bank) = (bus.kind(), bank.unwrap_or(8));
+        let bytes: Vec<u8> = (pc..=0xFFFF).map(|a| if cpu == CpuKind::I8065 { bus.peek65(bank, a) } else { bus.peek8(a) }).collect();
+        let src = eec_emu::asm::disassemble(cpu, pc, &bytes);
+        if cpu == CpuKind::I8065 {
+            println!("; bank {bank:x}");
+        }
+        for line in src.lines().take(count.saturating_add(2)) {
+            println!("{line}");
+        }
+        return;
+    }
     if bus.kind() == CpuKind::I8065 {
         let bank = bank.unwrap_or(8);
         if let Some(info) = &bus.image {

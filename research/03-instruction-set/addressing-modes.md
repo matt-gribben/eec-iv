@@ -12,11 +12,13 @@ Every multi-mode arithmetic/logical/load instruction’s **A-operand** may use:
 | # | Name | Assembly (Ford style) | Effective address / value |
 |---|------|----------------------|---------------------------|
 | 1 | Direct | `Rb` or `RA` | Register file address (8-bit) |
-| 2 | Immediate | `#data` / `#DATA` | Constant in instruction stream |
+| 2 | Immediate | `=data` | Constant in instruction stream |
 | 3 | Indirect | `@RA` | EA = contents of word reg RA |
-| 4 | Indirect auto-increment | `[RA]+` or `(RA)+` | EA = [RA]; then RA += size |
-| 5 | Short indexed | `disp[RA]` | EA = RA + sign/zero-ext disp8 |
-| 6 | Long indexed | `DISP[RA]` | EA = RA + disp16 |
+| 4 | Indirect auto-increment | `(RA)+` | EA = [RA]; then RA += size |
+| 5 | Short indexed | `disp(RA)` | EA = RA + sign/zero-ext disp8 |
+| 6 | Long indexed | `disp(RA)` | EA = RA + disp16 |
+
+FACT (SWMAN pp. 3-8, 3-16, corrected 2026-11-28): Ford writes immediates with `=`, auto-increment as `(Base)+` and both index forms as `Offset(Base)`; the assembler picks short or long from the offset. Direct operands are plain addresses or labels (`ADCB ^2A,^B6`). The `#` and `[ ]` spellings are MCS-96 and community (SAD) usage.
 
 **B and D operands** (2nd/3rd register numbers) are **direct-only** and must name on-chip registers.
 
@@ -39,8 +41,8 @@ When opcode selects the `@/()` pair:
 
 | Second byte | Mode |
 |-------------|------|
-| **Even** | Indirect (`@RA`) or Short Indexed (`disp[RA]`) |
-| **Odd** | Indirect Auto (`[RA]+`) or Long Indexed (`DISP[RA]`) |
+| **Even** | Indirect (`@RA`) or Short Indexed (`offset(RA)`) |
+| **Odd** | Indirect Auto (`(RA)+`) or Long Indexed (`offset(RA)`) |
 
 Further: Short vs Indirect distinguished by presence of following displacement byte(s); Long vs Auto similarly.
 
@@ -140,7 +142,7 @@ LDW  R40, [R22]+    ; *R22, R22+=2
 
 ## 7. Store operand order (FACT — Ford note 16)
 
-Assembler: `STW RA, Rb` / `STB Ra, Rb` (destination address mode first in source text).
+Assembler: `STW breg, areg` / `STB breg, areg` — the data register first, the address second (FACT: SWMAN p. 3-164; corrected 2026-11-28).
 
 Machine: `[OP][A encoding][B reg]` — A is the **address** expression, B is **data source**.
 

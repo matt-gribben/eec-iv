@@ -93,7 +93,7 @@ Evidence:
 
 **Missing:** Full list of Ford Cross-Assembler directives (SECTION, BANK, HSO macros, etc.).
 
-**Blocked on:** *8061/8063 Cross-Assembler User’s Guide* (LFS not retrieved).
+**Mostly resolved 2026-11-28:** SWMAN chapter 10 lists every pseudo-op (Table 10-2, p. 10-7) and the special characters (Table 10-4); see `technical-notes.md` §8.3. Still open: the pseudo-ops' detailed semantics (scale and sign arguments of `DB`/`DW`/`EQU`, `USING`), which only the *Cross-Assembler User’s Guide* gives; it is not public (searched 2026-11-28).
 
 ### Q12. NORM unavailable on 8065?
 

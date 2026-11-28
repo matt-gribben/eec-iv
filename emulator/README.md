@@ -33,6 +33,9 @@ Speed: A9L runs at roughly **20× real time** in a release build (5M instruction
 cargo test                       # decode oracle + semantics + A9L checksum + A9L boot
 cargo build --release
 ./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 40
+# Assembler (docs/plans/assembler.md): disassemble as source, reassemble to the same bytes
+./target/release/eec-dis ../research/09-calibrations/GUFB/roms/A9L.bin 2000 100000 --asm > a9l.s
+./target/release/eec-asm a9l.s -o a9l.img --list a9l.lst
 ./target/release/eec-run ../research/09-calibrations/GUFB/roms/A9L.bin --steps 5000000
 ./target/release/eec-run <rom> --trace 200 --odd-report --no-watchdog
 # A9L KOEO self-test with a valid KAM; prints the decoded trouble codes
@@ -102,7 +105,8 @@ ROM images are Ford copyright and are **not** copied into this crate. Tests read
 | `src/session.rs` | The command layer: a `Session` (machine, plant, table cursor, inputs, output history, calibration edits, snapshots, command log) driven by `Command`s that return plain data. Every front end goes through it; a saved command log replays to the same machine |
 | `bench/` | `eec-bench`: JSON-lines CLI over the command layer, for scripts and agents (`bench/README.md`) |
 | `ui/` | GPUI front-end (`cargo run -p eec-ui`) |
-| `src/bin/eec-dis.rs`, `src/bin/eec-run.rs` | CLI tools |
+| `src/asm/` | 8061/8065 assembler, the inverse of the decoder: source in the syntax `eec-dis --asm` prints, laid out to a fixed point, written as an image or raw bytes with a listing (`docs/plans/assembler.md`) |
+| `src/bin/eec-dis.rs`, `src/bin/eec-asm.rs`, `src/bin/eec-run.rs` | CLI tools |
 | `tests/` | Oracle and semantic tests. `testdata/A9L_lst.txt` = OpenEEC SAD listing. |
 
 ## Behaviours established while building (also recorded in `research/08-emulator-notes/implementation-findings.md`)

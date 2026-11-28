@@ -1437,6 +1437,10 @@ pub struct EngineSim {
     inj_readers: Vec<InjectorReader>,
     /// The intake ports, one per fuelled cylinder.
     ports: Vec<Port>,
+    /// Reusable scratch buffer for intake events within a step (avoids per-ms allocation).
+    port_events: Vec<(u64, usize)>,
+    /// Reusable scratch buffer for camshaft edges within a step.
+    cid_buf: Vec<(u64, bool)>,
     /// The machine state and crank angle the ports were last brought up to.
     port_mark: (u64, f64),
     /// The DUCE's HLOS injector pin, which feeds every injector in HLOS (V4e).
@@ -1607,6 +1611,8 @@ impl EngineSim {
             inj_readers: vec![InjectorReader::default(); injectors],
             // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
             ports: ports_for(&cfg.io, cfg.ledger.engine().inj_cylinders.as_deref()),
+            port_events: Vec::new(),
+            cid_buf: Vec::new(),
             port_mark: (0, 0.0),
             hlos_inj: HlosInjector { seen: vec![(0, 0); injectors], ..HlosInjector::default() },
             pulse_overruns: 0,
@@ -2040,14 +2046,15 @@ impl EngineSim {
     fn schedule_crank(&mut self, cpu: &mut Cpu, now: u64, end: u64) {
         let shape = self.ignition.shape(self.ctl.signature_pip);
         let g = &self.cfg.geometry;
+        let cid_hsi = self.cfg.ledger.engine().cid_hsi;
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
-        let mut cid = Vec::new();
+        self.cid_buf.clear();
         match self.crank.begin(now, end, self.state.rpm, g, &shape, self.sps) {
             Some(w) => {
                 self.ignition.schedule(&mut self.crank, &w, g, &shape, self.ctl.faults, &mut self.ign_out);
-                if self.profile().cid_hsi.is_some() && !self.ctl.faults.cam_open {
-                    cid_edges(&mut self.cid_next, &w, self.cfg.cid_rise_deg, &mut cid);
+                if cid_hsi.is_some() && !self.ctl.faults.cam_open {
+                    cid_edges(&mut self.cid_next, &w, self.cfg.cid_rise_deg, &mut self.cid_buf);
                 } else {
                     // An open cam forgets its phase: the signal starts again at the next edge.
                     self.cid_next = None;
@@ -2056,12 +2063,12 @@ impl EngineSim {
             None => self.ignition.idle(now, end, &mut self.ign_out, self.sps),
         }
         self.apply_ignition(cpu);
-        if let Some(pin) = self.profile().cid_hsi {
+        if let Some(pin) = cid_hsi {
             // An open cam sensor rests low.
             if self.ctl.faults.cam_open && cpu.bus.periph.hsi_pins() >> pin & 1 == 1 {
                 cpu.bus.periph.schedule_hsi_edge(now, pin, false);
             }
-            for (at, level) in cid {
+            for &(at, level) in &self.cid_buf {
                 cpu.bus.periph.schedule_hsi_edge(at, pin, level);
             }
         }
@@ -2137,12 +2144,18 @@ impl EngineSim {
         // stopped, and what is left in the ports when it stops, is not tracked (as before the
         // ports). Each injector feeds its bank on the fuel side (`IoMap::inj_bank`), whatever
         // ignition geometry is fitted.
-        let held = self.cfg.ledger.clone();
-        let prof = held.engine();
         // HLOS (V4e): every injector follows the DUCE's HLOS pin instead of its own channel. On a
         // change of source the counters are attached to the new one, so pulses of the other are
         // not charged as fuel.
         let hlos = cpu.bus.duce().is_some_and(|d| d.hlos_active());
+        let (dead, isc_pin, evr_pin, boost_pin, am_pair) = {
+            let prof = self.cfg.ledger.engine();
+            let isc_pin = match prof.isc_hlos {
+                Some(p) if hlos => p,
+                _ => prof.isc,
+            };
+            (prof.injector_dead_time(self.state.vbat), isc_pin, prof.evr, prof.boost_solenoid, (prof.am1, prof.am2))
+        };
         let p = &mut cpu.bus.periph;
         self.hlos_inj.advance(now);
         if hlos != self.hlos_inj.on {
@@ -2160,7 +2173,6 @@ impl EngineSim {
         }
         // A copy of the HLOS pin while it is the source (none otherwise: the ring is 512 bytes).
         let hlos_pin = if hlos { Some((self.hlos_inj.record, self.hlos_inj.ring, self.hlos_inj.high)) } else { None };
-        let dead = prof.injector_dead_time(self.state.vbat);
         let close = (dead / 4.0 * sps).max(0.0) as u64;
         let cycle = if self.state.rpm > 0.0 { 120.0 / self.state.rpm * sps } else { f64::MAX };
         let mut open = 0;
@@ -2170,7 +2182,6 @@ impl EngineSim {
         let cfg = &self.cfg;
         let grams = |t: f64| cfg.injector_grams(t);
         let turning = self.crank.turning();
-        let mut rings: Vec<&HsoEdgeRing> = Vec::with_capacity(cfg.io.inj_hso.len());
         for (cyl, &ch) in cfg.io.inj_hso.iter().enumerate() {
             let ch = ch as usize;
             // The injector's source: its HSO channel, or the HLOS pin in HLOS.
@@ -2205,25 +2216,24 @@ impl EngineSim {
                 }
                 self.inj_readers[cyl] = InjectorReader::at(ring);
             }
-            rings.push(ring);
         }
         // The intake events since the ports were last brought up, in time order, each at the
         // state its crank angle was reached (the angle runs linearly over the step).
         let (from, theta_from) = self.port_mark;
         let theta = self.crank.angle_at(now);
         self.port_mark = (now, theta);
-        let mut events: Vec<(u64, usize)> = Vec::new();
+        self.port_events.clear();
         if turning && theta > theta_from && now > from {
             let span = (now - from) as f64 / (theta - theta_from);
             for k in 0..self.ports.len() {
                 let phase = charge_deg(&cfg.geometry, k);
                 let mut x = phase + 720.0 * (((theta_from - phase) / 720.0).floor() + 1.0);
                 while x <= theta {
-                    events.push(((from as f64 + (x - theta_from) * span).round().min(now as f64) as u64, k));
+                    self.port_events.push(((from as f64 + (x - theta_from) * span).round().min(now as f64) as u64, k));
                     x += 720.0;
                 }
             }
-            events.sort_by_key(|&(t, _)| t);
+            self.port_events.sort_by_key(|&(t, _)| t);
         }
         // The film's values for this step, at the coolant.
         let film = match &cfg.fuel_film {
@@ -2241,17 +2251,21 @@ impl EngineSim {
         let readers = &mut self.inj_readers;
         let ports = &mut self.ports;
         let mut bring = |s: usize, t: u64, ports: &mut Vec<Port>| {
-            let g = readers[s].deliver(rings[s], t, close, sps, dead, &grams);
+            let ring = match &hlos_pin {
+                Some((_, ring, _)) => ring,
+                None => &p.hso_edges[cfg.io.inj_hso[s] as usize],
+            };
+            let g = readers[s].deliver(ring, t, close, sps, dead, &grams);
             for port in ports.iter_mut().filter(|port| port.signal == s) {
                 port.flow(t, sps, film, turning);
                 port.receive(g, film);
             }
         };
-        for (t, k) in events {
+        for &(t, k) in &self.port_events {
             bring(ports[k].signal, t, ports);
             ports[k].draw(air_per_draw);
         }
-        for s in 0..rings.len() {
+        for s in 0..cfg.io.inj_hso.len() {
             bring(s, now, ports);
         }
         // A stopped crank draws nothing: the fuel and film stay in the ports (a key-on prime
@@ -2292,10 +2306,6 @@ impl EngineSim {
         // the window (0 % or 100 %). On a DUCE channel: its registers' duty (the DUCE runs the
         // waveform itself, so the commanded duty is the output's).
         // In HLOS the DUCE drives the valve itself where the strategy names that output.
-        let isc_pin = match prof.isc_hlos {
-            Some(p) if hlos => p,
-            _ => prof.isc,
-        };
         let isc = match isc_pin {
             Pin::Lso(b) => duty(b, &mut self.lso_high),
             Pin::Hso(ch) => p.hso_edges.get(ch as usize).map_or(0.0, |ring| {
@@ -2306,7 +2316,7 @@ impl EngineSim {
             Pin::Dev { addr, ch } => Pin::device_duty(&cpu.bus, addr, ch),
             _ => 0.0,
         };
-        let evr = match prof.evr {
+        let evr = match evr_pin {
             Some(Pin::Lso(b)) => duty(b, &mut self.lso_high),
             Some(Pin::Dco(n)) => Pin::duce_duty(&cpu.bus, n),
             _ => 0.0,
@@ -2315,7 +2325,7 @@ impl EngineSim {
         // beside ISC and EVR, before the totals clear), an HSO channel's high time in the step
         // from its edges, a DUCE channel's duty.
         // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
-        self.out.boost_duty = prof.boost_solenoid.map(|pin| match pin {
+        self.out.boost_duty = boost_pin.map(|pin| match pin {
             Pin::Lso(b) => (self.lso_high[b as usize] as f64 / STEP_STATES as f64).min(1.0),
             Pin::Hso(ch) => cpu.bus.periph.hso_edges.get(ch as usize).map_or(0.0, |ring| ring.high_between(now.saturating_sub(STEP_STATES), now).0 as f64 / STEP_STATES as f64),
             Pin::Dco(n) => Pin::duce_duty(&cpu.bus, n),
@@ -2325,7 +2335,7 @@ impl EngineSim {
         self.out.isc_duty += (isc - self.out.isc_duty) * k;
         self.out.evr_duty += (evr - self.out.evr_duty) * k;
         // Thermactor air: both AM pins on, wherever the profile puts them; none without the pair.
-        self.am_on = match (prof.am1, prof.am2) {
+        self.am_on = match am_pair {
             (Some(a), Some(b)) => a.output_on(lso, bidi, &cpu.bus) && b.output_on(lso, bidi, &cpu.bus),
             _ => false,
         };
@@ -2481,11 +2491,15 @@ impl EngineSim {
         let any_recent = (0.1 * sps).max(1.5 * cycle_states / n_cyl as f64) as u64;
         let fired = self.cyl_spark.iter().flatten().filter(|&&(t, _)| now.saturating_sub(t) < fresh).count();
         let m = (n_cyl / 4).clamp(1, RECENT_SPARKS);
-        let recent: Vec<(u64, f64)> = self.recent_sparks.iter().rev().take(m).copied().collect();
-        let f_spark = match recent.first() {
+        let f_spark = match self.recent_sparks.back() {
             Some(&(t, _)) if now.saturating_sub(t) < any_recent => {
-                let f: f64 = recent.iter().map(|&(_, a)| (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0)).sum::<f64>() / recent.len() as f64;
-                f * fired as f64 / n_cyl as f64
+                let mut sum = 0.0;
+                let mut count = 0usize;
+                for &(_, a) in self.recent_sparks.iter().rev().take(m) {
+                    sum += (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0);
+                    count += 1;
+                }
+                (sum / count as f64) * fired as f64 / n_cyl as f64
             }
             _ => 0.0,
         };
@@ -2522,9 +2536,9 @@ impl EngineSim {
             // An automatic (automatics plan §2): the lever and the module's solenoids pick the
             // range, the converter and its lock-up clutch couple the engine to the gearbox, and
             // the car is driven through the ratio the gearbox runs at.
-            let car = cfg.vehicle.clone();
+            let car = cfg.vehicle.as_deref();
             let rad = std::f64::consts::PI / 30.0;
-            let (fd, radius, eff) = car.as_ref().map_or((1.0, 1.0, 1.0), |v| (v.final_drive, v.wheel_radius_m, v.driveline_efficiency));
+            let (fd, radius, eff) = car.map_or((1.0, 1.0, 1.0), |v| (v.final_drive, v.wheel_radius_m, v.driveline_efficiency));
             gb.lever = ctl.lever.unwrap_or(gb.def.default_lever).min(gb.def.lever.len().saturating_sub(1));
             gb.output_rpm = self.speed_ms / radius * fd / rad;
             gb.select(ctl.throttle, dt);
@@ -2547,11 +2561,11 @@ impl EngineSim {
             // Rolling resistance and the brake hold a standing car as well as slowing a moving
             // one (static friction): a car stopped in gear stays stopped against the converter's
             // creep while the brake holds it.
-            let resist = car.as_ref().map_or(0.0, |car| 0.5 * 1.2 * car.cda_m2 * v * v + car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9);
+            let resist = car.map_or(0.0, |car| 0.5 * 1.2 * car.cda_m2 * v * v + car.crr * car.mass_kg * 9.81 + ctl.brake.clamp(0.0, 1.0) * car.mass_kg * 9.81 * 0.9);
             // The car as the turbine sees it: its mass through the ratio and the driveline's
             // efficiency, and the road's load; an output that cannot turn (on rollers, or a car
             // held standing) is seen as infinitely heavy.
-            let (out_inertia, out_load) = match &car {
+            let (out_inertia, out_load) = match car {
                 _ if ctl.hold_speed => (f64::INFINITY, 0.0),
                 Some(car) if drives => (car.mass_kg * radius * radius / (total * total * eff), resist * radius / (total * eff)),
                 _ => (f64::INFINITY, 0.0),
@@ -2570,7 +2584,7 @@ impl EngineSim {
                 if ctl.hold_speed {
                     // Rollers: the road speed is the dyno's.
                     self.speed_ms = ctl.mph.max(0.0) / 2.23694;
-                } else if let Some(car) = &car {
+                } else if let Some(car) = car {
                     if gb.range == crate::gearbox::Range::Park {
                         // The pawl locks the output shaft, and through it the driven wheels: a
                         // moving car skids to a stand on them (sliding friction times the weight
@@ -2604,8 +2618,8 @@ impl EngineSim {
         } else {
             // The vehicle's gear (neutral past its last gear, or with no vehicle).
             let ratio = cfg.drive_ratio(ctl.gear).unwrap_or(0.0);
-            let car = cfg.vehicle.clone();
-            let wheel_radius = car.as_ref().map_or(1.0, |v| v.wheel_radius_m);
+            let car = cfg.vehicle.as_deref();
+            let wheel_radius = car.map_or(1.0, |v| v.wheel_radius_m);
             // The driver's clutch: slips on take-off to keep the engine above ~900 RPM, then engages.
             // Cranking, the clutch is held down (INFERENCE: as the clutch interlock asks).
             if ratio == 0.0 || !free || s.mode == EngineMode::Crank {
@@ -2628,7 +2642,7 @@ impl EngineSim {
                 }
                 // Vehicle: clutch torque through the gearbox against drag, rolling and the brake. With
                 // no vehicle the car stands still.
-                if let Some(car) = &car {
+                if let Some(car) = car {
                     let v = self.speed_ms;
                     let drive = t_clutch * ratio * car.driveline_efficiency / car.wheel_radius_m;
                     let moving = v > 0.05;
@@ -2746,47 +2760,53 @@ impl EngineSim {
             },
             None => None,
         };
-        // Each input's counts, then put on its A/D or converter channel.
-        let mut put: Vec<(AnalogIn, u16)> = Vec::with_capacity(16);
+        // Each input's counts, then put on its A/D or converter channel (stack buffer: zero heap
+        // allocation per 1 ms step).
+        let mut put = [(AnalogIn::Ad(0), 0u16); 24];
+        let mut put_len = 0usize;
+        let mut push = |input: AnalogIn, counts: u16| {
+            put[put_len] = (input, counts);
+            put_len += 1;
+        };
         if let (Some(c), Some(v)) = (ch.tar, inp.tar_counts) {
-            put.push((AnalogIn::Ad(c), v));
+            push(AnalogIn::Ad(c), v);
         }
         if let (Some(c), Some(v)) = (ch.vcal, inp.vcal_counts) {
-            put.push((AnalogIn::Ad(c), v));
+            push(AnalogIn::Ad(c), v);
         }
         if let (Some(c), Some(per)) = (ch.vpwr, inp.vpwr_volts_per_count) {
-            put.push((c, (s.vbat / per).round().clamp(0.0, c.max_counts() as f64) as u16));
+            push(c, (s.vbat / per).round().clamp(0.0, c.max_counts() as f64) as u16);
         }
         if let (Some(c), Some(v)) = (ch.sccs, inp.sccs_counts) {
-            put.push((AnalogIn::Ad(c), v));
+            push(AnalogIn::Ad(c), v);
         }
-        put.push((ch.maf, prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit)));
-        let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot - c.tp_closed) as f64;
-        put.push((ch.tp, tp.round() as u16));
-        put.push((ch.ect, prof.thermistor_counts(f_from_c(s.ect_c))));
+        push(ch.maf, prof.maf_counts(s.airflow_kgh / c.maf_kgh_per_unit));
+        let tp = c.tp_closed as f64 + self.ctl.throttle.clamp(0.0, 1.0) * (c.tp_wot as f64 - c.tp_closed as f64);
+        push(ch.tp, tp.round().max(0.0) as u16);
+        push(ch.ect, prof.thermistor_counts(f_from_c(s.ect_c)));
         // ACT: the inlet air, or the charge air on a turbo whose sensor sits after the
         // intercooler (`[boost] act_at = "charge_air"`).
         let act_c = match (&self.charged, &self.out.boost) {
             (Some(ChargedParts::Turbo { act_charge: true, .. }), Some(b)) => b.charge_c,
             _ => s.act_c,
         };
-        put.push((ch.act, prof.thermistor_counts(f_from_c(act_c))));
+        push(ch.act, prof.thermistor_counts(f_from_c(act_c)));
         // NDS: neutral or clutch pressed, or in gear.
         let in_gear = match &self.gearbox {
             Some(gb) => gb.range.drives(),
             None => self.ctl.gear > 0 && (self.ctl.hold_rpm || s.clutch > 0.5),
         };
         if let (Some(n), Some(neutral), Some(gear)) = (ch.nds, inp.nds_neutral_counts, inp.nds_in_gear_counts) {
-            put.push((AnalogIn::Ad(n), if in_gear { gear } else { neutral }));
+            push(AnalogIn::Ad(n), if in_gear { gear } else { neutral });
         }
-        put.push((ch.ego1, inp.ego_counts_for(s.ego_v.bank_or_last(0), c.ego_inverted, ch.ego1)));
+        push(ch.ego1, inp.ego_counts_for(s.ego_v.bank_or_last(0), c.ego_inverted, ch.ego1));
         if let Some(e2) = ch.ego2 {
-            put.push((e2, inp.ego_counts_for(s.ego_v.bank_or_last(1), c.ego_inverted, e2)));
+            push(e2, inp.ego_counts_for(s.ego_v.bank_or_last(1), c.ego_inverted, e2));
         }
         // The downstream sensors (V4g), through the same input network.
         for (input, bank) in [(ch.ego3, 0), (ch.ego4, 1)] {
             if let Some(e) = input {
-                put.push((e, inp.ego_counts_for(s.ego_post_v.bank_or_last(bank), c.ego_inverted, e)));
+                push(e, inp.ego_counts_for(s.ego_post_v.bank_or_last(bank), c.ego_inverted, e));
             }
         }
         // VET1's and T4J1's ad4 carries EGO2 and the fuel-pump monitor: the band test (T4J1
@@ -2797,13 +2817,13 @@ impl EngineSim {
         // board's network is hardware, UNKNOWN; the engine is stopped then, so the HEGO bit the
         // line also carries is not read).
         if let Some((channel, level)) = fpm_level {
-            put.push((AnalogIn::Ad(channel), level));
+            push(AnalogIn::Ad(channel), level);
         }
         // EVP: closed-valve position, rising with EGR vacuum duty once the valve cracks open.
         // INFERENCE (research engine-sim-a9l.md §8.3; KOER wants a rise of more than 80 counts as
         // the duty ramps).
         if let Some(e) = ch.evp {
-            put.push((AnalogIn::Ad(e), self.evp_counts()));
+            push(AnalogIn::Ad(e), self.evp_counts());
         }
         // An automatic's range sensor and fluid temperature, through the module's networks
         // (`[plant.transmission]`).
@@ -2817,12 +2837,12 @@ impl EngineSim {
             };
             if let (Some(input), Some(pull), Some(ladder)) = (pins.range.filter(|&i| driven(i)), tr.range_pull_up_ohm, gb.def.range_resistance_ohm.as_ref()) {
                 if let Some(&ohms) = ladder.get(gb.lever) {
-                    put.push((input, tr.divider_counts_at(ohms, pull, input)));
+                    push(input, tr.divider_counts_at(ohms, pull, input));
                 }
             }
             if let (Some(input), Some(pull), Some(t)) = (pins.tft.filter(|&i| driven(i)), tr.tft_pull_up_ohm, gb.def.tft.as_ref()) {
                 let ohms = crate::ledger::TransmissionInputs::with_pull_down(t.curve.eval_log(gb.tft_c + 273.15), tr.tft_pull_down_ohm);
-                put.push((input, tr.divider_counts_at(ohms, pull, input)));
+                push(input, tr.divider_counts_at(ohms, pull, input));
             }
             // A variable-force solenoid's sense feedback: battery less the drop its current makes
             // across its coil, through the module's divider.
@@ -2835,7 +2855,7 @@ impl EngineSim {
                         crate::ledger::PinReading::Hz(_) => 0.0,
                     };
                     let volts = gain * (s.vbat - command * amps * ohms).max(0.0);
-                    put.push((input, crate::ledger::TransmissionInputs::volts_counts(volts, input)));
+                    push(input, crate::ledger::TransmissionInputs::volts_counts(volts, input));
                 }
             }
         }
@@ -2846,11 +2866,11 @@ impl EngineSim {
                 AnalogIn::Ext(n) => prof.driven_ext >> n & 1 == 1,
             };
             if driven {
-                put.push((input, crate::ledger::TransmissionInputs::volts_counts(curve.eval(self.purge.flow), input)));
+                push(input, crate::ledger::TransmissionInputs::volts_counts(curve.eval(self.purge.flow), input));
             }
         }
         let vss = prof.vss_hsi;
-        for (input, counts) in put {
+        for &(input, counts) in &put[..put_len] {
             input.put(cpu, counts);
         }
         // Held inputs (V4g, `[plant.inputs] held` and `held_running`): a level with no traced law,
