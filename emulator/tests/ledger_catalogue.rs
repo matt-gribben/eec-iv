@@ -235,9 +235,9 @@ fn catalogue_ledgers_load() {
             None => String::new(),
         };
         assert_eq!(reg.list_with(c), want, "{c}");
-        // Definition, Pats (V4d), Hlos (V4e) and Obd (V4f) are declared by EEC-V ledgers ANY1 does
-        // not cover.
-        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos | Capability::Obd) {
+        // Definition, Pats (V4d), Hlos (V4e), Obd (V4f) and Scan (scan-tool SC3) are declared by
+        // EEC-V ledgers ANY1 does not cover.
+        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos | Capability::Obd | Capability::Scan) {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }

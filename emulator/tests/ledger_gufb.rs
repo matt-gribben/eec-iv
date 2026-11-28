@@ -823,7 +823,7 @@ fn file_value_is_the_tree() {
         keys,
         [
             "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test",
-            "bench", "plant", "phase"
+            "bench", "plant", "phase", "codes"
         ]
     );
     let table = v.get("table").unwrap();

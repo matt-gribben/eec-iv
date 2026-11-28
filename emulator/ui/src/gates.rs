@@ -366,7 +366,7 @@ mod tests {
         none.load(spin_rom()).unwrap();
         let rows = view(&none);
         assert_eq!(rows[..4], [("Strategy", NO_VALUE.into()), ("Vehicle", NO_VALUE.into()), ("Ledger", NO_VALUE.into()), ("Library", "0".into())]);
-        assert_eq!(caps(&rows), "---------");
+        assert_eq!(caps(&rows), "----------");
     }
 
     /// An EEC-V image opened by its own path with the library matches its ledger (the groups are
