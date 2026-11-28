@@ -1,6 +1,6 @@
 # Plan: an 8061/8065 assembler (`eec-asm`)
 
-Written 2026-11-28. Status: A0-A4 built on `claude/intelligent-heisenberg-75ba8u`; A5 open.
+Written 2026-11-28. Status: A0-A4 built on `claude/intelligent-heisenberg-75ba8u` and merged to `main` 2026-11-28; A5 open.
 
 ## 1. Why
 

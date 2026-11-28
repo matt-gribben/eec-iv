@@ -61,7 +61,7 @@ Everything below is on `main`, except where marked.
      the engine file (a named stand-in where the file says UNKNOWN).
   `engine_natural` pins a Linux and a macOS hash per run (2026-11-27); the macOS ones are not
   recorded yet: the test fails on a Mac once, printing the three values to paste beside the Linux ones.
-- **Assembler A0-A4: built 2026-11-28** on `claude/intelligent-heisenberg-75ba8u`
+- **Assembler A0-A4: done** (built on `claude/intelligent-heisenberg-75ba8u`, merged to `main` 2026-11-28)
   (`assembler.md`): `src/asm/`, `eec-asm`, `eec-dis --asm`. Every decodable form of both CPUs
   round-trips byte for byte, as do A9L, P3M, all four banks of NGIC9 and the `sfr-0x100` program;
   assembled programs run on both cores. Ford's own syntax was found in the Software Manual (ch. 3
