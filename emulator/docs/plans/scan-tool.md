@@ -196,7 +196,7 @@ physical = { v = [19], label = "FACT", src = "r3-obd-runs.md run 6" }   # modes 
 - No node address in the section: the tool reads it from the first answer. The functional
   request and answer addresses and the tester's address are the protocol's (already constants in
   `scp.rs`), with an optional override key if a strategy is found to differ.
-- `ledger-format.md` gets a §4.20 for it and a §6.1 row; `CONSUMERS` gets `Capability::Scan` with
+- `ledger-format.md` gets a section for it (built as §4.22, §4.20 being taken) and a §6.1 row; `CONSUMERS` gets `Capability::Scan` with
   its sites, held by `consumers_match_the_gate_sites`.
 - **The J1979 PID table is a definitions file,** `emulator/definitions/obd/j1979-pids.toml`: PID,
   name, bytes, scale, offset, unit, bit names, each row with its `src`. It is a standard's data,
@@ -443,3 +443,15 @@ log on each link; the unpowered state.
   SCP tool on RUTH idling and a DCL tool on X1L and ZA0 plug in and out with no reset or power-on
   and the engine still idling; RUTH closes a silent tester's session 5.9-6.6 s after the last
   0x3F (run 10: 6.18 s); a strategy with no DCL has no CART; the key-off and frame-time cases.
+- **SC3 done.** `[scan]` (ledger-format §4.22) and capability `scan`; RUTH's section from the
+  SC0 runs (modes 01, 02, 03, 04, 07; physical 03, 13, 31-33, 3F, B1). `definitions/obd/
+  j1979-pids.toml` (PIDs 00-20 with their J1979 pages) read by `src/obd.rs` (bounded; a PID with
+  no row shows raw). `src/scan_scp.rs`: the J1979 reader on the SCP bus (the maps, then each
+  PID; P2 = 100 ms), polled after every slot of the session's run as the DCL task is.
+  `ScanRequest::Live` once or repeating on SCP and DCL (`[dcl.pids]`; the DCL task restarts
+  itself when repeating), `Session::scan_live` the latest values. `[scan.pids]` (Ford's own
+  PIDs) is left for when one is traced: none is yet. `tests/scan_live.rs`: RUTH at a warm idle
+  answers every PID its map offers, each decodes, and speed, coolant and air flow agree with the
+  dashboard and the plant; 0B gets no answer; a repeating list re-reads until stopped; on X1L
+  and ZA0 the DCL live values equal `dcl_pids`'; the PID file against SCP-1's hand decodes and
+  its refusals. `tests/ledger_scan.rs`: RUTH's section, and a refusal per rule.

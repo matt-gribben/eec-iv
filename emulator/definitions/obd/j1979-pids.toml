@@ -1,0 +1,229 @@
+# SAE J1979 (APR2002) service $01 / $02 parameter IDs: what a scan tool shows for each PID a
+# module answers. A standard's data, not a strategy's: every row is FACT for the standard and
+# cites the page of `research/10-sources/sae-j1979-apr2002.pdf` (printed page in brackets). A
+# strategy's own answers are confirmed in its ledger research (RUTH: research/06-diagnostics/
+# scan-tool-links.md section 2.4, run SCP-1). A PID with no row here is shown as its raw bytes.
+#
+# Each PID lists its fields, read from the answer's data bytes (A = byte 0):
+#   value: bytes [at, at + len) big-endian, times `scale`, plus `offset`, in `unit`; `mask`
+#          keeps those bits of the raw value first.
+#   bits:  byte `at`, named bits (bit 7 first; "" = reserved).
+#   state: byte `at`, one named value per state (`states` = [[value, name], ...]).
+# Units are SI as J1979 gives them; a front end converts for display.
+
+[file]
+schema = "obd-pids"
+source = "SAE J1979 APR2002, Appendix B (PIDs) and A (supported-PID maps)"
+
+[pid."00"]
+name   = "PIDs supported 01-20"
+bytes  = 4
+fields = [{ kind = "map", at = 0, len = 4 }]
+src    = "Table A1, PDF 60 (23.84): A bit 7 = PID 01 ... D bit 0 = PID 20"
+
+[pid."01"]
+name   = "Monitor status since codes cleared"
+bytes  = 4
+fields = [
+  { kind = "bits", name = "Check engine lamp", at = 0, bits = ["MIL on", "", "", "", "", "", "", ""] },
+  { kind = "value", name = "Emission codes stored", at = 0, len = 1, mask = 127, scale = 1, offset = 0, unit = "" },
+  { kind = "bits", name = "Continuous monitors", at = 1, bits = ["", "Comprehensive components incomplete", "Fuel system incomplete", "Misfire incomplete", "", "Comprehensive components supported", "Fuel system supported", "Misfire supported"] },
+  { kind = "bits", name = "Monitors supported", at = 2, bits = ["EGR", "O2 sensor heater", "O2 sensor", "A/C refrigerant", "Secondary air", "Evaporative system", "Heated catalyst", "Catalyst"] },
+  { kind = "bits", name = "Monitors incomplete", at = 3, bits = ["EGR", "O2 sensor heater", "O2 sensor", "A/C refrigerant", "Secondary air", "Evaporative system", "Heated catalyst", "Catalyst"] },
+]
+src    = "Tables B2 and B3, PDF 61-62 (23.85-23.86)"
+
+[pid."02"]
+name   = "Code that stored the freeze frame"
+bytes  = 2
+fields = [{ kind = "code", name = "Code", at = 0 }]
+src    = "Table B4, PDF 62 (23.86): $0000 = no freeze frame"
+
+[pid."03"]
+name   = "Fuel system status"
+bytes  = 2
+fields = [
+  { kind = "state", name = "Fuel system 1", at = 0, states = [[1, "Open loop, conditions not met"], [2, "Closed loop"], [4, "Open loop, driving conditions"], [8, "Open loop, fault"], [16, "Closed loop, O2 sensor fault"]] },
+  { kind = "state", name = "Fuel system 2", at = 1, states = [[1, "Open loop, conditions not met"], [2, "Closed loop"], [4, "Open loop, driving conditions"], [8, "Open loop, fault"], [16, "Closed loop, O2 sensor fault"]] },
+]
+src    = "Table B5, PDF 62 (23.86)"
+
+[pid."04"]
+name   = "Calculated load"
+bytes  = 1
+fields = [{ kind = "value", name = "Calculated load", at = 0, len = 1, scale = 0.392156862745098, offset = 0, unit = "%" }]
+src    = "Table B6, PDF 63 (23.87): A x 100 / 255"
+
+[pid."05"]
+name   = "Coolant temperature"
+bytes  = 1
+fields = [{ kind = "value", name = "Coolant temperature", at = 0, len = 1, scale = 1, offset = -40, unit = "°C" }]
+src    = "Table B6, PDF 63 (23.87): A - 40"
+
+[pid."06"]
+name   = "Short term fuel trim, bank 1"
+bytes  = 1
+fields = [{ kind = "value", name = "Short term fuel trim, bank 1", at = 0, len = 1, scale = 0.78125, offset = -100, unit = "%" }]
+src    = "Table B7, PDF 63 (23.87): (A - 128) x 100 / 128"
+
+[pid."07"]
+name   = "Long term fuel trim, bank 1"
+bytes  = 1
+fields = [{ kind = "value", name = "Long term fuel trim, bank 1", at = 0, len = 1, scale = 0.78125, offset = -100, unit = "%" }]
+src    = "Table B7, PDF 63 (23.87)"
+
+[pid."08"]
+name   = "Short term fuel trim, bank 2"
+bytes  = 1
+fields = [{ kind = "value", name = "Short term fuel trim, bank 2", at = 0, len = 1, scale = 0.78125, offset = -100, unit = "%" }]
+src    = "Table B7, PDF 63 (23.87)"
+
+[pid."09"]
+name   = "Long term fuel trim, bank 2"
+bytes  = 1
+fields = [{ kind = "value", name = "Long term fuel trim, bank 2", at = 0, len = 1, scale = 0.78125, offset = -100, unit = "%" }]
+src    = "Table B7, PDF 63 (23.87)"
+
+[pid."0A"]
+name   = "Fuel pressure"
+bytes  = 1
+fields = [{ kind = "value", name = "Fuel pressure", at = 0, len = 1, scale = 3, offset = 0, unit = "kPa" }]
+src    = "Table B8, PDF 64 (23.88): A x 3, gauge"
+
+[pid."0B"]
+name   = "Intake manifold pressure"
+bytes  = 1
+fields = [{ kind = "value", name = "Intake manifold pressure", at = 0, len = 1, scale = 1, offset = 0, unit = "kPa" }]
+src    = "Table B8, PDF 64 (23.88): A, absolute"
+
+[pid."0C"]
+name   = "Engine speed"
+bytes  = 2
+fields = [{ kind = "value", name = "Engine speed", at = 0, len = 2, scale = 0.25, offset = 0, unit = "rpm" }]
+src    = "Table B8, PDF 64 (23.88): (256 A + B) / 4"
+
+[pid."0D"]
+name   = "Vehicle speed"
+bytes  = 1
+fields = [{ kind = "value", name = "Vehicle speed", at = 0, len = 1, scale = 1, offset = 0, unit = "km/h" }]
+src    = "Table B8, PDF 64 (23.88)"
+
+[pid."0E"]
+name   = "Spark advance, cylinder 1"
+bytes  = 1
+fields = [{ kind = "value", name = "Spark advance, cylinder 1", at = 0, len = 1, scale = 0.5, offset = -64, unit = "°" }]
+src    = "Table B8, PDF 64 (23.88): A / 2 - 64"
+
+[pid."0F"]
+name   = "Intake air temperature"
+bytes  = 1
+fields = [{ kind = "value", name = "Intake air temperature", at = 0, len = 1, scale = 1, offset = -40, unit = "°C" }]
+src    = "Table B8, PDF 64 (23.88): A - 40"
+
+[pid."10"]
+name   = "Air flow rate"
+bytes  = 2
+fields = [{ kind = "value", name = "Air flow rate", at = 0, len = 2, scale = 0.01, offset = 0, unit = "g/s" }]
+src    = "Table B8, PDF 64 (23.88): (256 A + B) / 100"
+
+[pid."11"]
+name   = "Throttle position"
+bytes  = 1
+fields = [{ kind = "value", name = "Throttle position", at = 0, len = 1, scale = 0.392156862745098, offset = 0, unit = "%" }]
+src    = "Table B8, PDF 64 (23.88): A x 100 / 255, absolute"
+
+[pid."12"]
+name   = "Secondary air commanded"
+bytes  = 1
+fields = [{ kind = "state", name = "Secondary air commanded", at = 0, states = [[1, "Upstream of the first catalyst"], [2, "Downstream of the first catalyst"], [4, "Atmosphere or off"]] }]
+src    = "Table B9, PDF 64 (23.88)"
+
+[pid."13"]
+name   = "O2 sensors present"
+bytes  = 1
+fields = [{ kind = "bits", name = "O2 sensors present", at = 0, bits = ["Bank 2 sensor 4", "Bank 2 sensor 3", "Bank 2 sensor 2", "Bank 2 sensor 1", "Bank 1 sensor 4", "Bank 1 sensor 3", "Bank 1 sensor 2", "Bank 1 sensor 1"] }]
+src    = "Table B10, PDF 64 (23.88)"
+
+[pid."14"]
+name   = "O2 sensor, bank 1 sensor 1"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 1 sensor 1", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89): A x 0.005 V; (B - 128) x 100 / 128 %, $FF = not used in trim"
+
+[pid."15"]
+name   = "O2 sensor, bank 1 sensor 2"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 1 sensor 2", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."16"]
+name   = "O2 sensor, bank 1 sensor 3"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 1 sensor 3", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."17"]
+name   = "O2 sensor, bank 1 sensor 4"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 1 sensor 4", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."18"]
+name   = "O2 sensor, bank 2 sensor 1"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 2 sensor 1", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."19"]
+name   = "O2 sensor, bank 2 sensor 2"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 2 sensor 2", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."1A"]
+name   = "O2 sensor, bank 2 sensor 3"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 2 sensor 3", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."1B"]
+name   = "O2 sensor, bank 2 sensor 4"
+bytes  = 2
+fields = [
+  { kind = "value", name = "O2 sensor, bank 2 sensor 4", at = 0, len = 1, scale = 0.005, offset = 0, unit = "V" },
+  { kind = "value", name = "Its short term fuel trim", at = 1, len = 1, scale = 0.78125, offset = -100, unit = "%", none = 255 },
+]
+src    = "Table B11, PDF 65 (23.89)"
+
+[pid."1C"]
+name   = "OBD requirements met"
+bytes  = 1
+fields = [{ kind = "state", name = "OBD requirements met", at = 0, states = [[1, "OBD II (CARB)"], [2, "OBD (EPA)"], [3, "OBD and OBD II"], [4, "OBD I"], [5, "Not OBD compliant"], [6, "EOBD"], [7, "EOBD and OBD II"], [8, "EOBD and OBD"], [9, "EOBD, OBD and OBD II"], [10, "JOBD"], [11, "JOBD and OBD II"], [12, "JOBD and EOBD"], [13, "JOBD, EOBD and OBD II"]] }]
+src    = "Table B13, PDF 66 (23.90)"
+
+[pid."20"]
+name   = "PIDs supported 21-40"
+bytes  = 4
+fields = [{ kind = "map", at = 0, len = 4 }]
+src    = "Table A1, PDF 60 (23.84)"

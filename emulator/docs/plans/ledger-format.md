@@ -1543,6 +1543,23 @@ response keeps its keys.
 
 ---
 
+### 4.22 `[scan]` (Form B): what a scan tool may ask on the bus (scan-tool plan SC3, 2026-11-28)
+
+The requests a strategy answers on the machine's bus controller, each with the run behind it,
+for the scan tool (`session/scan.rs`). Capability `scan`; the section is checked whether or not
+the capability is declared.
+
+| Key | Form | Meaning |
+|---|---|---|
+| `bus` | plain string | `"scp"`: the `[machine.scp]` bus controller. Refused without `[machine.scp]` |
+| `protocol` | labelled string | The framing the reader uses: `"j1979-pwm"` (SAE J1979 on J1850 PWM: functional requests to 0x6A, answers on 0x6B, P2 = 100 ms) |
+| `pid_file` | labelled string | The PID file the answers are read with: `emulator/definitions/obd/<pid_file>.toml` (schema `obd-pids`), found beside the ledger or the working folder as the engine files are |
+| `modes` | labelled list, 1-15 | The functional modes the strategy answers, each with a run (`src`); a mode in the dispatch with no run is left out |
+| `physical` | labelled list, 1-255, optional | The physical modes asked of the module's own node, each with a run |
+
+The node address comes from the answers, not the ledger. Unknown keys are refused. RUTH's
+section: `research/06-diagnostics/scan-tool-links.md` §2-§4.
+
 ## 5. Identity and matching
 
 ### 5.1 Matching an image to a ledger
@@ -1678,6 +1695,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `pats` | `[profile.pats]` (§4.12): a `route`; `immobilised` for `state`, `switch` and `module`; `switch` and `off` for `switch`; `query`, `ok` and `[machine.scp]` for `module`; `[machine] pats_state` exactly for `state` | V4d: the route, the PATS lamp and the key's transponder input | no route applied | `No immobiliser profile for this strategy` |
 | `obd` | `[self_test] code_table` and `stored_codes` (with `stored_layout`, `code_format`; §4.14) | V4f: session `stored_codes` (eec-bench too) and the Codes section's Stored row; the CHECK ENGINE lamp where `mil` names one (RUTH R8); not the self-test profile: an EEC-V strategy declares it without one | no Stored row, `stored_codes` refused | `No stored-code table for this strategy` |
 | `hlos` | the DUCE and HLOS window in the machine's map (the default map has it; an `mmio` map must keep it) | V4e: the HLOS lamps (Vehicle header and Dashboard) and the "HLOS writes stopped" fault (session `stop_hlos_writes`, routine `fault hlos-writes on|off`, eec-bench, the Vehicle switch). The plant's limp-home idle and pulse width are the DUCE's own and need no capability | no HLOS lamp, no fault | `No limp-home profile for this strategy` |
+| `scan` | `[scan]` (§4.22) and `[machine.scp]` | scan-tool SC3: the scan tool's live data on the bus (session `scan_links`, `scan_start`, `scan_live`), decoded with the PID file | the SCP link's live data refused | `No scan profile for this strategy` |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 
 Notes:

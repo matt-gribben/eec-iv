@@ -224,6 +224,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("id.OBD", "OBD\nStored trouble codes, read from the strategy's own code table in RAM."),
     // research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md §3 (HLOS values)
     ("id.HLOS", "HLOS\nHardware limp-home: the idle and fuel the DUCE keeps up when the processor stops writing it."),
+    ("id.Scan", "Scan\nThe requests a scan tool can make on the bus."),
     // emulator/ui/src/menus.rs (File)
     ("menu.Add Library Folder…", "Add library folder\nA folder of strategy files: the app reads them now and at every start."),
     ("menu.Library Folders", "Library folders\nThe folders of strategy files the app reads. Choose one to stop reading it."),
@@ -1435,6 +1436,7 @@ mod tests {
         ("identity card", "PATS", "id.PATS"),
         ("identity card", "OBD", "id.OBD"),
         ("identity card", "HLOS", "id.HLOS"),
+        ("identity card", "Scan", "id.Scan"),
         ("status bar", "No ROM", "run.No ROM"),
         ("status bar", "Running", "run.Running"),
         ("status bar", "Paused", "run.Paused"),

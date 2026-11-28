@@ -57,10 +57,12 @@ pub enum Capability {
     Obd,
     /// The DUCE's limp-home outputs (an 8065 machine with the DUCE and HLOS window).
     Hlos,
+    /// What a scan tool may ask on the machine's bus (`[scan]`, scan-tool plan SC3).
+    Scan,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 13] = [
+    pub const ALL: [Capability; 14] = [
         Capability::Definition,
         Capability::Cal,
         Capability::Labels,
@@ -74,6 +76,7 @@ impl Capability {
         Capability::Pats,
         Capability::Obd,
         Capability::Hlos,
+        Capability::Scan,
     ];
 
     pub fn name(self) -> &'static str {
@@ -91,6 +94,7 @@ impl Capability {
             Capability::Pats => "pats",
             Capability::Obd => "obd",
             Capability::Hlos => "hlos",
+            Capability::Scan => "scan",
         }
     }
 
@@ -141,6 +145,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session dcl_frames",
             "session scan_links",
             "session scan_start",
+            "session scan_live",
             "session CART on the board",
         ],
     ),
@@ -150,6 +155,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Pats, &["session pats route", "ui PATS lamp", "ui key transponder"]),
     (Capability::Obd, &["session stored_codes", "ui stored codes", "ui CHECK ENGINE lamp"]),
     (Capability::Hlos, &["session stop_hlos_writes", "ui HLOS lamp", "ui HLOS writes stopped"]),
+    (Capability::Scan, &["session scan_links", "session scan_start", "session scan_live"]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
@@ -1897,6 +1903,27 @@ pub struct Profile {
     /// any output the module drives (RUTH's is a device bit). The STO strategies' LSO lamp is
     /// also [`SelfTestProfile::mil_bit`].
     pub mil: Option<Pin>,
+    /// What a scan tool may ask on the bus (`Capability::Scan`).
+    pub scan: Option<ScanProfile>,
+}
+
+/// What a scan tool may ask on the machine's bus (`[scan]`, §4.20; scan-tool plan SC3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScanProfile {
+    pub protocol: ScanProtocol,
+    /// The PID file the answers are read with: `definitions/obd/<pid_file>.toml`.
+    pub pid_file: String,
+    /// The functional modes the strategy answers, each with its run.
+    pub modes: Vec<u8>,
+    /// The physical modes (asked of the module's own node), each with its run.
+    pub physical: Vec<u8>,
+}
+
+/// The request and answer framing a scan tool uses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScanProtocol {
+    /// SAE J1979 on J1850 PWM: functional requests to 0x6A, answers on 0x6B.
+    J1979Pwm,
 }
 
 /// Where a strategy keeps its stored trouble codes (`Capability::Obd`, EEC-V V4f): its code
@@ -3588,6 +3615,7 @@ pub fn profile_noun(c: Capability) -> &'static str {
         Capability::Pats => "an immobiliser",
         Capability::Obd => "a stored-code",
         Capability::Hlos => "a limp-home",
+        Capability::Scan => "a scan",
     }
 }
 
@@ -3610,10 +3638,14 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 23] = [
+const TOP_SECTIONS: [&str; 24] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase", "dcl", "machine",
+    "plant", "phase", "dcl", "machine", "scan",
 ];
+/// The keys of `[scan]` (§4.20).
+const SCAN_KEYS: [&str; 5] = ["bus", "protocol", "pid_file", "modes", "physical"];
+/// The request and answer framings `[scan] protocol` can name.
+const SCAN_PROTOCOLS: [&str; 1] = ["j1979-pwm"];
 /// The keys of `[dcl]` (§4.19): the required ones first, then the optional ones and `pids`.
 /// The CART pages the model answers on: 0x0900 on an 8061 (mask option A), 0x0F00 in an 8065's
 /// companion window.
@@ -3693,6 +3725,12 @@ struct FieldB {
 
 /// The `[dcl]` section as read (§4.19), before the capability decides whether it is used: each
 /// field's value when it is FACT or INFERENCE and valid, with the lines for messages.
+/// `[scan]` as read: its line and, when every key holds, the profile.
+struct ScanFields {
+    line: usize,
+    profile: Option<ScanProfile>,
+}
+
 struct DclFields {
     line: usize,
     lines: Vec<(&'static str, usize)>,
@@ -5954,6 +5992,8 @@ impl<'t> Walker<'t> {
 
         // [dcl], checked whether or not the capability is declared.
         let dcl_fields = self.dcl_section();
+        // [scan], the same.
+        let scan_fields = self.scan_section();
 
         // ------------------------------------------------------------- capabilities and profile
         let caps = capabilities.clone();
@@ -6769,7 +6809,19 @@ impl<'t> Walker<'t> {
                 need(self, Capability::Hlos, false, "an EEC-V strategy (the DUCE is an 8065 machine's)".into());
             }
         }
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil };
+        // The scan tool's requests (§4.20): on the machine's bus controller.
+        if let Some(f) = &scan_fields {
+            if machine.scp.is_none() {
+                self.add("scan.bus", f.line, "bus \"scp\" needs [machine.scp], the bus controller the module answers through");
+            }
+        }
+        let scan = if has(Capability::Scan) {
+            need(self, Capability::Scan, scan_fields.as_ref().is_some_and(|f| f.profile.is_some()), "[scan] with bus, protocol, pid_file and modes (§4.20)".into());
+            scan_fields.filter(|_| machine.scp.is_some()).and_then(|f| f.profile)
+        } else {
+            None
+        };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan };
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -6807,6 +6859,66 @@ impl<'t> Walker<'t> {
     /// A Form B field's `v` (absent, or an UNKNOWN field: `None`).
     fn field_v(&mut self, path: &str, t: &Table, line: usize, key: &str) -> Option<Value> {
         self.field(path, t, line, key, false).and_then(|f| f.v)
+    }
+
+    /// `[scan]` (§4.20): the bus, the framing, the PID file and the modes, each with its run.
+    fn scan_section(&mut self) -> Option<ScanFields> {
+        let (t, line) = self.section("scan")?;
+        let p = "scan";
+        self.keys(p, t, &SCAN_KEYS, false);
+        let lk = |k: &str| line_of(t, k).unwrap_or(line);
+        let bus = match t.get("bus") {
+            Some(Value::Str(b)) if b == "scp" => true,
+            Some(v) => {
+                self.add("scan.bus", lk("bus"), format!("bus is \"scp\" (the machine's bus controller), not {}", match v {
+                    Value::Str(s) => format!("\"{s}\""),
+                    v => format!("a {}", v.kind()),
+                }));
+                false
+            }
+            None => {
+                self.add("scan.bus", line, "no bus (\"scp\")");
+                false
+            }
+        };
+        let protocol = match self.field_v(p, t, line, "protocol") {
+            Some(Value::Str(s)) if SCAN_PROTOCOLS.contains(&s.as_str()) => Some(s),
+            Some(v) => {
+                self.add("scan.protocol", lk("protocol"), format!("protocol is one of {SCAN_PROTOCOLS:?}, not {v:?}"));
+                None
+            }
+            None => None,
+        };
+        let pid_file = match self.field_v(p, t, line, "pid_file") {
+            Some(Value::Str(s)) if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') => Some(s),
+            Some(_) => {
+                self.add("scan.pid_file", lk("pid_file"), "pid_file names a file of definitions/obd/ by its stem (lower-case letters, digits and hyphens)");
+                None
+            }
+            None => None,
+        };
+        let modes = |w: &mut Walker, key: &str, lo: i64, hi: i64| -> Option<Vec<u8>> {
+            match w.field_v(p, t, line, key)? {
+                Value::Array(a) if !a.is_empty() && a.len() <= 64 => {
+                    let v: Option<Vec<u8>> = a.iter().map(|x| x.as_int().filter(|m| (lo..=hi).contains(m)).map(|m| m as u8)).collect();
+                    if v.is_none() {
+                        w.add(format!("scan.{key}"), lk(key), format!("each mode is {lo} to {hi}"));
+                    }
+                    v
+                }
+                _ => {
+                    w.add(format!("scan.{key}"), lk(key), "a list of 1 to 64 modes");
+                    None
+                }
+            }
+        };
+        let functional = modes(self, "modes", 1, 15);
+        let physical = if t.get("physical").is_some() { modes(self, "physical", 1, 255) } else { Some(Vec::new()) };
+        let profile = match (bus, protocol, pid_file, functional, physical) {
+            (true, Some(_), Some(pid_file), Some(modes), Some(physical)) => Some(ScanProfile { protocol: ScanProtocol::J1979Pwm, pid_file, modes, physical }),
+            _ => None,
+        };
+        Some(ScanFields { line, profile })
     }
 
     /// `[dcl]` and `[dcl.pids]` (§4.19).

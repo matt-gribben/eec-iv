@@ -116,6 +116,7 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::Pats => "No immobiliser profile for this strategy",
         Capability::Obd => "No stored-code table for this strategy",
         Capability::Hlos => "No limp-home profile for this strategy",
+        Capability::Scan => "No scan profile for this strategy",
         Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }
@@ -155,7 +156,7 @@ pub struct IdRow {
 pub const HAS: &str = "\u{2713}";
 
 /// The card's capability rows: label, glossary key, capability.
-pub const CARD_CAPABILITIES: [(&str, &str, Capability); 9] = [
+pub const CARD_CAPABILITIES: [(&str, &str, Capability); 10] = [
     ("Definition", "id.Definition", Capability::Definition),
     ("Dashboard", "id.Dashboard", Capability::Dashboard),
     ("Self-test", "id.Self-test", Capability::SelfTest),
@@ -165,6 +166,7 @@ pub const CARD_CAPABILITIES: [(&str, &str, Capability); 9] = [
     ("PATS", "id.PATS", Capability::Pats),
     ("OBD", "id.OBD", Capability::Obd),
     ("HLOS", "id.HLOS", Capability::Hlos),
+    ("Scan", "id.Scan", Capability::Scan),
 ];
 
 /// The strategy's names as the card shows them: its short name, then the strategy in brackets

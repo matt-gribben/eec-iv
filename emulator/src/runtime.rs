@@ -263,6 +263,8 @@ pub struct Runtime {
     /// every instruction while the module is powered (the strategy's own writes are undone at
     /// once).
     pub pats_hold: Vec<crate::ledger::PatsTarget>,
+    /// A scan tool's reader on the SCP bus, polled after every slot ([`crate::scan_scp`]).
+    pub scp_reader: Option<crate::scan_scp::ScpReader>,
 }
 
 /// A ROM byte the host patched for a PATS route: its place, the byte under it and the byte laid.
@@ -301,6 +303,10 @@ pub struct DclLink {
     pub task: Option<DclTask>,
     /// The result of the last exchange, until it is taken.
     pub done: Option<Result<DclDone, DclError>>,
+    /// The exchange starts again each time it ends well (a scan tool's repeating live list),
+    /// keeping its last result in `latest`.
+    pub repeat: bool,
+    pub latest: Option<DclDone>,
 }
 
 impl DclLink {
@@ -333,10 +339,17 @@ impl DclLink {
         t.poll(&mut self.client, cpu, &mut |_| false)
     }
 
-    /// After a slot: polls the task under way, keeping its result once it ends.
+    /// After a slot: polls the task under way, keeping its result once it ends (and, repeating,
+    /// starting it again at once, as a tool asking round and round).
     pub fn after_slot(&mut self, cpu: &mut Cpu) {
         let Some(mut t) = self.task.take() else { return };
         match self.poll_task(cpu, &mut t) {
+            Some(Ok(d)) if self.repeat => {
+                self.latest = Some(d);
+                if let Some(r) = self.start(cpu, t.request().clone()) {
+                    self.done = Some(r);
+                }
+            }
             Some(r) => self.done = Some(r),
             None => self.task = Some(t),
         }
@@ -492,6 +505,12 @@ impl Runtime {
             // The DCL exchange under way, after the slot as the blocking client tests it.
             if let Some(l) = st.link.as_mut() {
                 l.after_slot(&mut st.cpu);
+            }
+            // The SCP reader under way, the same.
+            if let Some(r) = st.scp_reader.as_mut() {
+                if let Some(c) = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()) {
+                    r.poll(c);
+                }
             }
             if stop {
                 t.hook_stopped = true;

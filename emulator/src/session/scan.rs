@@ -17,7 +17,10 @@
 
 use super::*;
 use crate::dcl::{CommandReply, DclDone, DclError, DclRequest};
+use crate::obd::{PidDefs, PidFileError, Reading};
+use crate::scan_scp::{ScpDone, ScpFail, ScpPlan, ScpReader};
 use crate::scp::{RequestError, Sent};
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// A link a ledger can declare.
@@ -46,6 +49,8 @@ impl LinkKind {
 pub enum ScanOp {
     Connect,
     Disconnect,
+    /// The module's live values, once or round and round.
+    Live,
     /// A request the user writes: a DCL command, or an SCP frame.
     Raw,
 }
@@ -55,12 +60,18 @@ pub enum ScanOp {
 pub enum ScanRefusal {
     /// The self-test connector carries flash codes, no frames.
     FlashCodesOnly,
+    /// The DCL profile lists no PIDs.
+    NoPids,
+    /// The ledger gives no requests the strategy answers on the bus (`[scan]`).
+    NoScanProfile,
 }
 
 impl fmt::Display for ScanRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ScanRefusal::FlashCodesOnly => f.write_str("the self-test connector carries flash codes, not frames"),
+            ScanRefusal::NoPids => f.write_str("the DCL profile lists no PIDs"),
+            ScanRefusal::NoScanProfile => f.write_str("no scan profile for this strategy"),
         }
     }
 }
@@ -92,6 +103,9 @@ pub enum RawRequest {
 pub enum ScanRequest {
     Connect(LinkKind),
     Disconnect,
+    /// The values of `pids` (all the module offers when empty); `repeat` reads them round and
+    /// round until stopped ([`Session::scan_live`] has the latest).
+    Live { pids: Vec<u8>, repeat: bool },
     Raw(RawRequest),
     /// Ends the job under way, with no result.
     Stop,
@@ -102,6 +116,7 @@ impl ScanRequest {
         match self {
             ScanRequest::Connect(_) => Some(ScanOp::Connect),
             ScanRequest::Disconnect => Some(ScanOp::Disconnect),
+            ScanRequest::Live { .. } => Some(ScanOp::Live),
             ScanRequest::Raw(_) => Some(ScanOp::Raw),
             ScanRequest::Stop => None,
         }
@@ -136,11 +151,27 @@ pub enum RawReply {
     Scp { delivered: bool, answers: Vec<ScpAnswer> },
 }
 
+/// A PID's value as the tool shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LiveValue {
+    pub pid: u8,
+    /// The PID's name; `None` where no definition names it (shown raw).
+    pub name: Option<Arc<str>>,
+    /// The bytes or word the module sent.
+    pub raw: Vec<u8>,
+    /// What the definition reads from them (none without one).
+    pub readings: Vec<Reading>,
+    /// Session seconds it arrived.
+    pub at_s: f64,
+}
+
 /// What a finished job gave.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScanResult {
     Connected(LinkStatus),
     Disconnected,
+    /// The values read, and the PIDs asked that went unanswered.
+    Live { values: Vec<LiveValue>, unanswered: Vec<u8> },
     Raw(RawReply),
 }
 
@@ -177,6 +208,12 @@ pub enum ScanError {
     /// A value outside its range.
     Bounds(&'static str),
     Ended(EndReason),
+    /// The PID file the ledger names does not load.
+    PidFile(PidFileError),
+    /// The request did not get onto the bus.
+    NotDelivered,
+    /// The module did not answer the supported-PID request.
+    NoAnswer,
 }
 
 impl fmt::Display for ScanError {
@@ -197,6 +234,9 @@ impl fmt::Display for ScanError {
             ScanError::Ended(EndReason::Restart) => f.write_str("the ECU restarted during the request"),
             ScanError::Ended(EndReason::Unpowered) => f.write_str("the ECU lost its power during the request"),
             ScanError::Ended(EndReason::Detached) => f.write_str("the DCL link was detached during the request"),
+            ScanError::PidFile(e) => write!(f, "{e}"),
+            ScanError::NotDelivered => f.write_str("the request did not get onto the bus"),
+            ScanError::NoAnswer => f.write_str("the module did not answer the supported-PID request"),
         }
     }
 }
@@ -253,6 +293,8 @@ pub enum ScanState {
 pub(super) struct Scan {
     link: Option<LinkKind>,
     job: Option<Job>,
+    /// The PID file, read once a live list needs it.
+    pids: Option<Arc<PidDefs>>,
 }
 
 impl Scan {
@@ -268,6 +310,10 @@ enum Job {
     /// An SCP request: sent at `since` (the controller's count `c_since`), answered up to
     /// `wait` states later.
     Scp { since: u64, c_since: u64, wait: u64, restarts: u64 },
+    /// A live list on the SCP reader ([`crate::runtime::Runtime::scp_reader`]).
+    Live { since: u64, restarts: u64 },
+    /// A live list on the DCL link's task, repeating or not.
+    DclLive { since: u64, restarts: u64 },
     /// A job that ended as it started.
     Ready(Result<ScanResult, ScanError>),
 }
@@ -279,18 +325,21 @@ impl Session {
     /// The links this strategy has, each with what it offers.
     // Gate: CONSUMERS[dcl] "session scan_links".
     // Gate: CONSUMERS[self_test] "session scan_links".
+    // Gate: CONSUMERS[scan] "session scan_links".
     pub fn scan_links(&self) -> Vec<LinkOffer> {
         let Some(l) = self.loaded.as_ref() else { return Vec::new() };
-        let all = |raw: Result<(), ScanRefusal>| vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Raw, raw)];
+        let all = |live: Result<(), ScanRefusal>, raw: Result<(), ScanRefusal>| vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Live, live), (ScanOp::Raw, raw)];
         let mut v = Vec::new();
         if l.image.has(Capability::Dcl) {
-            v.push(LinkOffer { kind: LinkKind::Dcl, ops: all(Ok(())) });
+            let pids = l.image.profile().and_then(|p| p.dcl.as_ref()).is_some_and(|d| !d.pids.is_empty());
+            v.push(LinkOffer { kind: LinkKind::Dcl, ops: all(if pids { Ok(()) } else { Err(ScanRefusal::NoPids) }, Ok(())) });
         }
         if self.scp().is_some() {
-            v.push(LinkOffer { kind: LinkKind::Scp, ops: all(Ok(())) });
+            let scan = l.image.has(Capability::Scan);
+            v.push(LinkOffer { kind: LinkKind::Scp, ops: all(if scan { Ok(()) } else { Err(ScanRefusal::NoScanProfile) }, Ok(())) });
         }
         if l.image.has(Capability::SelfTest) {
-            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: all(Err(ScanRefusal::FlashCodesOnly)) });
+            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: all(Err(ScanRefusal::FlashCodesOnly), Err(ScanRefusal::FlashCodesOnly)) });
         }
         v
     }
@@ -330,12 +379,13 @@ impl Session {
         let st = self.st_mut();
         let c = st.cpu.bus.cart_mut().ok_or(AttachError::NoCart)?;
         c.host_take_events();
-        st.link = Some(DclLink { page, row_limit, client: Dcl::new(), task: None, done: None });
+        st.link = Some(DclLink { page, row_limit, client: Dcl::new(), task: None, done: None, repeat: false, latest: None });
         Ok(())
     }
 
     /// Starts a job. Refusals come back at once; what the job gives, from [`Session::scan_state`].
     // Gate: CONSUMERS[dcl] "session scan_start".
+    // Gate: CONSUMERS[scan] "session scan_start".
     pub fn scan_start(&mut self, req: ScanRequest) -> Result<(), ScanError> {
         if self.loaded.is_none() {
             return Err(ScanError::NoImage);
@@ -385,6 +435,7 @@ impl Session {
                 self.scan.link = None;
                 self.scan.job = Some(Job::Ready(Ok(ScanResult::Disconnected)));
             }
+            ScanRequest::Live { pids, repeat } => self.scan_live_start(pids, repeat)?,
             ScanRequest::Raw(raw) => self.scan_raw(raw)?,
             ScanRequest::Stop => unreachable!("handled above"),
         }
@@ -467,15 +518,143 @@ impl Session {
 
     /// Ends the job under way with no result (the DCL host drops the plans it had queued).
     fn scan_stop(&mut self) {
-        if let Some(Job::Dcl { .. }) = self.scan.job {
-            if let Some(l) = self.loaded.as_mut().and_then(|l| l.state.link.as_mut()) {
+        if let Some(st) = self.loaded.as_mut().map(|l| &mut l.state) {
+            if let Some(l) = st.link.as_mut() {
                 if l.task.take().is_some() {
                     l.client.host.drop_plans();
                 }
                 l.done = None;
+                l.repeat = false;
             }
+            st.scp_reader = None;
         }
         self.scan.job = None;
+    }
+
+    /// The PID file the ledger's `[scan]` names, read once.
+    // Gate: CONSUMERS[scan] "session scan_live".
+    fn pid_defs(&mut self) -> Result<Arc<PidDefs>, ScanError> {
+        if let Some(d) = &self.scan.pids {
+            return Ok(d.clone());
+        }
+        let l = self.img().ledger.clone().ok_or(ScanError::NotOffered(ScanOp::Live, ScanRefusal::NoScanProfile))?;
+        let name = l.profile.scan.as_ref().map(|s| s.pid_file.clone()).ok_or(ScanError::NotOffered(ScanOp::Live, ScanRefusal::NoScanProfile))?;
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let d = Arc::new(PidDefs::for_name(&name, &[std::path::Path::new(&l.source), cwd.as_path()]).map_err(ScanError::PidFile)?);
+        self.scan.pids = Some(d.clone());
+        Ok(d)
+    }
+
+    /// Starts a live list on the link the tool is connected to.
+    // Gate: CONSUMERS[scan] "session scan_live".
+    // Gate: CONSUMERS[dcl] "session scan_live".
+    fn scan_live_start(&mut self, pids: Vec<u8>, repeat: bool) -> Result<(), ScanError> {
+        let (k, connected) = self.scan_link().ok_or(ScanError::NotConnected)?;
+        let offer = self.scan_links().into_iter().find(|o| o.kind == k).ok_or(ScanError::NoLink(k))?;
+        offer.offers(ScanOp::Live).map_err(|r| ScanError::NotOffered(ScanOp::Live, r))?;
+        if !connected {
+            return Err(ScanError::NotConnected);
+        }
+        self.scan_powered()?;
+        if pids.len() > crate::scan_scp::MAX_LIVE_PIDS {
+            return Err(ScanError::Bounds("at most 64 PIDs in a live list"));
+        }
+        let since = self.st().cpu.states;
+        let restarts = self.st().power_ons;
+        match k {
+            LinkKind::Scp => {
+                self.pid_defs()?;
+                let sps = self.st().cpu.states_per_second();
+                let st = self.st_mut();
+                let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
+                let r = ScpReader::start(ScpPlan::Live { mode: 1, pids, repeat }, c, sps).map_err(|e| match e {
+                    ScpFail::Request(e) => ScanError::Scp(e),
+                    ScpFail::NotDelivered => ScanError::NotDelivered,
+                    ScpFail::NoMap => ScanError::NoAnswer,
+                })?;
+                st.scp_reader = Some(r);
+                self.scan.job = Some(Job::Live { since, restarts });
+            }
+            LinkKind::Dcl => {
+                let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
+                let listed: Vec<u8> = p.pids.iter().map(|x| x.pid).filter(|x| pids.is_empty() || pids.contains(x)).collect();
+                if listed.is_empty() {
+                    return Err(ScanError::Bounds("none of those PIDs is in the DCL profile"));
+                }
+                let rows: Vec<Vec<u8>> = listed.chunks(p.row_limit.max(1)).take(16).map(<[u8]>::to_vec).collect();
+                let st = self.st_mut();
+                let l = st.link.as_mut().expect("connected");
+                l.repeat = repeat;
+                l.latest = None;
+                if let Some(r) = l.start(&mut st.cpu, DclRequest::PidValues(rows)) {
+                    l.done = Some(r);
+                }
+                self.scan.job = Some(Job::DclLive { since, restarts });
+            }
+            LinkKind::SelfTest => return Err(ScanError::NotOffered(ScanOp::Live, ScanRefusal::FlashCodesOnly)),
+        }
+        Ok(())
+    }
+
+    fn session_s(&self, states_ago: u64) -> f64 {
+        let st = self.st();
+        self.now_s() - states_ago as f64 / st.cpu.states_per_second() as f64
+    }
+
+    /// The latest value of each PID of the live list under way or just ended: what the tool's
+    /// screen shows.
+    // Gate: CONSUMERS[scan] "session scan_live".
+    // Gate: CONSUMERS[dcl] "session scan_live".
+    pub fn scan_live(&self) -> Vec<LiveValue> {
+        let Some(st) = self.state() else { return Vec::new() };
+        match &self.scan.job {
+            Some(Job::Live { .. }) => {
+                let (Some(r), Some(c)) = (st.scp_reader.as_ref(), self.scp()) else { return Vec::new() };
+                let defs = self.scan.pids.as_deref();
+                r.latest
+                    .iter()
+                    .map(|(&pid, a)| {
+                        let def = defs.and_then(|d| d.get(pid));
+                        LiveValue {
+                            pid,
+                            name: def.map(|d| d.name.clone()),
+                            raw: a.data.clone(),
+                            readings: def.and_then(|d| d.decode(&a.data)).unwrap_or_default(),
+                            at_s: self.session_s(c.now().saturating_sub(a.at)),
+                        }
+                    })
+                    .collect()
+            }
+            Some(Job::DclLive { .. }) => {
+                let Some(l) = st.link.as_ref() else { return Vec::new() };
+                let d = match (&l.latest, &l.done) {
+                    (_, Some(Ok(d))) if !l.repeat => d,
+                    (Some(d), _) => d,
+                    _ => return Vec::new(),
+                };
+                let DclDone::Pids(values) = d else { return Vec::new() };
+                let p = self.img().profile().and_then(|p| p.dcl.as_ref());
+                // One value per PID: the last frame that carried it.
+                let mut by: BTreeMap<u8, &crate::dcl::PidValue> = BTreeMap::new();
+                for v in values {
+                    by.insert(v.pid, v);
+                }
+                by.into_values()
+                    .map(|v| {
+                        let n = p.and_then(|p| p.pid(v.pid));
+                        let mut readings = Vec::new();
+                        if let Some(n) = n {
+                            readings.push(Reading::Value { name: n.name.as_str().into(), value: n.value(v.value), unit: n.unit.as_deref().unwrap_or("").into() });
+                            if !n.bits.is_empty() {
+                                readings.push(Reading::Bits { name: n.name.as_str().into(), set: n.bits.iter().filter(|(b, _)| v.value >> b & 1 == 1).map(|(_, x)| Arc::from(x.as_str())).collect() });
+                            }
+                        }
+                        LiveValue { pid: v.pid, name: n.map(|n| Arc::from(n.name.as_str())), raw: v.value.to_be_bytes().to_vec(), readings, at_s: self.session_s(st.cpu.states.saturating_sub(v.at)) }
+                    })
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Why a job started at the module's power-on count `power_ons` cannot finish: the module
@@ -524,6 +703,37 @@ impl Session {
                         DclDone::Command(c) => ScanState::Done(ScanResult::Raw(RawReply::Dcl(c.clone()))),
                         d => unreachable!("not a scan job's result: {d:?}"),
                     },
+                }
+            }
+            &Job::Live { since, restarts } => {
+                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Idle };
+                match r.finished() {
+                    None => {
+                        if let Some(why) = self.scan_ended(restarts) {
+                            return ScanState::Failed(ScanError::Ended(why));
+                        }
+                        ScanState::Busy { op: ScanOp::Live, since_s: self.since_s(since) }
+                    }
+                    Some(Err(ScpFail::Request(e))) => ScanState::Failed(ScanError::Scp(*e)),
+                    Some(Err(ScpFail::NotDelivered)) => ScanState::Failed(ScanError::NotDelivered),
+                    Some(Err(ScpFail::NoMap)) => ScanState::Failed(ScanError::NoAnswer),
+                    Some(Ok(ScpDone::Live)) | Some(Ok(ScpDone::Frames { .. })) => {
+                        ScanState::Done(ScanResult::Live { values: self.scan_live(), unanswered: r.unanswered.clone() })
+                    }
+                }
+            }
+            &Job::DclLive { since, restarts, .. } => {
+                let Some(l) = self.st().link.as_ref() else { return ScanState::Failed(ScanError::Ended(EndReason::Detached)) };
+                if l.task.is_some() {
+                    if let Some(why) = self.scan_ended(restarts) {
+                        return ScanState::Failed(ScanError::Ended(why));
+                    }
+                    return ScanState::Busy { op: ScanOp::Live, since_s: self.since_s(since) };
+                }
+                match &l.done {
+                    Some(Err(e)) => ScanState::Failed(ScanError::Dcl(e.clone())),
+                    Some(Ok(_)) => ScanState::Done(ScanResult::Live { values: self.scan_live(), unanswered: Vec::new() }),
+                    None => ScanState::Failed(ScanError::Ended(EndReason::Restart)),
                 }
             }
             &Job::Scp { since, c_since, wait, restarts } => {
