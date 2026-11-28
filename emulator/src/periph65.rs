@@ -147,7 +147,7 @@ pub struct CamSlot {
 }
 
 /// What a matched command did, for the host to apply ([`Cam65::fire`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HsoFire {
     pub time: u16,
     pub cmd: u8,
@@ -170,6 +170,8 @@ pub struct HsoFire {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cam65 {
     pub slots: [Option<CamSlot>; CAM_SLOTS],
+    /// Bitmask of occupied entries in `slots` (bit `i` set iff `slots[i].is_some()`).
+    active: u32,
     pub hold: Option<CamSlot>,
     /// The time the next command takes (0x0E/0x0F).
     pub time: u16,
@@ -181,9 +183,12 @@ pub struct Cam65 {
     pub counts: [u16; 4],
 }
 
+/// Bitmask with the low [`CAM_SLOTS`] bits set.
+const CAM_SLOT_MASK: u32 = (1u32 << CAM_SLOTS) - 1;
+
 impl Default for Cam65 {
     fn default() -> Cam65 {
-        Cam65 { slots: [None; CAM_SLOTS], hold: None, time: 0, select: 0, last_used: 0, counting: [false; 4], counts: [0; 4] }
+        Cam65 { slots: [None; CAM_SLOTS], active: 0, hold: None, time: 0, select: 0, last_used: 0, counting: [false; 4], counts: [0; 4] }
     }
 }
 
@@ -203,40 +208,69 @@ impl Cam65 {
     }
 
     /// Slots in use.
+    #[inline]
     pub fn used(&self) -> usize {
-        self.slots.iter().filter(|s| s.is_some()).count()
+        self.active.count_ones() as usize
     }
 
     /// Every command slot is full (IOS b0; reserved slots count as full).
+    #[inline]
     pub fn full(&self) -> bool {
-        self.used() == CAM_SLOTS
+        self.active == CAM_SLOT_MASK
+    }
+
+    /// Whether any command slot is occupied.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.active == 0
     }
 
     /// The holding buffer moves to the first empty slot, if there is one.
+    #[inline]
     pub fn load(&mut self) {
         if let Some(h) = self.hold {
-            if let Some(i) = self.slots.iter().position(Option::is_none) {
+            let free = (!self.active) & CAM_SLOT_MASK;
+            if free != 0 {
+                let i = free.trailing_zeros() as usize;
                 self.slots[i] = Some(h);
+                self.active |= 1u32 << i;
                 self.last_used = i as u8;
                 self.hold = None;
             }
         }
     }
 
-    /// The commands matching the master timer's low word `master` or the alternate timer `alt`,
-    /// freed from their slots, in slot order.
-    pub fn matches(&mut self, master: u16, alt: u16) -> Vec<HsoFire> {
-        let mut out = Vec::new();
-        for s in self.slots.iter_mut() {
-            if let Some(c) = *s {
+    /// Writes the commands matching `master` or `alt` into `out` in slot order, freeing their
+    /// slots, and returns how many matched (zero heap allocations).
+    #[inline]
+    pub fn match_into(&mut self, master: u16, alt: u16, out: &mut [HsoFire; CAM_SLOTS]) -> usize {
+        let mut m = self.active;
+        let mut n = 0;
+        while m != 0 {
+            let i = m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(c) = self.slots[i] {
                 let timer = if c.cmd & 0x40 != 0 { alt } else { master };
                 if c.time == timer {
-                    out.push(HsoFire { time: c.time, cmd: c.cmd });
-                    *s = None;
+                    out[n] = HsoFire { time: c.time, cmd: c.cmd };
+                    n += 1;
+                    self.slots[i] = None;
+                    self.active &= !(1u32 << i);
                 }
             }
         }
-        out
+        n
+    }
+
+    /// The commands matching the master timer's low word `master` or the alternate timer `alt`,
+    /// freed from their slots, in slot order.
+    pub fn matches(&mut self, master: u16, alt: u16) -> Vec<HsoFire> {
+        if self.active == 0 {
+            return Vec::new();
+        }
+        let mut buf = [HsoFire::default(); CAM_SLOTS];
+        let n = self.match_into(master, alt, &mut buf);
+        buf[..n].to_vec()
     }
 
     /// One master-timer count passed: the running event counters do not count timer ticks (they

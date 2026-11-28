@@ -141,8 +141,9 @@ impl BenchPlant {
 }
 
 impl InputModel for BenchPlant {
+    #[inline]
     fn update(&mut self, cpu: &mut Cpu) {
-        let p = self.profile.clone();
+        let p = &*self.profile;
         let (lso, bidi) = (cpu.bus.periph.lso, cpu.bus.periph.bidir_out);
         if let (true, Some(o)) = (self.occ, p.occ.as_ref()) {
             // INFERENCE (bench model, validated only by emulation): a base plus a step per ON
@@ -152,9 +153,16 @@ impl InputModel for BenchPlant {
             for &(addr, mask) in &self.occ_ports {
                 n += (cpu.bus.peek8(addr) & mask).count_ones();
             }
-            n += (0..8u8).filter(|&ch| self.occ_dco >> ch & 1 == 1 && Pin::duce_duty(&cpu.bus, ch) > 0.0).count() as u32;
+            let mut dco = self.occ_dco;
+            while dco != 0 {
+                let ch = dco.trailing_zeros() as u8;
+                dco &= dco - 1;
+                if Pin::duce_duty(&cpu.bus, ch) > 0.0 {
+                    n += 1;
+                }
+            }
             n += (cpu.bus.periph.hso_pins & self.occ_hso).count_ones();
-            cpu.bus.periph.ad_inputs[o.ad] = o.base_counts + o.step_counts * n as u16;
+            cpu.bus.periph.ad_inputs[o.ad] = o.base_counts.saturating_add(o.step_counts.saturating_mul(n as u16));
         }
         if let (true, Some(f)) = (self.fpm, &p.fpm) {
             // FACT (A9L @26bd): Fpm = [0x0930] bit 2. INFERENCE: it mirrors the pump relay. The

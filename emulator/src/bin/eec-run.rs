@@ -341,8 +341,8 @@ fn main() {
         steps = u64::MAX;
     }
 
-    // Key: bank << 16 | PC (bank 0 for the 8061).
-    let mut pc_hist: HashMap<u32, u64> = HashMap::new();
+    // Direct-indexed PC histogram (16 lazily-allocated 64K pages; bank 0 for the 8061).
+    let mut pc_hist: [Option<Box<[u64; 0x10000]>>; 16] = std::array::from_fn(|_| None);
     let at = |cpu: &Cpu| if is65 { (cpu.fetch_bank() as u32) << 16 | cpu.pc as u32 } else { cpu.pc as u32 };
     let show = |k: u32| if is65 { format!("{:x}:{:04x}", k >> 16, k & 0xFFFF) } else { format!("{:04x}", k) };
     let dis = |cpu: &Cpu, k: u32| if is65 { cpu.decode_in_bank((k >> 16) as u8, k as u16) } else { cpu.decode_at(k as u16) };
@@ -365,18 +365,26 @@ fn main() {
                 println!("{:>8} {:04x}: {:<24} SP={:04x} PSW={:04x}", n, cpu.pc, ins.to_string(), cpu.sp(), cpu.f.psw());
             }
         }
-        let key = at(&cpu);
-        *pc_hist.entry(key).or_default() += 1;
+        let bank = if is65 { (cpu.fetch_bank() & 0x0F) as usize } else { 0 };
+        let pc = cpu.pc;
+        let page = match &mut pc_hist[bank] {
+            Some(p) => p,
+            slot => slot.insert(vec![0u64; 0x10000].into_boxed_slice().try_into().expect("64K")),
+        };
+        page[pc as usize] += 1;
         let rom_writes = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.rom_writes, |x| x.stats.rom_writes);
         // 8065: odd word-direct register references (Table 6-6); 8061: odd external word accesses.
         let odd_count = |cpu: &Cpu| cpu.bus.x65.as_deref().map_or(cpu.bus.stats.odd_word_accesses, |x| x.stats.odd_word_direct);
-        let (pc0, odd0, rw0) = (key, odd_count(&cpu), rom_writes(&cpu));
+        let (odd0, rw0) = if odd_report { (odd_count(&cpu), rom_writes(&cpu)) } else { (0, 0) };
         let ev = cpu.step();
-        if odd_report && odd_count(&cpu) != odd0 {
-            *odd_sites.entry(pc0).or_default() += 1;
-        }
-        if odd_report && rom_writes(&cpu) != rw0 {
-            *rom_write_sites.entry(pc0).or_default() += 1;
+        if odd_report {
+            let pc0 = ((bank as u32) << 16) | pc as u32;
+            if odd_count(&cpu) != odd0 {
+                *odd_sites.entry(pc0).or_default() += 1;
+            }
+            if rom_writes(&cpu) != rw0 {
+                *rom_write_sites.entry(pc0).or_default() += 1;
+            }
         }
         match ev {
             Event::Illegal { addr, op } => {
@@ -508,8 +516,16 @@ fn main() {
         }
         println!("HLOS: count {:#06x}, last written {:#06x}, entered {}", x.hlos.count, x.hlos.last_written, x.hlos.entries);
     }
-    let top_pcs: Vec<_> = pc_hist.iter().map(|(&pc, &n)| (pc, n)).collect();
-    let mut top: Vec<_> = top_pcs;
+    let mut top: Vec<(u32, u64)> = Vec::new();
+    for (bank, page) in pc_hist.iter().enumerate() {
+        let Some(page) = page else { continue };
+        let base = (bank as u32) << 16;
+        for (pc, &n) in page.iter().enumerate() {
+            if n > 0 {
+                top.push((base | pc as u32, n));
+            }
+        }
+    }
     top.sort_by_key(|e| std::cmp::Reverse(e.1));
     println!("hottest PCs:");
     for (pc, n) in top.iter().take(12) {

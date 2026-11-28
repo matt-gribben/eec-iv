@@ -70,8 +70,17 @@ pub fn range(def: &TransmissionDef, lever: usize, sol: &impl Solenoids, current:
             }
             let mut g = current.clamp(1, top.max(1));
             if let Some(t) = &def.shift {
-                let pattern: Vec<bool> = t.solenoids.iter().map(|r| sol.on(r)).collect();
-                if let Some(x) = t.gear_for(&pattern) {
+                let x = if t.solenoids.len() <= 16 {
+                    let mut buf = [false; 16];
+                    for (slot, r) in buf.iter_mut().zip(&t.solenoids) {
+                        *slot = sol.on(r);
+                    }
+                    t.gear_for(&buf[..t.solenoids.len()])
+                } else {
+                    let pattern: Vec<bool> = t.solenoids.iter().map(|r| sol.on(r)).collect();
+                    t.gear_for(&pattern)
+                };
+                if let Some(x) = x {
                     g = x;
                 }
             }

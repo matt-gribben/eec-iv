@@ -159,14 +159,22 @@ impl HsoEdgeRing {
         if last.state <= from {
             return None;
         }
-        let rises: Vec<u64> = self.iter().filter(|e| e.high && e.state > from && e.state <= now).map(|e| e.state).collect();
-        let (first, end) = (*rises.first()?, *rises.last()?);
-        if rises.len() < 2 || end <= first {
+        let (mut first, mut end, mut count) = (0u64, 0u64, 0usize);
+        for e in self.iter() {
+            if e.high && e.state > from && e.state <= now {
+                if count == 0 {
+                    first = e.state;
+                }
+                end = e.state;
+                count += 1;
+            }
+        }
+        if count < 2 || end <= first {
             return None;
         }
         let span = end - first;
         let (high, _) = self.high_between(first, end);
-        Some(((rises.len() - 1) as f64 / span as f64, high as f64 / span as f64))
+        Some(((count - 1) as f64 / span as f64, high as f64 / span as f64))
     }
 
     /// Machine states between the last two rising edges held, the pin's latest period; `None`
@@ -301,9 +309,12 @@ pub struct Periph {
     /// Total captures accepted into the FIFO.
     pub hsi_captures: u64,
     /// Square-wave generators per HSI pin: half period in machine states (0 = off).
-    /// Private so that `hsi_square_next` can never be left stale; use `set_hsi_square_wave`.
+    /// Private so that `hsi_square_next` and `hsi_square_active` can never be left stale; use
+    /// `set_hsi_square_wave`.
     hsi_square_half: [u64; 8],
     hsi_square_next: [u64; 8],
+    /// Bitmask of active square-wave / pulse generators (bit `i` iff `hsi_square_half[i] != 0`).
+    hsi_square_active: u8,
     /// A generator's low time in machine states when it differs from its high time (0 = the
     /// same as `hsi_square_half`, a square wave): a pulse train low for this long, high for the
     /// half period (`set_hsi_pulse_wave`).
@@ -395,6 +406,7 @@ impl Periph {
             hsi_captures: 0,
             hsi_square_half: [0; 8],
             hsi_square_next: [0; 8],
+            hsi_square_active: 0,
             hsi_square_low: [0; 8],
             hsi_irq_rising_only: false,
             hsi_schedule: VecDeque::new(),
@@ -656,7 +668,12 @@ impl Periph {
         let i = (pin & 7) as usize;
         self.hsi_square_half[i] = half_period_states;
         self.hsi_square_low[i] = 0;
-        self.hsi_square_next[i] = self.states + half_period_states;
+        self.hsi_square_next[i] = self.states.saturating_add(half_period_states);
+        if half_period_states != 0 {
+            self.hsi_square_active |= 1u8 << i;
+        } else {
+            self.hsi_square_active &= !(1u8 << i);
+        }
     }
 
     /// Start (or stop with `high_states` 0) a pulse train on HSI pin `pin`: low for
@@ -736,12 +753,13 @@ impl Periph {
         }
     }
 
+    #[inline]
     fn run_hsi_generators(&mut self) {
-        for i in 0..8 {
+        let mut active = self.hsi_square_active;
+        while active != 0 {
+            let i = active.trailing_zeros() as usize;
+            active &= active - 1;
             let half = self.hsi_square_half[i];
-            if half == 0 {
-                continue;
-            }
             while self.states >= self.hsi_square_next[i] {
                 // tick() has already advanced the timer past the edge; tag the capture with the
                 // timer value at the scheduled edge, not at the end of the instruction.
@@ -749,7 +767,7 @@ impl Periph {
                 let p = self.hsi_pins ^ (1 << i);
                 let low = self.hsi_square_low[i];
                 // A pulse train stays low for its low time; a square wave's halves are equal.
-                self.hsi_square_next[i] += if p >> i & 1 == 0 && low != 0 { low } else { half };
+                self.hsi_square_next[i] = self.hsi_square_next[i].saturating_add(if p >> i & 1 == 0 && low != 0 { low } else { half });
                 let t_at = self.timer_at(at);
                 self.set_hsi_pins_at(p, t_at, at);
             }
