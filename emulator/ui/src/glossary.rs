@@ -800,7 +800,18 @@ pub const TERMS: &[(&str, &str)] = &[
     // research/06-diagnostics/scan-tool-links.md §1 (SCP, J1850 PWM)
     ("scan.SCP", "Standard Corporate Protocol\nFord's J1850 bus, which OBD-II requests ride."),
     // research/06-diagnostics/technical-notes.md §2 (STI, STO)
-    ("scan.Self-test", "Self-test connector\nSTI starts a test; the codes flash on STO."),
+    ("scan.Self-test connector", "Self-test connector\nSTI starts a test; the codes flash on STO."),
+    ("scan.Self-test", "Self-test\nKOEO and KOER, and the codes they find."),
+    ("scan.Run KOEO", "Key on, engine off self-test\nThe test the ECU runs with the engine stopped."),
+    ("scan.Run KOER", "Key on, engine running self-test\nThe test the ECU runs with the engine running."),
+    ("scan.Cancel", "Cancel\nKeeps the stored codes."),
+    // emulator/docs/plans/scan-tool.md §3.3 (Flash codes, owner 2026-11-28)
+    ("ins.Flash codes", "Flash codes\nThe self-test output as the lamp flashes it, decoded."),
+    // research/05-hardware-io/hsi-sti-sto.md §4.6 (STO pulses)
+    ("flash.CHECK ENGINE", "CHECK ENGINE\nThe self-test output line, lit as it flashes."),
+    ("flash.Counting", "Pulses of the digit being flashed"),
+    ("flash.Run KOEO", "Key on, engine off self-test\nKey cycle, STI grounded, codes read."),
+    ("flash.Run KOER", "Key on, engine running self-test\nSTI grounded with the engine running, codes read."),
     // emulator/docs/plans/scan-tool.md §3.3
     ("scan.Live data", "Live data\nThe values the ECU reports."),
     ("scan.Codes", "Trouble codes\nStored and pending codes, with their descriptions."),
@@ -1630,6 +1641,7 @@ mod tests {
         ("Instruments", "Curves", "ins.Curves"),
         ("Instruments", "Engine bay", "ins.Engine bay"),
         ("Instruments", "Scan tool", "ins.Scan tool"),
+        ("Instruments", "Flash codes", "ins.Flash codes"),
         ("Instruments", "GEAR, Clutch", "dash.GEAR"),
         ("Instruments", "Injector PW", "dash.Injector PW"),
         ("Instruments", "MAF", "dash.MAF"),
@@ -1704,6 +1716,7 @@ mod tests {
         add("bay", &mut crate::engine_bay::PARTS.iter().chain(&["Cylinder", "Coil"]).map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
         add("scan", &mut crate::scan_tool::LINKS.iter().chain(&crate::scan_tool::SEGMENTS).chain(&crate::scan_tool::BUTTONS).map(|s| s.to_string()));
+        add("flash", &mut crate::instruments::FLASH_LABELS.iter().map(|s| s.to_string()));
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));

@@ -991,6 +991,44 @@ impl Machine {
         }
     }
 
+    /// The STO blocks decoded now, not cached (the Instruments window reads them each draw).
+    pub fn sto_blocks_now(&self) -> Vec<StoBlock> {
+        let (Some(line), order) = (self.sto_line(), self.sto_order()) else { return Vec::new() };
+        self.session.runtime().map_or_else(Vec::new, |rt| runtime::sto_blocks(rt, line, order))
+    }
+
+    /// The self-test output line now (an LSO bit lit since `since`, as the lamp is): the Flash
+    /// codes tab's lamp. `None` without a self-test profile.
+    pub fn sto_lit(&self, since: u64) -> Option<bool> {
+        let line = self.sto_line()?;
+        let cpu = self.cpu()?;
+        Some(match line {
+            Pin::Lso(b) => self.lso_lit(since) >> b & 1 == 1,
+            p => p.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus),
+        })
+    }
+
+    /// The pulses of the slow-code digit being flashed now: counted back from the latest slow
+    /// pulse while the gaps are a digit's. FACT (`eec_emu::sto`, the A9L encoder): a pulse is a
+    /// 0.5 s cell, the gap in a digit one cell, to the next digit four; the line between the two,
+    /// 1.25 s. `None` when no digit is being flashed.
+    pub fn sto_counting(&self) -> Option<usize> {
+        let line = self.sto_line()?;
+        let rt = self.session.runtime()?;
+        let now = rt.cpu.bus.periph.states as f64 / rt.cpu.states_per_second().max(1) as f64;
+        let slow: Vec<_> = eec_emu::runtime::sto_pulses(rt, line).into_iter().filter(|p| p.class == eec_emu::sto::PulseClass::Slow).collect();
+        let mut n = 0;
+        let mut after = now;
+        for p in slow.iter().rev() {
+            if after - (p.start + p.width) > 1.25 {
+                break;
+            }
+            n += 1;
+            after = p.start;
+        }
+        (n > 0).then_some(n)
+    }
+
     /// The CHECK ENGINE lamp's output in words for its tooltip: the lamp signal's name and pin.
     pub fn mil_about(&self) -> Option<String> {
         let p = self.mil_pin()?;

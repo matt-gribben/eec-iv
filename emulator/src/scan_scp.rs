@@ -60,6 +60,18 @@ pub enum ScpPlan {
     Clear,
     /// A request as the user wrote it, listened to for `wait` states.
     Raw { request: Request, wait: u64 },
+    /// A self-test on the bus (`[self_test.link]`): the module's node read from its answer to
+    /// PID 00, the test started with `start` sent to it, then `results` asked every `poll` states
+    /// until the module answers it (results mode + 0x40) or `deadline` states pass.
+    SelfTest { start: Vec<u8>, results: Vec<u8>, poll: u64, deadline: u64 },
+}
+
+/// Where a self-test is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TestStep {
+    Node,
+    Start,
+    Results,
 }
 
 /// Where the reader is.
@@ -70,6 +82,8 @@ enum Phase {
     /// The request was on the bus at chip count `at`; `next` is the strategy's next frame to
     /// look at (its number among all it has sent); the last answer came at `last`.
     Listening { at: u64, next: u64, last: u64 },
+    /// Nothing asked until the chip's count `until` (between a self-test's result requests).
+    Paused { until: u64 },
 }
 
 /// A PID's last answer: its data bytes (after mode and PID) and the chip count it came at.
@@ -99,6 +113,11 @@ pub struct ScpReader {
     pub unanswered: Vec<u8>,
     pub passes: u64,
     finished: Option<Result<ScpDone, ScpFail>>,
+    /// A self-test: its step, the module's node, the start's answer, and when it started.
+    step: TestStep,
+    node: Option<u8>,
+    started: Vec<u8>,
+    began: u64,
 }
 
 /// What a finished plan gave.
@@ -108,6 +127,9 @@ pub enum ScpDone {
     Live,
     /// The answer frames, oldest first.
     Frames { delivered: bool, answers: Vec<Sent> },
+    /// A self-test's results: the node that ran it, its answer to the start, and the result
+    /// frames.
+    SelfTest { node: u8, started: Vec<u8>, frames: Vec<Sent> },
 }
 
 /// Why a plan stopped.
@@ -118,6 +140,12 @@ pub enum ScpFail {
     NotDelivered,
     /// No supported-PID map came (the module does not answer the mode).
     NoMap,
+    /// The module did not answer a request that needs one.
+    NoAnswer,
+    /// The module refused the self-test: its answer, ending in its status byte.
+    Refused(Vec<u8>),
+    /// The results were not ready by the deadline.
+    NotReady,
 }
 
 impl ScpReader {
@@ -128,6 +156,7 @@ impl ScpReader {
             ScpPlan::List { mode } => (obd_request(&[*mode]), Expect::Many, None),
             ScpPlan::Clear => (obd_request(&[0x04]), Expect::One(vec![0x44]), None),
             ScpPlan::Raw { request, wait } => (request.clone(), Expect::For(*wait), None),
+            ScpPlan::SelfTest { .. } => (obd_request(&[0x01, 0x00]), Expect::One(vec![0x41, 0x00]), None),
         };
         let mut r = ScpReader {
             plan,
@@ -144,6 +173,10 @@ impl ScpReader {
             unanswered: Vec::new(),
             passes: 0,
             finished: None,
+            step: TestStep::Node,
+            node: None,
+            started: Vec::new(),
+            began: c.now(),
         };
         r.send(c, request, r.expect.clone())?;
         Ok(r)
@@ -173,6 +206,12 @@ impl ScpReader {
         }
         let now = c.now();
         match self.phase {
+            Phase::Paused { until } => {
+                if now >= until {
+                    self.ask_results(c);
+                }
+                return;
+            }
             Phase::Queued { since, heard } => {
                 if c.heard_count > heard && c.waiting() == 0 {
                     let at = c.heard.back().map_or(now, |h| h.at);
@@ -218,6 +257,9 @@ impl ScpReader {
     /// The request under way is answered (or P2 passed): record it and send the next.
     fn answered(&mut self, c: &mut Controller) {
         let answers = std::mem::take(&mut self.answers);
+        if let ScpPlan::SelfTest { .. } = self.plan {
+            return self.test_answered(c, answers);
+        }
         let ScpPlan::Live { mode, pids, repeat } = self.plan.clone() else {
             let delivered = matches!(self.phase, Phase::Listening { .. });
             self.finished = Some(Ok(ScpDone::Frames { delivered, answers }));
@@ -266,6 +308,64 @@ impl ScpReader {
             self.next = 0;
         }
         self.read_next(c, mode);
+    }
+
+    /// A self-test request answered (or P2 passed).
+    fn test_answered(&mut self, c: &mut Controller, answers: Vec<Sent>) {
+        let ScpPlan::SelfTest { start, results, poll, deadline } = self.plan.clone() else { unreachable!() };
+        match self.step {
+            TestStep::Node => {
+                let Some(a) = answers.iter().find(|s| s.data().starts_with(&[0x41, 0x00])) else {
+                    self.finished = Some(Err(ScpFail::NoAnswer));
+                    return;
+                };
+                self.node = Some(a.source);
+                self.step = TestStep::Start;
+                let req = Request::new(crate::scp::Target::Physical(a.source), &start);
+                if let Err(e) = self.send(c, req, Expect::One(Vec::new())) {
+                    self.finished = Some(Err(e));
+                }
+            }
+            TestStep::Start => {
+                let Some(a) = answers.first() else {
+                    self.finished = Some(Err(ScpFail::NoAnswer));
+                    return;
+                };
+                let d = a.data().to_vec();
+                // A negative-response frame (0x7F, the mode, its arguments) ends in its status:
+                // 00 started, anything else refused.
+                if d.first() == Some(&0x7F) && d.last().is_some_and(|&b| b != 0) {
+                    self.finished = Some(Err(ScpFail::Refused(d)));
+                    return;
+                }
+                self.started = d;
+                self.step = TestStep::Results;
+                self.phase = Phase::Paused { until: c.now() + poll };
+            }
+            TestStep::Results => {
+                let head = results.first().map(|m| m + 0x40);
+                let frames: Vec<Sent> = answers.into_iter().filter(|s| s.data().first() == head.as_ref()).collect();
+                if !frames.is_empty() {
+                    self.finished = Some(Ok(ScpDone::SelfTest { node: self.node.unwrap_or(0), started: self.started.clone(), frames }));
+                } else if c.now().saturating_sub(self.began) >= deadline {
+                    self.finished = Some(Err(ScpFail::NotReady));
+                } else {
+                    self.phase = Phase::Paused { until: c.now() + poll };
+                }
+            }
+        }
+    }
+
+    /// Asks a self-test's results: the results mode and the start's routine (its bytes after
+    /// the mode), to the module's node.
+    fn ask_results(&mut self, c: &mut Controller) {
+        let ScpPlan::SelfTest { start, results, .. } = &self.plan else { return };
+        let mut data = results.clone();
+        data.extend_from_slice(start.get(1..).unwrap_or(&[]));
+        let req = Request::new(crate::scp::Target::Physical(self.node.unwrap_or(0)), &data);
+        if let Err(e) = self.send(c, req, Expect::Many) {
+            self.finished = Some(Err(e));
+        }
     }
 
     fn begin_pids(&mut self, c: &mut Controller, mode: u8, pids: &[u8], repeat: bool) {

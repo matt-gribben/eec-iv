@@ -655,6 +655,12 @@ pub fn sto_blocks(st: &Runtime, line: Pin, order: [u8; 3]) -> Vec<sto::StoBlock>
     blocks
 }
 
+/// The STO line's pulses so far, as the decoder reads them (an open pulse ends now).
+pub fn sto_pulses(st: &Runtime, line: Pin) -> Vec<sto::Pulse> {
+    let now = st.cpu.bus.periph.states;
+    sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), st.cpu.states_per_second())
+}
+
 /// The bit of an STO record's edges that carries the line: the LSO bit as logged, bit 0 for an
 /// HSO line ([`sto::hso_changes`]).
 pub fn sto_edge_bit(line: Pin) -> u8 {

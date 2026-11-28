@@ -13502,6 +13502,11 @@ stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/a
 code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: the table words are sent as OBD-II codes (0x0340 = P0340, 0xD451 = U1451)" }
 mil                 = "signal.mil"
 
+[self_test.link]
+koeo    = { v = [49, 129], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md run 7: physical 31 81 with the engine stopped answered 7F 31 81 00 00 00 and the engine-off test ran (0x13B0 = 0x0B, 0x138C = 2); with the engine idling 7F 31 81 00 00 22, refused; RUTH's mode 0x31 handler 0:5539 (r3-obd-selftest.md section 5)" }
+koer    = { v = [49, 130], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md run 8: physical 31 82 idling warm answered 7F 31 82 00 00 00 and the engine-running test ran, results ready 79.7 s after the request" }
+results = { v = [51], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md runs 7 and 8: 33 and the routine (33 81, 33 82) answer 73 and the on-demand codes, three a frame, once ready; before, and on a second read, 7F 33 .. 22" }
+
 [bench]
 fpm            = "signal.fpm"
 fpm_follows    = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 2: the monitor bit reads the pump's supply, so it follows the pump command (P0231 with it commanded and the bit clear, P0232 the other way, 0:6DA5-0:6DF5); INFERENCE that the hardware mirrors it with no delay the module tests, as FTE1's" }

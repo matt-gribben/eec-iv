@@ -629,6 +629,20 @@ impl Session {
         }
     }
 
+    /// The self-test request command 25 sends (`dcl_koeo`, a scan tool's self-test): the test the
+    /// strategy's flags predict, its block limit, and when its list counts as whole (for KOER, at
+    /// the code-output step with the list in RAM the wire's: `resolved/koer.md` §5.3). Refused
+    /// when the flags say the strategy starts none.
+    pub(super) fn dcl_self_test_request(&self, p: &DclProfile, max_blocks: Option<usize>, numberless: Numberless) -> Result<DclRequest, String> {
+        let koer = self.dcl_predict(p, "dcl_koeo")?;
+        let n = max_blocks.unwrap_or(if koer == Some(true) { DEFAULT_DCL_KOER_BLOCKS } else { DEFAULT_DCL_KOEO_BLOCKS });
+        let ready = match (koer, p.steps) {
+            (Some(true), Some(s)) => dcl::Ready::AtStep { index: s.index, table: s.koer, output: s.code_output, list: p.koeo_list.map(ram_list) },
+            _ => dcl::Ready::Always,
+        };
+        Ok(DclRequest::SelfTest { token: Token::new(dcl::cmd::SELF_TEST.code, 4), max_blocks: n, ready, numberless: Some(numberless) })
+    }
+
     // Gate: CONSUMERS[dcl] "session dcl_koeo".
     pub(super) fn dcl_koeo(&mut self, max_blocks: Option<usize>, numberless: Option<Numberless>) -> Response {
         let p = &self.dcl_profile("dcl_koeo")?;
@@ -638,20 +652,9 @@ impl Session {
         let n = max_blocks.unwrap_or(if koer == Some(true) { DEFAULT_DCL_KOER_BLOCKS } else { DEFAULT_DCL_KOEO_BLOCKS });
         check((1..=MAX_DCL_KOEO_BLOCKS).contains(&n), || format!("dcl_koeo: max_blocks must be 1 to {MAX_DCL_KOEO_BLOCKS}"))?;
         let host = numberless.unwrap_or_default();
-        // KOER: the list is whole only once the self-test is at its code-output step; a list left
-        // in RAM by an earlier code read goes out while the KOER list fills (`resolved/koer.md`
-        // §5.3, `resolved/verify.md` §3.2).
-        let ready_at = match (koer, p.steps) {
-            (Some(true), Some(s)) => Some((s.index, s.koer, s.code_output)),
-            _ => None,
-        };
-        let ready = match ready_at {
-            Some((index, table, output)) => dcl::Ready::AtStep { index, table, output, list: p.koeo_list.map(ram_list) },
-            None => dcl::Ready::Always,
-        };
         let numberless_frames = |s: &Self| s.st().link.as_ref().map_or(0, |l| l.client.host.numberless_frames);
         let before = numberless_frames(self);
-        let req = DclRequest::SelfTest { token: Token::new(dcl::cmd::SELF_TEST.code, 4), max_blocks: n, ready, numberless: Some(host) };
+        let req = self.dcl_self_test_request(p, Some(n), host)?;
         let r = self.dcl_run(req).map(|d| match d {
             DclDone::SelfTest(t) => t,
             d => unreachable!("{d:?}"),

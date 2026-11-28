@@ -490,3 +490,19 @@ log on each link; the unpowered state.
   shots read (modern theme): RUTH live data at key-on (18 PIDs decoded), its codes (none stored),
   the frame log; CBAZA live data over DCL (its ledger's PID names) and its CART frames. Retro and
   the numbered macOS shots wait for SC8.
+- **SC6 done, with R10's bus self-test** (ledger and scan layer). `[self_test.link]` (ledger-format
+  §4.14; RUTH's `31 81`, `31 82`, `33` from r3-obd-runs.md runs 7 and 8). `ScanRequest::SelfTest`
+  on SCP (the J1979 reader learns the node from PID 00's answer, starts the test, polls the
+  results once a second up to two minutes; a refusal is `ScanError::Refused` with the module's own
+  answer) and DCL (command 25, the same request `dcl_koeo` sends: `dcl_self_test_request` serves
+  both). The panel's Self-test segment (Run KOEO, Run KOER; on the self-test connector the
+  session's KOEO and KOER routines, as the Codes pane runs them, and the STO blocks), Clear asking
+  first, and the Instruments window's **Flash codes** tab (owner, 2026-11-28): the CHECK ENGINE
+  lamp lit with STO, the pulses of the digit being flashed (`Machine::sto_counting`, the STO
+  timings of `eec_emu::sto`), Run KOEO and Run KOER, and the fast and slow blocks with each code's
+  description. `tests/scan_selftest.rs`: RUTH's engine-off test from the tool, refused first when
+  too early with `7F 31 81 00 00 22`, then as many codes as RUTH counts (0x086D), each described;
+  its engine-running test idling warm, KOEO refused while running; CBAZA's from the tool equal to
+  `dcl_koeo`'s. Shots read: A9L's Flash codes tab before and after KOEO (11 Pass, fast and slow).
+  Moved to SC7: the built-in `koeo` and `koer` routines on a bus strategy (RUTH), which need a
+  routine step for the bus self-test.

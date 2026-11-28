@@ -490,7 +490,7 @@ fn described(codes: &[String], text: &dyn Fn(&str) -> Option<String>) -> Div {
 /// The width of a code in its description line (P0340, five characters).
 const CODE_TEXT_W: f32 = 48.0;
 
-fn code_row(label: &'static str, b: &StoBlock, text: &dyn Fn(&str) -> Option<String>) -> Div {
+pub(crate) fn code_row(label: &'static str, b: &StoBlock, text: &dyn Fn(&str) -> Option<String>) -> Div {
     let (mut demand, mut memory) = b.split_at_separator();
     if b.class == PulseClass::Slow {
         // Slow codes are each sent twice.

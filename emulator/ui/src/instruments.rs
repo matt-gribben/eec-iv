@@ -67,6 +67,9 @@ pub struct Instruments {
     scan_freeze: Vec<eec_emu::session::LiveValue>,
     scan_reply: Vec<String>,
     scan_note: Option<String>,
+    /// The last self-test's codes from the tool (`None`: none run yet), and Clear asking first.
+    scan_test: Option<Vec<eec_emu::session::ScanCode>>,
+    scan_confirm: bool,
     _refresh: Task<()>,
     /// Lets the starter go when this window loses focus.
     _activation: Subscription,
@@ -125,6 +128,20 @@ struct Snap {
     bay: Option<crate::engine_bay::Bay>,
     bay_gate: Result<(), &'static str>,
     scan: crate::scan_tool::ScanSnap,
+    flash: FlashSnap,
+}
+
+/// The Flash codes tab: the self-test output as the lamp shows it, and the codes decoded from it.
+struct FlashSnap {
+    gate: Result<(), &'static str>,
+    lit: Option<bool>,
+    counting: Option<usize>,
+    /// The latest fast and slow blocks with codes, by class label.
+    blocks: Vec<(&'static str, eec_emu::sto::StoBlock)>,
+    /// Each code of the blocks and its description.
+    texts: Vec<(String, String)>,
+    koeo: Result<(), &'static str>,
+    koer: Result<(), &'static str>,
 }
 
 struct EngineSnap {
@@ -193,6 +210,8 @@ impl Instruments {
             scan_freeze: Vec::new(),
             scan_reply: Vec::new(),
             scan_note: None,
+            scan_test: None,
+            scan_confirm: false,
             _refresh: refresh,
             _activation: activation,
         }
@@ -290,6 +309,32 @@ impl Instruments {
         let links = m.scan_links();
         let link = m.scan_link();
         let shown = link.map(|l| l.0).or(self.scan_kind).or(links.first().map(|o| o.kind));
+        // Gate: CONSUMERS[self_test] "ui Codes".
+        let flash = {
+            let gate = m.gate(Control::Codes);
+            let all = m.sto_blocks_now();
+            let latest = |c: eec_emu::sto::PulseClass| all.iter().rev().find(|b| b.class == c && !b.codes.is_empty()).cloned();
+            let blocks: Vec<(&'static str, eec_emu::sto::StoBlock)> =
+                crate::panels::periph::CODE_CLASSES.into_iter().zip([latest(eec_emu::sto::PulseClass::Fast), latest(eec_emu::sto::PulseClass::Slow)]).filter_map(|(l, b)| Some((l, b?))).collect();
+            let mut texts = Vec::new();
+            for (_, b) in &blocks {
+                for c in &b.codes {
+                    let c = c.to_string();
+                    if let Some(t) = m.code_text(&c).filter(|_| !texts.iter().any(|(k, _)| *k == c)) {
+                        texts.push((c, t));
+                    }
+                }
+            }
+            FlashSnap {
+                gate,
+                lit: m.sto_lit(self.lamp_since),
+                counting: m.sto_counting(),
+                blocks,
+                texts,
+                koeo: crate::panels::periph::builtin_gate(m, "koeo.routine"),
+                koer: crate::panels::periph::builtin_gate(m, "koer.routine"),
+            }
+        };
         let scan = crate::scan_tool::ScanSnap {
             links,
             link,
@@ -346,6 +391,7 @@ impl Instruments {
             bay,
             bay_gate,
             scan,
+            flash,
         })
     }
 }
@@ -432,6 +478,12 @@ impl Render for Instruments {
         if scan_off && self.tab == 4 {
             self.tab = 1;
         }
+        // Gate: CONSUMERS[self_test] "ui Codes": the Flash codes tab needs the self-test profile.
+        let flash_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.flash.gate.err());
+        let flash_off = flash_tip.is_some();
+        if flash_off && self.tab == 5 {
+            self.tab = 1;
+        }
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .xsmall()
@@ -445,7 +497,8 @@ impl Render for Instruments {
             .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
             .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")))
             .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))))
-            .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))));
+            .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))))
+            .child(Tab::new().label("Flash codes").disabled(flash_off).tooltip(theme::tip(glossary::with("ins.Flash codes", flash_tip.unwrap_or("")))));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
         let transport = snap.as_ref().map(|s| {
             h_flex()
@@ -496,7 +549,8 @@ impl Render for Instruments {
                 1 => self.render_tables(&s, cx).into_any_element(),
                 2 => self.render_curves(&s, cx).into_any_element(),
                 3 => render_bay(&s, window).into_any_element(),
-                _ => self.render_scan(&s, cx).into_any_element(),
+                4 => self.render_scan(&s, cx).into_any_element(),
+                _ => self.render_flash(&s, cx).into_any_element(),
             },
         };
         self.reveal = false;
@@ -973,7 +1027,7 @@ impl Instruments {
     fn render_scan(&mut self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
         use crate::gates::scan_gate;
         use crate::scan_tool::{self as st, link_label};
-        use eec_emu::session::{CodeClass, LinkKind, ScanOp, ScanRequest, ScanResult, ScanState};
+        use eec_emu::session::{CodeClass, LinkKind, ScanOp, ScanRequest, ScanResult, ScanState, SelfTestKind};
         let t = theme::tok();
         let sc = &s.scan;
         // Keep what the last jobs gave, for their segments.
@@ -981,6 +1035,7 @@ impl Instruments {
             ScanState::Done(ScanResult::Codes(c)) => self.scan_codes = c.clone(),
             ScanState::Done(ScanResult::Cleared) => self.scan_codes.clear(),
             ScanState::Done(ScanResult::FreezeFrame { values, .. }) => self.scan_freeze = values.clone(),
+            ScanState::Done(ScanResult::SelfTest { codes }) => self.scan_test = Some(codes.clone()),
             ScanState::Done(ScanResult::Raw(r)) => {
                 self.scan_reply = match r {
                     eec_emu::session::RawReply::Scp { answers, .. } => answers.iter().map(|a| format!("{:6.1} ms  {}", a.after_s * 1000.0, a.frame.data().iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "))).collect(),
@@ -1071,9 +1126,22 @@ impl Instruments {
                         .gap_2()
                         .child(button("scan-stored", "Stored", gate(ScanOp::Codes), codes(CodeClass::Stored), cx))
                         .child(button("scan-pending", "Pending", gate(ScanOp::Codes).and(if kind == Some(LinkKind::Dcl) { Err("No pending codes on this link") } else { Ok(()) }), codes(CodeClass::Pending), cx))
-                        .child(button("scan-clear", "Clear", gate(ScanOp::Clear), Box::new(|this, _, cx| this.scan(ScanRequest::Clear, cx)), cx))
+                        .child(button("scan-clear", "Clear", gate(ScanOp::Clear).and(if self.scan_confirm { Err("Confirm below") } else { Ok(()) }), Box::new(|this, _, _| this.scan_confirm = true), cx))
                         .child(button("scan-freeze", "Freeze frame", gate(ScanOp::FreezeFrame), Box::new(|this, _, cx| this.scan(ScanRequest::FreezeFrame, cx)), cx)),
                 );
+                if self.scan_confirm {
+                    body = body.child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child("Clear the stored codes?")
+                            .child(button("scan-clear-yes", "Clear", gate(ScanOp::Clear), Box::new(|this, _, cx| {
+                                this.scan_confirm = false;
+                                this.scan(ScanRequest::Clear, cx);
+                            }), cx))
+                            .child(button("scan-clear-no", "Cancel", Ok(()), Box::new(|this, _, _| this.scan_confirm = false), cx)),
+                    );
+                }
                 if self.scan_codes.is_empty() {
                     body = body.child(note("None".into()));
                 }
@@ -1094,6 +1162,43 @@ impl Instruments {
                 }
             }
             2 => {
+                let sto = kind == Some(LinkKind::SelfTest);
+                let test = |k: SelfTestKind, file: &'static str| -> ScanAction {
+                    Box::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| {
+                        if sto {
+                            this.on_app(cx, |a, _| {
+                                if let Some(r) = crate::routines::builtin_file(file).and_then(|(_, t)| eec_emu::routine::parse(t).ok()) {
+                                    a.start_routine(r);
+                                }
+                            });
+                        } else {
+                            this.scan(ScanRequest::SelfTest(k), cx);
+                        }
+                    })
+                };
+                let (g_koeo, g_koer) = if sto { (s.flash.koeo.and(gate(ScanOp::SelfTest)), s.flash.koer.and(gate(ScanOp::SelfTest))) } else { (gate(ScanOp::SelfTest), gate(ScanOp::SelfTest)) };
+                body = body.child(h_flex().gap_2().child(button("scan-koeo", "Run KOEO", g_koeo, test(SelfTestKind::Koeo, "koeo.routine"), cx)).child(button("scan-koer", "Run KOER", g_koer, test(SelfTestKind::Koer, "koer.routine"), cx)));
+                if sto {
+                    body = body.children(flash_rows(&s.flash));
+                } else {
+                    match &self.scan_test {
+                        None => body = body.child(note("None".into())),
+                        Some(c) if c.is_empty() => body = body.child(div().child("Pass")),
+                        Some(c) => {
+                            for (i, c) in c.iter().enumerate() {
+                                body = body.child(
+                                    h_flex()
+                                        .id(("scan-test", i))
+                                        .gap_3()
+                                        .child(div().w(px(56.)).flex_none().font_family(t.mono).child(c.code.clone()))
+                                        .child(div().flex_1().min_w_0().child(c.text.as_ref().map_or(String::new(), |x| x.text.to_string()))),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            3 => {
                 if sc.frames.is_empty() {
                     body = body.child(note("None".into()));
                 }
@@ -1136,6 +1241,56 @@ impl Instruments {
         };
         let warn = failed.or(self.scan_note.clone()).map(|e| div().text_size(px(t.t_note)).text_color(t.c.warn).child(e));
         v_flex().id("scan-tool").size_full().p_3().gap_2().overflow_y_scroll().child(line).child(h_flex().child(segs)).children(warn).child(body)
+    }
+}
+
+/// The Flash codes tab's labels (their glossary keys).
+#[cfg(test)]
+pub(crate) const FLASH_LABELS: [&str; 4] = ["CHECK ENGINE", "Counting", "Run KOEO", "Run KOER"];
+
+/// The latest fast and slow code blocks, each code with its description.
+fn flash_rows(f: &FlashSnap) -> Vec<Div> {
+    let text = |c: &str| f.texts.iter().find(|(k, _)| k == c).map(|(_, t)| t.clone());
+    if f.blocks.is_empty() {
+        return vec![div().text_size(px(theme::tok().t_note)).text_color(theme::muted()).child("None")];
+    }
+    f.blocks.iter().map(|(label, b)| crate::panels::periph::code_row(label, b, &text)).collect()
+}
+
+impl Instruments {
+    /// The Flash codes tab (owner, 2026-11-28): the self-test output as the CHECK ENGINE lamp
+    /// flashes it, the pulses of the digit being flashed, Run KOEO and Run KOER (the session's
+    /// self-test routines, as the Codes pane runs them), and the codes decoded, each with its
+    /// description.
+    fn render_flash(&mut self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
+        let f = &s.flash;
+        let run = |id: &'static str, label: &'static str, file: &'static str, ok: Result<(), &'static str>, cx: &mut Context<Self>| {
+            div().id(id).flex_none().tooltip(theme::tip(glossary::with(&format!("flash.{label}"), ok.err().unwrap_or("")))).child(theme::button(
+                Button::new(id).xsmall().label(label).tab_stop(false).disabled(ok.is_err() || s.locked).on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.on_app(cx, |a, _| {
+                        if let Some(r) = crate::routines::builtin_file(file).and_then(|(_, t)| eec_emu::routine::parse(t).ok()) {
+                            a.start_routine(r);
+                        }
+                    });
+                    window.focus(&this.focus, cx);
+                })),
+                false,
+            ))
+        };
+        let lamp = div().id("flash-lamp").child(theme::indicator_sized("CHECK ENGINE", f.lit.unwrap_or(false), theme::Role::Warn, theme::MIL_DOT * 2.0)).tooltip(theme::gloss("flash.CHECK ENGINE"));
+        let counting = div().id("flash-count").font_family(theme::tok().mono).child(match f.counting {
+            Some(n) => format!("Counting {n}"),
+            None => NO_VALUE.to_string(),
+        }).tooltip(theme::gloss("flash.Counting"));
+        v_flex()
+            .id("flash-codes")
+            .size_full()
+            .p_3()
+            .gap_3()
+            .overflow_y_scroll()
+            .child(h_flex().gap_4().items_center().child(lamp).child(counting))
+            .child(h_flex().gap_2().child(run("flash-koeo", "Run KOEO", "koeo.routine", f.koeo, cx)).child(run("flash-koer", "Run KOER", "koer.routine", f.koer, cx)))
+            .children(flash_rows(f))
     }
 }
 

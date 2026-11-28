@@ -263,6 +263,7 @@ pub fn scan_refusal(r: ScanRefusal) -> &'static str {
         ScanRefusal::NoPending => "No pending codes on this link",
         ScanRefusal::NoFreezeFrame => "No freeze frame on this link",
         ScanRefusal::NoClear => "No clear command in the DCL profile",
+        ScanRefusal::NoSelfTest => "No self-test on this link",
     }
 }
 

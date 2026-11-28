@@ -57,6 +57,8 @@ pub enum ScanOp {
     Clear,
     /// The values it kept when it stored a code.
     FreezeFrame,
+    /// Its self-test, engine off or running, and the codes it finds.
+    SelfTest,
     /// A request the user writes: a DCL command, or an SCP frame.
     Raw,
 }
@@ -78,6 +80,8 @@ pub enum ScanRefusal {
     NoFreezeFrame,
     /// The DCL profile names no clear command (`[dcl] clear`).
     NoClear,
+    /// The ledger gives no self-test on this link (`[self_test.link]`, `[dcl] koeo`).
+    NoSelfTest,
 }
 
 impl fmt::Display for ScanRefusal {
@@ -90,6 +94,7 @@ impl fmt::Display for ScanRefusal {
             ScanRefusal::NoPending => f.write_str("this link has no pending codes"),
             ScanRefusal::NoFreezeFrame => f.write_str("this link has no freeze frame"),
             ScanRefusal::NoClear => f.write_str("the DCL profile names no clear command"),
+            ScanRefusal::NoSelfTest => f.write_str("no self-test on this link"),
         }
     }
 }
@@ -130,6 +135,8 @@ pub enum ScanRequest {
     Clear,
     /// The freeze frame's values.
     FreezeFrame,
+    /// The self-test: engine off, or running.
+    SelfTest(SelfTestKind),
     Raw(RawRequest),
     /// Ends the job under way, with no result.
     Stop,
@@ -144,6 +151,7 @@ impl ScanRequest {
             ScanRequest::Codes(_) => Some(ScanOp::Codes),
             ScanRequest::Clear => Some(ScanOp::Clear),
             ScanRequest::FreezeFrame => Some(ScanOp::FreezeFrame),
+            ScanRequest::SelfTest(_) => Some(ScanOp::SelfTest),
             ScanRequest::Raw(_) => Some(ScanOp::Raw),
             ScanRequest::Stop => None,
         }
@@ -192,6 +200,15 @@ pub struct LiveValue {
     pub at_s: f64,
 }
 
+/// The self-test a tool asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SelfTestKind {
+    /// Key on, engine off.
+    Koeo,
+    /// Key on, engine running.
+    Koer,
+}
+
 /// Which codes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CodeClass {
@@ -199,6 +216,8 @@ pub enum CodeClass {
     Stored,
     /// Pending: failed in this or the last driving cycle, not yet stored (OBD-II mode 07).
     Pending,
+    /// Found by a self-test.
+    OnDemand,
 }
 
 /// A code as the tool lists it.
@@ -225,6 +244,8 @@ pub enum ScanResult {
     Cleared,
     /// The freeze frame's values (mode 02, frame 00), and the PIDs that went unanswered.
     FreezeFrame { values: Vec<LiveValue>, unanswered: Vec<u8> },
+    /// A self-test's codes (none: a pass).
+    SelfTest { codes: Vec<ScanCode> },
     Raw(RawReply),
 }
 
@@ -267,6 +288,12 @@ pub enum ScanError {
     NotDelivered,
     /// The module did not answer (the supported-PID map, the clear).
     NoAnswer,
+    /// The module refused the request: its own answer, ending in its status byte.
+    Refused(Vec<u8>),
+    /// The self-test's results did not come in time.
+    NotReady,
+    /// The module's flags say its self-test is blocked until a power-on (DCL, `test_flags`).
+    SelfTestBlocked,
 }
 
 impl fmt::Display for ScanError {
@@ -290,6 +317,9 @@ impl fmt::Display for ScanError {
             ScanError::PidFile(e) => write!(f, "{e}"),
             ScanError::NotDelivered => f.write_str("the request did not get onto the bus"),
             ScanError::NoAnswer => f.write_str("the module did not answer"),
+            ScanError::Refused(b) => write!(f, "the ECU refused it: {}", b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")),
+            ScanError::NotReady => f.write_str("the self-test's results did not come in time"),
+            ScanError::SelfTestBlocked => f.write_str("the ECU blocks its self-test until a power-on"),
         }
     }
 }
@@ -385,15 +415,16 @@ impl Session {
     // Gate: CONSUMERS[scan] "session scan_links".
     pub fn scan_links(&self) -> Vec<LinkOffer> {
         let Some(l) = self.loaded.as_ref() else { return Vec::new() };
-        let ops = |live, codes, clear, freeze, raw| {
-            vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Live, live), (ScanOp::Codes, codes), (ScanOp::Clear, clear), (ScanOp::FreezeFrame, freeze), (ScanOp::Raw, raw)]
+        let ops = |live, codes, clear, freeze, test, raw| {
+            vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Live, live), (ScanOp::Codes, codes), (ScanOp::Clear, clear), (ScanOp::FreezeFrame, freeze), (ScanOp::SelfTest, test), (ScanOp::Raw, raw)]
         };
         let mut v = Vec::new();
         if l.image.has(Capability::Dcl) {
             let d = l.image.profile().and_then(|p| p.dcl.as_ref());
             let pids = if d.is_some_and(|d| !d.pids.is_empty()) { Ok(()) } else { Err(ScanRefusal::NoPids) };
             let clear = if d.is_some_and(|d| d.clear.is_some()) { Ok(()) } else { Err(ScanRefusal::NoClear) };
-            v.push(LinkOffer { kind: LinkKind::Dcl, ops: ops(pids, Ok(()), clear, Err(ScanRefusal::NoFreezeFrame), Ok(())) });
+            let test = if d.is_some_and(|d| !d.koeo.is_empty() || !d.koer.is_empty()) { Ok(()) } else { Err(ScanRefusal::NoSelfTest) };
+            v.push(LinkOffer { kind: LinkKind::Dcl, ops: ops(pids, Ok(()), clear, Err(ScanRefusal::NoFreezeFrame), test, Ok(())) });
         }
         if self.scp().is_some() {
             let scan = l.image.profile().filter(|_| l.image.has(Capability::Scan)).and_then(|p| p.scan.as_ref());
@@ -403,11 +434,18 @@ impl Session {
                 Some(_) => Err(ScanRefusal::ModeNotTraced(m)),
             };
             let codes = mode(3).or_else(|_| mode(7));
-            v.push(LinkOffer { kind: LinkKind::Scp, ops: ops(mode(1), codes, mode(4), mode(2), Ok(())) });
+            let test = match (scan, l.image.profile().and_then(|p| p.self_test_link.as_ref())) {
+                (None, _) => Err(ScanRefusal::NoScanProfile),
+                (Some(_), Some(_)) => Ok(()),
+                (Some(_), None) => Err(ScanRefusal::NoSelfTest),
+            };
+            v.push(LinkOffer { kind: LinkKind::Scp, ops: ops(mode(1), codes, mode(4), mode(2), test, Ok(())) });
         }
         if l.image.has(Capability::SelfTest) {
             let no = Err(ScanRefusal::FlashCodesOnly);
-            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: ops(no, no, no, no, no) });
+            // The connector's test is STI grounded and STO read: the session's KOEO and KOER
+            // routines, which the panel runs as the Codes pane does.
+            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: ops(no, no, no, no, Ok(()), no) });
         }
         v
     }
@@ -507,6 +545,7 @@ impl Session {
             ScanRequest::Codes(class) => self.scan_codes_start(ScanOp::Codes, class)?,
             ScanRequest::Clear => self.scan_codes_start(ScanOp::Clear, CodeClass::Stored)?,
             ScanRequest::FreezeFrame => self.scan_codes_start(ScanOp::FreezeFrame, CodeClass::Stored)?,
+            ScanRequest::SelfTest(kind) => self.scan_self_test_start(kind)?,
             ScanRequest::Raw(raw) => self.scan_raw(raw)?,
             ScanRequest::Stop => unreachable!("handled above"),
         }
@@ -638,11 +677,7 @@ impl Session {
                 let sps = self.st().cpu.states_per_second();
                 let st = self.st_mut();
                 let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
-                let r = ScpReader::start(ScpPlan::Live { mode: 1, pids, repeat }, c, sps).map_err(|e| match e {
-                    ScpFail::Request(e) => ScanError::Scp(e),
-                    ScpFail::NotDelivered => ScanError::NotDelivered,
-                    ScpFail::NoMap => ScanError::NoAnswer,
-                })?;
+                let r = ScpReader::start(ScpPlan::Live { mode: 1, pids, repeat }, c, sps).map_err(|e| scp_fail(&e))?;
                 st.scp_reader = Some(r);
                 self.scan.job = Some(Job::Live { since, restarts });
             }
@@ -700,11 +735,7 @@ impl Session {
                 let sps = self.st().cpu.states_per_second();
                 let st = self.st_mut();
                 let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
-                let r = ScpReader::start(plan, c, sps).map_err(|e| match e {
-                    ScpFail::Request(e) => ScanError::Scp(e),
-                    ScpFail::NotDelivered => ScanError::NotDelivered,
-                    ScpFail::NoMap => ScanError::NoAnswer,
-                })?;
+                let r = ScpReader::start(plan, c, sps).map_err(|e| scp_fail(&e))?;
                 st.scp_reader = Some(r);
                 self.scan.job = Some(Job::Reader { op, class, since, restarts });
             }
@@ -727,6 +758,53 @@ impl Session {
                 self.scan.job = Some(Job::DclOp { op, since, restarts });
             }
             LinkKind::SelfTest => return Err(ScanError::NotOffered(op, ScanRefusal::FlashCodesOnly)),
+        }
+        Ok(())
+    }
+
+    /// Starts the self-test on the connected link: on SCP the ledger's `[self_test.link]`
+    /// requests (asked of the module's node, the results polled once a second for up to two
+    /// minutes: RUTH's engine-running test took 80 s, r3-obd-runs.md run 8); on DCL command 25 as
+    /// `dcl_koeo` sends it, the strategy choosing the test by the engine's state.
+    // Gate: CONSUMERS[scan] "session scan_start".
+    // Gate: CONSUMERS[dcl] "session scan_start".
+    fn scan_self_test_start(&mut self, kind: SelfTestKind) -> Result<(), ScanError> {
+        let op = ScanOp::SelfTest;
+        let (k, connected) = self.scan_link().ok_or(ScanError::NotConnected)?;
+        let offer = self.scan_links().into_iter().find(|o| o.kind == k).ok_or(ScanError::NoLink(k))?;
+        offer.offers(op).map_err(|r| ScanError::NotOffered(op, r))?;
+        if k == LinkKind::SelfTest {
+            return Err(ScanError::NotOffered(op, ScanRefusal::FlashCodesOnly));
+        }
+        if !connected {
+            return Err(ScanError::NotConnected);
+        }
+        self.scan_powered()?;
+        let since = self.st().cpu.states;
+        let restarts = self.st().power_ons;
+        let sps = self.st().cpu.states_per_second();
+        match k {
+            LinkKind::Scp => {
+                let link = self.img().profile().and_then(|p| p.self_test_link.clone()).ok_or(ScanError::NotOffered(op, ScanRefusal::NoSelfTest))?;
+                let start = if kind == SelfTestKind::Koeo { link.koeo } else { link.koer };
+                let plan = ScpPlan::SelfTest { start, results: link.results, poll: sps, deadline: 120 * sps };
+                let st = self.st_mut();
+                let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
+                st.scp_reader = Some(ScpReader::start(plan, c, sps).map_err(|e| scp_fail(&e))?);
+                self.scan.job = Some(Job::Reader { op, class: CodeClass::OnDemand, since, restarts });
+            }
+            LinkKind::Dcl => {
+                let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
+                let req = self.dcl_self_test_request(&p, None, dcl::Numberless::Hold).map_err(|_| ScanError::SelfTestBlocked)?;
+                let st = self.st_mut();
+                let l = st.link.as_mut().expect("connected");
+                l.repeat = false;
+                if let Some(r) = l.start(&mut st.cpu, req) {
+                    l.done = Some(r);
+                }
+                self.scan.job = Some(Job::DclOp { op, since, restarts });
+            }
+            LinkKind::SelfTest => unreachable!("refused above"),
         }
         Ok(())
     }
@@ -856,10 +934,8 @@ impl Session {
                         }
                         ScanState::Busy { op: ScanOp::Live, since_s: self.since_s(since) }
                     }
-                    Some(Err(ScpFail::Request(e))) => ScanState::Failed(ScanError::Scp(*e)),
-                    Some(Err(ScpFail::NotDelivered)) => ScanState::Failed(ScanError::NotDelivered),
-                    Some(Err(ScpFail::NoMap)) => ScanState::Failed(ScanError::NoAnswer),
-                    Some(Ok(ScpDone::Live)) | Some(Ok(ScpDone::Frames { .. })) => {
+                    Some(Err(e)) => ScanState::Failed(scp_fail(e)),
+                    Some(Ok(_)) => {
                         ScanState::Done(ScanResult::Live { values: self.scan_live(), unanswered: r.unanswered.clone() })
                     }
                 }
@@ -873,10 +949,19 @@ impl Session {
                         }
                         ScanState::Busy { op, since_s: self.since_s(since) }
                     }
-                    Some(Err(ScpFail::Request(e))) => ScanState::Failed(ScanError::Scp(*e)),
-                    Some(Err(ScpFail::NotDelivered)) => ScanState::Failed(ScanError::NotDelivered),
-                    Some(Err(ScpFail::NoMap)) => ScanState::Failed(ScanError::NoAnswer),
+                    Some(Err(e)) => ScanState::Failed(scp_fail(e)),
                     Some(Ok(ScpDone::Live)) => ScanState::Done(ScanResult::FreezeFrame { values: self.scan_live(), unanswered: r.unanswered.clone() }),
+                    Some(Ok(ScpDone::SelfTest { frames, .. })) => {
+                        // The results: the mode's answer byte, then three codes a frame (r3-obd-runs.md
+                        // runs 7 and 8: 73 15 18 06 03 02 31).
+                        let codes = frames
+                            .iter()
+                            .flat_map(|a| a.data()[1..].chunks(2).filter(|c| c.len() == 2).map(|c| u16::from(c[0]) << 8 | u16::from(c[1])).collect::<Vec<_>>())
+                            .filter(|&w| w != 0)
+                            .map(|w| self.scan_code(crate::obd::Dtc(w).to_string(), CodeClass::OnDemand, w))
+                            .collect();
+                        ScanState::Done(ScanResult::SelfTest { codes })
+                    }
                     Some(Ok(ScpDone::Frames { answers, .. })) => match op {
                         ScanOp::Clear if answers.iter().any(|a| a.data().first() == Some(&0x44)) => ScanState::Done(ScanResult::Cleared),
                         ScanOp::Clear => ScanState::Failed(ScanError::NoAnswer),
@@ -906,6 +991,8 @@ impl Session {
                 match &l.done {
                     Some(Err(e)) => ScanState::Failed(ScanError::Dcl(e.clone())),
                     Some(Ok(DclDone::Codes(c))) => ScanState::Done(ScanResult::Codes(c.iter().map(|d| self.scan_code(d.to_string(), CodeClass::Stored, d.0)).collect())),
+                    Some(Ok(DclDone::SelfTest(t))) if t.finished => ScanState::Done(ScanResult::SelfTest { codes: t.codes.iter().map(|d| self.scan_code(d.to_string(), CodeClass::OnDemand, d.0)).collect() }),
+                    Some(Ok(DclDone::SelfTest(_))) => ScanState::Failed(ScanError::NotReady),
                     Some(Ok(DclDone::Command(c))) => {
                         let code = self.img().profile().and_then(|p| p.dcl.as_ref()).and_then(|d| d.clear);
                         if c.executing_echo().is_some() && c.executing_echo() == code {
@@ -959,5 +1046,16 @@ impl Session {
                 ScanState::Done(ScanResult::Raw(RawReply::Scp { delivered: heard.is_some_and(|h| h.at <= c_since + wait), answers }))
             }
         }
+    }
+}
+
+/// The scan layer's error for a reader's failure.
+fn scp_fail(e: &ScpFail) -> ScanError {
+    match e {
+        ScpFail::Request(e) => ScanError::Scp(*e),
+        ScpFail::NotDelivered => ScanError::NotDelivered,
+        ScpFail::NoMap | ScpFail::NoAnswer => ScanError::NoAnswer,
+        ScpFail::Refused(b) => ScanError::Refused(b.clone()),
+        ScpFail::NotReady => ScanError::NotReady,
     }
 }

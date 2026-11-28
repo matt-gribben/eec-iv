@@ -8,12 +8,12 @@ use eec_emu::obd::Reading;
 use eec_emu::session::{LinkKind, LinkOffer, LiveValue, ScanState};
 
 /// The link selector's labels, in [`LinkKind`] order of `kind_of`.
-pub const LINKS: [&str; 3] = ["DCL", "SCP", "Self-test"];
+pub const LINKS: [&str; 3] = ["DCL", "SCP", "Self-test connector"];
 /// The segments.
-pub const SEGMENTS: [&str; 4] = ["Live data", "Codes", "Frames", "Raw"];
+pub const SEGMENTS: [&str; 5] = ["Live data", "Codes", "Self-test", "Frames", "Raw"];
 /// The buttons and choices (their glossary keys).
 #[cfg(test)]
-pub const BUTTONS: [&str; 12] = ["Connect", "Disconnect", "Read", "Stream", "Stop", "Stored", "Pending", "Clear", "Freeze frame", "Send", "Functional", "Physical"];
+pub const BUTTONS: [&str; 15] = ["Connect", "Disconnect", "Read", "Stream", "Stop", "Stored", "Pending", "Clear", "Freeze frame", "Send", "Functional", "Physical", "Run KOEO", "Run KOER", "Cancel"];
 /// Frames the Frames segment lists.
 pub const FRAMES: usize = 24;
 

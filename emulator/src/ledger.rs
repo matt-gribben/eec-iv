@@ -1912,6 +1912,9 @@ pub struct Profile {
     /// The code table and its RAM wherever the ledger names both, with or without a capability:
     /// the codes the strategy can store.
     pub code_table: Option<StoredCodes>,
+    /// The self-test started and read by requests on the bus (`[self_test.link]`, R10): a scan
+    /// tool's KOEO and KOER on a strategy with no STI or STO pin.
+    pub self_test_link: Option<SelfTestLink>,
 }
 
 /// Where a strategy's code descriptions come from (`[codes]`, §4.23): its families in look-up
@@ -1920,6 +1923,16 @@ pub struct Profile {
 pub struct CodeRefs {
     pub families: Vec<String>,
     pub own: Vec<(String, Option<crate::codes::CodeText>)>,
+}
+
+/// A self-test on the bus (`[self_test.link]`, §4.14; RUTH full build R10): the physical
+/// requests that start the engine-off and engine-running tests, and the one that reads the
+/// results. The node they go to is the module's own, read from its answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelfTestLink {
+    pub koeo: Vec<u8>,
+    pub koer: Vec<u8>,
+    pub results: Vec<u8>,
 }
 
 /// What a scan tool may ask on the machine's bus (`[scan]`, §4.20; scan-tool plan SC3).
@@ -5571,7 +5584,15 @@ impl<'t> Walker<'t> {
         let phase_predicates = self.phase_items("predicates", "test", &PHASE_PREDICATES, &exists);
         // [self_test]
         let (stt, stline) = self.section("self_test").unwrap_or((&EMPTY_TABLE, 1));
-        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order"], false);
+        self.keys("self_test", stt, &["sto", "sti", "sti_grounded_counts", "mil", "code_table", "stored_codes", "stored_layout", "stored_record_bytes", "stored_mask", "stored_count", "code_format", "vip", "fast_digit_order", "link"], false);
+        let st_link = match stt.get("link") {
+            Some(Value::Table(lt)) => self.self_test_link(lt, line_of(stt, "link").unwrap_or(stline)),
+            Some(_) => {
+                self.add("self_test.link", line_of(stt, "link").unwrap_or(stline), "link is a table: [self_test.link]");
+                None
+            }
+            None => None,
+        };
         let st_ref = |w: &mut Walker, key: &str, kind: &str| -> Option<String> {
             let r = w.str_("self_test", stt, stline, key, false)?;
             if !(r.starts_with(&format!("{kind}.")) && exists(&r)) {
@@ -6864,7 +6885,7 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link };
         let codes = self.codes_section();
         Some(StrategyLedger {
             source: source.to_string(),
@@ -6904,6 +6925,33 @@ impl<'t> Walker<'t> {
     /// A Form B field's `v` (absent, or an UNKNOWN field: `None`).
     fn field_v(&mut self, path: &str, t: &Table, line: usize, key: &str) -> Option<Value> {
         self.field(path, t, line, key, false).and_then(|f| f.v)
+    }
+
+    /// `[self_test.link]` (§4.14, R10): `koeo`, `koer` and `results`, each the request's data
+    /// bytes (1 to 7) with its run.
+    fn self_test_link(&mut self, t: &Table, line: usize) -> Option<SelfTestLink> {
+        self.keys("self_test.link", t, &["koeo", "koer", "results"], false);
+        let bytes = |w: &mut Walker, key: &str| -> Option<Vec<u8>> {
+            match w.field_v("self_test.link", t, line, key) {
+                Some(Value::Array(a)) if (1..=7).contains(&a.len()) => {
+                    let v: Option<Vec<u8>> = a.iter().map(|x| x.as_int().filter(|b| (0..=255).contains(b)).map(|b| b as u8)).collect();
+                    if v.is_none() {
+                        w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "each byte is 0 to 255");
+                    }
+                    v
+                }
+                Some(_) => {
+                    w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "a request of 1 to 7 bytes");
+                    None
+                }
+                None => {
+                    w.add(format!("self_test.link.{key}"), line, "missing (FACT or INFERENCE)");
+                    None
+                }
+            }
+        };
+        let (koeo, koer, results) = (bytes(self, "koeo"), bytes(self, "koer"), bytes(self, "results"));
+        Some(SelfTestLink { koeo: koeo?, koer: koer?, results: results? })
     }
 
     /// `[codes]` (§4.23): the code families the strategy's descriptions come from, in look-up
