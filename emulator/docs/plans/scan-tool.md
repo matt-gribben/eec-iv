@@ -104,8 +104,6 @@ What a technician does with a tool on the diagnostic connector, in the order the
    functional or physical target. It is what `dcl_command` and `scp_request` already take.
 
 Out of scope, each for a reason:
-- **STI / STO flash codes.** They stay in the Codes pane; the panel adds no second view of them
-  (question 1).
 - **Writes to the module over a link:** DCL commands 43 / 45 (write and run RAM), 46 (A/D
   overrides) and ZA0's UART command 05; SCP modes 0x23, 0x27, 0x30, 0x34-0x37 and the download
   and execute path (`scp-flash-and-debug.md`). A real tool can send them, so the raw request does
@@ -129,7 +127,7 @@ A front end never chooses wire bytes for a named operation. It asks the session,
 picks the exchange from the link and the ledger. Shapes (names are proposals; all in `eec-emu`):
 
 ```rust
-pub enum LinkKind { Dcl, Scp }                       // the links a ledger can declare
+pub enum LinkKind { Dcl, Scp, SelfTest }             // the links a ledger can declare; SelfTest = STI / STO
 pub struct LinkOffer { kind: LinkKind, ops: Vec<(ScanOp, Result<(), ScanRefusal>)> }
 pub enum ScanOp { Live, StoredCodes, PendingCodes, ClearCodes, FreezeFrame, SelfTest(SelfTestKind), Raw }
 pub enum ScanRequest {
@@ -214,11 +212,19 @@ physical = { v = [19], label = "FACT", src = "r3-obd-runs.md run 6" }   # modes 
   does today, so an unknown or modified EEC-V image whose user-supplied ledger gives the bus can
   still be probed (architecture rule 5).
 
-### 3.3 The panel: `ui/src/panels/scan.rs`, a bottom tab
+### 3.3 The panel: a tab of the Instruments window (`ui/src/scan_tool.rs`)
 
-A seventh bottom tab, **Scan tool** (`BottomTab::Scan`), after Pinout: the frame log and the
-live list want width, and the Pinout view set the precedent (`pinout-view.md` decision 1).
-Question 2 offers a window instead.
+**Scan tool** is a tab of the Instruments window (owner, 2026-11-28, question 2), after Engine bay
+(and after Dyno once `dyno.md` D3 lands): the window has its own 10 Hz timer, room for the live
+list and the frame log, and suits a second monitor beside the main window.
+
+**Links** (owner, 2026-11-28, question 1): the selector offers every link the strategy has: DCL,
+SCP (OBD-II), and the **self-test connector** (STI / STO) for a strategy with a `self_test`
+profile. On the self-test connector the panel shows the flash codes as a tool on that connector
+reads them (the STO blocks the session decodes, fast and slow, through the same row component the
+Codes pane uses) and grounds STI for KOEO / KOER; live data, freeze frame and the raw request are
+disabled there with their reasons (a flash-code connector carries none). The Codes pane keeps its
+rows.
 
 ```
 [ Link: DCL v ] [ Connect ]   9600 baud · CART mode · block 412            (status line)
@@ -295,12 +301,12 @@ the glossary tests (`every_drawn_item_has_a_definition` and its siblings) passin
 | SC2 | **Connect as a real tool.** (a) The CART is on the machine from the load when the ledger declares `dcl` (a `[machine]`-level fact; `dcl_attach` then only plugs the host in and no longer powers the module on again), subject to question 3. (b) `scan_disconnect` removes the SCP tester node and detaches the DCL host; a tester left silent is seen to time out as the strategy decides (RUTH: `tester_timeout`, 6 s, run 10). (c) `scp_frames` times across a key-off (the "Still open" item). | A test connects and disconnects on each link with the engine idling where the strategy has a plant (RUTH), and the module's run is undisturbed (no reset, restarts count unchanged). Every golden that moves for (a) is named with its reason; the EEC-IV strategies with no `dcl` are byte-identical |
 | SC3 | **Live data.** `[scan]`, `[scan.pids]`, `Capability::Scan` and its `CONSUMERS`; `ledger-format.md` §4.20 and §6.1; RUTH's ledger gains `[scan]` from runs 2-6. `definitions/obd/j1979-pids.toml` with its loader and bounds. `ScanRequest::Live`, single and repeating, on both links; supported PIDs discovered from the module on SCP. | `tests/scan_live.rs`: on RUTH at a warm idle every PID the module's map offers that has a definition row decodes, and rpm, coolant and air flow agree with the dashboard readings and the plant within stated bands, read after the loop closes; an unmapped PID gets no answer and shows none. On CBAZA and X1L each `[dcl.pids]` value equals `dcl_pids`' today. `tests/defs_files.rs` names the new file. Ledger tests: `[scan]` without `[machine.scp]` refused, each key's errors, the gate test for `scan` |
 | SC4 | **Codes and freeze frame.** `ScanRequest::Codes`, `Clear`, `FreezeFrame`; the optional `[dcl] clear`; multi-frame lists; `ScanCode` in the strategy's format. | `tests/scan_codes.rs`, as a technician would: a real fault (RUTH: the cam sensor's connector pulled, as `ruth_obd.rs`), pending in the first key cycle, stored after the second, the wire's list equal to `stored_codes` (RAM) read twice across a steady count; freeze frame served; clear, then the fault returns as pending. On CBAZA: KOEO's codes read by command 26 equal the list in RAM; clear refused with its reason until `[dcl] clear` is traced, then seen to empty the list. No test writes RAM or calibration |
-| SC5 | **The panel, part 1** (§3.3): the tab, the link line with Connect / Disconnect, Live data, Frames, the raw request; `scan_gate`, the new `Control`s and reasons; `Machine`'s calls; glossary `scan.*`. | `ui/src/gates.rs` tests: every op x {no link, not connected, unpowered, not offered, ok} gives its reason, for a DCL-only, an SCP and an STO-only profile and an unknown strategy. `ui/src/machine/tests.rs`: connect and one live read on CBAZA and RUTH through `Machine`, equal to the session's. `copy_lint` and the glossary test pass with no new allow-list entry. Shots (below) read |
+| SC5 | **The panel, part 1** (§3.3): the tab, the link line with Connect / Disconnect, Live data, Frames, the raw request; `scan_gate`, the new `Control`s and reasons; `Machine`'s calls; glossary `scan.*`. | `ui/src/gates.rs` tests: every op x {no link, not connected, unpowered, not offered, ok} gives its reason, for a DCL-only, an SCP and an STO-only profile (the self-test connector offered, its live data refused with its reason) and an unknown strategy. `ui/src/machine/tests.rs`: connect and one live read on CBAZA and RUTH through `Machine`, equal to the session's. `copy_lint` and the glossary test pass with no new allow-list entry. Shots (below) read |
 | SC6 | **Codes and Self-test segments.** Codes with Clear's confirmation and the shared row function; Self-test on the session's KOEO / KOER (after R10): progress from the status the profile names, the on-demand list at the end; DCL command 25 as a provider of that entry (`[dcl] koeo`, `koer`), with the link's fall back to UART mode shown and Connect offered again. | Run KOEO from the panel and from the Codes pane give the same codes on RUTH (as `ruth_obd.rs`'s engine-off test) and on CBAZA (as `dcl_session.rs`); KOER on RUTH with the engine running; a refusal (engine running for KOEO, RUTH's `7F 31 81 .. 22`) shows the module's own answer. The built-in `koeo` and `koer` routines pass on RUTH and are re-pinned in `tests/ruth.rs` with the reason |
 | SC7 | **Bench and routines** (§3.4): the catalogue entries, the routine steps, `scan-codes.routine`, `bench/README.md`. | Bench tests: each new command's JSON pinned; refusals use the §6.4 template. `routine.rs`: the steps parse, bad forms fail with their usage line, a host with no link fails them. The routine passes on RUTH and CBAZA and is copy-linted as a built-in |
 | SC8 | **Shots and docs.** Linux harness (`ui/shoot-linux.sh`) in both themes, read by eye; numbered macOS shots from 152 added to `ui/src/shots.rs` and marked owed to a Mac run if none is at hand. `README` section "Scan tool"; `dcl.md` §6, `ROADMAP.md`, `ledger-format.md` §6.6 updated. | Shots listed below exist in Modern and Retro and were read; the docs point here; a two-lens review and one fix round, as the step runner does |
 
-Shots (each in both themes): the tab disabled on an STO-only strategy with its reason hovered;
+Shots (each in both themes): the self-test connector on an STO-only strategy (A9L) with its flash codes after KOEO;
 DCL not connected; DCL connected with a live list (CBAZA or X1L, engine stopped: they have no
 plant, and the shot says so); SCP live data on RUTH at idle; Codes with a pending and a stored
 code on RUTH; the Clear confirmation; Self-test running and its result (after SC6); the frame
@@ -308,11 +314,9 @@ log on each link; the unpowered state.
 
 ## 6. Open questions for the owner (the default stands unless answered)
 
-1. **STI / STO in the panel?** Default: no. Flash codes stay in the Codes pane; the Scan tool tab
-   is disabled on an STO-only strategy with `No diagnostic link for this strategy`. Alternative: a
-   third link kind, "Self-test connector", that shows the same rows.
-2. **Tab or window?** Default: a bottom tab. Alternative: its own window like Instruments (its
-   own 10 Hz timer), which suits a second monitor and a live list beside the Dashboard.
+1. **STI / STO in the panel?** Answered (owner, 2026-11-28): yes, as a third link kind, the
+   self-test connector (§3.3).
+2. **Tab or window?** Answered (owner, 2026-11-28): a tab of the Instruments window (§3.3).
 3. **The CART fitted from the load** for a strategy that declares `dcl` (SC2a). Default: yes; it
    is what the real board has, and Connect stops power-cycling the module. Cost: CBAZA's and
    X1L's runs with no tool attached change (the CCR writes land on a chip), and `dcl.md` §1's
@@ -323,9 +327,9 @@ log on each link; the unpowered state.
 5. **Code descriptions.** Default: none in v1; the code and its class only. Later: a
    definitions file for the SAE-assigned P0 codes, and per-strategy text only from a cited
    service source.
-6. **Order.** Default: after the emissions routines (roadmap item 5), SC0-SC5 and SC7 before or
-   after R10, SC6 after R10. Alternative: SC0-SC4 straight after R10, since R10's tests and this
-   layer touch the same code.
+6. **Order.** Answered (owner, 2026-11-28): now, SC0 to SC8 in order, committed as they go;
+   R10 built where SC6 needs it. (Was: after the emissions routines (roadmap item 5), SC0-SC5 and SC7 before or
+   after R10, SC6 after R10.)
 7. **Live refresh.** Default: the rate the link gives (one DCL block of 16 frames per row set;
    one SCP request per PID in turn), shown as it arrives, with no host-side interpolation.
 
