@@ -113,7 +113,6 @@ Out of scope, each for a reason:
   the driver bytes it switches are traced (`r3-obd-runs.md` "Still open").
 - **Modes not run on any strategy yet** (06, 08, 0x14, 0x22 over the bus, 0x2A / 0x2C packets):
   a mode appears in the panel when a ledger lists it with a run (§3.2).
-- **Code descriptions** (the text for P0340 or code 112): none in v1 (question 5).
 - **New `[dcl]` profiles** for the strategies of §1.1 that have DCL in the ROM, and the bus of
   FTE1, NGIC9 and RZAU1: research per strategy; the panel lights up for each when its ledger does.
 - **A bridge to a real adapter or car.** `dcl.rs` and `scp.rs` are host-side models that could
@@ -226,6 +225,12 @@ Codes pane uses) and grounds STI for KOEO / KOER; live data, freeze frame and th
 disabled there with their reasons (a flash-code connector carries none). The Codes pane keeps its
 rows.
 
+**Flash codes** (owner, 2026-11-28) are also a tab of their own in the Instruments window, for a
+strategy with a `self_test` profile: the codes as the CHECK ENGINE lamp flashes them (the lamp
+drawn pulsing in step with STO, the digit being counted, then the code list), each with its
+description (§3.5), and the KOEO / KOER buttons that ground STI. It drives the same session
+decoder as the scan tool's self-test connector; it is a view, not a second decoder.
+
 ```
 [ Link: DCL v ] [ Connect ]   9600 baud · CART mode · block 412            (status line)
 ( Live data | Codes | Self-test | Frames )                                  (segments)
@@ -272,6 +277,31 @@ rows.
   NAME LO..HI`. The second word tells them from today's `scan functional|physical`, which stay.
   A built-in `scan-codes.routine` (connect, read, expect none) is strategy-neutral.
 
+### 3.5 Code descriptions (owner, 2026-11-28: every code gets one)
+
+Every code the UI shows (a flash code, a DCL code, an OBD-II code, a stored code in the Codes
+pane) shows its human description beside it: `P0340  Camshaft position sensor circuit`, `21  ECT
+out of self-test range`. A description is data with a source, never code:
+
+- **Code families as definitions files**, `emulator/definitions/codes/<family>.toml`, one entry a
+  code: the code, its description, `label` and `src` (a service manual page, SAE J2012, a cited
+  chart). Families: Ford EEC-IV two-digit and three-digit flash codes (their meanings vary by
+  vehicle line, so a family file names its line, or a strategy overrides), SAE generic OBD-II
+  codes (P0, P2, C0, B0, U0), Ford's manufacturer codes (P1, C1, B1, U1).
+- **The ledger names its families**, `[self_test] code_descriptions = ["..."]`, and may give a
+  per-code entry (`[codes] p1518 = { v = "...", label, src }`) where its own line differs. The
+  lookup is the strategy's entry, then its families in order.
+- **Coverage is a test:** every code each strategy can set (the codes its ledger traces to the
+  ROM tests that set them, as VET1's 172, 129 and 536) has a description, so a code the module can send never shows
+  bare. Gaps are research to close (sources sought, cited), not a placeholder string: the copy
+  rules forbid text about what is missing (`ui-polish.md` §8 item 5).
+- **Sources:** SAE J2012 (the DTC definitions standard) is not in the corpus; the owner may have
+  it, as with J1979. Ford's EEC-IV and OBD-II code lists from the service manuals (WM97 for
+  RUTH, the 1989-93 Mustang manuals for A9L); secondary charts (Ranger Station, already cited in
+  `research/06-diagnostics/tables.md` §8-9) as INFERENCE until checked against a primary list.
+  Where a ROM decides a code's meaning (the code set where a monitor fails), the trace confirms
+  the description (RUTH's monitors in the R2 and R3 notes).
+
 ## 4. Order: R10, the roadmap and this plan
 
 - **R10 first for the self-test.** R10 designs `[self_test.link]` and makes the session's KOEO
@@ -296,11 +326,11 @@ the glossary tests (`every_drawn_item_has_a_definition` and its siblings) passin
 
 | Step | What | Done when |
 |---|---|---|
-| SC0 | **Research note** `research/06-diagnostics/scan-tool-links.md`: the protocol table of §1 with every row's evidence; RUTH's functional and physical modes with the run behind each; which DCL command clears codes on CBAZA and X1L, traced from the handler (CBAZA `c02`; X1L's to read); the lifetime of a DCL PID stream (what the strategy does when the host stops sending command 21); what the strategy does when a tool unplugs mid-list on each link; the SCP question of §1 (any EEC-IV with a bus controller: scan the 113 public EEC-IV images for the EBC probe pattern with the existing scan tools). The tester figures and the PID rows SC3 needs cited from SAE J1979 APR2002 (`research/10-sources/sae-j1979-apr2002.pdf`) by page. | The note, with FACT / INFERENCE / UNKNOWN on every row and `bank:addr` or run numbers; the open items listed; no code changed |
+| SC0 | **Research note** `research/06-diagnostics/scan-tool-links.md` (and, for §3.5, `research/06-diagnostics/code-descriptions.md`: every code each strategy's code table holds, with a sourced description or the source still sought): the protocol table of §1 with every row's evidence; RUTH's functional and physical modes with the run behind each; which DCL command clears codes on CBAZA and X1L, traced from the handler (CBAZA `c02`; X1L's to read); the lifetime of a DCL PID stream (what the strategy does when the host stops sending command 21); what the strategy does when a tool unplugs mid-list on each link; the SCP question of §1 (any EEC-IV with a bus controller: scan the 113 public EEC-IV images for the EBC probe pattern with the existing scan tools). The tester figures and the PID rows SC3 needs cited from SAE J1979 APR2002 (`research/10-sources/sae-j1979-apr2002.pdf`) by page. | The note, with FACT / INFERENCE / UNKNOWN on every row and `bank:addr` or run numbers; the open items listed; no code changed |
 | SC1 | **The scan layer** (§3.1): `src/session/scan.rs` with the types, the job, `scan_links`, Connect / Disconnect / Raw on both links; the blocking `dcl_*` and `scp_request` commands re-seated on the job. | New `tests/scan_session.rs`: a job advanced in slices of any size gives the same result as one blocking call (DCL handshake and command; SCP request), on CBAZA, X1L and RUTH. `tests/dcl_session.rs`, `dcl_link.rs`, `ruth_obd.rs` pass unchanged. A unit test per `ScanError` variant; bounds tests (one job, the time limit, the list caps). No `String` error in the new API |
 | SC2 | **Connect as a real tool.** (a) The CART is on the machine from the load when the ledger declares `dcl` (a `[machine]`-level fact; `dcl_attach` then only plugs the host in and no longer powers the module on again), subject to question 3. (b) `scan_disconnect` removes the SCP tester node and detaches the DCL host; a tester left silent is seen to time out as the strategy decides (RUTH: `tester_timeout`, 6 s, run 10). (c) `scp_frames` times across a key-off (the "Still open" item). | A test connects and disconnects on each link with the engine idling where the strategy has a plant (RUTH), and the module's run is undisturbed (no reset, restarts count unchanged). Every golden that moves for (a) is named with its reason; the EEC-IV strategies with no `dcl` are byte-identical |
 | SC3 | **Live data.** `[scan]`, `[scan.pids]`, `Capability::Scan` and its `CONSUMERS`; `ledger-format.md` §4.20 and §6.1; RUTH's ledger gains `[scan]` from runs 2-6. `definitions/obd/j1979-pids.toml` with its loader and bounds. `ScanRequest::Live`, single and repeating, on both links; supported PIDs discovered from the module on SCP. | `tests/scan_live.rs`: on RUTH at a warm idle every PID the module's map offers that has a definition row decodes, and rpm, coolant and air flow agree with the dashboard readings and the plant within stated bands, read after the loop closes; an unmapped PID gets no answer and shows none. On CBAZA and X1L each `[dcl.pids]` value equals `dcl_pids`' today. `tests/defs_files.rs` names the new file. Ledger tests: `[scan]` without `[machine.scp]` refused, each key's errors, the gate test for `scan` |
-| SC4 | **Codes and freeze frame.** `ScanRequest::Codes`, `Clear`, `FreezeFrame`; the optional `[dcl] clear`; multi-frame lists; `ScanCode` in the strategy's format. | `tests/scan_codes.rs`, as a technician would: a real fault (RUTH: the cam sensor's connector pulled, as `ruth_obd.rs`), pending in the first key cycle, stored after the second, the wire's list equal to `stored_codes` (RAM) read twice across a steady count; freeze frame served; clear, then the fault returns as pending. On CBAZA: KOEO's codes read by command 26 equal the list in RAM; clear refused with its reason until `[dcl] clear` is traced, then seen to empty the list. No test writes RAM or calibration |
+| SC4 | **Codes and freeze frame.** `ScanRequest::Codes`, `Clear`, `FreezeFrame`; the optional `[dcl] clear`; multi-frame lists; `ScanCode` in the strategy's format. Code descriptions (§3.5): the `definitions/codes/` families, the `[self_test] code_descriptions` key and `[codes]` overrides, the lookup in the core, shown beside every code in the scan tool, the Flash codes tab and the Codes pane. | `tests/scan_codes.rs`, as a technician would: a real fault (RUTH: the cam sensor's connector pulled, as `ruth_obd.rs`), pending in the first key cycle, stored after the second, the wire's list equal to `stored_codes` (RAM) read twice across a steady count; freeze frame served; clear, then the fault returns as pending. Every code each ledger traces has a description (`tests/code_descriptions.rs`). On CBAZA: KOEO's codes read by command 26 equal the list in RAM; clear refused with its reason until `[dcl] clear` is traced, then seen to empty the list. No test writes RAM or calibration |
 | SC5 | **The panel, part 1** (§3.3): the tab, the link line with Connect / Disconnect, Live data, Frames, the raw request; `scan_gate`, the new `Control`s and reasons; `Machine`'s calls; glossary `scan.*`. | `ui/src/gates.rs` tests: every op x {no link, not connected, unpowered, not offered, ok} gives its reason, for a DCL-only, an SCP and an STO-only profile (the self-test connector offered, its live data refused with its reason) and an unknown strategy. `ui/src/machine/tests.rs`: connect and one live read on CBAZA and RUTH through `Machine`, equal to the session's. `copy_lint` and the glossary test pass with no new allow-list entry. Shots (below) read |
 | SC6 | **Codes and Self-test segments.** Codes with Clear's confirmation and the shared row function; Self-test on the session's KOEO / KOER (after R10): progress from the status the profile names, the on-demand list at the end; DCL command 25 as a provider of that entry (`[dcl] koeo`, `koer`), with the link's fall back to UART mode shown and Connect offered again. | Run KOEO from the panel and from the Codes pane give the same codes on RUTH (as `ruth_obd.rs`'s engine-off test) and on CBAZA (as `dcl_session.rs`); KOER on RUTH with the engine running; a refusal (engine running for KOEO, RUTH's `7F 31 81 .. 22`) shows the module's own answer. The built-in `koeo` and `koer` routines pass on RUTH and are re-pinned in `tests/ruth.rs` with the reason |
 | SC7 | **Bench and routines** (§3.4): the catalogue entries, the routine steps, `scan-codes.routine`, `bench/README.md`. | Bench tests: each new command's JSON pinned; refusals use the §6.4 template. `routine.rs`: the steps parse, bad forms fail with their usage line, a host with no link fails them. The routine passes on RUTH and CBAZA and is copy-linted as a built-in |
@@ -324,9 +354,8 @@ log on each link; the unpowered state.
    Alternative: keep `dcl_attach`'s power-on and say so on the Connect button.
 4. **`bus` and `node` between `[scan]` and R10's `[self_test.link]`** (§4). Default: `[scan]`
    owns the bus; the node comes from the wire; `[self_test.link]` keeps only the test's requests.
-5. **Code descriptions.** Default: none in v1; the code and its class only. Later: a
-   definitions file for the SAE-assigned P0 codes, and per-strategy text only from a cited
-   service source.
+5. **Code descriptions.** Answered (owner, 2026-11-28): every flash code and every error code
+   shown gets its human description, in the scan tool and in the Codes pane alike (§3.5).
 6. **Order.** Answered (owner, 2026-11-28): now, SC0 to SC8 in order, committed as they go;
    R10 built where SC6 needs it. (Was: after the emissions routines (roadmap item 5), SC0-SC5 and SC7 before or
    after R10, SC6 after R10.)
