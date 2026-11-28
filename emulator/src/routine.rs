@@ -42,7 +42,13 @@
 //! mode and its arguments to a function or a node address; follow it with a `wait` for the
 //! answer), `expect scan BYTE ...` (a frame the module has sent the tester since the last `scan`
 //! starts, after its header, with these bytes) and `expect scan none` (it sent none); the
-//! bytes of these four are hexadecimal,
+//! bytes of these four are hexadecimal; the scan tool (scan-tool plan SC7): `scan connect
+//! [dcl|scp|self-test]` (with no link, the strategy's first link that offers codes), `scan
+//! disconnect`, `scan read codes|pending|freeze`, `scan clear`, `scan live [PID ...]` (hex PIDs;
+//! all the module offers with none), `scan self-test koeo|koer`, each a job the routine waits for
+//! (at most [`SCAN_STEP_TIMEOUT_S`]) and logs, then `expect scan codes CODE ...|none` (the last
+//! job's codes, as the strategy writes them, in any order) and `expect scan value PID LO..HI`
+//! (the last live list's or freeze frame's PID, its first value),
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
 //! Values are checked as the text is read: engine controls against the ranges of the session's
@@ -90,6 +96,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("key-start.routine", include_str!("../routines/key-start.routine")),
     ("cold-start-key.routine", include_str!("../routines/cold-start-key.routine")),
     ("flood-clear.routine", include_str!("../routines/flood-clear.routine")),
+    ("scan-codes.routine", include_str!("../routines/scan-codes.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -326,6 +333,16 @@ pub enum Action {
     /// `expect scan BYTE ...` (a frame to the tester since the last `scan` starts with these
     /// data bytes) or `expect scan none` (`None`: there is no such frame).
     ExpectScan(Option<Vec<u8>>),
+    /// `scan connect|disconnect|read|clear|live|self-test ...`: a scan-tool job (scan-tool plan
+    /// SC7), waited for until it ends.
+    ScanTool(crate::session::ScanRequest),
+    /// `scan connect`: the strategy's first link that offers codes.
+    ScanConnect,
+    /// `expect scan codes CODE ...|none`: the last scan job's codes are these (any order).
+    ExpectScanCodes(Vec<String>),
+    /// `expect scan value PID LO..HI`: the last live list's (or freeze frame's) PID, its first
+    /// value, in the range.
+    ExpectScanValue { pid: u8, lo: f64, hi: f64 },
     Log(String),
 }
 
@@ -604,6 +621,44 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 };
                 Action::Tester { source, listen }
             }
+            "scan" if matches!(words.get(1), Some(&("connect" | "disconnect" | "read" | "clear" | "live" | "self-test"))) => {
+                use crate::session::{CodeClass, LinkKind, ScanRequest as R, SelfTestKind};
+                let usage = "scan: 'scan connect dcl|scp|self-test', 'scan disconnect', 'scan read codes|pending|freeze', 'scan clear', 'scan live [PID ...]' or 'scan self-test koeo|koer'";
+                let req = match &words[1..] {
+                    ["connect"] => None,
+                    ["connect", "dcl"] => Some(R::Connect(LinkKind::Dcl)),
+                    ["connect", "scp"] => Some(R::Connect(LinkKind::Scp)),
+                    ["connect", "self-test"] => Some(R::Connect(LinkKind::SelfTest)),
+                    ["disconnect"] => Some(R::Disconnect),
+                    ["read", "codes"] => Some(R::Codes(CodeClass::Stored)),
+                    ["read", "pending"] => Some(R::Codes(CodeClass::Pending)),
+                    ["read", "freeze"] => Some(R::FreezeFrame),
+                    ["clear"] => Some(R::Clear),
+                    ["self-test", "koeo"] => Some(R::SelfTest(SelfTestKind::Koeo)),
+                    ["self-test", "koer"] => Some(R::SelfTest(SelfTestKind::Koer)),
+                    ["live", rest @ ..] if rest.len() <= 64 => Some(R::Live { pids: if rest.is_empty() { Vec::new() } else { hex_bytes(line, rest, usage)? }, repeat: false }),
+                    _ => return Err(err(usage.into())),
+                };
+                req.map_or(Action::ScanConnect, Action::ScanTool)
+            }
+            "expect" if words.get(1) == Some(&"scan") && words.get(2) == Some(&"codes") => {
+                let usage = "expect scan codes: the codes (as the strategy writes them: 112, P0340), or 'none'";
+                match &words[3..] {
+                    ["none"] => Action::ExpectScanCodes(Vec::new()),
+                    [] => return Err(err(usage.into())),
+                    codes if codes.len() <= 64 && codes.iter().all(|c| !c.is_empty() && c.len() <= 5 && c.bytes().all(|b| b.is_ascii_alphanumeric())) => Action::ExpectScanCodes(codes.iter().map(|c| c.to_string()).collect()),
+                    _ => return Err(err(usage.into())),
+                }
+            }
+            "expect" if words.get(1) == Some(&"scan") && words.get(2) == Some(&"value") => {
+                let usage = "expect scan value: a PID in hexadecimal and a range, e.g. 'expect scan value 0C 600..950'";
+                let pid = hex_bytes(line, &words[3.min(words.len())..4.min(words.len())], usage)?.first().copied().ok_or_else(|| err(usage.into()))?;
+                let (lo, hi) = words.get(4).and_then(|w| w.split_once("..")).and_then(|(a, b)| Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?))).filter(|(a, b)| a.is_finite() && b.is_finite() && a <= b).ok_or_else(|| err(usage.into()))?;
+                if words.len() != 5 {
+                    return Err(err(usage.into()));
+                }
+                Action::ExpectScanValue { pid, lo, hi }
+            }
             "scan" => {
                 let usage = "scan: use 'scan functional ADDR MODE ...' or 'scan physical ADDR MODE ...' (hexadecimal bytes)";
                 let bytes = hex_bytes(line, &words[2.min(words.len())..], usage)?;
@@ -727,6 +782,18 @@ pub trait RoutineHost {
     fn scp_exchange(&self) -> Option<crate::scp::Exchange> {
         None
     }
+    /// Starts a scan-tool job (scan-tool plan SC7). Refused on a host with no scan tool.
+    fn scan_start(&mut self, _request: crate::session::ScanRequest) -> Result<(), String> {
+        Err("no scan tool on this host".into())
+    }
+    /// Where the scan tool's job is.
+    fn scan_state(&self) -> Option<crate::session::ScanState> {
+        None
+    }
+    /// The strategy's first link that offers codes (`scan connect` with no link).
+    fn scan_codes_link(&self) -> Option<crate::session::LinkKind> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -761,7 +828,13 @@ enum Pending {
     Until(f64),
     Condition { signal: Signal, cmp: Cmp, deadline: f64, abort_on_timeout: bool },
     Ramp { what: Ramp, from: f64, to: f64, t0: f64, t1: f64 },
+    /// A scan-tool job, until it ends or the deadline.
+    Scan { deadline: f64 },
 }
+
+/// Longest a routine waits for a scan-tool job, seconds (RUTH's engine-running self-test takes
+/// 80 s: r3-obd-runs.md run 8).
+pub const SCAN_STEP_TIMEOUT_S: f64 = 150.0;
 
 /// What a routine logs, and ends with, when it needs the engine and the vehicle is not Engine.
 pub const REQUIRES_ENGINE: &str = "Requires Engine vehicle";
@@ -795,6 +868,8 @@ pub struct RoutineRun {
     hlos_was: Option<bool>,
     /// The tester's node address and the functions it acknowledges (`tester`).
     tester: (u8, Vec<u8>),
+    /// What the last scan-tool job gave (`expect scan codes`, `expect scan value`).
+    scan_last: Option<crate::session::ScanResult>,
 }
 
 impl RoutineRun {
@@ -816,6 +891,7 @@ impl RoutineRun {
             ignition_was: None,
             hlos_was: None,
             tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
+            scan_last: None,
         }
     }
 
@@ -906,6 +982,25 @@ impl RoutineRun {
                 set_control(host, what, from + (to - from) * k);
                 if k < 1.0 {
                     return;
+                }
+            }
+            Pending::Scan { deadline } => {
+                use crate::session::ScanState;
+                match host.scan_state() {
+                    Some(ScanState::Busy { .. }) if now + slack < deadline => return,
+                    Some(ScanState::Busy { .. }) => {
+                        self.push(t, self.current_line, LogKind::Fail, "Timeout: the scan tool's job did not end".into());
+                    }
+                    Some(ScanState::Done(r)) => {
+                        let line = self.current_line;
+                        self.push(t, line, LogKind::Info, scan_summary(&r));
+                        self.scan_last = Some(r);
+                    }
+                    Some(ScanState::Failed(e)) => {
+                        let line = self.current_line;
+                        self.push(t, line, LogKind::Fail, format!("scan: {e}"));
+                    }
+                    Some(ScanState::Idle) | None => {}
                 }
             }
             Pending::Condition { signal, cmp, deadline, abort_on_timeout } => {
@@ -1284,9 +1379,110 @@ impl RoutineRun {
                     self.push(t, line, LogKind::Fail, format!("scan: wanted {want_s}, got {got}"));
                 }
             }
+            Action::ScanConnect => match host.scan_codes_link() {
+                Some(k) => match host.scan_start(crate::session::ScanRequest::Connect(k)) {
+                    Ok(()) => {
+                        note(self, format!("scan connect {}", if k == crate::session::LinkKind::SelfTest { "self-test" } else { k.name() }));
+                        self.scan_last = None;
+                        self.pending = Pending::Scan { deadline: now + SCAN_STEP_TIMEOUT_S };
+                        return true;
+                    }
+                    Err(e) => self.push(t, line, LogKind::Fail, format!("scan: {e}")),
+                },
+                None => self.push(t, line, LogKind::Fail, "scan: no link offers codes".into()),
+            },
+            Action::ScanTool(req) => match host.scan_start(req.clone()) {
+                Ok(()) => {
+                    note(self, format!("scan {}", scan_step_name(req)));
+                    self.scan_last = None;
+                    self.pending = Pending::Scan { deadline: now + SCAN_STEP_TIMEOUT_S };
+                    return true;
+                }
+                Err(e) => self.push(t, line, LogKind::Fail, format!("scan: {e}")),
+            },
+            Action::ExpectScanCodes(want) => {
+                use crate::session::ScanResult as R;
+                let got: Option<Vec<String>> = match &self.scan_last {
+                    Some(R::Codes(c)) | Some(R::SelfTest { codes: c }) => Some(c.iter().map(|c| c.code.clone()).collect()),
+                    _ => None,
+                };
+                let show = |v: &[String]| if v.is_empty() { "none".to_string() } else { v.join(" ") };
+                match got {
+                    None => self.push(t, line, LogKind::Fail, "scan codes: no codes read".into()),
+                    Some(mut g) => {
+                        let mut w = want.clone();
+                        g.sort();
+                        w.sort();
+                        if g == w {
+                            self.push(t, line, LogKind::Pass, format!("scan codes {}", show(want)));
+                        } else {
+                            self.push(t, line, LogKind::Fail, format!("scan codes: wanted {}, got {}", show(want), show(&g)));
+                        }
+                    }
+                }
+            }
+            &Action::ExpectScanValue { pid, lo, hi } => {
+                use crate::session::ScanResult as R;
+                let v = match &self.scan_last {
+                    Some(R::Live { values, .. }) | Some(R::FreezeFrame { values, .. }) => values.iter().find(|v| v.pid == pid).and_then(|v| match v.readings.first() {
+                        Some(crate::obd::Reading::Value { value, .. }) => *value,
+                        _ => None,
+                    }),
+                    _ => None,
+                };
+                match v {
+                    Some(x) if (lo..=hi).contains(&x) => self.push(t, line, LogKind::Pass, format!("scan {pid:02X} {lo}..{hi}: {x}")),
+                    Some(x) => self.push(t, line, LogKind::Fail, format!("scan {pid:02X} {lo}..{hi}: {x}")),
+                    None => self.push(t, line, LogKind::Fail, format!("scan {pid:02X}: no value")),
+                }
+            }
             Action::Log(s) => self.push(t, line, LogKind::Info, s.clone()),
         }
         false
+    }
+}
+
+/// A scan step's words as the routine wrote them.
+fn scan_step_name(r: &crate::session::ScanRequest) -> String {
+    use crate::session::{CodeClass, LinkKind, ScanRequest as R, SelfTestKind};
+    match r {
+        R::Connect(k) => format!("connect {}", if *k == LinkKind::SelfTest { "self-test" } else { k.name() }),
+        R::Disconnect => "disconnect".into(),
+        R::Codes(CodeClass::Pending) => "read pending".into(),
+        R::Codes(_) => "read codes".into(),
+        R::FreezeFrame => "read freeze".into(),
+        R::Clear => "clear".into(),
+        R::Live { pids, .. } if pids.is_empty() => "live".into(),
+        R::Live { pids, .. } => format!("live {}", hex_list(pids)),
+        R::SelfTest(SelfTestKind::Koeo) => "self-test koeo".into(),
+        R::SelfTest(SelfTestKind::Koer) => "self-test koer".into(),
+        R::Raw(_) => "raw".into(),
+        R::Stop => "stop".into(),
+    }
+}
+
+/// What a scan job gave, as a log line.
+fn scan_summary(r: &crate::session::ScanResult) -> String {
+    use crate::session::ScanResult as R;
+    let codes = |c: &[crate::session::ScanCode]| {
+        if c.is_empty() {
+            "none".to_string()
+        } else {
+            c.iter().map(|c| match &c.text {
+                Some(t) => format!("{} ({})", c.code, t.text),
+                None => c.code.clone(),
+            }).collect::<Vec<_>>().join(", ")
+        }
+    };
+    match r {
+        R::Connected(l) => format!("connected, {}", l.kind.name()),
+        R::Disconnected => "disconnected".into(),
+        R::Live { values, .. } => format!("{} values", values.len()),
+        R::FreezeFrame { values, .. } => format!("freeze frame, {} values", values.len()),
+        R::Codes(c) => format!("codes: {}", codes(c)),
+        R::SelfTest { codes: c } => format!("self-test codes: {}", codes(c)),
+        R::Cleared => "cleared".into(),
+        R::Raw(_) => "answered".into(),
     }
 }
 
@@ -1328,7 +1524,7 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 fn needs_engine(a: &Action) -> bool {
     match a {
         Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
-        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) => false,
+        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }

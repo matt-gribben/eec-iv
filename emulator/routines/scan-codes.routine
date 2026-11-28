@@ -1,0 +1,5 @@
+name Scan codes
+about A scan tool on the strategy's link: the stored codes read, each with its description
+scan connect
+scan read codes
+scan disconnect

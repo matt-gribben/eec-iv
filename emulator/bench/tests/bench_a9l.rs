@@ -186,6 +186,9 @@ fn every_command_round_trips_through_json() {
             C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Functional(_), .. }, .. } => "scp_request functional",
             C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Physical(_), .. }, .. } => "scp_request physical",
             C::ScpFrames { .. } => "scp_frames",
+            C::ScanLinks => "scan_links",
+            C::ScanState => "scan_state",
+            C::Scan { .. } => "scan",
             C::SetPipRpm { .. } => "set_pip_rpm",
             C::SetHsiWave { .. } => "set_hsi_wave",
             C::Inputs => "inputs",
@@ -264,6 +267,16 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"scp_request","physical":16,"type":196,"source":245,"data":[49,129],"wait_s":0.25}),
         json!({"cmd":"scp_frames"}),
         json!({"cmd":"scp_frames","last":4}),
+        json!({"cmd":"scan_links"}),
+        json!({"cmd":"scan_state"}),
+        json!({"cmd":"scan_connect","link":"scp","max_s":5}),
+        json!({"cmd":"scan_live","pids":[12],"repeat":true,"max_s":1}),
+        json!({"cmd":"scan_disconnect"}),
+        json!({"cmd":"scan_codes","class":"pending","max_s":3}),
+        json!({"cmd":"scan_clear","max_s":3}),
+        json!({"cmd":"scan_freeze","max_s":3}),
+        json!({"cmd":"scan_self_test","test":"koeo","max_s":120}),
+        json!({"cmd":"scan_stop"}),
         json!({"cmd":"set_pip_rpm","rpm":812.5}),
         json!({"cmd":"set_pip_rpm","rpm":812.5,"pips_per_rev":3}),
         json!({"cmd":"set_hsi_wave","pin":5,"hz":0.3}),
@@ -346,7 +359,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 61, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 64, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

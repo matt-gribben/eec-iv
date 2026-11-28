@@ -1059,3 +1059,132 @@ fn scp_fail(e: &ScpFail) -> ScanError {
         ScpFail::NotReady => ScanError::NotReady,
     }
 }
+
+// ------------------------------------------------------------------------------ JSON (bench)
+
+/// Longest a `scan_*` command runs the machine for its job, emulated seconds, and its default
+/// (RUTH's engine-running self-test took 80 s, r3-obd-runs.md run 8).
+pub const SCAN_CMD_MAX_S: f64 = 600.0;
+pub const SCAN_CMD_DEFAULT_S: f64 = 150.0;
+/// A repeating live list's default run.
+pub const SCAN_STREAM_DEFAULT_S: f64 = 2.0;
+
+fn bytes_list(b: &[u8]) -> Value {
+    Value::List(b.iter().map(|x| (*x).into()).collect())
+}
+
+fn reading_value(r: &Reading) -> Value {
+    match r {
+        Reading::Map(p) => map([("pids", bytes_list(p))]),
+        Reading::Value { name, value, unit } => map([("name", name.to_string().into()), ("value", (*value).into()), ("unit", unit.to_string().into())]),
+        Reading::Bits { name, set } => map([("name", name.to_string().into()), ("set", Value::List(set.iter().map(|x| x.to_string().into()).collect()))]),
+        Reading::State { name, state, raw } => map([("name", name.to_string().into()), ("state", state.as_ref().map(|x| x.to_string()).into()), ("raw", (*raw).into())]),
+        Reading::Code { name, code } => map([("name", name.to_string().into()), ("code", code.map(|c| c.to_string()).into())]),
+    }
+}
+
+fn live_value(v: &LiveValue) -> Value {
+    map([
+        ("pid", v.pid.into()),
+        ("name", v.name.as_ref().map(|n| n.to_string()).into()),
+        ("raw", bytes_list(&v.raw)),
+        ("readings", Value::List(v.readings.iter().map(reading_value).collect())),
+        ("time_s", v.at_s.into()),
+    ])
+}
+
+fn class_name(c: CodeClass) -> &'static str {
+    match c {
+        CodeClass::Stored => "stored",
+        CodeClass::Pending => "pending",
+        CodeClass::OnDemand => "on_demand",
+    }
+}
+
+fn code_value(c: &ScanCode) -> Value {
+    map([
+        ("code", c.code.clone().into()),
+        ("class", class_name(c.class).into()),
+        ("raw", c.raw.into()),
+        ("text", c.text.as_ref().map(|t| t.text.to_string()).into()),
+        ("label", c.text.as_ref().map(|t| t.label.as_str()).into()),
+    ])
+}
+
+fn result_value(r: &ScanResult) -> Value {
+    match r {
+        ScanResult::Connected(l) => map([("result", "connected".into()), ("link", l.kind.name().into()), ("baud", l.baud.into()), ("echo", l.echo.into())]),
+        ScanResult::Disconnected => map([("result", "disconnected".into())]),
+        ScanResult::Live { values, unanswered } => map([("result", "live".into()), ("values", Value::List(values.iter().map(live_value).collect())), ("unanswered", bytes_list(unanswered))]),
+        ScanResult::Codes(c) => map([("result", "codes".into()), ("codes", Value::List(c.iter().map(code_value).collect()))]),
+        ScanResult::Cleared => map([("result", "cleared".into())]),
+        ScanResult::FreezeFrame { values, unanswered } => map([("result", "freeze_frame".into()), ("values", Value::List(values.iter().map(live_value).collect())), ("unanswered", bytes_list(unanswered))]),
+        ScanResult::SelfTest { codes } => map([("result", "self_test".into()), ("codes", Value::List(codes.iter().map(code_value).collect()))]),
+        ScanResult::Raw(RawReply::Dcl(c)) => map([("result", "raw".into()), ("received_echo", c.received_echo().into()), ("executing_echo", c.executing_echo().into())]),
+        ScanResult::Raw(RawReply::Scp { delivered, answers }) => map([
+            ("result", "raw".into()),
+            ("delivered", (*delivered).into()),
+            ("answers", Value::List(answers.iter().map(|a| map([("after_ms", (a.after_s * 1000.0).into()), ("data", bytes_list(a.frame.data()))])).collect())),
+        ]),
+    }
+}
+
+fn op_name(op: ScanOp) -> &'static str {
+    match op {
+        ScanOp::Connect => "connect",
+        ScanOp::Disconnect => "disconnect",
+        ScanOp::Live => "live",
+        ScanOp::Codes => "codes",
+        ScanOp::Clear => "clear",
+        ScanOp::FreezeFrame => "freeze",
+        ScanOp::SelfTest => "self_test",
+        ScanOp::Raw => "raw",
+    }
+}
+
+impl Session {
+    /// The `scan_links` query: each link and, for each operation, `true` or why not.
+    pub(super) fn scan_links_value(&self) -> Value {
+        let links = self
+            .scan_links()
+            .iter()
+            .map(|o| {
+                let ops: Vec<(&str, Value)> = o.ops.iter().map(|(op, r)| (op_name(*op), r.map_or_else(|e| Value::from(e.to_string()), |_| true.into()))).collect();
+                map([("link", o.kind.name().into()), ("ops", map_vec(ops))])
+            })
+            .collect();
+        let link = self.scan_link();
+        map([("links", Value::List(links)), ("plugged", link.map(|l| l.0.name()).into()), ("connected", link.is_some_and(|l| l.1).into())])
+    }
+
+    /// The `scan_state` query, and the end of every `scan_*` command.
+    pub(super) fn scan_state_value(&self) -> Value {
+        let mut v = match self.scan_state() {
+            ScanState::Idle => vec![("state", "idle".into())],
+            ScanState::Busy { op, since_s } => vec![("state", "busy".into()), ("op", op_name(op).into()), ("since_s", since_s.into())],
+            ScanState::Done(r) => vec![("state", "done".into()), ("result", result_value(&r))],
+            ScanState::Failed(e) => vec![("state", "failed".into()), ("message", e.to_string().into())],
+        };
+        if matches!(&self.scan.job, Some(Job::Live { .. } | Job::DclLive { .. })) && matches!(self.scan_state(), ScanState::Busy { .. }) {
+            v.push(("values", Value::List(self.scan_live().iter().map(live_value).collect())));
+        }
+        v.push(("time_s", self.now_s().into()));
+        map_vec(v)
+    }
+
+    /// A `scan_*` command: the job started, the machine run in 50 ms slices until it ends or
+    /// `max_s` passes (a repeating live list runs that long and goes on), and where it is.
+    pub(super) fn scan_cmd(&mut self, request: ScanRequest, max_s: Option<f64>) -> Response {
+        let what = format!("scan_{}", request.op().map_or("stop", op_name));
+        let repeat = matches!(request, ScanRequest::Live { repeat: true, .. });
+        let limit = max_s.unwrap_or(if repeat { SCAN_STREAM_DEFAULT_S } else { SCAN_CMD_DEFAULT_S });
+        check(limit.is_finite() && limit > 0.0 && limit <= SCAN_CMD_MAX_S, || format!("{what}: max_s must be above 0 and at most {SCAN_CMD_MAX_S}"))?;
+        self.scan_start(request).map_err(|e| format!("{what}: {e}"))?;
+        let mut ran = 0.0;
+        while ran < limit && (repeat || matches!(self.scan_state(), ScanState::Busy { .. })) {
+            self.advance_seconds(0.05);
+            ran += 0.05;
+        }
+        Ok(self.scan_state_value())
+    }
+}

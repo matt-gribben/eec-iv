@@ -506,3 +506,20 @@ log on each link; the unpowered state.
   `dcl_koeo`'s. Shots read: A9L's Flash codes tab before and after KOEO (11 Pass, fast and slow).
   Moved to SC7: the built-in `koeo` and `koer` routines on a bus strategy (RUTH), which need a
   routine step for the bus self-test.
+- **SC7 done.** eec-bench: `scan_links`, `scan_state`, `scan_connect`, `scan_disconnect`,
+  `scan_live`, `scan_codes`, `scan_clear`, `scan_freeze`, `scan_self_test`, `scan_stop` (session
+  `Command::Scan`, which starts the job and runs the machine in 50 ms slices until it ends;
+  `bench/README.md` documents them). Routine steps (`src/routine.rs` header): `scan connect
+  [dcl|scp|self-test]` (with no link, the first that offers codes), `scan disconnect`, `scan read
+  codes|pending|freeze`, `scan clear`, `scan live [PID ...]`, `scan self-test koeo|koer`, `expect
+  scan codes CODE ...|none`, `expect scan value PID LO..HI`; the routine waits for each job and
+  logs its result with the codes' descriptions. A bus strategy's self-test runs in a routine as
+  `scan self-test koeo|koer` (RUTH); the STI and STO routines `koeo` and `koer` are unchanged, so
+  they stay refused on RUTH (no STI or STO pin), with the bus form beside them. Built-in
+  `scan-codes.routine` (connect, read, disconnect: the codes logged with their descriptions; no
+  expectation, since CBAZA's KAM code is a real one). `bench/tests/bench_scan.rs` (each command's
+  JSON on RUTH and CBAZA, the refusals; after CBAZA's self-test the link restarts and the tool
+  connects again before the clear, as its `koeo_release` says), `tests/scan_routines.rs` (the
+  steps parse and refuse bad forms; scan-codes on RUTH and CBAZA; live data, codes and the
+  self-test in a RUTH routine; A9L refuses an SCP connect), and the bench's every-command round
+  trip with the new samples.

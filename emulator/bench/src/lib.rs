@@ -163,6 +163,36 @@ pub const COMMANDS: &[CommandSpec] = &[
         ],
     },
     CommandSpec { name: "scp_frames", about: "The last frames on the SCP bus, the strategy's and other nodes', as a bus monitor lists them.", fields: &[f("last", "integer", Optional, "how many of each (default all kept)")] },
+    CommandSpec { name: "scan_links", about: "The scan tool's links (dcl, scp, self_test), each operation true or the reason it is refused, and the link the tool is on.", fields: &[] },
+    CommandSpec { name: "scan_state", about: "Where the scan tool's job is: idle, busy, done with its result, or failed with why; a live list's latest values.", fields: &[] },
+    CommandSpec {
+        name: "scan_connect",
+        about: "Plugs the scan tool into a link and connects: on DCL the handshake (or the rate of frames already coming), on SCP the tester on the bus. The machine runs until it ends.",
+        fields: &[f("link", "dcl, scp or self_test", Required, "the link"), f("max_s", "number", Optional, "the longest the machine runs for it (default 150, at most 600)")],
+    },
+    CommandSpec { name: "scan_disconnect", about: "Unplugs the scan tool (DCL: the host off the CART; SCP: the tester off the bus).", fields: &[] },
+    CommandSpec {
+        name: "scan_live",
+        about: "The module's live values through the scan tool: on SCP the supported-PID maps then each PID (decoded with the ledger's PID file), on DCL the profile's PIDs; repeat reads round and round, running max_s and going on.",
+        fields: &[
+            f("pids", "array of bytes", Optional, "the PIDs to read (default all the module offers)"),
+            f("repeat", "boolean", Optional, "read round and round until scan_stop"),
+            f("max_s", "number", Optional, "the longest the machine runs (default 150; 2 when repeating)"),
+        ],
+    },
+    CommandSpec {
+        name: "scan_codes",
+        about: "The trouble codes through the scan tool, each with its description: stored (OBD-II mode 03, DCL command 26) or pending (mode 07).",
+        fields: &[f("class", "stored or pending", Optional, "stored (the default)"), f("max_s", "number", Optional, "the longest the machine runs")],
+    },
+    CommandSpec { name: "scan_clear", about: "Clears the stored codes through the scan tool (OBD-II mode 04, the DCL profile's clear command).", fields: &[f("max_s", "number", Optional, "the longest the machine runs")] },
+    CommandSpec { name: "scan_freeze", about: "The freeze frame through the scan tool (OBD-II mode 02, frame 00).", fields: &[f("max_s", "number", Optional, "the longest the machine runs")] },
+    CommandSpec {
+        name: "scan_self_test",
+        about: "The self-test through the scan tool and the codes it finds: on SCP the ledger's [self_test.link] requests, on DCL command 25.",
+        fields: &[f("test", "koeo or koer", Required, "engine off or running"), f("max_s", "number", Optional, "the longest the machine runs (default 150)")],
+    },
+    CommandSpec { name: "scan_stop", about: "Ends the scan tool's job under way, with no result.", fields: &[] },
     CommandSpec {
         name: "stored_codes",
         about: "The codes the strategy keeps in RAM, read through its ledger's code table (needs the obd capability).",
@@ -776,6 +806,44 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             }
         }
         "scp_frames" => Command::ScpFrames { last: a.opt("last", usizev)? },
+        "scan_links" => Command::ScanLinks,
+        "scan_state" => Command::ScanState,
+        "scan_connect" => {
+            use eec_emu::session::LinkKind;
+            let link = a.req("link", |v| match v.as_str() {
+                Some("dcl") => Ok(LinkKind::Dcl),
+                Some("scp") => Ok(LinkKind::Scp),
+                Some("self_test") => Ok(LinkKind::SelfTest),
+                _ => Err("dcl, scp or self_test".to_string()),
+            })?;
+            Command::Scan { request: eec_emu::session::ScanRequest::Connect(link), max_s: a.opt("max_s", num)? }
+        }
+        "scan_disconnect" => Command::Scan { request: eec_emu::session::ScanRequest::Disconnect, max_s: None },
+        "scan_live" => Command::Scan {
+            request: eec_emu::session::ScanRequest::Live { pids: a.opt("pids", bytes)?.unwrap_or_default(), repeat: a.opt("repeat", boolean)?.unwrap_or(false) },
+            max_s: a.opt("max_s", num)?,
+        },
+        "scan_codes" => {
+            use eec_emu::session::CodeClass;
+            let class = a.opt("class", |v| match v.as_str() {
+                Some("stored") => Ok(CodeClass::Stored),
+                Some("pending") => Ok(CodeClass::Pending),
+                _ => Err("stored or pending".to_string()),
+            })?;
+            Command::Scan { request: eec_emu::session::ScanRequest::Codes(class.unwrap_or(CodeClass::Stored)), max_s: a.opt("max_s", num)? }
+        }
+        "scan_clear" => Command::Scan { request: eec_emu::session::ScanRequest::Clear, max_s: a.opt("max_s", num)? },
+        "scan_freeze" => Command::Scan { request: eec_emu::session::ScanRequest::FreezeFrame, max_s: a.opt("max_s", num)? },
+        "scan_self_test" => {
+            use eec_emu::session::SelfTestKind;
+            let test = a.req("test", |v| match v.as_str() {
+                Some("koeo") => Ok(SelfTestKind::Koeo),
+                Some("koer") => Ok(SelfTestKind::Koer),
+                _ => Err("koeo or koer".to_string()),
+            })?;
+            Command::Scan { request: eec_emu::session::ScanRequest::SelfTest(test), max_s: a.opt("max_s", num)? }
+        }
+        "scan_stop" => Command::Scan { request: eec_emu::session::ScanRequest::Stop, max_s: None },
         "set_transponder" => Command::SetTransponder {
             transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
         },

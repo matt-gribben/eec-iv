@@ -1019,7 +1019,7 @@ cancel it part way (planned, see `docs/plans/definition-workbench.md`, phase 6).
 | Field | |
 |---|---|
 | `text` | the routine itself, with lines separated by `\n` |
-| `builtin` | a built-in routine by name: `cold-start`, `city-drive`, `highway`, `wot-pull`, `koeo`, `koer`, `dyno-sweep`, `hot-restart`, `stall`, `edis-los`, `key-start`, `cold-start-key`, `flood-clear` |
+| `builtin` | a built-in routine by name: `cold-start`, `city-drive`, `highway`, `wot-pull`, `koeo`, `koer`, `dyno-sweep`, `hot-restart`, `stall`, `edis-los`, `key-start`, `cold-start-key`, `flood-clear`, `scan-codes` |
 | `max_seconds` | optional, at most 3600 |
 
 | Response field | Meaning |
@@ -1224,6 +1224,39 @@ host kept command 25 latched. Once the list is out and 25 stops, X1L re-initiali
 (`22e3-22f7`, `390c`), so the next command finds the CART in UART mode, a new `dcl_handshake`
 brings the link back, and KOEO stays blocked until `reset`. With `"numberless":"silent"` the
 module restarts during the KOEO instead (`outcome` `module_restarted`).
+
+### scan_links, scan_state, scan_connect, scan_disconnect, scan_live, scan_codes, scan_clear, scan_freeze, scan_self_test, scan_stop
+
+A scan tool on the strategy's links (`docs/plans/scan-tool.md`): the DCL link (`[dcl]`), the SCP
+bus (`[machine.scp]`; live data and codes with `[scan]`) and the self-test connector (STI and
+STO). Every command but `scan_links` and `scan_state` starts a job, runs the machine in 50 ms
+slices until it ends (at most `max_s`, default 150 s; a repeating live list runs `max_s`, default
+2 s, and goes on until `scan_stop`) and answers with the job's state. The `dcl_*` and `scp_*`
+commands stay as they are.
+
+| Command | Fields | What it does |
+|---|---|---|
+| `scan_links` | | `links`: `[{"link", "ops"}]`, each operation `true` or the reason it is refused; `plugged`, `connected` |
+| `scan_state` | | `state` `idle`, `busy` (`op`, `since_s`), `done` (`result`) or `failed` (`message`); a streaming live list's `values` |
+| `scan_connect` | `link` (`dcl`, `scp`, `self_test`) | Plugs in and connects: DCL the handshake, or the rate of frames already coming; SCP the tester on the bus |
+| `scan_disconnect` | | Unplugs the tool |
+| `scan_live` | `pids`, `repeat` | SCP: the supported-PID maps, then each PID, decoded with the ledger's PID file; DCL: the profile's PIDs. `values`: `[{"pid", "name", "raw", "readings", "time_s"}]` |
+| `scan_codes` | `class` (`stored`, `pending`) | `codes`: `[{"code", "class", "raw", "text", "label"}]`, each with its description |
+| `scan_clear` | | OBD-II mode 04, or the DCL profile's `clear` command |
+| `scan_freeze` | | OBD-II mode 02, frame 00 |
+| `scan_self_test` | `test` (`koeo`, `koer`) | SCP: the ledger's `[self_test.link]` requests; DCL: command 25. `codes` as `scan_codes` |
+| `scan_stop` | | Ends the job under way |
+
+RUTH, from `eec-bench --ledgers ../research/09-calibrations RUTH.bin` at key-on (lists shortened):
+
+```json
+{"cmd":"scan_connect","link":"scp"}
+{"ok":true,"cmd":"scan_connect","state":"done","result":{"result":"connected","link":"scp","baud":null,"echo":null},"time_s":2.000001833333333}
+{"cmd":"scan_live","pids":[12,5]}
+{"ok":true,"cmd":"scan_live","state":"done","result":{"result":"live","values":[{"pid":5,"name":"Coolant temperature","raw":[72],"readings":[{"name":"Coolant temperature","value":32.0,"unit":"°C"}],"time_s":2.100525833333333},{"pid":12,"name":"Engine speed",...}],"unanswered":[]},"time_s":2.15}
+{"cmd":"scan_codes"}
+{"ok":true,"cmd":"scan_codes","state":"done","result":{"result":"codes","codes":[]},"time_s":2.3000016666666667}
+```
 
 ## Command log and replay
 

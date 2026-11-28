@@ -596,6 +596,9 @@ impl Session {
             Command::SetPatsRoute { route } => self.set_pats_route(route),
             Command::ScpRequest { request, wait_s } => self.scp_request(&request, wait_s).map_err(String::from),
             Command::ScpFrames { last } => self.scp_frames(last).map_err(String::from),
+            Command::ScanLinks => Ok(self.scan_links_value()),
+            Command::ScanState => Ok(self.scan_state_value()),
+            Command::Scan { request, max_s } => self.scan_cmd(request, max_s),
             Command::SetPipRpm { rpm, pips_per_rev } => self.set_pip_rpm(rpm, pips_per_rev),
             Command::SetHsiWave { pin, hz } => self.set_hsi_wave(pin, hz),
             Command::Inputs => Ok(self.inputs()),
@@ -1755,6 +1758,15 @@ impl Session {
 
 /// Routines drive the session through the same paths as the commands.
 impl RoutineHost for Session {
+    fn scan_start(&mut self, request: ScanRequest) -> Result<(), String> {
+        Session::scan_start(self, request).map_err(|e| e.to_string())
+    }
+    fn scan_state(&self) -> Option<ScanState> {
+        Some(Session::scan_state(self))
+    }
+    fn scan_codes_link(&self) -> Option<LinkKind> {
+        self.scan_links().into_iter().find(|o| o.offers(ScanOp::Codes).is_ok()).map(|o| o.kind)
+    }
     /// The grid point the routine is polled at, while one runs; else now.
     fn now_s(&self) -> f64 {
         match (self.routine_now, self.state()) {

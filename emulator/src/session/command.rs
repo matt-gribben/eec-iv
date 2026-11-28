@@ -133,6 +133,13 @@ pub enum Command {
     ScpRequest { request: crate::scp::Request, wait_s: Option<f64> },
     /// The last `last` frames on the SCP bus, the strategy's and other nodes' (a query).
     ScpFrames { last: Option<usize> },
+    /// The scan tool's links, each with what it offers (scan-tool plan SC7).
+    ScanLinks,
+    /// A scan-tool job: started, the machine run until it ends (at most `max_s` emulated
+    /// seconds; a repeating live list runs that long), and where it ended.
+    Scan { request: crate::session::ScanRequest, max_s: Option<f64> },
+    /// Where the scan tool's job is.
+    ScanState,
     /// The "HLOS writes stopped" fault: the DUCE drops the strategy's HLOS count writes, so it
     /// enters HLOS (EEC-V V4e, D15). Needs the `hlos` capability; a reset keeps it.
     StopHlosWrites { on: bool },
@@ -319,6 +326,8 @@ impl Command {
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
+            | Command::ScanLinks
+            | Command::ScanState
             | Command::Log
             | Command::DclAttach
             | Command::DclDetach
@@ -395,6 +404,12 @@ impl Command {
             Command::SetPatsRoute { route } => put("route", route.map_or("ledger", |r| r.name()).into()),
             Command::StopHlosWrites { on } => put("on", (*on).into()),
             Command::ScpRequest { request, wait_s } => request_fields(request, *wait_s, &mut put),
+            Command::Scan { request, max_s } => {
+                scan_fields(request, &mut put);
+                if let Some(s) = max_s {
+                    put("max_s", Value::Num(*s));
+                }
+            }
             Command::ScpFrames { last } => {
                 if let Some(n) = last {
                     put("last", (*n).into());
@@ -554,6 +569,8 @@ impl Command {
             | Command::Log
             | Command::Phase { .. }
             | Command::ScpFrames { .. }
+            | Command::ScanLinks
+            | Command::ScanState
             | Command::DclFrames { .. } => false,
             Command::Load { .. }
             | Command::Reset
@@ -567,6 +584,7 @@ impl Command {
             | Command::SetPatsRoute { .. }
             | Command::StopHlosWrites { .. }
             | Command::ScpRequest { .. }
+            | Command::Scan { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
             | Command::Plant(_)
@@ -610,6 +628,22 @@ impl Command {
             Command::StopHlosWrites { .. } => "stop_hlos_writes",
             Command::ScpRequest { .. } => "scp_request",
             Command::ScpFrames { .. } => "scp_frames",
+            Command::ScanLinks => "scan_links",
+            Command::ScanState => "scan_state",
+            Command::Scan { request, .. } => {
+                use crate::session::ScanRequest as R;
+                match request {
+                    R::Connect(_) => "scan_connect",
+                    R::Disconnect => "scan_disconnect",
+                    R::Live { .. } => "scan_live",
+                    R::Codes(_) => "scan_codes",
+                    R::Clear => "scan_clear",
+                    R::FreezeFrame => "scan_freeze",
+                    R::SelfTest(_) => "scan_self_test",
+                    R::Raw(_) => "scan_raw",
+                    R::Stop => "scan_stop",
+                }
+            }
             Command::StoredCodes => "stored_codes",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
@@ -661,5 +695,38 @@ pub fn mode_name(m: EngineMode) -> &'static str {
         EngineMode::Off => "off",
         EngineMode::Crank => "crank",
         EngineMode::Run => "run",
+    }
+}
+
+/// A scan request's fields as the bench writes them.
+fn scan_fields(r: &crate::session::ScanRequest, put: &mut dyn FnMut(&str, Value)) {
+    use crate::session::{CodeClass, RawRequest, ScanRequest as R, SelfTestKind};
+    match r {
+        R::Connect(k) => put("link", k.name().into()),
+        R::Live { pids, repeat } => {
+            if !pids.is_empty() {
+                put("pids", Value::List(pids.iter().map(|p| (*p).into()).collect()));
+            }
+            if *repeat {
+                put("repeat", true.into());
+            }
+        }
+        R::Codes(c) => put(
+            "class",
+            match c {
+                CodeClass::Stored => "stored",
+                CodeClass::Pending => "pending",
+                CodeClass::OnDemand => "on_demand",
+            }
+            .into(),
+        ),
+        R::SelfTest(k) => put("test", if *k == SelfTestKind::Koeo { "koeo" } else { "koer" }.into()),
+        R::Raw(RawRequest::Dcl { code, nibble, param }) => {
+            put("code", (*code).into());
+            put("nibble", (*nibble).into());
+            put("param", (*param).into());
+        }
+        R::Raw(RawRequest::Scp { request, wait_s }) => super::scp_link::request_fields(request, Some(*wait_s), put),
+        R::Disconnect | R::Clear | R::FreezeFrame | R::Stop => {}
     }
 }
