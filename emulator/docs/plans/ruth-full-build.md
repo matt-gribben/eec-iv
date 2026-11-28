@@ -91,6 +91,17 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   (cause not traced).
 - **N1b merged (2026-11-28):** citations for the 302 HO, Cologne 4.0, Modular 4.6 and BOA
   breathing values, no number changed (`na-breathing-sources.md`).
+- **R4 done (2026-11-28; `research/05-hardware-io/ataff-definition/r4-profile.md`).** RUTH's
+  ledger loads with `definition`, `dashboard`, `bench`, `engine`, `phase`, `pats`, `key_cycle`
+  and `obd`. R4a: `[machine] device_select` (selects at 1:7CBD, DF for the duties), idle air on
+  channel 7, the traced outputs and inputs as signals. R4b: `[readings]` with `synced` = R72 bit
+  7; `lugtmr` an optional role (generic). R4c: the stored-code profile (`obd`). R4d: the A/C and
+  power-steering switches held at rest (both fans were forced on, and a steering load reported),
+  the pump monitor following the pump (no P0231), `[plant.ignition] msd_max_rpm` (new key, 1250).
+  R4e: `tkyon2`, `chkair`, `ectcnt` optional phase roles (generic) and R3's `[phase]` block. Not
+  done, by design: `self_test` (no STO/STI), the lamp on a device bit (UI, R8), the monitor inputs
+  with no mechanism yet (IMRC, purge, EGR feedback, misfire chip, engine-off timer, A/C demand,
+  brake, fuel level).
 - **For R4, the plant inputs the R2 groups found missing or wrong** (details in the notes):
   `plant.max_rpm` above 7100 (done in R5: 7600); `[plant.ignition] msd_max_rpm` 1250 (a
   new key; the stage rejects RUTH's SAWs from 1200 to 1250 rpm); vehicle speed (done in R5: the

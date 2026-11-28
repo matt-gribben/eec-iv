@@ -1139,14 +1139,17 @@ scalar with an address (§6.1).
 
 `[phase]` holds the mapping lines of the roles and one `chain`, the closed-loop tests in the
 strategy's own order. `PhaseProfile::from_ledger` resolves both. The roles are the fields of
-`ignition-switch.md` §3.2 `PhaseProfile`: 27 required (`ledger::PHASE_ROLES`; `vip` left in EEC-V V4b,
-its bits became predicates) and 3 optional
-(`ledger::PHASE_OPTIONAL_ROLES`, EDIS E4 S10):
+`ignition-switch.md` §3.2 `PhaseProfile`: 24 required (`ledger::PHASE_ROLES`; `vip` left in EEC-V V4b,
+its bits became predicates) and 6 optional
+(`ledger::PHASE_OPTIONAL_ROLES`, EDIS E4 S10 and RUTH R4):
 
 - `clflg`, a closed-loop flag. Without it, closed loop is `olflg` clear with every chain item
   passing (`ClosedTest::NotOpen`). The second condition is there because a strategy clears its
   open-loop flag before its tests and sets it again when one fails, so a sample taken during
   the pass can read it clear. ANY1 does this at 0x7323 and 0x7386.
+- `tkyon2`, `chkair` and `ectcnt` (RUTH R4): a power-up delay (without it there is no power-up
+  phase), a thermactor air flag (without it the warm-up checklist has no air item) and a
+  counter nothing reads beyond the profile. RUTH has none traced (`r3-closed-loop.md` section 8).
 - `egosss` and `egocl1`, the EGO switch count the warm-up latch needs and its limit. They come
   together; either one alone is refused ("phase needs phase.egosss and phase.egocl1 together").
   Without them `PhaseProfile.ego` is `None`: the warm-up latch counts no switches, and the UI's

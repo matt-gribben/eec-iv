@@ -416,7 +416,7 @@ fn phase_chain_items_are_checked() {
 fn optional_phase_roles_may_be_absent() {
     use eec_emu::ledger::PHASE_OPTIONAL_ROLES;
     use eec_emu::phase::{ClosedTest, PhaseProfile};
-    assert_eq!(PHASE_OPTIONAL_ROLES.map(|r| r.0), ["clflg", "egosss", "egocl1"]);
+    assert_eq!(PHASE_OPTIONAL_ROLES.map(|r| r.0), ["clflg", "egosss", "egocl1", "tkyon2", "chkair", "ectcnt"]);
     assert!(PHASE_ROLES.iter().all(|r| !PHASE_OPTIONAL_ROLES.contains(r)), "an optional role is not also required");
     let t = text();
     let without = |roles: &[&str]| roles.iter().fold(t.to_string(), |acc, r| remove_key(&acc, "phase", r));

@@ -13409,6 +13409,56 @@ load        = "ram.load"
 # no sequential-fuel flag traced. pw_ms is bank 1's pulse word, which leaves out the injector
 # offset ram.injector_offset (r3-fuel-scaling.md section 3): the fuel-metering part of the pulse.
 
+[phase]
+# research/05-hardware-io/ataff-definition/r3-closed-loop.md sections 7-9.3 (R3), loaded since R4
+# made tkyon2, ectcnt and chkair optional roles (r4-profile.md R4e).
+cranking      = "ram.cranking"            # FACT   8:28E3 / 8:28CB
+underspeed    = "ram.underspeed"          # FACT   8:291F / 8:291A
+rpmx4         = "ram.rpmx4"               # FACT   0x0176, cleared 8:4BF8
+putmr         = "ram.time_since_pip"      # FACT   0:6C4A: the pump test reads the PIP timer; RUTH has no separate power-up timer in it
+# tkyon2      absent: no power-up delay traced (UNKNOWN)                      -- section 8 item 1
+tslpip        = "ram.time_since_pip"      # FACT   0x16C6, cleared 0:2920
+pump_timeout  = "scalar.pump_prime"       # FACT   0:6C4E, 1.0 s; run 9
+pump          = "ram.pump"                # FACT   0:6C67; runs 9, 10
+vpiptm        = "scalar.stall_time"       # FACT   8:4BE8, 0.8 s; run 10
+# ectcnt      absent: no counterpart, and the reader does not use it          -- section 8 item 1
+apt           = "ram.throttle_mode"       # FACT   Rca: FF, 0, 1 (8:292A-8:2975)
+wot           = "ram.wot"                 # INFERENCE for the clear-flood use: R54 bit 0 sets at 0x8980, the fuel stops at 1:3E48 = 0x9600 (section 8 item 3)
+atmr1         = "ram.time_since_start"    # FACT   Rc8, 9:8078
+atmr2         = "ram.atmr2"               # FACT   Rc9, 9:8089
+tcstrt        = "ram.tcstrt"              # FACT   9:806E
+olflg         = "ram.open_loop"           # FACT   9:7124 / 9:7161; no closed-loop flag, so closed = this clear and the chain passing
+wrmego        = "ram.cl_warm"             # FACT   R69 bit 5 (9:6CE0)
+# chkair      absent: no air test in the chain; secondary air is off (1:3851) -- section 8 item 1
+cthigh        = "scalar.cthigh"           # FACT   9:8072
+ctlow         = "scalar.ctlow"            # FACT   9:807D
+cl_timers     = "scalar.cl_timers"        # FACT   9:8078-9:8095; the fallback path (section 8 item 4)
+fn018         = "function.f_21cc"         # FACT   9:797A-9:79F5: row of the after-start table by time since start
+startup_table = "table.t_363e"            # FACT   the after-start table; it has no all-zero row, so the phase is never shown (section 8 item 2)
+iscflg        = "ram.idle_state"          # FACT   0x0286: 0, 1, 2, FF (8:6AB4-8:6B76)
+fmem          = "ram.sensor_faults"       # INFERENCE for the fit: R7C is RUTH's sensor-fault byte
+warm_up       = "ram.warm_up_counted"     # FACT   0:9B36
+kam_error     = "ram.kam_lost"            # FACT   R58 bit 7
+# What the reader asks of RAM. No koeo or koer item: RUTH has no STI self-test (the OBD group's).
+predicates = [
+  { test = "no_pip",          a = "ram.rpmx4", cmp = "eq", b = 0 },                                # 8:4BF8 clears it
+  { test = "no_pip",          a = "ram.time_since_pip", cmp = "ge", b = "scalar.stall_time" },     # 8:4BE8 (jnc)
+  { test = "stalling",        a = "ram.time_since_pip", cmp = "ge", b = "scalar.stall_time" },     # 8:4BE8
+  { test = "closed_throttle", a = "ram.throttle_mode", cmp = "lt", b = 0 },                        # 8:2969
+  { test = "wide_open",       a = "ram.throttle_mode", cmp = "gt", b = 0 },                        # 8:2962
+]
+# The closed-loop tests of 9:7101. The ROM tests the last three; the first four are the parts
+# of R69 bit 6, written in the same pass (9:6CB8-9:702E), so the first to fail names the cause.
+chain = [
+  { reason = "warm_up",   need  = "ram.cl_warm" },                                                              # 9:6F72 (R69 bit 5)
+  { reason = "pips",      a = "ram.pips_since_fuel_cut", cmp = "ge", b = "scalar.cl_pips_after_cut" },         # 9:6F51-9:6F5B (jnc)
+  { reason = "throttle",  clear = "ram.ol_wide_open" },                                                         # 9:6FD5 (0x06DB bit 3)
+  { reason = "high_load", clear = "ram.ol_load" },                                                              # 9:6FB0-9:6FD8 (0x06DB bit 6)
+  { reason = "other",     clear = "ram.ol_request" },                                                           # 9:7112
+  { reason = "other",     clear = "ram.hego_none_usable" },                                                     # 9:7115
+  { reason = "warm_up",   clear = "ram.cl_not_warm" },                                                          # 9:7118
+]
+
 [self_test]
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
@@ -13459,7 +13509,7 @@ controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/at
 interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 3: the handler of the controller's events is the priority-17 vector (8:2032 -> 8:20C7 -> 0:31C7), unmasked by 0:49DB (mask byte 0x08 = 06) once the probe passes" }
 
 [profile]
-capabilities = ["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd"]
+capabilities = ["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd"]
 kam          = { v = ["0x0800..0x0BFF"], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: the boot clears 0x34-0x7C1 less two gaps, 0x1000-0x17EB and 0x0D00-0x0EFF (8:2145-2194) and nothing in 0x0800-0x0CFF; the three signature bytes 0x0886, 0x08C7 and 0x0A7C guard the pages of Rd8, Rda and Rdc (8:265B-2694). That the board keeps exactly these pages powered is a hardware fact not in the ROM. research/05-hardware-io/ataff-definition/r3-ebc-pats.md run 3: with this range kept the start counter 0x08F7 and the fault records carry over key-off. Widened from 0x0800..0x0AFF to 0x0BFF (2026-11-28, research/05-hardware-io/ataff-definition/r5-engine-vehicle.md, after the merge): RUTH checks its adaptive fuel tables 0x0B00-0x0BAB against their sum 0x0874 only when the KAM-lost flag R58 bit 7 is set (0:99F7-0:99FA calls 0:9D05, FACT), so the strategy takes those tables as kept whenever the signature pages are; with them outside the range a key cycle left the cells at 0 under a kept sum, a -50 % trim (0x0890 = 0x0080) that no board gives, and the engine leaned out to lambda 1.6 and stalled on a hot restart. The boot clears nothing in 0x0800-0x0CFF and 0x0C00 up is the device window (FACT); what 0x0BAC-0x0BFF hold is not traced" }
 
 [profile.pats]

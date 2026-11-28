@@ -265,6 +265,42 @@ fn ruth_dashboard_reads_its_own_ram() {
     assert_eq!((d.get("lugtmr"), d.get("fuel_in_sync")), (Some(&Value::Null), Some(&Value::Null)), "roles RUTH does not map");
 }
 
+/// RUTH full build R4 (r4-profile.md R4e; the chain and the states of r3-closed-loop.md
+/// sections 7 and 9.3): the phase comes from RUTH's own flags, not the plant's estimate. A key-on
+/// in a 20 degC shop and a start show key-on, the 1 s pump prime, crank and warm-up, then closed
+/// loop when RUTH closes it; wide open on the dyno is open loop for the throttle (0x06DB bit 3,
+/// the first failing chain item), and closing the throttle closes the loop again.
+#[test]
+fn ruth_phases_follow_its_own_flags() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let run = |s: &mut Session, text: &str| {
+        let r = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(200.0) }).unwrap();
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{text}: {r:?}");
+    };
+    let phase = |s: &mut Session| s.execute(Command::Phase { history: false }).unwrap();
+    let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    run(&mut s, "ambient 20\nengine-temp 20\nwarmup 1\nwait 2\nstart\nwait until closed-loop timeout 120\nwait 5\n");
+    let p = phase(&mut s);
+    assert_eq!((text(&p, "source"), p.get("estimated").and_then(Value::as_bool)), (Some("strategy".into()), Some(false)), "{p:?}");
+    let h = s.execute(Command::Phase { history: true }).unwrap();
+    let Some(Value::List(tr)) = h.get("transitions") else { panic!("{h:?}") };
+    let seen: Vec<String> = tr.iter().filter_map(|t| text(t, "phase")).collect();
+    let mut want = ["key-on", "prime", "crank", "warm-up", "closed-loop"].into_iter().peekable();
+    for p in &seen {
+        if want.peek() == Some(&p.as_str()) {
+            want.next();
+        }
+    }
+    assert!(want.peek().is_none(), "in order: key-on, prime, crank, warm-up, closed-loop; seen {seen:?}");
+    run(&mut s, "hold 3000\nthrottle 100\nwait 2\n");
+    let p = phase(&mut s);
+    assert_eq!((text(&p, "phase"), text(&p, "region"), text(&p, "open_reason")), (Some("open-loop".into()), Some("wot".into()), Some("throttle".into())), "{p:?}");
+    run(&mut s, "throttle 0\nhold off\nwait 5\n");
+    let p = phase(&mut s);
+    assert_eq!((text(&p, "phase"), text(&p, "region")), (Some("closed-loop".into()), Some("idle".into())), "{p:?}");
+}
+
 /// A reset rebuilds the machine as a load builds it: RAM as at a first power-up (`[machine]
 /// power_on_ram`, so RUTH fills its own adaptive tables 0x0B00-0x0BAB, r3-fuel-scaling.md section
 /// 5) and the ledger's frequency capture (road speed at 0x0C18). Without them a reset left the

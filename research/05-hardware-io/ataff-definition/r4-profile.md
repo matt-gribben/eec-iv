@@ -47,6 +47,31 @@ with its test.
   readings agree with the plant (rpm within 25, ECT and ACT within 1.5 degC, supply within
   0.2 V, the MAF word within 1 kg/h, the spark within 1 degree); synced and closed loop set.
 
+## R4e. The phase profile (`phase`)
+
+- **Generic change** (R3 `r3-closed-loop.md` section 8 item 1): `tkyon2`, `chkair` and `ectcnt`
+  are optional phase roles (`ledger::PHASE_OPTIONAL_ROLES`, `ledger-format.md` §4.17). Without
+  `tkyon2` there is no power-up phase; without `chkair` the warm-up checklist has no air item;
+  `ectcnt` is read by nothing beyond the profile. No stand-in entries: RUTH has none of the three
+  traced (no power-up delay found, secondary air off by 1:3851 = 00).
+- `[phase]` is R3's block of section 9.3 as written: the roles from the traced RAM and scalars
+  (R3's 98 entries), the five predicates (`no_pip` twice, `stalling`, `closed_throttle`,
+  `wide_open`) and the seven-item chain in the ROM's order (9:6CB8-9:7161). `closed_loop` in
+  `[readings]` is `!ram.open_loop`, the profile's `olflg` with no `clflg`, so the dashboard reads
+  the phase's closed loop (the flag clear and every chain item passing).
+- Run (a 20 degC key-on and start): key-on, prime (1 s pump), key-on, prime, crank, underspeed,
+  warm-up, closed loop at 48.9 s (R3 saw 28-61 s), open loop at wide open (reason `throttle`:
+  0x06DB bit 3 fails first, then bit 6 and R69 bit 6), closed loop again at idle; after a stop,
+  crank and prime (the pump runs 1 s past the last PIP), key-on.
+- Known limits, from R3 section 8 and labelled there: the power-up instant reads warm-up for the
+  first sample (no `tkyon2`); after-start is never shown (RUTH's table 1:363E has no all-zero
+  row); clear flood reads R54 bit 0, which sets at TP 0x8980 while RUTH stops fuel at 0x9600;
+  the gate shows the band timers, which in RUTH are the fallback of the exhaust-temperature path;
+  the decel fuel cut shows as open loop with reason `pips`.
+- Test `ruth::ruth_phases_follow_its_own_flags`: the phase source is the strategy; the
+  transitions hold key-on, prime, crank, warm-up, closed-loop in order; wide open is open loop,
+  region wot, reason throttle; idle closes the loop again.
+
 ## R4c. The stored codes (`obd`)
 
 - `[self_test]` takes R3's stored-code profile (`r3-obd-selftest.md` section 7, unchanged by

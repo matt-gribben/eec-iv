@@ -90,7 +90,7 @@ struct Module {
 const PIPCNT: u16 = 0x00AF;
 
 fn module(p: &PhaseProfile, cpu: &eec_emu::Cpu) -> Module {
-    Module { rpmx4: p.rpmx4.raw(cpu), pipcnt: cpu.bus.peek8(PIPCNT), ectcnt: p.ectcnt.raw(cpu), cranking: p.cranking.read(cpu), underspeed: p.underspeed.read(cpu) }
+    Module { rpmx4: p.rpmx4.raw(cpu), pipcnt: cpu.bus.peek8(PIPCNT), ectcnt: p.ectcnt.as_ref().expect("ANY1 maps ectcnt").raw(cpu), cranking: p.cranking.read(cpu), underspeed: p.underspeed.read(cpu) }
 }
 
 /// One change of phase seen by the 1 ms reads: the module at the last reading of the old phase

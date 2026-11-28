@@ -455,12 +455,13 @@ pub struct PhaseProfile {
     pub underspeed: Flag,
     pub rpmx4: RamVal,
     pub putmr: RamVal,
-    pub tkyon2: RomVal,
+    /// The power-up delay against `putmr`; `None` where the strategy has none (RUTH).
+    pub tkyon2: Option<RomVal>,
     pub tslpip: RamVal,
     pub pump_timeout: RomVal,
     pub pump: Flag,
     pub vpiptm: RomVal,
-    pub ectcnt: RamVal,
+    pub ectcnt: Option<RamVal>,
     pub apt: RamVal,
     pub wot: Flag,
     pub atmr1: RamVal,
@@ -471,7 +472,8 @@ pub struct PhaseProfile {
     /// The Check_Timers band thresholds: hot Atmr1; mid Atmr1, Atmr2; cold Atmr1, Atmr2.
     pub cl_timers: RomVal,
     pub wrmego: Flag,
-    pub chkair: Flag,
+    /// The thermactor air flag; `None` where the strategy has none (RUTH).
+    pub chkair: Option<Flag>,
     pub olflg: Flag,
     pub closed: ClosedTest,
     pub ego: Option<EgoGate>,
@@ -615,12 +617,12 @@ impl PhaseProfile {
             underspeed: flag("underspeed")?,
             rpmx4: value("rpmx4")?,
             putmr: value("putmr")?,
-            tkyon2: rom("tkyon2")?,
+            tkyon2: map.get("tkyon2").map(|_| rom("tkyon2")).transpose()?,
             tslpip: value("tslpip")?,
             pump_timeout: rom("pump_timeout")?,
             pump: flag("pump")?,
             vpiptm: rom("vpiptm")?,
-            ectcnt: value("ectcnt")?,
+            ectcnt: map.get("ectcnt").map(|_| value("ectcnt")).transpose()?,
             apt: value("apt")?,
             wot: flag("wot")?,
             atmr1: value("atmr1")?,
@@ -630,7 +632,7 @@ impl PhaseProfile {
             ctlow: rom("ctlow")?,
             cl_timers: rom("cl_timers")?,
             wrmego: flag("wrmego")?,
-            chkair: flag("chkair")?,
+            chkair: map.get("chkair").map(|_| flag("chkair")).transpose()?,
             olflg,
             closed,
             ego,
@@ -868,7 +870,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
     r.apt = Some(apt.clamp(i8::MIN as i64, i8::MAX as i64) as i8);
     r.egosss = p.ego.map(|e| e.switches.value(cpu));
     r.wrmego = Some(p.wrmego.read(cpu));
-    r.chkair = Some(p.chkair.read(cpu));
+    r.chkair = p.chkair.map(|f| f.read(cpu));
     r.isc_mode = Some(p.iscflg.raw(cpu).clamp(i8::MIN as i64, i8::MAX as i64) as i8);
     r.start_ect_f = Some(p.tcstrt.value(cpu));
     r.fmem = p.fmem.raw(cpu) as u8;
@@ -890,7 +892,7 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
         StartPhase::SelfTestKoeo
     } else if p.holds("koer", cpu) {
         StartPhase::SelfTestKoer
-    } else if putmr < p.tkyon2.value(cpu) {
+    } else if p.tkyon2.as_ref().is_some_and(|t| putmr < t.value(cpu)) {
         StartPhase::PowerUp
     } else if p.cranking.read(cpu) {
         // No PIP yet: the profile's `no_pip` test (A9L: Rpmx4 is 0, or no PIP came within the
@@ -1087,19 +1089,19 @@ mod tests {
         assert_eq!((p.cranking, p.underspeed), (flag(0x00A1, 7), flag(0x00A1, 2)));
         assert_eq!(p.rpmx4, ram(0x00AE, Word, false, 0.25));
         assert_eq!(p.putmr, ram(0x0134, Word, false, k));
-        assert_eq!(p.tkyon2, rom(0x9482, Word, false, k, 1));
+        assert_eq!(p.tkyon2, Some(rom(0x9482, Word, false, k, 1)));
         assert_eq!(p.tslpip, ram(0x013E, Word, false, k));
         assert_eq!(p.pump_timeout, rom(0x50F6, Word, false, k, 1));
         assert_eq!(p.pump, flag(0x0046, 7));
         assert_eq!(p.vpiptm, rom(0x8ED6, Word, false, k, 1));
-        assert_eq!(p.ectcnt, ram(0x0265, Byte, false, 1.0));
+        assert_eq!(p.ectcnt, Some(ram(0x0265, Byte, false, 1.0)));
         assert_eq!(p.apt, ram(0x00D0, Byte, true, 1.0));
         assert_eq!(p.wot, flag(0x0024, 0));
         assert_eq!((p.atmr1, p.atmr2), (ram(0x00C8, Byte, false, 1.0), ram(0x00C9, Byte, false, 1.0)));
         assert_eq!(p.tcstrt, ram(0x00AD, Byte, true, 2.0));
         assert_eq!((p.cthigh, p.ctlow), (rom(0x9E5E, Byte, true, 2.0, 1), rom(0x9E5F, Byte, true, 2.0, 1)));
         assert_eq!(p.cl_timers, rom(0x9A8C, Byte, false, 1.0, 5));
-        assert_eq!((p.wrmego, p.chkair, p.olflg), (flag(0x00EF, 2), flag(0x0025, 6), flag(0x00EE, 2)));
+        assert_eq!((p.wrmego, p.chkair, p.olflg), (flag(0x00EF, 2), Some(flag(0x0025, 6)), flag(0x00EE, 2)));
         assert_eq!(p.closed, ClosedTest::Set(Bit::NonZero(ram(0x0210, Byte, false, 1.0))));
         assert_eq!(p.ego, Some(EgoGate { switches: ram(0x02A4, Byte, false, 1.0), need: rom(0x9A98, Byte, false, 1.0, 1) }));
         let (f, t) = p.after_start.as_ref().unwrap();
@@ -1189,12 +1191,12 @@ mod tests {
             underspeed: flag(0x0300, 2),
             rpmx4: ram(0x0302, Word, false, 0.25),
             putmr: ram(0x0304, Word, false, k),
-            tkyon2: rom(0x3000, Word, false, k, 1),
+            tkyon2: Some(rom(0x3000, Word, false, k, 1)),
             tslpip: ram(0x0306, Word, false, k),
             pump_timeout: rom(0x3002, Word, false, k, 1),
             pump: flag(0x0308, 7),
             vpiptm: rom(0x3004, Word, false, k, 1),
-            ectcnt: ram(0x030A, Byte, false, 1.0),
+            ectcnt: Some(ram(0x030A, Byte, false, 1.0)),
             apt: ram(0x030B, Byte, true, 1.0),
             wot: flag(0x030C, 0),
             atmr1: ram(0x030D, Byte, false, 1.0),
@@ -1204,7 +1206,7 @@ mod tests {
             ctlow: rom(0x3007, Byte, true, 2.0, 1),
             cl_timers: rom(0x3008, Byte, false, 1.0, 5),
             wrmego: flag(0x0310, 2),
-            chkair: flag(0x0311, 6),
+            chkair: Some(flag(0x0311, 6)),
             olflg: flag(0x0312, 2),
             closed: ClosedTest::NotOpen(flag(0x0312, 2)),
             ego: None,

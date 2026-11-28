@@ -1481,12 +1481,11 @@ impl EngineProfile {
 /// The ignition-switch phase roles (`ignition-switch.md` §3.2) and the entry kind each takes,
 /// every one required with the `phase` capability. The closed-loop tests are not roles: they are
 /// `[phase] chain`, in the strategy's own order.
-pub const PHASE_ROLES: [(&str, &str); 27] = [
+pub const PHASE_ROLES: [(&str, &str); 24] = [
     ("cranking", "ram"),
     ("underspeed", "ram"),
     ("rpmx4", "ram"),
     ("putmr", "ram"),
-    ("tkyon2", "scalar"),
     ("tslpip", "ram"),
     ("pump_timeout", "scalar"),
     ("pump", "ram"),
@@ -1498,7 +1497,6 @@ pub const PHASE_ROLES: [(&str, &str); 27] = [
     ("tcstrt", "ram"),
     ("olflg", "ram"),
     ("wrmego", "ram"),
-    ("chkair", "ram"),
     ("cthigh", "scalar"),
     ("ctlow", "scalar"),
     ("cl_timers", "scalar"),
@@ -1508,14 +1506,15 @@ pub const PHASE_ROLES: [(&str, &str); 27] = [
     ("fmem", "ram"),
     ("warm_up", "ram"),
     ("kam_error", "ram"),
-    ("ectcnt", "ram"),
 ];
 
 /// The phase roles a strategy may lack (`ledger-format.md` §4.17, EDIS E4 S10): `clflg`, a
 /// closed-loop flag (without it closed loop is the open-loop flag clear), and `egosss` with
 /// `egocl1`, the EGO switch count the warm-up latch needs and its limit (the two together or
-/// neither).
-pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 3] = [("clflg", "ram"), ("egosss", "ram"), ("egocl1", "scalar")];
+/// neither). RUTH R4 adds three a strategy may not have: `tkyon2` (a power-up delay; without it
+/// there is no power-up phase), `chkair` (a thermactor air flag; without it the warm-up checklist
+/// has no air item) and `ectcnt` (read by nothing but the profile).
+pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 6] = [("clflg", "ram"), ("egosss", "ram"), ("egocl1", "scalar"), ("tkyon2", "scalar"), ("chkair", "ram"), ("ectcnt", "ram")];
 
 /// The tests a `[phase] predicates` item may state (EEC-V V4b: what the phase reader asks of the
 /// strategy's RAM, as data): self-test (`koeo`, `koer`), no PIP yet (`no_pip`), the engine
