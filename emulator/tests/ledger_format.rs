@@ -291,7 +291,7 @@ fn declared_capability_needs_its_fields() {
         cases.push((remove_key(t, "phase", role), Capability::Phase, format!("phase.{role} naming a {kind} entry")));
     }
     // A phase role naming the wrong kind of entry.
-    cases.push((edit(t, "tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"ram.putmr\""), Capability::Phase, "phase.tkyon2 naming a scalar entry".into()));
+    cases.push((edit(t, "putmr         = \"ram.putmr\"", "putmr         = \"scalar.tkyon2\""), Capability::Phase, "phase.putmr naming a ram entry".into()));
     for (text, c, what) in &cases {
         refused(text, &format!("capability.{}", c.name()), what);
     }
@@ -423,10 +423,16 @@ fn optional_phase_roles_may_be_absent() {
     // All three absent: loads, and the profile follows the open-loop flag with no EGO gate.
     let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg", "egosss", "egocl1"])).unwrap_or_else(|r| panic!("{r}"))));
     let ph = leaked.profile.phase.as_ref().expect("a phase profile");
-    assert_eq!(ph.roles.len(), PHASE_ROLES.len());
+    // GUFB keeps tkyon2, chkair and ectcnt, optional since RUTH R4.
+    assert_eq!(ph.roles.len(), PHASE_ROLES.len() + 3);
     let p = PhaseProfile::from_ledger(leaked).unwrap();
     assert_eq!(p.closed, ClosedTest::NotOpen(p.olflg));
     assert!(p.ego.is_none());
+    // RUTH R4: without tkyon2, chkair and ectcnt it loads too, with no power-up delay, no air
+    // flag and no ECT counter.
+    let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["tkyon2", "chkair", "ectcnt"])).unwrap_or_else(|r| panic!("{r}"))));
+    let p = PhaseProfile::from_ledger(leaked).unwrap();
+    assert!(p.tkyon2.is_none() && p.chkair.is_none() && p.ectcnt.is_none());
     // clflg alone may go; the EGO pair stays.
     let leaked: &'static StrategyLedger = Box::leak(Box::new(parse(&without(&["clflg"])).unwrap_or_else(|r| panic!("{r}"))));
     let p = PhaseProfile::from_ledger(leaked).unwrap();
@@ -440,6 +446,7 @@ fn optional_phase_roles_may_be_absent() {
     refused(&without(&["egosss"]), "capability.phase", "phase.egosss and phase.egocl1 together");
     // An optional role naming the wrong kind is still refused at its line.
     refused(&edit(t, "egocl1        = \"scalar.egocl1\"", "egocl1        = \"ram.egosss\""), "phase.egocl1", "is not a scalar entry");
+    refused(&edit(t, "tkyon2        = \"scalar.tkyon2\"", "tkyon2        = \"ram.putmr\""), "phase.tkyon2", "is not a scalar entry");
 }
 
 /// EDIS E4 S10 (§4.17): a chain item may give `reason = "other"`, a test whose role is none of
