@@ -132,7 +132,8 @@ Everything below is on `main`, except where marked.
 6. **Then:**
    - the faults build (`faults.md`);
    - the library view (`library-view.md`);
-   - the DCL scan-tool panel (no plan yet);
+   - the scan-tool panel: DCL, and OBD-II over SCP (`scan-tool.md`, written 2026-11-28; SC0-SC8,
+     waits for the owner's answers to its §6);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
    - per-OS hashes for `tests/engine_natural.rs` (owner, 2026-11-27): **built 2026-11-27** (a
      Linux and a macOS pin per run, picked by `target_os`). Open: record the three macOS values on
