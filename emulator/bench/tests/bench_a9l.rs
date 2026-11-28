@@ -346,7 +346,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 58, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 61, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
