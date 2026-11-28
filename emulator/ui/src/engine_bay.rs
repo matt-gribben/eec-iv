@@ -129,10 +129,10 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     let mut parts = Vec::new();
     let mut put = |label: &'static str, bank: Option<u8>, state: String, lit: bool| parts.push(Part { label, bank, state, lit });
     let ecu_temp = |f: Option<f64>| f.map_or_else(none, |f| units::temp_f().show(f, 0));
-    put("Radiator", None, s.map_or_else(none, |s| format!("Thermostat {:.0} % open, coolant {}", s.thermostat * 100.0, units::temp_c().show(s.ect_c, 0))), s.is_some_and(|s| s.thermostat > 0.0));
+    put("Radiator", None, s.map_or_else(none, |s| format!("Coolant {}", units::temp_c().show(s.ect_c, 0))), s.is_some_and(|s| s.thermostat > 0.0));
     put("Thermostat", None, s.map_or_else(none, |s| format!("{:.0} % open", s.thermostat * 100.0)), s.is_some_and(|s| s.thermostat > 0.0));
     put("Coolant sensor", None, format!("Engine {}, ECU {}", s.map_or_else(none, |s| units::temp_c().show(s.ect_c, 1)), ecu_temp(readings.map(|r| r.ect_f))), plant);
-    put("Air filter", None, s.map_or_else(none, |s| format!("Air {}", units::mass_kgh().show(s.airflow_kgh, 1))), plant && rpm > 0.0);
+    put("Air filter", None, s.map_or_else(none, |s| units::mass_kgh().show(s.airflow_kgh, 1)), plant && rpm > 0.0);
     put("Intake air sensor", None, format!("Engine {}, ECU {}", s.map_or_else(none, |s| units::temp_c().show(s.act_c, 1)), ecu_temp(readings.map(|r| r.act_f))), plant);
     put("Mass air flow", None, s.map_or_else(none, |s| units::mass_kgh().show(s.airflow_kgh, 1)), plant && rpm > 0.0);
     put("Throttle", None, e.map_or_else(none, |e| format!("{:.0} % open", e.ctl.throttle * 100.0)), e.is_some_and(|e| e.ctl.throttle > 0.0));
@@ -144,10 +144,10 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     if prof.cid_hsi.is_some() {
         put("Cam sensor", None, e.map_or_else(none, |e| if e.ctl.faults.cam_open { "Unplugged".into() } else if rpm > 0.0 { "Turning".into() } else { "Stopped".into() }), rpm > 0.0 && e.is_some_and(|e| !e.ctl.faults.cam_open));
     }
-    put("Ignition", None, e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("Fired at {a:.1}° BTDC")), rpm > 0.0);
+    put("Ignition", None, e.and_then(|e| e.out.spark_adv).map_or_else(none, |a| format!("{a:.1}° BTDC")), rpm > 0.0);
     if let Some(pin) = prof.evr {
         let on = cpu.is_some_and(|c| pin.output_on(c.bus.periph.lso, c.bus.periph.bidir_out, &c.bus));
-        put("EGR valve", None, if cpu.is_some() { (if on { "Commanded on" } else { "Off" }).to_string() } else { none() }, on);
+        put("EGR valve", None, if cpu.is_some() { (if on { "On" } else { "Off" }).to_string() } else { none() }, on);
     }
     if prof.boost_solenoid.is_some() {
         put("Boost valve", None, e.and_then(|e| e.out.boost_duty).map_or_else(none, |d| format!("{:.0} % duty", d * 100.0)), e.is_some_and(|e| e.out.boost_duty.is_some_and(|d| d > 0.0)));
@@ -374,8 +374,8 @@ pub fn render(bay: &Bay, h: f32, t: &Tokens) -> Div {
     root
 }
 
-/// A cylinder's tooltip: its definition, then its number, bank and firing position, its latest
-/// spark and its injector, and knock only where the plant reports it.
+/// A cylinder's tooltip: its number, bank and firing position, then its latest spark and its
+/// injector, and knock only where the plant reports it.
 pub fn cyl_about(c: &Cyl) -> String {
     let none = theme::NO_VALUE;
     let spark = c.adv.map_or(none.to_string(), |a| format!("{a:.1}° BTDC"));
@@ -388,22 +388,16 @@ pub fn cyl_about(c: &Cyl) -> String {
         Some(true) => ", knocking",
         _ => "",
     };
-    format!(
-        "{}\nCylinder {}, bank {}, {} in the firing order\nLast spark {spark}, injector {inj}{knock}",
-        crate::glossary::text("bay.Cylinder"),
-        c.num,
-        c.bank + 1,
-        ordinal(c.order + 1),
-    )
+    format!("Cylinder {}, bank {}, {} in the firing order\nLast spark {spark}, injector {inj}{knock}", c.num, c.bank + 1, ordinal(c.order + 1))
 }
 
-/// A part's tooltip: its definition, then its state.
+/// A part's tooltip: its name (bank too, for one a bank), then its state.
 pub fn part_about(p: &Part) -> String {
-    let name = match p.bank {
-        Some(b) => format!("{} (bank {})", p.label, b + 1),
-        None => p.label.to_string(),
-    };
-    crate::glossary::join(crate::glossary::text(&format!("bay.{}", p.label)), &format!("{name}: {}", p.state))
+    let name = crate::glossary::text(&format!("bay.{}", p.label));
+    match p.bank {
+        Some(b) => format!("{name}, bank {}\n{}", b + 1, p.state),
+        None => format!("{name}\n{}", p.state),
+    }
 }
 
 fn ordinal(n: usize) -> String {
@@ -467,11 +461,11 @@ mod tests {
     fn tooltips_say_what_they_show() {
         let c = Cyl { num: 4, bank: 1, slot: 0, order: 1, glow: 1.0, knock: None, adv: Some(12.5), inj_open: Some(false) };
         let t = cyl_about(&c);
-        assert!(t.contains("Cylinder 4, bank 2, 2nd in the firing order\nLast spark 12.5° BTDC, injector closed") && !t.contains("knock"), "{t}");
+        assert_eq!(t, "Cylinder 4, bank 2, 2nd in the firing order\nLast spark 12.5° BTDC, injector closed");
         // Knock appears only where the plant reports it.
         assert!(cyl_about(&Cyl { knock: Some(true), ..c.clone() }).ends_with("injector closed, knocking"));
         let p = Part { label: "Exhaust oxygen", bank: Some(1), state: "0.80 V".into(), lit: true };
-        assert!(part_about(&p).ends_with("Exhaust oxygen (bank 2): 0.80 V"), "{}", part_about(&p));
+        assert_eq!(part_about(&p), "Exhaust oxygen sensor, bank 2\n0.80 V");
         assert_eq!((ordinal(1), ordinal(2), ordinal(3), ordinal(11), ordinal(22)), ("1st".into(), "2nd".into(), "3rd".into(), "11th".into(), "22nd".into()));
     }
 }
