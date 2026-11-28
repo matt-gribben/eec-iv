@@ -61,8 +61,9 @@ pub enum Reading {
     Map(Vec<u8>),
     /// A value; `None` where the raw value means "not used".
     Value { name: Arc<str>, value: Option<f64>, unit: Arc<str> },
-    /// The names of the bits set.
-    Bits { name: Arc<str>, set: Vec<Arc<str>> },
+    /// The names of the bits set, and how many bits the field names (one: a single flag, shown
+    /// on or off).
+    Bits { name: Arc<str>, set: Vec<Arc<str>>, named: usize },
     /// The state's name; `None` for a value with no name (shown raw).
     State { name: Arc<str>, state: Option<Arc<str>>, raw: u32 },
     /// The code, `None` for $0000.
@@ -86,7 +87,11 @@ impl PidDef {
                         let r = raw(*at, *len) & mask.unwrap_or(u32::MAX);
                         Reading::Value { name: name.clone(), value: (Some(r) != *none).then(|| f64::from(r) * scale + offset), unit: unit.clone() }
                     }
-                    Field::Bits { name, at, bits } => Reading::Bits { name: name.clone(), set: (0..8).filter(|i| data[*at] >> (7 - i) & 1 == 1 && !bits[*i].is_empty()).map(|i| bits[i].clone()).collect() },
+                    Field::Bits { name, at, bits } => Reading::Bits {
+                        name: name.clone(),
+                        set: (0..8).filter(|i| data[*at] >> (7 - i) & 1 == 1 && !bits[*i].is_empty()).map(|i| bits[i].clone()).collect(),
+                        named: bits.iter().filter(|b| !b.is_empty()).count(),
+                    },
                     Field::State { name, at, states } => {
                         let r = u32::from(data[*at]);
                         Reading::State { name: name.clone(), state: states.iter().find(|(v, _)| *v == r).map(|(_, s)| s.clone()), raw: r }

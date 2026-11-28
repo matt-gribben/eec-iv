@@ -542,3 +542,10 @@ fn routines_ruth_koeo() {
 fn routines_ruth_koer() {
     routine_on_ruth("koer", 1, &[9, 17]);
 }
+
+/// The scan tool on RUTH's bus (scan-tool SC7): it connects, reads the stored codes (logged with
+/// their descriptions) and disconnects; the routine holds no check.
+#[test]
+fn routines_ruth_scan_codes() {
+    routine_on_ruth("scan-codes", 0, &[]);
+}

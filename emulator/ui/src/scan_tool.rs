@@ -61,6 +61,8 @@ pub fn reading_text(r: &Reading) -> String {
         Reading::Value { value: Some(v), unit, .. } if unit.is_empty() || &**unit == "1" => number(*v),
         Reading::Value { value: Some(v), unit, .. } => format!("{} {unit}", number(*v)),
         Reading::Value { value: None, .. } => crate::theme::NO_VALUE.into(),
+        // A field of one named bit is a flag: on or off.
+        Reading::Bits { set, named: 1, .. } => if set.is_empty() { "Off" } else { "On" }.into(),
         Reading::Bits { set, .. } if set.is_empty() => "None".into(),
         Reading::Bits { set, .. } => set.iter().map(|s| &**s).collect::<Vec<_>>().join(", "),
         Reading::State { state: Some(s), .. } => s.to_string(),

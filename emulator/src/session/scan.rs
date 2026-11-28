@@ -865,7 +865,7 @@ impl Session {
                         if let Some(n) = n {
                             readings.push(Reading::Value { name: n.name.as_str().into(), value: n.value(v.value), unit: n.unit.as_deref().unwrap_or("").into() });
                             if !n.bits.is_empty() {
-                                readings.push(Reading::Bits { name: n.name.as_str().into(), set: n.bits.iter().filter(|(b, _)| v.value >> b & 1 == 1).map(|(_, x)| Arc::from(x.as_str())).collect() });
+                                readings.push(Reading::Bits { name: n.name.as_str().into(), set: n.bits.iter().filter(|(b, _)| v.value >> b & 1 == 1).map(|(_, x)| Arc::from(x.as_str())).collect(), named: n.bits.len() });
                             }
                         }
                         LiveValue { pid: v.pid, name: n.map(|n| Arc::from(n.name.as_str())), raw: v.value.to_be_bytes().to_vec(), readings, at_s: self.session_s(st.cpu.states.saturating_sub(v.at)) }
@@ -1077,7 +1077,7 @@ fn reading_value(r: &Reading) -> Value {
     match r {
         Reading::Map(p) => map([("pids", bytes_list(p))]),
         Reading::Value { name, value, unit } => map([("name", name.to_string().into()), ("value", (*value).into()), ("unit", unit.to_string().into())]),
-        Reading::Bits { name, set } => map([("name", name.to_string().into()), ("set", Value::List(set.iter().map(|x| x.to_string().into()).collect()))]),
+        Reading::Bits { name, set, .. } => map([("name", name.to_string().into()), ("set", Value::List(set.iter().map(|x| x.to_string().into()).collect()))]),
         Reading::State { name, state, raw } => map([("name", name.to_string().into()), ("state", state.as_ref().map(|x| x.to_string()).into()), ("raw", (*raw).into())]),
         Reading::Code { name, code } => map([("name", name.to_string().into()), ("code", code.map(|c| c.to_string()).into())]),
     }

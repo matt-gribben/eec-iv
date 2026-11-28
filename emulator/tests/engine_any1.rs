@@ -556,6 +556,13 @@ fn routines_any1_flood_clear() {
     routine_on_any1("flood-clear.routine", 2, &[]);
 }
 
+/// The scan tool (scan-tool SC7): no DCL or SCP link, so no link offers codes; L3 `scan connect`
+/// fails with that, and L4 `scan read codes` and L5 `scan disconnect` with no tool connected.
+#[test]
+fn routines_any1_scan_codes() {
+    routine_on_any1("scan-codes.routine", 0, &[3, 4, 5]);
+}
+
 /// Every built-in routine has a test above.
 #[test]
 fn routines_any1_cover_every_builtin() {
