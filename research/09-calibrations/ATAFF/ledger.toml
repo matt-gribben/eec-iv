@@ -13034,6 +13034,9 @@ src    = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.
 name  = "Stored emission codes"
 addr  = "0x0872"
 width = "byte"
+signed = false
+scale  = 1
+unit   = "codes"
 label = "FACT"
 src   = "r3-obd-selftest.md section 6.1: counted at 8:7A45-8:7A50 for records 0x0900-0x09EC, bits 0-6 of mode 0x01 PID 01 (8:777F-8:7789); run 3: 0, then 3"
 
@@ -13041,6 +13044,9 @@ src   = "r3-obd-selftest.md section 6.1: counted at 8:7A45-8:7A50 for records 0x
 name  = "Codes with a state"
 addr  = "0x086C"
 width = "byte"
+signed = false
+scale  = 1
+unit   = "codes"
 label = "FACT"
 src   = "r3-obd-selftest.md section 6.1: 0:878C, 8:7A56; mode 0x13 answers 'none' when it is 0 (0:50A8)"
 
@@ -13048,6 +13054,9 @@ src   = "r3-obd-selftest.md section 6.1: 0:878C, 8:7A56; mode 0x13 answers 'none
 name  = "On-demand self-test codes"
 addr  = "0x086D"
 width = "byte"
+signed = false
+scale  = 1
+unit   = "codes"
 label = "FACT"
 src   = "r3-obd-selftest.md section 5.6: 8:7A6D, zeroed at test start 8:7BDE; mode 0x33 answers pass when it is 0 (0:5613)"
 
@@ -13055,6 +13064,9 @@ src   = "r3-obd-selftest.md section 5.6: 8:7A6D, zeroed at test start 8:7BDE; mo
 name  = "Freeze frame code"
 addr  = "0x0852"
 width = "word"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-selftest.md section 6.3: written 0:857E, mode 0x02 PID 02 (1:8122); run 2: 0x1309"
 
@@ -13062,6 +13074,9 @@ src   = "r3-obd-selftest.md section 6.3: written 0:857E, mode 0x02 PID 02 (1:812
 name  = "Diagnostic executive state"
 addr  = "0x13B0"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-selftest.md section 5.1: 0x0A engine-running test, 0x0B engine-off test, 0x0C output test (8:7434-8:754E); 0x0D in normal running (runs 1-4); 1-8 the monitor grants (r2-io-monitors.md section 4.1)"
 
@@ -13069,6 +13084,9 @@ src   = "r3-obd-selftest.md section 5.1: 0x0A engine-running test, 0x0B engine-o
 name  = "Self-test status for the link"
 addr  = "0x138C"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-selftest.md section 5.1: 0 for 4 s after power-up, 1 idle, 2 running, 3 results ready (0:4A28-0:4A4D); run 2"
 
@@ -13076,6 +13094,9 @@ src   = "r3-obd-selftest.md section 5.1: 0 for 4 s after power-up, 1 idle, 2 run
 name  = "Engine-off self-test step"
 addr  = "0x1569"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-selftest.md section 5.2 (9:641A-9:64ED)"
 
@@ -13083,6 +13104,9 @@ src   = "r3-obd-selftest.md section 5.2 (9:641A-9:64ED)"
 name  = "Engine-running self-test step"
 addr  = "0x1568"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-selftest.md section 5.3 (0:68E7-0:6B61)"
 
@@ -13134,6 +13158,9 @@ src   = "r3-obd-runs.md run 10: set by mode 0x3F (0:572B), cleared by the limit 
 name  = "Self-test routine selected"
 addr  = "0x138E"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-runs.md runs 7-9: 0x81, 0x82, 0x84 after mode 0x31 (0:5539)"
 
@@ -13141,6 +13168,9 @@ src   = "r3-obd-runs.md runs 7-9: 0x81, 0x82, 0x84 after mode 0x31 (0:5539)"
 name  = "Output test state commanded"
 addr  = "0x156B"
 width = "byte"
+signed = false
+scale  = 1
+unit   = ""
 label = "FACT"
 src   = "r3-obd-runs.md run 9: mode 0xB1 command 0x0025 (0:57BD); 1-4 load R65 from 1:836C"
 
