@@ -8,6 +8,10 @@ shots.rs:../docs/plans/evidence | the screenshot harness's output folder (test-o
 menus.rs:Open ROM… | a native menu item that opens a dialog takes the ellipsis (macOS HIG, spec §3.1)
 menus.rs:Add Library Folder… | a native menu item that opens a dialog takes the ellipsis (macOS HIG, spec §3.1)
 glossary.rs:menu.Add Library Folder… | the glossary key of that menu item (never displayed)
+glossary.rs:transponder.Valid.module | a glossary key named after PATS route `module` (never displayed)
+glossary.rs:transponder.None.module | a glossary key named after PATS route `module` (never displayed)
+glossary.rs:transponder.Wrong.module | a glossary key named after PATS route `module` (never displayed)
+key_switch.rs:transponder.{label}.module | builds the glossary key above (never displayed)
 
 # ---- Pending: copy fixed by a later polish step (spec §7). Each step deletes its entries.
 

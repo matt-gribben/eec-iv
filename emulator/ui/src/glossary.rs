@@ -492,9 +492,9 @@ pub const TERMS: &[(&str, &str)] = &[
     ("transponder.Valid", "Valid key\nA key paired with this ECU: the strategy's PATS route is laid, so it runs."),
     ("transponder.Valid.switch", "Valid key\nThis calibration's immobiliser is switched off, as in a tune: the strategy does not check the key."),
     ("transponder.Valid.state", "Valid key\nThe strategy's key-accepted state is held in its memory: it does not check the key."),
-    ("transponder.Valid.module", "Valid key\nThe PATS module answers the strategy's query with its key-accepted code: the strategy's own code authorises the start."),
-    ("transponder.None.module", "No transponder\nThe PATS module has no key code to accept: the strategy's own code immobilises the engine."),
-    ("transponder.Wrong.module", "Wrong key\nThe PATS module refuses the key: the strategy's own code immobilises the engine."),
+    ("transponder.Valid.module", "Valid key\nThe immobiliser on the bus accepts the key: the strategy's own code authorises the start."),
+    ("transponder.None.module", "No transponder\nThe immobiliser on the bus has no key to accept: the strategy immobilises the engine."),
+    ("transponder.Wrong.module", "Wrong key\nThe immobiliser on the bus refuses the key: the strategy immobilises the engine."),
     ("transponder.None", "No transponder\nNo answer from the key: no route is laid and the strategy immobilises itself."),
     ("transponder.Wrong", "Wrong key\nA key not paired with this ECU: no route is laid and the strategy immobilises itself."),
     // emulator/ui/src/panels/engine.rs
