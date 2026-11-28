@@ -220,14 +220,16 @@ See also dedicated [addressing-modes.md](addressing-modes.md).
 
 ### 4.1 Six modes (FACT)
 
-| Mode | Asm form | Operand encoding gist | Notes |
-|------|----------|----------------------|-------|
-| Direct | `Rb` / `RA` | 8-bit register address | Destination ops often direct-only |
-| Immediate | `#data` / `#DATA` | 8 or 16-bit imm following | Not for ST/STB |
-| Indirect | `@RA` | Word register holds address; **even** mode byte | |
-| Indirect auto-inc | `[RA]+` | After access, RA += 1 (byte op) or += 2 (word op) | Odd mode byte |
-| Short indexed | `disp8[RA]` | 8-bit signed/unsigned offset + RA | Even mode byte + index |
-| Long indexed | `disp16[RA]` | 16-bit offset + RA | Odd mode byte + index lo/hi |
+| Mode | Ford source (SWMAN) | `eec-dis` / `eec-asm` | Operand encoding gist | Notes |
+|------|----------|----------|----------------------|-------|
+| Direct | `^2A` or a label | `R2a` | 8-bit register address | Destination ops often direct-only |
+| Immediate | `=data` | `#data` | 8 or 16-bit imm following | Not for ST/STB |
+| Indirect | `@RA` | `[RA]` | Word register holds address; **even** mode byte | |
+| Indirect auto-inc | `(RA)+` | `[RA++]` | After access, RA += 1 (byte op) or += 2 (word op) | Odd mode byte |
+| Short indexed | `offset(RA)` | `[RA+d]` | 8-bit signed offset + RA | Even mode byte + index |
+| Long indexed | `offset(RA)` | `[RA+d]` (`:l` forces) | 16-bit offset + RA | Odd mode byte + index lo/hi |
+
+FACT: the Ford column is SWMAN pp. 3-8 and 3-16 (2026-11-28); Ford's assembler chooses short or long from the offset (a "phase error" if the choice changes between its two passes, p. 10-2). Ford writes the A operand first and the destination last (`AD3W A,B,D`); `eec-dis` and `eec-asm` use SAD's order, destination first.
 
 **Mode selection (FACT — Ford C14 / notes 3–4):**
 
@@ -668,13 +670,13 @@ Strategies normally execute from ROM/OTP; test/console modes may run from extern
 ### 12.1 `AD2W R20, R10` (direct)
 
 - Opcode group AD2W direct = `64`.  
-- Encoding: `64 0A 14` (RA=R10, RB=R20) — **verify operand order against assembler**: Ford shows AD2W as RB ← RB + RA with machine format OP, mode/Ra, Rb.
+- Encoding: `64 10 20` (RA = 0x10, RB = 0x20): RB ← RB + RA, machine format OP, Ra, Rb. FACT: Ford source `AD2W ^10,^20` (A first, SWMAN p. 3-16); `eec-dis` prints `ad2w R20,R10`; `eec-asm` encodes it to these bytes (checked 2026-11-28; this note said `64 0A 14` before, with the register numbers read as decimal).
 
-### 12.2 `LDW R30, 1234h[R0]` (long indexed absolute)
+### 12.2 `ldw R30,[R0+0x1234]` (long indexed absolute; Ford `LDW ^1234(0),^30`)
 
 - LDW long indexed opcode `A3`.  
 - Mode byte for R0 long: odd encoding of R0 + 16-bit `34 12` little-endian.  
-- Loads absolute `1234` into R30.
+- Loads absolute `1234` into R30. Bytes `A3 01 34 12 30` (checked with `eec-asm`). The Ford spelling follows SWMAN's `offset(basereg), breg` format with the zero register written as its address (INFERENCE: the format, not an example in the manual).
 
 ### 12.3 Signed multiply
 

@@ -90,7 +90,7 @@ Local paths are relative to `research/` unless absolute URL.
 | SAE 910253 full text | Race EEC context | Paywall |
 | Official Intel 8061 datasheet | Never commercial SKU | Does not exist publicly |
 | Full Ford PCED Self-Test PDF | Authoritative diagnostics | Service CD only / community excerpts |
-| Cross-Assembler User’s Guide | Pseudo-ops | OpenEEC LFS / not extracted |
+| Cross-Assembler User’s Guide | Pseudo-op details (the list and syntax are in SWMAN ch. 10) | Not public (searched 2026-11-28) |
 | 1GAA / 1GAB / BABY binaries | Priority emulator targets (GTAS\* load/checksum/EDIS-6) | No public URL after 2026-08-03 hunt; private 1GAA TwEECer dumps historically existed (eectuning); need a J3 dump from an EMA-100 owner, or a J3 read of a physical EMA-100 if one is obtained (none is held) — see `09-calibrations/roms/MANIFEST.md` |
 | Probst book OCR | Service narrative | Copyright / not digitized here |
 

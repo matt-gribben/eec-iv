@@ -85,6 +85,15 @@ fn encodes_branches() {
     assert_eq!(bytes(".cpu 8065\nrombank 1\ncall 0x2000"), [0x10, 0x01, 0xEF, 0xFB, 0xFF]);
 }
 
+/// SWMAN p. 3-70 (JB), software examples: `5000: 38 0A 1C  JB0 IOSTAT,DEST_8` and
+/// `5003: 3D 05 19  JB5 FLAG,DEST_8`, with `DEST_8` at ^501F, IOSTAT 0x0A and FLAG 0x05 (from the
+/// machine code beside them).
+#[test]
+fn matches_the_software_manual_examples() {
+    let p = assemble_str(".org 0x5000\njb B0,R0a,dest_8\njb B5,R05,dest_8\n.org 0x501f\ndest_8:").unwrap();
+    assert_eq!(p.to_bin(), [0x38, 0x0A, 0x1C, 0x3D, 0x05, 0x19]);
+}
+
 #[test]
 fn index_form_grows_with_a_forward_label() {
     // `near` is in register space: short. `far` is in the ROM: long, which moves `far` itself.

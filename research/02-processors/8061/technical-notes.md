@@ -527,14 +527,14 @@ Full detail: [interrupt-vector.md](interrupt-vector.md).
 
 **FACT** (Ford C14 / MCS-96):
 
-| Mode | Assembly idea | Notes |
-|------|---------------|-------|
-| Direct | `Ra` | Register file / SFR only |
-| Immediate | `#data` | 8 or 16 bit |
-| Indirect | `[Ra]` | Ra even (word pointer) |
-| Indirect + | `[Ra]+` | Post-inc 1 or 2 |
-| Short indexed | `offset[Ra]` | 8-bit signed offset |
-| Long indexed | `offset[Ra]` | 16-bit offset; `offset[0]` = absolute |
+| Mode | Ford source (SWMAN pp. 3-8, 3-16) | `eec-asm` | Notes |
+|------|---------------|------|-------|
+| Direct | `^2A` or a label | `R2a` | Register file / SFR only |
+| Immediate | `=data` | `#data` | 8 or 16 bit |
+| Indirect | `@Ra` | `[Ra]` | Ra even (word pointer) |
+| Indirect + | `(Ra)+` | `[Ra++]` | Post-inc 1 or 2 |
+| Short indexed | `offset(Ra)` | `[Ra+d]` | 8-bit signed offset |
+| Long indexed | `offset(Ra)` | `[Ra+d]` | 16-bit offset; offset from R0 = absolute |
 
 Mode selection uses low bit of the mode/register byte (even/odd) to distinguish indirect vs short-indexed and auto vs long-indexed pairs sharing opcodes.
 

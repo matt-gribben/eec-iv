@@ -37,9 +37,9 @@ Reliability scale: **A** primary OEM / silicon designer · **B** careful communi
 
 | ID | Title | Status |
 |----|-------|--------|
-| SWMAN | *EEC-IV Software Manual* | Listed in F91 preface; OpenEEC LFS pointer only — **not text-extracted here** |
+| SWMAN | *EEC-IV Software Manual* (490 pp.) | Local copy, gitignored (`../10-sources/LARGE-FILES.md`; from OpenEEC Useful-Docs). Its ScanSnap OCR layer extracts with `pdftotext -layout`; read the page image where OCR drops symbols (Table 10-4 lost its character column). Ch. 3: each instruction's Assembler Format with source and machine-code examples; ch. 10: the cross-assembler |
 | ARCHREF | *EEC-IV Custom Integrated Circuits Architecture and Hardware Reference Manual* | Same — LFS |
-| XASM | *8061/8063 Cross-Assembler User’s Guide* | Same — needed for pseudo-ops |
+| XASM | *8061/8065 Cross-Assembler User’s Guide* (EC4RMA V1.5/V1.6, CAESD) | Not public (searched 2026-11-28). SWMAN ch. 10 summarises it: pseudo-op list, characters, source format. Only the pseudo-ops' detailed semantics are missing |
 | SAE820900 | Hagen & Wilkie, “EEC-IV Tomorrow’s Electronic Engine Controls Today,” SAE 820900 | Cited in EC98; not downloaded this pass |
 
 ---

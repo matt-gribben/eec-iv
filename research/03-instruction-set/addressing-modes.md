@@ -41,8 +41,8 @@ When opcode selects the `@/()` pair:
 
 | Second byte | Mode |
 |-------------|------|
-| **Even** | Indirect (`@RA`) or Short Indexed (`disp[RA]`) |
-| **Odd** | Indirect Auto (`[RA]+`) or Long Indexed (`DISP[RA]`) |
+| **Even** | Indirect (`@RA`) or Short Indexed (`offset(RA)`) |
+| **Odd** | Indirect Auto (`(RA)+`) or Long Indexed (`offset(RA)`) |
 
 Further: Short vs Indirect distinguished by presence of following displacement byte(s); Long vs Auto similarly.
 
