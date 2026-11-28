@@ -23,10 +23,19 @@ pocket guide C12-C15, SWMAN 3-3/3-4, HWREF §6-5.13.3, SAD 4.13 `opctbl`). Nothi
 assumed about the ISA: every form the assembler writes is a form the decoder reads, and the
 round-trip tests prove it.
 
-Ford's own cross-assembler syntax (the *8061/8063 Cross-Assembler User's Guide*) is not
-available (`research/03-instruction-set/technical-notes.md` §8.3, UNKNOWN). The syntax below
-therefore follows the project's own disassembly (SAD mnemonics and operand order), with the
-Ford/MCS-96 addressing spellings accepted as aliases.
+The syntax below follows the project's own disassembly (SAD mnemonics and operand order), so
+`eec-dis --asm` output reassembles. Ford's own syntax is documented in the *EEC-IV Software
+Manual* (SWMAN, local copy per `research/10-sources/LARGE-FILES.md`): chapter 3 gives every
+instruction's "Assembler Format" with software examples (source beside machine code), and chapter
+10 (pp. 10-1 to 10-9) summarises the VAX cross-assembler EC4RMA, with its pseudo-ops (Table 10-2)
+and special characters (Table 10-4). The *8061/8065 Cross-Assembler User's Guide* itself (V1.5/V1.6,
+CAESD) is not public (searched 2026-11-28). FACT, SWMAN: Ford writes the A operand first and the
+destination last (`AD3W A,B,D`, p. 3-16), except stores (`STW breg,areg`, p. 3-164); immediates
+`=data`, indirect `@reg`, auto-increment `(reg)+`, indexed `offset(reg)` (pp. 3-8, 3-16); registers
+as plain addresses (`ADCB ^2A,^B6`); hex `^EF16` (p. 1-2); the location counter `*`; bit jumps
+`JB3 breg,label`; shifts `SHLW =count,breg`; `SKP`, `ORRB`/`ORRW`, `XRB`/`XRW`; signed forms
+`SML2W` or a `SIGND` line; `ROMBANK n` and `mnemonicALT` (pp. 3-16 ff.). A Ford-syntax mode is A5
+work; its test set is SWMAN's software examples.
 
 ## 3. Syntax
 
@@ -111,6 +120,7 @@ iterating the layout until it is stable (index forms only grow, so it terminates
 - **A4 A program on the machine.** Tests that assemble small 8061 and 8065 programs (vectors,
   stack, a loop that computes into RAM, the watchdog served), load them with `machine_with_rom`,
   check the classification and run them to a result in RAM.
-- **A5 Later (not built).** `.bank` and multi-bank 8065 images (112 KB and 256 KB, written in
+- **A5 Later (not built).** A Ford-syntax mode (§2), checked against SWMAN's software examples;
+  `.bank` and multi-bank 8065 images (112 KB and 256 KB, written in
   the layouts `image.rs` detects, or with a bank map); local labels; macros; auto-sized branch
   pseudo-ops; an assembler pane in the UI on the same core.

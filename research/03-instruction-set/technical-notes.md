@@ -242,8 +242,8 @@ For most ops: **A-source first in machine code after opcode, then B, then D.**
 
 **STB / STW exception (Ford note 16):**
 
-- **Assembler source order:** `STW RA, Rb` means store Rb into address expressed by RA’s mode.  
-- **Machine code order:** `[OP] [RA-mode encoding] [Rb]` — same memory order as other ops (`[OP][A][B]`), which makes “destination first” in assembly but matches A-then-B encoding.
+- **Assembler source order:** `STW breg, areg` — the data register Rb first, then the A-mode address (FACT: SWMAN p. 3-164: "specified in reverse order (RB followed by RA)"). Corrected 2026-11-28; this note said `STW RA, Rb` before.  
+- **Machine code order:** `[OP] [RA-mode encoding] [Rb]` — same memory order as other ops (`[OP][A][B]`).
 
 ### 4.3 Prefixes (FACT)
 
@@ -563,7 +563,7 @@ SAD 4.13 (`Core.cpp` `opctbl` / `opcind`):
 | **EEC Analyzer** | Historical analysis | Less current than SAD |
 | **Ford CAL / engineering console** | OEM | Pseudo-ops and symbols proprietary |
 
-**Pseudo-ops (OEM):** UNKNOWN in public detail. Expect ORG, DW/DB, EQU, bank directives, and HSO/HSI helpers in the *EEC-IV Software Manual* and *8061/8063 Cross-Assembler User’s Guide* (listed in pocket guide preface; OpenEEC LFS stubs not locally available as of this research pass).
+**Pseudo-ops (OEM):** FACT, *EEC-IV Software Manual* (SWMAN) chapter 10, "8061/8065 Microprocessor VAX Cross-Assembler Overview" (pp. 10-1 to 10-9, summarised from the *8061/8065 Cross-Assembler User’s Guide* V1.5): the assembler is EC4RMA, two-pass (phase errors when a short/long offset changes between passes), with a macro facility and switches `/8061` (default) and `/8065`. Table 10-2 (p. 10-7) lists the pseudo-ops: `ORG`, `DB`, `DW`, `DS`, `EQU`, `SET`, `ALIGN`, `RADIX`, `COPY` (include), `.IF`/`.ELSE`/`.ENDIF`, `MACRO`/`.MEND`, `.END`, `DSECT`/`USING`/`DROP`, `SET_RAM_SIZE` and `USING_RAM` (8065), `FLAG`, bit macros (`JFSET`, `JFCLR`, `SETF`, `CLRF`, ...) and listing controls. Table 10-4 (p. 10-9): `=` immediate, `@` indirect, `( )` offset, `^` radix (hex `^EF16`, p. 1-2), `*` location counter, `;` comment. Source format (§10-4): `label  operation  operands  comment`, operands separated by commas with no spaces. The User’s Guide itself is not public (searched 2026-11-28).
 
 ### 8.4 Strategy assembly idioms (INFERENCE from RE practice)
 
