@@ -49,7 +49,7 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   this calibration (1:3F04, 1:4D32, mask 1:6816 = 0x12). Still open from R2: fuel scaling (base
   fuel constant, injector slope, stoich; anchor 9:76A5-9:76FB), the 15 group-A entries, the
   twelve scratch-register temperatures.
-- **R3 built (2026-11-28); its ledger proposals not yet applied.** Notes in
+- **R3 done (2026-11-28).** Notes in
   `research/05-hardware-io/ataff-definition/`: `r3-closed-loop.md` (A), `r3-ebc-pats.md` (B),
   `r3-obd-selftest.md` (C), `r3-fuel-scaling.md` (D, the R2 leftovers), `r3-obd-runs.md` (E).
   - Closed loop (R60 bit 4) waits on R69 bit 5: the modelled exhaust temperature above 850 °F
@@ -57,7 +57,7 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
     after a start. The HEGO inputs were wrong (inverted, 13094 a volt) and the loop closed by
     chance at lambda 0.90-0.93; now upright, 39285 a volt, word step 64, as 9:8C1C reads them, both
     banks switch and hold 0.987-1.011, and `ruth_starts_idles_and_closes_the_loop` waits for both
-    banks to switch. The decel fuel cut (Rc3 bit 7) is traced, not reached (vehicle speed reads 0).
+    banks to switch. The decel fuel cut (Rc3 bit 7) is traced, and reached by run in R5.
   - The EBC is a generic SCP bus-controller model (`src/scp.rs`, `[machine.scp]`), off unless a
     ledger configures it. PATS: the query is message 0x26 (not 0x28); P1260 or U1451, never both.
     **Owner, 2026-11-28: route (c), PATS mapped out of the tune, is RUTH's default**; route (d),
@@ -72,10 +72,14 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
     1:32AC), breakpoint 3.19 mg (1:25DA), dead time fn 1:32B0 (0.97 ms at 14 V), MAF 0.142574 kg/h
     a count (INFERENCE strong). 14 of the 15 group-A UNKNOWN entries closed; 14 scratch-register
     temperatures fixed to 2 °F a count.
-  - **Left to close R3:** append the new RAM and scalar entries proposed in `r3-closed-loop.md`
-    §9, `r3-obd-selftest.md` §7 and `r3-obd-runs.md` to RUTH's ledger (the `[phase]` and
-    `[self_test]` blocks belong to R4: `[phase]` cannot load until `tkyon2`, `ectcnt` and `chkair`
-    are optional roles, a generic change), then set R3 done here.
+  - **Ledger (closes R3):** 98 entries appended to RUTH's ledger: `r3-closed-loop.md` §9.1-9.2
+    (41 RAM, 23 scalars), `r3-obd-selftest.md` §7 (11 RAM, 3 scalars, not `[profile]`,
+    `[self_test]` or the MIL pin), `r3-obd-runs.md` §5 (4), and the fuel-scaling note's own list
+    (16; its 0x0890, 0x06DB and 1:32E3 entries are the closed-loop ones). Reconciled: the adaptive
+    trim 0x0890 / 0x0892 is 1/256 with 0x0100 = 1.0 (FACT, fuel-scaling §1; the closed-loop note's
+    0x80 = 1.0 came from runs whose cells read 0); the start temperature 0x02DF has its writer
+    (fuel-scaling §9). `[phase]`, `[self_test]` and the MIL pin stay for R4 (`[phase]` cannot load
+    until `tkyon2`, `ectcnt` and `chkair` are optional roles, a generic change).
 - **N1 done (2026-11-28; `emulator/docs/plans/na-breathing.md`).** Every naturally aspirated
   engine breathes through the `induction.rs` orifice model on nine `[induction]` keys; the old
   divider is a labelled PLACEHOLDER fallback no shipped file uses. RUTH at wide-open throttle: 99 /
@@ -85,14 +89,12 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   idle areas still fitted to the old divider. The idle check in `tests/breathing_natural.rs` reads
   two 20 s means: RUTH's closed-loop idle hunts about 17 s per cycle, 702-741 rpm, 25.8-27.5 kPa
   (cause not traced).
-- **In progress at the handoff (2026-11-28):** R5 (Duratec and Mondeo files; local branch
-  `worktree-agent-aa49da17b80d55aff`); N1b (citations for the 302 HO, Cologne 4.0,
-  Modular 4.6 and BOA breathing values, no number changed) is merged (`na-breathing-sources.md`).
-  See `emulator/docs/plans/HANDOFF-2026-11-28.md`.
+- **N1b merged (2026-11-28):** citations for the 302 HO, Cologne 4.0, Modular 4.6 and BOA
+  breathing values, no number changed (`na-breathing-sources.md`).
 - **For R4, the plant inputs the R2 groups found missing or wrong** (details in the notes):
-  `plant.max_rpm` above 7100 (6400 hides both rev limits); `[plant.ignition] msd_max_rpm` 1250 (a
-  new key; the stage rejects RUTH's SAWs from 1200 to 1250 rpm); vehicle speed as a period capture
-  at 0x0C2C (900 kHz count, INFERENCE); the A/C pressure switch on ad:5 at rest high and the
+  `plant.max_rpm` above 7100 (done in R5: 7600); `[plant.ignition] msd_max_rpm` 1250 (a
+  new key; the stage rejects RUTH's SAWs from 1200 to 1250 rpm); vehicle speed (done in R5: the
+  capture at 0x0C18, not 0x0C2C, which is the automatic's output shaft); the A/C pressure switch on ad:5 at rest high and the
   power-steering switch on ad:6 at rest low (mid-scale today forces both fans on and a steering
   load); the fuel-pump monitor (0x0F30 bit 0), the intake-runner monitor (ad:13, following R9C
   bit 3), the purge-valve monitor (ad:15), EGR pressure feedback (ad:7, following the EGR duty);
@@ -101,7 +103,7 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   them: `[readings]` (r2-io-monitors.md), `[machine] device_select` (moves `signal.isc` to
   `dev:0x0C82.7`) and `captures`, `[signals]` pins, and the injector dead-time role for 1:32B0
   together with a refit of the Duratec file's injector flow (r2-spark.md).
-- **R5 done in part (2026-11-28).** `research/05-hardware-io/ataff-definition/r5-engine-vehicle.md`.
+- **R5 done (2026-11-28).** `research/05-hardware-io/ataff-definition/r5-engine-vehicle.md`.
   The Duratec file's injector slopes (2.5505 / 2.6632 g/s), breakpoint and stoich are the ROM's
   own, with the ledger's MAF unit (0.142574 kg/h), the dead-time role on 1:32B0, `power_on_ram`
   and the pulse-width scale; the displacement CONFLICT is settled for 2543 / 2544 cm3 (the
@@ -112,5 +114,10 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   key on `[machine] captures`), 8000 pulses a mile (1:524A); the decel fuel cut is reached on a
   real coast-down and ends at 1050 rpm (`tests/ruth.rs`). Not modelled, labelled: the unmetered
   air 1:3158 (purge and brake-servo air share its adder; the PCV breathers are after the meter)
-  and the hot-air term. Left: the thermostat (92 / 106 degC, sourced, not applied), `plant.max_rpm`,
-  the throttle bore (PLACEHOLDER, below the SVT's 60 mm); the note's section 1.
+  and the hot-air term. Finished after the merge: the thermostat 92 / 106 degC (FACT, the
+  manual's 303-03 specifications, was the 89 / 100 stand-in); `plant.max_rpm` 7600, a labelled
+  model ceiling above RUTH's 7000 rpm cut (the 6400 stand-in hid both rev limits); the stale
+  displacement and idle-target text (1:520A = 725 rpm); the ledger's slope-word notes and
+  `[ram.vss]` (FACT by run); R2's note now says 0x0C2C is the output shaft. Still open,
+  labelled: the throttle bore (PLACEHOLDER, below the SVT's 60 mm), VE and volumes, the
+  unmetered-air path and the hot-air term, tyre / mass / CdA not re-checked.

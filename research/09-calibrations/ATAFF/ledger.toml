@@ -2297,7 +2297,7 @@ reference  = [[32767, 1024], [22, 768], [13, 512], [12, 256], [0, 0], [32768, 0]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:679d (census.tsv row 1:31c6, 6 pairs, X falls to the type minimum); input R34 = ACT - ACT at start and ECT terms weighted by 1:31C2/1:31C3, limited -40..255 (9:6765-9:679B)"
-note         = "Columns of 1:325E. Input R34 = (ACT - kept ACT 0x0898) x 1:31C3 / 128 + (ECT - kept ECT 0x0899) x 1:31C2 / 128, limited -40..255 (9:6774-9:679B), in the temperature bytes' 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Columns of 1:325E. Input R34 = (ACT - kept ACT 0x0898) x 1:31C3 / 128 + (ECT - kept ECT 0x0899) x 1:31C2 / 128, limited -40..255 (9:6774-9:679B), in the temperature bytes' 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_31de]
 addr       = "1:0x31DE"
@@ -2316,7 +2316,7 @@ reference  = [[32767, 1024], [220, 768], [208, 512], [207, 256], [0, 0], [32768,
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67c0 (census.tsv row 1:31de, 6 pairs, X falls to the type minimum); input R34 = ACT x 1:31C4/128 + ECT, limited -40..255 (9:67A9-9:67BE)"
-note         = "Rows of 1:325E. Input R34 = ACT x 1:31C4 / 128 + ECT, limited -40..255 (9:67A9-9:67BE), 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Rows of 1:325E. Input R34 = ACT x 1:31C4 / 128 + ECT, limited -40..255 (9:67A9-9:67BE), 2 °F counts. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_31f6]
 addr       = "1:0x31F6"
@@ -2335,7 +2335,7 @@ reference  = [[32767, 1024], [197, 768], [165, 512], [150, 256], [0, 0], [32768,
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:6829 (census.tsv row 1:31f6, 6 pairs, X falls to the type minimum); input R34 = 0x0898 x 1:31C5/128 + 0x0899, limited -40..255 (9:6818-9:6827)"
-note         = "Rows of 1:3277. Input R34 = kept ACT 0x0898 x 1:31C5 / 128 + kept ECT 0x0899 (9:6818-9:6827); the kept bytes follow ACT and ECT while the product is at or below 1:31C0 (9:686A-9:6875) and after a KAM loss (9:6740). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Rows of 1:3277. Input R34 = kept ACT 0x0898 x 1:31C5 / 128 + kept ECT 0x0899 (9:6818-9:6827); the kept bytes follow ACT and ECT while the product is at or below 1:31C0 (9:686A-9:6875) and after a KAM loss (9:6740). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_320e]
 addr       = "1:0x320E"
@@ -2354,7 +2354,7 @@ reference  = [[65535, 1024], [10240, 1024], [6144, 768], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67f9 (census.tsv row 1:320e, 4 pairs, X falls to the type minimum); input 0x0170 (R71 word), written 8:2EB7 from the selected air charge 0x0198 x 1:3716 (cylinders) and RPM"
-note         = "Rows of 1:3290 (9:67F6-9:6802). Input 0x0170 (R71) = air charge 0x0198 x cylinders x RPM (8:2EA0-8:2EB7), a flow, not a charge per event (runs: 636 at 11.4 kg/h, 5998 at 111 kg/h). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Rows of 1:3290 (9:67F6-9:6802). Input 0x0170 (R71) = air charge 0x0198 x cylinders x RPM (8:2EA0-8:2EB7), a flow, not a charge per event (runs: 636 at 11.4 kg/h, 5998 at 111 kg/h). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_3226]
 addr       = "1:0x3226"
@@ -2373,7 +2373,7 @@ reference  = [[65535, 1024], [70, 1024], [40, 768], [20, 512], [5, 256], [0, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:67ea (census.tsv row 1:3226, 6 pairs, X falls to the type minimum); input 0x17DE (byte timer)"
-note         = "Columns of 1:3290 (9:67E6-9:67F3). Input byte timer 0x17DE: 1 s per count while not underspeed (timer list 1:8394). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Columns of 1:3290 (9:67E6-9:67F3). Input byte timer 0x17DE: 1 s per count while not underspeed (timer list 1:8394). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.f_323e]
 addr       = "1:0x323E"
@@ -2392,7 +2392,7 @@ reference  = [[65535, 1024], [400, 1024], [300, 768], [70, 512], [30, 256], [0, 
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:673F-9:687A; call sites 9:6839 (census.tsv row 1:323e, 6 pairs, X falls to the type minimum); input 0x08EA, copy of 0x08EC (9:674E-9:6752)"
-note         = "Columns of 1:3277 (9:6835-9:6842). Input 0x08EA, the engine-off time accumulator (axis ax_323e; minutes by INFERENCE). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Columns of 1:3277 (9:6835-9:6842). Input 0x08EA, the engine-off time accumulator (axis ax_323e; minutes by INFERENCE). Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [function.fn_32b0]
 addr       = "1:0x32B0"
@@ -10233,7 +10233,7 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:6765-9:67E3; call site 9:67d7 (census.tsv row 1:325e: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "Cell -> 0x12F2 and R24 (9:67D7-9:67E3), once per power-up (Rac bit 6). Columns: rise of ACT and ECT over the kept values; rows: ACT x weight + ECT. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Cell -> 0x12F2 and R24 (9:67D7-9:67E3), once per power-up (Rac bit 6). Columns: rise of ACT and ECT over the kept values; rows: ACT x weight + ECT. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_3277]
 addr      = "1:0x3277"
@@ -10249,7 +10249,7 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE", rows = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:6829-9:687A; call site 9:6850 (census.tsv row 1:3277: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells); rows: at most 5 by the spacing to the next known structure (census.tsv dims), INFERENCE"
-note         = "Product x cell >> 6 -> 0x1220 (9:6850-9:6866); while 0x1220 is at or below 1:31C0 the kept temperatures 0x0898/0x0899 follow ACT and ECT. Rows: kept ACT x weight + kept ECT; columns: the engine-off time accumulator 0x08EA. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "Product x cell >> 6 -> 0x1220 (9:6850-9:6866); while 0x1220 is at or below 1:31C0 the kept temperatures 0x0898/0x0899 follow ACT and ECT. Rows: kept ACT x weight + kept ECT; columns: the engine-off time accumulator 0x08EA. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_3290]
 addr      = "1:0x3290"
@@ -10265,7 +10265,7 @@ used_when = "When its routine runs"
 label        = "FACT"
 field_labels = { name = "INFERENCE", scale = "INFERENCE", unit = "INFERENCE", used_when = "INFERENCE" }
 src          = "trace-1.md E1; listing 9:67E6-9:6815; call site 9:6810 (census.tsv row 1:3290: 5 cols x 5 rows, row-major, 8.8 indexes, unsigned cells)"
-note         = "R24 x cell (9:6810-9:6815). Columns: seconds since start (0x17DE); rows: the air-flow word 0x0170. The cells fall from 17 to 0 across 70 s. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with each bank's slope word 1:32AA and 1:32AC (9:6B09-9:6B48). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
+note         = "R24 x cell (9:6810-9:6815). Columns: seconds since start (0x17DE); rows: the air-flow word 0x0170. The cells fall from 17 to 0 across 70 s. Task 44 (9:673F): the hot-restart fuel multiplier. 0x1220 = cell(1:325E) x cell(1:3290) x cell(1:3277) >> 6 (9:6850-9:6866), and 0x06B8 = 0x06BA = 0x1000 + 0x1220 (9:7DD3) enter the injector-constant task 9:6B05 with the slope words 1:32AA (above the breakpoint 1:25DA) and 1:32AC (below it) (9:6B09-9:6B48; r3-fuel-scaling.md sections 1 and 11: not one slope per bank). Reached in runs with the product 0 (cold start, no soak time). The role name is INFERENCE (inputs: temperatures kept at shutdown, their rise, soak time, time since start)."
 
 [table.t_33c6]
 addr      = "1:0x33C6"
@@ -11754,8 +11754,8 @@ width  = "byte"
 signed = false
 scale  = 0.5
 unit   = "mph"
-label  = "INFERENCE"
-src    = "r2-io-monitors.md section 5.4: high byte of the filtered word 0x1018 (8:3CDC-8:3CEC); 0.5 mph per count from the per-gear breakpoints of task 39; not confirmed by a run"
+label  = "FACT"
+src    = "r2-io-monitors.md section 5.4: high byte of the filtered word 0x1018 (8:3CDC-8:3CEC); r5-engine-vehicle.md section 5: 0x77 = 119 at 59.5 mph on the plant (signal vss from cap:0x0C18, 8000 pulses a mile from 1:524A), so 0.5 mph per count by run; test ruth::ruth_reads_road_speed_and_cuts_fuel_on_the_overrun"
 
 [scalar.monitor_mask]
 name      = "OBD monitor enable mask"
@@ -12385,6 +12385,934 @@ unit  = ""
 label = "FACT"
 field_labels = { name = "INFERENCE" }
 src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: set through 8:7A23 at 0:48AA when the answer is still 0x80 past the timeout, and at 0:494B after three sends of the query that no answer completed; its code word 1:7B54 = 0xD451 (U1451)"
+
+# RUTH full build R3 (emulator/docs/plans/ruth-full-build.md): the RAM and scalar entries proposed in
+# research/05-hardware-io/ataff-definition/r3-closed-loop.md section 9.1-9.2, r3-obd-selftest.md section 7 and
+# r3-obd-runs.md section 5. Bare note names in src are in that folder. [phase] and [self_test] are R4.
+
+[ram.cranking]
+name  = "Crank"
+addr  = "0x005F"
+bit   = 7
+label = "FACT"
+src   = "r3-closed-loop.md section 7.1: set 8:28E3 below 1:4838, cleared 8:28CB above function 1:492A; runs 1, 8, 10"
+
+[ram.underspeed]
+name  = "Underspeed"
+addr  = "0x005F"
+bit   = 2
+label = "FACT"
+src   = "r3-closed-loop.md section 7.1: set 8:291F, cleared 8:291A (function 1:2AF4 + 1:4836); runs 1, 10"
+
+[ram.closed_throttle_flag]
+name  = "Throttle closed"
+addr  = "0x005F"
+bit   = 6
+label = "FACT"
+src   = "r3-closed-loop.md section 7.1: 0:7131 / 0:7140 from Rca bit 7; runs the timer 0x1784"
+
+[ram.engine_warm]
+name  = "Engine warm (ECT 160 °F, off below 140 °F)"
+addr  = "0x005F"
+bit   = 3
+label = "FACT"
+src   = "r3-closed-loop.md section 3: 9:6CEB-9:6CFC, 1:25E1 and 1:25E3"
+
+[ram.warm_time_met]
+name  = "Engine warm for the time 1:25E2"
+addr  = "0x0056"
+bit   = 2
+label = "FACT"
+src   = "r3-closed-loop.md section 3: 9:6D06-9:6D15; run 2 sets it at 1.038 s"
+
+[ram.cl_warm]
+name  = "Warm enough for closed loop"
+addr  = "0x0069"
+bit   = 5
+label = "FACT"
+src   = "r3-closed-loop.md section 2.2: 9:6CE0 / 9:6CE5; runs 2, 6, 8 (53.9 s, 28.3 s, 61.0 s)"
+
+[ram.ol_request]
+name  = "Open-loop request"
+addr  = "0x0069"
+bit   = 6
+label = "FACT"
+src   = "r3-closed-loop.md section 2.5: 9:7026 / 9:702B from 0x06DB bits 7, 6, 5 and R55 bit 2; tested 9:7112"
+
+[ram.hego_none_usable]
+name  = "No usable HEGO"
+addr  = "0x005B"
+bit   = 3
+label = "FACT"
+src   = "r3-closed-loop.md section 2.3: 9:6E2A-9:6E53; tested 9:7115"
+
+[ram.cl_not_warm]
+name  = "Sensors usable, not warm enough"
+addr  = "0x005B"
+bit   = 0
+label = "FACT"
+src   = "r3-closed-loop.md section 2.4: 9:6E56-9:6E5F; tested 9:7118"
+
+[ram.ol_flags]
+name   = "Open-loop request flags (bit 7 inhibit, 6 load and throttle, 5 timers, 3 wide open)"
+addr   = "0x06DB"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-closed-loop.md section 2.5: 9:6F44-9:7004, bit 3 at 9:7F4F"
+
+[ram.ol_wide_open]
+name  = "Wide-open throttle open loop"
+addr  = "0x06DB"
+bit   = 3
+label = "FACT"
+src   = "r3-closed-loop.md section 2.5: 9:7F4C; run 4 at 87.766 s"
+
+[ram.ol_load]
+name  = "Load or throttle open loop"
+addr  = "0x06DB"
+bit   = 6
+label = "FACT"
+src   = "r3-closed-loop.md section 2.5: 9:6FD8; run 4"
+
+[ram.ol_inhibit]
+name  = "Closed loop inhibited (warm-up, fuel cut, faults)"
+addr  = "0x06DB"
+bit   = 7
+label = "FACT"
+src   = "r3-closed-loop.md section 2.5: 9:6FA5; set from reset until R69 bit 5 in every run"
+
+[ram.pips_since_fuel_cut]
+name   = "PIPs since the decel fuel cut"
+addr   = "0x0789"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "PIPs"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "r3-closed-loop.md sections 2.5, 6: counted 0:29DB, cleared 9:741F, compared with 1:34C6 at 9:6F51; 0xFF in every run"
+
+[ram.decel_fuel_cut]
+name  = "Decel fuel cut"
+addr  = "0x00C3"
+bit   = 7
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "r3-closed-loop.md section 6: 9:73EC-9:7424; r5-engine-vehicle.md section 5: reached by run on a coast-down in third from 45 mph, set within 2 s of the throttle closing, no injector pulses while set (test ruth::ruth_reads_road_speed_and_cuts_fuel_on_the_overrun)"
+
+[ram.tcstrt]
+name   = "Start temperature"
+addr   = "0x02DF"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+field_labels = { name = "INFERENCE" }
+src    = "r3-closed-loop.md section 2.2: band test 9:806E-9:8081, X of 1:5516 at 9:6CC3; runs read 0x5F after an 88 °C start, 0x22 at 20 °C, 0x09 at -7 °C. Writer: r3-fuel-scaling.md section 9, Rc5 (ECT) until 8 samples are taken, one each time the timer 0x16CA passes 1:4868, then the high byte of their sum 0x1224 (8:3963-8:3996): the start ECT"
+
+[ram.atmr2]
+name   = "Time since ECT passed 1:36F2"
+addr   = "0x00C9"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = "s"
+label  = "FACT"
+src    = "r3-closed-loop.md section 2.2: copy of timer 0x17CF (0:7325), which runs on R54 bit 6 (0:7162-0:716E); run 6"
+
+[ram.time_since_start_fine]
+name   = "Time since start"
+addr   = "0x173A"
+width  = "word"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "r2-fuel-air.md section 2.1; r3-closed-loop.md section 2.2: compared with 1:5516 at 9:6CD0; run 8 closes at 0x01E0"
+
+[ram.time_since_pip]
+name   = "Time since the last PIP"
+addr   = "0x16C6"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "r3-closed-loop.md section 7.1: timer list 1:8394 (free, 1/1024 s), cleared by the PIP handler 0:2920; tested 8:4BE8 and 0:6C4E; runs 9, 10"
+
+[ram.pump]
+name  = "Fuel pump commanded"
+addr  = "0x02E9"
+bit   = 7
+label = "FACT"
+src   = "r3-closed-loop.md section 7.1: the high bit of the duty word 0x02E8 (0:6C67), on value 1:670C = 0x8000; runs 9, 10"
+
+[ram.wot]
+name  = "Wide-open throttle"
+addr  = "0x0054"
+bit   = 0
+label = "FACT"
+src   = "r3-closed-loop.md section 7.1: set 8:2965 with Rca = 1, cleared 8:296C, 8:2972; run 4"
+
+[ram.tp_rel]
+name   = "TP above closed"
+addr   = "0x017A"
+width  = "word"
+signed = false
+scale  = 1
+unit   = "A/D counts x 64"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "r3-closed-loop.md section 7.1: compared at 8:292D-8:295C, 9:6C1F, 9:7E8A; run 4 reads 0x3640 at 30 % and 0xB500 wide open"
+
+[ram.warm_up_counted]
+name  = "Warm-up counted this run"
+addr  = "0x0054"
+bit   = 3
+label = "FACT"
+src   = "r3-closed-loop.md section 3: 0:9B1E-0:9B41 (start below 1:67EE, ECT at or above 1:67F4), counts 0x08AD"
+
+[ram.kam_lost]
+name  = "Keep-alive memory lost"
+addr  = "0x0058"
+bit   = 7
+label = "FACT"
+src   = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md (task 1, 8:265B); read at 8:539C, 0:609A, 0:6343"
+
+[ram.sensor_faults]
+name   = "Sensor faults (bit 7 ACT, 6 barometric not learned, 5 ECT, 4 EGR feedback, 3 MAF, 2 TP)"
+addr   = "0x007C"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r2-fuel-air.md section 3 (writers 8:36B0, 8:3888, 8:3267, 8:47D5, 0:7A40, 8:3329)"
+
+[ram.hego1_volts]
+name   = "HEGO bank 1"
+addr   = "0x01A2"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "V"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "r3-closed-loop.md section 4.1: 0:6117-0:612B; 1024 a volt from 1:272E = 0x01CD = 0.450 V; run 3 reads 0x0366 rich, 0x0132 lean"
+
+[ram.hego2_volts]
+name   = "HEGO bank 2"
+addr   = "0x01AA"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "V"
+label  = "FACT"
+field_labels = { unit = "INFERENCE" }
+src    = "as ram.hego1_volts"
+
+[ram.hego1_rich]
+name  = "HEGO bank 1 rich"
+addr  = "0x0092"
+bit   = 7
+label = "FACT"
+src   = "r3-closed-loop.md section 4.1: 0:615C-0:6191; bit 6 = switched, bit 5 = lambda at a limit (0:61BB)"
+
+[ram.hego2_rich]
+name  = "HEGO bank 2 rich"
+addr  = "0x0093"
+bit   = 7
+label = "FACT"
+src   = "as ram.hego1_rich"
+
+[ram.hego1_switches]
+name   = "HEGO switches, bank 1"
+addr   = "0x122E"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-closed-loop.md section 4.1: 0:617D-0:6182, stops at 0xFF; run 3 reads 125 after 96 s closed"
+
+[ram.hego2_switches]
+name   = "HEGO switches, bank 2"
+addr   = "0x122F"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "as ram.hego1_switches; run 3 reads 123"
+
+[ram.hego1_not_switching]
+name  = "HEGO bank 1 did not switch at a lambda limit"
+addr  = "0x08AA"
+bit   = 7
+label = "FACT"
+src   = "r3-closed-loop.md sections 2.3, 5.3: set 0:6296, cleared 0:62A3 after two switches; keep-alive"
+
+[ram.hego2_not_switching]
+name  = "HEGO bank 2 did not switch at a lambda limit"
+addr  = "0x08AB"
+bit   = 7
+label = "FACT"
+src   = "as ram.hego1_not_switching"
+
+[ram.hego_source]
+name   = "Sensor each bank follows (0 own, 1 both on bank 2's, 2 both on bank 1's)"
+addr   = "0x08C6"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-closed-loop.md section 2.3: 8:53A3-8:53DB; 0 in the runs"
+
+[ram.hego_bias1]
+name   = "Lambda bias, bank 1"
+addr   = "0x1498"
+width  = "word"
+signed = true
+scale  = 0.0001220703125
+unit   = "lambda"
+label  = "FACT"
+src    = "r3-closed-loop.md section 5.2: target = (0x2000 + bias) << 2 at 9:7D1B; written 8:5792-8:57DA"
+
+[ram.hego_bias2]
+name   = "Lambda bias, bank 2"
+addr   = "0x149A"
+width  = "word"
+signed = true
+scale  = 0.0001220703125
+unit   = "lambda"
+label  = "FACT"
+src    = "as ram.hego_bias1"
+
+[ram.hego_amplitude1]
+name   = "Limit-cycle amplitude, bank 1"
+addr   = "0x14A2"
+width  = "byte"
+signed = false
+scale  = 0.00048828125
+unit   = "lambda"
+label  = "FACT"
+src    = "r3-closed-loop.md section 5.2: x 16 into lambda-word counts at 8:5445; 21 at closed-loop idle (1:37F3), run 2"
+
+[ram.lambse_min1]
+name   = "Lambda low limit, bank 1"
+addr   = "0x06AC"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = "lambda"
+label  = "FACT"
+src    = "r3-closed-loop.md section 5.3: 9:805A, applied 8:5736; 0x6000 in the runs"
+
+[ram.lambse_max1]
+name   = "Lambda high limit, bank 1"
+addr   = "0x06B0"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = "lambda"
+label  = "FACT"
+src    = "r3-closed-loop.md section 5.3: 9:805F, applied 8:572A; 0xA000 in the runs, reached in run 4"
+
+[ram.adaptive1]
+name   = "Adaptive fuel trim, bank 1"
+addr   = "0x0890"
+width  = "word"
+signed = false
+scale  = 0.00390625
+unit   = "×"
+label  = "FACT"
+src    = "r3-fuel-scaling.md sections 1 and 5: 0:9E7F-0:9E87, the interpolated cell of the keep-alive table 0x0B00 + 0x80, so 0x0100 is 1.0; read at 9:76B6 (r3-closed-loop.md section 5.6). The closed-loop note's 0x0080 = 1.0 (INFERENCE) came from runs whose cells read 0 before machine.power_on_ram, a -50 % trim: corrected"
+
+[ram.adaptive2]
+name   = "Adaptive fuel trim, bank 2"
+addr   = "0x0892"
+width  = "word"
+signed = false
+scale  = 0.00390625
+unit   = "×"
+label  = "FACT"
+src    = "as ram.adaptive1, from the table 0x0B56 (0:9E8B)"
+
+[ram.adaptive_learning]
+name  = "Adaptive fuel learning"
+addr  = "0x008B"
+bit   = 2
+label = "FACT"
+src   = "r3-closed-loop.md section 5.6: 0:9986-0:99F1; run 6 sets it at about 266 s"
+
+[scalar.cl_exhaust_temp]
+name      = "Closed loop: exhaust temperature needed"
+addr      = "1:0x25E6"
+width     = "word"
+signed    = true
+scale     = 0.125
+unit      = "°F"
+reference = 6800
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "r3-closed-loop.md section 2.2: 9:6CBD; runs 2 and 6 close as 0x1152 passes it"
+
+[scalar.cthigh]
+name      = "Closed-loop timers: hot start temperature"
+addr      = "1:0x36EB"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 75
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.2: 9:8072 (`jlt`)"
+
+[scalar.ctlow]
+name      = "Closed-loop timers: cold start temperature"
+addr      = "1:0x36EC"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 27
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.2: 9:807D (`jle`)"
+
+[scalar.cl_timers]
+name      = "Closed-loop timers: hot; mid, mid after 72 °F; cold, cold after 72 °F"
+addr      = "1:0x25DC"
+width     = "byte"
+signed    = false
+count     = 5
+scale     = 1
+unit      = "s"
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.2: 9:8078-9:8095 on the pointer loaded at 9:6CD6; bytes 3C A0 00 FA 02"
+
+[scalar.atmr2_ect]
+name      = "ECT that starts the second closed-loop timer"
+addr      = "1:0x36F2"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 36
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.2: 0:7162"
+
+[scalar.warm_ect_on]
+name      = "Engine warm: ECT on"
+addr      = "1:0x25E1"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 80
+label     = "FACT"
+src       = "r3-closed-loop.md section 3: 9:6CEB; off at 1:25E3 = 0x46, time 1:25E2 = 0 s"
+
+[scalar.stall_time]
+name      = "No PIP: time before the RPM word is cleared"
+addr      = "8:0x4BE9"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 819
+label     = "FACT"
+src       = "r3-closed-loop.md section 7.1: the immediate of `cmpw R26,333` at 8:4BE8 (a code constant, not calibration); run 10"
+
+[scalar.pump_prime]
+name      = "Fuel pump: time on with no PIP"
+addr      = "0:0x6C4F"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 1024
+label     = "FACT"
+src       = "r3-closed-loop.md section 7.1: the immediate of `cmpw R24,400` at 0:6C4E (a code constant); runs 9, 10"
+
+[scalar.crank_reentry_rpm]
+name      = "Crank below this RPM"
+addr      = "1:0x4838"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 1200
+label     = "FACT"
+src       = "r3-closed-loop.md section 7.1: 8:28DD; run 10"
+
+[scalar.underspeed_hysteresis]
+name      = "Underspeed: RPM above the curve to clear"
+addr      = "1:0x4836"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 300
+label     = "FACT"
+src       = "r3-closed-loop.md section 7.1: 8:2911"
+
+[scalar.clear_flood_tp]
+name      = "Crank: TP above closed that stops the fuel"
+addr      = "1:0x3E48"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "A/D counts x 64"
+reference = 38400
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "r3-closed-loop.md section 7.1: 9:6C1A-9:6C22, 9:6CA2-9:6CB2; not run"
+
+[scalar.closed_tp]
+name      = "Throttle closed at or below this TP above closed"
+addr      = "1:0x482C"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "A/D counts x 64"
+reference = 512
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "r3-closed-loop.md section 7.1: 8:292D; leaves closed above 1:482E = 0x02C0; wide open above function 1:494C + 1:4830 = 0x0C80"
+
+[scalar.hego_switch_point]
+name      = "HEGO switch point"
+addr      = "1:0x272E"
+width     = "word"
+signed    = true
+scale     = "1/1024"
+unit      = "V"
+reference = 461
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "r3-closed-loop.md section 4.1: 0:6117, 0:614C; 0.450 V"
+
+[scalar.hego_idle_amplitude]
+name      = "Limit-cycle amplitude at closed-loop idle"
+addr      = "1:0x37F3"
+width     = "byte"
+signed    = false
+scale     = 0.00048828125
+unit      = "lambda"
+reference = 21
+label     = "FACT"
+src       = "r3-closed-loop.md section 5.1: 8:57E0-8:57F0, used while 1:37F2 = 01; run 2"
+
+[scalar.lambse_low_limit]
+name      = "Lambda low limit cap"
+addr      = "1:0x3EDA"
+width     = "word"
+signed    = false
+scale     = 0.000030517578125
+unit      = "lambda"
+reference = 24576
+label     = "FACT"
+src       = "r3-closed-loop.md section 5.3: 9:8042-9:8049"
+
+[scalar.lambse_high_limit]
+name      = "Lambda high limit floor"
+addr      = "1:0x3ED8"
+width     = "word"
+signed    = false
+scale     = 0.000030517578125
+unit      = "lambda"
+reference = 40960
+label     = "FACT"
+src       = "r3-closed-loop.md section 5.3: 9:804E-9:8055; reached in run 4"
+
+[scalar.cl_pips_after_cut]
+name      = "Closed loop: PIPs needed after the fuel cut"
+addr      = "1:0x34C6"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = "PIPs"
+reference = 1
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.5: 9:6F56"
+
+[scalar.ol_load_time]
+name      = "High load: time before open loop, warm"
+addr      = "1:0x32E3"
+width     = "byte"
+signed    = false
+scale     = 0.125
+unit      = "s"
+reference = 32
+label     = "FACT"
+src       = "r3-closed-loop.md section 2.5: 9:6FCB against the timer 0x175E; the cold path's time 1:32E2 = 0"
+
+[scalar.dfso_min_rpm]
+name      = "Decel fuel cut: RPM floor"
+addr      = "1:0x348A"
+width     = "word"
+signed    = false
+scale     = 0.25
+unit      = "rpm"
+reference = 4200
+label     = "FACT"
+src       = "r3-closed-loop.md section 6: 9:755E; r5-engine-vehicle.md section 5: the cut ends between 1055 and 1015 rpm on a coast-down (R77 0x107B to 0x0FDD)"
+
+[scalar.dfso_min_speed]
+name      = "Decel fuel cut: vehicle speed on"
+addr      = "1:0x34B6"
+width     = "byte"
+signed    = false
+scale     = 0.5
+unit      = "mph"
+reference = 22
+label     = "FACT"
+field_labels = { unit = "INFERENCE" }
+src       = "r3-closed-loop.md section 6: 9:72D6 (block 1:34A8 + 0x0E); off below 1:34B9 = 0x13; not run"
+
+[scalar.dfso_min_ect]
+name      = "Decel fuel cut: ECT floor"
+addr      = "1:0x34B8"
+width     = "byte"
+signed    = true
+scale     = 2
+unit      = "°F"
+reference = 45
+label     = "FACT"
+src       = "r3-closed-loop.md section 6: 9:73F2 (block 1:34A8 + 0x10); not run"
+
+[scalar.adaptive_enable]
+name      = "Adaptive fuel enable"
+addr      = "1:0x6810"
+width     = "byte"
+signed    = false
+scale     = 1
+unit      = ""
+reference = 1
+label     = "FACT"
+src       = "r3-closed-loop.md section 5.6: 0:998C"
+
+[scalar.adaptive_warm_time]
+name      = "Adaptive fuel: time in the ECT window"
+addr      = "1:0x263E"
+width     = "word"
+signed    = false
+scale     = 1
+unit      = "s"
+reference = 10
+label     = "FACT"
+src       = "r3-closed-loop.md section 5.6: 0:99B5 against the timer 0x17A0 (ECT window 1:2638 = 90 °F to 1:2639 = 236 °F); run 6"
+
+[scalar.code_table]
+name   = "Trouble code table"
+addr   = "1:0x79DA"
+width  = "word"
+signed = false
+count  = 190
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: code = word at 1:79DA + (record - 0x0900) (0:5984-0:598D, 8:7A97, 0:853A); 190 words to U1451 at 1:7B54, one per record of 0x0900-0x0A7B"
+
+[ram.stored_codes]
+name   = "Trouble code records"
+addr   = "0x0900"
+width  = "word"
+signed = false
+count  = 190
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: records 0x0900-0x0A7B, set through 8:7A23 and 0:8525, cleared through 8:7A88 and 8:7B9E; runs 3 and 4"
+
+[ram.dtc_count]
+name  = "Stored emission codes"
+addr  = "0x0872"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 6.1: counted at 8:7A45-8:7A50 for records 0x0900-0x09EC, bits 0-6 of mode 0x01 PID 01 (8:777F-8:7789); run 3: 0, then 3"
+
+[ram.dtc_any_count]
+name  = "Codes with a state"
+addr  = "0x086C"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 6.1: 0:878C, 8:7A56; mode 0x13 answers 'none' when it is 0 (0:50A8)"
+
+[ram.on_demand_count]
+name  = "On-demand self-test codes"
+addr  = "0x086D"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 5.6: 8:7A6D, zeroed at test start 8:7BDE; mode 0x33 answers pass when it is 0 (0:5613)"
+
+[ram.freeze_frame_code]
+name  = "Freeze frame code"
+addr  = "0x0852"
+width = "word"
+label = "FACT"
+src   = "r3-obd-selftest.md section 6.3: written 0:857E, mode 0x02 PID 02 (1:8122); run 2: 0x1309"
+
+[ram.diag_state]
+name  = "Diagnostic executive state"
+addr  = "0x13B0"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 5.1: 0x0A engine-running test, 0x0B engine-off test, 0x0C output test (8:7434-8:754E); 0x0D in normal running (runs 1-4); 1-8 the monitor grants (r2-io-monitors.md section 4.1)"
+
+[ram.self_test_status]
+name  = "Self-test status for the link"
+addr  = "0x138C"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 5.1: 0 for 4 s after power-up, 1 idle, 2 running, 3 results ready (0:4A28-0:4A4D); run 2"
+
+[ram.koeo_step]
+name  = "Engine-off self-test step"
+addr  = "0x1569"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 5.2 (9:641A-9:64ED)"
+
+[ram.koer_step]
+name  = "Engine-running self-test step"
+addr  = "0x1568"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-selftest.md section 5.3 (0:68E7-0:6B61)"
+
+[ram.link_up]
+name  = "Bus controller answered the probe"
+addr  = "0x0062"
+bit   = 5
+label = "FACT"
+src   = "r3-obd-selftest.md section 2.1: set only at 0:49D6; gates the receive poll 0:4E4F and the interrupt 0:31C8"
+
+[scalar.mil_mode]
+name   = "Malfunction lamp rule"
+addr   = "1:0x6814"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-obd-selftest.md section 6.5: 00 = no lamp from codes (8:7757-8:775D), 02 = lamp while 0x086C is not 0, other = from 0x08A6 bit 7; RUTH 00"
+
+[scalar.obd_type]
+name   = "OBD requirement byte (mode 0x01 PID 1C)"
+addr   = "1:0x6848"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-obd-selftest.md section 4: row 1:8108; RUTH 04"
+
+[scalar.tester_timeout]
+name   = "Tester session limit"
+addr   = "1:0x3708"
+width  = "byte"
+signed = false
+scale  = 0.125
+unit   = "s"
+label  = "FACT"
+src    = "r3-obd-runs.md run 10: 0x30 = 48 eighths; R78 bit 0 cleared 6.18 s after mode 0x3F (0:4A08-0:4A12). r3-obd-selftest.md section 3.2 says 72: corrected"
+
+[ram.tester_present]
+name  = "Tester session open"
+addr  = "0x0078"
+bit   = 0
+label = "FACT"
+src   = "r3-obd-runs.md run 10: set by mode 0x3F (0:572B), cleared by the limit (0:4A12)"
+
+[ram.self_test_routine]
+name  = "Self-test routine selected"
+addr  = "0x138E"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-runs.md runs 7-9: 0x81, 0x82, 0x84 after mode 0x31 (0:5539)"
+
+[ram.output_test_state]
+name  = "Output test state commanded"
+addr  = "0x156B"
+width = "byte"
+label = "FACT"
+src   = "r3-obd-runs.md run 9: mode 0xB1 command 0x0025 (0:57BD); 1-4 load R65 from 1:836C"
+
+# RUTH full build R3, group D: the entries proposed in r3-fuel-scaling.md ("Proposed new ledger entries");
+# its 0x0890, 0x06DB and 1:32E3 entries are the closed-loop note's ram.adaptive1, ram.ol_flags and scalar.ol_load_time.
+
+[scalar.stoich]
+name      = "Stoichiometric air/fuel ratio"
+addr      = "1:0x34C4"
+width     = "word"
+signed    = false
+scale     = 0.0009765625
+unit      = ""
+reference = 14991
+label     = "FACT"
+src       = "r3-fuel-scaling.md sections 1 and 2: 9:7674-9:7687 -> 0x06B6, the divisor of the fuel word with the lambda word (9:76C0-9:76F6); 14.64. 1:34C2 holds the same value and is used when byte 0x034F = 1 (8:3A75-8:3A82, not followed)"
+
+[scalar.injector_slope_high]
+name      = "Injector slope above the breakpoint"
+addr      = "1:0x32AA"
+width     = "word"
+signed    = false
+scale     = 0.000216290
+unit      = "g/s"
+reference = 11792
+label     = "FACT"
+src       = "r3-fuel-scaling.md sections 1 to 3: 9:6B13 -> 0x032E, the divisor at 0:3791-0:379C; one count is 2^-21 lb/s (the unit INFERENCE, strong): 2.5505 g/s, 20.24 lb/h"
+
+[scalar.injector_slope_low]
+name      = "Injector slope below the breakpoint"
+addr      = "1:0x32AC"
+width     = "word"
+signed    = false
+scale     = 0.000216290
+unit      = "g/s"
+reference = 12313
+label     = "FACT"
+src       = "r3-fuel-scaling.md sections 1 to 3: 9:6B34 -> 0x0330, the divisor at 0:3785-0:379C; 2.6632 g/s, 21.14 lb/h"
+
+[scalar.injector_breakpoint]
+name      = "Injector slope breakpoint (fuel mass per injection)"
+addr      = "1:0x25DA"
+width     = "word"
+signed    = false
+scale     = 0.0135181
+unit      = "mg"
+reference = 236
+label     = "FACT"
+src       = "r3-fuel-scaling.md sections 1 to 3: 0:378B, 9:6B4B; one count is 2^-25 lb (INFERENCE, strong): 3.190 mg"
+
+[scalar.injector_min_pulse]
+name      = "Minimum injector pulse"
+addr      = "1:0x32AE"
+width     = "word"
+signed    = false
+scale     = 0.0038147
+unit      = "ms"
+reference = 0
+label     = "FACT"
+src       = "r3-fuel-scaling.md section 1: 9:6B88 x [Ree] >> 16 -> 0x0336 in units of 2 ticks, the floor at 0:37AF"
+
+[scalar.standard_air_charge]
+name      = "Standard air charge per cylinder (load 1.0)"
+addr      = "1:0x3004"
+width     = "word"
+signed    = false
+scale     = 0.000108145
+unit      = "g"
+reference = 4803
+label     = "FACT"
+src       = "r3-fuel-scaling.md section 3: the divisor of the load at 8:2EBF; one count is 2^-22 lb (INFERENCE, strong): 0.5194 g, 424.0 cm3 of air at 1.225 g/L, 2544 cm3 for six cylinders"
+
+[scalar.unmetered_air]
+name      = "Air flow added to the metered air"
+addr      = "1:0x3158"
+width     = "word"
+signed    = false
+scale     = 0.0036914
+unit      = "g/s"
+reference = 61
+label     = "INFERENCE"
+src       = "r3-fuel-scaling.md sections 1 and 6: 8:2E6D-8:2E9A, (this + 0x1004) x 8 + 0x1006 turned into charge counts per event (R8D) and added at 0:3412; 0.225 g/s. The value and the path are FACT, the name INFERENCE"
+
+[ram.air_charge]
+name   = "Air charge per intake event"
+addr   = "0x019A"
+width  = "word"
+signed = false
+scale  = 0.000108145
+unit   = "g"
+label  = "INFERENCE"
+src    = "r3-fuel-scaling.md sections 1 and 3: word R9B, written 0:3595, multiplied by the fuel word at 0:371E; 2^-22 lb"
+
+[ram.air_flow]
+name   = "Air flow from the charge"
+addr   = "0x0170"
+width  = "word"
+signed = false
+scale  = 0.0265777
+unit   = "kg/h"
+label  = "INFERENCE"
+src    = "r3-fuel-scaling.md section 3: 8:2EA0-8:2EB7, cylinders x charge x RPM word / 32768; 2^-10 lb/min"
+
+[ram.maf_gps]
+name   = "MAF flow in g/s"
+addr   = "0x153E"
+width  = "word"
+signed = false
+scale  = 0.01
+unit   = "g/s"
+label  = "INFERENCE"
+src    = "r3-fuel-scaling.md section 3: 8:30E3-8:30FA, 0x1312 x 45360 / 11453; run B equals the plant's air flow to 0.1 %"
+
+[ram.fuel_word1]
+name   = "Fuel per unit air, bank 1"
+addr   = "0x032A"
+width  = "word"
+signed = false
+scale  = 0.000030517578125
+unit   = "fuel/air"
+label  = "FACT"
+src    = "r3-fuel-scaling.md section 1: 9:76FB; 2^15 x trim / (14.64 x lambda), so 32768 = a fuel/air ratio of 1; bank 2 at 0x032C"
+
+[ram.fuel_mass1]
+name   = "Fuel mass per injection, bank 1"
+addr   = "0x0304"
+width  = "word"
+signed = false
+scale  = 0.0135181
+unit   = "mg"
+label  = "INFERENCE"
+src    = "r3-fuel-scaling.md sections 1 and 3: 0:3780; fuel word x air charge / 4096; 2^-25 lb; bank 2 at 0x0306"
+
+[ram.injector_offset]
+name   = "Injector offset"
+addr   = "0x02C6"
+width  = "word"
+signed = false
+scale  = 0.0053333
+unit   = "ms"
+label  = "FACT"
+src    = "r3-fuel-scaling.md section 1: 8:343A and 9:6BC0 from fn 1:32B0; added to each pulse at 0:3CCC and 0:3D12; timer ticks. Run: 181 at 14.2 V"
+
+[ram.adaptive_sum]
+name   = "Sum of the adaptive fuel tables"
+addr   = "0x0874"
+width  = "word"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r3-fuel-scaling.md section 5: 0:9D05-0:9D28, 0:9CF8"
+
+[ram.start_act]
+name   = "Start-up ACT"
+addr   = "0x122C"
+width  = "byte"
+signed = true
+scale  = 2
+unit   = "°F"
+label  = "FACT"
+src    = "r3-fuel-scaling.md section 9: 8:36FA-8:3714"
+
+[ram.injection_timing]
+name   = "Injection timing angle"
+addr   = "0x02C4"
+width  = "word"
+signed = false
+scale  = 0.015625
+unit   = "°"
+label  = "INFERENCE"
+src    = "r3-fuel-scaling.md section 8.5: 9:81D5, wrapped at 0xB400 = 720 x 64; the reference point is not traced"
 
 [signals]
 pip  = { pin = "hsi:0", display = "PIP", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.3: PIP on HSI0, 6 per cycle (0:28D5-0:2A24)" }

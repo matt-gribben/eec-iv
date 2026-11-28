@@ -43,6 +43,15 @@ Left:
    input; section 5). Not edited, to keep the ledger merge clean.
 7. What the real device shows between a divider write and the next full periods (section 5).
 
+**Done after the merge (2026-11-28, branch `claude/affectionate-albattani-xd77hv`):** left items 1
+and 6. The thermostat is 92 / 106 degC (FACT: the manual's 303-03 specifications, fetched again
+today, one figure for the Mondeo range, `S-WM97-COOL`); `[plant] max_rpm` is 7600, labelled a
+PLACEHOLDER model ceiling above RUTH's 7000 rpm cut (as r2-spark.md run 2), not an engine figure;
+the header's displacement text and `ratings.idle_rpm` now cite 1:3004 and 1:520A (0x5AA0 >> 4 =
+1450, rpm x 2 = 725). The ledger's notes of 1:325E, 1:3277, 1:3290 and their tables name the two
+slopes as above and below the breakpoint; `[ram.vss]` is FACT by run; `r2-io-monitors.md` marks
+0x0C2C as the output shaft. Items 2 to 5 and 7 stay open.
+
 ## 2. Displacement: the CONFLICT is settled for 2543 / 2544 cm3
 
 - Workshop manual: 2543 cm3 up to 99.75 MY (FACT). Calculation: 2543.7 cm3.

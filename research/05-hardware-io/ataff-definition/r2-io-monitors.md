@@ -44,6 +44,9 @@ Runs (all on the engine plant, PATS route (c) as the profile lays it; nothing po
    the range or clutch input (unused on RUTH), expander channels 0x0F and 0x11 the fuel level.
    Vehicle speed is a period capture at 0x0C2C-0x0C2F, converted by the code's own constant from a
    900 kHz count.
+   **Corrected by R5** (`r5-engine-vehicle.md` section 5): 0x0C2C is the automatic's output-shaft
+   input (4 pulses a revolution, 1:4F97); RUTH's vehicle speed is the device at 0x0C18 with its
+   divider at 0x0C14.
 3. **Two held inputs bend today's runs (FACT, runs 3 and 6).** The plant's default of 512 counts on
    A/D channels 5 and 6 reads as "A/C pressure high" (R64 bit 4) and "power-steering load" (R57 bit
    4): both cooling fans are commanded on at every temperature and the idle and A/C logic see a
@@ -107,7 +110,8 @@ A/D words are the 10-bit result in bits 15-6. "Rest" is what a real, healthy pin
 
 Not scanned: internal channel 10.
 
-**Vehicle speed (FACT path, INFERENCE name).** Every second tick reads the device at 0x0C2C (a
+**Vehicle speed (FACT path, INFERENCE name; the name is wrong, corrected by R5: this is the
+output-shaft input of the automatic's code, `r5-engine-vehicle.md` section 5).** Every second tick reads the device at 0x0C2C (a
 stamp that changes with each new edge, with byte 0x0C2D) and the period at 0x0C2E/0x0C2F
 (0:239B-0:23CB). The period is multiplied by [Ree+4C] = 1:85CA = 0x3555 / 65536 = 1 / 4.8 and
 filtered into word 0x1200, clipped at 0xFA00 (0:23CD-0:2407). The speed routine divides the
