@@ -221,6 +221,11 @@ device_select = { v = ["0x0C82 select 0x0C8B codes 0xFE 0xFD 0xFB 0xF7 0xEF 0x7F
 
 With rule 2 the pin is `reg:0x0069` and `device_select` stays as it is.
 
+**Added 2026-11-27 (N1, emulator/docs/plans/na-breathing.md):** the engine file's idle valve now has the ROM's
+full-open flow (9708 = 2.37 lb/min) and closed-plate air (0x0733 = 0.45 lb/min), and the ledger
+carries the curve below; FTE1 idles warm in P at 803 rpm on 43.5 % duty. The paragraph that follows
+is the note as written before that.
+
 `[plant] isc_flow`: **leave it out for now** (flow in proportion to duty). Run E idles in P warm, P
 cold and OD that way; run F shows the ROM's curve starves the present plant valve. The curve, for
 when the valve's full-open flow can be set (the ROM's own figures, if the unit is 1/4096 lb/min: full

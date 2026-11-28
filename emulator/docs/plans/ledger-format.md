@@ -963,7 +963,7 @@ but `fuel_in_sync`.
 |---|---|---|---|
 | `injector_banks` | field, `v` = array, one per `injN` signal | `[0, 0, 0, 0, 1, 1, 1, 1]` | FACT (fuel-side banks feeding the EGO sensors; `IoMap::a9l`) |
 | `injector_cylinders` (optional) | field, `v` = array of 1-8, one per `injN` signal | absent (one cylinder each) | ANY1: `[3, 3]`, INFERENCE (bank fire: two channels for six cylinders) |
-| `isc_flow` (optional) | field, `v` = array of `[duty, flow]` pairs | absent (flow in proportion to the duty) | VET1: the inverse of its transfer table 0xCEC2, INFERENCE |
+| `isc_flow` (optional) | field, `v` = array of `[duty, flow]` pairs | absent (flow in proportion to the duty) | VET1: the inverse of its transfer table 0xCEC2, INFERENCE; GUFB, ANY1, FTE1 and RUTH likewise from their own transfers since N1 (`na-breathing.md` section 5) |
 | `driven_hsi` | field, array of signal ids | `["pip", "bp", "vss", "idm"]` | FACT (code: `pins::OWNED` = 0xC5) |
 | `driven_ad` | field, array of signal ids | `["tar", "vcal", "vpwr", "occ", "sccs", "ego2", "maf", "tp", "ect", "act", "nds", "ego1", "evp"]` | FACT (code: `pins::OWNED_AD` = 0x1FFF) |
 | `pips_per_rev` | field, integer | 4 | FACT (PIPsC 8 per cycle) |
@@ -986,7 +986,8 @@ but `fuel_in_sync`.
   `[duty, flow]` pairs, both within 0-1, duty rising strictly and flow not falling ("v is an
   array of at least two [duty, flow] pairs within 0-1, duty rising and flow not falling"). Flow
   is the share of the valve's full-open flow; the plant interpolates it and holds its ends
-  (`EngineProfile::isc_flow_share`). Absent, the flow is the duty itself (GUFB, ANY1).
+  (`EngineProfile::isc_flow_share`). Absent, the flow is the duty itself (a stand-in: T4J1, ANTI).
+  The share is of the engine file's valve fully open (`[induction] idle_valve_area`, or `[boost]`'s).
 - `driven_hsi` may name `cid` (VET1 profile review): the plant then drives the camshaft signal
   on its HSI pin, high for one crank revolution and low for the next, rising 20° after
   cylinder 1's compression TDC (`EngineProfile.cid_hsi`, `engine.rs` `cid_edges`; the position
