@@ -214,7 +214,7 @@ src    = "normaliser 1:2DB0, breakpoints where its output reaches each row (outp
 note   = "Word 0x1442 (raw). The path is FACT; the name is INFERENCE from the P0460 routine. The census name 'Input 0x1442'."
 
 [axis.ax_2d98]
-name   = "EVAP test peak of word 0x02D6"
+name   = "EVAP test peak"
 unit   = ""
 values = [0, 10486, 11010, 26214, 65012]
 source = "function.f_2d98"
@@ -485,7 +485,7 @@ label  = "INFERENCE"
 src    = "normaliser 1:63C2, breakpoints where its output reaches each column (output / 256), input Rc5 (signed byte): written by the P0117/P0118 path 8:37BA-8:38F6 (fault words 0x0904/0x0906 = P0117/P0118 by the code table at 1:79DE); = 1:20C6(A/D) / 16, clamped; failure value moves toward 90 (1:7849); trace-1.md; R3 (r3-fuel-scaling.md section 10): the caller sign-extends Rc5 (9:7ACA), a byte of 2 °F a count (FACT by run: 96 at 89.6 °C, r2-io-monitors.md), so the breakpoints are the counts x 2 °F"
 
 [axis.ax2_530e]
-name   = "Vehicle speed x ratio (byte 0x102D)"
+name   = "Scaled vehicle speed"
 unit   = ""
 values = [0, 36.4286, 72.8571, 109.2857, 145.7143, 182.1429, 218.5714, 255]
 source = "function.t81_102d_row_2a20"
@@ -502,7 +502,7 @@ label  = "INFERENCE"
 src    = "trace-2.md section 18: inverse of normaliser 1:0x5F7F at index 0-7"
 
 [axis.ax2_5f8f]
-name   = "Vehicle speed x ratio (byte 0x102D)"
+name   = "Scaled vehicle speed"
 unit   = ""
 values = [20, 30, 40, 50, 70, 90, 110, 130]
 source = "function.t81_102d_col_a1fe"
@@ -527,7 +527,7 @@ label  = "INFERENCE"
 src    = "trace-2.md section 25: inverse of normaliser 1:0x6294 at index 0-7"
 
 [axis.ax2_6eec]
-name   = "Position between two limits (byte 0x1693)"
+name   = "Position between two limits"
 unit   = ""
 values = [0, 28.3333, 56.6667, 85, 113.3333, 141.6667, 170, 198.3333, 226.6667, 255]
 source = "function.t81_1693_row"
@@ -536,7 +536,7 @@ src    = "trace-2.md section 24: inverse of normaliser 1:0x6EEC at index 0-9; r2
 note   = "Gear-indexed block (task 81); what word 0x1022 is remains open. 255 in runs. The census name 'Byte 0x1693'."
 
 [axis.ax2_6f48]
-name   = "Vehicle speed x ratio (byte 0x102D)"
+name   = "Scaled vehicle speed"
 unit   = ""
 values = [0, 40, 60, 70, 80, 100, 120, 140, 200, 255]
 source = "function.t81_102d_row_6f48"
@@ -914,7 +914,7 @@ group      = "fuel"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Barometric pressure word / 0x3BC"
+x_name     = "Barometric pressure, scaled"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -1655,12 +1655,12 @@ note       = "8:2904 (task 2, running): RPM x 4 below Y sets R5F bit 2 (underspe
 
 [function.f_2b0c]
 addr       = "1:0x2B0C"
-name       = "Delay after leaving idle vs temperature word 0x12B0, set A"
+name       = "Delay after leaving idle vs fluid temperature, set A"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Temperature word 0x12B0"
+x_name     = "Transmission fluid temperature"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/8"
@@ -1674,12 +1674,12 @@ note         = "After R73 bit 4 changes the 1/8 s timer 0x175F restarts (9:666D-
 
 [function.f_2b28]
 addr       = "1:0x2B28"
-name       = "Delay after leaving idle vs temperature word 0x12B0, set B"
+name       = "Delay after leaving idle vs fluid temperature, set B"
 group      = "fuel"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Temperature word 0x12B0"
+x_name     = "Transmission fluid temperature"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/8"
@@ -2092,12 +2092,12 @@ note         = "Column index of 1:3108 and 1:30D8 (8:2CA0-8:2CDA). The census na
 
 [function.f_302e]
 addr       = "1:0x302E"
-name       = "Air charge table row vs word 0x1454"
+name       = "Air charge table row vs cam timing term"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Word 0x1454"
+x_name     = "Cam timing term"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2107,7 +2107,7 @@ reference  = [[32767, 0], [32768, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md A7; listing 8:2C7D-8:2CB7; call sites 8:2cad (census.tsv row 1:302e, 2 pairs, X falls to the type minimum); input 0x1474 = copy of 0x1454 (8:2C7D-8:2C81); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
-note         = "Rows of 1:3108 and 1:30D8 (8:2CAD). X = 0x1474, a copy of 0x1454 (8:2C7D-8:2C81); 0x1454 is written only at 8:E796 when 1:4D32 is non-zero, and 1:4D32 = 00, so X is 0 in every run and the function is flat 0: only row 0 is read (FACT)."
+note         = "Rows of 1:3108 and 1:30D8 (8:2CAD). X = 0x1474, a copy of 0x1454 (8:2C7D-8:2C81); 0x1454 is written only at 8:E796 when 1:4D32 is non-zero, and 1:4D32 = 00, so X is 0 in every run and the function is flat 0: only row 0 is read (FACT). The input is named the cam timing term because 1:4D32 gates the variable cam timing block (r2-spark.md, INFERENCE)."
 
 [function.tpair_temp_scale]
 addr       = "1:0x304E"
@@ -2225,12 +2225,12 @@ note         = "Added with 1:3138 into 0x0356 (8:2D7D-8:2D8D); flat 0 here."
 
 [function.tpair_corr_weight]
 addr       = "1:0x315A"
-name       = "TP air correction weight vs word 0x1454"
+name       = "TP air correction weight vs cam timing term"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Word 0x1454"
+x_name     = "Cam timing term"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -2240,7 +2240,7 @@ reference  = [[32767, 128], [800, 128], [0, 30], [65296, 0], [32768, 0]]
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md A2; listing 8:2F51-8:2F87, 8:E78A-8:E796; call sites 8:2f51 (census.tsv row 1:315a, 5 pairs, X falls to the type minimum); input 0x1454, written only at 8:E796 when 1:4D32 is non-zero (it is 00 here); r2-fuel-air.md section 11 (R2: listings by tools/r2_list.py, runs by tools/probes/probe_ruth_r2.rs)"
-note         = "Signed product with the cell of 1:4166 is subtracted from the TP air (8:2F51-8:2F76). X = 0x1454, written only at 8:E796 when 1:4D32 is non-zero; 1:4D32 = 00, so X is 0 in every run (FACT)."
+note         = "Signed product with the cell of 1:4166 is subtracted from the TP air (8:2F51-8:2F76). X = 0x1454, written only at 8:E796 when 1:4D32 is non-zero; 1:4D32 = 00, so X is 0 in every run (FACT). The input is named the cam timing term because 1:4D32 gates the variable cam timing block (r2-spark.md, INFERENCE)."
 
 [function.maf_tp_fail_air]
 addr       = "1:0x317E"
@@ -2344,7 +2344,7 @@ group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Air-flow word 0x0170"
+x_name     = "Air flow"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -2493,7 +2493,7 @@ note         = "Load 0x1314 at or below Y sets R60 bit 6 (cmpw Y,load sets carry
 
 [function.f_3362]
 addr       = "1:0x3362"
-name       = "Start value of the lambda multiplier 0x027A vs ECT, set A"
+name       = "Start value of the lambda multiplier vs ECT, set A"
 group      = "fuel"
 width      = "word"
 x_signed   = true
@@ -2569,7 +2569,7 @@ note         = "As 1:33A2 when R72 bit 2 is set."
 
 [function.f_3466]
 addr       = "1:0x3466"
-name       = "Step time of the lambda multiplier 0x027A vs ECT, set A"
+name       = "Step time of the lambda multiplier vs ECT, set A"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
@@ -2588,7 +2588,7 @@ note         = "Y is compared with the byte timer 0x1722 (the 1/1024 s base, fre
 
 [function.f_3474]
 addr       = "1:0x3474"
-name       = "Step time of the lambda multiplier 0x027A vs ECT, set B"
+name       = "Step time of the lambda multiplier vs ECT, set B"
 group      = "fuel"
 width      = "byte"
 x_signed   = true
@@ -3030,7 +3030,7 @@ group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Start temperature byte 0x122C"
+x_name     = "Start ACT"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3176,12 +3176,12 @@ note         = "R73 (idle-air output) = Y x 256 while cranking (8:66F4-8:6713). 
 
 [function.f_3ac0]
 addr       = "1:0x3AC0"
-name       = "A/C idle air adder vs byte 0x1320 (alternative)"
+name       = "A/C idle air adder vs A/C pressure (alternative)"
 group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x1320"
+x_name     = "A/C pressure"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3200,7 +3200,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Time since R64 bit 6 set"
+x_name     = "Time since A/C engaged"
 x_scale    = "1/8"
 x_unit     = "s"
 y_scale    = 1
@@ -3238,7 +3238,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Time since R64 bit 6 set"
+x_name     = "Time since A/C engaged"
 x_scale    = "1/8"
 x_unit     = "s"
 y_scale    = 1
@@ -3276,7 +3276,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Time since R64 bit 6 set"
+x_name     = "Time since A/C engaged"
 x_scale    = "1/8"
 x_unit     = "s"
 y_scale    = 1
@@ -3314,7 +3314,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Word 0x152C"
+x_name     = "Steering pressure, sensor path"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/256"
@@ -3328,12 +3328,12 @@ note         = "Rows of 1:3BAC (0:80A4). The path needs 1:36F1 non-zero (0:808B-
 
 [function.f_3b70]
 addr       = "1:0x3B70"
-name       = "Idle adder vs word 0x1528"
+name       = "Idle adder vs steering pressure term"
 group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = true
-x_name     = "Word 0x1528"
+x_name     = "Steering pressure term"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3371,7 +3371,7 @@ group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Lambda byte 0x02B6"
+x_name     = "Lambda, byte form"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3390,7 +3390,7 @@ group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Spark retard byte 0x118B"
+x_name     = "Spark retard"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3409,7 +3409,7 @@ group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Measured EGR rate byte 0x133C"
+x_name     = "Measured EGR rate"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -3542,7 +3542,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Lambda byte 0x02B6 (or 0x80)"
+x_name     = "Lambda, byte form, or 1.0"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4537,7 +4537,7 @@ note   = "8:5D57: Y x the ECT and ACT multipliers into the desired EGR (8:5D5E-8
 
 [function.f_4a3a]
 addr       = "1:0x4A3A"
-name       = "Barometric divisor (0:76BE)"
+name       = "Barometric divisor"
 group      = "fuel"
 width      = "byte"
 x_signed   = false
@@ -4556,7 +4556,7 @@ note         = "Y -> high byte of R44, halved: the divisor of 1:4A44 x 0xEF00 (0
 
 [function.f_4a44]
 addr       = "1:0x4A44"
-name       = "Curve vs air per event, pressure corrected (0:76CF)"
+name       = "Curve vs air per event, pressure corrected"
 group      = "fuel"
 width      = "word"
 x_signed   = false
@@ -4694,7 +4694,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Word 0x1340 less R44"
+x_name     = "Gear-dependent dashpot input"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4708,12 +4708,12 @@ note         = "In the gear-indexed idle block (8:6880-8:69FD), which no run ent
 
 [function.f_4b50]
 addr       = "1:0x4B50"
-name       = "Gear-dependent idle term vs byte 0x118F"
+name       = "Gear-dependent idle term"
 group      = "air"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Byte 0x118F"
+x_name     = "Gear-dependent idle input"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -4979,7 +4979,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Mean commanded lambda 0x16A2"
+x_name     = "Mean commanded lambda"
 x_scale    = "1/32768"
 x_unit     = "λ"
 y_scale    = 1
@@ -4998,7 +4998,7 @@ group      = "air"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Mean commanded lambda 0x16A2"
+x_name     = "Mean commanded lambda"
 x_scale    = "1/32768"
 x_unit     = "λ"
 y_scale    = 1
@@ -5183,12 +5183,12 @@ note       = "0:AA5E: Y to R34, the 4.4 column of 1:2A20. Input: 0x017B (high by
 
 [function.t81_102d_row_2a20]
 addr       = "1:0x530E"
-name       = "Row vs vehicle speed x ratio (table 1:2A20)"
+name       = "Row vs scaled vehicle speed (upshift event table)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Vehicle speed x ratio (byte 0x102D)"
+x_name     = "Scaled vehicle speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -5606,7 +5606,7 @@ group      = "air"
 width      = "word"
 x_signed   = true
 y_signed   = false
-x_name     = "Start temperature byte 0x02DF"
+x_name     = "Start ECT"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/8"
@@ -5639,7 +5639,7 @@ note       = "0:AEED: fluid temperature at or above Y, or the timer 0x17A4 at or
 
 [function.t81_row_55aa]
 addr       = "1:0x5546"
-name       = "Row vs filtered TP (table 1:55AA)"
+name       = "Row vs filtered TP (expected torque table)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -5658,7 +5658,7 @@ note       = "8:41DA: Y byte to R36, the 4.4 row of 1:55AA. Input R42 = word 0x1
 
 [function.t81_col_55aa]
 addr       = "1:0x5572"
-name       = "Column vs engine speed (table 1:55AA)"
+name       = "Column vs engine speed (expected torque table)"
 group      = "sensor"
 width      = "word"
 x_signed   = false
@@ -7347,12 +7347,12 @@ note       = "8:A37E: Y byte to R36 and R33, the 4.4 row of the four tables. Inp
 
 [function.t81_102d_col_a1fe]
 addr       = "1:0x5F8F"
-name       = "Column vs vehicle speed x ratio (tables 1:5FC1-1:6081)"
+name       = "Column vs scaled vehicle speed (second duty output tables)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Vehicle speed x ratio (byte 0x102D)"
+x_name     = "Scaled vehicle speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -8386,12 +8386,12 @@ note   = "128 everywhere in RUTH. The census name 'Torque ratio vs RPM (0x770 li
 
 [function.f_6e9e]
 addr   = "1:0x6E9E"
-name   = "Torque ratio vs byte 0x148B (path closed in this calibration)"
+name   = "Torque ratio vs torque path input (path closed in this calibration)"
 group  = "spark"
 width      = "byte"
 x_signed   = true
 y_signed   = false
-x_name     = "Byte 0x148B"
+x_name     = "Torque path input"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/128"
@@ -8443,12 +8443,12 @@ note       = "9:6018: Y (signed) is the lower of two reference accelerations; th
 
 [function.t81_1693_row]
 addr       = "1:0x6EEC"
-name       = "Row vs position between two limits (byte 0x1693)"
+name       = "Row vs position between two limits (upshift speed adder tables)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Position byte 0x1693"
+x_name     = "Position between two limits"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -8519,12 +8519,12 @@ note       = "9:5FFC: Y is subtracted from the drive term (torque byte 0x07C1 x 
 
 [function.t81_102d_row_6f48]
 addr       = "1:0x6F48"
-name       = "Row vs vehicle speed x ratio (tables 1:6F5C and 1:6FC0)"
+name       = "Row vs scaled vehicle speed (least-acceleration shift tables)"
 group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Vehicle speed x ratio (byte 0x102D)"
+x_name     = "Scaled vehicle speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = "1/16"
@@ -9474,7 +9474,7 @@ group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "VID byte at +0x97 (ASCII)"
+x_name     = "VID fuel-grade letter"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9550,7 +9550,7 @@ group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9569,7 +9569,7 @@ group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9588,7 +9588,7 @@ group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9607,7 +9607,7 @@ group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9626,7 +9626,7 @@ group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9645,7 +9645,7 @@ group      = "sensor"
 width      = "word"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9664,7 +9664,7 @@ group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
@@ -9683,7 +9683,7 @@ group      = "sensor"
 width      = "byte"
 x_signed   = false
 y_signed   = false
-x_name     = "Engine speed per road speed (byte 0x100F)"
+x_name     = "Engine speed per road speed"
 x_scale    = 1
 x_unit     = ""
 y_scale    = 1
