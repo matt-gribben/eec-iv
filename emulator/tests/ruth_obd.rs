@@ -180,6 +180,15 @@ fn a_scan_tool_reads_the_stored_code_after_a_fault_and_a_key_cycle() {
     let (stored, count) = steady(&mut s, |s| codes(&obd(s, &[0x03]), 0x43));
     assert!(stored.contains(&P0340), "mode 03 lists P0340: {stored:04X?}");
     assert_eq!(stored.len(), usize::from(count), "as many codes as RUTH counts stored: {stored:04X?}");
+    // The ledger's stored-code profile (R4: `[self_test]` records of 2 bytes, stored bit 0x20)
+    // reads the same records as the scan tool's mode 03.
+    let r = s.execute(Command::StoredCodes).unwrap();
+    let Some(Value::List(l)) = r.get("codes") else { panic!("{r:?}") };
+    let mut listed: Vec<String> = l.iter().filter_map(|c| c.get("code").and_then(Value::as_str).map(str::to_string)).collect();
+    let mut want: Vec<String> = stored.iter().map(|&c| format!("{}{:04X}", ['P', 'C', 'B', 'U'][usize::from(c >> 14)], c & 0x3FFF)).collect();
+    listed.sort();
+    want.sort();
+    assert_eq!(listed, want, "the session's stored codes against mode 03");
     assert!(!codes(&obd(&mut s, &[0x07]), 0x47).contains(&P0340), "a stored code is no longer pending");
     // PID 01: the count in bits 0-6 of the first byte (0x1558, 8:777F-8:7789).
     let (answer, count) = steady(&mut s, |s| obd(s, &[0x01, 0x01]));

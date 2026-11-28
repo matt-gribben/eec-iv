@@ -24,6 +24,20 @@ with its test.
 - Test `ruth::ruth_drives_its_device_outputs`: at a warm idle every `dev` signal reads RUTH's own
   driver byte (the duties R99 / R9A over 255, each bit its byte's bit).
 
+## R4c. The stored codes (`obd`)
+
+- `[self_test]` takes R3's stored-code profile (`r3-obd-selftest.md` section 7, unchanged by
+  `r3-obd-runs.md` section 5): `code_table = scalar.code_table` (1:79DA, 190 words),
+  `stored_codes = ram.stored_codes` (0x0900-0x0A7B), `stored_layout = "records"`,
+  `stored_record_bytes = 2`, `stored_mask = 32`, `code_format = "obd2"`; the `obd` capability.
+  The `self_test` capability is not declared: RUTH has no STO or STI pin (its test runs on the
+  bus, `r3-obd-runs.md`).
+- Not done: `self_test.mil`. RUTH's lamp is `signal.mil`, a device bit (R4a); the key takes an
+  `lso` bit and is read only under `self_test`. A lamp for a stored-code-only strategy on a
+  device bit is UI work (R8), as FTE1's.
+- Test: `ruth_obd::a_scan_tool_reads_the_stored_code_after_a_fault_and_a_key_cycle` also checks
+  that the session's `stored_codes` (the ledger's records) list exactly the codes mode 03 sends.
+
 ## R4d. The car's switches at rest, the pump monitor, the stage's multi-spark limit
 
 - **A/C pressure (ad:5) and power steering (ad:6)** are now driven, held at rest through

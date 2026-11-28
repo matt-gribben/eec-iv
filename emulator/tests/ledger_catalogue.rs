@@ -113,7 +113,8 @@ fn catalogue_ledgers_load() {
         // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (c, with d selectable since R3, c and b); the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
         let want: &[&str] = match l.strategy.as_str() {
-            "ATAFF" => &["definition", "bench", "engine", "pats", "key_cycle"],
+            // Its stored codes since R4 (r4-profile.md).
+            "ATAFF" => &["definition", "bench", "engine", "pats", "key_cycle", "obd"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.

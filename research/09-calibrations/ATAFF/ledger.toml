@@ -13382,6 +13382,17 @@ fp       = { pin = "reg:0x0C4C", display = "FP", label = "INFERENCE", src = "res
 fpm      = { pin = "port_in:0x0F30.0", display = "FPM", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 2: companion window byte 0x0F30 read by the tick (0:234C) and debounced into Rc0; bit 0 is the pump monitor: P0231 when the pump is commanded and the bit is clear, P0232 the other way (0:6DA5, 0:6DD9). As FTE1's fpm" }
 knock    = { pin = "ext:6", display = "KS", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: 8:E315-8:E35C, P0325/P0326; knock control is off in this calibration (1:3F04 = 00, r2-spark.md)" }
 
+[self_test]
+code_table          = "scalar.code_table"
+stored_codes        = "ram.stored_codes"
+stored_layout       = { v = "records", label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: one 2-byte record per table word, in table order (0x0900 + 2n for 1:79DA + 2n; 0:5984-0:598D, 8:7A97, 0:853A)" }
+stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1" }
+stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: byte 0 bit 5 is the stored bit (set 8:7A62, cleared 8:7ADD); the walk for modes 0x03 and 0x13 tests it (0:5970). Runs 3 and 4: 0x28C1 pending, 0x80F3 stored; r3-obd-runs.md runs 3-5 read the same over the bus" }
+code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: the table words are sent as OBD-II codes (0x0340 = P0340, 0xD451 = U1451)" }
+# mil: RUTH's lamp is signal.mil, a device bit (dev:0x0C82.0.3, INFERENCE); self_test.mil takes an
+# lso bit under the self_test capability, which RUTH (no STO or STI pin) does not declare. The
+# lamp for a stored-code-only strategy on a device bit is UI work (R8).
+
 [bench]
 fpm            = "signal.fpm"
 fpm_follows    = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 2: the monitor bit reads the pump's supply, so it follows the pump command (P0231 with it commanded and the bit clear, P0232 the other way, 0:6DA5-0:6DF5); INFERENCE that the hardware mirrors it with no delay the module tests, as FTE1's" }
@@ -13421,7 +13432,7 @@ controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/at
 interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 3: the handler of the controller's events is the priority-17 vector (8:2032 -> 8:20C7 -> 0:31C7), unmasked by 0:49DB (mask byte 0x08 = 06) once the probe passes" }
 
 [profile]
-capabilities = ["definition", "bench", "engine", "pats", "key_cycle"]
+capabilities = ["definition", "bench", "engine", "pats", "key_cycle", "obd"]
 kam          = { v = ["0x0800..0x0BFF"], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: the boot clears 0x34-0x7C1 less two gaps, 0x1000-0x17EB and 0x0D00-0x0EFF (8:2145-2194) and nothing in 0x0800-0x0CFF; the three signature bytes 0x0886, 0x08C7 and 0x0A7C guard the pages of Rd8, Rda and Rdc (8:265B-2694). That the board keeps exactly these pages powered is a hardware fact not in the ROM. research/05-hardware-io/ataff-definition/r3-ebc-pats.md run 3: with this range kept the start counter 0x08F7 and the fault records carry over key-off. Widened from 0x0800..0x0AFF to 0x0BFF (2026-11-28, research/05-hardware-io/ataff-definition/r5-engine-vehicle.md, after the merge): RUTH checks its adaptive fuel tables 0x0B00-0x0BAB against their sum 0x0874 only when the KAM-lost flag R58 bit 7 is set (0:99F7-0:99FA calls 0:9D05, FACT), so the strategy takes those tables as kept whenever the signature pages are; with them outside the range a key cycle left the cells at 0 under a kept sum, a -50 % trim (0x0890 = 0x0080) that no board gives, and the engine leaned out to lambda 1.6 and stalled on a hot restart. The boot clears nothing in 0x0800-0x0CFF and 0x0C00 up is the device window (FACT); what 0x0BAC-0x0BFF hold is not traced" }
 
 [profile.pats]
