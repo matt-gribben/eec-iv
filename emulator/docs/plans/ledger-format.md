@@ -916,12 +916,12 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 | `sti` | `signal.<id>` on an `hsi` pin (grounded = level 0), or on an `ad` pin with `sti_grounded_counts` (VET1: STI read on ad11, the EGO1 channel) | yes | `"signal.sti"` |
 | `sti_grounded_counts` | field, integer 0-1023: the counts the `ad` STI line reads grounded; grounding holds the channel there over the plant (`Periph::ad_hold`), opening lets it go. Required with an `ad` STI, refused with an `hsi` one | with an `ad` STI | (absent) |
 | `mil` | `signal.<id>` on an output pin (`lso`, `bidi`, `hso`, `port_out`, `dco`, `dev`, `reg`) | optional (lamp drawn when present, with `self_test` or `obd`) | `"signal.sto"`; RUTH `"signal.mil"` (a device bit) |
-| `code_table` | `scalar.<id>`: an array with an address, bytes (decimal codes) or words (`code_format = "obd2"`) | with `obd` | `"scalar.code_table"` |
+| `code_table` | `scalar.<id>`: an array with an address, bytes (decimal codes), words (`code_format = "obd2"`) or either (`"bcd"`) | with `obd` | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>`: a byte or word array covering every table entry (a bit or a record each) | with `obd` | `"ram.stored_codes"` |
 | `stored_layout` | field, `v` = `"bits"` or `"records"` (EEC-V V4f) | optional (absent: `"bits"`, entry n at bit n % 8 of byte n / 8; that order is provisional, GUFB's bit order not being traced) | absent. FTE1, CBR2, NGIC9: `"records"` |
 | `stored_count` | field, 1 up to the table's count: how many entries, from the first, can be stored | optional (absent: the whole table) | NGIC9: 65 (entries 65-101 are self-test results only) |
 | `stored_record_bytes`, `stored_mask` | fields, 1-8 and 1-255: each entry's record size, and the bits of its first byte that mean stored | both, exactly with `"records"` | FTE1 and CBR2: 2 and 0x20; NGIC9: 2 and 0x02 |
-| `code_format` | field, `v` = `"decimal"` (a byte, the code in decimal) or `"obd2"` (a word: bits 15-14 the letter P, C, B or U, then four hex digits, the first of two bits: 0x0117 = P0117) | optional (absent: `"decimal"`) | absent. The EEC-V ledgers: `"obd2"` |
+| `code_format` | field, `v` = `"decimal"` (a byte, the code in decimal), `"bcd"` (a byte or a word as the table is, its hex digits the code: 0x51 = 51, 0x0112 = 112; a digit above 9 is no code) or `"obd2"` (a word: bits 15-14 the letter P, C, B or U, then four hex digits, the first of two bits: 0x0117 = P0117) | optional (absent: `"decimal"`) | `"bcd"`. The EEC-IV ledgers: `"bcd"` (GUFB's byte table since 2026-11-28: A9L flashes the nibbles, 0x70C4-0x70FA); the EEC-V ones `"obd2"` |
 | `vip` | `ram.<id>` | optional; nothing reads this key. The phase readout reads the VIP bits through `[phase] predicates` (`koeo`, `koer`; §4.17) | `"ram.vip"` |
 | `fast_digit_order` | field, `v` = a permutation of `[1, 2, 3]` (F9): position i of a fast block's three-digit code carries digit `v[i]` (1 = hundreds) | optional (absent: `[1, 2, 3]`, as sent) | absent. ANY1: `[2, 3, 1]` (its digit sender, 0x250F-0x251A) |
 
@@ -1365,6 +1365,7 @@ each command, word and bit. The evidence is
 | `faults` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which a code read (command 26) has a run behind it. Reference: the session reads codes at any rate (the handlers read no rate) |
 | `koeo` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | rates at which KOEO over DCL (command 25, engine stopped) has a run behind it; as `faults` |
 | `koer` | field, `v` = array of rates | no | `[19200, 9600, 4800, 2400]` | the same for KOER (command 25 with the engine running) |
+| `clear` | field, `"cNN"` naming a `[dcl.commands]` entry | no | `"c02"` | the command whose traced meaning is the stored-code clear; a scan tool's Clear is refused without it (scan-tool SC4) |
 | `koeo_release` | field, `"restart"` or `"none"` | no | `"restart"` | what the module does once command 25 stops after the self-test started, with the self-test line open: re-initialise (the CART back in UART mode; the test then blocked until a power-on), or keep the link. A requested line holds the request, and the session then reports `held` |
 | `sti` | field, `v` = `"hsi"` or `"ad"`, with `pin` 0-7 and `active` (`"low"`/`"high"`), or `channel` 0-12, `result` (address), `request_below` 1-1023 and `open` (counts, at least `request_below`) | no | `{ v = "hsi", pin = 3, active = "low" }` | the self-test input line command 25 stands in for. `dcl_attach` opens it (pin at its inactive level, channel at `open`) unless the user set that input |
 | `test_flags`, `engine_flags` | field, address | together | `"0x002A"`, `"0x00E2"` | the self-test flags byte (bit 3 KOER blocked, 4 KOEO blocked, 5 KOER running, 6 KOEO running) and the engine flags byte (bit 7 stopped, bit 2 below the KOER speed), from which `dcl_koeo` tells KOEO, KOER, nothing or blocked before it sends |
@@ -1559,6 +1560,23 @@ the capability is declared.
 
 The node address comes from the answers, not the ledger. Unknown keys are refused. RUTH's
 section: `research/06-diagnostics/scan-tool-links.md` §2-§4.
+
+### 4.23 `[codes]`: where the code descriptions come from (scan-tool plan §3.5, 2026-11-28)
+
+Every code the UI shows carries its human description, from data with a source. A description
+file is a code family, `emulator/definitions/codes/<family>.toml` (schema `codes`: `[file]` with
+`family`, `title`, `format` `"decimal"` or `"obd2"`, `source`; one `[code."<code>"]` a code with
+`text`, `label` FACT or INFERENCE, `src`), found beside the ledger or the working folder. Not a
+capability: the section is an overlay any ledger may carry.
+
+| Key | Form | Meaning |
+|---|---|---|
+| `families` | labelled list of family stems | looked up in order: `["ford-obd2", "sae-obd2-generic"]` (Ford's words first, then SAE's) |
+| `[codes.text]` | `"<code>" = { v, label, src }` | the strategy's own words, first; `{ label = "UNKNOWN", src }` with no `v` says no family's words apply to this strategy, and the code shows bare |
+
+The code as the strategy writes it (`112`, `P0340`). Families and the per-strategy entries:
+`research/06-diagnostics/code-descriptions.md`; `tests/code_descriptions.rs` holds every code
+each ledger's table holds to a description or a named gap.
 
 ## 5. Identity and matching
 

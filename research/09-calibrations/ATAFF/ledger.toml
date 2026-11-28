@@ -13562,3 +13562,6 @@ none        = { v = 1, label = "INFERENCE", src = "PLACEHOLDER for the key state
 switch      = "scalar.pats_enable"
 off         = { v = 0, label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1, route (c), the PATS-delete tune: 1:2067 = 00 leaves R60 bit 3 clear at boot (8:238E-2392), clears it each task pass (0:47D4-47DA) and the fuel gate ignores it (0:3AEB). Laid as host patches with a valid key on route switch, the default" }
 balance     = { v = "1:0x9FFE", label = "INFERENCE", src = "the last word of the summed range 1:2000-9FFF (checksum loop 8:7E43, research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1), inside the FF fill 1:8766-9FFF that no census entry names; that nothing reads it is INFERENCE" }
+
+[codes]
+families = { v = ["ford-obd2", "sae-obd2-generic"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the code table holds OBD-II words; Ford's DTC definitions first (its P1/U1 codes and its wording of the generic ones), then SAE J2012's generic codes" }

@@ -3909,3 +3909,9 @@ chain = [
 [profile]
 capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
 kam          = { v = ["0x0700..0x07FF"], label = "INFERENCE", src = "vet1-definition/profile-trace.md section 1: the reset clears 0x0016-0x0693 and KAM is used at 0x0742-0x07C0; KOEO with a key cycle keeping 0x0700-0x07FF or 0x0742-0x07C0 gives CM 111, keeping 0x0700-0x0701 gives 512 (runs koeo_bench, koeo_kam_*)" }
+
+[codes]
+families = { v = ["ford-eec-iv-3digit"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the strategy keeps three-digit codes (BCD words) and sends them as flash codes; the family is Ford's 1994-95 US code text" }
+
+[codes.text]
+"551" = { label = "UNKNOWN", src = "VET1 output-circuit helper 0x4608 posts 551 for R46 bit 4; VET1's idle valve is DCO 0 (vet1-definition/profile-trace.md section 6), so the family's idle-valve meaning (1995 Mustang) is unlikely, and VET1's own line (the 1994 Explorer service text) has no 551. research/06-diagnostics/code-descriptions.md section 8" }

@@ -5067,3 +5067,12 @@ chain = [
 [profile]
 capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
 kam          = { v = ["0x0694..0x07FF"], label = "INFERENCE", src = "anti-definition/profile-trace.md section 5: the reset clears 0x0016-0x0691 (0x2039-0x2046) and the stack starts at 0x0694 (0x214B); the KAM operands (A9L's Ktmtb100 at 0x0694, the flags 0x0744, BP 0x0756, the codes 0x0758-0x0762) lie above; the end 0x07FF is the RAM's; tests/ledger_anti.rs anti_key_cycle_keeps_kam: no KAM fault and the BP flag kept across a key cycle" }
+
+[codes]
+families = { v = ["ford-eec-iv-3digit"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the strategy keeps three-digit codes (BCD words) and sends them as flash codes; the family is Ford's 1994-95 US code text" }
+
+[codes.text]
+"551" = { label = "UNKNOWN", src = "ANTI output-circuit outputs Re6.7 -> lso:1, Re7.1 -> hso:7, Rde.5 -> lso:0, Rde.6 (anti-definition/profile-trace.md section 5): roles not traced on this European car; the US meanings unconfirmed. research/06-diagnostics/code-descriptions.md section 8" }
+"552" = { label = "UNKNOWN", src = "ANTI output-circuit outputs Re6.7 -> lso:1, Re7.1 -> hso:7, Rde.5 -> lso:0, Rde.6 (anti-definition/profile-trace.md section 5): roles not traced on this European car; the US meanings unconfirmed. research/06-diagnostics/code-descriptions.md section 8" }
+"563" = { label = "UNKNOWN", src = "ANTI output-circuit outputs Re6.7 -> lso:1, Re7.1 -> hso:7, Rde.5 -> lso:0, Rde.6 (anti-definition/profile-trace.md section 5): roles not traced on this European car; the US meanings unconfirmed. research/06-diagnostics/code-descriptions.md section 8" }
+"564" = { label = "UNKNOWN", src = "ANTI output-circuit outputs Re6.7 -> lso:1, Re7.1 -> hso:7, Rde.5 -> lso:0, Rde.6 (anti-definition/profile-trace.md section 5): roles not traced on this European car; the US meanings unconfirmed. research/06-diagnostics/code-descriptions.md section 8" }

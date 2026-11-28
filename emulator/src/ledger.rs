@@ -146,6 +146,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session scan_links",
             "session scan_start",
             "session scan_live",
+            "session scan_state",
             "session CART on the board",
         ],
     ),
@@ -1810,6 +1811,9 @@ pub struct DclProfile {
     pub koer: Vec<u32>,
     /// What the module does once command 25 stops after the self-test started.
     pub koeo_release: Option<DclRelease>,
+    /// The command whose traced meaning is the stored-code clear (`clear`, naming a
+    /// `[dcl.commands]` entry); a scan tool's Clear is refused without it.
+    pub clear: Option<u8>,
     /// The self-test input line and its label.
     pub sti: Option<(DclSti, Label)>,
     /// The self-test flags byte (bit 3 KOER blocked, 4 KOEO blocked, 5 KOER running, 6 KOEO
@@ -1905,6 +1909,17 @@ pub struct Profile {
     pub mil: Option<Pin>,
     /// What a scan tool may ask on the bus (`Capability::Scan`).
     pub scan: Option<ScanProfile>,
+    /// The code table and its RAM wherever the ledger names both, with or without a capability:
+    /// the codes the strategy can store.
+    pub code_table: Option<StoredCodes>,
+}
+
+/// Where a strategy's code descriptions come from (`[codes]`, §4.23): its families in look-up
+/// order and its own entries (an entry with no text: no description applies).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CodeRefs {
+    pub families: Vec<String>,
+    pub own: Vec<(String, Option<crate::codes::CodeText>)>,
 }
 
 /// What a scan tool may ask on the machine's bus (`[scan]`, §4.20; scan-tool plan SC3).
@@ -1959,8 +1974,9 @@ pub enum CodeFormat {
     /// A word, an OBD-II code: bits 15-14 the letter (P, C, B, U), then four hex digits of which
     /// the first is two bits (0x0117 = P0117, 0x9602 = B1602).
     Obd2,
-    /// A word in BCD, its hex digits read as the decimal code (EEC-IV three-digit codes: ANY1,
-    /// VET1, T4J1 and ANTI keep 0x0112 for code 112).
+    /// BCD, a byte or a word as the table is, its hex digits read as the decimal code (EEC-IV
+    /// codes: A9L keeps the byte 0x51 for code 51, ANY1, VET1, T4J1 and ANTI the word 0x0112 for
+    /// code 112). A digit above 9 is not a code.
     Bcd,
 }
 
@@ -1978,7 +1994,8 @@ impl CodeFormat {
         match self {
             CodeFormat::Decimal if v == 0 || v == 0xFF => None,
             CodeFormat::Decimal => Some(v.to_string()),
-            CodeFormat::Obd2 | CodeFormat::Bcd if v == 0 || v == 0xFFFF => None,
+            CodeFormat::Obd2 if v == 0 || v == 0xFFFF => None,
+            CodeFormat::Bcd if v == 0 || (0..4).any(|i| v >> (4 * i) & 0xF > 9) => None,
             CodeFormat::Bcd => Some(format!("{v:X}")),
             CodeFormat::Obd2 => Some(format!("{}{}{:03X}", ['P', 'C', 'B', 'U'][(v >> 14) as usize], (v >> 12) & 3, v & 0x0FFF)),
         }
@@ -1993,12 +2010,9 @@ pub struct StoredCode {
 }
 
 impl StoredCodes {
-    /// The entry width the format reads.
+    /// The entry width: the table's (a decimal table is bytes, an OBD-II one words; BCD either).
     fn entry_width(&self) -> u16 {
-        match self.format {
-            CodeFormat::Decimal => 1,
-            CodeFormat::Obd2 | CodeFormat::Bcd => 2,
-        }
+        if self.table.width == Some(Width::Word) { 2 } else { 1 }
     }
 
     /// The codes stored now: each entry of the table its RAM marks, in table order, read from
@@ -2006,6 +2020,16 @@ impl StoredCodes {
     /// The parser keeps the table and the RAM inside the 64 KB space (`entries` x the entry width
     /// past the table's address, the bits or records past the RAM's), so no offset wraps.
     pub fn read(&self, cpu: &Cpu) -> Vec<StoredCode> {
+        self.entries_where(cpu, true)
+    }
+
+    /// Every code the table holds (each entry that is a code, stored or not): the codes the
+    /// strategy can store.
+    pub fn table_codes(&self, cpu: &Cpu) -> Vec<StoredCode> {
+        self.entries_where(cpu, false)
+    }
+
+    fn entries_where(&self, cpu: &Cpu, only_marked: bool) -> Vec<StoredCode> {
         let (Some(at), RamLoc::Value { addr: ram, .. }) = (self.table.at(), &self.ram.loc) else { return Vec::new() };
         let w = u32::from(self.entry_width());
         let n = self.entries.min(self.table.count);
@@ -2019,7 +2043,7 @@ impl StoredCodes {
             StoredLayout::Bits => near(*ram, i as u32 / 8).is_some_and(|a| cpu.bus.peek8(a) >> (i % 8) & 1 == 1),
             StoredLayout::Records { bytes, mask } => near(*ram, i as u32 * u32::from(bytes)).is_some_and(|a| cpu.bus.peek8(a) & mask != 0),
         };
-        (0..n).filter(|&i| marked(i)).filter_map(|i| entry(i).and_then(|v| self.format.code(v)).map(|code| StoredCode { index: i, code })).collect()
+        (0..n).filter(|&i| !only_marked || marked(i)).filter_map(|i| entry(i).and_then(|v| self.format.code(v)).map(|code| StoredCode { index: i, code })).collect()
     }
 }
 
@@ -2533,6 +2557,7 @@ impl StrategyLedger {
             signals: Vec::new(),
             profile: Profile::default(),
             machine: MachineProfile::default(),
+            codes: CodeRefs::default(),
             conflicts: members.iter().filter_map(|m| m.meta.conflict.as_ref().map(|c| (format!("members.{}", m.id), c.clone()))).collect(),
             description: Description { applications: child.applications.clone(), ..Description::default() },
             tree: Table::new(),
@@ -2632,6 +2657,8 @@ pub struct StrategyLedger {
     /// The machine the strategy runs on (`[machine]`, EEC-V build plan D6): its crystal and the
     /// 8065's odd word-direct rule. Each `None` is the default.
     pub machine: MachineProfile,
+    /// Where the strategy's code descriptions come from (`[codes]`, §4.23).
+    pub codes: CodeRefs,
     /// (entry path, text), file order.
     pub conflicts: Vec<(String, String)>,
     /// Vehicles, features and the catalogue entry (§14).
@@ -3638,9 +3665,9 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 24] = [
+const TOP_SECTIONS: [&str; 25] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase", "dcl", "machine", "scan",
+    "plant", "phase", "dcl", "machine", "scan", "codes",
 ];
 /// The keys of `[scan]` (§4.20).
 const SCAN_KEYS: [&str; 5] = ["bus", "protocol", "pid_file", "modes", "physical"];
@@ -3652,7 +3679,7 @@ const SCAN_PROTOCOLS: [&str; 1] = ["j1979-pwm"];
 pub const CART_PAGES: [u16; 2] = [0x0900, 0x0F00];
 
 const DCL_REQUIRED: [&str; 7] = ["page", "cart_baud", "go_cart_ccr", "row_limit", "command_table", "status_table", "pid_table"];
-const DCL_KEYS: [&str; 39] = [
+const DCL_KEYS: [&str; 40] = [
     "page",
     "cart_baud",
     "go_cart_ccr",
@@ -3692,6 +3719,7 @@ const DCL_KEYS: [&str; 39] = [
     "frame1_enable",
     "commands",
     "error_bits",
+    "clear",
 ];
 /// The extra keys of a `[dcl.pids]` entry (§4.19).
 const DCL_PID_KEYS: [&str; 5] = ["scale", "offset", "signed", "scale_label", "bits"];
@@ -3758,6 +3786,7 @@ struct DclFields {
     pause: Vec<String>,
     commands: Vec<DclCommandInfo>,
     error_bits: Vec<DclErrorBit>,
+    clear: Option<u8>,
 }
 
 impl DclFields {
@@ -3792,6 +3821,7 @@ impl DclFields {
             pids: self.pids.clone(),
             koer: self.koer.clone(),
             koeo_release: self.koeo_release,
+            clear: self.clear,
             sti: self.sti,
             test_flags: self.test_flags,
             engine_flags: self.engine_flags,
@@ -6751,9 +6781,19 @@ impl<'t> Walker<'t> {
             match (table, ram_e) {
                 (Some(table), Some(ram_e)) => {
                     let at = |k: &str| line_of(stt, k).unwrap_or(stline);
-                    let w: usize = if format == CodeFormat::Decimal { 1 } else { 2 };
-                    if table.addr.is_none() || table.width != Some(if w == 2 { Width::Word } else { Width::Byte }) {
-                        self.add("self_test.code_table", at("code_table"), format!("names a {} array with an address (code_format {})", if w == 2 { "word" } else { "byte" }, format.name()));
+                    let w: usize = if table.width == Some(Width::Word) { 2 } else { 1 };
+                    let fits = match format {
+                        CodeFormat::Decimal => table.width == Some(Width::Byte),
+                        CodeFormat::Obd2 => table.width == Some(Width::Word),
+                        CodeFormat::Bcd => matches!(table.width, Some(Width::Byte | Width::Word)),
+                    };
+                    if table.addr.is_none() || !fits {
+                        let what = match format {
+                            CodeFormat::Decimal => "byte",
+                            CodeFormat::Obd2 => "word",
+                            CodeFormat::Bcd => "byte or word",
+                        };
+                        self.add("self_test.code_table", at("code_table"), format!("names a {what} array with an address (code_format {})", format.name()));
                     }
                     let entries = st_count.map_or(table.count, |c| c as usize);
                     if entries > table.count {
@@ -6779,6 +6819,9 @@ impl<'t> Walker<'t> {
                 _ => None,
             }
         };
+        // The table, whatever the capabilities: the codes the strategy can store, for their
+        // descriptions (scan-tool plan §3.5).
+        let code_table = stored.clone();
         let obd = if has(Capability::Obd) {
             need(self, Capability::Obd, stored.is_some(), "self_test.code_table and self_test.stored_codes".into());
             stored
@@ -6821,7 +6864,8 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table };
+        let codes = self.codes_section();
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -6850,6 +6894,7 @@ impl<'t> Walker<'t> {
             signals,
             profile,
             machine,
+            codes,
             conflicts: conflicts.into_iter().map(|(_, p, t)| (p, t)).collect(),
             description,
             tree: self.tree.clone(),
@@ -6859,6 +6904,58 @@ impl<'t> Walker<'t> {
     /// A Form B field's `v` (absent, or an UNKNOWN field: `None`).
     fn field_v(&mut self, path: &str, t: &Table, line: usize, key: &str) -> Option<Value> {
         self.field(path, t, line, key, false).and_then(|f| f.v)
+    }
+
+    /// `[codes]` (§4.23): the code families the strategy's descriptions come from, in look-up
+    /// order, and `[codes.text]`, its own entries (`label = "UNKNOWN"` with no `v`: no
+    /// description applies to this strategy, whatever a family says).
+    fn codes_section(&mut self) -> CodeRefs {
+        let Some((t, line)) = self.section("codes") else { return CodeRefs::default() };
+        self.keys("codes", t, &["families", "text"], false);
+        let mut refs = CodeRefs::default();
+        let lk = |k: &str| line_of(t, k).unwrap_or(line);
+        match self.field_v("codes", t, line, "families") {
+            Some(Value::Array(a)) if !a.is_empty() && a.len() <= 8 => {
+                for v in a {
+                    match v.as_str() {
+                        Some(f) if !f.is_empty() && f.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') => refs.families.push(f.to_string()),
+                        _ => self.add("codes.families", lk("families"), "a family is a file stem of definitions/codes/ (lower-case letters, digits and hyphens)"),
+                    }
+                }
+            }
+            Some(_) => self.add("codes.families", lk("families"), "a list of 1 to 8 families"),
+            None => {}
+        }
+        if let Some(Value::Table(own)) = t.get("text") {
+            for e in &own.entries {
+                let path = format!("codes.text.{}", e.key);
+                let ok_key = (!e.key.is_empty() && e.key.len() <= 4 && e.key.bytes().all(|b| b.is_ascii_digit())) || crate::codes::code_fits(crate::codes::CodeStyle::Obd2, &e.key);
+                if !ok_key {
+                    self.add(path.clone(), e.line, "a code is digits (EEC-IV) or a letter and four hex digits (OBD-II)");
+                    continue;
+                }
+                let Value::Table(x) = &e.value else {
+                    self.add(path, e.line, "an entry is { v, label, src }, or { label = \"UNKNOWN\", src } for no description");
+                    continue;
+                };
+                let label = x.get("label").and_then(Value::as_str);
+                let src = x.get("src").and_then(Value::as_str).filter(|s| !s.is_empty());
+                let Some(src) = src else {
+                    self.add(path, e.line, "no src");
+                    continue;
+                };
+                match (label, x.get("v").and_then(Value::as_str)) {
+                    (Some("UNKNOWN"), None) => refs.own.push((e.key.clone(), None)),
+                    (Some(l @ ("FACT" | "INFERENCE")), Some(v)) if crate::codes::text_fits(v) => refs.own.push((
+                        e.key.clone(),
+                        Some(crate::codes::CodeText { text: v.into(), label: if l == "FACT" { crate::defs::Label::Fact } else { crate::defs::Label::Inference }, src: src.into(), family: None }),
+                    )),
+                    (Some("FACT" | "INFERENCE"), Some(_)) => self.add(path, e.line, format!("v is one line of 1 to {} characters with no trailing period", crate::codes::MAX_TEXT)),
+                    _ => self.add(path, e.line, "v with label FACT or INFERENCE, or label UNKNOWN with no v"),
+                }
+            }
+        }
+        refs
     }
 
     /// `[scan]` (§4.20): the bus, the framing, the PID file and the modes, each with its run.
@@ -6944,6 +7041,7 @@ impl<'t> Walker<'t> {
             pids: Vec::new(),
             koer: Vec::new(),
             koeo_release: None,
+            clear: None,
             sti: None,
             test_flags: None,
             engine_flags: None,
@@ -7177,6 +7275,24 @@ impl<'t> Walker<'t> {
             self.add("dcl.pause", lk("pause"), "pause names \"sti\", and [dcl] has no sti line");
         }
         f.commands = self.dcl_commands(t, lk("commands"));
+        f.clear = match self.field_v(p, t, line, "clear") {
+            None => None,
+            Some(Value::Str(s)) => match s.strip_prefix('c').filter(|h| h.len() == 2).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                Some(code) if f.commands.iter().any(|c| c.code == code) => Some(code),
+                Some(_) => {
+                    self.add("dcl.clear", lk("clear"), format!("{s} is not a [dcl.commands] entry"));
+                    None
+                }
+                None => {
+                    self.add("dcl.clear", lk("clear"), "clear names a [dcl.commands] entry (\"c02\")");
+                    None
+                }
+            },
+            Some(v) => {
+                self.add("dcl.clear", lk("clear"), format!("clear names a [dcl.commands] entry, not a {}", v.kind()));
+                None
+            }
+        };
         f.error_bits = self.dcl_error_bits(t, lk("error_bits"));
         f.pids = self.dcl_pids(t, lk("pids"), f.pid_count);
         Some(f)

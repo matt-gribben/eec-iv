@@ -288,9 +288,11 @@ out of self-test range`. A description is data with a source, never code:
   chart). Families: Ford EEC-IV two-digit and three-digit flash codes (their meanings vary by
   vehicle line, so a family file names its line, or a strategy overrides), SAE generic OBD-II
   codes (P0, P2, C0, B0, U0), Ford's manufacturer codes (P1, C1, B1, U1).
-- **The ledger names its families**, `[self_test] code_descriptions = ["..."]`, and may give a
-  per-code entry (`[codes] p1518 = { v = "...", label, src }`) where its own line differs. The
-  lookup is the strategy's entry, then its families in order.
+- **The ledger names its families**, `[codes] families = ["..."]` (built so, not under
+  `[self_test]`: a DCL-only ledger has no `[self_test]`), and may give a per-code entry
+  (`[codes.text] "P1518" = { v = "...", label, src }`, or `{ label = "UNKNOWN", src }` where no
+  family's words apply) where its own line differs. The lookup is the strategy's entry, then its
+  families in order (ledger-format §4.23).
 - **Coverage is a test:** every code each strategy can set (the codes its ledger traces to the
   ROM tests that set them, as VET1's 172, 129 and 536) has a description, so a code the module can send never shows
   bare. Gaps are research to close (sources sought, cited), not a placeholder string: the copy
@@ -455,3 +457,22 @@ log on each link; the unpowered state.
   dashboard and the plant; 0B gets no answer; a repeating list re-reads until stopped; on X1L
   and ZA0 the DCL live values equal `dcl_pids`'; the PID file against SCP-1's hand decodes and
   its refusals. `tests/ledger_scan.rs`: RUTH's section, and a refusal per rule.
+- **SC4 done.** `ScanRequest::Codes` (stored, pending), `Clear`, `FreezeFrame` on SCP (modes 03,
+  07, 04, 02 frame 00, each offered only where `[scan] modes` traces it) and DCL (command 26; the
+  new `[dcl] clear`, CBAZA's and X1L's command 02 from the handlers; no pending list, no freeze
+  frame). `ScanCode` carries the code as the strategy writes it and its description. Code
+  descriptions (§3.5): `research/06-diagnostics/code-descriptions.md` (every code each strategy
+  can set, the EEC-V tables in full from ROM) and four family files in `definitions/codes/`;
+  `src/codes.rs`; `[codes]` (ledger-format §4.23) on every ledger with codes, with the per-strategy
+  entries the note proposes; `Session::code_text`; descriptions in `stored_codes`, `codes` and the
+  Codes pane (each code on its own line with its words). Found and fixed on the way: A9L's code
+  table is BCD bytes, not decimal (the module flashes 0x51 as 51; the session showed 81), and
+  only its first 37 entries are codes (A9L 0x70C4-0x70FA); `code_format = "bcd"` now takes bytes
+  or words. `tests/scan_codes.rs`: RUTH's cam sensor fault pending, then stored after a key
+  cycle, the wire's list equal to RAM across a steady count, every code described, the freeze
+  frame naming the code that stored it, the clear, the fault back as pending; CBAZA's command 26
+  list equal to `dcl_faults`', its clear acknowledged. `tests/code_descriptions.rs`: every code in
+  each ledger's table described or a named gap (EDIS coil codes 228-237, a dozen three-digit
+  codes, ANTI's European codes, FTE1's U1256; the note gives the source that would close each).
+  Open: a run that shows a DCL list emptied by the clear needs a key-cycle profile for CBAZA and
+  X1L (their KAM is not traced).

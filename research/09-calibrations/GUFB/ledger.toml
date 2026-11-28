@@ -4568,6 +4568,8 @@ mil          = "signal.sto"
 code_table   = "scalar.code_table"
 stored_codes = "ram.stored_codes"
 vip          = "ram.vip"
+code_format  = { v = "bcd", label = "FACT", src = "A9L 0x70C4-0x70FA (eec-dis): the pass and KAM codes are stored as ldzbw 0x11 and 0x15, and the scan loop sends table byte [R1a + 0x7142] as it is to the digit sender 0x6FE6, which flashes one nibble a digit; the table's bytes read as BCD are A9L's two-digit codes (0x51 = 51 ECT, 0x14 = 14 PIP, 0x87 = 87 fuel pump). research/06-diagnostics/code-descriptions.md section 4.1. Was read as decimal (0x51 shown as 81) until 2026-11-28" }
+stored_count = { v = 37, label = "FACT", src = "A9L 0x70DF-0x70E5 (eec-dis): the scan loop counts R1a from 1 and leaves at cmpw R1a, 0x25 (37), so table entries 0-36 are the codes; bytes 37-39 (0x0D, 0x78, 0x8C) are past it. research/06-diagnostics/code-descriptions.md section 4.1" }
 
 [bench]
 bp                    = "signal.bp"
@@ -4660,3 +4662,10 @@ chain = [
   { reason = "economy",         when = "ram.mfa_on", a = "scalar.mfasw", cmp = "eq", b = 0 },                 # 428c-4293 (jne)
   { reason = "high_load",       unless = "ram.hltmr_off", a = "ram.hltmr", cmp = "le", b = "scalar.ol_time" }, # 4295-42a0 (jgtu)
 ]
+
+[codes]
+families = { v = ["ford-eec-iv-2digit"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md section 4.1: A9L keeps two-digit codes (BCD bytes) and flashes them on STO; the family is the GUFB strategy book section 30" }
+
+[codes.text]
+"81" = { v = "Air management 2 (AM2) circuit failure", label = "INFERENCE", src = "research/05-hardware-io/hsi-koeo-research/sto-format.md section 3.1: A9L's 81 test toggles R47 bit 4, which the A9L listing names AM2; GUFB 26-18 agrees (OC1 = AM2 -> 81); GUFB 30-3 says AM1 (conflict, hsi-sti-sto.md C21). research/06-diagnostics/code-descriptions.md section 8" }
+"82" = { v = "Air management 1 (AM1) circuit failure", label = "INFERENCE", src = "as 81: R47 bit 3, the listing's AM1. research/06-diagnostics/code-descriptions.md section 8" }

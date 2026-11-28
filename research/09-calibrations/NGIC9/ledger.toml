@@ -263,3 +263,6 @@ stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/bo
 stored_mask         = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md NGIC9A5: byte 0 bit 1 stored (continuous), bit 0 the on-demand self-test result; one detection stores the code" }
 stored_count        = { v = 65, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md NGIC9A5: only entries 0-64 can be stored (the report walks 0x0490-0x0512 and the ageing and clear loops cover 65); 65-101 are self-test results only" }
 code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: the table words are OBD-II codes (0x0117 = P0117)" }
+
+[codes]
+families = { v = ["ford-obd2", "sae-obd2-generic"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the code table holds OBD-II words; Ford's DTC definitions first (its P1/U1 codes and its wording of the generic ones), then SAE J2012's generic codes" }

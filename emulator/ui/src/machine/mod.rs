@@ -385,6 +385,12 @@ impl Machine {
         Ok(())
     }
 
+    /// The human description of a code (`112`, `P0340`) from the strategy's `[codes]`; `None`
+    /// where no source gives one.
+    pub fn code_text(&self, code: &str) -> Option<String> {
+        self.session.code_text(code).map(|t| t.text.to_string())
+    }
+
     /// The codes the strategy keeps in RAM (EEC-V V4f); `None` without the OBD capability.
     pub fn stored_codes(&self) -> Option<Vec<eec_emu::ledger::StoredCode>> {
         self.session.stored_codes()

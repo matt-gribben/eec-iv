@@ -25,6 +25,7 @@ pub mod companion;
 pub mod connector;
 pub mod cpu;
 pub mod cpu65;
+pub mod codes;
 pub mod cycle;
 pub mod dcl;
 pub mod decode;

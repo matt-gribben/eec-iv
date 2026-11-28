@@ -51,6 +51,12 @@ pub enum ScanOp {
     Disconnect,
     /// The module's live values, once or round and round.
     Live,
+    /// The trouble codes it holds.
+    Codes,
+    /// Clears them.
+    Clear,
+    /// The values it kept when it stored a code.
+    FreezeFrame,
     /// A request the user writes: a DCL command, or an SCP frame.
     Raw,
 }
@@ -64,6 +70,14 @@ pub enum ScanRefusal {
     NoPids,
     /// The ledger gives no requests the strategy answers on the bus (`[scan]`).
     NoScanProfile,
+    /// The strategy's answer to this mode has no run behind it in the ledger (`[scan] modes`).
+    ModeNotTraced(u8),
+    /// The link carries no pending codes.
+    NoPending,
+    /// The link carries no freeze frame.
+    NoFreezeFrame,
+    /// The DCL profile names no clear command (`[dcl] clear`).
+    NoClear,
 }
 
 impl fmt::Display for ScanRefusal {
@@ -72,6 +86,10 @@ impl fmt::Display for ScanRefusal {
             ScanRefusal::FlashCodesOnly => f.write_str("the self-test connector carries flash codes, not frames"),
             ScanRefusal::NoPids => f.write_str("the DCL profile lists no PIDs"),
             ScanRefusal::NoScanProfile => f.write_str("no scan profile for this strategy"),
+            ScanRefusal::ModeNotTraced(m) => write!(f, "the strategy's answer to mode {m:02X} is not traced"),
+            ScanRefusal::NoPending => f.write_str("this link has no pending codes"),
+            ScanRefusal::NoFreezeFrame => f.write_str("this link has no freeze frame"),
+            ScanRefusal::NoClear => f.write_str("the DCL profile names no clear command"),
         }
     }
 }
@@ -106,6 +124,12 @@ pub enum ScanRequest {
     /// The values of `pids` (all the module offers when empty); `repeat` reads them round and
     /// round until stopped ([`Session::scan_live`] has the latest).
     Live { pids: Vec<u8>, repeat: bool },
+    /// The codes of a class.
+    Codes(CodeClass),
+    /// Clears the stored codes.
+    Clear,
+    /// The freeze frame's values.
+    FreezeFrame,
     Raw(RawRequest),
     /// Ends the job under way, with no result.
     Stop,
@@ -117,6 +141,9 @@ impl ScanRequest {
             ScanRequest::Connect(_) => Some(ScanOp::Connect),
             ScanRequest::Disconnect => Some(ScanOp::Disconnect),
             ScanRequest::Live { .. } => Some(ScanOp::Live),
+            ScanRequest::Codes(_) => Some(ScanOp::Codes),
+            ScanRequest::Clear => Some(ScanOp::Clear),
+            ScanRequest::FreezeFrame => Some(ScanOp::FreezeFrame),
             ScanRequest::Raw(_) => Some(ScanOp::Raw),
             ScanRequest::Stop => None,
         }
@@ -165,6 +192,27 @@ pub struct LiveValue {
     pub at_s: f64,
 }
 
+/// Which codes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CodeClass {
+    /// Stored: confirmed, and the lamp's (OBD-II mode 03; DCL command 26).
+    Stored,
+    /// Pending: failed in this or the last driving cycle, not yet stored (OBD-II mode 07).
+    Pending,
+}
+
+/// A code as the tool lists it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScanCode {
+    /// As the strategy's codes are written: `112`, `P0340`.
+    pub code: String,
+    pub class: CodeClass,
+    /// The word or number on the wire.
+    pub raw: u16,
+    /// Its human description from the strategy's `[codes]`; `None` where no source gives one.
+    pub text: Option<crate::codes::CodeText>,
+}
+
 /// What a finished job gave.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScanResult {
@@ -172,6 +220,11 @@ pub enum ScanResult {
     Disconnected,
     /// The values read, and the PIDs asked that went unanswered.
     Live { values: Vec<LiveValue>, unanswered: Vec<u8> },
+    Codes(Vec<ScanCode>),
+    /// The module acknowledged the clear.
+    Cleared,
+    /// The freeze frame's values (mode 02, frame 00), and the PIDs that went unanswered.
+    FreezeFrame { values: Vec<LiveValue>, unanswered: Vec<u8> },
     Raw(RawReply),
 }
 
@@ -212,7 +265,7 @@ pub enum ScanError {
     PidFile(PidFileError),
     /// The request did not get onto the bus.
     NotDelivered,
-    /// The module did not answer the supported-PID request.
+    /// The module did not answer (the supported-PID map, the clear).
     NoAnswer,
 }
 
@@ -236,7 +289,7 @@ impl fmt::Display for ScanError {
             ScanError::Ended(EndReason::Detached) => f.write_str("the DCL link was detached during the request"),
             ScanError::PidFile(e) => write!(f, "{e}"),
             ScanError::NotDelivered => f.write_str("the request did not get onto the bus"),
-            ScanError::NoAnswer => f.write_str("the module did not answer the supported-PID request"),
+            ScanError::NoAnswer => f.write_str("the module did not answer"),
         }
     }
 }
@@ -312,6 +365,10 @@ enum Job {
     Scp { since: u64, c_since: u64, wait: u64, restarts: u64 },
     /// A live list on the SCP reader ([`crate::runtime::Runtime::scp_reader`]).
     Live { since: u64, restarts: u64 },
+    /// Codes, a clear or the freeze frame on the SCP reader.
+    Reader { op: ScanOp, class: CodeClass, since: u64, restarts: u64 },
+    /// Codes or a clear on the DCL link's task.
+    DclOp { op: ScanOp, since: u64, restarts: u64 },
     /// A live list on the DCL link's task, repeating or not.
     DclLive { since: u64, restarts: u64 },
     /// A job that ended as it started.
@@ -328,18 +385,29 @@ impl Session {
     // Gate: CONSUMERS[scan] "session scan_links".
     pub fn scan_links(&self) -> Vec<LinkOffer> {
         let Some(l) = self.loaded.as_ref() else { return Vec::new() };
-        let all = |live: Result<(), ScanRefusal>, raw: Result<(), ScanRefusal>| vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Live, live), (ScanOp::Raw, raw)];
+        let ops = |live, codes, clear, freeze, raw| {
+            vec![(ScanOp::Connect, Ok(())), (ScanOp::Disconnect, Ok(())), (ScanOp::Live, live), (ScanOp::Codes, codes), (ScanOp::Clear, clear), (ScanOp::FreezeFrame, freeze), (ScanOp::Raw, raw)]
+        };
         let mut v = Vec::new();
         if l.image.has(Capability::Dcl) {
-            let pids = l.image.profile().and_then(|p| p.dcl.as_ref()).is_some_and(|d| !d.pids.is_empty());
-            v.push(LinkOffer { kind: LinkKind::Dcl, ops: all(if pids { Ok(()) } else { Err(ScanRefusal::NoPids) }, Ok(())) });
+            let d = l.image.profile().and_then(|p| p.dcl.as_ref());
+            let pids = if d.is_some_and(|d| !d.pids.is_empty()) { Ok(()) } else { Err(ScanRefusal::NoPids) };
+            let clear = if d.is_some_and(|d| d.clear.is_some()) { Ok(()) } else { Err(ScanRefusal::NoClear) };
+            v.push(LinkOffer { kind: LinkKind::Dcl, ops: ops(pids, Ok(()), clear, Err(ScanRefusal::NoFreezeFrame), Ok(())) });
         }
         if self.scp().is_some() {
-            let scan = l.image.has(Capability::Scan);
-            v.push(LinkOffer { kind: LinkKind::Scp, ops: all(if scan { Ok(()) } else { Err(ScanRefusal::NoScanProfile) }, Ok(())) });
+            let scan = l.image.profile().filter(|_| l.image.has(Capability::Scan)).and_then(|p| p.scan.as_ref());
+            let mode = |m: u8| match scan {
+                None => Err(ScanRefusal::NoScanProfile),
+                Some(s) if s.modes.contains(&m) => Ok(()),
+                Some(_) => Err(ScanRefusal::ModeNotTraced(m)),
+            };
+            let codes = mode(3).or_else(|_| mode(7));
+            v.push(LinkOffer { kind: LinkKind::Scp, ops: ops(mode(1), codes, mode(4), mode(2), Ok(())) });
         }
         if l.image.has(Capability::SelfTest) {
-            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: all(Err(ScanRefusal::FlashCodesOnly), Err(ScanRefusal::FlashCodesOnly)) });
+            let no = Err(ScanRefusal::FlashCodesOnly);
+            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: ops(no, no, no, no, no) });
         }
         v
     }
@@ -436,6 +504,9 @@ impl Session {
                 self.scan.job = Some(Job::Ready(Ok(ScanResult::Disconnected)));
             }
             ScanRequest::Live { pids, repeat } => self.scan_live_start(pids, repeat)?,
+            ScanRequest::Codes(class) => self.scan_codes_start(ScanOp::Codes, class)?,
+            ScanRequest::Clear => self.scan_codes_start(ScanOp::Clear, CodeClass::Stored)?,
+            ScanRequest::FreezeFrame => self.scan_codes_start(ScanOp::FreezeFrame, CodeClass::Stored)?,
             ScanRequest::Raw(raw) => self.scan_raw(raw)?,
             ScanRequest::Stop => unreachable!("handled above"),
         }
@@ -596,6 +667,76 @@ impl Session {
         Ok(())
     }
 
+    /// Starts codes, a clear or the freeze frame on the connected link.
+    // Gate: CONSUMERS[scan] "session scan_start".
+    // Gate: CONSUMERS[dcl] "session scan_start".
+    fn scan_codes_start(&mut self, op: ScanOp, class: CodeClass) -> Result<(), ScanError> {
+        let (k, connected) = self.scan_link().ok_or(ScanError::NotConnected)?;
+        let offer = self.scan_links().into_iter().find(|o| o.kind == k).ok_or(ScanError::NoLink(k))?;
+        offer.offers(op).map_err(|r| ScanError::NotOffered(op, r))?;
+        if !connected {
+            return Err(ScanError::NotConnected);
+        }
+        self.scan_powered()?;
+        let since = self.st().cpu.states;
+        let restarts = self.st().power_ons;
+        match k {
+            LinkKind::Scp => {
+                let plan = match (op, class) {
+                    (ScanOp::Codes, c) => {
+                        let m = if c == CodeClass::Stored { 3 } else { 7 };
+                        let traced = self.img().profile().and_then(|p| p.scan.as_ref()).is_some_and(|s| s.modes.contains(&m));
+                        if !traced {
+                            return Err(ScanError::NotOffered(op, ScanRefusal::ModeNotTraced(m)));
+                        }
+                        ScpPlan::List { mode: m }
+                    }
+                    (ScanOp::Clear, _) => ScpPlan::Clear,
+                    _ => {
+                        self.pid_defs()?;
+                        ScpPlan::Live { mode: 2, pids: Vec::new(), repeat: false }
+                    }
+                };
+                let sps = self.st().cpu.states_per_second();
+                let st = self.st_mut();
+                let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
+                let r = ScpReader::start(plan, c, sps).map_err(|e| match e {
+                    ScpFail::Request(e) => ScanError::Scp(e),
+                    ScpFail::NotDelivered => ScanError::NotDelivered,
+                    ScpFail::NoMap => ScanError::NoAnswer,
+                })?;
+                st.scp_reader = Some(r);
+                self.scan.job = Some(Job::Reader { op, class, since, restarts });
+            }
+            LinkKind::Dcl => {
+                if op == ScanOp::Codes && class == CodeClass::Pending {
+                    return Err(ScanError::NotOffered(op, ScanRefusal::NoPending));
+                }
+                let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
+                let req = match op {
+                    ScanOp::Codes => DclRequest::Faults,
+                    // The command with no data: length nibble 1, as every no-argument command is sent.
+                    _ => DclRequest::Command(Token::new(p.clear.expect("offered with clear"), 1), 0),
+                };
+                let st = self.st_mut();
+                let l = st.link.as_mut().expect("connected");
+                l.repeat = false;
+                if let Some(r) = l.start(&mut st.cpu, req) {
+                    l.done = Some(r);
+                }
+                self.scan.job = Some(Job::DclOp { op, since, restarts });
+            }
+            LinkKind::SelfTest => return Err(ScanError::NotOffered(op, ScanRefusal::FlashCodesOnly)),
+        }
+        Ok(())
+    }
+
+    /// A code as the tool lists it, with its description.
+    fn scan_code(&self, code: String, class: CodeClass, raw: u16) -> ScanCode {
+        let text = self.code_text(&code);
+        ScanCode { code, class, raw, text }
+    }
+
     fn session_s(&self, states_ago: u64) -> f64 {
         let st = self.st();
         self.now_s() - states_ago as f64 / st.cpu.states_per_second() as f64
@@ -608,7 +749,7 @@ impl Session {
     pub fn scan_live(&self) -> Vec<LiveValue> {
         let Some(st) = self.state() else { return Vec::new() };
         match &self.scan.job {
-            Some(Job::Live { .. }) => {
+            Some(Job::Live { .. }) | Some(Job::Reader { op: ScanOp::FreezeFrame, .. }) => {
                 let (Some(r), Some(c)) = (st.scp_reader.as_ref(), self.scp()) else { return Vec::new() };
                 let defs = self.scan.pids.as_deref();
                 r.latest
@@ -677,6 +818,7 @@ impl Session {
 
     /// Where the job is: read from the machine, so a front end can ask after any slice of
     /// running.
+    // Gate: CONSUMERS[dcl] "session scan_state".
     pub fn scan_state(&self) -> ScanState {
         let Some(job) = &self.scan.job else { return ScanState::Idle };
         if self.loaded.is_none() {
@@ -720,6 +862,60 @@ impl Session {
                     Some(Ok(ScpDone::Live)) | Some(Ok(ScpDone::Frames { .. })) => {
                         ScanState::Done(ScanResult::Live { values: self.scan_live(), unanswered: r.unanswered.clone() })
                     }
+                }
+            }
+            &Job::Reader { op, class, since, restarts } => {
+                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Idle };
+                match r.finished() {
+                    None => {
+                        if let Some(why) = self.scan_ended(restarts) {
+                            return ScanState::Failed(ScanError::Ended(why));
+                        }
+                        ScanState::Busy { op, since_s: self.since_s(since) }
+                    }
+                    Some(Err(ScpFail::Request(e))) => ScanState::Failed(ScanError::Scp(*e)),
+                    Some(Err(ScpFail::NotDelivered)) => ScanState::Failed(ScanError::NotDelivered),
+                    Some(Err(ScpFail::NoMap)) => ScanState::Failed(ScanError::NoAnswer),
+                    Some(Ok(ScpDone::Live)) => ScanState::Done(ScanResult::FreezeFrame { values: self.scan_live(), unanswered: r.unanswered.clone() }),
+                    Some(Ok(ScpDone::Frames { answers, .. })) => match op {
+                        ScanOp::Clear if answers.iter().any(|a| a.data().first() == Some(&0x44)) => ScanState::Done(ScanResult::Cleared),
+                        ScanOp::Clear => ScanState::Failed(ScanError::NoAnswer),
+                        _ => {
+                            // Three codes a frame, two bytes each, zero filled (J1979 Tables 39 and 77).
+                            let head = if class == CodeClass::Stored { 0x43 } else { 0x47 };
+                            let codes = answers
+                                .iter()
+                                .filter(|a| a.data().first() == Some(&head))
+                                .flat_map(|a| a.data()[1..].chunks(2).filter(|c| c.len() == 2).map(|c| u16::from(c[0]) << 8 | u16::from(c[1])).collect::<Vec<_>>())
+                                .filter(|&w| w != 0)
+                                .map(|w| self.scan_code(crate::obd::Dtc(w).to_string(), class, w))
+                                .collect();
+                            ScanState::Done(ScanResult::Codes(codes))
+                        }
+                    },
+                }
+            }
+            &Job::DclOp { op, since, restarts } => {
+                let Some(l) = self.st().link.as_ref() else { return ScanState::Failed(ScanError::Ended(EndReason::Detached)) };
+                if l.task.is_some() {
+                    if let Some(why) = self.scan_ended(restarts) {
+                        return ScanState::Failed(ScanError::Ended(why));
+                    }
+                    return ScanState::Busy { op, since_s: self.since_s(since) };
+                }
+                match &l.done {
+                    Some(Err(e)) => ScanState::Failed(ScanError::Dcl(e.clone())),
+                    Some(Ok(DclDone::Codes(c))) => ScanState::Done(ScanResult::Codes(c.iter().map(|d| self.scan_code(d.to_string(), CodeClass::Stored, d.0)).collect())),
+                    Some(Ok(DclDone::Command(c))) => {
+                        let code = self.img().profile().and_then(|p| p.dcl.as_ref()).and_then(|d| d.clear);
+                        if c.executing_echo().is_some() && c.executing_echo() == code {
+                            ScanState::Done(ScanResult::Cleared)
+                        } else {
+                            ScanState::Failed(ScanError::NoAnswer)
+                        }
+                    }
+                    Some(Ok(d)) => unreachable!("not a codes job's result: {d:?}"),
+                    None => ScanState::Failed(ScanError::Ended(EndReason::Restart)),
                 }
             }
             &Job::DclLive { since, restarts, .. } => {

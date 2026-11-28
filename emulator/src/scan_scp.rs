@@ -31,6 +31,12 @@ pub fn obd_request(data: &[u8]) -> Request {
     Request { listen: vec![J1979_RESPONSE], ..Request::new(Target::Functional(J1979_REQUEST), data) }
 }
 
+/// A supported-PID map request: mode 02 names the freeze frame, frame 00, the one J1979
+/// mandates (§5.2.1, PDF 17).
+fn map_request(mode: u8, map: u8) -> Vec<u8> {
+    if mode == 2 { vec![mode, map, 0x00] } else { vec![mode, map] }
+}
+
 /// What a request's answers are.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Expect {
@@ -118,7 +124,7 @@ impl ScpReader {
     /// Starts `plan` on `c`: its first request queued. `sps`: the machine's states a second.
     pub fn start(plan: ScpPlan, c: &mut Controller, sps: u64) -> Result<ScpReader, ScpFail> {
         let (request, expect, map) = match &plan {
-            ScpPlan::Live { mode, .. } => (obd_request(&[*mode, 0x00]), Expect::One(vec![mode + 0x40, 0x00]), Some(0x00)),
+            ScpPlan::Live { mode, .. } => (obd_request(&map_request(*mode, 0x00)), Expect::One(vec![mode + 0x40, 0x00]), Some(0x00)),
             ScpPlan::List { mode } => (obd_request(&[*mode]), Expect::Many, None),
             ScpPlan::Clear => (obd_request(&[0x04]), Expect::One(vec![0x44]), None),
             ScpPlan::Raw { request, wait } => (request.clone(), Expect::For(*wait), None),
@@ -218,8 +224,10 @@ impl ScpReader {
             return;
         };
         let head = mode + 0x40;
+        // Mode 02 answers carry the frame number after the PID (J1979 Table 29, PDF 17).
+        let skip = if mode == 2 { 3 } else { 2 };
         if let Some(map) = self.map {
-            let a = answers.iter().find(|s| s.data().len() >= 6 && s.data()[0] == head && s.data()[1] == map);
+            let a = answers.iter().find(|s| s.data().len() >= skip + 4 && s.data()[0] == head && s.data()[1] == map);
             let Some(a) = a else {
                 if map == 0 {
                     self.finished = Some(Err(ScpFail::NoMap));
@@ -227,11 +235,11 @@ impl ScpReader {
                 }
                 return self.begin_pids(c, mode, &pids, repeat);
             };
-            let bytes = &a.data()[2..6];
+            let bytes = &a.data()[skip..skip + 4];
             self.offered.extend(supported(map + 1, bytes).into_iter().filter(|p| p % 0x20 != 0));
             if bytes[3] & 1 == 1 && map < 0xE0 {
                 self.map = Some(map + 0x20);
-                let next = obd_request(&[mode, map + 0x20]);
+                let next = obd_request(&map_request(mode, map + 0x20));
                 if let Err(e) = self.send(c, next, Expect::One(vec![head, map + 0x20])) {
                     self.finished = Some(Err(e));
                 }
@@ -240,7 +248,6 @@ impl ScpReader {
             return self.begin_pids(c, mode, &pids, repeat);
         }
         let pid = self.to_read[self.next];
-        let skip = if mode == 2 { 3 } else { 2 };
         match answers.iter().find(|s| s.data().len() > skip && s.data()[0] == head && s.data()[1] == pid) {
             Some(a) => {
                 self.latest.insert(pid, PidAnswer { data: a.data()[skip..].to_vec(), at: a.at });

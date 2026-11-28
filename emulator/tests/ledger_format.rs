@@ -2263,22 +2263,28 @@ fn stored_codes_layout_and_format() {
     let caps = edit(text(), "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"obd\"]");
     let obd = |l: &StrategyLedger| l.profile.obd.clone().expect("obd");
     let g = obd(&parse(&caps).unwrap_or_else(|r| panic!("{r:?}")));
-    assert_eq!((g.layout, g.format, g.table.count, g.ram.count), (StoredLayout::Bits, CodeFormat::Decimal, 40, 5));
+    // BCD bytes, 37 of the table's 40 (A9L 0x70C4-0x70FA; code-descriptions.md section 4.1).
+    assert_eq!((g.layout, g.format, g.table.count, g.entries, g.ram.count), (StoredLayout::Bits, CodeFormat::Bcd, 40, 37, 5));
     let st = |extra: &str| edit(&caps, "stored_codes = \"ram.stored_codes\"\n", &format!("stored_codes = \"ram.stored_codes\"\n{extra}\n"));
     let records = st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }\nstored_record_bytes = { v = 1, label = \"FACT\", src = \"x\" }\nstored_mask = { v = 32, label = \"FACT\", src = \"x\" }");
-    refused(&records, "self_test.stored_codes", "at least 40 bytes below 0x10000 (one record for each of 40 entries)");
+    refused(&records, "self_test.stored_codes", "at least 37 bytes below 0x10000 (one record for each of 37 entries)");
     refused(&st("stored_layout = { v = \"records\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "both of them");
     refused(&st("stored_mask = { v = 1, label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "go with stored_layout \"records\"");
     refused(&st("stored_layout = { v = \"fifo\", label = \"FACT\", src = \"x\" }"), "self_test.stored_layout", "v is one of bits, records");
-    refused(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "self_test.code_table", "a word array with an address (code_format obd2)");
+    let fmt = "code_format  = { v = \"bcd\",";
+    let obd2 = edit(&caps, fmt, "code_format  = { v = \"obd2\",");
+    refused(&obd2, "self_test.code_table", "a word array with an address (code_format obd2)");
+    assert_eq!(obd(&parse(&edit(&caps, fmt, "code_format  = { v = \"decimal\",")).unwrap()).format, CodeFormat::Decimal, "a byte table may be decimal");
     // Checked without the capability too (Fable's V4f review): a ledger naming the two is held to them.
-    refused(&edit(&st("code_format = { v = \"obd2\", label = \"FACT\", src = \"x\" }"), "\"engine\", \"phase\", \"obd\"]", "\"engine\", \"phase\"]"), "self_test.code_table", "a word array");
+    refused(&edit(&obd2, "\"engine\", \"phase\", \"obd\"]", "\"engine\", \"phase\"]"), "self_test.code_table", "a word array");
     // stored_count: at most the table's entries; it bounds what is read.
-    refused(&st("stored_count = { v = 41, label = \"FACT\", src = \"x\" }"), "self_test.stored_count", "at most the table's 40 entries");
-    let few = obd(&parse(&st("stored_count = { v = 8, label = \"FACT\", src = \"x\" }")).unwrap_or_else(|r| panic!("{r:?}")));
+    let count = "stored_count = { v = 37,";
+    refused(&edit(&caps, count, "stored_count = { v = 41,"), "self_test.stored_count", "at most the table's 40 entries");
+    let few = obd(&parse(&edit(&caps, count, "stored_count = { v = 8,")).unwrap_or_else(|r| panic!("{r:?}")));
     assert_eq!(few.entries, 8);
     // The bits layout read on GUFB's own image: entry n at bit n % 8 of byte n / 8 (the order is
-    // provisional for GUFB: ledger-format §4.14), each the table's decimal code.
+    // provisional for GUFB: ledger-format §4.14), each the table's BCD code; entries past the 37
+    // the strategy scans are not read.
     if let Some(image) = common::a9l_image() {
         let mut cpu = eec_emu::machine_with_rom(&image).unwrap();
         let table: Vec<u8> = (0..40).map(|i| cpu.bus.peek8(0x7143 + i)).collect();
@@ -2286,10 +2292,8 @@ fn stored_codes_layout_and_format() {
         assert!(codes(&cpu).is_empty());
         cpu.bus.mem[0x07C4] = 0b0000_0001; // entry 0
         cpu.bus.mem[0x07C5] = 0b0000_0010; // entry 9
-        cpu.bus.mem[0x07C8] = 0b1000_0000; // entry 39
-        let want: Vec<(usize, String)> = [0usize, 9, 39].into_iter().filter(|&i| table[i] != 0 && table[i] != 255).map(|i| (i, table[i].to_string())).collect();
-        assert_eq!(codes(&cpu), want);
-        assert_eq!(want.len(), 3, "entries 0, 9 and 39 hold codes ({}, {}, {})", table[0], table[9], table[39]);
+        cpu.bus.mem[0x07C8] = 0b1000_0000; // entry 39, past the scan
+        assert_eq!(codes(&cpu), [(0, "51".to_string()), (9, "14".to_string())], "entries 0 and 9 hold 0x{:02X} and 0x{:02X}", table[0], table[9]);
     }
     // OBD-II words: the letter from bits 15-14, the first digit from bits 13-12.
     for (w, code) in [(0x0117, Some("P0117")), (0x9602, Some("B1602")), (0xD451, Some("U1451")), (0x4300, Some("C0300")), (0x1000, Some("P1000")), (0, None), (0xFFFF, None)] {
@@ -2298,6 +2302,8 @@ fn stored_codes_layout_and_format() {
     assert_eq!((CodeFormat::Decimal.code(81).as_deref(), CodeFormat::Decimal.code(0)), (Some("81"), None));
     // BCD words (ANY1, VET1, T4J1, ANTI): the hex digits read as the decimal code.
     assert_eq!((CodeFormat::Bcd.code(0x0112).as_deref(), CodeFormat::Bcd.code(0x0566).as_deref(), CodeFormat::Bcd.code(0)), (Some("112"), Some("566"), None));
+    // BCD bytes (A9L), and words or bytes with a digit above 9: not codes.
+    assert_eq!((CodeFormat::Bcd.code(0x51).as_deref(), CodeFormat::Bcd.code(0x8C), CodeFormat::Bcd.code(0xFF), CodeFormat::Bcd.code(0xFFFF)), (Some("51"), None, None, None));
 }
 
 /// V4a: `pats`, `obd` and `hlos` are capabilities, no longer reserved: each loads with what it

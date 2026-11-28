@@ -140,3 +140,6 @@ stored_layout       = { v = "records", label = "FACT", src = "research/05-hardwa
 stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md" }
 stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md CBR2: byte 0 bit 5 stored (the confirm routine 0:FA04 mirrors FTE1's 8:7A8D)" }
 code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/boards/eec-v/stored-codes-v4r.md: the table words are OBD-II codes (0x0117 = P0117)" }
+
+[codes]
+families = { v = ["ford-obd2", "sae-obd2-generic"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the code table holds OBD-II words; Ford's DTC definitions first (its P1/U1 codes and its wording of the generic ones), then SAE J2012's generic codes" }

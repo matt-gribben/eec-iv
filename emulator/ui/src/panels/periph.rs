@@ -144,9 +144,10 @@ impl EecApp {
         if fast.is_none() && slow.is_none() {
             panel = panel.child(note("None".into()));
         }
+        let text = |c: &str| self.machine.code_text(c);
         for (label, block) in CODE_CLASSES.into_iter().zip([fast, slow]) {
             if let Some(b) = block {
-                panel = panel.child(code_row(label, &b));
+                panel = panel.child(code_row(label, &b, &text));
             }
         }
         if let Some(t) = full_at {
@@ -174,12 +175,12 @@ impl EecApp {
             None => NO_VALUE.to_string(),
         };
         let about = glossary::with("codes.Stored", gate.err().filter(|_| has_rom).unwrap_or(""));
-        h_flex()
+        let list: Vec<String> = codes.iter().flatten().map(|c| c.code.clone()).collect();
+        v_flex()
             .id("codes-stored")
-            .gap_2()
             .when(codes.is_none(), |d| d.opacity(theme::DISABLED_ALPHA))
-            .child(div().w(px(CODE_LABEL_W)).flex_none().font_weight(FontWeight::SEMIBOLD).child("Stored"))
-            .child(div().flex_1().min_w_0().font_family(theme::mono()).child(text))
+            .child(h_flex().gap_2().child(div().w(px(CODE_LABEL_W)).flex_none().font_weight(FontWeight::SEMIBOLD).child("Stored")).child(div().flex_1().min_w_0().font_family(theme::mono()).child(text)))
+            .child(described(&list, &|c: &str| self.machine.code_text(c)))
             .tooltip(theme::tip(about))
     }
 
@@ -467,7 +468,29 @@ pub fn lso_role(b: u8, mil: Option<u8>) -> theme::Role {
 /// The code classes, in the order their rows show.
 pub const CODE_CLASSES: [&str; 2] = ["Fast", "Slow"];
 
-fn code_row(label: &'static str, b: &StoBlock) -> Div {
+/// Each code once, with its description where the strategy's `[codes]` gives one, under the row
+/// that lists it (owner, 2026-11-28: every code carries its human translation).
+fn described(codes: &[String], text: &dyn Fn(&str) -> Option<String>) -> Div {
+    let mut seen: Vec<&String> = Vec::new();
+    let mut col = v_flex().pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note));
+    for c in codes {
+        if seen.contains(&c) {
+            continue;
+        }
+        seen.push(c);
+        let mut line = h_flex().gap_2().child(div().w(px(CODE_TEXT_W)).flex_none().font_family(theme::mono()).child(c.clone()));
+        if let Some(t) = text(c) {
+            line = line.child(div().flex_1().min_w_0().child(t));
+        }
+        col = col.child(line);
+    }
+    col
+}
+
+/// The width of a code in its description line (P0340, five characters).
+const CODE_TEXT_W: f32 = 48.0;
+
+fn code_row(label: &'static str, b: &StoBlock, text: &dyn Fn(&str) -> Option<String>) -> Div {
     let (mut demand, mut memory) = b.split_at_separator();
     if b.class == PulseClass::Slow {
         // Slow codes are each sent twice.
@@ -494,6 +517,7 @@ fn code_row(label: &'static str, b: &StoBlock) -> Div {
                         .tooltip(theme::gloss("codes.codes")),
                 ),
         )
+        .child(described(&demand.iter().chain(&memory).map(|c| c.to_string()).collect::<Vec<_>>(), text))
         .child(div().id(ElementId::Name(format!("code-sent-{label}").into())).pl(px(CODE_LABEL_W + 8.0)).text_size(px(theme::tok().t_note)).font_family(theme::mono()).child(format!(
             "Sent {:.1}-{:.1} s, {} pulses",
             b.start, b.end, b.pulses

@@ -181,6 +181,10 @@ struct Image {
     /// capability, or an entry that does not resolve). Built at load; a failure does not fail
     /// the load.
     phase_profile: Result<PhaseProfile, String>,
+    /// The code descriptions its ledger's `[codes]` names (scan-tool plan §3.5): built at load; a
+    /// family file that does not load is kept as the error, and the others still serve.
+    codes: Arc<crate::codes::CodeBook>,
+    codes_errors: Vec<crate::codes::CodeFileError>,
 }
 
 impl Image {
@@ -857,7 +861,22 @@ impl Session {
             definition_withheld: withheld,
             located,
             phase_profile,
+            codes: Arc::default(),
+            codes_errors: Vec::new(),
         };
+        let mut image = image;
+        if let Some(l) = image.ledger.clone() {
+            let cwd = std::env::current_dir().unwrap_or_default();
+            let near = [std::path::Path::new(&l.source), cwd.as_path()];
+            let mut book = crate::codes::CodeBook { own: l.codes.own.iter().cloned().collect(), families: Vec::new() };
+            for f in &l.codes.families {
+                match crate::codes::CodeFamily::for_name(f, &near) {
+                    Ok(fam) => book.families.push(Arc::new(fam)),
+                    Err(e) => image.codes_errors.push(e),
+                }
+            }
+            image.codes = Arc::new(book);
+        }
         // A DCL strategy's board has its CART fitted from power-on, and its self-test line at the
         // level an open connector leaves it (scan-tool plan SC2a): a tool only plugs in.
         if let Ok(page) = image.dcl_fit(&cpu) {
@@ -1618,7 +1637,9 @@ impl Session {
                     ("start_s", b.start.into()),
                     ("end_s", b.end.into()),
                     ("pulses", b.pulses.into()),
-                    ("codes", b.codes.into()),
+                    ("codes", b.codes.clone().into()),
+                    // Each code's description, or null (the separator and unknown codes).
+                    ("texts", Value::List(b.codes.iter().map(|c| self.code_text(&c.to_string()).map(|t| t.text.to_string()).into()).collect())),
                 ])
             })
             .collect();
@@ -1630,8 +1651,33 @@ impl Session {
     // Gate: CONSUMERS[obd] "session stored_codes".
     fn stored_codes_cmd(&self) -> Result<Value, SessionError> {
         let codes = self.stored_codes().ok_or(SessionError::Lacks { what: "stored_codes", cap: Capability::Obd })?;
-        let list = codes.into_iter().map(|c| map([("index", c.index.into()), ("code", c.code.into())])).collect();
+        let list = codes
+            .into_iter()
+            .map(|c| {
+                let text = self.code_text(&c.code).map(|t| t.text.to_string());
+                map([("index", c.index.into()), ("code", c.code.into()), ("text", text.into())])
+            })
+            .collect();
         Ok(map([("codes", Value::List(list))]))
+    }
+
+    /// The human description of `code` (written as the strategy's codes are: `112`, `P0340`) from
+    /// its ledger's `[codes]`: its own entry, else its families in order. `None` where no source
+    /// gives one (the code shows bare).
+    pub fn code_text(&self, code: &str) -> Option<crate::codes::CodeText> {
+        self.image()?.codes.text(code).cloned()
+    }
+
+    /// Family files the ledger names that did not load.
+    pub fn code_file_errors(&self) -> &[crate::codes::CodeFileError] {
+        self.image().map_or(&[], |i| &i.codes_errors)
+    }
+
+    /// Every code the strategy's code table holds (`[self_test] code_table`, read from the image),
+    /// stored or not; `None` where the ledger names no table.
+    pub fn code_table(&self) -> Option<Vec<crate::ledger::StoredCode>> {
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        Some(image.ledger.as_ref()?.profile.code_table.as_ref()?.table_codes(&state.cpu))
     }
 
     /// The codes the strategy keeps in RAM, read through its ledger's `[self_test]` code table;

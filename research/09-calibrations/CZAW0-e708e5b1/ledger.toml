@@ -3848,3 +3848,9 @@ chain = [
 [profile]
 capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]
 kam          = { v = ["0x0728..0x08FF"], label = "FACT", src = "t4j1-definition/profile-trace.md section 9: the reset clears 0x0016-0x0727 (0x203E-0x204B) and nothing above it; RAM ends at 0x08FF; tests/ledger_t4j1.rs t4j1_key_cycle_keeps_kam: the KAM signature 0x07DC, 0x07DD and 0x0858 survives a key cycle with no KAM fault" }
+
+[codes]
+families = { v = ["ford-eec-iv-3digit"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md sections 3 and 4: the strategy keeps three-digit codes (BCD words) and sends them as flash codes; the family is Ford's 1994-95 US code text" }
+
+[codes.text]
+"562" = { v = "Auxiliary electro-drive fan circuit failure", label = "INFERENCE", src = "the ATRA chart 562; T4J1's 562 is Re8.6 on DCO 3 during KOEO (t4j1-definition/profile-trace.md section 14.2). research/06-diagnostics/code-descriptions.md section 8" }
