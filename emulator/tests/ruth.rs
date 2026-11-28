@@ -182,6 +182,40 @@ fn ruth_reads_road_speed_and_cuts_fuel_on_the_overrun() {
     assert!(!st.stalled() && st.num("rpm") > 700.0 && (0.9..1.1).contains(&st.lambda()), "{:?}", st.0);
 }
 
+/// RUTH full build R4 (r2-io-monitors.md section 3.1): with `[machine] device_select` the device
+/// at 0x0C82 has RUTH's channels: 0-4 the driver bytes R9B-R9F under selects FE FD FB F7 7F, 6 and
+/// 7 the EGR and idle-air duties under select DF. At a warm idle each `dev` signal of the ledger
+/// reads what RUTH wrote: the idle-air duty is R9A / 255, and every bit signal is its driver
+/// byte's bit (the driver bytes are within each channel's mask, 1:7CB8).
+#[test]
+fn ruth_drives_its_device_outputs() {
+    use eec_emu::ledger::{Pin, PinReading};
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\n".into()), max_seconds: Some(60.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"));
+    let l = common::library().ledgers.iter().find(|l| l.strategy == "ATAFF").expect("RUTH's ledger").clone();
+    let bus = &s.cpu().unwrap().bus;
+    let mut seen = 0;
+    for sig in l.signals.iter() {
+        match sig.pin {
+            Pin::Dev { ch, .. } => {
+                let byte = bus.peek8([0x99, 0x9A][usize::from(ch - 6)]);
+                assert_eq!(sig.pin.reading(bus), PinReading::Duty(f64::from(byte) / 255.0), "{}", sig.name);
+                seen += 1;
+            }
+            Pin::DevBit { ch, bit, .. } => {
+                let byte = bus.peek8(0x9B + u16::from(ch));
+                assert_eq!(sig.pin.reading(bus), PinReading::Level(byte >> bit & 1 == 1), "{} (byte {byte:02X})", sig.name);
+                seen += 1;
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(seen, 10, "the isc and egr duties and eight bit outputs");
+    assert!(bus.peek8(0x9A) > 0 && l.signal("isc").unwrap().pin.reading(bus) != PinReading::Duty(0.0), "the idle air is driven on channel 7");
+}
+
 /// A reset rebuilds the machine as a load builds it: RAM as at a first power-up (`[machine]
 /// power_on_ram`, so RUTH fills its own adaptive tables 0x0B00-0x0BAB, r3-fuel-scaling.md section
 /// 5) and the ledger's frequency capture (road speed at 0x0C18). Without them a reset left the
