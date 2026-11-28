@@ -2046,7 +2046,7 @@ impl EngineSim {
     fn schedule_crank(&mut self, cpu: &mut Cpu, now: u64, end: u64) {
         let shape = self.ignition.shape(self.ctl.signature_pip);
         let g = &self.cfg.geometry;
-        let cid_hsi = self.cfg.ledger.engine().cid_hsi;
+        let cid_hsi = self.profile().cid_hsi;
         self.ign_out.edges.clear();
         self.ign_out.sparks.clear();
         self.cid_buf.clear();
@@ -2149,7 +2149,7 @@ impl EngineSim {
         // not charged as fuel.
         let hlos = cpu.bus.duce().is_some_and(|d| d.hlos_active());
         let (dead, isc_pin, evr_pin, boost_pin, am_pair) = {
-            let prof = self.cfg.ledger.engine();
+            let prof = self.profile();
             let isc_pin = match prof.isc_hlos {
                 Some(p) if hlos => p,
                 _ => prof.isc,
