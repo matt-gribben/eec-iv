@@ -203,10 +203,22 @@ golden). That is a step of its own, with its own list of moved tests.
   fetched: "229 horsepower at 4,800 rpm and 293 pound-feet of torque at its peak"), not used.
 - **Ford's idle vacuum page** (1994 Mustang workshop manual 03-00) could not be re-read: 403.
 
-## 6. Tests
+## 6. Checks: what has run and what has not
 
-No number in a definition changed, so nothing moved. The full suite, clippy and the EEC-IV
-regression were run on the commit that carries this note; the commit message has the result.
+State at the commit that carries this section (2026-11-28; the session was near its usage limit).
+
+| Check | State |
+|---|---|
+| The four engine files parse as TOML and every `src` string is free of stray quotes | run by the edit script, passed |
+| `git diff` of the four files: only `src`, `[sources]` and two `ratings` citations of the 4.6 changed; no `v =` changed | read, true |
+| `cargo test --release -j 4 --workspace --no-fail-fast` (includes the EEC-IV regression) | **NOT RUN to an end**: the release build of a fresh worktree was still compiling |
+| `cargo clippy --release --workspace --all-targets -- -D warnings` | **NOT RUN** (queued behind the tests) |
+
+Expected, not shown: no number in a definition changed, so no test or golden should move. One
+thing to look at when the suite runs: a test that compares a `src` text or a `[sources]` key of
+these four files (none was found by `grep` in `tests/defs_files.rs`, which checks labels and
+values). No Rust was touched, so clippy has nothing new to read. Whoever merges this runs both
+commands first; if they pass, replace this table with the result.
 
 ## 7. Open
 
