@@ -1266,7 +1266,12 @@ strategy's own listing, not a choice. Keys of an item:
       1,000-1,000,000 bits per second; default 41,600). The machine's map must have the companion
       window. Without the section the window stays silent (reads 0x00), as before, and the
       strategy's probe of the chip fails. With it the probe passes and the strategy unmasks the
-      interrupt itself. An EEC-IV catalogue entry refuses it;
+      interrupt itself. An EEC-IV catalogue entry refuses it. With the section the session can
+      put a tester on the bus: `scp_request` (a diagnostic mode and its arguments to a function
+      or a node address; the response lists the frames the strategy sent the tester),
+      `scp_frames` (the bus as a monitor lists it) and the routine steps `tester`, `scan` and
+      `expect scan`; the addresses and modes are the request's, no ledger key names them
+      (r3-obd-runs.md);
     - `device_select` (automatics T2): device data words whose channel a select register picks,
       `v` an array (1-8) of `"0xHHHH select 0xHHHH codes 0xNN ..."`: the even data word, the
       select register (both in a `device` window of the machine's map) and each channel's select

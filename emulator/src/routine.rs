@@ -1642,6 +1642,35 @@ mod tests {
 
     /// Automatics T8: an automatic's lever and its rollers.
     #[test]
+    fn parses_the_tester_steps() {
+        use crate::scp::Target;
+        let r = parse("tester F5 listen 6B 0x93\nscan functional 6A 01 0c\nscan physical 10 31 81\nexpect scan 7F 31\nexpect scan none\n").unwrap();
+        let actions: Vec<Action> = r.steps.into_iter().map(|s| s.action).collect();
+        assert_eq!(
+            actions,
+            [
+                Action::Tester { source: 0xF5, listen: vec![0x6B, 0x93] },
+                Action::Scan { target: Target::Functional(0x6A), data: vec![0x01, 0x0C] },
+                Action::Scan { target: Target::Physical(0x10), data: vec![0x31, 0x81] },
+                Action::ExpectScan(Some(vec![0x7F, 0x31])),
+                Action::ExpectScan(None),
+            ]
+        );
+        assert!(!parse("scan physical 10 13\nexpect scan 53\n").unwrap().needs_engine());
+        for bad in ["scan functional 6A", "scan node 10 13", "scan physical 10 1 2 3 4 5 6 7 8 9", "scan physical 100 13", "tester", "tester F1 hear 6B", "expect scan", "expect scan zz"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_host_without_a_bus_fails_a_scan() {
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("scan physical 10 13\nexpect scan none\n").unwrap());
+        run.poll(&mut host);
+        assert_eq!((run.passed, run.failed), (0, 2), "{:?}", run.log);
+    }
+
+    #[test]
     fn parses_lever_and_hold_speed() {
         let r = parse("lever OD\nhold-speed 40\nhold-speed off\nlever 2\n").unwrap();
         let actions: Vec<_> = r.steps.iter().map(|s| s.action.clone()).collect();

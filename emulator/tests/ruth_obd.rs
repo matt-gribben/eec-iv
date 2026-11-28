@@ -137,6 +137,19 @@ fn stored_cam_fault(s: &mut Session) {
     wait_for(s, 90.0, "P0340 stored", |s| word(s, P0340_RECORD) & RECORD_STORED != 0);
 }
 
+///  repeated until RUTH's stored count stands across it; the reading and the count.
+fn steady<T>(s: &mut Session, read: impl Fn(&mut Session) -> T) -> (T, u8) {
+    for _ in 0..60 {
+        let before = byte(s, STORED_COUNT);
+        let got = read(s);
+        if byte(s, STORED_COUNT) == before && byte(s, 0x1558) & 0x7F == before {
+            return (got, before);
+        }
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+    }
+    panic!("the stored count never stood");
+}
+
 #[test]
 fn mode_01_gives_live_data_and_ignores_a_pid_it_does_not_have() {
     let Some(mut s) = ruth() else { return };
@@ -161,22 +174,16 @@ fn mode_01_gives_live_data_and_ignores_a_pid_it_does_not_have() {
 fn a_scan_tool_reads_the_stored_code_after_a_fault_and_a_key_cycle() {
     let Some(mut s) = ruth() else { return };
     stored_cam_fault(&mut s);
-    // The other faults of this start store in the same seconds: wait until RUTH's count has
-    // stood for two seconds and its PID 01 copy (0x1558) agrees, then read.
-    for _ in 0..30 {
-        let before = byte(&s, STORED_COUNT);
-        s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
-        if byte(&s, STORED_COUNT) == before && byte(&s, 0x1558) & 0x7F == before {
-            break;
-        }
-    }
-    let stored = codes(&obd(&mut s, &[0x03]), 0x43);
+    // The other faults of this start store in the same seconds, each when its own test has
+    // run: a reading counts when RUTH's count (and its PID 01 copy, 0x1558) is the same before
+    // and after it.
+    let (stored, count) = steady(&mut s, |s| codes(&obd(s, &[0x03]), 0x43));
     assert!(stored.contains(&P0340), "mode 03 lists P0340: {stored:04X?}");
-    assert_eq!(stored.len(), usize::from(byte(&s, STORED_COUNT)), "as many codes as RUTH counts stored: {stored:04X?}");
+    assert_eq!(stored.len(), usize::from(count), "as many codes as RUTH counts stored: {stored:04X?}");
     assert!(!codes(&obd(&mut s, &[0x07]), 0x47).contains(&P0340), "a stored code is no longer pending");
     // PID 01: the count in bits 0-6 of the first byte (0x1558, 8:777F-8:7789).
-    let answer = obd(&mut s, &[0x01, 0x01]);
-    assert_eq!(answer.first().map(|f| (f[..2].to_vec(), f[2] & 0x7F)), Some((vec![0x41, 0x01], byte(&s, STORED_COUNT))), "{answer:02X?}");
+    let (answer, count) = steady(&mut s, |s| obd(s, &[0x01, 0x01]));
+    assert_eq!(answer.first().map(|f| (f[..2].to_vec(), f[2] & 0x7F)), Some((vec![0x41, 0x01], count)), "{answer:02X?}");
     // The physical mode 0x13 lists every code, answered to the tester that asked.
     assert!(codes(&physical(&mut s, &[0x13]), 0x53).contains(&P0340));
 }
