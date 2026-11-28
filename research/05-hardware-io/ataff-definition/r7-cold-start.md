@@ -45,6 +45,14 @@ of idling), and the thermostat (92 / 106 °C, the manual) then holds it at 93 °
   share is UNKNOWN; a lumped engine-coolant-oil model of a production engine put 77 % of the heat
   capacity in the block and 13 % in the coolant (Chalmers master's thesis, "Modelisation of the
   engine coolant warming-up behavior", section 3.8, publications.lib.chalmers.se record 152895).
+- In real time (the routine runs at 10x): ANTI 43 minutes and RUTH 34 from -7 to 80 °C; from a
+  20 °C start to about 88 °C (runs) ANTI about 32 minutes, RUTH 28, A9L 14. The owner's estimate for
+  a Cosworth YB idling to 88 °C is about 10 minutes (an estimate, not a measurement): if near, the
+  plant is about three times slow on the small engines, which points at the single lumped mass
+  (with the thermostat shut a real engine heats the coolant in the head and block jackets ahead of
+  the bulk metal, and the sensor reads that coolant) and at the heat share at idle, not at the
+  strategies (ANTI idles at 865 rpm on 12 kg/h). To reach 88 °C in 10 minutes on the plant's 3 kW
+  the effective capacity would be about 26 kJ/K. R11 (b).
 - How long a real Duratec takes to reach 80 °C idling from -7 °C was not found measured; the web
   gives only unmeasured figures (10-15 minutes). So the plant's absolute warm-up time is
   unvalidated for every engine.
