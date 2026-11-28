@@ -396,7 +396,7 @@ Keep-alive memory lost is R58 bit 7 (`ATAFF-v4r.md`); the sensor-fault byte is R
 | E4 step | RUTH | Fit |
 |---|---|---|
 | Self-test (`koeo`, `koer`) | no STI; a test mode over the diagnostic link (R60 bit 1) | not mapped here: the OBD group's |
-| Power-up (`putmr` below `tkyon2`) | no counterpart traced | UNKNOWN; role missing (section 8) |
+| Power-up (`putmr` below `tkyon2`) | no counterpart traced | UNKNOWN; role missing (section 8). Settled in R7 (`r7-phases.md`): the power-up timer 0x16CA against 1:4868 = 0x71, A9L's TKYON2 shape |
 | Prime, key-on (`cranking`, `no_pip`, `pump`, `putmr` below `pump_timeout`) | R5F bit 7; RPM word 0 or 0x16C6 past 0.8 s; 0x02E9 bit 7; 0x16C6 below 1.0 s | FACT. RUTH tests one timer for both, so `putmr` and `tslpip` are the same entry |
 | Clear flood (`wot` in crank) | nearest bit is R54 bit 0 | INFERENCE: R54 bit 0 sets at TP 0x8980, the fuel stops at 0x9600; between them the phase would read clear-flood while RUTH still fuels (section 8) |
 | Crank, underspeed | R5F bits 7 and 2 | FACT |

@@ -302,6 +302,9 @@ pub struct ExpanderView {
 pub enum MilLamp {
     /// The LSO bit the self-test profile names.
     Bit(u8),
+    /// The lamp on another output the module drives (`Profile::mil`: a device bit, a port bit),
+    /// with the self-test or the stored codes.
+    Pin(eec_emu::ledger::Pin),
     /// No self-test profile: the lamp is off, with this reason.
     Gated(&'static str),
     /// A self-test profile that names no lamp ([`gates::NO_LAMP`]): off and disabled.

@@ -538,15 +538,15 @@ fn routines_any1_key_start() {
     routine_on_any1("key-start.routine", 4, &[15, 16]);
 }
 
-/// The engine starts at −7 °C by the key, the phase waits pass (warm-up, then closed loop), and
-/// only L16 `expect phases crank after-start warm-up closed-loop` fails, for the missing
-/// after-start phase (as [`routines_any1_key_start`]). The phases seen: crank, underspeed, warm-up,
+/// The engine starts at −7 °C by the key, the wait for the closed loop passes, and only L14
+/// `expect phases crank after-start closed-loop` fails (the routine's strategy-neutral form since RUTH R7 (`r7-phases.md` section 4: no warm-up wait, L14 `expect phases crank after-start closed-loop`); it was L16 with
+/// warm-up), for the missing after-start phase (as [`routines_any1_key_start`]). The phases seen: crank, underspeed, warm-up,
 /// open loop, closed loop. The open loop is a moment between the two: Wrmego is set (0x7215)
 /// before the chain's next pass clears R98.2 (0x7323), and a sample there reads open loop
 /// with every chain item passing (reason other).
 #[test]
 fn routines_any1_cold_start_key() {
-    routine_on_any1("cold-start-key.routine", 3, &[16]);
+    routine_on_any1("cold-start-key.routine", 2, &[14]);
 }
 
 /// Every check passes: cranked at wide-open throttle, ANY1 shows Clear flood (its WOT flag set

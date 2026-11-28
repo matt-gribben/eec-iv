@@ -285,7 +285,7 @@ impl Instruments {
             engine,
             blend,
             // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-            mil: m.mil_bit().filter(|_| cpu.is_some()).map(|b| m.lso_lit(self.lamp_since) >> b & 1 == 1),
+            mil: m.mil_lit(self.lamp_since).filter(|_| cpu.is_some()),
             lamp_off: {
                 let no_lamp = m.mil_lamp() == crate::machine::MilLamp::NoLamp;
                 // Gate: CONSUMERS[dashboard] "ui Dashboard": a role is missing only where the

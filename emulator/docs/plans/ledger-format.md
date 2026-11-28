@@ -915,7 +915,7 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 | `sto` | `signal.<id>` on an `lso` or `hso` pin (F10); a `port_out` pin is refused ("self_test.sto on a port_out pin: no change record to decode from"): nothing records port writes | yes | `"signal.sto"` |
 | `sti` | `signal.<id>` on an `hsi` pin (grounded = level 0), or on an `ad` pin with `sti_grounded_counts` (VET1: STI read on ad11, the EGO1 channel) | yes | `"signal.sti"` |
 | `sti_grounded_counts` | field, integer 0-1023: the counts the `ad` STI line reads grounded; grounding holds the channel there over the plant (`Periph::ad_hold`), opening lets it go. Required with an `ad` STI, refused with an `hsi` one | with an `ad` STI | (absent) |
-| `mil` | `signal.<id>` on an `lso` pin | optional (lamp drawn when present) | `"signal.sto"` |
+| `mil` | `signal.<id>` on an output pin (`lso`, `bidi`, `hso`, `port_out`, `dco`, `dev`, `reg`) | optional (lamp drawn when present, with `self_test` or `obd`) | `"signal.sto"`; RUTH `"signal.mil"` (a device bit) |
 | `code_table` | `scalar.<id>`: an array with an address, bytes (decimal codes) or words (`code_format = "obd2"`) | with `obd` | `"scalar.code_table"` |
 | `stored_codes` | `ram.<id>`: a byte or word array covering every table entry (a bit or a record each) | with `obd` | `"ram.stored_codes"` |
 | `stored_layout` | field, `v` = `"bits"` or `"records"` (EEC-V V4f) | optional (absent: `"bits"`, entry n at bit n % 8 of byte n / 8; that order is provisional, GUFB's bit order not being traced) | absent. FTE1, CBR2, NGIC9: `"records"` |
@@ -939,6 +939,10 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 - `fast_digit_order` applies to three-digit codes in fast blocks only (`sto::decode_ordered`);
   slow blocks and the one-pulse separator are as sent.
 - Without `mil` the lamp is drawn disabled in the UI ("No lamp output for this strategy").
+- `mil` is read with either capability (RUTH R8): the self-test's lamp, or a stored-code-only
+  strategy's (`Profile::mil`). An LSO lamp lights for a pulse since the last frame (the STO strategies
+  flash it); any other output as the module drives it now. It was an `lso` pin under `self_test`
+  only until RUTH R8.
 - A per-ledger override is not part of 4a. It is added when a strategy is found to differ.
 
 ### 4.15 `[bench]` (Form B fields and mapping lines): the KOEO bench models
@@ -1149,7 +1153,8 @@ its bits became predicates) and 6 optional
   the pass can read it clear. ANY1 does this at 0x7323 and 0x7386.
 - `tkyon2`, `chkair` and `ectcnt` (RUTH R4): a power-up delay (without it there is no power-up
   phase), a thermactor air flag (without it the warm-up checklist has no air item) and a
-  counter nothing reads beyond the profile. RUTH has none traced (`r3-closed-loop.md` section 8).
+  counter nothing reads beyond the profile. RUTH has `tkyon2` (1:4868 against the power-up timer
+  0x16CA) and `ectcnt` (0x14CE), traced in R7 (`r7-phases.md`); it has no air flag.
 - `egosss` and `egocl1`, the EGO switch count the warm-up latch needs and its limit. They come
   together; either one alone is refused ("phase needs phase.egosss and phase.egocl1 together").
   Without them `PhaseProfile.ego` is `None`: the warm-up latch counts no switches, and the UI's
@@ -1197,7 +1202,13 @@ probe; widths from the same plan):
 chain's test forms (`need`, `clear`, or `a`, `cmp`, `b`, and an optional `when` or `unless`),
 each named by `test` instead of `reason`: `koeo` and `koer` (the self-test phases), `no_pip` (no
 PIP yet: the key-on and prime phases), `stalling`, `closed_throttle` and `wide_open` (the region;
-part throttle otherwise). Several items with one name hold when any does (A9L's `no_pip` is Rpmx4
+part throttle otherwise), and `after_start` (optional, RUTH R7): the strategy's own after-start
+state. With one or more `after_start` items the reader shows after-start (step 9) while any of
+them holds; `after_start_left_s` is still the table's end where `fn018` and `startup_table` give
+one, else none. Without an item, after-start is Atmr1 below the first time the curve reaches an
+all-zero row of `startup_table`, as before; a strategy whose table has no such row (RUTH, ANY1,
+VET1, ANTI) then never shows after-start. RUTH's two items are its after-start path select
+(9:7972-9:7978: the path runs while R69 bit 5 or R56 bit 2 is clear). Several items with one name hold when any does (A9L's `no_pip` is Rpmx4
 0, or no PIP within Vpiptm); a name with no item never holds. The reader keeps the phase order of
 §3.2; the strategy-specific tests (A9L's VIP bits 6 and 5, the sign of Apt) are the ledger's.
 
@@ -1664,7 +1675,7 @@ the related search) is what the UI and the definition helpers below still call. 
 | `engine` | `bench`, `dashboard`; `[plant]`, `[plant.inputs]` and `[plant.ignition]`, every key but the optional ones (`injector_cylinders`, with one entry per injector when present; `maf_zero_flow_counts`; `tar_counts` and `sccs_counts`, each exactly with its signal; `nds_neutral_counts` and `nds_in_gear_counts`, exactly with signal `nds`; `selector`, `edis_from`, `idm_inverted`); signals `pip`, `idm`, `vss`, `bp` on `hsi` pins; the spark signal `output` names (by name or alias) on an `hso` pin; `inj1`… on `hso` pins; `isc` on an `lso`, `hso` or `dco` pin; `evr` on an `lso` or `dco` pin; `am1` and `am2` (both or neither) on `lso`, `bidi` or `port_out` pins; `vcal`, `vpwr`, `maf`, `tp`, `ect`, `act`, `ego1`, `evp` (and `tar`, `sccs`, `ego2`, `nds` when present) on `ad` pins; every `driven_*` signal; functions with roles `maf.curve`, `thermistor.curve` and `injectors.dead_time`, each with at least two `reference` pairs whose X falls strictly (the plant inverts the curves by scanning them that way); `[plant.ignition] pips_per_cycle` naming a byte scalar with an address, and `selector` (optional) likewise with `edis_from`, when either is present | session `plant engine` (the gate). The `engine` command and `ignition_status` keep today's "the plant is not the engine" check first (`session.rs:1286-1287`; pinned by `src/session.rs:2123`), and then read the profile through the engine's own `cfg.ledger`. `EngineSim::for_ledger`; UI Vehicle: Engine, Start, and routine Run when `needs_engine()` | refused / disabled | `No engine profile for this strategy` |
 | `phase` | `[phase]` with every required role of §4.17 (the optional `clflg`, and `egosss` with `egocl1`, when present) and its `chain`, each target of the right kind | `PhaseProfile::from_ledger`, and through it session `phase`, `RoutineHost::phase` (routine `expect phase`, `wait until phase`, `expect phases` and the phase signals, every host) and the UI phase strip (Vehicle tab, dashboard, status bar; site "ui phase strip") | estimated, not disabled: the phase comes from the engine plant or the module's power alone (`source` `plant` or `power`, `estimated:true`) | `Estimated` on the strip |
 | `pats` | `[profile.pats]` (§4.12): a `route`; `immobilised` for `state`, `switch` and `module`; `switch` and `off` for `switch`; `query`, `ok` and `[machine.scp]` for `module`; `[machine] pats_state` exactly for `state` | V4d: the route, the PATS lamp and the key's transponder input | no route applied | `No immobiliser profile for this strategy` |
-| `obd` | `[self_test] code_table` and `stored_codes` (with `stored_layout`, `code_format`; §4.14) | V4f: session `stored_codes` (eec-bench too) and the Codes section's Stored row; not the self-test profile: an EEC-V strategy declares it without one | no Stored row, `stored_codes` refused | `No stored-code table for this strategy` |
+| `obd` | `[self_test] code_table` and `stored_codes` (with `stored_layout`, `code_format`; §4.14) | V4f: session `stored_codes` (eec-bench too) and the Codes section's Stored row; the CHECK ENGINE lamp where `mil` names one (RUTH R8); not the self-test profile: an EEC-V strategy declares it without one | no Stored row, `stored_codes` refused | `No stored-code table for this strategy` |
 | `hlos` | the DUCE and HLOS window in the machine's map (the default map has it; an `mmio` map must keep it) | V4e: the HLOS lamps (Vehicle header and Dashboard) and the "HLOS writes stopped" fault (session `stop_hlos_writes`, routine `fault hlos-writes on|off`, eec-bench, the Vehicle switch). The plant's limp-home idle and pulse width are the DUCE's own and need no capability | no HLOS lamp, no fault | `No limp-home profile for this strategy` |
 | `dcl` | `[dcl]` with every required key of §4.19, each FACT or INFERENCE; `go_cart_ccr` selecting CART mode at `cart_baud` with the reset and interrupt bits | session `dcl_attach`, `dcl_detach`, `dcl_handshake`, `dcl_send`, `dcl_command`, `dcl_baud`, `dcl_pids`, `dcl_faults`, `dcl_koeo`, `dcl_frames` ([`dcl.md`](./dcl.md) §5) | refused | `No DCL profile for this strategy` |
 

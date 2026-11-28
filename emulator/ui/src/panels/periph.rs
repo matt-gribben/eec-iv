@@ -201,6 +201,18 @@ impl EecApp {
                         .into_any_element(),
                 )
             }
+            // The lamp on another output (a device bit): lit as the module drives it now.
+            MilLamp::Pin(_) => {
+                let on = self.machine.mil_lit(self.lamp_since).unwrap_or(false);
+                Some(
+                    div()
+                        .id("mil")
+                        .py_1()
+                        .child(theme::indicator_sized("MIL", on, theme::Role::Warn, theme::MIL_DOT))
+                        .tooltip(theme::tip(glossary::with("status.MIL", &self.machine.mil_about().unwrap_or_default())))
+                        .into_any_element(),
+                )
+            }
             // Without a self-test profile the lamp shows NO_VALUE, with the gate's tooltip.
             MilLamp::Gated(tip) => Some(
                 h_flex()

@@ -880,10 +880,11 @@ fn routines_t4j1_key_start() {
     routine_on_t4j1("key-start.routine", 5, &[]);
 }
 
-/// Every check passes: crank, after-start, warm-up, closed loop.
+/// Every check passes: crank, after-start, warm-up, closed loop (the routine's strategy-neutral form since RUTH R7 (`r7-phases.md` section 4: no warm-up wait, L14 `expect phases crank after-start closed-loop`); the warm-up
+/// is no longer a check).
 #[test]
 fn routines_t4j1_cold_start_key() {
-    routine_on_t4j1("cold-start-key.routine", 4, &[]);
+    routine_on_t4j1("cold-start-key.routine", 3, &[]);
 }
 
 /// Every check passes: cranked at wide-open throttle, T4J1 shows Clear flood and does not start.

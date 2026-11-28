@@ -2680,6 +2680,38 @@ fn ruth_runs_on_its_engine_in_the_ui() {
     }
 }
 
+/// RUTH R8: a stored-code-only strategy's CHECK ENGINE lamp on a device bit (`self_test.mil` =
+/// `signal.mil`, `dev:0x0C82.0.3`, R9B bit 3 under select FE). RUTH has no self-test profile (no
+/// STO or STI), so the lamp is shown under `obd`. The bulb check lights it at key-on with the
+/// engine stopped (8:7742-8:77CF) and it goes out once the engine runs with no fault.
+#[test]
+fn ruths_check_engine_lamp_follows_its_device_bit() {
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    assert!(m.gate(Control::Codes).is_err() && m.gate(Control::Obd).is_ok());
+    assert_eq!(m.mil_lamp(), MilLamp::Pin(Pin::DevBit { addr: 0x0C82, ch: 0, bit: 3 }));
+    assert_eq!(m.mil_about().as_deref(), Some("MIL (dev:0x0C82.0.3)"));
+    m.break_on.watchdog = false;
+    let slice = m.states_per_second() / 50;
+    for _ in 0..(2 * 50) {
+        m.run(slice, u64::MAX, || false);
+    }
+    assert_eq!(m.mil_lit(m.lamp_clock()), Some(true), "the bulb check, key on and the engine stopped");
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    for _ in 0..(15 * 50) {
+        m.run(slice, u64::MAX, || false);
+    }
+    assert!(m.engine().is_some_and(|e| !e.state.stalled && e.state.rpm > 600.0));
+    assert_eq!(m.mil_lit(m.lamp_clock()), Some(false), "out at a warm idle with no fault");
+}
+
 /// Boost B2: T4J1's Engine panel on its supercharged engine, hot, held at 3000 rpm at full
 /// throttle: MAP above ambient in kPa, the Boost rows with values (boost above 40 kPa, the blower
 /// at 2.5 × the crank, the bypass shut, the charge-air temperature), and the boost solenoid

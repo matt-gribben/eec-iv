@@ -9,9 +9,7 @@ key on
 wait 2
 key start
 expect running
-wait until phase warm-up timeout 120
-expect phase warm-up
 wait until phase closed-loop timeout 180
 expect closed-loop
-expect phases crank after-start warm-up closed-loop
+expect phases crank after-start closed-loop
 warmup 1

@@ -697,6 +697,26 @@ impl PhaseProfile {
         })
     }
 
+    /// Whether the profile states the strategy's own after-start test (`[phase] predicates` items
+    /// named `after_start`).
+    pub fn has_after_start_test(&self) -> bool {
+        self.predicates.iter().any(|(n, ..)| *n == "after_start")
+    }
+
+    /// After-start now, at Atmr1 `atmr1` (seconds): `Some(left)` while it lasts, `left` the
+    /// seconds of enrichment the table still gives where [`PhaseProfile::after_start_end`] finds an
+    /// end. With `after_start` predicate items the strategy's own test decides (a strategy whose
+    /// after-start table never reaches an all-zero row, or whose after-start path ends on a
+    /// condition, not a time); without them, Atmr1 below the table's end, as before.
+    pub fn after_start(&self, cpu: &Cpu, atmr1: f64) -> Option<Option<f64>> {
+        let left = self.after_start_end(cpu).filter(|end| atmr1 < *end).map(|end| end - atmr1);
+        if self.has_after_start_test() {
+            self.holds("after_start", cpu).then_some(left)
+        } else {
+            left.map(Some)
+        }
+    }
+
     /// The warm-up band and its timers (Check_Timers), the EGO count, and each chain item.
     fn gate(&self, cpu: &Cpu) -> ClosedLoopGate {
         let tcstrt = self.tcstrt.raw(cpu);
@@ -821,7 +841,8 @@ impl PhaseReadout {
 /// 1. unpowered; 2. no profile: the plant fallback; 3. self-test; 4. power-up; 5. cranking:
 ///    prime or key-on while no PIP comes (Rpmx4 0, or Tslpip past Vpiptm), else clear flood or
 ///    crank; 6. underspeed; 7. stalling; 8. closed loop;
-///    9. after-start; 10. warm-up (the EGO latch is unset); 11. warm-up while the chain's
+///    9. after-start (the profile's `after_start` test, else the table's end); 10. warm-up (the
+///    EGO latch is unset); 11. warm-up while the chain's
 ///    `warm_up` item fails, else open loop with the first failing item's reason.
 pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plant: Option<&EngineSim>) -> PhaseReadout {
     let source = match (profile, plant) {
@@ -925,8 +946,8 @@ pub fn read(profile: Option<&PhaseProfile>, cpu: &Cpu, power: &ModulePower, plan
         });
         if closed {
             StartPhase::ClosedLoop
-        } else if let Some(end) = p.after_start_end(cpu).filter(|end| atmr1 < *end) {
-            r.after_start_left_s = Some(end - atmr1);
+        } else if let Some(left) = p.after_start(cpu, atmr1) {
+            r.after_start_left_s = left;
             StartPhase::AfterStart
         } else if !p.wrmego.read(cpu) || warm_up_failing {
             StartPhase::WarmUp
@@ -1334,6 +1355,37 @@ mod tests {
         assert_eq!(read(&cpu).phase, StartPhase::SelfTestKoeo);
         cpu.bus.mem[0x0314] = 1 << 5;
         assert_eq!(read(&cpu).phase, StartPhase::SelfTestKoer);
+    }
+
+    /// `after_start` predicates decide after-start when the profile has them (a strategy whose
+    /// after-start path ends on flags, with a table that has no all-zero row): after-start while
+    /// any item holds, warm-up once none does; closed loop still comes first. Without items, no
+    /// table, no after-start (the scratch profile has no curve).
+    #[test]
+    fn after_start_predicates_decide_after_start() {
+        let mut cpu = scratch_machine();
+        let mut p = scratch_profile();
+        let power = ModulePower::new(None);
+        let m = &mut cpu.bus.mem;
+        m[0x0304..0x0306].copy_from_slice(&2000u16.to_le_bytes()); // Putmr past TKYON2
+        m[0x0311] = 1 << 6;
+        m[0x0324] = 4;
+        m[0x0326] = 1;
+        m[0x0312] = 1 << 2; // open loop
+        m[0x0310] = 0; // the warm-up latch unset
+        assert_eq!(read(Some(&p), &cpu, &power, None).phase, StartPhase::WarmUp, "no items, no curve: warm-up");
+        // Two items: the after-start path runs while either flag is clear (RUTH 9:7972-9:7978).
+        p.predicates.push(("after_start", None, ChainTest::Clear(Bit::Flag(flag(0x0310, 2)))));
+        p.predicates.push(("after_start", None, ChainTest::Clear(Bit::Flag(flag(0x0317, 2)))));
+        let r = read(Some(&p), &cpu, &power, None);
+        assert_eq!((r.phase, r.after_start_left_s), (StartPhase::AfterStart, None));
+        cpu.bus.mem[0x0310] = 1 << 2;
+        assert_eq!(read(Some(&p), &cpu, &power, None).phase, StartPhase::AfterStart, "the second flag still clear");
+        cpu.bus.mem[0x0317] = 1 << 2;
+        assert_eq!(read(Some(&p), &cpu, &power, None).phase, StartPhase::OpenLoop, "both set: the path is over");
+        cpu.bus.mem[0x0317] = 0;
+        cpu.bus.mem[0x0312] = 0;
+        assert_eq!(read(Some(&p), &cpu, &power, None).phase, StartPhase::ClosedLoop, "closed loop comes first");
     }
 
     /// The warm-up band follows Check_Timers: hot tests Atmr1 alone, mid and cold Atmr1 and

@@ -390,6 +390,11 @@ impl EecApp {
                 let about = glossary::with("status.MIL", &glossary::identity(glossary::Port::Lso, b as usize));
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", lso >> b & 1 == 1, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(about)));
             }
+            MilLamp::Pin(_) => {
+                let about = glossary::with("status.MIL", &self.machine.mil_about().unwrap_or_default());
+                let on = self.machine.mil_lit(self.lamp_since).unwrap_or(false);
+                bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", on, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(about)));
+            }
             MilLamp::Gated(tip) => {
                 bar = bar.child(div().id("status-mil").flex_none().child(theme::indicator_sized("MIL", false, theme::Role::Warn, theme::MIL_DOT)).tooltip(theme::tip(glossary::with("status.MIL", tip))));
             }

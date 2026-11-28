@@ -865,13 +865,13 @@ fn routines_anti_key_start() {
     routine_on_anti("key-start.routine", 4, &[15, 16]);
 }
 
-/// The engine starts at −7 °C from the key and idles, as in [`routines_anti_cold_start`]; L14-L16
-/// fail: the loop closes at about 210 s, after the routine's 180 s, and ANTI has no after-start
-/// phase. Named (cold-start plant, change 3): the same checks failed before, the engine flooding
+/// The engine starts at −7 °C from the key and idles, as in [`routines_anti_cold_start`]; L12-L14
+/// fail (the routine's strategy-neutral form since RUTH R7 (`r7-phases.md` section 4: no warm-up wait, L14 `expect phases crank after-start closed-loop`); L14-L16 before): the loop closes at about 210 s, after the
+/// routine's 180 s, and ANTI has no after-start phase. Named (cold-start plant, change 3): the same checks failed before, the engine flooding
 /// within seconds.
 #[test]
 fn routines_anti_cold_start_key() {
-    routine_on_anti("cold-start-key.routine", 2, &[14, 15, 16]);
+    routine_on_anti("cold-start-key.routine", 1, &[12, 13, 14]);
 }
 
 /// Every check passes: cranked at wide-open throttle, ANTI shows Clear flood and does not start.

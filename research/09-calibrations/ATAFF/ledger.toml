@@ -12542,6 +12542,26 @@ unit   = "s"
 label  = "FACT"
 src    = "r2-fuel-air.md section 2.1; r3-closed-loop.md section 2.2: compared with 1:5516 at 9:6CD0; run 8 closes at 0x01E0"
 
+[ram.power_up_timer]
+name   = "Time since power-up"
+addr   = "0x16CA"
+width  = "word"
+signed = false
+scale  = "1/1024"
+unit   = "s"
+label  = "FACT"
+src    = "r7-phases.md section 2: timer list 1:8394 (word, 1/1024 s base R3C, up, free running, saturates at 0xFFFF: 0:7304-0:730E); cleared only by the boot clear of 0x1000-0x17EB (8:2145-8:2194); no other writer; read 8:396C, 8:36F0, 8:C898 against 1:4868 and 0:4A28 against 0x1000"
+
+[ram.ect_start_samples]
+name   = "Start ECT samples taken"
+addr   = "0x14CE"
+width  = "byte"
+signed = false
+scale  = 1
+unit   = ""
+label  = "FACT"
+src    = "r7-phases.md section 2: counts the start-ECT samples to 8 (8:3963-8:3988), cleared on entry to crank from running (8:28F0); the crank flag clears only with 8 taken (8:28BF)"
+
 [ram.time_since_pip]
 name   = "Time since the last PIP"
 addr   = "0x16C6"
@@ -12835,6 +12855,17 @@ unit      = "s"
 reference = 819
 label     = "FACT"
 src       = "r3-closed-loop.md section 7.1: the immediate of `cmpw R26,333` at 8:4BE8 (a code constant, not calibration); run 10"
+
+[scalar.power_up_delay]
+name      = "Power-up delay before the start temperatures are sampled"
+addr      = "1:0x4868"
+width     = "word"
+signed    = false
+scale     = "1/1024"
+unit      = "s"
+reference = 113
+label     = "FACT"
+src       = "r7-phases.md section 2: cmpw with the power-up timer 0x16CA at 8:3970 (start ECT), 8:36F4 (start ACT), 8:C89C (0x14D4 averaging); jleu, so sampling starts once the timer is above it; A9L's TKYON2 shape (A9L 3910-392B) and value 0x71"
 
 [scalar.pump_prime]
 name      = "Fuel pump: time on with no PIP"
@@ -13411,17 +13442,18 @@ load        = "ram.load"
 
 [phase]
 # research/05-hardware-io/ataff-definition/r3-closed-loop.md sections 7-9.3 (R3), loaded since R4
-# made tkyon2, ectcnt and chkair optional roles (r4-profile.md R4e).
+# made tkyon2, ectcnt and chkair optional roles (r4-profile.md R4e); the power-up roles and the
+# after_start predicates from r7-phases.md (R7).
 cranking      = "ram.cranking"            # FACT   8:28E3 / 8:28CB
 underspeed    = "ram.underspeed"          # FACT   8:291F / 8:291A
 rpmx4         = "ram.rpmx4"               # FACT   0x0176, cleared 8:4BF8
-putmr         = "ram.time_since_pip"      # FACT   0:6C4A: the pump test reads the PIP timer; RUTH has no separate power-up timer in it
-# tkyon2      absent: no power-up delay traced (UNKNOWN)                      -- section 8 item 1
+putmr         = "ram.power_up_timer"      # FACT   0x16CA from the boot clear (r7-phases.md section 2)
+tkyon2        = "scalar.power_up_delay"   # FACT   1:4868 = 0x71, 8:3970 (r7-phases.md section 2)
 tslpip        = "ram.time_since_pip"      # FACT   0x16C6, cleared 0:2920
 pump_timeout  = "scalar.pump_prime"       # FACT   0:6C4E, 1.0 s; run 9
 pump          = "ram.pump"                # FACT   0:6C67; runs 9, 10
 vpiptm        = "scalar.stall_time"       # FACT   8:4BE8, 0.8 s; run 10
-# ectcnt      absent: no counterpart, and the reader does not use it          -- section 8 item 1
+ectcnt        = "ram.ect_start_samples"   # FACT   0x14CE, 8:3963-8:3988 (r7-phases.md section 2)
 apt           = "ram.throttle_mode"       # FACT   Rca: FF, 0, 1 (8:292A-8:2975)
 wot           = "ram.wot"                 # INFERENCE for the clear-flood use: R54 bit 0 sets at 0x8980, the fuel stops at 1:3E48 = 0x9600 (section 8 item 3)
 atmr1         = "ram.time_since_start"    # FACT   Rc8, 9:8078
@@ -13434,7 +13466,7 @@ cthigh        = "scalar.cthigh"           # FACT   9:8072
 ctlow         = "scalar.ctlow"            # FACT   9:807D
 cl_timers     = "scalar.cl_timers"        # FACT   9:8078-9:8095; the fallback path (section 8 item 4)
 fn018         = "function.f_21cc"         # FACT   9:797A-9:79F5: row of the after-start table by time since start
-startup_table = "table.t_363e"            # FACT   the after-start table; it has no all-zero row, so the phase is never shown (section 8 item 2)
+startup_table = "table.t_363e"            # FACT   the after-start table; no all-zero row, so the after_start predicates decide (r7-phases.md section 3)
 iscflg        = "ram.idle_state"          # FACT   0x0286: 0, 1, 2, FF (8:6AB4-8:6B76)
 fmem          = "ram.sensor_faults"       # INFERENCE for the fit: R7C is RUTH's sensor-fault byte
 warm_up       = "ram.warm_up_counted"     # FACT   0:9B36
@@ -13446,6 +13478,8 @@ predicates = [
   { test = "stalling",        a = "ram.time_since_pip", cmp = "ge", b = "scalar.stall_time" },     # 8:4BE8
   { test = "closed_throttle", a = "ram.throttle_mode", cmp = "lt", b = 0 },                        # 8:2969
   { test = "wide_open",       a = "ram.throttle_mode", cmp = "gt", b = 0 },                        # 8:2962
+  { test = "after_start",     clear = "ram.cl_warm" },                                              # 9:7972 jnb R69.5 -> the after-start path 9:797A
+  { test = "after_start",     clear = "ram.warm_time_met" },                                        # 9:7975 jnb R56.2 -> the after-start path 9:797A
 ]
 # The closed-loop tests of 9:7101. The ROM tests the last three; the first four are the parts
 # of R69 bit 6, written in the same pass (9:6CB8-9:702E), so the first to fail names the cause.
@@ -13466,9 +13500,7 @@ stored_layout       = { v = "records", label = "FACT", src = "research/05-hardwa
 stored_record_bytes = { v = 2, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1" }
 stored_mask         = { v = 32, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: byte 0 bit 5 is the stored bit (set 8:7A62, cleared 8:7ADD); the walk for modes 0x03 and 0x13 tests it (0:5970). Runs 3 and 4: 0x28C1 pending, 0x80F3 stored; r3-obd-runs.md runs 3-5 read the same over the bus" }
 code_format         = { v = "obd2", label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-selftest.md section 6.1: the table words are sent as OBD-II codes (0x0340 = P0340, 0xD451 = U1451)" }
-# mil: RUTH's lamp is signal.mil, a device bit (dev:0x0C82.0.3, INFERENCE); self_test.mil takes an
-# lso bit under the self_test capability, which RUTH (no STO or STI pin) does not declare. The
-# lamp for a stored-code-only strategy on a device bit is UI work (R8).
+mil                 = "signal.mil"
 
 [bench]
 fpm            = "signal.fpm"

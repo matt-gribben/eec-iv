@@ -267,9 +267,11 @@ fn ruth_dashboard_reads_its_own_ram() {
 
 /// RUTH full build R4 (r4-profile.md R4e; the chain and the states of r3-closed-loop.md
 /// sections 7 and 9.3): the phase comes from RUTH's own flags, not the plant's estimate. A key-on
-/// in a 20 degC shop and a start show key-on, the 1 s pump prime, crank and warm-up, then closed
-/// loop when RUTH closes it; wide open on the dyno is open loop for the throttle (0x06DB bit 3,
-/// the first failing chain item), and closing the throttle closes the loop again.
+/// in a 20 degC shop and a start show power-up (the power-up timer 0x16CA against 1:4868), the
+/// 1 s pump prime, key-on, crank and after-start (RUTH's after-start fuel path while R69 bit 5 or
+/// R56 bit 2 is clear), then closed loop when RUTH closes it (r7-phases.md); wide open on the dyno
+/// with the coolant still cool is after-start in the wot region, and closing the throttle closes
+/// the loop again.
 #[test]
 fn ruth_phases_follow_its_own_flags() {
     let Some(mut s) = ruth() else { return };
@@ -286,16 +288,18 @@ fn ruth_phases_follow_its_own_flags() {
     let h = s.execute(Command::Phase { history: true }).unwrap();
     let Some(Value::List(tr)) = h.get("transitions") else { panic!("{h:?}") };
     let seen: Vec<String> = tr.iter().filter_map(|t| text(t, "phase")).collect();
-    let mut want = ["key-on", "prime", "crank", "warm-up", "closed-loop"].into_iter().peekable();
+    let mut want = ["power-up", "prime", "key-on", "crank", "after-start", "closed-loop"].into_iter().peekable();
     for p in &seen {
         if want.peek() == Some(&p.as_str()) {
             want.next();
         }
     }
-    assert!(want.peek().is_none(), "in order: key-on, prime, crank, warm-up, closed-loop; seen {seen:?}");
+    assert!(want.peek().is_none(), "in order: power-up, prime, key-on, crank, after-start, closed-loop; seen {seen:?}");
+    // Wide open with the coolant near 22 degC: R56 bit 2 (160 degF held) is clear, so RUTH's fuel
+    // is on its after-start path (9:7972-9:7978) and the reader says so, in the wot region.
     run(&mut s, "hold 3000\nthrottle 100\nwait 2\n");
     let p = phase(&mut s);
-    assert_eq!((text(&p, "phase"), text(&p, "region"), text(&p, "open_reason")), (Some("open-loop".into()), Some("wot".into()), Some("throttle".into())), "{p:?}");
+    assert_eq!((text(&p, "phase"), text(&p, "region")), (Some("after-start".into()), Some("wot".into())), "{p:?}");
     run(&mut s, "throttle 0\nhold off\nwait 5\n");
     let p = phase(&mut s);
     assert_eq!((text(&p, "phase"), text(&p, "region")), (Some("closed-loop".into()), Some("idle".into())), "{p:?}");
@@ -508,20 +512,20 @@ fn routines_ruth_edis_los() {
     routine_on_ruth("edis-los", 10, &[]);
 }
 
-/// L10 `expect phases power-up prime key-on` and L15-16 (after-start) fail by RUTH's profile, not
-/// its running: it has no power-up delay traced (no `tkyon2`, so no power-up phase) and its
-/// after-start table 1:363E has no all-zero row, so after-start is never shown
-/// (research/05-hardware-io/ataff-definition/r4-profile.md R4e). The engine starts on the key.
+/// Every check passes: power-up (the timer 0x16CA against 1:4868), prime, key-on, crank and
+/// after-start (RUTH's after-start fuel path, 9:7972-9:7978) (research/05-hardware-io/
+/// ataff-definition/r7-phases.md; L10 and L15-L16 failed before both were traced).
 #[test]
 fn routines_ruth_key_start() {
-    routine_on_ruth("key-start", 3, &[10, 15, 16]);
+    routine_on_ruth("key-start", 5, &[]);
 }
 
-/// L16 `expect phases crank after-start warm-up closed-loop` fails for the same reason as
-/// key-start (no after-start phase on RUTH); the warm-up and the closed loop come.
+/// Every check passes: crank, after-start, closed loop. RUTH's warm-up wait lies inside its
+/// after-start path (R69 bit 5 is in both), so it shows no warm-up phase; the routine's
+/// strategy-neutral form expects none (r7-phases.md section 4, the owner's choice).
 #[test]
 fn routines_ruth_cold_start_key() {
-    routine_on_ruth("cold-start-key", 3, &[16]);
+    routine_on_ruth("cold-start-key", 3, &[]);
 }
 
 /// L8 `expect codes pass` fails: RUTH has no STO or STI pin; its self-test runs on the diagnostic

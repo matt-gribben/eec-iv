@@ -63,9 +63,11 @@ with its test.
   warm-up, closed loop at 48.9 s (R3 saw 28-61 s), open loop at wide open (reason `throttle`:
   0x06DB bit 3 fails first, then bit 6 and R69 bit 6), closed loop again at idle; after a stop,
   crank and prime (the pump runs 1 s past the last PIP), key-on.
-- Known limits, from R3 section 8 and labelled there: the power-up instant reads warm-up for the
-  first sample (no `tkyon2`); after-start is never shown (RUTH's table 1:363E has no all-zero
-  row); clear flood reads R54 bit 0, which sets at TP 0x8980 while RUTH stops fuel at 0x9600;
+- Known limits, from R3 section 8 and labelled there (the first two settled in R7,
+  `r7-phases.md`: `tkyon2` is 1:4868 against the power-up timer 0x16CA, and after-start is RUTH's
+  fuel path select at 9:7972 through the new `after_start` predicates): the power-up instant reads
+  warm-up for the first sample (no `tkyon2`); after-start is never shown (RUTH's table 1:363E has
+  no all-zero row); clear flood reads R54 bit 0, which sets at TP 0x8980 while RUTH stops fuel at 0x9600;
   the gate shows the band timers, which in RUTH are the fallback of the exhaust-temperature path;
   the decel fuel cut shows as open loop with reason `pips`.
 - Test `ruth::ruth_phases_follow_its_own_flags`: the phase source is the strategy; the

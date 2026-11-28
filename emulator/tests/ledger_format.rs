@@ -139,8 +139,8 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "inj8     = { pin = \"hso:8\", label = \"FACT\", src = \"engine-sim-a9l.md section 5.2\" }", "inj8     = { pin = \"hso:8\", label = \"FACT\" }"), "signal.inj8.src", "FACT needs a src", "inj8     = { pin"),
         // A source key that [sources] does not define.
         (edit(t, egr_src, "src       = \"S-NOPE\"\n"), "table.spark_egr.src", "src names S-NOPE, which is not in [sources]", "src       = \"S-NOPE\""),
-        // self_test.mil names a signal on an lso pin.
-        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.sti\""), "self_test.mil", "mil names a signal on an lso pin", "mil          = \"signal.sti\""),
+        // self_test.mil names a signal on an output pin (STI is an input).
+        (edit(t, "mil          = \"signal.sto\"", "mil          = \"signal.sti\""), "self_test.mil", "mil names a signal on an output pin", "mil          = \"signal.sti\""),
         // A reserved section.
         (format!("{t}\n[engine]\nnumcyl = 8\n"), "engine", "is reserved (engine-physics EP1)", "[engine]"),
         // Conversions other than raw × scale are reserved.
@@ -1228,15 +1228,19 @@ fn sto_on(pin: &str) -> String {
 }
 
 /// F10: `self_test.sto` may name a signal on an HSO pin; the profile's line is that channel,
-/// with no LSO bit, and the lamp is unnamed. `mil` still needs an LSO pin.
+/// with no LSO bit, and the lamp is unnamed. RUTH R8: `mil` may name any output (here the HSO
+/// line itself): the lamp is `Profile::mil`, with no LSO bit; on an input it is refused.
 #[test]
 fn sto_on_an_hso_pin_is_accepted() {
     use eec_emu::ledger::Pin;
     let l = parse(&sto_on("hso:9")).unwrap_or_else(|r| panic!("{r}"));
     let st = l.profile.self_test.as_ref().expect("self_test");
-    assert_eq!((st.sto_line, st.sto_hso(), st.sto_lso(), st.mil_bit), (Pin::Hso(9), Some(9), None, None));
+    assert_eq!((st.sto_line, st.sto_hso(), st.sto_lso(), st.mil_bit, l.profile.mil), (Pin::Hso(9), Some(9), None, None, None));
     let t = edit(&sto_on("hso:9"), "vip          = \"ram.vip\"", "vip          = \"ram.vip\"\nmil          = \"signal.sto\"");
-    refused(&t, "self_test.mil", "mil names a signal on an lso pin");
+    let l = parse(&t).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((l.profile.self_test.as_ref().unwrap().mil_bit, l.profile.mil), (None, Some(Pin::Hso(9))));
+    let t = edit(&sto_on("hso:9"), "vip          = \"ram.vip\"", "vip          = \"ram.vip\"\nmil          = \"signal.pip\"");
+    refused(&t, "self_test.mil", "mil names a signal on an output pin");
 }
 
 /// F10: a `port_out` STO is refused: nothing records port writes, so there would be nothing to

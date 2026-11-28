@@ -890,15 +890,51 @@ impl Machine {
         self.profile()?.self_test.as_ref()?.mil_bit
     }
 
-    /// What the CHECK ENGINE lamp shows: the self-test profile's lamp bit; off with the gate's
-    /// reason without a self-test profile; off and disabled for a profile that names no lamp.
+    /// The fault lamp on any output the module drives (`self_test.mil`, `Profile::mil`), where
+    /// the strategy has its self-test or its stored codes (a stored-code-only strategy's lamp on
+    /// a device bit, as RUTH's).
+    pub fn mil_pin(&self) -> Option<Pin> {
+        // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
+        // Gate: CONSUMERS[obd] "ui CHECK ENGINE lamp".
+        if self.gate(Control::Codes).is_err() && self.gate(Control::Obd).is_err() {
+            return None;
+        }
+        self.profile()?.mil
+    }
+
+    /// What the CHECK ENGINE lamp shows: the self-test profile's LSO bit, or the lamp on another
+    /// output; off with the gate's reason without a self-test profile; off and disabled for a
+    /// profile that names no lamp.
     pub fn mil_lamp(&self) -> MilLamp {
         // Gate: CONSUMERS[self_test] "ui CHECK ENGINE lamp".
-        match (self.mil_bit(), self.gate(Control::Codes)) {
-            (Some(b), _) => MilLamp::Bit(b),
-            (None, Err(tip)) => MilLamp::Gated(tip),
-            (None, Ok(())) => MilLamp::NoLamp,
+        match (self.mil_bit(), self.mil_pin(), self.gate(Control::Codes)) {
+            (Some(b), _, _) => MilLamp::Bit(b),
+            (None, Some(p), _) => MilLamp::Pin(p),
+            (None, None, Err(tip)) => MilLamp::Gated(tip),
+            (None, None, Ok(())) => MilLamp::NoLamp,
         }
+    }
+
+    /// Whether the CHECK ENGINE lamp is lit: an LSO bit high at any time since `since` (as
+    /// [`Machine::lso_lit`]), another output as the module drives it now; `None` with no lamp or
+    /// no machine.
+    pub fn mil_lit(&self, since: u64) -> Option<bool> {
+        let cpu = self.cpu()?;
+        match self.mil_lamp() {
+            MilLamp::Bit(b) | MilLamp::Pin(Pin::Lso(b)) => Some(self.lso_lit(since) >> b & 1 == 1),
+            MilLamp::Pin(p) => Some(p.output_on(cpu.bus.periph.lso, cpu.bus.periph.bidir_out, &cpu.bus)),
+            MilLamp::Gated(_) | MilLamp::NoLamp => None,
+        }
+    }
+
+    /// The CHECK ENGINE lamp's output in words for its tooltip: the lamp signal's name and pin.
+    pub fn mil_about(&self) -> Option<String> {
+        let p = self.mil_pin()?;
+        let name = self.ledger.as_ref().and_then(|l| l.signals.iter().find(|s| s.pin == p)).map(|s| s.display.clone().unwrap_or_else(|| s.name.clone()));
+        Some(match name {
+            Some(n) => format!("{n} ({p})"),
+            None => p.to_string(),
+        })
     }
 
     /// Whether the dashboard profile maps reading `role` (§4.13): false without the dashboard

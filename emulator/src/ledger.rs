@@ -145,7 +145,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     // info), Hlos since V4e (the fault and the lamps; the plant's limp-home is the DUCE's own,
     // whatever the ledger); Obd from V4f (stored codes).
     (Capability::Pats, &["session pats route", "ui PATS lamp", "ui key transponder"]),
-    (Capability::Obd, &["session stored_codes", "ui stored codes"]),
+    (Capability::Obd, &["session stored_codes", "ui stored codes", "ui CHECK ENGINE lamp"]),
     (Capability::Hlos, &["session stop_hlos_writes", "ui HLOS lamp", "ui HLOS writes stopped"]),
 ];
 
@@ -330,6 +330,12 @@ impl Pin {
             // A capture or register pin has no channel or bit: its address names it.
             Pin::Cap { .. } | Pin::Reg { .. } => 0,
         }
+    }
+
+    /// Whether the module drives the pin: an LSO, bidirectional or HSO line, an output port bit,
+    /// a DUCE or device channel or bit, or a register it writes.
+    pub fn is_output(self) -> bool {
+        matches!(self, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::PortOut { .. } | Pin::Dco(_) | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. })
     }
 
     /// Whether the pin is on when the module's outputs (and external port `ext`) are as given.
@@ -1518,9 +1524,11 @@ pub const PHASE_OPTIONAL_ROLES: [(&str, &str); 6] = [("clflg", "ram"), ("egosss"
 
 /// The tests a `[phase] predicates` item may state (EEC-V V4b: what the phase reader asks of the
 /// strategy's RAM, as data): self-test (`koeo`, `koer`), no PIP yet (`no_pip`), the engine
-/// stalling (`stalling`), and the throttle region (`closed_throttle`, `wide_open`; part throttle
-/// otherwise). Several items with one name hold when any does; a name with none never holds.
-pub const PHASE_PREDICATES: [&str; 6] = ["koeo", "koer", "no_pip", "stalling", "closed_throttle", "wide_open"];
+/// stalling (`stalling`), the throttle region (`closed_throttle`, `wide_open`; part throttle
+/// otherwise), and the strategy's own after-start state (`after_start`, optional: without an item
+/// the reader takes after-start from the shape of `startup_table`). Several items with one name
+/// hold when any does; a name with none never holds.
+pub const PHASE_PREDICATES: [&str; 7] = ["koeo", "koer", "no_pip", "stalling", "closed_throttle", "wide_open", "after_start"];
 
 /// The open-loop reasons a `[phase] chain` item may give (`ledger-format.md` §4.17).
 /// `other` is for a test whose role is none of the rest.
@@ -1860,6 +1868,10 @@ pub struct Profile {
     pub pats: Option<PatsProfile>,
     /// The stored codes in RAM (`Capability::Obd`, EEC-V V4f).
     pub obd: Option<StoredCodes>,
+    /// The fault lamp's pin (`self_test.mil`), with `Capability::SelfTest` or `Capability::Obd`:
+    /// any output the module drives (RUTH's is a device bit). The STO strategies' LSO lamp is
+    /// also [`SelfTestProfile::mil_bit`].
+    pub mil: Option<Pin>,
 }
 
 /// Where a strategy keeps its stored trouble codes (`Capability::Obd`, EEC-V V4f): its code
@@ -5993,10 +6005,9 @@ impl<'t> Walker<'t> {
             });
             need(self, Capability::SelfTest, sto_line.is_some(), "self_test.sto naming a signal on an lso or hso pin".into());
             need(self, Capability::SelfTest, sti_line.is_some(), "self_test.sti naming a signal on an hsi pin, or on an ad pin with self_test.sti_grounded_counts".into());
+            // The lamp as an LSO bit (the STO strategies' lamps); any other output is
+            // `Profile::mil` below.
             let mil_bit = st_mil.as_deref().and_then(|n| sig_pin(n, "lso"));
-            if st_mil.is_some() && mil_bit.is_none() {
-                self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an lso pin");
-            }
             match (sto_line, sti_line) {
                 (Some(sto_line), Some(sti_line)) => Some(SelfTestProfile {
                     sto: st_sto.clone().unwrap(),
@@ -6696,6 +6707,15 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
+        // The fault lamp (`self_test.mil`): a signal on any output the module drives (an LSO
+        // bit, a port bit, a device channel or bit, a DUCE channel), read with the self-test
+        // or the stored codes, whichever the strategy has.
+        let mil_pin = st_mil.as_deref().and_then(sig).map(|s| s.pin);
+        let mil = mil_pin.filter(|p| p.is_output());
+        if st_mil.is_some() && mil.is_none() {
+            self.add("self_test.mil", line_of(stt, "mil").unwrap_or(stline), "mil names a signal on an output pin");
+        }
+        let mil = mil.filter(|_| has(Capability::SelfTest) || has(Capability::Obd));
         if has(Capability::Hlos) {
             need(self, Capability::Hlos, machine.has_duce_hlos(), "the DUCE and HLOS window in machine.mmio".into());
         }
@@ -6711,7 +6731,7 @@ impl<'t> Walker<'t> {
                 need(self, Capability::Hlos, false, "an EEC-V strategy (the DUCE is an 8065 machine's)".into());
             }
         }
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil };
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {

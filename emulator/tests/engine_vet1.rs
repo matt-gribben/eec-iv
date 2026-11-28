@@ -558,11 +558,11 @@ fn routines_vet1_key_start() {
     routine_on_vet1("key-start.routine", 4, &[15, 16]);
 }
 
-/// Only L16 `expect phases crank after-start warm-up closed-loop` fails, for the missing
-/// after-start phase (as [`routines_vet1_key_start`]); the phases seen end warm-up, closed loop.
+/// Only L14 `expect phases crank after-start closed-loop` fails (the routine's strategy-neutral form since RUTH R7 (`r7-phases.md` section 4: no warm-up wait, L14 `expect phases crank after-start closed-loop`); it was L16
+/// with warm-up), for the missing after-start phase (as [`routines_vet1_key_start`]); the phases seen end warm-up, closed loop.
 #[test]
 fn routines_vet1_cold_start_key() {
-    routine_on_vet1("cold-start-key.routine", 3, &[16]);
+    routine_on_vet1("cold-start-key.routine", 2, &[14]);
 }
 
 /// Every check passes: cranked at wide-open throttle, VET1 shows Clear flood and does not start.
