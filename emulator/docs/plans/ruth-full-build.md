@@ -86,8 +86,8 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   two 20 s means: RUTH's closed-loop idle hunts about 17 s per cycle, 702-741 rpm, 25.8-27.5 kPa
   (cause not traced).
 - **In progress at the handoff (2026-11-28):** R5 (Duratec and Mondeo files; local branch
-  `worktree-agent-aa49da17b80d55aff`) and N1b (sourcing the 302 HO, Cologne 4.0, Modular 4.6 and
-  BOA breathing values now the web is reachable; local branch `worktree-agent-a50283480dd932915`).
+  `worktree-agent-aa49da17b80d55aff`); N1b (citations for the 302 HO, Cologne 4.0,
+  Modular 4.6 and BOA breathing values, no number changed) is merged (`na-breathing-sources.md`).
   See `emulator/docs/plans/HANDOFF-2026-11-28.md`.
 - **For R4, the plant inputs the R2 groups found missing or wrong** (details in the notes):
   `plant.max_rpm` above 7100 (6400 hides both rev limits); `[plant.ignition] msd_max_rpm` 1250 (a
