@@ -18,6 +18,10 @@ name = "eec-dis"
 path = "src/bin/eec-dis.rs"
 
 [[bin]]
+name = "eec-asm"
+path = "src/bin/eec-asm.rs"
+
+[[bin]]
 name = "eec-run"
 path = "src/bin/eec-run.rs"
 

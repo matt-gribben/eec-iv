@@ -621,3 +621,61 @@ impl fmt::Display for Instr {
         write!(f, "{:<6}{}", self.full_mnemonic(), self.operands())
     }
 }
+
+// ---------------------------------------------------------------------------
+// Assembler text (`docs/plans/assembler.md` §3): the exact source `eec-asm` turns back into the
+// same bytes. Numbers are `0x` hex, branch targets absolute, operand order as `operands`.
+
+impl AOp {
+    /// The operand in assembler syntax. A long index whose displacement would fit the short form
+    /// carries `:l`, so it assembles back to the long form.
+    pub fn asm(&self) -> String {
+        match *self {
+            AOp::Direct(r) => reg(r),
+            AOp::Imm(v) => format!("#0x{v:x}"),
+            AOp::Indirect(r) => format!("[{}]", reg(r)),
+            AOp::IndirectInc(r) => format!("[{}++]", reg(r)),
+            AOp::ShortIdx(r, d) if d < 0 => format!("[{}-0x{:x}]", reg(r), -(d as i16)),
+            AOp::ShortIdx(r, d) => format!("[{}+0x{:x}]", reg(r), d),
+            AOp::LongIdx(r, d) => {
+                let force = if (-128..=127).contains(&(d as i16)) { ":l" } else { "" };
+                format!("[{}+0x{:x}]{force}", reg(r), d)
+            }
+        }
+    }
+}
+
+impl Instr {
+    /// Whether the FE prefix this instruction carries changes it (SIGND before MUL/DIV).
+    fn signed_applies(&self) -> bool {
+        matches!(self.kind, Kind::Alu3 { op: AluOp::Mul, .. } | Kind::Alu2 { op: AluOp::Mul | AluOp::Div, .. })
+    }
+
+    /// The instruction as assembler source that `eec-asm` encodes back to `bytes` (this
+    /// instruction's own bytes, `len` of them), or `None` when no source text gives exactly those
+    /// bytes: an illegal opcode, F7 (not in the assembler, eectch98), an FE prefix the
+    /// instruction ignores, or a ROMBANK byte with its high nibble set. Callers emit `.byte`.
+    pub fn asm(&self, bytes: &[u8]) -> Option<String> {
+        if matches!(self.kind, Kind::Illegal(_) | Kind::IntNop) || (self.signed && !self.signed_applies()) {
+            return None;
+        }
+        let prefix = match self.rombank {
+            Some(b) if bytes.get(1).is_some_and(|&n| n == b) => format!("rombank 0x{b:x} "),
+            Some(_) => return None,
+            None => String::new(),
+        };
+        let hex = |t: u16| format!("0x{t:x}");
+        let ops = match self.kind {
+            Kind::Shift { count: ShiftCount::Imm(n), reg: r, .. } => format!("{},#0x{:x}", reg(r), n),
+            Kind::Sjmp { target } | Kind::Scall { target } | Kind::Jump { target } | Kind::Call { target } | Kind::Jcc { target, .. } => hex(target),
+            Kind::JBit { bit, reg: r, target, .. } => format!("B{},{},{}", bit, reg(r), hex(target)),
+            Kind::Alu3 { a, b, d, .. } => format!("{},{},{}", reg(d), reg(b), a.asm()),
+            Kind::Alu2 { a, b, .. } | Kind::Ld { a, b, .. } | Kind::St { a, b, .. } => format!("{},{}", reg(b), a.asm()),
+            Kind::Push { a } | Kind::Pop { a } => a.asm(),
+            Kind::Djnz { reg: r, target } => format!("{},{}", reg(r), hex(target)),
+            _ => self.operands(),
+        };
+        let m = self.full_mnemonic();
+        Some(if ops.is_empty() { format!("{prefix}{m}") } else { format!("{prefix}{m:<6} {ops}") })
+    }
+}

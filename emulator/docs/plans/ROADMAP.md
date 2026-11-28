@@ -61,6 +61,10 @@ Everything below is on `main`, except where marked.
      the engine file (a named stand-in where the file says UNKNOWN).
   `engine_natural` pins a Linux and a macOS hash per run (2026-11-27); the macOS ones are not
   recorded yet: the test fails on a Mac once, printing the three values to paste beside the Linux ones.
+- **Assembler A0-A4: built 2026-11-28** on `claude/intelligent-heisenberg-75ba8u`
+  (`assembler.md`): `src/asm/`, `eec-asm`, `eec-dis --asm`. Every decodable form of both CPUs
+  round-trips byte for byte, as do A9L, P3M, all four banks of NGIC9 and the `sfr-0x100` program;
+  assembled programs run on both cores. Open: A5 (multi-bank images, local labels, macros, UI pane).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
   architecture rule.
