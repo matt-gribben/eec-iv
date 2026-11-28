@@ -672,7 +672,9 @@ fn routine_strings_cover_the_built_ins() {
     assert!(s.iter().any(|l| l.starts_with("gear ")), "gear steps ran");
     // The key routines run past their key steps on the stub: the starter, the phase checks and
     // what follows them.
-    for start in ["key off", "key start: cranking", "key start for ", "phases", "phase warm-up", "wait until phase closed-loop", "throttle 0 %"] {
+    // (`phase warm-up` until RUTH R7 made cold-start-key strategy-neutral: key-start's wait for
+    // after-start is the phase step now.)
+    for start in ["key off", "key start: cranking", "key start for ", "phases", "wait until phase after-start", "wait until phase closed-loop", "throttle 0 %"] {
         assert!(s.iter().any(|l| l.starts_with(start)), "no routine line starts with {start:?}");
     }
 }

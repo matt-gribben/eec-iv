@@ -96,7 +96,21 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   (cause not traced).
 - **N1b merged (2026-11-28):** citations for the 302 HO, Cologne 4.0, Modular 4.6 and BOA
   breathing values, no number changed (`na-breathing-sources.md`).
-- **R7 in progress: the stall after the decel fuel cut traced (2026-11-28;
+- **R7 done (2026-11-28).** `tests/ruth.rs` (the plan's `engine_ruth.rs` and `ledger_ruth.rs` in
+  one file) and `tests/ruth_obd.rs`: starts, idles and closes the loop on both banks; the readings
+  against RAM; the phases (power-up, prime, key-on, crank, after-start, closed loop:
+  `r7-phases.md`, the power-up timer 0x16CA against 1:4868 and the after-start fuel path at
+  9:7972 through a new generic `after_start` predicate); the decel cut on a coast and the recovery
+  when the clutch goes down after it (a regression test of `r7-decel-stall.md`, which fails with
+  the old cam phase); the speed limits free-revving in neutral (the torque limit's three-cylinder
+  cut rotating, source 4, and the 7000 rpm period cut coming and going, governed between about
+  6950 and 7100 rpm); every built-in routine pinned with its reasons: city-drive, highway,
+  wot-pull, cold-start, dyno-sweep, hot-restart, stall, flood-clear, edis-los, key-start and
+  cold-start-key pass (cold-start-key in its strategy-neutral form, the owner's choice: RUTH's
+  warm-up wait lies inside its after-start); koeo and koer fail for want of an STI (the test runs
+  on the bus, R10). Full suite and clippy clean (the UI's `read_only_folder` test fails only as
+  root, documented).
+- **R7: the stall after the decel fuel cut traced (2026-11-28;
   `research/05-hardware-io/ataff-definition/r7-decel-stall.md`).** The cut ends a loop late and each
   first pulse waited a cycle: RUTH's calibrated start angle (276 degrees, 152 at a warm idle; the 0
   seen in the first 75 s at closed throttle is R46 left holding the stacked PSW by 9:806D) ended a
