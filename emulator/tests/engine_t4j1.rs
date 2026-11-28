@@ -789,13 +789,15 @@ fn routines_t4j1_edis_los() {
 /// 85: the cold base plus the after-start adder fn 0xE8F0 = 50, held while Rc7 < 25 s,
 /// [`t4j1_desired_idle_is_the_roms`]), inside the band: the engine runs about 275 rpm above it at
 /// the idle-air duty the ROM commands (0.69), so the miss is the plant's cold idle air and
-/// friction, as on ANY1. L12 `wait until ect >= 80 timeout 120` times out at 79.5 °C: the plant
-/// warms its coolant by the air the engine takes. The closed-loop checks after them pass.
+/// friction, as on ANY1. L12 waits for 80 °C: about 139 s at 10x (the plant warms its coolant by the
+/// air the engine takes); the routine's guard is 300 s since RUTH R7 (it was 120 s, A9L's own time,
+/// and timed out at 79.5 °C; research/05-hardware-io/ataff-definition/r7-cold-start.md). The
+/// closed-loop checks after them pass.
 #[test]
 fn routines_t4j1_cold_start() {
     // Boost B2: 4 passing and [11, 12] before the supercharger; the fast-idle check (L11) now
     // passes on the charged engine.
-    routine_on_t4j1("cold-start.routine", 5, &[12]);
+    routine_on_t4j1("cold-start.routine", 5, &[]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x66A1).

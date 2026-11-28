@@ -459,8 +459,9 @@ fn routines_vet1_edis_los() {
     routine_on_vet1("edis-los.routine", 10, &[]);
 }
 
-/// The −7 °C start, the fast idle and the closed loop pass. L12 `wait until ect >= 80 timeout
-/// 120` times out at 77.2 °C: the plant warms its coolant by the air the engine takes (about
+/// The −7 °C start, the fast idle and the closed loop pass. L12 waits for 80 °C (a 300 s guard
+/// since RUTH R7; at 120 s, A9L's own time, it timed out at 77.2 °C; research/05-hardware-io/
+/// ataff-definition/r7-cold-start.md): the plant warms its coolant by the air the engine takes (about
 /// 240 W per kg/h, engine.rs), and on the valve of `[plant] isc_flow` VET1 holds its own idle
 /// target through the warm-up (800-850 rpm from about 25 s, the RPM error 0x014C under 60, the
 /// integrator 0x0438 at +900, inside its clip; 19-21 kg/h), reaching 80 °C at about 131 s (run
@@ -472,7 +473,7 @@ fn routines_vet1_cold_start() {
     // 2343 rpm a second after the catch on the open-loop start air (valve at 88 %, 74 kg/h) and
     // is still coming down to it: 1638 at 7 s, 1564 at 11 s. The legacy divider's valve passed
     // less at the same duty and the flare was inside the band by 5 s.
-    routine_on_vet1("cold-start.routine", 4, &[11, 12]);
+    routine_on_vet1("cold-start.routine", 4, &[11]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID, and the rise sets

@@ -135,7 +135,7 @@ X = film / (tau in cycles) (FACT, runs):
   come back, and recovers to 895 rpm by 1.25 s and a settled idle near 820.
 - Built-in routines: city-drive 9/9, highway 4/4, dyno-sweep, hot-restart, stall, flood-clear and
   edis-los pass. Still failing, each for an earlier known reason: wot-pull's `airflow > 400` (a
-  5.0 L threshold; 370 kg/h), cold-start's `ect >= 80` at 120 s (49 °C; R7 investigates),
+  5.0 L threshold; 370 kg/h), cold-start's `ect >= 80` at 120 s (49 °C; since traced, `r7-cold-start.md`: the routine's guard was the 5.0's own time),
   key-start and cold-start-key phases (no power-up or after-start phase on RUTH, `r4-profile.md`
   R4e), koeo and koer (RUTH's test runs on the bus, R10).
 
