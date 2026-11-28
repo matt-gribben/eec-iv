@@ -370,3 +370,171 @@ fn ruth_lookups_over_its_range_match_their_declarations() {
     assert!(wrong.is_empty(), "lookups that differ from their declarations:\n{}", wrong.join("\n"));
     assert!(seen_t.len() >= 67 && seen_f.len() >= 219, "reached {} tables and {} functions (67 and 219 as run)", seen_t.len(), seen_f.len());
 }
+
+/// RUTH full build R7 (research r2-spark.md sections 1.2-1.5): free-revving at wide open in
+/// neutral (a warm engine, the throttle flat), RUTH governs itself, not the plant's 7600 ceiling.
+/// Its torque limit on engine speed (fn 1:6E34 of R77, 9:24FB) takes over the controller (source
+/// 0x079A = 4), cuts to three injectors (0x0782) and rotates the cut cylinders (mask 0x0780, 9:3075);
+/// with no load three cylinders still lift the engine, so the period cut of R82 bit 6 (0:3ACB-3AF1,
+/// 7000 rpm from 1:6450) takes the rest on each overshoot. Read as a datalogger would, every 50 ms
+/// for 3 s once the speed has peaked.
+#[test]
+fn ruth_governs_its_speed_with_its_torque_limit_and_fuel_cut() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 20\nthrottle 100 over 0.2\nwait until rpm >= 6800 timeout 10\nwait 1\n";
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(60.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    let ram = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    let (mut lo, mut hi) = (f64::MAX, 0.0f64);
+    let (mut masks, mut cut, mut uncut) = (std::collections::BTreeSet::new(), 0, 0);
+    for _ in 0..60 {
+        s.execute(Command::Run(RunLength::Seconds(0.05))).unwrap();
+        let st = Status::of(&mut s);
+        assert!(!st.stalled(), "{:?}", st.0);
+        let rpm = st.num("rpm");
+        (lo, hi) = (lo.min(rpm), hi.max(rpm));
+        assert_eq!(ram(&s, 0x079A), 4, "the speed limit holds the controller at {rpm:.0} rpm");
+        assert_eq!(ram(&s, 0x0782), 3, "three injectors left on at {rpm:.0} rpm");
+        let mask = ram(&s, 0x0780);
+        assert_eq!(mask.count_ones(), 3, "three cylinders cut: mask {mask:02X}");
+        masks.insert(mask);
+        if ram(&s, 0x0082) & 0x40 != 0 { cut += 1 } else { uncut += 1 }
+    }
+    assert!(lo > 6850.0 && hi < 7200.0, "governed between {lo:.0} and {hi:.0} rpm");
+    assert!(masks.len() >= 3, "the cut moves round the cylinders: {masks:02X?}");
+    assert!(cut > 0 && uncut > 0, "the period cut comes and goes: {cut} reads cut, {uncut} not");
+}
+
+/// RUTH full build R7 (research/05-hardware-io/ataff-definition/r7-decel-stall.md): coasting in
+/// third with the decel fuel cut on, the clutch goes down (neutral) at 15.5 mph, about 1200 rpm.
+/// The cut ends a background loop late (R77 at or below 1:348A, 1050 rpm), the first pulses start
+/// a cycle before their intakes (the Duratec file's cam phase, `cid_rise` 380) and the port film
+/// is the module's own (above 30 degC): the speed dips and the engine comes back to its idle. It
+/// stalled before both (the first fuel a cycle late at about 400 rpm, λ 1.7).
+#[test]
+fn ruth_recovers_when_the_clutch_goes_down_after_the_decel_cut() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\ngear 1\nthrottle 25 over 1\nwait until mph >= 12 timeout 15\ngear 2\nthrottle 30\nwait until mph >= 25 timeout 15\ngear 3\nthrottle 15\nwait 8\nthrottle 0\nwait until mph < 15.5 timeout 40\n";
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(120.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    let ram = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    assert_ne!(ram(&s, 0x00C3) & 0x80, 0, "the decel cut is on when the clutch goes down");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("gear N\n".into()), max_seconds: Some(5.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    let mut low = f64::MAX;
+    for _ in 0..40 {
+        s.execute(Command::Run(RunLength::Seconds(0.05))).unwrap();
+        let st = Status::of(&mut s);
+        assert!(!st.stalled(), "stalled after the cut: {:?}", st.0);
+        low = low.min(st.num("rpm"));
+    }
+    s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+    let st = Status::of(&mut s);
+    assert_eq!(ram(&s, 0x00C3) & 0x80, 0, "fuelling again");
+    assert!(!st.stalled() && (650.0..1000.0).contains(&st.num("rpm")), "back at idle, the dip to {low:.0} rpm: {:?}", st.0);
+}
+
+/// A built-in routine on RUTH: it finishes, with `passed` checks passing and exactly the lines
+/// `failed` failing.
+fn routine_on_ruth(name: &str, passed: i64, failed: &[i64]) {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Builtin(name.into()), max_seconds: Some(1500.0) }).unwrap();
+    let log = r.get("log").and_then(Value::as_list).expect("log");
+    let line = |l: &Value| l.get("line").and_then(Value::as_i64).unwrap_or(0);
+    for l in log {
+        eprintln!("{name} L{:<3} {:?} {:?}", line(l), l.get("kind").and_then(Value::as_str), l.get("text").and_then(Value::as_str));
+    }
+    let fails: Vec<i64> = log.iter().filter(|l| l.get("kind").and_then(Value::as_str) == Some("fail") && line(l) > 0).map(line).collect();
+    assert_eq!((r.get("status").and_then(Value::as_str), r.get("passed").and_then(Value::as_i64), fails.as_slice()), (Some("finished"), Some(passed), failed), "{name}");
+}
+
+/// Every check passes: the drive away, the stops, the coasts (the decel cut, r7-decel-stall.md).
+#[test]
+fn routines_ruth_city_drive() {
+    routine_on_ruth("city-drive", 9, &[]);
+}
+
+/// Every check passes, the coast to a stop included.
+#[test]
+fn routines_ruth_highway() {
+    routine_on_ruth("highway", 4, &[]);
+}
+
+/// Every check passes: 5500 rpm in second, VE 0.73 against `ve > 0.4`, the module's spark and
+/// full-load mixture, and no stall on the stop after.
+#[test]
+fn routines_ruth_wot_pull() {
+    routine_on_ruth("wot-pull", 4, &[]);
+}
+
+/// Every check passes. The coolant takes about 205 s at 10x to reach 80 °C, inside the routine's
+/// 300 s guard (r7-cold-start.md: the plant's lumped coolant, R11).
+#[test]
+fn routines_ruth_cold_start() {
+    routine_on_ruth("cold-start", 5, &[]);
+}
+
+/// Every check passes.
+#[test]
+fn routines_ruth_dyno_sweep() {
+    routine_on_ruth("dyno-sweep", 4, &[]);
+}
+
+/// Every check passes: the warm idle and the restart after a heat soak (the keep-alive range of
+/// r5-engine-vehicle.md keeps the idle trims).
+#[test]
+fn routines_ruth_hot_restart() {
+    routine_on_ruth("hot-restart", 3, &[]);
+}
+
+/// Every check passes.
+#[test]
+fn routines_ruth_stall() {
+    routine_on_ruth("stall", 3, &[]);
+}
+
+/// Every check passes.
+#[test]
+fn routines_ruth_flood_clear() {
+    routine_on_ruth("flood-clear", 2, &[]);
+}
+
+/// Every check passes: the SAW wire pulled at idle, the stage on its own timing, back.
+#[test]
+fn routines_ruth_edis_los() {
+    routine_on_ruth("edis-los", 10, &[]);
+}
+
+/// L10 `expect phases power-up prime key-on` and L15-16 (after-start) fail by RUTH's profile, not
+/// its running: it has no power-up delay traced (no `tkyon2`, so no power-up phase) and its
+/// after-start table 1:363E has no all-zero row, so after-start is never shown
+/// (research/05-hardware-io/ataff-definition/r4-profile.md R4e). The engine starts on the key.
+#[test]
+fn routines_ruth_key_start() {
+    routine_on_ruth("key-start", 3, &[10, 15, 16]);
+}
+
+/// L16 `expect phases crank after-start warm-up closed-loop` fails for the same reason as
+/// key-start (no after-start phase on RUTH); the warm-up and the closed loop come.
+#[test]
+fn routines_ruth_cold_start_key() {
+    routine_on_ruth("cold-start-key", 3, &[16]);
+}
+
+/// L8 `expect codes pass` fails: RUTH has no STO or STI pin; its self-test runs on the diagnostic
+/// bus (mode 0x31, tests/ruth_obd.rs), which the routine language's `sti` and `codes` do not
+/// reach (RUTH R10).
+#[test]
+fn routines_ruth_koeo() {
+    routine_on_ruth("koeo", 0, &[8]);
+}
+
+/// L9 (`wait until rpm >= 1350`, the idle raised by an STO strategy's test) and L17 (`expect codes
+/// pass`) fail for the same reason as koeo: no STI to ground, so no test (RUTH R10).
+#[test]
+fn routines_ruth_koer() {
+    routine_on_ruth("koer", 1, &[9, 17]);
+}
