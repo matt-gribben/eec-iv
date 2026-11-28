@@ -104,11 +104,22 @@ impl fmt::Display for ScanRefusal {
 pub struct LinkOffer {
     pub kind: LinkKind,
     pub ops: Vec<(ScanOp, Result<(), ScanRefusal>)>,
+    /// Whether the link carries pending codes (a class of [`ScanOp::Codes`]).
+    pub pending: Result<(), ScanRefusal>,
 }
 
 impl LinkOffer {
     pub fn offers(&self, op: ScanOp) -> Result<(), ScanRefusal> {
         self.ops.iter().find(|(o, _)| *o == op).map_or(Ok(()), |(_, r)| *r)
+    }
+
+    /// Whether the link reads codes of `class` (on-demand codes come from the self-test).
+    pub fn offers_codes(&self, class: CodeClass) -> Result<(), ScanRefusal> {
+        self.offers(ScanOp::Codes)?;
+        match class {
+            CodeClass::Pending => self.pending,
+            _ => Ok(()),
+        }
     }
 }
 
@@ -445,7 +456,7 @@ impl Session {
             let pids = if d.is_some_and(|d| !d.pids.is_empty()) { Ok(()) } else { Err(ScanRefusal::NoPids) };
             let clear = if d.is_some_and(|d| d.clear.is_some()) { Ok(()) } else { Err(ScanRefusal::NoClear) };
             let test = if d.is_some_and(|d| !d.koeo.is_empty() || !d.koer.is_empty()) { Ok(()) } else { Err(ScanRefusal::NoSelfTest) };
-            v.push(LinkOffer { kind: LinkKind::Dcl, ops: ops(pids, Ok(()), clear, Err(ScanRefusal::NoFreezeFrame), test, Ok(())) });
+            v.push(LinkOffer { kind: LinkKind::Dcl, ops: ops(pids, Ok(()), clear, Err(ScanRefusal::NoFreezeFrame), test, Ok(())), pending: Err(ScanRefusal::NoPending) });
         }
         if self.scp().is_some() {
             let scan = l.image.profile().filter(|_| l.image.has(Capability::Scan)).and_then(|p| p.scan.as_ref());
@@ -460,13 +471,13 @@ impl Session {
                 (Some(_), Some(_)) => Ok(()),
                 (Some(_), None) => Err(ScanRefusal::NoSelfTest),
             };
-            v.push(LinkOffer { kind: LinkKind::Scp, ops: ops(mode(1), codes, mode(4), mode(2), test, Ok(())) });
+            v.push(LinkOffer { kind: LinkKind::Scp, ops: ops(mode(1), codes, mode(4), mode(2), test, Ok(())), pending: mode(7) });
         }
         if l.image.has(Capability::SelfTest) {
             let no = Err(ScanRefusal::FlashCodesOnly);
             // The connector's test is STI grounded and STO read: the session's KOEO and KOER
             // routines, which the panel runs as the Codes pane does.
-            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: ops(no, no, no, no, Ok(()), no) });
+            v.push(LinkOffer { kind: LinkKind::SelfTest, ops: ops(no, no, no, no, Ok(()), no), pending: no });
         }
         v
     }
@@ -751,8 +762,8 @@ impl Session {
                 self.scan.job = Some(Job::Reader { op, class, since, restarts });
             }
             LinkKind::Dcl => {
-                if op == ScanOp::Codes && class == CodeClass::Pending {
-                    return Err(ScanError::NotOffered(op, ScanRefusal::NoPending));
+                if op == ScanOp::Codes {
+                    offer.offers_codes(class).map_err(|r| ScanError::NotOffered(op, r))?;
                 }
                 let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
                 let req = match op {
@@ -836,6 +847,34 @@ impl Session {
 
     /// The latest value of each PID of the live list under way or just ended: what the tool's
     /// screen shows.
+    /// The last `n` frames on link `kind` as a monitor on it shows them, oldest first: on SCP the
+    /// session time, who sent it and the bytes; on DCL the host's frame records.
+    pub fn scan_frames(&self, kind: LinkKind, n: usize) -> Vec<String> {
+        let Some(st) = self.loaded.as_ref().map(|l| &l.state) else { return Vec::new() };
+        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ");
+        let mut lines: Vec<String> = match kind {
+            LinkKind::Scp => {
+                let Some(c) = st.cpu.bus.x65.as_deref().and_then(|x| x.scp.as_deref()) else { return Vec::new() };
+                let sps = st.cpu.states_per_second().max(1) as f64;
+                let now = self.now_s();
+                let at = |a: u64| now - c.now().saturating_sub(a) as f64 / sps;
+                // The newest `n` of each side, merged newest first.
+                let ecu = c.log.iter().rev().take(n).map(|f| (f.at, format!("{:9.3}  ECU   {}", at(f.at), hex(&f.wire()))));
+                let tool = c.heard.iter().rev().take(n).map(|h| (h.at, format!("{:9.3}  Tool  {}", at(h.at), hex(&h.wire))));
+                let mut all: Vec<(u64, String)> = tool.chain(ecu).collect();
+                all.sort_by_key(|l| std::cmp::Reverse(l.0));
+                all.into_iter().take(n).map(|l| l.1).collect()
+            }
+            LinkKind::Dcl => {
+                let Some(l) = st.link.as_ref() else { return Vec::new() };
+                l.client.host.blocks.iter().rev().flat_map(|b| b.frames.iter().rev().map(move |f| f.carthost_line(b.index as i64))).take(n).collect()
+            }
+            LinkKind::SelfTest => Vec::new(),
+        };
+        lines.reverse();
+        lines
+    }
+
     // Gate: CONSUMERS[scan] "session scan_live".
     // Gate: CONSUMERS[dcl] "session scan_live".
     pub fn scan_live(&self) -> Vec<LiveValue> {

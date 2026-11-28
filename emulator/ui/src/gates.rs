@@ -259,7 +259,7 @@ pub fn scan_refusal(r: ScanRefusal) -> &'static str {
         ScanRefusal::FlashCodesOnly => "The self-test connector carries flash codes",
         ScanRefusal::NoPids => "No PIDs in the DCL profile",
         ScanRefusal::NoScanProfile => "No scan profile for this strategy",
-        ScanRefusal::ModeNotTraced(_) => "This request is not traced for the strategy",
+        ScanRefusal::ModeNotTraced(_) => "Not in this strategy's scan profile",
         ScanRefusal::NoPending => "No pending codes on this link",
         ScanRefusal::NoFreezeFrame => "No freeze frame on this link",
         ScanRefusal::NoClear => "No clear command in the DCL profile",
@@ -275,13 +275,13 @@ pub const NOT_CONNECTED: &str = "Not connected";
 pub const UNPOWERED: &str = "The ECU is unpowered";
 
 /// Whether the scan tool's `op` may run: `offer` the link chosen (`None`: the strategy has
-/// none), `connected` the tool on it, `powered` the module (scan-tool plan §3.3). `Ok`, or the
-/// disabled control's tooltip.
-pub fn scan_gate(op: ScanOp, offer: Option<&LinkOffer>, connected: bool, powered: bool) -> Result<(), &'static str> {
+/// none), `plugged` the tool into it, `connected` on it, `powered` the module (scan-tool plan
+/// §3.3). `Ok`, or the disabled control's tooltip.
+pub fn scan_gate(op: ScanOp, offer: Option<&LinkOffer>, plugged: bool, connected: bool, powered: bool) -> Result<(), &'static str> {
     let offer = offer.ok_or(NO_SCAN_LINK)?;
     offer.offers(op).map_err(scan_refusal)?;
     match op {
-        ScanOp::Disconnect if !connected => Err(NOT_CONNECTED),
+        ScanOp::Disconnect if !plugged => Err(NOT_CONNECTED),
         ScanOp::Disconnect => Ok(()),
         _ if !powered && offer.kind != LinkKind::SelfTest => Err(UNPOWERED),
         ScanOp::Connect => Ok(()),
@@ -298,29 +298,30 @@ mod tests {
     fn scan_gate_gives_each_reason() {
         use eec_emu::session::{LinkKind, LinkOffer, ScanOp, ScanRefusal};
         const OPS: [ScanOp; 7] = [ScanOp::Connect, ScanOp::Disconnect, ScanOp::Live, ScanOp::Codes, ScanOp::Clear, ScanOp::FreezeFrame, ScanOp::Raw];
-        let offer = |kind, refused: &[(ScanOp, ScanRefusal)]| LinkOffer { kind, ops: OPS.iter().map(|&o| (o, refused.iter().find(|(r, _)| *r == o).map_or(Ok(()), |(_, w)| Err(*w)))).collect() };
+        let offer = |kind, refused: &[(ScanOp, ScanRefusal)]| LinkOffer { kind, ops: OPS.iter().map(|&o| (o, refused.iter().find(|(r, _)| *r == o).map_or(Ok(()), |(_, w)| Err(*w)))).collect(), pending: Ok(()) };
         let dcl = offer(LinkKind::Dcl, &[(ScanOp::FreezeFrame, ScanRefusal::NoFreezeFrame), (ScanOp::Clear, ScanRefusal::NoClear)]);
         let scp = offer(LinkKind::Scp, &[]);
         let sto: Vec<(ScanOp, ScanRefusal)> = OPS[2..].iter().map(|&o| (o, ScanRefusal::FlashCodesOnly)).collect();
         let sto = offer(LinkKind::SelfTest, &sto);
         for op in OPS {
-            assert_eq!(scan_gate(op, None, false, true), Err(NO_SCAN_LINK), "{op:?}");
+            assert_eq!(scan_gate(op, None, false, false, true), Err(NO_SCAN_LINK), "{op:?}");
         }
         for o in [&dcl, &scp] {
-            assert_eq!(scan_gate(ScanOp::Connect, Some(o), false, true), Ok(()));
-            assert_eq!(scan_gate(ScanOp::Connect, Some(o), false, false), Err(UNPOWERED));
-            assert_eq!(scan_gate(ScanOp::Disconnect, Some(o), false, true), Err(NOT_CONNECTED));
-            assert_eq!(scan_gate(ScanOp::Disconnect, Some(o), true, false), Ok(()), "unplug an unpowered module");
-            assert_eq!(scan_gate(ScanOp::Live, Some(o), false, true), Err(NOT_CONNECTED));
-            assert_eq!(scan_gate(ScanOp::Live, Some(o), true, false), Err(UNPOWERED));
-            assert_eq!(scan_gate(ScanOp::Live, Some(o), true, true), Ok(()));
-            assert_eq!(scan_gate(ScanOp::Raw, Some(o), true, true), Ok(()));
+            assert_eq!(scan_gate(ScanOp::Connect, Some(o), false, false, true), Ok(()));
+            assert_eq!(scan_gate(ScanOp::Connect, Some(o), false, false, false), Err(UNPOWERED));
+            assert_eq!(scan_gate(ScanOp::Disconnect, Some(o), false, false, true), Err(NOT_CONNECTED));
+            assert_eq!(scan_gate(ScanOp::Disconnect, Some(o), true, true, false), Ok(()), "unplug an unpowered module");
+            assert_eq!(scan_gate(ScanOp::Disconnect, Some(o), true, false, true), Ok(()), "unplug a tool that is not connected");
+            assert_eq!(scan_gate(ScanOp::Live, Some(o), false, false, true), Err(NOT_CONNECTED));
+            assert_eq!(scan_gate(ScanOp::Live, Some(o), true, true, false), Err(UNPOWERED));
+            assert_eq!(scan_gate(ScanOp::Live, Some(o), true, true, true), Ok(()));
+            assert_eq!(scan_gate(ScanOp::Raw, Some(o), true, true, true), Ok(()));
         }
-        assert_eq!(scan_gate(ScanOp::FreezeFrame, Some(&dcl), true, true), Err("No freeze frame on this link"));
-        assert_eq!(scan_gate(ScanOp::Clear, Some(&dcl), true, true), Err("No clear command in the DCL profile"));
-        assert_eq!(scan_gate(ScanOp::Connect, Some(&sto), false, false), Ok(()), "the connector needs no power");
+        assert_eq!(scan_gate(ScanOp::FreezeFrame, Some(&dcl), true, true, true), Err("No freeze frame on this link"));
+        assert_eq!(scan_gate(ScanOp::Clear, Some(&dcl), true, true, true), Err("No clear command in the DCL profile"));
+        assert_eq!(scan_gate(ScanOp::Connect, Some(&sto), false, false, false), Ok(()), "the connector needs no power");
         for op in [ScanOp::Live, ScanOp::Codes, ScanOp::Raw] {
-            assert_eq!(scan_gate(op, Some(&sto), true, true), Err("The self-test connector carries flash codes"));
+            assert_eq!(scan_gate(op, Some(&sto), true, true, true), Err("The self-test connector carries flash codes"));
         }
     }
 

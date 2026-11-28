@@ -5,7 +5,7 @@
 //! labels and turns the session's results into text. The gates are `gates::scan_gate`.
 
 use eec_emu::obd::Reading;
-use eec_emu::session::{LinkKind, LinkOffer, LiveValue, ScanState};
+use eec_emu::session::{LinkKind, LinkOffer, LiveValue, ScanError, ScanState, SelfTestKind};
 
 /// The link selector's labels, in [`LinkKind`] order of `kind_of`.
 pub const LINKS: [&str; 3] = ["DCL", "SCP", "Self-test connector"];
@@ -34,6 +34,8 @@ pub struct ScanSnap {
     pub state: ScanState,
     pub live: Vec<LiveValue>,
     pub frames: Vec<String>,
+    /// The machine's image count ([`crate::machine::Machine::loads`]).
+    pub loads: u64,
 }
 
 impl ScanSnap {
@@ -94,6 +96,45 @@ pub fn value_row(v: &LiveValue) -> (String, String, String) {
             .join("; ")
     };
     (format!("{:02X}", v.pid), name, value)
+}
+
+/// A Raw field that does not read as a request.
+pub const INVALID_REQUEST: &str = "Invalid request";
+
+/// A scan-tool refusal or failure in the window's words.
+pub fn error_text(e: &ScanError) -> String {
+    use crate::gates::{scan_refusal, NOT_CONNECTED, UNPOWERED};
+    use eec_emu::dcl::DclError;
+    use eec_emu::session::{EndReason, SelfTestBar};
+    let test = |k: SelfTestKind| if k == SelfTestKind::Koeo { "KOEO" } else { "KOER" };
+    match e {
+        ScanError::NoImage => "No ROM loaded".into(),
+        ScanError::NoLink(k) => format!("No {} link for this strategy", link_label(*k)),
+        ScanError::OnOtherLink(k) => format!("Disconnect from {} first", link_label(*k)),
+        ScanError::NotConnected => NOT_CONNECTED.into(),
+        ScanError::Unpowered => UNPOWERED.into(),
+        ScanError::NotOffered(_, r) => scan_refusal(*r).into(),
+        ScanError::Busy => "Busy".into(),
+        ScanError::Attach(_) => "Can't connect to the DCL link".into(),
+        ScanError::Dcl(DclError::Paused) => "Can't connect: the ECU paused its link".into(),
+        ScanError::Dcl(DclError::NoFrames) => "Can't connect: no frames from the ECU".into(),
+        ScanError::Dcl(DclError::ModuleRestarted) => "Can't finish: the ECU restarted its link".into(),
+        ScanError::Dcl(DclError::Timeout(_)) => "Can't finish: no answer in time".into(),
+        ScanError::Dcl(_) => "Can't finish the request".into(),
+        ScanError::Scp(_) | ScanError::NotDelivered => "Can't send the request".into(),
+        ScanError::NotForLink(_) | ScanError::Bounds(_) => INVALID_REQUEST.into(),
+        ScanError::Ended(EndReason::Restart) => "Can't finish: the ECU restarted".into(),
+        ScanError::Ended(EndReason::Unpowered) => "Can't finish: the ECU lost power".into(),
+        ScanError::Ended(EndReason::Detached) => "Can't finish: the link was unplugged".into(),
+        ScanError::PidFile(_) => "Can't read the PID file".into(),
+        ScanError::NoAnswer => "No answer".into(),
+        ScanError::Refused(b) => format!("Refused: {}", b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")),
+        ScanError::NotReady => "No results in time".into(),
+        ScanError::NoSelfTestNow(SelfTestBar::BelowRunningSpeed) => "Engine too slow for KOER".into(),
+        ScanError::NoSelfTestNow(SelfTestBar::UntilPowerOn(k)) => format!("Can't run {} again until the key cycles", test(*k)),
+        ScanError::WrongTest { runs: SelfTestKind::Koeo, .. } => "Start the engine for KOER".into(),
+        ScanError::WrongTest { .. } => "Stop the engine for KOEO".into(),
+    }
 }
 
 /// The status of a tool on an unpowered module.

@@ -70,6 +70,8 @@ pub struct Instruments {
     /// The last self-test's codes from the tool (`None`: none run yet), and Clear asking first.
     scan_test: Option<Vec<eec_emu::session::ScanCode>>,
     scan_confirm: bool,
+    /// The image count the scan results below were read on.
+    scan_loads: u64,
     _refresh: Task<()>,
     /// Lets the starter go when this window loses focus.
     _activation: Subscription,
@@ -212,6 +214,7 @@ impl Instruments {
             scan_note: None,
             scan_test: None,
             scan_confirm: false,
+            scan_loads: 0,
             _refresh: refresh,
             _activation: activation,
         }
@@ -342,6 +345,7 @@ impl Instruments {
             state: m.scan_state(),
             live: m.scan_live(),
             frames: shown.map_or_else(Vec::new, |k| m.scan_frames(k, crate::scan_tool::FRAMES)),
+            loads: m.loads(),
         };
         Some(Snap {
             has_rom: cpu.is_some(),
@@ -1017,7 +1021,7 @@ impl Instruments {
         let mut err = None;
         self.on_app(cx, |a, _| {
             if let Err(e) = a.machine.scan_start(req) {
-                err = Some(e);
+                err = Some(crate::scan_tool::error_text(&e));
             }
         });
         self.scan_note = err;
@@ -1030,6 +1034,17 @@ impl Instruments {
         use eec_emu::session::{CodeClass, LinkKind, ScanOp, ScanRequest, ScanResult, ScanState, SelfTestKind};
         let t = theme::tok();
         let sc = &s.scan;
+        // Another image: what the tool read of the last one goes.
+        if self.scan_loads != sc.loads {
+            self.scan_loads = sc.loads;
+            self.scan_kind = None;
+            self.scan_codes.clear();
+            self.scan_freeze.clear();
+            self.scan_reply.clear();
+            self.scan_note = None;
+            self.scan_test = None;
+            self.scan_confirm = false;
+        }
         // Keep what the last jobs gave, for their segments.
         match &sc.state {
             ScanState::Done(ScanResult::Codes(c)) => self.scan_codes = c.clone(),
@@ -1044,6 +1059,7 @@ impl Instruments {
             }
             _ => {}
         }
+        let plugged = sc.link.is_some();
         let connected = sc.link.is_some_and(|l| l.1);
         let kind = sc.link.map(|l| l.0).or(self.scan_kind).or(sc.links.first().map(|o| o.kind));
         let offer = kind.and_then(|k| sc.offer(k));
@@ -1052,8 +1068,9 @@ impl Instruments {
             if busy {
                 return Err("Busy");
             }
-            scan_gate(op, offer, connected, sc.powered)
+            scan_gate(op, offer, plugged, connected, sc.powered)
         };
+        let codes_gate = |class: CodeClass| gate(ScanOp::Codes).and(offer.map_or(Ok(()), |o| o.offers_codes(class).map_err(crate::gates::scan_refusal)));
         let button = |id: &'static str, label: &'static str, ok: Result<(), &'static str>, on: ScanAction, cx: &mut Context<Self>| {
             let about = glossary::with(&format!("scan.{label}"), ok.err().unwrap_or(""));
             div().id(id).flex_none().tooltip(theme::tip(about)).child(theme::button(
@@ -1076,23 +1093,23 @@ impl Instruments {
             }))
         });
         let single = (links.len() == 1).then(|| div().id("scan-link-one").font_weight(FontWeight::SEMIBOLD).child(link_label(links[0])).tooltip(theme::gloss(&format!("scan.{}", link_label(links[0])))));
-        let connect = if connected {
-            button("scan-disconnect", "Disconnect", gate(ScanOp::Disconnect), Box::new(|this, _, cx| this.scan(ScanRequest::Disconnect, cx)), cx)
-        } else {
-            let k = kind;
+        // Connect until connected; Disconnect while plugged in (connected or not).
+        let k = kind;
+        let connect = (!connected).then(|| {
             button("scan-connect", "Connect", gate(ScanOp::Connect), Box::new(move |this, _, cx| {
                 if let Some(k) = k {
                     this.scan(ScanRequest::Connect(k), cx);
                 }
             }), cx)
-        };
+        });
+        let disconnect = plugged.then(|| button("scan-disconnect", "Disconnect", gate(ScanOp::Disconnect), Box::new(|this, _, cx| this.scan(ScanRequest::Disconnect, cx)), cx));
         let status = match (&sc.state, connected) {
             (ScanState::Busy { since_s, .. }, _) => format!("Busy {since_s:.1} s"),
             (_, true) => "Connected".to_string(),
             (_, false) if !sc.powered => st::UNPOWERED_TEXT.to_string(),
             _ => "Not connected".to_string(),
         };
-        let line = h_flex().gap_3().items_center().children(selector).children(single).child(connect).child(div().text_color(theme::muted()).child(status));
+        let line = h_flex().gap_3().items_center().children(selector).children(single).children(connect).children(disconnect).child(div().text_color(theme::muted()).child(status));
         // The segments.
         let segs = theme::segmented(
             "scan-seg",
@@ -1124,9 +1141,9 @@ impl Instruments {
                 body = body.child(
                     h_flex()
                         .gap_2()
-                        .child(button("scan-stored", "Stored", gate(ScanOp::Codes), codes(CodeClass::Stored), cx))
-                        .child(button("scan-pending", "Pending", gate(ScanOp::Codes).and(if kind == Some(LinkKind::Dcl) { Err("No pending codes on this link") } else { Ok(()) }), codes(CodeClass::Pending), cx))
-                        .child(button("scan-clear", "Clear", gate(ScanOp::Clear).and(if self.scan_confirm { Err("Confirm below") } else { Ok(()) }), Box::new(|this, _, _| this.scan_confirm = true), cx))
+                        .child(button("scan-stored", "Stored", codes_gate(CodeClass::Stored), codes(CodeClass::Stored), cx))
+                        .child(button("scan-pending", "Pending", codes_gate(CodeClass::Pending), codes(CodeClass::Pending), cx))
+                        .children((!self.scan_confirm).then(|| button("scan-clear", "Clear", gate(ScanOp::Clear), Box::new(|this, _, _| this.scan_confirm = true), cx)))
                         .child(button("scan-freeze", "Freeze frame", gate(ScanOp::FreezeFrame), Box::new(|this, _, cx| this.scan(ScanRequest::FreezeFrame, cx)), cx)),
                 );
                 if self.scan_confirm {
@@ -1176,7 +1193,10 @@ impl Instruments {
                         }
                     })
                 };
+                // On the connector the tests are the session's routines: none while one runs.
+                let lock = if sto && s.locked { Err(crate::key_switch::ROUTINE_RUNNING) } else { Ok(()) };
                 let (g_koeo, g_koer) = if sto { (s.flash.koeo.and(gate(ScanOp::SelfTest)), s.flash.koer.and(gate(ScanOp::SelfTest))) } else { (gate(ScanOp::SelfTest), gate(ScanOp::SelfTest)) };
+                let (g_koeo, g_koer) = (lock.and(g_koeo), lock.and(g_koer));
                 body = body.child(h_flex().gap_2().child(button("scan-koeo", "Run KOEO", g_koeo, test(SelfTestKind::Koeo, "koeo.routine"), cx)).child(button("scan-koer", "Run KOER", g_koer, test(SelfTestKind::Koer, "koer.routine"), cx)));
                 if sto {
                     body = body.children(flash_rows(&s.flash));
@@ -1226,7 +1246,7 @@ impl Instruments {
                     let text = this.scan_raw.read(cx).value().to_string();
                     match st::raw_request(&text, dcl, this.scan_physical) {
                         Some(r) => this.scan(ScanRequest::Raw(r), cx),
-                        None => this.scan_note = Some(if dcl { "Command, nibble and parameter in hex: 03 1 000".into() } else { "The target, then the data, in hex: 6A 01 0C".into() }),
+                        None => this.scan_note = Some(st::INVALID_REQUEST.into()),
                     }
                 }), cx);
                 body = body.child(h_flex().gap_2().items_center().children(target).child(field).child(send));
@@ -1236,7 +1256,7 @@ impl Instruments {
             }
         }
         let failed = match &sc.state {
-            ScanState::Failed(e) => Some(e.to_string()),
+            ScanState::Failed(e) => Some(st::error_text(e)),
             _ => None,
         };
         let warn = failed.or(self.scan_note.clone()).map(|e| div().text_size(px(t.t_note)).text_color(t.c.warn).child(e));

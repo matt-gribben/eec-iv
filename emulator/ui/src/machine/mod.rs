@@ -95,6 +95,8 @@ pub struct Machine {
     lso_read: u64,
     lso_high_at: [u64; 8],
     sto_cache: Option<StoCache>,
+    /// Images loaded ([`Machine::loads`]).
+    loads: u64,
     /// Named tables for the loaded image: the verified ledger's definition, unless the ledger
     /// withholds it from this image.
     pub definition: Option<Definition>,
@@ -157,6 +159,7 @@ impl Default for Machine {
             lso_read: 0,
             lso_high_at: [0; 8],
             sto_cache: None,
+            loads: 0,
             definition: None,
             definition_withheld: false,
             baseline: [0; 256],
@@ -334,6 +337,7 @@ impl Machine {
             }
         }
         self.loaded = Some(Loaded { rom });
+        self.loads += 1;
         // A new image starts a new log, as a session's `load` does.
         self.log.clear();
         self.log_truncated = false;
@@ -404,38 +408,16 @@ impl Machine {
         self.session.scan_live()
     }
 
-    /// Starts a scan-tool job on the session; the refusal's text otherwise.
-    pub fn scan_start(&mut self, req: eec_emu::session::ScanRequest) -> Result<(), String> {
-        self.session.scan_start(req).map_err(|e| e.to_string())?;
+    /// Starts a scan-tool job on the session; the refusal otherwise.
+    pub fn scan_start(&mut self, req: eec_emu::session::ScanRequest) -> Result<(), eec_emu::session::ScanError> {
+        self.session.scan_start(req)?;
         self.sync();
         Ok(())
     }
 
-    /// The last `n` frames on the link as a monitor on it shows them, oldest first: on SCP the
-    /// session time, who sent it and the bytes; on DCL the host's frame records.
+    /// The last `n` frames on link `kind`, oldest first.
     pub fn scan_frames(&self, kind: eec_emu::session::LinkKind, n: usize) -> Vec<String> {
-        use eec_emu::session::LinkKind;
-        let Some(rt) = self.session.runtime() else { return Vec::new() };
-        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ");
-        match kind {
-            LinkKind::Scp => {
-                let Some(c) = rt.cpu.bus.x65.as_deref().and_then(|x| x.scp.as_deref()) else { return Vec::new() };
-                let sps = rt.cpu.states_per_second().max(1) as f64;
-                let now = self.session.now_s();
-                let at = |a: u64| now - c.now().saturating_sub(a) as f64 / sps;
-                let mut lines: Vec<(u64, String)> = c.log.iter().map(|f| (f.at, format!("{:9.3}  ECU   {}", at(f.at), hex(&f.wire())))).collect();
-                lines.extend(c.heard.iter().map(|h| (h.at, format!("{:9.3}  Tool  {}", at(h.at), hex(&h.wire)))));
-                lines.sort_by_key(|l| l.0);
-                lines.into_iter().rev().take(n).rev().map(|l| l.1).collect()
-            }
-            LinkKind::Dcl => {
-                let Some(l) = rt.link.as_ref() else { return Vec::new() };
-                let h = &l.client.host;
-                let frames: Vec<String> = h.blocks.iter().flat_map(|b| b.frames.iter().map(move |f| f.carthost_line(b.index as i64))).collect();
-                frames.into_iter().rev().take(n).rev().collect()
-            }
-            LinkKind::SelfTest => Vec::new(),
-        }
+        self.session.scan_frames(kind, n)
     }
 
     /// The human description of a code (`112`, `P0340`) from the strategy's `[codes]`; `None`
@@ -511,6 +493,12 @@ impl Machine {
         self.lso_high_at = [0; 8];
         self.sto_cache = None;
         self.mark_baseline();
+    }
+
+    /// Bumped on every image loaded (not on a reset or key cycle): what a front end shows of the
+    /// last image's scan-tool results goes with it.
+    pub fn loads(&self) -> u64 {
+        self.loads
     }
 
     /// Bumped on every load, reset and key cycle (a routine's among them), so time and speed
