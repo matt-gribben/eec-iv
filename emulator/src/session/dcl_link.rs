@@ -54,7 +54,7 @@ pub(super) fn outcome_fields(e: Option<&DclError>, p: &DclProfile, cpu: &Cpu) ->
 
 /// What a self-test request (command 25, or the self-test line) starts now, from the strategy's
 /// flags (`test_flags`, `engine_flags`): `Ok(true)` KOER, `Ok(false)` KOEO, or `Err` with why it
-/// starts nothing (`by` names the request) and whether that is a test blocked until a power-on. `None` without the flags in the profile. FACT (X1L
+/// starts nothing (`by` names the request) and which bar that is. `None` without the flags in the profile. FACT (X1L
 /// `2329-2368`, ZA0 `2bd3-2c28`; `resolved/koer.md` §2): engine-flags bit 7 (stopped) set runs
 /// KOEO; bits 7 and 2 (below the KOER speed) clear runs KOER; bit 2 alone runs nothing;
 /// test-flags bit 4 (KOEO) or 3 (KOER) set blocks that test until a power-on. The strategy sets
@@ -62,13 +62,13 @@ pub(super) fn outcome_fields(e: Option<&DclError>, p: &DclProfile, cpu: &Cpu) ->
 /// 3 also when a check before KOER starts fails (`2bf6-2c10` → `2c2f`: vehicle speed above its
 /// limit, or Re7 bit 7). The command and the line share one request bit (X1L Re7 bit 1, ZA0 Ree
 /// bit 7), so the same rule holds for both.
-pub(super) fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Result<bool, (String, bool)>> {
+pub(super) fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Result<bool, (String, NoStart)>> {
     let (Some(tf), Some(ef)) = (p.test_flags, p.engine_flags) else { return None };
     let (t, e) = (cpu.bus.peek8(tf), cpu.bus.peek8(ef));
     let koer = if e & 0x80 != 0 {
         false
     } else if e & 0x04 != 0 {
-        return Some(Err((format!("the engine is turning below the speed this strategy runs KOER at (engine flags 0x{ef:04X} = 0x{e:02X}: bit 7 clear, bit 2 set), so {by} starts no self-test"), false)));
+        return Some(Err((format!("the engine is turning below the speed this strategy runs KOER at (engine flags 0x{ef:04X} = 0x{e:02X}: bit 7 clear, bit 2 set), so {by} starts no self-test"), NoStart::BelowKoerSpeed)));
     } else {
         true
     };
@@ -76,9 +76,18 @@ pub(super) fn self_test_start(p: &DclProfile, cpu: &Cpu, by: &str) -> Option<Res
     if t >> bit & 1 == 1 {
         let also = if koer { "; some strategies also set it when a check before KOER starts fails, ZA0 at 2c2f" } else { "" };
         let why = format!("{by} starts no self-test: test flags 0x{tf:04X} = 0x{t:02X}, bit {bit} set ({name} blocked until a power-on; the strategy sets it when a self-test ends or is aborted{also})");
-        return Some(Err((why, true)));
+        return Some(Err((why, NoStart::Blocked { koer })));
     }
     Some(Ok(koer))
+}
+
+/// Why a self-test request starts no test ([`self_test_start`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum NoStart {
+    /// The engine turns, below the speed the strategy runs KOER at.
+    BelowKoerSpeed,
+    /// The test (KOER when `koer`) is blocked until a power-on.
+    Blocked { koer: bool },
 }
 
 /// What a paused link needs (`pause` and `sti` of the profile; `resolved/commands.md` §5). The
@@ -629,8 +638,8 @@ impl Session {
         match self_test_start(p, &self.st().cpu, "command 25") {
             None => Ok(None),
             Some(Ok(koer)) => Ok(Some(koer)),
-            Some(Err((why, true))) => Err(format!("{what}: {why}; send reset")),
-            Some(Err((why, false))) => Err(format!("{what}: {why}")),
+            Some(Err((why, NoStart::Blocked { .. }))) => Err(format!("{what}: {why}; send reset")),
+            Some(Err((why, NoStart::BelowKoerSpeed))) => Err(format!("{what}: {why}")),
         }
     }
 

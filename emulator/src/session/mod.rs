@@ -871,7 +871,8 @@ impl Session {
         if let Some(l) = image.ledger.clone() {
             let cwd = std::env::current_dir().unwrap_or_default();
             let near = [std::path::Path::new(&l.source), cwd.as_path()];
-            let mut book = crate::codes::CodeBook { own: l.codes.own.iter().cloned().collect(), families: Vec::new() };
+            let families_inferred = l.codes.families_label == Some(crate::defs::Label::Inference);
+            let mut book = crate::codes::CodeBook { own: l.codes.own.iter().cloned().collect(), families: Vec::new(), families_inferred };
             for f in &l.codes.families {
                 match crate::codes::CodeFamily::for_name(f, &near) {
                     Ok(fam) => book.families.push(Arc::new(fam)),
@@ -1635,6 +1636,9 @@ impl Session {
             .sto_blocks()
             .into_iter()
             .map(|b| {
+                // The separator (the first 10, a single pulse) is not a code.
+                let sep = b.codes.iter().position(|&c| c == 10);
+                let texts = b.codes.iter().enumerate().map(|(i, c)| if Some(i) == sep { Value::Null } else { self.code_text(&c.to_string()).map(|t| t.text.to_string()).into() }).collect();
                 map([
                     ("class", format!("{:?}", b.class).to_lowercase().into()),
                     ("start_s", b.start.into()),
@@ -1642,7 +1646,7 @@ impl Session {
                     ("pulses", b.pulses.into()),
                     ("codes", b.codes.clone().into()),
                     // Each code's description, or null (the separator and unknown codes).
-                    ("texts", Value::List(b.codes.iter().map(|c| self.code_text(&c.to_string()).map(|t| t.text.to_string()).into()).collect())),
+                    ("texts", Value::List(texts)),
                 ])
             })
             .collect();
@@ -1668,7 +1672,7 @@ impl Session {
     /// its ledger's `[codes]`: its own entry, else its families in order. `None` where no source
     /// gives one (the code shows bare).
     pub fn code_text(&self, code: &str) -> Option<crate::codes::CodeText> {
-        self.image()?.codes.text(code).cloned()
+        self.image()?.codes.text(code)
     }
 
     /// Family files the ledger names that did not load.

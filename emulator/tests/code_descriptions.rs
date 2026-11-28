@@ -8,6 +8,7 @@
 mod common;
 
 use eec_emu::codes::{text_fits, CodeFamily, CodeStyle};
+use eec_emu::defs::Label;
 use eec_emu::session::{Command, Session};
 
 /// The images whose ledgers name a code table, and the codes of each table with no description
@@ -62,6 +63,15 @@ fn a_strategy_takes_its_own_words_first() {
     if let Some(s) = session("b35a6967/roms/X1L.bin") {
         assert!(s.code_text("45").is_none());
         assert!(s.code_text("11").is_some(), "the pass code still described");
+        // Another line's book: its words read as INFERENCE here (the ledger's families label).
+        assert_eq!(s.code_text("11").unwrap().label, Label::Inference);
+    }
+    // ANTI: the US words on a European car are INFERENCE; on the US Mustang they are the source's.
+    if let Some(s) = session("GHAJ0/roms/ANTI.bin") {
+        assert_eq!(s.code_text("112").unwrap().label, Label::Inference);
+    }
+    if let Some(s) = session("CBAZA/roms/ZA0.BIN") {
+        assert_eq!(s.code_text("112").unwrap().label, Label::Fact);
     }
     // RUTH: Ford's definitions, then SAE's.
     if let Some(s) = session("ATAFF/roms/RUTH.bin") {

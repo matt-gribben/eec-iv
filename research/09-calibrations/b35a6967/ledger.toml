@@ -197,7 +197,7 @@ p23 = { v = "none (always 0)", label = "FACT", src = "X1L [050d] byte: nothing r
 p24 = { v = "sensor failure flags (FMEM)", bits = { b2 = "MAP/BP frequency missing", b3 = "MAF", b4 = "TP", b5 = "ACT", b6 = "EVP", b7 = "ECT" }, label = "FACT", src = "X1L [00e0] byte; research/06-diagnostics/dcl-research/resolved/pids.md section 3 (pids/fmem-sweep.txt; b6 from the code, 5686, 2d63)" }
 
 [codes]
-families = { v = ["ford-eec-iv-2digit"], label = "FACT", src = "research/06-diagnostics/code-descriptions.md section 4.2: X1L keeps two-digit codes (BCD bytes, list 0x0382) and sends them as flash and DCL codes alike; the family is the GUFB strategy book, which the 1991 truck charts (the 1991 Ford truck code charts) confirm code by code where they list the 3.0L MA" }
+families = { v = ["ford-eec-iv-2digit"], label = "INFERENCE", src = "research/06-diagnostics/code-descriptions.md sections 4.2 and 5 (INFERENCE: the two-digit meanings move between engines, so the 1989 Mustang book's words apply to the 1991 Ranger 3.0 only where the truck charts agree; the overrides below withhold the ones they do not): X1L keeps two-digit codes (BCD bytes, list 0x0382) and sends them as flash and DCL codes alike; the family is the GUFB strategy book, which the 1991 truck charts (the 1991 Ford truck code charts) confirm code by code where they list the 3.0L MA" }
 
 [codes.text]
 "45" = { label = "UNKNOWN", src = "the 1991 Ford truck code charts chart 10.0: continuous 45 on the 3.0L MA EFI goes to pinpoint H1 (fuel control), not a thermactor test, so GUFB's meaning does not apply; the 1991 light-truck PC/ED would give it. research/06-diagnostics/code-descriptions.md section 8" }

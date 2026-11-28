@@ -139,14 +139,23 @@ impl CodeFamily {
 pub struct CodeBook {
     pub own: BTreeMap<String, Option<CodeText>>,
     pub families: Vec<Arc<CodeFamily>>,
+    /// The ledger says the families are another line's words (`families` INFERENCE): a family's
+    /// description reads as INFERENCE for this strategy.
+    pub families_inferred: bool,
 }
 
 impl CodeBook {
     /// The description of `code` (as the strategy's format writes it), if any source gives one.
-    pub fn text(&self, code: &str) -> Option<&CodeText> {
+    pub fn text(&self, code: &str) -> Option<CodeText> {
         match self.own.get(code) {
-            Some(own) => own.as_ref(),
-            None => self.families.iter().find_map(|f| f.codes.get(code)),
+            Some(own) => own.clone(),
+            None => {
+                let mut t = self.families.iter().find_map(|f| f.codes.get(code)).cloned()?;
+                if self.families_inferred && t.label == Label::Fact {
+                    t.label = Label::Inference;
+                }
+                Some(t)
+            }
         }
     }
 

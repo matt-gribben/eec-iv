@@ -988,6 +988,8 @@ impl RoutineRun {
                 match host.scan_state() {
                     Some(ScanState::Busy { .. }) if now + slack < deadline => return,
                     Some(ScanState::Busy { .. }) => {
+                        // The tool gives up on it, as a tool's own timeout does.
+                        let _ = host.scan_start(crate::session::ScanRequest::Stop);
                         self.push(t, self.current_line, LogKind::Fail, "Timeout: the scan tool's job did not end".into());
                     }
                     Some(ScanState::Done(r)) => {

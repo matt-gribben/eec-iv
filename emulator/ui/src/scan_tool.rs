@@ -101,8 +101,8 @@ pub const UNPOWERED_TEXT: &str = "Unpowered";
 
 /// The Raw field's text as a request: on DCL the command, the length nibble and the parameter in
 /// hex ("03 1 000"); on SCP the target then the data in hex ("6A 01 0C"), to the target as a
-/// function or, `physical`, as a node. A functional request listens to the answer function, the
-/// target plus one, as J1979's 0x6A is answered on 0x6B.
+/// function or, `physical`, as a node. A functional request to J1979's 0x6A listens on 0x6B,
+/// where J1979 answers it (§5, the PWM header); any other function listens to nothing more.
 pub fn raw_request(text: &str, dcl: bool, physical: bool) -> Option<eec_emu::session::RawRequest> {
     use eec_emu::scp::{Request, Target};
     use eec_emu::session::RawRequest;
@@ -122,7 +122,8 @@ pub fn raw_request(text: &str, dcl: bool, physical: bool) -> Option<eec_emu::ses
     let request = if physical {
         Request::new(Target::Physical(target), data)
     } else {
-        Request { listen: vec![target.wrapping_add(1)], ..Request::new(Target::Functional(target), data) }
+        let listen = if target == 0x6A { vec![0x6B] } else { Vec::new() };
+        Request { listen, ..Request::new(Target::Functional(target), data) }
     };
     Some(RawRequest::Scp { request, wait_s: 0.5 })
 }
@@ -130,7 +131,7 @@ pub fn raw_request(text: &str, dcl: bool, physical: bool) -> Option<eec_emu::ses
 /// Hex bytes as written in the Raw field ("6A 01 00", "6a0100").
 pub fn parse_hex(s: &str) -> Option<Vec<u8>> {
     let digits: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-    if digits.is_empty() || digits.len() % 2 == 1 || digits.len() > 24 {
+    if digits.is_empty() || digits.len() % 2 == 1 || digits.len() > 24 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
     }
     (0..digits.len()).step_by(2).map(|i| u8::from_str_radix(&digits[i..i + 2], 16).ok()).collect()
@@ -145,6 +146,6 @@ mod tests {
         assert_eq!((number(728.5), number(88.0), number(2.77), number(-9.375)), ("728.5".into(), "88".into(), "2.77".into(), "-9.375".into()));
         assert_eq!(parse_hex("6A 01 00"), Some(vec![0x6A, 0x01, 0x00]));
         assert_eq!(parse_hex("6a0100"), Some(vec![0x6A, 0x01, 0x00]));
-        assert_eq!((parse_hex(""), parse_hex("6A 0"), parse_hex("ZZ")), (None, None, None));
+        assert_eq!((parse_hex(""), parse_hex("6A 0"), parse_hex("ZZ"), parse_hex("é1")), (None, None, None, None));
     }
 }

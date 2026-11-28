@@ -1922,6 +1922,9 @@ pub struct Profile {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CodeRefs {
     pub families: Vec<String>,
+    /// The `families` field's label: INFERENCE when the families are another line's words (each
+    /// family description then reads as INFERENCE for this strategy, whatever its file says).
+    pub families_label: Option<crate::defs::Label>,
     pub own: Vec<(String, Option<crate::codes::CodeText>)>,
 }
 
@@ -7003,7 +7006,9 @@ impl<'t> Walker<'t> {
         self.keys("codes", t, &["families", "text"], false);
         let mut refs = CodeRefs::default();
         let lk = |k: &str| line_of(t, k).unwrap_or(line);
-        match self.field_v("codes", t, line, "families") {
+        let fam = self.field("codes", t, line, "families", false);
+        refs.families_label = fam.as_ref().and_then(|f| f.label);
+        match fam.and_then(|f| f.v) {
             Some(Value::Array(a)) if !a.is_empty() && a.len() <= 8 => {
                 for v in a {
                     match v.as_str() {

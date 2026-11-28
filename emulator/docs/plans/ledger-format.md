@@ -1572,7 +1572,7 @@ capability: the section is an overlay any ledger may carry.
 
 | Key | Form | Meaning |
 |---|---|---|
-| `families` | labelled list of family stems | looked up in order: `["ford-obd2", "sae-obd2-generic"]` (Ford's words first, then SAE's) |
+| `families` | labelled list of family stems | looked up in order: `["ford-obd2", "sae-obd2-generic"]` (Ford's words first, then SAE's). Labelled INFERENCE when the family is another line's words (a European car, another engine's book): each family description then reads as INFERENCE for this strategy, whatever its file says |
 | `[codes.text]` | `"<code>" = { v, label, src }` | the strategy's own words, first; `{ label = "UNKNOWN", src }` with no `v` says no family's words apply to this strategy, and the code shows bare |
 
 The code as the strategy writes it (`112`, `P0340`). Families and the per-strategy entries:

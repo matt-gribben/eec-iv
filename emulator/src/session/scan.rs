@@ -292,8 +292,20 @@ pub enum ScanError {
     Refused(Vec<u8>),
     /// The self-test's results did not come in time.
     NotReady,
-    /// The module's flags say its self-test is blocked until a power-on (DCL, `test_flags`).
-    SelfTestBlocked,
+    /// The module's flags say a self-test request starts no test now (DCL, `test_flags` and
+    /// `engine_flags`).
+    NoSelfTestNow(SelfTestBar),
+    /// The module's flags say a request starts the other test now (DCL: one command for both).
+    WrongTest { asked: SelfTestKind, runs: SelfTestKind },
+}
+
+/// Why the module starts no self-test now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelfTestBar {
+    /// The engine turns, but below the speed the strategy runs its engine-running test at.
+    BelowRunningSpeed,
+    /// The test ran (or was stopped) since the last power-on; the module blocks it until the next.
+    UntilPowerOn(SelfTestKind),
 }
 
 impl fmt::Display for ScanError {
@@ -319,12 +331,21 @@ impl fmt::Display for ScanError {
             ScanError::NoAnswer => f.write_str("the module did not answer"),
             ScanError::Refused(b) => write!(f, "the ECU refused it: {}", b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ")),
             ScanError::NotReady => f.write_str("the self-test's results did not come in time"),
-            ScanError::SelfTestBlocked => f.write_str("the ECU blocks its self-test until a power-on"),
+            ScanError::NoSelfTestNow(SelfTestBar::BelowRunningSpeed) => f.write_str("the engine is turning below the speed the ECU runs its engine-running test at"),
+            ScanError::NoSelfTestNow(SelfTestBar::UntilPowerOn(k)) => write!(f, "the ECU blocks its {} test until it powers on again", test_text(*k)),
+            ScanError::WrongTest { asked, runs } => write!(f, "the ECU would run its {} test now, not its {} test", test_text(*runs), test_text(*asked)),
         }
     }
 }
 
 impl std::error::Error for ScanError {}
+
+fn test_text(k: SelfTestKind) -> &'static str {
+    match k {
+        SelfTestKind::Koeo => "engine-off",
+        SelfTestKind::Koer => "engine-running",
+    }
+}
 
 fn link_text(k: LinkKind) -> &'static str {
     match k {
@@ -542,6 +563,8 @@ impl Session {
                 self.scan.job = Some(Job::Ready(Ok(ScanResult::Disconnected)));
             }
             ScanRequest::Live { pids, repeat } => self.scan_live_start(pids, repeat)?,
+            // On-demand codes are the self-test's answer, not a list the module keeps.
+            ScanRequest::Codes(CodeClass::OnDemand) => return Err(ScanError::Bounds("on-demand codes come from the self-test")),
             ScanRequest::Codes(class) => self.scan_codes_start(ScanOp::Codes, class)?,
             ScanRequest::Clear => self.scan_codes_start(ScanOp::Clear, CodeClass::Stored)?,
             ScanRequest::FreezeFrame => self.scan_codes_start(ScanOp::FreezeFrame, CodeClass::Stored)?,
@@ -782,7 +805,15 @@ impl Session {
             }
             LinkKind::Dcl => {
                 let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
-                let req = self.dcl_self_test_request(&p, None, dcl::Numberless::Hold).map_err(|_| ScanError::SelfTestBlocked)?;
+                // One command starts both tests; the module's flags choose which (or none).
+                let kind_of = |koer: bool| if koer { SelfTestKind::Koer } else { SelfTestKind::Koeo };
+                match super::dcl_link::self_test_start(&p, &self.st().cpu, "command 25") {
+                    Some(Err((_, super::dcl_link::NoStart::BelowKoerSpeed))) => return Err(ScanError::NoSelfTestNow(SelfTestBar::BelowRunningSpeed)),
+                    Some(Err((_, super::dcl_link::NoStart::Blocked { koer }))) => return Err(ScanError::NoSelfTestNow(SelfTestBar::UntilPowerOn(kind_of(koer)))),
+                    Some(Ok(koer)) if kind_of(koer) != kind => return Err(ScanError::WrongTest { asked: kind, runs: kind_of(koer) }),
+                    _ => {}
+                }
+                let req = self.dcl_self_test_request(&p, None, dcl::Numberless::Hold).expect("the flags start a test");
                 let st = self.st_mut();
                 st.link.as_mut().expect("connected").begin(&mut st.cpu, req, false);
                 self.scan.job = Some(Job::DclOp { op, since, restarts });
@@ -1171,7 +1202,8 @@ impl Session {
         check(limit.is_finite() && limit > 0.0 && limit <= SCAN_CMD_MAX_S, || format!("{what}: max_s must be above 0 and at most {SCAN_CMD_MAX_S}"))?;
         self.scan_start(request).map_err(|e| format!("{what}: {e}"))?;
         let mut ran = 0.0;
-        while ran < limit && (repeat || matches!(self.scan_state(), ScanState::Busy { .. })) {
+        // A repeating list stays busy while it streams; any job that ends stops the run.
+        while ran < limit && matches!(self.scan_state(), ScanState::Busy { .. }) {
             self.advance_seconds(0.05);
             ran += 0.05;
         }

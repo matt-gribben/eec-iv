@@ -91,6 +91,23 @@ impl StoBlock {
     }
 }
 
+/// The pulses of the slow-code digit being flashed at `now` (seconds): counted back from the
+/// latest slow pulse while each gap is a digit's (below the next-digit gap, and `now` within one
+/// of the last pulse's end). `None` when no digit is being flashed.
+pub fn digit_count(pulses: &[Pulse], now: f64) -> Option<usize> {
+    let (digit_gap, _) = PulseClass::Slow.gap_limits()?;
+    let mut n = 0;
+    let mut after = now;
+    for p in pulses.iter().rev().filter(|p| p.class == PulseClass::Slow) {
+        if after - (p.start + p.width) > digit_gap {
+            break;
+        }
+        n += 1;
+        after = p.start;
+    }
+    (n > 0).then_some(n)
+}
+
 fn secs(state: u64, sps: u64) -> f64 {
     state as f64 / sps as f64
 }
@@ -392,5 +409,18 @@ mod tests {
         let digits: Vec<(f64, f64)> = (0..6).flat_map(|_| vec![(0.005, 0.005); 8].into_iter().chain([(0.005, 0.020)])).collect();
         let b = decode(&pulses(&train(0.0, &digits), 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].codes, vec![u16::MAX]);
+    }
+
+    /// The digit being flashed: the slow pulses since the last next-digit gap, while the line is
+    /// within a digit's gap of the last one.
+    #[test]
+    fn digit_count_counts_the_digit_being_flashed() {
+        let slow = |start: f64| Pulse { start, width: 0.5, class: PulseClass::Slow };
+        // A 2 (two pulses), the next-digit gap (2 s), then three pulses of the next digit.
+        let p = [slow(0.0), slow(1.0), slow(3.5), slow(4.5), slow(5.5)];
+        assert_eq!(digit_count(&p, 6.2), Some(3));
+        assert_eq!(digit_count(&p[..2], 1.6), Some(2));
+        assert_eq!(digit_count(&p, 9.0), None, "quiet past a digit's gap");
+        assert_eq!(digit_count(&[], 1.0), None);
     }
 }

@@ -192,6 +192,23 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "The self-test through the scan tool and the codes it finds: on SCP the ledger's [self_test.link] requests, on DCL command 25.",
         fields: &[f("test", "koeo or koer", Required, "engine off or running"), f("max_s", "number", Optional, "the longest the machine runs (default 150)")],
     },
+    CommandSpec {
+        name: "scan_raw",
+        about: "One request through the scan tool, as written: on DCL a command (code, nibble, param), on SCP a frame from the tester (as scp_request) and its answers.",
+        fields: &[
+            f("code", "byte", OneOf, "DCL: the command code"),
+            f("nibble", "integer 0-15", Optional, "DCL: the length nibble (with code)"),
+            f("param", "integer 0-4095", Optional, "DCL: the 12-bit parameter (with code)"),
+            f("functional", "byte", OneOf, "SCP: the functional target"),
+            f("physical", "byte", OneOf, "SCP: the physical target (a node)"),
+            f("type", "byte", Optional, "SCP: the header's type byte"),
+            f("source", "byte", Optional, "SCP: the tester's address"),
+            f("listen", BYTES, Optional, "SCP: the answer targets to listen on"),
+            f("data", BYTES, Optional, "SCP: the data bytes (with functional or physical)"),
+            f("wait_s", "number", Optional, "SCP: seconds to listen for answers"),
+            f("max_s", "number", Optional, "the longest the machine runs"),
+        ],
+    },
     CommandSpec { name: "scan_stop", about: "Ends the scan tool's job under way, with no result.", fields: &[] },
     CommandSpec {
         name: "stored_codes",
@@ -828,7 +845,8 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             let class = a.opt("class", |v| match v.as_str() {
                 Some("stored") => Ok(CodeClass::Stored),
                 Some("pending") => Ok(CodeClass::Pending),
-                _ => Err("stored or pending".to_string()),
+                Some("on_demand") => Ok(CodeClass::OnDemand),
+                _ => Err("stored, pending or on_demand".to_string()),
             })?;
             Command::Scan { request: eec_emu::session::ScanRequest::Codes(class.unwrap_or(CodeClass::Stored)), max_s: a.opt("max_s", num)? }
         }
@@ -842,6 +860,39 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
                 _ => Err("koeo or koer".to_string()),
             })?;
             Command::Scan { request: eec_emu::session::ScanRequest::SelfTest(test), max_s: a.opt("max_s", num)? }
+        }
+        "scan_raw" => {
+            use eec_emu::session::RawRequest;
+            let raw = if let Some(code) = a.opt("code", byte)? {
+                for k in ["functional", "physical", "type", "source", "listen", "data", "wait_s"] {
+                    if a.get(k).is_some() {
+                        return Err(format!("scan_raw: '{k}' is an SCP field; a DCL request takes code, nibble and param"));
+                    }
+                }
+                RawRequest::Dcl { code, nibble: a.req("nibble", |v| ranged(v, 0, 15))?, param: a.req("param", |v| ranged(v, 0, 0xFFF))? }
+            } else {
+                for k in ["nibble", "param"] {
+                    if a.get(k).is_some() {
+                        return Err(format!("scan_raw: '{k}' is a DCL field (with code)"));
+                    }
+                }
+                a.one_of("functional", "physical")?;
+                let target = match a.opt("functional", byte)? {
+                    Some(t) => eec_emu::scp::Target::Functional(t),
+                    None => eec_emu::scp::Target::Physical(a.req("physical", byte)?),
+                };
+                RawRequest::Scp {
+                    request: eec_emu::scp::Request {
+                        target,
+                        kind: a.opt("type", byte)?,
+                        source: a.opt("source", byte)?.unwrap_or(eec_emu::scp::TESTER_ADDRESS),
+                        listen: a.opt("listen", bytes)?.unwrap_or_default(),
+                        data: a.req("data", bytes)?,
+                    },
+                    wait_s: a.req("wait_s", num)?,
+                }
+            };
+            Command::Scan { request: eec_emu::session::ScanRequest::Raw(raw), max_s: a.opt("max_s", num)? }
         }
         "scan_stop" => Command::Scan { request: eec_emu::session::ScanRequest::Stop, max_s: None },
         "set_transponder" => Command::SetTransponder {

@@ -52,6 +52,7 @@ fn ruths_scan_commands() {
     let v = l["result"]["values"].as_array().unwrap();
     assert_eq!(v.iter().map(|x| x["pid"].as_u64().unwrap()).collect::<Vec<_>>(), [5, 12]);
     assert_eq!(v[1]["readings"][0]["unit"], "rpm");
+    assert!(refused(&mut s, r#"{"cmd":"scan_codes","class":"on_demand"}"#).contains("from the self-test"));
     let codes = ok(&mut s, r#"{"cmd":"scan_codes","class":"pending"}"#);
     assert_eq!(codes["result"]["result"], "codes");
     let st = ok(&mut s, r#"{"cmd":"scan_state"}"#);
@@ -101,6 +102,10 @@ fn scan_commands_log_and_parse_back() {
         r#"{"cmd":"scan_clear"}"#,
         r#"{"cmd":"scan_freeze"}"#,
         r#"{"cmd":"scan_self_test","test":"koer"}"#,
+        r#"{"cmd":"scan_codes","class":"on_demand"}"#,
+        r#"{"cmd":"scan_raw","code":26,"nibble":4,"param":0}"#,
+        r#"{"cmd":"scan_raw","physical":16,"data":[1,0],"wait_s":0.2,"max_s":1}"#,
+        r#"{"cmd":"scan_raw","functional":106,"type":104,"listen":[107],"data":[1,12],"wait_s":0.2}"#,
         r#"{"cmd":"scan_stop"}"#,
     ] {
         let j: Json = serde_json::from_str(line).unwrap();
@@ -108,7 +113,7 @@ fn scan_commands_log_and_parse_back() {
         let back = parse_command(&command_json(&c), Path::new(".")).unwrap();
         assert_eq!(back, c, "{line}");
     }
-    for (line, why) in [(r#"{"cmd":"scan_connect","link":"can"}"#, "dcl, scp or self_test"), (r#"{"cmd":"scan_codes","class":"old"}"#, "stored or pending"), (r#"{"cmd":"scan_self_test"}"#, "test")] {
+    for (line, why) in [(r#"{"cmd":"scan_connect","link":"can"}"#, "dcl, scp or self_test"), (r#"{"cmd":"scan_codes","class":"old"}"#, "stored, pending or on_demand"), (r#"{"cmd":"scan_raw","code":26,"nibble":4,"param":0,"data":[1]}"#, "an SCP field"), (r#"{"cmd":"scan_raw","physical":16,"param":0,"data":[1],"wait_s":1}"#, "a DCL field"), (r#"{"cmd":"scan_self_test"}"#, "test")] {
         let j: Json = serde_json::from_str(line).unwrap();
         let e = parse_command(&j, Path::new(".")).unwrap_err();
         assert!(e.contains(why), "{line}: {e}");
