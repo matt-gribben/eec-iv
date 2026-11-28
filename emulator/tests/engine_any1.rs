@@ -207,7 +207,11 @@ fn any1_desired_idle_is_the_roms() {
     assert_eq!(got as i32, w(0xCC5C) / 2, "Nubase alone");
     assert!((rpm / 752.0 - 1.0).abs() <= 0.03, "the engine at {rpm:.0} rpm, the ROM's 752");
     // The routines up to the check that misses: the text before L11, and before L22.
-    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 69)] {
+    // Named (N1, na-breathing.md): 71 after the restart of stall.routine (69 before, 70 before the
+    // cold-start plant). The word is falling through Desnlo's filter at the read (1168, 1152,
+    // 1136, 1088 rpm at 1 s steps), 5 s after the `start` step, so it moves with the instant the
+    // engine catches; the stall itself now comes at 8 mph (the routine waits for walking pace).
+    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 71)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);
@@ -474,33 +478,45 @@ fn routines_any1_highway() {
     routine_on_any1("highway.routine", 4, &[]);
 }
 
-/// The pull reaches about 5205 rpm and goes no further: ANY1 stops bank 2's pulses on a PIP pair
-/// under 1602 ticks, 5202 rpm, and holds that until both are over 1720 ticks, 4845 rpm (R2f.0,
-/// R2f.2: no HSO 7 pulse), and cuts all fuel above 5400 rpm (R2f.3; ANY1.md §11.3, FACT), so the
-/// engine hunts just under 5202 rpm on bank 1. L16 `wait until rpm >= 5500` times out and L17
-/// `expect airflow > 400` reads about 380 kg/h, the 4.0 at 5200 rpm. Through the whole pull each
-/// fuelled bank's λ is what the module asks: Lambse with its hot-air slope trim, Lambse × 4096 /
-/// (4096 + [0x0310]) (ANY1.md §11.1; 0x0310 418-456 above 4400 rpm, asking 0.703-0.709 there),
-/// the ROM's own full-load mixture, checked per bank at L19's instant.
+/// The pull stops at ANY1's own limiter: it stops bank 2's pulses on a PIP pair under 1602 ticks,
+/// 5202 rpm, and holds that until both are over 1720 ticks, 4845 rpm (R2f.0, R2f.2: no HSO 7
+/// pulse), and cuts all fuel above 5400 rpm (R2f.3; ANY1.md §11.3, FACT). L16 `wait until rpm >=
+/// 5500` times out.
 ///
-/// L19 `expect lambda 0.75..0.98` reads the banks' mean at the timeout, which lands within a
-/// few PIPs of the engine first reaching 5202 rpm: 10 ms before it both banks read 0.71 and the
-/// check fails; 10 ms after it bank 2 carries no fuel and goes lean, and the mean reads 0.87 and
-/// passes (cold-start-fixes.md F1 moved the pull 10 ms earlier). Its verdict is the limiter's
-/// instant, not the mixture, so it is printed and not judged.
+/// Named (N1, na-breathing.md): the outcome moved with the engine's wide-open breathing (95.6 kPa
+/// at 5200 rpm where the legacy divider gave 72).
+/// - L17 `expect airflow > 400` passes at 495 kg/h (it read about 380 and failed).
+/// - On bank 1 alone the engine still out-pulls the road in second and creeps up from 5190 to
+///   5300 rpm over the 6 s to the timeout, with bank 2 cut throughout (R2f = 0x15); before, it
+///   hunted just under 5202 rpm.
+/// - L18 `expect spark 10..40` fails at 8.8°: the module's own command, fired as commanded
+///   (asserted). Through the pull it commands 5.6° at 1650 rpm rising to 19.2° at 4450, then 8.0
+///   to 8.9° from 5000 rpm up, at a Load word 0x0312 that sits at its ceiling (0x271F to 0x281A)
+///   from 2850 rpm. The legacy plant's lower load read a row with 10° or more there.
+/// - The mixture: through the pull the module asks 0.76 to 0.78 (Lambse 0.867 to 0.875 with its
+///   hot-air slope trim, Lambse × 4096 / (4096 + [0x0310]), ANY1.md §11.1), and each fuelled bank
+///   gets it. Two seconds after the limiter takes hold it raises Lambse towards 1 (0.883 to 1.008
+///   over 3.5 s, bank 2 still cut), so at L19's instant it asks 0.878 and bank 1 reads 0.879.
+///   OPEN: why Lambse rises on the limiter is not traced (the legacy plant never held the
+///   limiter this long, and asked 0.703 to 0.709 at its lower load).
+///
+/// L19 `expect lambda` reads the banks' mean at the timeout, bank 2 carrying no fuel: its verdict
+/// is the limiter's, not the mixture's, so it is printed and not judged.
 #[test]
 fn routines_any1_wot_pull() {
     let Some((mut host, run)) = routine_upto_on_any1("wot-pull.routine", "throttle 0") else { return };
     let verdict = |line: usize| run.log.iter().find(|l| l.line == line && matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| l.kind);
     assert_eq!(run.status, RunStatus::Finished);
-    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Fail), Some(LogKind::Pass)), "L16 and L17 fail, L18 passes");
+    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Pass), Some(LogKind::Fail)), "L16 fails, L17 passes, L18 fails");
+    let (fired, rom) = (host.engine.out.spark_adv.expect("a spark fired"), readings(&host).spark_adv);
+    assert!((fired - rom).abs() <= 0.5 && (7.0..10.0).contains(&rom), "L18's spark is the module's own: fired {fired}, commanded {rom}");
     let m = &host.cpu.bus;
     let trim = 4096.0 / (4096.0 + m.peek16(0x0310) as f64);
     let ask = [m.peek16(0x0360), m.peek16(0x0362)].map(|w| w as f64 / 32768.0 * trim);
     let lam = [host.engine.state.lambda.bank_or_last(0), host.engine.state.lambda.bank_or_last(1)];
     let bank2_cut = m.peek8(0x2F) & 4 != 0;
     eprintln!("at L19: {:.0} rpm, asked {ask:.3?}, λ {lam:.3?}, bank 2 cut {bank2_cut}, L19 {:?}", host.engine.state.rpm, verdict(19));
-    assert!((0.69..0.72).contains(&ask[0]), "the ROM's full-load mixture: {ask:?}");
+    assert!((0.75..0.95).contains(&ask[0]), "the ROM's mixture on the limiter: {ask:?}");
     assert!((lam[0] / ask[0] - 1.0).abs() < 0.015, "bank 1 delivers the λ it asks: {lam:?} against {ask:?}");
     if !bank2_cut {
         assert!((lam[1] / ask[1] - 1.0).abs() < 0.015, "bank 2 delivers the λ it asks: {lam:?} against {ask:?}");

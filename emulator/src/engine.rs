@@ -3778,8 +3778,13 @@ mod tests {
             // Named (cold-start plant, per-charge air): λ is the latest charges' own air and
             // fuel, so while the dyno's manifold pumps down (to about 0.8 s, MAP 0.111 to 0.05)
             // it steps 4-6 % with the air each charge drew (was: within 3 % from 0.3 s).
+            // Named (N1, na-breathing.md): within 4 % (was 3 %). On the engine file's intake this
+            // dyno (throttle shut, idle valve shut) sits deep in vacuum on the closed plate's leak
+            // alone, choked, so a charge's air goes as 1 / rpm and again by the pressure-ratio term
+            // of the cylinders' filling, which is steep that deep: as the ramp comes down through
+            // 1000 rpm (1.5 % a cylinder event) the charges step 3.3 %.
             if lambda_was > 0.0 && t >= 0.8 {
-                assert!((lambda / lambda_was - 1.0).abs() < 0.03, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
+                assert!((lambda / lambda_was - 1.0).abs() < 0.04, "{t:.3} s, {:.0} rpm: λ {lambda:.3} after {lambda_was:.3}", e.state.rpm);
             }
             lambda_was = lambda;
             checked += 1;

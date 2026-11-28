@@ -89,10 +89,13 @@ fn the_50_engine_file_is_the_prototype_engine() {
 }
 
 #[test]
-fn the_boa_engine_alone_lacks_manifold_volume_and_inertia() {
+fn the_boa_engine_alone_lacks_its_inertia() {
+    // Named (N1, na-breathing.md): the file's manifold volume was UNKNOWN; the intake the plant
+    // breathes through needs one, so it carries the other files' "about one displacement"
+    // (PLACEHOLDER in its src) and is no longer among the missing.
     let s = set();
     let r = EngineDef::from_doc(s.get(Schema::Engine, "ford-cosworth-boa-2.9-24v").unwrap()).unwrap_err();
-    assert_eq!(r.fields(), vec!["induction.manifold_volume", "friction.inertia"], "{r}");
+    assert_eq!(r.fields(), vec!["friction.inertia"], "{r}");
     assert!(r.to_string().contains("UNKNOWN in the file"), "{r}");
 }
 
@@ -103,7 +106,8 @@ fn the_4_0_ohv_engine_lacks_only_its_unsourced_fields() {
     let s = set();
     let d = s.get(Schema::Engine, "ford-cologne-4.0-ohv-1993").unwrap();
     let r = EngineDef::from_doc(d).unwrap_err();
-    let want = vec!["cam.ivc_abdc", "cam.evo_bbdc", "induction.manifold_volume", "friction.a", "friction.inertia"];
+    // Named (N1, na-breathing.md): induction.manifold_volume left this list, as the BOA's.
+    let want = vec!["cam.ivc_abdc", "cam.evo_bbdc", "friction.a", "friction.inertia"];
     assert_eq!(r.fields(), want, "{r}");
     assert!(r.problems.iter().all(|p| p.reason.contains("UNKNOWN in the file")), "{r}");
     // The refused fields are the required ones the file labels UNKNOWN, and no others.

@@ -293,6 +293,14 @@ fn vet1_hot_key_start_idles() {
     let (mut lo, mut open, mut late) = (f64::MAX, 0, Vec::new());
     for i in 0..240 {
         run(&mut host, 0.25);
+        // Named (N1): an open-loop reading is confirmed 0.2 ms later. Check_Timers clears Wrmego
+        // (Reb.2) and sets it again a few instructions on, every pass (0x88E5, 0x88F2), and a
+        // sample inside that window reads open loop with R69.5 clear (seen: Reb 0xA1, R69 0x11).
+        // One such sample in 240 was allowed before; this run met two, 61 s apart, at a steady
+        // 792-805 rpm. The second read tells the window from a loop that opened.
+        if !readings(&host).closed_loop {
+            run(&mut host, 0.0002);
+        }
         let e = &host.engine;
         assert!(e.mode() == EngineMode::Run && !e.state.stalled, "running {:.2} s after the loop closed", i as f64 * 0.25);
         lo = lo.min(e.state.rpm);
@@ -304,7 +312,7 @@ fn vet1_hot_key_start_idles() {
     late.sort_by(f64::total_cmp);
     let median = late[late.len() / 2];
     eprintln!("closed loop {t} s after the start; then lowest {lo:.0} rpm, open loop in {open} of 240, median of the last 30 s {median:.0} rpm, integrator 0x0438 {}", host.cpu.bus.peek16(0x0438) as i16);
-    assert!(lo > 650.0 && open <= 1, "idles: lowest {lo:.0} rpm, open loop in {open} samples");
+    assert!(lo > 650.0 && open == 0, "idles: lowest {lo:.0} rpm, open loop in {open} samples");
     assert!((760.0..840.0).contains(&median), "near the warm idle: {median:.0}");
 }
 
@@ -357,7 +365,7 @@ fn vet1_phase_follows_a_hot_start() {
 /// 5201.8 rpm. How far the engine falls below that is the plant's: the coast with no fuel (about
 /// 2454 rpm/s in neutral) over the 8 to 12 PIPs until the first cylinders burn again (the pulse,
 /// then each cylinder's own intake), 76-114 rpm, so troughs of 5088-5126 rpm; the peaks are
-/// 5250-5264 as the fuel comes back. (Before the cold-start plant a closing injector's fuel burned
+/// to 5345 as the fuel comes back (5250-5264 on the legacy divider's wide-open vacuum, before N1). (Before the cold-start plant a closing injector's fuel burned
 /// at once for its whole bank: troughs 5133-5204 and peaks to 5434.)
 ///
 /// The PIP handler clears both bits and sets one again on every PIP (0x607C / 0x607F, then 0x60BF
@@ -386,7 +394,11 @@ fn vet1_rev_limit_in_neutral() {
         half += (re1 >> 1 & 1) as usize;
     }
     eprintln!("{lo:.0}-{hi:.0} rpm, all-fuel cut in {cuts} and half fuel in {half} of 80 samples");
-    assert!(lo > 5050.0 && hi < 5300.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
+    // Named (N1, na-breathing.md): peaks to 5345 rpm (5250-5264 before). At wide open in neutral
+    // the engine now breathes 96 kPa where the legacy divider gave 72, so with the fuel back it
+    // gains speed a third faster over the same PIPs before the cut is set again; the troughs
+    // (5108) are the coast's, as before.
+    assert!(lo > 5050.0 && hi < 5400.0, "held at the cut: {lo:.0}-{hi:.0} rpm");
     assert!(cuts > 0 && half > 0 && cuts + half == 80, "the module cuts all fuel at the top and half below it: {cuts} + {half}");
 }
 
@@ -455,7 +467,12 @@ fn routines_vet1_edis_los() {
 /// cold_warmup). L16 and L17 (λ 3 s after the loop closes, and the warm idle) pass after it.
 #[test]
 fn routines_vet1_cold_start() {
-    routine_on_vet1("cold-start.routine", 5, &[12]);
+    // Named (N1, na-breathing.md): L11 `expect rpm 700..1600` 5 s after the -7 degC start now
+    // reads 1636 rpm. The ROM's desired idle there is 1536 rpm (0x015C = 96); the engine flares to
+    // 2343 rpm a second after the catch on the open-loop start air (valve at 88 %, 74 kg/h) and
+    // is still coming down to it: 1638 at 7 s, 1564 at 11 s. The legacy divider's valve passed
+    // less at the same duty and the flare was inside the band by 5 s.
+    routine_on_vet1("cold-start.routine", 4, &[11, 12]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID, and the rise sets
@@ -465,11 +482,16 @@ fn routines_vet1_dyno_sweep() {
     routine_on_vet1("dyno-sweep.routine", 4, &[]);
 }
 
-/// Every check passes: the stall (L13, L14), and 5 s after the restart the idle in the band
-/// (L22, 760 rpm).
+/// The stall (L13, L14) and the restart pass. L22 `expect rpm 600..950` 5 s after the restart
+/// reads about 1025 rpm, as ANY1's does for the same reason: the ROM's own desired idle then is
+/// 992 rpm (byte 0x015C = 62, 16 rpm a count: its after-start adders, still there 11 s after a
+/// hot start), above the band, and the engine runs 10 to 40 rpm over it. Named (N1,
+/// na-breathing.md): on the legacy divider the check passed at 760 rpm, 230 under the module's
+/// own target: its valve passed less air than the module's transfer takes it to. With the valve
+/// and the closed plate sized from the ROM's own flows the engine follows the target.
 #[test]
 fn routines_vet1_stall() {
-    routine_on_vet1("stall.routine", 3, &[]);
+    routine_on_vet1("stall.routine", 2, &[22]);
 }
 
 /// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
@@ -510,15 +532,20 @@ fn routines_vet1_highway() {
     routine_on_vet1("highway.routine", 4, &[]);
 }
 
-/// The pull in second gear stops near 5250 rpm: in drive (Ndsflg Re3.7) the half-fuel limit is
-/// 0x0390 = 1587 ticks (5250 rpm) and the cut 0x0392 = 1543 (5400 rpm), from index 3 of 0xD776.
-/// Half fuel stops bank 1's pulses (every other injection in the firing order), the engine
-/// loses power under load and falls back towards the clear point, so L16 `wait until rpm >= 5500`
-/// times out (5048 rpm), L17 `expect airflow > 400` reads 371.6 kg/h and L19 `expect lambda
-/// 0.75..0.98` reads 0.4, the mean of a cut bank and one at 0.73.
+/// The pull in second gear stops at the module's limiter: in drive (Ndsflg Re3.7) the half-fuel
+/// limit is 0x0390 = 1587 ticks (5250 rpm) and the cut 0x0392 = 1543 (5400 rpm), from index 3 of
+/// 0xD776. Half fuel stops bank 1's pulses (every other injection in the firing order). L16 `wait
+/// until rpm >= 5500` times out.
+///
+/// Named (N1, na-breathing.md): with the engine breathing 95 kPa at wide open (72 on the legacy
+/// divider) half the engine still out-pulls the road in second, so the engine climbs through the
+/// half-fuel band to the all-fuel cut and the timeout finds it there at 5404 rpm (it fell back
+/// to 5048 before). L17 `expect airflow > 400` passes at 505 kg/h (371.6 before), L18 passes at
+/// 20.6°, and L19 `expect lambda` reads 2.5, the charges of the cut (0.4 before, the mean of a
+/// cut bank and one at 0.73).
 #[test]
 fn routines_vet1_wot_pull() {
-    routine_on_vet1("wot-pull.routine", 2, &[16, 17, 19]);
+    routine_on_vet1("wot-pull.routine", 3, &[16, 19]);
 }
 
 /// L15 `wait until phase after-start` times out and L16 `expect phases crank after-start` fails:
