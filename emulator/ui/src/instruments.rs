@@ -600,6 +600,15 @@ pub(crate) struct DashValues {
 /// The tachometer's red zone, rpm, where the strategy gives no rev limit.
 pub(crate) const TACH_RED: f64 = 6000.0;
 
+/// The tachometer's full scale: 7000 rpm, or the next thousand at least 500 rpm above a red line
+/// that leaves less (RUTH's 7000 rpm cut reads on an 8000 rpm dial).
+pub(crate) fn tach_max(red: Option<f64>) -> f64 {
+    match red {
+        Some(r) if r + 500.0 > 7000.0 => ((r + 500.0) / 1000.0).ceil() * 1000.0,
+        _ => 7000.0,
+    }
+}
+
 /// The dashboard body's padding, the centre column's width, the lamp row's height and the gaps
 /// between the rows and the dials, px.
 const DASH_PAD: f32 = 12.0;
@@ -698,7 +707,7 @@ pub(crate) fn dash_gauges(v: &DashValues, big: f32, small: f32) -> (Gauge, Gauge
         size: small,
         large: false,
     };
-    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: 7000.0, major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
+    let tach = Gauge { label: "RPM × 1000", min: 0.0, max: tach_max(v.red_rpm), major: 1000.0, minor: 250.0, label_div: 1000.0, red_from: Some(v.red_rpm.unwrap_or(TACH_RED)), red_low: false, value: v.rpm, readout: fmt(v.rpm, &|x| fixed(x, 0)), size: big, large: true };
     // Speed and ECT in the user's units (View > Units); the scales follow.
     let (sc, tc) = (units::speed_mph(), units::temp_f());
     let metric_speed = sc.unit != "mph";

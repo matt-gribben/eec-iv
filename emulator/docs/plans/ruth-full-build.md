@@ -96,6 +96,16 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   (cause not traced).
 - **N1b merged (2026-11-28):** citations for the 302 HO, Cologne 4.0, Modular 4.6 and BOA
   breathing values, no number changed (`na-breathing-sources.md`).
+- **R8 done (2026-11-28; `research/05-hardware-io/ataff-definition/r8-ui.md`).** RUTH opens in the
+  UI through its ledger with its eight capabilities, the refused controls naming their reasons; on
+  the engine it starts and idles, the engine and ECU columns agreeing; shots in both themes read
+  from the Linux harness. Found in the shots and fixed generically: the CHECK ENGINE lamp on any
+  output, with `self_test` or `obd` (RUTH's device bit: the bulb check, then out); the bench's
+  supply on a converter channel (`koeo_ad_counts` counts checked per input; RUTH read 0.0 V); a
+  scalar's value read from the image (`ScalarEntry::value_in`: RUTH's stoichiometric word, so
+  Target AFR shows); the tachometer's red line from a cut speed in rpm and the dial past it (RUTH
+  7000 on an 8000 rpm dial). Read and left: FMEM 40 is R7C bit 6, the barometric default after a
+  KAM loss (8:265B, 8:3326). Next: V5a.
 - **R7 done (2026-11-28).** `tests/ruth.rs` (the plan's `engine_ruth.rs` and `ledger_ruth.rs` in
   one file) and `tests/ruth_obd.rs`: starts, idles and closes the loop on both banks; the readings
   against RAM; the phases (power-up, prime, key-on, crank, after-start, closed loop:

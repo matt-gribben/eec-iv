@@ -545,18 +545,23 @@ impl Machine {
     /// The engine speed where the strategy's rev limiter starts, rpm, for the tachometer's red
     /// zone: the PIP period of its first fuel cut (`scalar.rev_half_period`, else
     /// `scalar.rev_cut_period`; a word in ms per count), read from the loaded image, at the
-    /// engine profile's PIPs per revolution. `None` without an engine profile or either scalar.
+    /// engine profile's PIPs per revolution; else a cut speed the strategy keeps in rpm
+    /// (`scalar.rev_cut_rpm`, unit rpm: RUTH's 1:6450, RUTH R8). `None` without an engine
+    /// profile or any of them.
     // Gate: CONSUMERS[engine] "ui tachometer red zone" (pips_per_rev).
     pub fn rev_limit_rpm(&self) -> Option<f64> {
         let cpu = self.cpu()?;
         let ppr = self.profile()?.engine.as_ref()?.pips_per_rev as f64;
         let l = self.ledger.as_ref()?;
-        let s = l.scalar("rev_half_period").or_else(|| l.scalar("rev_cut_period"))?;
-        if s.width != Some(eec_emu::tables::Width::Word) || s.unit.as_deref() != Some("ms") {
-            return None;
+        if let Some(s) = l.scalar("rev_half_period").or_else(|| l.scalar("rev_cut_period")) {
+            if s.width != Some(eec_emu::tables::Width::Word) || s.unit.as_deref() != Some("ms") {
+                return None;
+            }
+            let period_ms = cpu.bus.peek16(s.addr?) as f64 * s.scale?;
+            return (period_ms > 0.0 && ppr > 0.0).then(|| 60_000.0 / (period_ms * ppr));
         }
-        let period_ms = cpu.bus.peek16(s.addr?) as f64 * s.scale?;
-        (period_ms > 0.0 && ppr > 0.0).then(|| 60_000.0 / (period_ms * ppr))
+        let s = l.scalar("rev_cut_rpm").filter(|s| s.unit.as_deref() == Some("rpm"))?;
+        s.value_in(&cpu.bus).filter(|r| *r > 0.0)
     }
 
     /// Everything known about the `kind` lookup at `addr`, as Markdown to define it from: the

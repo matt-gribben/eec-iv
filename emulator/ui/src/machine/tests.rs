@@ -2697,6 +2697,22 @@ fn ruths_stoichiometric_ratio_is_read_from_its_calibration() {
     assert!((k - 14991.0 / 1024.0).abs() < 1e-9, "{k}");
 }
 
+/// RUTH R8: the tachometer's red line from a cut speed kept in rpm (`scalar.rev_cut_rpm`, 1:6450 =
+/// 7000, r2-spark.md section 1.2), RUTH having no PIP-period cut; the dial reaches 8000 rpm so
+/// the line and the governed band (6950-7100 rpm, `ruth::ruth_governs_its_speed...`) show.
+#[test]
+fn ruths_red_line_is_its_fuel_cut() {
+    use crate::instruments::tach_max;
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    assert_eq!(m.rev_limit_rpm(), Some(7000.0));
+    assert_eq!((tach_max(Some(7000.0)), tach_max(Some(5400.0)), tach_max(None), tach_max(Some(6600.0))), (8000.0, 7000.0, 7000.0, 8000.0));
+}
+
 /// RUTH R8: a stored-code-only strategy's CHECK ENGINE lamp on a device bit (`self_test.mil` =
 /// `signal.mil`, `dev:0x0C82.0.3`, R9B bit 3 under select FE). RUTH has no self-test profile (no
 /// STO or STI), so the lamp is shown under `obd`. The bulb check lights it at key-on with the

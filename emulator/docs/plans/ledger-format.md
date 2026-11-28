@@ -1735,7 +1735,8 @@ impl Profile { pub fn has(&self, c: Capability) -> bool; }
     without it: `session set_pip_rpm default` and `ui PIP pulses per revolution` (engine; 4 PIPs
     per revolution without one, tested by `set_pip_rpm_defaults_to_the_engine_profile`), `ui
     tachometer red zone` (engine: the strategy's rev limit from `scalar.rev_half_period`, else
-    `scalar.rev_cut_period`, at the profile's PIPs per revolution; 6000 rpm without one) and `ui
+    `scalar.rev_cut_period`, at the profile's PIPs per revolution, else `scalar.rev_cut_rpm` in rpm
+    (RUTH R8); 6000 rpm without one; the dial's scale reaches 500 rpm past it) and `ui
     bench plant` (the KOEO presets, the bench model and its BP wave).
   - Step 2: `every_profile_read_is_a_listed_consumer` (`tests/ledger_format.rs`) checks the other
     direction. Every production line that reads a profile `Option`, a `LedgerRef` accessor, or
