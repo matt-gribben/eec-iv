@@ -1126,6 +1126,7 @@ impl Machine {
             end: (max_states != u64::MAX).then(|| start_states.saturating_add(max_states)),
             max: by_instructions.then_some(max_instructions),
             key_back: false,
+            task_done: false,
         };
         let banked = self.banked();
         let mut hook = Debugger {

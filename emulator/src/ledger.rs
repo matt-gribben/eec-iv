@@ -117,7 +117,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::KeyCycle, &["session key_cycle", "session key", "RoutineHost::key_cycle", "RoutineHost::set_key", "ui toolbar Key cycle", "ui routine key cycle", "ui key switch", "eec-run --prerun"]),
     (
         Capability::SelfTest,
-        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "eec-run --sto-bit", "eec-run --koeo"],
+        &["session codes", "session sto_blocks", "session STO harvest", "RoutineHost::set_sti", "RoutineHost::codes", "ui Codes", "ui Run KOEO", "ui Run KOER", "ui STI switch", "ui CHECK ENGINE lamp", "session scan_links", "eec-run --sto-bit", "eec-run --koeo"],
     ),
     (Capability::Dashboard, &["session readings", "RoutineHost::readings", "ui Dashboard", "ui relation lines", "session engine commanded spark"]),
     (Capability::Bench, &["session plant bench", "ui Vehicle: Bench", "ui bench plant", "eec-run --koeo"]),
@@ -139,6 +139,8 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
             "session dcl_faults",
             "session dcl_koeo",
             "session dcl_frames",
+            "session scan_links",
+            "session scan_start",
         ],
     ),
     // Pats is read since V4d (the immobiliser route; the lamp and the key read the session's

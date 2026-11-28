@@ -61,8 +61,8 @@ use crate::library;
 pub use crate::addr::Addr;
 pub use crate::image::BankLayout;
 pub use crate::runtime::{wave_half_period, CalEdit, Inputs, Plant, MAX_OUTPUT_HISTORY};
-use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack, HARVEST_EVERY};
-use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, Sampler, StartPhase};
+use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack};
+use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 use crate::routine::{self, routine_poll_states, LogKind, RoutineClock, RoutineHost, RoutineRun, RunStatus, ROUTINE_POLL_SLACK_S};
 use crate::sto::StoBlock;
@@ -80,6 +80,8 @@ mod helpers;
 pub use helpers::*;
 mod scp_link;
 pub use scp_link::*;
+mod scan;
+pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
 
@@ -135,48 +137,6 @@ pub fn pip_half_period(rpm: f64, sps: u64) -> u64 {
         return 0;
     }
     wave_half_period(rpm / 60.0 * default_pips_per_rev() as f64, sps)
-}
-
-/// The session's machine for the DCL client: each instruction runs as in `Session::advance`
-/// (the plant, then the table cursor, then the instruction, with the output harvest).
-struct Stepper<'a> {
-    st: &'a mut State,
-    profile: Option<&'a PhaseProfile>,
-    sto_line: Option<Pin>,
-    since_harvest: u64,
-}
-
-impl dcl::Machine for Stepper<'_> {
-    fn cpu(&mut self) -> &mut Cpu {
-        &mut self.st.cpu
-    }
-    /// One run slot ([`power::slot`]), so the key springs back, the module browns out and the
-    /// phase is sampled inside DCL commands as in `run`.
-    fn step_one(&mut self) {
-        let st = &mut *self.st;
-        let slot = {
-            let mut sampler = Sampler { tracker: &mut st.phase, profile: self.profile };
-            power::slot(&mut st.cpu, &mut st.plant, &mut st.power, Some(&mut sampler), |cpu| {
-                st.cursor.observe(cpu);
-                cpu.step()
-            })
-        };
-        // PATS route (b) inside DCL commands too, as in `advance_with`.
-        if !st.pats_hold.is_empty() && st.power.module_on() {
-            crate::runtime::hold_pats(&mut st.cpu, &st.pats_hold);
-        }
-        if slot.edge == Some(PowerEdge::On) {
-            after_power(st);
-            st.plant.power_on(&mut st.cpu);
-        }
-        if slot.event.is_some() {
-            self.since_harvest += 1;
-            if self.since_harvest >= HARVEST_EVERY {
-                self.since_harvest = 0;
-                harvest(st, self.sto_line);
-            }
-        }
-    }
 }
 
 /// The loaded image, as given.
@@ -371,6 +331,9 @@ pub struct Session {
     transponder: crate::power::Transponder,
     /// The PATS route chosen in place of the ledger's (`set_pats_route`); a load drops it.
     pats_route: Option<crate::ledger::PatsRoute>,
+    /// The scan tool: the link it is plugged into and its job ([`Session::scan_start`]); a load
+    /// unplugs it.
+    scan: scan::Scan,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -872,6 +835,7 @@ impl Session {
         // The image and its machine replace the old ones together.
         self.loaded = Some(Loaded { image, state: st });
         self.pats_route = None;
+        self.scan = scan::Scan::default();
         self.lay_pats_route();
         self.snapshots.clear();
         self.restarts += 1;

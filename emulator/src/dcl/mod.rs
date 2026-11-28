@@ -32,6 +32,9 @@ use crate::cpu::Cpu;
 use std::collections::VecDeque;
 use std::fmt;
 
+mod task;
+pub use task::*;
+
 // ------------------------------------------------------------------------------------------
 // Words
 
@@ -550,6 +553,11 @@ impl DclHost {
         n
     }
 
+    /// Drops the plans not yet started (a tool that stops asking).
+    pub fn drop_plans(&mut self) {
+        self.plans.clear();
+    }
+
     /// Plans not yet started.
     pub fn queued(&self) -> usize {
         self.plans.len()
@@ -892,15 +900,10 @@ impl Dcl {
     /// second (doncreat0r's tool waits about 1 s). Three tries.
     /// FACT (X1L `40c9-40ce`): the strategy answers with its address byte, 0x01.
     pub fn echo_module_id<M: Machine + ?Sized>(&mut self, m: &mut M) -> Result<u8, DclError> {
-        for _ in 0..3 {
-            let seen = self.host.uart_rx.len();
-            self.send_uart(m, &ECHO_MODULE_ID)?;
-            let second = m.cpu().states_per_second();
-            if self.run_until(m, second, |h, _| h.uart_rx.len() > seen) {
-                return Ok(self.host.uart_rx[seen].1);
-            }
+        match self.run_request(m, DclRequest::Echo)? {
+            DclDone::Echo(b) => Ok(b),
+            d => unreachable!("{d:?}"),
         }
-        Err(DclError::Timeout("the Echo Module ID reply"))
     }
 
     /// Go CART: send the message, then find the rate at which CART frames come back.
@@ -911,13 +914,10 @@ impl Dcl {
     /// would then be whatever command 81 last set, not the design's (`row_limit` is left as it
     /// is).
     pub fn go_cart<M: Machine + ?Sized>(&mut self, m: &mut M) -> Result<u32, DclError> {
-        if !Self::cart(m.cpu())?.uart_mode() {
-            return Err(DclError::NotUartMode);
+        match self.run_request(m, DclRequest::GoCart)? {
+            DclDone::Baud(b) => Ok(b),
+            d => unreachable!("{d:?}"),
         }
-        self.send_uart(m, &GO_CART)?;
-        let b = self.detect_baud(m)?;
-        self.row_limit = if b == 19200 { 13 } else { 6 };
-        Ok(b)
     }
 
     /// Listen at the host's current rate, then at 19200, 9600, 4800 and 2400 baud, until a frame
@@ -925,32 +925,10 @@ impl Dcl {
     /// garbled event or after two 17-slot frames at that rate. Returns the baud; the host stays
     /// at it.
     pub fn detect_baud<M: Machine + ?Sized>(&mut self, m: &mut M) -> Result<u32, DclError> {
-        let current = Self::cart(m.cpu())?.host.baud;
-        let order: Vec<u32> = std::iter::once(current).chain(CART_BAUDS.iter().copied().filter(|&b| b != current)).collect();
-        for b in order {
-            Self::cart(m.cpu())?.host_set_baud(b);
-            let garbled = self.host.garbled;
-            let second = m.cpu().states_per_second();
-            let limit = 2 * 17 * 24 * second / b as u64 + second / 100;
-            let mut synced = false;
-            let mut found = false;
-            let syncs = self.host.syncs;
-            let mut numbers = self.host.frame_numbers;
-            self.run_until(m, limit, |h, _| {
-                if h.syncs > syncs && !synced {
-                    synced = true;
-                    numbers = h.frame_numbers;
-                }
-                if synced && h.frame_numbers > numbers {
-                    found = true;
-                }
-                found || h.garbled > garbled
-            });
-            if found {
-                return Ok(b);
-            }
+        match self.run_request(m, DclRequest::DetectBaud)? {
+            DclDone::Baud(b) => Ok(b),
+            d => unreachable!("{d:?}"),
         }
-        Err(DclError::NoFrames)
     }
 
     /// Send `plans` in consecutive blocks and return the blocks that carried them (one per plan,
@@ -959,35 +937,10 @@ impl Dcl {
     /// leaves CART mode or is reset with the CPU), and a timeout if the blocks stop for another
     /// reason.
     pub fn run_blocks<M: Machine + ?Sized>(&mut self, m: &mut M, plans: Vec<Plan>) -> Result<Vec<BlockRec>, DclError> {
-        let mark = Restart::mark(Self::cart(m.cpu())?);
-        let ids: Vec<u64> = plans.into_iter().map(|p| self.host.queue(p)).collect();
-        let last = *ids.last().expect("at least one plan");
-        let limit = block_limit(m.cpu().states_per_second()) * (ids.len() as u64 + 2);
-        self.wait_block(m, last, limit, mark)?;
-        Ok(ids.iter().map(|&n| self.host.block_of_plan(n).cloned().expect("completed")).collect())
-    }
-
-    /// Run until the block that carries plan `n` is complete, the module restarts its link or
-    /// `limit` states pass. On failure the queued plans are dropped.
-    fn wait_block<M: Machine + ?Sized>(&mut self, m: &mut M, n: u64, limit: u64, mark: Restart) -> Result<(), DclError> {
-        let mut restarted = false;
-        let mut paused = false;
-        self.run_until(m, limit, |h, c| {
-            restarted = mark.seen(c);
-            paused = is_paused(c);
-            h.block_of_plan(n).is_some() || restarted || paused
-        });
-        if self.host.block_of_plan(n).is_some() {
-            return Ok(());
+        match self.run_request(m, DclRequest::Blocks(plans))? {
+            DclDone::Blocks(b) => Ok(b),
+            d => unreachable!("{d:?}"),
         }
-        self.host.plans.clear();
-        Err(if restarted {
-            DclError::ModuleRestarted
-        } else if paused {
-            DclError::Paused
-        } else {
-            DclError::Timeout("CART blocks")
-        })
     }
 
     /// Send command `t` with parameter `param` (12 bits) in two consecutive blocks. FACT
@@ -997,10 +950,10 @@ impl Dcl {
     /// tried): the block that runs command 81 carries no status bytes (frame 0 comes at the old
     /// rate, frames 1-F at the new one).
     pub fn command<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, param: u16) -> Result<CommandReply, DclError> {
-        let mut b = self.run_blocks(m, vec![Plan::command(t, param), Plan::command(t, param)])?;
-        let run = b.pop().expect("two");
-        let sent = b.pop().expect("two");
-        Ok(CommandReply { sent, run })
+        match self.run_request(m, DclRequest::Command(t, param))? {
+            DclDone::Command(r) => Ok(r),
+            d => unreachable!("{d:?}"),
+        }
     }
 
     /// Set the CART rate with command 81 (parameter = CCR bits 0-1), follow it, and confirm it.
@@ -1009,17 +962,10 @@ impl Dcl {
     /// frames 1-F of that block must come at the new rate (else [`DclError::BaudNotChanged`]),
     /// and a status command (03) is then sent at the new rate; its echoes are in the result.
     pub fn set_baud<M: Machine + ?Sized>(&mut self, m: &mut M, bits: u8) -> Result<BaudChange, DclError> {
-        let want = 2400 << (bits & 3);
-        self.host.expect_baud = Some(want);
-        let r = self.command(m, cmd::SET_BAUD, (bits & 3) as u16);
-        self.host.expect_baud = None;
-        let set = r?;
-        let numbered: Vec<&FrameRec> = set.run.frames.iter().filter(|f| f.id.is_some_and(|id| id >= 1)).collect();
-        if numbered.len() < 15 || !numbered.iter().all(|f| f.baud == want) {
-            return Err(DclError::BaudNotChanged { want });
+        match self.run_request(m, DclRequest::SetBaud(bits))? {
+            DclDone::BaudChange(r) => Ok(r),
+            d => unreachable!("{d:?}"),
         }
-        let confirm = self.command(m, cmd::STATUS, 0)?;
-        Ok(BaudChange { baud: want, set, confirm })
     }
 
     /// Send a PID map (one row of PIDs per frame; frame f uses row `f % rows.len()`) and read
@@ -1030,28 +976,10 @@ impl Dcl {
     /// A row wider than [`Dcl::row_limit`] is refused ([`DclError::RowTooWide`]).
     /// A map with no PID at all is refused ([`DclError::EmptyMap`]) before anything is sent.
     pub fn read_pid_values<M: Machine + ?Sized>(&mut self, m: &mut M, rows: &[Vec<u8>]) -> Result<Vec<PidValue>, DclError> {
-        if rows.iter().all(|r| r.is_empty()) {
-            return Err(DclError::EmptyMap);
+        match self.run_request(m, DclRequest::PidValues(rows.to_vec()))? {
+            DclDone::Pids(v) => Ok(v),
+            d => unreachable!("{d:?}"),
         }
-        let width = self.check_width(rows.iter().map(|r| r.len()).max().unwrap_or(0))?;
-        let t = Token::new(cmd::PID_VALUES.code, width as u8 + 1);
-        let map = Token::new(cmd::PID_MAP.code, width as u8 + 1);
-        let words: Vec<Vec<Option<u16>>> = rows.iter().map(|r| r.iter().map(|&p| Some(vp(p, 8))).collect()).collect();
-        let blocks = self.run_blocks(m, vec![Plan::command(map, 0), Plan::command(t, 0).with_rows(words), Plan::command(t, 0)])?;
-        let b = &blocks[2];
-        let mut out = Vec::new();
-        for f in &b.frames {
-            let Some(id) = f.id else { continue };
-            let row = &rows[id as usize % rows.len()];
-            for (s, sl) in f.slots.iter().enumerate().skip(2) {
-                let Slot::Ecu(w) = *sl else { continue };
-                let Some(&pid) = row.get(s - 2) else { continue };
-                if parity_ok(w) {
-                    out.push(PidValue { frame: id, slot: s as u8, pid, value: value12(w), at: f.at });
-                }
-            }
-        }
-        Ok(out)
     }
 
     /// Read the PID map back with command 23: per frame (by frame number), one entry per data
@@ -1064,19 +992,10 @@ impl Dcl {
     /// registers held (seen in frame 0: `a000`, which decodes as PID 00, and `ffff`, which fails
     /// parity); DZA1's command 41 skips the same two slots (`5458-5465`).
     pub fn read_pid_map<M: Machine + ?Sized>(&mut self, m: &mut M, width: usize) -> Result<PidMap, DclError> {
-        let width = self.check_width(width)?;
-        let t = Token::new(cmd::PID_MAP_READ.code, width as u8 + 1);
-        let blocks = self.run_blocks(m, vec![Plan::command(t, 0), Plan::command(t, 0)])?;
-        Ok(blocks[1]
-            .frames
-            .iter()
-            .filter_map(|f| {
-                let entries = (2..2 + width)
-                    .map(|s| f.ecu(s).filter(|&w| parity_ok(w)).map(|w| MapEntry { pid: w as u8, marker: (value12(w) >> 8) as u8 }))
-                    .collect();
-                Some((f.id?, entries))
-            })
-            .collect())
+        match self.run_request(m, DclRequest::PidMap(width))? {
+            DclDone::PidMap(v) => Ok(v),
+            d => unreachable!("{d:?}"),
+        }
     }
 
     fn check_width(&self, width: usize) -> Result<usize, DclError> {
@@ -1096,9 +1015,10 @@ impl Dcl {
     /// IW(nibble) of frame f and byte f+16 in IW(nibble−1), so a list of more than 16 codes comes
     /// back interleaved (byte 16 second); [`codes_in_list_order`] undoes that layout.
     pub fn read_faults<M: Machine + ?Sized>(&mut self, m: &mut M) -> Result<Vec<Dtc>, DclError> {
-        let t = Token::new(cmd::READ_CODES.code, 4);
-        let blocks = self.run_blocks(m, vec![Plan::command(t, 0); 4])?;
-        Ok(codes_in(&blocks[3]))
+        match self.run_request(m, DclRequest::Faults)? {
+            DclDone::Codes(v) => Ok(v),
+            d => unreachable!("{d:?}"),
+        }
     }
 
     /// Send the same plan in every block until `stop` accepts a completed block or `max_blocks`
@@ -1118,28 +1038,14 @@ impl Dcl {
         max_blocks: usize,
         mut stop: impl FnMut(&BlockRec, &Cpu) -> bool,
     ) -> Result<Vec<BlockRec>, DclError> {
-        let mark = Restart::mark(Self::cart(m.cpu())?);
-        let mut ids: VecDeque<u64> = VecDeque::new();
-        let mut queued = 0usize;
-        let mut out = Vec::new();
-        while out.len() < max_blocks {
-            while queued < max_blocks && ids.len() < 2 {
-                ids.push_back(self.host.queue(plan.clone()));
-                queued += 1;
-            }
-            let Some(&next) = ids.front() else { break };
-            let limit = block_limit(m.cpu().states_per_second()) * 2;
-            self.wait_block(m, next, limit, mark)?;
-            ids.pop_front();
-            let b = self.host.block_of_plan(next).cloned().expect("completed");
-            let done = stop(&b, m.cpu());
-            out.push(b);
-            if done {
-                break;
-            }
+        let mut ask = |a: Ask<'_>| match a {
+            Ask::Stop(b, cpu) => stop(b, cpu),
+            Ask::Ready(..) => false,
+        };
+        match self.block_on(m, DclRequest::Continuous { plan, max_blocks }, &mut ask)? {
+            DclDone::Blocks(b) => Ok(b),
+            d => unreachable!("{d:?}"),
         }
-        self.host.plans.clear();
-        Ok(out)
     }
 
     /// Run the self-test with command 25 (doncreat0r's D, "run KOEO/KOER"), sent in every block,
@@ -1184,19 +1090,15 @@ impl Dcl {
     /// the list in RAM, so a list sent while it fills, after an earlier code read, is not taken for
     /// the whole list; `resolved/koer.md` §5.3, `resolved/verify.md` §3.2).
     pub fn trigger_self_test_until<M: Machine + ?Sized>(&mut self, m: &mut M, t: Token, max_blocks: usize, mut ready: impl FnMut(&Cpu, &[Dtc]) -> bool) -> Result<SelfTest, DclError> {
-        let mut last: Vec<Dtc> = Vec::new();
-        let mut finished = false;
-        let numberless = self.host.numberless_frames;
-        let blocks = self.run_continuous_with(m, Plan::command(t, 0), max_blocks, |b, cpu| {
-            let c = codes_in_list_order(b);
-            finished = !c.is_empty() && c == last && ready(cpu, &c);
-            last = c;
-            finished
-        })?;
-        let codes = blocks.last().map(codes_in_list_order).unwrap_or_default();
-        let accepted = blocks.iter().any(|b| b.status_byte(4) == Some(t.code));
-        let numberless_frames = self.host.numberless_frames - numberless;
-        Ok(SelfTest { codes, blocks: blocks.len(), accepted, finished, numberless_frames })
+        let mut ask = |a: Ask<'_>| match a {
+            Ask::Ready(cpu, codes) => ready(cpu, codes),
+            Ask::Stop(..) => false,
+        };
+        let req = DclRequest::SelfTest { token: t, max_blocks, ready: Ready::Caller, numberless: None };
+        match self.block_on(m, req, &mut ask)? {
+            DclDone::SelfTest(s) => Ok(s),
+            d => unreachable!("{d:?}"),
+        }
     }
 }
 

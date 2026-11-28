@@ -23,7 +23,7 @@ fn with_crc(wire: &[u8]) -> Vec<u8> {
 }
 
 impl Session {
-    fn scp(&self) -> Option<&Controller> {
+    pub(super) fn scp(&self) -> Option<&Controller> {
         self.cpu()?.bus.x65.as_deref()?.scp.as_deref()
     }
 

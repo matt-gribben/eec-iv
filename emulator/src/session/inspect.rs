@@ -148,6 +148,9 @@ impl Session {
     pub(super) fn restore(&mut self, name: &str) -> Response {
         let s = self.find_snapshot(name)?.clone();
         self.loaded_mut().state = s;
+        // A scan job belongs to the run it started in: the restored machine never ran it (its DCL
+        // exchange, if any, is the snapshot's own).
+        self.scan.drop_job();
         // The snapshot's PATS route was laid for the key then; lay it for the key now.
         self.lay_pats_route();
         Ok(map([("name", name.into()), ("time_s", self.now_s().into()), ("edits", self.st().edits.len().into())]))

@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use crate::cpu::{Cpu, Event};
-use crate::dcl::Dcl;
+use crate::dcl::{Dcl, DclDone, DclError, DclRequest, DclTask};
 use crate::engine::EngineSim;
 use crate::harness::{BenchPlant, InputModel};
 use crate::ledger::Pin;
@@ -296,12 +296,50 @@ pub struct DclLink {
     pub page: u16,
     pub row_limit: usize,
     pub client: Dcl,
+    /// The exchange under way: polled after every slot of [`Runtime::advance_with`], so it runs
+    /// in slices of any size as the module runs ([`crate::dcl::DclTask`]).
+    pub task: Option<DclTask>,
+    /// The result of the last exchange, until it is taken.
+    pub done: Option<Result<DclDone, DclError>>,
 }
 
 impl DclLink {
     /// A host that has seen nothing yet, storing the profile's PID row size.
     pub fn fresh_client(&self) -> Dcl {
         Dcl { row_limit: self.row_limit, ..Dcl::new() }
+    }
+
+    /// Starts `req` (its entry, the host serviced, its first test), as [`Dcl::block_on`] does
+    /// before its first step. Returns the result when the request ends at once; otherwise the
+    /// task runs with the machine.
+    pub fn start(&mut self, cpu: &mut Cpu, req: DclRequest) -> Option<Result<DclDone, DclError>> {
+        self.done = None;
+        let mut t = DclTask::new(req);
+        if let Some(r) = t.start(&mut self.client, cpu) {
+            return Some(r);
+        }
+        if let Some(r) = self.poll_task(cpu, &mut t) {
+            return Some(r);
+        }
+        self.task = Some(t);
+        None
+    }
+
+    /// The host serviced, then the task's test.
+    fn poll_task(&mut self, cpu: &mut Cpu, t: &mut DclTask) -> Option<Result<DclDone, DclError>> {
+        if let Some(c) = cpu.bus.cart_mut() {
+            self.client.host.service(c);
+        }
+        t.poll(&mut self.client, cpu, &mut |_| false)
+    }
+
+    /// After a slot: polls the task under way, keeping its result once it ends.
+    pub fn after_slot(&mut self, cpu: &mut Cpu) {
+        let Some(mut t) = self.task.take() else { return };
+        match self.poll_task(cpu, &mut t) {
+            Some(r) => self.done = Some(r),
+            None => self.task = Some(t),
+        }
     }
 }
 
@@ -331,6 +369,8 @@ pub struct RunLimit {
     pub max: Option<u64>,
     /// Once the key is no longer in START (it sprang back).
     pub key_back: bool,
+    /// Once no DCL exchange is under way ([`DclLink::task`]).
+    pub task_done: bool,
 }
 
 /// Slots between two polls of [`StepHook::out_of_time`].
@@ -389,7 +429,11 @@ impl Runtime {
         let mut since_harvest = 0u64;
         let mut since_check = 0u32;
         loop {
-            if limit.end.is_some_and(|e| st.cpu.states >= e) || limit.max.is_some_and(|m| t.instructions >= m) || limit.key_back && st.power.key() != KeyPosition::Start {
+            if limit.end.is_some_and(|e| st.cpu.states >= e)
+                || limit.max.is_some_and(|m| t.instructions >= m)
+                || limit.key_back && st.power.key() != KeyPosition::Start
+                || limit.task_done && st.link.as_ref().is_none_or(|l| l.task.is_none())
+            {
                 break;
             }
             if hook.before(&st.cpu, st.power.module_on(), t.instructions) {
@@ -444,6 +488,10 @@ impl Runtime {
                     break;
                 }
                 _ => {}
+            }
+            // The DCL exchange under way, after the slot as the blocking client tests it.
+            if let Some(l) = st.link.as_mut() {
+                l.after_slot(&mut st.cpu);
             }
             if stop {
                 t.hook_stopped = true;

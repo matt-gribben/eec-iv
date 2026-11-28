@@ -2,6 +2,7 @@
 //! they exchange (`docs/plans/dcl.md`).
 
 use super::*;
+use crate::dcl::{DclDone, DclRequest};
 
 // ------------------------------------------------------------------------------ the DCL link
 
@@ -273,13 +274,12 @@ pub(super) fn dtc_value(d: &dcl::Dtc) -> Value {
 /// The self-test list in RAM, read through the profile: from `koeo_list` up to `koeo_end` (the
 /// bound of the strategy's sending loop) or the first zero.
 pub(super) fn ram_codes(cpu: &Cpu, l: crate::ledger::DclList) -> Vec<dcl::Dtc> {
-    let step = if l.width == Width::Word { 2 } else { 1 };
-    (l.at..l.end)
-        .step_by(step)
-        .map(|at| if l.width == Width::Word { cpu.bus.peek16(at) } else { cpu.bus.peek8(at) as u16 })
-        .take_while(|&c| c != 0)
-        .map(dcl::Dtc)
-        .collect()
+    ram_list(l).read(cpu)
+}
+
+/// The profile's list as the DCL client reads it.
+pub(super) fn ram_list(l: crate::ledger::DclList) -> dcl::RamList {
+    dcl::RamList { at: l.at, end: l.end, word: l.width == Width::Word }
 }
 
 /// The data slots of the block that ran a command, decoded by what the profile says its reply
@@ -337,20 +337,20 @@ impl Session {
         Ok(c.baud())
     }
 
-    /// Runs `f` with the link's client over the session's machine ([`Stepper`]), then harvests
-    /// the outputs. The caller has checked that the link is attached.
-    pub(super) fn with_dcl<T>(&mut self, f: impl FnOnce(&mut Dcl, &mut Stepper) -> T) -> T {
-        let Loaded { image, state: st } = self.loaded_mut();
-        let sto_line = image.sto_line();
-        let profile = image.phase_profile.as_ref().ok();
-        let mut link = st.link.take().expect("checked by the caller");
-        let r = {
-            let mut m = Stepper { st: &mut *st, profile, sto_line, since_harvest: 0 };
-            f(&mut link.client, &mut m)
-        };
-        harvest(st, sto_line);
-        st.link = Some(link);
-        r
+    /// Runs `req` to its end: the exchange started on the link ([`DclLink::start`]), then the
+    /// session's own run ([`Runtime::advance_with`]) until it ends, so a blocking command and a
+    /// scan job advanced in slices are one implementation. The caller has checked that the link
+    /// is attached.
+    pub(super) fn dcl_run(&mut self, req: DclRequest) -> Result<DclDone, DclError> {
+        let st = self.st_mut();
+        let l = st.link.as_mut().expect("checked by the caller");
+        if let Some(r) = l.start(&mut st.cpu, req) {
+            return r;
+        }
+        self.advance(RunLimit { task_done: true, ..RunLimit::default() });
+        let l = self.st_mut().link.as_mut().expect("still attached");
+        // The run ends only when the task has (a load or detach inside it cannot happen here).
+        l.done.take().expect("the run ends with the task")
     }
 
     /// DCL commands run the machine (or power it on again), so they are refused while the module
@@ -367,34 +367,7 @@ impl Session {
     // Gate: CONSUMERS[dcl] "session dcl_attach".
     pub(super) fn dcl_attach(&mut self) -> Response {
         let p = &self.dcl_profile("dcl_attach")?;
-        self.dcl_powered("dcl_attach")?;
-        check(self.st().link.is_none(), || "dcl_attach: the DCL link is already attached".into())?;
-        // The CART's page is the machine's: 0x0900 on an 8061, the companion window on an 8065.
-        let want = if self.st().cpu.bus.x65.is_some() { 0x0F00 } else { 0x0900 };
-        check(p.page == want, || format!("dcl_attach: the profile's CART page 0x{:04X} is not this machine's (0x{want:04X})", p.page))?;
-        // On an 8065 the CART answers through the companion window, which a ledger's map may drop.
-        let companion = self.st().cpu.bus.x65.as_deref().is_none_or(|x| x.windows().at(p.page).is_some_and(|w| w.kind == crate::bus65::WindowKind::Companion));
-        check(companion, || format!("dcl_attach: this machine's window map has no companion window at 0x{:04X}", p.page))?;
-        self.st_mut().link = Some(DclLink { page: p.page, row_limit: p.row_limit, client: Dcl::new() });
-        // The self-test line open from power-on (the profile's `sti`), unless the user set that
-        // input: command 25 stands in for the line, and a line the strategy reads as a request
-        // starts the self-test by itself. FACT (`resolved/verify.md` §1.1, §2): CBAZA reads A/D
-        // channel 11 below 559 counts as a request, and the model's power-on value is 512.
-        let st = self.st_mut();
-        let opened = match p.sti {
-            Some((DclSti::Ad { channel, open, .. }, _)) if st.inputs.ad_set >> channel & 1 == 0 => {
-                st.inputs.ad[channel as usize] = open;
-                true
-            }
-            Some((DclSti::Hsi { pin, active_low }, _)) if !st.inputs.hsi_set => {
-                st.inputs.hsi = if active_low { st.inputs.hsi | 1 << pin } else { st.inputs.hsi & !(1 << pin) };
-                true
-            }
-            _ => false,
-        };
-        // The strategy sets the CART up only at start-up (X1L 2152, ZA0 216a: CCR 0x98), so the
-        // module is powered on again with the CART fitted.
-        self.reset()?;
+        let opened = self.link_attach().map_err(|e| format!("dcl_attach: {e}"))?;
         let sti = match sti_value(self.st(), p) {
             Value::Map(mut m) => {
                 m.push(("opened".into(), opened.into()));
@@ -425,20 +398,12 @@ impl Session {
         // (the model drops UART characters in CART mode; Go CART is a UART-phase message).
         check(!dcl::is_paused(c), || format!("dcl_handshake: {}", pause_text(p, &self.st().cpu)))?;
         check(c.uart_mode() || c.ccr() == 0, || format!("dcl_handshake: the link is in CART mode at {} baud; the handshake is a UART-phase exchange", c.baud()))?;
-        let (echo, baud, err) = self.with_dcl(|d, m| {
-            let echo = match d.echo_module_id(m) {
-                Ok(b) => b,
-                Err(e) => return (None, None, Some(e)),
-            };
-            match d.go_cart(m) {
-                Ok(b) => {
-                    // The design's row size, from the profile (go_cart guesses it from the rate).
-                    d.row_limit = p.row_limit;
-                    (Some(echo), Some(b), None)
-                }
-                Err(e) => (Some(echo), None, Some(e)),
-            }
-        });
+        // The design's row size, from the profile (Go CART alone guesses it from the rate).
+        let (echo, baud, err) = match self.dcl_run(DclRequest::Handshake { row_limit: Some(p.row_limit) }) {
+            Ok(DclDone::Handshake { echo, baud, error }) => (echo, baud, error),
+            Ok(d) => unreachable!("{d:?}"),
+            Err(e) => (None, None, Some(e)),
+        };
         let [o, msg] = outcome_fields(err.as_ref(), p, &self.st().cpu);
         let (o, msg) = match (baud, err.as_ref()) {
             (Some(b), None) if b != p.cart_baud => (("outcome", "unexpected_rate".into()), ("message", format!("the frames came at {b} baud, not the profile's {}", p.cart_baud).into())),
@@ -467,14 +432,11 @@ impl Session {
                 check(!bytes.is_empty() && bytes.len() <= MAX_DCL_BYTES, || format!("dcl_send: 1 to {MAX_DCL_BYTES} bytes"))?;
                 check(listen_s.is_finite() && (0.0..=MAX_DCL_LISTEN_S).contains(&listen_s), || format!("dcl_send: listen_s must be 0 to {MAX_DCL_LISTEN_S}"))?;
                 let sps = self.st().cpu.states_per_second();
-                let (reply, err) = self.with_dcl(|d, m| {
-                    let seen = d.host.uart_rx.len();
-                    if let Err(e) = d.send_uart(m, &bytes) {
-                        return (Vec::new(), Some(e));
-                    }
-                    d.run_for(m, (listen_s * sps as f64) as u64);
-                    (d.host.uart_rx[seen..].to_vec(), None)
-                });
+                let (reply, err) = match self.dcl_run(DclRequest::Uart { bytes: bytes.clone(), listen: (listen_s * sps as f64) as u64 }) {
+                    Ok(DclDone::Uart(v)) => (v, None),
+                    Ok(d) => unreachable!("{d:?}"),
+                    Err(e) => (Vec::new(), Some(e)),
+                };
                 let reply = reply.iter().map(|&(at, b)| map([("time_s", (at as f64 / sps as f64).into()), ("byte", b.into())])).collect();
                 let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
                 Ok(map_vec(vec![o, m, ("mode", "uart".into()), ("sent", bytes.len().into()), ("reply", Value::List(reply)), ("time_s", self.now_s().into())]))
@@ -488,9 +450,10 @@ impl Session {
                 check(all.clone().all(|&w| w <= 0x0FFF), || "dcl_send: words are 12-bit values, 0 to 4095 (the host adds the parity nibble)".into())?;
                 let plan = Plan { iw1: words.map(|w| w.map(dcl::with_parity)), rows: rows.iter().map(|r| r.iter().map(|w| w.map(dcl::with_parity)).collect()).collect() };
                 let before = self.states_now();
-                let r = self.with_dcl(|d, m| d.run_blocks(m, vec![plan; blocks as usize]));
+                let r = self.dcl_run(DclRequest::Blocks(vec![plan; blocks as usize]));
                 let (list, err) = match r {
-                    Ok(b) => (b, None),
+                    Ok(DclDone::Blocks(b)) => (b, None),
+                    Ok(d) => unreachable!("{d:?}"),
                     Err(e) if self.states_now() == before => return Err(format!("dcl_send: {e}")),
                     Err(e) => (Vec::new(), Some(e)),
                 };
@@ -515,7 +478,10 @@ impl Session {
             map([("meaning", c.meaning.clone().into()), ("args", c.args.clone().into()), ("reply", c.reply.name().into()), ("label", c.label.as_str().into())])
         });
         let before = self.states_now();
-        let r = self.with_dcl(|d, m| d.command(m, Token::new(code, nibble), param));
+        let r = self.dcl_run(DclRequest::Command(Token::new(code, nibble), param)).map(|d| match d {
+            DclDone::Command(c) => c,
+            d => unreachable!("{d:?}"),
+        });
         let st = self.st();
         let cpu = &st.cpu;
         // Command 25: the self-test flags after it, and what the module does once 25 stops.
@@ -576,7 +542,10 @@ impl Session {
         self.dcl_powered("dcl_baud")?;
         self.dcl_cart_mode("dcl_baud")?;
         let bits = crate::ledger::DCL_RATES.iter().position(|&b| b == baud).ok_or_else(|| format!("dcl_baud: baud is 2400, 4800, 9600 or 19200, not {baud}"))? as u8;
-        let r = self.with_dcl(|d, m| d.set_baud(m, bits));
+        let r = self.dcl_run(DclRequest::SetBaud(bits)).map(|d| match d {
+            DclDone::BaudChange(c) => c,
+            d => unreachable!("{d:?}"),
+        });
         let (echo, err) = match &r {
             Ok(c) => ((c.confirm.received_echo(), c.confirm.executing_echo()), None),
             Err(e) => ((None, None), Some(e)),
@@ -604,9 +573,10 @@ impl Session {
             }
         }
         let before = self.states_now();
-        let r = self.with_dcl(|d, m| d.read_pid_values(m, &rows));
+        let r = self.dcl_run(DclRequest::PidValues(rows.clone()));
         let (values, err) = match r {
-            Ok(v) => (v, None),
+            Ok(DclDone::Pids(v)) => (v, None),
+            Ok(d) => unreachable!("{d:?}"),
             Err(e) if self.states_now() == before => return Err(format!("dcl_pids: {e}")),
             Err(e) => (Vec::new(), Some(e)),
         };
@@ -645,9 +615,10 @@ impl Session {
         let p = &self.dcl_profile("dcl_faults")?;
         self.dcl_powered("dcl_faults")?;
         let baud = self.dcl_cart_mode("dcl_faults")?;
-        let r = self.with_dcl(|d, m| d.read_faults(m));
+        let r = self.dcl_run(DclRequest::Faults);
         let (codes, err) = match r {
-            Ok(c) => (c, None),
+            Ok(DclDone::Codes(c)) => (c, None),
+            Ok(d) => unreachable!("{d:?}"),
             Err(e) => (Vec::new(), Some(e)),
         };
         let [o, m] = outcome_fields(err.as_ref(), p, &self.st().cpu);
@@ -682,21 +653,18 @@ impl Session {
             (Some(true), Some(s)) => Some((s.index, s.koer, s.code_output)),
             _ => None,
         };
-        let list = p.koeo_list;
-        let (r, lost) = self.with_dcl(|d, m| {
-            d.host.numberless = host;
-            let before = d.host.numberless_frames;
-            let t = Token::new(dcl::cmd::SELF_TEST.code, 4);
-            let r = match ready_at {
-                Some((index, table, output)) => d.trigger_self_test_until(m, t, n, |cpu, codes| {
-                    let at_output = cpu.bus.peek16(table.wrapping_add(2 * cpu.bus.peek8(index) as u16)) == output;
-                    at_output && list.is_none_or(|l| ram_codes(cpu, l) == codes)
-                }),
-                None => d.trigger_self_test_with(m, t, n),
-            };
-            d.host.numberless = Numberless::Hold;
-            (r, d.host.numberless_frames - before)
+        let ready = match ready_at {
+            Some((index, table, output)) => dcl::Ready::AtStep { index, table, output, list: p.koeo_list.map(ram_list) },
+            None => dcl::Ready::Always,
+        };
+        let numberless_frames = |s: &Self| s.st().link.as_ref().map_or(0, |l| l.client.host.numberless_frames);
+        let before = numberless_frames(self);
+        let req = DclRequest::SelfTest { token: Token::new(dcl::cmd::SELF_TEST.code, 4), max_blocks: n, ready, numberless: Some(host) };
+        let r = self.dcl_run(req).map(|d| match d {
+            DclDone::SelfTest(t) => t,
+            d => unreachable!("{d:?}"),
         });
+        let lost = numberless_frames(self) - before;
         let (codes, blocks, accepted, finished, err) = match r {
             Ok(t) => (t.codes, t.blocks, t.accepted, t.finished, None),
             Err(e) => (Vec::new(), 0, false, false, Some(e)),

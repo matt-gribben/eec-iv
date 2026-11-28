@@ -372,9 +372,10 @@ log on each link; the unpowered state.
   is checked against RUTH's answers, not assumed. RUTH's map offers 18 PIDs (run 2: `BF 9F B1 10`); `ruth_obd.rs` checks one
   (0C) against the plant today, and the runs read 05 and 10.
 - **One SCP strategy.** `[scan]` and the SCP reader are shaped by RUTH alone. The physical type
-  byte 0xC4, the 6 s session limit and three codes a frame are RUTH's; the reader takes them from
-  the answers and the ledger, but a second family (CDAN4, PYAF2) may show a field the shape lacks.
-  SC0 lists what is RUTH-only.
+  byte 0xC4 and the 6 s session limit are RUTH's (three codes a frame is J1979's own format for
+  modes 03 and 07, `scan-tool-links.md` §8); the reader takes them from the answers and the
+  ledger, but a second family (CDAN4, PYAF2; CDAN4 writes four functional addresses where RUTH
+  writes two) may show a field the shape lacks.
 - **The wire form on SCP is INFERENCE** (sender third, checksum; register 0x44 bit 5 against 6
   is a PLACEHOLDER: `r3-obd-runs.md` §3). The frame log shows the model's wire and its glossary
   entry says so. A bus capture would settle it.
@@ -399,4 +400,30 @@ log on each link; the unpowered state.
 
 ## Status
 
-- 2026-11-28: written. Not started. Waits for the owner's answers to §6 and the order of §4.
+- 2026-11-28: written. Owner answers to §6 questions 1, 2, 5 and 6 recorded; started the same
+  day at the owner's request ("SC0 to SC8, commit as you go").
+- **SC0 done** (`research/06-diagnostics/scan-tool-links.md`). What it changes downstream:
+  - SC2: a DCL PID stream ends one block after the host's last command-21 block; a silent host
+    left the link in CART mode for 62 s, so a tool that reconnects needs no handshake (the
+    connect reads the rate instead, as SC1 built). RUTH finishes a code list with no tool
+    acknowledging.
+  - SC3: the "unmapped PID" check uses 0B or 20; RUTH answers 12, 15 and 19 though its map does
+    not offer them. PID 03 is stale on RUTH (INFERENCE, single writer 9:718D): never compared
+    with the phase. The reader stops at J1979's 100 ms response window, since mode 03 with no
+    codes is not answered at all.
+  - SC4: DCL command 02 clears the code bitmap on CBAZA (ZA0 `5b10`) and X1L (`4330`), FACT from
+    the handlers; a run cannot yet show a list emptied (the model's KAM fails its check at every
+    power-up and neither ledger has a key-cycle profile), so `[dcl] clear` carries the handler
+    with no run of its effect until then. RUTH's mode 07 leaves out codes once stored, and its
+    `7F` answers end in a status byte where 00 means done.
+  - No EEC-IV image carries the SCP bus controller (115 images scanned); all 76 EEC-V images do.
+- **SC1 done.** The DCL client is a resumable task (`src/dcl/task.rs`): every exchange (UART,
+  handshake, blocks, command, rate change, PIDs, codes, self-test) runs as stages that the
+  blocking `Dcl` methods run to the end and the session's run (`Runtime::advance_with`) polls
+  after every slot, so the `dcl_*` commands and a scan job are one implementation (the session's
+  old `Stepper` is gone). `src/session/scan.rs`: `scan_links`, `scan_link`, `scan_start`,
+  `scan_state`, Connect / Disconnect / Raw / Stop on DCL, SCP and the self-test connector, typed
+  `ScanError` and `AttachError` (`dcl_attach` prints them). A restore drops the job.
+  `tests/scan_session.rs`: the DCL connect and a command on X1L and ZA0 and an OBD-II request
+  on RUTH give the blocking answer in slices of 997 instructions to 0.25 s (the command in single instructions too); every refusal typed;
+  `dcl_session.rs`, `dcl_link.rs`, `ruth_obd.rs` unchanged and passing.
