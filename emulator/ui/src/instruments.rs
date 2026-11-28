@@ -273,7 +273,7 @@ impl Instruments {
             cursor: m.cursor().clone(),
             module,
             module_maf,
-            stoich: ledger.and_then(|l| l.scalar("stoich")).and_then(|s| s.value),
+            stoich: ledger.and_then(|l| l.scalar("stoich")).zip(cpu).and_then(|(s, c)| s.value_in(&c.bus)),
             rev_limit: m.rev_limit_rpm(),
             // Gate: CONSUMERS[engine] "ui Dashboard duty bar name" (boost_solenoid).
             solenoid: ledger.and_then(|l| {

@@ -565,6 +565,24 @@ impl ScalarEntry {
     pub fn at(&self) -> Option<Addr> {
         self.addr.map(|addr| Addr { bank: self.bank, addr })
     }
+
+    /// Its engineering value on the image in `bus`: the fixed `value` (a code constant, as GUFB's
+    /// stoichiometric ratio), else the first raw value at its address times its scale (a
+    /// calibration word, as RUTH's 1:34C4); `None` without either or without a width.
+    pub fn value_in(&self, bus: &crate::bus::Bus) -> Option<f64> {
+        if let Some(v) = self.value {
+            return Some(v);
+        }
+        let at = self.at()?;
+        let raw = match self.width? {
+            Width::Byte => i64::from(if self.signed { bus.peek_at(at) as i8 as i16 } else { i16::from(bus.peek_at(at)) }),
+            Width::Word => {
+                let w = u16::from_le_bytes([bus.peek_at(at), bus.peek_at(at.offset(1))]);
+                if self.signed { i64::from(w as i16) } else { i64::from(w) }
+            }
+        };
+        Some(raw as f64 * self.scale.unwrap_or(1.0))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5573,7 +5591,9 @@ impl<'t> Walker<'t> {
                         .iter()
                         .map(|p| match p {
                             Value::Array(x) if x.len() == 2 => match (&x[0], &x[1]) {
-                                (Value::Str(s), Value::Int(c)) if (0..=1023).contains(c) => Some((s.clone(), *c)),
+                                // 0-1023 on an A/D channel, 0-65535 on a converter channel
+                                // (the word it reads; checked against the pin below).
+                                (Value::Str(s), Value::Int(c)) if (0..=0xFFFF).contains(c) => Some((s.clone(), *c)),
                                 _ => None,
                             },
                             _ => None,
@@ -5582,7 +5602,7 @@ impl<'t> Walker<'t> {
                     _ => None,
                 };
                 if pairs.is_none() {
-                    self.add("bench.koeo_ad_counts", l, "v is an array of [\"<signal>\", counts 0-1023]");
+                    self.add("bench.koeo_ad_counts", l, "v is an array of [\"<signal>\", counts 0-1023, or 0-65535 on a converter channel]");
                 }
                 pairs
             }
@@ -6109,8 +6129,8 @@ impl<'t> Walker<'t> {
                     None
                 }
             };
-            let koeo: Option<Vec<(AnalogIn, u16)>> = b_koeo.as_ref().and_then(|v| v.iter().map(|(n, k)| sig(n).and_then(|s| AnalogIn::of(s.pin)).map(|a| (a, *k as u16))).collect());
-            need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad or ext pins".into());
+            let koeo: Option<Vec<(AnalogIn, u16)>> = b_koeo.as_ref().and_then(|v| v.iter().map(|(n, k)| sig(n).and_then(|s| AnalogIn::of(s.pin)).filter(|a| *k <= i64::from(a.max_counts())).map(|a| (a, *k as u16))).collect());
+            need(self, c, koeo.is_some(), "bench.koeo_ad_counts naming signals on ad or ext pins, each count within its input (0-1023 on an A/D channel)".into());
             // The bench reads these through Pin::output_on, which sees lso, bidi, DUCE, HSO and
             // port bits (a DUCE channel is on with a non-zero high time, an HSO pin while high).
             // An output a monitor can follow: any pin `Pin::output_on` reads (a device channel or a

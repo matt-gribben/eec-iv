@@ -13505,7 +13505,7 @@ mil                 = "signal.mil"
 [bench]
 fpm            = "signal.fpm"
 fpm_follows    = { v = "fp", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 2: the monitor bit reads the pump's supply, so it follows the pump command (P0231 with it commanded and the bit clear, P0232 the other way, 0:6DA5-0:6DF5); INFERENCE that the hardware mirrors it with no delay the module tests, as FTE1's" }
-koeo_ad_counts = { v = [["tp", 176], ["ect", 633], ["act", 633]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles); ECT and ACT at 68 F through RUTH's own thermistor curve 1:20C6 (word 40546 / 64 = 633 counts)" }
+koeo_ad_counts = { v = [["tp", 176], ["ect", 633], ["act", 633], ["vpwr", 29040]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles); ECT and ACT at 68 F through RUTH's own thermistor curve 1:20C6 (word 40546 / 64 = 633 counts); VPWR (converter channel 8, which no A/D slider reaches) at a battery at rest, 12.4 V, through plant.inputs.vpwr_volts_per_count (12.4 / 0.000427 = 29040; RUTH R8: without it the bench read 0.0 V)" }
 
 [plant]
 injector_banks = { v = [0, 0, 0, 1, 1, 1], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.5: group bytes 1:2BBF = 00 00 00 02 02 02 (FACT); one fuel bank per group is INFERENCE" }

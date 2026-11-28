@@ -2680,6 +2680,23 @@ fn ruth_runs_on_its_engine_in_the_ui() {
     }
 }
 
+/// RUTH R8: the stoichiometric ratio from a calibration word. RUTH's `scalar.stoich` is 1:34C4
+/// (14991 x 1/1024, r3-fuel-scaling.md), not a fixed value like GUFB's, so the Dashboard's Target
+/// AFR and the λ tables' AFR view read it from the image (`ScalarEntry::value_in`).
+#[test]
+fn ruths_stoichiometric_ratio_is_read_from_its_calibration() {
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    let s = m.ledger.as_ref().and_then(|l| l.scalar("stoich")).cloned().expect("scalar.stoich");
+    assert_eq!(s.value, None, "a calibration word, not a fixed value");
+    let k = s.value_in(&m.cpu().unwrap().bus).expect("read from the image");
+    assert!((k - 14991.0 / 1024.0).abs() < 1e-9, "{k}");
+}
+
 /// RUTH R8: a stored-code-only strategy's CHECK ENGINE lamp on a device bit (`self_test.mil` =
 /// `signal.mil`, `dev:0x0C82.0.3`, R9B bit 3 under select FE). RUTH has no self-test profile (no
 /// STO or STI), so the lamp is shown under `obd`. The bulb check lights it at key-on with the

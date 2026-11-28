@@ -237,6 +237,9 @@ fn declared_capability_needs_its_fields() {
     // fpm and fpm_follows are optional together (VET1 has no pump-monitor check), so each
     // alone is the refusal here.
     cases.push((remove_key(t, "bench", "koeo_ad_counts"), Capability::Bench, "bench.koeo_ad_counts".into()));
+    // RUTH R8: a converter channel takes a word (0-65535), an A/D channel 10 bits: 2000 on TP (an
+    // A/D signal) passes the shape check and fails the pin's own range.
+    cases.push((edit(t, "[\"tp\", 176]", "[\"tp\", 2000]"), Capability::Bench, "bench.koeo_ad_counts naming signals on ad or ext pins, each count within its input (0-1023 on an A/D channel)".into()));
     // BP and OCC are optional since the RUTH engine profile (EEC-V), each group together or not
     // at all, so one key alone is the refusal here; bench_bp_and_occ_are_optional covers none.
     for key in ["bp", "bp_half_period_states"] {
