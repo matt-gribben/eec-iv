@@ -1,0 +1,958 @@
+# SAE generic OBD-II trouble codes (P0, P2) that the EEC-V strategies' code tables hold (RUTH,
+# FTE1, NGIC9, CBR2: research/06-diagnostics/code-descriptions.md section 4). The meanings are
+# SAE J2012's; J2012 itself is not in the corpus, so the words are Ford's copy of them in Ford's
+# own OBD-II DTC definitions list (S-FMDTC, revision 2007-10-17, a manufacturer document), shortened
+# to sentence case. J2012's wording changed over the years (for example 'circuit malfunction' in
+# the 1990s lists); the fault each code names did not. Each src gives the page and Ford's words.
+
+[file]
+schema = "codes"
+family = "sae-obd2-generic"
+title  = "SAE generic OBD-II codes (P0, P2)"
+format = "obd2"
+source = "Ford Motor Company, OBD-II Diagnostic Trouble Code Definitions, rev. 2007-10-17 (Ford's copy of the SAE J2012 generic definitions)"
+
+[code."P0068"]
+text  = "MAP/MAF to throttle position correlation"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 2: MAP / MAF - Throttle Position Correlation"
+
+[code."P0102"]
+text  = "Mass or volume air flow A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Mass or Volume Air Flow 'A' Circuit Low"
+
+[code."P0103"]
+text  = "Mass or volume air flow A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Mass or Volume Air Flow 'A' Circuit High"
+
+[code."P0106"]
+text  = "MAP/BARO sensor range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Manifold Absolute Pressure/BARO Sensor Range/Performance"
+
+[code."P0107"]
+text  = "MAP/BARO sensor low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Manifold Absolute Pressure/BARO Sensor Low"
+
+[code."P0108"]
+text  = "MAP/BARO sensor high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Manifold Absolute Pressure/BARO Sensor High"
+
+[code."P0111"]
+text  = "IAT sensor 1 circuit range/performance (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Intake Air Temperature Sensor 1 Circuit Range/Performance (Bank 1)"
+
+[code."P0112"]
+text  = "Intake air temperature sensor 1 circuit low (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Intake Air Temperature Sensor 1 Circuit Low (Bank 1)"
+
+[code."P0113"]
+text  = "Intake air temperature sensor 1 circuit high (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Intake Air Temperature Sensor 1 Circuit High (Bank 1)"
+
+[code."P0116"]
+text  = "ECT sensor 1 circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Engine Coolant Temperature Sensor 1 Circuit Range/Performance"
+
+[code."P0117"]
+text  = "Engine coolant temperature sensor 1 circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Engine Coolant Temperature Sensor 1 Circuit Low"
+
+[code."P0118"]
+text  = "Engine coolant temperature sensor 1 circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Engine Coolant Temperature Sensor 1 Circuit High"
+
+[code."P0121"]
+text  = "Throttle/pedal position sensor A circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Throttle/Pedal Position Sensor 'A' Circuit Range/Performance"
+
+[code."P0122"]
+text  = "Throttle/pedal position sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Throttle/Pedal Position Sensor 'A' Circuit Low"
+
+[code."P0123"]
+text  = "Throttle/pedal position sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Throttle/Pedal Position Sensor 'A' Circuit High"
+
+[code."P0125"]
+text  = "Insufficient coolant temp for closed loop fuel control"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Insufficient Coolant Temp For Closed Loop Fuel Control"
+
+[code."P0126"]
+text  = "Insufficient coolant temp for stable operation"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Insufficient Coolant Temp For Stable Operation"
+
+[code."P0128"]
+text  = "Coolant below thermostat regulating temperature"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 4: Coolant Thermostat (Coolant Temp Below Thermostat Regulating Temperature)"
+
+[code."P0130"]
+text  = "O2 sensor circuit (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit (Bank 1 Sensor 1)"
+
+[code."P0131"]
+text  = "O2 sensor circuit low voltage (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit Low Voltage (Bank 1 Sensor 1)"
+
+[code."P0132"]
+text  = "O2 sensor circuit high voltage (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit High Voltage (Bank 1 Sensor 1)"
+
+[code."P0133"]
+text  = "O2 sensor circuit slow response (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit Slow Response (Bank 1 Sensor 1)"
+
+[code."P0135"]
+text  = "O2 sensor heater circuit (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Heater Circuit (Bank 1 Sensor 1)"
+
+[code."P0136"]
+text  = "O2 sensor circuit (bank 1 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit (Bank 1 Sensor 2)"
+
+[code."P0138"]
+text  = "O2 sensor circuit high voltage (bank 1 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit High Voltage (Bank 1 Sensor 2)"
+
+[code."P0140"]
+text  = "O2 sensor circuit no activity detected (bank 1 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit No Activity Detected (Bank 1 Sensor 2)"
+
+[code."P0141"]
+text  = "O2 sensor heater circuit (bank 1 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Heater Circuit (Bank 1 Sensor 2)"
+
+[code."P0148"]
+text  = "Fuel delivery error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: Fuel Delivery Error"
+
+[code."P0150"]
+text  = "O2 sensor circuit (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit (Bank 2 Sensor 1)"
+
+[code."P0151"]
+text  = "O2 sensor circuit low voltage (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit Low Voltage (Bank 2 Sensor 1)"
+
+[code."P0152"]
+text  = "O2 sensor circuit high voltage (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit High Voltage (Bank 2 Sensor 1)"
+
+[code."P0153"]
+text  = "O2 sensor circuit slow response (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit Slow Response (Bank 2 Sensor 1)"
+
+[code."P0155"]
+text  = "O2 sensor heater circuit (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Heater Circuit (Bank 2 Sensor 1)"
+
+[code."P0156"]
+text  = "O2 sensor circuit (bank 2 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit (Bank 2 Sensor 2)"
+
+[code."P0158"]
+text  = "O2 sensor circuit high voltage (bank 2 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit High Voltage (Bank 2 Sensor 2)"
+
+[code."P0160"]
+text  = "O2 sensor circuit no activity detected (bank 2 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit No Activity Detected (Bank 2 Sensor 2)"
+
+[code."P0161"]
+text  = "O2 sensor heater circuit (bank 2 sensor 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 5: O2 Sensor Circuit Heater Circuit (Bank 2 Sensor 2)"
+
+[code."P0171"]
+text  = "System too lean (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: System Too Lean (Bank 1)"
+
+[code."P0172"]
+text  = "System too rich (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: System Too Rich (Bank 1)"
+
+[code."P0174"]
+text  = "System too lean (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: System Too Lean (Bank 2)"
+
+[code."P0175"]
+text  = "System too rich (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: System Too Rich (Bank 2)"
+
+[code."P0180"]
+text  = "Fuel temperature sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Fuel Temperature Sensor 'A' Circuit"
+
+[code."P0190"]
+text  = "Fuel rail pressure sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Fuel Rail Pressure Sensor 'A' Circuit"
+
+[code."P0191"]
+text  = "Fuel rail pressure sensor A circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Fuel Rail Pressure Sensor 'A' Circuit Range/Performance"
+
+[code."P0192"]
+text  = "Fuel rail pressure sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Fuel Rail Pressure Sensor 'A' Circuit Low"
+
+[code."P0193"]
+text  = "Fuel rail pressure sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Fuel Rail Pressure Sensor 'A' Circuit High"
+
+[code."P0201"]
+text  = "Cylinder 1 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 1 Injector Circuit / Open"
+
+[code."P0202"]
+text  = "Cylinder 2 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 2 Injector Circuit / Open"
+
+[code."P0203"]
+text  = "Cylinder 3 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 3 Injector Circuit / Open"
+
+[code."P0204"]
+text  = "Cylinder 4 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 4 Injector Circuit / Open"
+
+[code."P0205"]
+text  = "Cylinder 5 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 5 Injector Circuit / Open"
+
+[code."P0206"]
+text  = "Cylinder 6 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 6 Injector Circuit / Open"
+
+[code."P0207"]
+text  = "Cylinder 7 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 7 Injector Circuit / Open"
+
+[code."P0208"]
+text  = "Cylinder 8 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 8 Injector Circuit / Open"
+
+[code."P0209"]
+text  = "Cylinder 9 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 6: Cylinder 9 Injector Circuit / Open"
+
+[code."P0210"]
+text  = "Cylinder 10 injector circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 7: Cylinder 10 Injector Circuit / Open"
+
+[code."P0230"]
+text  = "Fuel pump primary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 7: Fuel Pump Primary Circuit"
+
+[code."P0231"]
+text  = "Fuel pump secondary circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 7: Fuel Pump Secondary Circuit Low"
+
+[code."P0232"]
+text  = "Fuel pump secondary circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 7: Fuel Pump Secondary Circuit High"
+
+[code."P0263"]
+text  = "Cylinder 1 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 1 Contribution/Balance"
+
+[code."P0266"]
+text  = "Cylinder 2 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 2 Contribution/Balance"
+
+[code."P0269"]
+text  = "Cylinder 3 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 3 Contribution/Balance"
+
+[code."P0272"]
+text  = "Cylinder 4 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 4 Contribution/Balance"
+
+[code."P0275"]
+text  = "Cylinder 5 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 5 Contribution/Balance"
+
+[code."P0278"]
+text  = "Cylinder 6 contribution/balance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 8: Cylinder 6 Contribution/Balance"
+
+[code."P0300"]
+text  = "Random misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 10: Random Misfire Detected"
+
+[code."P0301"]
+text  = "Cylinder 1 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 10: Cylinder 1 Misfire Detected"
+
+[code."P0302"]
+text  = "Cylinder 2 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 10: Cylinder 2 Misfire Detected"
+
+[code."P0303"]
+text  = "Cylinder 3 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 3 Misfire Detected"
+
+[code."P0304"]
+text  = "Cylinder 4 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 4 Misfire Detected"
+
+[code."P0305"]
+text  = "Cylinder 5 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 5 Misfire Detected"
+
+[code."P0306"]
+text  = "Cylinder 6 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 6 Misfire Detected"
+
+[code."P0307"]
+text  = "Cylinder 7 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 7 Misfire Detected"
+
+[code."P0308"]
+text  = "Cylinder 8 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 8 Misfire Detected"
+
+[code."P0309"]
+text  = "Cylinder 9 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 9 Misfire Detected"
+
+[code."P0310"]
+text  = "Cylinder 10 misfire detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Cylinder 10 Misfire Detected"
+
+[code."P0315"]
+text  = "Crankshaft position system variation not learned"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Crankshaft Position System Variation Not Learned"
+
+[code."P0316"]
+text  = "Misfire detected on startup (first 1000 revolutions)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Misfire Detected On Startup (First 1000 Revolutions)"
+
+[code."P0320"]
+text  = "Ignition/distributor engine speed input circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Ignition/Distributor Engine Speed Input Circuit"
+
+[code."P0325"]
+text  = "Knock sensor 1 circuit (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Knock Sensor 1 Circuit (Bank 1)"
+
+[code."P0326"]
+text  = "Knock sensor 1 circuit range/performance (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Knock Sensor 1 Circuit Range/Performance (Bank 1)"
+
+[code."P0327"]
+text  = "Knock sensor 1 circuit low (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Knock Sensor 1 Circuit Low (Bank1)"
+
+[code."P0330"]
+text  = "Knock sensor 2 circuit (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Knock Sensor 2 Circuit (Bank 2)"
+
+[code."P0335"]
+text  = "Crankshaft position sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Crankshaft Position Sensor 'A' Circuit"
+
+[code."P0337"]
+text  = "Crankshaft position sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Crankshaft Position Sensor 'A' Circuit Low"
+
+[code."P0340"]
+text  = "Camshaft position sensor A circuit (bank 1 or single sensor)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 11: Camshaft Position Sensor 'A' Circuit (Bank 1 or single sensor)"
+
+[code."P0350"]
+text  = "Ignition coil primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil Primary/Secondary Circuit"
+
+[code."P0351"]
+text  = "Ignition coil A primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'A' Primary/Secondary Circuit"
+
+[code."P0352"]
+text  = "Ignition coil B primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'B' Primary/Secondary Circuit"
+
+[code."P0353"]
+text  = "Ignition coil C primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'C' Primary/Secondary Circuit"
+
+[code."P0354"]
+text  = "Ignition coil D primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'D' Primary/Secondary Circuit"
+
+[code."P0355"]
+text  = "Ignition coil E primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'E' Primary/Secondary Circuit"
+
+[code."P0356"]
+text  = "Ignition coil F primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'F' Primary/Secondary Circuit"
+
+[code."P0357"]
+text  = "Ignition coil G primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'G' Primary/Secondary Circuit"
+
+[code."P0358"]
+text  = "Ignition coil H primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'H' Primary/Secondary Circuit"
+
+[code."P0359"]
+text  = "Ignition coil I primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'I' Primary/Secondary Circuit"
+
+[code."P0360"]
+text  = "Ignition coil J primary/secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 12: Ignition Coil 'J' Primary/Secondary Circuit"
+
+[code."P0400"]
+text  = "Exhaust gas recirculation A flow"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation 'A' Flow"
+
+[code."P0401"]
+text  = "Exhaust gas recirculation A flow insufficient detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation 'A' Flow Insufficient Detected"
+
+[code."P0402"]
+text  = "Exhaust gas recirculation A flow excessive detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation 'A' Flow Excessive Detected"
+
+[code."P0403"]
+text  = "Exhaust gas recirculation A control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation 'A' Control Circuit"
+
+[code."P0405"]
+text  = "Exhaust gas recirculation sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation Sensor 'A' Circuit Low"
+
+[code."P0406"]
+text  = "Exhaust gas recirculation sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Exhaust Gas Recirculation Sensor 'A' Circuit High"
+
+[code."P0411"]
+text  = "Secondary air injection incorrect upstream flow detected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Secondary Air Injection Incorrect Upstream Flow Detected"
+
+[code."P0412"]
+text  = "Secondary air injection switching valve A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Secondary Air Injection Switching Valve 'A' Circuit"
+
+[code."P0420"]
+text  = "Catalyst system efficiency below threshold (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 13: Catalyst System Efficiency Below Threshold (Bank 1)"
+
+[code."P0430"]
+text  = "Catalyst system efficiency below threshold (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Catalyst System Efficiency Below Threshold (Bank 2)"
+
+[code."P0442"]
+text  = "Evaporative emission system leak detected (small leak)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Leak Detected (small leak)"
+
+[code."P0443"]
+text  = "Evaporative emission system purge control valve circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Purge Control Valve Circuit"
+
+[code."P0446"]
+text  = "Evaporative emission system vent control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Vent Control Circuit"
+
+[code."P0451"]
+text  = "EVAP pressure sensor/switch range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Pressure Sensor/Switch Range/Performance"
+
+[code."P0452"]
+text  = "Evaporative emission system pressure sensor/switch low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Pressure Sensor/Switch Low"
+
+[code."P0453"]
+text  = "Evaporative emission system pressure sensor/switch high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Pressure Sensor/Switch High"
+
+[code."P0455"]
+text  = "EVAP system leak detected (gross leak/no flow)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Leak Detected (gross leak/no flow)"
+
+[code."P0456"]
+text  = "Evaporative emission system leak detected (very small leak)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Leak Detected (very small leak)"
+
+[code."P0457"]
+text  = "EVAP system leak detected (fuel cap loose/off)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Evaporative Emission System Leak Detected (fuel cap loose/off)"
+
+[code."P0460"]
+text  = "Fuel level sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Fuel Level Sensor 'A' Circuit"
+
+[code."P0461"]
+text  = "Fuel level sensor A circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Fuel Level Sensor 'A' Circuit Range/Performance"
+
+[code."P0462"]
+text  = "Fuel level sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Fuel Level Sensor 'A' Circuit Low"
+
+[code."P0463"]
+text  = "Fuel level sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 14: Fuel Level Sensor 'A' Circuit High"
+
+[code."P0480"]
+text  = "Fan 1 control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 15: Fan 1 Control Circuit"
+
+[code."P0481"]
+text  = "Fan 2 control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 15: Fan 2 Control Circuit"
+
+[code."P0500"]
+text  = "Vehicle speed sensor A"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Vehicle Speed Sensor 'A' (the GEM section words it Vehicle Speed Signal Not Detected)"
+
+[code."P0503"]
+text  = "Vehicle speed sensor A intermittent/erratic/high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Vehicle Speed Sensor 'A' Intermittent/Erratic/High"
+
+[code."P0505"]
+text  = "Idle air control system"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Idle Air Control System"
+
+[code."P0506"]
+text  = "Idle air control system RPM lower than expected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Idle Air Control System RPM Lower Than Expected"
+
+[code."P0507"]
+text  = "Idle air control system RPM higher than expected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Idle Air Control System RPM Higher Than Expected"
+
+[code."P0511"]
+text  = "Idle air control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Idle Air Control Circuit"
+
+[code."P0518"]
+text  = "Idle air control circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 16: Idle Air Control Circuit Intermittent"
+
+[code."P0531"]
+text  = "A/C refrigerant pressure sensor A circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Refrigerant Pressure Sensor 'A' Circuit Range/Performance"
+
+[code."P0532"]
+text  = "A/C refrigerant pressure sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Refrigerant Pressure Sensor 'A' Circuit Low"
+
+[code."P0533"]
+text  = "A/C refrigerant pressure sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Refrigerant Pressure Sensor 'A' Circuit High"
+
+[code."P0534"]
+text  = "A/C refrigerant charge loss"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Refrigerant Charge Loss"
+
+[code."P0537"]
+text  = "A/C evaporator temperature sensor circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Evaporator Temperature Sensor Circuit Low"
+
+[code."P0538"]
+text  = "A/C evaporator temperature sensor circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: A/C Evaporator Temperature Sensor Circuit High"
+
+[code."P0552"]
+text  = "Power steering pressure sensor/switch circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: Power Steering Pressure Sensor/Switch Circuit Low"
+
+[code."P0553"]
+text  = "Power steering pressure sensor/switch circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: Power Steering Pressure Sensor/Switch Circuit High"
+
+[code."P0562"]
+text  = "System voltage low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 17: System Voltage Low"
+
+[code."P0602"]
+text  = "Powertrain control module programming error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 18: Powertrain Control Module Programming Error"
+
+[code."P0603"]
+text  = "Internal control module keep alive memory (KAM) error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 18: Internal Control Module Keep Alive Memory (KAM) Error"
+
+[code."P0605"]
+text  = "Internal control module read only memory (ROM) error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 18: Internal Control Module Read Only Memory (ROM) Error"
+
+[code."P0606"]
+text  = "Control module processor"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 19: Control Module Processor"
+
+[code."P0622"]
+text  = "Generator field terminal circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 19: Generator Field Terminal Circuit"
+
+[code."P0645"]
+text  = "A/C clutch relay control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 20: A/C Clutch Relay Control Circuit"
+
+[code."P0703"]
+text  = "Brake switch B circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Brake Switch 'B' Circuit"
+
+[code."P0704"]
+text  = "Clutch switch input circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Clutch Switch Input Circuit"
+
+[code."P0705"]
+text  = "Transmission range sensor A circuit (PRNDL input)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Range Sensor 'A' Circuit (PRNDL Input)"
+
+[code."P0706"]
+text  = "Transmission range sensor A circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Range Sensor 'A' Circuit Range/Performance"
+
+[code."P0707"]
+text  = "Transmission range sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Range Sensor 'A' Circuit Low"
+
+[code."P0708"]
+text  = "Transmission range sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Range Sensor 'A' Circuit High"
+
+[code."P0710"]
+text  = "Transmission fluid temperature sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Fluid Temperature Sensor 'A' Circuit"
+
+[code."P0712"]
+text  = "Transmission fluid temperature sensor A circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Fluid Temperature Sensor 'A' Circuit Low"
+
+[code."P0713"]
+text  = "Transmission fluid temperature sensor A circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Transmission Fluid Temperature Sensor 'A' Circuit High"
+
+[code."P0715"]
+text  = "Turbine/input shaft speed sensor A circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Turbine/Input Shaft Speed Sensor 'A' Circuit"
+
+[code."P0720"]
+text  = "Output shaft speed sensor circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Output Shaft Speed Sensor Circuit"
+
+[code."P0721"]
+text  = "Output shaft speed sensor circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Output Shaft Speed Sensor Circuit Range/Performance"
+
+[code."P0722"]
+text  = "Output shaft speed sensor circuit no signal"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 22: Output Shaft Speed Sensor Circuit No Signal"
+
+[code."P0731"]
+text  = "Gear 1 incorrect ratio"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Gear 1 Incorrect Ratio"
+
+[code."P0732"]
+text  = "Gear 2 incorrect ratio"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Gear 2 Incorrect Ratio"
+
+[code."P0733"]
+text  = "Gear 3 incorrect ratio"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Gear 3 Incorrect Ratio"
+
+[code."P0734"]
+text  = "Gear 4 incorrect ratio"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Gear 4 Incorrect Ratio"
+
+[code."P0740"]
+text  = "Torque converter clutch solenoid circuit/open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Torque Converter Clutch Solenoid Circuit / Open"
+
+[code."P0741"]
+text  = "TCC solenoid circuit performance/stuck off"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Torque Converter Clutch Solenoid Circuit Performance/Stuck Off"
+
+[code."P0743"]
+text  = "Torque converter clutch solenoid circuit electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Torque Converter Clutch Solenoid Circuit Electrical"
+
+[code."P0748"]
+text  = "Pressure control solenoid A electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Pressure Control Solenoid 'A' Electrical"
+
+[code."P0750"]
+text  = "Shift solenoid A"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'A'"
+
+[code."P0751"]
+text  = "Shift solenoid A performance/stuck off"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'A' Performance/Stuck Off"
+
+[code."P0753"]
+text  = "Shift solenoid A electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'A' Electrical"
+
+[code."P0755"]
+text  = "Shift solenoid B"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'B'"
+
+[code."P0756"]
+text  = "Shift solenoid B performance/stuck off"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'B' Performance/Stuck Off"
+
+[code."P0758"]
+text  = "Shift solenoid B electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'B' Electrical"
+
+[code."P0763"]
+text  = "Shift solenoid C electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 23: Shift Solenoid 'C' Electrical"
+
+[code."P0768"]
+text  = "Shift solenoid D electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: Shift Solenoid 'D' Electrical"
+
+[code."P0778"]
+text  = "Pressure control solenoid B electrical"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: Pressure Control Solenoid 'B' Electrical"
+
+[code."P0781"]
+text  = "1-2 shift"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: 1-2 Shift"
+
+[code."P0782"]
+text  = "2-3 shift"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: 2-3 Shift"
+
+[code."P0783"]
+text  = "3-4 shift"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: 3-4 Shift"
+
+[code."P0784"]
+text  = "4-5 shift"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 24: 4-5 Shift"
+
+[code."P2004"]
+text  = "Intake manifold runner control stuck open (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 59: Intake Manifold Runner Control Stuck Open (Bank 1)"
+
+[code."P2005"]
+text  = "Intake manifold runner control stuck open (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 59: Intake Manifold Runner Control Stuck Open (Bank 2)"
+
+[code."P2006"]
+text  = "Intake manifold runner control stuck closed (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 59: Intake Manifold Runner Control Stuck Closed (Bank 1)"
+
+[code."P2007"]
+text  = "Intake manifold runner control stuck closed (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 59: Intake Manifold Runner Control Stuck Closed (Bank 2)"
+
+[code."P2008"]
+text  = "Intake manifold runner control circuit/open (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 59: Intake Manifold Runner Control Circuit / Open (Bank 1)"
+
+[code."P2014"]
+text  = "IMRC position sensor/switch circuit (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 60: Intake Manifold Runner Position Sensor/Switch Circuit (Bank 1)"
+
+[code."P2019"]
+text  = "IMRC position sensor/switch circuit (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 60: Intake Manifold Runner Position Sensor/Switch Circuit (Bank 2)"
+
+[code."P2195"]
+text  = "O2 sensor signal biased/stuck lean (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 66: O2 Sensor Signal Biased/Stuck Lean (Bank 1 Sensor 1)"
+
+[code."P2196"]
+text  = "O2 sensor signal biased/stuck rich (bank 1 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 66: O2 Sensor Signal Biased/Stuck Rich (Bank 1 Sensor 1)"
+
+[code."P2197"]
+text  = "O2 sensor signal biased/stuck lean (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 66: O2 Sensor Signal Biased/Stuck Lean (Bank 2 Sensor 1)"
+
+[code."P2198"]
+text  = "O2 sensor signal biased/stuck rich (bank 2 sensor 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 66: O2 Sensor Signal Biased/Stuck Rich (Bank 2 Sensor 1)"

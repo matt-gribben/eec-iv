@@ -151,7 +151,7 @@ fn repo_library_loads() {
     assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
     // Every capability but dcl (GUFB has no DCL code: dcl-by-strategy.md §1) and the EEC-V ones.
     for c in Capability::ALL {
-        assert_eq!(g.profile.has(c), !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos), "{c}");
+        assert_eq!(g.profile.has(c), !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan), "{c}");
     }
 }
 
@@ -1045,7 +1045,7 @@ fn each_capability_gates_exactly_its_consumers() {
             Capability::Bench | Capability::Dashboard => vec![cap, Capability::Engine],
             c => vec![c],
         };
-        let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c) && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos)).collect();
+        let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| !removed.contains(c) && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan)).collect();
         let reg = registry_with(&keep);
         let mut s = Session::with_registry((reg).clone());
         let info = s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
@@ -1140,7 +1140,7 @@ fn the_phase_command_is_estimated_without_the_phase_profile() {
     let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("strategy".to_string(), false));
-    let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos)).collect();
+    let keep: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Phase && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan)).collect();
     let mut s = Session::with_registry((registry_with(&keep)).clone());
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();
     assert_eq!(phase(&mut s), ("power".to_string(), true));
@@ -1348,7 +1348,7 @@ fn set_pip_rpm_defaults_to_the_engine_profile() {
     assert_eq!(common::gufb_text().matches(from).count(), 1);
     let text = common::gufb_text().replacen(from, "pips_per_rev   = { v = 3,", 1);
     let l = StrategyLedger::parse(&text, &common::gufb().source, common::gufb_sig()).unwrap_or_else(|r| panic!("{r}"));
-    let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos)).collect();
+    let no_engine: Vec<Capability> = Capability::ALL.into_iter().filter(|c| *c != Capability::Engine && !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan)).collect();
     for (reg, want) in [(Registry::from_ledgers(vec![l]), 3), (registry_with(&no_engine), 4)] {
         let mut s = Session::with_registry((reg).clone());
         s.execute(Command::Load { path: "A9L.bin".into(), image: rom.clone(), layout: None }).unwrap();

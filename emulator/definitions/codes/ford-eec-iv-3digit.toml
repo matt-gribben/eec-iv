@@ -1,0 +1,925 @@
+# Ford EEC-IV three-digit trouble codes (flash codes on STO and the codes CBAZA-type DCL
+# strategies send; the same numbers: research/06-diagnostics/code-descriptions.md section 3).
+# Main source: Ford's 1994-95 US service text as workshop-manuals.com reproduces it, DTC codes by
+# number: the 1994 Explorer 2WD 4.0L (S-WM94X, the VET1 and ANY1 line) and the 1995 Mustang 5.0L
+# Cobra (S-WM95M, the CBAZA line); FACT entries are that text, shortened. Meanings vary by vehicle
+# line and market (ANTI is a European car): a strategy whose line differs gives its own words in
+# its ledger's [codes]. INFERENCE entries come from secondary charts (S-ATRA, S-RS3) or Ford's
+# two-digit equivalent, with the ROM sites that post them. Source tags: the research note, section 1.
+
+[file]
+schema = "codes"
+family = "ford-eec-iv-3digit"
+title  = "Ford EEC-IV three-digit codes (US service manuals 1994-95)"
+format = "decimal"
+source = "Ford 1994-95 US service manuals (1994 Explorer 4.0L, 1995 Mustang 5.0L Cobra), DTC codes by number, via workshop-manuals.com; ATRA and Ranger Station charts for the INFERENCE entries"
+
+[code."90"]
+text  = "Pass (cylinder balance test)"
+label = "INFERENCE"
+src   = "the two-digit 90 in S-GUFB 30-4 (PASS (CYL BALANCE TEST)); no three-digit chart read lists it. ROM: T4J1 (KOER list, t4j1 profile-trace.md section 6) and ANTI (0x4DF8, anti profile-trace.md section 5) post the BCD word 0x0090 late in KOER, where the cylinder balance test runs (INFERENCE)"
+
+[code."111"]
+text  = "System pass"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."112"]
+text  = "IAT sensor circuit below minimum voltage (254 °F indicated)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."113"]
+text  = "IAT sensor circuit above maximum voltage (-40 °F indicated)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."114"]
+text  = "IAT higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."116"]
+text  = "ECT higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."117"]
+text  = "ECT sensor circuit below minimum voltage (254 °F indicated)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."118"]
+text  = "ECT sensor circuit above maximum voltage (-40 °F indicated)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 111-120)"
+
+[code."121"]
+text  = "Closed throttle voltage higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."122"]
+text  = "TP sensor circuit below minimum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."123"]
+text  = "TP sensor circuit above maximum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."124"]
+text  = "TP sensor voltage higher than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."125"]
+text  = "TP sensor voltage lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."126"]
+text  = "MAP or BARO sensor higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."128"]
+text  = "MAP sensor vacuum hose damaged or disconnected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."129"]
+text  = "Insufficient MAP or MAF change during dynamic response test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 121-130)"
+
+[code."136"]
+text  = "No HO2S switching in KOER, indicates lean (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 131-140)"
+
+[code."137"]
+text  = "No HO2S switching in KOER, indicates rich (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 131-140)"
+
+[code."139"]
+text  = "No HO2S switches detected (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 131-140)"
+
+[code."141"]
+text  = "Fuel system indicates lean"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 141-150)"
+
+[code."144"]
+text  = "No HO2S switches detected (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 141-150)"
+
+[code."157"]
+text  = "MAF sensor circuit below minimum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 151-160)"
+
+[code."158"]
+text  = "MAF sensor circuit above maximum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 151-160)"
+
+[code."159"]
+text  = "MAF sensor signal higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 151-160)"
+
+[code."167"]
+text  = "Insufficient TP change during dynamic response test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 161-170)"
+
+[code."171"]
+text  = "Fuel at adaptive limit, HO2S unable to switch (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."172"]
+text  = "No HO2S switches, indicates lean (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."173"]
+text  = "No HO2S switches, indicates rich (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."174"]
+text  = "HO2S slow to switch (bank 1)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart): oxygen sensor switching slowly; S-RS3 (Ranger Station three-digit chart): slow in switching, single, right or rear HO2S. S-WM94X 171-180 lists DTC 174 but its text is an image, not read"
+
+[code."175"]
+text  = "Fuel at adaptive limit, HO2S unable to switch (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."176"]
+text  = "No HO2S switches, indicates lean (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."177"]
+text  = "No HO2S switches, indicates rich (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."178"]
+text  = "HO2S slow to switch (bank 2)"
+label = "INFERENCE"
+src   = "S-RS3 (Ranger Station three-digit chart): slow in switching, left or front HO2S; not in S-ATRA. S-WM94X 171-180 lists DTC 178 as an image, not read"
+
+[code."179"]
+text  = "Lean adaptive limit at part throttle, system rich (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 171-180)"
+
+[code."181"]
+text  = "Rich adaptive limit at part throttle, system lean (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."182"]
+text  = "Lean adaptive limit at idle, system rich (bank 1)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart): adaptive fuel lean limit reached at idle; S-RS3 (Ranger Station three-digit chart): was rich at idle, single, right or rear HO2S; bank 1 by the pattern of 179/181 (S-WM94X)"
+
+[code."183"]
+text  = "Rich adaptive limit at idle, system lean (bank 1)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart): adaptive fuel rich limit reached at idle; S-RS3 (Ranger Station three-digit chart): was lean at idle, single, right or rear HO2S"
+
+[code."184"]
+text  = "MAF higher than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."185"]
+text  = "MAF lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."186"]
+text  = "Injector pulse width higher or MAF lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."187"]
+text  = "Injector pulse width lower or MAF higher than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."188"]
+text  = "Lean adaptive limit at part throttle, system rich (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."189"]
+text  = "Rich adaptive limit at part throttle, system lean (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 181-190)"
+
+[code."191"]
+text  = "Lean adaptive limit at idle, system rich (bank 2)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart): lean adaptive limit at idle (exhaust rich); S-RS3 (Ranger Station three-digit chart): was rich at idle, left or front HO2S"
+
+[code."192"]
+text  = "Rich adaptive limit at idle, system lean (bank 2)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart): rich adaptive limit at idle (exhaust lean); S-RS3 (Ranger Station three-digit chart): was lean at idle, left or front HO2S"
+
+[code."193"]
+text  = "Flexible fuel sensor circuit failure"
+label = "FACT"
+src   = "S-WM95M (1995 Mustang 5.0L Cobra service manual, DTC codes by number 191-200)"
+
+[code."211"]
+text  = "PIP circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."212"]
+text  = "Loss of IDM input or SPOUT circuit grounded"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."213"]
+text  = "SPOUT circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."214"]
+text  = "Cylinder identification circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."215"]
+text  = "Coil 1 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."216"]
+text  = "Coil 2 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."217"]
+text  = "Coil 3 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."218"]
+text  = "Loss of IDM signal, left side"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."219"]
+text  = "Spark timing defaulted to 10 degrees, SPOUT circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 211-220)"
+
+[code."221"]
+text  = "Spark timing error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."222"]
+text  = "Loss of IDM signal, right side"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."223"]
+text  = "Loss of dual plug inhibit control"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."224"]
+text  = "Coil 1, 2, 3 or 4 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."225"]
+text  = "Knock not sensed during dynamic response test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."226"]
+text  = "IDM signal not received"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 221-230)"
+
+[code."227"]
+text  = "Crankshaft position sensor error"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart); not in S-WM94X"
+
+[code."232"]
+text  = "Coil 1, 2, 3 or 4 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 231-240)"
+
+[code."233"]
+text  = "Spark angle pulse width error"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart); not in S-WM94X"
+
+[code."238"]
+text  = "Coil 4 primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 231-240)"
+
+[code."239"]
+text  = "Crankshaft position signal received with engine off"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart); not in S-WM94X"
+
+[code."241"]
+text  = "Ignition module to PCM IDM pulse width transmission error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 241-250)"
+
+[code."242"]
+text  = "Operating in DIS failure mode"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart); not in S-WM94X"
+
+[code."243"]
+text  = "Ignition secondary circuit failure"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart) (secondary circuit failure); not in S-WM94X"
+
+[code."244"]
+text  = "Cylinder ID circuit fault during cylinder balance test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 241-250)"
+
+[code."311"]
+text  = "Secondary air inoperative during KOER (bank 1)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 311-320)"
+
+[code."312"]
+text  = "Secondary air misdirected during KOER"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 311-320)"
+
+[code."313"]
+text  = "Secondary air not bypassed during KOER"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 311-320)"
+
+[code."314"]
+text  = "Secondary air inoperative during KOER (bank 2)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 311-320)"
+
+[code."326"]
+text  = "EGR pressure sensor voltage lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 321-330)"
+
+[code."327"]
+text  = "EGR valve sensor circuit below minimum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 321-330)"
+
+[code."328"]
+text  = "EVP sensor closed voltage lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 321-330)"
+
+[code."332"]
+text  = "Insufficient EGR flow detected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."334"]
+text  = "EVP sensor closed voltage higher than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."335"]
+text  = "EGR pressure sensor voltage out of range during KOEO"
+label = "FACT"
+src   = "S-WM95M (1995 Mustang 5.0L Cobra service manual, DTC codes by number 331-340)"
+
+[code."336"]
+text  = "Exhaust pressure high, EGR pressure sensor voltage high"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."337"]
+text  = "EGR valve sensor circuit above maximum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."338"]
+text  = "ECT lower than expected (thermostat test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."339"]
+text  = "ECT higher than expected (thermostat test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 331-340)"
+
+[code."341"]
+text  = "Octane adjust service pin open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 341-350)"
+
+[code."381"]
+text  = "Frequent A/C clutch cycling"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 381-390)"
+
+[code."411"]
+text  = "Cannot control RPM during KOER low RPM check"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 411-420)"
+
+[code."412"]
+text  = "Cannot control RPM during KOER high RPM check"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 411-420)"
+
+[code."415"]
+text  = "Idle air control at maximum adaptive lower limit"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 411-420)"
+
+[code."416"]
+text  = "Idle air control at upper adaptive learning limit"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 411-420)"
+
+[code."452"]
+text  = "Insufficient input from vehicle speed sensor"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."453"]
+text  = "Speed control servo leaking down (KOER IVSC test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."454"]
+text  = "Speed control servo leaking up (KOER IVSC test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."455"]
+text  = "Insufficient RPM increase (KOER IVSC test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."456"]
+text  = "Insufficient RPM decrease (KOER IVSC test)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."457"]
+text  = "Speed control command switch circuit not working"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."458"]
+text  = "Speed control command switch stuck or grounded"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."459"]
+text  = "Speed control ground circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 451-460)"
+
+[code."511"]
+text  = "PCM read only memory test failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 511-520)"
+
+[code."512"]
+text  = "PCM keep alive memory test failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 511-520)"
+
+[code."513"]
+text  = "PCM internal voltage failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 511-520)"
+
+[code."519"]
+text  = "Power steering pressure switch circuit open (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 511-520)"
+
+[code."521"]
+text  = "Power steering pressure switch did not change (KOER)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."522"]
+text  = "Not in park or neutral during KOEO, or P/N switch open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."525"]
+text  = "Vehicle in gear or A/C on during self-test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."527"]
+text  = "Park/neutral switch circuit open or A/C on during KOEO"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."528"]
+text  = "Clutch pedal position switch circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."529"]
+text  = "Data communication link or PCM circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 521-530)"
+
+[code."532"]
+text  = "Cluster control assembly circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 531-540)"
+
+[code."533"]
+text  = "Data link or electronic instrument cluster circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 531-540)"
+
+[code."536"]
+text  = "Brake on/off circuit failure or not actuated during KOER"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 531-540)"
+
+[code."538"]
+text  = "Insufficient RPM change during dynamic response test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 531-540); the page also gives an invalid cylinder balance test (throttle moved, or a cylinder ID circuit failure)"
+
+[code."539"]
+text  = "A/C or defrost on during self-test"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 531-540)"
+
+[code."542"]
+text  = "Fuel pump secondary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 541-550)"
+
+[code."543"]
+text  = "Fuel pump secondary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 541-550)"
+
+[code."551"]
+text  = "Idle air control circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM95M (1995 Mustang 5.0L Cobra service manual, DTC codes by number 551-560)"
+
+[code."552"]
+text  = "Secondary air bypass circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."553"]
+text  = "Secondary air diverter circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."554"]
+text  = "Fuel pressure regulator control circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."556"]
+text  = "Fuel pump relay primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."557"]
+text  = "Low speed fuel pump primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."558"]
+text  = "EGR vacuum regulator circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."559"]
+text  = "A/C on relay circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 551-560)"
+
+[code."562"]
+text  = "Pusher fan control primary circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."563"]
+text  = "High fan control circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."564"]
+text  = "Fan control circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."565"]
+text  = "Canister purge circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."566"]
+text  = "3-4 shift solenoid circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."567"]
+text  = "Speed control vent circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."568"]
+text  = "Speed control vacuum circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."569"]
+text  = "Auxiliary canister purge circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 561-570)"
+
+[code."571"]
+text  = "EGR atmospheric (EGRA) solenoid circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 571-580)"
+
+[code."572"]
+text  = "EGR vacuum (EGRV) solenoid circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 571-580)"
+
+[code."578"]
+text  = "A/C pressure sensor circuit shorted"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 571-580)"
+
+[code."579"]
+text  = "Insufficient A/C pressure change"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 571-580)"
+
+[code."581"]
+text  = "Power to fan circuit over current"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."582"]
+text  = "Fan circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."583"]
+text  = "Power to fuel pump over current"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."584"]
+text  = "VCRM power ground circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."585"]
+text  = "Power to A/C clutch over current"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."586"]
+text  = "A/C clutch circuit open"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."587"]
+text  = "VCRM communication failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 581-590)"
+
+[code."593"]
+text  = "HO2S heater circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 591-600)"
+
+[code."617"]
+text  = "1-2 shift error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 611-620)"
+
+[code."618"]
+text  = "2-3 shift error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 611-620)"
+
+[code."619"]
+text  = "3-4 shift error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 611-620)"
+
+[code."621"]
+text  = "Shift solenoid 1 circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."622"]
+text  = "Shift solenoid 2 circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."623"]
+text  = "Transmission control indicator light circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."624"]
+text  = "Electronic pressure control circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."625"]
+text  = "Electronic pressure control driver open in PCM"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."626"]
+text  = "Coast clutch solenoid circuit failure (KOEO)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."627"]
+text  = "Torque converter clutch solenoid circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."628"]
+text  = "Excessive converter clutch slippage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."629"]
+text  = "Torque converter clutch solenoid circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 621-630)"
+
+[code."631"]
+text  = "Transmission control indicator lamp circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."632"]
+text  = "Transmission control switch did not change (KOER)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."633"]
+text  = "4x4L switch closed during KOEO"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."634"]
+text  = "Transmission range voltage higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."636"]
+text  = "Transmission fluid temp higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."637"]
+text  = "Trans fluid temp sensor above maximum voltage (-40 °F)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."638"]
+text  = "Trans fluid temp sensor below minimum voltage (290 °F)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."639"]
+text  = "Insufficient input from transmission speed sensor"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 631-640)"
+
+[code."641"]
+text  = "Shift solenoid 3 circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."643"]
+text  = "Torque converter clutch circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."645"]
+text  = "Incorrect gear ratio, first gear"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."646"]
+text  = "Incorrect gear ratio, second gear"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."647"]
+text  = "Incorrect gear ratio, third gear"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."648"]
+text  = "Incorrect gear ratio, fourth gear"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."649"]
+text  = "Electronic pressure control higher or lower than expected"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 641-650)"
+
+[code."651"]
+text  = "Electronic pressure control circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."652"]
+text  = "Torque converter clutch solenoid circuit failure"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."653"]
+text  = "Transmission control switch did not change (KOER)"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."654"]
+text  = "Transmission range not indicating park during KOEO"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."656"]
+text  = "Torque converter clutch continuous slip error"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."657"]
+text  = "Transmission over temperature condition occurred"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."659"]
+text  = "High vehicle speed in park indicated"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 651-660)"
+
+[code."667"]
+text  = "Transmission range sensor circuit below minimum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 661-670)"
+
+[code."668"]
+text  = "Transmission range circuit above maximum voltage"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 661-670)"
+
+[code."675"]
+text  = "Transmission range sensor circuit voltage out of range"
+label = "FACT"
+src   = "S-WM94X (1994 Explorer 2WD 4.0L service manual, DTC codes by number 671-680)"
+
+[code."692"]
+text  = "Transmission state does not match calculated ratio"
+label = "FACT"
+src   = "S-WM95M (1995 Mustang 5.0L Cobra service manual, DTC codes by number 691-700)"
+
+[code."998"]
+text  = "Hard fault present, module in failure mode (FMEM)"
+label = "INFERENCE"
+src   = "S-ATRA (ATRA, Testing Electronic Transmission, Domestic Vehicles, ch. 4, pp. 61-73, three-digit chart); S-WM94X and S-WM95M list DTC 998 as an image, not read; the two-digit 98 is HARD FAULT PRESENT in S-GUFB 30-4. ROM: T4J1 (0x4777) and ANTI (0x4777) post 998 first in the KOER script, before the sensor-flag codes (t4j1 profile-trace.md section 6, anti profile-trace.md section 5)"

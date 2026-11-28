@@ -1,0 +1,823 @@
+# Ford manufacturer OBD-II trouble codes (P1, B1, B2, U1) that the EEC-V strategies' code tables
+# hold (research/06-diagnostics/code-descriptions.md section 4). Source: Ford's OBD-II DTC
+# definitions list (S-FMDTC, revision 2007-10-17), one Ford-wide definition per code, shortened.
+# The list is from 2007; the strategies are 1996-2004. Where the ROM decides a code (the test that
+# sets it was traced) the note says whether it agrees; a code whose meaning differs on a strategy's
+# line gets that strategy's words in its ledger's [codes]. Each src gives the page and Ford's words.
+
+[file]
+schema = "codes"
+family = "ford-obd2"
+title  = "Ford manufacturer OBD-II codes (P1, B1, B2, U1)"
+format = "obd2"
+source = "Ford Motor Company, OBD-II Diagnostic Trouble Code Definitions, rev. 2007-10-17"
+
+[code."B1213"]
+text  = "Less than two keys programmed to the PATS control"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: Less Than Two Keys Programmed to the PATS Control"
+
+[code."B1342"]
+text  = "ECU is faulted"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: ECU is Faulted (PATS system section; the GEM section gives GEM Defective)"
+
+[code."B1600"]
+text  = "No PATS key read by the PATS control"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: No PATS Key Read by the PATS Control"
+
+[code."B1601"]
+text  = "Unprogrammed PATS key"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: Unprogrammed PATS Key"
+
+[code."B1602"]
+text  = "Partial PATS key was read"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: Partial PATS Key was Read"
+
+[code."B1681"]
+text  = "PATS transceiver signal not received by PATS control"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: PATS Transceiver Signal Is Not Being Received by the PATS Control"
+
+[code."B2103"]
+text  = "Antenna not connected"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: Antenna Not Connected"
+
+[code."B2431"]
+text  = "Key programming error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 85: Key Programming Error"
+
+[code."P1000"]
+text  = "OBD systems readiness test not complete"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: OBD Systems Readiness Test Not Complete"
+
+[code."P1001"]
+text  = "KOER not able to complete, KOER aborted"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: KOER Not Able to Complete, KOER Aborted"
+
+[code."P1100"]
+text  = "Mass air flow sensor circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Mass Air Flow Sensor Circuit Intermittent"
+
+[code."P1101"]
+text  = "Mass air flow sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Mass Air Flow Sensor Out Of Self Test Range"
+
+[code."P1112"]
+text  = "Intake air temperature circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Intake Air Temperature Circuit Intermittent"
+
+[code."P1116"]
+text  = "Engine coolant temperature sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Engine Coolant Temperature Sensor Out Of Self Test Range"
+
+[code."P1117"]
+text  = "Engine coolant temperature sensor circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Engine Coolant Temperature Sensor Circuit Intermittent"
+
+[code."P1120"]
+text  = "Throttle position sensor A out of range low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Throttle Position Sensor 'A' Out Of Range Low (Ratch too low)"
+
+[code."P1121"]
+text  = "Throttle position sensor A inconsistent with MAF/MAP sensor"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Throttle Position Sensor 'A' Inconsistent With MAF/MAP Sensor"
+
+[code."P1124"]
+text  = "Throttle position sensor A out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Throttle Position Sensor 'A' Out Of Self Test Range"
+
+[code."P1125"]
+text  = "Throttle position sensor A intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Throttle Position Sensor 'A' Intermittent"
+
+[code."P1127"]
+text  = "Exhaust temperature out of range, O2 tests not completed"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Exhaust Temperature Out of Range, O2 Sensor Tests Not Completed"
+
+[code."P1128"]
+text  = "Upstream HO2S sensors swapped"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Upstream HO2S Sensors Swapped"
+
+[code."P1129"]
+text  = "Downstream HO2S sensors swapped"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Downstream HO2S Sensors Swapped"
+
+[code."P1130"]
+text  = "Lack of HO2S11 switches, fuel trim at limit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S11 Switches - Fuel Trim At Limit"
+
+[code."P1131"]
+text  = "Lack of HO2S11 switches, sensor indicates lean"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S11 Switches - Sensor Indicates Lean"
+
+[code."P1132"]
+text  = "Lack of HO2S11 switches, sensor indicates rich"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S11 Switches - Sensor Indicates Rich"
+
+[code."P1133"]
+text  = "Bank 1 fuel control shifted lean (FAOSC)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Bank 1 Fuel Control Shifted Lean (FAOSC)"
+
+[code."P1134"]
+text  = "Bank 1 fuel control shifted rich (FAOSC)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Bank 1 Fuel Control Shifted Rich (FAOSC)"
+
+[code."P1137"]
+text  = "Lack of HO2S12 switches, sensor indicates lean"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S12 Switches - Sensor Indicates Lean"
+
+[code."P1138"]
+text  = "Lack of HO2S12 switches, sensor indicates rich"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S12 Switches - Sensor Indicates Rich"
+
+[code."P1150"]
+text  = "Lack of HO2S21 switches, fuel trim at limit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S21 Switches - Fuel Trim At Limit"
+
+[code."P1151"]
+text  = "Lack of HO2S21 switches, sensor indicates lean"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S21 Switches - Sensor Indicates Lean"
+
+[code."P1152"]
+text  = "Lack of HO2S21 switches, sensor indicates rich"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S21 Switches - Sensor Indicates Rich"
+
+[code."P1153"]
+text  = "Bank 2 fuel control shifted lean (FAOSC)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Bank 2 Fuel Control Shifted Lean (FAOSC)"
+
+[code."P1154"]
+text  = "Bank 2 fuel control shifted rich (FAOSC)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Bank 2 Fuel Control Shifted Rich (FAOSC)"
+
+[code."P1156"]
+text  = "Fuel select switch circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Fuel Select Switch Circuit"
+
+[code."P1157"]
+text  = "Lack of HO2S22 switches, sensor indicates lean"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S22 Switches - Sensor Indicates Lean"
+
+[code."P1158"]
+text  = "Lack of HO2S22 switches, sensor indicates rich"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Lack Of HO2S22 Switches - Sensor Indicates Rich"
+
+[code."P1159"]
+text  = "Fuel stepper motor"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 41: Fuel Stepper Motor"
+
+[code."P1167"]
+text  = "Invalid test, operator did not actuate throttle"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 42: Invalid Test, Operator Did Not Actuate Throttle"
+
+[code."P1182"]
+text  = "Fuel shut off solenoid circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 42: Fuel Shut Off Solenoid Circuit"
+
+[code."P1221"]
+text  = "Traction control system"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Traction Control System"
+
+[code."P1230"]
+text  = "Fuel pump low speed malfunction"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Low Speed Malfunction (VLCM)"
+
+[code."P1231"]
+text  = "Fuel pump secondary circuit low, high speed"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Secondary Circuit Low, High Speed (VLCM)"
+
+[code."P1232"]
+text  = "Fuel pump speed primary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Speed Primary Circuit (Two speed fuel pump)"
+
+[code."P1233"]
+text  = "Fuel pump driver module disabled or off line"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Driver Module Disabled or Off Line (Fuel Pump Driver Module)"
+
+[code."P1235"]
+text  = "Fuel pump control out of range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Control out Of Range (Fuel Pump Driver Module/VLCM)"
+
+[code."P1237"]
+text  = "Fuel pump secondary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 43: Fuel Pump Secondary Circuit (Fuel Pump Driver Module)"
+
+[code."P1259"]
+text  = "Immobilizer to PCM signal error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Immobilizer to PCM Signal Error"
+
+[code."P1260"]
+text  = "Theft detected, vehicle immobilized"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Theft Detected, Vehicle Immobilized"
+
+[code."P1269"]
+text  = "Immobilizer code not programmed"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Immobilizer Code Not Programmed"
+
+[code."P1270"]
+text  = "Engine RPM or vehicle speed limiter reached"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Engine RPM or Vehicle Speed Limiter Reached"
+
+[code."P1285"]
+text  = "Cylinder head over temperature condition"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Cylinder Head Over Temperature Condition"
+
+[code."P1288"]
+text  = "Cylinder head temperature sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Cylinder Head Temperature Sensor Out Of Self Test Range"
+
+[code."P1289"]
+text  = "Cylinder head temperature sensor circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Cylinder Head Temperature Sensor Circuit High"
+
+[code."P1290"]
+text  = "Cylinder head temperature sensor circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 44: Cylinder Head Temperature Sensor Circuit Low"
+
+[code."P1299"]
+text  = "Cylinder head over temperature protection active"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 45: Cylinder Head Over Temperature Protection Active"
+
+[code."P1309"]
+text  = "Misfire monitor hardware (CMP misaligned, CKP/CMP noise)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 45: Misfire Monitor Hardware - CMP Misaligned, CKP/CMP Noise, PCM AICE Chip"
+
+[code."P1336"]
+text  = "Crankshaft/camshaft sensor range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 45: Crankshaft/Camshaft Sensor Range/Performance"
+
+[code."P1347"]
+text  = "Fuel level sensor B circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 45: Fuel Level Sensor 'B' Circuit Range/Performance"
+
+[code."P1348"]
+text  = "Fuel level sensor B circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Fuel Level Sensor 'B' Circuit Low"
+
+[code."P1349"]
+text  = "Fuel level sensor B circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Fuel Level Sensor 'B' Circuit High"
+
+[code."P1351"]
+text  = "Ignition diagnostic monitor input circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Ignition Diagnostic Monitor Input Circuit"
+
+[code."P1356"]
+text  = "Ignition diagnostic monitor indicates engine not turning"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Ignition Diagnostic Monitor Indicates Engine Not Turning"
+
+[code."P1357"]
+text  = "Ignition diagnostic monitor pulsewidth not defined"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Ignition Diagnostic Monitor Pulsewidth Not Defined"
+
+[code."P1358"]
+text  = "IDM signal out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Ignition Diagnostic Monitor Signal Out Of Self Test Range (no CPU OK)"
+
+[code."P1359"]
+text  = "Spark output circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Spark Output Circuit"
+
+[code."P1370"]
+text  = "Insufficient RPM increase during spark test"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Insufficient RPM Increase During Spark Test"
+
+[code."P1380"]
+text  = "Camshaft position actuator circuit (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Camshaft Position Actuator Circuit (Bank 1)"
+
+[code."P1381"]
+text  = "Camshaft position timing over advanced (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Camshaft Position Timing Over Advanced (Bank 1)"
+
+[code."P1383"]
+text  = "Camshaft position timing over retarded (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Camshaft Position Timing Over Retarded (Bank 1)"
+
+[code."P1390"]
+text  = "Octane adjust service pin in use/circuit open"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Octane Adjust Service Pin In Use/Circuit Open"
+
+[code."P1400"]
+text  = "Differential pressure feedback EGR circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Differential Pressure Feedback EGR Circuit Low"
+
+[code."P1401"]
+text  = "Differential pressure feedback EGR circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 46: Differential Pressure Feedback EGR Circuit High"
+
+[code."P1405"]
+text  = "DPFE sensor upstream hose off or plugged"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Differential Pressure Feedback Sensor Upstream Hose Off Or Plugged"
+
+[code."P1406"]
+text  = "DPFE sensor downstream hose off or plugged"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Differential Pressure Feedback Sensor Downstream Hose Off Or Plugged"
+
+[code."P1408"]
+text  = "Exhaust gas recirculation flow out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Exhaust Gas Recirculation Flow Out Of Self Test Range"
+
+[code."P1409"]
+text  = "EGR vacuum regulator solenoid circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: EGR Vacuum Regulator Solenoid Circuit"
+
+[code."P1413"]
+text  = "Secondary air injection monitor circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Secondary Air Injection Monitor Circuit Low"
+
+[code."P1414"]
+text  = "Secondary air injection monitor circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Secondary Air Injection Monitor Circuit High"
+
+[code."P1433"]
+text  = "A/C refrigerant temperature circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Refrigerant Temperature Circuit Low"
+
+[code."P1434"]
+text  = "A/C refrigerant temperature circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Refrigerant Temperature Circuit High"
+
+[code."P1435"]
+text  = "A/C refrigerant temperature circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Refrigerant Temperature Circuit Range/Performance"
+
+[code."P1436"]
+text  = "A/C evaporator air temperature circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Evaporator Air Temperature Circuit Low"
+
+[code."P1437"]
+text  = "A/C evaporator air temperature circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Evaporator Air Temperature Circuit High"
+
+[code."P1438"]
+text  = "A/C evaporator air temperature circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: A/C Evaporator Air Temperature Circuit Range/Performance"
+
+[code."P1443"]
+text  = "Evaporative emission system control valve (low/no flow)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Evaporative Emission System Control Valve (low/no flow)"
+
+[code."P1444"]
+text  = "Evaporative emission system purge flow sensor circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Evaporative Emission System Purge Flow Sensor Circuit Low"
+
+[code."P1445"]
+text  = "Evaporative emission system purge flow sensor circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 47: Evaporative Emission System Purge Flow Sensor Circuit High"
+
+[code."P1450"]
+text  = "Unable to bleed up fuel tank vacuum"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Unable to Bleed Up Fuel Tank Vacuum"
+
+[code."P1451"]
+text  = "Evaporative emission system vent control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Evaporative Emission System Vent Control Circuit"
+
+[code."P1460"]
+text  = "Wide open throttle A/C cutout circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Wide Open Throttle A/C Cutout Circuit"
+
+[code."P1461"]
+text  = "A/C pressure sensor circuit high"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: A/C Pressure Sensor Circuit High"
+
+[code."P1462"]
+text  = "A/C pressure sensor circuit low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: A/C Pressure Sensor Circuit Low"
+
+[code."P1463"]
+text  = "A/C pressure sensor insufficient pressure change"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: A/C Pressure Sensor Insufficient Pressure Change"
+
+[code."P1464"]
+text  = "A/C demand out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: A/C Demand Out Of Self Test Range"
+
+[code."P1465"]
+text  = "A/C relay circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: A/C Relay Circuit"
+
+[code."P1469"]
+text  = "Rapid A/C cycling"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Rapid A/C Cycling"
+
+[code."P1471"]
+text  = "Electrodrive fan 1 operational failure (driver side)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Electrodrive Fan 1 Operational Failure (Driver side)"
+
+[code."P1472"]
+text  = "Electrodrive fan 2 operational failure (passenger side)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Electrodrive Fan 2 Operational Failure (Passenger side)"
+
+[code."P1474"]
+text  = "Fan control primary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: Fan Control Primary Circuit"
+
+[code."P1479"]
+text  = "High fan control primary circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 48: High Fan Control Primary Circuit"
+
+[code."P1500"]
+text  = "Vehicle speed sensor"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Vehicle Speed Sensor"
+
+[code."P1501"]
+text  = "Vehicle speed sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Vehicle Speed Sensor Out Of Self Test Range"
+
+[code."P1502"]
+text  = "Vehicle speed sensor intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Vehicle Speed Sensor Intermittent"
+
+[code."P1504"]
+text  = "Idle air control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Idle Air Control Circuit"
+
+[code."P1505"]
+text  = "Idle air control system at adaptive clip"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Idle Air Control System At Adaptive Clip"
+
+[code."P1506"]
+text  = "Idle air control overspeed error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Idle Air Control Overspeed Error"
+
+[code."P1507"]
+text  = "Idle air control underspeed error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Idle Air Control Underspeed Error"
+
+[code."P1512"]
+text  = "Intake manifold runner control stuck closed (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Closed (Bank 1)"
+
+[code."P1513"]
+text  = "Intake manifold runner control stuck closed (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Closed (Bank 2)"
+
+[code."P1516"]
+text  = "Intake manifold runner control input error (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Input Error (Bank 1)"
+
+[code."P1517"]
+text  = "Intake manifold runner control input error (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Input Error (Bank 2)"
+
+[code."P1518"]
+text  = "Intake manifold runner control stuck open (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Open (Bank 1)"
+
+[code."P1519"]
+text  = "Intake manifold runner control stuck closed (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Closed (Bank 1)"
+
+[code."P1520"]
+text  = "Intake manifold runner control circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Circuit"
+
+[code."P1535"]
+text  = "Blower fan speed circuit range/performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Blower Fan Speed Circuit Range/Performance"
+
+[code."P1537"]
+text  = "Intake manifold runner control stuck open (bank 1)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Open (Bank 1)"
+
+[code."P1538"]
+text  = "Intake manifold runner control stuck open (bank 2)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 49: Intake Manifold Runner Control Stuck Open (Bank 2)"
+
+[code."P1550"]
+text  = "Power steering pressure sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 50: Power Steering Pressure Sensor Out Of Self Test Range"
+
+[code."P1633"]
+text  = "Keep alive power voltage too low"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Keep Alive Power Voltage Too Low"
+
+[code."P1635"]
+text  = "Tire/axle out of acceptable range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Tire/Axle Out of Acceptable Range"
+
+[code."P1636"]
+text  = "Inductive signature chip communication error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Inductive Signature Chip Communication Error"
+
+[code."P1639"]
+text  = "Vehicle ID block corrupted, not programmed"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Vehicle ID Block Corrupted, Not Programmed"
+
+[code."P1650"]
+text  = "Power steering pressure switch out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Power Steering Pressure Switch Out Of Self Test Range"
+
+[code."P1651"]
+text  = "Power steering pressure switch input"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Power Steering Pressure Switch Input"
+
+[code."P1653"]
+text  = "Power steering output circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 51: Power Steering Output Circuit"
+
+[code."P1655"]
+text  = "Starter disable circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 52: Starter Disable Circuit"
+
+[code."P1702"]
+text  = "Transmission range sensor circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Range Sensor Circuit Intermittent"
+
+[code."P1703"]
+text  = "Brake switch out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Brake Switch Out Of Self Test Range"
+
+[code."P1704"]
+text  = "Transmission range not in park/neutral during self-test"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Range Circuit Not Indicating Park/Neutral During Self Test"
+
+[code."P1705"]
+text  = "Transmission range not in park/neutral during self-test"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Range Circuit Not Indicating Park/Neutral During Self Test"
+
+[code."P1706"]
+text  = "High vehicle speed observed in park"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: High Vehicle Speed Observed in Park"
+
+[code."P1709"]
+text  = "Park neutral position switch out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Park Neutral Position Switch Out Of Self Test Range"
+
+[code."P1710"]
+text  = "Transmission control module solenoid/internal ground circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Control Module Solenoid/Internal Ground Circuit"
+
+[code."P1711"]
+text  = "Transmission fluid temperature sensor out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Fluid Temperature Sensor Out Of Self Test Range"
+
+[code."P1712"]
+text  = "Transmission torque reduction request signal"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Torque Reduction Request Signal"
+
+[code."P1713"]
+text  = "Trans fluid temp sensor in-range failure (below 50 °F)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Fluid Temperature Sensor In Range Failure (< 50 deg F)"
+
+[code."P1714"]
+text  = "Shift solenoid A inductive signature"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Shift Solenoid 'A' Inductive Signature"
+
+[code."P1715"]
+text  = "Shift solenoid B inductive signature"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Shift Solenoid 'B' Inductive Signature"
+
+[code."P1718"]
+text  = "Trans fluid temp sensor in-range failure (above 250 °F)"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Fluid Temperature Sensor In Range Failure (> 250 deg F)"
+
+[code."P1728"]
+text  = "Transmission slip"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: Transmission Slip"
+
+[code."P1729"]
+text  = "4x4L switch"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 53: 4x4L Switch"
+
+[code."P1740"]
+text  = "Torque converter clutch solenoid inductive signature"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Solenoid Inductive Signature"
+
+[code."P1741"]
+text  = "Torque converter clutch solenoid control error"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Solenoid Control Error"
+
+[code."P1742"]
+text  = "Torque converter clutch solenoid circuit failed on"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Solenoid Circuit Failed On"
+
+[code."P1743"]
+text  = "Torque converter clutch solenoid circuit failed on"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Solenoid Circuit Failed On"
+
+[code."P1744"]
+text  = "Torque converter clutch solenoid circuit performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Solenoid Circuit Performance"
+
+[code."P1746"]
+text  = "Pressure control solenoid A open circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Pressure Control Solenoid 'A' Open Circuit"
+
+[code."P1747"]
+text  = "Pressure control solenoid A short circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Pressure Control Solenoid 'A' Short Circuit"
+
+[code."P1751"]
+text  = "Shift solenoid A performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Shift Solenoid 'A' Performance"
+
+[code."P1756"]
+text  = "Shift solenoid B performance"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Shift Solenoid 'B' Performance"
+
+[code."P1760"]
+text  = "Pressure control solenoid A short circuit intermittent"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Pressure Control Solenoid 'A' Short Circuit Intermittent"
+
+[code."P1767"]
+text  = "Torque converter clutch circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Torque Converter Clutch Circuit"
+
+[code."P1768"]
+text  = "Performance/normal/winter mode input"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 54: Performance/Normal/Winter Mode Input"
+
+[code."P1780"]
+text  = "O/D cancel switch circuit out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 55: Transmission Control Switch (O/D Cancel) Circuit Out Of Self Test Range"
+
+[code."P1781"]
+text  = "4X4L circuit out of self-test range"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 55: 4X4L Circuit Out Of Self Test Range"
+
+[code."P1783"]
+text  = "Transmission overtemperature condition"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 55: Transmission Overtemperature Condition"
+
+[code."P1788"]
+text  = "Pressure control solenoid B open circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 55: Pressure Control Solenoid 'B' Open Circuit"
+
+[code."P1789"]
+text  = "Pressure control solenoid B short circuit"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 55: Pressure Control Solenoid 'B' Short Circuit"
+
+[code."U1039"]
+text  = "SCP (J1850) invalid or missing data for vehicle speed"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 96: SCP (J1850) Invalid or Missing Data for Vehicle Speed"
+
+[code."U1051"]
+text  = "SCP (J1850) invalid or missing data for brake input"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 96: SCP (J1850) Invalid or Missing Data for Brake Input"
+
+[code."U1451"]
+text  = "SCP: anti-theft module data invalid or missing, immobilized"
+label = "FACT"
+src   = "S-FMDTC (Ford OBD-II DTC Definitions, rev. 2007-10-17), page 96: SCP (J1850) Invalid or Missing Data From Anti-Theft Module, Vehicle Immobilized"

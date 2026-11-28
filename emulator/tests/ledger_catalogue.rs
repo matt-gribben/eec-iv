@@ -113,8 +113,9 @@ fn catalogue_ledgers_load() {
         // RUTH, NGIC9 and RZAU1 their PATS routes since V4d (c, with d selectable since R3, c and b); the others are stubs.
         let caps: Vec<&str> = l.profile.capabilities.iter().map(|c| c.name()).collect();
         let want: &[&str] = match l.strategy.as_str() {
-            // Its stored codes, dashboard and phase profile since R4 (r4-profile.md).
-            "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd"],
+            // Its stored codes, dashboard and phase profile since R4 (r4-profile.md); its scan
+            // requests since scan-tool SC3.
+            "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.
@@ -148,8 +149,8 @@ fn catalogue_ledgers_load() {
     assert_eq!(gufb.origin, eec_emu::ledger::Origin::Library);
     assert_eq!(
         Capability::ALL.into_iter().filter(|c| gufb.profile.has(*c)).collect::<Vec<_>>(),
-        Capability::ALL.into_iter().filter(|c| !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos)).collect::<Vec<_>>(),
-        "GUFB declares every capability but dcl and the EEC-V three (pats, obd, hlos)"
+        Capability::ALL.into_iter().filter(|c| !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan)).collect::<Vec<_>>(),
+        "GUFB declares every capability but dcl and the EEC-V four (pats, obd, hlos, scan)"
     );
     assert_eq!(profile_side(gufb), profile_side(common::gufb()));
     assert!(gufb.description.catalogue.is_some());

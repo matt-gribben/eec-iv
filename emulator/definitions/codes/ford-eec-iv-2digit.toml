@@ -1,0 +1,365 @@
+# Ford EEC-IV two-digit trouble codes (flash codes on STO and the codes the two-digit DCL
+# strategies send; they are the same numbers: research/06-diagnostics/code-descriptions.md
+# section 3). Main source: Ford's GUFB strategy book (FoMoCo 1989, the 1989-93 Mustang 5.0 line),
+# section 30, Error code description, in research/10-sources/pdfs/GUFB-strategy-book.txt (S-GUFB):
+# every FACT entry is that chart's wording, shortened. Meanings vary by vehicle line: a strategy
+# of another line gives its own words in its ledger's [codes]. INFERENCE entries are codes the
+# chart lacks, worded from secondary charts and Ford's three-digit equivalents, with the ROM
+# sites that post them. Source tags are defined in the research note, section 1.
+
+[file]
+schema = "codes"
+family = "ford-eec-iv-2digit"
+title  = "Ford EEC-IV two-digit codes (GUFB, 1989 Mustang 5.0)"
+format = "decimal"
+source = "Ford GUFB strategy book (FoMoCo 1989), section 30 Error code description; secondary charts for 25, 72, 73"
+
+[code."10"]
+text  = "Cylinder 1 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2); in a KOEO flash sequence the single pulse 10 is the separator, not this code (research/05-hardware-io/hsi-koeo-research/sto-format.md section 1 (line 153): 10 as a cylinder balance code is KOER only)"
+
+[code."11"]
+text  = "Pass"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."12"]
+text  = "RPM not within self-test upper limit band"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."13"]
+text  = "RPM not within self-test lower limit band"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."14"]
+text  = "PIP circuit fault"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."15"]
+text  = "ROM test failed, or KAM failed (continuous)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2); the chart's wording is ROM TEST FAILED/KAM IN CONTINUOUS (KOEO and continuous columns)"
+
+[code."16"]
+text  = "RPM too low to perform fuel test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."18"]
+text  = "SPOUT circuit fault or loss of tach input"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2); the chart has two rows: continuous, loss of tach input / SPOUT grounded; engine running, SPOUT open"
+
+[code."19"]
+text  = "Failure in EEC reference voltage"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."20"]
+text  = "Cylinder 2 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."21"]
+text  = "ECT out of self-test range"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."22"]
+text  = "MAP/BP out of self-test range"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."23"]
+text  = "TP out of self-test range"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."24"]
+text  = "ACT out of self-test range"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."25"]
+text  = "Knock not sensed during dynamic response test"
+label = "INFERENCE"
+src   = "not in the GUFB chart. S-RS2 (secondary: knock sensor not tested); the wording is Ford's for the three-digit 225 (S-WM94X 221-230). ROM: A9L posts 25 at 0x803C, in the KOER step after the goose code 77 (0x8029) and 73 (0x8032), the place ANTI posts 225 after 167 (0x4BEB); a primary two-digit list would confirm"
+
+[code."26"]
+text  = "MAF sensor out of range"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."27"]
+text  = "Speed control servo leaks down (IVSC test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."28"]
+text  = "Speed control servo leaks up (IVSC test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."29"]
+text  = "Insufficient input from vehicle speed sensor"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."30"]
+text  = "Cylinder 3 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."31"]
+text  = "EPT/EVP below minimum voltage"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."32"]
+text  = "EVP voltage below closed limit"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."33"]
+text  = "EGR valve not opening"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."34"]
+text  = "EVP voltage above closed limit"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."35"]
+text  = "EPT/EVP circuit above maximum voltage"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."36"]
+text  = "Insufficient RPM increase during IVSC test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."37"]
+text  = "Insufficient RPM decrease during IVSC test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."40"]
+text  = "Cylinder 4 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."41"]
+text  = "EGO indicates system lean, or no EGO switching"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2); two rows: engine running, EGO indicates lean; continuous, no EGO switch detected"
+
+[code."42"]
+text  = "EGO indicates system rich"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."44"]
+text  = "Thermactor air system inoperative"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-2)"
+
+[code."45"]
+text  = "Thermactor air upstream during self-test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."46"]
+text  = "Thermactor air not bypassed during self-test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."47"]
+text  = "Speed control command switch circuit not working"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."48"]
+text  = "Speed control command switch stuck or grounded"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."49"]
+text  = "Speed control ground circuit open"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."50"]
+text  = "Cylinder 5 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."51"]
+text  = "ECT sensor circuit open (-40 °F indicated)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."52"]
+text  = "Power steering pressure switch circuit open"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."53"]
+text  = "TP sensor circuit above maximum voltage"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."54"]
+text  = "ACT sensor circuit open (-40 °F indicated)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."56"]
+text  = "MAF sensor circuit shorted to power"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."60"]
+text  = "Cylinder 6 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."61"]
+text  = "ECT sensor circuit grounded (254 °F indicated)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."63"]
+text  = "TP sensor circuit below minimum voltage"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."64"]
+text  = "ACT sensor circuit grounded (254 °F indicated)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."66"]
+text  = "MAF sensor circuit open"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."67"]
+text  = "Neutral drive switch open, or A/C on during self-test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."70"]
+text  = "Cylinder 7 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."72"]
+text  = "Insufficient MAP or MAF change during dynamic response test"
+label = "INFERENCE"
+src   = "not in the GUFB chart. S-RS2 (secondary); S-WM91R chart 8.0 sends KOER 72 to the MAP/MAF goose pinpoint DF10 on every 1991 truck engine; the wording is Ford's for the three-digit 129 (S-WM94X 121-130). ROM: X1L posts 72 at 0x35DC (save routine 0x30F7)"
+
+[code."73"]
+text  = "Insufficient TP change during dynamic response test"
+label = "INFERENCE"
+src   = "not in the GUFB chart. S-RS2 (secondary); S-WM91R chart 8.0 sends KOER 73 to the TP goose pinpoint DH20; the wording is Ford's for the three-digit 167 (S-WM94X 161-170). ROM: A9L posts 73 at 0x8032 and X1L at 0x35E3, next to the goose code 77"
+
+[code."74"]
+text  = "Brake on/off switch circuit open"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."75"]
+text  = "Brake on/off switch circuit closed (ECA input open)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."77"]
+text  = "Operator error (dynamic response or cylinder balance)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."79"]
+text  = "A/C on during self-test"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."80"]
+text  = "Cylinder 8 low (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."81"]
+text  = "Air management 1 (AM1) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3); the chart also lists 81 as speed control vent in the vehicle speed control test; GUFB 26-18 names the 81 output AM2 (CONFLICT, research/05-hardware-io/hsi-sti-sto.md C21)"
+
+[code."82"]
+text  = "Air management 2 (AM2) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3); the chart also lists 82 as speed control vacuum in the vehicle speed control test; GUFB 26-18 names the 82 output AM1 (CONFLICT, hsi-sti-sto.md C21)"
+
+[code."83"]
+text  = "Electro-drive fan (EDF) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3); the chart gives 83 and 88 the same words"
+
+[code."84"]
+text  = "EGR vacuum regulator (EVR) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."85"]
+text  = "Canister purge (CANP) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."87"]
+text  = "Fuel pump circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3)"
+
+[code."88"]
+text  = "Electro-drive fan (EDF) circuit failure"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-3); the chart gives 83 and 88 the same words"
+
+[code."90"]
+text  = "Pass (cylinder balance test)"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."91"]
+text  = "EGO input indicates system lean, no EGO switching"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."92"]
+text  = "EGO input indicates system rich"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."94"]
+text  = "Thermactor air system inoperative"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."95"]
+text  = "Fuel pump circuit open, ECA to motor ground"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."96"]
+text  = "Fuel pump circuit open, battery to ECA"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"
+
+[code."98"]
+text  = "Hard fault present"
+label = "FACT"
+src   = "S-GUFB (GUFB strategy book, Error code description, page 30-4)"

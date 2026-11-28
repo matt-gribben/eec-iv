@@ -335,16 +335,16 @@ mod tests {
         let caps = |rows: &[(&str, String)]| rows[4..].iter().map(|(_, v)| if v == HAS { '+' } else { '-' }).collect::<String>();
         let a9l = view(&open("GUFB/roms/A9L.bin"));
         assert_eq!(a9l[..3], [("Strategy", "A9L (GUFB)".into()), ("Vehicle", "Mustang 5.0 Fox, MAF, manual".into()), ("Ledger", "Beside ROM".into())]);
-        assert_eq!(caps(&a9l), "+++++----");
+        assert_eq!(caps(&a9l), "+++++-----");
         let a9p_m = open("d444a58c/roms/A9P.BIN");
         let a9p = view(&a9p_m);
         assert_eq!(a9p[0].1, "A9P (d444a58c)");
-        assert_eq!(caps(&a9p), "---------");
+        assert_eq!(caps(&a9p), "----------");
         let rows = identity_rows(&a9p_m);
         assert_eq!(rows[9].note, "No DCL profile for this strategy");
         assert_eq!(rows[4].note, "No definition for this strategy");
         assert_eq!(rows[2].note, corpus.join("d444a58c/ledger.toml").display().to_string(), "the file in the tooltip");
-        assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+---");
+        assert_eq!(caps(&view(&open("b35a6967/roms/X1L.bin"))), "-----+----");
         let p3ma_m = open("P3MA/roms/P3M.bin");
         // 8065 code has a key since EEC-V V3b: the identity verdict is ok, and P3MA's stub
         // ledger (no capability) is matched by it.
@@ -359,7 +359,7 @@ mod tests {
         m.load(Rom::from_path(rom).unwrap()).unwrap();
         let written = view(&m);
         assert_eq!(written[..3], a9l[..2].iter().cloned().chain([("Ledger", "Written".to_string())]).collect::<Vec<_>>()[..]);
-        assert_eq!(caps(&written), "+++++----");
+        assert_eq!(caps(&written), "+++++-----");
         let _ = std::fs::remove_dir_all(dir);
         // No ledger at all.
         let mut none = Machine::default();
@@ -397,14 +397,14 @@ mod tests {
         }
     }
 
-    /// V4a: the card has the nine capability rows (PATS, OBD and HLOS after DCL), each with its
-    /// definition, and XDT2's (a stub ledger) gives each new row its reason; the thirteen rows
-    /// fit under the toolbar of the least window (560 px) in every theme.
+    /// V4a: the card has the capability rows (PATS, OBD and HLOS after DCL, Scan since scan-tool
+    /// SC3), each with its definition, and XDT2's (a stub ledger) gives each new row its reason;
+    /// the fourteen rows fit under the toolbar of the least window (560 px) in every theme.
     #[test]
-    fn card_has_nine_rows_and_fits() {
+    fn card_has_ten_rows_and_fits() {
         use crate::machine::Rom;
-        assert_eq!(CARD_CAPABILITIES.len(), 9);
-        assert_eq!(CARD_CAPABILITIES[6..].iter().map(|(l, k, _)| (*l, *k)).collect::<Vec<_>>(), [("PATS", "id.PATS"), ("OBD", "id.OBD"), ("HLOS", "id.HLOS")]);
+        assert_eq!(CARD_CAPABILITIES.len(), 10);
+        assert_eq!(CARD_CAPABILITIES[6..].iter().map(|(l, k, _)| (*l, *k)).collect::<Vec<_>>(), [("PATS", "id.PATS"), ("OBD", "id.OBD"), ("HLOS", "id.HLOS"), ("Scan", "id.Scan")]);
         for (_, key, _) in CARD_CAPABILITIES {
             assert!(!crate::glossary::text(key).is_empty(), "{key}");
         }
@@ -412,9 +412,9 @@ mod tests {
         let mut m = crate::test_library::machine();
         m.load(Rom::from_path(corpus.join("CQAB1/roms/XDT2.BIN")).unwrap()).unwrap();
         let rows = identity_rows(&m);
-        assert_eq!(rows.len(), 13);
+        assert_eq!(rows.len(), 14);
         let notes: Vec<&str> = rows[10..].iter().map(|r| r.note.as_str()).collect();
-        assert_eq!(notes, ["No immobiliser profile for this strategy", "No stored-code table for this strategy", "No limp-home profile for this strategy"]);
+        assert_eq!(notes, ["No immobiliser profile for this strategy", "No stored-code table for this strategy", "No limp-home profile for this strategy", "No scan profile for this strategy"]);
         for t in crate::theme::THEMES {
             let h = rows.len() as f32 * (t.t_ui * 1.25 + 4.0);
             assert!(h + 2.0 * 40.0 <= 560.0, "{h} px");
