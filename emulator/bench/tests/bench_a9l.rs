@@ -348,6 +348,14 @@ fn every_command_round_trips_through_json() {
 
 /// The command sequence the proof uses: load A9L, engine plant, a routine and runs, a
 /// calibration edit, snapshot and restore, more running. `poke` is the bytes of the edit.
+///
+/// The edit is a cell of the load-management spark table 0x95C4 that the engine is reading, so
+/// the edit reaches RAM: 0x95FC = 0x95C4 + 5 x 10 + 6, row 5 (Load 0.50), column 6 (2000 rpm),
+/// stock 104 (26 deg). Named (N1, na-breathing.md): it was 0x95DE, row 2 (Load 0.20). At 2000 rpm
+/// on the dyno 15 % of the 60 mm throttle gives Load 0.418 (row 4.16) and 20 % gives Load 0.508
+/// (row 5.08), where the legacy divider's throttle gave row 2.5; rows 2 and 3 are no longer read
+/// at these openings, and A9L does not read this table below them at 2000 rpm (at 12 % throttle
+/// and less it is in its closed-throttle spark, 15 deg, Load 0.24 and under).
 fn proof_script(rom: &Path, poke: &str) -> String {
     let path = serde_json::to_string(rom.to_str().unwrap()).unwrap();
     format!(
@@ -360,7 +368,7 @@ fn proof_script(rom: &Path, poke: &str) -> String {
 {{"cmd":"routine","text":"wait until running timeout 5\nthrottle 20 over 0.5\nwait 1\nexpect running\n","max_seconds":10}}
 {{"cmd":"info"}}
 {{"cmd":"snapshot","name":"base"}}
-{{"cmd":"poke_cal","addr":"0x95DE","bytes":{poke}}}
+{{"cmd":"poke_cal","addr":"0x95FC","bytes":{poke}}}
 {{"cmd":"run","seconds":0.7}}
 {{"cmd":"snapshot","name":"edited"}}
 {{"cmd":"restore","name":"base"}}
@@ -433,8 +441,8 @@ fn a_replayed_log_gives_the_same_machine() {
         assert_eq!(handle_line(&mut fresh, "{\"cmd\":\"log\"}", Path::new(".")).unwrap().to_string(), log_line);
     }
 
-    // A log with a different poke (156 -> 170 in the load-management spark table, which is in
-    // use at 2000 RPM and 15-20 % throttle) gives a different machine.
+    // A log with a different poke (156 -> 170 in the load-management spark table's row 5, which
+    // is in use at 2000 RPM and 20 % throttle: `proof_script`) gives a different machine.
     let changed = log_line.replace("\"bytes\":[156]", "\"bytes\":[170]");
     assert_ne!(changed, log_line);
     let mut other = session();
