@@ -485,7 +485,8 @@ fn routines_any1_highway() {
 ///
 /// Named (N1, na-breathing.md): the outcome moved with the engine's wide-open breathing (95.6 kPa
 /// at 5200 rpm where the legacy divider gave 72).
-/// - L17 `expect airflow > 400` passes at 495 kg/h (it read about 380 and failed).
+/// - L17 (`expect airflow > 400` until RUTH R7, now `expect ve > 0.4`) passes at 495 kg/h, VE 0.65 (it
+///   read about 380 and failed).
 /// - On bank 1 alone the engine still out-pulls the road in second and creeps up from 5190 to
 ///   5300 rpm over the 6 s to the timeout, with bank 2 cut throughout (R2f = 0x15); before, it
 ///   hunted just under 5202 rpm.

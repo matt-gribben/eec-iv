@@ -541,7 +541,8 @@ fn routines_vet1_highway() {
 /// Named (N1, na-breathing.md): with the engine breathing 95 kPa at wide open (72 on the legacy
 /// divider) half the engine still out-pulls the road in second, so the engine climbs through the
 /// half-fuel band to the all-fuel cut and the timeout finds it there at 5404 rpm (it fell back
-/// to 5048 before). L17 `expect airflow > 400` passes at 505 kg/h (371.6 before), L18 passes at
+/// to 5048 before). L17 (`expect airflow > 400` until RUTH R7, now `expect ve > 0.4`) passes at 505 kg/h, VE 0.68 (371.6
+/// before), L18 passes at
 /// 20.6°, and L19 `expect lambda` reads 2.5, the charges of the cut (0.4 before, the mean of a
 /// cut bank and one at 0.73).
 #[test]

@@ -80,7 +80,7 @@ To serve as a **general-purpose EEC simulator, debugger, and decompiler**, the c
 | **A9L calibration-driven ignition toggle** | `src/engine.rs:271, 895` | `EngineConfig::ignition_from_a9l_calibration: bool` reads specific calibration bytes (`Hphidres`, `PIPsC`) expecting 4/6/8 values and falls back to `8` cylinders otherwise. |
 | **A9L stoichiometric constant** | `src/cycle.rs:252` | Default gasoline model uses `stoich = 14.64` (noted as A9L ROM constant `0x117C`). |
 | **V8 / A9L pin defaults** | `ui/src/machine.rs:193-198`, `src/session.rs` | `DEFAULT_PIPS_PER_REV = 4.0` (V8), `DEFAULT_STI_PIN = 3` (HSI3). |
-| **Built-in routines tuned to A9L / Mustang** | `emulator/routines/*.routine` (embedded via `include_str!` in `src/routine.rs:64-78`) | `koeo.routine` asserts `expect codes 11 10 11`; `koer.routine` waits for `rpm >= 1350` and asserts `expect codes 11`; `wot-pull.routine` asserts `airflow > 400` kg/h in 2nd gear; `city-drive`/`highway`/`cold-start` assume a 5-speed manual Mustang idle of `600..950` RPM and specific phase names (`power-up prime key-on`, `clear-flood`). |
+| **Built-in routines tuned to A9L / Mustang** | `emulator/routines/*.routine` (embedded via `include_str!` in `src/routine.rs:64-78`) | `koeo.routine` asserts `expect codes 11 10 11`; `koer.routine` waits for `rpm >= 1350` and asserts `expect codes 11`; `wot-pull.routine` asserted `airflow > 400` kg/h in 2nd gear (fixed 2026-11-28, RUTH R7: `ve > 0.4`, volumetric efficiency from the engine file's displacement); `city-drive`/`highway`/`cold-start` assume a 5-speed manual Mustang idle of `600..950` RPM and specific phase names (`power-up prime key-on`, `clear-flood`). |
 
 ### 2. Hardcoded Strategy Machine-Code Patterns & Internal Bit Layouts
 

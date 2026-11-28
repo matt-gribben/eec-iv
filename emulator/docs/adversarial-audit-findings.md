@@ -106,7 +106,7 @@ Beneath strong low-level 8061 emulation and thorough regression testing for know
 3. **Production A9L / Mustang / strategy hardcodes:**
    * `emulator/src/session/mod.rs:965`: `"a9l_features"` key in production `info` output (Rule #4).
    * `emulator/src/session/mod.rs:1328`: PIP hardcoded to `HSI0` in `set_pip_rpm` (Rule #2).
-   * `emulator/routines/*.routine` (embedded via `include_str!`): hardcoded Mustang 5-speed gears `1..5`, `airflow > 400`, `rpm 600..950`, `rpm 6000`, `wait 57` KOEO, `rpm >= 1350` KOER (Rules #2 & #6).
+   * `emulator/routines/*.routine` (embedded via `include_str!`): hardcoded Mustang 5-speed gears `1..5`, `airflow > 400` (fixed 2026-11-28: `ve > 0.4`, per swept volume), `rpm 600..950`, `rpm 6000`, `wait 57` KOEO, `rpm >= 1350` KOER (Rules #2 & #6).
    * `emulator/src/tables.rs:101–128`: hardcoded 1-D opcode/offset sequences (`[0xDB, 0x0A, 0x20, 0x02, 0xD6, 0x06]`, `[0x27, 0xED]`), returning `None` if a multi-bank ROM holds two copies of the lookup routine (Rule #3).
    * `emulator/src/cycle.rs:47–55`: `for _ in 0..17 { tau += 0.05; }` reproducing a float-rounding artifact fitted to stock A9L WOT spark.
 4. **Runtime `.expect("8065")` architecture checks:** `cpu65.rs` (10 sites) and `bus65.rs` (12 sites) still enforce 8061/8065 invariants via runtime panics instead of a tagged CPU core.

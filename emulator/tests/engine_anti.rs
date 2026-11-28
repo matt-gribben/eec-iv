@@ -841,7 +841,7 @@ fn routines_anti_highway() {
     routine_on_anti("highway.routine", 4, &[]);
 }
 
-/// The pull boosts: L16 reaches 5500 rpm, L17 `expect airflow > 400` reads 603 kg/h and L19 λ 0.8
+/// The pull boosts: L16 reaches 5500 rpm, L17 (`expect airflow > 400` until RUTH R7, now `expect ve > 0.4`) reads 603 kg/h, VE 1.5, and L19 λ 0.8
 /// (ANTI's rich boost cells); no code is stored. L18 `expect spark 10..40` reads 5.9°: the
 /// module's own spark at 5500 rpm and full boost, under the routine's band, which is written for
 /// any engine. The spark limit table 0xD5CC wins the min against base spark at boost loads

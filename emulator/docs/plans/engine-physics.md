@@ -1152,7 +1152,7 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
 | KOER idle-up 1350-1850 RPM at 30°, λ 0.9 | Idle valve reaches 2.35 lb/min; torque surplus checked |
 | Blip > 2500 RPM and back; gears; lugging in 5th stalls | Same idle calibration; low-RPM WOT torque from the VE shape |
 | Warm-up to 80 °C in 5-20 min, then 88-102 °C | Coolant heat ≈ 30 % of fuel heat at idle and light load |
-| WOT pull: airflow > 400, spark 10-40°, λ 0.75-0.98 | VE about 0.85 |
+| WOT pull: airflow > 400 (since RUTH R7 `ve > 0.4`, the same check per swept volume on any engine), spark 10-40°, λ 0.75-0.98 | VE about 0.85 |
 | Cold start −7 °C: 700-1600 RPM, later closed loop at λ 0.95-1.05 | The port film's steady loss (1 − v)u; misfire limits wider than the cold enrichment |
 | No codes 14/18; KOEO/KOER 11; no dropped PIP | Crank scheduling unchanged; BP at the default baro equals today's constant |
 

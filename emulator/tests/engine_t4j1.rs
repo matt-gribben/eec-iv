@@ -856,7 +856,8 @@ fn routines_t4j1_highway() {
 }
 
 /// The pull in second gear stops short: L16 `wait until rpm >= 5500` times out at 5445 rpm and
-/// L17 `expect airflow > 400` reads 373 kg/h: the plant runs this supercharged engine with no
+/// L17 (then `expect airflow > 400`, `expect ve > 0.4` since RUTH R7) read 373 kg/h: the plant
+/// runs this supercharged engine with no
 /// boost (ford-essex-3.8-sc-1994.toml note), and the limiter is not cutting below 6000 rpm in
 /// gear (the pair 24000 / 28000). L19 `expect lambda 0.75..0.98` reads 0.749 (shown as 0.7): the
 /// module asks λ 0.742, the cell of its WOT table 0xE0D4 there, and the plant delivers it within

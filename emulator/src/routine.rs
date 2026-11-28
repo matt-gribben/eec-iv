@@ -50,7 +50,9 @@
 //! refused. A routine has at most [`MAX_STEPS`] steps once `repeat` blocks are copied out.
 //!
 //! Signals: `rpm` (engine), `ecu-rpm`, `mph`, `ect` and `act` (°C), `ect-f` (°F),
-//! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `lambda` (mean of the banks), `lambse`,
+//! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `ve` (volumetric efficiency: the air flow over
+//! the engine file's swept volume at the ambient air's density, 1.0 a full cylinder; so a
+//! full-load check reads the same on any engine), `lambda` (mean of the banks), `lambse`,
 //! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`,
 //! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
 //! the dashboard profile's `spark_adv`), `saw` (EDIS: SAW high time in the latest read window, µs);
@@ -143,10 +145,11 @@ pub enum Signal {
     FuelPump,
     Starter,
     Atmr1,
+    Ve,
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 37] = [
+    const NAMES: [(&'static str, Signal); 38] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -184,6 +187,7 @@ impl Signal {
         ("fuel-pump", Signal::FuelPump),
         ("starter", Signal::Starter),
         ("atmr1", Signal::Atmr1),
+        ("ve", Signal::Ve),
     ];
 
     fn parse(s: &str) -> Option<Signal> {
@@ -1392,6 +1396,16 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Act => s.act_c,
         Signal::Throttle => e.ctl.throttle * 100.0,
         Signal::Airflow => s.airflow_kgh,
+        Signal::Ve => {
+            // Heywood's volumetric efficiency: the air the engine takes over the swept volume's
+            // worth of air at the inlet (ambient) density, per 720 degrees.
+            let rho = e.cfg.baro_kpa * 1000.0 / (287.05 * (e.ctl.ambient_c + 273.15));
+            let swept_kgh = rho * e.cfg.geometry.displacement_l * 1e-3 * s.rpm / 120.0 * 3600.0;
+            if swept_kgh <= 0.0 {
+                return None;
+            }
+            s.airflow_kgh / swept_kgh
+        }
         Signal::Map => s.map_ratio * e.cfg.baro_kpa,
         Signal::Boost => (s.map_ratio - 1.0) * e.cfg.baro_kpa,
         Signal::BoostDuty => e.out.boost_duty? * 100.0,
@@ -1668,6 +1682,14 @@ mod tests {
         let mut run = RoutineRun::new(parse("scan physical 10 13\nexpect scan none\n").unwrap());
         run.poll(&mut host);
         assert_eq!((run.passed, run.failed), (0, 2), "{:?}", run.log);
+    }
+
+    #[test]
+    fn parses_the_volumetric_efficiency_signal() {
+        let r = parse("expect ve > 0.4\nwait until ve >= 0.6 timeout 5\n").unwrap();
+        assert!(matches!(r.steps[0].action, Action::Expect { signal: Signal::Ve, cmp: Cmp::Gt(x) } if x == 0.4), "{:?}", r.steps[0].action);
+        assert!(!Signal::Ve.module_only(), "ve is the plant's, from the engine file's displacement");
+        assert_eq!(Signal::Ve.name(), "ve");
     }
 
     #[test]
