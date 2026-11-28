@@ -2932,3 +2932,44 @@ fn an_automatic_gear_choice_is_its_lever() {
     }
     assert_eq!(m.engine_command(EngineSettings { lever: Some("D".into()), ..EngineSettings::default() }, Origin::Ui).unwrap_err(), "lever \"D\": the 4r70w has P R N OD 2 1");
 }
+
+/// Scan-tool SC5: a connect and one live read through `Machine` give what the session gives, on
+/// a DCL strategy (CBAZA) and an SCP one (RUTH at key-on): the panel drives the session's own
+/// scan layer, with no state of its own.
+#[test]
+fn the_scan_tool_reads_through_the_machine() {
+    use eec_emu::session::{LinkKind, ScanRequest, ScanResult, ScanState};
+    for (rel, kind) in [("CBAZA/roms/ZA0.BIN", LinkKind::Dcl), ("ATAFF/roms/RUTH.bin", LinkKind::Scp)] {
+        let path = corpus().join(rel);
+        if !path.is_file() {
+            continue;
+        }
+        let mut m = crate::test_library::machine();
+        m.load(Rom::from_path(path).unwrap()).unwrap();
+        m.break_on.watchdog = false;
+        let slice = m.states_per_second() / 100;
+        for _ in 0..200 {
+            m.run(slice, u64::MAX, || false);
+        }
+        let finish = |m: &mut Machine| {
+            for _ in 0..2000 {
+                match m.scan_state() {
+                    ScanState::Busy { .. } => {
+                        m.run(slice, u64::MAX, || false);
+                    }
+                    st => return st,
+                }
+            }
+            panic!("{rel}: the job did not end");
+        };
+        assert!(m.scan_links().iter().any(|o| o.kind == kind), "{rel}");
+        m.scan_start(ScanRequest::Connect(kind)).unwrap();
+        assert!(matches!(finish(&mut m), ScanState::Done(ScanResult::Connected(_))), "{rel}");
+        assert_eq!(m.scan_link(), Some((kind, true)), "{rel}");
+        m.scan_start(ScanRequest::Live { pids: Vec::new(), repeat: false }).unwrap();
+        let ScanState::Done(ScanResult::Live { values, .. }) = finish(&mut m) else { panic!("{rel}: {:?}", m.scan_state()) };
+        assert!(!values.is_empty(), "{rel}");
+        assert_eq!(m.scan_live(), values, "{rel}: the panel's values are the session's");
+        assert!(!m.scan_frames(kind, 8).is_empty(), "{rel}: frames on the link");
+    }
+}

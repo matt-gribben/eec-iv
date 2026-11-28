@@ -57,6 +57,16 @@ pub struct Instruments {
     lamp: LampAnchor,
     /// Show λ tables as air/fuel ratio.
     afr: bool,
+    /// The scan tool (scan-tool plan §3.3): the link chosen, the segment, the Raw field and its
+    /// target choice, and what the last jobs gave (kept while other jobs run).
+    scan_kind: Option<eec_emu::session::LinkKind>,
+    scan_seg: usize,
+    scan_raw: Entity<gpui_kit::component::input::InputState>,
+    scan_physical: bool,
+    scan_codes: Vec<eec_emu::session::ScanCode>,
+    scan_freeze: Vec<eec_emu::session::LiveValue>,
+    scan_reply: Vec<String>,
+    scan_note: Option<String>,
     _refresh: Task<()>,
     /// Lets the starter go when this window loses focus.
     _activation: Subscription,
@@ -114,6 +124,7 @@ struct Snap {
     /// engine profile (its tab is then disabled with the gate's reason).
     bay: Option<crate::engine_bay::Bay>,
     bay_gate: Result<(), &'static str>,
+    scan: crate::scan_tool::ScanSnap,
 }
 
 struct EngineSnap {
@@ -174,6 +185,14 @@ impl Instruments {
             lamp_since: 0,
             lamp: LampAnchor::at(opened_at),
             afr: false,
+            scan_kind: None,
+            scan_seg: 0,
+            scan_raw: cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx).placeholder("6A 01 0C")),
+            scan_physical: false,
+            scan_codes: Vec::new(),
+            scan_freeze: Vec::new(),
+            scan_reply: Vec::new(),
+            scan_note: None,
             _refresh: refresh,
             _activation: activation,
         }
@@ -268,6 +287,17 @@ impl Instruments {
         // Gate: CONSUMERS[engine] "ui Engine bay".
         let bay_gate = m.gate(Control::VehicleEngine);
         let bay = bay_gate.ok().and_then(|_| crate::engine_bay::model(m, module.as_ref()));
+        let links = m.scan_links();
+        let link = m.scan_link();
+        let shown = link.map(|l| l.0).or(self.scan_kind).or(links.first().map(|o| o.kind));
+        let scan = crate::scan_tool::ScanSnap {
+            links,
+            link,
+            powered: m.power().module_on(),
+            state: m.scan_state(),
+            live: m.scan_live(),
+            frames: shown.map_or_else(Vec::new, |k| m.scan_frames(k, crate::scan_tool::FRAMES)),
+        };
         Some(Snap {
             has_rom: cpu.is_some(),
             banked: m.banked(),
@@ -315,6 +345,7 @@ impl Instruments {
             phase: crate::phase_strip::of(m),
             bay,
             bay_gate,
+            scan,
         })
     }
 }
@@ -395,6 +426,12 @@ impl Render for Instruments {
         if bay_off && self.tab == 3 {
             self.tab = 1;
         }
+        // No scan link: the tab is disabled with its reason.
+        let scan_tip = snap.as_ref().filter(|s| s.has_rom && s.scan.links.is_empty()).map(|_| crate::gates::NO_SCAN_LINK);
+        let scan_off = scan_tip.is_some();
+        if scan_off && self.tab == 4 {
+            self.tab = 1;
+        }
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .xsmall()
@@ -407,7 +444,8 @@ impl Render for Instruments {
             .child(Tab::new().label("Dashboard").disabled(dash_off).tooltip(theme::tip(glossary::with("ins.Dashboard", dash_tip.unwrap_or("")))))
             .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
             .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")))
-            .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))));
+            .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))))
+            .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
         let transport = snap.as_ref().map(|s| {
             h_flex()
@@ -457,7 +495,8 @@ impl Render for Instruments {
                 0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
                 2 => self.render_curves(&s, cx).into_any_element(),
-                _ => render_bay(&s, window).into_any_element(),
+                3 => render_bay(&s, window).into_any_element(),
+                _ => self.render_scan(&s, cx).into_any_element(),
             },
         };
         self.reveal = false;
@@ -911,6 +950,211 @@ impl Instruments {
         });
         h_flex().w_full().h(px(DASH_KEY_H)).flex_none().justify_center().items_start().gap_3().child(theme::probe(key, "@dash-key")).children(strip)
     }
+}
+
+// --------------------------------------------------------------------------- scan tool
+
+/// What a scan-tool button does.
+type ScanAction = Box<dyn Fn(&mut Instruments, &mut Window, &mut Context<Instruments>)>;
+
+impl Instruments {
+    /// Starts a scan-tool job on the main window's machine; a refusal goes to the note line.
+    fn scan(&mut self, req: eec_emu::session::ScanRequest, cx: &mut Context<Self>) {
+        let mut err = None;
+        self.on_app(cx, |a, _| {
+            if let Err(e) = a.machine.scan_start(req) {
+                err = Some(e);
+            }
+        });
+        self.scan_note = err;
+    }
+
+    /// The Scan tool tab: the link line, the segments, and the segment's body.
+    fn render_scan(&mut self, s: &Snap, cx: &mut Context<Self>) -> Stateful<Div> {
+        use crate::gates::scan_gate;
+        use crate::scan_tool::{self as st, link_label};
+        use eec_emu::session::{CodeClass, LinkKind, ScanOp, ScanRequest, ScanResult, ScanState};
+        let t = theme::tok();
+        let sc = &s.scan;
+        // Keep what the last jobs gave, for their segments.
+        match &sc.state {
+            ScanState::Done(ScanResult::Codes(c)) => self.scan_codes = c.clone(),
+            ScanState::Done(ScanResult::Cleared) => self.scan_codes.clear(),
+            ScanState::Done(ScanResult::FreezeFrame { values, .. }) => self.scan_freeze = values.clone(),
+            ScanState::Done(ScanResult::Raw(r)) => {
+                self.scan_reply = match r {
+                    eec_emu::session::RawReply::Scp { answers, .. } => answers.iter().map(|a| format!("{:6.1} ms  {}", a.after_s * 1000.0, a.frame.data().iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" "))).collect(),
+                    eec_emu::session::RawReply::Dcl(c) => vec![format!("Received {}  Executing {}", c.received_echo().map_or(NO_VALUE.into(), |e| format!("{e:02X}")), c.executing_echo().map_or(NO_VALUE.into(), |e| format!("{e:02X}")))],
+                }
+            }
+            _ => {}
+        }
+        let connected = sc.link.is_some_and(|l| l.1);
+        let kind = sc.link.map(|l| l.0).or(self.scan_kind).or(sc.links.first().map(|o| o.kind));
+        let offer = kind.and_then(|k| sc.offer(k));
+        let busy = matches!(sc.state, ScanState::Busy { .. });
+        let gate = |op: ScanOp| -> Result<(), &'static str> {
+            if busy {
+                return Err("Busy");
+            }
+            scan_gate(op, offer, connected, sc.powered)
+        };
+        let button = |id: &'static str, label: &'static str, ok: Result<(), &'static str>, on: ScanAction, cx: &mut Context<Self>| {
+            let about = glossary::with(&format!("scan.{label}"), ok.err().unwrap_or(""));
+            div().id(id).flex_none().tooltip(theme::tip(about)).child(theme::button(
+                Button::new(id).xsmall().label(label).tab_stop(false).disabled(ok.is_err()).on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    on(this, window, cx);
+                    window.focus(&this.focus, cx);
+                    cx.notify();
+                })),
+                false,
+            ))
+        };
+        // The link line: the links (fixed once connected), Connect or Disconnect, the status.
+        let links: Vec<LinkKind> = sc.links.iter().map(|o| o.kind).collect();
+        let selector = (links.len() > 1).then(|| {
+            let items = links.iter().map(|&k| theme::Segment::new(link_label(k)).about(glossary::text(&format!("scan.{}", link_label(k))))).collect();
+            let keys = links.clone();
+            theme::segmented("scan-link", items, kind.and_then(|k| links.iter().position(|&x| x == k)), !connected && !busy, 72.0, cx.listener(move |this, i: &usize, _, cx| {
+                this.scan_kind = keys.get(*i).copied();
+                cx.notify();
+            }))
+        });
+        let single = (links.len() == 1).then(|| div().id("scan-link-one").font_weight(FontWeight::SEMIBOLD).child(link_label(links[0])).tooltip(theme::gloss(&format!("scan.{}", link_label(links[0])))));
+        let connect = if connected {
+            button("scan-disconnect", "Disconnect", gate(ScanOp::Disconnect), Box::new(|this, _, cx| this.scan(ScanRequest::Disconnect, cx)), cx)
+        } else {
+            let k = kind;
+            button("scan-connect", "Connect", gate(ScanOp::Connect), Box::new(move |this, _, cx| {
+                if let Some(k) = k {
+                    this.scan(ScanRequest::Connect(k), cx);
+                }
+            }), cx)
+        };
+        let status = match (&sc.state, connected) {
+            (ScanState::Busy { since_s, .. }, _) => format!("Busy {since_s:.1} s"),
+            (_, true) => "Connected".to_string(),
+            (_, false) if !sc.powered => st::UNPOWERED_TEXT.to_string(),
+            _ => "Not connected".to_string(),
+        };
+        let line = h_flex().gap_3().items_center().children(selector).children(single).child(connect).child(div().text_color(theme::muted()).child(status));
+        // The segments.
+        let segs = theme::segmented(
+            "scan-seg",
+            st::SEGMENTS.iter().map(|l| theme::Segment::new(*l).about(glossary::text(&format!("scan.{l}")))).collect(),
+            Some(self.scan_seg),
+            true,
+            84.0,
+            cx.listener(|this, i: &usize, _, cx| {
+                this.scan_seg = *i;
+                cx.notify();
+            }),
+        );
+        let note = |text: String| div().text_size(px(t.t_note)).text_color(theme::muted()).child(text);
+        let mut body = v_flex().gap_1().w_full();
+        match self.scan_seg {
+            0 => {
+                let streaming = busy && matches!(sc.state, ScanState::Busy { op: ScanOp::Live, .. });
+                let read = button("scan-read", "Read", gate(ScanOp::Live), Box::new(|this, _, cx| this.scan(ScanRequest::Live { pids: Vec::new(), repeat: false }, cx)), cx);
+                let stream = if streaming {
+                    button("scan-stop", "Stop", Ok(()), Box::new(|this, _, cx| this.scan(ScanRequest::Stop, cx)), cx)
+                } else {
+                    button("scan-stream", "Stream", gate(ScanOp::Live), Box::new(|this, _, cx| this.scan(ScanRequest::Live { pids: Vec::new(), repeat: true }, cx)), cx)
+                };
+                body = body.child(h_flex().gap_2().child(read).child(stream));
+                body = body.child(value_table("scan-live", &sc.live));
+            }
+            1 => {
+                let codes = |class: CodeClass| Box::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.scan(ScanRequest::Codes(class), cx));
+                body = body.child(
+                    h_flex()
+                        .gap_2()
+                        .child(button("scan-stored", "Stored", gate(ScanOp::Codes), codes(CodeClass::Stored), cx))
+                        .child(button("scan-pending", "Pending", gate(ScanOp::Codes).and(if kind == Some(LinkKind::Dcl) { Err("No pending codes on this link") } else { Ok(()) }), codes(CodeClass::Pending), cx))
+                        .child(button("scan-clear", "Clear", gate(ScanOp::Clear), Box::new(|this, _, cx| this.scan(ScanRequest::Clear, cx)), cx))
+                        .child(button("scan-freeze", "Freeze frame", gate(ScanOp::FreezeFrame), Box::new(|this, _, cx| this.scan(ScanRequest::FreezeFrame, cx)), cx)),
+                );
+                if self.scan_codes.is_empty() {
+                    body = body.child(note("None".into()));
+                }
+                for (i, c) in self.scan_codes.iter().enumerate() {
+                    let class = if c.class == CodeClass::Stored { "Stored" } else { "Pending" };
+                    body = body.child(
+                        h_flex()
+                            .id(("scan-code", i))
+                            .gap_3()
+                            .child(div().w(px(56.)).flex_none().font_family(t.mono).child(c.code.clone()))
+                            .child(div().flex_1().min_w_0().child(c.text.as_ref().map_or(String::new(), |x| x.text.to_string())))
+                            .child(div().flex_none().text_color(theme::muted()).child(class))
+                            .tooltip(theme::gloss(&format!("scan.{class}"))),
+                    );
+                }
+                if !self.scan_freeze.is_empty() {
+                    body = body.child(div().pt_2().font_weight(FontWeight::SEMIBOLD).child("Freeze frame")).child(value_table("scan-freeze", &self.scan_freeze));
+                }
+            }
+            2 => {
+                if sc.frames.is_empty() {
+                    body = body.child(note("None".into()));
+                }
+                for (i, f) in sc.frames.iter().enumerate() {
+                    body = body.child(div().id(("scan-frame", i)).font_family(t.mono).text_size(px(t.t_note)).whitespace_nowrap().child(f.clone()));
+                }
+            }
+            _ => {
+                let dcl = kind == Some(LinkKind::Dcl);
+                let target = (!dcl).then(|| {
+                    theme::segmented(
+                        "scan-target",
+                        ["Functional", "Physical"].iter().map(|l| theme::Segment::new(*l).about(glossary::text(&format!("scan.{l}")))).collect(),
+                        Some(usize::from(self.scan_physical)),
+                        !busy,
+                        72.0,
+                        cx.listener(|this, i: &usize, _, cx| {
+                            this.scan_physical = *i == 1;
+                            cx.notify();
+                        }),
+                    )
+                });
+                let field = div().w(px(200.)).flex_none().child(gpui_kit::component::input::Input::new(&self.scan_raw).xsmall().font_family(t.mono));
+                let send = button("scan-send", "Send", gate(ScanOp::Raw), Box::new(move |this, _, cx| {
+                    let text = this.scan_raw.read(cx).value().to_string();
+                    match st::raw_request(&text, dcl, this.scan_physical) {
+                        Some(r) => this.scan(ScanRequest::Raw(r), cx),
+                        None => this.scan_note = Some(if dcl { "Command, nibble and parameter in hex: 03 1 000".into() } else { "The target, then the data, in hex: 6A 01 0C".into() }),
+                    }
+                }), cx);
+                body = body.child(h_flex().gap_2().items_center().children(target).child(field).child(send));
+                for (i, l) in self.scan_reply.iter().enumerate() {
+                    body = body.child(div().id(("scan-reply", i)).font_family(t.mono).child(l.clone()));
+                }
+            }
+        }
+        let failed = match &sc.state {
+            ScanState::Failed(e) => Some(e.to_string()),
+            _ => None,
+        };
+        let warn = failed.or(self.scan_note.clone()).map(|e| div().text_size(px(t.t_note)).text_color(t.c.warn).child(e));
+        v_flex().id("scan-tool").size_full().p_3().gap_2().overflow_y_scroll().child(line).child(h_flex().child(segs)).children(warn).child(body)
+    }
+}
+
+/// Live or freeze-frame values: PID, name, value.
+fn value_table(id: &'static str, values: &[eec_emu::session::LiveValue]) -> Div {
+    let t = theme::tok();
+    if values.is_empty() {
+        return div().text_size(px(t.t_note)).text_color(theme::muted()).child("None");
+    }
+    v_flex().children(values.iter().enumerate().map(|(i, v)| {
+        let (pid, name, value) = crate::scan_tool::value_row(v);
+        h_flex()
+            .id((id, i))
+            .gap_3()
+            .when(!name.is_empty(), |d| d.tooltip(theme::tip(name.clone())))
+            .child(div().w(px(24.)).flex_none().font_family(t.mono).text_color(theme::muted()).child(pid))
+            .child(div().w(px(220.)).flex_none().whitespace_nowrap().overflow_hidden().child(name))
+            .child(div().flex_1().min_w_0().font_family(t.mono).child(value))
+    }))
 }
 
 // ----------------------------------------------------------------------------- tables

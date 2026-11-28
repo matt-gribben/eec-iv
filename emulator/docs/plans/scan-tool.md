@@ -476,3 +476,17 @@ log on each link; the unpowered state.
   codes, ANTI's European codes, FTE1's U1256; the note gives the source that would close each).
   Open: a run that shows a DCL list emptied by the clear needs a key-cycle profile for CBAZA and
   X1L (their KAM is not traced).
+- **SC5 done** (with SC6's Codes segment, the core being ready from SC4). The Instruments window's
+  **Scan tool** tab (`ui/src/scan_tool.rs`, `Instruments::render_scan`): the link line (the links
+  the strategy has, Connect or Disconnect, the status), and the segments Live data (Read once,
+  Stream until Stop; PID, name, value with unit), Codes (Stored, Pending, Clear, Freeze frame; each
+  code with its description), Frames (the last 24 on the link: SCP frames with who sent them and
+  when, DCL frame records) and Raw (SCP: the target then the data, functional or physical; DCL:
+  command, nibble, parameter). Disabled with no scan link ("No scan link for this strategy").
+  `gates::scan_gate` (each op against no link, not connected, unpowered, not offered, busy) with
+  `scan_gate_gives_each_reason`; `Machine::scan_*`; glossary `scan.*` and `ins.Scan tool`
+  (`drawn_keys` lists them). `machine::tests::the_scan_tool_reads_through_the_machine`: connect
+  and a live read on CBAZA (DCL) and RUTH (SCP) through `Machine`, equal to the session's. Linux
+  shots read (modern theme): RUTH live data at key-on (18 PIDs decoded), its codes (none stored),
+  the frame log; CBAZA live data over DCL (its ledger's PID names) and its CART frames. Retro and
+  the numbered macOS shots wait for SC8.

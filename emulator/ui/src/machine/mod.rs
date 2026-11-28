@@ -385,6 +385,59 @@ impl Machine {
         Ok(())
     }
 
+    /// The scan tool's links, each with what it offers (scan-tool plan §3.3).
+    pub fn scan_links(&self) -> Vec<eec_emu::session::LinkOffer> {
+        self.session.scan_links()
+    }
+
+    /// The link the tool is plugged into, and whether it is connected.
+    pub fn scan_link(&self) -> Option<(eec_emu::session::LinkKind, bool)> {
+        self.session.scan_link()
+    }
+
+    pub fn scan_state(&self) -> eec_emu::session::ScanState {
+        self.session.scan_state()
+    }
+
+    /// The live list's latest values.
+    pub fn scan_live(&self) -> Vec<eec_emu::session::LiveValue> {
+        self.session.scan_live()
+    }
+
+    /// Starts a scan-tool job on the session; the refusal's text otherwise.
+    pub fn scan_start(&mut self, req: eec_emu::session::ScanRequest) -> Result<(), String> {
+        self.session.scan_start(req).map_err(|e| e.to_string())?;
+        self.sync();
+        Ok(())
+    }
+
+    /// The last `n` frames on the link as a monitor on it shows them, oldest first: on SCP the
+    /// session time, who sent it and the bytes; on DCL the host's frame records.
+    pub fn scan_frames(&self, kind: eec_emu::session::LinkKind, n: usize) -> Vec<String> {
+        use eec_emu::session::LinkKind;
+        let Some(rt) = self.session.runtime() else { return Vec::new() };
+        let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02X}")).collect::<Vec<_>>().join(" ");
+        match kind {
+            LinkKind::Scp => {
+                let Some(c) = rt.cpu.bus.x65.as_deref().and_then(|x| x.scp.as_deref()) else { return Vec::new() };
+                let sps = rt.cpu.states_per_second().max(1) as f64;
+                let now = self.session.now_s();
+                let at = |a: u64| now - c.now().saturating_sub(a) as f64 / sps;
+                let mut lines: Vec<(u64, String)> = c.log.iter().map(|f| (f.at, format!("{:9.3}  ECU   {}", at(f.at), hex(&f.wire())))).collect();
+                lines.extend(c.heard.iter().map(|h| (h.at, format!("{:9.3}  Tool  {}", at(h.at), hex(&h.wire)))));
+                lines.sort_by_key(|l| l.0);
+                lines.into_iter().rev().take(n).rev().map(|l| l.1).collect()
+            }
+            LinkKind::Dcl => {
+                let Some(l) = rt.link.as_ref() else { return Vec::new() };
+                let h = &l.client.host;
+                let frames: Vec<String> = h.blocks.iter().flat_map(|b| b.frames.iter().map(move |f| f.carthost_line(b.index as i64))).collect();
+                frames.into_iter().rev().take(n).rev().collect()
+            }
+            LinkKind::SelfTest => Vec::new(),
+        }
+    }
+
     /// The human description of a code (`112`, `P0340`) from the strategy's `[codes]`; `None`
     /// where no source gives one.
     pub fn code_text(&self, code: &str) -> Option<String> {

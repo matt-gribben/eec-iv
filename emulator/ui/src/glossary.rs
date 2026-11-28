@@ -793,6 +793,35 @@ pub const TERMS: &[(&str, &str)] = &[
     ("reason.Other", "Other\nAnother closed-loop test holds the loop open, or the flag waits for the ECU's next pass."),
     // emulator/ui/src/panels/engine.rs
     ("ins.Engine bay", "Engine bay\nCylinders, sensors and parts."),
+    // emulator/docs/plans/scan-tool.md §3.3
+    ("ins.Scan tool", "Scan tool\nA tool on the strategy's diagnostic links."),
+    // research/06-diagnostics/dcl-research/ (the CART link)
+    ("scan.DCL", "Data communication link\nThe CART serial link: PIDs, codes and the self-test."),
+    // research/06-diagnostics/scan-tool-links.md §1 (SCP, J1850 PWM)
+    ("scan.SCP", "Standard Corporate Protocol\nFord's J1850 bus, which OBD-II requests ride."),
+    // research/06-diagnostics/technical-notes.md §2 (STI, STO)
+    ("scan.Self-test", "Self-test connector\nSTI starts a test; the codes flash on STO."),
+    // emulator/docs/plans/scan-tool.md §3.3
+    ("scan.Live data", "Live data\nThe values the ECU reports."),
+    ("scan.Codes", "Trouble codes\nStored and pending codes, with their descriptions."),
+    ("scan.Frames", "Frames\nThe last frames on the link."),
+    ("scan.Raw", "Raw request\nA request written in hex."),
+    ("scan.Connect", "Connect\nPlug the tool into the link."),
+    ("scan.Disconnect", "Disconnect\nUnplug the tool."),
+    ("scan.Read", "Read\nEvery value once."),
+    ("scan.Stream", "Stream\nThe values, round and round until Stop."),
+    ("scan.Stop", "Stop\nEnds the request under way."),
+    // SAE J1979 APR2002 services $03 and $07
+    ("scan.Stored", "Stored codes\nConfirmed faults."),
+    ("scan.Pending", "Pending codes\nFaults seen in this or the last drive, before they are stored."),
+    // SAE J1979 APR2002 services $04 and $02
+    ("scan.Clear", "Clear codes\nThe ECU erases its stored codes."),
+    ("scan.Freeze frame", "Freeze frame\nThe values kept when a code was stored."),
+    // emulator/docs/plans/scan-tool.md §3.3
+    ("scan.Send", "Send\nThe request in the field."),
+    // SAE J1979 APR2002 Table 11 (functional request to 0x6A)
+    ("scan.Functional", "Functional\nTo a function address, as OBD-II requests go."),
+    ("scan.Physical", "Physical\nTo a node address."),
     ("bay.Cylinder", "Cylinder"),
     ("bay.Radiator", "Radiator"),
     ("bay.Thermostat", "Thermostat"),
@@ -1600,6 +1629,7 @@ mod tests {
         ("Instruments", "Tables", "ins.Tables"),
         ("Instruments", "Curves", "ins.Curves"),
         ("Instruments", "Engine bay", "ins.Engine bay"),
+        ("Instruments", "Scan tool", "ins.Scan tool"),
         ("Instruments", "GEAR, Clutch", "dash.GEAR"),
         ("Instruments", "Injector PW", "dash.Injector PW"),
         ("Instruments", "MAF", "dash.MAF"),
@@ -1673,6 +1703,7 @@ mod tests {
         add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
         add("bay", &mut crate::engine_bay::PARTS.iter().chain(&["Cylinder", "Coil"]).map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
+        add("scan", &mut crate::scan_tool::LINKS.iter().chain(&crate::scan_tool::SEGMENTS).chain(&crate::scan_tool::BUTTONS).map(|s| s.to_string()));
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
         add("readout", &mut a.iter().chain(&b).map(|r| r.label.to_string()));

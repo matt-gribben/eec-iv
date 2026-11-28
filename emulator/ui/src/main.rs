@@ -24,6 +24,7 @@ mod controls;
 mod copy_lint;
 mod gates;
 mod engine_bay;
+mod scan_tool;
 mod gauge;
 mod glossary;
 mod instruments;
