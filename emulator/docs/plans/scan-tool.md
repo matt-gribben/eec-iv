@@ -523,3 +523,42 @@ log on each link; the unpowered state.
   steps parse and refuse bad forms; scan-codes on RUTH and CBAZA; live data, codes and the
   self-test in a RUTH routine; A9L refuses an SCP connect), and the bench's every-command round
   trip with the new samples.
+- **SC8 done** (shots, docs, a two-lens review and its fix round). Fixed from the review:
+  - *One exchange at a time, ended by a restart.* A DCL exchange starts only through
+    `DclLink::begin` (which sets or clears its repeat and result) and ends through `stop_task`;
+    a power-on or a snapshot restore ends the link's exchange and the bus reader, so a job reads
+    `Ended(Restart)` instead of staying busy or running on. The blocking `dcl_*` commands refuse
+    while a scan job holds the link. The bus reader ends a list with nothing to read.
+  - *The self-test.* `[self_test.link]` gains `started` (the start answer's last byte when the
+    test runs; RUTH 0, FACT) and `deadline_s` (RUTH 120 s, INFERENCE from run 8's 80 s); each
+    request is a mode below 0x40 and in `[scan] physical`. DCL's one command is refused, typed,
+    when the strategy's flags would start no test (`NoSelfTestNow`) or the other one
+    (`WrongTest`). A refused mode 04 reads as the module's refusal.
+  - *Bench and routines.* `scan_raw` (a DCL command or an SCP frame) and class `on_demand`
+    round-trip; on-demand codes from `scan_codes` are refused (they are the self-test's). A
+    command's run stops when its job ends, a stream included; a routine's scan timeout stops the
+    job.
+  - *Descriptions.* `[codes] families` labelled INFERENCE caps each family description at
+    INFERENCE: ANTI (a European car), T4J1 (no Thunderbird text) and X1L (the 1989 Mustang's
+    book on a 1991 truck). The STO separator has no description.
+  - *Flash codes.* A line still being sent counts its last code only once a code gap of quiet
+    follows it (`sto::decode_at`): before, A9L's slow block showed the first pulse of its memory
+    11 as code 10 while it was being flashed. The digit counter is `sto::digit_count`.
+  - *The panel.* A new image clears what the tool read of the last one; Disconnect shows while
+    the tool is plugged in, connected or not; pending codes are gated by the session's link offer
+    (`LinkOffer::pending`); the Clear button hides while its confirmation shows; errors are the
+    window's own short words (`scan_tool::error_text`); a raw functional request listens on 0x6B
+    only for J1979's 0x6A; the hex field takes ASCII hex only; the connector's KOEO and KOER wait
+    while a routine runs; the Frames view is `Session::scan_frames` (newest first, bounded). A
+    bitmap PID on DCL reads as its set bits alone.
+  - Recorded, not changed: a job the window starts is not in the session log (the window's runs
+    are not logged).
+  Linux shots read in Modern and Retro: RUTH (not connected, live data, the Clear confirmation,
+  the engine-off test's three codes, the frames), CBAZA (not connected, live data over DCL, codes
+  with the Pending tooltip "No pending codes on this link", the self-test's nine codes, the CART
+  frames, KOER refused "Start the engine for KOER"), A9L (the self-test connector, KOEO's fast and
+  slow blocks, Live data refused "The self-test connector carries flash codes"). **Owed to a Mac
+  run:** the numbered macOS shots from 152 (`ui/src/shots.rs` builds only on macOS, its text
+  system being the Mac's, so they are not written blind here). Known: the UI test
+  `read_only_folder_keeps_the_ledger_in_memory` fails when the suite runs as root (root writes a
+  read-only folder); it passes as a normal user.

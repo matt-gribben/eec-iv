@@ -674,7 +674,10 @@ pub fn harvest(st: &mut Runtime, sto: Option<Pin>) {
 /// stops there, without the block it cut.
 pub fn sto_blocks(st: &Runtime, line: Pin, order: [u8; 3]) -> Vec<sto::StoBlock> {
     let now = st.cpu.bus.periph.states;
-    let mut blocks = sto::decode_ordered(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), st.cpu.states_per_second()), order);
+    let sps = st.cpu.states_per_second();
+    // A line still being sent: its last code counts once a code gap has followed it.
+    let live = st.sto.gap.is_none().then(|| now as f64 / sps.max(1) as f64);
+    let mut blocks = sto::decode_at(&sto::pulses(&st.sto.edges, sto_edge_bit(line), 0, st.sto.gap.unwrap_or(now), sps), order, live);
     if st.sto.gap.is_some() {
         blocks.pop();
     }

@@ -916,7 +916,11 @@ impl Session {
                         let n = p.and_then(|p| p.pid(v.pid));
                         let mut readings = Vec::new();
                         if let Some(n) = n {
-                            readings.push(Reading::Value { name: n.name.as_str().into(), value: n.value(v.value), unit: n.unit.as_deref().unwrap_or("").into() });
+                            // A bitmap PID (named bits, no scale) reads as its bits alone.
+                            let value = n.value(v.value);
+                            if value.is_some() || n.bits.is_empty() {
+                                readings.push(Reading::Value { name: n.name.as_str().into(), value, unit: n.unit.as_deref().unwrap_or("").into() });
+                            }
                             if !n.bits.is_empty() {
                                 readings.push(Reading::Bits { name: n.name.as_str().into(), set: n.bits.iter().filter(|(b, _)| v.value >> b & 1 == 1).map(|(_, x)| Arc::from(x.as_str())).collect(), named: n.bits.len() });
                             }

@@ -208,6 +208,13 @@ pub fn decode(pulses: &[Pulse]) -> Vec<StoBlock> {
 /// `fast_digit_order`): those codes are put back in order. Slow blocks, and codes of other
 /// lengths (the separator is one pulse), are as sent. `decode_ordered(p, [1, 2, 3]) == decode(p)`.
 pub fn decode_ordered(pulses: &[Pulse], order: [u8; 3]) -> Vec<StoBlock> {
+    decode_at(pulses, order, None)
+}
+
+/// [`decode_ordered`] of a line still being sent at `now` (seconds): the last code counts only
+/// once a code gap of quiet has followed it (before that it may be a code part-way through its
+/// digits). `None`: the record is complete, and its last code counts.
+pub fn decode_at(pulses: &[Pulse], order: [u8; 3], now: Option<f64>) -> Vec<StoBlock> {
     let fast = |b: &StoBlock| if b.class == PulseClass::Fast { order } else { [1, 2, 3] };
     let mut blocks: Vec<StoBlock> = Vec::new();
     let mut digits: Vec<u16> = Vec::new();
@@ -246,11 +253,17 @@ pub fn decode_ordered(pulses: &[Pulse], order: [u8; 3]) -> Vec<StoBlock> {
         b.end = prev_end;
     }
     if let Some(b) = blocks.last_mut() {
-        if count > 0 {
-            digits.push(count);
+        let whole = match (now, b.class.code_gap()) {
+            (Some(now), Some(gap)) => now - prev_end >= gap,
+            _ => true,
+        };
+        if whole {
+            if count > 0 {
+                digits.push(count);
+            }
+            let o = fast(b);
+            finish_code(&mut digits, &mut b.codes, o);
         }
-        let o = fast(b);
-        finish_code(&mut digits, &mut b.codes, o);
     }
     for b in &mut blocks {
         if b.class.gap_limits().is_none() {
@@ -409,6 +422,18 @@ mod tests {
         let digits: Vec<(f64, f64)> = (0..6).flat_map(|_| vec![(0.005, 0.005); 8].into_iter().chain([(0.005, 0.020)])).collect();
         let b = decode(&pulses(&train(0.0, &digits), 5, 0, u64::MAX, DEFAULT_STATES_PER_SECOND));
         assert_eq!(b[0].codes, vec![u16::MAX]);
+    }
+
+    /// A code part-way through its digits is not one until a code gap of quiet follows it: an
+    /// 11 whose first digit alone has been sent does not read as 10.
+    #[test]
+    fn a_code_still_being_sent_is_not_read() {
+        let slow = |start: f64| Pulse { start, width: 0.5, class: PulseClass::Slow };
+        // 11 (1, gap 2 s, 1), a code gap, then the first pulse of the next 11.
+        let p = [slow(0.0), slow(2.5), slow(7.0)];
+        assert_eq!(decode_at(&p, [1, 2, 3], Some(8.0))[0].codes, vec![11]);
+        assert_eq!(decode_at(&p, [1, 2, 3], Some(11.0))[0].codes, vec![11, 10], "quiet a code gap after: the one pulse is 10");
+        assert_eq!(decode_at(&p, [1, 2, 3], None)[0].codes, vec![11, 10]);
     }
 
     /// The digit being flashed: the slow pulses since the last next-digit gap, while the line is

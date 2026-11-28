@@ -1327,7 +1327,7 @@ fn value_table(id: &'static str, values: &[eec_emu::session::LiveValue]) -> Div 
             .gap_3()
             .when(!name.is_empty(), |d| d.tooltip(theme::tip(name.clone())))
             .child(div().w(px(24.)).flex_none().font_family(t.mono).text_color(theme::muted()).child(pid))
-            .child(div().w(px(220.)).flex_none().whitespace_nowrap().overflow_hidden().child(name))
+            .child(div().w(px(360.)).flex_none().whitespace_nowrap().overflow_hidden().child(name))
             .child(div().flex_1().min_w_0().font_family(t.mono).child(value))
     }))
 }
