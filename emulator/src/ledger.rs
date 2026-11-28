@@ -848,7 +848,9 @@ pub struct DashboardProfile {
     pub lambse1: RamEntry,
     pub closed_loop: RamEntry,
     pub load: RamEntry,
-    pub lugtmr: RamEntry,
+    /// GUFB's lug timer and its counterparts (a raw byte); optional since RUTH R4, which has
+    /// no traced counterpart.
+    pub lugtmr: Option<RamEntry>,
     /// F3 (boost plan B4): the module's manifold pressure (a number in inHg) and its boost
     /// solenoid duty (a number in %), for a strategy that reads MAP and drives the solenoid in a
     /// loop of its own; optional.
@@ -879,7 +881,7 @@ impl DashboardProfile {
             "lambse1" => &self.lambse1,
             "closed_loop" => &self.closed_loop,
             "load" => &self.load,
-            "lugtmr" => &self.lugtmr,
+            "lugtmr" => return self.lugtmr.as_ref(),
             "map" => return self.map.as_ref(),
             "boost_duty" => return self.boost_duty.as_ref(),
             _ => return None,
@@ -933,8 +935,9 @@ const READING_ROLES: [(&str, RoleKind); 18] = [
     ("boost_duty", RoleKind::Number("%")),
 ];
 
-/// The dashboard roles a profile may leave out (§4.13; F3 adds the boost loop's two).
-const OPTIONAL_READINGS: [&str; 3] = ["fuel_in_sync", "map", "boost_duty"];
+/// The dashboard roles a profile may leave out (§4.13; F3 adds the boost loop's two, RUTH R4
+/// the lug timer).
+const OPTIONAL_READINGS: [&str; 4] = ["fuel_in_sync", "map", "boost_duty", "lugtmr"];
 
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
@@ -6068,7 +6071,7 @@ impl<'t> Walker<'t> {
                     lambse1: n("lambse1"),
                     closed_loop: n("closed_loop"),
                     load: n("load"),
-                    lugtmr: n("lugtmr"),
+                    lugtmr: take("lugtmr"),
                     map: take("map"),
                     boost_duty: take("boost_duty"),
                     inverted,

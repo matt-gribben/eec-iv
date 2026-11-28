@@ -24,6 +24,29 @@ with its test.
 - Test `ruth::ruth_drives_its_device_outputs`: at a warm idle every `dev` signal reads RUTH's own
   driver byte (the duties R99 / R9A over 255, each bit its byte's bit).
 
+## R4b. The dashboard (`dashboard`)
+
+- `[readings]` maps every required role to traced RAM: `rpm` 0x0176 (rpm x 4), `cranking` and
+  `underspeed` R5F bits 7 and 2 (R3), `ect_f` / `act_f` Rc5 / Rc6 (2 degF a count), `vbat`
+  0x1238, `bp_inhg` the learned barometric pressure 0x089B (default 1:3785 = 0xD8 = 27.0 inHg
+  until the learn at wide open), `maf` 0x1312 (raw word; 0.142574 kg/h a count), `spark_adv`
+  0x121E (unit now "deg BTDC"), `pw_ms` bank 1's word 0x1208 (the fuel-metering part: it leaves
+  out the injector offset 0x02C6, `r3-fuel-scaling.md` section 3), `lambse1` 0x120C (unit now
+  "lambda" as the role wants), `closed_loop = "!ram.open_loop"` (R60 bit 4), `load` 0x1314.
+- **`synced`**: new `ram.synced` = R72 bit 7. FACT for the code: set at 0:4083 where the
+  cylinder counters Rcb and Rcc are zeroed at the reference (routine 0:4052, called from 0:2187),
+  cleared when the camshaft signal re-phases the counter (0:2834, 0:2875) and with the time since
+  the last PIP (8:4BF2). Runs: set about 0.4 s into cranking (with the cam sensor connected or
+  not), held while running, clear after a stall. INFERENCE (strong) that it is the sync flag.
+- **`lugtmr` is now an optional role** (generic; `ledger-format.md` §4.13): nothing but the
+  session's readings output used it, and RUTH has no traced counterpart of GUFB's lug timer
+  (0x145, the load-management spark blend). Without the role the reading is `null`. GUFB's
+  readings golden prints it as `Some(32)` (the type, not the value, changed).
+- Not mapped: `fuel_in_sync` (no sequential-fuel flag traced).
+- Test `ruth::ruth_dashboard_reads_its_own_ram`: at a warm idle with the loop closed, the
+  readings agree with the plant (rpm within 25, ECT and ACT within 1.5 degC, supply within
+  0.2 V, the MAF word within 1 kg/h, the spark within 1 degree); synced and closed loop set.
+
 ## R4c. The stored codes (`obd`)
 
 - `[self_test]` takes R3's stored-code profile (`r3-obd-selftest.md` section 7, unchanged by

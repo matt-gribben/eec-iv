@@ -3044,8 +3044,9 @@ pub struct DashboardReadings {
     /// Load (0x25C) / 32768: cylinder air charge as a fraction of a full cylinder of standard air
     /// (research `a9l-tables-and-idle.md` §4.1).
     pub load: f64,
-    /// Lugtmr (0x145): the load-management spark blend, 0-32 (32 = the LOM table in full).
-    pub lugtmr: u8,
+    /// Lugtmr (0x145): the load-management spark blend, 0-32 (32 = the LOM table in full);
+    /// `None` where the profile maps no such role (RUTH R4).
+    pub lugtmr: Option<u8>,
     /// The module's manifold pressure, inHg, and its boost solenoid duty, %: `None` where the
     /// profile maps no such role (F3).
     pub map_inhg: Option<f64>,
@@ -3078,7 +3079,7 @@ impl DashboardReadings {
             lambse1: read_ram(&p.lambse1, cpu),
             closed_loop: phase.and_then(|ph| ph.dashboard_closed_loop(p, cpu)).unwrap_or_else(|| p.flag("closed_loop", cpu)),
             load: read_ram(&p.load, cpu),
-            lugtmr: p.lugtmr.read_raw(cpu) as u8,
+            lugtmr: p.lugtmr.as_ref().map(|e| e.read_raw(cpu) as u8),
             map_inhg: p.map.as_ref().map(|e| read_ram(e, cpu)),
             boost_duty: p.boost_duty.as_ref().map(|e| read_ram(e, cpu)),
         }

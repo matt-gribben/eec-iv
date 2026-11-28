@@ -849,7 +849,7 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
 Each line is `role = "ram.<id>"`. The roles are fixed by the consumers. Every role is required
-but `fuel_in_sync`.
+but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 
 | Role | Kind | The entry must have | `A9lReadings` field | GUFB |
 |---|---|---|---|---|
@@ -868,7 +868,7 @@ but `fuel_in_sync`.
 | `lambse1` | number | unit `"λ"` | `lambse1` | `ram.lambse1` |
 | `closed_loop` | flag | | `closed_loop` | `ram.clflg` |
 | `load` | number | unit `""` | `load` | `ram.load` |
-| `lugtmr` | raw | width `byte` | `lugtmr` (u8 raw) | `ram.lugtmr` |
+| `lugtmr` (optional, RUTH R4) | raw | width `byte` | `lugtmr` (`Option<u8>`, `None` without the role) | `ram.lugtmr` |
 | `map` (optional, F3) | number | unit `"inHg"` | `map_inhg` (`None` without the role) | absent; ANTI `ram.map` (0x02F8) |
 | `boost_duty` (optional, F3) | number | unit `"%"` | `boost_duty` (`None` without the role) | absent; ANTI `ram.boost_duty` (0x02E0) |
 

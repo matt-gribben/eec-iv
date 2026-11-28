@@ -11666,7 +11666,7 @@ addr   = "0x121E"
 width  = "word"
 signed = true
 scale  = 0.25
-unit   = "°"
+unit   = "° BTDC"
 label  = "FACT"
 src    = "ATAFF-v5r.md section 2.2 (0:3048); r2-io-monitors.md section 6: run 4 reads 70 at 17.3 ° fired and 112 at 28.0 °"
 
@@ -11696,7 +11696,7 @@ addr   = "0x120C"
 width  = "word"
 signed = false
 scale  = 0.000030517578125
-unit   = "lambda"
+unit   = "λ"
 label  = "INFERENCE"
 src    = "trace-1.md (limit cycle 8:5420, reset to 0x8000 at 8:53FE); r2-io-monitors.md section 6: run 4 reads 31612 in closed loop. R3 owns the chain"
 
@@ -11706,7 +11706,7 @@ addr   = "0x120E"
 width  = "word"
 signed = false
 scale  = 0.000030517578125
-unit   = "lambda"
+unit   = "λ"
 label  = "INFERENCE"
 src    = "as ram.lambse1"
 
@@ -12389,6 +12389,14 @@ src   = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 5: set 
 # RUTH full build R3 (emulator/docs/plans/ruth-full-build.md): the RAM and scalar entries proposed in
 # research/05-hardware-io/ataff-definition/r3-closed-loop.md section 9.1-9.2, r3-obd-selftest.md section 7 and
 # r3-obd-runs.md section 5. Bare note names in src are in that folder. [phase] and [self_test] are R4.
+
+[ram.synced]
+name  = "Cylinder sync"
+addr  = "0x0072"
+bit   = 7
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r4-profile.md R4b: set at 0:4083 where the cylinder counters Rcb and Rcc are zeroed at the reference (0:407F-0:4086, routine 0:4052 called from 0:2187), cleared when the camshaft signal re-phases the counter (0:2834, 0:2875) and with the time since the last PIP (8:4BF2); runs of 2026-11-28: set about 0.4 s into cranking, held while running, clear after a stall. The P0340 monitor counts PIPs into 0x1634 or 0x1635 by this bit (0:2ABA). That it means 'synced' is INFERENCE (strong)"
 
 [ram.cranking]
 name  = "Crank"
@@ -13382,6 +13390,25 @@ fp       = { pin = "reg:0x0C4C", display = "FP", label = "INFERENCE", src = "res
 fpm      = { pin = "port_in:0x0F30.0", display = "FPM", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-io-monitors.md section 2: companion window byte 0x0F30 read by the tick (0:234C) and debounced into Rc0; bit 0 is the pump monitor: P0231 when the pump is commanded and the bit is clear, P0232 the other way (0:6DA5, 0:6DD9). As FTE1's fpm" }
 knock    = { pin = "ext:6", display = "KS", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: 8:E315-8:E35C, P0325/P0326; knock control is off in this calibration (1:3F04 = 00, r2-spark.md)" }
 
+[readings]
+rpm         = "ram.rpmx4"
+cranking    = "ram.cranking"
+underspeed  = "ram.underspeed"
+synced      = "ram.synced"
+ect_f       = "ram.ect"
+act_f       = "ram.act"
+vbat        = "ram.vbat"
+bp_inhg     = "ram.baro"
+maf         = "ram.maf"
+spark_adv   = "ram.spark"
+pw_ms       = "ram.pw1"
+lambse1     = "ram.lambse1"
+closed_loop = "!ram.open_loop"
+load        = "ram.load"
+# lugtmr: RUTH has no traced counterpart of GUFB's lug timer (optional since R4). fuel_in_sync:
+# no sequential-fuel flag traced. pw_ms is bank 1's pulse word, which leaves out the injector
+# offset ram.injector_offset (r3-fuel-scaling.md section 3): the fuel-metering part of the pulse.
+
 [self_test]
 code_table          = "scalar.code_table"
 stored_codes        = "ram.stored_codes"
@@ -13432,7 +13459,7 @@ controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/at
 interrupt  = { v = 17, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md section 3: the handler of the controller's events is the priority-17 vector (8:2032 -> 8:20C7 -> 0:31C7), unmasked by 0:49DB (mask byte 0x08 = 06) once the probe passes" }
 
 [profile]
-capabilities = ["definition", "bench", "engine", "pats", "key_cycle", "obd"]
+capabilities = ["definition", "dashboard", "bench", "engine", "pats", "key_cycle", "obd"]
 kam          = { v = ["0x0800..0x0BFF"], label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: the boot clears 0x34-0x7C1 less two gaps, 0x1000-0x17EB and 0x0D00-0x0EFF (8:2145-2194) and nothing in 0x0800-0x0CFF; the three signature bytes 0x0886, 0x08C7 and 0x0A7C guard the pages of Rd8, Rda and Rdc (8:265B-2694). That the board keeps exactly these pages powered is a hardware fact not in the ROM. research/05-hardware-io/ataff-definition/r3-ebc-pats.md run 3: with this range kept the start counter 0x08F7 and the fault records carry over key-off. Widened from 0x0800..0x0AFF to 0x0BFF (2026-11-28, research/05-hardware-io/ataff-definition/r5-engine-vehicle.md, after the merge): RUTH checks its adaptive fuel tables 0x0B00-0x0BAB against their sum 0x0874 only when the KAM-lost flag R58 bit 7 is set (0:99F7-0:99FA calls 0:9D05, FACT), so the strategy takes those tables as kept whenever the signature pages are; with them outside the range a key cycle left the cells at 0 under a kept sum, a -50 % trim (0x0890 = 0x0080) that no board gives, and the engine leaned out to lambda 1.6 and stalled on a hot restart. The boot clears nothing in 0x0800-0x0CFF and 0x0C00 up is the device window (FACT); what 0x0BAC-0x0BFF hold is not traced" }
 
 [profile.pats]

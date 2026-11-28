@@ -226,8 +226,9 @@ fn declared_capability_needs_its_fields() {
         no_defs = edit(&no_defs, &format!("[function.{}]\n", f.id), &format!("[function.{}]\ndefinition = false\n", f.id));
     }
     cases.push((no_defs, Capability::Definition, "at least one [table.*] or [function.*] in the definition".into()));
-    // fuel_in_sync is optional (EDIS E4 S5, fuel_in_sync_is_optional), so it is not in this list.
-    for role in ["rpm", "cranking", "underspeed", "synced", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load", "lugtmr"] {
+    // fuel_in_sync (EDIS E4 S5, fuel_in_sync_is_optional) and lugtmr (RUTH R4) are optional, so
+    // they are not in this list.
+    for role in ["rpm", "cranking", "underspeed", "synced", "ect_f", "act_f", "vbat", "bp_inhg", "maf", "spark_adv", "pw_ms", "lambse1", "closed_loop", "load"] {
         cases.push((remove_key(t, "readings", role), Capability::Dashboard, format!("readings.{role}")));
     }
     // A reading of the wrong kind or unit.

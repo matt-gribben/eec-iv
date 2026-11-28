@@ -137,7 +137,7 @@ fn live_cursor_follows_the_module() {
         let Some(h) = cursor.get(addr) else { continue };
         seen += 1;
         let t = def.table_at(addr).unwrap();
-        eprintln!("{addr:04X}: row {:.2} col {:.2} ncols {} max row {}, {:.0} ms ago; load {:.3} lugtmr {}", h.row, h.col, h.ncols, h.max_row, (now - h.state) as f64 / 5e3, r.load, r.lugtmr);
+        eprintln!("{addr:04X}: row {:.2} col {:.2} ncols {} max row {}, {:.0} ms ago; load {:.3} lugtmr {:?}", h.row, h.col, h.ncols, h.max_row, (now - h.state) as f64 / 5e3, r.load, r.lugtmr);
         assert!(now - h.state < 500_000, "looked up in the last 0.1 s");
         assert!((h.col - 6.0).abs() < 0.05, "2000 RPM column: {}", h.col);
         let want = t.rows.position(r.load);

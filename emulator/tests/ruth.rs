@@ -238,6 +238,33 @@ fn ruth_idles_with_its_switches_at_rest() {
     assert_eq!(s.cpu().unwrap().bus.peek16(0x0A06) & 0x002F, 0, "no P0231 record");
 }
 
+/// RUTH full build R4 (r4-profile.md R4b): RUTH's dashboard reads its own RAM through the
+/// ledger's `[readings]`, and at a warm idle with the loop closed each reading agrees with the
+/// engine as a datalogger beside a gauge would see it: engine speed, coolant and intake air,
+/// supply, the meter's air flow, the commanded spark, sync and closed loop.
+#[test]
+fn ruth_dashboard_reads_its_own_ram() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait until closed-loop timeout 90\nwait 20\n".into()), max_seconds: Some(150.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    let d = s.execute(Command::Readings).unwrap();
+    let st = Status::of(&mut s);
+    let n = |k: &str| d.get(k).and_then(Value::as_f64).unwrap_or_else(|| panic!("{k}: {d:?}"));
+    let f = |k: &str| d.get(k).and_then(Value::as_bool).unwrap_or_else(|| panic!("{k}: {d:?}"));
+    let near = |what: &str, got: f64, want: f64, tol: f64| assert!((got - want).abs() <= tol, "{what}: {got:.2} against {want:.2}");
+    near("rpm", n("rpm"), st.num("rpm"), 25.0);
+    near("ECT", (n("ect_f") - 32.0) / 1.8, st.num("ect_c"), 1.5);
+    near("ACT", (n("act_f") - 32.0) / 1.8, st.num("act_c"), 1.5);
+    near("supply", n("vbat"), st.num("vbat"), 0.2);
+    near("MAF kg/h", n("maf") * 0.142574, st.num("airflow_kgh"), 1.0);
+    near("spark", n("spark_adv"), st.num("spark_adv"), 1.0);
+    assert!(f("synced") && f("closed_loop") && !f("cranking") && !f("underspeed"), "{d:?}");
+    assert!((0.9..1.1).contains(&n("lambse1")) && n("pw_ms") > 1.0 && (0.05..0.4).contains(&n("load")), "{d:?}");
+    assert!((20.0..32.0).contains(&n("bp_inhg")), "{d:?}");
+    assert_eq!((d.get("lugtmr"), d.get("fuel_in_sync")), (Some(&Value::Null), Some(&Value::Null)), "roles RUTH does not map");
+}
+
 /// A reset rebuilds the machine as a load builds it: RAM as at a first power-up (`[machine]
 /// power_on_ram`, so RUTH fills its own adaptive tables 0x0B00-0x0BAB, r3-fuel-scaling.md section
 /// 5) and the ledger's frequency capture (road speed at 0x0C18). Without them a reset left the
