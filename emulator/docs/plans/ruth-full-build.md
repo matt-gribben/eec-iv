@@ -93,6 +93,16 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   (cause not traced).
 - **N1b merged (2026-11-28):** citations for the 302 HO, Cologne 4.0, Modular 4.6 and BOA
   breathing values, no number changed (`na-breathing-sources.md`).
+- **R7 in progress: the stall after the decel fuel cut traced (2026-11-28;
+  `research/05-hardware-io/ataff-definition/r7-decel-stall.md`).** The cut ends a loop late and each
+  first pulse waited a cycle: RUTH's calibrated start angle (276 degrees, 152 at a warm idle; the 0
+  seen in the first 75 s at closed throttle is R46 left holding the stacked PSW by 9:806D) ended a
+  cycle early with the plant's cam rise at 20 degrees. The Duratec file now gives `cid_rise` 380
+  (INFERENCE, strong; a cam-sensor trace would confirm) and the port film from RUTH's own X-tau model
+  above 30 degC. city-drive and highway pass; case C dips to about 420 rpm and recovers. Open, for
+  the plant (section 6): the running loss is one formula for every engine and does not read the
+  engine files' Chen-Flynn friction (generic plant work, every strategy's idle balance to re-check);
+  the inertia 0.16 kg m2 stays a PLACEHOLDER.
 - **R4 done (2026-11-28; `research/05-hardware-io/ataff-definition/r4-profile.md`).** RUTH's
   ledger loads with `definition`, `dashboard`, `bench`, `engine`, `phase`, `pats`, `key_cycle`
   and `obd`. R4a: `[machine] device_select` (selects at 1:7CBD, DF for the duties), idle air on

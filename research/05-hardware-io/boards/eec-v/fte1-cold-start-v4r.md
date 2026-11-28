@@ -481,6 +481,10 @@ firing. A bank's mixture is its charges' own air and fuel. Two plant conventions
   RUTH (178); the extra cycle of port lag read a warm tip-in at lambda 1.70 and stalled the drive-away.
   The engine file's new `cid_rise` gives the 4.6 380 (its fall where the others' rise is): 207 degrees,
   and both transmission sequences pass.
+  Correction (2026-11-28, `research/05-hardware-io/ataff-definition/r7-decel-stall.md` section 3): RUTH's
+  178 was read in its first 75 s at closed throttle, where its angle is 0 by a register left holding the
+  stacked PSW (9:806D, 9:81F7), not a calibrated value; its calibrated 276 degrees ended a cycle late with
+  the rise at 20, and the Duratec file now gives 380 too (about 255 degrees at a warm cruise).
 - FTE1 fires its first crank batch promptly only above about 199 rpm of cranking: on the plant at 197 rpm
   the first batch came at 1.05 s (the tenth PIP), at 199 rpm on the second PIP as section 2.1 describes
   (run sweep of the starter's free speed). The instruction was not found (open below).
