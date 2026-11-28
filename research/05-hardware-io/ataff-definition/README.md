@@ -230,6 +230,62 @@ Manual, most likely the Ford MTX-75 five-speed. Label: **INFERENCE (moderate)**.
   the traces such as `census/dis/…`, `define/b1/…` and `rom-scout/dtc-sites-all.txt` name that
   scratch workspace.
 
+## RUTH and the Cosworth 2.9 24v (BOA/BOB)
+
+RUTH full build step R6 (`emulator/docs/plans/ruth-full-build.md`), written 2026-11-28 after R4.
+RUTH (ATAFF, 1997 Mondeo 2.5 V6, EEC-V) is the closest public stand-in for the owner's end-goal
+engine, the Scorpio Cosworth 2.9 24v BOB (EEC-V, catch code EXIT, strategy ABAR0). **No BOA or BOB
+image is public** (FACT, `../../09-calibrations/roms/wanted-scorpio-24v.md`), so every BOB value
+below is documentary, and nothing on the BOB side has been checked against code. The BOA
+(EEC-IV, EMA-100, 1991-93) is compared with ANY1 in `../edis-native/ANY1-vs-BOA.md`; RUTH says
+little about it beyond the engine family, so this section is about BOB.
+
+Labels as the rest of this folder: FACT (code, a run, or a document that says so, cited),
+INFERENCE (reason given), UNKNOWN, CONFLICT. "Transfers" means what a BOB profile can take from
+RUTH's work as it stands; the label is on that verdict.
+
+Sources for the BOB side: [CAT] `../../09-calibrations/strategy-catalog.md` (BOB section, with
+its sources [EVT], [ET20343], [ET20345], [ATP], [FSOBD]); [WANT] `wanted-scorpio-24v.md`;
+[FAM] `../boards/eec-v/families.md`; [C104] `../boards/eec-v/connector-104.md`; [BOA]
+`../../../emulator/definitions/engines/ford-cosworth-boa-2.9-24v.toml` (its note quotes the
+fordscorpio 24-valve page, S-FS24V); [IGN] `ignition-hardware.md` (fordbook on manual and
+automatic Mondeos); [PLAN] `../../../emulator/docs/plans/evidence/eec-v/build-plan.md` V5b.
+
+### What transfers, and what will differ
+
+| Area | RUTH (as built, R1-R5) | BOB | Transfers to a BOB profile | Label |
+|---|---|---|---|---|
+| Processor and machine | EEC-V 8065: the V2 machine model, expander, device window at 0x0C00, 40-source interrupt controller (FACT, runs) | "the new extended EEC V engine management system" (FACT [CAT]); MLE-221/221A (FACT [CAT]); 8065 not stated | The machine model, if BOB is an 8065 | INFERENCE: every EEC-V box of the period traced here is an 8065, and a 2-bank layout is an 8065 layout ([FAM]) |
+| Image layout | 4 banks, 256 KB (FACT) | 2 banks, 112 KB, the first 0x2000 of each bank null (FACT that the owner says so [CAT]) | The loader already maps a 112 KB two-bank image (banks 1 and 8, `src/image.rs`); identity, checksum and the bank map are BOB's own | FACT (code) for the loader; the rest waits for a dump |
+| Crystal | 18 MHz clock tables, 6,000,000 states a second (INFERENCE, strong) | UNKNOWN | No: `[machine] states_per_second` is read from BOB's own tables | UNKNOWN |
+| Strategy | ATAFF, 1997 | ABAR0 (copyright 1994, FACT [FSOBD]); one car reflashed to ABAT0 (FACT [WANT]) | **No address transfers.** Every RAM, scalar, table, function, task and chain entry in this ledger is ATAFF's; ABAR0 is another strategy on another bank count. What transfers is the method: the census, the listing tools in `tools/`, the probes, the R1 cursor check | INFERENCE (strong): different strategy names and layouts; how close the code is waits for an alignment against ATAFF |
+| Engine | Duratec 25: 2544 cm3, 60 degree V6, 24 valves, IMRC (FACT, the engine file) | Cosworth 2.9 24v: 2935 cm3, Cologne block, 24 valves (FACT [BOA]) | No: a BOB engine file starts from the BOA file plus BOB's changes: variable-resonance intake, two simplex cam chains, EGR, shortened heads (FACT that S-FS24V says so, [BOA] note) | FACT for the differences listed; the BOB file is not written |
+| Cylinders, firing order, PIPs | 6, 1-4-2-5-3-6, 6 PIPs a cycle (FACT, ROM 1:4834, 1:2BB0) | 6, EDIS-6 (FACT [CAT]); 1-4-2-5-3-6 (INFERENCE, [BOA]: the BOB manual for the same block and crank) | The values (`pips_per_rev = 3`), to be confirmed from BOB's PIPsC byte | INFERENCE |
+| Air metering | MAF on the external converter (ext:1), ROM curve and its unit traced (FACT, R3) | hot-wire MAF (INFERENCE, search summary [CAT]) | The plant's MAF path; not the curve or the channel | INFERENCE |
+| Injection | sequential, six HSO channels, channel = cylinder - 1 (FACT) | sequential multipoint (FACT [CAT]) | The plant's per-port fuel model; the injector channels and slopes are BOB's | FACT for the kind; channels UNKNOWN |
+| Ignition | SAW on HSO 8 to a stage **inside the module**: manual Mondeos have no separate unit (FACT [IGN]); the profile restarts the SAW counter per pulse and takes multi-spark to 1250 rpm, both INFERENCE about that internal stage (R4d) | **external EDIS-6** module on the wing; PIP, SAW and IDM on pins 23/48/49/50 (FACT [CAT], [C104]); which of 48 and 50 is SAW is a CONFLICT | The SAW encoding (every native strategy in the corpus shares it); **not** `saw_counter = "restart"` or `msd_max_rpm`: a BOB profile starts from the EDIS module model's defaults (accumulate, 1200 rpm) until BOB's module is measured | FACT for the external module; INFERENCE for the rest |
+| Camshaft signal | HSI 6, re-phasing the cylinder counter (INFERENCE name) | CMP on pin 76 (FACT [C104]) | The plant's CID drive (`driven_hsi` with `cid`); the HSI channel is BOB's | UNKNOWN until a dump |
+| Transmission | manual MTX-75; ATAFF's automatic block is switched off by 1:36F3 = 00, 167 entries never run (FACT, r2-transmission.md) | automatic only, A4LDE with electronic shift control (FACT [CAT]) | Nothing from RUTH's runs: BOB needs the automatic path RUTH never exercised. The system's automatic plumbing (`[plant.transmission]`, capture inputs, solenoid pins: automatics plan, FTE1's 4R70W) is the base; an A4LDE transmission file does not exist | FACT for both gearboxes; the A4LDE file is work to do |
+| Variable intake | IMRC, device channel 1 bit 3, opening from about 3275 rpm (FACT, R2) | variable-resonance intake (FACT [BOA] note) | No: a different device; its output is BOB's | FACT |
+| EGR | EGR loop with pressure feedback (ad:7) and the EVR duty on device channel 6; monitor off (FACT, R2/R4a) | EGR fitted (FACT [BOA] note) | The pin kinds and the feedback model R9 builds for RUTH; the EGR type is BOB's | INFERENCE |
+| Oxygen sensors | two upstream HEGOs on ext:2/ext:3 (INFERENCE for the banks), downstream off (1:273A = 00) | count UNKNOWN (listed to settle in [PLAN] V5b) | The HEGO input network keys, if BOB's sensors are on the external converter | UNKNOWN |
+| Keep-alive memory | 0x0800-0x0BFF: the signature pages and the adaptive fuel tables RUTH checks only on a KAM loss (INFERENCE, R5 after the merge) | UNKNOWN | The method: find the signature bytes and every table the strategy checks only on a loss; not the range | INFERENCE |
+| Diagnostic bus | SCP bus controller in the companion window (`[machine.scp]`, R3), node 0x10, OBD-II requests answered (FACT, runs) | an OBD tool read a 1995.25 module's part number and strategy (FACT [FSOBD]), so a diagnostic link exists | The bus controller model, if ABAR0 drives the same controller | INFERENCE: [PLAN] V5b reads BOB's PATS as CDAN-like SCP; its registers are BOB's to trace |
+| PATS | route (c) by default (PATS mapped out of the tune), route (d) the module on the bus (FACT, owner and R3) | a separate PATS module on 1996 and 1998 units (FACT [CAT]); whether a 1995 EXIT has PATS is UNKNOWN | Routes (c) and (d) as mechanisms; the switch byte, the query and the answers are BOB's | INFERENCE |
+| Codes | OBD-II words, 2-byte records with a stored bit (FACT, R3/R4c) | UNKNOWN | `[self_test]` records as a form; table, layout and format are BOB's | UNKNOWN |
+| Connector and pins | 104-pin PCM (FACT, the Mondeo manual quoted in `ignition-hardware.md`); RUTH's signals carry no connector pins | 104 pins with a known map: injectors on 75, 101, 74, 100, 73, 99, or 70, 96, 20, 95, 93, 94 on a PATS board; fuel pump relay 80 (54 with PATS); idle valve 83; KAPWR 55; CMP 76 (FACT [C104]) | No: BOB's ledger gives its signals connector pins from [C104], for the board variant it is | FACT |
+| Device outputs | `[machine] device_select` with selects FE FD FB F7 7F and DF (FACT, R4a) | UNKNOWN | The mechanism; the same codes in FTE1 suggest a shared device, but BOB's must be read from its ROM | INFERENCE |
+| Plant and system work | N1 breathing, the fuel scaling read from the ROM, the capture divider, held switch inputs, `msd_max_rpm`, optional roles | (applies to any strategy) | Yes: these are generic mechanisms, with no RUTH value in the code | FACT (code) |
+| Vehicle | Mondeo 2.5 V6 MTX-75 file (FACT, R5) | Scorpio, automatic; mass, gearing and tyre not sourced | No: a Scorpio vehicle file is needed | UNKNOWN |
+
+### What a BOB dump settles first
+
+The order of `[PLAN]` V5b, in RUTH's terms: load and identity (the two-bank map is ready); the
+strategy family by aligning the listing against ATAFF and FTE1; the processor's crystal; the A/D
+and expander scan list; the ignition selector, PIPsC and the SAW channel; the injector channels;
+the automatic block's switches and outputs; the PATS switch and query; the device select codes; the
+keep-alive signature bytes. Each is a step this folder took for RUTH, with its tool in `tools/`.
+
 ## Files
 
 | File | What it holds |

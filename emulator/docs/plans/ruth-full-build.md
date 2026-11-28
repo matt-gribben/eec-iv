@@ -116,6 +116,11 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   them: `[readings]` (r2-io-monitors.md), `[machine] device_select` (moves `signal.isc` to
   `dev:0x0C82.7`) and `captures`, `[signals]` pins, and the injector dead-time role for 1:32B0
   together with a refit of the Duratec file's injector flow (r2-spark.md).
+- **R6 done (2026-11-28).** `research/05-hardware-io/ataff-definition/README.md`, section "RUTH and
+  the Cosworth 2.9 24v (BOA/BOB)": 22 rows, each labelled, of what transfers from RUTH to a BOB
+  profile and what will differ. In short: the machine model, the loader's two-bank map and the
+  generic plant and ledger mechanisms transfer; no ATAFF address does (ABAR0 is another strategy
+  on two banks); BOB's external EDIS-6, automatic A4LDE and variable-resonance intake differ.
 - **R5 done (2026-11-28).** `research/05-hardware-io/ataff-definition/r5-engine-vehicle.md`.
   The Duratec file's injector slopes (2.5505 / 2.6632 g/s), breakpoint and stoich are the ROM's
   own, with the ledger's MAF unit (0.142574 kg/h), the dead-time role on 1:32B0, `power_on_ram`
