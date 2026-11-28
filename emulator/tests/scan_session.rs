@@ -13,7 +13,7 @@ use eec_emu::dcl::CommandReply;
 use eec_emu::power::KeyPosition;
 use eec_emu::scp::{Request, Target};
 use eec_emu::session::{
-    AttachError, Command, EndReason, LinkKind, LinkStatus, RawReply, RawRequest, RunLength, ScanError, ScanOp, ScanRefusal, ScanRequest, ScanResult, ScanState, Session, Value,
+    AttachError, Command, EndReason, LinkKind, LinkStatus, RawReply, RawRequest, RunLength, ScanError, ScanOp, ScanRefusal, ScanRequest, ScanResult, ScanState, SelfTestBar, SelfTestKind, Session, Value,
 };
 
 const X1L: &str = "b35a6967/roms/X1L.bin";
@@ -256,7 +256,48 @@ fn every_error_prints_one_text() {
         (ScanError::Bounds("the wait is above 0 and at most 60 s"), "the wait is above 0 and at most 60 s"),
         (ScanError::Ended(EndReason::Restart), "the ECU restarted during the request"),
         (ScanError::Ended(EndReason::Detached), "the DCL link was detached during the request"),
+        (ScanError::NoSelfTestNow(SelfTestBar::BelowRunningSpeed), "the engine is turning below the speed the ECU runs its engine-running test at"),
+        (ScanError::NoSelfTestNow(SelfTestBar::UntilPowerOn(SelfTestKind::Koeo)), "the ECU blocks its engine-off test until it powers on again"),
+        (ScanError::WrongTest { asked: SelfTestKind::Koer, runs: SelfTestKind::Koeo }, "the ECU would run its engine-off test now, not its engine-running test"),
     ] {
         assert!(e.to_string().starts_with(text), "{e:?}: {e}");
+    }
+}
+
+/// A job under way when the module powers on again ends with the restart, the exchange stopped
+/// (a power-on ends what the tool was asking); while one runs, the blocking DCL commands wait
+/// their turn; and DCL's one self-test command is refused for the test the flags would not run.
+#[test]
+fn a_restart_ends_the_exchange_and_one_runs_at_a_time() {
+    if let Some(mut s) = ruth_at_key_on() {
+        s.scan_start(ScanRequest::Connect(LinkKind::Scp)).unwrap();
+        done(finish(&mut s, RunLength::Seconds(0.05)));
+        s.scan_start(ScanRequest::Live { pids: vec![0x0C], repeat: true }).unwrap();
+        ok(&mut s, Command::Run(RunLength::Seconds(0.5)));
+        assert!(matches!(s.scan_state(), ScanState::Busy { .. }));
+        ok(&mut s, Command::Reset);
+        assert_eq!(s.scan_state(), ScanState::Failed(ScanError::Ended(EndReason::Restart)));
+        ok(&mut s, Command::Run(RunLength::Seconds(0.5)));
+        assert_eq!(s.scan_state(), ScanState::Failed(ScanError::Ended(EndReason::Restart)), "nothing runs on after it");
+        // A list the module offers nothing of ends, repeating or not.
+        s.scan_start(ScanRequest::Connect(LinkKind::Scp)).unwrap();
+        done(finish(&mut s, RunLength::Seconds(0.05)));
+        s.scan_start(ScanRequest::Live { pids: vec![0xFE], repeat: true }).unwrap();
+        assert!(matches!(done(finish(&mut s, RunLength::Seconds(0.05))), ScanResult::Live { .. }));
+    }
+    if let Some(mut s) = connected(ZA0) {
+        // The engine stopped: command 25 would run KOEO, so KOER is refused, and no blocking
+        // command cuts into a job.
+        assert_eq!(s.scan_start(ScanRequest::SelfTest(SelfTestKind::Koer)), Err(ScanError::WrongTest { asked: SelfTestKind::Koer, runs: SelfTestKind::Koeo }));
+        s.scan_start(ScanRequest::Codes(eec_emu::session::CodeClass::Stored)).unwrap();
+        let e = s.execute(Command::DclFaults).unwrap_err().to_string();
+        assert!(e.contains("scan tool's request is under way"), "{e}");
+        done(finish(&mut s, RunLength::Seconds(0.05)));
+        ok(&mut s, Command::DclFaults);
+        // A reset in a DCL job: it ends with the restart, nothing left running.
+        s.scan_start(ScanRequest::Codes(eec_emu::session::CodeClass::Stored)).unwrap();
+        ok(&mut s, Command::Reset);
+        assert_eq!(s.scan_state(), ScanState::Failed(ScanError::Ended(EndReason::Restart)));
+        assert!(s.execute(Command::DclFaults).err().is_none_or(|e| !e.to_string().contains("under way")), "the link is free");
     }
 }

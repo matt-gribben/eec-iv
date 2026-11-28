@@ -180,6 +180,29 @@ pub fn parse_hex(s: &str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    /// Every scan error reads as the window's own words: a capital first, no full stop, no
+    /// "module", and brief.
+    #[test]
+    fn every_scan_error_has_brief_window_words() {
+        use eec_emu::dcl::DclError;
+        use eec_emu::session::{AttachError, EndReason, ScanError as E, ScanOp, ScanRefusal, SelfTestBar, SelfTestKind as K};
+        let all = [
+            E::NoImage, E::NoLink(LinkKind::Dcl), E::OnOtherLink(LinkKind::Scp), E::NotConnected, E::Unpowered,
+            E::NotOffered(ScanOp::Codes, ScanRefusal::ModeNotTraced(7)), E::Busy, E::Attach(AttachError::NoCart),
+            E::Dcl(DclError::Paused), E::Dcl(DclError::NoFrames), E::Dcl(DclError::ModuleRestarted), E::Dcl(DclError::EmptyMap),
+            E::NotForLink(LinkKind::Dcl), E::Bounds("x"), E::Ended(EndReason::Restart), E::Ended(EndReason::Unpowered), E::Ended(EndReason::Detached),
+            E::NotDelivered, E::NoAnswer, E::Refused(vec![0x7F, 0x04, 0x22]), E::NotReady,
+            E::NoSelfTestNow(SelfTestBar::BelowRunningSpeed), E::NoSelfTestNow(SelfTestBar::UntilPowerOn(K::Koer)),
+            E::WrongTest { asked: K::Koer, runs: K::Koeo }, E::WrongTest { asked: K::Koeo, runs: K::Koer },
+        ];
+        for e in all {
+            let t = error_text(&e);
+            assert!(t.chars().next().is_some_and(char::is_uppercase) && !t.ends_with('.') && t.len() <= 48 && !t.to_lowercase().contains("module"), "{e:?}: {t}");
+        }
+        assert_eq!(error_text(&E::Refused(vec![0x7F, 0x04, 0x22])), "Refused: 7F 04 22");
+        assert_eq!(error_text(&E::WrongTest { asked: K::Koer, runs: K::Koeo }), "Start the engine for KOER");
+    }
+
     use super::*;
 
     #[test]

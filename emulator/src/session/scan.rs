@@ -781,9 +781,9 @@ impl Session {
     }
 
     /// Starts the self-test on the connected link: on SCP the ledger's `[self_test.link]`
-    /// requests (asked of the module's node, the results polled once a second for up to two
-    /// minutes: RUTH's engine-running test took 80 s, r3-obd-runs.md run 8); on DCL command 25 as
-    /// `dcl_koeo` sends it, the strategy choosing the test by the engine's state.
+    /// requests (asked of the module's node, the results polled once a second until the ledger's
+    /// `deadline_s`); on DCL command 25 as `dcl_koeo` sends it, refused when the strategy's flags
+    /// say it would start no test or the other one.
     // Gate: CONSUMERS[scan] "session scan_start".
     // Gate: CONSUMERS[dcl] "session scan_start".
     fn scan_self_test_start(&mut self, kind: SelfTestKind) -> Result<(), ScanError> {
