@@ -16,7 +16,7 @@ throttle 100 over 0.2
 wait until rpm >= 5500 timeout 20
 expect airflow > 400
 expect spark 10..40
-expect lambda 0.75..0.98
+expect lambda 0.65..0.98  # the module's own full-load mixture: A9L asks 0.70 to 0.74 warm, ANY1 0.70 to 0.71
 throttle 0
 gear N
 brake 60

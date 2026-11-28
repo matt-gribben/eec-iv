@@ -130,8 +130,12 @@ Option A loses because its outputs are the things the user wants predicted (INFE
 **Built for charged engines (boost plan B1-B5).** The components below exist in
 `src/induction.rs` as control volumes (filter box, compressor or blower outlet, intercooler,
 manifold, exhaust manifold and turbine outlet) with compressible orifices, solved by a
-linearised-implicit 1 ms step (`docs/plans/boost-model.md` D4). A naturally aspirated engine
-still breathes through the legacy divider; EP3 moves it onto the same components.
+linearised-implicit 1 ms step (`docs/plans/boost-model.md` D4). **A naturally aspirated engine
+breathes through the same components since N1 (`docs/plans/na-breathing.md`, 2026-11-27)**: the
+filter, the throttle and idle valve as orifices, the manifold, pumping with the pressure-ratio
+term and exhaust back-pressure, on its engine file's `[induction]` keys. The legacy divider is a
+labelled PLACEHOLDER for an engine file that gives none. Still EP3's: efficiency against engine
+speed, the plate-angle area law, residual gas, moist air, EGR as gas, meter pulsation.
 
 **Moist air.**
 - Water vapour pressure: `p_v = RH · p_sat(T)`, with Magnus `p_sat = 610.94·exp(17.625·T_c / (T_c + 243.04))` Pa (INFERENCE, recalled constants).
@@ -527,6 +531,21 @@ strategy ledger [engine], [plant] what the strategy believes; I/O map; HSO tick;
 **Units:** SI, except where a source unit is kept and named (lb/h, PS, hp). The loader converts, and refuses a field or curve whose unit is the wrong kind of quantity (a bore in kg).
 
 **In the UI:** labels and sources are never shown (§8). Session output carries them.
+
+**The engine file's `[induction]` intake keys** (N1, `docs/plans/na-breathing.md` section 3; all nine or none, and not beside a `[boost]`, which names the same parts itself):
+
+| Key | Unit | What |
+|---|---|---|
+| `throttle_bore` | length | Throttle bore; the open plate's area is pi/4 x bore^2 |
+| `throttle_cd` | (none), at most 1 | Discharge coefficient of the open plate |
+| `idle_valve_area` | area | Effective area of the idle valve fully open (its flow against duty is the ledger's `[plant] isc_flow`) |
+| `closed_leak_area` | area | Effective area past the closed throttle plate |
+| `filter_coefficient` | (none) | Air filter and ducts: dp = c x T x m^2 / p |
+| `filter_box_volume` | volume | Volume between the filter and the throttle, where the air meter sits |
+| `volumetric_efficiency` | (none) | Volumetric efficiency with the exhaust at manifold pressure |
+| `exhaust_backpressure`, `exhaust_reference_flow` | pressure, mass flow | Exhaust pressure above ambient at that flow; quadratic in flow |
+
+With them (and `manifold_volume`, `geometry.compression`) the plant breathes through `induction::Passthrough`; without them, through the PLACEHOLDER divider. All five naturally aspirated engine files carry them.
 
 **The engine file's `[plant]`** (boost plan B1: the numbers the engine plant runs the engine on, read with no unit conversion where a golden depends on the bits):
 
@@ -1158,7 +1177,7 @@ UI copy follows [ui-polish](./ui-polish.md) §1.1, §3.1 and §8:
 | **EP0. Standalone core** (no `engine.rs` edits, can start now) | `src/defs.rs`: TOML-subset loader, schema, units, label rules, refusal on missing fields, `cal:` resolution against a Rust-side A9L ledger. `src/cycle.rs`: the per-event cycle ported from `proto.rs`, with `Arc<EnginePre>`. The prototype and runs are in `evidence/engine-physics/` | The files in §6 parse; a build missing `manifold_volume` is refused with the field named. `cycle.rs` reproduces `run_calibrated.txt` (5.0 WOT 3000 MBT 24.5° ±0.5, idle IMEPg within 1 %). The same input twice is bit-identical. Benchmark ≤ 20 µs per event at 2°. **Done:** all four met (10.3 µs per event at 2°); details in the status line |
 | **EP1. Layer split** (after ignition-edis E1) | `EngineConfig` split into Engine / Hardware / Vehicle / Environment. The plant's sensors and fuel come from hardware. Matched default = the strategy's `cal:` curves. BP from baro. Moist air (RH 0 default). Air pump keeps the 0.35 fraction by default, with an optional kg/h flow; until a flow is sourced, KOER 44/94 is marked not diagnostic in the fit report | Every A9L test passes unchanged. The BP period at 101.3 kPa equals `A9L_BP_HALF_PERIOD`. With RH 0 and matched hardware, the outputs equal today's bit for bit on a 60 s routine |
 | **EP2. Fit report and parameter-only foreign runs** (today's combustion) | `fit_report` before, during and after a run; session signals; A9L-on-5.8 and 24 lb/h builds | 24 lb/h: part-load KAM cells reach 97 and mean Lambse is 1.07 ±0.02 while engine λ holds 1 ±2 %. 5.8: Load ÷ plant charge = 1.168 ±1 % and the spark cell cursor moves as predicted. An 8-cylinder strategy on a 6-cylinder engine is refused as incompatible |
-| **EP3. Breathing** | Throttle and idle orifices, VE with the pressure-ratio term, exhaust pressure, residual/EGR, MAF pulsation; idle recalibrated; friction A refit from the idle balance at the new idle VE | Idle tests pass; warm idle MAP 30-36 kPa; WOT MAP within 5 kPa of baro at 3000 RPM; 5.0 VE 0.85-0.88 at 3000 RPM WOT; a charged engine unchanged (its breathing is `src/induction.rs` already: boost plan B1-B5) |
+| **EP3. Breathing** (N1 built the orifices, the pressure-ratio term and exhaust pressure for naturally aspirated engines, `na-breathing.md`: WOT MAP within 1.4 to 2.5 kPa of baro at 3000 RPM, warm idle 26.7 to 30.4 kPa) | Throttle and idle orifices, VE with the pressure-ratio term, exhaust pressure, residual/EGR, MAF pulsation; idle recalibrated; friction A refit from the idle balance at the new idle VE | Idle tests pass; warm idle MAP 30-36 kPa; WOT MAP within 5 kPa of baro at 3000 RPM; 5.0 VE 0.85-0.88 at 3000 RPM WOT; a charged engine unchanged (its breathing is `src/induction.rs` already: boost plan B1-B5) |
 | **EP4. Combustion** | Per-event cycle in the plant, torque spreader, Chen-Flynn friction, accessories, thermal split, EGT to the EGO and catalyst, power outputs; `legacy` switch | Re-rated 5.0 peaks within ±5 % on a dyno routine; §9 behaviours; warm-up 5-20 min; slowdown ≤ 5 % at V8 6000 RPM |
 | **EP5. Knock, octane and fuels** | Livengood-Wu integral, KI front end on HSI1 (for profiles with KI), damage, fuel table, octane index | Borderline rises with ON; stock A9L clean on ON 87; E10 test; probe recipe run across the public set and the knock-enabled strategies listed |
 | **EP6. Tuning loop** (after workbench phases 4-5) | `rescale_preview` and `rescale_apply`; spark proposal from MBT/borderline | A9L-on-5.8 after rescale: open-loop λ ÷ Lambse ≤ 2 %, KAM within ±4 counts of 0x80, KOER 11, spark ≤ borderline − 2° on the chosen fuel. The exported image passes its own checksum |

@@ -362,7 +362,8 @@ bounded-slope surge side and a below-PR-1 restriction path (E07 eq. 15), turbine
 `c0·sqrt(1 − Π^k)` and the BSR efficiency (E07 eq. 23, 26), the wastegate actuator force balance
 (T09 eq. 1), the Roots blower from the isochoric premise (WRB, ACO; derived in `model.md` §5.10,
 INFERENCE), the intercooler effectiveness (E02 eq. 4). These are EP3's breathing components; the
-NA path keeps the legacy divider until EP3 switches it.
+NA path kept the legacy divider until N1 (`na-breathing.md`, 2026-11-27) moved every shipped
+naturally aspirated engine onto the pass-through intake on its engine file's `[induction]`.
 
 **D4. Fixed-step numerics.** Explicit Euler at 1 ms is unstable on the small volumes (prototype:
 fastest pressure mode needs dt < 0.22 ms at idle, < 0.29 ms at WOT; 49 kPa error and a 20 kPa

@@ -815,7 +815,11 @@ fn routines_t4j1_stall() {
     // Boost B2: [22] before the supercharger. At 20 % throttle in first the supercharged car now
     // reaches 21 mph, so dropped into fifth it lugs at 500 rpm instead of stalling (L13, L14);
     // the restart check L22 then passes on a running engine.
-    routine_on_t4j1("stall.routine", 2, &[13, 14]);
+    // Named (N1, na-breathing.md): [22] again, as before the supercharger. The routine now waits
+    // for walking pace (`wait until mph >= 8`) where it waited 4 s at 20 % throttle (21 mph on
+    // this car): dropped into fifth at 8 mph it stalls (L13, L14 pass), and L22 reads 1088 rpm
+    // on the ROM's desired idle of 1008, as the comment above says. Was 2 passed, [13, 14].
+    routine_on_t4j1("stall.routine", 2, &[22]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as

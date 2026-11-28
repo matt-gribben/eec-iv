@@ -1158,18 +1158,26 @@ fn injector_cylinders_has_one_entry_per_injector() {
 
 /// GUFB's text with `[plant] isc_flow = <v>`.
 fn with_isc_flow(v: &str) -> String {
-    let at = text().find(BANKS_LINE).expect("GUFB's injector_banks");
-    let end = at + text()[at..].find('\n').unwrap();
-    insert_after(text(), &text()[at..end], &format!("isc_flow = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
+    // GUFB's own `isc_flow` (N1) is taken out first: the key may stand once.
+    let base: String = text().lines().filter(|l| !l.starts_with("isc_flow ")).map(|l| format!("{l}\n")).collect();
+    let at = base.find(BANKS_LINE).expect("GUFB's injector_banks");
+    let end = at + base[at..].find('\n').unwrap();
+    insert_after(&base, &base[at..end], &format!("isc_flow = {{ v = {v}, label = \"INFERENCE\", src = \"test\" }}"))
 }
 
-/// `[plant] isc_flow` (VET1 profile review) is optional: GUFB has none and its valve flows in
-/// proportion to the duty; present, it is at least two [duty, flow] pairs within 0-1, duty rising
+/// `[plant] isc_flow` (VET1 profile review) is optional: without it the valve flows in
+/// proportion to the duty (GUFB had none until N1; it now carries the inverse of its function
+/// 0x9256, na-breathing.md section 5); present, it is at least two [duty, flow] pairs within 0-1, duty rising
 /// strictly and flow not falling, interpolated and held at its ends.
 #[test]
 fn isc_flow_is_a_rising_curve() {
     let g = parse(text()).unwrap().profile.engine.unwrap();
-    assert_eq!((g.isc_flow.clone(), g.isc_flow_share(0.37), g.cid_hsi), (None, 0.37, None));
+    assert_eq!((g.isc_flow.as_ref().map(|c| (c.len(), c[0], c[9])), g.cid_hsi), (Some((10, (0.1, 0.0), (1.0, 1.0))), None));
+    // 37 % duty: between 28 % (0.0511) and 39 % (0.1064).
+    assert!((g.isc_flow_share(0.37) - 0.09635).abs() < 1e-4);
+    let none: String = text().lines().filter(|l| !l.starts_with("isc_flow ")).map(|l| format!("{l}\n")).collect();
+    let g = parse(&none).unwrap().profile.engine.unwrap();
+    assert_eq!((g.isc_flow.clone(), g.isc_flow_share(0.37)), (None, 0.37));
     let l = parse(&with_isc_flow("[[0.2, 0], [0.6, 0.5], [1, 1]]")).unwrap_or_else(|r| panic!("{r}"));
     let e = l.profile.engine.unwrap();
     assert_eq!(e.isc_flow, Some(vec![(0.2, 0.0), (0.6, 0.5), (1.0, 1.0)]));

@@ -801,7 +801,11 @@ fn routines_anti_dyno_sweep() {
 /// first-gear pull is stronger and it runs on again.
 #[test]
 fn routines_anti_stall() {
-    routine_on_anti("stall.routine", 2, &[13, 14]);
+    // Named (N1, na-breathing.md): every check passes. The routine now waits for walking pace
+    // (`wait until mph >= 8`) where it waited 4 s at 20 % throttle, which took this car to 18 mph:
+    // dropped into fifth at 8 mph it stalls (L13, L14), and 5 s after the restart it idles at
+    // 932 rpm (L22). Was 2 passed, [13, 14].
+    routine_on_anti("stall.routine", 3, &[]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as

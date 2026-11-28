@@ -1283,10 +1283,10 @@ because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the 
 {"cmd":"snapshot","name":"stock"}
 {"cmd":"restore","name":"base"}
 {"cmd":"lookups"}
-{"cmd":"read","addr":"0x95DE","len":1}
-{"cmd":"read","addr":"0x95E8","len":1}
-{"cmd":"poke_cal","addr":"0x95DE","bytes":[156]}
-{"cmd":"poke_cal","addr":"0x95E8","bytes":[148]}
+{"cmd":"read","addr":"0x95F2","len":1}
+{"cmd":"read","addr":"0x95FC","len":1}
+{"cmd":"poke_cal","addr":"0x95F2","bytes":[136]}
+{"cmd":"poke_cal","addr":"0x95FC","bytes":[108]}
 {"cmd":"run","seconds":0.5}
 {"cmd":"readings","id":"edited"}
 {"cmd":"diff","a":"stock"}
@@ -1295,13 +1295,13 @@ because their output check also tests TCC (HSO 1) and SS 3-4 (LSO 4), which the 
 The steps:
 
 1. The engine is held at 2000 RPM with 15 % throttle. The stock readings show
-   `"spark_adv":36.25` and `"lugtmr":32`, which means the load-management spark table at 0x95C4 is
+   `"spark_adv":31.0`, `"load":0.418` and `"lugtmr":32`, which means the load-management spark table at 0x95C4 is
    in full use.
-2. `lookups` shows that table read at row 2.52, column 6.0. The cells with weight are therefore
-   row 2 and row 3 of column 6: 0x95C4 + 2×10 + 6 = 0x95DE and 0x95E8, holding 152 and 144.
-3. Add 4 to each cell. The edited readings then show `"spark_adv":37.25`, one degree more, which
+2. `lookups` shows that table read at row 4.16, column 6.0. The cells with weight are therefore
+   row 4 and row 5 of column 6: 0x95C4 + 4×10 + 6 = 0x95F2 and 0x95FC, holding 132 and 104.
+3. Add 4 to each cell. The edited readings then show `"spark_adv":32.0`, one degree more, which
    matches the research's "° = cell / 4" for this table.
-4. `diff` lists the 11 RAM bytes that moved, among them Saftot (0x029A) going from 145 to 149.
+4. `diff` lists the 86 RAM bytes that moved, among them Saftot (0x029A) going from 124 to 128.
 
 Both branches start from the same snapshot and run the same time, so any difference comes from
 the edit. Restoring `base` also restores its edit list, which is empty, so the stock branch never

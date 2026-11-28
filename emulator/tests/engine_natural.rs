@@ -1,4 +1,6 @@
-//! Naturally aspirated breathing stays as it was (boost plan B1, D2).
+//! The naturally aspirated plant's pinned runs (boost plan B1, D2): a change to it shows here.
+//! Since N1 (`docs/plans/na-breathing.md`) these engines breathe through their engine file's
+//! `[induction]` intake, not the legacy divider the pins were first recorded on.
 //!
 //! Each naturally aspirated engine (A9L, ANY1, VET1; T4J1 left with B2, when its engine gained
 //! the supercharger) runs 60 s (a warm start, idle, a throttle step on the dyno, a
@@ -57,7 +59,7 @@ fn run_hash(rel: &str) -> Option<u64> {
 }
 
 #[test]
-fn natural_breathing_is_unchanged() {
+fn natural_breathing_is_pinned() {
     // Named (cold-start plant, changes 2-4 and torque per cylinder): every run moves. Fuel is
     // counted by opening into each cylinder's port and burns through a port film, the crank
     // follows the starter's torque line and is caught on combustion (no 200 rpm pin, no 0.8 s
@@ -74,7 +76,13 @@ fn natural_breathing_is_unchanged() {
     // Linux one. A macOS pin not yet recorded fails with the value to record, so a Mac re-pins
     // natively and a Linux build is needed only for the Linux pin. Pins: (run, Linux, macOS).
     let runs: [(&str, u64, Option<u64>); 3] = [
-        ("GUFB/roms/A9L.bin", 0x495a7b69693eda4a, None),
+        // Named (N1, na-breathing.md): every run moves. The three engines breathe through the
+        // intake of their engine file (throttle bore, idle valve and closed plate from the ROMs'
+        // own flows, filter, pumping with the pressure-ratio term) and their idle valves pass by
+        // `[plant] isc_flow`: idle manifold 27 to 29 kPa (22 to 25 before), near ambient on the
+        // 50 % dyno step at 2500 rpm. Were A9L 0x495a7b69693eda4a, ANY1
+        // 0xe2fa9af2212371c2, VET1 0x8e2c343aced9ecbd.
+        ("GUFB/roms/A9L.bin", 0x84cfcbdc72b07eb4, None),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -83,8 +91,8 @@ fn natural_breathing_is_unchanged() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0xe2fa9af2212371c2, None),
-        ("50a1cbf8/roms/VET1.BIN", 0x8e2c343aced9ecbd, None),
+        ("58665f2f/roms/ANY1.bin", 0xc078fac657e1fd89, None),
+        ("50a1cbf8/roms/VET1.BIN", 0x0b0e101fde87f3f1, None),
     ];
     let mut got = Vec::new();
     for (rel, linux, macos) in runs {

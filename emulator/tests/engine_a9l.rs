@@ -344,9 +344,18 @@ fn lugging_in_top_gear_stalls() {
     run(&mut cpu, &mut e, 3.0);
     e.ctl.gear = 1;
     e.ctl.throttle = 0.2;
-    run(&mut cpu, &mut e, 4.0);
+    // Named (N1, na-breathing.md): to walking pace, then fifth. It was 4 s at this throttle, which
+    // the legacy divider's throttle made about 10 mph; the 60 mm throttle's 20 % pulls the car to
+    // 25 mph in that time, where fifth is 600 rpm and the engine keeps running.
+    for _ in 0..60 {
+        if e.state.mph >= 8.0 {
+            break;
+        }
+        run(&mut cpu, &mut e, 0.1);
+    }
+    assert!((8.0..12.0).contains(&e.state.mph), "walking pace: {:.1} mph", e.state.mph);
     e.ctl.throttle = 0.0;
-    e.ctl.gear = 5; // straight into fifth at about 10 mph
+    e.ctl.gear = 5; // straight into fifth at walking pace
     run(&mut cpu, &mut e, 6.0);
     assert!(e.state.stalled && e.mode() == EngineMode::Off, "stalled at {:.0} RPM, {:.1} mph", e.state.rpm, e.state.mph);
 }
@@ -436,6 +445,18 @@ fn open_loop_lambda_matches_lambse() {
             }
             let r = common::readings(&cpu);
             eprintln!("{temp} °C {rpm} RPM throttle {throttle}: λ {:.3} Lambse {:.3}, mean ratio {ratio:.4}", e.state.lambda[0], r.lambse1);
+            // Named (N1, na-breathing.md): with the engine breathing at wide open as a real one
+            // (95 kPa at 5000 rpm, where the legacy divider gave 73), the fuel the module asks at
+            // -7 °C and 5000 rpm (Lambse 0.57 on 770 kg/h of air: 25.7 g/s) is past what eight
+            // injectors pass held open (8 x 2.475 = 19.8 g/s). The engine then gets the injectors'
+            // whole flow, leaner than asked: checked as that, not as the module's mixture.
+            let all_open = e.fuelled_cylinders() as f64 * e.cfg.injector_gps;
+            let asked = e.state.cyl_air_kgh / 3.6 / (e.cfg.stoich * r.lambse1);
+            if asked > all_open {
+                assert!(temp < 0.0 && rpm == 5000.0, "{temp} °C {rpm} RPM: asked {asked:.1} g/s of {all_open:.1}");
+                assert!(ratio > 1.0 && (e.state.fuel_gps / all_open - 1.0).abs() < 0.03, "{temp} °C {rpm} RPM: {:.2} g/s delivered, the injectors pass {all_open:.2} held open", e.state.fuel_gps);
+                continue;
+            }
             assert!((ratio - 1.0).abs() < 0.02, "{temp} °C {rpm} RPM: mean λ / Lambse {ratio:.4}");
         }
     }

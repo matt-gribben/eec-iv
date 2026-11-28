@@ -7,7 +7,7 @@ start
 wait 3
 gear 1
 throttle 20
-wait 4
+wait until mph >= 8 timeout 10  # walking pace, whatever the engine pulls (N1: a real throttle is past it in 4 s)
 throttle 0
 gear 5
 wait until stalled timeout 10

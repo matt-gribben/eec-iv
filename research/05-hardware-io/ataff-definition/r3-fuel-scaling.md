@@ -320,6 +320,9 @@ Plant points the runs show, for R5 to decide and label (none is a constant to tu
   passes about 0.63 of the air RUTH's TP air table expects. RUTH's load-based open-loop threshold
   (0.75, 1:3316) is then never reached; open loop at wide open comes from the TP threshold 1:36C0
   alone. This is the throttle law and `tp_wot` stand-in of the plant, not a fuel value.
+  **Closed 2026-11-27 (step N1, emulator/docs/plans/na-breathing.md section 6):** on the physical
+  intake the same run reads 99.0 and 97.3 kPa, loads of 0.83 and 0.81, a barometric learn of
+  0xEF27 = 29.89 inHg, and R60 bit 7 set (the 0.75 threshold is reached).
 
 ## 8. The 15 entries left UNKNOWN by R2
 

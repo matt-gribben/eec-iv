@@ -1,4 +1,4 @@
-//! Mean-value breathing components for charged engines (boost plan D3, D4; research
+//! Mean-value breathing components (boost plan D3, D4; plan na-breathing.md; research
 //! `docs/plans/evidence/boost/model.md` §5, §7).
 //!
 //! Control volumes are isothermal (E02 §8, E07 §2.1). Restrictions sit between two volumes, so no
@@ -8,8 +8,9 @@
 //! pivoting. Fixed work, no tolerance loops, the same libm calls each time: the same inputs give the
 //! same bits (engine-physics §4.6).
 //!
-//! Naturally aspirated engines do not use this module: their breathing is the legacy divider in
-//! `engine.rs` until engine-physics EP3 moves them onto these components.
+//! A naturally aspirated engine breathes through [`Passthrough`] on its engine file's
+//! `[induction]`; a charged one through [`Roots`] or [`Turbo`] on its `[boost]`. Only an engine file
+//! with neither falls back to the PLACEHOLDER divider in `engine.rs`.
 
 /// Air and exhaust gas properties. INFERENCE (standard values; model.md §4).
 pub mod gas {
@@ -166,10 +167,10 @@ pub fn solve<const N: usize>(mut a: [[f64; N]; N], mut b: [f64; N]) -> [f64; N] 
 }
 
 /// The intake with no compressor: air filter, the filter-box volume (where the MAF sits), the
-/// throttle and idle valve, the manifold volume, the cylinders and an exhaust restriction. The
-/// charged engines' breathing with the compressor or blower taken out (D8's idle rule compares it
-/// with the legacy divider); B2 and B3 add the blower and the turbo between the filter and the
-/// throttle.
+/// throttle and idle valve, the manifold volume, the cylinders and an exhaust restriction. A
+/// naturally aspirated engine's breathing (`[induction]`), and the charged engines' with the
+/// compressor or blower taken out; B2 and B3 add the blower and the turbo between the filter and
+/// the throttle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Passthrough {
     /// Volumes, m³: filter box and duct (`af`), manifold (`im`).

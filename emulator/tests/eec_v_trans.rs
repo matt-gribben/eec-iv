@@ -78,8 +78,8 @@ fn sample(s: &mut Session) -> Sample {
     Sample { gear, range: gb.range.name(), rpm: e.state.rpm, out_rpm: gb.output_rpm, oss, mph: e.state.mph, vss, tcc, lock: gb.lock, slip: e.state.rpm - gb.turbine_rpm }
 }
 
-/// FTE1 drives its car from rest: idling free in P, then OD at 45 % throttle for 45 s and 18 %
-/// for 90 s. It commands 1st to 4th
+/// FTE1 drives its car from rest: idling free in P, then OD at 45 % throttle to 58 mph and 7 %
+/// for the rest of 135 s. It commands 1st to 4th
 /// in order, the plant follows its solenoids, each upshift drops the engine speed, its output
 /// shaft and road speed words agree with the plant's, and in 4th at light throttle it applies the
 /// converter clutch fully (duty 0x8000) and the slip goes to nothing. P1000 is its only code.
@@ -89,9 +89,16 @@ fn fte1_drives_through_its_gears_and_locks_its_converter() {
     // A free key start (fte1-start-and-pump-v4r.md: it catches and idles), then OD and away.
     routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 40\nlever OD\nwait 2\nthrottle 45\n");
     let mut seen: Vec<Sample> = Vec::new();
-    for t in 0..135 {
-        if t == 45 {
-            routine(&mut s, "throttle 18\n");
+    // Named (N1, na-breathing.md): the pull is 45 % throttle to 58 mph and the cruise 7 %. It
+    // was 45 % for 45 s and then 18 %, which the legacy divider's throttle made about 60 mph
+    // and a 39 kPa cruise; through the 65 mm throttle the same openings take the car to 104 mph
+    // and cruise it at 66 kPa and 101 mph, outside the purge flow monitor's 30 to 70 mph and
+    // its load window (0x1333..0x399A), so the monitor never ran (0x14AE = 0).
+    let mut cruising = false;
+    for _ in 0..135 {
+        if !cruising && seen.last().is_some_and(|x: &Sample| x.mph >= 58.0) {
+            routine(&mut s, "throttle 7\n");
+            cruising = true;
         }
         s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
         seen.push(sample(&mut s));
