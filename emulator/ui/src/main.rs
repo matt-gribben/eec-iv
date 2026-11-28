@@ -23,6 +23,7 @@ mod controls;
 #[cfg(test)]
 mod copy_lint;
 mod gates;
+mod engine_bay;
 mod gauge;
 mod glossary;
 mod instruments;

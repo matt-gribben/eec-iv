@@ -110,6 +110,10 @@ struct Snap {
     key_gates: [Result<(), &'static str>; 4],
     /// The start-phase strip: the reading and the history since the ECU last powered up.
     phase: Option<StripModel>,
+    /// The Engine bay: the cylinders, sensors and parts with their states; `None` without an
+    /// engine profile (its tab is then disabled with the gate's reason).
+    bay: Option<crate::engine_bay::Bay>,
+    bay_gate: Result<(), &'static str>,
 }
 
 struct EngineSnap {
@@ -261,6 +265,9 @@ impl Instruments {
             _ => None,
         };
         let blend = self.table.and_then(|t| if let Sel::Defined(i) = t { definition.as_ref()?.tables.get(i) } else { None }).and_then(|t| m.blend_line(t.addr));
+        // Gate: CONSUMERS[engine] "ui Engine bay".
+        let bay_gate = m.gate(Control::VehicleEngine);
+        let bay = bay_gate.ok().and_then(|_| crate::engine_bay::model(m, module.as_ref()));
         Some(Snap {
             has_rom: cpu.is_some(),
             banked: m.banked(),
@@ -306,8 +313,22 @@ impl Instruments {
             key_gates: crate::key_switch::POSITIONS.map(|(p, _)| app.key_gate(p)),
             // Gate: CONSUMERS[phase] "ui phase strip" (Estimated without it).
             phase: crate::phase_strip::of(m),
+            bay,
+            bay_gate,
         })
     }
+}
+
+/// The Engine bay tab: the bay as high as the window allows, centred.
+fn render_bay(s: &Snap, window: &Window) -> Stateful<Div> {
+    let t = theme::tok();
+    let vp = window.viewport_size();
+    let h = (f32::from(vp.height) - INS_TABS_H - 24.0).max(200.0).min((f32::from(vp.width) - 24.0) / crate::engine_bay::ASPECT);
+    let body = match &s.bay {
+        Some(bay) => crate::engine_bay::render(bay, h, t),
+        None => div(),
+    };
+    h_flex().id("engine-bay").size_full().justify_center().items_center().child(body)
 }
 
 /// The Copy button of a table's or curve's header: its lookup details to the clipboard.
@@ -368,6 +389,12 @@ impl Render for Instruments {
         if dash_off && self.tab == 0 {
             self.tab = 1;
         }
+        // Gate: CONSUMERS[engine] "ui Engine bay": without an engine profile the tab is disabled.
+        let bay_tip = snap.as_ref().filter(|s| s.has_rom).and_then(|s| s.bay_gate.err());
+        let bay_off = bay_tip.is_some();
+        if bay_off && self.tab == 3 {
+            self.tab = 1;
+        }
         let tabs = TabBar::new("instrument-tabs")
             .underline()
             .xsmall()
@@ -379,7 +406,8 @@ impl Render for Instruments {
             }))
             .child(Tab::new().label("Dashboard").disabled(dash_off).tooltip(theme::tip(glossary::with("ins.Dashboard", dash_tip.unwrap_or("")))))
             .child(Tab::new().label("Tables").tooltip(theme::gloss("ins.Tables")))
-            .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")));
+            .child(Tab::new().label("Curves").tooltip(theme::gloss("ins.Curves")))
+            .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))));
         // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
         let transport = snap.as_ref().map(|s| {
             h_flex()
@@ -428,7 +456,8 @@ impl Render for Instruments {
             Some(s) => match self.tab {
                 0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
-                _ => self.render_curves(&s, cx).into_any_element(),
+                2 => self.render_curves(&s, cx).into_any_element(),
+                _ => render_bay(&s, window).into_any_element(),
             },
         };
         self.reveal = false;

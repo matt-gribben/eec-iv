@@ -2680,6 +2680,39 @@ fn ruth_runs_on_its_engine_in_the_ui() {
     }
 }
 
+/// The Engine bay from a running engine (RUTH on its Duratec): six cylinders in two banks,
+/// each with its place in the engine file's firing order (1-4-2-5-3-6), lit after its spark while
+/// the engine runs, knock unmodelled; one exhaust oxygen sensor a bank, the cam sensor (the
+/// profile drives one), no MAP sensor (a MAF engine).
+#[test]
+fn the_engine_bay_shows_a_running_engine() {
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    let slice = m.states_per_second() / 50;
+    for _ in 0..(8 * 50) {
+        m.run(slice, u64::MAX, || false);
+    }
+    let bay = crate::engine_bay::model(&m, m.readings().as_ref()).expect("an engine profile");
+    assert_eq!((bay.cyls.len(), bay.banks, bay.plant), (6, 2, true));
+    let order: Vec<u8> = { let mut c = bay.cyls.clone(); c.sort_by_key(|c| c.order); c.iter().map(|c| c.num).collect() };
+    assert_eq!(order, [1, 4, 2, 5, 3, 6]);
+    assert!(bay.cyls.iter().all(|c| c.knock.is_none() && c.adv.is_some()), "{:?}", bay.cyls);
+    assert!(bay.cyls.iter().any(|c| c.glow > 0.5), "the latest to fire is lit: {:?}", bay.cyls.iter().map(|c| c.glow).collect::<Vec<_>>());
+    let labels: Vec<&str> = bay.parts.iter().map(|p| p.label).collect();
+    assert_eq!(labels.iter().filter(|l| **l == "Exhaust oxygen").count(), 2);
+    assert!(labels.contains(&"Cam sensor") && !labels.contains(&"MAP sensor"), "{labels:?}");
+    assert!(bay.parts.iter().any(|p| p.label == "Crank sensor" && p.lit && p.state.ends_with("rpm")));
+}
+
 /// RUTH R8: the stoichiometric ratio from a calibration word. RUTH's `scalar.stoich` is 1:34C4
 /// (14991 x 1/1024, r3-fuel-scaling.md), not a fixed value like GUFB's, so the Dashboard's Target
 /// AFR and the λ tables' AFR view read it from the image (`ScalarEntry::value_in`).

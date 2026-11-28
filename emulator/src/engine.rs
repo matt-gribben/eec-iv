@@ -1675,6 +1675,13 @@ impl EngineSim {
         self.cfg.ledger.engine()
     }
 
+    /// Each cylinder's latest spark (index = cylinder number - 1): the machine state it fired at
+    /// and its advance, degrees BTDC; `None` until the cylinder fires. Read-only, for the views
+    /// that show the firing (the UI's engine bay).
+    pub fn cylinder_sparks(&self) -> &[Option<(u64, f64)>] {
+        &self.cyl_spark
+    }
+
     /// The cylinders the injector signals fuel: the sum of `[plant] injector_cylinders`, or one
     /// per injector signal without the key.
     pub fn fuelled_cylinders(&self) -> usize {

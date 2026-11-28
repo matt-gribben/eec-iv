@@ -791,6 +791,25 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/src/phase.rs (OpenLoopReason::Other)
     ("reason.Other", "Other\nAnother closed-loop test holds the loop open, or the flag waits for the ECU's next pass."),
     // emulator/ui/src/panels/engine.rs
+    ("ins.Engine bay", "Engine bay\nThe front of the car from above: hover a cylinder or a part for its state now."),
+    ("bay.Cylinder", "Cylinder\nLights at its spark and fades over one engine cycle; red while it knocks."),
+    ("bay.Radiator", "Radiator\nCools the coolant once the thermostat opens."),
+    ("bay.Thermostat", "Thermostat\nOpens the coolant's way to the radiator as the engine warms."),
+    ("bay.Coolant sensor", "Engine coolant temperature sensor\nThe engine's coolant, and what the ECU reads from it."),
+    ("bay.Air filter", "Air filter\nThe air the engine draws."),
+    ("bay.Intake air sensor", "Intake air temperature sensor\nThe inlet air, and what the ECU reads from it."),
+    ("bay.Mass air flow", "Mass air flow sensor\nThe air through the meter."),
+    ("bay.Throttle", "Throttle\nThe plate's opening."),
+    ("bay.Idle valve", "Idle air control valve\nThe air past the closed throttle, by the ECU's duty."),
+    ("bay.MAP sensor", "Manifold absolute pressure sensor\nThe pressure in the intake manifold."),
+    ("bay.Crank sensor", "Crankshaft position sensor\nThe crank's teeth, read as engine speed and position."),
+    ("bay.Cam sensor", "Camshaft position sensor\nTells the ECU which turn of the crank is cylinder 1's firing."),
+    ("bay.Ignition", "Ignition\nThe spark advance the coils last fired at."),
+    ("bay.EGR valve", "Exhaust gas recirculation valve\nThe ECU's command to return exhaust to the intake."),
+    ("bay.Boost valve", "Boost control solenoid\nThe ECU's duty on the charger's boost control."),
+    ("bay.Exhaust oxygen", "Exhaust oxygen sensor\nIts voltage, and the bank's air-fuel ratio as lambda."),
+    ("bay.Battery", "Battery\nThe supply voltage."),
+    ("bay.ECU", "Engine control unit\nWhether it has power."),
     ("dash.GEAR", "Gear\nN neutral, 1-5; clutch engagement while it slips."),
     // 09-calibrations/GUFB/ledger.toml (ram.pw_total)
     ("dash.Injector PW", "Injector pulse width\nThe ECU's injector on-time."),
@@ -1576,6 +1595,7 @@ mod tests {
         ("Instruments", "Dashboard", "ins.Dashboard"),
         ("Instruments", "Tables", "ins.Tables"),
         ("Instruments", "Curves", "ins.Curves"),
+        ("Instruments", "Engine bay", "ins.Engine bay"),
         ("Instruments", "GEAR, Clutch", "dash.GEAR"),
         ("Instruments", "Injector PW", "dash.Injector PW"),
         ("Instruments", "MAF", "dash.MAF"),
@@ -1647,6 +1667,7 @@ mod tests {
         add("isc", &mut crate::phase_strip::ISC_MODES.iter().map(|n| n.to_string()));
         add("ecu", &mut ECU_LAMPS.iter().map(|l| l.0.to_string()));
         add("lamp", &mut crate::instruments::DASH_LAMPS.iter().map(|s| s.to_string()));
+        add("bay", &mut crate::engine_bay::PARTS.iter().chain(&["Cylinder"]).map(|s| s.to_string()));
         add("codes", &mut crate::panels::periph::CODE_CLASSES.iter().map(|s| s.to_string()));
         add("ign", &mut eec_emu::engine::IgnitionChoice::ALL.iter().map(|&c| crate::controls::ignition_label(c)));
         let (a, b) = readouts(None, None);
