@@ -2639,6 +2639,12 @@ impl MachineProfile {
             x.captures = self.captures.iter().map(|&c| crate::bus65::Capture::new(c)).collect();
             x.scp = self.scp.map(|p| Box::new(crate::scp::Controller::new(p)));
         }
+        self.fill_power_on_ram(cpu);
+    }
+
+    /// Writes `power_on_ram`: what RAM holds at the first power-up, on a newly built machine
+    /// (at load, and on a reset, which rebuilds the machine).
+    pub fn fill_power_on_ram(&self, cpu: &mut Cpu) {
         for (r, v) in &self.power_on_ram {
             for a in r.clone() {
                 cpu.bus.mem[a as usize] = *v;

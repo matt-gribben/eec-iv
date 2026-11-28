@@ -880,6 +880,10 @@ impl Session {
 
     fn reset(&mut self) -> Response {
         let mut cpu = crate::machine_with_layout(&self.img().bytes, self.img().layout.as_ref())?;
+        // The new machine's RAM is a first power-up's, as at load (`[machine] power_on_ram`).
+        if let Some(l) = &self.img().ledger {
+            l.machine.fill_power_on_ram(&mut cpu);
+        }
         let st = &mut self.loaded.as_mut().ok_or(NO_IMAGE)?.state;
         // A reset rebuilds the machine, not its crystal.
         cpu.bus.periph.states_per_second = st.cpu.states_per_second();
@@ -894,6 +898,10 @@ impl Session {
             x.hlos.writes_stopped = old.hlos.writes_stopped;
             // The bus controller and the nodes on its bus are the machine's too.
             x.scp = old.scp.as_deref().map(|c| Box::new(c.rebuilt()));
+            // So are its device select registers and its frequency captures (rebuilt with no
+            // edges, as at load).
+            x.device_select = old.device_select.clone();
+            x.captures = old.captures.iter().map(|c| crate::bus65::Capture::new(c.spec)).collect();
         }
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);

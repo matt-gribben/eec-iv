@@ -67,6 +67,27 @@ not traced). The thermostat change is not the cause (the same run with 89 / 100 
 same air to 0.1 kg/h). The test now waits 160 s. Idle vacuum 19.7 inHg: RUTH no longer needs
 the 1 inHg allowance (left item 5); the other engines were not rechecked for it.
 
+**The adaptive tables are keep-alive memory; a reset refills them (FACT, code and runs of
+2026-11-28).** With the fuel scaling right, three tests that pass a key cycle or a reset failed:
+`ruth_obd::mode_04_clears_the_stored_codes` and two `ruth_pats` starts stalled, and
+`route_c_is_the_ledger_route_and_d_is_selectable` was under 600 rpm. In each the trim word 0x0890
+read 0x0080 (-50 %: the cells at 0) and the engine leaned out from lambda 1.0 to 1.6 in 4 s and
+stalled. Before the fuel scaling the same half trim was hidden by fuel that read 1.43 rich.
+Two causes, both host models, not the ROM:
+
+- Key cycle: the ledger's KAM range 0x0800-0x0AFF left out the adaptive tables 0x0B00-0x0BAB, so
+  key-off zeroed them while their sum 0x0874 (inside the range) stayed 0x5600. RUTH checks the
+  tables against the sum only when the KAM-lost flag R58 bit 7 is set (0:99F7-0:99FA calls
+  0:9D05), and the signatures in 0x0800-0x0AFF were kept, so it never refilled them: no board
+  gives that state. `[profile] kam` is now 0x0800-0x0BFF (INFERENCE: the strategy treats the
+  tables as kept with the signature pages; the boot clears nothing in 0x0800-0x0CFF and 0x0C00 up
+  is the device window; 0x0BAC-0x0BFF not traced).
+- Reset: the session's reset rebuilt the machine with all RAM 0 and without the ledger's
+  `captures` and `device_select`, so the cells were 0 under a sum of 0 (the first-power-up case
+  `power_on_ram` answers) and the road-speed capture was gone. The reset now fills
+  `power_on_ram` and keeps both device lists, as a load does (generic; test
+  `ruth::a_reset_rebuilds_ruths_machine_as_at_load`).
+
 ## 2. Displacement: the CONFLICT is settled for 2543 / 2544 cm3
 
 - Workshop manual: 2543 cm3 up to 99.75 MY (FACT). Calculation: 2543.7 cm3.

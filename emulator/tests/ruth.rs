@@ -182,6 +182,24 @@ fn ruth_reads_road_speed_and_cuts_fuel_on_the_overrun() {
     assert!(!st.stalled() && st.num("rpm") > 700.0 && (0.9..1.1).contains(&st.lambda()), "{:?}", st.0);
 }
 
+/// A reset rebuilds the machine as a load builds it: RAM as at a first power-up (`[machine]
+/// power_on_ram`, so RUTH fills its own adaptive tables 0x0B00-0x0BAB, r3-fuel-scaling.md section
+/// 5) and the ledger's frequency capture (road speed at 0x0C18). Without them a reset left the
+/// cells at 0 under a sum of 0, a -50 % trim, and the engine stalled lean (r5-engine-vehicle.md,
+/// after the merge).
+#[test]
+fn a_reset_rebuilds_ruths_machine_as_at_load() {
+    let Some(mut s) = ruth() else { return };
+    let x = |s: &Session| (s.cpu().unwrap().bus.peek8(0x0B00), s.cpu().unwrap().bus.peek8(0x0BAB), s.cpu().unwrap().bus.x65.as_deref().unwrap().captures.len());
+    assert_eq!(x(&s), (0xFF, 0xFF, 1), "as loaded");
+    s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
+    assert_eq!(s.cpu().unwrap().bus.peek8(0x0B00), 0x80, "RUTH filled its tables");
+    s.execute(Command::Reset).unwrap();
+    assert_eq!(x(&s), (0xFF, 0xFF, 1), "as a reset rebuilt it");
+    s.execute(Command::Run(RunLength::Seconds(2.0))).unwrap();
+    assert_eq!((s.cpu().unwrap().bus.peek8(0x0B00), s.cpu().unwrap().bus.peek16(0x0890)), (0x80, 0x0100), "filled again: no trim");
+}
+
 /// RUTH full build R1 (ruth-full-build.md): RUTH driven through its range on the engine plant (a
 /// -7 °C start and warm-up at 10x, hot idle, a dyno sweep 1500-6500 rpm to wide-open throttle
 /// with overrun, the rev limit free in neutral, a drive through four gears and a brake to rest),
