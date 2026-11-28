@@ -344,19 +344,24 @@ impl Session {
     pub(super) fn dcl_run(&mut self, req: DclRequest) -> Result<DclDone, DclError> {
         let st = self.st_mut();
         let l = st.link.as_mut().expect("checked by the caller");
-        if let Some(r) = l.start(&mut st.cpu, req) {
+        if let Some(r) = l.begin(&mut st.cpu, req, false) {
+            l.done = None;
             return r;
         }
         self.advance(RunLimit { task_done: true, ..RunLimit::default() });
         let l = self.st_mut().link.as_mut().expect("still attached");
-        // The run ends only when the task has (a load or detach inside it cannot happen here).
-        l.done.take().expect("the run ends with the task")
+        // The run ends when the task does, or when the module powers on again inside it (which
+        // ends the exchange: the module restarted).
+        l.done.take().unwrap_or(Err(DclError::ModuleRestarted))
     }
 
     /// DCL commands run the machine (or power it on again), so they are refused while the module
     /// is unpowered (build plan D10). `dcl_detach` and `dcl_frames` run nothing.
     pub(super) fn dcl_powered(&self, what: &str) -> Result<(), String> {
-        check(self.st().power.module_on(), || format!("{what}: the ECU is unpowered"))
+        check(self.st().power.module_on(), || format!("{what}: the ECU is unpowered"))?;
+        // One exchange at a time on the link: a scan-tool job's (a streaming live list goes on
+        // until scan_stop).
+        check(self.st().link.as_ref().is_none_or(|l| l.task.is_none()), || format!("{what}: the scan tool's request is under way (send scan_stop first)"))
     }
 
     /// The machine's state count, to tell whether a failed DCL step ran it.

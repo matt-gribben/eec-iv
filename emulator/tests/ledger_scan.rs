@@ -73,3 +73,23 @@ fn scan_refusals_name_the_field() {
         Err(r) => assert!(r.problems.iter().any(|p| p.field.starts_with("scan")), "{r}"),
     }
 }
+
+/// `[self_test.link]` (§4.14): RUTH's read, and one refusal per rule.
+#[test]
+fn self_test_link_reads_and_refuses() {
+    let t = ruth();
+    let l = parse(t).unwrap_or_else(|e| panic!("{e}"));
+    let s = l.profile.self_test_link.as_ref().unwrap();
+    assert_eq!((s.koeo.as_slice(), s.koer.as_slice(), s.results.as_slice(), s.started, s.deadline_s), (&[0x31, 0x81][..], &[0x31, 0x82][..], &[0x33][..], 0, 120.0));
+    for (text, field, reason) in [
+        (edit(t, "results = { v = [51],", "results = { v = [115],"), "self_test.link.results", "a request mode, 1 to 63"),
+        (edit(t, "koeo    = { v = [49, 129],", "koeo    = { v = [2, 129],"), "self_test.link.koeo", "not in [scan] physical"),
+        (edit(t, "started = { v = 0,", "started = { v = 256,"), "self_test.link.started", "a byte"),
+        (edit(t, "deadline_s = { v = 120,", "deadline_s = { v = 0,"), "self_test.link.deadline_s", "above 0 and at most 600"),
+    ] {
+        refused(&text, field, reason);
+    }
+    let at = t.find("\nstarted = ").unwrap();
+    let end = at + 1 + t[at + 1..].find('\n').unwrap();
+    refused(&format!("{}{}", &t[..at], &t[end..]), "self_test.link.started", "missing");
+}

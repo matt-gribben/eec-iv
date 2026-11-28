@@ -61,9 +61,10 @@ pub enum ScpPlan {
     /// A request as the user wrote it, listened to for `wait` states.
     Raw { request: Request, wait: u64 },
     /// A self-test on the bus (`[self_test.link]`): the module's node read from its answer to
-    /// PID 00, the test started with `start` sent to it, then `results` asked every `poll` states
-    /// until the module answers it (results mode + 0x40) or `deadline` states pass.
-    SelfTest { start: Vec<u8>, results: Vec<u8>, poll: u64, deadline: u64 },
+    /// PID 00, the test started with `start` sent to it (a negative answer ending in `started`
+    /// means it started, ending in anything else refused), then `results` asked every `poll`
+    /// states until the module answers it (results mode + 0x40) or `deadline` states pass.
+    SelfTest { start: Vec<u8>, results: Vec<u8>, started: u8, poll: u64, deadline: u64 },
 }
 
 /// Where a self-test is.
@@ -275,7 +276,7 @@ impl ScpReader {
                     self.finished = Some(Err(ScpFail::NoMap));
                     return;
                 }
-                return self.begin_pids(c, mode, &pids, repeat);
+                return self.begin_pids(c, mode, &pids);
             };
             let bytes = &a.data()[skip..skip + 4];
             self.offered.extend(supported(map + 1, bytes).into_iter().filter(|p| p % 0x20 != 0));
@@ -287,7 +288,7 @@ impl ScpReader {
                 }
                 return;
             }
-            return self.begin_pids(c, mode, &pids, repeat);
+            return self.begin_pids(c, mode, &pids);
         }
         let pid = self.to_read[self.next];
         match answers.iter().find(|s| s.data().len() > skip && s.data()[0] == head && s.data()[1] == pid) {
@@ -312,7 +313,7 @@ impl ScpReader {
 
     /// A self-test request answered (or P2 passed).
     fn test_answered(&mut self, c: &mut Controller, answers: Vec<Sent>) {
-        let ScpPlan::SelfTest { start, results, poll, deadline } = self.plan.clone() else { unreachable!() };
+        let ScpPlan::SelfTest { start, results, started, poll, deadline } = self.plan.clone() else { unreachable!() };
         match self.step {
             TestStep::Node => {
                 let Some(a) = answers.iter().find(|s| s.data().starts_with(&[0x41, 0x00])) else {
@@ -333,8 +334,8 @@ impl ScpReader {
                 };
                 let d = a.data().to_vec();
                 // A negative-response frame (0x7F, the mode, its arguments) ends in its status:
-                // 00 started, anything else refused.
-                if d.first() == Some(&0x7F) && d.last().is_some_and(|&b| b != 0) {
+                // the ledger's `started`, or a refusal.
+                if d.first() == Some(&0x7F) && d.last().is_some_and(|&b| b != started) {
                     self.finished = Some(Err(ScpFail::Refused(d)));
                     return;
                 }
@@ -343,7 +344,8 @@ impl ScpReader {
                 self.phase = Phase::Paused { until: c.now() + poll };
             }
             TestStep::Results => {
-                let head = results.first().map(|m| m + 0x40);
+                // The ledger keeps a request mode below 0x40.
+                let head = results.first().map(|m| m.wrapping_add(0x40));
                 let frames: Vec<Sent> = answers.into_iter().filter(|s| s.data().first() == head.as_ref()).collect();
                 if !frames.is_empty() {
                     self.finished = Some(Ok(ScpDone::SelfTest { node: self.node.unwrap_or(0), started: self.started.clone(), frames }));
@@ -368,15 +370,14 @@ impl ScpReader {
         }
     }
 
-    fn begin_pids(&mut self, c: &mut Controller, mode: u8, pids: &[u8], repeat: bool) {
+    fn begin_pids(&mut self, c: &mut Controller, mode: u8, pids: &[u8]) {
         self.map = None;
         self.to_read = if pids.is_empty() { self.offered.clone() } else { pids.iter().copied().filter(|p| self.offered.contains(p)).collect() };
         self.to_read.truncate(MAX_LIVE_PIDS);
         if self.to_read.is_empty() {
+            // Nothing the module offers to read, repeating or not: the list ends.
             self.passes += 1;
-            if !repeat {
-                self.finished = Some(Ok(ScpDone::Live));
-            }
+            self.finished = Some(Ok(ScpDone::Live));
             return;
         }
         self.next = 0;

@@ -20,6 +20,23 @@ fn run_builtin(file: &str) {
     assert!(run.passed > 0, "{file} checks something");
 }
 
+/// A built-in routine on A9L that finishes with exactly the lines `failed` failing.
+fn run_builtin_failing(file: &str, failed: &[usize]) {
+    let Some(rom) = common::a9l_image() else { return };
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
+    let mut host = BenchHost::new(machine_with_rom(&rom).unwrap(), common::engine());
+    let run = host.run(routine::parse(text).unwrap(), 900.0);
+    let lines: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+    assert_eq!((run.status, lines.as_slice()), (RunStatus::Finished, failed), "{file}");
+}
+
+/// The scan tool (scan-tool SC7): A9L has no DCL or SCP link, so no link offers codes; L3 `scan
+/// connect` fails with that, L4 `scan read codes` and L5 `scan disconnect` with no tool on.
+#[test]
+fn scan_codes() {
+    run_builtin_failing("scan-codes.routine", &[3, 4, 5]);
+}
+
 #[test]
 fn cold_start() {
     run_builtin("cold-start.routine");
@@ -167,7 +184,7 @@ fn edis_los_on_edis() {
 fn every_builtin_is_tested() {
     let src = include_str!("routines_a9l.rs");
     for (file, _) in routine::BUILTIN {
-        assert!(src.contains(&format!("run_builtin(\"{file}\")")), "{file} has no test");
+        assert!(src.contains(&format!("run_builtin(\"{file}\")")) || src.contains(&format!("run_builtin_failing(\"{file}\"")), "{file} has no test");
     }
 }
 

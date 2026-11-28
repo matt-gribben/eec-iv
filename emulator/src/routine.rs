@@ -832,8 +832,7 @@ enum Pending {
     Scan { deadline: f64 },
 }
 
-/// Longest a routine waits for a scan-tool job, seconds (RUTH's engine-running self-test takes
-/// 80 s: r3-obd-runs.md run 8).
+/// Longest a routine waits for a scan-tool job, seconds.
 pub const SCAN_STEP_TIMEOUT_S: f64 = 150.0;
 
 /// What a routine logs, and ends with, when it needs the engine and the vehicle is not Engine.

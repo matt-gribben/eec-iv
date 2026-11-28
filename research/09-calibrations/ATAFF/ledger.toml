@@ -13506,6 +13506,8 @@ mil                 = "signal.mil"
 koeo    = { v = [49, 129], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md run 7: physical 31 81 with the engine stopped answered 7F 31 81 00 00 00 and the engine-off test ran (0x13B0 = 0x0B, 0x138C = 2); with the engine idling 7F 31 81 00 00 22, refused; RUTH's mode 0x31 handler 0:5539 (r3-obd-selftest.md section 5)" }
 koer    = { v = [49, 130], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md run 8: physical 31 82 idling warm answered 7F 31 82 00 00 00 and the engine-running test ran, results ready 79.7 s after the request" }
 results = { v = [51], label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md runs 7 and 8: 33 and the routine (33 81, 33 82) answer 73 and the on-demand codes, three a frame, once ready; before, and on a second read, 7F 33 .. 22" }
+started = { v = 0, label = "FACT", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md runs 7 and 8: the start answered 7F 31 81 00 00 00 (and 7F 31 82 00 00 00) when the test ran, and 7F 31 81 00 00 22 when it was refused (engine idling, run 7; or in the first four seconds, 0x138C = 0, 0:4A28)" }
+deadline_s = { v = 120, label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r3-obd-runs.md run 8: the engine-running test's results were ready 79.7 s after the request (the engine-off test's sooner, run 7); INFERENCE that 120 s covers both with room, until the test's own time limit is traced in the mode 0x31 handler 0:5539" }
 
 [bench]
 fpm            = "signal.fpm"

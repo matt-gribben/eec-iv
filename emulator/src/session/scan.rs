@@ -581,10 +581,7 @@ impl Session {
         let since = self.st().cpu.states;
         let restarts = self.st().power_ons;
         let st = self.st_mut();
-        let l = st.link.as_mut().expect("attached");
-        if let Some(r) = l.start(&mut st.cpu, req) {
-            l.done = Some(r);
-        }
+        st.link.as_mut().expect("attached").begin(&mut st.cpu, req, false);
         self.scan.job = Some(Job::Dcl { op, since, restarts });
     }
 
@@ -628,17 +625,13 @@ impl Session {
 
     /// Ends the job under way with no result (the DCL host drops the plans it had queued).
     fn scan_stop(&mut self) {
+        self.scan.drop_job();
         if let Some(st) = self.loaded.as_mut().map(|l| &mut l.state) {
             if let Some(l) = st.link.as_mut() {
-                if l.task.take().is_some() {
-                    l.client.host.drop_plans();
-                }
-                l.done = None;
-                l.repeat = false;
+                l.stop_task();
             }
             st.scp_reader = None;
         }
-        self.scan.job = None;
     }
 
     /// The PID file the ledger's `[scan]` names, read once.
@@ -689,12 +682,7 @@ impl Session {
                 }
                 let rows: Vec<Vec<u8>> = listed.chunks(p.row_limit.max(1)).take(16).map(<[u8]>::to_vec).collect();
                 let st = self.st_mut();
-                let l = st.link.as_mut().expect("connected");
-                l.repeat = repeat;
-                l.latest = None;
-                if let Some(r) = l.start(&mut st.cpu, DclRequest::PidValues(rows)) {
-                    l.done = Some(r);
-                }
+                st.link.as_mut().expect("connected").begin(&mut st.cpu, DclRequest::PidValues(rows), repeat);
                 self.scan.job = Some(Job::DclLive { since, restarts });
             }
             LinkKind::SelfTest => return Err(ScanError::NotOffered(ScanOp::Live, ScanRefusal::FlashCodesOnly)),
@@ -750,11 +738,7 @@ impl Session {
                     _ => DclRequest::Command(Token::new(p.clear.expect("offered with clear"), 1), 0),
                 };
                 let st = self.st_mut();
-                let l = st.link.as_mut().expect("connected");
-                l.repeat = false;
-                if let Some(r) = l.start(&mut st.cpu, req) {
-                    l.done = Some(r);
-                }
+                st.link.as_mut().expect("connected").begin(&mut st.cpu, req, false);
                 self.scan.job = Some(Job::DclOp { op, since, restarts });
             }
             LinkKind::SelfTest => return Err(ScanError::NotOffered(op, ScanRefusal::FlashCodesOnly)),
@@ -787,7 +771,10 @@ impl Session {
             LinkKind::Scp => {
                 let link = self.img().profile().and_then(|p| p.self_test_link.clone()).ok_or(ScanError::NotOffered(op, ScanRefusal::NoSelfTest))?;
                 let start = if kind == SelfTestKind::Koeo { link.koeo } else { link.koer };
-                let plan = ScpPlan::SelfTest { start, results: link.results, poll: sps, deadline: 120 * sps };
+                // A tool asks for the results once a second until they come, or the ledger's
+                // deadline passes.
+                let deadline = (link.deadline_s * sps as f64) as u64;
+                let plan = ScpPlan::SelfTest { start, results: link.results, started: link.started, poll: sps, deadline };
                 let st = self.st_mut();
                 let c = st.cpu.bus.x65.as_deref_mut().and_then(|x| x.scp.as_deref_mut()).ok_or(ScanError::NoLink(LinkKind::Scp))?;
                 st.scp_reader = Some(ScpReader::start(plan, c, sps).map_err(|e| scp_fail(&e))?);
@@ -797,11 +784,7 @@ impl Session {
                 let p = self.img().profile().and_then(|p| p.dcl.clone()).expect("offered with the profile");
                 let req = self.dcl_self_test_request(&p, None, dcl::Numberless::Hold).map_err(|_| ScanError::SelfTestBlocked)?;
                 let st = self.st_mut();
-                let l = st.link.as_mut().expect("connected");
-                l.repeat = false;
-                if let Some(r) = l.start(&mut st.cpu, req) {
-                    l.done = Some(r);
-                }
+                st.link.as_mut().expect("connected").begin(&mut st.cpu, req, false);
                 self.scan.job = Some(Job::DclOp { op, since, restarts });
             }
             LinkKind::SelfTest => unreachable!("refused above"),
@@ -926,7 +909,8 @@ impl Session {
                 }
             }
             &Job::Live { since, restarts } => {
-                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Idle };
+                // The reader goes when the module powers on again (the runtime's after_power).
+                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Failed(ScanError::Ended(self.scan_ended(restarts).unwrap_or(EndReason::Restart))) };
                 match r.finished() {
                     None => {
                         if let Some(why) = self.scan_ended(restarts) {
@@ -941,7 +925,8 @@ impl Session {
                 }
             }
             &Job::Reader { op, class, since, restarts } => {
-                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Idle };
+                // The reader goes when the module powers on again (the runtime's after_power).
+                let Some(r) = self.st().scp_reader.as_ref() else { return ScanState::Failed(ScanError::Ended(self.scan_ended(restarts).unwrap_or(EndReason::Restart))) };
                 match r.finished() {
                     None => {
                         if let Some(why) = self.scan_ended(restarts) {
@@ -964,7 +949,12 @@ impl Session {
                     }
                     Some(Ok(ScpDone::Frames { answers, .. })) => match op {
                         ScanOp::Clear if answers.iter().any(|a| a.data().first() == Some(&0x44)) => ScanState::Done(ScanResult::Cleared),
-                        ScanOp::Clear => ScanState::Failed(ScanError::NoAnswer),
+                        // A negative answer to mode 04 (7F 04 code, J1979 §6.4) is the module's
+                        // refusal, kept as it came.
+                        ScanOp::Clear => match answers.iter().find(|a| a.data().first() == Some(&0x7F) && a.data().get(1) == Some(&0x04)) {
+                            Some(a) => ScanState::Failed(ScanError::Refused(a.data().to_vec())),
+                            None => ScanState::Failed(ScanError::NoAnswer),
+                        },
                         _ => {
                             // Three codes a frame, two bytes each, zero filled (J1979 Tables 39 and 77).
                             let head = if class == CodeClass::Stored { 0x43 } else { 0x47 };
@@ -1063,7 +1053,7 @@ fn scp_fail(e: &ScpFail) -> ScanError {
 // ------------------------------------------------------------------------------ JSON (bench)
 
 /// Longest a `scan_*` command runs the machine for its job, emulated seconds, and its default
-/// (RUTH's engine-running self-test took 80 s, r3-obd-runs.md run 8).
+/// (above a self-test's results deadline, `[self_test.link] deadline_s`, whose cap is 600 s).
 pub const SCAN_CMD_MAX_S: f64 = 600.0;
 pub const SCAN_CMD_DEFAULT_S: f64 = 150.0;
 /// A repeating live list's default run.

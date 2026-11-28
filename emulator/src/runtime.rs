@@ -315,10 +315,33 @@ impl DclLink {
         Dcl { row_limit: self.row_limit, ..Dcl::new() }
     }
 
+    /// Starts `req` in place of anything under way, `repeat`ing it or not: the one way an exchange
+    /// starts, so no earlier request's repeat or result carries over. Returns the result when the
+    /// request ends at once (it is also kept in `done`); otherwise the task runs with the machine.
+    pub fn begin(&mut self, cpu: &mut Cpu, req: DclRequest, repeat: bool) -> Option<Result<DclDone, DclError>> {
+        self.stop_task();
+        self.repeat = repeat;
+        let r = self.start(cpu, req);
+        if let Some(r) = &r {
+            self.done = Some(r.clone());
+        }
+        r
+    }
+
+    /// Ends the exchange under way, if any: its plans dropped, no repeat, no result.
+    pub fn stop_task(&mut self) {
+        if self.task.take().is_some() {
+            self.client.host.drop_plans();
+        }
+        self.repeat = false;
+        self.done = None;
+        self.latest = None;
+    }
+
     /// Starts `req` (its entry, the host serviced, its first test), as [`Dcl::block_on`] does
     /// before its first step. Returns the result when the request ends at once; otherwise the
     /// task runs with the machine.
-    pub fn start(&mut self, cpu: &mut Cpu, req: DclRequest) -> Option<Result<DclDone, DclError>> {
+    fn start(&mut self, cpu: &mut Cpu, req: DclRequest) -> Option<Result<DclDone, DclError>> {
         self.done = None;
         let mut t = DclTask::new(req);
         if let Some(r) = t.start(&mut self.client, cpu) {
@@ -541,13 +564,16 @@ pub fn after_power(st: &mut Runtime) {
     st.outputs = OutputHistory::after_power(p.hso_fired);
     st.sto = StoTrack::default();
     st.cursor.clear();
-    // The DCL host starts again with the module: it drops what the CART queued before.
+    // The DCL host starts again with the module: it drops what the CART queued before, and a
+    // tool's exchange under way ends (the module it was talking to restarted).
     if let Some(l) = &mut st.link {
         if let Some(c) = st.cpu.bus.cart_mut() {
             c.host_take_events();
         }
+        l.stop_task();
         l.client = l.fresh_client();
     }
+    st.scp_reader = None;
     apply_inputs(st);
 }
 

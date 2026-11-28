@@ -151,6 +151,12 @@ impl Session {
         // A scan job belongs to the run it started in: the restored machine never ran it (its DCL
         // exchange, if any, is the snapshot's own).
         self.scan.drop_job();
+        // Nor does the restored machine run one (its link's exchange, its bus reader).
+        let st = self.st_mut();
+        if let Some(l) = st.link.as_mut() {
+            l.stop_task();
+        }
+        st.scp_reader = None;
         // The snapshot's PATS route was laid for the key then; lay it for the key now.
         self.lay_pats_route();
         Ok(map([("name", name.into()), ("time_s", self.now_s().into()), ("edits", self.st().edits.len().into())]))

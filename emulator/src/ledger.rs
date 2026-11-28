@@ -1925,14 +1925,21 @@ pub struct CodeRefs {
     pub own: Vec<(String, Option<crate::codes::CodeText>)>,
 }
 
-/// A self-test on the bus (`[self_test.link]`, §4.14; RUTH full build R10): the physical
-/// requests that start the engine-off and engine-running tests, and the one that reads the
-/// results. The node they go to is the module's own, read from its answers.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A self-test on the bus (`[self_test.link]`, §4.14): the physical requests that start the
+/// engine-off and engine-running tests, and the one that reads the results. The node they go to
+/// is the module's own, read from its answers.
+#[derive(Clone, Debug, PartialEq)]
 pub struct SelfTestLink {
     pub koeo: Vec<u8>,
     pub koer: Vec<u8>,
     pub results: Vec<u8>,
+    /// The last byte of the module's answer to a start when the test started; any other last
+    /// byte of a negative answer (0x7F) is a refusal.
+    pub started: u8,
+    /// How long after the start the results may take, seconds.
+    pub deadline_s: f64,
+    /// The `[self_test.link]` line, for checks against `[scan]`.
+    pub line: usize,
 }
 
 /// What a scan tool may ask on the machine's bus (`[scan]`, §4.20; scan-tool plan SC3).
@@ -6885,6 +6892,14 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
+        // The self-test's requests are physical modes the strategy answers.
+        if let (Some(l), Some(sc)) = (&st_link, &scan) {
+            for (key, req) in [("koeo", &l.koeo), ("koer", &l.koer), ("results", &l.results)] {
+                if !sc.physical.contains(&req[0]) {
+                    self.add(format!("self_test.link.{key}"), l.line, format!("mode {:#04x} is not in [scan] physical", req[0]));
+                }
+            }
+        }
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link };
         let codes = self.codes_section();
         Some(StrategyLedger {
@@ -6927,18 +6942,22 @@ impl<'t> Walker<'t> {
         self.field(path, t, line, key, false).and_then(|f| f.v)
     }
 
-    /// `[self_test.link]` (§4.14, R10): `koeo`, `koer` and `results`, each the request's data
-    /// bytes (1 to 7) with its run.
+    /// `[self_test.link]` (§4.14): `koeo`, `koer` and `results`, each the request's data bytes
+    /// (1 to 7, a mode below 0x40 first) with its run; `started`, the start answer's last byte
+    /// when the test started; `deadline_s`, how long the results may take.
     fn self_test_link(&mut self, t: &Table, line: usize) -> Option<SelfTestLink> {
-        self.keys("self_test.link", t, &["koeo", "koer", "results"], false);
+        self.keys("self_test.link", t, &["koeo", "koer", "results", "started", "deadline_s"], false);
         let bytes = |w: &mut Walker, key: &str| -> Option<Vec<u8>> {
             match w.field_v("self_test.link", t, line, key) {
                 Some(Value::Array(a)) if (1..=7).contains(&a.len()) => {
                     let v: Option<Vec<u8>> = a.iter().map(|x| x.as_int().filter(|b| (0..=255).contains(b)).map(|b| b as u8)).collect();
-                    if v.is_none() {
-                        w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "each byte is 0 to 255");
+                    match v {
+                        None => w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "each byte is 0 to 255"),
+                        // A request mode is below 0x40: its answer is the mode + 0x40 (J1979 §6.1).
+                        Some(ref b) if !(1..0x40).contains(&b[0]) => w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "the first byte is a request mode, 1 to 63"),
+                        Some(_) => {}
                     }
-                    v
+                    v.filter(|b| (1..0x40).contains(&b[0]))
                 }
                 Some(_) => {
                     w.add(format!("self_test.link.{key}"), line_of(t, key).unwrap_or(line), "a request of 1 to 7 bytes");
@@ -6951,7 +6970,29 @@ impl<'t> Walker<'t> {
             }
         };
         let (koeo, koer, results) = (bytes(self, "koeo"), bytes(self, "koer"), bytes(self, "results"));
-        Some(SelfTestLink { koeo: koeo?, koer: koer?, results: results? })
+        let started = match self.field_v("self_test.link", t, line, "started") {
+            Some(Value::Int(b)) if (0..=255).contains(&b) => Some(b as u8),
+            Some(_) => {
+                self.add("self_test.link.started", line_of(t, "started").unwrap_or(line), "a byte, 0 to 255");
+                None
+            }
+            None => {
+                self.add("self_test.link.started", line, "missing (FACT or INFERENCE)");
+                None
+            }
+        };
+        let deadline_s = match self.field_v("self_test.link", t, line, "deadline_s").and_then(|v| v.as_f64()) {
+            Some(x) if x > 0.0 && x <= 600.0 => Some(x),
+            Some(_) => {
+                self.add("self_test.link.deadline_s", line_of(t, "deadline_s").unwrap_or(line), "seconds, above 0 and at most 600");
+                None
+            }
+            None => {
+                self.add("self_test.link.deadline_s", line, "missing (FACT or INFERENCE): seconds");
+                None
+            }
+        };
+        Some(SelfTestLink { koeo: koeo?, koer: koer?, results: results?, started: started?, deadline_s: deadline_s?, line })
     }
 
     /// `[codes]` (§4.23): the code families the strategy's descriptions come from, in look-up

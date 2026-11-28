@@ -59,8 +59,19 @@ fn ruths_engine_off_test_from_the_tool() {
     // Too early: RUTH refuses with its own answer (0x138C is 0 for the first four seconds,
     // 0:4A28; r3-obd-runs.md run 7 gives the refusal's form).
     assert_eq!(self_test(&mut s, SelfTestKind::Koeo), ScanState::Failed(ScanError::Refused(vec![0x7F, 0x31, 0x81, 0x00, 0x00, 0x22])));
-    run(&mut s, 5.0);
-    let ScanState::Done(ScanResult::SelfTest { codes }) = self_test(&mut s, SelfTestKind::Koeo) else { panic!("{:?}", s.scan_state()) };
+    // A tool asks again, a second apart, until the module starts the test.
+    let mut tries = 0;
+    let codes = loop {
+        match self_test(&mut s, SelfTestKind::Koeo) {
+            ScanState::Done(ScanResult::SelfTest { codes }) => break codes,
+            ScanState::Failed(ScanError::Refused(_)) if tries < 30 => {
+                tries += 1;
+                run(&mut s, 1.0);
+            }
+            st => panic!("after {tries} tries: {st:?}"),
+        }
+    };
+    assert!(tries > 0, "refused at first, then started");
     let n = s.cpu().unwrap().bus.peek8(ON_DEMAND_COUNT);
     assert_eq!(codes.len(), usize::from(n), "as many codes as RUTH counted: {codes:?}");
     assert!(codes.iter().all(|c| c.text.is_some()), "every code described: {codes:?}");
