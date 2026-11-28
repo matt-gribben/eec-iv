@@ -526,3 +526,147 @@ fn fte1_starts_on_combustion_from_the_key() {
         }
     }
 }
+
+// ------------------------------------------------------------------------------------- RUTH V5a
+// EEC-V build plan V5a (after the RUTH full build): RUTH (ATAFF, 1997 Mondeo 2.5 V6) on its own
+// engine. Addresses are RUTH's (test data, from research/05-hardware-io/ataff-definition/
+// r2-spark.md and trace-3.md, and r3-ebc-pats.md).
+
+const RUTH: &str = "ATAFF/roms/RUTH.bin";
+
+fn ruth() -> Option<Session> {
+    let rom = common::required(RUTH)?;
+    let mut s = Session::with_registry(common::library().clone());
+    s.execute(Command::Load { path: "RUTH.bin".into(), image: rom, layout: None }).unwrap();
+    Some(s)
+}
+
+/// RUTH warm on the dyno: held at `rpm` (no hold with `None`: its own idle) with the throttle at
+/// `throttle` percent and the rollers at 60 mph (the radiator's air, as a chassis dyno's fan
+/// gives it), `settle` seconds after the throttle is set.
+fn ruth_on_the_dyno(rpm: Option<f64>, throttle: f64, settle: f64) -> Option<Session> {
+    let mut s = ruth()?;
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let hold = rpm.map_or(String::new(), |r| format!("hold {r}\nrollers 60\n"));
+    let text = format!("ambient 20\nwarmup 1\nengine-temp 88\n{hold}start\nwait 3\nthrottle {throttle}\nwait {settle}\n");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text(text), max_seconds: Some(settle + 30.0) }).unwrap();
+    assert_eq!(run.get("status").and_then(Value::as_str), Some("finished"), "{run:?}");
+    Some(s)
+}
+
+/// RUTH's (commanded, fired) advance, degrees BTDC: the commanded word 0x121E in 1/4 degree
+/// (r2-spark.md section 2.1, 0:2F56-0:3048) and the advance the plant's stage fired. Also whether
+/// the stage took the SAW as multi-spark.
+fn ruth_spark(s: &mut Session) -> (f64, f64, bool) {
+    let st = s.execute(Command::Engine(Default::default())).unwrap();
+    let ign = st.get("ignition").unwrap();
+    assert_eq!(ign.get("synced"), Some(&Value::Bool(true)), "{ign:?}");
+    assert_eq!(ign.get("los"), Some(&Value::Bool(false)), "{ign:?}");
+    let fired = ign.get("fired_adv").and_then(Value::as_f64).expect("a firing");
+    let msd = ign.get("msd").and_then(Value::as_bool).unwrap_or(false);
+    (word(s, 0x121E) as f64 / 4.0, fired, msd)
+}
+
+/// RUTH's three spark sums, 1/128 degree: the base sum [Rd2+10], the borderline sum [Rd2+14] and
+/// the torque term [Rd2+26]; the final spark is the lowest (8:6183-61A9; r2-spark.md section 2.1).
+fn ruth_sums(s: &Session) -> (i16, i16, i16) {
+    (word(s, 0x0290), word(s, 0x0294), word(s, 0x02A6))
+}
+
+/// V5.3 P1: RUTH fires the spark it commands, within 0.4 degree after the decode offset (RUTH's
+/// SAW is 1540 - 6.4 us a count, the stage reads 1536: r2-spark.md section 2.2, plan delta 85),
+/// across its own idle (in the multi-spark band below 1250 rpm, where its SAW carries 2048 us more
+/// and the stage takes it as multi-spark, `[plant.ignition] msd_max_rpm` 1250) and a dyno sweep
+/// from light load, where the base sum wins, to wide open, where the borderline sum does.
+#[test]
+fn ruth_fires_the_spark_it_commands() {
+    let mut winners = std::collections::BTreeSet::new();
+    let Some(mut s) = ruth_on_the_dyno(None, 0.0, 10.0) else { return };
+    let (cmd, fired, msd) = ruth_spark(&mut s);
+    assert!(msd, "its idle is in the multi-spark band: {:?}", s.execute(Command::Engine(Default::default())));
+    assert!((fired - (cmd - DECODE_OFFSET)).abs() <= 0.4, "idle: commanded {cmd}, fired {fired}");
+    for (rpm, throttle) in [(1500.0, 4.0), (2500.0, 6.0), (3000.0, 8.0), (2000.0, 20.0), (3000.0, 40.0), (2500.0, 60.0), (4000.0, 30.0), (2500.0, 100.0)] {
+        let Some(mut s) = ruth_on_the_dyno(Some(rpm), throttle, 10.0) else { return };
+        let (cmd, fired, msd) = ruth_spark(&mut s);
+        assert!(!msd, "{rpm} rpm: above the band");
+        assert!((fired - (cmd - DECODE_OFFSET)).abs() <= 0.4, "{rpm} rpm {throttle} %: commanded {cmd}, fired {fired}");
+        let (base, border, torque) = ruth_sums(&s);
+        winners.insert(if base <= border && base <= torque { "base" } else if border <= torque { "borderline" } else { "torque" });
+    }
+    assert!(winners.contains("base") && winners.contains("borderline"), "both sums win somewhere in the sweep: {winners:?}");
+}
+
+/// V5.3 P2: RUTH's spark follows its base spark tables, as a tuner sees it. At 2500 rpm and 6 %
+/// throttle the base sum wins (light load: the borderline sum stands about 23 degrees above it).
+/// The base spark is 1:426A blended with 1:42CD by its barometric pressure (fn 1:4260 of 0x089B,
+/// 8:5F7D-5FA8; trace-3.md), both 11 x 9 signed bytes of 0.5 degree in bank 1, so both are made
+/// flat at the same value (the blend's weight then drops out): 32 counts, then 36, then 32 again,
+/// each a calibration edit held 3 s. The commanded and the fired advance at 36 stand 2 degrees
+/// above the mean of the two at 32. Read at steady state: 180 s on the rollers first, and the
+/// module's coolant and air bytes (Rc5, Rc6, its spark adders' inputs) within a count at the first
+/// and last sample.
+#[test]
+fn ruth_spark_follows_its_table() {
+    let Some(mut s) = ruth_on_the_dyno(Some(2500.0), 6.0, 180.0) else { return };
+    let temps = |s: &Session| {
+        let b = &s.cpu().unwrap().bus;
+        (b.peek8(0xC5), b.peek8(0xC6))
+    };
+    let settled = temps(&s);
+    let seen = s.cursor().unwrap().tables();
+    for a in [0x426A, 0x42CD] {
+        let t = seen.iter().find(|(x, h)| *x == a && h.bank == Some(1)).map(|(_, h)| *h).unwrap_or_else(|| panic!("1:{a:04X} looked up"));
+        assert_eq!(t.ncols, 11, "1:{a:04X}");
+    }
+    let flat = |s: &mut Session, counts: u8| {
+        for a in [0x426A, 0x42CD] {
+            s.execute(Command::PokeCal { addr: eec_emu::addr::Addr::banked(1, a), bytes: vec![counts; 99] }).unwrap();
+        }
+        s.execute(Command::Run(eec_emu::session::RunLength::Seconds(3.0))).unwrap();
+        let (mut cmd, mut fired) = (0.0, 0.0);
+        for _ in 0..5 {
+            s.execute(Command::Run(eec_emu::session::RunLength::Seconds(0.2))).unwrap();
+            let (base, border, torque) = ruth_sums(s);
+            assert!(base < border && base < torque, "the base sum wins at {counts}: {base} {border} {torque}");
+            let (c, f, _) = ruth_spark(s);
+            (cmd, fired) = (cmd + c / 5.0, fired + f / 5.0);
+        }
+        (cmd, fired)
+    };
+    let (cmd0, fired0) = flat(&mut s, 32);
+    let (cmd1, fired1) = flat(&mut s, 36);
+    let (cmd2, fired2) = flat(&mut s, 32);
+    let (dc, df) = (cmd1 - (cmd0 + cmd2) / 2.0, fired1 - (fired0 + fired2) / 2.0);
+    // Held to a count (2 degF): the air byte can sit at a count's edge (45 to 44 in one run, the
+    // bracket exact at 27, 29, 27 degrees).
+    let (now, was) = (temps(&s), settled);
+    assert!(now.0.abs_diff(was.0) <= 1 && now.1.abs_diff(was.1) <= 1, "the module's coolant and air bytes (Rc5, Rc6) held through the bracket: {was:?} -> {now:?}");
+    assert!((dc - 2.0).abs() <= 0.3, "commanded {cmd0} -> {cmd1} -> {cmd2}: {dc}");
+    assert!((df - 2.0).abs() <= 0.4, "fired {fired0} -> {fired1} -> {fired2}: {df}");
+}
+
+/// V5.4: RUTH starts and idles with its immobiliser satisfied. Its ledger's PATS route is
+/// `switch` (r3-ebc-pats.md; owner, 2026-11-27): PATS mapped out of the tune as a tuner would,
+/// 1:2067 (PATS enable) 01 to 00 and the balance word at 1:9FFF, so no transponder query runs.
+/// The PATS state 0x08F4 reads 1 (authorised, or PATS off: 0:47DF), the immobilised flag R60 bit
+/// 3 stays clear, the engine idles 30 s on its own fuel, and no code is stored (P1260 or U1451
+/// would follow an immobilised or silent PATS, 0:4867-48AF).
+#[test]
+fn ruth_starts_with_pats_satisfied() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let info = s.execute(Command::Info).unwrap();
+    let pats = info.get("pats").expect("pats");
+    assert_eq!(pats.get("route").and_then(Value::as_str), Some("switch"), "{pats:?}");
+    let patched: Vec<String> = match pats.get("patches") {
+        Some(Value::List(p)) => p.iter().filter_map(|x| x.get("addr").and_then(Value::as_str).map(str::to_string)).collect(),
+        _ => Vec::new(),
+    };
+    assert!(patched.iter().any(|a| a == "1:0x2067"), "the enable byte mapped out: {patched:?}");
+    let run = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nexpect running\nexpect not stalled\nexpect rpm 600..1000\n".into()), max_seconds: Some(60.0) }).unwrap();
+    assert_eq!((run.get("status").and_then(Value::as_str), run.get("failed").and_then(Value::as_i64)), (Some("finished"), Some(0)), "{run:?}");
+    let b = &s.cpu().unwrap().bus;
+    assert_eq!((b.peek8(0x08F4), b.peek8(0x0060) & 0x08), (1, 0), "PATS state authorised or off, not immobilised");
+    let codes = s.execute(Command::StoredCodes).unwrap();
+    assert_eq!(codes.get("codes"), Some(&Value::List(Vec::new())), "{codes:?}");
+}

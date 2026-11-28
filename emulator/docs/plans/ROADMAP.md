@@ -122,7 +122,9 @@ Everything below is on `main`, except where marked.
    - the engine constants move out of the code into definition files (AGENTS.md rule 2).
 4. **EEC-V V4,** on the data-driven engines boost leaves. Then the **RUTH full build**: run-based
    tracing, the complete engine profile, and a comparison with the Cosworth 2.9 24v. Then **V5:**
-   RUTH as a full profile in the UI. BOB waits for a dump.
+   RUTH as a full profile in the UI. BOB waits for a dump. **RUTH full build R1-R8 and V5a done
+   2026-11-28** (`ruth-full-build.md`; V5a's numbered macOS shots wait for a Mac run); its
+   follow-ups R9-R13 are scheduled there.
    - **RUTH on a BOB engine** (`ruth-on-bob.md`, owner 2026-11-28): run RUTH on the Cosworth
      2.9 24v BOB engine as real swaps have, reproduce how badly it runs, trace why, then work out
      the tune (B0-B7). The end goal of the RUTH work. Order with R7 and R8: owner to decide.

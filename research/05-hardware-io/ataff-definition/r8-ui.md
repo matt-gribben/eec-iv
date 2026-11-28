@@ -42,3 +42,13 @@ after-start phase once running.
   read `--`, RUTH having no STO (its test is on the bus, R10).
 - **Gauges refused for the strategy**: MAP and the boost solenoid (a MAF engine, no boost), drawn
   disabled with their reasons; SEQUENTIAL (no fuel-sync flag traced, R4b).
+
+## 4. V5a shots (build plan V5a)
+
+Taken the same day with the Linux harness in both themes and read: RUTH's identity card (strategy
+ATAFF; vehicle "Mondeo Mk2 2.5 V6 (Duratec 25), manual (Europe, Genk-built 1996)"; Definition,
+Dashboard, Key cycle, Engine, PATS and OBD ticked; Self-test, DCL and HLOS `--`, each with its
+reason), a 10 s run on the State tab (no watchdog reset, no illegal opcode; the expander, LSI
+model and HLOS rows live), and the Vehicle tab with the engine running (as section 1). The build
+plan's shot numbers 142-144 were taken by the boost shots since, and the macOS evidence harness
+does not build on Linux, so RUTH's numbered evidence set waits for a Mac run.

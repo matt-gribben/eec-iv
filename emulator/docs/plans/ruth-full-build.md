@@ -105,7 +105,8 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   scalar's value read from the image (`ScalarEntry::value_in`: RUTH's stoichiometric word, so
   Target AFR shows); the tachometer's red line from a cut speed in rpm and the dial past it (RUTH
   7000 on an 8000 rpm dial). Read and left: FMEM 40 is R7C bit 6, the barometric default after a
-  KAM loss (8:265B, 8:3326). Next: V5a.
+  KAM loss (8:265B, 8:3326). Next: V5a, done the same day (build plan V5a: V5.3 and V5.4 in
+  `tests/eec_v_plant.rs`).
 - **R7 done (2026-11-28).** `tests/ruth.rs` (the plan's `engine_ruth.rs` and `ledger_ruth.rs` in
   one file) and `tests/ruth_obd.rs`: starts, idles and closes the loop on both banks; the readings
   against RAM; the phases (power-up, prime, key-on, crank, after-start, closed loop:

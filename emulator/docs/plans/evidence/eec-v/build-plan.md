@@ -2729,6 +2729,21 @@ Built on `eecv-v4` (2026-11-26), on Fable's design advice:
 
 ### V5a. RUTH (ATAFF), the Mondeo target
 
+- **Done 2026-11-28** (branch `claude/affectionate-albattani-xd77hv`, after the RUTH full build
+  R1-R8, `ruth-full-build.md`). The profile is in RUTH's ledger with the engine file
+  `ford-duratec-2.5-24v-v6.toml`. Tests in `tests/eec_v_plant.rs`:
+  `ruth_fires_the_spark_it_commands` (V5.3 P1: within 0.4 degree after the decode offset from its
+  idle in the multi-spark band, which the stage models up to `msd_max_rpm` 1250, to wide open;
+  the base sum and the borderline sum each win in the sweep), `ruth_spark_follows_its_table`
+  (V5.3 P2: both base spark tables 1:426A and 1:42CD flat 32, 36, 32 counts at 2500 rpm and 6 %,
+  where the base sum wins: commanded and fired move 2 degrees), `ruth_starts_with_pats_satisfied`
+  (V5.4: the ledger's `switch` route, PATS state 1, not immobilised, idles 30 s, no code). Shots:
+  the identity card, a 10 s run on State and the Vehicle tab running, both themes, from the Linux
+  harness (`research/05-hardware-io/ataff-definition/r8-ui.md`); numbers 142-144 were taken by the
+  boost shots since, and the macOS evidence harness (`ui/src/shots.rs`, Metal only) does not build
+  here, so RUTH's numbered evidence set waits for a Mac run (next free numbers from 149).
+- The paragraphs below are the plan as written before the RUTH full build.
+
 - **Goal.** The Mondeo target as far as the public image, V5-R and `ataff-def` allow.
 - **Already true.** V5.1: RUTH's checksum sums to 0 (`tests/eec_v.rs:3`, padded 256 KB, order
   [0, 1, 8, 9]). V5.2: RUTH passes the V2 verdict in V2h (its oracle rows from V2-R).
