@@ -1,0 +1,42 @@
+# RUTH on a BOB engine: reproduce the real-world swap, explain it, then tune it
+
+Written 2026-11-28 from the owner's goal: **run RUTH (the 1997 Mondeo 2.5 V6 EEC-V module, strategy
+ATAFF) on the Scorpio Cosworth 2.9 24v BOB engine, as people have tried in real life, and see how
+it runs.** In real life it runs badly. The end goal is to work out how to tune RUTH, or a similar
+ECU, for the BOA / BOB engine. The starting point is the R6 section "RUTH and the Cosworth 2.9 24v
+(BOA/BOB)" in `research/05-hardware-io/ataff-definition/README.md`: what fits, what the tune must
+change at the addresses R1-R5 traced, the hardware, and what the simulator lacks.
+
+AGENTS.md binds every step. Two rules carry most weight here:
+- **Simulation rule 1:** the tune is the subject of the test, so calibration edits are allowed as
+  a tuner's change followed by the module being seen to follow it. Nothing else writes the
+  module's memory, and no plant input is held to quieten a symptom.
+- **Research rule 4:** when RUTH runs badly on the BOB engine, the cause is found in the ROM and
+  the runs before anything changes. The plant is not tuned until it agrees.
+
+No step names RUTH or BOB in production code: the engine, vehicle and the choice of strategy are
+data and user configuration.
+
+| Step | What | Done when |
+|---|---|---|
+| B0 | **Real-world evidence.** Gather what people report from fitting a Mondeo / Duratec (or other EEC-V or EEC-IV) module to a Cosworth 2.9 24v: the symptoms (idle, cold start, part throttle, WOT, codes, fuel trims), what was fitted (gearbox, injectors, MAF, crank wheel and sensor, coil pack), and what helped. Each report cited and labelled. | A note with the reports; the symptoms the simulation must reproduce, each with its source; owner reviewed |
+| B1 | **The crank wheel.** Settle the CONFLICT of R6: the Mondeo manual puts the 36-1 gap at 90 degrees BTDC, an EDIS-6 wheel at 60. Find what RUTH's internal stage expects (documents, a scope trace from a running Mondeo, the stage's behaviour in the ROM where it shows), and make the wheel and gap engine or hardware data the plant reads, not an EDIS-variant constant. | The gap RUTH expects labelled with its evidence; the plant's stage reads the wheel from data; RUTH on its own Duratec unchanged in its tests |
+| B2 | **The BOB engine and the car.** A BOB engine file from the BOA file plus BOB's documented changes (variable-resonance intake, EGR, cam chains, heads; S-FS24V, S-WSM-BOB), each value sourced or a labelled PLACEHOLDER. A Scorpio vehicle file with the gearbox the real swaps used (B0). The parts fitted in the swap (injectors, MAF meter, coil pack) as hardware data. | The files load; `tests/defs_files.rs` names them; every value labelled |
+| B3 | **A strategy on a chosen engine and vehicle** (generic). A session (and the UI, routines, eec-bench through the one runtime layer) runs a loaded strategy's plant on an engine and a vehicle file the user names, in place of the ledger's links; or the build loader (`definitions/builds/`, engine-physics §6.6) finished to the same end. | RUTH runs on the BOB engine file through the session with no RUTH or BOB name in the code; every other strategy unchanged |
+| B4 | **Stock RUTH on the BOB engine.** The runs a real owner and a dyno operator would make: cold and hot starts, warm-up, idle, part throttle, a drive through the gears, wide open on the dyno to the rev limit, a key cycle. Each reading as a datalogger takes it (load, trims, adaptive cells, spark, lambda, injector duty, codes, rev limit). | The symptoms of B0 reproduced, or the difference from them stated with its cause; a mismatch report against RUTH on its own Duratec |
+| B5 | **Why it runs badly.** Each symptom traced through the ROM to its cause (the standard air charge 1:3004 and the load-indexed tables, injector duty, the rev limits, the spark tables against the Cosworth's burn, the IMRC and EGR monitors, adaptive limits, the crank wheel), FACT / INFERENCE / UNKNOWN as the research rule asks. | Every B4 symptom has a traced cause or is listed UNKNOWN with the trace that would settle it |
+| B6 | **The tune.** Calibration edits, one cause at a time, each followed by the same runs: the module is seen to follow the edit, and the symptom goes or is explained. A tune written as data a tuner applies (the edits with their reasons), not as code. | RUTH on the BOB engine starts, idles, closes the loop with trims near the middle, pulls cleanly to the BOB's own rev limit, and sets no code the engine does not deserve; the tune recorded with every edit's evidence |
+| B7 | **Other ECUs on BOA / BOB.** The same method for the other candidates: T4J1 or ANY1 on the BOA (`definitions/builds/t4j1-on-boa.toml`, `research/05-hardware-io/edis-native/ANY1-vs-BOA.md`), other EEC-V V6 modules if their images arrive. | A comparison of what each needs, from runs |
+
+## Inputs the owner may have
+
+- The real-world attempts: forum threads or notes from people who fitted a Mondeo or similar
+  module to a BOA or BOB, and what they saw (B0).
+- The gearbox those cars used: the Scorpio 24v is automatic only (A4LDE), and RUTH's calibration
+  is a manual with its automatic code switched off (B2).
+- A scope trace of a running Mondeo's crank signal against its spark, or a Mondeo wiring diagram
+  (B1, and the connector map R6 lists as UNKNOWN).
+
+## Status
+
+- 2026-11-28: written. Not started. Order with the RUTH full build's R7 and R8: owner to decide.

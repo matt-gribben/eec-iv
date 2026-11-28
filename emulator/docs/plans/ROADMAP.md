@@ -123,6 +123,9 @@ Everything below is on `main`, except where marked.
 4. **EEC-V V4,** on the data-driven engines boost leaves. Then the **RUTH full build**: run-based
    tracing, the complete engine profile, and a comparison with the Cosworth 2.9 24v. Then **V5:**
    RUTH as a full profile in the UI. BOB waits for a dump.
+   - **RUTH on a BOB engine** (`ruth-on-bob.md`, owner 2026-11-28): run RUTH on the Cosworth
+     2.9 24v BOB engine as real swaps have, reproduce how badly it runs, trace why, then work out
+     the tune (B0-B7). The end goal of the RUTH work. Order with R7 and R8: owner to decide.
 5. **Emissions-test routines** (`emissions-cycles.md` E1-E6).
 6. **Then:**
    - the faults build (`faults.md`);
