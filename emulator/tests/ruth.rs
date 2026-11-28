@@ -146,6 +146,42 @@ fn ruth_starts_idles_and_closes_the_loop() {
     assert!((0.97..1.03).contains(&mean) && lambda.iter().all(|l| (0.95..1.05).contains(l)), "closed loop: lambda {lambda:?}");
 }
 
+/// RUTH full build R5 (research r5-engine-vehicle.md section 5): RUTH reads the car's road speed
+/// from the device at 0x0C18 (8000 pulses a mile, 1:524A, on the Mondeo file), its speed byte
+/// 0x1019 is mph x 2, and on a coast-down in gear with the throttle closed it cuts the fuel (Rc3
+/// bit 7, r3-closed-loop.md section 6) until the engine is down to 1050 rpm (1:348A), then fuels
+/// again and keeps running. A real overrun: third gear from 45 mph, nothing held.
+#[test]
+fn ruth_reads_road_speed_and_cuts_fuel_on_the_overrun() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let run = |s: &mut Session, text: &str, max: f64| {
+        let r = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(max) }).unwrap();
+        assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{text}: {r:?}");
+    };
+    let ram = |s: &Session, a: u16| s.cpu().unwrap().bus.peek8(a);
+    run(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 70\n", 120.0);
+    assert_eq!(ram(&s, 0x1019), 0, "at rest");
+    run(&mut s, "gear 1\nthrottle 30 over 1\nwait until mph >= 15 timeout 20\ngear 2\nwait until mph >= 30 timeout 20\ngear 3\nwait until mph >= 45 timeout 20\nthrottle 20\nwait 3\n", 120.0);
+    let st = Status::of(&mut s);
+    let (mph, byte) = (st.num("mph"), ram(&s, 0x1019) as f64);
+    assert!(mph > 40.0 && (byte / 2.0 - mph).abs() < 2.0, "the speed byte {byte} is mph x 2 at {mph:.1} mph");
+    // Engine speed over road speed in third gear: the ROM's own point for it is 80 (1:78D6).
+    assert!((78..=83).contains(&ram(&s, 0x100F)), "rpm per mph in third: {}", ram(&s, 0x100F));
+    assert_eq!(ram(&s, 0x00C3) & 0x80, 0, "fuelling under load");
+    // The overrun: the cut comes within 2 s of the throttle closing and holds the fuel off.
+    run(&mut s, "throttle 0\nwait 2\n", 30.0);
+    let st = Status::of(&mut s);
+    assert_ne!(ram(&s, 0x00C3) & 0x80, 0, "the decel fuel cut at {:.0} rpm", st.num("rpm"));
+    run(&mut s, "wait until rpm < 1300 timeout 60\n", 90.0);
+    assert_ne!(ram(&s, 0x00C3) & 0x80, 0, "still cut at 1300 rpm");
+    // Through 1050 rpm the fuel comes back and the engine keeps running in gear.
+    run(&mut s, "wait until rpm < 1000 timeout 30\nwait 3\n", 60.0);
+    let st = Status::of(&mut s);
+    assert_eq!(ram(&s, 0x00C3) & 0x80, 0, "fuel again below 1050 rpm");
+    assert!(!st.stalled() && st.num("rpm") > 700.0 && (0.9..1.1).contains(&st.lambda()), "{:?}", st.0);
+}
+
 /// RUTH full build R1 (ruth-full-build.md): RUTH driven through its range on the engine plant (a
 /// -7 °C start and warm-up at 10x, hot idle, a dyno sweep 1500-6500 rpm to wide-open throttle
 /// with overrun, the rev limit free in neutral, a drive through four gears and a brake to rest),

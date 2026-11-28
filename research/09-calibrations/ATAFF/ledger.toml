@@ -1262,7 +1262,7 @@ y_signed   = false
 x_name     = "MAF signal"
 x_scale    = 1
 x_unit     = "A/D counts"
-y_scale    = 0.1
+y_scale    = 0.142574
 y_unit     = "kg/h"
 y_decimals = 1
 role       = "maf.curve"
@@ -1271,7 +1271,7 @@ reference  = [[65535, 6806], [62198, 5807], [58925, 4922], [55651, 4142], [52378
 label        = "FACT"
 field_labels = { x_scale = "INFERENCE", x_unit = "INFERENCE", y_scale = "INFERENCE", y_unit = "INFERENCE", name = "INFERENCE", x_name = "INFERENCE" }
 src          = "trace-1.md A1; listing 8:3294-8:32E3, 0:331C-0:33BB, 8:248B-8:24AF; P1101 sites 0:6938, 8:322A (rom-scout dtc-sites.txt); call sites 8:32d8 (census.tsv row 1:22a8, 29 pairs, X falls to the type minimum); input 0x0046 = the word read from the A/D at 8:32BF-8:32D4 (also stored 0x0376); the same word feeds the interrupt-level walk of this curve at 0:331C"
-note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit INFERENCE, which the R2 trace does not decide (raw air-flow counts; runs agree with the plant only because the plant reads this same curve, r2-io-monitors.md section 4.7): 0.1 kg/h per count is INFERENCE, so the top of the curve (6806) reads 681 kg/h, above the 2.5 V6's rated-power air flow of about 550 kg/h (125 kW at a 0.30 kg/kWh specific fuel use and 14.7:1). The engine plant's injector flow (definitions/engines/ford-duratec-2.5-24v-v6.toml) is fitted with this unit, so the product of the two is what the run checks."
+note         = "Output 0x1312 (8:32DF). The interrupt code walks the same pairs from a cached pointer (0:3320-0:3369, pointer reset to Rf0+248 = 1:22A8 at 8:248B-8:24AB) and integrates 0x1312 x elapsed time into R93 (0:33A8-0:33BB), the MAF air charge. Y unit INFERENCE (strong), decided by the ROM (research/05-hardware-io/ataff-definition/r3-fuel-scaling.md section 3): the word is 2^-31 lb per 5.333 us timer tick = 0.039604 g/s = 0.142574 kg/h a count, from the ROM's own conversion to g/s x 100 at 8:30E3-8:30FA (x 45360 / 11453, 453.6 x 100 over 2^31 / 187500); with it the standard air charge 1:3004 is 2544 cm3 of air and the word 0x153E equals the plant's air flow to 0.1 % (run B). The top of the curve (6806) is 970 kg/h. It was 0.1 kg/h until RUTH R5, with the engine file's injector flow fitted to it."
 
 [function.f_2320]
 addr       = "1:0x2320"
@@ -2397,7 +2397,7 @@ note         = "Columns of 1:3277 (9:6835-9:6842). Input 0x08EA, the engine-off 
 [function.fn_32b0]
 addr       = "1:0x32B0"
 name       = "Injector offset vs battery voltage"
-group      = "spark"
+group      = "fuel"
 width      = "byte"
 x_signed   = false
 y_signed   = false
@@ -2407,11 +2407,13 @@ x_unit     = "V"
 y_scale    = 0.03125
 y_unit     = "ms"
 y_decimals = 3
+role       = "injectors.dead_time"
+axes       = "as_role"
 reference  = [[255, 28], [240, 28], [224, 31], [192, 42], [160, 58], [128, 94], [96, 240], [0, 240]]
 label      = "FACT"
 field_labels = { name = "INFERENCE", x_scale = "INFERENCE", y_scale = "INFERENCE" }
 src        = "research/05-hardware-io/ataff-definition/r2-spark.md §8 (8:3426-343A, 9:6BA1-6BC0; added at 0:3CCC, 0:3D12, 0:37D8; input 8:3F4F-3F7C); trace-2.md section 5; census row 1:32b0; 8 pairs read from the image to the X minimum"
-note       = "FACT (code): y x [Ree+4] / 256 (1:8582 = 1500 timer ticks) goes to the word 0x02C6, which the injector code adds to each pulse (0:3CCC and 0:3D12 on the open and close times, 0:37D8 in the pulse sum); 9:6BA1 adds the byte 0x06D9 first. Input 0x1239 is the high byte of the filtered supply word 0x1238 (8:3F4F-3F7C, signal vpwr). Units INFERENCE: x = volts x 16 under the vpwr reading; y = 1/32 ms because 1500 ticks are 8.0 ms on the 18 MHz clock table (5.33 us a tick), so 0.97 ms at 14 V, 1.31 ms at 12 V and 2.9 ms at 8 V. The curve fits the role injectors.dead_time, which is left undeclared for now: with it the plant takes this time off every pulse and the warm open-loop idle goes from lambda 0.81 to 1.21 (tests/ruth.rs fails), because the engine file's injector flow was fitted with no dead time; both change together (r2-spark.md, proposed entries). The census name 'Byte 0x1526 vs byte 0x1239' and input 'Byte 0x1239'."
+note       = "FACT (code): y x [Ree+4] / 256 (1:8582 = 1500 timer ticks) goes to the word 0x02C6, which the injector code adds to each pulse (0:3CCC and 0:3D12 on the open and close times, 0:37D8 in the pulse sum); 9:6BA1 adds the byte 0x06D9 first. Input 0x1239 is the high byte of the filtered supply word 0x1238 (8:3F4F-3F7C, signal vpwr). Units INFERENCE: x = volts x 16 under the vpwr reading; y = 1/32 ms because 1500 ticks are 8.0 ms on the 18 MHz clock table (5.33 us a tick), so 0.97 ms at 14 V, 1.31 ms at 12 V and 2.9 ms at 8 V. Role injectors.dead_time since RUTH R5 (research/05-hardware-io/ataff-definition/r3-fuel-scaling.md sections 1 and 7): 0x02C6 has two writers, both from this function, and three readers, all in the injector code; run: 0x02C6 = 181 ticks = 0.965 ms at the plant's 14.2 V. The plant takes this time off every pulse; the engine file's injector slopes are the ROM's own (1:32AA, 1:32AC), which carry no dead time. The census name 'Byte 0x1526 vs byte 0x1239' and input 'Byte 0x1239'."
 
 [function.f_32ca]
 addr       = "1:0x32CA"
@@ -11673,17 +11675,17 @@ name   = "Fuel pulse width, cylinders 1-3"
 addr   = "0x1208"
 width  = "word"
 signed = false
-scale  = 0.0128
+scale  = 0.0106667
 unit   = "ms"
 label  = "FACT"
-src    = "r2-io-monitors.md section 6: run 5, word 429 against injector pulses of 5.43 to 5.59 ms; the 12.8 us unit is from the run, to 1 %"
+src    = "r3-fuel-scaling.md sections 1 and 3: one count is 2 timer ticks = 10.667 us (0:3CC0 doubles the word into ticks), and the word leaves out the injector offset 0x02C6 (ram.injector_offset: 181 ticks = 0.97 ms at 14.2 V), which 0:3CCC and 0:3D12 add to each pulse. r2-io-monitors.md section 6 gave 12.8 us because it divided the whole pulse, offset included, by the word (run 5: word 429, pulses 5.43 to 5.59 ms = 429 x 2 + 181 ticks)"
 
 [ram.pw2]
 name   = "Fuel pulse width, cylinders 4-6"
 addr   = "0x120A"
 width  = "word"
 signed = false
-scale  = 0.0128
+scale  = 0.0106667
 unit   = "ms"
 label  = "FACT"
 src    = "as ram.pw1"
@@ -11730,10 +11732,10 @@ name   = "MAF flow"
 addr   = "0x1312"
 width  = "word"
 signed = false
-scale  = 0.1
+scale  = 0.142574
 unit   = "kg/h"
 label  = "INFERENCE"
-src    = "r2-io-monitors.md section 4.7: output of 1:22A8 (8:32DF); the unit is the curve's INFERENCE"
+src    = "r2-io-monitors.md section 4.7: output of 1:22A8 (8:32DF); the unit is the curve's INFERENCE (strong): 2^-31 lb per timer tick, r3-fuel-scaling.md section 3"
 
 [ram.load]
 name   = "Load"
@@ -12403,6 +12405,7 @@ ego1 = { pin = "ext:2", display = "HEGO1", label = "INFERENCE", src = "research/
 ego2 = { pin = "ext:3", display = "HEGO2", label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2: external channel 3 into 0x01A8; upstream bank 2 is INFERENCE" }
 vpwr = { pin = "ext:8", display = "VPWR", label = "INFERENCE", src = "emulator run 2026-11-25: external channel 8 (word 0x0378, research/02-processors/8065/v2-groundwork/ATAFF-v4r.md section 2) is scaled into the filtered word 0x1238 (8:3F4F-3F7C, measured 1.75 x the channel); its high byte gates the MAF (below 1:317B = 88, R61 bit 2 makes 0x0352, the throttle air, replace the MAF air, 8:3077-30A5) and the OBD monitors (at least 1:6700 = 160: 8:C43E, 8:CD6C, 8:EACF). Read as supply volts x 16 the gates are 5.5 V and 10 V, so the channel is the battery supply" }
 isc  = { pin = "dev:0x0C82.2", display = "ISC", label = "FACT", src = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.4: R9A = R73 x 255 x 2 >> 16 written as word 0x0C82 with channel 2 in the high byte (0:26FE-276B, 8:7088-7092); what the device drives is hardware (UNKNOWN)" }
+vss  = { pin = "cap:0x0C18", display = "VSS", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r5-engine-vehicle.md section 5: the device registers 0x0C18-0x0C1D into the speed words 0x1016, 0x1018 and 0x118E (8:3B5C-8:3F36); the name from the speed code P0500 (8:4116) and the pulses-per-mile constant 1:524A = 8000" }
 
 [bench]
 koeo_ad_counts = { v = [["tp", 176], ["ect", 633], ["act", 633]], label = "INFERENCE", src = "TP 176 counts, closed (as the EEC-IV profiles); ECT and ACT at 68 F through RUTH's own thermistor curve 1:20C6 (word 40546 / 64 = 633 counts)" }
@@ -12430,6 +12433,8 @@ saw_counter    = { v = "restart", label = "INFERENCE", src = "emulator run 2026-
 
 [machine]
 states_per_second = { v = 6000000, label = "INFERENCE", src = "research/02-processors/8065/v2-groundwork/README.md section f: RUTH selects the 18 MHz clock tables (INFERENCE, strong); 18 MHz / 3" }
+power_on_ram = { v = ["0x0B00..0x0BAB 0xFF"], label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r3-fuel-scaling.md section 5: RUTH fills its adaptive fuel tables 0x0B00-0x0BAB with 0x80 only when their sum differs from 0x0874 by more than 1 (0:9D05-0:9D28, FACT), which an all-zero first power-up never makes it do (the cells then read 0, a -50 % trim, below the learning floor 1:2646 = 0x40, which no real module can hold); run E there. With this content the ROM finds the sum wrong and fills its own tables (trim 0x0100, run B). What a real RAM holds at battery connect is UNKNOWN, hence INFERENCE, as CDAN4's" }
+captures = { v = ["0x0C18 periods 2 count_hz 900000 divider 0x0C14"], label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r5-engine-vehicle.md section 5: with 1:2069 = 00 the vehicle speed is read from the stamp 0x0C18 / 0x0C19 and the two 24-bit periods 0x0C1A and 0x0C1C (8:3B7F-8:3B98, 8:3D69, FACT), and the module writes the number of pulses a period spans to the word 0x0C14 (8:3E6F-8:3EC2, doubled and halved at 8:3E07-8:3E4C, FACT). The 900 kHz count is INFERENCE: 1:85D2 = 878 = 900000 / 1024, and the speed byte then reads mph x 2 at 8000 pulses a mile (run)" }
 
 [machine.scp]
 controller = { v = "ebc", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r3-ebc-pats.md sections 2 and 3: RUTH drives a bus controller through 0x0F00-0x0F03 (helper 0:5A1D, the transmit builder 0:4D68, the receive poll 0:4E4E) and takes it as present when its register 0x54 reads 02 (0:496F-497F); the registers and their use match CDAN4's (S-PATS section 3.4). That the chip is the 81C66's EBC is INFERENCE (research/05-hardware-io/boards/eec-v/chipset.md: EBC in the companion window)" }

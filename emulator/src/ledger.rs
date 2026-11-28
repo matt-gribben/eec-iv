@@ -4283,7 +4283,7 @@ impl<'t> Walker<'t> {
             Some(FieldB { v: Some(Value::Array(a)), .. }) => {
                 let mut out: Vec<crate::bus65::CaptureSpec> = Vec::new();
                 for v in &a {
-                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH periods N count_hz F\"".to_string()).and_then(|s| crate::bus65::CaptureSpec::parse(s).map_err(|e| e.to_string())) {
+                    match v.as_str().ok_or_else(|| "each entry is a string \"0xHHHH periods N count_hz F [bits 16|24] [divider 0xHHHH]\"".to_string()).and_then(|s| crate::bus65::CaptureSpec::parse(s).map_err(|e| e.to_string())) {
                         Ok(c) if out.iter().any(|o| o.span().start < c.span().end && c.span().start < o.span().end) => {
                             self.add("machine.captures", at("captures"), format!("0x{:04X} overlaps another capture", c.base))
                         }
@@ -4293,6 +4293,14 @@ impl<'t> Walker<'t> {
                         Ok(c) if c.span().any(|x| map.at(x).is_none_or(|w| w.kind != crate::bus65::WindowKind::Device)) => {
                             self.add("machine.captures", at("captures"), format!("0x{:04X} is not in a device window of the machine's map", c.base))
                         }
+                        Ok(c) if c.divider.is_some_and(|d| {
+                            let taken = |a: u16| out.iter().any(|o| o.span().contains(&a) || o.divider.is_some_and(|x| x == a & !1)) || device_select.iter().any(|s| [s.data, s.data + 1, s.select].contains(&a));
+                            taken(d) || taken(d + 1) || [d, d + 1].iter().any(|&x| map.at(x).is_none_or(|w| w.kind != crate::bus65::WindowKind::Device))
+                        }) =>
+                        {
+                            self.add("machine.captures", at("captures"), format!("0x{:04X}: its divider register is not a free word of a device window", c.base))
+                        }
+                        Ok(c) if out.iter().filter_map(|o| o.divider).any(|d| c.span().contains(&d)) => self.add("machine.captures", at("captures"), format!("0x{:04X} overlaps another capture's divider register", c.base)),
                         Ok(c) => out.push(c),
                         Err(e) => self.add("machine.captures", at("captures"), e),
                     }

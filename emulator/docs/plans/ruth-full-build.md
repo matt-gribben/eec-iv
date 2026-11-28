@@ -101,3 +101,16 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   them: `[readings]` (r2-io-monitors.md), `[machine] device_select` (moves `signal.isc` to
   `dev:0x0C82.7`) and `captures`, `[signals]` pins, and the injector dead-time role for 1:32B0
   together with a refit of the Duratec file's injector flow (r2-spark.md).
+- **R5 done in part (2026-11-28).** `research/05-hardware-io/ataff-definition/r5-engine-vehicle.md`.
+  The Duratec file's injector slopes (2.5505 / 2.6632 g/s), breakpoint and stoich are the ROM's
+  own, with the ledger's MAF unit (0.142574 kg/h), the dead-time role on 1:32B0, `power_on_ram`
+  and the pulse-width scale; the displacement CONFLICT is settled for 2543 / 2544 cm3 (the
+  standard air charge 1:3004 and Ford's SVT Contour supplement). On the plant RUTH's load at wide
+  open is 0.83 at 4500 rpm and 0.81 at 6000, the plant's lambda is within 1 % of the command
+  (it was 40 % lean of it), and the closed-loop idle holds 0.99 to 1.01 on both banks. RUTH's
+  vehicle speed is the device at 0x0C18 with a programmable divider at 0x0C14 (a new `divider`
+  key on `[machine] captures`), 8000 pulses a mile (1:524A); the decel fuel cut is reached on a
+  real coast-down and ends at 1050 rpm (`tests/ruth.rs`). Not modelled, labelled: the unmetered
+  air 1:3158 (purge and brake-servo air share its adder; the PCV breathers are after the meter)
+  and the hot-air term. Left: the thermostat (92 / 106 degC, sourced, not applied), `plant.max_rpm`,
+  the throttle bore (PLACEHOLDER, below the SVT's 60 mm); the note's section 1.

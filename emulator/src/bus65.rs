@@ -190,11 +190,26 @@ pub const MAX_CAPTURE_PERIODS: usize = 4;
 /// output shaft speed at 0x0C2C: research/05-hardware-io/boards/eec-v/fte1-transmission-v4r.md
 /// §3). The plant sets the input's frequency; the stamp and periods follow from machine time, so
 /// they do not depend on how often the plant runs.
+///
+/// A device with a programmable divider (`divider 0xHHHH`: the word the module writes with the
+/// number of input edges one captured period spans; RUTH's road-speed input, where the module
+/// widens the measure as the car speeds up, 8:3E07-8:3EC2 with the register at 0x0C14:
+/// research/05-hardware-io/ataff-definition/r5-engine-vehicle.md section 5) times every N-th
+/// edge. A write to the divider restarts the measure: the stamp stands still and the periods
+/// read 0 until every period register holds a full period on the new count (INFERENCE: RUTH
+/// takes a nonzero pair of periods after a change as valid at once, 8:3DE7-8:3E05).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Capture {
     pub spec: CaptureSpec,
     /// The input's frequency, Hz (0: no edges).
     pub freq_hz: f64,
+    /// Input edges per captured period (1 without a divider register).
+    divide: u32,
+    /// The divider register as written: it reads back (RUTH takes its count from it, 8:3C7C).
+    divider_word: u16,
+    /// A divider write restarted the measure and no capture has been shown since: the first
+    /// one shown fills every period register with a full period.
+    fresh: bool,
     /// From machine time `anchor_states` on, edges fall at `phase` plus whole periods; before
     /// the first of them the registers hold `anchor_edge` (the last edge, as a count) and
     /// `anchor_periods` (newest first). Reads follow from these without changing anything.
@@ -230,19 +245,21 @@ pub struct CaptureSpec {
     /// 16 or 24.
     pub bits: u8,
     pub count_hz: u32,
+    /// The divider's word register (`divider 0xHHHH`), where the device has one.
+    pub divider: Option<u16>,
 }
 
 impl CaptureSpec {
-    /// `"0xHHHH periods N count_hz F [bits 16|24]"`, each key once.
+    /// `"0xHHHH periods N count_hz F [bits 16|24] [divider 0xHHHH]"`, each key once.
     pub fn parse(s: &str) -> Result<CaptureSpec, BadSpec> {
         CaptureSpec::parse_text(s).map_err(|reason| BadSpec { spec: s.to_string(), reason })
     }
 
     fn parse_text(s: &str) -> Result<CaptureSpec, String> {
-        let bad = || "not \"0xHHHH periods N count_hz F [bits 16|24]\"".to_string();
+        let bad = || "not \"0xHHHH periods N count_hz F [bits 16|24] [divider 0xHHHH]\"".to_string();
         let w: Vec<&str> = s.split_whitespace().collect();
         let base = w.first().and_then(|x| u16::from_str_radix(x.strip_prefix("0x").or_else(|| x.strip_prefix("0X"))?, 16).ok()).ok_or_else(bad)?;
-        let (mut periods, mut count_hz, mut bits) = (None, None, None);
+        let (mut periods, mut count_hz, mut bits, mut divider) = (None, None, None, None);
         let mut i = 1;
         while i < w.len() {
             let v = w.get(i + 1).ok_or_else(bad)?;
@@ -251,9 +268,11 @@ impl CaptureSpec {
                 "periods" if periods.is_some() => return Err(twice()),
                 "count_hz" if count_hz.is_some() => return Err(twice()),
                 "bits" if bits.is_some() => return Err(twice()),
+                "divider" if divider.is_some() => return Err(twice()),
                 "periods" => periods = Some(v.parse::<u8>().ok().filter(|n| (1..=MAX_CAPTURE_PERIODS as u8).contains(n)).ok_or_else(|| format!("periods is 1-{MAX_CAPTURE_PERIODS}"))?),
                 "count_hz" => count_hz = Some(v.parse::<u32>().ok().filter(|n| (1_000..=100_000_000).contains(n)).ok_or_else(|| "count_hz is 1000-100000000".to_string())?),
                 "bits" => bits = Some(v.parse::<u8>().ok().filter(|n| *n == 16 || *n == 24).ok_or_else(|| "bits is 16 or 24".to_string())?),
+                "divider" => divider = Some(v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")).and_then(|x| u16::from_str_radix(x, 16).ok()).ok_or_else(|| "divider is a register address 0xHHHH".to_string())?),
                 _ => return Err(bad()),
             }
             i += 2;
@@ -264,7 +283,13 @@ impl CaptureSpec {
         if base % 2 == 1 || base < DEVICE_WINDOW || end > (DEVICE_WINDOW as u32 + DEVICE_WINDOW_LEN as u32) {
             return Err(format!("the registers are even words in 0x{DEVICE_WINDOW:04X}-0x{:04X}", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 1));
         }
-        Ok(CaptureSpec { base, periods, bits, count_hz })
+        if let Some(d) = divider {
+            let window = DEVICE_WINDOW as u32..DEVICE_WINDOW as u32 + DEVICE_WINDOW_LEN as u32 - 1;
+            if d % 2 == 1 || !window.contains(&(d as u32)) || (base as u32..end).contains(&(d as u32)) {
+                return Err(format!("the divider is an even word in 0x{DEVICE_WINDOW:04X}-0x{:04X}, outside the capture's own registers", DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16 - 1));
+            }
+        }
+        Ok(CaptureSpec { base, periods, bits, count_hz, divider })
     }
 
     /// The addresses the registers take.
@@ -276,7 +301,7 @@ impl CaptureSpec {
 impl Capture {
     /// A capture with no edges yet.
     pub fn new(spec: CaptureSpec) -> Capture {
-        Capture { spec, freq_hz: 0.0, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
+        Capture { spec, freq_hz: 0.0, divide: 1, divider_word: 0, fresh: false, anchor_states: 0, phase: 0.0, anchor_edge: 0.0, anchor_periods: vec![0.0; spec.periods as usize], latch: None }
     }
 
     pub fn span(&self) -> std::ops::Range<u16> {
@@ -293,11 +318,15 @@ impl Capture {
         if self.freq_hz <= 0.0 || states <= self.anchor_states {
             return (self.anchor_edge, periods);
         }
-        let period = f64::from(self.spec.count_hz) / self.freq_hz;
+        let period = f64::from(self.spec.count_hz) / self.freq_hz * f64::from(self.divide);
         let now = self.counts_at(states, sps);
         let k = ((now - self.phase) / period).floor();
         if k < 1.0 {
             return (self.anchor_edge, periods);
+        }
+        if self.fresh {
+            // The first captures after a divider write: whole periods on the new count.
+            return (self.phase + k * period, vec![period; periods.len()]);
         }
         // Periods between two new edges are whole periods; the first new edge's period runs from
         // the last edge before it (after a stop, the time stopped).
@@ -324,6 +353,8 @@ impl Capture {
         }
         let (edge, periods) = self.edges_at(states, sps);
         let restart = self.freq_hz <= 0.0 && freq_hz > 0.0;
+        // A capture shown since the divider write ends the restart.
+        self.fresh &= edge == self.anchor_edge;
         self.anchor_states = states;
         // Edges from here on: one new period after now from a stop, else after the last edge
         // (the old phase when none has come since).
@@ -331,6 +362,27 @@ impl Capture {
         self.anchor_edge = edge;
         self.anchor_periods = periods;
         self.freq_hz = freq_hz;
+    }
+
+    /// Input edges per captured period.
+    pub fn divide(&self) -> u32 {
+        self.divide
+    }
+
+    /// A write of the divider register at machine time `states`: every captured period spans
+    /// `n` input edges from here on (at least 1). The measure restarts: the stamp stands still
+    /// and the periods read 0 until every period register holds a full period on the new count.
+    pub fn set_divide(&mut self, n: u32, states: u64, sps: u64) {
+        let (edge, _) = self.edges_at(states, sps);
+        self.divider_word = n as u16;
+        self.divide = n.max(1);
+        self.fresh = true;
+        self.anchor_states = states;
+        self.anchor_edge = edge;
+        self.anchor_periods = vec![0.0; self.spec.periods as usize];
+        // The first capture shown is the one that fills the last period register.
+        let period = if self.freq_hz > 0.0 { f64::from(self.spec.count_hz) / self.freq_hz * f64::from(self.divide) } else { 0.0 };
+        self.phase = self.counts_at(states, sps) + period * f64::from(self.spec.periods - 1);
     }
 
     /// The register value (stamp, or period `n`, 1 first) at `states`, to `bits`: the stamp
@@ -348,6 +400,9 @@ impl Capture {
     /// A read of `addr` (a byte, or the word at an even `addr`) at `states`; `None` outside.
     /// The odd byte of a 24-bit register gives the bits 16-23 the last word read of it latched.
     pub fn read(&self, addr: u16, word: bool, states: u64, sps: u64) -> Option<u16> {
+        if let Some(d) = self.spec.divider.filter(|d| (*d..*d + 2).contains(&addr)) {
+            return Some(if word { self.divider_word } else { self.divider_word >> (8 * (addr - d)) & 0xFF });
+        }
         if !self.span().contains(&addr) {
             return None;
         }
@@ -369,6 +424,9 @@ impl Capture {
     /// A CPU word read of the even register at `addr`: its low 16 bits, latching bits 16-23 for
     /// the odd byte's read.
     pub fn read_word(&mut self, addr: u16, states: u64, sps: u64) -> Option<u16> {
+        if self.spec.divider == Some(addr) {
+            return Some(self.divider_word);
+        }
         if !self.span().contains(&addr) || addr % 2 == 1 {
             return None;
         }
@@ -381,7 +439,7 @@ impl Capture {
     /// A CPU byte read: as [`Capture::read`], and the odd byte uses up the latch.
     pub fn read_byte(&mut self, addr: u16, states: u64, sps: u64) -> Option<u8> {
         let v = self.read(addr, false, states, sps)? as u8;
-        if addr % 2 == 1 {
+        if addr % 2 == 1 && self.span().contains(&addr) {
             self.latch = None;
         }
         Some(v)
@@ -1419,10 +1477,17 @@ impl Bus {
                     }
                 }
                 if (DEVICE_WINDOW..DEVICE_WINDOW + DEVICE_WINDOW_LEN as u16).contains(&addr) {
+                    let sps = self.periph.states_per_second;
                     let x = self.x65m();
                     let i = (addr - DEVICE_WINDOW) as usize;
                     x.dev_shadow[i] = v;
                     let data = addr & !1;
+                    // A capture's divider register: the measure restarts on the new count.
+                    let now = x.expander_states;
+                    let word = u32::from(x.dev_shadow[(data - DEVICE_WINDOW) as usize]) | u32::from(x.dev_shadow[(data - DEVICE_WINDOW) as usize + 1]) << 8;
+                    for c in x.captures.iter_mut().filter(|c| c.spec.divider == Some(data)) {
+                        c.set_divide(word, now, sps);
+                    }
                     match x.device_select.iter().find(|d| d.data == data) {
                         // A select register picks the channel: the data byte goes to the channel
                         // whose code the register holds now; none while it holds no code.

@@ -1287,7 +1287,7 @@ strategy's own listing, not a choice. Keys of an item:
       listed codes' channels (FTE1's idle air under 0xDF with 2 in the odd byte is channel 8
       after its six codes);
     - `captures` (automatics T3): frequency inputs a device times, `v` an array (1-8) of
-      `"0xHHHH periods N count_hz F [bits 16|24]"`: at the base the stamp of the last edge, then
+      `"0xHHHH periods N count_hz F [bits 16|24] [divider 0xHHHH]"`: at the base the stamp of the last edge, then
       N (1-4) periods between edges, newest first, each in counts of an F Hz clock
       (1000-100000000). Each register is a word at an even address and, with `bits 24` (the
       default), its bits 16-23 in a byte read of the odd address after it. The registers lie in
@@ -1296,7 +1296,12 @@ strategy's own listing, not a choice. Keys of an item:
       depend on how often the plant runs. A period is in whole counts and saturates at the
       register's largest value; the stamp wraps. From a stop the first new edge comes one new
       period after the start (no edge from the start itself). A word read latches bits 16-23
-      for the odd byte's read, so the two halves agree;
+      for the odd byte's read, so the two halves agree. `divider 0xHHHH` (RUTH R5) names the
+      word register, a free word of a `device` window, that the module writes with the number
+      of input edges one captured period spans (RUTH widens its road-speed measure as the car
+      speeds up, register 0x0C14): the device then times every N-th edge, and a write restarts
+      the measure, the stamp standing still and the periods reading 0 until every period
+      register holds a full period on the new count;
     - `power_on_ram` (FTE1 fuel trace): what RAM holds at the first power-up, `v` an array (1-8)
       of `"0xHHHH..0xHHHH 0xNN"`, inclusive ranges in RAM (0x0024-0x1FFF, outside the machine's
       device windows), applied when the strategy is loaded. A battery-backed RAM's content at
