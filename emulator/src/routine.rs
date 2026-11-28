@@ -36,6 +36,13 @@
 //! strategy with three-digit codes), `expect phase NAME`
 //! and `wait until phase NAME [timeout S]`, `expect phases A B C ...` (the phases seen since the
 //! routine started include these, in this order), `log TEXT`,
+//! `tester ADDR [listen FN ...]` (a tester's node address on the module's SCP bus and the
+//! function addresses it acknowledges; without the step, [`crate::scp::TESTER_ADDRESS`] and
+//! none), `scan functional|physical ADDR BYTE ...` (the tester sends a diagnostic request: a
+//! mode and its arguments to a function or a node address; follow it with a `wait` for the
+//! answer), `expect scan BYTE ...` (a frame the module has sent the tester since the last `scan`
+//! starts, after its header, with these bytes) and `expect scan none` (it sent none); the
+//! bytes of these four are hexadecimal,
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
 //! Values are checked as the text is read: engine controls against the ranges of the session's
@@ -308,6 +315,13 @@ pub enum Action {
     ExpectPass,
     /// The phases seen since the routine started include these, in this order.
     ExpectPhases(Vec<StartPhase>),
+    /// `tester ADDR [listen FN ...]`: the tester's node address and the functions it acknowledges.
+    Tester { source: u8, listen: Vec<u8> },
+    /// `scan functional|physical ADDR BYTE ...`: the tester sends a diagnostic request.
+    Scan { target: crate::scp::Target, data: Vec<u8> },
+    /// `expect scan BYTE ...` (a frame to the tester since the last `scan` starts with these
+    /// data bytes) or `expect scan none` (`None`: there is no such frame).
+    ExpectScan(Option<Vec<u8>>),
     Log(String),
 }
 
@@ -415,6 +429,16 @@ fn parse_signal(line: usize, s: Option<&str>) -> Result<Signal, ParseError> {
         line,
         message: format!("unknown signal '{s}' (known: {})", Signal::NAMES.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")),
     })
+}
+
+/// One or more hexadecimal bytes (`6A`, `0x6a`); `usage` is the refusal's text.
+fn hex_bytes(line: usize, words: &[&str], usage: &str) -> Result<Vec<u8>, ParseError> {
+    let byte = |w: &&str| {
+        let digits = w.strip_prefix("0x").or_else(|| w.strip_prefix("0X")).unwrap_or(w);
+        u8::from_str_radix(digits, 16).ok().filter(|_| digits.len() <= 2 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let bytes: Option<Vec<u8>> = words.iter().map(byte).collect();
+    bytes.filter(|b| !b.is_empty()).ok_or_else(|| ParseError { line, message: usage.to_string() })
 }
 
 /// `[over S]` at `words[i..]`.
@@ -567,6 +591,35 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Action::WaitUntil { signal, cmp, timeout }
             }
             "wait" => Action::Wait(seconds(line, words.get(1).copied(), "seconds")?),
+            "tester" => {
+                let source = hex_bytes(line, &words[1..words.len().min(2)], "tester: an address, e.g. 'tester F1 listen 6B'")?[0];
+                let listen = match &words[2.min(words.len())..] {
+                    [] => Vec::new(),
+                    ["listen", rest @ ..] if rest.len() <= crate::scp::MAX_RESPONSE => hex_bytes(line, rest, "tester: 'listen' needs function addresses")?,
+                    _ => return Err(err("tester: use 'tester ADDR' or 'tester ADDR listen FN ...'".into())),
+                };
+                Action::Tester { source, listen }
+            }
+            "scan" => {
+                let usage = "scan: use 'scan functional ADDR MODE ...' or 'scan physical ADDR MODE ...' (hexadecimal bytes)";
+                let bytes = hex_bytes(line, &words[2.min(words.len())..], usage)?;
+                let target = match (words.get(1).copied(), bytes.first()) {
+                    (Some("functional"), Some(&a)) => crate::scp::Target::Functional(a),
+                    (Some("physical"), Some(&a)) => crate::scp::Target::Physical(a),
+                    _ => return Err(err(usage.into())),
+                };
+                let request = crate::scp::Request::new(target, &bytes[1..]);
+                request.wire().map_err(|e| err(format!("scan: {e}")))?;
+                Action::Scan { target, data: request.data }
+            }
+            "expect" if words.get(1) == Some(&"scan") && words.get(2) == Some(&"none") && words.len() == 3 => Action::ExpectScan(None),
+            "expect" if words.get(1) == Some(&"scan") => {
+                let bytes = hex_bytes(line, &words[2..], "expect scan: the bytes a frame's data starts with, or 'none'")?;
+                if bytes.len() > crate::scp::MAX_RESPONSE {
+                    return Err(err("expect scan: too many bytes".into()));
+                }
+                Action::ExpectScan(Some(bytes))
+            }
             "expect" if words.get(1) == Some(&"phases") => {
                 let phases = words[2..].iter().map(|w| parse_phase(line, Some(w))).collect::<Result<Vec<_>, _>>()?;
                 if phases.is_empty() {
@@ -661,6 +714,15 @@ pub trait RoutineHost {
     fn stop_hlos_writes(&mut self, _on: bool) -> Result<bool, String> {
         Err("no limp-home profile on this host".into())
     }
+    /// A tester on the module's SCP bus sends `request`. Refused on a host whose machine has no
+    /// bus controller.
+    fn scp_send(&mut self, _request: &crate::scp::Request) -> Result<(), String> {
+        Err("no SCP bus on this host".into())
+    }
+    /// The tester's last request and the frames the module has sent it since.
+    fn scp_exchange(&self) -> Option<crate::scp::Exchange> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -727,6 +789,8 @@ pub struct RoutineRun {
     ignition_was: Option<IgnitionChoice>,
     /// The HLOS write fault before the routine set it (put back when it ends).
     hlos_was: Option<bool>,
+    /// The tester's node address and the functions it acknowledges (`tester`).
+    tester: (u8, Vec<u8>),
 }
 
 impl RoutineRun {
@@ -747,6 +811,7 @@ impl RoutineRun {
             faults_was: None,
             ignition_was: None,
             hlos_was: None,
+            tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
         }
     }
 
@@ -1186,10 +1251,44 @@ impl RoutineRun {
                     }
                 }
             }
+            Action::Tester { source, listen } => {
+                self.tester = (*source, listen.clone());
+                note(self, format!("tester at {source:02X}{}", if listen.is_empty() { String::new() } else { format!(", listening to {}", hex_list(listen)) }));
+            }
+            Action::Scan { target, data } => {
+                let request = crate::scp::Request { source: self.tester.0, listen: self.tester.1.clone(), ..crate::scp::Request::new(*target, data) };
+                match host.scp_send(&request) {
+                    Ok(()) => note(self, format!("scan {}", hex_list(&request.wire().unwrap_or_default()))),
+                    Err(e) => {
+                        self.push(t, line, LogKind::Fail, format!("scan: {e}"));
+                        return false;
+                    }
+                }
+            }
+            Action::ExpectScan(want) => {
+                let exchange = host.scp_exchange();
+                let frames: Vec<Vec<u8>> = exchange.iter().flat_map(|e| e.responses.iter().map(|s| s.data().to_vec())).collect();
+                let got = if frames.is_empty() { "none".to_string() } else { frames.iter().map(|f| hex_list(f)).collect::<Vec<_>>().join(" | ") };
+                let (ok, want_s) = match want {
+                    // No answer is a result only of a request the module has had.
+                    None => (frames.is_empty() && exchange.is_some_and(|e| e.request.is_some_and(|r| r.index.is_some())), "none".to_string()),
+                    Some(w) => (frames.iter().any(|f| f.starts_with(w)), hex_list(w)),
+                };
+                if ok {
+                    self.push(t, line, LogKind::Pass, format!("scan {want_s}: {got}"));
+                } else {
+                    self.push(t, line, LogKind::Fail, format!("scan: wanted {want_s}, got {got}"));
+                }
+            }
             Action::Log(s) => self.push(t, line, LogKind::Info, s.clone()),
         }
         false
     }
+}
+
+/// Bytes as a bus monitor prints them: `41 6B 10`.
+fn hex_list(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ")
 }
 
 impl Routine {
@@ -1225,6 +1324,7 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 fn needs_engine(a: &Action) -> bool {
     match a {
         Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
+        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }
@@ -1541,6 +1641,35 @@ mod tests {
     use super::*;
 
     /// Automatics T8: an automatic's lever and its rollers.
+    #[test]
+    fn parses_the_tester_steps() {
+        use crate::scp::Target;
+        let r = parse("tester F5 listen 6B 0x93\nscan functional 6A 01 0c\nscan physical 10 31 81\nexpect scan 7F 31\nexpect scan none\n").unwrap();
+        let actions: Vec<Action> = r.steps.into_iter().map(|s| s.action).collect();
+        assert_eq!(
+            actions,
+            [
+                Action::Tester { source: 0xF5, listen: vec![0x6B, 0x93] },
+                Action::Scan { target: Target::Functional(0x6A), data: vec![0x01, 0x0C] },
+                Action::Scan { target: Target::Physical(0x10), data: vec![0x31, 0x81] },
+                Action::ExpectScan(Some(vec![0x7F, 0x31])),
+                Action::ExpectScan(None),
+            ]
+        );
+        assert!(!parse("scan physical 10 13\nexpect scan 53\n").unwrap().needs_engine());
+        for bad in ["scan functional 6A", "scan node 10 13", "scan physical 10 1 2 3 4 5 6 7 8 9", "scan physical 100 13", "tester", "tester F1 hear 6B", "expect scan", "expect scan zz"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_host_without_a_bus_fails_a_scan() {
+        let mut host = KeyHost::new();
+        let mut run = RoutineRun::new(parse("scan physical 10 13\nexpect scan none\n").unwrap());
+        run.poll(&mut host);
+        assert_eq!((run.passed, run.failed), (0, 2), "{:?}", run.log);
+    }
+
     #[test]
     fn parses_lever_and_hold_speed() {
         let r = parse("lever OD\nhold-speed 40\nhold-speed off\nlever 2\n").unwrap();

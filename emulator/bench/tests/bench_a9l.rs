@@ -183,6 +183,9 @@ fn every_command_round_trips_through_json() {
             C::SetPatsRoute { .. } => "set_pats_route",
             C::StopHlosWrites { .. } => "stop_hlos_writes",
             C::StoredCodes => "stored_codes",
+            C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Functional(_), .. }, .. } => "scp_request functional",
+            C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Physical(_), .. }, .. } => "scp_request physical",
+            C::ScpFrames { .. } => "scp_frames",
             C::SetPipRpm { .. } => "set_pip_rpm",
             C::SetHsiWave { .. } => "set_hsi_wave",
             C::Inputs => "inputs",
@@ -257,6 +260,10 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"set_pats_route","route":"switch"}),
         json!({"cmd":"stop_hlos_writes","on":true}),
         json!({"cmd":"stored_codes"}),
+        json!({"cmd":"scp_request","functional":106,"source":241,"listen":[107],"data":[1,12]}),
+        json!({"cmd":"scp_request","physical":16,"type":196,"source":245,"data":[49,129],"wait_s":0.25}),
+        json!({"cmd":"scp_frames"}),
+        json!({"cmd":"scp_frames","last":4}),
         json!({"cmd":"set_pip_rpm","rpm":812.5}),
         json!({"cmd":"set_pip_rpm","rpm":812.5,"pips_per_rev":3}),
         json!({"cmd":"set_hsi_wave","pin":5,"hz":0.3}),
@@ -339,7 +346,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 58, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 61, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

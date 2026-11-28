@@ -126,6 +126,13 @@ pub enum Command {
     /// the data for: `switch` is the PATS-delete tune of a `module` ledger. `None` is the
     /// ledger's own again. A load drops the choice.
     SetPatsRoute { route: Option<crate::ledger::PatsRoute> },
+    /// A tester on the machine's SCP bus sends a diagnostic request (a mode and its arguments to
+    /// a function or a node address), the machine runs for `wait_s` (default
+    /// [`SCP_DEFAULT_WAIT_S`]) and the response lists the frames the strategy sent the tester.
+    /// Needs a bus controller (`[machine.scp]`). The tester stays on the bus until a load.
+    ScpRequest { request: crate::scp::Request, wait_s: Option<f64> },
+    /// The last `last` frames on the SCP bus, the strategy's and other nodes' (a query).
+    ScpFrames { last: Option<usize> },
     /// The "HLOS writes stopped" fault: the DUCE drops the strategy's HLOS count writes, so it
     /// enters HLOS (EEC-V V4e, D15). Needs the `hlos` capability; a reset keeps it.
     StopHlosWrites { on: bool },
@@ -387,6 +394,12 @@ impl Command {
             Command::SetTransponder { transponder } => put("transponder", transponder.name().into()),
             Command::SetPatsRoute { route } => put("route", route.map_or("ledger", |r| r.name()).into()),
             Command::StopHlosWrites { on } => put("on", (*on).into()),
+            Command::ScpRequest { request, wait_s } => request_fields(request, *wait_s, &mut put),
+            Command::ScpFrames { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
             Command::SetPipRpm { rpm, pips_per_rev } => {
                 put("rpm", Value::Num(*rpm));
                 if let Some(p) = pips_per_rev {
@@ -540,6 +553,7 @@ impl Command {
             | Command::StoredCodes
             | Command::Log
             | Command::Phase { .. }
+            | Command::ScpFrames { .. }
             | Command::DclFrames { .. } => false,
             Command::Load { .. }
             | Command::Reset
@@ -552,6 +566,7 @@ impl Command {
             | Command::SetTransponder { .. }
             | Command::SetPatsRoute { .. }
             | Command::StopHlosWrites { .. }
+            | Command::ScpRequest { .. }
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
             | Command::Plant(_)
@@ -593,6 +608,8 @@ impl Command {
             Command::SetTransponder { .. } => "set_transponder",
             Command::SetPatsRoute { .. } => "set_pats_route",
             Command::StopHlosWrites { .. } => "stop_hlos_writes",
+            Command::ScpRequest { .. } => "scp_request",
+            Command::ScpFrames { .. } => "scp_frames",
             Command::StoredCodes => "stored_codes",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",

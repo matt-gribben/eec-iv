@@ -150,6 +150,20 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("route", "ledger, module, switch or state", Required, "ledger: the ledger's own route again")],
     },
     CommandSpec {
+        name: "scp_request",
+        about: "A tester on the module's SCP bus sends a diagnostic request (a mode and its arguments), the machine runs for wait_s and the response lists the frames the strategy sent the tester (needs [machine.scp]; the tester stays on the bus until a load).",
+        fields: &[
+            f("functional", "integer 0-255", Optional, "the function address the request goes to (this or physical)"),
+            f("physical", "integer 0-255", Optional, "the node address the request goes to"),
+            f("data", "array of 1-8 bytes", Required, "the mode and its arguments"),
+            f("source", "integer 0-255", Optional, "the tester's node address (default 0xF1)"),
+            f("listen", "array of bytes", Optional, "function addresses whose frames the tester acknowledges, besides frames to its own address"),
+            f("type", "integer 0-255", Optional, "the frame's type byte (default 0x61 functional, 0xC4 physical)"),
+            f("wait_s", "number", Optional, "emulated seconds to run for the answer (default 0.5, at most 60)"),
+        ],
+    },
+    CommandSpec { name: "scp_frames", about: "The last frames on the SCP bus, the strategy's and other nodes', as a bus monitor lists them.", fields: &[f("last", "integer", Optional, "how many of each (default all kept)")] },
+    CommandSpec {
         name: "stored_codes",
         about: "The codes the strategy keeps in RAM, read through its ledger's code table (needs the obd capability).",
         fields: &[],
@@ -744,6 +758,24 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
         "stop_hlos_writes" => Command::StopHlosWrites { on: a.req("on", boolean)? },
         "stored_codes" => Command::StoredCodes,
+        "scp_request" => {
+            a.one_of("functional", "physical")?;
+            let target = match a.opt("functional", byte)? {
+                Some(t) => eec_emu::scp::Target::Functional(t),
+                None => eec_emu::scp::Target::Physical(a.req("physical", byte)?),
+            };
+            Command::ScpRequest {
+                request: eec_emu::scp::Request {
+                    target,
+                    kind: a.opt("type", byte)?,
+                    source: a.opt("source", byte)?.unwrap_or(eec_emu::scp::TESTER_ADDRESS),
+                    listen: a.opt("listen", bytes)?.unwrap_or_default(),
+                    data: a.req("data", bytes)?,
+                },
+                wait_s: a.opt("wait_s", num)?,
+            }
+        }
+        "scp_frames" => Command::ScpFrames { last: a.opt("last", usizev)? },
         "set_transponder" => Command::SetTransponder {
             transponder: a.req("transponder", |v| v.as_str().and_then(eec_emu::power::Transponder::parse).ok_or_else(|| "valid, none or wrong".to_string()))?,
         },
