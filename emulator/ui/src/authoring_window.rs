@@ -305,9 +305,9 @@ impl AuthoringWindow {
                     .when(selected, |d| d.bg(c.selected))
                     .hover(|s| s.bg(c.hover))
                     .child(dot)
-                    .child(div().flex_none().w(px(84.)).font_family(theme::mono()).child(r.title()))
-                    .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().child(what))
-                    .child(div().flex_none().font_family(theme::mono()).text_color(c.muted).whitespace_nowrap().child(detail))
+                    .child(div().flex_none().w(px(128.)).whitespace_nowrap().font_family(theme::mono()).child(r.title()))
+                    .child(div().flex_1().min_w(px(120.)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(what))
+                    .child(div().min_w_0().max_w(px(230.)).font_family(theme::mono()).text_color(c.muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(detail))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.sel = Some(key);
                         cx.notify();
@@ -324,9 +324,9 @@ impl AuthoringWindow {
         let Some(row) = row else {
             return p.child(div().text_color(c.muted).child("Select a lookup on the board"));
         };
-        p = p.child(h_flex().gap_2().child(div().font_family(theme::mono()).child(row.title())).child(div().text_color(c.text_2).child(row.state.name())));
+        let mut head = h_flex().gap_2().child(div().font_family(theme::mono()).child(row.title())).child(div().flex_1().text_color(c.text_2).child(row.state.name()));
         if let Some(at) = row.addr {
-            p = p.child(theme::tipped(
+            head = head.child(theme::tipped(
                 "auth-hex-tip",
                 Button::new("auth-hex").xsmall().label("Show in Hex").on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.show_in_hex(at, cx);
@@ -335,6 +335,7 @@ impl AuthoringWindow {
                 theme::gloss("auth.Show in Hex"),
             ));
         }
+        p = p.child(head);
         let entry = self.entry_of(row);
         let keys = entry.as_ref().and_then(|e| self.keys_of(e, cx));
         match (&entry, &keys) {

@@ -9,7 +9,8 @@
 #
 # Needs: xvfb, mesa-vulkan-drivers, xdotool, imagemagick (apt), and a release build of eec-ui
 # (EEC_UI_BIN, default target/release/eec-ui). EEC_UI_OPEN (default instruments) chooses the
-# windows to open; empty opens none. LIBRARY (default the repository's research/09-calibrations)
+# windows to open (instruments, hex, authoring, comma-separated); empty opens none. THEME
+# (modern or retro) sets the theme for the run. LIBRARY (default the repository's research/09-calibrations)
 # is the folder of ledgers, given for this run only.
 #
 # Nothing of the user's or the repository's is written: the routines, the settings and the
@@ -43,13 +44,14 @@ export VK_ICD_FILENAMES=${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json
 export EEC_ROUTINES_DIR=$out/routines EEC_UI_SETTINGS=$out/settings EEC_LEDGER_INDEX=$out/ledger-index
 export EEC_LEDGERS_DIR=$library
 export EEC_UI_OPEN=${EEC_UI_OPEN-instruments}
+if [ -n "${THEME:-}" ]; then printf 'theme = %s\n' "$THEME" >"$EEC_UI_SETTINGS"; fi
 "$bin" "$out/rom/$(basename "$rom")" --run >"$out/app.log" 2>&1 &
 app=$!
 sleep 8
 win() { xdotool search --name "^$1\$" | head -1 | grep . || xdotool search --name "^$1" | head -1; }
 # With no window manager every window opens at the same place: spread them so each is clickable.
 x=0
-for name in Instruments; do
+for name in Instruments Hex Authoring; do
     id=$(win "$name" || true)
     if [ -n "$id" ]; then x=$((x + 1)); xdotool windowmove "$id" $((x * 60)) $((x * 40)); fi
 done

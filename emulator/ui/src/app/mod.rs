@@ -721,6 +721,9 @@ impl EecApp {
                 if w == "hex" {
                     app.open_hex(cx);
                 }
+                if w == "authoring" {
+                    app.open_authoring(cx);
+                }
             }
         }
         app

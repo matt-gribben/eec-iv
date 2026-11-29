@@ -218,12 +218,15 @@ impl Draft {
         Draft::open(&text, &path.display().to_string(), path.to_path_buf(), sig)
     }
 
-    /// A draft of a loaded ledger, from the file it was read from.
+    /// A draft of a loaded ledger, from the file it was read from. An extends ledger (a ROM's
+    /// own file beside it, ledger-format §4.21) holds no definitions, so the draft is of the
+    /// strategy ledger it extends.
     pub fn open_ledger(l: &StrategyLedger) -> Result<Draft, String> {
-        if l.extends.is_some() {
-            return Err(format!("{} is an extends ledger: a draft writes a whole strategy ledger; open the parent's ledger.toml with draft_open file", l.source));
+        match l.extends.as_ref().map(|e| &e.parent) {
+            None => Draft::open_file(Path::new(&l.source)),
+            Some(crate::ledger::ParentState::Found(parent)) => Draft::open_file(Path::new(parent)),
+            Some(crate::ledger::ParentState::Missing) => Err(format!("{} extends a strategy whose ledger is not in the library, so there is no file to write definitions to", l.source)),
         }
-        Draft::open_file(Path::new(&l.source))
     }
 
     /// A path an evidence entry names, as a file ([`resolve_log`]).
