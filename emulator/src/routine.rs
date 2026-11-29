@@ -2055,13 +2055,25 @@ mod tests {
             ("end\n", 1, "without 'repeat'"),
             ("expect rpm ~ 3\n", 1, "unknown comparison"),
             ("expect not rpm\n", 1, "only applies to flags"),
-            ("gear X\n", 1, "N or a gear number"),
+            ("gear X\n", 1, "N, top or a gear number"),
+            ("rpm fast\n", 1, "rpm"),
             ("fly\n", 1, "unknown step"),
         ] {
             let e = parse(text).unwrap_err();
             assert_eq!(e.line, line, "{text:?}");
             assert!(e.message.contains(part), "{text:?}: {}", e.message);
         }
+    }
+
+    /// RUTH R13: the forms that name a speed or gear by what it is.
+    #[test]
+    fn named_speeds_and_top_gear_parse() {
+        let r = parse("gear top\nrpm rated over 30\nrpm idle\nhold idle\nhold rated\nexpect idle-error -150..200\nwait until rated-pct >= 100\nwait until codes-sent\nexpect ecu-rpm-error -50..50\n").unwrap();
+        let a: Vec<Action> = r.steps.iter().map(|s| s.action.clone()).collect();
+        assert_eq!(a[..5], [Action::GearTop, Action::RpmTo { level: RpmLevel::Rated, over: 30.0 }, Action::RpmTo { level: RpmLevel::Idle, over: 0.0 }, Action::HoldAt(RpmLevel::Idle), Action::HoldAt(RpmLevel::Rated)]);
+        assert_eq!(a[5], Action::Expect { signal: Signal::IdleError, cmp: Cmp::Range(-150.0, 200.0) });
+        assert_eq!(a[7], Action::WaitUntil { signal: Signal::CodesSent, cmp: Cmp::Is(true), timeout: DEFAULT_UNTIL_TIMEOUT_S });
+        assert!(r.needs_engine(), "the named speeds need the engine");
     }
 
     /// Routine steps get the same ranges as the session's engine command (`engine::Control`), and
