@@ -3925,7 +3925,8 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 26] = [
+/// The top-level sections a ledger may have, in the order a ledger writes them.
+pub const TOP_SECTIONS: [&str; 26] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
     "plant", "phase", "dcl", "machine", "scan", "codes", "connector",
 ];
@@ -4490,7 +4491,7 @@ impl<'t> Walker<'t> {
                             self.add(&p, l, "evidence is an array of inline tables");
                             continue;
                         };
-                        self.keys(&p, et, &["kind", "src", "label", "log", "result"], false);
+                        self.keys(&p, et, &["kind", "src", "label", "log", "result", "expect"], false);
                         match self.str_(&p, et, l, "kind", true) {
                             Some(k) if !EVIDENCE_KINDS.contains(&k.as_str()) => self.add(format!("{p}.kind"), l, format!("evidence kind is one of {}", EVIDENCE_KINDS.join(", "))),
                             _ => {}
@@ -4501,6 +4502,9 @@ impl<'t> Walker<'t> {
                         }
                         self.str_(&p, et, l, "log", false);
                         self.str_(&p, et, l, "result", false);
+                        if self.str_(&p, et, l, "expect", false).is_some() && et.get("log").is_none() {
+                            self.add(format!("{p}.expect"), l, "expect is the result of replaying log, so it needs a log");
+                        }
                     }
                 }
                 v => self.add(format!("{path}.evidence"), l, format!("expected an array, found {}", v.kind())),

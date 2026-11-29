@@ -17,6 +17,37 @@ pub enum Value {
 }
 
 impl Value {
+    /// The value as JSON text (one line): what an evidence log holds.
+    pub fn json(&self) -> String {
+        match self {
+            Value::Null => "null".into(),
+            Value::Bool(b) => b.to_string(),
+            Value::Int(i) => i.to_string(),
+            Value::Num(f) => {
+                let t = f.to_string();
+                if t.contains(['.', 'e', 'E']) { t } else { t + ".0" }
+            }
+            Value::Str(s) => {
+                let mut o = String::from("\"");
+                for c in s.chars() {
+                    match c {
+                        '"' => o.push_str("\\\""),
+                        '\\' => o.push_str("\\\\"),
+                        '\n' => o.push_str("\\n"),
+                        '\t' => o.push_str("\\t"),
+                        '\r' => o.push_str("\\r"),
+                        c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+                        c => o.push(c),
+                    }
+                }
+                o.push('"');
+                o
+            }
+            Value::List(l) => format!("[{}]", l.iter().map(Value::json).collect::<Vec<_>>().join(",")),
+            Value::Map(m) => format!("{{{}}}", m.iter().map(|(k, v)| format!("{}:{}", Value::Str(k.clone()).json(), v.json())).collect::<Vec<_>>().join(",")),
+        }
+    }
+
     /// The field `key` of a map.
     pub fn get(&self, key: &str) -> Option<&Value> {
         match self {

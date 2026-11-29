@@ -49,7 +49,7 @@ impl Session {
     /// where a lookup entry pushed before the hook (an 8065's `pushp` entries), the words under
     /// it that are a lookup call's return address (the top words that are no call's are dropped
     /// then: they are what the entry pushed).
-    fn lookup_returns(&self, addr: u16) -> Vec<u16> {
+    pub(super) fn lookup_returns(&self, addr: u16) -> Vec<u16> {
         let c = &self.st().cursor;
         let top = c.callers(addr);
         let Ok(prog) = self.program() else { return top };

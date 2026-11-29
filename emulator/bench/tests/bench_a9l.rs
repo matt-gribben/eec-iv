@@ -258,6 +258,16 @@ fn every_command_round_trips_through_json() {
             C::Probe { .. } => "probe",
             C::Sweep { .. } => "sweep",
             C::Axis { .. } => "axis",
+            C::DraftOpen { .. } => "draft_open",
+            C::Draft { .. } => "draft",
+            C::Define { .. } => "define",
+            C::DefineLookup { .. } => "define_lookup",
+            C::SetLabel { .. } => "set_label",
+            C::AttachEvidence { .. } => "attach_evidence",
+            C::DropEntry { .. } => "drop_entry",
+            C::DraftDiff => "draft_diff",
+            C::DraftWrite { .. } => "draft_write",
+            C::DraftDiscard => "draft_discard",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -417,6 +427,16 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":[112]}],"watch":["ram.saftot"],"seconds":1}),
         json!({"cmd":"sweep","channel":2,"from":100,"to":900,"steps":4,"watch":["ram.saftot"],"seconds":0.5}),
         json!({"cmd":"axis","addr":"0x9574"}),
+        json!({"cmd":"draft_open","path":"ledger.toml"}),
+        json!({"cmd":"draft","entry":"table.spark_base"}),
+        json!({"cmd":"define","entry":"table.t_9574","fields":{"addr":"0x9574","note":null},"replace":true}),
+        json!({"cmd":"define_lookup","addr":"1:0x249A","kind":"table","id":"t_249a"}),
+        json!({"cmd":"set_label","entry":"table.t_9574","field":"addr","label":"FACT"}),
+        json!({"cmd":"attach_evidence","entry":"table.t_9574","kind":"listing","src":"A9L_lst.txt 1234","label":"FACT","result":"r","field":"addr","measured":false}),
+        json!({"cmd":"drop_entry","entry":"table.t_9574"}),
+        json!({"cmd":"draft_diff"}),
+        json!({"cmd":"draft_write","path":"out.toml"}),
+        json!({"cmd":"draft_discard"}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -462,7 +482,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 106, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 116, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -745,7 +765,7 @@ fn ledger_requests_through_json_and_replay() {
     let base = Path::new(".");
     let help = handle_line(&mut s, r#"{"cmd":"help"}"#, base).unwrap();
     let names: Vec<&str> = help["ledger_commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["ledgers", "ledger", "ledger_write"]);
+    assert_eq!(names, ["ledgers", "ledger", "ledger_write", "reverify"]);
     assert_eq!(handle_line(&mut s, r#"{"cmd":"ledger"}"#, base).unwrap()["ok"], false, "no image yet");
     let load = json!({"cmd":"load","path":rom.to_str().unwrap()}).to_string();
     handle_line(&mut s, &load, base).unwrap();

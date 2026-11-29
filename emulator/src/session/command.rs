@@ -320,6 +320,33 @@ pub enum Command {
     /// position comes from, and the input values where the position is a whole row or column.
     /// The table must have been read since the load.
     Axis { addr: Addr },
+    /// Opens a draft of a strategy ledger (analysis-workbench LW2, §4.3): the file at `path`, or
+    /// the ledger verified for the loaded image. Refused while another draft has changes.
+    DraftOpen { path: Option<String> },
+    /// The draft's status: entries changed, problems, logs waiting to be written; with `entry`,
+    /// that entry's keys as the draft has them.
+    Draft { entry: Option<String> },
+    /// Defines or changes the entry `kind.id`: each field set, a null removing the key; with
+    /// `replace`, the entry is written afresh from `fields`.
+    Define { entry: String, fields: Vec<(String, Value)>, replace: bool },
+    /// Defines the table or curve at `addr` (banked on an 8065) from the run's lookup record:
+    /// its address and layout, labelled FACT by the record's `lookup` evidence, the rest for the
+    /// author.
+    DefineLookup { addr: Addr, kind: Option<LookupKind>, id: Option<String> },
+    /// Sets an entry's label, or a field's (`label` null removes the field's).
+    SetLabel { entry: String, field: Option<String>, label: Option<String> },
+    /// Appends evidence to an entry. With `measured`, the last probe, sweep or axis run is the
+    /// evidence: its command log is written with the ledger (`evidence/` beside it) and its
+    /// result is the `expect` that `reverify` checks.
+    AttachEvidence { entry: String, kind: String, src: Option<String>, label: Option<String>, result: Option<String>, field: Option<String>, measured: bool },
+    /// Removes an entry from the draft.
+    DropEntry { entry: String },
+    /// The draft's changes as unified-diff hunks against the file.
+    DraftDiff,
+    /// Writes the draft (and its evidence logs); refused while the draft has problems.
+    DraftWrite { path: Option<String> },
+    /// Closes the draft without writing it.
+    DraftDiscard,
     /// Entropy, byte classes and read heat of `lo..=hi` per `window` bytes, and its histogram.
     DataInfo { lo: Addr, hi: Addr, window: Option<u32> },
     /// Every match in `lo..=hi`, or in the whole image.
@@ -840,6 +867,55 @@ impl Command {
                 put("seconds", Value::Num(*seconds));
             }
             Command::Axis { addr } => put("addr", addr.to_string().into()),
+            Command::DraftOpen { path } | Command::DraftWrite { path } => {
+                if let Some(p) = path {
+                    put("path", p.clone().into());
+                }
+            }
+            Command::Draft { entry } => {
+                if let Some(e) = entry {
+                    put("entry", e.clone().into());
+                }
+            }
+            Command::DraftDiff | Command::DraftDiscard => {}
+            Command::Define { entry, fields, replace } => {
+                put("entry", entry.clone().into());
+                put("fields", Value::Map(fields.clone()));
+                if *replace {
+                    put("replace", true.into());
+                }
+            }
+            Command::DefineLookup { addr, kind, id } => {
+                put("addr", addr.to_string().into());
+                if let Some(k) = kind {
+                    put("kind", k.name().into());
+                }
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+            }
+            Command::SetLabel { entry, field, label } => {
+                put("entry", entry.clone().into());
+                if let Some(f) = field {
+                    put("field", f.clone().into());
+                }
+                if let Some(l) = label {
+                    put("label", l.clone().into());
+                }
+            }
+            Command::AttachEvidence { entry, kind, src, label, result, field, measured } => {
+                put("entry", entry.clone().into());
+                put("kind", kind.clone().into());
+                for (k, v) in [("src", src), ("label", label), ("result", result), ("field", field)] {
+                    if let Some(v) = v {
+                        put(k, v.clone().into());
+                    }
+                }
+                if *measured {
+                    put("measured", true.into());
+                }
+            }
+            Command::DropEntry { entry } => put("entry", entry.clone().into()),
             Command::ReadHeat { lo, hi, undefined, limit } => {
                 put_range(&mut put, lo, hi);
                 if *undefined {
@@ -903,6 +979,18 @@ impl Command {
             Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
             // They leave the machine as it was (a census runs sessions of its own).
             Command::Census { .. } | Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. } => false,
+            // The draft's reads, and writing it, are not logged; a measured attach is not either:
+            // the probe it takes is not logged (it changes nothing), so a replay could not repeat
+            // it, and the evidence keeps its own log.
+            Command::Draft { .. } | Command::DraftDiff | Command::DraftWrite { .. } | Command::AttachEvidence { measured: true, .. } => false,
+            // The draft's edits: a replay rebuilds the same draft (writing it is not replayed).
+            Command::DraftOpen { .. }
+            | Command::Define { .. }
+            | Command::DefineLookup { .. }
+            | Command::SetLabel { .. }
+            | Command::AttachEvidence { measured: false, .. }
+            | Command::DropEntry { .. }
+            | Command::DraftDiscard => true,
             Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
             Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
@@ -1096,6 +1184,16 @@ impl Command {
             Command::Probe { .. } => "probe",
             Command::Sweep { .. } => "sweep",
             Command::Axis { .. } => "axis",
+            Command::DraftOpen { .. } => "draft_open",
+            Command::Draft { .. } => "draft",
+            Command::Define { .. } => "define",
+            Command::DefineLookup { .. } => "define_lookup",
+            Command::SetLabel { .. } => "set_label",
+            Command::AttachEvidence { .. } => "attach_evidence",
+            Command::DropEntry { .. } => "drop_entry",
+            Command::DraftDiff => "draft_diff",
+            Command::DraftWrite { .. } => "draft_write",
+            Command::DraftDiscard => "draft_discard",
             Command::DataInfo { .. } => "data_info",
             Command::Find { .. } => "find",
             Command::Checksum { .. } => "checksum",

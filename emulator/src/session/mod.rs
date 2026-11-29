@@ -89,6 +89,7 @@ pub use scp_link::*;
 mod scan;
 mod faults;
 mod workbench;
+mod authoring;
 pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
@@ -404,6 +405,12 @@ pub struct Session {
     /// The strategy's notes (bookmarks), fresh at every load; a front end reads and writes their
     /// file ([`Session::notes_path`]).
     notes: crate::notes::Notes,
+    /// The ledger draft being written (`draft_open` .. `draft_write`, analysis-workbench LW2):
+    /// tool state over a ledger file, kept across loads.
+    draft: Option<Box<crate::draft::Draft>>,
+    /// The last probe, sweep or axis run since the load: its request and response, for
+    /// `attach_evidence` with `measured`.
+    last_measure: Option<(Value, Value)>,
 }
 
 /// A front end's hook with the session's execution count in front of it: every instruction the
@@ -607,11 +614,18 @@ impl Session {
     /// (a `load` starts a new log).
     pub fn execute(&mut self, cmd: Command) -> Response {
         let logged = cmd.changes_state().then(|| cmd.to_value());
+        let measure = matches!(cmd, Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. }).then(|| cmd.to_value());
         let is_load = matches!(cmd, Command::Load { .. });
         let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
         if rebuilds && r.is_ok() {
             self.debug.machine_changed();
+        }
+        if is_load && r.is_ok() {
+            self.last_measure = None;
+        }
+        if let (Ok(v), Some(req)) = (&r, measure) {
+            self.last_measure = Some((req, v.clone()));
         }
         if let (Ok(_), Some(v)) = (&r, logged) {
             if is_load {
@@ -643,6 +657,10 @@ impl Session {
     fn dispatch(&mut self, cmd: Command) -> Response {
         if let Command::Load { path, image, layout } = cmd {
             return self.load(path, image, layout);
+        }
+        // The draft works on a ledger file, with or without an image.
+        if let Some(r) = self.draft_command(&cmd) {
+            return r;
         }
         // The key's transponder is the host's, not the image's: it may be set before a load.
         if let (Command::SetTransponder { transponder }, None) = (&cmd, &self.loaded) {
@@ -740,6 +758,16 @@ impl Session {
             Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
             Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
             Command::Axis { addr } => self.axis(addr),
+            Command::DefineLookup { addr, kind, id } => self.define_lookup(addr, kind, id),
+            Command::AttachEvidence { entry, kind, src, label, result, field, measured } => self.attach_evidence(&entry, kind, src, label, result, field, measured),
+            Command::DraftOpen { .. }
+            | Command::Draft { .. }
+            | Command::Define { .. }
+            | Command::SetLabel { .. }
+            | Command::DropEntry { .. }
+            | Command::DraftDiff
+            | Command::DraftWrite { .. }
+            | Command::DraftDiscard => unreachable!("draft commands are handled before the image check"),
             Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
             Command::Find { what, lo, hi, limit } => self.find(&what, lo, hi, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),

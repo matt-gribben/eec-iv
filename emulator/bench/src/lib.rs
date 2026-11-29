@@ -573,6 +573,60 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "A table's axes from the normaliser curves that feed its row and column: the input values at each whole row and column. The table must have been read since the load.",
         fields: &[f("addr", BANK_ADDR, Required, "table address")],
     },
+    CommandSpec {
+        name: "draft_open",
+        about: "Opens a draft of a strategy ledger: the file at path, or the ledger verified for the loaded image. The draft writes only that file and the evidence logs beside it. Refused while another draft has changes. Needs no image.",
+        fields: &[f("path", "string", Optional, "a ledger.toml; relative to the script directory if it is there, else the working directory")],
+    },
+    CommandSpec {
+        name: "draft",
+        about: "The draft's status: source, file, changed entries, problems (missing keys counted apart), evidence logs waiting; with entry, that entry's keys as the draft has them.",
+        fields: &[f("entry", "string", Optional, "kind.id")],
+    },
+    CommandSpec {
+        name: "define",
+        about: "Defines or changes the entry kind.id (axis, table, function, scalar, flag, ram, relation, members). The draft is loaded after the change: one that adds a problem other than a missing key is refused, and raising a label to FACT needs FACT-kind evidence.",
+        fields: &[
+            f("entry", "string", Required, "e.g. \"table.t_9574\""),
+            f("fields", "object", Required, "key: value as the ledger writes it (strings, numbers, booleans, arrays, objects for inline tables); null removes the key"),
+            f("replace", "bool", Optional, "write the entry afresh from fields (default false: change only these keys)"),
+        ],
+    },
+    CommandSpec {
+        name: "define_lookup",
+        about: "Defines the table or curve at addr from the run's lookup record: the address (banked on an 8065) and layout (FACT, with lookup evidence naming the call sites), a table's two axes as entries to fill, the rest for the author.",
+        fields: &[
+            f("addr", BANK_ADDR, Required, "a lookup the run recorded and the ledger does not define"),
+            f("kind", "\"table\" or \"function\"", Optional, "when both read the address"),
+            f("id", "string", Optional, "entry id; default t_<addr> or f_<addr>"),
+        ],
+    },
+    CommandSpec {
+        name: "set_label",
+        about: "Sets an entry's label (FACT, INFERENCE, UNKNOWN), or a field's (FACT, INFERENCE; null removes it).",
+        fields: &[f("entry", "string", Required, ""), f("field", "string", Optional, "a key of the entry"), f("label", "string", Optional, "required for the entry's label; for a field's, absent or null removes it")],
+    },
+    CommandSpec {
+        name: "attach_evidence",
+        about: "Appends evidence to an entry. measured: the last probe, sweep or axis run (on the reference member) is the evidence: its command log is written with the ledger (evidence/ beside it), and its result is the expect that reverify checks. With field, FACT-kind evidence labels that field.",
+        fields: &[
+            f("entry", "string", Required, ""),
+            f("kind", "string", Required, "listing, research, rom, lookup, probe, static, dynamic, xdf or test"),
+            f("src", "string", Optional, "required unless measured"),
+            f("label", "string", Optional, "default FACT when measured"),
+            f("result", "string", Optional, "default: the measured result"),
+            f("field", "string", Optional, "the key the evidence shows"),
+            f("measured", "bool", Optional, "default false"),
+        ],
+    },
+    CommandSpec { name: "drop_entry", about: "Removes an entry from the draft (refused when the ledger would not load without it).", fields: &[f("entry", "string", Required, "")] },
+    CommandSpec { name: "draft_diff", about: "The draft's changes: changed entries and unified-diff hunks against the file.", fields: &[] },
+    CommandSpec {
+        name: "draft_write",
+        about: "Writes the draft and its evidence logs; refused while the draft has problems. Not logged.",
+        fields: &[f("path", "string", Optional, "default: the file the draft was opened from")],
+    },
+    CommandSpec { name: "draft_discard", about: "Closes the draft without writing it.", fields: &[] },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -645,6 +699,11 @@ pub const LEDGER_COMMANDS: &[CommandSpec] = &[
         about: "Writes a ledger beside the loaded image's file (<stem>.ledger.toml, with <stem>.code.sig for a base ledger; 8065 code too since EEC-V V3c): one that extends the session's ledger for the image's strategy, else a base ledger from the image's bytes. Refused when a ledger is already beside the image. Responds with its path, form (base, group or extends) and origin (written). Not logged.",
         fields: &[f("force_base", "true or false", Optional, "write a base ledger even when the session's ledgers know the strategy; default false")],
     },
+    CommandSpec {
+        name: "reverify",
+        about: "Re-checks a ledger against its reference member (the image its members entry names, beside the ledger file): size and hash, every function, scalar and flag reference against the bytes (in their banks on an 8065), every table inside the image, and every evidence log replayed in a fresh session (its result compared with the evidence's expect). The ledger is the file at path, else the open draft, else the loaded image's. Not logged.",
+        fields: &[f("path", "string", Optional, "a ledger.toml"), f("logs", "bool", Optional, "replay the evidence logs (default true)"), f("entries", "list of kind.id", Optional, "check only these entries (default all)")],
+    },
 ];
 
 /// The strategy queries for the strategy browser (`docs/plans/ledger-format.md` §14.9). They are
@@ -710,6 +769,38 @@ pub fn help_value(command: Option<&str>) -> Result<Json, String> {
 // ------------------------------------------------------------------------------ Value -> JSON
 
 /// A core value as JSON. Map order is kept.
+/// A JSON value as a response value (a `define`'s fields).
+pub fn from_json(v: &Json) -> Value {
+    match v {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => n.as_i64().map_or_else(|| Value::Num(n.as_f64().unwrap_or(0.0)), Value::Int),
+        Json::String(s) => Value::Str(s.clone()),
+        Json::Array(a) => Value::List(a.iter().map(from_json).collect()),
+        Json::Object(o) => Value::Map(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect()),
+    }
+}
+
+/// A relative path as the script directory has it when the file is there, else as given.
+fn near(base: &Path, p: &str) -> String {
+    let path = Path::new(p);
+    if !path.is_absolute() && base != Path::new(".") && base.join(path).exists() { base.join(path).display().to_string() } else { p.to_string() }
+}
+
+/// Runs a log's request lines in `session` (an evidence log, `reverify`): the last response's
+/// command and value, or the first error with its line.
+pub fn replay_lines(session: &mut Session, text: &str, base: &Path) -> Result<(String, Value), String> {
+    let mut last = (String::new(), Value::Null);
+    for (i, line) in text.lines().enumerate() {
+        let Some(r) = handle_line(session, line, base) else { continue };
+        if r.get("ok") != Some(&Json::Bool(true)) {
+            return Err(format!("line {}: {}", i + 1, r.get("error").and_then(Json::as_str).unwrap_or("failed")));
+        }
+        last = (r.get("cmd").and_then(Json::as_str).unwrap_or("").to_string(), from_json(&r));
+    }
+    Ok(last)
+}
+
 pub fn to_json(v: &Value) -> Json {
     match v {
         Value::Null => Json::Null,
@@ -1394,6 +1485,32 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             seconds: a.opt("seconds", num)?.unwrap_or(1.0),
         },
         "axis" => Command::Axis { addr: a.req("addr", bank_addr)? },
+        "draft_open" => Command::DraftOpen { path: a.opt("path", string)?.map(|p| near(base, &p)) },
+        "draft" => Command::Draft { entry: a.opt("entry", string)? },
+        "define" => Command::Define {
+            entry: a.req("entry", string)?,
+            fields: a.req("fields", |v| match v {
+                Json::Object(o) if o.len() <= 256 => Ok(o.iter().map(|(k, v)| (k.clone(), from_json(v))).collect()),
+                Json::Object(_) => Err("at most 256 fields".into()),
+                other => Err(format!("must be an object of key: value, not {other}")),
+            })?,
+            replace: a.opt("replace", boolean)?.unwrap_or(false),
+        },
+        "define_lookup" => Command::DefineLookup { addr: a.req("addr", bank_addr)?, kind: a.opt("kind", lookup_kind)?, id: a.opt("id", string)? },
+        "set_label" => Command::SetLabel { entry: a.req("entry", string)?, field: a.opt("field", string)?, label: a.opt("label", string)? },
+        "attach_evidence" => Command::AttachEvidence {
+            entry: a.req("entry", string)?,
+            kind: a.req("kind", string)?,
+            src: a.opt("src", string)?,
+            label: a.opt("label", string)?,
+            result: a.opt("result", string)?,
+            field: a.opt("field", string)?,
+            measured: a.opt("measured", boolean)?.unwrap_or(false),
+        },
+        "drop_entry" => Command::DropEntry { entry: a.req("entry", string)? },
+        "draft_diff" => Command::DraftDiff,
+        "draft_write" => Command::DraftWrite { path: a.opt("path", string)?.map(|p| near(base, &p)) },
+        "draft_discard" => Command::DraftDiscard,
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {
@@ -1490,6 +1607,13 @@ fn handle_request(session: &mut Session, request: &Json, base: &Path) -> Json {
                     let force_base = a.opt("force_base", boolean)?.unwrap_or(false);
                     a.finish()?;
                     session.write_ledger(force_base, base)
+                }
+                "reverify" => {
+                    let path = a.opt("path", string)?.map(|p| near(base, &p));
+                    let logs = a.opt("logs", boolean)?.unwrap_or(true);
+                    let entries = a.opt("entries", string_list)?.unwrap_or_default();
+                    a.finish()?;
+                    session.reverify(path.as_deref(), logs, &entries, &|s, text, dir| replay_lines(s, text, dir))
                 }
                 _ => {
                     a.finish()?;
