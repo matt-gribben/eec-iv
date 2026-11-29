@@ -148,8 +148,17 @@ EXPERIMENT_RESULT
 - **The axes.** The base spark (1:426A, 1:42CD) and borderline spark (1:442B) tables stop at load
   0.8 (axis `b3_load9`). The warm open-loop lambda table 1:35EE stops at 27853 / 32768 = 0.85
   (axis `ax_35d6`, the 32768 = 1.0 scale INFERENCE).
-- **At WOT** (load 0.85-0.86 on the BOB, 0.75-0.77 on the Duratec), RUTH reads the BOB on the top
-  row, clamped. Between the 0.75 and 0.8 rows the borderline spark differs by 0.5-1.0 degree (13.0
+- **Whose number the load is.** The loads here are RUTH's own reading (0x1314) of the plant
+  engine. They are not a value from the BOB's own module: no BOB strategy image is in the corpus.
+  The air charge behind them comes from the BOB file: displacement 2935 cm3 FACT, volumetric
+  efficiency 0.88 INFERENCE from the rating, throttle bore and manifold PLACEHOLDER. The plant's
+  1.12-1.13 against the Duratec only agrees with the files' own arithmetic,
+  (2935 x 0.88) / (2543 x 0.90) = 1.13; it does not measure the real engine. Robust: any engine that
+  fills more than RUTH's 2544 cm3 at RUTH's breathing reads past RUTH's top rows; a 2.9 does at
+  any VE above about 0.78 against the Duratec's 0.90 (INFERENCE). How far past is the VE inference.
+  A datalog of RUTH's load on a real swap would settle it.
+- **At WOT**, RUTH reads the plant BOB at load 0.85-0.86 against its own engine's 0.75-0.77, so it
+  reads it on the top row, clamped. Between the 0.75 and 0.8 rows the borderline spark differs by 0.5-1.0 degree (13.0
   against 14.0 at 4000 rpm, 17.0 against 17.5 at 5000, 22.0 against 23.0 at 6000). That accounts
   for the 0-1.2 degree gap at WOT between the switched BOB and the Duratec (B4 section 2.2). The
   lambda target is the same (raw 113 on both rows). **The BOB's extra charge is invisible to
