@@ -79,8 +79,10 @@ Everything below is on `main`, except where marked.
   no history with `main` (restarted 27 Nov), so it is ported phase by phase in the plan's order:
   AN0 → DBG1 → HX1 (with CMP1) → LW1 → LW2 → HX2 → HX3 → AN1 → CMP2, CMP3. **AN0 ported
   2026-11-29**, with 8065 images (banked locations, jump tables in the wide banked walk); **DBG1
-  ported 2026-11-29** (the debugger in the core, banked on an 8065, the UI on it); the rest
-  open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
+  ported 2026-11-29** (the debugger in the core, banked on an 8065, the UI on it); **HX1 and
+  HX2 ported 2026-11-29** (region map, inspector, notes, read heat, data information, find and
+  the image's checksum, banked; the Hex window; the UI's watchpoints, step over and step out; a
+  faster tap); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
   data bank (it had measured a `rombank n; call` in bank 8). The 8065 keys moved to scheme 4 and
   every 8065 ledger was re-keyed, 2026-11-29 (`strategy-identity.md` §7.1).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and

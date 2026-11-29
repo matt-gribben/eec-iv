@@ -1049,6 +1049,53 @@ On RUTH (8065), a breakpoint in task 54 and a watchpoint on the runner state:
 {"ok":true,"cmd":"run",...,"pc":"8:0xECE3","stop":{"kind":"watchpoint","text":"Write of 15C0 at 8:ECDF","addr":"0x15C0","write":true,"old":0,"new":0,"by":"8:0xECDF"}}
 ```
 
+### Hex workspace: regions, inspect, bookmark, unbookmark, bookmarks, notes, track_reads, read_heat, data_info, find, checksum
+
+The hex workspace's commands (`docs/plans/analysis-workbench.md` Part 5, HX1 and HX2), the same the UI's Hex window runs on. Any 8061 or 8065 image; a verified ledger adds its entries. Addresses are banked on an 8065 as in the debugger (`1:0x2362`; below 0x2000 unbanked), and a range stays in one bank.
+
+- **The region map** (`src/regions.rs`) says what every byte is: a ledger entry (`table`, `curve`, `scalar`, `flag`, `ram`, with the table's column count or a curve's pair size as its layout), a lookup a run recorded, or what the program database says (`code`, `args` after a call, `jump cell`, `vector`, `header`), else `fill` (long runs of 00 or FF; on an 8061 also repeating blocks above the checksum range) or `data`; below 0x2000 `sfr`, `register`, `zero register` or `memory`.
+- **Bookmarks** are the strategy's notes, not its definition: nothing is gated on them. A front end keeps them in `notes.toml` beside the ledger file, else in its notes folder as `<strategy key>.toml` (`EEC_NOTES_DIR` overrides it); `notes` gives the text to save and takes one to load (at most 1 MiB and 10000 bookmarks; notes for another strategy are refused).
+- **Read heat** counts the data reads of every location while `track_reads` is on (instruction fetches are not counted), kept by the session between runs and outside machine state: a snapshot does not carry it, and a load starts it again at zero. It costs run speed while on (the plan's "HX2 on main"). A census does not count heat.
+- **Checksum** follows the image's own rule: on an 8061 the `2000, end` table found at load (A9L: 0x786A, 0x2000-0x9FFF), on an 8065 the sum loops in its code (`image::code_checksum`, each over one bank's range). The sum is of the ROM as it is now, edits included; `fix` is what to add to any one summed word to make it 0 (`fix_checksum` writes it on an 8065).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `regions` | `lo`, `hi` (required, one bank) | `count`, `regions`: `lo`, `hi`, `len`, `kind`, `entry`, `name`, `ledger`, `layout` (`cols`, `pair_bytes` or `element_bytes`) |
+| `inspect` | `addr` (required) | `addr`, `u8`, `s8`, `binary`, `u16`, `s16` (this byte and the next, low first), `region`, `at` (`table.spark_base row 1 col 2`), `value` (in the entry's units, when the ledger gives a scale), `instruction` (starting there), `bookmarks`, `last_writer` (while the tap keeps writers), `reads` (while read heat is on) |
+| `bookmark` | `name`, `addr` (required), `len` (default 1), `id` (default from the name), `comment`, `color`, `this_calibration` | the bookmark |
+| `unbookmark` | `id` (required) | `removed` |
+| `bookmarks` | none | `bookmarks` |
+| `notes` | `text` (replaces the notes) | `text`, `bookmarks` (the count) |
+| `track_reads` | `on` (required) | `on`; `false` drops the counts |
+| `read_heat` | `lo` and `hi` (default everywhere), `undefined` (only the runs no ledger entry defines), `limit` (default 500, at most 20000) | `reads`, `bytes_read`, `in_entries`, `undefined_bytes`, `undefined_runs`, `count`, `more`, `runs`: `lo`, `hi`, `len`, `reads`, `kind`, `entry` |
+| `data_info` | `lo`, `hi` (required, one bank), `window` (default from the length; at most 4096 windows) | `entropy` (bits per byte), `window`, `heat`, `histogram` (256 counts), `windows`: `lo`, `hi`, `entropy`, `class` (the kind most bytes are), `classes`, `reads`, `read_bytes` |
+| `find` | one of `bytes` (`"12 ?? 3f"`), `value` (with `scale`, default 1, `width` 1 or 2, `signed`), `text` (ASCII), `code` (instruction text, `*` for any run, case-insensitive); `lo` and `hi` (default the image), `limit` (default 500, at most 20000) | `raw` (for a value), `count`, `more`, `found`: `addr`, `len`, `text`, `kind`, `entry` |
+| `checksum` | `lo` and `hi` (a range to sum) | `edits`, `verdict`, `sha256` (the file at load), `sha256_now`, `rule` (`table`, `code` or null), `ranges`, `sum`, `holds`, `fix`, `sum_at_load`, `table` (an 8061's), `selection`: `word_sum`, `byte_sum` |
+
+```json
+{"cmd":"inspect","addr":"0x9580"}
+{"ok":true,"cmd":"inspect","addr":"0x9580","u8":112,"s8":112,"binary":"01110000","u16":31856,"s16":31856,"region":{"lo":"0x9574","hi":"0x95C3","len":80,"kind":"table","entry":"table.spark_base","name":"Base part-throttle spark","ledger":true,"layout":{"cols":10}},"at":"table.spark_base row 1 col 2","value":28.0,"instruction":null,"bookmarks":[]}
+{"cmd":"poke_cal","addr":"0x9580","bytes":[127]}
+{"cmd":"checksum"}
+{"ok":true,"cmd":"checksum","edits":1,...,"rule":"table","ranges":[{"lo":"0x2000","hi":"0x9FFF"}],"sum":"0x000F","holds":false,"fix":"0xFFF1","sum_at_load":"0x0000","table":"0x786A"}
+{"cmd":"find","code":"ad3w *,Rf6,4e"}
+{"ok":true,"cmd":"find","raw":null,"count":1,"more":false,"found":[{"addr":"0x6350","len":4,"text":"ad3w  R30,Rf6,4e","kind":"code","entry":null}]}
+{"cmd":"find","value":650,"scale":0.25,"width":2,"lo":"0x8000","hi":"0x9FFF"}
+{"cmd":"track_reads","on":true}
+{"cmd":"plant","plant":"engine"}
+{"cmd":"routine","builtin":"city-drive"}
+{"cmd":"read_heat","lo":"0x2000","hi":"0xFFFF","undefined":true}
+```
+
+On RUTH (8065), the background task table (jump cells its dispatch reads as data) and the instruction that indexes it:
+
+```json
+{"cmd":"regions","lo":"1:0x84A0","hi":"1:0x84C0"}
+{"ok":true,"cmd":"regions","count":2,"regions":[{"lo":"1:0x8394","hi":"1:0x84B1","len":286,"kind":"data",...},{"lo":"1:0x84B2","hi":"1:0x857D","len":204,"kind":"jump cell",...}]}
+{"cmd":"find","code":"84b2"}
+{"ok":true,"cmd":"find",...,"found":[{"addr":"8:0x24F1","len":4,"text":"ad2w  R34,84b2","kind":"code","entry":null}]}
+```
+
 ### readings
 
 Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.

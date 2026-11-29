@@ -172,11 +172,6 @@ impl HexWindow {
         }
     }
 
-    /// The tab shown (the screenshot harness picks one).
-    pub fn set_tab(&mut self, tab: usize) {
-        self.tab = tab.min(TABS.len() - 1);
-    }
-
     /// The region map now.
     pub fn region_map(&self) -> Option<&RegionMap> {
         self.map.as_ref().map(|m| &m.0)
@@ -239,7 +234,7 @@ impl HexWindow {
         let (lo, hi) = (self.sel.lo(), self.sel.hi());
         let name = match map.at(lo) {
             Some(r) if r.entry.is_some() && r.lo == lo && r.hi == hi => r.name.clone().unwrap_or_else(|| r.entry.clone().unwrap_or_default()),
-            _ => format!("{}-{}", hexmodel::short(map, lo), hexmodel::short(map, hi)),
+            _ => hexmodel::span(map, lo, hi),
         };
         let base = eec_emu::notes::slug(&name);
         let Some(app) = self.app.upgrade() else { return };
@@ -267,11 +262,11 @@ impl HexWindow {
         if stale {
             let fresh = self.map.as_ref().is_none_or(|(_, _, k)| *k != key);
             let map = app.read(cx).machine.session().region_map().ok()?;
-            if fresh {
-                self.segment = hexmodel::segment_of(&map, hexmodel::start_loc(&map));
-                self.sel = Selection::at(hexmodel::start_loc(&map));
-            }
+            let start = fresh.then(|| hexmodel::start_loc(&map));
             self.map = Some((map, Instant::now(), key.clone()));
+            if let Some(at) = start {
+                self.reveal(at, at);
+            }
         }
         self.sync_notes(key, cx);
         let app = app.read(cx);
@@ -520,7 +515,9 @@ impl HexWindow {
                             cx.notify();
                         }),
                     ))
-                    .child(div().flex_1())
+            )
+            .child(
+                h_flex()
                     .child(theme::tipped(
                         "hexw-add-tip",
                         theme::button(
@@ -592,7 +589,7 @@ impl HexWindow {
         }
         let (ws, bs) = d.sel;
         body = body
-            .child(line("Selection", format!("{}-{}: word {ws:04X}, byte {bs:02X}", hexmodel::short(map, self.sel.lo()), hexmodel::short(map, self.sel.hi()))))
+            .child(line("Selection", format!("{}: word {ws:04X}, byte {bs:02X}", hexmodel::span(map, self.sel.lo(), self.sel.hi()))))
             .child(div().id("hexd-sha").child(line("SHA-256", d.sha256.clone())).tooltip(theme::tip(d.sha256.clone())))
             .child(line("Strategy", d.strategy.clone()))
             .child(line("Calibration", d.calibration.clone()));
@@ -610,7 +607,7 @@ impl HexWindow {
             body = body.child(theme::section_tip("Read, not defined", "hexd-undefined", glossary::text("hexd.Read, not defined")));
             for (i, r) in d.undefined.iter().enumerate() {
                 let (rl, rh) = (r.lo, r.hi);
-                let span = if rl == rh { hexmodel::short(map, rl) } else { format!("{}-{:04X}", hexmodel::short(map, rl), map.addr(rh).addr) };
+                let span = hexmodel::span(map, rl, rh);
                 body = body.child(
                     h_flex()
                         .id(("hexd-undef", i))
@@ -850,7 +847,7 @@ impl HexWindow {
                 for (i, b) in marks.into_iter().enumerate() {
                     let id = b.id.clone();
                     let (Some(lo), Some(hi)) = (map.loc(b.at()), map.loc(eec_emu::addr::Addr { bank: b.bank, addr: b.hi })) else { continue };
-                    let span = format!("{}-{:04X}", hexmodel::short(map, lo), b.hi);
+                    let span = hexmodel::span(map, lo, hi);
                     body = body.child(
                         h_flex()
                             .id(("bookmark", i))

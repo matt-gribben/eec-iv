@@ -20,10 +20,14 @@
 //! and an access inside a watched range is kept as a hit until the debugger collects it after the
 //! instruction. Instruction fetches do not go through the tap, so they never hit a watchpoint.
 //! With no tap installed each access costs one branch; a front end installs it only while a
-//! watchpoint is armed or writes are tracked ([`Debugger::wants_tap`]). `Cpu::step` tells the tap
-//! the instruction before it executes; the PC an interrupt entry pushes is written with the tap's
-//! PC set to the vector's cell, so the stack bytes it writes name the interrupt. HX2's read heat
-//! (data reads per location) is meant to go in this tap.
+//! watchpoint is armed, writes are tracked ([`Debugger::wants_tap`]) or read heat is counted
+//! (`track_reads`, HX2: data reads per location, lent to the tap for a run and kept by the
+//! session between runs, outside machine state). The bus keeps one flag per direction
+//! ([`crate::bus::Bus::sync_tap`]), so a read costs one branch when only writes are wanted, and
+//! a watched range is tested against a per-location bitmap before the exact check, which is out
+//! of line. `Cpu::step` tells the tap the instruction before it executes; the PC an interrupt
+//! entry pushes is written with the tap's PC set to the vector's cell, so the stack bytes it
+//! writes name the interrupt.
 //!
 //! **Resume.** A run that starts where the machine came to rest after a debugger stop (a
 //! breakpoint, a watchpoint, a finished step) executes that instruction rather than reporting its

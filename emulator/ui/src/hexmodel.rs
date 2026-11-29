@@ -72,6 +72,11 @@ pub fn short(map: &RegionMap, at: Loc) -> String {
     }
 }
 
+/// A range as the window writes it: `9574-95C3`, `1:2362-2363`, or one address.
+pub fn span(map: &RegionMap, lo: Loc, hi: Loc) -> String {
+    if lo == hi { short(map, lo) } else { format!("{}-{:04X}", short(map, lo), map.addr(hi).addr) }
+}
+
 // ------------------------------------------------------------------------- rows
 
 /// Bytes per row when nothing sets it.
@@ -523,6 +528,7 @@ mod tests {
         let t = map.loc(Addr::banked(1, 0x2102)).unwrap();
         assert_eq!(map.segments()[segment_of(&map, t)].bank, Some(1));
         assert_eq!(short(&map, t), "1:2102");
+        assert_eq!((span(&map, t, t), span(&map, t, t + 3)), ("1:2102".to_string(), "1:2102-2105".to_string()));
         let ram = map.loc(Addr::plain(0x15C0)).unwrap();
         let watch = Selection::at(ram).watch(&map, WatchOn::Write);
         assert_eq!(watch, Command::Watch { addr: Addr::plain(0x15C0), len: 1, on: WatchOn::Write, condition: None });

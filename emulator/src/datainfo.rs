@@ -108,8 +108,8 @@ pub struct HeatRange {
 /// not cross a segment).
 pub fn heat_ranges(map: &RegionMap, heat: &[u32], lo: Loc, hi: Loc) -> Vec<HeatRange> {
     let mut out: Vec<HeatRange> = Vec::new();
-    for a in lo as usize..=(hi as usize).min(heat.len().saturating_sub(1)) {
-        let h = heat[a];
+    for a in lo as usize..=hi as usize {
+        let Some(&h) = heat.get(a) else { break };
         if h == 0 {
             continue;
         }
@@ -334,6 +334,22 @@ mod tests {
         assert_eq!(raw_of(-1.0, 0.5, 1, true), Ok(-2));
         assert!(raw_of(300.0, 1.0, 1, false).is_err());
         assert_eq!(raw_of(1.0, 0.0, 1, false), Err(PatternError::BadScale));
+    }
+
+    #[test]
+    fn heat_ranges_of_no_heat_are_empty() {
+        let mut rom = vec![0xFF; 0x8000];
+        rom[0] = 0x27;
+        rom[1] = 0xFE;
+        let cpu = crate::machine_with_rom(&rom).unwrap();
+        let prog = Program::build(&cpu.bus, &crate::identity::code_map(&cpu.bus));
+        let map = RegionMap::build(&cpu.bus, &prog, None, None, None);
+        assert!(heat_ranges(&map, &[], 0, 0xFFFF).is_empty());
+        let mut heat = vec![0u32; 0x10000];
+        heat[0x2000] = 3;
+        heat[0x2001] = 1;
+        let r = heat_ranges(&map, &heat, 0, 0xFFFF);
+        assert_eq!((r.len(), r[0].lo, r[0].hi, r[0].reads), (1, 0x2000, 0x2001, 4));
     }
 
     #[test]
