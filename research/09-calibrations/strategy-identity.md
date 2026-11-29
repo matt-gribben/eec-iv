@@ -324,9 +324,13 @@ HWREF §6-5.13 (I/O status 0x000A bit 4, `research/02-processors/8065/emulator-d
 `Ext65::bank_for`; key-census.md §3.3). So a `rombank n; call` ran the routine at the same
 address in bank 8, not bank n, and measured that routine's inline arguments.
 
-On RUTH, 8:EFDE is `rombank 0; call 8525`, and 0:8525 takes five argument bytes: a jump lands on
-8:EFE8. The fresh sandbox instead ran 8:8525 and returned with 0. The walk then decoded the
-argument bytes as code and stopped at an undefined opcode, 0x1D at 8:EFE9. The running module
+On RUTH, 8:EFDE is `rombank 0; call 8525` (five bytes of instruction: the `10 00` prefix and
+`ef 42 95`), and 0:8525 takes three argument bytes (`44 09 01`, 8:EFE3-8:EFE5). After them the
+code reads cleanly: `sjmp` at 8:EFE6, and at 8:EFE8 the `call` that the `jgtu` at 8:EFDC jumps to
+(FACT, the bytes; the program database and the debugger's step over agree,
+`tests/debug_ruth.rs`). The fresh sandbox instead ran 8:8525 and returned with 0. The walk then
+decoded the argument bytes as code (`ad3w` over 8:EFE3-8:EFE6, `decw` at 8:EFE7) and stopped at
+an undefined opcode, 0x1D at 8:EFE9. The running module
 has expansion on from start-up (FACT for every traced EEC-V family,
 `research/02-processors/8065/open-questions.md` S2), so the fresh sandbox does not measure what
 the module does.
