@@ -13,8 +13,11 @@
 //!   database says the call returns: 8:EC32 `rombank 0; call 43cb` (5 bytes) with 7 argument
 //!   bytes returns to 8:EC3E, and the other prefixed calls reached at idle do the same. The
 //!   `rombank 0; call 8525` sites (8:EFC9, 8:EFDE) take 3 argument bytes (0x0942 or 0x0944 and a
-//!   byte, read from the image: the `sjmp` after them is the block's next instruction); they are
-//!   not reached at idle, so only the database's count is checked there.
+//!   byte, read from the image: the `sjmp` after them is the block's next instruction). They
+//!   cannot run on RUTH as calibrated (the second runner monitor is not fitted; the first needs
+//!   A/D bits the emulator reads as 0), so only the database's count is checked there; the step
+//!   over a `rombank 0; call 8525` is proved at run time at the cam-sensor fault site 8:7156 in
+//!   `tests/debug_ruth_8525.rs` (research/05-hardware-io/ataff-definition/dbg-8525-trace.md).
 //! - The call stack names banked frames.
 mod common;
 
