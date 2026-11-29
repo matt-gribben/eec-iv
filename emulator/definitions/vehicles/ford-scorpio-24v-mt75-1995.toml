@@ -25,6 +25,20 @@ mass = { v = 1564, unit = "kg", label = "INFERENCE", src = "S-ADAC-BOB 'Leergewi
 cda  = { v = 0.657, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER: no Scorpio Cd or frontal area was found; the Mondeo file's figure" }
 crr  = { v = 0.012, label = "INFERENCE", src = "placeholder: the value the other vehicle files use; no Scorpio source" }
 
+[ac]
+# The air conditioning as the engine plant needs it: the compressor's load and the refrigerant's high
+# side, which the module's pressure switch reads. Every value a PLACEHOLDER: none was found for this car (the Scorpio; the Mondeo file's figures).
+compressor_torque     = { v = 15, unit = "N*m", label = "INFERENCE", src = "PLACEHOLDER: no figure found for the Scorpio's compressor. About 1.2 kW at a 750 rpm idle, inside the 1 to 4 kW a car compressor is usually given as taking (a general figure, recalled; no source fetched)" }
+condensing_rise_still = { v = 55, unit = "K", label = "INFERENCE", src = "PLACEHOLDER: the condensing temperature above ambient with the compressor running and no air through the condenser (the car standing, the fans off); chosen above the switch's closing pressure at 20 degC so that a standing car needs its fans, as the switch's role in RUTH's code says" }
+condensing_rise_air   = { v = 25, unit = "K", label = "INFERENCE", src = "PLACEHOLDER: the same with a fan running or the car moving; below the switch's opening pressure at 20 degC" }
+air_speed             = { v = 40, unit = "km/h", label = "INFERENCE", src = "PLACEHOLDER: the road speed from which the car's own motion cools the condenser as a fan does" }
+response              = { v = 20, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: the high side's time constant" }
+switch_close          = { v = 1900, unit = "kPa", label = "INFERENCE", src = "PLACEHOLDER: the high-pressure switch closes here (absolute); R-134a condensing near 66 degC. RUTH forces both fans while the switch is closed (research/05-hardware-io/ataff-definition/r9-inputs.md section 9)" }
+switch_open           = { v = 1500, unit = "kPa", label = "INFERENCE", src = "PLACEHOLDER: and opens here; condensing near 56 degC" }
+
+[steering]
+pump_torque = { v = 6, unit = "N*m", label = "INFERENCE", src = "PLACEHOLDER: the power-steering pump's load on the crank while the driver steers against a load; about 0.5 kW at idle. No figure found for this car (the Scorpio; the Mondeo file's figures)" }
+
 [sources]
 S-WSM95-MT75 = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/316_manual_transmission_and_clutch/316-01_mt_75_manual_transmission_and_clutch/specificationsgeneral_specifications/ (Scorpio 1995 workshop manual, 316-01 MT-75 general specifications; fetched 2026-11-28)"
 S-WSM95-AXLE = "http://www.fordscorpio.co.uk/manual/rearaxle/RAxleSpecs.pdf (Ford, Scorpio '95 manual page 00-01-1 (09/97), Rear Axle Usage; fetched 2026-11-28)"

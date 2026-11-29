@@ -33,6 +33,8 @@ aspiration      = { v = "NA", label = "FACT", src = "S-FS24V" }
 variable_intake = { v = true, label = "FACT", src = "S-FS-VIS, S-FS24V: secondary ducts closed below 3200 rpm, opened above through an EEC-V vacuum solenoid; whether the switch also reads the throttle is UNKNOWN. Not modelled by the plant: the intake breathes as one manifold" }
 manifold_volume = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: the BOB's new inlet (the silver octopus, S-FS24V) has no published volume; about one displacement, as the BOA file" }
 runner_length   = { unit = "mm", label = "UNKNOWN" }
+runner_kind            = { v = "VIS", label = "FACT", src = "S-FS-VIS, S-FS24V: the BOB's variable intake, secondary ducts opened above 3200 rpm by butterflies on a vacuum regulator the EEC-V switches through a solenoid; no position switch (none in the parts the workshop manual lists, S-WSM95-IDX; the swaps added one, research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md symptom Y4). The runners' effect on breathing is not modelled" }
+runner_travel          = { v = 0.5, unit = "s", label = "INFERENCE", src = "PLACEHOLDER: a vacuum actuator's travel, not measured; as the Duratec file's" }
 # The intake the plant breathes through (emulator/docs/plans/na-breathing.md, step N1): filter,
 # throttle, idle valve, manifold, pumping and exhaust back-pressure. All of these keys or none.
 throttle_bore          = { v = 60, unit = "mm", label = "INFERENCE", src = "PLACEHOLDER: no bore was found, also not on 2026-11-28 with the web open (S-FS24V, S-FS-ENG24 and S-WSM-BOB carry none; parts listings give part numbers, no size). Correction of this line: S-FS24V (fetched) says of the 1995 BOB's new inlet 'carrying over only the throttle body from the previous design', which is the BOA's own body carried to the BOB, not the 12-valve 2.9's body carried to the BOA. Lead, not used: an owner fitting a Triumph Daytona 675's bodies found 'the butterflys are as big as those in the cossie throttle body' and has 'read from several sources that the limiting factor on a NA BOA is the throttle body' (S-FTO-24V, fetched); that bike's bodies are 44 mm (a 2006 road test, search summary). Two 44 mm plates have the area of one 62 mm plate, one has half this placeholder's: how many plates the body holds is UNKNOWN, so the lead decides nothing. Sized so the open plate's area per kg/s of air at the peak-power speed is the mean of the two engines with a published bore (the 5.0's 60 mm and the 4.6's 65 mm: 1.83e-2 m2 per kg/s), na-breathing.md. A measured body settles it" }
@@ -74,14 +76,22 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 4.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, as the BOA file (the same block family): no system fill looked up; half of an assumed 9 L" }
+oil_volume          = { v = 4.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, as the BOA file (the same block family): no fill looked up" }
+metal_mass          = { v = 172.4, unit = "kg", label = "INFERENCE", src = "PLACEHOLDER, as the BOA file (the same block family): no weight was found for the BOA. S-ENGWT 'Ford Cologne 2.0-2.8 V6 380 (234)', calc 380 lb x 0.4536, the pushrod engines of the block's family" }
+metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "as the BOA file: mass-weighted specific heat, calc 75 % cast iron and steel at 470 J/kg/K and 25 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with aluminium heads" }
+
 [plant]
 crank_gap_btdc       = { v = 60, unit = "deg", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 4: the 24v Scorpio uses an EDIS-6 module (S-WIKI-EDIS, S-FS-EECV), which needs the EDIS-6 wheel (gap 60 degrees BTDC, S-MEGA-EDIS); RUTH ran BOB engines on this wheel unmodified 'pretty well' (S-FP10169, S-ET20334), as a 30 degree error could not. INFERENCE, strong; no wheel drawing found" }
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm), as a RUTH swap fitted it: the BOB's own injectors, wheel and cam sensor
 # (research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 7).
 displacement        = { v = 2.935, unit = "L", label = "FACT", src = "geometry.displacement 2935 cm3 (S-WSM-BOB)" }
-injector_low_flow   = { v = 2.345, unit = "g/s", label = "INFERENCE", src = "the BOB injector, Bosch 0 280 155 609, 201 cc/min at 3 bar (S-INJ-BOB, a search summary of a seller's page: weak), at 0.70 g/cc (gasoline, INFERENCE): 2.345 g/s. One slope: no low-flow figure was found, so both slopes are this (PLACEHOLDER for the two-slope shape)" }
-injector_flow       = { v = 2.345, unit = "g/s", label = "INFERENCE", src = "as injector_low_flow (S-INJ-BOB, weak)" }
+injector_low_flow   = { v = 2.393, unit = "g/s", label = "INFERENCE", src = "PLACEHOLDER within a range: the BOB injector, Bosch 0 280 155 609, is given as 191.8 cc/min (the owner's figure, 2026-11-29, as the standard BOB injector), 201 cc/min (S-INJ-BOB, a search summary: weak) and 210 cc/min (the owner: other sources), all read as at 3 bar; no Bosch sheet was found and Bosch rates in g/min, so the cc/min figures are conversions or flow tests. Put on the same basis as RUTH's own injector, Bosch 0 280 155 771 at 183 cc/min = 137 g/min at 3 bar (the Duratec file, S-INJ): 191.8 / 183 x 137 g/min = 143.6 g/min. Across the injector: the BOB's own rail and plenum-referenced regulator stay on the engine in a swap; Cosworth's BOA figure is 2.75-3.0 bar with the vacuum pipe off and a Ford dealer gave 3 bar from the book, no BOB figure is documented (S-FSF-FRP, forum: weak), so 3.0 bar and no pressure factor: 2.393 g/s. The range: 2.29 g/s (191.8 cc/min at 2.75 bar) to 2.62 g/s (210 cc/min at 3.0 bar), against RUTH's own slope 2.5505 g/s at its 3.79 bar: -10 % to +3 %. One slope: no low-flow figure was found, so both slopes are this (PLACEHOLDER for the two-slope shape)" }
+injector_flow       = { v = 2.393, unit = "g/s", label = "INFERENCE", src = "as injector_low_flow (PLACEHOLDER within 2.29-2.62 g/s)" }
 injector_breakpoint = { v = 0.0031903, unit = "g", label = "INFERENCE", src = "PLACEHOLDER: the Duratec file's breakpoint; with equal slopes it has no effect" }
 thermostat_open     = { v = 92, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: no BOB thermostat figure was found; the Duratec file's (S-WM97-COOL for the Mondeo)" }
 thermostat_full     = { v = 106, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: as thermostat_open" }
@@ -125,8 +135,10 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-WSM95-IDX    = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/ (Scorpio 1995 workshop manual index: Regulator - Variable Inlet System Vacuum; fetched 2026-11-28)"
 S-FS-VIS       = "https://fordscorpio.co.uk/vis.htm (VIS - how it works, 08/03/2005; fetched 2026-11-28)"
 S-ADAC-BOB     = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/scorpio/ii/255427/ (ADAC Autokatalog, Ford Scorpio 2.9 V6 24V Automatik 01/95-08/96; fetched 2026-11-28)"
+S-FSF-FRP      = "https://www.fordscorpio.co.uk/cgi-bin/yabb/YaBB.pl?board=Problems;action=display;num=1123071762 (fordscorpio.co.uk forum, V24 Cosworth Fuel Rail Pressure - how much?, 2005-08: reply 15 quotes Cosworth BOA documents, system pressure without vacuum 2.75-3.0 bar, with vacuum 2.15-2.4 bar, nothing for the BOB; a Ford dealer read 3 bar from his book; fetched 2026-11-29)"
 S-INJ-BOB      = "myboschfuelinjectors.com, Ford Scorpio Cosworth reconditioned fuel injectors 0280155609 2.9 24v V6 BOB (host not reachable from the research session; a search summary only)"
 S-WM97-COOL    = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-03_engine_cooling/specifications/ (Mondeo 1997 workshop manual, 303-03 Engine Cooling, specifications)"
 S-MEGA-EDIS    = "http://www.megamanual.com/ms2/EDIS.htm (megamanual.com, EDIS Ignition Control with MegaSquirt-II: EDIS-6 missing tooth 60 degrees before TDC; fetched 2026-11-28)"
@@ -149,3 +161,5 @@ S-FS-ENG24     = "fordscorpio.co.uk, Engine Data 2.9 24V (the BOB's workshop fig
 S-FTO-24V      = "Ford Transit Forum, cosworth 24v with triumph throttle bodies, 2010-10-24 (fetched 2026-11-28): https://fordtransit.org/forum/viewtopic.php?p=641231"
 S-SUMMIT-BSFC = "Summit Racing help centre, What is BSFC? (fetched 2026-11-28): general values for calculations, gasoline, normally aspirated engines 0.45-0.5 (lb of fuel per hp per hour): https://help.summitracing.com/app/answers/detail/a_id/5134"
 S-N1B        = "emulator/docs/plans/na-breathing-sources.md (step N1b, 2026-11-28): what was fetched, what refused, and the arithmetic"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
+S-INJ        = "Bosch 0 280 155 771, listed for the Ford Mondeo and Cougar 2.5 24V / 2.5 V6 24V 1996-2001 with 'static flow 137 [g/min] at 3 bar' (https://www.autodoc.co.uk/bosch/663921) and as '183 cc/min at 3 bar, 17 lb/hr at 43.5 psi, 14.5 ohms' (https://www.fiveomotorsport.com/bosch-0280155771-ford-chevy-mercury/); both search summaries of 2026-11-28, the pages refuse a direct fetch (HTTP 403)"
