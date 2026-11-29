@@ -89,9 +89,13 @@ fn ruth_sounds_like_its_firings() {
     let start = l.s.cpu().unwrap().states as f64 / l.s.cpu().unwrap().states_per_second() as f64;
     l.voice.restart(start);
 
-    // The routine only sets the weather and turns the key; the sound starts with the starter.
-    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\n";
+    // The routine sets the weather; then the key is held in Start, as the Start button holds
+    // it, until the engine runs, so the crank is heard slice by slice.
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\n";
     l.s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(5.0) }).unwrap();
+    l.voice.restart(l.s.cpu().unwrap().states as f64 / l.s.cpu().unwrap().states_per_second() as f64);
+    let start = Command::Key { position: eec_emu::power::KeyPosition::Start, hold_s: None, hold: false, release: true, until: false, max_s: Some(5.0) };
+    l.s.execute(start).unwrap();
     l.run(4.0);
     l.heard.clear();
     let from = l.out.len();

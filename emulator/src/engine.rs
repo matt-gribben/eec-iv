@@ -1319,6 +1319,12 @@ fn fires(mode: EngineMode, ctl: &EngineControls) -> bool {
     }
 }
 
+/// The starter turns with the crank: while cranking (whatever started the crank) and while the
+/// key holds Start.
+fn starter_engaged(mode: EngineMode, ctl: &EngineControls) -> bool {
+    mode == EngineMode::Crank || ctl.supply.key.starter()
+}
+
 /// The spark advance of best torque, degrees BTDC, at `map_ratio`: about 25° at full load, 40°
 /// at high vacuum. D11: above 1 bar a charged engine's MBT falls 3° per bar (INFERENCE stopgap
 /// until EP4); a naturally aspirated engine keeps the legacy line.
@@ -1738,6 +1744,20 @@ impl EngineSim {
     /// A reader keeps the state of the last one it took and takes those after it.
     pub fn firings(&self) -> impl DoubleEndedIterator<Item = &Firing> {
         self.firings.iter()
+    }
+
+    /// The starter's torque now as a share of its stall torque: how hard it is working (0 when
+    /// it is not engaged, past its free speed, or the engine file gives none).
+    pub fn starter_load(&self) -> f64 {
+        match self.cfg.starter {
+            Some(st) if starter_engaged(self.state.mode, &self.ctl) && st.stall_torque_nm > 0.0 => st.torque(self.state.rpm) / st.stall_torque_nm,
+            _ => 0.0,
+        }
+    }
+
+    /// The starter turns with the crank (cranking, or the key held in Start).
+    pub fn starter_engaged(&self) -> bool {
+        self.cfg.starter.is_some() && starter_engaged(self.state.mode, &self.ctl)
     }
 
     /// Whether the engine breathes through a compressor (a blower or a turbo).
@@ -2621,7 +2641,7 @@ impl EngineSim {
         self.combustion_nm = combustion;
         // The starter: engaged while cranking (whatever started the crank) and while the key holds
         // Start; it gives nothing past its free speed (its drive overruns).
-        let engaged = s.mode == EngineMode::Crank || ctl.supply.key.starter();
+        let engaged = starter_engaged(s.mode, ctl);
         let starter = match cfg.starter {
             Some(st) if engaged => st.torque(s.rpm),
             _ => 0.0,

@@ -164,7 +164,7 @@ mod tests {
 
     fn feed(live: bool) -> Feed {
         let mut voice = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        voice.set_ambient(Ambient { rpm: 1200.0, throttle: 0.2, cranking: false });
+        voice.set_ambient(Ambient { rpm: 1200.0, throttle: 0.2, ..Ambient::default() });
         voice.restart(0.0);
         Feed { voice: Some((vec![0; 4], voice)), head: LATENCY_S, live, volume: 1.0, gain: 0.0, rate: 1.0, scratch: Vec::new() }
     }

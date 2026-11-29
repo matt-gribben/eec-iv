@@ -21,8 +21,18 @@
 //! - A muffler (two low passes), a DC blocker (the pulses are all pressure, no suction), and a
 //!   soft limiter. Two banks pan left and right.
 //! - The intake: noise through a band pass, rising with the throttle and the speed.
-//! - The starter: a whine at the pinion's speed ([`Voicing::starter_ratio`] times the crank's)
-//!   while cranking.
+//! - Cranking: the plant's crank speed is a mean, but a real one slows into every compression
+//!   stroke and runs on after it, and the starter's current rises and falls with it. The voice
+//!   keeps its own crank angle and puts that ripple in: a low labouring thump each compression,
+//!   the motor's growl (its own turns a second and their harmonics, with the commutator's grit),
+//!   and the pinion grinding on the ring gear (noise rippled at the ring gear's teeth a second,
+//!   a texture, not a tone), each as loud as the starter is working ([`Ambient::starter_load`],
+//!   from the plant's starter), all heard through the engine bay (a low pass). The solenoid
+//!   clacks and the pinion thunks home on engagement; on release the solenoid clacks and the
+//!   motor coasts down.
+//! - Motoring: a cylinder turned over with no firing heard still pumps its air out through the
+//!   exhaust, as a faint pulse ([`Voicing::unburned`]): the chuff of cranking before the first
+//!   spark, and of an engine coasting to rest after the key goes off.
 //!
 //! UNKNOWN: no engine file gives its exhaust (pipe lengths, muffler), so every engine gets
 //! [`Voicing::default`]. A `[sound]` section in the engine file is the place for it.
@@ -33,7 +43,7 @@
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 
-use crate::engine::{EngineMode, EngineSim, Firing};
+use crate::engine::{EngineSim, Firing};
 
 /// The voice's sound design: an exhaust and an intake, not any vehicle's.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,8 +69,14 @@ pub struct Voicing {
     /// The intake's band, Hz, and its level at full throttle and 3000 RPM.
     pub intake_hz: f64,
     pub intake_level: f64,
-    /// The starter pinion's turns per crank turn, and the whine's level.
+    /// The starter motor's turns per crank turn (the ring gear over the pinion, times a
+    /// reduction starter's planetary gears), and the flywheel ring gear's teeth.
     pub starter_ratio: f64,
+    pub ring_teeth: f64,
+    /// How far the crank's speed swings either side of its mean over a compression while the
+    /// starter drags it round (a share of the mean).
+    pub compression_ripple: f64,
+    /// The starter's level.
     pub starter_level: f64,
     /// The gain before the soft limiter.
     pub drive: f64,
@@ -80,8 +96,12 @@ impl Default for Voicing {
             muffler_hz: 1100.0,
             intake_hz: 520.0,
             intake_level: 0.05,
-            starter_ratio: 11.0,
-            starter_level: 0.06,
+            // INFERENCE: a gear-reduction starter, as was usual by the mid 1990s: about 11:1 at
+            // the pinion and 4:1 in its planetary gears; its growl is near 150 Hz at cranking speed.
+            starter_ratio: 45.0,
+            ring_teeth: 135.0,
+            compression_ripple: 0.3,
+            starter_level: 0.08,
             drive: 1.6,
         }
     }
@@ -93,14 +113,16 @@ pub struct Ambient {
     pub rpm: f64,
     /// Throttle opening, 0-1.
     pub throttle: f64,
-    /// The starter is turning the engine.
-    pub cranking: bool,
+    /// The starter turns with the crank (cranking, or the key held in Start).
+    pub starter: bool,
+    /// The starter's torque as a share of its stall torque: how hard it is working, 0-1.
+    pub starter_load: f64,
 }
 
 impl Ambient {
     /// The plant's speed, throttle and mode.
     pub fn of(e: &EngineSim) -> Ambient {
-        Ambient { rpm: e.state.rpm, throttle: e.ctl.throttle.clamp(0.0, 1.0), cranking: e.mode() == EngineMode::Crank }
+        Ambient { rpm: e.state.rpm, throttle: e.ctl.throttle.clamp(0.0, 1.0), starter: e.starter_engaged(), starter_load: e.starter_load().clamp(0.0, 1.0) }
     }
 }
 
@@ -155,6 +177,15 @@ impl Biquad {
         let al = s / (2.0 * q);
         let a0 = 1.0 + al;
         Biquad { b: [(1.0 - c) / 2.0 / a0, (1.0 - c) / a0, (1.0 - c) / 2.0 / a0], a: [-2.0 * c / a0, (1.0 - al) / a0], ..Biquad::default() }
+    }
+
+    #[cfg(test)]
+    fn highpass(sr: f64, hz: f64, q: f64) -> Biquad {
+        let w = 2.0 * PI * (hz / sr).min(0.45);
+        let (s, c) = w.sin_cos();
+        let al = s / (2.0 * q);
+        let a0 = 1.0 + al;
+        Biquad { b: [(1.0 + c) / 2.0 / a0, -(1.0 + c) / a0, (1.0 + c) / 2.0 / a0], a: [-2.0 * c / a0, (1.0 - al) / a0], ..Biquad::default() }
     }
 
     /// Band pass, 0 dB at the peak.
@@ -221,6 +252,61 @@ const MAX_ACTIVE: usize = 64;
 /// Pulses waiting at most.
 const MAX_PENDING: usize = 512;
 
+/// The starter, and the crank as it drags it round.
+#[derive(Clone, Debug)]
+struct Cranking {
+    /// The crank's place in cylinder events: the fraction is the way from one compression's top
+    /// dead centre to the next.
+    events: f64,
+    /// The starter's level now (rising on engagement, falling on release), and whether it was
+    /// engaged at the last sample.
+    level: f64,
+    engaged: bool,
+    /// Seconds since the latest engagement and release (the clunk and the clack); large at rest.
+    since_on: f64,
+    since_off: f64,
+    /// The motor coasting after release, 0-1, and its turns a second.
+    coast: f64,
+    motor_hz: f64,
+    mesh_phase: f64,
+    motor_phase: f64,
+    labour: Biquad,
+    growl: Biquad,
+    grind: Biquad,
+    clack: Biquad,
+    /// The engine bay between the starter and the listener.
+    bay: [Biquad; 2],
+}
+
+impl Cranking {
+    fn new(sr: f64) -> Cranking {
+        Cranking {
+            events: 0.0,
+            level: 0.0,
+            engaged: false,
+            since_on: 1e3,
+            since_off: 1e3,
+            coast: 0.0,
+            motor_hz: 0.0,
+            mesh_phase: 0.0,
+            motor_phase: 0.0,
+            labour: Biquad::lowpass(sr, 120.0, 0.9),
+            growl: Biquad::lowpass(sr, 450.0, 0.8),
+            grind: Biquad::lowpass(sr, 900.0, 0.7),
+            clack: Biquad::bandpass(sr, 1300.0, 1.0),
+            bay: [Biquad::lowpass(sr, 1100.0, 0.707), Biquad::lowpass(sr, 1600.0, 0.6)],
+        }
+    }
+}
+
+/// How far the starter's current swings about its mean over a compression (a share of it).
+const CURRENT_SWING: f64 = 0.85;
+/// A motoring puff is due once no firing has been heard for this many cylinder events.
+const MOTORING_GAP: f64 = 1.5;
+/// The air a motoring cylinder pumps out, as a share of a full charge (INFERENCE: cranking with
+/// the throttle shut and the idle valve open fills a cylinder well; a coasting engine less).
+const MOTORING_FILL: f64 = 0.7;
+
 /// The engine's voice: firings in, stereo samples out.
 #[derive(Clone, Debug)]
 pub struct Voice {
@@ -238,8 +324,11 @@ pub struct Voice {
     dc: [(f64, f64); 2],
     intake: Biquad,
     intake_now: f64,
-    starter_phase: f64,
-    starter_now: f64,
+    crank: Cranking,
+    /// Each cylinder's bank (index = cylinder − 1).
+    bank_of: Vec<u8>,
+    /// The voice-clock time of the newest firing heard (its spark).
+    last_fire: f64,
     ambient: Ambient,
     rng: u32,
 }
@@ -274,8 +363,9 @@ impl Voice {
             dc: [(0.0, 0.0); 2],
             intake: Biquad::bandpass(sr, v.intake_hz, 0.8),
             intake_now: 0.0,
-            starter_phase: 0.0,
-            starter_now: 0.0,
+            crank: Cranking::new(sr),
+            bank_of: bank_of.to_vec(),
+            last_fire: f64::NEG_INFINITY,
             ambient: Ambient::default(),
             rng: 0x9E37_79B9,
         }
@@ -300,6 +390,7 @@ impl Voice {
         self.clock = t;
         self.pending.clear();
         self.active.clear();
+        self.last_fire = f64::NEG_INFINITY;
     }
 
     pub fn set_ambient(&mut self, a: Ambient) {
@@ -308,13 +399,21 @@ impl Voice {
 
     /// Hears a firing whose spark came at `t` engine seconds.
     pub fn fire(&mut self, t: f64, f: &Firing) {
+        self.last_fire = self.last_fire.max(t);
+        let amp = f.fill.clamp(0.0, 3.0) * (self.v.unburned + (1.0 - self.v.unburned) * f.burn.clamp(0.0, 1.0));
+        self.pulse(t, f.cylinder, f.advance_deg, amp);
+    }
+
+    /// Queues cylinder `cylinder`'s blowdown pulse for a top dead centre `advance_deg` after `t`.
+    fn pulse(&mut self, t: f64, cylinder: u8, advance_deg: f64, amp: f64) {
         let rpm = self.ambient.rpm.max(50.0);
         let deg_s = 1.0 / (6.0 * rpm);
-        let runner = self.runner_s.get(f.cylinder.saturating_sub(1) as usize).copied().unwrap_or(0.0);
-        let at = t + (f.advance_deg + self.v.evo_atdc) * deg_s + runner;
-        let amp = f.fill.clamp(0.0, 3.0) * (self.v.unburned + (1.0 - self.v.unburned) * f.burn.clamp(0.0, 1.0));
+        let ix = cylinder.saturating_sub(1) as usize;
+        let runner = self.runner_s.get(ix).copied().unwrap_or(0.0);
+        let at = t + (advance_deg + self.v.evo_atdc) * deg_s + runner;
         let tau = (self.v.blowdown_deg * deg_s).clamp(TAU_RANGE.0, TAU_RANGE.1);
-        let p = Pulse { at, bank: (f.bank as usize).min(self.banks - 1), amp, tau };
+        let bank = self.bank_of.get(ix).map_or(0, |&b| b as usize).min(self.banks - 1);
+        let p = Pulse { at, bank, amp, tau };
         if self.pending.len() == MAX_PENDING {
             self.pending.pop_front();
         }
@@ -338,9 +437,9 @@ impl Voice {
         let dt = 1.0 / self.sr;
         let a = self.ambient;
         let intake_target = self.v.intake_level * a.throttle.powf(0.8) * (a.rpm / 3000.0).min(2.5) + if a.rpm > 0.0 { 0.004 } else { 0.0 };
-        let starter_target = if a.cranking { self.v.starter_level } else { 0.0 };
         let smooth = 1.0 - (-dt / 0.02).exp();
         for s in out.iter_mut() {
+            let starter = self.crank_sample(dt);
             while let Some(p) = self.pending.front().copied() {
                 if p.at > self.clock {
                     break;
@@ -373,11 +472,8 @@ impl Voice {
             }
             let (l, r) = if self.banks == 2 { (0.7 * bank_out[0] + 0.3 * bank_out[1], 0.3 * bank_out[0] + 0.7 * bank_out[1]) } else { (bank_out[0], bank_out[0]) };
             self.intake_now += smooth * (intake_target - self.intake_now);
-            self.starter_now += smooth * (starter_target - self.starter_now);
             let n = self.noise();
             let intake = self.intake.run(n) * self.intake_now;
-            self.starter_phase = (self.starter_phase + a.rpm * self.v.starter_ratio / 60.0 * dt).fract();
-            let starter = (2.0 * self.starter_phase - 1.0) * self.starter_now;
             for (ch, x) in [l, r].into_iter().enumerate() {
                 let first = self.muffler[ch][0].run(x);
                 let m = self.muffler[ch][1].run(first);
@@ -389,6 +485,66 @@ impl Voice {
             }
             self.clock += step;
         }
+    }
+
+    /// One sample of the starter and the crank it drags round: the crank angle moves on (a
+    /// motoring puff at each top dead centre with no firing heard), and the starter's sound.
+    fn crank_sample(&mut self, dt: f64) -> f64 {
+        let a = self.ambient;
+        let v = self.v;
+        let n_cyl = self.bank_of.len().max(1) as f64;
+        // Over each compression the crank slows towards top dead centre and runs on after it;
+        // the starter's current peaks with the compression.
+        let shape = 0.5 + 0.5 * (2.0 * PI * self.crank.events.fract()).cos();
+        let ripple = if a.starter { v.compression_ripple } else { 0.05 };
+        let crank_hz = (a.rpm / 60.0 * (1.0 + ripple * (1.0 - 2.0 * shape))).max(0.0);
+        let was = self.crank.events.floor();
+        self.crank.events += crank_hz * n_cyl / 2.0 * dt;
+        if self.crank.events.floor() > was && a.rpm > 30.0 {
+            let event_s = 120.0 / (a.rpm * n_cyl);
+            if self.clock - self.last_fire > MOTORING_GAP * event_s {
+                let cyl = (self.crank.events.floor() as usize % self.bank_of.len().max(1)) as u8 + 1;
+                self.pulse(self.clock, cyl, 0.0, MOTORING_FILL * v.unburned);
+            }
+        }
+        // Engagement and release.
+        let c = &mut self.crank;
+        if a.starter && !c.engaged {
+            c.since_on = 0.0;
+        } else if !a.starter && c.engaged {
+            c.since_off = 0.0;
+            c.coast = c.level;
+        }
+        c.engaged = a.starter;
+        let tau = if a.starter { 0.015 } else { 0.03 };
+        c.level += (if a.starter { 1.0 } else { 0.0 } - c.level) * (1.0 - (-dt / tau).exp());
+        c.coast *= (-dt / 0.25).exp();
+        c.motor_hz = if a.starter { crank_hz * v.starter_ratio } else { c.motor_hz * (-dt / 0.5).exp() };
+        c.since_on += dt;
+        c.since_off += dt;
+        if c.level < 1e-4 && c.coast < 1e-4 && c.since_on > 0.2 && c.since_off > 0.2 {
+            return 0.0;
+        }
+        // The motor's current: about its mean (how hard the starter works on the whole), swinging
+        // with each compression, most of it at top dead centre and little just after.
+        let current = (0.4 + 0.6 * a.starter_load) * (1.0 + CURRENT_SWING * (2.0 * shape * shape - 1.0)).max(0.0);
+        c.mesh_phase = (c.mesh_phase + crank_hz * v.ring_teeth * dt).fract();
+        c.motor_phase = (c.motor_phase + c.motor_hz * dt).fract();
+        let (n1, n2, n3, n4) = (self.noise(), self.noise(), self.noise(), self.noise());
+        let c = &mut self.crank;
+        // The motor: a sawtooth at its turns a second (its harmonics are the armature's poles
+        // and bars) with the brushes' grit, low passed.
+        let saw = 2.0 * c.motor_phase - 1.0;
+        let growl = c.growl.run(saw + 0.6 * n1) * (0.2 * c.coast + current * c.level);
+        // The pinion on the ring gear: noise rippled at the mesh rate.
+        let grind = c.grind.run(n2 * (0.6 + 0.4 * (2.0 * PI * c.mesh_phase).sin())) * (0.1 + current) * c.level;
+        let labour = c.labour.run(n3) * current * c.level * 1.4;
+        let thunk = if c.since_on < 0.3 { 0.6 * (2.0 * PI * 80.0 * c.since_on).sin() * (-c.since_on / 0.05).exp() } else { 0.0 };
+        let clack_env = 0.6 * (-c.since_on / 0.006).exp() + 0.4 * (-c.since_off / 0.006).exp();
+        let clack = c.clack.run(n4) * clack_env * 3.0;
+        let first = c.bay[0].run(1.8 * growl + 1.4 * grind + labour + clack);
+        let bay = c.bay[1].run(first);
+        v.starter_level * (bay + thunk)
     }
 }
 
@@ -406,7 +562,7 @@ mod tests {
     /// `burn` in the firing order 1-4-2-5-3-6, rendered in 10 ms blocks.
     fn play(rpm: f64, burn: f64, seconds: f64, skip: Option<u8>) -> Vec<[f32; 2]> {
         let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
-        v.set_ambient(Ambient { rpm, throttle: 0.1, cranking: false });
+        v.set_ambient(Ambient { rpm, throttle: 0.1, ..Ambient::default() });
         let event = 120.0 / rpm / 6.0;
         let order = [1u8, 4, 2, 5, 3, 6];
         let mut out = vec![[0.0f32; 2]; (seconds * SR) as usize];
@@ -487,11 +643,92 @@ mod tests {
     #[test]
     fn the_starter_whines_while_cranking() {
         let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
-        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, cranking: true });
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
         let mut out = vec![[0.0f32; 2]; 9600];
         v.render(&mut out, 1.0 / SR);
         // 200 RPM × 11 = 36.7 Hz at the pinion.
         assert!(rms(&out[4800..]) > 0.01, "{}", rms(&out[4800..]));
+    }
+
+    /// The loudness of `x` in 5 ms windows (a datalogger's view of the sound's beat), and its
+    /// magnitude at `hz` against the frequencies either side.
+    fn beat(x: &[[f32; 2]], hz: f64) -> (f64, f64) {
+        let w = (SR * 0.005) as usize;
+        let env: Vec<f64> = x.chunks(w).map(rms).collect();
+        let mean = env.iter().sum::<f64>() / env.len() as f64;
+        let at = |f: f64| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (n, e) in env.iter().enumerate() {
+                let ph = 2.0 * PI * f * n as f64 * 0.005;
+                re += (e - mean) * ph.cos();
+                im += (e - mean) * ph.sin();
+            }
+            (re * re + im * im).sqrt()
+        };
+        (at(hz), at(hz * 0.62).max(at(hz * 1.43)))
+    }
+
+    /// Cranking at 200 RPM on six cylinders: the starter labours through 10 compressions a
+    /// second, and the sound beats at 10 Hz (with no firing yet, the chuffs beat with it).
+    #[test]
+    fn cranking_beats_with_each_compression() {
+        let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
+        let mut out = vec![[0.0f32; 2]; (2.0 * SR) as usize];
+        v.render(&mut out, 1.0 / SR);
+        let (on, off) = beat(&out[(0.5 * SR) as usize..], 10.0);
+        assert!(on > 4.0 * off, "10 Hz {on} against {off}");
+    }
+
+    /// The starter engages with a clunk and, let go, falls silent within a second as its motor
+    /// coasts down (the crank stopped).
+    #[test]
+    fn the_starter_engages_and_coasts_down() {
+        let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
+        v.set_ambient(Ambient { rpm: 0.0, throttle: 0.0, starter: true, starter_load: 1.0 });
+        let mut clunk = vec![[0.0f32; 2]; (0.05 * SR) as usize];
+        v.render(&mut clunk, 1.0 / SR);
+        assert!(rms(&clunk) > 0.005, "the clunk at rest: {}", rms(&clunk));
+        v.set_ambient(Ambient { rpm: 0.0, ..Ambient::default() });
+        let mut after = vec![[0.0f32; 2]; (1.5 * SR) as usize];
+        v.render(&mut after, 1.0 / SR);
+        let tail = rms(&after[(1.2 * SR) as usize..]);
+        assert!(tail < 1e-3, "quiet after: {tail}");
+    }
+
+    /// An engine turning with nothing firing (coasting to rest after the key went off) still
+    /// pumps its air out: a beat at its cylinder events (300 RPM on four cylinders, 10 Hz).
+    #[test]
+    fn a_coasting_engine_chuffs() {
+        let mut v = Voice::new(SR, &[0, 0, 0, 0], Voicing::default());
+        v.set_ambient(Ambient { rpm: 300.0, ..Ambient::default() });
+        let mut out = vec![[0.0f32; 2]; (2.0 * SR) as usize];
+        v.render(&mut out, 1.0 / SR);
+        let (on, off) = beat(&out[(0.5 * SR) as usize..], 10.0);
+        assert!(rms(&out) > 1e-3 && on > 4.0 * off, "{} at 10 Hz {on} against {off}", rms(&out));
+    }
+
+    /// Cranking is a low growl and thump, not a whine: little above 300 Hz and almost nothing
+    /// above 1.2 kHz, but enough between 150 and 600 Hz to be heard on small speakers.
+    #[test]
+    fn cranking_sits_low() {
+        let mut v = Voice::new(SR, &[0, 0, 0, 1, 1, 1], Voicing::default());
+        v.set_ambient(Ambient { rpm: 200.0, throttle: 0.0, starter: true, starter_load: 0.6 });
+        let mut out = vec![[0.0f32; 2]; (1.5 * SR) as usize];
+        v.render(&mut out, 1.0 / SR);
+        let x: Vec<f64> = out[(0.5 * SR) as usize..].iter().map(|s| s[0] as f64).collect();
+        let power = |y: &[f64]| y.iter().map(|v| v * v).sum::<f64>();
+        let mut hp = Biquad::highpass(SR, 1200.0, 0.707);
+        let high: Vec<f64> = x.iter().map(|&v| hp.run(v)).collect();
+        let mut bp = Biquad::bandpass(SR, 300.0, 0.6);
+        let mid: Vec<f64> = x.iter().map(|&v| bp.run(v)).collect();
+        let mut hp300 = Biquad::highpass(SR, 300.0, 0.707);
+        let upper: Vec<f64> = x.iter().map(|&v| hp300.run(v)).collect();
+        let all = power(&x);
+        assert!(power(&high) < 0.05 * all, "above 1.2 kHz: {:.3}", power(&high) / all);
+        // The squeal this replaced (a pure gear tone near 450 Hz) put about 80 % up here.
+        assert!(power(&upper) < 0.25 * all, "above 300 Hz: {:.3}", power(&upper) / all);
+        assert!(power(&mid) > 0.1 * all, "150-600 Hz: {:.3}", power(&mid) / all);
     }
 
     #[test]
