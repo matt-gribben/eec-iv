@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-e49f24e61203fb9a"
+key        = "v4-d50c4078633b6732"
 strategy   = "JCOL"
 reference  = "pcmhacking-jcol-170919c2-nw"
 aliases    = ["eecv-JCOL"]
@@ -19,7 +19,7 @@ src        = "a group of one by the EEC-V census, S-EVC (emulator/docs/plans/evi
 image  = "roms/JCOL_170919c2_NW.bin"
 size   = 262144
 sha256 = "c15675aa6938b92ad1d909fd65052c9a025cf550195f40930e1a39fc447e14f2"
-calibration        = "bcbbbdfa9a9d662b"
+calibration        = "860ced15015b81da"
 fingerprint        = "ck@none-reset9def274cbe9db611"
 definition_checked = false
 label  = "FACT"

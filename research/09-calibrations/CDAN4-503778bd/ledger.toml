@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-503778bd187c412c"
+key        = "v4-ba0209b769d98f07"
 strategy   = "CDAN4-503778bd"
 reference  = "eecanalyzer-jjt0"
 aliases    = ["eecv-CDAN4"]
@@ -20,7 +20,7 @@ catch  = "JJT0"
 image  = "roms/JJT0.BIN"
 size   = 114688
 sha256 = "b15d5c0e5f311b218f6f4fdfff1d75a5689760b9d23f91a6acf0cf0c88fdb6ca"
-calibration        = "09177c1fb6d3d4e0"
+calibration        = "698772996c7477b3"
 fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
 definition_checked = false
 label  = "FACT"
@@ -32,7 +32,7 @@ catch  = "NYC0"
 image  = "roms/NYC0.BIN"
 size   = 114688
 sha256 = "255233d146089e41d0fb97b56ecc7aef259c2d0bcc15b472253cd16246df1881"
-calibration        = "d1cc5620efb8355f"
+calibration        = "d10773713b55fb78"
 fingerprint        = "ck@none-reset4d4f3ebedd44a1b3"
 definition_checked = false
 label  = "FACT"

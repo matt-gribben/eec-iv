@@ -499,21 +499,19 @@ impl<'a> Walker<'a> {
 /// The walk of [`walk`] widened for the program database (`crate::program`), not for the key:
 /// it also scans jump tables (`push [..]` with a `ret` after it, the base from the operand or
 /// from the `ldw`, `ad2w` or `ad3w` before it, as the 8061 walk does), reading each table in
-/// the bank the push reads (its ROMBANK prefix, else `data_bank`, the data bank after start-up)
-/// and taking its entries as code in the site's bank. RUTH runs its background tasks this way,
-/// from the table at 1:84B2 (8:24E0), so without it most of its code is out of reach. Its call
-/// sandbox also starts with memory expansion on and the data bank set (as the module runs after
-/// start-up): from a fresh machine every access goes to bank 8, so a `rombank 0; call` would be
-/// measured in the wrong routine (RUTH 8:EFDE, whose callee 0:8525 takes five argument bytes).
-/// New code
-/// can bring new pushed addresses and tables, so the two alternate until neither adds code. An
-/// accepted entry is INFERENCE (a word in a table that walks as code), as the 8061 walk's are.
-pub fn walk_wide(bus: &Bus, data_bank: u8) -> Walk65 {
-    let mut w = Walker::new(bus, Some(data_bank));
+/// the bank the push reads (its ROMBANK prefix, else `data_bank`, the data bank after start-up,
+/// [`data_bank_after_start`]; bank 8 when there is none) and taking its entries as code in the
+/// site's bank. RUTH runs its background tasks this way, from the table at 1:84B2 (8:24E0), so
+/// without it most of its code is out of reach. Its call sandbox is [`walk`]'s (expansion on and
+/// `data_bank` set), so the two differ only by the tables and what they reach. New code can bring
+/// new pushed addresses and tables, so the two alternate until neither adds code. An accepted
+/// entry is INFERENCE (a word in a table that walks as code), as the 8061 walk's are.
+pub fn walk_wide(bus: &Bus, data_bank: Option<u8>) -> Walk65 {
+    let mut w = Walker::new(bus, data_bank);
     let (mut kept, mut refused) = w.run();
     loop {
         let before = w.starts.len();
-        w.scan_tables(data_bank);
+        w.scan_tables(data_bank.unwrap_or(crate::image::BOOT_BANK));
         let (k, r) = w.pushed_loop();
         kept += k;
         refused += r;
@@ -524,9 +522,60 @@ pub fn walk_wide(bus: &Bus, data_bank: u8) -> Walk65 {
     finish(w, kept, refused)
 }
 
-/// Walks the 8065 image on `bus`.
+/// Instructions the start-up sandbox runs from reset ([`run_start`]), and the earlier point at
+/// which a value must already hold to count as settled.
+pub const START_STEPS: usize = 200_000;
+pub const START_CHECK: usize = 50_000;
+
+/// A sandbox machine for running the reset path of the 8065 image on `bus`: reset, with the
+/// watchdog off ([`run_start`] keeps interrupts disabled).
+pub fn start_sandbox(bus: &Bus) -> Cpu {
+    let mut c = Cpu::new(bus.clone());
+    c.bus.periph.watchdog_enabled = false;
+    c.reset();
+    c
+}
+
+/// Runs `cpu` from where it is for [`START_STEPS`] instructions with interrupts disabled, calling
+/// `at_check` after [`START_CHECK`]. False if it meets an undefined opcode first.
+pub fn run_start(cpu: &mut Cpu, mut at_check: impl FnMut(&Cpu)) -> bool {
+    for n in 0..START_STEPS {
+        if n == START_CHECK {
+            at_check(cpu);
+        }
+        cpu.f.i = false;
+        if let Event::Illegal { .. } = cpu.step() {
+            return false;
+        }
+    }
+    true
+}
+
+/// The data bank the image's own start-up code selects: the bank an unprefixed data access goes
+/// to (SFR 0x11's low nibble, with memory expansion on) after [`START_STEPS`] instructions of the
+/// reset path in [`start_sandbox`], when it was already the same after [`START_CHECK`] and the
+/// start-up turned memory expansion on. `None` when it does not settle, expansion stays off, or
+/// the run meets an undefined opcode. Deterministic: it depends on the image and the emulator.
+pub fn data_bank_after_start(bus: &Bus) -> Option<u8> {
+    bus.x65.as_ref()?;
+    let mut cpu = start_sandbox(bus);
+    let state = |c: &Cpu| c.bus.x65.as_deref().map(|x| (x.expand, x.bank_select & 0x0F));
+    let mut early = None;
+    if !run_start(&mut cpu, |c| early = state(c)) {
+        return None;
+    }
+    match (early, state(&cpu)) {
+        (Some(e), Some(l)) if e == l && l.0 => Some(l.1),
+        _ => None,
+    }
+}
+
+/// Walks the 8065 image on `bus`. The call sandbox runs as the module does after start-up
+/// (memory expansion on, the data bank its start-up selects: [`data_bank_after_start`]), so a
+/// `rombank n; call` is measured in bank n's routine; when the start-up does not settle on a data
+/// bank, from a fresh machine (expansion off: every access goes to bank 8).
 pub fn walk(bus: &Bus) -> Walk65 {
-    let mut w = Walker::new(bus, None);
+    let mut w = Walker::new(bus, data_bank_after_start(bus));
     let (kept, refused) = w.run();
     finish(w, kept, refused)
 }

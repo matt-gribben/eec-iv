@@ -6,7 +6,7 @@ schema = "ledger/1"
 # with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-a87c445b9f2d7215"
+key        = "v4-9e91ef43fe042a39"
 strategy   = "CRAJ0"
 reference  = "eecanalyzer-aol3"
 signature  = "code.sig"
@@ -18,7 +18,7 @@ src        = "the eecanalyzer folder name CRAJ0, S-EA, and the VID text of its i
 image  = "roms/AOL3.BIN"
 size   = 262144
 sha256 = "d75a6b6c81ff3e64ad6d1d7773a7d52434f399395d50b843c83decfbd4802960"
-calibration        = "3301a8dedcd0d735"
+calibration        = "7755a0f9c36527cb"
 fingerprint        = "ck@none-reset0e91b7b5482b95e8"
 definition_checked = false
 label  = "FACT"
@@ -28,7 +28,7 @@ src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eec
 image  = "roms/LAQ2.BIN"
 size   = 262144
 sha256 = "bcc40556e9b76e2483447dafae43317348b50130bc91241ddf38c2225db7681e"
-calibration        = "06064da248fccf8f"
+calibration        = "43b84885e19b5cf5"
 fingerprint        = "ck@none-reset0e91b7b5482b95e8"
 definition_checked = false
 label  = "FACT"

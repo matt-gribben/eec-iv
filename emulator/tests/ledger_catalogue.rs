@@ -22,7 +22,7 @@ const DCL_KEYS: [&str; 2] = ["v3-b35a69675b64be0f", "v3-55916edcdf4a3345"];
 const ANY1_KEY: &str = "v3-58665f2f230dd1ef";
 /// The ledgers that declare `definition` and nothing else, with a signature: RUTH's (ATAFF, its
 /// static census, since EEC-V V3; the native EDIS ones have engine profiles since ANTI's).
-const DEF_KEYS: [&str; 1] = ["v3-f0e22827c84a6637"];
+const DEF_KEYS: [&str; 1] = ["v4-66746242c7de2640"];
 /// VET1 (50a1cbf8), T4J1 (CZAW0-e708e5b1) and ANTI (GHAJ0): their definitions from S1b and, since
 /// their engine profiles, every capability ANY1 has (their exact lists are pinned in
 /// `engine_vet1.rs`, `engine_t4j1.rs` and `engine_anti.rs`).
@@ -56,7 +56,8 @@ fn golden() -> Vec<(String, String, String, String)> {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .map(|l| {
             let c: Vec<&str> = l.split('\t').collect();
-            (c[0].to_string(), format!("v3-{}", c[2]), c[3].to_string(), c[5].to_string())
+            // The key under the row's scheme: 3 for 8061 code, 4 for P3M's 8065 code.
+            (c[0].to_string(), format!("v{}-{}", c[1], c[2]), c[3].to_string(), c[5].to_string())
         })
         .collect()
 }
@@ -322,7 +323,7 @@ fn stubs_change_no_gate() {
         ("e449c592/roms/A9L2_220405.bin", "v3-e449c592a23508e6"),
         ("d444a58c/roms/A9P.BIN", "v3-d444a58c98536afc"),
         ("T23B/roms/openeec-la3-la3.bin", "v3-a6b72125109aee48"),
-        ("P3MA/roms/P3M.bin", "v3-ec264d6d87750ae6"),
+        ("P3MA/roms/P3M.bin", "v4-ec264d6d87750ae6"),
     ];
     let reg = catalogue();
     for (path, key) in images {

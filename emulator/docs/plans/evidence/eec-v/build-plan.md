@@ -1893,7 +1893,7 @@ Built on `eecv-v2` (2026-11-25): `40dcb70`, `143c42c`, `c14e65e`, `dccfd92`, `58
   - Reach (delta row 58): no record-list or task-table rule, so the smaller reach is accepted
     and said in `research/09-calibrations/strategy-identity.md` §7 (NGIC9A5 8,020 instructions
     against the listing's 21,789 starts; RUTH 2,906).
-  - P3M rekeyed `v3-ec264d6d87750ae6` (calibration `7d6f13c04f54b5ce`, verdict ok): golden row
+  - P3M rekeyed `v4-ec264d6d87750ae6` (calibration `7d6f13c04f54b5ce`, verdict ok): golden row
     106, `P3MA/ledger.toml`, `tests/ledger_catalogue.rs`, the catalogue regenerated. The other
     places plan V3b listed (`data.py`, `report.py`, `hw-requirements.tsv`, `strategies.md`) no
     longer hold the old key on this branch; the run records keep it (V3c's alias resolves it).

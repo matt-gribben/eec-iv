@@ -27,7 +27,7 @@ use crate::bus65::WordDirectA0;
 use crate::cpu::Cpu;
 use crate::defs::{unit_si, Axes, Label, Ledger, LedgerCurve, Problem, Refusal};
 use crate::engine::IoMap;
-use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey, IDENTITY_SCHEME};
+use crate::identity::{self, CodeDiff, CodeMap, CodeSignature, Identity, StrategyKey, IDENTITY_SCHEME, IDENTITY_SCHEME_8065};
 use crate::session;
 use crate::tables::{Axis, Definition, FuncDef, Group, TableDef, Width, RELATED_SIMILARITY};
 use crate::toml::{parse_toml, Table, Value};
@@ -4976,7 +4976,7 @@ impl<'t> Walker<'t> {
                 }
                 None => {
                     match x.parse::<StrategyKey>() {
-                        Ok(k) if k.scheme != IDENTITY_SCHEME => self.add("identity.extends", xline, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme)),
+                        Ok(k) if !identity::is_current_scheme(k.scheme) => self.add("identity.extends", xline, format!("key is scheme {}; this build computes schemes {IDENTITY_SCHEME} (8061) and {IDENTITY_SCHEME_8065} (8065); regenerate", k.scheme)),
                         Ok(_) => {}
                         Err(_) => self.add("identity.extends", xline, format!("extends names a strategy key (v{IDENTITY_SCHEME}-<16 hex digits>) or an EEC-V group id (eecv-<strategy>), not {x:?}")),
                     }
@@ -5035,8 +5035,8 @@ impl<'t> Walker<'t> {
         let key_line = line_of(it, "key").unwrap_or(iline);
         let key = match key_s.as_deref().map(str::parse::<StrategyKey>) {
             Some(Ok(k)) => {
-                if k.scheme != IDENTITY_SCHEME {
-                    self.add("identity.key", key_line, format!("key is scheme {}; this build computes scheme {IDENTITY_SCHEME}; regenerate", k.scheme));
+                if !identity::is_current_scheme(k.scheme) {
+                    self.add("identity.key", key_line, format!("key is scheme {}; this build computes schemes {IDENTITY_SCHEME} (8061) and {IDENTITY_SCHEME_8065} (8065); regenerate", k.scheme));
                 }
                 Some(k)
             }

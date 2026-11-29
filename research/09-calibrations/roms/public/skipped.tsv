@@ -24,7 +24,7 @@ mercury64_PocketSim/KID2/romraider/KID2_rr.bin	modified/working-copy
 mercury64_PocketSim/KID2rr.bin	modified/working-copy
 openeec_TestBins/x/0x100_v001.bin	synthetic test program -> test-programs/
 openeec_TestBins/x/0x100_v002.bin	synthetic test program -> test-programs/
-eecanalyzer/CVAF1/DNL0.BIN	layout duplicate of CVAF1/roms/DNL0_256k.bin (216 KB download, sha256 eea2ee94…558f; same calibration id c0eaf116024452ff, 2026-11-25)
+eecanalyzer/CVAF1/DNL0.BIN	layout duplicate of CVAF1/roms/DNL0_256k.bin (216 KB download, sha256 eea2ee94…558f; same calibration id 921e10ec3350f607, 2026-11-25)
 eecanalyzer/CRAI8/BAI2 .bin	not a 224 KB slot dump: a 256 KB dump cut at 0x38000 (bank starts at 0x2000, 0x12000, 0x22000, 0x32000; no VID), and no bank order sums its code checksum to 0 (2026-11-25)
 eecanalyzer/CRAIC/FAU2.BIN	malformed: the first slot holds 16 stray bytes and then bank 8 shifted by 0x10 (its header at file offset 0x10); VID text CRAI8RG.HEX, not CRAIC (2026-11-25)
 eecanalyzer/VHAF7/XLE8.BIN	no bank order sums its code checksum to 0, and no VID text; 8065 data of an unidentified vehicle (2026-11-25; also noted in README 2026-11-25 addition)

@@ -6,7 +6,7 @@ schema = "ledger/1"
 # with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-1e8b2504da59d872"
+key        = "v4-3de82d86d1885629"
 strategy   = "CVAE7"
 reference  = "eecanalyzer-cvae7f8"
 signature  = "code.sig"
@@ -18,7 +18,7 @@ src        = "the eecanalyzer folder name CVAE7, S-EA, and the VID text of its i
 image  = "roms/CVAE7F8.BIN"
 size   = 262144
 sha256 = "1ef5d79236d8857b15a0799c949e37bf5bd3dbc1253092ea63dbdd7b96793b0b"
-calibration        = "bb79062e40232853"
+calibration        = "040dfe299ca94037"
 fingerprint        = "ck@none-reset8baedaaf7da0f015"
 definition_checked = false
 label  = "FACT"
@@ -28,7 +28,7 @@ src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eec
 image  = "roms/CVAE7R5.BIN"
 size   = 262144
 sha256 = "69e8e0bd17e3f154604c2a34f2f29ab25e60a93ac64b5838c443f8f514e3df9a"
-calibration        = "ef9bf1398fcf4c36"
+calibration        = "52c59c469e76d032"
 fingerprint        = "ck@none-reset8baedaaf7da0f015"
 definition_checked = false
 label  = "FACT"
@@ -38,7 +38,7 @@ src    = "roms/public/catalog.tsv (size, sha256), S-CAT; downloaded from the eec
 image  = "roms/KGU2.BIN"
 size   = 262144
 sha256 = "e115ce63b222928ec8f6a4542961437aea5b9f0973489f46a3a0ad84b250143c"
-calibration        = "1844a111ae99d5b6"
+calibration        = "2c89742b2260e28a"
 fingerprint        = "ck@none-reset8baedaaf7da0f015"
 definition_checked = false
 label  = "FACT"

@@ -93,7 +93,7 @@ Since 2026-11-23 the group ledgers (`../../<NAME>/group.toml`) list all 12 new E
 | `RYAL0/roms/LUF4.BIN` | RYAL0M3 (3R3AEE) | RYAL0 (new ledger). 216 KB, sha256 c68079bf…2cb1 |
 
 Not imported, and why (`skipped.tsv`):
-- `CVAF1/DNL0.BIN`: the calibration of `CVAF1/roms/DNL0_256k.bin` (calibration id c0eaf116024452ff) in the 216 KB layout.
+- `CVAF1/DNL0.BIN`: the calibration of `CVAF1/roms/DNL0_256k.bin` (calibration id 921e10ec3350f607) in the 216 KB layout.
 - `CRAI8/BAI2 .bin` (224 KB): not a slot dump; its bank starts are at 0x2000, 0x12000, 0x22000 and 0x32000, a 256 KB dump cut at 0x38000, with no VID; no bank order sums its code checksum to 0.
 - `CRAIC/FAU2.BIN` (224 KB): its first slot holds 16 stray bytes and then bank 8 moved up by 0x10; its VID text reads CRAI8RG.
 - `VHAF7/XLE8.BIN` (224 KB): no bank order sums its code checksum to 0, and it has no VID text (also noted under the 4.0 SOHC hunt below).
