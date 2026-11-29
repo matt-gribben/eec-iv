@@ -72,6 +72,34 @@ Calibration routes to the same end exist: the monitor's enable, its limits, or t
 B6 chooses between the switch (hardware, as the swaps did) and those, with each edit followed by
 the module seen to follow it.
 
+### 1.1 The self-tests through the scan tool (FACT, runs, 2026-11-29)
+
+RUTH has no STO or STI pin. The built-in koeo and koer routines, which ground STI and read flash
+codes, therefore fail on every engine (`tests/ruth.rs`). RUTH's own self-test is mode 0x31 on the
+SCP bus (`tests/ruth_obd.rs`, `scan self-test`), so it was run that way here.
+
+**KOEO** (key cycle, 8 s, then `scan self-test koeo`). Asked 2 s after the key cycle it is refused,
+`7F 31 81 00 00 22`, because RUTH refuses for its first four seconds (0x138C, 0:4A28). Asked at
+8 s:
+
+| Engine | Self-test codes |
+|---|---|
+| Duratec | none |
+| BOB + switch | none |
+| BOB | **P1519** |
+
+So the engine-off test finds the missing VIS position feedback too: its output states drive the
+runner output, and the input does not follow.
+
+**KOER** (warm idle 30 s, then `scan self-test koer`): **P1650 and P1703 on all three engines.**
+By Ford's published meaning these are the steering-pressure and brake switches not operated
+during the test (`r3-obd-runs.md` run 8; INFERENCE from general knowledge, the state of 0x1568
+each comes from is not traced). They are not engine-specific. A routine cannot operate the switches
+during the test: the routine runner waits for the scan job to end before its next step
+(`Pending::Scan`, `src/routine.rs`), so the brake and steering steps of a real technician's KOER
+cannot be given. Open: let a routine act while a scan job runs, then confirm the two codes clear
+when the pedal and the wheel are operated.
+
 ## 2. The stall back to idle after a high-speed run (B4 section 3.3)
 
 **Cause, FACT for the plant (arithmetic, runs and the experiment in 2.3); whether the real BOB does it is UNKNOWN.** It is the BOB file's port
