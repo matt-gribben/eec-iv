@@ -558,6 +558,30 @@ fn engine_commands_apply_and_log() {
     assert!(m.log.is_empty() && !m.log_truncated);
 }
 
+/// The Faults tab's commands go through the session's validator and are logged; a refused one
+/// changes and logs nothing; the ECU reads the fault at its next conversion (faults plan F2).
+#[test]
+fn fault_commands_apply_and_log() {
+    use eec_emu::faults::{Clear, parse_spec};
+    use eec_emu::session::{Command as C, Value};
+    let Some(mut m) = a9l() else { return };
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.run(DEFAULT_STATES_PER_SECOND / 10, u64::MAX, || false);
+    m.fault_command(C::FaultAdd { spec: parse_spec("ect open").unwrap() }, Origin::Ui).unwrap();
+    assert_eq!(m.faults().0.len(), 1);
+    assert_eq!(m.log.last().unwrap().cmd.get("cmd"), Some(&Value::Str("fault_add".into())));
+    m.run(DEFAULT_STATES_PER_SECOND / 100, u64::MAX, || false);
+    assert_eq!(m.cpu().unwrap().bus.periph.ad_sample(8), 1023, "the overlay holds against the engine's ECT");
+    let n = m.log.len();
+    let e = m.fault_command(C::FaultAdd { spec: parse_spec("tp open").unwrap() }, Origin::Ui).unwrap_err();
+    assert!(e.contains("tp counts"), "{e}");
+    assert_eq!((m.faults().0.len(), m.log.len()), (1, n), "refused: nothing changed or logged");
+    m.fault_command(C::FaultClear { which: Clear::All }, Origin::Ui).unwrap();
+    assert!(m.faults().0.is_empty());
+    assert!(m.fault_command(C::Faults, Origin::Ui).is_err(), "only adds and clears");
+    assert!(m.fault_target_map().unwrap().targets.iter().any(|t| t.name == "ect" && t.wiring.is_some()));
+}
+
 /// controller.md test 19: 50 pad throttle commands within 100 ms keep one entry, the last;
 /// a different control, a UI command or a gap past the window starts a new one; the log is
 /// capped.
@@ -863,7 +887,7 @@ fn each_capability_gates_exactly_its_controls() {
     let Some(full) = a9l() else { return };
     let image = full.rom().unwrap().image.clone();
     let spark_base = full.ledger.unwrap().table("spark_base").unwrap().def.addr;
-    let list = "\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"";
+    let list = "\"definition\", \"cal\", \"labels\", \"faults\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"";
     let koeo = eec_emu::routine::parse("sti ground\nwait 1\nexpect codes 11\nsti open\n").unwrap();
     let drive = eec_emu::routine::parse("start\nwait 1\n").unwrap();
     let cycle = eec_emu::routine::parse("key cycle\n").unwrap();

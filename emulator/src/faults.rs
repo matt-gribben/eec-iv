@@ -153,6 +153,8 @@ pub enum Clear {
     Label(String),
     /// Every fault on a target (a signal by name or alias, or a raw input).
     Target(String),
+    /// The faults with this label, else those on this target (a routine's `clear fault NAME`).
+    Name(String),
     All,
 }
 
@@ -436,10 +438,13 @@ impl FaultSet {
 
     /// Clears the faults `which` names; their ids.
     pub fn clear(&mut self, map: &TargetMap, which: &Clear) -> Vec<FaultId> {
+        let on_target = |f: &Fault, t: &str| f.target == t || map.named(t).is_some_and(|n| n.input == f.input) || Pin::parse(t).ok().and_then(AnalogIn::of) == Some(f.input);
         let hit = |f: &Fault| match which {
             Clear::Id(id) => f.id == *id,
             Clear::Label(l) => f.label.as_deref() == Some(l.as_str()),
-            Clear::Target(t) => f.target == *t || map.named(t).is_some_and(|n| n.input == f.input) || Pin::parse(t).ok().and_then(AnalogIn::of) == Some(f.input),
+            Clear::Target(t) => on_target(f, t),
+            Clear::Name(n) if self.faults.iter().any(|f| f.label.as_deref() == Some(n.as_str())) => f.label.as_deref() == Some(n.as_str()),
+            Clear::Name(n) => on_target(f, n),
             Clear::All => true,
         };
         let gone: Vec<FaultId> = self.faults.iter().filter(|f| hit(f)).map(|f| f.id).collect();
@@ -531,7 +536,7 @@ mod tests {
     /// A machine with ECT on ad:8 (open and ground known, VREF UNKNOWN), TP on ad:3 with no
     /// wiring, MAF on ext:1 and an output on hso:1.
     fn map() -> TargetMap {
-        let wiring = Wiring { class: InputClass::Thermistor, class_label: Label::Fact, class_src: "test".into(), open: level(1023, Label::Inference), short_ground: level(0, Label::Fact), short_vref: level(1023, Label::Unknown) };
+        let wiring = Wiring { class: InputClass::Thermistor, class_label: Label::Fact, class_src: "test".into(), open: level(1023, Label::Inference), short_ground: level(0, Label::Fact), short_vref: level(1023, Label::Unknown), expect: None };
         TargetMap {
             targets: vec![
                 Target { name: "ect".into(), aliases: vec!["coolant".into()], pin: Pin::Ad(8), input: AnalogIn::Ad(8), wiring: Some(wiring) },
@@ -633,6 +638,9 @@ mod tests {
         assert_eq!(s.clear(&map(), &Clear::Label("a".into())), vec![1]);
         assert_eq!(s.clear(&map(), &Clear::Target("coolant".into())), vec![2]);
         assert_eq!(s.clear(&map(), &Clear::Target("tp".into())), vec![3]);
+        add(&mut s, "ad:3 counts 9 as ect", 0).unwrap();
+        assert_eq!(s.clear(&map(), &Clear::Name("ect".into())), vec![5], "a label before a target");
+        assert_eq!(s.clear(&map(), &Clear::Name("tp".into())), Vec::<FaultId>::new());
         assert_eq!(s.clear(&map(), &Clear::All), vec![4]);
         assert!(s.is_empty());
     }

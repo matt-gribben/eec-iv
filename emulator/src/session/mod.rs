@@ -1824,6 +1824,28 @@ impl Session {
 
 /// Routines drive the session through the same paths as the commands.
 impl RoutineHost for Session {
+    fn add_fault(&mut self, spec: &crate::faults::FaultSpec) -> Result<(crate::faults::FaultId, String), String> {
+        if self.loaded.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        let f = self.add_fault_spec(spec).map_err(|e| match e {
+            SessionError::Fault(e) => e.to_string(),
+            e => e.to_string(),
+        })?;
+        Ok((f.id, format!("{} {}: {} reads {}", f.target, f.kind.name(), crate::faults::input_name(f.input), f.counts)))
+    }
+    fn clear_faults(&mut self, which: &crate::faults::Clear) -> Vec<crate::faults::FaultId> {
+        if self.loaded.is_none() {
+            return Vec::new();
+        }
+        self.clear_fault_ids(which)
+    }
+    fn fault_codes(&self) -> Vec<(String, Option<String>)> {
+        if self.loaded.is_none() {
+            return Vec::new();
+        }
+        self.active_fault_codes()
+    }
     fn scan_start(&mut self, request: ScanRequest) -> Result<(), String> {
         Session::scan_start(self, request).map_err(|e| e.to_string())
     }

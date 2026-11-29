@@ -162,7 +162,7 @@ pub const CONSUMERS: &[(Capability, &[&str])] = &[
     (Capability::Obd, &["session stored_codes", "session faults", "ui stored codes", "ui CHECK ENGINE lamp"]),
     (Capability::Hlos, &["session stop_hlos_writes", "ui HLOS lamp", "ui HLOS writes stopped"]),
     (Capability::Scan, &["session scan_links", "session scan_start", "session scan_live"]),
-    (Capability::Faults, &["session fault_add", "session fault_targets"]),
+    (Capability::Faults, &["session fault_add", "session fault_targets", "session fault codes", "ui Faults tab"]),
 ];
 
 /// Names reserved for later plans; refused in 4a with the plan that defines them.
@@ -173,7 +173,7 @@ const MISPLACED_MACHINE_KEYS: [(&str, &str); 1] = [("bank_map", "a dump's bank o
 /// The bus controllers `[machine.scp] controller` can name.
 const SCP_CONTROLLERS: [&str; 1] = ["ebc"];
 const RESERVED_CAPABILITIES: [(&str, &str); 2] = [("checksum", "workbench phase 5"), ("knock", "engine-physics knock")];
-const RESERVED_SIGNAL_KEYS: [(&str, &str); 1] = [("expect", "faults F2")];
+const RESERVED_SIGNAL_KEYS: [(&str, &str); 0] = [];
 /// Keys of table, function and scalar entries reserved for conversions that are not raw × scale.
 const RESERVED_ENTRY_KEYS: [(&str, &str); 2] = [("offset", "workbench phase 4b"), ("equation", "workbench phase 4b")];
 
@@ -770,6 +770,20 @@ pub struct Wiring {
     pub open: Option<WireLevel>,
     pub short_ground: Option<WireLevel>,
     pub short_vref: Option<WireLevel>,
+    /// The code the strategy sets for each wire fault (`expect`), where traced.
+    pub expect: Option<WireCodes>,
+}
+
+/// The code a strategy sets for each wire fault on a signal, as it writes its codes (`51`,
+/// `P0118`), with the label and source of the trace: `expect = { open, short_ground,
+/// short_vref, label, src }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WireCodes {
+    pub open: Option<String>,
+    pub short_ground: Option<String>,
+    pub short_vref: Option<String>,
+    pub label: Label,
+    pub src: String,
 }
 
 /// The wire-fault level keys of a signal, in the order [`Wiring`] holds them.
@@ -4239,7 +4253,7 @@ impl<'t> Walker<'t> {
     /// `short_ground`, `short_vref`, each `{ v = counts, label, src }` within the pin's range.
     /// Only analogue inputs (`ad:`, `ext:`) take them, and a level needs the class.
     fn signal_wiring(&mut self, path: &str, t: &Table, line: usize, pin: Pin) -> Option<Wiring> {
-        let any_level = WIRE_LEVEL_KEYS.iter().any(|k| t.get(k).is_some());
+        let any_level = WIRE_LEVEL_KEYS.iter().any(|k| t.get(k).is_some()) || t.get("expect").is_some();
         let class = t.get("class");
         if class.is_none() && !any_level {
             return None;
@@ -4295,7 +4309,40 @@ impl<'t> Walker<'t> {
         let open = level(self, "open");
         let short_ground = level(self, "short_ground");
         let short_vref = level(self, "short_vref");
-        Some(Wiring { class, class_label, class_src, open, short_ground, short_vref })
+        let expect = match t.get("expect") {
+            None => None,
+            Some(Value::Table(x)) => {
+                let mut codes: [Option<String>; 3] = [None, None, None];
+                for e in &x.entries {
+                    match (WIRE_LEVEL_KEYS.iter().position(|k| *k == e.key), e.value.as_str()) {
+                        (Some(i), Some(c)) if !c.is_empty() && c.len() <= 5 && c.bytes().all(|b| b.is_ascii_alphanumeric()) => codes[i] = Some(c.to_string()),
+                        (Some(_), _) => self.add(format!("{path}.expect.{}", e.key), line, "a code as the strategy writes it (51, P0118)"),
+                        (None, _) if ["label", "src"].contains(&e.key.as_str()) => {}
+                        (None, _) => self.add(format!("{path}.expect.{}", e.key), line, format!("unknown key '{}' (expect is {{ open, short_ground, short_vref, label, src }})", e.key)),
+                    }
+                }
+                let label = x.get("label").and_then(Value::as_str).and_then(|l| self.label_value(&format!("{path}.expect.label"), line, l));
+                let src = x.get("src").and_then(Value::as_str).map(str::to_string);
+                if let Some(s) = &src {
+                    self.check_src(&format!("{path}.expect"), line, s);
+                }
+                match (label, src) {
+                    (Some(label), Some(src)) if codes.iter().any(Option::is_some) => {
+                        let [open, short_ground, short_vref] = codes;
+                        Some(WireCodes { open, short_ground, short_vref, label, src })
+                    }
+                    _ => {
+                        self.add(format!("{path}.expect"), line, "expect is { open, short_ground, short_vref, label, src }, with at least one code");
+                        None
+                    }
+                }
+            }
+            Some(_) => {
+                self.add(format!("{path}.expect"), line, "expect is { open, short_ground, short_vref, label, src }");
+                None
+            }
+        };
+        Some(Wiring { class, class_label, class_src, open, short_ground, short_vref, expect })
     }
 
     fn label_value(&mut self, path: &str, line: usize, s: &str) -> Option<Label> {
@@ -5617,7 +5664,7 @@ impl<'t> Walker<'t> {
                         self.add(format!("{path}.{k}"), e.line, format!("'{k}' is reserved ({plan})"));
                     }
                 }
-                let allowed: Vec<&str> = ["pin", "display", "aliases", "connector", "label", "src", "conflict", "note", "class", "open", "short_ground", "short_vref"].into_iter().collect();
+                let allowed: Vec<&str> = ["pin", "display", "aliases", "connector", "label", "src", "conflict", "note", "class", "open", "short_ground", "short_vref", "expect"].into_iter().collect();
                 for x in &t.entries {
                     if !allowed.contains(&x.key.as_str()) && !RESERVED_SIGNAL_KEYS.iter().any(|(k, _)| *k == x.key) {
                         self.add(format!("{path}.{}", x.key), e.line, format!("unknown key '{}'", x.key));

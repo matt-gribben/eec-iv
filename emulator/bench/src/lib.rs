@@ -235,6 +235,7 @@ pub const COMMANDS: &[CommandSpec] = &[
             f("id", "integer", OneOf, "the fault's id"),
             f("label", "text", OneOf, "the label it was added with"),
             f("target", "text", OneOf, "a signal name or alias, or ad:<n> / ext:<n>"),
+            f("name", "text", OneOf, "the faults with this label, else those on this target"),
             f("all", "true", OneOf, "every fault"),
         ],
     },
@@ -868,13 +869,15 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             let id = a.opt("id", |v| ranged::<u32>(v, 1, u32::MAX as i64))?;
             let label = a.opt("label", string)?;
             let target = a.opt("target", string)?;
+            let name = a.opt("name", string)?;
             let all = a.opt("all", boolean)?;
-            let which = match (id, label, target, all) {
-                (Some(id), None, None, None) => Clear::Id(id),
-                (None, Some(l), None, None) => Clear::Label(l),
-                (None, None, Some(t), None) => Clear::Target(t),
-                (None, None, None, Some(true)) => Clear::All,
-                _ => return Err("fault_clear: give exactly one of 'id', 'label', 'target' or 'all': true".into()),
+            let which = match (id, label, target, name, all) {
+                (Some(id), None, None, None, None) => Clear::Id(id),
+                (None, Some(l), None, None, None) => Clear::Label(l),
+                (None, None, Some(t), None, None) => Clear::Target(t),
+                (None, None, None, Some(n), None) => Clear::Name(n),
+                (None, None, None, None, Some(true)) => Clear::All,
+                _ => return Err("fault_clear: give exactly one of 'id', 'label', 'target', 'name' or 'all': true".into()),
             };
             Command::FaultClear { which }
         }

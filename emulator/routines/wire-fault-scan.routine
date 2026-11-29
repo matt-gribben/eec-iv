@@ -1,0 +1,13 @@
+name Sensor wire fault, scan tool
+about Warm idle, the coolant sensor's connector pulled, and its code read as pending on the scan tool
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 10
+fault ect open
+wait 15
+scan connect
+scan read pending
+expect fault-codes
+scan disconnect

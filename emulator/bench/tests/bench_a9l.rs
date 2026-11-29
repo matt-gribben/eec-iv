@@ -363,6 +363,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"fault_clear","id":1}),
         json!({"cmd":"fault_clear","label":"x"}),
         json!({"cmd":"fault_clear","target":"ect"}),
+        json!({"cmd":"fault_clear","name":"ect"}),
         json!({"cmd":"fault_clear","all":true}),
         json!({"cmd":"faults"}),
         json!({"cmd":"fault_targets"}),

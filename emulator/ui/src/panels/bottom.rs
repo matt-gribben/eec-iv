@@ -17,13 +17,14 @@ use std::ops::Range;
 
 /// The bottom tabs, in order. The labels never change (counts and state go in each tab's own
 /// header row and the status bar), so the tabs never move.
-pub const TABS: [(&str, BottomTab); 6] = [
+pub const TABS: [(&str, BottomTab); 7] = [
     ("Memory", BottomTab::Memory),
     ("HSO log", BottomTab::HsoLog),
     ("Trace", BottomTab::Trace),
     ("Vehicle", BottomTab::Vehicle),
     ("Routines", BottomTab::Routines),
     ("Pinout", BottomTab::Pinout),
+    ("Faults", BottomTab::Faults),
 ];
 
 impl EecApp {
@@ -33,7 +34,7 @@ impl EecApp {
         match tab {
             BottomTab::HsoLog => self.hso_scroll.scroll_to_bottom(),
             BottomTab::Trace => self.trace_scroll.scroll_to_bottom(),
-            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Pinout => {}
+            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Pinout | BottomTab::Faults => {}
             BottomTab::Routines => self.routine_log_scroll.scroll_to_bottom(),
         }
     }
@@ -64,10 +65,11 @@ impl EecApp {
                 .size_full()
                 .child(theme::probe(h_flex().pl_1().pr_2().bg(theme::tok().c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)), "bottom-tabs"));
         }
-        if matches!(self.tab, BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout) {
+        if matches!(self.tab, BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout | BottomTab::Faults) {
             let body = match self.tab {
                 BottomTab::Vehicle => self.render_vehicle(cx),
                 BottomTab::Pinout => self.render_pinout(),
+                BottomTab::Faults => self.render_faults(cx),
                 _ => self.render_routines(window, cx),
             };
             return v_flex()
@@ -78,7 +80,7 @@ impl EecApp {
 
         let count_label = |key: &'static str, text: String| div().id(key).font_family(theme::mono()).text_color(muted).whitespace_nowrap().child(text).tooltip(theme::gloss(key));
         let extra = match self.tab {
-            BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout => unreachable!("rendered above"),
+            BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout | BottomTab::Faults => unreachable!("rendered above"),
             BottomTab::Memory => h_flex().gap_2().child(self.render_mem_bank(cx)).child(theme::goto_input("mem-goto", &self.mem_input, self.mem_invalid, true)),
             BottomTab::HsoLog => h_flex().child(count_label("log.events", format!("{} events", group(hso_len as u64)))),
             BottomTab::Trace => h_flex()
@@ -107,18 +109,18 @@ impl EecApp {
         };
 
         let (id, count, scroll): (&'static str, usize, UniformListScrollHandle) = match self.tab {
-            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout => ("mem", 0x1000, self.mem_scroll.clone()),
+            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout | BottomTab::Faults => ("mem", 0x1000, self.mem_scroll.clone()),
             BottomTab::HsoLog => ("hso", hso_len, self.hso_scroll.clone()),
             BottomTab::Trace => ("trace", trace_len, self.trace_scroll.clone()),
         };
         let list = match self.tab {
-            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout => uniform_list(id, count, cx.processor(Self::mem_rows)),
+            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout | BottomTab::Faults => uniform_list(id, count, cx.processor(Self::mem_rows)),
             BottomTab::HsoLog => uniform_list(id, count, cx.processor(Self::hso_rows)),
             BottomTab::Trace => uniform_list(id, count, cx.processor(Self::trace_rows)),
         };
         // The column headers, one span per column with its definition.
         let header: Vec<(String, &'static str)> = match self.tab {
-            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout => {
+            BottomTab::Memory | BottomTab::Vehicle | BottomTab::Routines | BottomTab::Pinout | BottomTab::Faults => {
                 let mut h = String::new();
                 for i in 0..16 {
                     let _ = write!(h, " {i:X} ");

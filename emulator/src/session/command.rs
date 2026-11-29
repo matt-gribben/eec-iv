@@ -438,6 +438,7 @@ impl Command {
                 crate::faults::Clear::Id(id) => put("id", (*id).into()),
                 crate::faults::Clear::Label(l) => put("label", l.clone().into()),
                 crate::faults::Clear::Target(t) => put("target", t.clone().into()),
+                crate::faults::Clear::Name(n) => put("name", n.clone().into()),
                 crate::faults::Clear::All => put("all", true.into()),
             },
             Command::SetHsi { pins } => put("pins", (*pins).into()),

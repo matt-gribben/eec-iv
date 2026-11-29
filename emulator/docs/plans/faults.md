@@ -694,7 +694,7 @@ The source is `research/05-hardware-io/ataff-definition/r13-sensor-faults.md` (R
 - **Engine-off self-test** (mode 31 81). It reports P0112, P0113, P0117, P0118, P0122, P0123 and P0103, and the range codes P1116, P1124 and P1101. It has no MAF-low check. Its results are not pending or stored.
 - **Open-wire levels.** An open thermistor line reads high: 1023 with a lone pull-up, or about 941 with FTE1's inferred network (INFERENCE). Both are past 930. The 941 figure is 11 counts from the limit, so the ledger's `open` is 941, labelled INFERENCE. TP and MAF open-wire bias is UNKNOWN, so the ledger gives no `open` for them and `tp open` and `maf open` are refused (§2.3). R13 §7 gives the module measurement that settles each.
 - **Not settled (R13 "Still open").**
-  - With MAF held open at 10 % throttle, the engine lean-stalls within 1.4 s, before P0102 can set. The cause is untraced: either the throttle-air path or the plant's air. No fix is made until it is traced.
+  - **Settled (R13b): the MAF-open stall is RUTH's own logic.** The closed-throttle learn stops while the MAF is out of range, and RUTH never saves the learned value to KAM. So with the wire pulled before the first start after a battery connect, the closed TP stays at its 250-count default, small openings read as closed, and the throttle-air substitute is 0.29-0.45 of the true air: a lean stall at 10 %. With the closed throttle learned first, the substitute is within 0.86-1.12 and P0102 sets after 7-8 s with no stall. INFERENCE (strong): a real module does the same. No plant change. The over-read of the substitute at idle and small openings (1.4-1.8 ×) is a candidate R5 point.
   - KOER with these faults was not run.
   - The intermittent codes P1117, P1112, P1125 and P1100 are gated on P1000 being stored. INFERENCE: they cannot set on this calibration.
   - The `ext:` word scale (10-bit × 64) is INFERENCE.
@@ -805,7 +805,7 @@ maf = { pin = "ext:1", …, class = { v = "absolute", label = "…", src = "…"
   - `absolute` (MAF, VPWR on a divider, HO2S): no short level follows from the class. Each needs its own labelled count.
 - **`open`, `ground`, `vref`** are what the module's converter reads for that wire fault, in the pin's own counts, each with a label and source. They are needed only where the class does not decide them, and always for `open`, because an open wire's level is the module's input bias: UNKNOWN for most classes (§1.1, Q2) and a pull-up fact for thermistors.
 - **A fault with no level refuses** with `FaultError::NoLevel`, naming the key to add. A level labelled UNKNOWN is refused too unless the command names a count (`ect counts 1023`). The fault is then raw-count, and its status says so.
-- **`expect`** (the other reserved key) stays reserved until F2. Then it lists what the strategy does, with labels (codes, substitution and the gate, as §1.3 and §1.8 tabulate), and is shown by `fault_targets` and used by routines' `expect` lines. It is optional, and reading it never changes the fault.
+- **`expect`** (F2): the code the strategy sets for each wire fault, `{ open, short_ground, short_vref, label, src }`, as §1.3 and §1.8 tabulate. It is shown by `fault_targets` and read by the routine step `expect fault-codes` (§2.5). It is optional, and reading it never changes the fault.
 - **Consumers.** `Capability::Faults` has the sites "session fault_add" and "session fault_targets"; the `faults` answer's stored codes add "session faults" to `Capability::Obd`. Each site carries its gate comment, checked by `consumers_match_the_gate_sites`.
 
 ### 2.4 Session and bench commands
@@ -828,29 +828,43 @@ FaultTargets,                   // read-only: the target map, classes, levels wi
 - **Bench.** `bench/src/lib.rs` `COMMANDS` gets the four entries with their field tables, so `help` documents them. `parse_command` gets the arms, with unknown-field suggestions. The sample count in `bench/tests/bench_a9l.rs` goes up from 65.
 - **The UI.** `Machine` forwards these commands to its session like `engine_command`, logged with the command's origin. Nothing in the UI validates or stores faults.
 
-### 2.5 Routines (F2)
+### 2.5 Routines (F2, built)
 
-The `fault` keyword already takes the switch forms (`fault wastegate-shut on|off`, `map-open`, `cam-open`, `hlos-writes`). The new form is `fault <target> <kind> [<value>] [at <s>] [for <s>] [as <label>] [keep]`, parsed by `faults::parse_spec`. A routine therefore cannot set what the command refuses. The switch names are not targets, so the two forms do not collide; F6 makes the switches targets with `on|off` as aliases.
+The `fault` keyword already took the switch forms (`fault wastegate-shut on|off`, `map-open`, `cam-open`, `hlos-writes`). F2 adds a wire-fault form, `fault <target> <kind> [<n>] [at <s>] [for <s>] [as <label>] [keep]`, parsed by `faults::parse_spec`, so a routine cannot set what the command refuses. The switch names are not targets, so the two forms do not collide.
 
 ```text
 fault ect open for 20
-fault ext:1 counts 0 as maf-dead
-clear fault maf-dead | clear fault ect | clear faults
-expect code P0117            # stored or pending, read as the routine's scan tool reads them
-expect code P0117 stored | expect code P0117 pending | expect no code P0117
-expect code 51               # an EEC-IV decimal code: KOEO stream or stored bits, as `expect codes` reads
-expect fmem <bit name>       # a bit name from the ledger's fmem entry
+fault ext:1 counts 0 as maf-dead keep
+clear fault maf-dead          # a label, else a target: clear fault ect
+clear faults
+scan connect
+scan read pending
+expect scan has P0118 P0123   # the last scan job's codes include these
+expect scan lacks P0117       # ... and none of these
+expect fault-codes            # each active fault's code from the ledger's `expect` is among the
+                              # last scan job's codes, else the latest fast block's
 ```
 
-- Faults a routine added are cleared when it ends unless `keep` is given, as STI is released.
-- `RoutineHost` gains defaulted `add_fault`, `clear_faults` and `stored_codes` methods. The implementors are `Session`, `BenchHost` and the UI's copy-lint `StubHost`.
-- Built-in fault routines go through the copy lint, one per reference ROM: A9L ECT open at KOEO; RUTH ECT open while warm, then read 07 and 03.
+- **Code checks use the scan tool's existing steps.** Pending and stored codes are read with `scan read pending` and `scan read codes`, and `expect scan has|lacks` is the membership form beside the existing exact `expect scan codes`. EEC-IV codes stay with `expect codes`, an exact fast block, and the new generic `expect fault-codes`.
+- **`expect` signal key.** The code a strategy sets for each wire fault is ledger data: `expect = { open, short_ground, short_vref, label, src }` on the signal. GUFB gives 51/61/51 (ECT), 54/64/54 (ACT) and 63/53 (TP). ATAFF gives P0118/P0117/P0118 (ECT), P0113/P0112/P0113 (ACT), P0122/P0123 (TP) and P0102/P0103 (MAF). `fault_targets` shows them.
+- **Built-ins are generic.** They name only the canonical signal `ect`, and their check is `expect fault-codes`, so they hold no strategy's codes (AGENTS.md rule 1):
+  - `wire-fault-koeo.routine`: the engine-off STI test with ECT open;
+  - `wire-fault-scan.routine`: warm idle, ECT open, pending codes over the scan tool.
+- **Clean-up.** Faults a routine added are cleared when it ends unless `keep` is given, as STI is released.
+- **Hosts.** `RoutineHost` gains defaulted `add_fault`, `clear_faults` and `fault_codes`. `Session` implements them through the same validator; `BenchHost` refuses ("faults need the session"), since every front end that offers faults runs on the session.
 
-### 2.6 UI (F2)
+### 2.6 UI (F2, built)
 
-- **Faults tab** in the Instruments window (and the bottom tabs). It has a list (target → pin, kind, schedule, status chip, module chip), clear and clear-all, a target picker from `fault_targets`, a kind picker filtered by what the target allows, and a free-text spec box using `parse_spec`.
-- **Switches and indicators.** User-injected faults are switches. What the strategy decides (stored, pending, `fmem`) are indicators, never toggles (ui-polish rule).
-- **Badges and the lamp.** Gauges behind a faulted signal show an amber "FAULT" badge. The phase strip's FMEM badge (`ui/src/phase_strip.rs`) stays the strategy's indicator, so no new lamp is added (owner default). Every term gets a glossary entry and a tooltip, and the shots come from the headless harness.
+- **Faults tab** (bottom tabs).
+  - A spec field: Enter or Add puts the fault on, and a refusal shows the session's reason as a toast.
+  - Clear all.
+  - A hint listing the ledger's analogue targets and the raw channels.
+  - A table with #, Target, Pin, Fault, Reads (counts), When (session seconds) and a State chip (pending, active or expired), with a Clear button per row.
+  - With `Capability::Obd`, the ECU's stored codes. These are an indicator (the strategy decides them).
+- **One logged apply point.** `Machine::fault_command` takes only `FaultAdd` and `FaultClear` and goes through `Session::execute`, so there is no second validator. It is logged with the command's origin and time; a refused command changes and logs nothing.
+- **Gauge badges.** An amber FAULT pill sits on a small dial whose signals, by the ledger's canonical names, have an active fault: ECT ← `ect`; Battery ← `vpwr`; AFR ← `ego1`, `ego2`, `maf`; Load ← `maf`, `tp`; MAP ← `map`. The ECU's own verdict stays the phase strip's FMEM badge. No new lamp.
+- **Glossary and copy.** The tab, its columns, the buttons and the badge have entries. The copy lint, the glossary rules and the routine-description rules pass.
+- **Shots.** 152 (the tab with ECT open and TP grounded on A9L at idle) and 153 (the dashboard's FAULT badges on ECT and Load, with FMEM 90 from the ECU) are added to the harness as `faults_tab`. The full `shoot.sh` run currently stops earlier, at an assertion that also fails on `main` at `a0a89714`: shot set 02's Vehicle-tab engine controls end 17 px below the bottom panel. So 152 and 153 were rendered through a one-off entry and checked by eye; they are not in the evidence folders until the harness runs through.
 
 ### 2.7 Pulse inputs and ports (F3)
 
@@ -1039,8 +1053,8 @@ Test numbers are kept from the 2026-11-22 text so §5 can cite them. Where a tes
 - R2. `ect open` across a key off and on with a second start stores P0118 (mode 03, and `StoredCodes` in RAM); the `faults` answer lists it.
 - R3. The engine-off self-test over the bus reports P0118 with `ect open`.
 - R4. The wire mended before the second cycle: P0118 is not stored.
-- R5 (F2). The same through routine lines (`fault ect open`, `expect code P0118 pending`).
-- R6 (F3). `maf open` low at part throttle once the MAF-open stall is traced (R13 "Still open"); TP open once its bias is known or named in counts.
+- R5 (F2). Routine lines: `fault act short-ground as act-gnd`, `fault tp short-vref keep`, `expect scan has P0112 P0123`, `expect scan lacks P0118`, `clear fault`; the built-in `wire-fault-scan` (P0118 pending). On A9L, the built-in `wire-fault-koeo` (51).
+- R6. `maf short-ground` at 10 % throttle with the closed throttle learned first: P0102 pending and the engine running (R13b). TP and MAF `open` wait for their bias to be measured, or for counts to be named.
 
 ---
 
@@ -1139,7 +1153,7 @@ Every dependency of F0-F5 is on main at `a0a89714`. Each phase ends with its tes
 |---|---|---|
 | **F0** | RUTH's sensor-fault trace (§1.8, `research/05-hardware-io/ataff-definition/r13-sensor-faults.md`). Ledger: unreserve `Capability::Faults` and the signal keys `class`/`expect`; add the level keys; the format lint and `CONSUMERS` rows. GUFB and ATAFF entries for the first slice's signals (A9L ECT, ACT, TP, VPWR pin, MAF; RUTH ECT, ACT, TP, MAF), each labelled. A9L ledger items from §1.2 (`[ram.fmem_monitor]` 0x382, "exceeds" in `scalar.fault_thresholds`, the `Vip_enable` bit), each re-confirmed. No golden moves | ledger_format; the ledgers load |
 | **F1** | `faults.rs` (F1 kinds, `TargetMap`, `parse_spec`, `FaultSet`, `FaultError`); the overlay in `Periph::ad_sample` and `Ext65::expander_inputs`; `Runtime.faults` and `clock_base`; the four session commands; bench JSON and help; stored codes in the `faults` answer | Unit 1-5, 11 (A/D and converter parts); A9L 12, 13 re-run through `fault_add` (`tests/faults.rs`); RUTH R1-R4 (§3) |
-| **F2** | Routine lines and `expect code`; defaulted `RoutineHost` methods; built-in fault routines (copy lint); the UI Faults tab, gauge badges, glossary and shots | 25, 26; RUTH R5 |
+| **F2** (built) | Routine lines (`fault`, `clear fault`, `expect scan has|lacks`, `expect fault-codes`); the signal `expect` key; defaulted `RoutineHost` methods; two generic built-ins; the UI Faults tab, `Machine::fault_command`, gauge badges, glossary; shots 152-153 | 25, 26; RUTH R5, R6 |
 | **F3** | Window-boundary events; `Stuck`; schedules (`Periodic`, `Random`, `RpmBand`, `Burst`) and value kinds (`Offset`, `Gain`, `Noise`, `Fixed{volts}` through the pin's `[plant.inputs]` scaling); HSI driven/seen with dropouts and missing or extra pulses; `cap:` captures; ports on both chips; rails (`vref` open, drift) as per-signal levels | 6-8, 11a, 14, 18, 22, 23, 49, 50, 56, 57; RUTH R6 |
 | **F4** | Load view keyed by `ledger::Pin` at the plants' read side; `BenchPlant` and engine readers | 19-21; RUTH output monitors (traced first) |
 | **F5** | The five switches as faults; coils on TFI, EDIS and RUTH's in-module stage; secondary-side hard faults through a burn gate | 28, 63-69 |

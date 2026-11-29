@@ -235,3 +235,81 @@ fn ruth_a_mended_wire_sets_nothing_new() {
     finish(&mut s);
     assert!(!codes(&mut s, CodeClass::Stored).iter().any(|c| c == "P0118"), "not confirmed with the wire mended");
 }
+
+// ------------------------------------------------------------------------------ routines (F2)
+
+/// A routine run through the session; its response.
+fn routine_value(s: &mut Session, source: RoutineSource) -> Value {
+    s.execute(Command::Routine { source, max_seconds: Some(300.0) }).unwrap()
+}
+
+fn assert_clean(r: &Value) {
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    assert_eq!(r.get("failed").and_then(Value::as_i64), Some(0), "{r:?}");
+    assert!(r.get("passed").and_then(Value::as_i64).unwrap_or(0) > 0, "checks something: {r:?}");
+}
+
+fn fault_count(s: &mut Session) -> usize {
+    match s.execute(Command::Faults).unwrap().get("faults") {
+        Some(Value::List(l)) => l.len(),
+        v => panic!("{v:?}"),
+    }
+}
+
+/// The built-in engine-off routine on A9L: the open ECT's code from GUFB's `expect` (51) is in
+/// the fast block, and the routine's fault is gone when it ends.
+#[test]
+fn a9l_builtin_wire_fault_koeo() {
+    let Some(mut s) = a9l() else { return };
+    let r = routine_value(&mut s, RoutineSource::Builtin("wire-fault-koeo".into()));
+    assert_clean(&r);
+    assert_eq!(fault_count(&mut s), 0, "the routine's fault is cleared at its end");
+}
+
+/// The built-in scan routine on RUTH: P0118 (ATAFF's `expect`) is pending.
+#[test]
+fn ruth_builtin_wire_fault_scan() {
+    let Some(mut s) = ruth() else { return };
+    let r = routine_value(&mut s, RoutineSource::Builtin("wire-fault-scan".into()));
+    assert_clean(&r);
+    assert_eq!(fault_count(&mut s), 0);
+}
+
+/// Routine lines: `keep` leaves a fault, `clear fault` by label or target, `expect scan has` and
+/// `lacks`, and a refused fault fails its step with the session's reason.
+#[test]
+fn ruth_routine_fault_lines() {
+    let Some(mut s) = ruth() else { return };
+    let text = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 10\n\
+                fault act short-ground as act-gnd\nfault tp short-vref keep\nwait 15\n\
+                scan connect\nscan read pending\nexpect scan has P0112 P0123\nexpect scan lacks P0118\n\
+                clear fault act-gnd\nscan disconnect\n";
+    let r = routine_value(&mut s, RoutineSource::Text(text.into()));
+    assert_clean(&r);
+    assert_eq!(fault_count(&mut s), 1, "the kept TP fault stays");
+    let r = routine_value(&mut s, RoutineSource::Text("clear fault tp\nfault tp open\n".into()));
+    assert_eq!(r.get("failed").and_then(Value::as_i64), Some(1), "tp open is refused: {r:?}");
+    assert_eq!(fault_count(&mut s), 0);
+}
+
+/// MAF shorted to ground at part throttle, the closed throttle learned first (R13b): RUTH runs
+/// on its throttle-angle air, P0102 is pending, and the engine keeps running. (With the wire
+/// pulled before the first start after a battery connect, the closed-throttle learn never runs
+/// and small openings read as closed: a lean stall at 10 % throttle, which a real module would
+/// show too, R13b.)
+#[test]
+fn ruth_maf_low_at_part_throttle_is_p0102() {
+    let Some(mut s) = ruth() else { return };
+    start_warm(&mut s);
+    run(&mut s, 10.0);
+    s.execute(Command::Engine(eec_emu::session::EngineSettings { throttle: Some(10.0), ..Default::default() })).unwrap();
+    run(&mut s, 3.0);
+    fault(&mut s, "maf short-ground").unwrap();
+    run(&mut s, 12.0);
+    let rpm = s.execute(Command::Engine(Default::default())).unwrap().get("rpm").and_then(Value::as_f64).unwrap();
+    assert!(rpm > 500.0, "still running on throttle air: {rpm} rpm");
+    s.scan_start(ScanRequest::Connect(LinkKind::Scp)).unwrap();
+    finish(&mut s);
+    let pending = codes(&mut s, CodeClass::Pending);
+    assert!(pending.iter().any(|c| c == "P0102"), "pending {pending:?}");
+}

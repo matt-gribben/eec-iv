@@ -1,0 +1,10 @@
+# r13b: the closed-throttle learn with the MAF wire open from key-on (KAM lost at first power-up, as every fresh session) against a healthy start. Reads R58 (bit 7 KAM lost), R74 (bit 5 MAF out of range now), the learn counter 0x150A, the learned closed TP 0x017C, the defaults 0x1506/0x1508 and 0x08E6.
+q {"cmd":"plant","plant":"engine"}
+label A: MAF wire open before key-on
+q {"cmd":"fault_add","spec":"maf counts 0"}
+q {"cmd":"key","position":"on"}
+b 0058 0074
+w 017C 1506 1508 08E6
+watch 0.5 0.1 0058 0074 150A 017Cw 0388w
+q {"cmd":"key","position":"start","release":"running","max_s":10}
+watch 20 2 0058 0074 0068 150A 017Cw 0388w 017Aw

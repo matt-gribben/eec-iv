@@ -244,10 +244,11 @@ R5F and the counters). Each script and its output are in `probes/r13/`.
   and idled on the throttle air (R58 bit 1, R74 bit 5, no code at closed throttle in 30 s). At 10 %
   throttle the plant's air flow rose to 58 kg/h while 0x019A stayed near its idle value; lambda
   went to 1.5-2.0 and the engine **stalled within 1.4 s**, before the 7.5 s filter. At 2 % throttle
-  0x017A stayed 0 and no check ran. **Why it stalls is not traced (UNKNOWN):** whether the
-  throttle-air table 0x0260/0x0352 under-reads at this throttle, or the plant's air flow at 10 % is
-  high, needs the TP-air path traced against the plant. Until then a P0102 test on the engine plant
-  is not possible without a dyno hold, and this note does not propose one.
+  0x017A stayed 0 and no check ran. **Why it stalls: section R13b.** In short (FACT, code and
+  runs): while the MAF reads out of range RUTH does not learn its closed throttle. After a
+  keep-alive loss the closed value therefore stays at its default of 250 counts, 10 % throttle
+  reads as closed, and the throttle air stays at the idle air. With the closed throttle learned,
+  the same fault does not stall the engine.
 
 ### 3.5 VPWR, `ext:8`
 
@@ -376,10 +377,144 @@ Labels:
 4. `scan_self_test koeo`, `scan_codes pending/stored` and `set_pip_rpm` on the bench were enough for
    everything else.
 
+## R13b: why the MAF-open engine stalls
+
+2026-11-29, on branch `maf-stall`, with the fault layer (`fault_add maf counts 0`, an open or
+grounded MAF signal wire; no scratch ledger, no hold). The question was why runs E3/E4 stall
+lean at 10 % throttle: (a) RUTH's throttle-air estimate is too low for this air flow, (b) the
+plant gives the throttle-air path wrong inputs, or (c) something else in the module.
+
+**Verdict: (c), real strategy behaviour that the run's start condition triggers (FACT for the
+mechanism, from code and runs; INFERENCE, strong, that a real module does the same).** RUTH freezes
+its closed-throttle learn while the MAF reads out of range. After a keep-alive loss the learned
+closed throttle starts at its calibrated default of **250 counts**. Every fresh emulator session
+starts with keep-alive memory lost (the first battery connection; `r2-fuel-air.md` section 3).
+With the wire open from key-on the default never moves. The plant's 10 % throttle is 248 counts, so
+RUTH reads the throttle as **closed** and substitutes the idle air (about 1000 counts) for a charge
+of 2400-3600 counts. Lambda goes to 2-3 and the engine stops 1.3 s after the tip-in. It is not (a):
+the throttle-air table agrees with the plant within -14 % to +12 % at 10 % throttle once the closed
+throttle is learned, and the engine then runs. It is not (b): no plant input to the path is wrong
+enough to matter (R13b.4). **No plant change is proposed.**
+
+### R13b.1 The substitute, traced (FACT, code; checked against the runs to one count)
+
+| Step | Code | What |
+|---|---|---|
+| Air in use | 0:3570-0:3595 | 0x019A := 0x0352 while R58 bit 1 is set, else the MAF air R87 (word 0x0186) |
+| Switch | 0:3371-0:338E, 8:3094-8:30A5 | R68 bit 4 is set on the PIP path at the first sample below 0x12C0. R58 bit 1 copies it in the background task, **up to 80 ms later** (runs `free`, `dyno`) |
+| Throttle air | 8:2ECF-8:2F87 | 0x0258 = cell of 1:249A (rows fn 1:242E of **TP above closed 0x017A**, columns fn 1:244E of rpm) × 256, less the EGR and 1:4166 terms (0 here) |
+| Filter | 8:2FD3-8:3004 | 0x0260 = 0x0258 through the filter 8:27A4 (rate 1:242C) |
+| Temperatures, baro | 8:2C08-8:2C48 | 0x0350 = cell of 1:3098 (ECT row, ACT column) × **0x089B** × fn 1:3080(ACT) / 0x7780 |
+| Substitute | 8:30A8-8:30DC | 0x0352 = 0x0350 × 1:3004 (4803) × 0x0260 / 2^30 (normalised multiply: `norm`, `ml3w` with the high word, shift by n + 14). Run `keyon` at 30.0 s: 30217 × 4803 × 7567 / 2^30 = 1022.8, and RAM holds 1022. Run `dyno` at 1100 rpm: 2378.9 against 2378 |
+| TP above closed | 8:4868-8:4870 | 0x017A = R79 (processed TP, 0x0178) − R7D (**learned closed TP, 0x017C**), held at 0 or above |
+
+Units as the ledger has them (`ram.air_charge`): one count of 0x019A, 0x0352 and 0x0186 is 2^-22
+lb (0.10814 mg) of air per intake event. The probe converts the plant's cylinder flow into the same
+counts: `cyl_air_kgh / 3.6 / (rpm / 120 × 6) / 0.10814 mg`.
+
+### R13b.2 The closed-throttle learn (FACT, code 8:45B6-8:4787; calibration read from the image)
+
+- **Default (8:45CD-8:45F2).** With keep-alive memory lost (R58 bit 7), or the keep-alive word
+  0x08E6 below 1:2078 = 0x3E80, the routine loads R7D, 0x1506 and 0x1508 with **1:2072 = 0x3E80
+  (250 counts)** and loads 0x08E6 with that plus 1:207A = 0x1900.
+- **Gate (8:46A5-8:46F5).** The pass counter 0x150A is **zeroed while R74 bit 4 or bit 5 is set**.
+  R74 bit 5 is the MAF "out of range now" bit (section 2). Otherwise it counts passes in which
+  the throttle is closed (Rca bit 7), TP is at or below R7D, or the load 0x1314 is below 1:207E =
+  0x1C29, and TP is also within 1:649C = 0x1680 of 0x1500.
+- **Learn (8:46F7-8:4768).** It runs only when 0x150A reaches 1:64AD = 5. R7D is then filtered
+  toward R79 (8:27A4: down at 1:649E, up at 1:64A0 under further gates) and clamped to **1:2074 =
+  0x1900 (100 counts) .. 1:2072 = 0x3E80 (250 counts)**.
+- **Never written to keep-alive memory on RUTH (8:476B-8:4787).** The store to 0x08E6 / 0x1508
+  is skipped because 1:64AC = 00. A learned R7D therefore lasts only as long as the RAM that holds
+  it.
+- Runs `r13b_learn` / `r13b_learn_healthy` (eec-bench, `probes/r13/`). Healthy, R7D goes from
+  0x3E80 to 0x2C00 (176 counts, the plant's closed TP) within 10 s of the start while 0x150A
+  counts. With the wire open from key-on, R74 = 0x20 from the start, 0x150A stays 0, and R7D stays
+  0x3E80 for the whole run.
+
+### R13b.3 Runs (`probes/r13/probe_r13b.rs` → `probe_r13b_<run>.out`)
+
+The probe copies to `emulator/tests/` and runs as `PROBE_RUN=<run> cargo test --release --test
+probe_r13b -- --nocapture`. Warm start as `tests/faults.rs` (`ambient 20`, `warmup 1`,
+`engine-temp 88`, `start`, `wait 10`, then 20 s of idle). Neutral unless a dyno is named. Nothing
+writes the module's RAM, calibration or code. `ratio` = 0x0352 / the plant's charge.
+
+| Run | Condition | R7D (closed) | At 10 % throttle | Outcome |
+|---|---|---|---|---|
+| `sweep` | healthy MAF, throttle 0-15 % held 8 s each | 176 counts | 3957 rpm, 27 kPa: 0x0352 981, plant 854 (1.15); MAF air 872 | 0x0352 / plant = 1.37 (idle), 1.51, 1.82, 1.59, 1.16, 1.15, 1.07, 0.95 at 0, 2 ... 15 %; the MAF air reads 2-7 % over the plant (RUTH adds unmetered air, `r3-fuel-scaling.md`) |
+| `dyno` | speed held by a dyno (a test-cell condition) at 1100 / 1600 / 2500 rpm, 10 %, healthy 10 s, then the wire opened | 176 | 0x0352 2378 / 2008 / 1487, plant 2764 / 2066 / 1324: **0.86 / 0.97 / 1.12** | lambda 1.15-1.20 at 1100 rpm, back to 1.00-1.03 within 3 s in closed loop. P0102 (R7C bit 3) after 7-8 s, then open loop at 0.63-0.92 |
+| `free` | 10 % in neutral, steady, then the wire opened | 176 | 3928 rpm: 954 against 842 (1.13) | **Transient (FACT):** for 60 ms R58 bit 1 is still clear and 0x019A is the MAF air of a zero reading (449, 236, 130), and lambda peaks at 2.26-2.99. From 80 ms 0x019A = 0x0352 and lambda is 0.96-1.02. No stall |
+| `tipin` | wire opened at warm idle, 5 s, then 10 % | 176 | 0x017A = 72 counts; 0x0352 2657 against plant 1531-2808 during the tip-in | rich at idle (0.64, ratio 1.39). No stall; 3593 rpm after 2 s |
+| `keyon` | **wire open before key-on** (as E3/E4) | **250** | TP 248 → **0x017A = 0**; 0x0352 848-1072 against plant 2435-3336 (**0.29-0.45**) | **lambda 1.5 → 3.0, stopped 1.3 s after the tip-in** (E3: 1.4 s) |
+| `keyon` 2 % | as above, 2 % | 250 | TP 190: 0x0352 / plant 0.95-1.06, lambda 0.85-0.91 | runs. The 2 % opening adds little air over the idle valve |
+| `keyon` 20 % | as above, 20 % | 250 | TP 321: 0x017A = 71 counts (true 145); ratio 0.43-0.73 | lambda 1.2-2.0, surging between 1900 and 3400 rpm; not stopped in 2 s |
+| `kam` | healthy start and idle, stop, **key off with the battery kept**, wire opened, key on, start, 10 % | 185 (kept in RAM) | 0x017A = 63 counts; ratio 0.85-1.34 during the tip-in, about 1.0 at 3600 rpm | lambda 1.1-1.7 for 0.4 s, then 0.96-1.15. P0102 after 7 s, then 0.73-0.86. **No stall** |
+
+E3 (section 3.4) read 0x017A = 0x0511 (20 counts) at TP 248, so its R7D was about 228 counts (calc
+248 × 64 − 0x0511 = 14575 = 227.7 counts). INFERENCE: a few learn passes ran in that start before
+R74 bit 5 latched. Not traced; the mechanism is the same.
+
+### R13b.4 Each input of the substitute against the plant
+
+- **TP above closed (the cause).** The pin is right: the plant's 176 + 724 × throttle counts reach
+  0x0388 (248 counts at 10 %). The module's closed value is the 250-count default, not the plant's
+  176. The fault is in what the module has learned, not in the plant's input (FACT, runs).
+- **rpm, ECT, ACT (FACT, runs).** The rpm word 0x0176 follows the plant (E3: 0x1130 = 1100 rpm
+  at the plant's 1114). The temperature term 0x0350 holds at 28900-31300 in every run, with no
+  step at the fault.
+- **Barometric ratio 0x089B = 216 (27.0 inHg), the keep-alive-loss default 1:3785 (FACT, every
+  run).** The learn needs 100 s of warm cruise (`r2-fuel-air.md` section 3), which no run here
+  holds. A module with the learn done would hold about 0xEF (29.9 inHg) on this plant (step N1,
+  `r3-fuel-scaling.md`), and its substitute would be 239 / 216 = 1.107 times these figures (FACT
+  that 0x0352 is linear in 0x089B; the learned value is from that run). That moves the dyno ratios
+  to 0.95 / 1.07 / 1.24: second order, and not the stall.
+- **The plant's throttle law.** The plant's air at 10 % (58-65 kg/h, choked through 58 mm ×
+  0.1^1.5 × Cd 0.8) and its TP law (`tp_closed` 176, `tp_wot` 900, linear) are stand-ins (engine
+  file, INFERENCE / PLACEHOLDER). The verdict does not depend on them. With RUTH's closed TP stuck at
+  250 counts, any throttle whose TP is below 250 counts reads as closed. The ROM's own KOEO window
+  for a healthy closed TP is 130-250 counts (1:6494 / 1:6498, section 3.3), so a real sensor at rest
+  sits below the default. On this plant the TP crosses 250 counts at (250 − 176) / 724 = 10.2 %
+  throttle.
+
+### R13b.5 What a real car would do (INFERENCE, strong; code FACT, hardware UNKNOWN)
+
+A real RUTH module behaves the same way when its MAF reads out of range from the first start after
+a keep-alive loss: a battery disconnected, then reconnected with the MAF unplugged or its wire
+broken. Small openings then read as closed until the TP passes 250 counts (1.22 V on a 5 V scale).
+The engine stumbles lean on a gentle tip-in, and a larger opening is fuelled for only the opening
+above 250 counts. With the closed throttle learned (an engine driven since the battery was
+connected, and a module that keeps that RAM through key-off), the substitute is within -14 % to
++12 % of the plant at 10 % throttle and the engine runs. What would confirm it: a car with RUTH,
+the battery disconnected, the MAF unplugged, then a tip-in; or the TP closed voltage of a Mondeo 2.5
+sensor (UNKNOWN) to say how far into the pedal the dead band reaches.
+
+Residual, not the stall (FACT, runs; cause UNKNOWN). With the closed throttle learned, 0x0352
+over-reads the plant at idle (1.37-1.43, lambda 0.58-0.67 with the fault at idle) and at small
+openings at high speed in neutral (1.5-1.8 at 2-6 %, 1100-2500 rpm). Either RUTH's closed-throttle
+and low-opening cells of 1:249A expect more air than the plant's idle valve and plate pass, or they
+are calibrated for a loaded engine. It is a candidate R5 point (plant against ROM), not a fix: the
+plant's idle valve area and plate law are INFERENCE values in the engine file, and the real idle air
+of the Duratec 25 is UNKNOWN here.
+
+### R13b.6 What this means for tests and for the emulator
+
+- No change to the plant, the engine file or the ledger.
+- A P0102 test on the engine plant does not need a dyno hold. It should start the way a real fault
+  appears: drive first (a healthy start, so the closed throttle is learned), then pull the wire,
+  either while the engine runs (`dyno`, `free`, `tipin`) or key off with the battery kept and the
+  wire pulled before the next start (`kam`). A test that pulls the wire before the first start
+  after a battery connection meets the stall above. That is real behaviour, and such a test must
+  name the condition.
+- UNKNOWN (hardware): which RAM a real EEC-V keeps alive through key-off. RUTH keeps R7D only in
+  RAM (1:64AC = 00). Its re-default runs only when keep-alive memory is lost (8:45CD), which suggests
+  the code expects R7D to survive a key-off (INFERENCE). The emulator keeps all RAM while the
+  battery is connected.
+
 ## Still open
 
-- The MAF-open tip-in stall (3.4): trace the throttle-air path 0x0258/0x0260/0x0352 against the
-  plant before any test opens the throttle with the MAF failed.
+- ~~The MAF-open tip-in stall (3.4)~~: traced in R13b. What R13b leaves open: the throttle air's
+  over-read at idle and at small openings (R13b.5), the TP voltage of a real closed throttle, and
+  which RAM a real module keeps through key-off (R13b.6).
 - KOER (31 82) with these faults: not run; the windows are read from code only.
 - The intermittent codes P1117 (0x0A14), P1112 (0x0A10), P1125 (0x0A16), P1100 (0x09FC): 0:6E12
   (called from the monitor executive 8:742B) counts the R74 bits per sensor into 0x1570-0x1574 while

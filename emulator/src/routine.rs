@@ -31,7 +31,10 @@
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off`, `fault hlos-writes on|off` (all
-//! seven put back when the routine ends), `ac on|off` (the driver's air-conditioning request) and
+//! seven put back when the routine ends), `fault TARGET KIND [at S] [for S] [as LABEL] [keep]` (a
+//! wire fault, as the session's `fault_add` takes it: `fault ect open`, `fault ext:1 counts 0`;
+//! cleared when the routine ends unless `keep`), `clear fault NAME` (its label, else its target)
+//! and `clear faults`, `ac on|off` (the driver's air-conditioning request) and
 //! `steer on|off` (the driver steers against a load), both put back when the routine ends, `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
@@ -50,7 +53,11 @@
 //! disconnect`, `scan read codes|pending|freeze`, `scan clear`, `scan live [PID ...]` (hex PIDs;
 //! all the module offers with none), `scan self-test koeo|koer`, each a job the routine waits for
 //! (at most [`SCAN_STEP_TIMEOUT_S`]) and logs, then `expect scan codes CODE ...|none` (the last
-//! job's codes, as the strategy writes them, in any order) and `expect scan value PID LO..HI`
+//! job's codes, as the strategy writes them, in any order), `expect scan has CODE ...` and
+//! `expect scan lacks CODE ...` (the last job's codes include, or include none of, these),
+//! `expect fault-codes` (every active wire fault's code, as the strategy's ledger gives it under
+//! the signal's `expect`, is among the last scan job's codes, else the latest fast block's) and
+//! `expect scan value PID LO..HI`
 //! (the last live list's or freeze frame's PID, its first value),
 //! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
@@ -103,6 +110,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("cold-start-key.routine", include_str!("../routines/cold-start-key.routine")),
     ("flood-clear.routine", include_str!("../routines/flood-clear.routine")),
     ("scan-codes.routine", include_str!("../routines/scan-codes.routine")),
+    ("wire-fault-koeo.routine", include_str!("../routines/wire-fault-koeo.routine")),
+    ("wire-fault-scan.routine", include_str!("../routines/wire-fault-scan.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -411,6 +420,16 @@ pub enum Action {
     /// `expect scan value PID LO..HI`: the last live list's (or freeze frame's) PID, its first
     /// value, in the range.
     ExpectScanValue { pid: u8, lo: f64, hi: f64 },
+    /// `expect scan has CODE ...` (`present`) or `expect scan lacks CODE ...`: the last scan
+    /// job's codes include every one, or none, of these.
+    ExpectScanHas { codes: Vec<String>, present: bool },
+    /// `fault TARGET KIND ...`: a wire fault (faults plan F2), cleared when the routine ends
+    /// unless `keep`.
+    Fault { spec: crate::faults::FaultSpec, keep: bool },
+    /// `clear fault NAME` / `clear faults`.
+    ClearFaults(crate::faults::Clear),
+    /// `expect fault-codes`: each active fault's code from the ledger is among the codes read.
+    ExpectFaultCodes,
     Log(String),
 }
 
@@ -669,7 +688,18 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 (Some("cam-open"), Some("off")) => Action::CamOpen(false),
                 (Some("hlos-writes"), Some("on")) => Action::HlosWrites(true),
                 (Some("hlos-writes"), Some("off")) => Action::HlosWrites(false),
-                _ => return Err(err("fault: use 'fault wastegate-shut on|off', 'fault map-open on|off', 'fault cam-open on|off' or 'fault hlos-writes on|off'".into())),
+                (Some("wastegate-shut" | "map-open" | "cam-open" | "hlos-writes"), _) => return Err(err(format!("fault {0}: use 'fault {0} on|off'", words[1]))),
+                _ => {
+                    let keep = words.last() == Some(&"keep");
+                    let spec_words = &words[1..words.len() - keep as usize];
+                    let spec = crate::faults::parse_spec(&spec_words.join(" ")).map_err(|e| err(format!("fault: {e}")))?;
+                    Action::Fault { spec, keep }
+                }
+            },
+            "clear" => match &words[1..] {
+                ["faults"] => Action::ClearFaults(crate::faults::Clear::All),
+                ["fault", name] => Action::ClearFaults(crate::faults::Clear::Name(name.to_string())),
+                _ => return Err(err("clear: use 'clear fault NAME' (a label or a target) or 'clear faults'".into())),
             },
             "coil" => {
                 let coil = match words.get(1).copied() {
@@ -730,6 +760,20 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                     ["none"] => Action::ExpectScanCodes(Vec::new()),
                     [] => return Err(err(usage.into())),
                     codes if codes.len() <= 64 && codes.iter().all(|c| !c.is_empty() && c.len() <= 5 && c.bytes().all(|b| b.is_ascii_alphanumeric())) => Action::ExpectScanCodes(codes.iter().map(|c| c.to_string()).collect()),
+                    _ => return Err(err(usage.into())),
+                }
+            }
+            "expect" if words.get(1) == Some(&"fault-codes") => {
+                if words.len() > 2 {
+                    return Err(err(format!("unexpected '{}'", words[2..].join(" "))));
+                }
+                Action::ExpectFaultCodes
+            }
+            "expect" if words.get(1) == Some(&"scan") && matches!(words.get(2), Some(&("has" | "lacks"))) => {
+                let present = words[2] == "has";
+                let usage = "expect scan has|lacks: the codes (as the strategy writes them: 112, P0340)";
+                match &words[3..] {
+                    codes if !codes.is_empty() && codes.len() <= 64 && codes.iter().all(|c| c.len() <= 5 && c.bytes().all(|b| b.is_ascii_alphanumeric())) => Action::ExpectScanHas { codes: codes.iter().map(|c| c.to_string()).collect(), present },
                     _ => return Err(err(usage.into())),
                 }
             }
@@ -882,6 +926,20 @@ pub trait RoutineHost {
     fn scan_codes_link(&self) -> Option<crate::session::LinkKind> {
         None
     }
+    /// Adds a wire fault through the session's validator ([`crate::faults::FaultSet::add`]): its
+    /// id, and a line saying what the input now reads. Refused on a host without the session.
+    fn add_fault(&mut self, _spec: &crate::faults::FaultSpec) -> Result<(crate::faults::FaultId, String), String> {
+        Err("faults need the session (eec-bench or the UI)".into())
+    }
+    /// Clears faults; their ids.
+    fn clear_faults(&mut self, _which: &crate::faults::Clear) -> Vec<crate::faults::FaultId> {
+        Vec::new()
+    }
+    /// The active faults, each as (what it is, the code the ledger says the strategy sets for
+    /// it, if it gives one).
+    fn fault_codes(&self) -> Vec<(String, Option<String>)> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -959,6 +1017,8 @@ pub struct RoutineRun {
     tester: (u8, Vec<u8>),
     /// What the last scan-tool job gave (`expect scan codes`, `expect scan value`).
     scan_last: Option<crate::session::ScanResult>,
+    /// The faults this routine added without `keep` (cleared when it ends).
+    faults_added: Vec<crate::faults::FaultId>,
 }
 
 impl RoutineRun {
@@ -982,6 +1042,7 @@ impl RoutineRun {
             hlos_was: None,
             tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
             scan_last: None,
+            faults_added: Vec::new(),
         }
     }
 
@@ -1043,6 +1104,9 @@ impl RoutineRun {
         }
         if let Some(on) = self.hlos_was.take() {
             let _ = host.stop_hlos_writes(on);
+        }
+        for id in std::mem::take(&mut self.faults_added) {
+            host.clear_faults(&crate::faults::Clear::Id(id));
         }
         self.status = status;
     }
@@ -1362,6 +1426,71 @@ impl RoutineRun {
                 }
                 note(self, if open { "cam sensor open".into() } else { "cam sensor connected".into() });
             }
+            Action::Fault { spec, keep } => match host.add_fault(spec) {
+                Ok((id, what)) => {
+                    if !keep {
+                        self.faults_added.push(id);
+                    }
+                    note(self, format!("fault {what}"));
+                }
+                Err(e) => {
+                    self.push(t, line, LogKind::Fail, format!("fault: {e}"));
+                    return false;
+                }
+            },
+            Action::ClearFaults(which) => {
+                let gone = host.clear_faults(which);
+                self.faults_added.retain(|id| !gone.contains(id));
+                note(self, match gone.len() {
+                    0 => "no fault to clear".into(),
+                    1 => "1 fault cleared".into(),
+                    n => format!("{n} faults cleared"),
+                });
+            }
+            Action::ExpectFaultCodes => {
+                use crate::session::ScanResult as R;
+                let faults = host.fault_codes();
+                let got: Option<Vec<String>> = match &self.scan_last {
+                    Some(R::Codes(c)) | Some(R::SelfTest { codes: c }) => Some(c.iter().map(|c| c.code.clone()).collect()),
+                    _ => host.codes().iter().rev().find(|b| b.class == PulseClass::Fast && !b.codes.is_empty()).map(|b| b.codes.iter().map(u16::to_string).collect()),
+                };
+                let unknown: Vec<&str> = faults.iter().filter(|(_, c)| c.is_none()).map(|(f, _)| f.as_str()).collect();
+                let want: Vec<(&str, &str)> = faults.iter().filter_map(|(f, c)| Some((f.as_str(), c.as_deref()?))).collect();
+                match got {
+                    _ if faults.is_empty() => self.push(t, line, LogKind::Fail, "fault codes: no fault is active".into()),
+                    _ if !unknown.is_empty() => self.push(t, line, LogKind::Fail, format!("fault codes: the ledger gives no code for {}", unknown.join(", "))),
+                    None => self.push(t, line, LogKind::Fail, "fault codes: no codes read".into()),
+                    Some(g) => {
+                        let missing: Vec<String> = want.iter().filter(|(_, c)| !g.iter().any(|x| x == c)).map(|(f, c)| format!("{c} ({f})")).collect();
+                        if missing.is_empty() {
+                            self.push(t, line, LogKind::Pass, format!("fault codes {}", want.iter().map(|(_, c)| *c).collect::<Vec<_>>().join(" ")));
+                        } else {
+                            let got = if g.is_empty() { "none".to_string() } else { g.join(" ") };
+                            self.push(t, line, LogKind::Fail, format!("fault codes: wanted {}, got {got}", missing.join(", ")));
+                        }
+                    }
+                }
+            }
+            Action::ExpectScanHas { codes, present } => {
+                use crate::session::ScanResult as R;
+                let got: Option<Vec<String>> = match &self.scan_last {
+                    Some(R::Codes(c)) | Some(R::SelfTest { codes: c }) => Some(c.iter().map(|c| c.code.clone()).collect()),
+                    _ => None,
+                };
+                match got {
+                    None => self.push(t, line, LogKind::Fail, "scan codes: no codes read".into()),
+                    Some(g) => {
+                        let wrong: Vec<&String> = codes.iter().filter(|c| g.contains(c) != *present).collect();
+                        let verb = if *present { "has" } else { "lacks" };
+                        if wrong.is_empty() {
+                            self.push(t, line, LogKind::Pass, format!("scan {verb} {}", codes.join(" ")));
+                        } else {
+                            let got = if g.is_empty() { "none".to_string() } else { g.join(" ") };
+                            self.push(t, line, LogKind::Fail, format!("scan {verb} {}: got {got}", codes.join(" ")));
+                        }
+                    }
+                }
+            }
             &Action::HlosWrites(on) => match host.stop_hlos_writes(on) {
                 Ok(was) => {
                     self.hlos_was.get_or_insert(was);
@@ -1672,7 +1801,9 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 fn needs_engine(a: &Action) -> bool {
     match a {
         Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
-        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } => false,
+        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } | Action::ExpectScanHas { .. } => false,
+        // A wire fault is the harness's, not the engine's: it acts with any plant.
+        Action::Fault { .. } | Action::ClearFaults(_) | Action::ExpectFaultCodes => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }
