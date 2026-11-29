@@ -49,7 +49,8 @@ pub struct AuthoringWindow {
     engine: bool,
     heat: bool,
     queue_only: bool,
-    sel: Option<(LookupKind, Option<Addr>)>,
+    /// The selected row: kind, address, and for a row with no address its call sites.
+    sel: Option<(LookupKind, Option<Addr>, String)>,
     key_input: Entity<InputState>,
     value_input: Entity<InputState>,
     src_input: Entity<InputState>,
@@ -212,8 +213,8 @@ impl AuthoringWindow {
     }
 
     fn selected<'a>(&self, rows: &'a [BoardRow]) -> Option<&'a BoardRow> {
-        let (k, a) = self.sel?;
-        rows.iter().find(|r| r.kind == k && r.addr == a)
+        let (k, a, sites) = self.sel.as_ref()?;
+        rows.iter().find(|r| r.kind == *k && r.addr == *a && (a.is_some() || r.sites == *sites))
     }
 
     /// Defines the selected lookup from the run's record (layout, call sites and evidence), or
@@ -291,8 +292,8 @@ impl AuthoringWindow {
                 RowState::Gated => theme::lamp_dot(false, theme::DOT, theme::Role::Ok, false),
                 RowState::Defined => theme::lamp_dot(true, theme::DOT, theme::Role::Ok, false),
             };
-            let key = (r.kind, r.addr);
-            let selected = self.sel == Some(key);
+            let key = (r.kind, r.addr, if r.addr.is_none() { r.sites.clone() } else { String::new() });
+            let selected = self.sel.as_ref() == Some(&key);
             let what = r.entry.clone().unwrap_or_else(|| r.state.name().to_string());
             let detail = if r.conditions.is_empty() { r.dims.clone() } else { format!("{}  {}", r.dims, r.conditions.join(" ")) };
             list = list.child(
@@ -309,7 +310,7 @@ impl AuthoringWindow {
                     .child(div().flex_1().min_w(px(120.)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(what))
                     .child(div().min_w_0().max_w(px(230.)).font_family(theme::mono()).text_color(c.muted).whitespace_nowrap().overflow_hidden().text_ellipsis().child(detail))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.sel = Some(key);
+                        this.sel = Some(key.clone());
                         cx.notify();
                     })),
             );

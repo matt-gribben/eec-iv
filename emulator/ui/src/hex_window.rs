@@ -878,13 +878,13 @@ impl HexWindow {
 
 impl Render for HexWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Another window asked to show a range here ("Show in Hex").
-        if let Some((lo, hi)) = self.app.upgrade().and_then(|a| a.update(cx, |a, _| a.hex_reveal.take())) {
-            self.reveal(lo, hi);
-        }
         let t = theme::tok();
         let c = t.c;
         let has = self.read(cx).is_some();
+        // Another window asked to show a range here ("Show in Hex"), once the map is read.
+        if has && let Some((lo, hi)) = self.app.upgrade().and_then(|a| a.update(cx, |a, _| a.hex_reveal.take())) {
+            self.reveal(lo, hi);
+        }
         let decode = self.decode;
         let segs = Decode::ALL.iter().map(|d| theme::Segment::new(d.label()).about(glossary::text(&format!("hex.{}", d.label())))).collect();
         let mut top = h_flex()
