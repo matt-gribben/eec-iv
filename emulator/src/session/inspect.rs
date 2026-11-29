@@ -370,6 +370,23 @@ impl Session {
         map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
     }
 
+    /// The program database of the loaded image (`crate::program`), built on first use from the
+    /// image as loaded: calibration edits do not change it. 8061 images only.
+    pub(super) fn program(&self) -> Result<&Program, String> {
+        let img = self.img();
+        img.program
+            .get_or_init(|| {
+                if self.st().cpu.kind() != crate::cpu::CpuKind::I8061 {
+                    return Err("the program database covers 8061 images; an 8065 image's banked walk is not in it yet".into());
+                }
+                let cpu = crate::machine_with_rom(&img.bytes)?;
+                Ok(Arc::new(Program::build(&cpu.bus, &img.code)))
+            })
+            .as_ref()
+            .map(|p| p.as_ref())
+            .map_err(Clone::clone)
+    }
+
     pub(super) fn disassemble(&self, addr: u16, count: u16) -> Response {
         check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
         let cpu = &self.st().cpu;

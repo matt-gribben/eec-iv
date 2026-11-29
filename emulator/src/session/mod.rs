@@ -62,6 +62,7 @@ pub use crate::addr::Addr;
 pub use crate::image::BankLayout;
 pub use crate::runtime::{wave_half_period, CalEdit, Inputs, Plant, MAX_OUTPUT_HISTORY};
 use crate::runtime::{after_power, apply_inputs, generator_pins, harvest, sto_blocks, DclLink, OutputHistory, RunLimit, RunTotals, Runtime as State, StepHook, StoTrack};
+use crate::program::Program;
 use crate::phase::{self, PhaseProfile, PhaseReadout, PhaseTracker, StartPhase};
 use crate::power::{self, KeyCommand, KeyPosition, ModulePower, PowerEdge, PowerEvent, Release};
 use crate::routine::{self, routine_poll_states, LogKind, RoutineClock, RoutineHost, RoutineRun, RunStatus, ROUTINE_POLL_SLACK_S};
@@ -185,6 +186,9 @@ struct Image {
     /// family file that does not load is kept as the error, and the others still serve.
     codes: Arc<crate::codes::CodeBook>,
     codes_errors: Vec<crate::codes::CodeFileError>,
+    /// The program database of the image as loaded (`crate::program`, analysis-workbench.md
+    /// AN0), built on first use; calibration edits do not change it. 8061 images only.
+    program: std::sync::OnceLock<Result<Arc<Program>, String>>,
 }
 
 impl Image {
@@ -374,6 +378,43 @@ pub struct Session {
     /// The engine and vehicle files the engine plant runs on in place of the ledger's links
     /// (`plant_files`, RUTH on BOB B3); a load drops them.
     plant_files: crate::engine::PlantFiles,
+    /// Executions per address since the load (the instruction at PC before each step), for
+    /// `coverage` and the program database's counts; empty for an 8065 image (its addresses are
+    /// banked). Not part of a snapshot: a restore does not take back what ran.
+    executed: Vec<u32>,
+}
+
+/// A front end's hook with the session's execution count in front of it: every instruction the
+/// one stepping loop runs is counted at its address before it runs (`coverage`).
+struct Counting<'a, H: StepHook> {
+    inner: &'a mut H,
+    executed: &'a mut Vec<u32>,
+}
+
+impl<H: StepHook> StepHook for Counting<'_, H> {
+    #[inline]
+    fn before(&mut self, cpu: &Cpu, on: bool, n: u64) -> bool {
+        self.inner.before(cpu, on, n)
+    }
+    #[inline]
+    fn exec(&mut self, cpu: &Cpu) {
+        if let Some(c) = self.executed.get_mut(cpu.pc as usize) {
+            *c = c.saturating_add(1);
+        }
+        self.inner.exec(cpu);
+    }
+    #[inline]
+    fn event(&mut self, event: &crate::cpu::Event, pc: u16) -> bool {
+        self.inner.event(event, pc)
+    }
+    #[inline]
+    fn powered_up(&mut self, cpu: &Cpu) {
+        self.inner.powered_up(cpu);
+    }
+    #[inline]
+    fn out_of_time(&mut self) -> bool {
+        self.inner.out_of_time()
+    }
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -632,6 +673,13 @@ impl Session {
             Command::TableCells { addr, rows, cols, signed } => self.table_cells(addr, rows, cols, signed),
             Command::FunctionPoints { addr, word, x_signed, y_signed } => Ok(self.function_points(addr, word, x_signed, y_signed)),
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
+            Command::Program => self.program().map(|p| p.summary_value()),
+            Command::Functions => self.program().map(|p| p.functions_value(&self.executed)),
+            Command::Function { addr } => self.program().and_then(|p| p.function_value(addr, &self.executed)),
+            Command::Xrefs { addr, len } => self.program().map(|p| p.xrefs_value(addr, len)),
+            Command::RamVars => self.program().map(|p| p.ram_value()),
+            Command::CalReads => self.program().map(|p| p.cal_value()),
+            Command::Coverage { details } => self.program().map(|p| p.coverage_value(&self.executed, details)),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
@@ -870,6 +918,7 @@ impl Session {
             phase_profile,
             codes: Arc::default(),
             codes_errors: Vec::new(),
+            program: std::sync::OnceLock::new(),
         };
         let mut image = image;
         if let Some(l) = image.ledger.clone() {
@@ -899,7 +948,9 @@ impl Session {
         let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
+        let counted = st.cpu.kind() == crate::cpu::CpuKind::I8061;
         self.loaded = Some(Loaded { image, state: st });
+        self.executed = if counted { vec![0; 0x10000] } else { Vec::new() };
         self.pats_route = None;
         self.scan = scan::Scan::default();
         self.plant_files = crate::engine::PlantFiles::default();
@@ -1338,9 +1389,7 @@ impl Session {
     /// Runs slot by slot ([`power::slot`]: the plant, the key and the module's power, then the
     /// table cursor and the instruction, or unpowered time) until `limit` says stop.
     fn advance(&mut self, limit: RunLimit) -> RunTotals {
-        let Loaded { image, state: st } = self.loaded_mut();
-        let sto_line = image.sto_line();
-        st.advance(sto_line, image.phase_profile.as_ref().ok(), limit)
+        self.advance_with(limit, &mut crate::runtime::NoHook)
     }
 
     /// Runs `seconds` of emulated time, ending where [`ModulePower::run_end`] says (so runs
@@ -1360,7 +1409,8 @@ impl Session {
     pub fn advance_with<H: StepHook>(&mut self, limit: RunLimit, hook: &mut H) -> RunTotals {
         let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return RunTotals::default() };
         let sto_line = image.sto_line();
-        st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, hook)
+        let mut counting = Counting { inner: hook, executed: &mut self.executed };
+        st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, &mut counting)
     }
 
     /// The machine state a routine's grid counts ([`RoutineClock`]): the peripherals' clock.

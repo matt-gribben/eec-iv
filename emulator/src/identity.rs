@@ -393,9 +393,38 @@ pub struct CodeMap {
     /// Jump-table cells the walk read whose value is the address of reached code: (cell
     /// address, entry), by cell address. Not program (see the module docs).
     pub table_cells: Vec<(u16, u16)>,
+    /// The computed-jump sites (`push [..]; ret`) whose table the walk scanned, by site, each
+    /// with the cells of [`CodeMap::table_cells`] its scan read. Not hashed: the program
+    /// database (`crate::program`) uses it to tie a table's entries to the code that jumps
+    /// through it.
+    pub table_sites: Vec<TableSite>,
+    /// Candidates the walk accepted (each a reached instruction start), ascending: addresses
+    /// pushed as constants, and jump-table entries. A table entry's cell can stop counting as a
+    /// table cell when later code covers it, so some of these are in no [`TableSite::cells`];
+    /// [`TableSite::entries`] still lists them. Not hashed.
+    pub pushed_entries: Vec<u16>,
+    pub table_entries: Vec<u16>,
+    /// Reached call sites whose callee never returns to them: it reads its inline arguments
+    /// (the count is in [`CodeMap::arg_sites`]) and returns to its caller's caller, so control
+    /// does not continue after the call. Not hashed (the inline argument bytes are).
+    pub abandoning: Vec<u16>,
     /// An 8065 image's walk over all its banks ([`crate::identity65`]); the flags above then
     /// describe the boot bank only.
     pub banked: Option<std::sync::Arc<crate::identity65::Walk65>>,
+}
+
+/// A computed-jump site and the table its scan read (see [`CodeMap::table_sites`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableSite {
+    /// The `push [..]` instruction.
+    pub site: u16,
+    /// The table's first cell.
+    pub base: u16,
+    /// The cells read that hold the address of reached code, ascending.
+    pub cells: Vec<u16>,
+    /// The accepted table entries its scan read, ascending (including entries whose cell is
+    /// no longer a table cell).
+    pub entries: Vec<u16>,
 }
 
 impl CodeMap {
@@ -939,7 +968,34 @@ pub fn code_map(bus: &Bus) -> CodeMap {
             }
         }
     }
-    CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect(), banked: None }
+    let mut table_sites: Vec<TableSite> = w
+        .scans
+        .iter()
+        .filter(|&&(site, _)| is_start(&flags, site))
+        .map(|&(site, base)| {
+            let mut c: Vec<u16> = w.cell_sites.iter().filter(|&&(_, s)| s == site).map(|&(c, _)| c).filter(|c| cells.contains_key(c)).collect();
+            c.sort_unstable();
+            c.dedup();
+            let mut e: Vec<u16> = w
+                .cells
+                .iter()
+                .zip(&w.cell_sites)
+                .filter(|&(&(_, v), &(_, s))| s == site && w.table_accepted.contains(&v) && is_start(&flags, v))
+                .map(|(&(_, v), _)| v)
+                .collect();
+            e.sort_unstable();
+            e.dedup();
+            TableSite { site, base, cells: c, entries: e }
+        })
+        .collect();
+    table_sites.sort_by_key(|t| t.site);
+    let mut abandoning: Vec<u16> = w.args.iter().filter(|&(&a, e)| matches!(e, CallEnd::Abandons(_)) && is_start(&flags, a)).map(|(&a, _)| a).collect();
+    abandoning.sort_unstable();
+    let table_entries: Vec<u16> = w.table_accepted.iter().copied().filter(|&v| is_start(&flags, v)).collect();
+    let mut pushed_entries: Vec<u16> = w.pushed_accepted.iter().copied().filter(|&v| is_start(&flags, v)).collect();
+    pushed_entries.sort_unstable();
+    pushed_entries.dedup();
+    CodeMap { flags, stats, arg_sites, table_cells: cells.into_iter().collect(), table_sites, pushed_entries, table_entries, abandoning, banked: None }
 }
 
 /// The banked walk of an 8065 image ([`crate::identity65::walk`]), with the boot bank's part as
@@ -975,7 +1031,7 @@ fn code_map65(bus: &Bus) -> CodeMap {
         illegal_stops: w.illegal_stops,
         ..WalkStats::default()
     };
-    CodeMap { flags, stats, arg_sites, table_cells: Vec::new(), banked: Some(std::sync::Arc::new(w)) }
+    CodeMap { flags, stats, arg_sites, table_cells: Vec::new(), table_sites: Vec::new(), pushed_entries: Vec::new(), table_entries: Vec::new(), abandoning: Vec::new(), banked: Some(std::sync::Arc::new(w)) }
 }
 
 // ------------------------------------------------------------------------- the walker
@@ -1039,9 +1095,14 @@ struct Walker<'a> {
     tables_done: BTreeSet<u16>,
     /// Every table cell scanned: (cell address, entry).
     cells: Vec<(u16, u16)>,
+    /// Every table scan: (site, base); and each cell scanned with the site that read it.
+    scans: Vec<(u16, u16)>,
+    cell_sites: Vec<(u16, u16)>,
     /// Table entries accepted as candidates (the walk reached their code through a cell; counted
     /// in `WalkStats::table_entries`).
     table_accepted: BTreeSet<u16>,
+    /// Pushed addresses accepted as candidates.
+    pushed_accepted: Vec<u16>,
     /// Walking an interrupt vector (where `reti` is expected).
     isr: bool,
     /// Table entries that do not look like routine starts, tried last.
@@ -1138,6 +1199,9 @@ impl<'a> Walker<'a> {
             template,
             stats: WalkStats::default(),
             tables_done: BTreeSet::new(),
+            scans: Vec::new(),
+            cell_sites: Vec::new(),
+            pushed_accepted: Vec::new(),
             cells: Vec::new(),
             table_accepted: BTreeSet::new(),
             weak: BTreeSet::new(),
@@ -1201,6 +1265,7 @@ impl<'a> Walker<'a> {
     fn scan_table(&mut self, site: u16, base: u16) {
         self.tables_done.insert(site);
         self.stats.table_sites += 1;
+        self.scans.push((site, base));
         let mut misses = 0;
         for i in 0..MAX_TABLE as u32 {
             let cell = base as u32 + 2 * i;
@@ -1209,6 +1274,7 @@ impl<'a> Walker<'a> {
             }
             let v = self.bus.peek16(cell as u16);
             self.cells.push((cell as u16, v));
+            self.cell_sites.push((cell as u16, site));
             let ok = if self.flags[v as usize] & START != 0 {
                 true
             } else if self.waiting.contains_key(&v) {
@@ -1285,7 +1351,10 @@ impl<'a> Walker<'a> {
         self.commit(list);
         match origin {
             Origin::Vector => {}
-            Origin::Pushed => self.stats.pushed += 1,
+            Origin::Pushed => {
+                self.stats.pushed += 1;
+                self.pushed_accepted.push(v);
+            }
             Origin::Table => {
                 self.table_accepted.insert(v);
                 let cells: Vec<u16> = self.cells.iter().filter(|&&(_, e)| e == v).map(|&(c, _)| c).collect();

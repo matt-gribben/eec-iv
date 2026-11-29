@@ -37,6 +37,7 @@ pub mod health;
 pub mod harness;
 pub mod identity;
 pub mod identity65;
+pub mod program;
 pub mod ignition;
 pub mod image;
 pub mod induction;

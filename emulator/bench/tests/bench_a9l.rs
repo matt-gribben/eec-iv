@@ -217,6 +217,13 @@ fn every_command_round_trips_through_json() {
             C::TableCells { .. } => "table_cells",
             C::FunctionPoints { .. } => "function_points",
             C::Disassemble { .. } => "disassemble",
+            C::Program => "program",
+            C::Functions => "functions",
+            C::Function { .. } => "function",
+            C::Xrefs { .. } => "xrefs",
+            C::RamVars => "ram_vars",
+            C::CalReads => "cal_reads",
+            C::Coverage { .. } => "coverage",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -331,6 +338,13 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"function_points","addr":"0x9B30"}),
         json!({"cmd":"disassemble","addr":"0x56EC","count":3}),
         json!({"cmd":"disassemble","addr":"0x56EC"}),
+        json!({"cmd":"program"}),
+        json!({"cmd":"functions"}),
+        json!({"cmd":"function","addr":"0x7844"}),
+        json!({"cmd":"xrefs","addr":"0x9574","len":80}),
+        json!({"cmd":"ram_vars"}),
+        json!({"cmd":"cal_reads"}),
+        json!({"cmd":"coverage","details":true}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -367,7 +381,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 65, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 72, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
