@@ -129,6 +129,16 @@ fn pressure_kpa_in(u: UnitSystem) -> Conv {
     if u.metric_temps() { Conv::same("kPa") } else { Conv::new("inHg", 1.0 / KPA_PER_INHG, 0.0) }
 }
 
+/// From kPa, for a line pressure (a refrigerant's or a fluid's), quoted in psi outside Metric
+/// where inHg suits only manifold pressure.
+pub fn line_pressure_kpa() -> Conv {
+    line_pressure_kpa_in(system())
+}
+
+fn line_pressure_kpa_in(u: UnitSystem) -> Conv {
+    if u == UnitSystem::Metric { Conv::same("kPa") } else { Conv::new("psi", 0.145_037_74, 0.0) }
+}
+
 /// From N·m.
 pub fn torque_nm() -> Conv {
     torque_nm_in(system())
@@ -196,6 +206,8 @@ mod tests {
         assert!(close(torque_nm_in(Imperial).apply(100.0), 73.756215));
         assert!(close(mass_gps_in(Imperial).apply(1.0), 7.936641));
         assert_eq!(mass_gps_in(Uk).unit, "g/s");
+        assert!(close(line_pressure_kpa_in(Imperial).apply(1000.0), 145.03774) && line_pressure_kpa_in(Uk).unit == "psi");
+        assert_eq!(line_pressure_kpa_in(Metric).unit, "kPa");
     }
 
     /// Definition units map to their quantity; unknown units pass through unchanged.
