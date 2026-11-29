@@ -39,6 +39,7 @@ mod phase_strip;
 mod routines;
 mod run_loop;
 mod settings;
+mod sound_out;
 mod surface;
 #[cfg(test)]
 mod test_library;

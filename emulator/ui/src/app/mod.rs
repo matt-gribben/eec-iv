@@ -188,6 +188,8 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
 const MIN_IDLE: Duration = Duration::from_millis(4);
+/// The engine sound's volume, 0-1.
+const SOUND_VOLUME: f32 = 0.8;
 
 /// What the run loop does after a tick.
 #[derive(Debug, PartialEq, Eq)]
@@ -389,6 +391,8 @@ pub struct EecApp {
     /// Running, paused, or stopped by itself (and why): see [`RunState`] for who changes it.
     pub(crate) run: RunState,
     pub(crate) speed: Speed,
+    /// The engine sound, while it is on (the Vehicle header's Sound switch).
+    sound: Option<crate::sound_out::EngineSound>,
     pacer: Pacer,
     meter: SpeedMeter,
     last_tick: Instant,
@@ -610,6 +614,7 @@ impl EecApp {
             machine,
             run: RunState::Paused,
             speed: args.speed,
+            sound: None,
             pacer: Pacer::default(),
             meter: SpeedMeter::default(),
             last_tick: Instant::now(),

@@ -488,6 +488,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Start", "Start\nTurns the key to Start until the engine runs."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Stall", "Stall\nStops the engine; the key stays where it is."),
+    ("veh.Sound", "Engine sound\nEach firing the ECU's spark makes, heard through a generic exhaust; plays at 1x only."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4d (the key input; eec-v.md §3.7)
     ("key.Transponder", "Transponder\nThe key's answer to the immobiliser. Valid lays the strategy's PATS route; else it decides."),
     ("transponder.Valid", "Valid key\nA key paired with this ECU: the strategy's PATS route is laid, so it runs."),
@@ -1608,6 +1609,7 @@ mod tests {
         ("Vehicle", "Vehicle", "veh.Vehicle"),
         ("Vehicle", "Start", "veh.Start"),
         ("Vehicle", "Stall", "veh.Stall"),
+        ("Vehicle", "Sound", "veh.Sound"),
         ("Vehicle", "Transponder", "key.Transponder"),
         ("Vehicle", "HLOS", "ecu.HLOS"),
         ("Vehicle", "HLOS writes stopped", "switch.HLOS writes stopped"),

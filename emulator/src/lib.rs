@@ -53,6 +53,7 @@ pub mod scan_scp;
 pub mod scp;
 pub mod session;
 pub mod sha256;
+pub mod sound;
 pub mod sto;
 pub mod tables;
 pub mod toml;

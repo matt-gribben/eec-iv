@@ -14,6 +14,8 @@ shots = ["dep:gpui-headless", "dep:gpui-headless-platform", "dep:gpui-headless-a
 [dependencies]
 eec-emu = { path = ".." }
 gpui-kit = "=0.8.1"
+# The engine sound's output (`src/sound_out.rs`).
+cpal = "=0.16.0"
 gpui-headless = { package = "gpui-pre", version = "=0.3.10", features = ["test-support"], optional = true }
 gpui-headless-platform = { package = "gpui-pre-platform", version = "=0.3.10", features = ["test-support"], optional = true }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }

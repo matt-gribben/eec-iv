@@ -12,6 +12,37 @@ impl EecApp {
             return self.frame(t, &move || t, window, cx);
         }
         self.frame(Instant::now(), &Instant::now, window, cx);
+        self.feed_sound();
+    }
+
+    /// The engine sound's share of a tick: the firings the frame ran, played while the machine
+    /// runs at real time (1x); paused or faster, it fades out.
+    pub(super) fn feed_sound(&mut self) {
+        let live = self.running() && self.speed == Speed::X1;
+        let clock = self.machine.cpu().map(|c| (c.states, c.states_per_second() as f64));
+        let Some(sound) = self.sound.as_mut() else { return };
+        match (self.machine.engine(), clock) {
+            (Some(e), Some((states, sps))) => sound.feed(Some(e), states, sps, live),
+            _ => sound.feed(None, 0, 1.0, false),
+        }
+    }
+
+    /// Turns the engine sound on (opening the default output device) or off.
+    pub(crate) fn set_sound(&mut self, on: bool) {
+        if !on {
+            self.sound = None;
+            return;
+        }
+        if self.sound.is_none() {
+            match crate::sound_out::EngineSound::open(SOUND_VOLUME) {
+                Ok(s) => self.sound = Some(s),
+                Err(e) => self.toast(crate::app::BannerKind::Error, e),
+            }
+        }
+    }
+
+    pub(crate) fn sound_on(&self) -> bool {
+        self.sound.is_some()
     }
 
     /// One run-loop frame at `now`: the time since the last frame gives the state budget, and
