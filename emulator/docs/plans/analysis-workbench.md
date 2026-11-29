@@ -73,11 +73,16 @@ On `main`:
     (installed only while asked for).
   - **RUTH's `rombank 0; call 8525`.** The five bytes at 8:EFDE are the instruction (`10 00`
     ROMBANK prefix, `ef 42 95` call); its inline arguments are three (`44 09 01`), and the
-    `sjmp` at 8:EFE6 is the block's next instruction, as the wide walk finds. Neither 8525 site
-    (8:EFC9, 8:EFDE) runs at a warm idle (their counters `[Rec+da]`, `[Rec+db]` stay under the
-    thresholds at 1:2372, 1:2373), so the run-time proof steps over 8:EC32 `rombank 0; call
-    43cb` with its 7 argument bytes instead, and the database's count is checked at the 8525
-    sites.
+    `sjmp` at 8:EFE6 is the block's next instruction, as the wide walk finds. Neither of those
+    two sites can run as RUTH is calibrated. 8:EFDE's out-of-window timer 0x175B is cleared every
+    pass, because the second runner monitor is not fitted. 8:EFC9's timer 0x175A needs the
+    monitor's A/D word outside two windows that tile every 10-bit value
+    (`research/05-hardware-io/ataff-definition/dbg-8525-trace.md` §2). The step over a
+    `rombank 0; call 8525` is proved at run time at the cam sensor monitor's site 8:7156 instead,
+    with the cam sensor unplugged at a warm idle: it lands at 8:715E, after the three argument
+    bytes, and record 0x0918 (P0340) goes pending (`tests/debug_ruth_8525.rs`, the note's §3).
+    `tests/debug_ruth.rs` also steps over 8:EC32 `rombank 0; call 43cb` with its 7 argument
+    bytes.
   - **Not in DBG1 on main:** the UI's watchpoint, step-over and step-out controls (the core has
     them), read heat (HX2), reverse execution (DBG3).
 
