@@ -20,8 +20,10 @@
 //! expect codes 11 10 11
 //! ```
 //!
-//! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0|n` (n up to the vehicle's gears),
-//! `hold RPM` / `hold off` (dyno), `rpm R [over S]`, `rollers MPH`, `lever NAME` (an automatic's
+//! Steps: `start`, `stop`, `throttle P [over S]`, `brake P [over S]`, `gear N|0|n|top` (n up to the vehicle's gears;
+//! `top` its highest), `hold RPM|idle|rated` / `hold off` (dyno), `rpm R|idle|rated [over S]` (`idle`: the
+//! strategy's desired idle at the step, `[readings] idle_rpm`; `rated`: the engine file's rated power
+//! speed, `ratings.peak_power`'s rpm), `rollers MPH`, `lever NAME` (an automatic's
 //! lever position by its transmission file's name: P, R, N, OD, ...), `hold-speed MPH` /
 //! `hold-speed off` (an automatic on rollers, the engine free), `ambient C`,
 //! `engine-temp C`, `warmup RATE`, `sti ground|open`, `key cycle`, `key off|acc|on` (also `run`,
@@ -59,7 +61,10 @@
 //! `ecu-ect-f`, `throttle` (%), `airflow` (kg/h), `ve` (volumetric efficiency: the air flow over
 //! the engine file's swept volume at the ambient air's density, 1.0 a full cylinder; so a
 //! full-load check reads the same on any engine), `lambda` (mean of the banks), `lambse`,
-//! `spark` (measured advance), `isc` (idle-air duty %), `torque` (N·m), `vbat`,
+//! `spark` (measured advance), `isc` (idle-air duty %), `idle-target` (the strategy's desired idle,
+//! rpm), `idle-error` (the engine's speed less it), `ecu-rpm-error` (the module's speed less the
+//! engine's), `rated-pct` (the engine's speed as a percentage of its rated power speed), flag
+//! `codes-sent` (the self-test output has sent a whole fast block of codes), `torque` (N·m), `vbat`,
 //! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
 //! the dashboard profile's `spark_adv`), `saw` (EDIS: SAW high time in the latest read window, µs);
 //! `atmr1` (the strategy's after-start timer, s); flags `running`, `stalled`, `cranking`, `synced`,
@@ -153,10 +158,21 @@ pub enum Signal {
     Starter,
     Atmr1,
     Ve,
+    /// The strategy's desired idle speed (rpm, `[readings] idle_rpm`); the engine's speed less it;
+    /// the module's speed less the engine's; the engine's speed as a percentage of its rated
+    /// power speed (the engine file's `ratings.peak_power` rpm). RUTH R13: a routine's speeds
+    /// read the same on any engine.
+    IdleTarget,
+    IdleError,
+    EcuRpmError,
+    RatedPct,
+    /// The self-test output has sent a whole fast block of codes: a slow block has begun after
+    /// it (a tester reads the fast codes then; R13, in place of a fixed wait).
+    CodesSent,
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 38] = [
+    const NAMES: [(&'static str, Signal); 43] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -195,6 +211,11 @@ impl Signal {
         ("starter", Signal::Starter),
         ("atmr1", Signal::Atmr1),
         ("ve", Signal::Ve),
+        ("idle-target", Signal::IdleTarget),
+        ("idle-error", Signal::IdleError),
+        ("ecu-rpm-error", Signal::EcuRpmError),
+        ("rated-pct", Signal::RatedPct),
+        ("codes-sent", Signal::CodesSent),
     ];
 
     fn parse(s: &str) -> Option<Signal> {
@@ -207,13 +228,13 @@ impl Signal {
 
     /// Read from the module's RAM, so available without the engine simulator.
     fn module_only(self) -> bool {
-        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd | Signal::Phase | Signal::FuelPump | Signal::Atmr1)
+        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd | Signal::Phase | Signal::FuelPump | Signal::Atmr1 | Signal::IdleTarget | Signal::CodesSent)
     }
 
     fn is_flag(self) -> bool {
         matches!(
             self,
-            Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced | Signal::Powered | Signal::FuelPump | Signal::Starter
+            Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced | Signal::Powered | Signal::FuelPump | Signal::Starter | Signal::CodesSent
         )
     }
 }
@@ -273,6 +294,32 @@ impl fmt::Display for Cmp {
     }
 }
 
+/// An engine speed a routine names by what it is, read when the step runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RpmLevel {
+    /// The engine file's rated power speed (`ratings.peak_power`'s rpm).
+    Rated,
+    /// The strategy's desired idle (`[readings] idle_rpm`).
+    Idle,
+}
+
+impl RpmLevel {
+    fn parse(s: Option<&str>) -> Option<RpmLevel> {
+        match s {
+            Some("rated") => Some(RpmLevel::Rated),
+            Some("idle") => Some(RpmLevel::Idle),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            RpmLevel::Rated => "rated",
+            RpmLevel::Idle => "idle",
+        }
+    }
+}
+
 /// A control the routine can ramp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ramp {
@@ -287,6 +334,12 @@ pub enum Action {
     Stop,
     Set { what: Ramp, to: f64, over: f64 },
     Gear(u8),
+    /// `gear top`: the vehicle's highest forward gear.
+    GearTop,
+    /// `rpm rated|idle [over S]` and `hold rated|idle`: the dyno's speed set to the engine
+    /// file's rated power speed or the strategy's desired idle at the step (RUTH R13).
+    RpmTo { level: RpmLevel, over: f64 },
+    HoldAt(RpmLevel),
     /// An automatic's lever position, by name (refused on the run without an automatic or with a
     /// name its file does not have).
     Lever(String),
@@ -530,18 +583,23 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 let what = if words[0] == "throttle" { Ramp::Throttle } else { Ramp::Brake };
                 Action::Set { what, to: to / 100.0, over: parse_over(line, &words[2..])? }
             }
-            "rpm" => Action::Set { what: Ramp::Rpm, to: control_value(line, words.get(1).copied(), Control::Rpm)?, over: parse_over(line, &words[2..])? },
+            "rpm" => match RpmLevel::parse(words.get(1).copied()) {
+                Some(level) => Action::RpmTo { level, over: parse_over(line, &words[2..])? },
+                None => Action::Set { what: Ramp::Rpm, to: control_value(line, words.get(1).copied(), Control::Rpm)?, over: parse_over(line, &words[2..])? },
+            },
             "gear" => match words.get(1).copied() {
                 Some("N" | "n" | "neutral" | "0") => Action::Gear(0),
+                Some("top") => Action::GearTop,
                 // Any forward gear parses; the run refuses one past the vehicle's last.
                 Some(g) => match g.parse::<u8>() {
                     Ok(g @ 1..) => Action::Gear(g),
-                    _ => return Err(err(format!("gear '{g}': use N or a gear number"))),
+                    _ => return Err(err(format!("gear '{g}': use N, top or a gear number"))),
                 },
-                None => return Err(err("missing gear (N or a gear number)".into())),
+                None => return Err(err("missing gear (N, top or a gear number)".into())),
             },
             "hold" => match words.get(1).copied() {
                 Some("off") => Action::Hold(None),
+                w if RpmLevel::parse(w).is_some() => Action::HoldAt(RpmLevel::parse(w).expect("checked")),
                 _ => Action::Hold(Some(control_value(line, words.get(1).copied(), Control::Rpm)?)),
             },
             "lever" => match words.get(1).copied() {
@@ -743,6 +801,11 @@ pub trait RoutineHost {
     fn engine(&mut self) -> Option<&mut EngineSim>;
     /// The module's own view, from its RAM through the dashboard profile (`None` without one).
     fn readings(&self) -> Option<DashboardReadings>;
+    /// The strategy's desired idle speed now, rpm (`[readings] idle_rpm`); `None` without the
+    /// role or with the module unpowered.
+    fn idle_rpm(&self) -> Option<f64> {
+        None
+    }
     /// Ground or open STI (the self-test profile's pin; nothing without one).
     fn set_sti(&mut self, grounded: bool);
     fn key_cycle(&mut self) -> Result<(), String>;
@@ -1092,6 +1155,36 @@ impl RoutineRun {
                     return true;
                 }
                 set_control(host, what, to);
+            }
+            &Action::GearTop => {
+                let Some((n, auto)) = host.engine().map(|e| (e.cfg.gear_count(), e.gearbox.is_some())) else {
+                    note(self, "gear top: no engine".into());
+                    return false;
+                };
+                if auto {
+                    // As `gear N` on an automatic: its lever chooses the range.
+                    self.push(t, line, LogKind::Fail, "gear top: the car has an automatic; use lever".into());
+                    return false;
+                }
+                if n == 0 {
+                    self.push(t, line, LogKind::Fail, format!("gear top: {}", gear_limit(0)));
+                    return false;
+                }
+                return self.start_step(host, &Step { line, action: Action::Gear(n) }, now, t);
+            }
+            &Action::RpmTo { level, over } => {
+                let Some(to) = level_rpm(host, level) else {
+                    self.push(t, line, LogKind::Fail, format!("rpm {}: {}", level.name(), level_missing(level)));
+                    return false;
+                };
+                return self.start_step(host, &Step { line, action: Action::Set { what: Ramp::Rpm, to, over } }, now, t);
+            }
+            &Action::HoldAt(level) => {
+                let Some(r) = level_rpm(host, level) else {
+                    self.push(t, line, LogKind::Fail, format!("hold {}: {}", level.name(), level_missing(level)));
+                    return false;
+                };
+                return self.start_step(host, &Step { line, action: Action::Hold(Some(r)) }, now, t);
             }
             &Action::Gear(g) => {
                 if let Some(e) = host.engine() {
@@ -1560,6 +1653,22 @@ fn set_control(host: &mut dyn RoutineHost, what: Ramp, v: f64) {
 }
 
 /// Current value of `signal` (flags are 1 or 0).
+/// The speed `level` names now: the engine file's rated power speed, or the strategy's desired
+/// idle; `None` where the engine file or the profile gives none.
+fn level_rpm(host: &mut dyn RoutineHost, level: RpmLevel) -> Option<f64> {
+    match level {
+        RpmLevel::Rated => host.engine().and_then(|e| e.cfg.rated_rpm),
+        RpmLevel::Idle => host.idle_rpm(),
+    }
+}
+
+fn level_missing(level: RpmLevel) -> &'static str {
+    match level {
+        RpmLevel::Rated => "the engine file gives no rated power speed",
+        RpmLevel::Idle => "the strategy's profile maps no desired idle",
+    }
+}
+
 pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
     // The start phase and the key, from the host's phase reading.
@@ -1571,10 +1680,24 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::FuelPump => return host.phase().filter(|r| r.source == PhaseSource::Strategy).map(|r| flag(r.pump_on)),
         Signal::Starter => return host.phase().map(|r| flag(r.key.starter())),
         Signal::Atmr1 => return host.phase().and_then(|r| r.atmr1),
+        Signal::CodesSent => {
+            let blocks = host.codes();
+            let fast = blocks.iter().position(|b| b.class == PulseClass::Fast && !b.codes.is_empty());
+            return Some(flag(fast.is_some_and(|i| blocks[i + 1..].iter().any(|b| b.class == PulseClass::Slow))));
+        }
         _ => {}
     }
     let r = host.readings();
     match signal {
+        Signal::IdleTarget => return host.idle_rpm(),
+        Signal::IdleError => {
+            let idle = host.idle_rpm()?;
+            return host.engine().map(|e| e.state.rpm - idle);
+        }
+        Signal::EcuRpmError => {
+            let ecu = r.map(|r| r.rpm)?;
+            return host.engine().map(|e| ecu - e.state.rpm);
+        }
         Signal::EcuRpm => return r.map(|r| r.rpm),
         Signal::EcuEctF => return r.map(|r| r.ect_f),
         Signal::Lambse => return r.map(|r| r.lambse1),
@@ -1593,6 +1716,7 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Act => s.act_c,
         Signal::Throttle => e.ctl.throttle * 100.0,
         Signal::Airflow => s.airflow_kgh,
+        Signal::RatedPct => s.rpm / e.cfg.rated_rpm? * 100.0,
         Signal::Ve => {
             // Heywood's volumetric efficiency: the air the engine takes over the swept volume's
             // worth of air at the inlet (ambient) density, per 720 degrees.
@@ -1789,6 +1913,10 @@ impl RoutineHost for BenchHost {
     fn readings(&self) -> Option<DashboardReadings> {
         // An unpowered module has no readings (its RAM is lost), not zeros.
         self.engine.cfg.ledger.dashboard().filter(|_| self.power.module_on()).map(|d| DashboardReadings::read_with(d, self.phase_profile.as_ref(), &self.cpu))
+    }
+    fn idle_rpm(&self) -> Option<f64> {
+        let e = self.engine.cfg.ledger.ledger().profile.idle_rpm.as_ref()?;
+        self.power.module_on().then(|| crate::ledger::read_ram(e, &self.cpu))
     }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti".
     fn set_sti(&mut self, grounded: bool) {

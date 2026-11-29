@@ -1,20 +1,20 @@
 name Dyno sweep
-about Dyno from idle to 6000 rpm and back at quarter throttle; starts warm
+about Dyno from idle to the rated power speed and back at quarter throttle; starts warm
 ambient 20
 warmup 1
 engine-temp 88
-hold 700
+hold idle
 start
 wait 5
 throttle 25
-rpm 6000 over 30
+rpm rated over 30
 wait 2
-expect ecu-rpm 5900..6100
+expect ecu-rpm-error -100..100
 expect synced
-rpm 700 over 10
+rpm idle over 10
 throttle 0
 wait 5
-expect ecu-rpm 650..750
+expect ecu-rpm-error -50..50
 hold off
 wait 5
 expect running

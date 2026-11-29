@@ -8,11 +8,11 @@ wait 5
 expect running
 expect not stalled
 log fast idle while cold
-expect rpm 700..1600
+expect idle-error -200..400
 wait until ect >= 80 timeout 300  # a guard, not a measure: at 10x, 50 minutes of idling for any engine (a 5.0 warms in about 125 s here, a 2.5 V6 in about 205)
 log thermostat open
 wait until closed-loop timeout 180
 wait 3  # the loop's own mixture, not the open-loop one at the instant it closes
 expect lambda 0.95..1.05
-expect rpm 600..950
+expect idle-error -150..200
 warmup 1

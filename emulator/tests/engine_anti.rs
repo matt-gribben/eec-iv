@@ -770,7 +770,9 @@ fn routines_anti_edis_los() {
 
 /// The engine starts at −7 °C and idles. Just after the crank exit ANTI's transient fuel 0x04D0
 /// adds about twice its base fuel (0x04EA x 0x03DC, at 0x6F16-0x6F2B, run cold_start_m7), and the
-/// port film takes it up. L11 fails at 1603 rpm, on the edge of the band (its top is 1600). L12
+/// port film takes it up. L11 passes (RUTH R13): `expect idle-error -200..400` reads the engine
+/// about 54 rpm above ANTI's own cold desired idle (Dsdrpm 0x015A), where the old fixed band
+/// (700-1600 rpm) failed at 1603 rpm on that raised target. L12
 /// waits for 80 °C: about 259 s at 10x, inside the routine's 300 s guard since RUTH R7 (at 120 s,
 /// A9L's own time, it failed at 50 °C; research/05-hardware-io/ataff-definition/r7-cold-start.md).
 /// The loop closes as the coolant reaches 80 °C and L16 reads λ 1.0 3 s later (L15 waits 3 s since
@@ -782,7 +784,7 @@ fn routines_anti_edis_los() {
 /// ANTI now starts at every temperature run, −30 °C to 90 °C (the step's start sweep).
 #[test]
 fn routines_anti_cold_start() {
-    routine_on_anti("cold-start.routine", 4, &[11]);
+    routine_on_anti("cold-start.routine", 5, &[]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x6548).

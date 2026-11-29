@@ -311,6 +311,12 @@ pub struct EngineConfig {
     /// Highest RPM the crank signal is allowed to reach. The ROM ignores PIP periods shorter
     /// than 2.306 ms (6503 RPM).
     pub max_rpm: f64,
+    /// The engine's rated power speed (`ratings.peak_power`'s rpm), rpm; `None` where its file
+    /// gives none.
+    pub rated_rpm: Option<f64>,
+    /// Where the engine's crank wheel has its gap (`plant.crank_gap_btdc`), degrees BTDC; `None`:
+    /// where the module's ignition stage expects it.
+    pub crank_gap_btdc: Option<f64>,
     /// The starter (`[plant] starter_stall_torque`, `starter_free_rpm`); `None`: the engine file
     /// gives none, so the engine cannot be cranked.
     pub starter: Option<crate::defs::Starter>,
@@ -477,6 +483,8 @@ impl EngineConfig {
             tfi: TfiParams::default(),
             ignition_from_calibration: true,
             max_rpm: k.max_rpm,
+            rated_rpm: k.rated_rpm,
+            crank_gap_btdc: k.crank_gap_btdc,
             starter: k.starter,
             cid_rise_deg: k.cid_rise_deg.unwrap_or(CID_RISE_ATDC),
             intake: k.intake.as_ref().map(|d| ChargedParts::intake(d, k.displacement_l)),
@@ -1952,6 +1960,8 @@ impl EngineSim {
         self.ignition = Ignition::new(kind, self.cfg.tfi);
         let (idm_inverted, saw_restart, msd_max_rpm) = (self.profile().ignition.idm_inverted, self.profile().ignition.saw_restart, self.profile().ignition.msd_max_rpm);
         if let Ignition::Edis(e) = &mut self.ignition {
+            // The engine's crank wheel (`plant.crank_gap_btdc`), against the stage's expectation.
+            e.p.wheel_gap_btdc = self.cfg.crank_gap_btdc;
             // `[plant.ignition] saw_counter`.
             e.p.saw_restart = saw_restart;
             // `[plant.ignition] msd_max_rpm`: the stage's multi-spark limit.

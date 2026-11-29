@@ -211,10 +211,16 @@ pub fn decode_ordered(pulses: &[Pulse], order: [u8; 3]) -> Vec<StoBlock> {
     decode_at(pulses, order, None)
 }
 
-/// [`decode_ordered`] of a line still being sent at `now` (seconds): the last code counts only
-/// once a code gap of quiet has followed it (before that it may be a code part-way through its
-/// digits). `None`: the record is complete, and its last code counts.
+/// [`decode_ordered`] of a line still being sent at `now` (seconds): a pulse still lit at `now`
+/// has no class yet (its width so far is not its width) and is left out, unless it is already a
+/// level (lit 1.2 s or more, which only grows), and the last code counts
+/// only once a code gap of quiet has followed it (before that it may be a code part-way through
+/// its digits). `None`: the record is complete, and its last code counts.
 pub fn decode_at(pulses: &[Pulse], order: [u8; 3], now: Option<f64>) -> Vec<StoBlock> {
+    let pulses = match (now, pulses.last()) {
+        (Some(now), Some(p)) if p.start + p.width >= now - 1e-9 && p.class != PulseClass::Level => &pulses[..pulses.len() - 1],
+        _ => pulses,
+    };
     let fast = |b: &StoBlock| if b.class == PulseClass::Fast { order } else { [1, 2, 3] };
     let mut blocks: Vec<StoBlock> = Vec::new();
     let mut digits: Vec<u16> = Vec::new();
@@ -434,6 +440,11 @@ mod tests {
         assert_eq!(decode_at(&p, [1, 2, 3], Some(8.0))[0].codes, vec![11]);
         assert_eq!(decode_at(&p, [1, 2, 3], Some(11.0))[0].codes, vec![11, 10], "quiet a code gap after: the one pulse is 10");
         assert_eq!(decode_at(&p, [1, 2, 3], None)[0].codes, vec![11, 10]);
+        // A pulse lit at `now` is not read: 2 ms into a slow pulse is no fast pulse.
+        let fast = |start: f64| Pulse { start, width: 0.01, class: PulseClass::Fast };
+        let open = [fast(0.0), fast(0.03), fast(0.2), Pulse { start: 4.0, width: 0.02, class: PulseClass::Fast }];
+        let b = decode_at(&open, [1, 2, 3], Some(4.02));
+        assert_eq!((b.len(), b[0].pulses, b[0].codes.clone()), (1, 3, vec![11, 10]));
     }
 
     /// The digit being flashed: the slow pulses since the last next-digit gap, while the line is

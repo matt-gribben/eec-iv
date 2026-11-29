@@ -1206,6 +1206,16 @@ src   = "research/05-hardware-io/edis-native/ANY1.md section 11.13: the immediat
 # ----------------------------------------------------------------------------------------- RAM
 # Addresses of short-indexed operands are sign-extended (ANY1.md section 8).
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x0176"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/edis-native/ANY1.md section 11.11: Update_Idle 0x916D-0x938C (aligned with A9L's), Dsdrpm stored at 0x9388 = R40 / 2 = desired rpm / 16; Nubase 94 (752 rpm) warm in neutral"
+
 [ram.rpmx4]
 name   = "Rpmx4"
 addr   = "0x00A6"
@@ -1743,6 +1753,7 @@ boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "research/05-h
 # No fuel_in_sync: nothing sets R2E.7 (FACT, listing; ANY1.md section 9.2), so the role is left
 # out. closed_loop is the inverse of the open-loop flag R98.2 (F11, the "!" form).
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm          = "ram.rpmx4"
 cranking     = "ram.cranking"
 underspeed   = "ram.underspeed"

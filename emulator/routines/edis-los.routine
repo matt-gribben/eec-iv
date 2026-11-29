@@ -15,7 +15,7 @@ expect spark-fired 9.5..10.5
 expect running
 wait 5
 expect running
-expect rpm > 450
+expect idle-error > -300
 spark-out connected
 wait 1
 expect not ign-los

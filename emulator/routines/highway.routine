@@ -14,7 +14,7 @@ gear 3
 wait until mph >= 45 timeout 15
 gear 4
 wait until mph >= 55 timeout 20
-gear 5
+gear top
 wait until mph >= 62 timeout 30
 throttle 14 over 2
 wait 30
@@ -29,4 +29,4 @@ brake 60
 wait until mph < 1 timeout 30
 brake 0
 wait 5
-expect rpm 600..950
+expect idle-error -150..200

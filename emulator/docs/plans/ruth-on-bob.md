@@ -50,3 +50,26 @@ data and user configuration.
 ## Status
 
 - 2026-11-28: written. Not started. Order with the RUTH full build's R7 and R8: owner to decide.
+- 2026-11-29: started at the owner's request ("Do the rest of item 4"), alongside R9, R11 and R12.
+- **B0 done** (`research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md`). The fordpower
+  thread is topic 10169, public, read in full: Dave2302, Dave H and Matt ran two V6 Cosworths on
+  1997 manual Mondeo RUTH modules (Matt's a stock BOB Scorpio with a hybrid 2WD MT-75; Dave2302's a
+  modified 3.0 FBE in a 4x4 Puma with a manual-select automatic, not a Type 9 or MT-75). The
+  symptoms to reproduce: unmodified RUTH starts and runs on the BOB's wheel, coil pack and loom
+  "pretty well" (Y1), very slightly rich (Y2), lean on two of three modules in the modified engine
+  with the same image (Y3, cause UNKNOWN), no VIS without an IMRC-style position feedback (Y4), a
+  base map that needs tweaking (Y5), a coolant reading out of range with the Scorpio sensor (Y6,
+  weak), no traction control (Y7), and no wheel or timing problem (Y8). Two cited threads (9246,
+  10121) are login-only and were not read.
+- **B1 done** (that note section 4). RUTH's stage expects the gap where the BOB's EDIS-6 wheel has
+  it, 60 degrees BTDC: INFERENCE, strong (the swaps ran unmodified "pretty well", which a 30 degree
+  error could not; a MegaSquirt 2.5 Duratec V6 figure near 58 degrees); the 90 degrees of the 1997
+  Mondeo manual and of fordscorpio's EEC-V page sit in text shared with the four-cylinder engines.
+  It stays a CONFLICT in name until a V6-specific Ford page or a scope trace is found. The wheel is
+  now engine data: `plant.crank_gap_btdc` (Duratec and BOA files 60, INFERENCE with their
+  evidence); a wheel off the stage's gap (`EdisVariant::gap_btdc`) shifts PIP, the SAW reads and
+  the firings by the difference (`EdisParams::gap_error`, unit test
+  `a_wheel_off_the_stages_gap_shifts_its_timing`). RUTH on its own Duratec is unchanged (60 = 60).
+- B2 sourcing is in the same note (sections 5-7): the BOB's ratings, rev limits, idle, rod length,
+  VIS and EGR, its injector (a search summary: about 201 cc/min, as the Duratec's); the MT-75 and
+  Type 9 ratios, the 3.64 final drive, tyre and mass with their CONFLICTs.

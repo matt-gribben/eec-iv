@@ -186,3 +186,25 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   `[ram.vss]` (FACT by run); R2's note now says 0x0C2C is the output shaft. Still open,
   labelled: the throttle bore (PLACEHOLDER, below the SVT's 60 mm), VE and volumes, the
   unmetered-air path and the hot-air term, tyre / mass / CdA not re-checked.
+- **R13 done (2026-11-29).** No built-in routine holds one engine's numbers. The strategy's own
+  desired idle is a `[readings] idle_rpm` role, read with or without the dashboard capability,
+  traced on every engine-plant strategy (A9L 0x0166, ANY1 0x0176, VET1 and T4J1 0x015C, ANTI
+  0x015A, each a byte of 16 rpm; RUTH word 0x118C in rpm x 16, stored at 0:84C5; FTE1 byte
+  0x1456; ledger-format §4.13). New routine terms: signals `idle-target`, `idle-error`,
+  `ecu-rpm-error`, `rated-pct` (the engine file's `ratings.peak_power` rpm) and flag `codes-sent`;
+  steps `rpm idle|rated`, `hold idle|rated`, `gear top`. The routines: the idle bands are
+  `idle-error -150..200` (cold fast idle `-200..400`, hot restart `-150..350`; the old bands'
+  widths about their engines' targets), koer waits for the KOER phase, koeo for the fast codes,
+  dyno-sweep runs idle to rated speed and checks the module's rpm against the engine's,
+  wot-pull pulls to the rated speed, highway and stall use top gear. A live STO decode leaves out
+  a pulse still lit (its class is not known until it ends) and holds the last code until a code
+  gap has passed (session and harness alike). Tests moved, each with its reason in its comment:
+  the stall routine now passes on ANY1, VET1 and T4J1 and the cold start on ANTI and VET1 (each
+  engine within tens of rpm of the ROM's own raised target, which the old fixed bands sat under);
+  wot-pull passes on ANY1 and VET1 at their 4200 rpm rated speed, their limiters now pinned by
+  `any1_wot_pull_to_its_limiter` and `vet1_wot_pull_to_its_limiter` (the old target as test data);
+  ANY1's cold start still misses, now 424 rpm over the ROM's own 1584 rpm target (the plant's cold
+  idle air and friction, R11); RUTH's koeo fails at L7 too (no STO). Open: FTE1's routines use
+  `gear N` on its automatic (they need lever steps; FTE1 has no key-cycle profile either), and
+  koer's goose waits (`wait 64`, `wait 35`) are still one prompt's timing (a step that waits for
+  the strategy's own dynamic-response prompt would replace them).

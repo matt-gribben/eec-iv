@@ -1,5 +1,5 @@
 name Stall and restart
-about Pull away in first, drop into fifth at walking pace to stall, then restart; starts warm
+about Pull away in first, drop into top gear at walking pace to stall, then restart; starts warm
 ambient 20
 warmup 1
 engine-temp 88
@@ -9,7 +9,7 @@ gear 1
 throttle 20
 wait until mph >= 8 timeout 10  # walking pace, whatever the engine pulls (N1: a real throttle is past it in 4 s)
 throttle 0
-gear 5
+gear top
 wait until stalled timeout 10
 expect stalled
 gear N
@@ -19,4 +19,4 @@ brake 0
 start
 wait 5
 expect running
-expect rpm 600..950
+expect idle-error -150..200

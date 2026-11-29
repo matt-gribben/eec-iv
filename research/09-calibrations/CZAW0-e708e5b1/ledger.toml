@@ -3154,6 +3154,16 @@ src       = "t4j1-definition/profile-trace.md section 3: KOEO 341 with port 0x09
 
 # --------------------------------------------------------------------------------- profile RAM
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x015C"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/t4j1-definition/trace-3.md section 17: R40 halved, clamped to 255 and stored to 0x015C at 0xA2B1-0xA2C8, x 64 compared with RPM x 4 at 0xA2CC: the byte is rpm / 16; run: 66 warm (1056 rpm) and 82 cold on the bench"
+
 [ram.rpmx4]
 name   = "RPM x 4"
 addr   = "0x00AA"
@@ -3688,6 +3698,7 @@ fpm      = { pin = "ad:4", label = "FACT", src = "t4j1-definition/profile-trace.
 
 # closed_loop is the inverse of the open-loop flag Re2.4 (F11, the "!" form).
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm          = "ram.rpmx4"
 cranking     = "ram.cranking"
 underspeed   = "ram.underspeed"

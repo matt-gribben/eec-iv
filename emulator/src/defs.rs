@@ -1291,6 +1291,13 @@ pub struct PlantDef {
     /// with no fuel. `None` where the file leaves it UNKNOWN (no source found): the plant then
     /// runs on [`crate::engine::INERTIA_STAND_IN_KGM2`].
     pub inertia_kgm2: Option<f64>,
+    /// `ratings.peak_power`'s rpm: the speed the engine makes its rated power at. `None` where
+    /// the file gives no rating speed.
+    pub rated_rpm: Option<f64>,
+    /// `plant.crank_gap_btdc`: where the engine's 36-1 crank wheel has its missing tooth, degrees
+    /// BTDC of cylinder 1. `None`: the file gives none, and the wheel is taken to be the one the
+    /// module's ignition stage expects.
+    pub crank_gap_btdc: Option<f64>,
 }
 
 /// The port fuel film (research fte1-cold-start-v4r.md section 5.3; Aquino's x-tau with a cold
@@ -1767,6 +1774,11 @@ impl PlantDef {
         };
         let cid_rise_deg = doc.field("plant.cid_rise").is_some().then(|| n.verbatim("plant.cid_rise", Some("deg")));
         let inertia_kgm2 = n.opt_positive("friction.inertia", "kg*m2");
+        let rated_rpm = doc.field("ratings.peak_power").and_then(|f| f.rpm).filter(|r| *r > 0.0);
+        let crank_gap_btdc = doc.field("plant.crank_gap_btdc").is_some().then(|| n.verbatim("plant.crank_gap_btdc", Some("deg")));
+        if crank_gap_btdc.is_some_and(|d| !(0.0..360.0).contains(&d)) {
+            n.pr.add("plant.crank_gap_btdc", "must be 0 to 360 degrees");
+        }
         if cid_rise_deg.is_some_and(|d| !(0.0..720.0).contains(&d)) {
             n.pr.add("plant.cid_rise", "must be 0 to 720 degrees");
         }
@@ -1775,6 +1787,8 @@ impl PlantDef {
             starter,
             cid_rise_deg,
             inertia_kgm2,
+            rated_rpm,
+            crank_gap_btdc,
             id: doc.id.clone(),
             firing_order,
             bank_of,

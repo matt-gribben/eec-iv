@@ -3811,6 +3811,16 @@ note         = "The KOER entry (0x2B56-0x2B88) needs road speed 0x04EF at or bel
 label        = "FACT"
 src          = "anti-definition/profile-trace.md sections 0.2 and 5 (alignment 0x2B19 with A9L 0x6E74); trace-6.md section 2; trace-7.md sections 5, 9; trace-5.md section 8; single-step g3v-hsi5b; runs g3v-hsi5c, g4-istop, g4v-istop (07 runs, 08 stops at VSS 0x04EF = 8)"
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x015A"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/anti-definition/profile-trace.md section 8 and trace-7.md: R40 halved, clamped and stored to Dsdrpm 0x015A at 0xABD2 (0xABBF-0xABD6), x 64 compared with RPM x 4 at 0xABDA: the byte is rpm / 16; warm idle in neutral 872 rpm (Nubase 109 x 8), run eng_hot_start"
+
 [ram.bp]
 name         = "BP"
 addr         = "0x0757"
@@ -4903,6 +4913,7 @@ evr   = { pin = "dco:1", display = "EVR", label = "FACT", src = "anti-definition
 
 # closed_loop is the inverse of the open-loop flag R69.5 (F11, the "!" form).
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm          = "ram.rpmx4"
 cranking     = "ram.rda_7"
 underspeed   = "ram.rda_2"

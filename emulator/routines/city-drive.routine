@@ -23,5 +23,5 @@ repeat 3
   brake 0
   wait 8
   expect not stalled
-  expect rpm 600..950
+  expect idle-error -150..200
 end

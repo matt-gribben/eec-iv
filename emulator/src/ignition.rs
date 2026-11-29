@@ -537,6 +537,12 @@ pub enum MsdCounter {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EdisParams {
     pub variant: EdisVariant,
+    /// Where the engine's 36-1 wheel has its missing tooth, degrees BTDC of cylinder 1 (the
+    /// engine file's `plant.crank_gap_btdc`: hardware on the crank). `None`: where the stage
+    /// expects it ([`EdisVariant::gap_btdc`]), the pairing a factory fits. A wheel whose gap is
+    /// not where the stage expects it shifts everything the stage times off the gap by the
+    /// difference ([`EdisParams::gap_error`]): PIP, the SAW reads and the firings.
+    pub wheel_gap_btdc: Option<f64>,
     /// PIP rising edge, degrees BTDC. FACT [P676], [P874], [GUFB]: 10°; conflicts with [BG]/[MM]
     /// (falling edge at the spark) and [DAI] (at TDC). UNKNOWN until scoped.
     pub pip_rise_btdc: f64,
@@ -614,6 +620,7 @@ impl EdisParams {
     pub fn new(variant: EdisVariant) -> EdisParams {
         EdisParams {
             variant,
+            wheel_gap_btdc: None,
             pip_rise_btdc: 10.0,
             pip_duty: 0.5,
             pip_inverted: false,
@@ -816,6 +823,18 @@ impl SawDecode {
 }
 
 impl EdisParams {
+    /// Where the gap passes the sensor, degrees BTDC: the wheel's, or the stage's expectation.
+    pub fn wheel_gap(&self) -> f64 {
+        self.wheel_gap_btdc.unwrap_or(self.variant.gap_btdc())
+    }
+
+    /// The wheel's gap less the stage's expectation, degrees: the stage takes the gap for
+    /// `variant.gap_btdc()` BTDC, so its angles run this far ahead of the crank's and every event it
+    /// times from the gap comes this much earlier on the crank (more advance for a positive error).
+    pub fn gap_error(&self) -> f64 {
+        self.wheel_gap() - self.variant.gap_btdc()
+    }
+
     /// The LOS advance at `rpm`: `los_adv`, or on the low-RPM taper if one is set.
     pub fn los_adv_at(&self, rpm: f64) -> f64 {
         if self.los_taper_rpm > 0.0 && rpm < self.los_taper_rpm {
@@ -867,7 +886,8 @@ impl EdisModel {
     }
 
     pub fn shape(&self) -> PipShape {
-        PipShape { rise_btdc: self.p.pip_rise_btdc, duty: self.p.pip_duty, signature_duty: None, inverted: self.p.pip_inverted }
+        // The stage's PIP, on the crank: its rise is where the stage thinks 10 degrees BTDC is.
+        PipShape { rise_btdc: self.p.pip_rise_btdc + self.p.gap_error(), duty: self.p.pip_duty, signature_duty: None, inverted: self.p.pip_inverted }
     }
 
     /// The crank stopped (or the module lost power): sync and the SAW decode go, and the next
@@ -979,8 +999,10 @@ impl EdisModel {
         if d.los {
             self.los_fires += 1;
         }
-        self.fired = Some(d.adv);
-        out.sparks.push(SparkEvent { state: t, cyl: g.cyl_of_event(k), partner: Some(g.cyl_of_event(k + half)), coil, adv_deg: d.adv, sparks: d.sparks, los: d.los });
+        // The advance the crank sees: the stage's, plus its gap error.
+        let adv = d.adv + self.p.gap_error();
+        self.fired = Some(adv);
+        out.sparks.push(SparkEvent { state: t, cyl: g.cyl_of_event(k), partner: Some(g.cyl_of_event(k + half)), coil, adv_deg: adv, sparks: d.sparks, los: d.los });
         let width = (self.p.idm_us * sps / 1e6).round() as u64;
         let pulses = if self.p.idm_per_spark { d.sparks.max(1) as u64 } else { 1 };
         let spacing = if dps > 0.0 { (self.p.msd_spacing_deg / dps).round() as u64 } else { 0 }.max(width + 1);
@@ -999,9 +1021,9 @@ impl EdisModel {
         let rpm = w.dps * w.sps / 6.0;
         // The crank turns: the heartbeat stops, and sync will come at the first tooth after the
         // gap, from where the crank is now. The gap passes the sensor once per revolution at
-        // `gap_btdc` before cylinder 1's TDC.
+        // the wheel's gap before cylinder 1's TDC.
         if let SyncState::Stopped { .. } = self.sync {
-            let a0 = -self.p.variant.gap_btdc() + self.p.sync_after_gap_deg;
+            let a0 = -self.p.wheel_gap() + self.p.sync_after_gap_deg;
             let a = a0 + 360.0 * ((w.theta_now - a0) / 360.0).ceil();
             self.sync = SyncState::Hunting { at: (a, w.time_of(a)) };
         }
@@ -1034,7 +1056,7 @@ impl EdisModel {
         });
         let SyncState::Synced { run, .. } = &mut self.sync else { return };
         loop {
-            let r = g.tdc(run.next_read_k) + self.p.read_atdc;
+            let r = g.tdc(run.next_read_k) + self.p.read_atdc - self.p.gap_error();
             if r >= w.theta_end {
                 break;
             }
@@ -1058,7 +1080,7 @@ impl EdisModel {
             } else {
                 run.saw.decision(&self.p, rpm)
             };
-            let angle = g.tdc(k) - d.adv;
+            let angle = g.tdc(k) - d.adv - self.p.gap_error();
             if angle >= w.theta_end {
                 break;
             }
@@ -1096,6 +1118,10 @@ impl EdisModel {
         let u = UNSCOPED;
         vec![
             Param { name: "gap_btdc", value: p.variant.gap_btdc(), label: "FACT", source: "P874, DAI, MM" },
+            match p.wheel_gap_btdc {
+                Some(v) => Param { name: "wheel_gap_btdc", value: v, label: "INFERENCE", source: "the engine file's plant.crank_gap_btdc (its own label there)" },
+                None => Param { name: "wheel_gap_btdc", value: p.wheel_gap(), label: d, source: "no engine file value: the wheel the stage expects" },
+            },
             Param { name: "pip_rise_btdc", value: p.pip_rise_btdc, label: d, source: "Ford P676/P874/GUFB say 10°; BG/MM and DAI disagree" },
             Param { name: "pip_duty", value: p.pip_duty, label: d, source: "P676 50 %; BG/MM: dwell-dependent" },
             Param { name: "pip_inverted", value: p.pip_inverted as u8 as f64, label: d, source: "Ford's description; not scoped" },
@@ -1548,6 +1574,27 @@ mod tests {
 
     fn pip_rises(out: &IgnOut) -> Vec<u64> {
         out.edges.iter().filter(|e| e.1 == Line::Pip && e.2).map(|e| e.0).collect()
+    }
+
+    /// RUTH on BOB B1: a crank wheel whose gap is not where the stage expects it moves the stage's
+    /// timing by the difference. The same SAW (29 degrees) fires at 29 degrees on the matched
+    /// EDIS-6 wheel and 30 degrees earlier on a wheel with its gap at 90 degrees BTDC, PIP with it.
+    #[test]
+    fn a_wheel_off_the_stages_gap_shifts_its_timing() {
+        let saw = |_k: u64| Some(793.6);
+        let fired = |wheel: Option<f64>| {
+            let mut p = EdisParams::new(EdisVariant::Edis6);
+            p.wheel_gap_btdc = wheel;
+            let r = run_edis_with(p, 1500.0, 1.0, 30.0, &saw, Faults::default());
+            let late: Vec<f64> = r.out.sparks.iter().filter(|s| !s.los).map(|s| s.adv_deg).collect();
+            let rise = r.m.shape().rise_btdc;
+            (late.last().copied().expect("synced sparks"), rise)
+        };
+        let (matched, rise) = fired(None);
+        assert!((matched - 29.0).abs() < 0.2 && rise == 10.0, "{matched} {rise}");
+        assert_eq!(fired(Some(60.0)).0, matched, "the EDIS-6 wheel given as data changes nothing");
+        let (off, rise) = fired(Some(90.0));
+        assert!((off - matched - 30.0).abs() < 0.2 && rise == 40.0, "{off} {rise}");
     }
 
     /// FACT points of the SAW transfer function (research edis.md §3.1).
