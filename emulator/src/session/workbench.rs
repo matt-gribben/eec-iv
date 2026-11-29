@@ -149,10 +149,7 @@ impl Session {
         let mut summed: Vec<u32> = Vec::new();
         let mut facts: std::collections::BTreeMap<(u8, Loc), census::CallFacts> = std::collections::BTreeMap::new();
         for c in &conds {
-            let mut s = match &self.registry {
-                Some(r) => Session::with_registry(r.clone()),
-                None => Session::new(),
-            };
+            let mut s = self.fresh_like();
             s.execute(Command::Load { path: name.clone(), image: bytes.clone(), layout: layout.clone() })?;
             for e in &edits {
                 s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
@@ -248,6 +245,34 @@ impl Session {
             ("tsv", census::tsv(prog, &rows).into()),
         ]);
         Ok((v, heat.then_some(summed)))
+    }
+
+    /// A fresh session that matches this image as this one does: its registry, or (a front end
+    /// that found the ledger itself) the verified ledger alone, or none.
+    fn fresh_like(&self) -> Session {
+        match (&self.registry, self.loaded.as_ref().and_then(|l| l.image.ledger.clone())) {
+            (Some(r), _) => Session::with_registry(r.clone()),
+            (None, Some(l)) => Session::with_registry(Registry::from_ledgers(vec![StrategyLedger::clone(&l)])),
+            (None, None) => Session::new(),
+        }
+    }
+
+    /// A copy of the loaded image in a fresh session, with this session's calibration edits: what
+    /// a front end runs a census in on another thread (the user's machine keeps running).
+    pub fn census_copy(&self) -> Result<Session, String> {
+        let img = self.loaded.as_ref().map(|l| &l.image).ok_or(NO_IMAGE)?;
+        let mut s = self.fresh_like();
+        s.execute(Command::Load { path: img.path.clone(), image: img.bytes.clone(), layout: img.layout.clone() })?;
+        for e in &self.st().edits {
+            s.execute(Command::PokeCal { addr: e.addr, bytes: e.new.clone() })?;
+        }
+        Ok(s)
+    }
+
+    /// Adds read heat counted elsewhere on this image (a census's conditions, keyed as the tap
+    /// keys locations) to the session's, turning read heat on when it was off.
+    pub fn add_read_heat(&mut self, h: &[u32]) {
+        self.add_heat(h);
     }
 
     /// Adds a census's summed read heat to the session's (turning read heat on when it was off).

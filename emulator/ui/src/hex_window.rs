@@ -878,6 +878,10 @@ impl HexWindow {
 
 impl Render for HexWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Another window asked to show a range here ("Show in Hex").
+        if let Some((lo, hi)) = self.app.upgrade().and_then(|a| a.update(cx, |a, _| a.hex_reveal.take())) {
+            self.reveal(lo, hi);
+        }
         let t = theme::tok();
         let c = t.c;
         let has = self.read(cx).is_some();

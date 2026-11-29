@@ -1282,6 +1282,31 @@ impl Machine {
         self.run_inner((GOAL_SECONDS * per_s as f64) as u64, u64::MAX, || false, true)
     }
 
+    /// Runs a ledger-draft command through the session (the Authoring window): open, change,
+    /// write or discard the draft of the strategy's ledger file. They leave the machine's state
+    /// as it is.
+    pub fn authoring_command(&mut self, cmd: SessionCommand) -> Result<eec_emu::session::Value, String> {
+        use SessionCommand as C;
+        if !matches!(
+            cmd,
+            C::DraftOpen { .. } | C::Draft { .. } | C::Define { .. } | C::DefineLookup { .. } | C::SetLabel { .. } | C::AttachEvidence { .. } | C::DropEntry { .. } | C::DraftDiff | C::DraftWrite { .. } | C::DraftDiscard
+        ) {
+            return Err("not a draft command".into());
+        }
+        self.session.execute(cmd)
+    }
+
+    /// A copy of the loaded image and its edits in a session of its own, for a census on another
+    /// thread ([`Session::census_copy`]).
+    pub fn census_copy(&self) -> Result<Session, String> {
+        self.session.census_copy()
+    }
+
+    /// Adds a census's read heat to the session's (the Hex window's heat strip shows it).
+    pub fn add_read_heat(&mut self, heat: &[u32]) {
+        self.session.add_read_heat(heat);
+    }
+
     /// Runs a debugger or notes command through the session (watchpoints, read heat, bookmarks,
     /// notes): the commands that leave the machine's state as it is.
     pub fn debug_command(&mut self, cmd: SessionCommand) -> Result<eec_emu::session::Value, String> {

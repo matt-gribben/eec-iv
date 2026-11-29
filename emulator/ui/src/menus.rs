@@ -88,6 +88,7 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             MenuItem::separator(),
             item("Instruments", OpenInstruments).disabled(!s.has_rom),
             item("Hex", OpenHex).disabled(!s.has_rom),
+            item("Authoring", OpenAuthoring).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -170,6 +171,7 @@ mod tests {
             ("View > Toggle breakpoint", Some("f9")),
             ("View > Instruments", Some("cmd-i")),
             ("View > Hex", Some("cmd-shift-h")),
+            ("View > Authoring", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),
@@ -254,7 +256,7 @@ mod tests {
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
         let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
-        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex"] {
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));

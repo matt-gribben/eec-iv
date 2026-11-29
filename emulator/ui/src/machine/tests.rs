@@ -3030,3 +3030,35 @@ fn the_scan_tool_reads_through_the_machine() {
         assert!(!m.scan_frames(kind, 8).is_empty(), "{rel}: frames on the link");
     }
 }
+
+/// The Authoring window's path on RUTH (8065): a census of the image in a session of its own
+/// (the engine conditions; the UI's session found the ledger itself), its read heat added to the
+/// machine's, and the draft of the ledger file opened through the session. Nothing is written.
+#[test]
+fn ruth_authoring_runs_a_census_copy_and_opens_its_draft() {
+    use eec_emu::session::Value;
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    // Only draft commands go through this door.
+    assert!(m.authoring_command(SessionCommand::Run(eec_emu::session::RunLength::Seconds(1.0))).is_err());
+    let mut copy = m.census_copy().unwrap();
+    let e = copy.execute(SessionCommand::Census { wiring: Default::default(), conditions: Vec::new(), plant: eec_emu::census::CensusPlant::Bench, heat: false }).unwrap_err();
+    assert!(e.contains("plant engine"), "{e}");
+    let v = copy.execute(SessionCommand::Census { wiring: Default::default(), conditions: vec!["engine-idle".into()], plant: eec_emu::census::CensusPlant::Engine, heat: true }).unwrap();
+    let rows = crate::authoring::from_census(&v);
+    assert!(rows.iter().filter(|r| r.state == crate::authoring::RowState::Defined).count() > 100, "{}", rows.len());
+    assert!(rows.iter().filter_map(|r| r.addr).all(|a| a.bank == Some(1)), "banked rows");
+    let heat = copy.read_heat().unwrap().to_vec();
+    assert!(m.session().read_heat().is_none());
+    m.add_read_heat(&heat);
+    assert_eq!(m.session().read_heat().map(|h| h.iter().filter(|&&n| n > 0).count()), Some(heat.iter().filter(|&&n| n > 0).count()));
+    // The draft of the ledger the UI found for the image.
+    let st = m.authoring_command(SessionCommand::DraftOpen { path: None }).unwrap();
+    assert_eq!(st.get("valid"), Some(&Value::Bool(true)), "{st:?}");
+    assert_eq!(m.session().draft().map(|d| d.source.clone()), m.ledger.as_ref().map(|l| l.source.clone()));
+    m.authoring_command(SessionCommand::DraftDiscard).unwrap();
+}

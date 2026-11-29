@@ -236,7 +236,8 @@ impl Session {
         let rom = folder.join(&m.image);
         let bytes = crate::bounded::read_file(&rom, crate::bounded::MAX_IMAGE_BYTES).map_err(|e| format!("reverify: the reference member's image {} cannot be read: {e}", rom.display()))?;
         let fresh = || -> Result<Session, String> {
-            let mut s = Session::with_registry(self.registry());
+            // The ledger being re-checked, alone: its member is what it is checked against.
+            let mut s = Session::with_registry(Registry::from_ledgers(vec![l.clone()]));
             s.execute(Command::Load { path: rom.display().to_string(), image: bytes.clone(), layout: m.layout.clone() })?;
             Ok(s)
         };

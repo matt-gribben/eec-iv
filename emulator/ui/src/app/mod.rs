@@ -30,7 +30,7 @@ mod key;
 mod routine_runs;
 mod run_loop;
 
-actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
 // crank until the engine runs (the Run menu's, which cannot be held).
 actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHold]);
@@ -489,6 +489,11 @@ pub struct EecApp {
     instruments: Option<AnyWindowHandle>,
     /// The Hex window, while open.
     pub(crate) hex: Option<AnyWindowHandle>,
+    /// What the Hex window selects and scrolls to when it next draws (another window's "Show in
+    /// Hex").
+    pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
+    /// The Authoring window, while open.
+    pub(crate) authoring: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -686,6 +691,8 @@ impl EecApp {
             routine_reveal: false,
             instruments: None,
             hex: None,
+            hex_reveal: None,
+            authoring: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             identity_open: false,
@@ -934,6 +941,7 @@ impl Render for EecApp {
         forward_app_actions(root, &cx.entity().downgrade())
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
+            .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();
