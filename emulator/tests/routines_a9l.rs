@@ -296,3 +296,17 @@ fn expect_phases_reaches_back_past_a_power_cycle() {
         assert_eq!((v.get("status"), v.get("failed")), (Some(&Value::from("finished")), Some(&Value::from(0))), "session: {text}: {v:?}");
     }
 }
+
+/// The wire-fault built-ins (faults F2) on `BenchHost`, which has no session and so no faults:
+/// L3 `fault ect open` is refused and L9 `expect fault-codes` finds no active fault. Through the
+/// session the routine passes with 51 (tests/faults.rs `a9l_builtin_wire_fault_koeo`).
+#[test]
+fn wire_fault_koeo() {
+    run_builtin_failing("wire-fault-koeo.routine", &[3, 9]);
+}
+
+/// The scan built-in on `BenchHost`: L8 is refused, and L10-L13 fail with no scan tool here.
+#[test]
+fn wire_fault_scan() {
+    run_builtin_failing("wire-fault-scan.routine", &[8, 10, 11, 12, 13]);
+}

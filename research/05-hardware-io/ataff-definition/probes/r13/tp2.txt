@@ -1,0 +1,26 @@
+# r13 run 6: TP code timing on the bench + PIP generator (750 rpm); rest 176 counts.
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+run 10
+w 0266
+label TP 34 from t=12 (P0122 expected)
+q {"cmd":"set_ad","channel":3,"counts":34}
+watch 12 0.5 1502 1503 1504 0074 007C 0910w 090Ew 0178w 0266w
+recs
+label back to 176
+q {"cmd":"set_ad","channel":3,"counts":176}
+watch 6 0.5 1502 1503 1504 0074 007C 0910w 0178w
+label TP 50 (P1120 expected)
+q {"cmd":"set_ad","channel":3,"counts":50}
+watch 12 0.5 1502 1503 0074 007C 090Ew 0178w
+q {"cmd":"set_ad","channel":3,"counts":176}
+run 10
+label TP 1023 (P0123 expected)
+q {"cmd":"set_ad","channel":3,"counts":1023}
+watch 12 0.5 1504 0074 007C 0912w 0178w
+recs
+q {"cmd":"set_ad","channel":3,"counts":176}
+watch 4 0.5 1504 0074 007C 0912w 0178w
+recs

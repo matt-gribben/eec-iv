@@ -216,6 +216,32 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[],
     },
     CommandSpec {
+        name: "fault_add",
+        about: "A wire fault on an analogue input: a ledger signal (its wiring under the faults capability gives what the fault reads) or a raw ad:<n> / ext:<n> input. Faults outlive a reset and a key cycle; a load clears them.",
+        fields: &[
+            f("spec", "text", OneOf, "the fault as one line: '<target> <kind> [at <s>] [for <s>] [as <label>]', e.g. 'ect open for 20'"),
+            f("target", "text", OneOf, "a signal name or alias, or ad:<n> / ext:<n>"),
+            f("kind", "open, short-ground, short-vref or counts", Optional, "with target: what is wrong with the wire"),
+            f("counts", "integer", Optional, "with kind counts: what the input reads"),
+            f("at", "seconds", Optional, "with target: starts this long from now (default now)"),
+            f("for", "seconds", Optional, "with target: lasts this long (default until cleared)"),
+            f("label", "text", Optional, "with target: a name to clear it by"),
+        ],
+    },
+    CommandSpec {
+        name: "fault_clear",
+        about: "Clears faults: one by id, those with a label, those on a target, or all.",
+        fields: &[
+            f("id", "integer", OneOf, "the fault's id"),
+            f("label", "text", OneOf, "the label it was added with"),
+            f("target", "text", OneOf, "a signal name or alias, or ad:<n> / ext:<n>"),
+            f("name", "text", OneOf, "the faults with this label, else those on this target"),
+            f("all", "true", OneOf, "every fault"),
+        ],
+    },
+    CommandSpec { name: "faults", about: "The faults, each with where it is in its window, and the codes the module has stored (obd capability).", fields: &[] },
+    CommandSpec { name: "fault_targets", about: "What can be faulted: the named analogue inputs with their wiring where the ledger gives it, and the raw inputs.", fields: &[] },
+    CommandSpec {
         name: "stop_hlos_writes",
         about: "The DUCE drops the strategy's HLOS count writes, so it enters limp-home (needs the hlos capability; a reset keeps it).",
         fields: &[f("on", "true or false", Required, "true stops the writes, false lets them through")],
@@ -812,6 +838,51 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "set_hsi" => Command::SetHsi { pins: a.req("pins", byte)? },
         "stop_hlos_writes" => Command::StopHlosWrites { on: a.req("on", boolean)? },
         "stored_codes" => Command::StoredCodes,
+        "fault_add" => {
+            a.one_of("spec", "target")?;
+            let spec = match a.opt("spec", string)? {
+                Some(text) => {
+                    for k in ["kind", "counts", "at", "for", "label"] {
+                        if a.get(k).is_some() {
+                            return Err(format!("fault_add: '{k}' goes with target, not spec"));
+                        }
+                    }
+                    eec_emu::faults::parse_spec(&text).map_err(|e| format!("fault_add: {e}"))?
+                }
+                None => {
+                    let target = a.req("target", string)?;
+                    let kind = a.req("kind", string)?;
+                    let counts = a.opt("counts", int)?;
+                    eec_emu::faults::FaultSpec {
+                        target: eec_emu::faults::target_of(&target),
+                        kind: eec_emu::faults::FaultKind::parse(&kind, counts).map_err(|e| format!("fault_add: {e}"))?,
+                        at_s: a.opt("at", num)?,
+                        for_s: a.opt("for", num)?,
+                        label: a.opt("label", string)?,
+                    }
+                }
+            };
+            Command::FaultAdd { spec }
+        }
+        "fault_clear" => {
+            use eec_emu::faults::Clear;
+            let id = a.opt("id", |v| ranged::<u32>(v, 1, u32::MAX as i64))?;
+            let label = a.opt("label", string)?;
+            let target = a.opt("target", string)?;
+            let name = a.opt("name", string)?;
+            let all = a.opt("all", boolean)?;
+            let which = match (id, label, target, name, all) {
+                (Some(id), None, None, None, None) => Clear::Id(id),
+                (None, Some(l), None, None, None) => Clear::Label(l),
+                (None, None, Some(t), None, None) => Clear::Target(t),
+                (None, None, None, Some(n), None) => Clear::Name(n),
+                (None, None, None, None, Some(true)) => Clear::All,
+                _ => return Err("fault_clear: give exactly one of 'id', 'label', 'target', 'name' or 'all': true".into()),
+            };
+            Command::FaultClear { which }
+        }
+        "faults" => Command::Faults,
+        "fault_targets" => Command::FaultTargets,
         "scp_request" => {
             a.one_of("functional", "physical")?;
             let target = match a.opt("functional", byte)? {

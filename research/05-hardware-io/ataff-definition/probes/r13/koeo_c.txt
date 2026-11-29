@@ -1,0 +1,9 @@
+# r13 KOEO run: bench plant, key on, engine off; pins: 8=820 3=120
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+q {"cmd":"set_ad","channel":8,"counts":820}
+q {"cmd":"set_ad","channel":3,"counts":120}
+run 5
+json {"cmd":"scan_connect","link":"scp"}
+json {"cmd":"scan_self_test","test":"koeo"}
+recs

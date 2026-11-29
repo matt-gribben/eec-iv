@@ -361,6 +361,7 @@ pub enum BottomTab {
     Vehicle = 3,
     Routines = 4,
     Pinout = 5,
+    Faults = 6,
 }
 
 /// The right column's segments.
@@ -442,6 +443,11 @@ pub struct EecApp {
     pub(crate) reg_changes: crate::panels::cpu::ChangeWindow,
     pub(crate) goto_input: Entity<InputState>,
     pub(crate) mem_input: Entity<InputState>,
+    /// The Faults tab's sliders, one per input it shows, made the first time a row draws (the
+    /// inputs depend on the loaded machine and its ledger), keyed by input name.
+    pub(crate) fault_sliders: std::collections::HashMap<String, Entity<SliderState>>,
+    /// The Faults tab shows the raw A/D and converter channels as well as the named sensors.
+    pub(crate) fault_show_raw: bool,
     /// The go-to fields hold an address that does not parse (shown on the field until the next
     /// edit).
     pub(crate) goto_invalid: bool,
@@ -483,7 +489,7 @@ pub struct EecApp {
     title: String,
     /// What the menu bar was last set with.
     menu_state: Option<crate::menus::MenuState>,
-    _subs: Vec<Subscription>,
+    pub(crate) _subs: Vec<Subscription>,
     _run: Task<()>,
 }
 
@@ -647,6 +653,8 @@ impl EecApp {
             reg_changes: Default::default(),
             goto_input,
             mem_input,
+            fault_sliders: Default::default(),
+            fault_show_raw: false,
             goto_invalid: false,
             mem_invalid: false,
             mem_scroll: UniformListScrollHandle::new(),

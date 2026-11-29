@@ -129,7 +129,13 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
         (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes scheme 3; regenerate", "key        = \"v2-"),
         (format!("{t}\n[machine]\nbank_map = {{ v = [8, 9], label = \"FACT\", src = \"x\" }}\n"), "machine.bank_map", "belongs to its file", "bank_map"),
-        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"checksum\"]"), "capability.checksum", "is reserved (workbench phase 5)", "capabilities = "),
+        // Signal wiring (faults plan §2.3): analogue inputs only, a level needs the class, counts
+        // within the pin's range, a known class.
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", open = { v = 5, label = \"UNKNOWN\", src = \"x\" },"), "signal.evp.class", "need the signal's class", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"ratiometric\", label = \"FACT\", src = \"x\" }, short_vref = { v = 1024, label = \"FACT\", src = \"x\" },"), "signal.evp.short_vref.v", "0-1023", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric or absolute", "evp      = { pin"),
+        (edit(t, "inj8     = { pin = \"hso:8\",", "inj8     = { pin = \"hso:8\", class = { v = \"absolute\", label = \"FACT\", src = \"x\" },"), "signal.inj8.class", "for analogue inputs", "inj8     = { pin"),
         // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
         (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
         (edit(t, "bp_half_period_states = { v = 15700, label = \"FACT\"", "bp_half_period_states = { label = \"FACT\""), "bench.bp_half_period_states", "a FACT or INFERENCE field needs a v", "bp_half_period_states = { label"),
@@ -517,7 +523,7 @@ fn profile_options_follow_the_capability_list() {
     let p = &full.profile;
     assert!(p.key_cycle.is_some() && p.self_test.is_some() && p.dashboard.is_some() && p.bench.is_some() && p.engine.is_some() && p.phase.is_some() && p.labels.is_some());
     assert!(full.definition.is_some());
-    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
+    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"faults\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
     let p = &none.profile;
     assert!(p.capabilities.is_empty());
     assert!(p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none());

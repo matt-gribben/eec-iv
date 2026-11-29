@@ -1,0 +1,33 @@
+# r13 engine runs: RUTH on the engine plant, 20 C ambient, coolant 88 C, started with the key and idling.
+# With the repository ledger (E1) the ECT pin follows the plant; with the scratch ledger
+# led_ect_open (E2, experiment) a second name on ad:8 is held at 1000 counts from key-on (the ECT wire open).
+q {"cmd":"plant","plant":"engine"}
+routine ambient 20;warmup 1;engine-temp 88 | 30
+q {"cmd":"key","position":"on"}
+run 1
+label key on, engine stopped
+w 036E 14CC
+b 00C5 00C6 0074 007C 005F
+q {"cmd":"key","position":"start","release":"running","max_s":10}
+label started; idle
+watch 30 2 036Ew 0176w 0089 0074 007C 00C5 00C6 1757 0906w 17B3
+recs
+json {"cmd":"scan_connect","link":"scp"}
+json {"cmd":"scan_codes","class":"pending"}
+json {"cmd":"scan_codes","class":"stored"}
+json {"cmd":"scan_disconnect"}
+watch 60 10 0176w 00C5 007C 0906w 009B
+label key cycle (key off 3 s, on, start, idle 30 s)
+q {"cmd":"key","position":"off"}
+run 3
+q {"cmd":"key","position":"on"}
+run 1
+b 00C5 0074 007C 009B
+w 0906
+q {"cmd":"key","position":"start","release":"running","max_s":10}
+watch 30 3 0176w 0089 0074 007C 00C5 0906w 009B
+recs
+json {"cmd":"scan_connect","link":"scp"}
+json {"cmd":"scan_codes","class":"stored"}
+json {"cmd":"scan_codes","class":"pending"}
+json {"cmd":"engine"}

@@ -1053,3 +1053,18 @@ fn t4j1_blower_temperatures_stay_bounded_on_a_tip_out() {
         assert!(st.t_bi < 345.0 && st.t_bo < 390.0, "{rpm} rpm: the overrun loop near ambient: {:.0} / {:.0} K", st.t_bi, st.t_bo);
     }
 }
+
+/// The built-in wire-fault routines (faults F2) on `BenchHost`, which has no session and so no
+/// faults: L3 `fault ect open` is refused and L9 `expect fault-codes` finds no active fault. The
+/// session runs them (tests/faults.rs: A9L 51, RUTH P0118 pending).
+#[test]
+fn routines_t4j1_wire_fault_koeo() {
+    routine_on_t4j1("wire-fault-koeo.routine", 0, &[3, 9]);
+}
+
+/// The scan built-in on `BenchHost`: L8 `fault ect open` is refused, and L10-L13 fail with no scan
+/// tool on this host.
+#[test]
+fn routines_t4j1_wire_fault_scan() {
+    routine_on_t4j1("wire-fault-scan.routine", 0, &[8, 10, 11, 12, 13]);
+}

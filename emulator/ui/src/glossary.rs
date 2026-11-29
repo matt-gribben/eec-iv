@@ -441,6 +441,25 @@ pub const TERMS: &[(&str, &str)] = &[
     ("tab.Vehicle", "Vehicle\nWhat drives the ECU's inputs, the engine's controls and its readouts."),
     // emulator/ui/src/routines.rs
     ("tab.Routines", "Routines\nScripts that drive the vehicle and check the ECU."),
+    // emulator/ui/src/panels/faults.rs
+    ("tab.Faults", "Faults\nWire faults on the ECU's sensor inputs, and the codes the ECU stores."),
+    ("fault.Clear all", "Clear all\nMends every wire."),
+    ("dash.FAULT", "FAULT\nA wire fault from the Faults tab is on a sensor behind this dial."),
+    ("fault.Pin", "Pin\nThe ECU input the fault is on."),
+    ("fault.Reads", "Reads\nWhat the ECU's converter reads now, in counts, and volts on an A/D channel."),
+    ("fault.Sensor", "Sensor\nThe strategy's name for the input, or its pin for a raw channel."),
+    ("fault.Wire", "Wire\nOK, or the wire open, shorted to ground or shorted to the 5 V reference."),
+    ("fault.OK", "OK\nThe wire is mended: the sensor's own reading reaches the ECU."),
+    ("fault.Open", "Open\nThe connector pulled or the wire broken: the input floats to its open level."),
+    ("fault.Gnd", "Gnd\nThe signal wire shorted to ground."),
+    ("fault.Vref", "Vref\nThe signal wire shorted to the 5 V reference."),
+    ("fault.Fixed", "Fixed\nHolds the input at the slider's reading, as a stuck sensor or a bench supply would."),
+    ("fault.Reading", "Reading\nThe reading Fixed holds, in counts. Move it while Fixed is on to change it."),
+    ("fault.Raw channels", "Raw channels\nAlso lists the A/D and converter channels the strategy has no name for."),
+    ("fault.Sensors", "Sensors\nThe strategy's analogue inputs. A wire fault needs a level in its wiring profile."),
+    ("fault.Devices", "Devices\nThe strategy's pulse inputs, switches and outputs. Their faults come in later steps."),
+    ("fault.State", "State\nPending until its start, active, then expired after its end."),
+    ("fault.Stored codes", "Stored codes\nThe codes the ECU keeps in memory. The ECU decides these, not the fault."),
     // emulator/ui/src/panels/bottom.rs
     ("mem.Addr", "Address of the row's first byte"),
     // emulator/ui/src/panels/bottom.rs
@@ -1595,6 +1614,24 @@ mod tests {
         ("bottom tabs", "Trace", "tab.Trace"),
         ("bottom tabs", "Vehicle", "tab.Vehicle"),
         ("bottom tabs", "Routines", "tab.Routines"),
+        ("bottom tabs", "Faults", "tab.Faults"),
+        ("Faults", "Clear all", "fault.Clear all"),
+        ("Dashboard", "FAULT", "dash.FAULT"),
+        ("Faults", "Pin", "fault.Pin"),
+        ("Faults", "Reads", "fault.Reads"),
+        ("Faults", "Sensor", "fault.Sensor"),
+        ("Faults", "Wire", "fault.Wire"),
+        ("Faults", "OK", "fault.OK"),
+        ("Faults", "Open", "fault.Open"),
+        ("Faults", "Gnd", "fault.Gnd"),
+        ("Faults", "Vref", "fault.Vref"),
+        ("Faults", "Fixed", "fault.Fixed"),
+        ("Faults", "Reading", "fault.Reading"),
+        ("Faults", "Raw channels", "fault.Raw channels"),
+        ("Faults", "Sensors", "fault.Sensors"),
+        ("Faults", "Devices", "fault.Devices"),
+        ("Faults", "State", "fault.State"),
+        ("Faults", "Stored codes", "fault.Stored codes"),
         ("Memory", "Addr", "mem.Addr"),
         ("Memory", "0 1 .. F", "mem.cols"),
         ("Memory", "Go to", "disasm.Go to"),
@@ -1899,8 +1936,9 @@ mod tests {
 
     /// The prefixes a panel forms keys with from the label it shows (`format!("dash.{label}")`)
     /// where the labels are not in an array [`drawn_keys`] reads: the run state, the Break on
-    /// items, the self-test buttons, the dashboard's readouts and its dials in either unit.
-    const FORMED: &[&str] = &["run", "break", "codes", "dash", "dial"];
+    /// items, the self-test buttons, the dashboard's readouts and its dials in either unit, and
+    /// the Faults tab's wire choices.
+    const FORMED: &[&str] = &["run", "break", "codes", "dash", "dial", "fault"];
 
     /// Every inventoried key is wired: the source names it as a literal, a panel looks it up from
     /// the data it draws ([`drawn_keys`]), or (for a [`FORMED`] prefix) a panel forms it from a

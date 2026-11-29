@@ -1,0 +1,50 @@
+# r13 engine run E3: scratch ledger led_maf_open: the MAF signal held at converter word 0 from key-on (wire open), engine plant, warm start, idle, then throttle 10 %.
+q {"cmd":"plant","plant":"engine"}
+routine ambient 20;warmup 1;engine-temp 88 | 30
+q {"cmd":"key","position":"on"}
+run 1
+q {"cmd":"key","position":"start","release":"running","max_s":10}
+label started, closed throttle
+run 30
+label throttle 10 %, engine status every 0.2 s
+q {"cmd":"engine","throttle":10}
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F
+run 0.2
+json {"cmd":"engine"}
+w 0176 019A 0352 017A
+b 0068 0058 005F

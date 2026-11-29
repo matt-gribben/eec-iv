@@ -265,6 +265,29 @@ pub struct Runtime {
     pub pats_hold: Vec<crate::ledger::PatsTarget>,
     /// A scan tool's reader on the SCP bus, polled after every slot ([`crate::scan_scp`]).
     pub scp_reader: Option<crate::scan_scp::ScpReader>,
+    /// Wire faults on the module's inputs (faults plan F1), in session states; installed into
+    /// the machine by [`install_faults`].
+    pub faults: crate::faults::FaultSet,
+    /// The states every machine before this one ran (a reset builds a new machine whose states
+    /// start again): session states = `clock_base` + the machine's.
+    pub clock_base: u64,
+}
+
+impl Runtime {
+    /// Session states now: the states since the image loaded, through resets.
+    pub fn session_states(&self) -> u64 {
+        self.clock_base + self.cpu.bus.periph.states
+    }
+}
+
+/// Compiles the session's faults onto the machine's read points: the A/D's and, on an 8065 with
+/// the expander, the external converter's.
+pub fn install_faults(st: &mut Runtime) {
+    let (ad, ext) = st.faults.compile(st.clock_base);
+    st.cpu.bus.periph.ad_faults = ad;
+    if let Some(x) = st.cpu.bus.x65.as_deref_mut() {
+        x.ext_faults = ext;
+    }
 }
 
 /// A ROM byte the host patched for a PATS route: its place, the byte under it and the byte laid.

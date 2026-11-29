@@ -1,0 +1,14 @@
+# r13 MAF runs: bench + PIP generator (750 rpm). The MAF word is whatever the bench put on ext:1 at
+# plant select (0 = no MAF connected; else the scratch ledger copy's koeo_ad_counts "maf" entry).
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+w 0376
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+label TP closed (176) t=2..22
+watch 20 2 0089 03AE 03AF 0068 0058 0074 007C 0055 090Aw 090Cw 017Aw 019Aw 0352w
+recs
+label TP 300 counts (throttle opened on the bench) from t=22
+q {"cmd":"set_ad","channel":3,"counts":300}
+watch 12 0.5 03AE 03AF 0068 0058 0074 007C 0055 090Aw 090Cw 017Aw
+recs
