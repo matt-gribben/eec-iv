@@ -670,7 +670,7 @@ impl Program {
         let data_bank = init.as_ref().and_then(|i| i.data_bank);
         // An 8065's code: the banked walk widened by jump tables (`identity65::walk_wide`), which
         // reaches the code a task table dispatches; the key keeps the narrower walk.
-        let wide = map.banked.as_ref().map(|_| crate::identity65::walk_wide(bus, data_bank.unwrap_or(crate::image::BOOT_BANK)));
+        let wide = map.banked.as_ref().map(|_| crate::identity65::walk_wide(bus, data_bank));
         let w = match &wide {
             Some(w65) => Walked::from_8065(bus, w65),
             None => Walked::from_8061(bus, map),
@@ -1539,12 +1539,32 @@ struct InitState {
 /// sandbox (the watchdog off, interrupts disabled). `None` if the run stops at an illegal opcode
 /// first.
 fn init_state(bus: &Bus) -> Option<InitState> {
-    let mut cpu = if bus.x65.is_some() {
-        let mut c = Cpu::new(bus.clone());
-        c.bus.periph.watchdog_enabled = false;
-        c.reset();
-        c
-    } else {
+    if bus.x65.is_some() {
+        // An 8065: the identity walk's start-up sandbox, and its rule for the data bank
+        // (`identity65::data_bank_after_start`), so the database and the key's walk agree.
+        let mut cpu = crate::identity65::start_sandbox(bus);
+        // The register file as the code addresses it directly (register bank 0).
+        let regs = |c: &Cpu| {
+            let mut r = [0u16; 0x100];
+            for (a, v) in r.iter_mut().enumerate().step_by(2) {
+                *v = u16::from_le_bytes([c.bus.mem[a], c.bus.mem[a + 1]]);
+            }
+            r
+        };
+        let data = |c: &Cpu| c.bus.x65.as_deref().map(|x| (x.expand, x.bank_select & 0x0F));
+        let mut first = None;
+        if !crate::identity65::run_start(&mut cpu, |c| first = Some((regs(c), data(c)))) {
+            return None;
+        }
+        let (early, early_bank) = first?;
+        let late_bank = data(&cpu);
+        let data_bank = match (early_bank, late_bank) {
+            (Some(e), Some(l)) if e == l && l.0 => Some(l.1),
+            _ => None,
+        };
+        return Some(InitState { early, late: regs(&cpu), data_bank });
+    }
+    let mut cpu = {
         let mut b = bus.clone();
         b.periph = crate::periph::Periph::new();
         for x in b.mem[..bus.rom_start as usize].iter_mut() {
@@ -1557,32 +1577,23 @@ fn init_state(bus: &Bus) -> Option<InitState> {
         c.reset();
         c
     };
-    let banked = cpu.bus.x65.is_some();
-    // The register file as the code addresses it directly (an 8065's register bank 0).
     let regs = |c: &Cpu| {
         let mut r = [0u16; 0x100];
         for (a, v) in r.iter_mut().enumerate().step_by(2) {
-            *v = if banked { u16::from_le_bytes([c.bus.mem[a], c.bus.mem[a + 1]]) } else { c.bus.peek16(a as u16) };
+            *v = c.bus.peek16(a as u16);
         }
         r
     };
-    let data = |c: &Cpu| c.bus.x65.as_deref().map(|x| x.bank_for(crate::bus65::Space::Data));
     let mut first = None;
     for n in 0..INIT_STEPS {
         if n == INIT_CHECK {
-            first = Some((regs(&cpu), data(&cpu)));
-        }
-        if banked {
-            // Interrupts stay disabled, as in the identity walk's sandbox.
-            cpu.f.i = false;
+            first = Some(regs(&cpu));
         }
         if let Event::Illegal { .. } = cpu.step() {
             return None;
         }
     }
-    let (early, early_bank) = first?;
-    let late_bank = data(&cpu);
-    Some(InitState { early, late: regs(&cpu), data_bank: if early_bank == late_bank { late_bank } else { None } })
+    Some(InitState { early: first?, late: regs(&cpu), data_bank: None })
 }
 
 #[cfg(test)]

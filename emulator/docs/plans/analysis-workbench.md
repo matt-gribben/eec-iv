@@ -19,15 +19,17 @@ On `main`:
   printed `8:0x2000`), and every command takes and gives banked addresses.
   - **Code.** It comes from `identity65::walk_wide`, the banked walk widened by jump tables:
     `push [..]` followed by a `ret`, with the table read in the push's prefix bank or the data
-    bank, and the entries taken as code in the site's bank. Without it RUTH's database held 2,906
-    instructions; its background tasks run from the table at 1:84B2 (8:24F8). With it, it holds
-    35,711 instructions and 1,004 functions.
-  - **The wide walk's sandbox.** It starts with memory expansion on and the data bank set. The
-    key's walk (`identity65::walk`) runs its call sandbox from a fresh machine with expansion off,
-    where every access goes to bank 8, so a `rombank 0; call` is measured in the wrong routine
-    (RUTH 8:EFDE, `rombank 0; call 8525`: five bytes of instruction, then three argument bytes). The key's walk is left as it is, because
-    changing it moves every 8065 strategy key. Open, for the owner: fix the key walk's sandbox
-    and re-key the 8065 ledgers.
+    bank, and the entries taken as code in the site's bank. Without the tables RUTH's walk
+    reaches 7,610 instructions (2,906 before the key walk's sandbox fix); its background tasks
+    run from the table at 1:84B2 (8:24F8). With them, the database holds 35,711 instructions and
+    1,004 functions.
+  - **The sandbox.** Both walks start their call sandbox as the module runs after start-up:
+    memory expansion on, and the data bank the start-up selects
+    (`identity65::data_bank_after_start`). The key's walk ran it from a fresh machine until
+    2026-11-29. There, with expansion off, every access goes to bank 8, so a `rombank 0; call`
+    was measured in the wrong routine (RUTH 8:EFDE, `rombank 0; call 8525`: five bytes of instruction, then three argument bytes). Fixing
+    it moved the 8065 keys, now scheme 4, and every 8065 ledger was re-keyed
+    (`research/09-calibrations/strategy-identity.md` §7.1).
   - **Roots and memory.** The roots are the reset address 8:2000 and the 40 vectors of every
     bank. A memory operand below 0x2000 is unbanked; above it, the access goes to the prefix bank,
     or else to the data bank after a sandbox run of the reset path (INFERENCE, as the base
@@ -37,9 +39,9 @@ On `main`:
     ones. `tests/program_ruth.rs` pins RUTH against the B5 trace: data bank 1, the bases of
     census-method.md, the task table's entries, 1:47CE from 0:8CD0, 1:2362 at 8:EE7B, and 0x15C0
     at 8:EA01 and 8:ECDF.
-  - **Where the walks differ.** On 8 EEC-V images the wide walk drops 1-9 straight-line
-    instructions the key's walk reached by mismeasuring a call's end. No root and no call target
-    is lost.
+  - **Where the walks differ.** Only in the jump tables and what they reach. The database holds
+    every instruction of the key's walk on all 76 EEC-V images and P3M (`tests/program_corpus.rs`).
+    Before the key's sandbox was fixed, 1-9 straight-line instructions on 8 images fell away.
 - **DBG1 ported 2026-11-29.** Covers `src/debug.rs` (breakpoints, watchpoints and the bus tap,
   the stop events, step, step over and out, run to, the call stack, expressions), the session
   and `eec-bench` commands `break`, `unbreak`, `watch`, `unwatch`, `break_on`, `breakpoints`,

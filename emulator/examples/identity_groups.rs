@@ -5,7 +5,7 @@
 //! cargo run --release --example identity_groups                 # groups and folder splits
 //! cargo run --release --example identity_groups -- --dynamic     # also: executed vs walked code
 //! cargo run --release --example identity_groups -- --golden      # rewrite tests/data/identity-golden.tsv
-//! cargo run --release --example identity_groups -- --signatures  # rewrite the code.sig of GUFB, 58665f2f (ANY1), GHAJ0, CZAW0-e708e5b1 and 50a1cbf8
+//! cargo run --release --example identity_groups -- --signatures  # rewrite the code.sig of GUFB, 58665f2f (ANY1), GHAJ0, CZAW0-e708e5b1 and 50a1cbf8, and of every ledger whose reference image is 8065 code
 //! ```
 //!
 //! For each group: the strategy id, the reached code, and each member's path (relative to
@@ -262,5 +262,68 @@ fn main() {
             std::fs::write(&out, sig.to_bytes()).unwrap();
             println!("wrote {} ({} instructions, key {})", out.display(), sig.entries.len(), im.id.key());
         }
+        // Every ledger whose reference image is 8065 code (the EEC-V groups, P3M): its code.sig,
+        // under the name it already has, from the reference member's image beside the ledger.
+        resign_8065(&root);
     }
+}
+
+/// Rewrites the `code.sig` of every ledger under `root` whose reference member's image is 8065
+/// code, keeping the signature's name and taking the key the image has now.
+fn resign_8065(root: &std::path::Path) {
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.join("code.sig").is_file() && p.join("ledger.toml").is_file()).collect();
+    dirs.sort();
+    for d in dirs {
+        let text = std::fs::read_to_string(d.join("ledger.toml")).unwrap();
+        let Some(image) = reference_image(&text) else { continue };
+        let Ok(rom) = std::fs::read(d.join(&image)) else { continue };
+        let mut bus = Bus::new();
+        if bus.load_rom(&rom).is_err() || bus.x65.is_none() {
+            continue;
+        }
+        let Some(old) = CodeSignature::from_bytes(&std::fs::read(d.join("code.sig")).unwrap()) else { continue };
+        let map = identity::code_map(&bus);
+        let id = identity::identify_with(&bus, &map);
+        let sig = CodeSignature::of(&bus, &map, &old.name, id.key());
+        std::fs::write(d.join("code.sig"), sig.to_bytes()).unwrap();
+        println!("wrote {}/code.sig ({} instructions, key {} was {})", d.display(), sig.entries.len(), id.key(), old.key);
+    }
+}
+
+/// The image path of the `[identity] reference` member of a ledger's text (`[members.<id>]`
+/// `image = "..."`), relative to the ledger's folder.
+fn reference_image(text: &str) -> Option<String> {
+    let value = |line: &str, key: &str| -> Option<String> {
+        let (k, v) = line.split_once('=')?;
+        (k.trim() == key).then(|| v.trim().trim_matches('"').to_string())
+    };
+    let mut section = "";
+    let mut reference = None;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            section = l;
+            continue;
+        }
+        if section == "[identity]" {
+            if let Some(r) = value(l, "reference") {
+                reference = Some(r);
+            }
+        }
+    }
+    let want = format!("[members.{}]", reference?);
+    let mut in_member = false;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            in_member = l == want;
+            continue;
+        }
+        if in_member {
+            if let Some(i) = value(l, "image") {
+                return Some(i);
+            }
+        }
+    }
+    None
 }

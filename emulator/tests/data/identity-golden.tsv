@@ -103,7 +103,7 @@ GSALI/roms/GSALI_Z1Z2.bin	3	11d333f802d69ea9	4cec80bc501812d4	ok	ck@3cec-resetd6
 6c2c1f41/roms/JOY0.bin	3	6c2c1f41dfb491a4	45a7301d9b9696b1	ok	ck@83a4-resetb134e01cde843fac
 961446d3/roms/L2L.bin	3	961446d3e547ee7a	16b99891131d79c8	ok	ck@7564-resetd062e58e60593190
 d9f7c296/roms/LHBL0.bin	3	d9f7c296a88b958c	47ee76d00d1a1687	ok	ck@7fd0-reset75a0ea5f6f17f07f
-P3MA/roms/P3M.bin	3	ec264d6d87750ae6	7d6f13c04f54b5ce	ok	ck@331c-reset1144e953d611e1f2
+P3MA/roms/P3M.bin	4	ec264d6d87750ae6	7d6f13c04f54b5ce	ok	ck@331c-reset1144e953d611e1f2
 75ea4256/roms/SUB2.bin	3	75ea42562a29174f	413fe79cf23be6ff	ok	ck@97e2-reset7c9f8bdb9de1d4c4
 CBAZA/roms/T4M02.bin	3	55916edcdf4a3345	4a489f9b6fcc47d4	ok	ck@none-resetf22fa74a4823d2c4
 BAN1/roms/KID2.bin	3	3d849aa6486cfac6	1f1324c1697d53b4	ok	ck@7d34-resetdae1f59704a2c3dc

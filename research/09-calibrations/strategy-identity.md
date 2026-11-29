@@ -311,8 +311,67 @@ FACT (limitation): the walk follows no routine pointer read from a ROM record li
 (`push <ret>; push Rx; ret` with Rx loaded byte by byte, NGIC9 8:4D21) and no task table, so its
 reach is smaller than a hand-seeded listing's: 8,020 instructions on NGIC9A5 against the 21,789
 starts of dantob's listing, 2,906 on RUTH, about 2,300-2,600 on CBR2, MPON, CVAF1, MPAL6 and
-PYAF2. The key stays deterministic; an equal key says the walked program is equal, not every
+PYAF2 (scheme 3 counts; since scheme 4, §7.1, RUTH reaches 7,610 and the others 6,000-8,400).
+The key stays deterministic; an equal key says the walked program is equal, not every
 byte of code (key-census.md §1.4).
+
+### 7.1 Scheme 4: the call sandbox as the module runs after start-up (2026-11-29)
+
+**The flaw (FACT, a run).** The inline-argument sandbox ran each callee on a fresh copy of the
+machine: memory expansion off, as at power-on. With expansion off, the bank-select pins and the
+ROMBANK prefix have no effect and every external access goes to bank 8. That is the hardware rule:
+HWREF §6-5.13 (I/O status 0x000A bit 4, `research/02-processors/8065/emulator-deltas.md` row 7;
+`Ext65::bank_for`; key-census.md §3.3). So a `rombank n; call` ran the routine at the same
+address in bank 8, not bank n, and measured that routine's inline arguments.
+
+On RUTH, 8:EFDE is `rombank 0; call 8525`, and 0:8525 takes five argument bytes: a jump lands on
+8:EFE8. The fresh sandbox instead ran 8:8525 and returned with 0. The walk then decoded the
+argument bytes as code and stopped at an undefined opcode, 0x1D at 8:EFE9. The running module
+has expansion on from start-up (FACT for every traced EEC-V family,
+`research/02-processors/8065/open-questions.md` S2), so the fresh sandbox does not measure what
+the module does.
+
+**The fix.** The sandbox now starts as the module runs after start-up: expansion on, and the low
+nibble of SFR 0x11 set to the data bank the image's own start-up selects. That bank is read from
+a sandbox run of the reset path, `identity65::data_bank_after_start`: 200,000 instructions, with
+interrupts disabled and the watchdog off. It counts only when it was already the same after
+50,000 and the start-up turned expansion on. Deterministic: the image and the emulator decide it.
+
+Where the start-up settles on no data bank, or never turns expansion on, the sandbox starts fresh
+as before. P3M never enables expansion (key-census.md §3.3), so it falls into that case, and its
+id value is unchanged.
+
+**Effect (FACT, runs over every catalogued 8065 image, 2026-11-29).**
+
+- **Reach.** It goes up on every image whose reached code makes a ROMBANK-prefixed call into
+  another bank:
+
+  | Image | Before | After |
+  |---|---|---|
+  | RUTH | 2,906 | 7,610 |
+  | CDAN4 members | 3,806-4,390 | 6,520 |
+  | CVAF1 | 2,623 | 7,654 |
+  | CBR2 | 2,325 | 8,179 |
+  | MPON | 2,389 | 8,415 |
+  | KMAK6 | 2,231 | 8,222 |
+  | RVAF3 | 2,927 | 8,421 |
+
+- **Unchanged.** NGIC9, NGICA, N9XJ6, N9XL1 and P3M have the same reach and the same id value.
+  Their reached code makes no prefixed cross-bank call, so the sandbox change cannot reach them
+  (a count over each walk). For NGIC9, NGICA and the N9X images the start-up does select data
+  bank 1.
+- **Grouping.** The grouping into strategies is the same, key for key: 33 keys before and 33
+  after, one to one. The 12 NGIC9 members still share one key, NGICA's two another, and CVAF1's
+  members a third. CDAN4's 23 members still give 9 keys, CCAQA's two still differ, and CBR2 and
+  MPON still differ. No family split or merged.
+- **Scheme.** Because the ids moved, 8065 ids carry their own scheme, 4 (`v4-...`,
+  `identity::IDENTITY_SCHEME_8065`). Every 8061 key stays scheme 3. The ledger loader accepts
+  both. Every 8065 ledger key, member calibration id and `code.sig` was regenerated, and the
+  strategy catalogue too (`identity_groups --signatures` rewrites the 8065 signatures from each
+  ledger's reference image).
+
+The folders named after an old key prefix (`CDAN4-27fd33b0`, `CCAQA-50155a0f`, ...) keep their
+names. They are folder names, listed in each group's `MOVED.tsv`, not keys.
 
 ## Cross-links
 

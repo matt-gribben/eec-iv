@@ -2904,7 +2904,7 @@ A shared file of another strategy is passed over. A folder that cannot be writte
 
 | Entry | Source |
 |---|---|
-| `[identity] key` | `identity::identify` (scheme 3) |
+| `[identity] key` | `identity::identify` (scheme 3 for 8061 code, 4 for 8065 code since 2026-11-29: `strategy-identity.md` §7.1) |
 | `strategy`, `short_name` | the key's first 8 hex digits (§14.7 rule 3) |
 | `signature = "S.code.sig"` | `CodeSignature::of`, named after `strategy` |
 | `reference` | the one member |

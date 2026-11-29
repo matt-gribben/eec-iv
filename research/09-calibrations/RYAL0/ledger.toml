@@ -6,7 +6,7 @@ schema = "ledger/1"
 # with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-352a18ccdbfcb334"
+key        = "v4-d56c58788cae9aa9"
 strategy   = "RYAL0"
 reference  = "eecanalyzer-luf4"
 signature  = "code.sig"
@@ -18,7 +18,7 @@ src        = "the eecanalyzer folder name RYAL0, S-EA, and the VID text of its i
 image  = "roms/LUF4.BIN"
 size   = 262144
 sha256 = "748457cd7e25806bf104a49f5cd28effeddfeef1cee5b38e66e1543976ad10f9"
-calibration        = "b164a73c25832d88"
+calibration        = "a6853c12962eca32"
 fingerprint        = "ck@none-reset5dcdefa0b9b30535"
 definition_checked = false
 label  = "FACT"

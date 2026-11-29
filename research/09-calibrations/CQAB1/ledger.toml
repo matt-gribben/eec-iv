@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-d32e92c01d1f1671"
+key        = "v4-8c6bc804d48b8ecb"
 strategy   = "CQAB1"
 reference  = "eecanalyzer-xdt2"
 aliases    = ["eecv-CQAB1"]
@@ -20,7 +20,7 @@ catch  = "XDT2"
 image  = "roms/XDT2.BIN"
 size   = 114688
 sha256 = "ec5535ceb0e45bb8f6bc5be7eac8b5630865c839b5df62d3da2eca1a901b281a"
-calibration        = "cdc5850fe22d30c5"
+calibration        = "ed584904b9ee7873"
 fingerprint        = "ck@none-resetb819a31fffa1bb0f"
 definition_checked = false
 label  = "FACT"

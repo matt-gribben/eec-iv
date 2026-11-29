@@ -174,8 +174,24 @@ use crate::decode::{decode, AOp, AluOp, Instr, Kind, LdKind, Size};
 /// address of reached code, so one data word in DC's table at 0x89b0 could move the id). 3 = the
 /// same walk; no table cell is hashed into the strategy id, and all are hashed with the
 /// calibration (under scheme 2 a data word read before the real cell, set to the same entry,
-/// took its place in the hash).
+/// took its place in the hash). These are the 8061's; an 8065 image's ids are
+/// [`IDENTITY_SCHEME_8065`].
 pub const IDENTITY_SCHEME: u32 = 3;
+
+/// The rules an 8065 image's ids are computed by ([`crate::identity65`]). History: until
+/// 2026-11-29 the 8065 ids were computed under [`IDENTITY_SCHEME`] 3, with the call sandbox run
+/// from a fresh machine (memory expansion off, so every access went to bank 8 and a
+/// `rombank n; call` was measured in the wrong routine). 4 = the call sandbox runs as the module
+/// does after start-up, with expansion on and the data bank the start-up selects
+/// ([`crate::identity65::data_bank_after_start`]); images whose reached code makes no
+/// ROMBANK-prefixed cross-bank call keep the same id value, under the new scheme number. A
+/// separate number keeps every 8061 key as it is.
+pub const IDENTITY_SCHEME_8065: u32 = 4;
+
+/// Whether `scheme` is one this build computes (the 8061's or the 8065's).
+pub fn is_current_scheme(scheme: u32) -> bool {
+    scheme == IDENTITY_SCHEME || scheme == IDENTITY_SCHEME_8065
+}
 
 /// FNV-1a, 64 bit.
 #[derive(Clone, Copy)]
@@ -646,7 +662,7 @@ fn identify65(bus: &Bus, map: &CodeMap, w: &crate::identity65::Walk65) -> Identi
     }
     let verdict = if w.instructions() < MIN_PROGRAM { Verdict::Unknown(format!("only {} instructions reached", w.instructions())) } else { Verdict::Ok };
     Identity {
-        scheme: IDENTITY_SCHEME,
+        scheme: IDENTITY_SCHEME_8065,
         strategy: StrategyId(s.0),
         calibration: CalibrationId(c.0),
         verdict,

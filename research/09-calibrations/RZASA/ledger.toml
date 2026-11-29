@@ -6,7 +6,7 @@ schema = "ledger/1"
 # regenerate the catalogue with tools/strategy-catalog/gen.py.
 
 [identity]
-key        = "v3-f95bdfb3a1c83572"
+key        = "v4-031951bc721157d9"
 strategy   = "RZASA"
 reference  = "mercury64-mpon-200601b3b2"
 aliases    = ["eecv-RZASA"]
@@ -19,7 +19,7 @@ src        = "images grouped by the EEC-V census, S-EVC (emulator/docs/plans/evi
 image  = "roms/MPON_200601b3b2.bin"
 size   = 262144
 sha256 = "be726e18383b746d2a08b0c761f85d6e1bb995ebe11beae7b136e14f022cd308"
-calibration        = "32ea6d361c19d17c"
+calibration        = "c2d7621e96af6652"
 fingerprint        = "ck@none-reset8bfacb619c4e4d32"
 definition_checked = false
 label  = "FACT"
