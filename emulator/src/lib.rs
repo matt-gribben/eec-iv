@@ -32,6 +32,7 @@ pub mod decode;
 pub mod defs;
 pub mod details;
 pub mod engine;
+pub mod faults;
 pub mod gearbox;
 pub mod health;
 pub mod harness;

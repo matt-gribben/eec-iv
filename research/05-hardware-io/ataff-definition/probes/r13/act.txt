@@ -1,0 +1,25 @@
+# r13 run 4: ACT on the bench + PIP generator (750 rpm); ECT healthy at 633 counts (68 F).
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+run 10
+b 02DF 0069
+label ACT 46 (predicted none)
+q {"cmd":"set_ad","channel":9,"counts":46}
+watch 7 1 1755 0074 007C 00C6 14C8w 0900w
+label ACT 45 (predicted P0112)
+q {"cmd":"set_ad","channel":9,"counts":45}
+watch 7 0.5 1755 0074 007C 00C6 14C8w 0900w
+recs
+label back to 633
+q {"cmd":"set_ad","channel":9,"counts":633}
+watch 2 0.25 1756 0074 007C 00C6 0900w
+label ACT 929 (predicted none)
+q {"cmd":"set_ad","channel":9,"counts":929}
+watch 7 1 1755 0074 007C 00C6 14C8w 0902w
+label ACT 930 (predicted P0113)
+q {"cmd":"set_ad","channel":9,"counts":930}
+watch 7 0.5 1755 0074 007C 00C6 14C8w 0902w
+recs
+b 02DF 0069 00C5

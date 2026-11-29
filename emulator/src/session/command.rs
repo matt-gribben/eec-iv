@@ -152,6 +152,15 @@ pub enum Command {
     /// The codes the strategy has stored, read from its RAM through the ledger's code table
     /// (`Capability::Obd`, EEC-V V4f).
     StoredCodes,
+    /// A wire fault on an analogue input (faults plan F1): a ledger signal or a raw `ad:`/`ext:`
+    /// input, from `at` seconds from now for `for` seconds (until cleared without one).
+    FaultAdd { spec: crate::faults::FaultSpec },
+    /// Clears faults by id, label, target or all.
+    FaultClear { which: crate::faults::Clear },
+    /// The faults, each with where it is in its window, and the codes the module has stored.
+    Faults,
+    /// What can be faulted: the named analogue inputs with their wiring, and the raw inputs.
+    FaultTargets,
     /// A PIP square wave on HSI0 for `rpm`, with `pips_per_rev` pulses per crankshaft
     /// revolution (default: the engine profile's `pips_per_rev`, else [`default_pips_per_rev`]).
     SetPipRpm { rpm: f64, pips_per_rev: Option<u8> },
@@ -335,6 +344,8 @@ impl Command {
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
+            | Command::Faults
+            | Command::FaultTargets
             | Command::ScanLinks
             | Command::ScanState
             | Command::Log
@@ -407,6 +418,28 @@ impl Command {
                 put("channel", (*channel).into());
                 put("counts", (*counts).into());
             }
+            Command::FaultAdd { spec } => {
+                put("target", spec.target.to_string().into());
+                put("kind", spec.kind.name().into());
+                if let crate::faults::FaultKind::Counts(n) = spec.kind {
+                    put("counts", n.into());
+                }
+                if let Some(s) = spec.at_s {
+                    put("at", Value::Num(s));
+                }
+                if let Some(s) = spec.for_s {
+                    put("for", Value::Num(s));
+                }
+                if let Some(l) = &spec.label {
+                    put("label", l.clone().into());
+                }
+            }
+            Command::FaultClear { which } => match which {
+                crate::faults::Clear::Id(id) => put("id", (*id).into()),
+                crate::faults::Clear::Label(l) => put("label", l.clone().into()),
+                crate::faults::Clear::Target(t) => put("target", t.clone().into()),
+                crate::faults::Clear::All => put("all", true.into()),
+            },
             Command::SetHsi { pins } => put("pins", (*pins).into()),
             Command::SetLsi { model } => put("lsi_model", model.name().into()),
             Command::SetTransponder { transponder } => put("transponder", transponder.name().into()),
@@ -589,6 +622,8 @@ impl Command {
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
+            | Command::Faults
+            | Command::FaultTargets
             | Command::Log
             | Command::Phase { .. }
             | Command::ScpFrames { .. }
@@ -601,6 +636,8 @@ impl Command {
             | Command::Key { .. }
             | Command::Run(_)
             | Command::SetAd { .. }
+            | Command::FaultAdd { .. }
+            | Command::FaultClear { .. }
             | Command::SetHsi { .. }
             | Command::SetLsi { .. }
             | Command::SetTransponder { .. }
@@ -669,6 +706,10 @@ impl Command {
                 }
             }
             Command::StoredCodes => "stored_codes",
+            Command::FaultAdd { .. } => "fault_add",
+            Command::FaultClear { .. } => "fault_clear",
+            Command::Faults => "faults",
+            Command::FaultTargets => "fault_targets",
             Command::SetPipRpm { .. } => "set_pip_rpm",
             Command::SetHsiWave { .. } => "set_hsi_wave",
             Command::Inputs => "inputs",

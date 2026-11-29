@@ -1,8 +1,71 @@
 # Fault-injection layer: design report
 
-**Status:** design; not implemented. First written 2026-11-19 at `9a59d46`. Re-baselined 2026-11-22 against main `3452c32`, and extended with engine hardware faults (§1.5), module (ECU component) faults (§1.6) and ignition coil faults (§1.7). The build waits for the ignition switch (branch `ignition-switch`, read at `281e4aa`) and EDIS E4 S7 (branch `edis-e4`, read at `fa401e2`) to merge; §5 gives the order. What has merged since the first text is in §0.1. Evidence (run scripts, probe output) is in [`evidence/faults/`](./evidence/faults/).
+**Status:** design, re-baselined 2026-11-29 against main `a0a89714`; nothing built. First written 2026-11-19 at `9a59d46` for A9L, extended 2026-11-22 at `3452c32` (engine hardware §1.5, module §1.6, ignition coils §1.7). The 2026-11-29 re-baseline follows a review of the plan against the code. It rewrote §0, §2, §4's owner decisions and §5 around the code as it now is (one session layer, the 8065, RUTH), and added RUTH's sensor-fault facts (§1.8). §1.1-§1.7 are the A9L research, kept as written. Evidence (run scripts, probe output) is in [`evidence/faults/`](./evidence/faults/).
 
-Scope: the fault layer (core, session/API, routines, UI) and the four fault families it carries: wiring and pins, outputs and loads, engine hardware (including ignition coils), and module components. The ignition switch and the Xbox controller come in only as interface notes (§2.8). Paths are relative to `/Users/matthew/Development/Personal/EEC-IV-Stuff`. Line numbers are at main `3452c32` unless a branch and hash are given. Labels: **FACT** (with a file:line, a ROM/listing address, or a measured run), **INFERENCE**, **UNKNOWN** (hardware facts only, each with the measurement that would settle it).
+Paths are relative to the repository root (`emulator/…`, `research/…`). Symbols are named rather than line numbers where the code has moved since §1 was written; §1's line numbers are at `3452c32` and are history, not anchors. Labels: **FACT** (with a file, a ROM/listing address or a measured run), **INFERENCE** (with its reasons and what would confirm it), **UNKNOWN** (with the measurement that would settle it).
+
+---
+
+## 0. Summary
+
+**Owner decisions, 2026-11-29.**
+
+- Re-baseline the plan, then build. Faults go ahead of the emissions-test routines (ROADMAP §2 item 5).
+- **A9L and RUTH are both reference ROMs.** Every slice is tested on A9L's KOEO and Continuous Memory codes and on RUTH's OBD-II codes, read as a scan tool reads them.
+- **The gate is `Capability::Faults`**, the name the ledger already reserves (`RESERVED_CAPABILITIES` in `emulator/src/ledger.rs`), with the reserved signal keys `class` and `expect` (`RESERVED_SIGNAL_KEYS`). Each signal's electrical class and what each wire fault reads there are ledger data, labelled. **A missing value refuses the fault**; nothing falls back to a value compiled into Rust.
+
+**Four fault families**, unchanged in substance:
+
+| Family | Examples | Where it acts | Research |
+|---|---|---|---|
+| Wiring and pins | ECT open, TP short to ground, MAF open, PIP missing pulses, VREF drift | input overlay in the core, at the module's read points | §1.1-§1.3, §1.8 |
+| Outputs and loads | fuel-pump relay open, injector driver shorted, idle valve open | load view at the plant's read side | §1.4 |
+| Engine hardware, ignition included | ISC stuck, injector clogged, low compression, misfire, vacuum leak, stuck thermostat, coil open, lead open | plant | §1.5, §1.7 |
+| Module components | ROM/RAM bits, KAM loss, crashes, supply dips, crystal | memory, run loop, power gate, timebase | §1.6 |
+
+**Architecture on today's code** (§2):
+
+1. **One `FaultSet` in `runtime::Runtime`**, beside `inputs`, `power` and `host_patches`. Snapshots clone `Runtime`, so they carry it. Every front end reaches it through `Session::execute`: `eec-bench`, the UI (its `Machine` wraps a `Session`) and routines. There is no second store and no second validator.
+2. **Input overlay in the core**, at the read points both chips share. These are `Periph::ad_sample` (every A/D conversion on the 8061 and 8065) and the external converter's read, `Ext65::expander_inputs` (8065 `ext:` channels: RUTH's MAF, HO2S, VPWR and knock). It works with any plant, no plant, and in every run loop, `BenchHost`'s included, because each loop steps the same `Cpu`.
+3. **Load view** (later slice): what each load receives, read by the plants through a load form of `ledger::Pin::output_on` and the duty readers. It is keyed by `ledger::Pin`, so it covers `hso`, `lso`, `bidi`, `dev`, `dco`, `reg` and port outputs alike. There are no twin HSO rings in `Periph`.
+4. **Plant faults** (later slice): the five fault switches in `ignition::Faults` today (`spark_out_open`, `coil_open`, `wastegate_shut`, `map_open`, `cam_open`) become compiled plant faults, keeping their commands as aliases. The engine-hardware and ignition kinds of §1.5 and §1.7 join them.
+5. **Module overlay** (later slice): forced memory bytes kept out of edits and exports (as `Runtime::host_patches` is), crashes, supply faults through `ModulePower::gate`, and the timebase.
+
+**What the strategy does with a fault** is read separately from "fault present", generically:
+
+- stored codes through `StoredCodes::read` (`Capability::Obd`): A9L's KAM bits and RUTH's records alike;
+- pending and stored codes through the scan tool (`Command::Scan`, modes 07 and 03, `Capability::Scan`) where the ledger's `[scan]` lists them;
+- the phase role `fmem` (A9L `Fmem_flags`, RUTH `ram.sensor_faults`), with bit names from the ledger, never from Rust.
+
+### 0.1 What changed between `3452c32` and `a0a89714` (review of 2026-11-29)
+
+| Change | Where now | What it does to this plan |
+|---|---|---|
+| The UI drives a `Session` | `ui/src/machine/mod.rs` (`Machine { session, .. }`); `engine_command` calls `session.execute` | The old §2.1, §2.4 and §2.6 assumed "the UI does not go through `Session`, so `Machine` keeps its own `FaultSet`". That would now duplicate state against AGENTS.md. Faults live in `Runtime` and the UI gets the commands for free |
+| One stepping loop | `Runtime::advance_with` (`src/runtime.rs`); `BenchHost` still has its own loop over the same `Cpu` | The core read-point overlay is still the right place |
+| EEC-V 8065 | `cpu65.rs`, `bus65.rs`, `periph65.rs`, `companion.rs` | Both chips convert through `Periph::ad_sample`. On an 8065 only `tick_io` → `tick_unpowered` runs, so the window-boundary check lives in `tick_unpowered`. The 8065 reads ports through `window_peek`, a second port read point. Channels 13-15 convert on an 8065 (`ad_wide`) |
+| External converter | `Ext65::converter`, read at `expander_inputs`; `ledger::AnalogIn::{Ad, Ext}` with `max_counts` 1023 or 65535 | RUTH's MAF, HO2S, VPWR and knock never pass `ad_sample`. They are 16-bit words, so "V/VREF × 1023" and "clamp 0..1023" are per pin, not global |
+| `ad_hold` | `Periph::ad_hold`: one channel held at fixed counts (a self-test input grounded on an A/D line) | The overlay applies after the hold. The hold is a real-use jumper, not a fault, so it stays |
+| Ignition switch and power layer | `src/power.rs`: `ModulePower::gate`, `set_brownout_v`, `power_down`; `Periph::tick_unpowered` | M3's dependency is met. `BROWNOUT_V` 8.0 is a compiled, unsourced constant: a supply fault must not lean on it as fact |
+| EDIS E4 and the plant rewrite | `EngineSim::measure` rewritten; per-cylinder ports and injector readers; 38 `defs::` uses in `engine.rs`; HLOS swaps injector sources in `measure` | F3, F6 and FE dependencies are met. §1.5.1's "mean-value, no `defs::`" premise is out of date: FE is re-scoped on the per-cylinder plant |
+| Five fault switches | `ignition::Faults`; `session/helpers.rs` `apply_engine_settings`; routine `fault wastegate-shut|map-open|cam-open|hlos-writes on|off`, `coil A-D open|ok`, `spark-out …` | The routine `fault` keyword exists. The new grammar extends it (§2.5); the old forms stay |
+| OBD-II and the scan tool | `obd.rs`, `scp.rs`, `scan_scp.rs`, `codes.rs`; `Command::Scan`, `Command::StoredCodes`; `Capability::Obd`, `Capability::Scan` | "Module noticed" reads stored codes and scan answers, not A9L's addresses |
+| Capability gates | `CONSUMERS` in `ledger.rs`; lint in `tests/ledger_format.rs` | Every new profile read gets a `CONSUMERS` row under `Capability::Faults` |
+| Renames | `A9lBench` → `harness::BenchPlant`; `A9lReadings` → `engine::DashboardReadings`; `IoMap::a9l()` → `IoMap::from_profile` | The old names in §1 are history |
+| Bench | `COMMANDS` in `bench/src/lib.rs`; the sample count in `bench/tests/bench_a9l.rs` is 65 | New commands bump it |
+| RUTH's ignition stage is in the module | ATAFF `[plant.ignition] stage = "ecu"`; `IgnitionKind` is `Tfi | Edis` | §1.7 and §2.7 have no place for RUTH coil faults yet (F6) |
+
+**Evidence provenance.** The A9L runs in §1 came from a release binary whose commit is UNKNOWN (§1.0). They stay cited as measured, but each is re-run through the fault layer in F1 before a test asserts it, and the plan's text is corrected where a re-run differs.
+
+---
+
+## 1. What faults do: wiring, engine and module truth
+
+The A9L research below is kept as written on 2026-11-22. Its line numbers are at `3452c32`; §0.1 maps the moved code. §1.8 adds RUTH.
+
+### 1.0 A9L measurement record (2026-11-19 and 2026-11-22)
+
+Kept from the 2026-11-22 text. The binary these runs used is of UNKNOWN commit, so F1 re-runs each row through the fault layer before a test asserts it (§0.1).
 
 "Measured" means a run of the release `emulator/target/release/eec-bench` on `research/09-calibrations/GUFB/roms/A9L.bin`. Faults were applied with `set_ad`, `set_pip_rpm`, `set_hsi_wave`, `poke_cal` and `write_ram`, so no code was changed.
 
@@ -11,33 +74,8 @@ Scope: the fault layer (core, session/API, routines, UI) and the four fault fami
 - The 2026-11-22 runs are in `evidence/faults/rebaseline/` (re-runs of the first scripts, the start-up gate, the pass count, EVP), `evidence/faults/engine/` (cylinder balance, `cb*.jsonl`) and `evidence/faults/module/` (P1-P8; `pre.txt` is the common prefix). The ignition coil probes are in `evidence/faults/coils/` (§1.7.6). The binary's mtime is 2026-11-22 02:31; the commit it was built from is UNKNOWN, because another session owns release builds. The probes depend only on ROM behaviour and the 8061 core, which no merge since `9a59d46` changed (INFERENCE). A rebuild from `3452c32` would settle it. P3b and P8 (verifier probes) have scripts but no saved output.
 - The first runs still reproduce on that binary (FACT, re-run): base `11 10 11`; ECT open `51 10 11`; TP ground `63 10 11`; VPWR low `19 10 11`; running ECT open gives Fmem 0x80, monitor 0x0008, KAM 0x7C4 = 0x80 and then `11 10 14 51`; a 0.15 s PIP gap gives KAM 0x7C5 = 0x40.
 
----
 
-## 0. Summary
-
-**Four fault families.**
-
-| Family | Examples | Where it acts | Section |
-|---|---|---|---|
-| Wiring and pins | ECT open, TP short to ground, PIP missing pulses, VREF drift | pin overlay in the core | §1.1-§1.3 |
-| Outputs and loads | fuel-pump relay open, injector driver shorted | load overlay (what each load receives) | §1.4 |
-| Engine hardware | ISC sticky or stuck, injector clogged or leaking, low compression, misfire, vacuum leak, stuck thermostat, weak fuel pump | plant (`PlantFaults`) | §1.5 |
-| Engine hardware: ignition coils | TFI coil, TFI module (heat cut-out), cap, rotor and leads; EDIS-4/6/8 wasted-spark packs | plant: today's primary gate (`coil_open`) and a new per-cylinder burn gate | §1.7 |
-| Module components | bad capacitors, regulator, drivers, ROM/RAM bits, crashes, crystal | their effects at pins, rails, memory and clock; not as circuits | §1.6 |
-
-**Architecture.** One `FaultSet`, owned beside the harness inputs, compiles into four overlays.
-
-1. **Pin overlay (inputs)** inside the core, at the points where the module reads its pins:
-   - the A/D sample (`periph.rs:697`);
-   - the HSI edge path (`set_hsi_pins_at`, `periph.rs:534`);
-   - the external input-port read (`peek_mem`, `bus.rs:186-194`).
-
-   It works the same with the engine plant, the bench plant and no plant, and in every run loop: `harness::run_seconds` (harness.rs:166), `Session::advance` (session.rs:1405), the DCL `Stepper::step_one` (session.rs:936), `BenchHost::run` (routine.rs:980) and the UI's `Machine::run` (ui/src/machine.rs:968). Every loop ends in `Periph::tick` (periph.rs:676) (FACT). On `ignition-switch` (281e4aa), `power::slot` (power.rs:440) wraps all of them and the module-off path ends in `Periph::tick_unpowered` (periph.rs:681), so the overlay must also run there (§2.1).
-2. **Load overlay (outputs)**: what each load actually receives (driver output after an open coil or a shorted driver). Plants read this view instead of the raw latches, HSO records and edge rings. The module itself only sees an output fault if a plant model feeds it back (OCC, FPM, or engine behaviour).
-3. **Plant faults**: things that are not wiring at the module. EDIS coil open and SAW/SPOUT disconnected already exist as `ignition::Faults` (§2.7). Engine hardware faults (§1.5) join them in `PlantFaults`.
-4. **Module overlay**: forced memory bytes (bus), a crash or stopped clock (run loop), a module timebase, and a board limp-home model on the load view (§1.6, §2.3).
-
-**What the strategy does with a fault.** The runs separated three A9L mechanisms, so the UI must show "fault present" separately from "module noticed":
+**What A9L does with a fault.** The runs separated three mechanisms, so "fault present" and "module noticed" are shown apart:
 
 | Mechanism | When | Evidence |
 |---|---|---|
@@ -71,22 +109,6 @@ Scope: the fault layer (core, session/API, routines, UI) and the four fault fami
 | PIP gap 0.06 s | nothing |
 
 Engine and module probes (cylinder balance, ROM and KAM corruption, watchdog, BP as a crystal error) are in §1.5.2 and §1.6.
-
-### 0.1 What has landed since the first text (main `3452c32`)
-
-| Work | Merge | What it gives this plan |
-|---|---|---|
-| EDIS E1-E3 | `f8a02eb` | `ignition.rs` with `Faults { spark_out_open, coil_open }` (ignition.rs:138-145), already wired as engine-setting fault switches (§2.7). HSO and HSI edge rings (`HsoEdgeRing` periph.rs:111-170; `hso_edges` :289, `hsi_edges` :292). N-cylinder geometry (`EngineGeometry`). `engine::IoMap` from the profile (engine.rs:134-170). No `hso_load_records`. VR lost deferred to E5 |
-| Ledger 4a/ext, a9l-def | `5287289`, `8f1fc90`, `f11f35f` | GUFB `[signals]` (ledger.toml:4448-4501, with this plan's names as aliases), `[plant]`/`[plant.inputs]`, `[bench]`, `[self_test]` (`code_table`, `stored_codes`, `vip`), `[phase]` (`fmem`, `vip`). `scalar.fault_thresholds`, `scalar.fault_up_counts`, `scalar.min_pip_period` (ledger.toml:3788-3835). trace-4 §11 (filters) and §12 (OCC limits, fans) |
-| Capability gates | ui-polish `7d3a207` and later | `CONSUMERS` (ledger.rs:114-144) and the gate lint (tests/ledger_format.rs:514, :548, :566-645). `a9l_guard` is gone |
-| Controller C2 | `9051e87` | One shared apply point, `apply_engine_settings` (session.rs:3037). `Machine::engine_command(s, Origin)` logged with emulated `t_s` (ui/src/machine.rs:693-713). The UI keeps `Machine` (controller.md:3-10) |
-| copy-details | `c134783` | Read-only `LookupDetails`/`Undefined` commands; UI shot 46. No effect on fault semantics |
-| EP0 | `56f3ac5` | `defs.rs`, `cycle.rs`, `definitions/`. The plant does not read them yet (no `defs::` use in engine.rs or session.rs), so engine faults act on today's model until EP1 |
-| PATS docs | `3452c32` | eec-v.md §3.7: `Capability::Pats` (planned), the PATS link on HSI4/HSO 0x0F. INFERENCE: a PATS-link fault becomes a profile-pin target, so the target map must stay profile-driven. Not in A9L scope |
-
----
-
-## 1. What faults do: wiring, engine and module truth
 
 ### 1.1 Module input model (shared by all A/D faults)
 
@@ -651,534 +673,234 @@ Today's plant cannot show the two main engine signs of a misfire: λ has no spar
 
 ---
 
+### 1.8 RUTH (ATAFF, EEC-V): sensor wire faults
+
+The source is `research/05-hardware-io/ataff-definition/r13-sensor-faults.md` (R13, 2026-11-29): code reads plus runs, with probes in `probes/r13/`. Everything below is FACT from R13 unless labelled.
+
+| Signal | Fails low | Fails high | Filter | Substitution | `sensor_faults` (R7C) bit |
+|---|---|---|---|---|---|
+| ECT `ad:8` | ≤ 45 counts → P0117 | ≥ 930 → P0118 | 1/8 s timer > 40: pending 5.1 s after the pin leaves range | Engine stopped: ACT. Running: hold, then 2 °F per 6 s to 180 °F; both fan requests; A/C off | 5 |
+| ACT `ad:9` | ≤ 45 → P0112 | ≥ 930 → P0113 | as ECT | Start ECT capped at 100 °F, or hold then 100 °F | 7 |
+| TP `ad:3` (4-sample mean) | ≤ 34 → P0122; 35-99 → P1120 | ≥ 981 → P0123 | counter > 162: 7.0-7.5 s | Learned closed value plus a function of air flow | 2 |
+| MAF `ext:1` (16-bit word) | < 0x12C0 → P0102, only with TP 10 counts above closed | > 0xF500 below 4500 rpm → P0103 | 7.5-8 s | Throttle-angle air from the first bad sample | 3 |
+| VPWR `ext:8` | no code | no code | | Below 5.5 V: throttle air; below 10 V the circuit tests stop (volts INFERENCE) | |
+
+- **The gate.** The checks run only once the engine has run 5 s (R89 bit 1), or during an on-demand self-test, and never while R60 bit 1 is set. With the key on and the engine stopped, none of these codes sets outside the self-test.
+- **Pending → stored.**
+  - A first failure in a power cycle makes the code pending (mode 07).
+  - A failure in any later power cycle stores it (mode 03). A key-off with KAM kept is enough; the boot clears byte 0 bit 6.
+  - Every code here is two-trip.
+  - No lamp: the MIL calibration bit is 0.
+- **Engine-off self-test** (mode 31 81). It reports P0112, P0113, P0117, P0118, P0122, P0123 and P0103, and the range codes P1116, P1124 and P1101. It has no MAF-low check. Its results are not pending or stored.
+- **Open-wire levels.** An open thermistor line reads high: 1023 with a lone pull-up, or about 941 with FTE1's inferred network (INFERENCE). Both are past 930. The 941 figure is 11 counts from the limit, so the ledger's `open` is 941, labelled INFERENCE. TP and MAF open-wire bias is UNKNOWN, so the ledger gives no `open` for them and `tp open` and `maf open` are refused (§2.3). R13 §7 gives the module measurement that settles each.
+- **Not settled (R13 "Still open").**
+  - With MAF held open at 10 % throttle, the engine lean-stalls within 1.4 s, before P0102 can set. The cause is untraced: either the throttle-air path or the plant's air. No fix is made until it is traced.
+  - KOER with these faults was not run.
+  - The intermittent codes P1117, P1112, P1125 and P1100 are gated on P1000 being stored. INFERENCE: they cannot set on this calibration.
+  - The `ext:` word scale (10-bit × 64) is INFERENCE.
+
 ## 2. Software design
 
-### 2.1 Why the faults sit at the core read points
+The rules of AGENTS.md shape every part of this section:
+- no strategy addresses, bit layouts or sensor constants in Rust; they come from the ledger or a definition file;
+- one session layer for every front end;
+- typed errors;
+- faults that a real harness, engine or module could have, never pokes that hide a behaviour.
 
-- The run loops are separate (§0), and the UI does not go through `Session`.
-- Plants rewrite their inputs continuously:
-  - the engine writes every A/D channel every 1 ms (`EngineSim::drive_inputs`, engine.rs:1216);
-  - `A9lBench` writes OCC and port 0x0930 before every instruction (harness.rs:95-116).
+Sections 2.1-2.4 are the F1 build. Sections 2.5-2.9 sketch the later phases at the level each one needs before it is planned in detail.
 
-A fault patched into `ad_inputs` at command time is overwritten within a millisecond. A fault applied at the read points survives any plant and any loop, and costs one bit test per conversion or edge. Faults also have to survive `reset`, which rebuilds the `Cpu` (session.rs:1318), and `key_cycle`, which keeps `states` (harness.rs:129). So the authoritative `FaultSet` lives beside `Inputs`, and a compiled copy is installed in the periph.
+### 2.1 Where faults live and act
 
-**The power layer** (branch `ignition-switch` at 281e4aa). `ModulePower::power_down` (power.rs:325-338) clears RAM outside `kam` and calls `periph.reset()` (:332). `Periph::tick_unpowered` (periph.rs:681) runs `run_hsi_generators`/`run_hsi_schedule` while the module is off. Faults stored in `Periph` and left alone by `reset` therefore survive key-off, as designed. The overlay and the window-boundary check must **also run in `tick_unpowered`**.
+- **The store.** `faults::FaultSet` is a field of `runtime::Runtime`. `Runtime` is what a snapshot clones and what every loop steps, so faults ride snapshots, restores and replays.
+  - Faults survive a reset, a key cycle and a power edge. A load clears them, since a new image is a new module (Q9).
+  - The authoritative copy is the `FaultSet`. A compiled copy is installed into the machine whenever the set changes, after a reset (which rebuilds the `Cpu`) and after a load.
+- **Why the core read points.** Plants rewrite their inputs continuously: the engine writes every A/D channel and converter word each millisecond, and the bench plant writes before every instruction. A fault written into `ad_inputs` or `converter` would be gone within a millisecond. A fault applied where the module reads survives any plant and any loop, and costs one mask test per conversion.
+- **Read points** (F1, both chips):
+  - `Periph::ad_sample(ch)`: today it applies the 8065 `ad_wide` rule, then `ad_hold`, then `ad_inputs`. The overlay comes last: `if self.in_faults.ad_mask >> ch & 1 == 1 { self.in_faults.ad(ch, raw, self.states) } else { raw }`.
+  - `Ext65::expander_inputs`: the converter value the module reads for channel `c` goes through the same overlay (`ext_mask`, a `u32` for channels 0-31) before `LsiModel::inputs` splits it into LSI C:B. `converter` itself is left as the plant wrote it, so "driven" and "seen" stay separate.
+- **Later read points:**
+  - HSI edges: a driven/seen split in `Periph::set_hsi_pins_at`, above its 8065 capture-queue branch, so one change serves both chips;
+  - `cap:` frequency captures (`bus65::Capture`);
+  - input ports: `Bus::peek_mem` on the 8061 and `Bus65::window_peek` on the 8065.
+- **Time.** Fault windows are in session states. `Runtime` gains `clock_base: u64`, and `Session::reset` adds the old machine's states to it before it builds the new `Cpu`. The compiled overlay subtracts the base, so its windows are in `periph.states`. `Session::now_s` keeps its meaning (seconds since the machine was built). The fault commands report session time, and a schedule written "at 5 s" is resolved to absolute states when it is added. Window boundaries are checked in `Periph::tick_unpowered`, which runs on both chips and with the module off; F1's A/D and converter faults need no boundary events, since each conversion reads the window.
 
-### 2.2 Core types: new `emulator/src/faults.rs` (dependency-free, `Clone`, `PartialEq`)
+### 2.2 Core types (`emulator/src/faults.rs`, new)
+
+Only F1's variants are defined in F1; each later phase adds its own, so no enum carries variants that refuse "not built yet".
 
 ```rust
 pub type FaultId = u32;
 
-/// Where a fault is. Named signals resolve through the TargetMap; raw pins need none.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FaultTarget {
-    Signal(String),            // ledger [signals] name or alias: "ect", "tp"/"tps", "pip", "inj3", "spout"/"saw", "fp"/"fp-relay"
-    Ad(u8),                    // "ad:7"
-    Hsi(u8),                   // "hsi:2"
-    Hso(u8),                   // "hso:5"   (output: load overlay)
-    Lso(u8),                   // "lso:3"   (output)
-    Bidi(u8),                  // "bidi:1"  (output)
-    Port { addr: u16, bit: Option<u8> }, // "port:0930" / "port:0930.2" (input) or 092F (output)
-    Rail(Rail),                // "vref" | "vpwr" | "kapwr"
-    Component(Component),      // plant (§1.5, §2.7)
-    Module(ModulePart),        // module components (§1.6)
-}
+/// Where a fault is: a ledger signal by name or alias, or a raw analogue input.
+pub enum FaultTarget { Signal(String), Ad(u8), Ext(u8) }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wire { Signal, Vref, Return }
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Component {
-    Coil(u8), Vr,                // "coil1" = coil A (from 1, like cylinders); TFI has coil1 only. Also "EDIS driver n" (§1.7, §2.7)
-    Isc,                         // "isc"
-    Injector(u8),                // "cyl3 injector": physical cylinder, 1-based; not the HSO wire (Signal("inj3"))
-    Cylinder(u8),                // "cyl5": compression, head gasket
-    Plug(u8), Lead(u8),          // misfire sources; Lead also takes the §1.7 secondary kinds (on EDIS, with its partner)
-    IntakeLeak,                  // "intake-leak"
-    Egr,                         // "egr"
-    Thermostat,                  // "thermostat"
-    Exhaust(u8),                 // "exhaust1": bank restriction
-    ExhaustLeak(u8),             // "exhaust-leak1": bank, before the HEGO
-    Cam,                         // "cam"
-    FuelPump, FuelRegulator, FuelFilter, Battery,
-    Fuel,                        // EP5: octane
-    // Ignition (§1.7)
-    CoilPack,                    // "coil-pack": every coil of an EDIS pack (primary gate)
-    TfiModule,                   // "tfi-module": TFI only
-    EdisModule,                  // "edis-module": EDIS only; failed = no PIP, no IDM (as Vr)
-    CoilWire,                    // "coil-wire": TFI coil-to-cap lead
-    DistributorCap,              // "cap": TFI, all towers
-    CapTower(u8),                // "cap3": TFI, one tower (cylinder number)
-    Rotor,                       // "rotor": TFI
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum ModulePart {
-    Clock,                       // "clock"
-    Rom { bank: u8, addr: u16 }, // "rom:9ff0" (bank 8 default for the 8061; the 8065 needs the bank)
-    Ram { addr: u16 },           // "ram:07c4"; KAM addresses are RAM addresses
-    Kam,                         // "kam": the whole profile KAM range
-    Adc,                         // "adc": all channels
-    AdMux,                       // "admux"
-    Supply,                      // "supply": logic 5 V and reset behaviour
-    Cpu,                         // "cpu"
-}
-pub enum Node { Ad(u8), Vref, Ground, Vbat }
-pub enum CrashKind { IsrDead, BackgroundHang, Halt }
-
-#[derive(Clone, Debug, PartialEq)]
+/// F1's kinds: wiring on analogue inputs.
 pub enum FaultKind {
-    // Wiring (analog and digital inputs)
-    Open { wire: Wire },
-    ShortGround,
-    ShortBattery { volts: f64 },          // default 12.0, clamped at the A/D
-    ShortVref,
-    // Value (in pin volts for named analog signals; counts only for raw ad:N)
-    Stuck,                                // freeze at the value seen when it activates
-    Fixed { volts: f64 },
-    FixedCounts { counts: u16 },          // raw ad:N only
-    Offset { volts: f64 },
-    Gain { factor: f64 },
-    Noise { volts_pp: f64 },              // uniform, per conversion, seeded
-    SeriesResistance { ohms: f64 },       // thermistors; needs the (UNKNOWN) bias resistor
-    Crosstalk { from: Node, coupling: f64 },  // Ad(n): leakage between pins
-    // Frequency and pulse inputs
-    Dropout,                              // no edges; line idles at its bias level
-    StuckLevel { high: bool },
-    MissingPulses { drop: u32, every: u32 },        // drop `drop` of every `every` pulses
-    DropProbability { p: f64 },                     // seeded, per pulse
-    ExtraPulses { every: u32, width_us: f64, delay_us: f64 },
-    FrequencyScale { factor: f64 },       // generator-driven pins only (BP, VSS, bench PIP)
-    DutyShift { fraction: f64 },          // Hsi(n): comparator threshold drift
-    Glitch { rate_hz: f64, width_us: f64 },         // Hsi(n), seeded
-    // Outputs (what the load receives)
-    LoadOpen,                             // no current: load never energised
-    DriverShorted,                        // load always energised
-    DriverWeak { on_delay_us: f64, off_delay_us: f64 },
-    // Rails
-    RailVolts { volts: f64 },             // VREF drift
-    Ripple { volts_pp: f64, hz: f64 },    // Rail(Vref|Vpwr)
-    Collapse,                             // Rail(Vref): module off, through the power gate
-    Dip { volts: f64, ms: f64 },          // Rail(Vpwr|Kapwr)
-    // Plant components (§1.5)
-    ComponentFailed,                      // coil open, VR lost, pump dead, injector stuck shut
-    Flow { factor: f64 },                 // injector clogged (< 1 only), weak pump
-    StuckAt { pos: f64 },                 // 0..1: ISC, EGR, thermostat, injector (1 = open)
-    Sticky { deadband: f64, slip: f64, tau_s: f64 },  // slip ≥ deadband; slip = 0 means backlash only
-    FlowGain { factor: f64, offset: f64 },            // carboned ISC
-    Leak { amount: f64 },                 // g/s (injector), mm² (intake), share (exhaust leak)
-    DeadTime { extra_us: f64 },
-    Atomisation { loss: f64 },            // 0..1 unburned share for that cylinder
-    Compression { factor: f64 },          // 0..1 (FE); > 1 allowed from EP5 (carbon)
-    Misfire { p: f64, load_slope: f64 },  // per event, seeded
-    Restriction { kpa_at_ref: f64 },      // exhaust, fuel filter
-    CamOffset { teeth: i8 },
-    Pressure { kpa: f64 },                // fuel regulator
-    // Ignition (§1.7); ComponentFailed is the primary gate
-    TfiModuleFailed { pip_too: bool },    // false: spark only; true: PIP dropout too (F1 overlay)
-    SecondaryOpen { gap_kv: Option<f64> }, // burn gate; None never bridges (FE), Some bridges at V_req + gap_kv (EP4)
-    Breakdown { kv_limit: f64, spread_kv: f64, temp_slope_kv_per_c: f64, damp_kv: f64 }, // EP4
-    WeakSpark { energy_factor: f64 },     // 0..1; EP4
-    PrimaryShort { r_ohms: f64 },         // against the plant's primary R (UNKNOWN default, Q25); EP4
-    Crossfire { to_cyl: u8, p: f64 },     // CapTower only; EP4
-    // Module (§1.6)
-    BrownoutAt { volts: f64 },            // Module(Supply): overrides power.rs brownout_v
-    ClockScale { factor: f64 },           // Module(Clock)
-    ClockStop,                            // Module(Clock)
-    ByteXor { mask: u8 },                 // Module(Rom|Ram): for Ram, a one-off flip at install
-    BitStuck { bit: u8, level: bool },    // Module(Rom|Ram|AdMux)
-    Corrupt { p_bit: f64 },               // Module(Kam): at each power-off edge, seeded
-    LossOnDip { below_v: f64 },           // Module(Kam): needs a KAPWR model
-    Crash { kind: CrashKind },            // Module(Cpu)
+    Open,                 // the signal wire open: the input reads its open level (ledger data)
+    ShortGround,          // the signal shorted to signal return
+    ShortVref,            // the signal shorted to the 5 V reference
+    Counts(u16),          // held at a raw count (raw targets, or a named one by its counts)
 }
 
-/// When it acts. Times are on the session clock (machine states since load; it does not
-/// restart on reset), so a schedule survives reset and key cycle.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Schedule {
-    pub from: u64,
-    pub until: Option<u64>,
-    pub pattern: Pattern,
-}
-#[derive(Clone, Debug, PartialEq)]
-pub enum Pattern {
-    Continuous,
-    Periodic { on: u64, off: u64 },               // states
-    Random { slot: u64, p_on: f64 },              // each slot on with p_on, from the seed
-    RpmBand { lo: f64, hi: f64, slot: u64, p_on: f64 },  // cracked joint: active in an RPM band
-    Burst { mean_on: u64, mean_off: u64 },        // seeded
-    Thermal { on_above_c: f64, off_below_c: f64, source: HeatSource }, // §1.7: component targets on the engine plant only
-}
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum HeatSource { Coolant, UnderHood }        // UnderHood: the module temperature model (§2.3)
+pub struct Schedule { pub from: u64, pub until: Option<u64> }   // session states
 
-#[derive(Clone, Debug, PartialEq)]
 pub struct Fault {
-    pub id: FaultId,
-    pub target: FaultTarget,
-    pub kind: FaultKind,
-    pub schedule: Schedule,
-    pub seed: u64,          // always explicit in the log; default = id
-    pub label: Option<String>,
-    pub origin: Origin,     // Command | Routine(run id) | Ui | Pad: routines clear their own
+    pub id: FaultId, pub target: FaultTarget, pub kind: FaultKind, pub schedule: Schedule,
+    pub label: Option<String>, pub origin: Origin,   // Command | Routine(run) | Ui
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
 pub struct FaultSet { faults: Vec<Fault>, next_id: FaultId }
 
+pub enum FaultError {
+    NoSignals,                                 // named target, no ledger [signals]
+    UnknownTarget { name: String, nearest: Option<String> },
+    NotAnInput { name: String, pin: String },  // F1: ad: and ext: only
+    NoClass { name: String },                  // the signal has no `class` (Capability::Faults)
+    NoLevel { name: String, kind: &'static str }, // e.g. `open` with no open level in the ledger
+    NoConverter { pin: String },               // ext: on a machine without the expander
+    OutOfRange { what: &'static str, value: f64, max: f64 },
+    InThePast { from_s: f64, now_s: f64 },
+    TooMany { limit: usize },                  // 64
+    NoSuchFault(FaultId),
+}
+
 impl FaultSet {
-    pub fn add(&mut self, map: &TargetMap, spec: FaultSpec, now: u64, plant: PlantKind) -> Result<&Fault, String>;
-    pub fn clear(&mut self, which: Clear) -> Vec<FaultId>;      // id | label | target | all | origin
-    pub fn compile(&self, map: &TargetMap, clock_base: u64) -> Compiled;
-    pub fn status(&self, map: &TargetMap, now: u64) -> Vec<FaultStatus>;  // pending/active/expired
+    pub fn add(&mut self, map: &TargetMap, spec: FaultSpec, now: u64) -> Result<FaultId, FaultError>;
+    pub fn clear(&mut self, which: &Clear) -> Vec<FaultId>;      // id | label | target | origin | all
+    pub fn compile(&self, map: &TargetMap, clock_base: u64) -> InputFaults;
+    pub fn status(&self, map: &TargetMap, now: u64) -> Vec<FaultStatus>;  // pending | active | expired
 }
 
-pub struct Compiled { pub pins: PinFaults, pub loads: LoadFaults, pub plant: PlantFaults, pub module: ModuleFaults }
-
-/// One shared spec parser for the session, routines and the UI ("ect open for 2").
-pub fn parse_spec(text: &str) -> Result<FaultSpec, String>;
-
-/// One shared apply point (the controller C2 pattern, §2.4): checks every value before writing any.
-pub fn apply(set: &mut FaultSet, map: &TargetMap, spec: FaultSpec, now: u64, plant: PlantKind) -> Result<FaultId, String>;
+/// One spec parser for the session, routines and the UI: "ect open for 2", "ext:1 counts 0".
+pub fn parse_spec(text: &str) -> Result<FaultSpec, FaultError>;
 ```
 
-Reconciled names: `Flow{factor}` is **< 1 only** for injectors (clogged); a leak flows with no pulse and is `Leak`. A plug lead is the existing `Lead(n)` for both the misfire and the §1.7 secondary kinds. `Misfire` stays the cause-free kind; the §1.7 kinds model the physical cause.
+- **One validator.** `FaultSet::add` checks every value before writing any (the `apply_engine_settings` pattern). `Session` calls it for `FaultAdd`; routines and the UI reach it only through the session.
+- **Errors** are `FaultError`, shown through `Display` at the session boundary, as other typed errors are.
+- **`Stuck` moves to F3.** Freezing an input at the count it had when the fault began needs a capture at the window's start, and that is the window-boundary event F3 builds for HSI edges. Its captured count will be runtime state kept per fault id across reinstalls.
+- **The overlay is a pure function of time.** `faults::Forces` holds `(channel, from, until, counts)` per converter, the latest added winning, with a channel mask so an unfaulted conversion costs one test. `Periph::ad_faults` is read in `ad_sample`. `Ext65::ext_faults` is read in `expander_inputs`, timed by the peripherals' states that `Ext65::tick` records, so a converter fault shows at the next expander refresh, as a real converter's value would.
 
-`Pattern::Thermal` is not a pure function of states, so it does not fit the periph `Window` (§2.3). It is refused on pin, load and module targets. On a component target the plant evaluates it each 1 ms step, with the hysteresis latch in the plant's `FaultRuntime` entry (`Clone` state), so snapshot and replay stay exact. The first text's Component examples `"inj3-flow"`, `"vacuum-leak"` and `"thermostat stuck"` become `cyl3 injector flow`, `intake-leak` and `thermostat stuck` (`StuckAt` on `Component(Thermostat)`).
+### 2.3 The target map: ledger data under `Capability::Faults`
 
-**Target map.** There is already an `engine::IoMap` (engine.rs:134-170, `IoMap::a9l()` at :158) with five fields (`pip_hsi`, `idm_hsi`, `spark_hso`, `inj_hso`, `inj_bank`). Its Debug is the golden `tests/data/a9l-config.txt` (tests/ledger_gufb.rs:94-123), and E4 D3 forbids new fields in `EngineConfig`, `IoMap` and `A9lReadings`. So the fault map is a separate type, **`faults::TargetMap`**, built from data, not Rust constants:
+`faults::TargetMap::from_ledger(&StrategyLedger, &Cpu)` is built at load. Its targets are:
 
-- names, pins and aliases: `StrategyLedger.signals` (ledger `[signals]`, ledger.toml:4448-4501; `Signal` ledger.rs:503, parsed at :1304), with `ledger::Pin` (ledger.rs:191: Ad/Hsi/Hso/Lso/Bidi/PortIn/PortOut) in place of a new `Pin` enum. Rails are a separate `Rail` enum, since the ledger has no rail pins;
-- plant-driven masks: `EngineProfile.driven_ad`/`driven_hsi`;
-- spark channel: `[plant.ignition] output` (ledger.toml:4555-4556; E4 S6);
-- injectors and banks: `EngineProfile.inj_hso`/`inj_bank`, plus `injector_cylinders` after E4;
-- ISC, AM, EVR: `EngineProfile` `Pin`s after E4 S6 (`isc` lso or hso; `am1`/`am2` lso, bidi or port_out);
-- bench lines: `BenchProfile`; STI/STO: `SelfTestProfile` (E4 F10 makes STO an `lso` or `hso` `Pin`);
-- coils: `IgnitionKind::coils()` (ignition.rs:1045); cylinders: the engine geometry.
+- every `[signals]` entry whose pin is an analogue input (`ledger::AnalogIn::of(pin)`: `ad:` or `ext:`), with its aliases;
+- raw `ad:0`-`ad:15` on every machine, and `ext:0`-`ext:31` on a machine with the expander.
 
-**Electrical class and open bias** (thermistor, ratiometric 3-wire, absolute with divider and VCAL, HEGO inverted, switch on A/D, frequency, pulse, load) are **new ledger data**, as per-signal keys or a `[faults]` section, each with a label. They need a gate: either a new `Capability::Faults`, or named targets under `labels` and code expectations under `self_test` (owner decision, §4). Either way every profile read gets a `CONSUMERS` row (ledger.rs:114-144) and a gate comment, checked by `consumers_match_the_gate_sites` and `every_profile_read_is_a_listed_consumer` (tests/ledger_format.rs:514, :548). "A9L, else generic" becomes "a ledger with signals, else raw `ad:N`/`hsi:N`/… and module targets only". Once PATS profiles exist, a PATS-link fault is a profile-pin target like any other.
+Raw targets need no ledger and take only `Counts` and `Stuck`. With no ledger, only raw targets exist; the error says so (AGENTS.md: ledgers are overlays, not gates).
+
+A named target's wire faults need two pieces of signal data, under the reserved key `class` (F0 unreserves it, gated on `Capability::Faults`):
+
+```toml
+# Proposed shape; F0 settles the exact keys with the ledger-format lint.
+ect = { pin = "ad:8", …, class = { v = "thermistor", label = "FACT", src = "…" },
+        open = { v = 1023, label = "INFERENCE", src = "pull-up to VREF inside the module; …" } }
+maf = { pin = "ext:1", …, class = { v = "absolute", label = "…", src = "…" },
+        ground = { v = …, label = "…", src = "…" }, open = { v = …, label = "UNKNOWN", … } }
+```
+
+- **`class`** says how the input relates to the 5 V reference:
+  - `thermistor` (pulled up to VREF): a short to ground reads 0 and a short to VREF reads full scale, from the converter's own range (`AnalogIn::max_counts`);
+  - `ratiometric` (3-wire on VREF): the same two shorts;
+  - `absolute` (MAF, VPWR on a divider, HO2S): no short level follows from the class. Each needs its own labelled count.
+- **`open`, `ground`, `vref`** are what the module's converter reads for that wire fault, in the pin's own counts, each with a label and source. They are needed only where the class does not decide them, and always for `open`, because an open wire's level is the module's input bias: UNKNOWN for most classes (§1.1, Q2) and a pull-up fact for thermistors.
+- **A fault with no level refuses** with `FaultError::NoLevel`, naming the key to add. A level labelled UNKNOWN is refused too unless the command names a count (`ect counts 1023`). The fault is then raw-count, and its status says so.
+- **`expect`** (the other reserved key) stays reserved until F2. Then it lists what the strategy does, with labels (codes, substitution and the gate, as §1.3 and §1.8 tabulate), and is shown by `fault_targets` and used by routines' `expect` lines. It is optional, and reading it never changes the fault.
+- **Consumers.** `Capability::Faults` has the sites "session fault_add" and "session fault_targets"; the `faults` answer's stored codes add "session faults" to `Capability::Obd`. Each site carries its gate comment, checked by `consumers_match_the_gate_sites`.
+
+### 2.4 Session and bench commands
+
+New `session::Command` variants, with `to_value`, `changes_state`, `name` and dispatch:
 
 ```rust
-pub struct TargetDef {
-    pub name: String, pub aliases: Vec<String>,
-    pub pin: ledger::Pin, pub class: Class, pub src: String,   // from the ledger entry
-    pub expect: Vec<Expect>,                                   // §1.3 rows, labelled
-}
-pub enum Class {
-    Thermistor, Ratiometric3Wire, Absolute { volts_per_count: f64, vcal_scaled: bool },
-    Hego { inverted: bool }, SwitchAd, Frequency { vref_powered: bool }, Pulse,
-    LowSideLoad { occ: bool }, HsoLoad, Internal,
-}
-pub struct TargetMap { pub targets: Vec<TargetDef>, pub vref: f64, pub open_bias_v: ClassBias,
-                       pub cylinders: u8, pub coils: u8 }
-impl TargetMap { pub fn from_profile(ledger: &StrategyLedger, prof: &EngineProfile) -> TargetMap; pub fn raw() -> TargetMap }
+FaultAdd { spec: FaultSpec },   // {"cmd":"fault_add","target":"ect","kind":"open","at":5,"for":20,"label":"x"} or {"spec":"ect open for 20"}
+FaultClear { which: Clear },    // {"id":3} | {"label":"x"} | {"target":"ect"} | {"all":true}
+Faults,                         // read-only: each fault with status and what the module shows
+FaultTargets,                   // read-only: the target map, classes, levels with labels, expectations
 ```
 
-**From volts to counts.** Each named analog fault is evaluated in pin volts and passed through the class transfer:
+- **Logging.** `FaultAdd` and `FaultClear` change state and are logged as given. The session is deterministic, so a replay resolves "at 5" to the same absolute window. The answer to `fault_add` carries the resolved window (`from_s`, `until_s`, session seconds) and the id.
+- **`faults` answer.** For each fault: `target`, its `pin`, `kind`, the count it forces and the label of that count, the schedule in session seconds, and `status`. A separate `module` object reads the strategy:
+  - `stored`: `StoredCodes::read`, when the ledger has `Capability::Obd`;
+  - `fmem`: the phase `fmem` byte, with bit names when the ledger gives them.
 
-- linear: counts = V/VREF × 1023;
-- HEGO: `engine::ego_counts` (engine.rs:200-203; inverted: 1367 − 1137 V, clamped 0-1000), with `ego_inverted` from `[plant.inputs]` (ledger.toml:4553);
-- VPWR: `[plant.inputs] vpwr_volts_per_count` 0.02737 (ledger.toml:4548).
+  Pending codes are not in this answer. They are read the way a tool reads them, with `scan` mode 07, which a routine or the user sends.
+- **Bench.** `bench/src/lib.rs` `COMMANDS` gets the four entries with their field tables, so `help` documents them. `parse_command` gets the arms, with unknown-field suggestions. The sample count in `bench/tests/bench_a9l.rs` goes up from 65.
+- **The UI.** `Machine` forwards these commands to its session like `engine_command`, logged with the command's origin. Nothing in the UI validates or stores faults.
 
-The result is clamped to 0..1023. Raw `ad:N` targets take counts directly.
+### 2.5 Routines (F2)
 
-**Spec examples** (one grammar for the session, routines and the UI): `ect open for 2`, `tp short-ground`, `isc stuck 0.2`, `isc sticky 0.03 slip 0.06`, `cyl3 injector flow 0.5`, `cyl3 injector leak 0.3`, `cyl3 injector deadtime 300`, `cyl5 compression 0.4`, `cyl2 misfire 0.1 load 0.3`, `intake-leak 4`, `egr stuck open`, `exhaust1 restricted 20`, `exhaust-leak1 0.1`, `thermostat stuck 0`, `cam 1`, `fuel-pump flow 0.7`, `vref ripple 0.2V 120Hz`, `rom:9ff0 xor 01`, `ram:0400 bit 3 stuck 1`, `kam corrupt 0.001`, `cpu crash isr-dead`, `clock x0.8`, `act crosstalk vref 0.5`, `pip duty +0.1`, `coil1 open`, `coil-pack failed`, `lead3 open`, `coil-wire open`, `tfi-module failed pip-too`, `tfi-module failed when hot 95..85`, `coil2 breakdown kv 18 spread 2 temp 0.05`, `coil1 weak 0.4`.
-
-### 2.3 Periph and bus changes (pin, load and module overlays)
-
-```rust
-// periph.rs
-#[derive(Clone, Default)]
-pub struct PinFaults {
-    pub ad_mask: u16,
-    pub ad: [AdChain; 16],        // small Vec of (Window, AdOp) per channel
-    pub ad_module: Option<AdModule>,  // Adc gain/offset, AdMux, Ripple (§1.6)
-    pub hsi_mask: u8,
-    pub hsi: [HsiFault; 8],
-}
-#[derive(Clone)]
-pub enum AdOp {
-    Force(u16), Affine { mul_q16: i32, add: i32 }, Noise { amp: u16, seed: u64 },
-    Hold { captured: Option<u16> }, Thermistor { series_ohms: f64, bias_ohms: f64 },
-    Crosstalk { from: NodeSrc, coupling_q16: i32 },
-}
-#[derive(Clone, Copy)]
-pub struct Window { start: u64, end: u64, period: u64, on: u64, slot: u64, p_on_q32: u32, seed: u64 }
-impl Window { #[inline] pub fn active(&self, s: u64) -> bool { /* pure function of s */ } }
-
-#[derive(Clone, Default)]
-pub struct HsiFault { win: Window, force: Option<bool>, drop: DropRule, extra: Option<ExtraRule>,
-                      duty_shift_q16: i32, glitch: Option<GlitchRule>,
-                      freq_scale_q16: u32, pulse_n: u64, suppressing: bool }
-
-#[derive(Clone, Default)]
-pub struct LoadFaults { pub hso_open: u16, pub hso_on: u16, pub hso_delay: [(u32, u32); 16],
-                        pub lso_open: u8, pub lso_on: u8,
-                        pub bidi_open: u8, pub bidi_on: u8, pub ext: Vec<(u16, u8 /*open*/, u8 /*on*/)>,
-                        pub windows: Vec<(Window, LoadBit)>, pub los: Option<BoardLos> }
-```
-
-Integration points (main `3452c32`):
-
-| Where | Change |
-|---|---|
-| `Periph` struct (periph.rs:205) | Add `pin_faults`, `load_faults`, `hsi_driven: u8`, and load-side twins of **all three** module-side views the plants read: `hso_load_records: [HsoPinRecord; 10]` (beside `hso_records`), `hso_load_edges: [HsoEdgeRing; 10]` (beside `hso_edges`, :289; the spark decode reads edges, engine.rs:970, and E4 D11/D12 read the rate and an edge cursor) and `hso_load_pins: u16` (beside `hso_pins`; E4 D11's fallback) |
-| A/D sample (periph.rs:694-697) | In order: mux fault (choose the channel); `ad_inputs`; the per-channel chain; `Crosstalk` (reads the other channel's driven value); module `Adc` gain and offset; `Ripple` on absolute-class channels; clamp 0..1023. With no fault: `let raw = self.ad_inputs[ch] & 0x3FF; self.ad_result = if ch >= 13 { 0 } else if self.pin_faults.ad_mask >> ch & 1 == 1 { self.pin_faults.ad_apply(ch, raw, self.states) } else { raw };`. Noise = `splitmix64(seed ^ ch << 56 ^ states)`, so it is a pure function of time and seed, never of call cadence |
-| HSI: `hsi_pins` (:522), `set_hsi_pins` (:527), `set_hsi_pins_at` (:534), `timer_at` (:635), `run_hsi_schedule` (:640), `run_hsi_generators` (:655) | Split pin levels into **driven** (what the harness, plant schedule and generators set) and **seen** (after faults). `set_hsi_pins_at(new_driven, t)`: driven := new; seen := overlay(driven, edges, states); `changed = self.hsi_pins ^ seen`; the rest as today. Generators and the schedule toggle `hsi_driven`, not `hsi_pins`, and apply `freq_scale` to `half` while the window is active. Missing pulse: on a driven rising edge the rule says drop, so `suppressing = true` holds the seen bit until the driven falling edge (no polarity inversion). Extra pulse and `Glitch`: push `(at+delay, lvl)`, `(at+delay+w, !lvl)` into `hsi_schedule`, marked as fault edges that skip the counters. `DutyShift` moves both seen edges. Clearing a fault recomputes seen from driven: at most one edge, timed now. `set_hsi_pins_at` now also pushes into `hsi_edges` (:540-543): it records **seen** edges, the module-side rate (INFERENCE; decide in F1). Neither `ignition-switch` nor E4 changes `tick` or `set_hsi_pins_at` (FACT, `git diff main...ignition-switch`; ignition-switch D18: "no capture flag on `set_hsi_pins_at`"), so faults is the first to change them |
-| `hsi_pins()` callers | Keep it as "seen" (SFR 0x0B and the captures). Add `hsi_driven()`. **Callers that merge levels switch to `hsi_driven()`**: session.rs:2942-2943 (`apply_inputs`) and ui/src/machine.rs:818-819. Other readers: session.rs:1501, :1554 (`inputs`) and UI tests |
-| HSO pins (`set_hso_pin`, periph.rs:758; pushes `hso_edges` at :766, :772) | After the module record, update `hso_load_records[ch]`, `hso_load_edges[ch]` and `hso_load_pins` with `high_load = (high && !open) \|\| on`, delayed by `DriverWeak`. Open: no pulses reach the plant. Shorted: a constant high from activation |
-| LSO / BIDI / ext outputs | A load-view form of `Pin::output_on(lso, bidi, bus)` (ledger.rs:261-268): `p.load_output_on(pin, bus)` = `(latch & !open) \| on` for active windows. One seam then covers the bench (harness.rs:112; ledger.rs:607, :613), FPM and E4 S7's AM read (`prof.am1.output_on(...)`). The latch and SFR readback stay as commanded (periph.rs:421-438) |
-| Input ports (`peek_mem`, bus.rs:186-194; `set_input_port` :196; `input_ports` :34) | Overlay `(v & !force_mask) \| force_val` for faulted registered ports (FPM `port:0930.2`). `Bus` gets `pub port_faults: Vec<(u16, u8, u8, Window)>` |
-| `Periph::reset` (periph.rs:367) | Leaves `pin_faults` and `load_faults` alone: the wiring is outside the chip, like generators |
-| `tick` (periph.rs:676); `tick_unpowered` (branch periph.rs:681) | Window-boundary check (below), in both |
-
-**Window boundaries must fire on time, not only on edges.** HSI seen levels and the load records are otherwise recomputed only when a driven or module edge arrives, so these would never take effect on time: `fault sti short-ground at 5` on a static pin; a stuck level on a stopped PIP; `DriverShorted` on an idle injector; `LoadOpen` starting mid-pulse. So `PinFaults`/`LoadFaults` keep `next_boundary: u64`, the earliest start, end or on/off change of any window. `tick` and `tick_unpowered` check `self.states >= next_boundary`, then:
-
-- re-evaluate the seen HSI levels through `set_hsi_pins_at` with `timer_at(boundary)`, so the capture is tagged at the boundary;
-- re-evaluate the load pins (`set_hso_pin`-style load update at `boundary`);
-- recompute the next boundary.
-
-`Random`, `RpmBand` and `Burst` patterns have a boundary at every slot. This costs one compare per tick.
-
-**Runtime state survives reinstall.** `Hold.captured`, the HSI `pulse_n` and `suppressing`, the extra-pulse phase and the misfire and glitch RNG positions are state, not configuration. They live in a `FaultRuntime` map keyed by fault id inside `Periph` (and inside the plant for plant faults). `install(compiled)` replaces the configuration and keeps the runtime entries whose id is still present; it drops the rest. A reinstall (`fault_add`, `set_plant`, a power edge) therefore does not re-capture a stuck value or emit a spurious edge mid-pulse. After `reset`, the `Periph` is new and the runtime starts empty: a stuck value re-captures at the first conversion. That is the physical meaning of "frozen sensor" after a power-on reset, so it is accepted.
-
-**Plants read the load view.** The simplest seam (INFERENCE): plant readers call `p.load_hso(ch)` (record, edges, pin) and `p.load_output_on(pin, bus)`, accessors that return the module view when no fault is installed. F3 then edits only those accessors and their call sites.
-
-- `EngineSim::measure` (engine.rs:964): spark `SparkOut { record, edges }` (:970), injectors (:984-1000, record read :986), `self.bidi = p.bidir_out` (:1004), `lso_account` (:1022; called at :1006 and in `update` :1264-1266). **E4 S7 rewrites `measure`**: ISC from `hso_edges[ch].rate(now, 50 ms)` with a `hso_pins` fallback, bank-fire fuel from edge-ring cursors, AM via `Pin::output_on`. F3 follows that version.
-- `attach` (engine.rs:774; `ignition.attach(&hso_records[..])` at :790, :831) seeds from the load view. Ignition-switch S3 splits off `sync_counters`, and `power_on(cpu)` re-syncs.
-- `A9lBench::update` (harness.rs:95-116; masks with `occ_outputs` :64, reads `fpm_follows.output_on(..)` :112; ledger twins ledger.rs:594-615) reads the load view. An open coil then produces no OCC step, giving the KOEO 8x code, and a dead pump gives FPM 0 (96).
-
-**Plant faults.**
-
-```rust
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PlantFaults {
-    pub coil_open: u8, pub spark_out_open: bool, pub vr_lost: bool, pub pip_no_signature: bool,
-    pub isc: Option<IscFault>,                 // StuckAt / Sticky / FlowGain
-    pub cyl: Vec<CylFault>,                    // per physical cylinder: flow, leak, dead time, atomisation, compression, misfire
-    pub ign: IgnFaults,                        // §1.7: burn gate, thermal cut-outs (below)
-    pub intake_leak: f64, pub egr: Option<f64>, pub thermostat: Option<f64>,
-    pub exhaust: Vec<ExhaustFault>, pub cam_offset: i8,
-    pub fuel: Option<FuelSupplyFault>, pub battery: Option<BatteryFault>,
-    pub windows: Vec<(Window, ComponentBit)>,
-}
-// harness.rs InputModel gains (defaulted, as ignition-switch S1 adds set_supply, vpwr, …):
-fn set_plant_faults(&mut self, _f: &PlantFaults) {}
-```
-
-- `EngineSim` stores a copy and evaluates the windows at each 1 ms step (`step`, engine.rs:876).
-- `ignition::Faults` (`ctl.faults`) is fed from `coil_open` and `spark_out_open` according to the §2.7 decision.
-- `pip_no_signature` maps onto the existing `ctl.signature_pip` path (field engine.rs:534, read :922). It is an input to the scheduler; `ctl` is not overwritten, so clearing restores it.
-- A component fault with no engine plant is refused at `add` ("coil2 needs the engine plant"). Ignition targets are also checked against the ignition kind: `TfiModule`, `CoilWire`, `DistributorCap`, `CapTower` and `Rotor` only on TFI; `CoilPack` and `EdisModule` only on EDIS; `Coil(n)` up to `IgnitionKind::coils()` (ignition.rs:1045); `Lead(n)` and `CapTower(n)` up to the cylinder count. A change of ignition kind that leaves a fault without its part reports it as inactive, as `coil_open` bits do today (ignition.rs:141-143).
-- `set_plant_faults` is pushed at the same sites where ignition-switch D19 pushes `Supply`: session `plant`, UI `after_swap`, machine rebuilds.
-
-**Ignition plant changes (§1.7).**
-
-```rust
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct IgnFaults {
-    pub per_coil: Vec<CoilState>,        // energy factor, breakdown parameters, primary R (EP4)
-    pub per_cyl: Vec<CylIgnState>,       // lead, cap tower: burn inhibit, gap_kv, breakdown
-    pub all_cyl: Option<CylIgnState>,    // coil wire, cap, rotor (TFI): every cylinder
-    pub reverse_polarity: Vec<bool>,     // per cylinder, from the pack wiring (UNKNOWN default, Q29)
-    pub thermal: Vec<(FaultId, ThermalRule)>, // Pattern::Thermal, evaluated in the plant
-}
-```
-
-1. **Primary gate.** Unchanged code (ignition.rs:388, :893). `Coil(n)` counts from 1 and sets mask bit n − 1 (coil A = bit 0). `PlantFaults.coil_open` is compiled from `Coil(n)` and `CoilPack` `ComponentFailed`, and from `TfiModule` `TfiModuleFailed` (bit 0). It reaches `ctl.faults` as §2.7 decides; under option (a) the engine setting's `coil_open` is an alias that adds or clears these faults. `pip_too` also installs a PIP `Dropout` in the pin overlay (F1). `EdisModule` failed writes `vr_lost`.
-2. **Burn gate.** One gate per cylinder event, decided in `EngineSim::apply_ignition` (engine.rs:934) for each `SparkEvent` from `s.cyl`, `s.partner` and `s.coil`. `Misfire` (§1.5.3) and the §1.7 secondary kinds feed it. A non-burning event keeps its IDM edges (they were already scheduled), is not stamped as burned, and adds to a new counter `burn_misses[cyl]`. On EDIS a series fault on the lead of `s.cyl` or of `s.partner` stops the event.
-   - FE: hard kinds only (`SecondaryOpen{gap_kv: None}`, `ComponentFailed` on a lead, tower, wire, cap or rotor), so no RNG draw.
-   - EP4: the voltage test. V_avail = V_nom × √energy_factor × f(vbat, dwell), capped at kv_limit − temp_slope × (T − 20) − damp_kv × humidity. V_req = V_p(p_spark, gap) × (reverse ? `reverse_polarity_factor` : 1) + gap_kv + V_waste (the partner plug at exhaust pressure). It burns if V_req ≤ V_avail; with a spread, with probability 1 − Φ((V_req − V_avail)/σ), drawn from `splitmix64(seed ^ event k)`. p_spark is the cycle.rs pressure at the spark angle. The V_p form is INFERENCE (Paschen-like); its constants are UNKNOWN (Q30).
-3. **Per-event torque accounting.** The burn record holds the outcome of each cylinder's latest *expected* event, taken from the crank. An expected event with no `SparkEvent` by its TDC (primary gate, SPOUT lost) counts as a miss, as does a burn-gate miss. Torque uses Σ burn_i in place of `fired` (:1127). This is the `burn_i` of §1.5.3. With no fault installed the legacy freshness count stays on that branch (§1.5.5).
-4. **Exhaust O₂ term.** Per bank, m_b = burn misses ÷ expected events over the last cycle. It acts on the exhaust-side λ, beside the thermactor term (:1096-1099), not on `s.lambda`, which feeds torque: `lambda_exh = l / (1 − w·m_b)` (unburnt charge reads as excess air), with the divisor clamped at 0.25 and the result capped at λ 4 like the existing cap (:1083), so every cylinder dead (m_b = 1, w = 1, as in test 63) reads full lean and never divides by zero. w ∈ [0, 1] is UNKNOWN (Q35): a hot zirconia sensor partly re-equilibrates HC and O₂ on its electrode. With m_b = 0 the branch is skipped, so no-fault numbers do not move. It also applies to today's `coil_open` misses, so the coil-open λ figures (`e8_free`, `edis_a9l` λ assertions) will move (§3).
-5. **Module temperature** for `HeatSource::UnderHood`: T_mod = ambient + k × (ECT − ambient) + run_heat, first order with τ about 5 min, scaled by `warmup_rate`. The form is INFERENCE; real TFI and EDIS module temperatures are UNKNOWN (Q33). `Coolant` uses ECT directly.
-
-**Module overlay (§1.6).**
-
-- **Memory faults** (bus.rs). `Bus` gains `mem_faults: Vec<MemForce { addr, and: u8, or: u8, xor: u8, orig: u8 }>` and a `mem_fault_any: bool` guard.
-  - ROM (`ByteXor`/`BitStuck`): at install `orig = mem[a]`, then `mem[a] = ((orig ^ xor) & and) | or`; on clear restore `orig` and re-apply `edits` if one covers `a`. ROM writes are already ignored (bus.rs:223-226), so the value holds.
-  - RAM `BitStuck`: in `write8`'s RAM arm (bus.rs:228-236), `if mem_fault_any { v = force(a, v) }`; at install, also force the current byte.
-  - Re-apply after `harness::key_cycle` (harness.rs:133), the power layer's off edge, session `reset` (session.rs:1317-1333, after the edits loop) and `write_ram` (session.rs:1666).
-  - Keep fault bytes out of `edits`, `undo_edits` and the image export (session.rs:1247): export from image + edits, not from `mem`.
-  - KAM `Corrupt`: at each power-off edge, flip each bit of the KAM range with probability `p_bit`, from `splitmix64(seed ^ power_cycle)`. It hooks the same points as `kapwr` (§2.8).
-- **Crash.** `IsrDead` masks interrupts; `BackgroundHang` parks the PC in a self-loop with interrupts on; `Halt` stops `cpu.step` while the timer runs.
-- **Clock.** `Timebase { states_per_world_s: f64 }`, default `STATES_PER_SECOND`, passed to the plant (`InputModel::set_timebase`, defaulted). Every constant `SPS` user (engine.rs, ignition.rs, sto.rs, harness.rs:167, the session conversions, routine.rs:1000, details.rs) reads it. The CART keeps world time (cart.rs:66, :71). `run seconds` and plant physics use world seconds; fault schedules stay in session states, so replay is exact; a schedule written "at 5 s" is converted with the timebase in force when it is added, and the status reports both. `ClockStop`: the loops skip `cpu.step` and `periph.tick` but advance the plant and `states` through an idle path (ignition-switch's `tick_unpowered` with no timer and no watchdog).
-- **Board LOS** (load view, off by default, installed by the profile as `[plant].los`, active for every run):
-
-  ```rust
-  pub struct BoardLos {
-      pub cpu_ok: LoadBit,        // A9L: lso:6 (listing header line 75)
-      pub timeout_states: u64,    // UNKNOWN (Q20); parameter, labelled
-      pub inj_pw_states: u64,     // E7 INFERENCE 3.0 ms; SFI-MA UNKNOWN (Q16)
-      pub routed: Vec<(LoadBit, LosLevel)>, // FP on, STO on, injectors = PIP pulse, ISC/EGR/AM off
-  }
-  ```
-
-  Each LSO bit-6 edge retriggers the monostable. A9L's pulse is about 2.6 µs wide every 1-2 ms, so both edges must be seen in periph, not sampled at the run-command rate. On expiry the load view takes the LOS levels, the injector loads get `inj_pw` from each driven PIP rising edge (`hsi_driven`), and SPOUT counts as undriven. A9L keeps CPU_OK alive, so normal runs are unchanged.
-
-**Clock base.**
-
-- `Session` has no base yet: `now_s` = `periph.states` (session.rs:1253-1254), and reset rebuilds the CPU. So `Session` gains `clock_base: u64`, and `session_now = clock_base + cpu.states`. In `reset` (session.rs:1318), add the old `cpu.states` to `clock_base` before the rebuild. `key_cycle` keeps states; ignition-switch D23 makes power edges keep counting states, so they need no rebase.
-- `compile(map, clock_base)` subtracts the base, so periph windows are in `cpu.states`.
-- `load` clears the faults: a new image means a new module (controller C2: "a load starts a new log").
-- The UI uses **`run_states`** (ui/src/machine.rs:420, advanced at :1027, reset only on load at :503) as its fault clock; C2 already uses it for `t_s` (:701). `generation` (:404, bumped at :555) is a change counter, not a clock.
-
-### 2.4 Session / API (agents and LLMs, via `eec-bench` JSON)
-
-New `Command` variants (session.rs:262), with `to_value` (:420), `changes_state` (:597), `name` (:649) and dispatch (`execute` :1129, match :1148):
-
-```rust
-FaultAdd { spec: FaultSpecValue },          // structured fields, or {"spec":"ect open for 2"}
-FaultClear { which: Clear },                // {"id":3} | {"label":"x"} | {"target":"ect"} | {"all":true}
-Faults,                                     // read-only: list with status
-FaultTargets,                               // read-only: TargetMap with classes, kinds allowed, expectations
-```
-
-- **One apply point** (controller C2's pattern, `9051e87`, controller.md:3-10). `faults::apply(..)` is shared, as `session::apply_engine_settings` (session.rs:3037) is, and checks every value before writing any. `Session` calls it from `FaultAdd`; the UI calls it from `Machine::fault_command(spec, Origin)`, logged with `t_s` like `engine_command` (ui/src/machine.rs:693-713). There is no second validator. Routine writes stay unlogged (controller.md:10).
-- `FaultAdd` and `FaultClear` change state and are logged with every resolved field: absolute `from`/`until` in session states, `seed` and `id`. A replay is then exact even when the user wrote "now" or left the seed out. `Faults` and `FaultTargets` are read-only.
-- `State` (session.rs:896) gains `faults: FaultSet`, so snapshots carry it; on `ignition-switch` it also gains `power` and `phase` (S4), and faults sit beside them. `Session` gains `clock_base` and `map: TargetMap` (built at load from the ledger and profiles).
-- `after_power` (session.rs:2888), `set_plant` (:1593) and the power-layer edges call `install_faults(st, map, clock_base)`: write `Compiled` into `cpu.bus.periph`/`bus` and call `plant.set_plant_faults`.
-- `apply_inputs` (session.rs:2915) uses `hsi_driven()`.
-- `inputs()` (session.rs:1531) adds `ad_seen` (per channel, the value a conversion now would give), `hsi_seen` vs `hsi_driven`, and `faulted_ad` / `faulted_hsi` masks.
-- `engine_status` (session.rs:3120) adds `faults: [ids]`.
-- **The `module` field** ("module noticed") reads, each through a new `CONSUMERS` name:
-  - `self_test.stored_codes` (ram 0x7C4, count 5; ledger.rs:529-530, no consumer yet), decoded through `self_test.code_table` (scalar 0x7143; BCD bytes, 0x51 = code 51; ledger.toml:2955-2966);
-  - Fmem, through the phase role `fmem` (`[phase] fmem`; `PhaseReadout` on `ignition-switch`, phase.rs:709, read :806) or a new self-test role;
-  - Fmem_monitor, through a new `[ram.fmem_monitor]` 0x382 word (no ledger entry yet; F0).
-
-  `A9lReadings` is not changed: its Debug is the golden `a9l-readings.txt` (ledger_gufb.rs:111), and ignition-switch D15 and E4 D3 freeze it.
-- Bench crate: `COMMANDS` entries (bench/src/lib.rs:85) with field tables, so `help` documents them, and `parse_command` arms (:593). Tests go in the test module (from :916; `help_lists_every_command_and_field` :1068). New commands bump `variant()` (bench/tests/bench_a9l.rs:166) and `seen.len()` (49 now, :309), as ignition-switch S4 and copy-details did.
-
-Validation (errors are values, as session.rs:27-28 promises):
-
-- unknown target: the error lists names and suggests the nearest;
-- kind not valid for the class, e.g. "FrequencyScale applies to generator-driven frequency inputs (bp, vss; pip only without the engine plant)", or "LoadOpen applies to outputs";
-- parameters finite and in range (a `check` like `engine::Control::check`, engine.rs:502);
-- at most 64 faults; `from` not in the past; `every ≥ 1`, `drop < every`;
-- component targets need the engine plant; cylinder and coil indices within the geometry; named targets need a ledger with signals;
-- `Rom` outside `image_first..=image_last`, `Ram` at or above `rom_start` or in SFR space 0x02-0x0F, are refused;
-- a kind whose phase is not built yet is refused, naming the phase (`Collapse`/`Dip` before the ignition switch merges; `Crash{Halt}`, `ClockStop` before M4; the EGR gas effect before EP3).
-
-Example exchange:
-
-```json
-{"cmd":"fault_add","target":"ect","kind":"open","for":20,"label":"ect-wire"}
-{"ok":true,"cmd":"fault_add","id":1,"target":"ect","pin":"ad:8","class":"thermistor",
- "effect":{"counts":1023,"note":"pulled up to VREF; any count above 935 behaves the same (limit FACT 0x8eda)"},
- "from_s":12.0,"until_s":32.0,"seed":1,
- "expect":[{"when":"koeo","codes":[51],"label":"FACT 787a, measured"},
-           {"when":"continuous","codes":[51],"fmem":"Cfmflag","label":"FACT 73b7/7681, measured; needs Vip_enable and Cranking=0"},
-           {"when":"inline","effect":"ECT replaced by ACT, else 150 °F","label":"FACT engine-sim §6.1, measured"}]}
-{"cmd":"faults"}
-{"ok":true,"cmd":"faults","faults":[{"id":1,"target":"ect","kind":"open","status":"active",
- "seen_counts":1023,"module":{"fmem":false,"stored":[]}}]}
-```
-
-The `module` field is "module noticed" (FMEM bit, stored code), separate from `status` ("fault present"). An LLM can then poll for the strategy's reaction without knowing addresses.
-
-### 2.5 Routine DSL (routine.rs)
-
-New steps, parsed by the shared `faults::parse_spec` so that a routine cannot set what the command refuses (the same principle as `Control::check`, routine.rs:31-33):
+The `fault` keyword already takes the switch forms (`fault wastegate-shut on|off`, `map-open`, `cam-open`, `hlos-writes`). The new form is `fault <target> <kind> [<value>] [at <s>] [for <s>] [as <label>] [keep]`, parsed by `faults::parse_spec`. A routine therefore cannot set what the command refuses. The switch names are not targets, so the two forms do not collide; F6 makes the switches targets with `on|off` as aliases.
 
 ```text
-fault ect open                       # until cleared or the routine ends
-fault tp short-ground for 2          # seconds
-fault tp short-vref at 5 for 10      # starts 5 s from now
-fault ect open intermittent 0.2/1.8 for 20     # on/off seconds
-fault ect dropouts 30% slot 0.1 seed 7 for 20  # random, seeded
-fault maf gain 0.8                   # implausible but in range
-fault ego1 offset +0.2V
-fault pip missing 1/8                # drop 1 of every 8 PIPs
-fault pip extra every 16 width 50us
-fault bp frequency x0.85
-fault fp open                        # output
-fault inj3 open
-fault vref open
-fault coil2 open                     # component: needs the engine plant
-fault lead3 open                     # ignition secondary (§1.7): burn gate, IDM continues
-fault tfi-module failed when hot 95..85   # Pattern::Thermal, °C on/off
-fault isc sticky 0.03 slip 0.06      # engine hardware (§1.5)
-fault cyl5 compression 0.4
-fault kam corrupt 0.001              # module (§1.6)
-fault ad:8 counts 1023 as f1         # raw target, labelled
-clear fault f1 | clear fault ect | clear faults
-expect code 51                       # in the latest KOEO stream, either side of the separator
-expect code 51 hard | expect code 51 continuous | expect no code 51
-expect stored 51                     # A9L KAM bit (Continuous Memory) without running KOEO
-expect fmem ect | expect not fmem tp # Fmem_flags bits by name
+fault ect open for 20
+fault ext:1 counts 0 as maf-dead
+clear fault maf-dead | clear fault ect | clear faults
+expect code P0117            # stored or pending, read as the routine's scan tool reads them
+expect code P0117 stored | expect code P0117 pending | expect no code P0117
+expect code 51               # an EEC-IV decimal code: KOEO stream or stored bits, as `expect codes` reads
+expect fmem <bit name>       # a bit name from the ledger's fmem entry
 ```
 
-- `Action` (routine.rs:208) gains `Fault(FaultSpec)`, `ClearFaults(Clear)`, `ExpectCode { code, side: Any|Hard|Continuous, present }`, `ExpectStored { code, present }` and `ExpectFmem { which, set }`.
-- New `Signal`s (routine.rs:81) for flags: `fmem-ect`, `fmem-act`, `fmem-tp`, `fmem-maf`, `fmem-bp`, `fmem-evp`. These are module-only (`module_only`, routine.rs:149).
-- `expect codes` stays an exact match on the latest fast block (routine.rs:855-867). `expect code` is the membership form: hard = before the "10" separator, continuous = after it.
-- `uses_self_test` (routine.rs:881) includes `ExpectCode`, `ExpectStored` and `ExpectFmem`.
-- `RoutineHost` (routine.rs:495) gains, each with a **default** (as ignition-switch S5 does for `set_key`, `phase` and `phase_history`):
+- Faults a routine added are cleared when it ends unless `keep` is given, as STI is released.
+- `RoutineHost` gains defaulted `add_fault`, `clear_faults` and `stored_codes` methods. The implementors are `Session`, `BenchHost` and the UI's copy-lint `StubHost`.
+- Built-in fault routines go through the copy lint, one per reference ROM: A9L ECT open at KOEO; RUTH ECT open while warm, then read 07 and 03.
 
-  ```rust
-  fn add_fault(&mut self, spec: &FaultSpec) -> Result<FaultId, String> { Err("faults are not available here".into()) }
-  fn clear_faults(&mut self, which: &Clear) -> Vec<FaultId> { Vec::new() }
-  fn stored_codes(&mut self) -> Option<Vec<u16>> { None }   // ledgers with self_test.stored_codes
-  fn fmem_flags(&self) -> Option<u8> { None }
-  ```
+### 2.6 UI (F2)
 
-  Four implementors: `Session` (session.rs:2832), `BenchHost` (routine.rs:998), `Machine` (ui/src/machine.rs:1073) and `StubHost` (ui/src/copy_lint.rs:316).
-- `needs_engine` (routine.rs:876, :893) returns true only for component faults. A KOEO fault routine runs on the bench.
-- `RoutineRun::end` (routine.rs:620) clears faults with `Origin::Routine(this run)`, as it releases STI and restores the warm-up rate. `fault … keep` opts out. The existing `spark-out open|connected` and `coil A-D open|ok` lines (routine.rs:26-27) and their `faults_was` restore (:620, :628) become aliases of `fault spout open` and `fault coilN open` under the §2.7 decision.
-- The `stop` step stays "engine off with the key On" (ignition-switch D5), so test 14's spin-down stays valid; ignition-switch adds `key off`.
-- New built-in routines (`BUILTIN`, routine.rs:56-67, 10 routines today). The copy lint runs every built-in routine's log lines through `StubHost`, so they must pass it (INFERENCE from the stub host's role):
-  - `fault-ect-open.routine` (KOEO 51);
-  - `fault-tp-ground.routine` (running: a 20 ms glitch, substitution only; then 0.2 s, FMEM and stored 63);
-  - `fault-pip-dropout.routine`;
-  - `fault-fuel-pump.routine`;
-  - `fault-injector.routine`;
-  - `fault-cylinder-balance.routine` (FE: `cyl3 injector flow 0`, tip, wait ≥ 185 s, expect 30).
+- **Faults tab** in the Instruments window (and the bottom tabs). It has a list (target → pin, kind, schedule, status chip, module chip), clear and clear-all, a target picker from `fault_targets`, a kind picker filtered by what the target allows, and a free-text spec box using `parse_spec`.
+- **Switches and indicators.** User-injected faults are switches. What the strategy decides (stored, pending, `fmem`) are indicators, never toggles (ui-polish rule).
+- **Badges and the lamp.** Gauges behind a faulted signal show an amber "FAULT" badge. The phase strip's FMEM badge (`ui/src/phase_strip.rs`) stays the strategy's indicator, so no new lamp is added (owner default). Every term gets a glossary entry and a tooltip, and the shots come from the headless harness.
 
-### 2.6 UI (emulator/ui)
+### 2.7 Pulse inputs and ports (F3)
 
-The UI rules are enforced by code (ui-polish `7d3a207`, ui-tips `ce3dc26`): a glossary entry and tooltip for every term, the copy lint on every string, shots only from the headless harness, and the driven-signal rule. **User-injected faults are switches; strategy- or plant-driven values (FMEM, stored codes, LOS active, brown-out) are indicators**, never toggles.
+`set_hsi_pins_at` separates **driven** levels (what plants, generators and the host set) from **seen** levels (after faults). Faults are `Dropout`, `StuckLevel`, `MissingPulses`, `ExtraPulses`, and later `DutyShift` and `Glitch`, as §2.3 of the 2026-11-22 text designed them (`git show a0a89714:emulator/docs/plans/faults.md`). Window boundaries fire in `tick_unpowered`. Callers that merge input levels read `hsi_driven()`.
 
-- **`Machine`** (ui/src/machine.rs:367) gains `faults: FaultSet` and the `TargetMap`; `install_faults()` called from `after_swap` (:538) and `apply_inputs` (:778), using `hsi_driven()` at :818; and `fault_command(spec, Origin)`, which calls the shared `faults::apply` and logs with `t_s` from `run_states`. The UI keeps `Machine` (controller C2 Q1).
-- **Faults view**: a tab in the Instruments window (instruments.rs: the tab is `tab: usize` at :42; `render` :274), mirrored as a bottom tab (`TABS`, panels/bottom.rs:20).
-  - List rows: id, target → pin, kind, schedule, a **status** chip (pending/active/expired) and a **module** chip (FMEM bit, stored code). Clear and "clear all" buttons.
-  - Add form: a target picker grouped Inputs / Outputs / Rails / Engine / Module (from `FaultTargets`); a kind picker filtered by class; parameters; schedule.
-  - Presets as named data that controller C5's fault quick menu can read (controller.md:186, :350): ECT open, TP short to ground, PIP dropout, fuel-pump relay open, injector 3 open, VREF lost, ISC sticky, cylinder 5 low compression, KAM lost, coil 1 open, plug lead 3 open, TFI module cuts out hot. Also a free-text spec box using `parse_spec`.
-- **Gauge badges**: `Gauge` (gauge.rs:10) gains `badge: Option<(String, u32)>`. Amber "FAULT" means a fault is active on a signal behind the gauge; red "FMEM" means the module flagged it. The gauge values come from `DashValues` (instruments.rs:399, built in `render_dash` at :511): Coolant ← ect; Volts ← vpwr; Load ← maf, tp; RPM ← pip; Spark ← spout, idm; AFR ← inj*, ego*, cylinder faults.
-- **Lamps.** `DASH_LAMPS` (instruments.rs:390) is a `[&str; 10]`, lamp row :542; ignition-switch D7 keeps it, `ecu_mode` and CHECK ENGINE unchanged. An `FMEM` or `FAULTS n` lamp changes the array length and its tests (including the glossary, glossary.rs:1079), so it is an owner decision (§4). The alternative is a chip in the Faults view and beside the phase indicator. A read-only "LOS" indicator appears only when a board LOS model is installed.
-- **Engine panel.** The fault-switch column already exists (`render_engine_controls` panels/engine.rs:235; faults column :290-296, :387; ui/src/controls.rs:338-340). Under §2.7 option (a) it stays and writes through `fault_command`.
-- **Shots.** copy-details took shot 46 (shots.rs:618) and ignition-switch takes 47-51, so faults starts at **52**.
+The same split covers the 8065 `cap:` captures (VSS on RUTH), the 8061 `peek_mem` ports, and the 8065 `window_peek` ports (RUTH's brake switch, `port_in:0x0017.3`, is an LSI bit, so it goes through `expander_inputs` like the converter).
 
-### 2.7 How the EDIS faults fit
+### 2.8 Load view (F4)
 
-E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out_open, coil_open }` (ignition.rs:138-145) is `EngineControls.faults` (engine.rs:539). It is set by `EngineSettings.spark_out_open`/`coil_open` through C2's `apply_engine_settings` (session.rs:3037, checks :3060-3066, writes :3108-3112), by the routine lines `spark-out open|connected` and `coil A-D open|ok` (routine.rs:26-27), and by the engine panel's switches (§2.6). The ignition reads it through `Moment.faults` (engine.rs:971) and `ignition.schedule(…, self.ctl.faults, …)` (engine.rs:927), not through a load view. `hso_load*` is not adopted anywhere (FACT: `git grep hso_load` is empty on main, `ignition-switch` and `edis-e4`).
+The plants read outputs through `ledger::Pin::output_on` and the duty readers, and the engine's `measure` already swaps an injector's source for HLOS. The load view is a filter at that read side, keyed by `ledger::Pin`:
 
-| EDIS fault | Status | Proposal |
-|---|---|---|
-| SAW/SPOUT disconnected | Built as `ctl.faults.spark_out_open`. Test `pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running` (tests/edis_a9l.rs:201) | Owner decision. (a) `fault spout open` compiles to `PlantFaults` and writes `ctl.faults`; the engine command's two fields stay as aliases that add or clear a fault. (b) The HSO load view feeds `SparkOut`, and `spark_out_open` is retired. (a) keeps `edis_a9l` and the engine-panel switches unchanged and is smaller (INFERENCE) |
-| Coil n open (TFI and EDIS) | Built as `ctl.faults.coil_open`, checked against the coil count (session.rs:3060-3066). The TFI gate is ignition.rs:388, the EDIS gate :893. Tests `an_open_coil_loses_its_cylinders` (edis_a9l.rs:258), `idm_per_firing_and_none_for_an_open_coil` (ignition.rs:1642) | A component fault (`Component(Coil(n))`, `CoilPack`, `TfiModule`) that writes the mask (§2.3, ignition block) |
-| Secondary and breakdown faults (lead, cap, rotor, coil wire, tracking, weak coil) | Not built | The burn gate in the plant (§1.7, §2.3). Coils are driven by the TFI or EDIS module, not by a module pin, so every coil fault is a plant fault under **both** (a) and (b); the (a)/(b) choice only concerns SPOUT/SAW |
-| EDIS module dead | Not built | `EdisModule` failed = no PIP and no IDM, the same effect as VR lost: it follows the VR-lost decision |
-| VR lost | Deferred to E5 (ignition-edis.md:11) | Owner decision: a fault-layer component fault (`Component(Vr)`), or left in E5 |
-| N cylinders | Profile `inj*` signals and `IgnitionKind::coils()` (ignition.rs:1045) | Targets are built from these |
+- `LoadOpen`: the load never sees the output on;
+- `DriverShorted`: it always does;
+- later, `DriverWeak`: a delay.
 
-### 2.8 Interface notes: ignition switch and controller
+It covers every pin kind the ledger has (`hso`, `lso`, `bidi`, `port_out`, `dev`, `dev`-bit, `dco`, `reg`), which is what RUTH's idle valve, EGR, fans, fuel pump and purge need. The module's own latches and readback are untouched. The module learns of a load fault only through a sense path a plant models (A9L's OCC and FPM, §1.4; RUTH's output monitors, as §1.8 records them).
 
-- **Ignition switch** (Off / Acc / On / Start; built on branch `ignition-switch`, `ignition-switch.md`; the line references below are from 281e4aa):
-  - `src/power.rs`: `KeyPosition`, `ModulePower` (`new` :199), `gate` (:281), `power_down` (:325-338), `power_up`, `apply_key`, `slot` (:440). Faults are wiring and outlive key positions, so they persist through key-off (§2.1).
-  - The power layer clears only the module's RAM outside KAM and its outputs at the off edge, so a fault held outside the module survives a key-off, a brown-out and a key-on.
-  - **`kapwr` interrupted** hooks `ModulePower::power_down`, so KAM is cleared too while the fault is active, and the legacy `harness::key_cycle` in its four callers: session.rs:1360, routine.rs:1024 (`BenchHost`), ui/src/machine.rs:533 and src/bin/eec-run.rs:186. It must **not** be `ModulePower::new(kam: None)`: D9 defines `None` as "never powers off". KAM `Corrupt` hooks the same points.
-  - **`vpwr` rail** faults (`Dip`, low volts, `Collapse` via the gate) reach `PlantView.vpwr` (from `InputModel::vpwr()`, branch harness.rs:40) or `Supply` (power.rs:148, :161), checked against `brownout_v` at power.rs:285. The ad2 pin fault does not.
-  - **Brown-out, as built.** `ModulePower` checks the plant's VPWR every slot against `brownout_v`, default `BROWNOUT_V` = 8.0 V (INFERENCE, unsourced: `signal-characteristics.md:50`). It does so only when the strategy has a KAM range (the `key_cycle` capability); without one the module never powers off. Below the threshold the module powers off with `OffCause::Brownout { volts }`, and when VPWR returns it powers up from reset. Whether a real 8061 resets cleanly there is UNKNOWN (hardware). The plant's VPWR is the battery while the key gives VPWR, else 0. A `vpwr` fault is a lower plant VPWR, read at this check. The threshold has no session command yet: tests set it through `Session::power_mut`, unlogged, so a fault command for it would make such runs replayable.
-  - **Battery, as built.** The mode-based battery is kept: 10.5 V cranking, 14.2 V charging above 500 RPM, 12.4 V at rest. The one change is that it charges only with the ignition on. The cranking 10.5 V stays above 8 V, so the stock battery never browns the module out.
-  - **Deferred to this plan by D6**: the load-dependent battery (starter current against internal resistance and state of charge, engine.rs:1204-1210) and the fuel rail (bleed-down after key-off, pump relay open, §1.5.3). Both would move the G3 golden (`tests/ledger_gufb.rs`) and `a9l-config.txt`, so they live outside `EngineConfig`, and the rail acts in the injector fuel accounting that EDIS E4 rewrites.
-  - New `InputModel` methods (branch harness.rs:37-60: `set_supply`, `vpwr`, `running`, `can_crank`, `power_on`, `engine`) are all defaulted; `set_plant_faults` and `set_timebase` are added the same way and pushed where D19 pushes `Supply`.
-  - Start, crank and warm-up phases change when a fault is *noticed*: no `Chk_Sensors` before `Vip_enable` or while cranking (§1.2). The phase strip shows an `FMEM` badge from the strategy's failure-mode flags (0x00C5), so the phase and the FMEM indicator already sit together.
-- **Controller.** UI and pad commands are stamped with emulated `t_s` (`run_states`), and the pad coalesces within 100 ms (`PAD_COALESCE_S`, ui/src/machine.rs:365). A fault command from the pad is **not** coalesced, as ignition-switch D4 does for key commands. Controller C5's fault quick menu reads the preset list (§2.6).
+### 2.9 Plant and module faults (F5 and later)
+
+- **Switches become faults (F5).** Every switch in `ignition::Faults` becomes a compiled plant fault with its target:
+  - `spout` / `saw` open;
+  - `coilN` open;
+  - `wastegate` shut;
+  - `map` open: a sensor, so it is an F3 dropout on its frequency pin;
+  - `cam` open: likewise.
+
+  The engine command's fields and the routine's switch lines stay as aliases that add or clear the fault (the 2026-11-22 option (a), now for all five). VR lost and `edis-module` stay in E5 (owner default).
+- **RUTH's in-module stage.** RUTH's coil drivers are inside the module (`stage = "ecu"`), so its coil faults need a stage kind beside `Tfi | Edis` in `IgnitionKind`. That is F5 work, traced first.
+- **Engine hardware (FE)** on today's per-cylinder plant: the §1.5 catalogue, re-scoped against `engine.rs` as it is. §1.5.1's mean-value limits are history.
+- **Module (M phases).**
+  - ROM, RAM and KAM bytes are forced outside `edits` and exports, as `host_patches` is. A ROM fault is legitimate only as the subject under test (AGENTS.md simulation rule 1).
+  - Crashes.
+  - Supply faults through `ModulePower::gate`. They need a sourced brown-out threshold: `BROWNOUT_V` 8.0 is INFERENCE, unsourced.
+  - The timebase (`ClockScale`).
+  - `BoardLos`.
+
+  All as §1.6 and the 2026-11-22 text designed them. Every hardware constant they need is ledger or definition data, labelled, and refused when absent.
+- **Families not in the 2026-11-22 text**, each to be traced before it is planned:
+  - SCP bus faults: the U-codes, a node gone quiet, a shorted bus;
+  - the PATS transponder link;
+  - HO2S heaters (RUTH's heater monitor, `r2-io-monitors.md` §4.5);
+  - the I/O expander itself.
 
 ---
 
 ## 3. Tests
 
-**Goldens faults must not move:** `tests/data/a9l-config.txt` and `a9l-readings.txt` (`ledger_gufb.rs:94-123`); `tfi_golden` `GOLDEN` and T33 as ignition-switch S3 left them; G3. `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l` and `ledger_gufb` stay byte-identical with no faults installed.
+Test numbers are kept from the 2026-11-22 text so §5 can cite them. Where a test names a moved anchor, §0.1 gives where it is now. Tests of kinds that F1-F5 do not define wait for the phase that defines them. RUTH's tests are R1-R6 at the end of this section.
+
+**Goldens faults must not move:** `tests/data/a9l-config.txt` and `a9l-readings.txt` (`ledger_gufb.rs:94-123`); `tfi_golden` `GOLDEN` and T33 as ignition-switch S3 left them; G3. `tfi_golden`, `engine_a9l`, `edis_a9l`, `routines_a9l`, `ledger_gufb`, `ruth`, `ruth_inputs` and `engine_natural` stay byte-identical with no faults installed.
 
 **Unit, `faults.rs` (no ROM):**
 
@@ -1242,8 +964,8 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
     - routine-added faults are cleared at the end, but not with `keep`;
     - `expect code 51 continuous`, `expect stored 51`, `expect fmem ect`;
     - every new built-in routine passes the copy lint through `StubHost`.
-26. UI parity (ui/src/machine.rs tests, from :1099): the same ECT-open KOEO through `Machine` gives the same blocks as through `Session`.
-27. Bench JSON: parse and help tests for `fault_add`, `fault_clear`, `faults` and `fault_targets` (bench/src/lib.rs test module from :916), including unknown-field suggestions; bump `variant()` (bench/tests/bench_a9l.rs:166) and `seen.len()` (49, :309).
+26. UI parity (`ui/src/machine` tests): a fault added through `Machine` reaches the same `Session` command, and the same ECT-open KOEO gives the same blocks; the Faults tab lists it.
+27. Bench JSON: parse and help tests for `fault_add`, `fault_clear`, `faults` and `fault_targets` (`bench/src/lib.rs` test module), including unknown-field suggestions; bump the sample count in `bench/tests/bench_a9l.rs` (65 at `a0a89714`).
 28. EDIS: `fault spout open` → LOS at 10° after N reads, IDM continues; `fault coil2 open` → no IDM for that coil; `fault vr open` → no PIP (if VR lost is in this plan). Same results through `fault_add` as the existing `pulling_the_saw_gives_los_at_ten_degrees_and_the_engine_keeps_running` and `an_open_coil_loses_its_cylinders` (edis_a9l.rs:201, :258) and `idm_per_firing_and_none_for_an_open_coil` (ignition.rs:1642).
 
 **Power layer (after the ignition switch merges):**
@@ -1305,6 +1027,20 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 74. Specs and routines: `fault lead3 open`, `fault coil2 breakdown kv 18 spread 2 temp 0.05`, `fault tfi-module failed when hot 95..85` parse; a `Lead` beyond the cylinder count, `tfi-module` on EDIS and `coil-pack` on TFI are refused; a `Breakdown` before EP4 is refused, naming the phase.
 75. Per-event torque accounting: an isolated miss on cylinder 3 once every 8 cycles (a test hook in the burn gate) → the torque loss is about 1/64 at both 1000 and 3000 RPM; today's freshness count shows about half that at 1000 and none at 3000.
 76. `edis-module failed` (if the VR-lost decision keeps it in this plan) → no PIP, no IDM; A9L stores 14 at ≥ 500 RPM.
+
+
+**RUTH (`tests/faults.rs`, F1; R13 is the source):**
+
+- R1. With the engine idling warm, each wire fault is a pending code within 12 s (mode 07), not stored in that key cycle:
+  - `ect open` P0118, `ect short-ground` P0117;
+  - `act open` P0113, `act short-ground` P0112;
+  - `tp short-ground` P0122, `tp short-vref` P0123;
+  - `maf short-vref` P0103.
+- R2. `ect open` across a key off and on with a second start stores P0118 (mode 03, and `StoredCodes` in RAM); the `faults` answer lists it.
+- R3. The engine-off self-test over the bus reports P0118 with `ect open`.
+- R4. The wire mended before the second cycle: P0118 is not stored.
+- R5 (F2). The same through routine lines (`fault ect open`, `expect code P0118 pending`).
+- R6 (F3). `maf open` low at part throttle once the MAF-open stall is traced (R13 "Still open"); TP open once its bias is known or named in counts.
 
 ---
 
@@ -1385,30 +1121,29 @@ E1-E3 built two fault switches as engine settings: `ignition::Faults { spark_out
 
 **Owner decisions:**
 
-- §2.7 option (a) or (b) for SPOUT/coil faults; INFERENCE: (a) is smaller.
-- The gate for fault targets: a new `Capability::Faults`, or `labels` + `self_test`.
-- An `FMEM`/`FAULTS n` lamp (changes `DASH_LAMPS`) or a chip.
-- Whether VR lost belongs to faults or to E5. `EdisModule` failed (§1.7) has the same effect and follows the same decision.
-- Sequencing against `v2-groundwork`, which owns `periph.rs`, `bus65.rs` and `cpu65.rs` (edis-e4 build-plan.md:1083); faults F1 edits periph.rs and bus.rs. Answered: EEC-V V2 went first (built 2026-11-25); F1's A/D overlay hooks `Periph::ad_sample` and its HSI overlay the edge detection that feeds the 8065 HSI FIFO.
+| Decision | Status |
+|---|---|
+| Re-baseline, then build; faults before emissions | **Decided 2026-11-29** |
+| Reference ROMs | **Decided 2026-11-29**: A9L and RUTH, each slice on both |
+| The gate | **Decided 2026-11-29**: `Capability::Faults`, with signal `class` and the level keys; a missing level refuses the fault |
+| The five `ignition::Faults` switches | Default: all become compiled plant faults in F5, with their commands kept as aliases (the 2026-11-22 option (a), widened from two switches to five) |
+| A new FMEM or FAULTS lamp | Default: none. The phase strip's FMEM badge is the strategy's indicator; the Faults tab has the chips |
+| VR lost and `edis-module` failed | Default: left to E5 |
+| Sequencing against `v2-groundwork` | Answered: EEC-V V2 went first; F1 hooks `ad_sample` and `expander_inputs`, F3 the HSI edge path that feeds the 8065 capture queue |
 
 ## 5. Phases
 
-Default order: after the ignition switch **and** E4 S7 merge. E4 edits no periph.rs (FACT, edis-e4 build-plan.md:1083), so F1 could run alongside E4 S2-S7 once the ignition switch has merged and v2-groundwork agrees.
+Every dependency of F0-F5 is on main at `a0a89714`. Each phase ends with its tests green on A9L and RUTH, the goldens unmoved (§3), and the plan's text corrected where a run differs from it.
 
-| Phase | Content | Depends on |
+| Phase | Content | Tests |
 |---|---|---|
-| **F0** | Ledger data and gates: `[ram.fmem_monitor]` 0x382 with bit names (b0-b10, b4/b5 → 31/35); Fmem bit names to FACT (resolve the `[ram.fmem]` conflict); the `Vip_enable` bit in `ram.vip`; "exceeds" in `scalar.fault_thresholds`; per-signal class and bias with labels; the capability and `CONSUMERS` rows. No golden moves | main |
-| **F1** | `faults.rs` types, `TargetMap`, compile, `parse_spec`, `apply`. Periph A/D and HSI overlay (driven/seen, the `hsi_edges` choice, the `tick_unpowered` boundary). Bus port overlay. Module input kinds: `Ripple`, `RailVolts` on absolute channels, `Adc`, `AdMux`, `Crosstalk`, `DutyShift`, `Glitch`, `Pattern::RpmBand`/`Burst`. Tests 1-11b, 49, 50, 54-57 | ignition-switch merged (`tick_unpowered`); v2-groundwork coordination (periph.rs) |
-| **F2** | Session commands via `faults::apply`; `clock_base`; install at `after_power`, `set_plant` and power edges; `kapwr` in `power_down` and the four legacy `key_cycle` callers; the `vpwr` rail to `PlantView`; bench JSON and help. Module memory and crash faults: `Rom`, `Ram`, `Kam` `Corrupt`, `Crash{IsrDead, BackgroundHang}`; the status names the address from the ledger. Tests 12-18, 22-24, 27, 29, 31, 32, 42-47, 58, 59 | ignition-switch |
-| **M3** | Supply faults through `ModulePower::gate`: `Dip`, `Collapse`, `BrownoutAt`, `Kam` `LossOnDip`. Tests 30, 51, 52 | F2 |
-| **F3** | Load overlay accessors and twins (`hso_load_records`/`_edges`/`_pins`, `load_output_on`); A9lBench and engine readers; `PlantFaults` via a defaulted `InputModel::set_plant_faults`. Tests 19-21 | **E4 S7** |
-| **F4** | Routine steps; defaulted `RoutineHost` methods on the four hosts; built-in fault routines through the copy lint. Tests 25, 74 | ignition-switch S5 |
-| **F5** | UI: `Machine::fault_command(spec, Origin)` logged with `t_s`; Faults view; badges; the lamp decision; glossary; shots from 52; preset list for controller C5. Test 26 | ignition-switch S6-S7 (shots 47-51, `machine.rs` hunks) |
-| **F6** | Ignition primary faults: reconcile `ctl.faults` with the fault layer (§2.7 option a or b); `Coil(n)`, `CoilPack` and `TfiModule` compiled into the primary mask, `pip_too` through F1's PIP `Dropout`; VR lost and `EdisModule` if they are not left to E5. Tests 28, 63-66 (runnable now on the engine setting), 68, 73 (ANY1 needs E4's profile), 76 | E4; F1 for `pip_too` |
-| **FE** | Engine hardware faults on today's mean-value model (§1.5): `isc_pos`; per-cylinder fuel, λ, torque weights and burn; seeded misfire; injector flow, leak, dead time and atomisation; compression; intake leak; EGR (EVP side); exhaust restriction (approx.) and exhaust leak; cam offset (ignition); thermostat; the D6 hand-over (load-dependent battery, fuel rail, a plant dead-time curve parameter defaulting to the ROM table; EP1 supplies the real curve), all outside `EngineConfig`. Ignition hard faults (§1.7): the burn gate shared with misfire, secondary open on the coil wire, leads, cap towers, cap and rotor, the wasted-spark partner, per-event torque accounting, the exhaust O₂ term, `Pattern::Thermal` with the module temperature. Tests 33-39, 41, 67, 69, 70, 75 | F3 and E4 S7 |
-| **M4** | `BoardLos`, `ClockStop`, `Crash{Halt}`, `DriverWeak` on the load view. Tests 53, 60-62 | F3; E2 for EDIS LOS |
-| **EP3** (engine-physics) | Breathing versions of FE faults: vacuum leak as an orifice with Ψ(pr) after the MAF; EGR gas (orifice, dilution); exhaust restriction as exhaust pressure in VE and residual; carboned ISC as an orifice scaled on fn9256; cam timing in valve events | engine-physics EP3 |
-| **EP4** (engine-physics) | Per-event versions: compression as charge loss and effective CR; misfire and roughness as crank-speed ripple in PIP/CKP edge times; port film per cylinder (atomisation); cranking-speed variation. Ignition faults that depend on probability or cylinder pressure (§1.7): `Breakdown`, `WeakSpark`, `PrimaryShort`, wasted-spark polarity, bridged gaps (`gap_kv`) and `Crossfire`, with V_req from the cycle.rs pressure at the spark; KOER cylinder balance per event. Tests 71, 72 | engine-physics EP4 |
-| **EP5** (engine-physics) | Knock faults: octane, carbon (`Compression{factor > 1}`), hot spot; KI faults for knock-enabled strategies. Test 40 | engine-physics EP5 |
-| **M5** | `ClockScale`: the timebase through every `STATES_PER_SECOND` user. The timebase is per machine since EEC-V V2-0 (`Periph::states_per_second`, set by `[machine] states_per_second` since V2d); `ClockScale` multiplies it. Test 48 | engine-physics EP1 (it touches the same plant code) |
-| **EEC-V** | HLOS countdown and state (built: EEC-V V2g, `src/companion.rs`, `health::verdict` `hlos-entered`); misfire monitor stimulus; fuel-trim codes | eec-v.md X3; V2-V4; EP4 for the misfire monitor |
+| **F0** | RUTH's sensor-fault trace (§1.8, `research/05-hardware-io/ataff-definition/r13-sensor-faults.md`). Ledger: unreserve `Capability::Faults` and the signal keys `class`/`expect`; add the level keys; the format lint and `CONSUMERS` rows. GUFB and ATAFF entries for the first slice's signals (A9L ECT, ACT, TP, VPWR pin, MAF; RUTH ECT, ACT, TP, MAF), each labelled. A9L ledger items from §1.2 (`[ram.fmem_monitor]` 0x382, "exceeds" in `scalar.fault_thresholds`, the `Vip_enable` bit), each re-confirmed. No golden moves | ledger_format; the ledgers load |
+| **F1** | `faults.rs` (F1 kinds, `TargetMap`, `parse_spec`, `FaultSet`, `FaultError`); the overlay in `Periph::ad_sample` and `Ext65::expander_inputs`; `Runtime.faults` and `clock_base`; the four session commands; bench JSON and help; stored codes in the `faults` answer | Unit 1-5, 11 (A/D and converter parts); A9L 12, 13 re-run through `fault_add` (`tests/faults.rs`); RUTH R1-R4 (§3) |
+| **F2** | Routine lines and `expect code`; defaulted `RoutineHost` methods; built-in fault routines (copy lint); the UI Faults tab, gauge badges, glossary and shots | 25, 26; RUTH R5 |
+| **F3** | Window-boundary events; `Stuck`; schedules (`Periodic`, `Random`, `RpmBand`, `Burst`) and value kinds (`Offset`, `Gain`, `Noise`, `Fixed{volts}` through the pin's `[plant.inputs]` scaling); HSI driven/seen with dropouts and missing or extra pulses; `cap:` captures; ports on both chips; rails (`vref` open, drift) as per-signal levels | 6-8, 11a, 14, 18, 22, 23, 49, 50, 56, 57; RUTH R6 |
+| **F4** | Load view keyed by `ledger::Pin` at the plants' read side; `BenchPlant` and engine readers | 19-21; RUTH output monitors (traced first) |
+| **F5** | The five switches as faults; coils on TFI, EDIS and RUTH's in-module stage; secondary-side hard faults through a burn gate | 28, 63-69 |
+| **FE** | Engine hardware on the per-cylinder plant (§1.5, re-scoped) | 33-39, 41, 75 |
+| **M** | Module: memory and crash faults, supply faults through the power gate, `kapwr`, KAM corruption, `BoardLos`, the timebase | 29-32, 42-48, 51-55, 58-62 |
+| **EP4/EP5** | Probability and pressure-dependent ignition faults; knock faults | 40, 71, 72 |
+| **Later families** | SCP bus, PATS link, HO2S heaters, the expander: each traced, then planned | |

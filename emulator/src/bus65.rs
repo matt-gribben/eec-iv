@@ -931,6 +931,12 @@ pub struct Ext65 {
     /// What the external converter behind the expander reports per channel (Hx-AD), as the
     /// word LSI C:B carries: set by the host (the engine plant's `ext:` inputs); 0 with none.
     pub converter: [u16; CONVERTER_CHANNELS],
+    /// Wire faults on the converter's inputs ([`crate::faults`]): forced counts by channel and
+    /// window, applied where the module reads the converter, so they hold whatever the plant
+    /// writes to [`Ext65::converter`].
+    pub ext_faults: crate::faults::Forces,
+    /// The peripherals' states at the last tick, the clock of [`Ext65::ext_faults`]' windows.
+    fault_states: u64,
     /// The device window 0x0C00-0x0C9F as the module last wrote it (reads still return the host
     /// default, H13), and each channel's last low byte: a word written at an even address there
     /// is (low byte, channel in the high byte), as RUTH's idle-air duty at 0x0C82 channel 2
@@ -1029,6 +1035,8 @@ impl Ext65 {
             lso_exp: [0; 4],
             lsi_in: lsi.inputs([0; 4], &[0; CONVERTER_CHANNELS]),
             converter: [0; CONVERTER_CHANNELS],
+            ext_faults: crate::faults::Forces::default(),
+            fault_states: 0,
             dev_shadow: [0; DEVICE_WINDOW_LEN],
             dev_channels: std::collections::BTreeMap::new(),
             device_select: Vec::new(),
@@ -1103,7 +1111,17 @@ impl Ext65 {
 
     /// LSI A-D now: the input model's bytes and, under the loopback rule, the machine's devices.
     fn expander_inputs(&self) -> [u8; 4] {
-        let base = self.lsi.inputs(self.lso_exp, &self.converter);
+        let base = if self.ext_faults.is_empty() {
+            self.lsi.inputs(self.lso_exp, &self.converter)
+        } else {
+            let mut seen = self.converter;
+            for (ch, v) in seen.iter_mut().enumerate() {
+                if let Some(f) = self.ext_faults.get(ch as u8, self.fault_states) {
+                    *v = f;
+                }
+            }
+            self.lsi.inputs(self.lso_exp, &seen)
+        };
         if self.lsi == LsiModel::Loopback && !self.expander.spec.is_empty() {
             self.expander.inputs(self.lso_exp, base)
         } else {
@@ -1156,6 +1174,7 @@ impl Ext65 {
     /// `Cpu::tick_halted`), never for unpowered time, so an unpowered module's timer and watchdog
     /// stand still. Returns true when the watchdog times out.
     pub fn tick(&mut self, periph: &mut Periph, states: u32) -> bool {
+        self.fault_states = periph.states;
         let before = self.expander_states / EXPANDER_REFRESH_STATES;
         self.expander_states += states as u64;
         if self.expander_states / EXPANDER_REFRESH_STATES != before {

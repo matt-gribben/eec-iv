@@ -1,0 +1,100 @@
+### E1 repository ledger
+routine ambient 20;warmup 1;engine-temp 88 -> finished
+== key on, engine stopped
+  036E=0x20c0 14CC=0x00be
+  00C5=0x5f 00C6=0x5e 0074=0x00 007C=0x40 005F=0x94
+== started; idle
+  t=3.00 036E=0x20c0 0176=0x0f06 0089=0x00 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x5d 1757=0x00 0906=0x2800 17B3=0x02
+  t=5.00 036E=0x20c0 0176=0x0dd5 0089=0x00 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x5b 1757=0x00 0906=0x2800 17B3=0x04
+  t=7.00 036E=0x2080 0176=0x0d6f 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x5a 1757=0x00 0906=0x2800 17B3=0x06
+  t=9.00 036E=0x2080 0176=0x0dcb 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x58 1757=0x00 0906=0x2800 17B3=0x08
+  t=11.00 036E=0x2080 0176=0x0d5a 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x57 1757=0x00 0906=0x2800 17B3=0x0a
+  t=13.00 036E=0x2040 0176=0x0c01 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x56 1757=0x00 0906=0x2800 17B3=0x0c
+  t=15.00 036E=0x2040 0176=0x0bb5 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x54 1757=0x00 0906=0x2800 17B3=0x0e
+  t=17.00 036E=0x2040 0176=0x0bcf 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x53 1757=0x00 0906=0x2800 17B3=0x10
+  t=19.00 036E=0x2040 0176=0x0b9f 0089=0x12 0074=0x00 007C=0x40 00C5=0x5f 00C6=0x52 1757=0x00 0906=0x2800 17B3=0x12
+  t=21.00 036E=0x2000 0176=0x0b90 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x51 1757=0x00 0906=0x2800 17B3=0x14
+  t=23.00 036E=0x2000 0176=0x0ba7 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x50 1757=0x00 0906=0x2800 17B3=0x16
+  t=25.00 036E=0x2000 0176=0x0b80 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x4f 1757=0x00 0906=0x2800 17B3=0x18
+  t=27.00 036E=0x1fc0 0176=0x0b9b 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x4e 1757=0x00 0906=0x2800 17B3=0x1a
+  t=29.00 036E=0x1fc0 0176=0x0b9e 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x4d 1757=0x00 0906=0x2800 17B3=0x1c
+  t=31.00 036E=0x1fc0 0176=0x0b8d 0089=0x12 0074=0x00 007C=0x40 00C5=0x60 00C6=0x4c 1757=0x00 0906=0x2800 17B3=0x1e
+  t=31.00 recs: all at rest (0x2800) | R7C=0x40 R74=0x00 R89=0x12 R77=0x00 R76=0x00 R60=0x10 R5F=0x59 | 0x0872=0 0x086C=0 0x086D=0
+{"cmd":"scan_connect","link":"scp"} -> {"ok": true, "cmd": "scan_connect", "state": "done", "result": {"result": "connected", "link": "scp", "baud": null, "echo": null}, "time_s": 31.000000166666666}
+{"cmd":"scan_codes","class":"pending"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 31.15}
+{"cmd":"scan_codes","class":"stored"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 31.3}
+{"cmd":"scan_disconnect"} -> {"ok": true, "cmd": "scan_disconnect", "state": "done", "result": {"result": "disconnected"}, "time_s": 31.3}
+  t=41.00 0176=0x0b7d 00C5=0x60 007C=0x40 0906=0x2800 009B=0x00
+  t=51.00 0176=0x0b4e 00C5=0x61 007C=0x40 0906=0x2800 009B=0x00
+  t=61.00 0176=0x0b6a 00C5=0x61 007C=0x40 0906=0x2800 009B=0x00
+  t=71.00 0176=0x0b57 00C5=0x61 007C=0x40 0906=0x2800 009B=0x00
+  t=81.00 0176=0x0b53 00C5=0x62 007C=0x40 0906=0x2800 009B=0x00
+  t=91.00 0176=0x0b33 00C5=0x62 007C=0x40 0906=0x2800 009B=0x00
+== key cycle (key off 3 s, on, start, idle 30 s)
+  00C5=0x62 0074=0x00 007C=0x00 009B=0x08
+  0906=0x2800
+  t=98.00 0176=0x0e4f 0089=0x00 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=101.00 0176=0x0d4a 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=104.00 0176=0x0d3c 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=107.00 0176=0x0bf3 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=110.00 0176=0x0bba 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=113.00 0176=0x0bc8 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=116.00 0176=0x0b92 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=119.00 0176=0x0b7e 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=122.00 0176=0x0b80 0089=0x12 0074=0x00 007C=0x00 00C5=0x62 0906=0x2800 009B=0x00
+  t=125.00 0176=0x0b9e 0089=0x12 0074=0x00 007C=0x00 00C5=0x63 0906=0x2800 009B=0x00
+  t=125.00 recs: all at rest (0x2800) | R7C=0x00 R74=0x00 R89=0x12 R77=0x00 R76=0x00 R60=0x00 R5F=0x59 | 0x0872=0 0x086C=0 0x086D=0
+{"cmd":"scan_connect","link":"scp"} -> {"ok": true, "cmd": "scan_connect", "state": "done", "result": {"result": "connected", "link": "scp", "baud": null, "echo": null}, "time_s": 125.3}
+{"cmd":"scan_codes","class":"stored"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 125.45000233333333}
+{"cmd":"scan_codes","class":"pending"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 125.60000066666667}
+{"cmd":"engine"} -> {"ok": true, "cmd": "engine", "mode": "run", "hold": false, "target_rpm": 700.0, "throttle": 0.0, "brake": 0.0, "ac": false, "steer": false, "ac_clutch": false, "ac_high_pressure": false, "ac_head_kpa": 577.634173963916, "fan_on": false, "runner_position": 0.0, "gear": 0, "ambient": 20.0, "warmup_rate": 1.0, "rpm": 743.3911103390417, "mph": 0.0, "ect_c": 92.38992875093979, "act_c": 43.11193070546461, "airflow_kgh": 9.765428415638215, "lambda": [0.9920106302286625, 0.9934802821706458], "torque_nm": 0.0027444160135985385, "vbat": 14.19999999999968, "stalled": false, "spark_adv": 17.8125, "isc_duty": 30.196078412261734, "inj_close_deg": [539.9532783684554, 540.0355510246009, 539.9977464850526, 539.7484275188763, 540.0377397359116, 540.0194569224259], "map_kpa": 22.35964478978758, "boost_kpa": -78.94035521021242, "boost_duty": null, "blower_rpm": null, "bypass": null, "turbo_rpm": null, "wastegate": null, "wastegate_shut": false, "map_open": false, "cam_open": false, "charge_c": null, "ignition": {"kind": "edis-6", "choice": "auto", "from_calibration": true, "pipsc": 6, "pipsc_ignored": false, "cylinders": 6, "pips_per_rev": 3.0, "firing_order": [1, 4, 2, 5, 3, 6], "spark_only": false, "synced": true, "los": false, "saw_us": 3127.3333333333335, "commanded_adv": 17.75, "decoded_adv": 17.96875, "fired_adv": 17.8125, "landed_adv": 17.812323513324372, "msd": true, "msd_enabled": true, "bad_reads": 0, "rejects": 0, "missing": 10, "coil_fires": [1522, 1522, 1522], "coil_pins": [10, 11,
+### E2 scratch ledger led_ect_open (ECT wire held at 1000 counts)
+routine ambient 20;warmup 1;engine-temp 88 -> finished
+== key on, engine stopped
+  036E=0xfa00 14CC=0xff77
+  00C5=0x5e 00C6=0x5e 0074=0x40 007C=0x40 005F=0x94
+== started; idle
+  t=3.00 036E=0xfa00 0176=0x12f6 0089=0x00 0074=0x40 007C=0x40 00C5=0x5e 00C6=0x5d 1757=0x00 0906=0x2800 17B3=0x02
+  t=5.00 036E=0xfa00 0176=0x11cd 0089=0x00 0074=0x40 007C=0x40 00C5=0x5e 00C6=0x5b 1757=0x00 0906=0x2800 17B3=0x04
+  t=7.00 036E=0xfa00 0176=0x10a6 0089=0x12 0074=0x40 007C=0x40 00C5=0x5e 00C6=0x5a 1757=0x08 0906=0x2800 17B3=0x06
+  t=9.00 036E=0xfa00 0176=0x10ab 0089=0x12 0074=0x40 007C=0x40 00C5=0x5e 00C6=0x58 1757=0x18 0906=0x2800 17B3=0x08
+  t=11.00 036E=0xfa00 0176=0x0f95 0089=0x12 0074=0x40 007C=0x40 00C5=0x5e 00C6=0x57 1757=0x28 0906=0x2800 17B3=0x0a
+  t=13.00 036E=0xfa00 0176=0x0f46 0089=0x12 0074=0x40 007C=0x60 00C5=0x5d 00C6=0x56 1757=0x38 0906=0x28c1 17B3=0x01
+  t=15.00 036E=0xfa00 0176=0x0e25 0089=0x12 0074=0x40 007C=0x60 00C5=0x5d 00C6=0x54 1757=0x48 0906=0x28c1 17B3=0x03
+  t=17.00 036E=0xfa00 0176=0x0d75 0089=0x12 0074=0x40 007C=0x60 00C5=0x5d 00C6=0x53 1757=0x58 0906=0x28c1 17B3=0x05
+  t=19.00 036E=0xfa00 0176=0x0d23 0089=0x12 0074=0x40 007C=0x60 00C5=0x5c 00C6=0x52 1757=0x68 0906=0x28c1 17B3=0x01
+  t=21.00 036E=0xfa00 0176=0x0cc8 0089=0x12 0074=0x40 007C=0x60 00C5=0x5c 00C6=0x51 1757=0x78 0906=0x28c1 17B3=0x03
+  t=23.00 036E=0xfa00 0176=0x0bed 0089=0x12 0074=0x40 007C=0x60 00C5=0x5c 00C6=0x50 1757=0x88 0906=0x28c1 17B3=0x05
+  t=25.00 036E=0xfa00 0176=0x0bdf 0089=0x12 0074=0x40 007C=0x60 00C5=0x5b 00C6=0x4f 1757=0x98 0906=0x28c1 17B3=0x01
+  t=27.00 036E=0xfa00 0176=0x0bbd 0089=0x12 0074=0x40 007C=0x60 00C5=0x5b 00C6=0x4e 1757=0xa8 0906=0x28c1 17B3=0x03
+  t=29.00 036E=0xfa00 0176=0x0b8c 0089=0x12 0074=0x40 007C=0x60 00C5=0x5b 00C6=0x4d 1757=0xb8 0906=0x28c1 17B3=0x05
+  t=31.00 036E=0xfa00 0176=0x0ba0 0089=0x12 0074=0x40 007C=0x60 00C5=0x5a 00C6=0x4c 1757=0xc8 0906=0x28c1 17B3=0x01
+  t=31.00 recs: P0118@0906=0x28c1 | R7C=0x60 R74=0x40 R89=0x12 R77=0x00 R76=0x00 R60=0x10 R5F=0x58 | 0x0872=0 0x086C=1 0x086D=0
+{"cmd":"scan_connect","link":"scp"} -> {"ok": true, "cmd": "scan_connect", "state": "done", "result": {"result": "connected", "link": "scp", "baud": null, "echo": null}, "time_s": 31.000001166666667}
+{"cmd":"scan_codes","class":"pending"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": [{"code": "P0118", "class": "pending", "raw": 280, "text": "Engine coolant temperature sensor 1 circuit high", "label": "FACT"}]}, "time_s": 31.200000166666666}
+{"cmd":"scan_codes","class":"stored"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 31.350001}
+{"cmd":"scan_disconnect"} -> {"ok": true, "cmd": "scan_disconnect", "state": "done", "result": {"result": "disconnected"}, "time_s": 31.350001}
+  t=41.00 0176=0x0b8e 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+  t=51.00 0176=0x0b74 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+  t=61.00 0176=0x0b65 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+  t=71.00 0176=0x0b51 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+  t=81.00 0176=0x0b55 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+  t=91.00 0176=0x0b38 00C5=0x5a 007C=0x60 0906=0x28c1 009B=0x04
+== key cycle (key off 3 s, on, start, idle 30 s)
+  00C5=0x3a 0074=0x40 007C=0x00 009B=0x08
+  0906=0x2801
+  t=98.00 0176=0x1513 0089=0x00 0074=0x40 007C=0x00 00C5=0x3a 0906=0x2801 009B=0x00
+  t=101.00 0176=0x1240 0089=0x12 0074=0x40 007C=0x00 00C5=0x3a 0906=0x2801 009B=0x00
+  t=104.00 0176=0x117d 0089=0x12 0074=0x40 007C=0x00 00C5=0x3a 0906=0x2801 009B=0x00
+  t=107.00 0176=0x11a7 0089=0x12 0074=0x40 007C=0x20 00C5=0x3b 0906=0x80f3 009B=0x04
+  t=110.00 0176=0x104f 0089=0x12 0074=0x40 007C=0x20 00C5=0x3b 0906=0x80f3 009B=0x04
+  t=113.00 0176=0x0f6b 0089=0x12 0074=0x40 007C=0x20 00C5=0x3c 0906=0x80f3 009B=0x04
+  t=116.00 0176=0x0ef4 0089=0x12 0074=0x40 007C=0x20 00C5=0x3c 0906=0x80f3 009B=0x04
+  t=119.00 0176=0x0e6a 0089=0x12 0074=0x40 007C=0x20 00C5=0x3d 0906=0x80f3 009B=0x04
+  t=122.00 0176=0x0e1a 0089=0x12 0074=0x40 007C=0x20 00C5=0x3d 0906=0x80f3 009B=0x04
+  t=125.00 0176=0x0de1 0089=0x12 0074=0x40 007C=0x20 00C5=0x3e 0906=0x80f3 009B=0x04
+  t=125.00 recs: P0118@0906=0x80f3 | R7C=0x20 R74=0x40 R89=0x12 R77=0x00 R76=0x00 R60=0x10 R5F=0x50 | 0x0872=1 0x086C=1 0x086D=0
+{"cmd":"scan_connect","link":"scp"} -> {"ok": true, "cmd": "scan_connect", "state": "done", "result": {"result": "connected", "link": "scp", "baud": null, "echo": null}, "time_s": 125.35000033333333}
+{"cmd":"scan_codes","class":"stored"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": [{"code": "P0118", "class": "stored", "raw": 280, "text": "Engine coolant temperature sensor 1 circuit high", "label": "FACT"}]}, "time_s": 125.55}
+{"cmd":"scan_codes","class":"pending"} -> {"ok": true, "cmd": "scan_codes", "state": "done", "result": {"result": "codes", "codes": []}, "time_s": 125.70000116666667}
+{"cmd":"engine"} -> {"ok": true, "cmd": "engine", "mode": "run", "hold": false, "target_rpm": 700.0, "throttle": 0.0, "brake": 0.0, "ac": false, "steer": false, "ac_clutch": false, "ac_high_pressure": false, "ac_head_kpa": 577.634173963916, "fan_on": true, "runner_position": 0.0, "gear": 0, "ambient": 20.0, "warmup_rate": 1.0, "rpm": 888.2903286616441, "mph": 0.0, "ect_c": 93.12247404764382, "act_c": 42.40717286507818, "airflow_kgh": 12.518100282012869, "lambda": [0.8139253014763267, 0.8137214684041107], "torque_nm": 0.008311492335547399, "vbat": 14.19999999999968, "stalled": false, "spark_adv": 15.9375, "isc_duty": 35.294117647060666, "inj_close_deg": [539.9548587802565, 539.9514045222895, 539.9375993618742, 539.944825966144, 539.9467184420209, 539.9915359168081], "map_kpa": 23.556918763260303, "boost_kpa": -77.7430812367397, "boost_duty": null, "blower_rpm": null, "bypass": null, "turbo_rpm": null, "wastegate": null, "wastegate_shut": false, "map_open": false, "cam_open": false, "charge_c": null, "ignition": {"kind": "edis-6", "choice": "auto", "from_calibration": true, "pipsc": 6, "pipsc_ignored": false, "cylinders": 6, "pips_per_rev": 3.0, "firing_order": [1, 4, 2, 5, 3, 6], "spark_only": false, "synced": true, "los": false, "saw_us": 1129.6666666666667, "commanded_adv": 16.0, "decoded_adv": 15.9375, "fired_adv": 15.9375, "landed_adv": 15.937299371347763, "msd": false, "msd_enabled": true, "bad_reads": 0, "rejects": 2, "missing": 10, "coil_fires": [1700, 1698, 1699], "coil_pins": [10, 11, 12

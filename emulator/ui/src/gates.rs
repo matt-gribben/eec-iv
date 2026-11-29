@@ -119,6 +119,7 @@ pub fn tooltip(c: Capability) -> &'static str {
         Capability::Obd => "No stored-code table for this strategy",
         Capability::Hlos => "No limp-home profile for this strategy",
         Capability::Scan => "No scan profile for this strategy",
+        Capability::Faults => "No wiring profile for this strategy",
         Capability::Cal | Capability::Labels | Capability::Phase => "Unknown strategy",
     }
 }
