@@ -296,6 +296,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"engine"}),
         json!({"cmd":"engine","mode":"crank","hold":true,"rpm":1500.25,"throttle":12.5,"brake":3,"gear":2,"mph":30.1,"ambient":-7,"temperature":88,"warmup_rate":10}),
         json!({"cmd":"engine","mode":"run"}),
+        json!({"cmd":"engine","ac":true,"steer":true}),
         json!({"cmd":"engine","lever":"OD","hold_speed":true}),
         json!({"cmd":"engine","mode":"off","hold":false}),
         json!({"cmd":"engine","ignition":"edis-6","spark_out_open":true,"coil_open":5}),

@@ -575,7 +575,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4c (the cam line)
     ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
-    ("switch.A/C", "A/C\nThe driver asks for air conditioning. The module sees the request on its switch input."),
+    ("switch.A/C", "A/C\nThe driver asks for air conditioning. The ECU sees the request on its switch input."),
     ("switch.Steering", "Steering\nThe driver turns the wheel against a load. The pump loads the engine and its pressure switch closes."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md D15 (the HLOS count writes dropped)
     ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the ECU's countdown writes, so it falls into limp-home."),
@@ -849,8 +849,8 @@ pub const TERMS: &[(&str, &str)] = &[
     ("bay.MAP sensor", "Manifold pressure sensor"),
     ("bay.Crank sensor", "Crank position sensor"),
     ("bay.Cam sensor", "Cam position sensor"),
-    ("bay.Intake runners", "Intake runners\nThe switched runners in the intake, moved by the module."),
-    ("bay.A/C compressor", "A/C compressor\nDriven by the engine while the module engages its clutch."),
+    ("bay.Intake runners", "Intake runners\nThe switched runners in the intake, moved by the ECU."),
+    ("bay.A/C compressor", "A/C compressor\nDriven by the engine while the ECU engages its clutch."),
     ("bay.A/C pressure switch", "A/C pressure switch\nCloses when the refrigerant pressure is high."),
     ("bay.EDIS", "Electronic distributorless ignition"),
     ("bay.Distributor", "Distributor"),

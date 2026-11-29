@@ -2619,6 +2619,7 @@ impl EngineSim {
             crate::ledger::PinReading::Counts(c) => c >= 128,
             crate::ledger::PinReading::Hz(_) => false,
         };
+        // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
         let inp = &self.cfg.ledger.engine().inputs;
         let powered = self.ctl.supply.key.ignition();
         let s = &mut self.state;
