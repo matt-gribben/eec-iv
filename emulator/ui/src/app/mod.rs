@@ -188,6 +188,29 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
 /// Shortest wait between run-loop ticks, so input and rendering always get some of the main
 /// thread even when a tick overruns [`TICK`].
 const MIN_IDLE: Duration = Duration::from_millis(4);
+
+/// What the run loop does after a tick.
+#[derive(Debug, PartialEq, Eq)]
+enum TickFlow {
+    /// The tick ran: carry on.
+    Again,
+    /// The tick could not run this time: carry on, and try again next tick.
+    Skip,
+    /// The view is gone: the loop ends with it.
+    Stop,
+}
+
+/// The run loop's step after a tick. A failed tick ends the loop only when the view itself is
+/// gone. gpui also refuses a window update while the app is busy: a nested macOS event loop
+/// (a window drag or resize, a native dialog) or a window mid-update. Ending the loop on that
+/// left the machine frozen, with the run chip still saying Running.
+fn tick_flow<E>(ticked: &Result<(), E>, alive: bool) -> TickFlow {
+    match (ticked, alive) {
+        (Ok(()), _) => TickFlow::Again,
+        (Err(_), true) => TickFlow::Skip,
+        (Err(_), false) => TickFlow::Stop,
+    }
+}
 /// While running with Follow PC, the disassembly re-centres on the PC at most this often.
 const FOLLOW_EVERY: Duration = Duration::from_millis(250);
 /// Least time between two "watchdog reset" toasts while resets keep coming.
@@ -562,11 +585,21 @@ impl EecApp {
         // (at least MIN_IDLE), so Max and 10x get about FRAME_BUDGET of every TICK.
         let run = cx.spawn_in(window, async move |this: WeakEntity<EecApp>, cx: &mut AsyncWindowContext| {
             let mut wait = TICK;
+            let mut missed = false;
             loop {
                 cx.background_executor().timer(wait).await;
                 let start = Instant::now();
-                if this.update_in(cx, |app, window, cx| app.tick(window, cx)).is_err() {
-                    break;
+                let ticked = this.update_in(cx, |app, window, cx| app.tick(window, cx));
+                match tick_flow(&ticked, this.upgrade().is_some()) {
+                    TickFlow::Stop => break,
+                    TickFlow::Again => missed = false,
+                    TickFlow::Skip => {
+                        // Said once per run of misses, not on every tick of a long window drag.
+                        if !missed && let Err(e) = &ticked {
+                            eprintln!("run loop: a tick was skipped ({e}); trying again");
+                        }
+                        missed = true;
+                    }
                 }
                 wait = TICK.saturating_sub(start.elapsed()).max(MIN_IDLE);
             }
@@ -904,7 +937,7 @@ impl Render for EecApp {
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
     use crate::machine::Loc;
-    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, parse_loc, rom_size_notice, routine_toast, run_chip, RunState, watchdog_toast};
+    use super::{Args, BannerKind, Toast, bottom_range, display_path, parse_addr, parse_loc, rom_size_notice, routine_toast, run_chip, RunState, TickFlow, tick_flow, watchdog_toast};
     use crate::machine::StopReason;
     use crate::theme::Role;
     use eec_emu::routine::{RoutineRun, RunStatus};
@@ -987,6 +1020,16 @@ mod tests {
             assert!(rom_size_notice(&name, size, m.cpu().and_then(|c| c.bus.image.as_ref())).is_none(), "{rel}");
             assert!(m.periph_view().unwrap().expander.is_some(), "{rel}: the State pane shows the expander");
         }
+    }
+
+    /// A tick gpui refuses while the view lives (a window drag, a native dialog) is skipped, not
+    /// the end of the run loop; only a dropped view ends it.
+    #[test]
+    fn run_loop_outlives_a_refused_tick() {
+        let busy: Result<(), &str> = Err("window not found");
+        assert_eq!(tick_flow(&Ok::<(), &str>(()), true), TickFlow::Again);
+        assert_eq!(tick_flow(&busy, true), TickFlow::Skip);
+        assert_eq!(tick_flow(&busy, false), TickFlow::Stop);
     }
 
     /// §3.1: the run state and the stop reason live in the run chip, coloured by severity.
