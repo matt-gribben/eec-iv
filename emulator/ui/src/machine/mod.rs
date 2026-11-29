@@ -820,6 +820,12 @@ impl Machine {
         self.session.fault_target_map()
     }
 
+    /// What the module reads on analogue input `a` now, a wire fault's level included (none
+    /// without a ROM).
+    pub fn input_counts(&self, a: eec_emu::ledger::AnalogIn) -> Option<u16> {
+        self.session.cpu().map(|cpu| a.seen(cpu))
+    }
+
     /// The faults on the harness, and session states now (their windows' clock).
     pub fn faults(&self) -> (Vec<eec_emu::faults::Fault>, u64) {
         self.session.runtime().map_or((Vec::new(), 0), |rt| (rt.faults.faults().to_vec(), rt.session_states()))

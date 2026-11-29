@@ -236,6 +236,15 @@ impl AnalogIn {
         }
     }
 
+    /// What the module reads on the input now: the A/D sample or the converter word, a wire
+    /// fault's level while one is active (0 for a converter channel on an 8061).
+    pub fn seen(self, cpu: &Cpu) -> u16 {
+        match self {
+            AnalogIn::Ad(n) => cpu.bus.periph.ad_sample(n as u8),
+            AnalogIn::Ext(n) => cpu.bus.x65.as_deref().map_or(0, |x| x.converter_seen(n)),
+        }
+    }
+
     /// Puts `counts` on the input (an A/D channel on an 8061 or 8065, a converter channel on an
     /// 8065; a converter channel on an 8061 is ignored).
     pub fn put(self, cpu: &mut Cpu, counts: u16) {

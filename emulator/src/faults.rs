@@ -12,7 +12,7 @@
 use std::fmt;
 
 use crate::defs::Label;
-use crate::ledger::{AnalogIn, Capability, Pin, StrategyLedger, Wiring};
+use crate::ledger::{AnalogIn, Capability, Pin, StrategyLedger, WireLevel, Wiring};
 
 /// The most faults a session holds at once (pending, active and expired alike).
 pub const MAX_FAULTS: usize = 64;
@@ -363,6 +363,26 @@ fn edit_distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// The level a wire fault of `kind` (open, short to ground, short to VREF) puts on the input
+/// `name`, from its signal's ledger wiring (`named`; none for a raw input): refused without
+/// wiring, without that level, or with the level UNKNOWN. The one rule [`FaultSet::add`] and a
+/// front end's fault switches both follow.
+pub fn wire_level<'a>(named: Option<&'a Target>, name: &str, kind: FaultKind) -> Result<&'a WireLevel, FaultError> {
+    let key = kind.level_key().unwrap_or("");
+    let wiring = named.and_then(|t| t.wiring.as_ref()).ok_or_else(|| FaultError::NoWiring { name: name.to_string() })?;
+    let l = match kind {
+        FaultKind::Open => &wiring.open,
+        FaultKind::ShortGround => &wiring.short_ground,
+        FaultKind::ShortVref => &wiring.short_vref,
+        FaultKind::Counts(_) => return Err(FaultError::NoLevel { name: name.to_string(), key }),
+    };
+    let l = l.as_ref().ok_or_else(|| FaultError::NoLevel { name: name.to_string(), key })?;
+    if l.label == Label::Unknown {
+        return Err(FaultError::UnknownLevel { name: name.to_string(), key });
+    }
+    Ok(l)
+}
+
 // ------------------------------------------------------------------------------ the set
 
 /// The session's faults. Times are session states: the machine's states plus every state the
@@ -404,17 +424,7 @@ impl FaultSet {
                 (n, None)
             }
             kind => {
-                let key = kind.level_key().unwrap_or("");
-                let wiring = named.and_then(|t| t.wiring.as_ref()).ok_or_else(|| FaultError::NoWiring { name: target.clone() })?;
-                let l = match kind {
-                    FaultKind::Open => &wiring.open,
-                    FaultKind::ShortGround => &wiring.short_ground,
-                    _ => &wiring.short_vref,
-                };
-                let l = l.as_ref().ok_or_else(|| FaultError::NoLevel { name: target.clone(), key })?;
-                if l.label == Label::Unknown {
-                    return Err(FaultError::UnknownLevel { name: target.clone(), key });
-                }
+                let l = wire_level(named, &target, kind)?;
                 (l.counts, Some((l.label, l.src.clone())))
             }
         };
@@ -525,7 +535,7 @@ fn parse_int(s: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ledger::{InputClass, WireLevel};
+    use crate::ledger::InputClass;
 
     const SPS: f64 = 1_000_000.0;
 

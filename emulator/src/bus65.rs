@@ -1110,6 +1110,13 @@ impl Ext65 {
     }
 
     /// LSI A-D now: the input model's bytes and, under the loopback rule, the machine's devices.
+    /// The word converter channel `ch` gives the module now: a wire fault's level while one is
+    /// active, else the plant's.
+    pub fn converter_seen(&self, ch: usize) -> u16 {
+        let Some(&v) = self.converter.get(ch) else { return 0 };
+        self.ext_faults.get(ch as u8, self.fault_states).unwrap_or(v)
+    }
+
     fn expander_inputs(&self) -> [u8; 4] {
         let base = if self.ext_faults.is_empty() {
             self.lsi.inputs(self.lso_exp, &self.converter)

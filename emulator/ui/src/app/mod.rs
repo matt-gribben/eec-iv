@@ -443,8 +443,11 @@ pub struct EecApp {
     pub(crate) reg_changes: crate::panels::cpu::ChangeWindow,
     pub(crate) goto_input: Entity<InputState>,
     pub(crate) mem_input: Entity<InputState>,
-    /// The Faults tab's spec field (`ect open for 20`).
-    pub(crate) fault_input: Entity<InputState>,
+    /// The Faults tab's sliders, one per input it shows, made the first time a row draws (the
+    /// inputs depend on the loaded machine and its ledger), keyed by input name.
+    pub(crate) fault_sliders: std::collections::HashMap<String, Entity<SliderState>>,
+    /// The Faults tab shows the raw A/D and converter channels as well as the named sensors.
+    pub(crate) fault_show_raw: bool,
     /// The go-to fields hold an address that does not parse (shown on the field until the next
     /// edit).
     pub(crate) goto_invalid: bool,
@@ -486,7 +489,7 @@ pub struct EecApp {
     title: String,
     /// What the menu bar was last set with.
     menu_state: Option<crate::menus::MenuState>,
-    _subs: Vec<Subscription>,
+    pub(crate) _subs: Vec<Subscription>,
     _run: Task<()>,
 }
 
@@ -568,12 +571,6 @@ impl EecApp {
 
         let goto_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
         let mem_input = cx.new(|cx| InputState::new(window, cx).placeholder("Go to"));
-        let fault_input = cx.new(|cx| InputState::new(window, cx).placeholder("ect open for 20"));
-        subs.push(cx.subscribe_in(&fault_input, window, |this: &mut EecApp, _, ev: &InputEvent, window, cx| {
-            if let InputEvent::PressEnter { .. } = ev {
-                this.submit_fault(window, cx);
-            }
-        }));
         for (input, which) in [(&goto_input, Goto::Disasm), (&mem_input, Goto::Memory)] {
             subs.push(cx.subscribe_in(input, window, move |this: &mut EecApp, _, ev: &InputEvent, window, cx| match ev {
                 InputEvent::PressEnter { .. } => this.submit_goto(which, window, cx),
@@ -656,7 +653,8 @@ impl EecApp {
             reg_changes: Default::default(),
             goto_input,
             mem_input,
-            fault_input,
+            fault_sliders: Default::default(),
+            fault_show_raw: false,
             goto_invalid: false,
             mem_invalid: false,
             mem_scroll: UniformListScrollHandle::new(),

@@ -717,7 +717,7 @@ fn faults_tab(kind: ThemeKind, rom: &Path, out: &mut Out) {
     run_until(&mut s, 30.0, "152: idling", |a| a.machine.engine().is_some_and(|e| e.state.rpm > 600.0));
     run_paused(&mut s, 1.0);
     s.app(|a, _, _| {
-        for spec in ["ect open", "tps short-ground for 30"] {
+        for spec in ["ect open", "tps counts 600 for 30"] {
             a.machine.fault_command(C::FaultAdd { spec: parse_spec(spec).unwrap() }, crate::machine::Origin::Ui).unwrap();
         }
     });
