@@ -49,6 +49,9 @@ pub struct EngineSettings {
     pub gear: Option<u8>,
     /// An automatic's lever position, by its transmission file's name (P, R, N, OD, ...).
     pub lever: Option<String>,
+    /// The driver's air-conditioning request (the dashboard switch): it works the switch input
+    /// the strategy's profile names for it, where it names one.
+    pub ac: Option<bool>,
     /// An automatic on rollers: road speed held at `mph`, the engine free.
     pub hold_speed: Option<bool>,
     /// Roller speed with `hold` on, MPH.
@@ -455,6 +458,9 @@ impl Command {
                 }
                 if let Some(h) = s.hold_speed {
                     put("hold_speed", h.into());
+                }
+                if let Some(a) = s.ac {
+                    put("ac", a.into());
                 }
                 for (k, v) in nums {
                     if let Some(x) = v {

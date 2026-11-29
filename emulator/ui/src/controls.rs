@@ -402,6 +402,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if e.has_cam() {
         v.push(("cam-open".into(), "Cam open".into(), e.ctl.faults.cam_open));
     }
+    // The driver's A/C request, where the profile names its switch input.
+    if e.has_ac_switch() {
+        v.push(("ac".into(), "A/C".into(), e.ctl.ac));
+    }
     v
 }
 

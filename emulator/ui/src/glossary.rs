@@ -573,6 +573,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("switch.MAP sensor unplugged", "MAP sensor unplugged\nThe manifold pressure sensor sends no signal."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4c (the cam line)
     ("switch.Cam open", "Cam open\nThe camshaft sensor sends no signal."),
+    ("switch.A/C", "A/C\nThe driver asks for air conditioning. The module sees the request on its switch input."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md D15 (the HLOS count writes dropped)
     ("switch.HLOS writes stopped", "HLOS writes stopped\nThe DUCE ignores the ECU's countdown writes, so it falls into limp-home."),
     // 05-hardware-io/edis.md (coil packs)

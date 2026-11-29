@@ -234,6 +234,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(h) = s.hold_speed {
         e.ctl.hold_speed = h;
     }
+    if let Some(a) = s.ac {
+        e.ctl.ac = a;
+    }
     if let Some(m) = s.mph {
         e.ctl.mph = m;
     }
@@ -313,6 +316,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("target_rpm", e.ctl.rpm.into()),
         ("throttle", (e.ctl.throttle * 100.0).into()),
         ("brake", (e.ctl.brake * 100.0).into()),
+        ("ac", e.ctl.ac.into()),
         ("gear", e.ctl.gear.into()),
         ("ambient", e.ctl.ambient_c.into()),
         ("warmup_rate", e.ctl.warmup_rate.into()),
@@ -327,6 +331,8 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("stalled", s.stalled.into()),
         ("spark_adv", e.out.spark_adv.into()),
         ("isc_duty", (e.out.isc_duty * 100.0).into()),
+        // Where each cylinder's latest injection ended, degrees before its intake BDC.
+        ("inj_close_deg", e.out.inj_close_deg.clone().into()),
         // Boost plan D13: manifold pressure and the charging parts (null where the engine has
         // none).
         ("map_kpa", (s.map_ratio * e.cfg.baro_kpa).into()),

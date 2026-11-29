@@ -246,6 +246,8 @@ pub struct ModulePower {
     edge: Option<PowerEdge>,
     events: VecDeque<PowerEvent>,
     power_cycles: u64,
+    /// The machine state at which the module last lost power, until its next power-up.
+    off_at: Option<u64>,
     /// Where the last timed run left the machine and where it was asked to end, in machine
     /// states (see [`ModulePower::run_end`]).
     last_run: Option<(u64, u64)>,
@@ -256,7 +258,7 @@ impl ModulePower {
     /// range the strategy's key-cycle profile gives. With `None` the module never powers off:
     /// nothing says which RAM would survive, so no path may clear it all.
     pub fn new(kam: Option<Kam>) -> ModulePower {
-        ModulePower { key: Key::On, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, last_run: None }
+        ModulePower { key: Key::On, kam, brownout_v: BROWNOUT_V, on: true, edge: None, events: VecDeque::new(), power_cycles: 0, off_at: None, last_run: None }
     }
 
     /// The VPWR below which the module resets ([`BROWNOUT_V`] unless set).
@@ -419,6 +421,7 @@ impl ModulePower {
     }
 
     fn power_down(&mut self, cpu: &mut Cpu, cause: OffCause) {
+        self.off_at = Some(cpu.bus.periph.states);
         crate::harness::lose_ram(cpu, self.kam.as_ref());
         cpu.bus.periph.reset();
         cpu.bus.periph.int_mask = 0;
@@ -434,6 +437,12 @@ impl ModulePower {
         let now = cpu.bus.periph.states;
         if let Some(c) = cpu.bus.cart_mut() {
             c.rebase(now);
+        }
+        // An engine-off timer behind an 8065's expander counted the unpowered time
+        // (`[machine] expander`): it answers with it after this reset.
+        let sps = cpu.states_per_second() as f64;
+        if let (Some(off), Some(x)) = (self.off_at.take(), cpu.bus.x65.as_deref_mut()) {
+            x.expander.off_seconds = Some(now.saturating_sub(off) as f64 / sps);
         }
         cpu.reset();
         cpu.bus.periph.int_mask = 0;

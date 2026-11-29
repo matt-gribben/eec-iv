@@ -115,6 +115,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "mph" => ("m/s", 0.447_04, 0.0),
         "J/kg" => ("J/kg", 1.0, 0.0),
         "MJ/kg" => ("J/kg", 1e6, 0.0),
+        "J/kg/K" => ("J/kg/K", 1.0, 0.0),
         "inHg" => ("Pa", 3386.389, 0.0),
         "AKI" | "RON" | "MON" => ("octane", 1.0, 0.0),
         "A/D counts" => ("counts", 1.0, 0.0),
@@ -1291,6 +1292,81 @@ pub struct PlantDef {
     /// with no fuel. `None` where the file leaves it UNKNOWN (no source found): the plant then
     /// runs on [`crate::engine::INERTIA_STAND_IN_KGM2`].
     pub inertia_kgm2: Option<f64>,
+    /// `friction.a`, `b`, `c`, `d` with `geometry.stroke` and `geometry.compression`: the
+    /// engine's rubbing friction ([`PlantFriction`]). `None` where the file leaves any of the six
+    /// UNKNOWN or absent: the plant then runs on its stand-in friction line, a PLACEHOLDER
+    /// ([`crate::engine::EngineConfig::fmep_bar`]).
+    pub friction: Option<PlantFriction>,
+    /// `[thermal]`: what the engine's coolant sensor has to warm ([`ThermalDef`]). `None` where
+    /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
+    /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
+    pub thermal: Option<ThermalDef>,
+}
+
+/// An engine's rubbing friction as the plant's speed balance takes it: the engine file's
+/// Chen-Flynn coefficients (`[friction] a, b, c, d`) with the stroke that turns crank speed into
+/// the model's piston speed and the compression ratio its peak-pressure term needs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlantFriction {
+    pub chen_flynn: ChenFlynn,
+    pub stroke_m: f64,
+    pub compression: f64,
+}
+
+impl PlantFriction {
+    /// The peak cylinder pressure the Chen-Flynn `b` term multiplies, Pa, for a manifold at
+    /// `map_pa` and a charge burning with the share `burn` (0 to 1) of the best torque. The
+    /// plant has no cylinder-pressure trace, so this is an estimate (INFERENCE): the motored
+    /// peak, the manifold pressure compressed polytropically (n = 1.3), times 1 + 2.3 x `burn`.
+    /// The 2.3 is read off this repository's own closed-cycle runs at best spark
+    /// (emulator/docs/plans/evidence/engine-physics/run_calibrated.txt: 52 to 59 bar on the
+    /// 9.0:1 5.0 and 66 to 70 bar on the 9.7:1 Duratec at wide-open throttle, 3.0 to 3.6 times
+    /// the motored peak). With `b` = 0.006 the term is 0.07 bar at a warm idle and 0.3 to 0.4
+    /// bar at wide-open throttle, so a 30 % error in it moves the friction by 0.02 to 0.1 bar.
+    pub fn peak_pressure_pa(&self, map_pa: f64, burn: f64) -> f64 {
+        map_pa.max(0.0) * self.compression.powf(1.3) * (1.0 + 2.3 * burn.clamp(0.0, 1.0))
+    }
+
+    /// Friction mean effective pressure, Pa, at crank speed `w` (rad/s): `a + b p_max + c S_f +
+    /// d S_f^2` with `S_f = w x stroke / 2` ([`ChenFlynn`]).
+    pub fn fmep_pa(&self, w: f64, p_max_pa: f64) -> f64 {
+        let cf = &self.chen_flynn;
+        let sf = w * self.stroke_m / 2.0;
+        cf.a + cf.b * p_max_pa + cf.c * sf + cf.d * sf * sf
+    }
+}
+
+/// What an engine's coolant sensor has to warm (`[thermal]`): the coolant on the engine's side
+/// of a shut thermostat, the oil, and the engine's metal. One lumped mass, as the plant's
+/// coolant model is, and as the production warm-up model it is checked against lumps block,
+/// coolant and oil (research `r11-plant-physics.md` section 3).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ThermalDef {
+    /// `thermal.coolant_volume`, m³: the coolant that circulates with the thermostat shut.
+    pub coolant_m3: f64,
+    /// `thermal.oil_volume`, m³.
+    pub oil_m3: f64,
+    /// `thermal.metal_mass`, kg: the engine's metal that warms with the coolant.
+    pub metal_kg: f64,
+    /// `thermal.metal_specific_heat`, J/(kg·K): the mass-weighted mean of that metal.
+    pub metal_j_per_kg_k: f64,
+}
+
+impl ThermalDef {
+    pub const KEYS: [&'static str; 4] = ["thermal.coolant_volume", "thermal.oil_volume", "thermal.metal_mass", "thermal.metal_specific_heat"];
+
+    /// Volumetric heat capacity of a 50 % ethylene-glycol and water coolant, J/(m³·K): 1065
+    /// kg/m³ times 3.35 kJ/(kg·K) near 60 °C (INFERENCE: handbook values, recalled and not
+    /// re-read; they give 3.6 MJ/(m³·K), and the cited thesis's lump holds 16 kJ/K of coolant).
+    pub const COOLANT_J_PER_M3_K: f64 = 1065.0 * 3350.0;
+    /// Volumetric heat capacity of engine oil, J/(m³·K): 860 kg/m³ times 2.0 kJ/(kg·K) near
+    /// 60 °C (INFERENCE: handbook values, recalled and not re-read).
+    pub const OIL_J_PER_M3_K: f64 = 860.0 * 2000.0;
+
+    /// The lump's heat capacity, J/K.
+    pub fn heat_capacity_j_per_k(&self) -> f64 {
+        self.coolant_m3 * Self::COOLANT_J_PER_M3_K + self.oil_m3 * Self::OIL_J_PER_M3_K + self.metal_kg * self.metal_j_per_kg_k
+    }
 }
 
 /// The port fuel film (research fte1-cold-start-v4r.md section 5.3; Aquino's x-tau with a cold
@@ -1767,6 +1843,25 @@ impl PlantDef {
         };
         let cid_rise_deg = doc.field("plant.cid_rise").is_some().then(|| n.verbatim("plant.cid_rise", Some("deg")));
         let inertia_kgm2 = n.opt_positive("friction.inertia", "kg*m2");
+        // Chen-Flynn friction with the two geometry values it needs: all six or none (a file
+        // may leave `a` UNKNOWN, fitted per engine).
+        let given = |p: &&str| doc.field(p).is_some_and(|f| f.v.is_some());
+        let friction = {
+            let cf = ["friction.a", "friction.b", "friction.c", "friction.d", "geometry.stroke", "geometry.compression"];
+            if cf.iter().all(given) {
+                let chen_flynn = ChenFlynn { a: n.num(cf[0], "Pa"), b: n.num(cf[1], "1"), c: n.num(cf[2], "Pa*s/m"), d: n.num(cf[3], "Pa*s2/m2") };
+                Some(PlantFriction { chen_flynn, stroke_m: n.positive(cf[4], "m"), compression: n.positive(cf[5], "1") })
+            } else {
+                None
+            }
+        };
+        // The thermal lump: all four keys or none.
+        let thermal = ThermalDef::KEYS.iter().any(given).then(|| ThermalDef {
+            coolant_m3: n.positive(ThermalDef::KEYS[0], "m3"),
+            oil_m3: n.positive(ThermalDef::KEYS[1], "m3"),
+            metal_kg: n.positive(ThermalDef::KEYS[2], "kg"),
+            metal_j_per_kg_k: n.positive(ThermalDef::KEYS[3], "J/kg/K"),
+        });
         if cid_rise_deg.is_some_and(|d| !(0.0..720.0).contains(&d)) {
             n.pr.add("plant.cid_rise", "must be 0 to 720 degrees");
         }
@@ -1775,6 +1870,8 @@ impl PlantDef {
             starter,
             cid_rise_deg,
             inertia_kgm2,
+            friction,
+            thermal,
             id: doc.id.clone(),
             firing_order,
             bank_of,
@@ -2771,7 +2868,7 @@ impl<'a> Ledger<'a> {
 // ---------------------------------------------------------------------------------------------
 
 /// Sections of each layer (an override's first path segment picks the layer).
-const ENGINE_SECTIONS: [&str; 7] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model"];
+const ENGINE_SECTIONS: [&str; 8] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model", "thermal"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
 const VEHICLE_SECTIONS: [&str; 4] = ["driveline", "wheels", "body", "evap"];

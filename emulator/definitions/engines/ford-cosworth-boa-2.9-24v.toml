@@ -74,6 +74,14 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 4.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no system fill looked up; half of an assumed 9 L" }
+oil_volume          = { v = 4.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no fill looked up" }
+metal_mass          = { v = 172.4, unit = "kg", label = "INFERENCE", src = "PLACEHOLDER: no weight was found for the BOA. S-ENGWT 'Ford Cologne 2.0-2.8 V6 380 (234)', calc 380 lb x 0.4536, the pushrod engines of the block's family" }
+metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 75 % cast iron and steel at 470 J/kg/K and 25 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with aluminium heads" }
+
 [plant]
 # This engine's file gives only its starter and fuel film in [plant]: without the plant's other
 # [plant] values the engine plant does not run it.
@@ -112,6 +120,8 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-AUTODATA-BOA = "https://auto-data.net/en/ford-scorpio-i-gae-gge-2.9i-24v-195hp-8168"
 S-WIKI-COLOGNE = "https://en.wikipedia.org/wiki/Cologne_V6"
 S-WSM-BOB      = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/321_engine/321-05_29_v6_24v_cosworth_engine/specificationsgeneral_specifications/"

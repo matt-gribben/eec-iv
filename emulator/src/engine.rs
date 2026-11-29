@@ -332,8 +332,9 @@ pub struct EngineConfig {
     /// With the module's two-slope injector model, open-loop λ from the delivered fuel then
     /// matches the commanded Lambse (tests/engine_a9l.rs).
     pub maf_kgh_per_unit: f64,
-    /// Heat capacity of the engine and the coolant around it, J/K. INFERENCE (~70 kJ/K gives a
-    /// 10-15 minute warm-up at idle).
+    /// Heat capacity of the lump the coolant sensor reads, J/K: the engine file's `[thermal]`
+    /// coolant, oil and metal ([`crate::defs::ThermalDef`]), or [`HEAT_CAPACITY_STAND_IN_J_PER_K`]
+    /// where the file gives none.
     pub heat_capacity: f64,
     /// Thermostat starts to open / is fully open, °C (Ford 192 °F thermostat).
     pub thermostat_open_c: f64,
@@ -375,7 +376,17 @@ pub struct EngineConfig {
     /// Combustion torque per gram of air per engine cycle at best spark and λ 0.9, N·m.
     /// INFERENCE: fuel energy (43 MJ/kg at 14.7:1) at 38 % indicated efficiency over 4π rad.
     pub torque_per_gram: f64,
-    /// Friction mean effective pressure: a + b × kRPM, bar; pumping adds (1 − MAP/baro) bar.
+    /// The engine's rubbing friction from its file's Chen-Flynn coefficients (`[friction] a, b,
+    /// c, d` with `geometry.stroke` and `geometry.compression`); `None` where the file leaves
+    /// any of them UNKNOWN, and the plant then runs on `fmep_bar`. Pumping adds (1 − MAP/baro)
+    /// bar either way.
+    pub friction: Option<crate::defs::PlantFriction>,
+    /// PLACEHOLDER (an engine with no Chen-Flynn data only): friction mean effective pressure
+    /// a + b × kRPM, bar. The pair is the first two terms of the total motored friction of
+    /// spark-ignition engines, 0.97 + 0.15 N/1000 + 0.05 (N/1000)² bar (Heywood, Internal
+    /// Combustion Engine Fundamentals, 1988, eq. 13.6, after Barnes-Moss; recalled, not
+    /// re-read), which already holds wide-open pumping and the accessories, so it reads high
+    /// at idle beside an engine's own coefficients (research `r11-plant-physics.md` section 2).
     pub fmep_bar: (f64, f64),
     /// Engine, flywheel and clutch inertia, kg·m².
     pub inertia: f64,
@@ -483,7 +494,7 @@ impl EngineConfig {
             ve: 0.8,
             manifold_l: 4.0,
             maf_kgh_per_unit: p.maf.y_scale,
-            heat_capacity: 70_000.0,
+            heat_capacity: k.thermal.map_or(HEAT_CAPACITY_STAND_IN_J_PER_K, |t| t.heat_capacity_j_per_k()),
             thermostat_open_c: k.thermostat_open_c,
             thermostat_full_c: k.thermostat_full_c,
             baro_kpa: 101.3,
@@ -501,6 +512,7 @@ impl EngineConfig {
             ego_warmup_s: 15.0,
             fuel_film: k.fuel_film.clone(),
             torque_per_gram: 88.0,
+            friction: k.friction,
             fmep_bar: (0.97, 0.15),
             inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
             stall_rpm: 400.0,
@@ -624,6 +636,10 @@ pub struct EngineControls {
     pub hold_speed: bool,
     /// Brake pedal, 0-1.
     pub brake: f64,
+    /// The driver asks for air conditioning (the dashboard switch). The plant has no compressor:
+    /// this works the switch input a profile names for it (`[plant.inputs] switches`) and
+    /// nothing else.
+    pub ac: bool,
     /// Multiplies the thermal model's time (warm-up, cool-down) to save waiting.
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
@@ -652,6 +668,7 @@ impl Default for EngineControls {
             lever: None,
             hold_speed: false,
             brake: 0.0,
+            ac: false,
             warmup_rate: 1.0,
             signature_pip: true,
             auto_start: true,
@@ -1100,6 +1117,11 @@ pub struct EngineOutputs {
     pub sparks: u64,
     /// Latest pulse width per injector (in [`IoMap::inj_hso`] order: cylinders 1-8 on A9L), ms.
     pub inj_pw_ms: Vec<f64>,
+    /// Where each cylinder's latest injection ended, in the plant's convention: crank degrees
+    /// before that cylinder's intake bottom dead centre, where it draws its charge (0 to 720; a
+    /// pulse that ends as the charge is drawn reads near 0 or 720). By cylinder, as the ports
+    /// are; 0 before a cylinder's first pulse.
+    pub inj_close_deg: Vec<f64>,
     pub inj_pulses: u64,
     /// Injector open time, all cylinders, in the latest step's window (states).
     pub inj_open_states: u64,
@@ -1307,6 +1329,82 @@ fn mixture_efficiency(lam: f64) -> f64 {
     } else {
         0.0
     }
+}
+
+/// The heat capacity the plant warms for an engine whose file gives no `[thermal]`, J/K. It is
+/// not an engine's figure (PLACEHOLDER): every engine ran on it until the plant read the file's
+/// own coolant, oil and metal (research `r11-plant-physics.md` section 3).
+pub const HEAT_CAPACITY_STAND_IN_J_PER_K: f64 = 70_000.0;
+
+/// Lower heating value of gasoline, J/kg, and the share of it a firing cylinder releases
+/// ([`crate::defs::Fuel`]'s default 43.4 MJ/kg, INFERENCE; the combustion efficiency of "a recent
+/// gasoline engine varies between approximately 0.96 and 0.97", the warm-up thesis cited at
+/// [`coolant_heat_w`], section 3.2, as `cycle.rs` takes it).
+const FUEL_LHV_J_PER_KG: f64 = 43.4e6;
+const COMBUSTION_EFFICIENCY: f64 = 0.97;
+
+/// The exhaust gas temperature leaving the engine against the cylinders' flow, the plant's
+/// mean-value law (emulator/docs/plans/evidence/boost/model.md section 5.5, from Eriksson's
+/// "temperature out of the engine ... as a function of air mass flow"): [`EXHAUST_IDLE_K`] at no
+/// flow rising to [`EXHAUST_FULL_K`], with the flow that sets the rise per litre swept, and
+/// hotter by [`EXHAUST_RETARD_K_PER_DEG`] for each degree the spark is behind best torque. Values
+/// INFERENCE (model.md: 650 K, 1150 to 1250 K, 10 to 15 K a degree; the flow constant is the
+/// turbocharged 2.0's 0.03 kg/s, ford-cosworth-yb-2.0-turbo.toml, per litre).
+const EXHAUST_IDLE_K: f64 = 650.0;
+const EXHAUST_FULL_K: f64 = 1200.0;
+const EXHAUST_FLOW_KG_S_PER_L: f64 = 0.015;
+const EXHAUST_RETARD_K_PER_DEG: f64 = 12.0;
+
+/// What [`coolant_heat_w`] balances.
+struct HeatFlows {
+    /// Fuel burning, g/s, and the air through the cylinders, g/s.
+    burned_gps: f64,
+    air_gps: f64,
+    displacement_l: f64,
+    /// Spark behind best torque, degrees.
+    retard_deg: f64,
+    /// The air drawn in and the engine's own temperature, °C.
+    intake_c: f64,
+    wall_c: f64,
+    /// Work the gas does on the pistons and the work leaving at the flywheel, W (the second is
+    /// negative while the starter, the car or the crank's own inertia turns the engine).
+    indicated_w: f64,
+    brake_w: f64,
+}
+
+/// Heat into the engine's metal, coolant and oil, W, by the first law over the engine: the
+/// fuel's heat, less the exhaust's enthalpy above the intake air, less the work at the flywheel.
+/// What is left went to the walls or was rubbed into the oil, so friction heat is in it, and at
+/// idle (no flywheel work) all the indicated work ends there. This is "method 2" of the measured
+/// warm-up model the plant is checked against, `Qwall = Qfuel - Qexh - Pout` (A. Haury and
+/// J. Volkering, "Modelisation of the engine coolant warming-up behavior", master's thesis 2011:13,
+/// Chalmers University of Technology, 2011, eq. 2.15 and sections 3.2 to 3.4:
+/// https://publications.lib.chalmers.se/records/fulltext/152895.pdf; research
+/// `r11-plant-physics.md` section 3 has the check against its measured curves). The exhaust
+/// cannot carry more than the heat the cycle rejects (the fuel's heat less the indicated work).
+/// With no fuel burning the gas leaves at the engine's own temperature (INFERENCE: motored air
+/// warmed by the walls), so an overrun cools the walls by the air and warms them by the friction.
+fn coolant_heat_w(h: &HeatFlows) -> f64 {
+    let fuel_w = h.burned_gps * 1e-3 * FUEL_LHV_J_PER_KG * COMBUSTION_EFFICIENCY;
+    let flow_kg_s = (h.air_gps + h.burned_gps) * 1e-3;
+    let intake_k = h.intake_c + 273.15;
+    let exhaust_w = if fuel_w > 0.0 {
+        let fired_k = EXHAUST_IDLE_K + (EXHAUST_FULL_K - EXHAUST_IDLE_K) * (1.0 - (-flow_kg_s / (EXHAUST_FLOW_KG_S_PER_L * h.displacement_l)).exp()) + EXHAUST_RETARD_K_PER_DEG * h.retard_deg;
+        (flow_kg_s * crate::induction::gas::CP_EXH * (fired_k - intake_k)).clamp(0.0, (fuel_w - h.indicated_w).max(0.0))
+    } else {
+        flow_kg_s * crate::induction::gas::CP * (h.wall_c + 273.15 - intake_k)
+    };
+    fuel_w - exhaust_w - h.brake_w
+}
+
+/// Heat the engine loses to the air around it, W/K of coolant above ambient, against road speed
+/// (km/h): 12 W/K standing, 55 at 50 km/h and 90 at 100 km/h, fitted to a production car's
+/// measured cool-down curves in a climatic wind tunnel (the thesis cited at [`coolant_heat_w`],
+/// eq. 3.10 and figure 3.6, a Volvo S60 five-cylinder). INFERENCE that another car's engine bay
+/// loses about as much; held past 100 km/h.
+fn block_loss_w_per_k(kph: f64) -> f64 {
+    let v = kph.clamp(0.0, 100.0);
+    if v <= 50.0 { 12.0 + (55.0 - 12.0) * v / 50.0 } else { 55.0 + (90.0 - 55.0) * (v - 50.0) / 50.0 }
 }
 
 /// The DUCE's HLOS injector output (EEC-V V4e, D15): in HLOS a retriggerable pulse of the
@@ -1796,6 +1894,12 @@ impl EngineSim {
         self.profile().cid_hsi.is_some()
     }
 
+    /// Whether the profile names a switch input for the driver's A/C request (`[plant.inputs]
+    /// switches`): only then does [`EngineControls::ac`] reach the module.
+    pub fn has_ac_switch(&self) -> bool {
+        self.profile().inputs.switches.iter().any(|&(_, c)| c == crate::ledger::DriverControl::Ac)
+    }
+
     /// Off, cranking or running.
     pub fn mode(&self) -> EngineMode {
         self.state.mode
@@ -2221,6 +2325,14 @@ impl EngineSim {
             if pulses != 0 {
                 self.out.inj_pulses += pulses;
                 self.out.inj_pw_ms[cyl] = r.last_clear.saturating_sub(r.last_set) as f64 / sps * 1e3;
+                // Where the pulse ended against the intake of each cylinder this injector feeds.
+                if turning {
+                    let closed_at = self.crank.angle_at(r.last_clear);
+                    self.out.inj_close_deg.resize(self.ports.len(), 0.0);
+                    for (k, _) in self.ports.iter().enumerate().filter(|(_, port)| port.signal == cyl) {
+                        self.out.inj_close_deg[k] = (charge_deg(&cfg.geometry, k) - closed_at).rem_euclid(720.0);
+                    }
+                }
             }
             if hlos {
                 self.hlos_inj.seen[cyl] = (r.clears, r.high_states);
@@ -2517,17 +2629,22 @@ impl EngineSim {
         let any_recent = (0.1 * sps).max(1.5 * cycle_states / n_cyl as f64) as u64;
         let fired = self.cyl_spark.iter().flatten().filter(|&&(t, _)| now.saturating_sub(t) < fresh).count();
         let m = (n_cyl / 4).clamp(1, RECENT_SPARKS);
-        let f_spark = match self.recent_sparks.back() {
+        // `spark_share`: the cylinders that fired; `retard`: how far the latest firings were
+        // behind best spark, degrees (the exhaust is hotter by it, below).
+        let (f_spark, spark_share, retard) = match self.recent_sparks.back() {
             Some(&(t, _)) if now.saturating_sub(t) < any_recent => {
                 let mut sum = 0.0;
+                let mut late = 0.0;
                 let mut count = 0usize;
                 for &(_, a) in self.recent_sparks.iter().rev().take(m) {
                     sum += (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0);
+                    late += (mbt - a).max(0.0);
                     count += 1;
                 }
-                (sum / count as f64) * fired as f64 / n_cyl as f64
+                let share = fired as f64 / n_cyl as f64;
+                ((sum / count as f64) * share, share, late / count as f64)
             }
-            _ => 0.0,
+            _ => (0.0, 0.0, 0.0),
         };
         // The burning (vapour) mixture, from the first firing, charge by charge.
         let f_lambda = self.charge_burn;
@@ -2539,8 +2656,15 @@ impl EngineSim {
             EngineMode::Off => false,
         };
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
-        let loss_bar = cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0 + (1.0 - s.map_ratio);
-        let mut loss = if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
+        // The running loss: the engine's rubbing friction, from its file's Chen-Flynn
+        // coefficients where it gives them ([`crate::defs::PlantFriction`]) and the stand-in line
+        // otherwise, plus the pumping loss across the throttle, (1 - MAP/baro) bar.
+        let rub_bar = match &cfg.friction {
+            Some(f) => f.fmep_pa(s.rpm * std::f64::consts::PI / 30.0, f.peak_pressure_pa(s.map_ratio * cfg.baro_kpa * 1e3, if firing { f_spark * f_lambda } else { 0.0 })) / 1e5,
+            None => cfg.fmep_bar.0 + cfg.fmep_bar.1 * s.rpm / 1000.0,
+        };
+        let loss_bar = rub_bar + (1.0 - s.map_ratio);
+        let mut loss =if s.rpm > 0.0 { loss_bar * 1e5 * cfg.geometry.displacement_l * 1e-3 / (4.0 * std::f64::consts::PI) } else { 0.0 };
         // D11: a blower's drive torque is a further loss (its pumping is in p_em − p_im already
         // through map_ratio's line, kept for the charged path as for the natural one).
         if let Some(b) = &self.out.boost {
@@ -2689,17 +2813,39 @@ impl EngineSim {
             }
         }
 
-        // Coolant. INFERENCE: ~30 % of the fuel's heat reaches the coolant (about 240 W per
-        // kg/h of air); the radiator passes heat once the thermostat opens, helped by the
-        // engine-driven fan and road speed (about 250 W/K fully open at idle, so the thermostat
-        // regulates).
+        // Coolant: one lump of metal, coolant and oil ([`EngineConfig::heat_capacity`]) warmed
+        // by [`coolant_heat_w`] and cooled by the air round the engine ([`block_loss_w_per_k`])
+        // and, once the thermostat opens, the radiator, helped by the engine-driven fan and road
+        // speed (INFERENCE, unsourced: about 250 W/K fully open at idle, so the thermostat
+        // regulates; 3 % of it past a shut thermostat).
         let tdt = dt * ctl.warmup_rate.max(0.0);
         let amb = ctl.ambient_c;
-        let heat_in = if running { 244.0 * s.cyl_air_kgh } else { 0.0 };
+        // Heat into the lump of metal, coolant and oil the sensor reads: what the fuel releases,
+        // less what leaves in the exhaust and at the flywheel (so the friction's heat, and on the
+        // overrun the car's energy the engine brakes away, stay in it).
+        let heat_in = if running {
+            let air_gps = s.cyl_air_kgh / 3.6;
+            // The fuel that burns: each bank's vapour up to what its air can burn, in the
+            // cylinders that had a spark; none past the misfire limits.
+            let burned_gps: f64 = (0..banks).map(|b| if mixture_efficiency(s.lambda[b]) > 0.0 { self.fuel_bank_gps[b].min(air_gps / banks as f64 / cfg.stoich) } else { 0.0 }).sum::<f64>() * if firing { spark_share } else { 0.0 };
+            coolant_heat_w(&HeatFlows {
+                burned_gps,
+                air_gps,
+                displacement_l: cfg.geometry.displacement_l,
+                retard_deg: retard,
+                intake_c: s.act_c,
+                wall_c: s.ect_c,
+                indicated_w: combustion * w_e,
+                brake_w: s.torque_nm * w_e,
+            })
+        } else {
+            0.0
+        };
         s.thermostat = ((s.ect_c - cfg.thermostat_open_c) / (cfg.thermostat_full_c - cfg.thermostat_open_c)).clamp(0.0, 1.0);
         let kph = s.mph * 1.609;
         let radiator = (150.0 + 0.15 * s.rpm + 15.0 * kph) * (0.03 + 0.97 * s.thermostat);
-        let heat_out = (radiator + 12.0) * (s.ect_c - amb);
+        let heat_out = (radiator + block_loss_w_per_k(kph)) * (s.ect_c - amb);
+
         s.ect_c += (heat_in - heat_out) / cfg.heat_capacity * tdt;
 
         // Intake air: ambient plus heat soak, less with more airflow.
@@ -2908,6 +3054,39 @@ impl EngineSim {
                 Pin::Ad(n) => AnalogIn::Ad(n as usize).put(cpu, v),
                 Pin::Ext(n) => AnalogIn::Ext(n as usize).put(cpu, v),
                 Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, v != 0),
+                _ => {}
+            }
+        }
+
+        // Inputs that follow an output of the module's own (`[plant.inputs] follows`,
+        // `follows_supply`): the output read as a share, a pulsed one as its duty.
+        for f in &inp.follows {
+            let share = match f.output.reading(&cpu.bus) {
+                crate::ledger::PinReading::Level(on) => f64::from(u8::from(on)),
+                crate::ledger::PinReading::Duty(d) => d,
+                crate::ledger::PinReading::Counts(c) => f64::from(c) / 255.0,
+                crate::ledger::PinReading::Hz(_) => 0.0,
+            };
+            if let Some(input) = AnalogIn::of(f.input) {
+                // A converter channel's word is the 10-bit reading in its top bits.
+                let counts = u32::from(f.counts(share, s.vbat)) * (u32::from(input.max_counts()) + 1) / 1024;
+                input.put(cpu, counts as u16);
+            }
+        }
+        // Switches the driver works (`[plant.inputs] switches`).
+        for &(pin, control) in &inp.switches {
+            let on = match control {
+                crate::ledger::DriverControl::Brake => self.ctl.brake > 0.0,
+                crate::ledger::DriverControl::Ac => self.ctl.ac,
+            };
+            match pin {
+                // A bit of the switch inputs behind an 8065's expander.
+                Pin::PortIn { addr, bit } if addr == crate::bus65::LSI_B => {
+                    if let Some(x) = cpu.bus.x65.as_deref_mut() {
+                        x.expander.inputs = x.expander.inputs & !(1 << bit) | u8::from(on) << bit;
+                    }
+                }
+                Pin::PortIn { addr, bit } => cpu.bus.set_input_bit(addr, bit, on),
                 _ => {}
             }
         }

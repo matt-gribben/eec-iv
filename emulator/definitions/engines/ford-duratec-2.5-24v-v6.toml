@@ -77,6 +77,14 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 4.75, unit = "L", label = "INFERENCE", src = "half the system fill of 9.5 L with the MTX-75 (S-WM97-25SPEC, as research/05-hardware-io/ataff-definition/r7-cold-start.md section 3 read it): the radiator and its hoses lie outside a shut thermostat; that the engine's side is half is an estimate (S-HV11's lump holds 16 kJ/K of coolant, about 4.5 L)" }
+oil_volume          = { v = 5.5, unit = "L", label = "FACT", src = "S-WM97-25SPEC: 5.5 L at a filter change (as r7-cold-start.md section 3 read it)" }
+metal_mass          = { v = 165, unit = "kg", label = "FACT", src = "S-WM97-25DESC 'Weighing just 165 kg'; S-ENGWT agrees: 'Ford Duratec 2.5/3.0 V6 360 (45) (\"fully dressed\")', 163 kg. INFERENCE that the whole engine warms with the coolant, as S-HV11 lumps it" }
+metal_specific_heat = { v = 574, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 76 % cast iron and steel at 470 J/kg/K and 24 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is S-HV11's for another aluminium-block engine (62 % of its metal's heat capacity in cast iron parts); this engine's own split was not found" }
+
 [plant]
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
@@ -128,6 +136,8 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-WM97-25SPEC = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01b_engine_2.5l/specifications/ (Mondeo 1997 workshop manual, 303-01B Engine 2.5L, specifications)"
 S-WM97-25DESC = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-01b_engine_2.5l/description_and_operation/engine/"
 S-WM97-COOL   = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-03_engine_cooling/specifications/ (Mondeo 1997 workshop manual, 303-03 Engine Cooling, specifications; fetched 2026-11-28)"

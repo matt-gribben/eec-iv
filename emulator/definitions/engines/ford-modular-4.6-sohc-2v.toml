@@ -46,6 +46,14 @@ label = "UNKNOWN"
 model   = { v = "chen-flynn", label = "INFERENCE", src = "the plant's friction model, as the other engine files" }
 inertia = { v = 0.25, unit = "kg*m2", label = "INFERENCE", src = "placeholder, no source: the 5.0's (ford-302-ho-1989.toml)" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 7.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no system fill looked up; half of an assumed 14 L" }
+oil_volume          = { v = 5.7, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: 6 US qt with the filter, recalled and not re-read" }
+metal_mass          = { v = 223.2, unit = "kg", label = "INFERENCE", src = "S-ENGWT 'Ford 4.6L (SOHC) 492 (231) w/flexplate 1998 Mustang, dressed (dry)', calc 492 lb x 0.4536 (its other rows give 473 to 530 lb); the whole engine warms with the coolant, as S-HV11 lumps it" }
+metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 75 % cast iron and steel at 470 J/kg/K and 25 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with aluminium heads" }
+
 [plant]
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
@@ -96,6 +104,8 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-ROM = "research/09-calibrations/CDAN4-1ade4466/roms/FTE1.BIN, read directly (bank:address; bank 1 at file offset 0); research/05-hardware-io/boards/eec-v/rom-evidence-v4r.md section 7"
 S-GK  = "General knowledge: no fetched source"
 S-FTE1-FUEL = "research/05-hardware-io/boards/eec-v/fte1-fuel-v4r.md (FTE1's fuel path traced from the ROM)"

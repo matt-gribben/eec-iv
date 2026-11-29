@@ -153,7 +153,7 @@ R9B-R9F and 6 and 7 for R99 and R9A.
 | R9B.3 | dev 0.3 | malfunction lamp | INFERENCE | 8:7742-8:77CF: on from the stored-code state (0x0872, 0x09EE, 1:6814/1:6815), toggled every 4 counts of the 1/8 s timer 0x172A while R67 bit 7 (a flash); held on by the RAM-test failure loop 8:7CB7 | clear in every run |
 | R9C (whole byte) | dev 1 | written by the secondary-air task | FACT | 8:2977, 8:2A0B | |
 | R9C.0 | dev 1.0 | secondary air pump | FACT path, INFERENCE name | task 66 (section 5.2); read-back Ra1 bit 0 with P0412 | **no**: 1:3851 = 00 |
-| R9C.3 | dev 1.3 | intake runner control | FACT path, INFERENCE name | 8:F013-8:F02C from 0x1140 bit 1, polarity 1:2358 = 00 (bit clear = output set); read-back Ra1 bit 3 with P1520 at 8:EF10 | yes: set at idle (R9C = 0x08, runs 1-6) |
+| R9C.3 | dev 1.3 | intake runner control | FACT path, INFERENCE name | 8:F013-8:F02C from 0x1140 bit 1; with 1:2358 = 00 the output bit is the command bit (bit set = output set; this row said the opposite until R9, `r9-inputs.md` section 1); read-back Ra1 bit 3 with P1520 at 8:EF10 | yes: set at idle (R9C = 0x08, runs 1-6) |
 | R9D.0, R9D.1 | dev 2.0, 2.1 | shift solenoids 1 and 2 | INFERENCE | 8:A102-8:A11E; read-back Ra2 bits 0, 1 with P0750/P0755 | automatic only; 0 in runs |
 | R9D.4 | dev 2.4 | a transmission output | UNKNOWN role | 8:C2FA-8:C302 from 0x114C bit 5 | 0 in runs |
 | R9E.2 | dev 3.2 | A/C clutch cut-out | FACT path, INFERENCE name | 8:CCE0-8:CCF9 from R6A bit 6 with 1:3823 = 01 and polarity 1:3822 = 01: the bit is **set while the clutch is not commanded**; read-back Ra3 bit 2 with P1460 at 8:CD69 | set in every run (A/C never asked) |

@@ -721,6 +721,11 @@ src    = "a9l-tables-and-idle.md (Lugtmr blend); ui/src/instruments.rs:475-486 a
   a shift solenoid. It is a level, never a duty: `isc` refuses it.
 - `cap:0xHHHH` (automatics T3): a frequency input a device times, the base of a `[machine]
   captures` entry (a speed sensor); the plant sets its frequency and the registers follow.
+- `port_in:0x0017.B` (RUTH R9): on an 8065, bit B of the switch inputs its I/O expander
+  returns in LSI B (register 0x0017) for the machine's inputs command (`[machine] expander`
+  `"inputs 0xNN"`, refused without it); the plant drives it (`[plant.inputs] switches`).
+- `ad:13` to `ad:15` on an 8065 convert their input once the plant or the host drives it (an
+  8061 reads analog ground there, FACT); RUTH's runner and purge monitors are on 13 and 15.
 - `reg:0xHHHH` (automatics T3): a byte the module writes below 0x2000 (0x0024-0x1FFF), read as
   0-255 (a pressure control's command, such as a register in the DUCE window; in the device
   window, the byte last written there). A reset clears the device window's bytes and channels.
@@ -1048,6 +1053,9 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 | `ego_word_step` (optional, 1-1024) | absent: 1 | the step of the converter word the plant writes for an EGO input on an `ext` channel: the word is a whole number of steps (a 10-bit reading x 64 leaves its low six bits clear; FTE1 reads bit 5 as a sign, `fte1-hego-network-v4r.md`). `ego_zero_counts` may be 0 (an upright network with no offset) | none |
 | `ego_post_tau_s` (with `signal.ego3` or `ego4`; EEC-V V4g) | absent: no downstream sensors | the downstream sensors' lag behind the exhaust mixture, seconds (the catalyst's oxygen storage, INFERENCE): the plant drives `ego3` (bank 1) and `ego4` (bank 2), signals on `ad` or `ext` pins named in `driven_ad`, with the upstream sensor law applied to the lagged λ, through the same input network | none: the plant has no downstream sensor |
 | `held`, `held_running` (optional; EEC-V V4g) | absent: none | inputs the plant holds at a level with no traced law, `v` an array of at most 32 `[signal, value]` pairs: a signal on an `ad` or `ext` pin named in `driven_ad` (counts in its range), or on a `port_in` pin (0 or 1; on an 8065 a bit of a device or companion window, which the bus answers from its input ports). `held_running` holds its level only while the engine cranks or runs, 0 otherwise (a pump monitor whose output pin is not traced). A stand-in, not physics: FTE1's EPC monitor, purge flow sensor, fluid temperature and pump monitor (`fte1-extra-inputs-v4r.md`), INFERENCE | none |
+| `follows` (optional; RUTH R9) | absent: none | inputs that follow one of the module's own outputs, `v` an array of at most 32 `[input signal, output signal, counts off, counts on]` rows: the input a signal on an `ad` or `ext` pin named in `driven_ad` that the plant does not drive already, the output a signal on an output pin (`lso`, `bidi`, `hso`, `dco`, `port_out`, `dev`, `reg`). The input reads `counts off` (0-1023) with the output at 0 and `counts on` with it full, linear between: a level reads 0 or 1, a duty its share, a `reg` byte its value over 255 (an `ext` input takes the 10-bit counts in the top of its word). RUTH's EGR pressure feedback, a rest level and a rise with the regulator duty (`r9-inputs.md` section 3), INFERENCE | none |
+| `follows_supply` (optional; RUTH R9) | absent: none | the same, for the low side of a load fed from the battery and read through a divider: `v` an array of `[input signal, output signal, ratio]` rows, `ratio` above 0 and at most 1. The input reads `ratio` x battery volts with the output off and 0 V with it on, linear between (0-5 V over the 10-bit range). RUTH's purge-valve and intake-runner monitors, whose windows its ROM gives and whose divider is hardware (`r9-inputs.md` sections 1 and 2), INFERENCE | none |
+| `switches` (optional; RUTH R9) | absent: none | switch inputs the driver works, `v` an array of `[input signal, control]` rows: the input a signal on a `port_in` pin the plant does not drive already, the control `brake` (on while the pedal is pressed at all) or `ac` (the air-conditioning request, the engine control `ac`). On an 8065 a `port_in` at 0x0017 is a bit of the switch inputs the expander returns in LSI B for the machine's inputs command (`[machine] expander`). The plant has no compressor: `ac` works the switch and nothing else. RUTH's brake and A/C demand bits (`r9-inputs.md` section 6), INFERENCE for the polarity | none |
 
 - **TAR and SCCS are optional** (EDIS E4 S6): ANY1 converts neither (FACT). `tar_counts` is
   required exactly with `signal.tar`, and `sccs_counts` with `signal.sccs`: "engine needs
@@ -1319,13 +1327,29 @@ strategy's own listing, not a choice. Keys of an item:
       speeds up, register 0x0C14): the device then times every N-th edge, and a write restarts
       the measure, the stamp standing still and the periods reading 0 until every period
       register holds a full period on the new count;
+    - `expander` (RUTH R9): the devices behind the 8065's I/O expander besides the external
+      converter, `v` an array (1-3) of entries, each kind once. The loopback rule answers LSI A
+      and LSI D as before; an entry adds a device's data:
+      `"registers 0xNN ..."` (1-16 command codes, each the low 7 bits of an LSO A command, none a
+      converter command 0x40-0x5F): a device that keeps a word per code and sub-address (LSO D).
+      A write is LSO A = code | 0x80, the sub-address, the word in LSO C:B, then LSO A = code;
+      a read is LSO A = code | 0x80 and the sub-address with no word written; LSI C:B carries
+      the kept word either way, 0 for one never written. The words are lost with the module's
+      power. `"inputs 0xNN"`: the command (the whole LSO A byte) whose answer carries the
+      switch inputs in LSI B, each bit a `port_in:0x0017.<bit>` signal the plant drives
+      (`[plant.inputs] switches`). `"soak_timer 0xNN rate R unit_s S"`: an engine-off timer
+      that answers the command with the time the module was unpowered before this power-up,
+      as an 11-bit count of S-second units (1-86400; bit 0 in LSI B bit 7, bits 1-8 in LSI C,
+      bits 9-10 in LSI D bits 0-1) beside the rate R (0-127) in LSI B bits 0-6; 0 before the
+      first key cycle. The layouts are the ones RUTH's code assembles (`r9-inputs.md` sections
+      4 to 6); a strategy whose device differs needs its own entry kind, traced the same way;
     - `power_on_ram` (FTE1 fuel trace): what RAM holds at the first power-up, `v` an array (1-8)
       of `"0xHHHH..0xHHHH 0xNN"`, inclusive ranges in RAM (0x0024-0x1FFF, outside the machine's
       device windows), applied when the strategy is loaded. A battery-backed RAM's content at
       battery connect is undefined; a strategy that initialises a keep-alive table only when its
       checksum fails needs content that does not happen to checksum, which all zero (the default)
       does. Any machine, 8061 or 8065;
-    - `lsi_model`, `mmio`, `device_select` and `captures` touch only an 8065: on an 8061 they are not
+    - `lsi_model`, `mmio`, `device_select`, `captures` and `expander` touch only an 8065: on an 8061 they are not
       applied, and a ledger whose catalogue gives the strategy as EEC-IV is refused for them (and
       for `hlos`).
     - `bank_map` is refused here: a dump's bank order is its file's, so it is a member's (§4.2);

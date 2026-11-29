@@ -66,6 +66,14 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 6.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no system fill looked up; half of an assumed 12 L" }
+oil_volume          = { v = 4.7, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: 5 US qt with the filter, recalled and not re-read" }
+metal_mass          = { v = 170.6, unit = "kg", label = "INFERENCE", src = "S-ENGWT 'Ford 3.8L V6 376 (231) 1998 Mustang, dressed (dry)', calc 376 lb x 0.4536 (its other 3.8 rows give 298 to 402 lb); the unblown engine, so the blower and its intercooler are not in it; the whole engine warms with the coolant, as S-HV11 lumps it" }
+metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 75 % cast iron and steel at 470 J/kg/K and 25 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with aluminium heads" }
+
 [plant]
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
@@ -147,6 +155,8 @@ maf_at                    = { v = "inlet", label = "FACT", src = "WM89-MAF (1989
 act_at                    = { v = "inlet", label = "INFERENCE", src = "BBK instructions (snippet): the sensor is in the inlet tube between the air box and the throttle body" }
 
 [sources]
+S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-WIKI-ESSEX   = "https://en.wikipedia.org/wiki/Ford_Essex_V6_engine_(Canadian)"
 S-WIKI-TBIRD10 = "https://en.wikipedia.org/wiki/Ford_Thunderbird_(tenth_generation)"
 S-XENG         = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"

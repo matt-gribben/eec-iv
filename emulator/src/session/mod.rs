@@ -929,6 +929,8 @@ impl Session {
             // edges, as at load).
             x.device_select = old.device_select.clone();
             x.captures = old.captures.iter().map(|c| crate::bus65::Capture::new(c.spec)).collect();
+            // And the devices behind its expander, empty as at load.
+            x.expander = crate::bus65::ExpanderDevices::new(old.expander.spec.clone());
         }
         for e in &st.edits {
             write_rom(&mut cpu, e.addr, &e.new);
@@ -1372,11 +1374,16 @@ impl Session {
         st.inputs.ad[channel as usize] = counts;
         st.inputs.ad_set |= 1 << channel;
         let owned = st.plant.owned_ad() >> channel & 1 == 1;
+        // An 8065's channels 13-15 convert once something drives them (`Periph::ad_wide`).
+        let wide = channel >= 13 && st.cpu.bus.x65.is_some();
+        if wide {
+            st.cpu.bus.periph.ad_wide |= 1 << channel;
+        }
         apply_inputs(st);
         let note = if owned {
             Value::from("the plant drives this channel; the value is kept and used once the plant stops")
-        } else if channel >= 13 {
-            // FACT (Periph::ad_inputs): channels 13-15 read analog ground.
+        } else if channel >= 13 && !wide {
+            // FACT (Periph::ad_wide): an 8061's channels 13-15 read analog ground.
             Value::from("channels 13-15 are not converted (they read analog ground)")
         } else {
             Value::Null

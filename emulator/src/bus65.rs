@@ -145,6 +145,147 @@ impl LsiModel {
     }
 }
 
+/// The devices a machine has behind its I/O expander besides the external converter (`[machine]
+/// expander`). Each is a traced exchange, named by the command byte the strategy writes to LSO A;
+/// the loopback rule ([`LsiModel::Loopback`]) answers LSI A and D, and these add the data. None
+/// by default: a machine with no `expander` key reads as before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExpanderSpec {
+    /// Register files: the command codes (low 7 bits of LSO A) of a device that keeps a word per
+    /// sub-address (LSO D). A write is LSO A = code | 0x80, the sub-address, the word in LSO C:B,
+    /// then LSO A = code (the strobe); a read is LSO A = code | 0x80 and the sub-address, with no
+    /// word written. LSI C:B carries the word kept at the sub-address either way.
+    pub registers: Vec<u8>,
+    /// The command (the whole LSO A byte) whose answer carries the switch inputs in LSI B.
+    pub inputs: Option<u8>,
+    /// The engine-off timer.
+    pub soak_timer: Option<SoakTimerSpec>,
+}
+
+/// An engine-off timer behind the expander: a counter that runs while the module is unpowered and
+/// answers one command with its count. The count comes back as 11 bits (bit 0 in LSI B bit 7,
+/// bits 1 to 8 in LSI C, bits 9 and 10 in LSI D bits 0 and 1) beside a 7-bit rate in LSI B bits 0
+/// to 6, the layout the strategy that reads it assembles (research `r9-inputs.md` section 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SoakTimerSpec {
+    /// The whole LSO A byte that asks for the count.
+    pub command: u8,
+    /// The rate the timer reports beside its count (0 to 127).
+    pub rate: u8,
+    /// Seconds of unpowered time per count.
+    pub unit_s: u32,
+}
+
+/// The most the engine-off timer counts (11 bits).
+pub const SOAK_TIMER_MAX: u16 = 0x07FF;
+
+impl ExpanderSpec {
+    pub fn is_empty(&self) -> bool {
+        self.registers.is_empty() && self.inputs.is_none() && self.soak_timer.is_none()
+    }
+
+    /// Parses `[machine] expander` entries: `"registers 0x6F 0x6D"` (one or more 7-bit codes),
+    /// `"inputs 0xE4"`, `"soak_timer 0xE5 rate 43 unit_s 60"`. Each kind at most once.
+    pub fn parse(entries: &[&str]) -> Result<ExpanderSpec, String> {
+        let byte = |w: &str| w.strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok()).ok_or_else(|| format!("'{w}' is not a byte 0xNN"));
+        let mut out = ExpanderSpec::default();
+        for e in entries {
+            let w: Vec<&str> = e.split_whitespace().collect();
+            match w.as_slice() {
+                ["registers", codes @ ..] if !codes.is_empty() && codes.len() <= 16 && out.registers.is_empty() => {
+                    for c in codes {
+                        let c = byte(c)?;
+                        if c >= 0x80 || c & 0xE0 == 0x40 || out.registers.contains(&c) {
+                            return Err(format!("registers: 0x{c:02X} is a 7-bit command code, not a converter command (0x40-0x5F), named once"));
+                        }
+                        out.registers.push(c);
+                    }
+                }
+                ["inputs", c] if out.inputs.is_none() => out.inputs = Some(byte(c)?),
+                ["soak_timer", c, "rate", r, "unit_s", u] if out.soak_timer.is_none() => {
+                    let rate = r.parse::<u8>().ok().filter(|r| *r <= 0x7F).ok_or_else(|| format!("soak_timer: rate '{r}' is not 0 to 127"))?;
+                    let unit_s = u.parse::<u32>().ok().filter(|u| (1..=86_400).contains(u)).ok_or_else(|| format!("soak_timer: unit_s '{u}' is not 1 to 86400"))?;
+                    out.soak_timer = Some(SoakTimerSpec { command: byte(c)?, rate, unit_s });
+                }
+                _ => return Err(format!("'{e}' is not \"registers 0xNN ...\", \"inputs 0xNN\" or \"soak_timer 0xNN rate N unit_s N\", each once")),
+            }
+        }
+        let commands: Vec<u8> = out.inputs.into_iter().chain(out.soak_timer.map(|s| s.command)).collect();
+        if commands.len() == 2 && commands[0] == commands[1] || commands.iter().any(|c| c & 0xE0 == 0x40 || out.registers.contains(&(c & 0x7F))) {
+            return Err("each command names one device (and none is a converter command 0x40-0x5F)".into());
+        }
+        Ok(out)
+    }
+}
+
+/// The state of a machine's expander devices ([`ExpanderSpec`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ExpanderDevices {
+    pub spec: ExpanderSpec,
+    /// The register files' words, by (code, sub-address); a word never written reads 0.
+    registers: BTreeMap<(u8, u8), u16>,
+    /// A word was written to LSO B or C since LSO A last took a command with bit 7 set.
+    word_written: bool,
+    /// The switch inputs LSI B carries for [`ExpanderSpec::inputs`], set by the host (the plant).
+    pub inputs: u8,
+    /// Seconds the module was unpowered before its last power-up; `None` before the first key
+    /// cycle (the timer then reads 0).
+    pub off_seconds: Option<f64>,
+}
+
+impl ExpanderDevices {
+    pub fn new(spec: ExpanderSpec) -> ExpanderDevices {
+        ExpanderDevices { spec, ..ExpanderDevices::default() }
+    }
+
+    /// The module lost power and came back: the register files are empty (INFERENCE: the device
+    /// shares the module's supply; the strategy writes its settings again after every power-up).
+    fn reset(&mut self) {
+        self.registers.clear();
+        self.word_written = false;
+    }
+
+    /// A write of `v` to LSO register `index` (A-D), the registers holding `lso` before it.
+    fn write(&mut self, index: usize, v: u8, lso: [u8; 4]) {
+        match index {
+            0 if v & 0x80 != 0 => self.word_written = false,
+            0 => {
+                // The strobe: the same code with bit 7 dropped, after a word.
+                if self.word_written && lso[0] == v | 0x80 && self.spec.registers.contains(&v) {
+                    self.registers.insert((v, lso[3] & 0x7F), u16::from_le_bytes([lso[1], lso[2]]));
+                }
+                self.word_written = false;
+            }
+            1 | 2 => self.word_written = true,
+            _ => {}
+        }
+    }
+
+    /// The engine-off timer's count for the unpowered time before this power-up.
+    pub fn soak_count(&self) -> u16 {
+        match (self.spec.soak_timer, self.off_seconds) {
+            (Some(t), Some(s)) => (s.max(0.0) / f64::from(t.unit_s)).min(f64::from(SOAK_TIMER_MAX)) as u16,
+            _ => 0,
+        }
+    }
+
+    /// What the devices put on LSI B-D for the command in `lso`, over the loopback's `base`.
+    fn inputs(&self, lso: [u8; 4], base: [u8; 4]) -> [u8; 4] {
+        let [a, mut b, mut c, mut d] = base;
+        if self.spec.registers.contains(&(lso[0] & 0x7F)) {
+            [b, c] = self.registers.get(&(lso[0] & 0x7F, lso[3] & 0x7F)).copied().unwrap_or(0).to_le_bytes();
+        } else if self.spec.inputs == Some(lso[0]) {
+            b = self.inputs;
+        } else if let Some(t) = self.spec.soak_timer.filter(|t| t.command == lso[0]) {
+            let n = self.soak_count();
+            b = ((n & 1) as u8) << 7 | t.rate;
+            c = (n >> 1) as u8;
+            d = (n >> 9) as u8 & 3;
+        }
+        [a, b, c, d]
+    }
+}
+
 /// An expander model name [`LsiModel::parse`] does not know.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadLsiModel(pub String);
@@ -540,6 +681,11 @@ pub const WINDOWS: [Window; 5] = [
 /// has either window has it here.
 pub const COMPANION_WINDOW: RangeInclusive<u16> = 0x0F00..=0x0F3F;
 pub const DUCE_HLOS_WINDOW: RangeInclusive<u16> = 0x0F40..=0x0F7F;
+
+/// The register an 8065 reads the expander's input byte B from (LSI B). A `port_in` signal at
+/// this address is a bit of the switch inputs the expander returns for the machine's inputs
+/// command ([`ExpanderSpec::inputs`]).
+pub const LSI_B: u16 = 0x0017;
 /// Where a window may lie: external RAM below the banked space, above the register file.
 pub const WINDOW_SPACE: RangeInclusive<u16> = 0x0400..=0x1FFF;
 /// The most windows a map may hold.
@@ -776,6 +922,8 @@ pub struct Ext65 {
     lsi: LsiModel,
     /// The device windows below 0x2000 ([`Ext65::set_windows`]).
     windows: WindowMap,
+    /// The devices behind the expander (`[machine] expander`); none by default.
+    pub expander: ExpanderDevices,
     /// Last bytes written to LSO expander registers A-D (0x15, 0x17, 0x19, 0x1D).
     pub lso_exp: [u8; 4],
     /// LSI A-D as the last expander refresh shifted them in ([`EXPANDER_REFRESH_STATES`]).
@@ -877,6 +1025,7 @@ impl Ext65 {
             word_direct_a0: WordDirectA0::default(),
             lsi,
             windows: WindowMap::default(),
+            expander: ExpanderDevices::default(),
             lso_exp: [0; 4],
             lsi_in: lsi.inputs([0; 4], &[0; CONVERTER_CHANNELS]),
             converter: [0; CONVERTER_CHANNELS],
@@ -917,6 +1066,7 @@ impl Ext65 {
         self.timer_states = 0;
         self.alt_timer = 0;
         self.expander_states = 0;
+        self.expander.reset();
         // The device's outputs drop with the module (a solenoid pattern goes all-off).
         self.dev_shadow = [0; DEVICE_WINDOW_LEN];
         self.dev_channels.clear();
@@ -951,6 +1101,24 @@ impl Ext65 {
         self.int_pin = level;
     }
 
+    /// LSI A-D now: the input model's bytes and, under the loopback rule, the machine's devices.
+    fn expander_inputs(&self) -> [u8; 4] {
+        let base = self.lsi.inputs(self.lso_exp, &self.converter);
+        if self.lsi == LsiModel::Loopback && !self.expander.spec.is_empty() {
+            self.expander.inputs(self.lso_exp, base)
+        } else {
+            base
+        }
+    }
+
+    /// A write to LSO register `index` (A-D): the devices see it, then the register takes it.
+    fn write_lso(&mut self, index: usize, v: u8) {
+        if !self.expander.spec.is_empty() {
+            self.expander.write(index, v, self.lso_exp);
+        }
+        self.lso_exp[index] = v;
+    }
+
     /// The expander's input model.
     pub fn lsi_model(&self) -> LsiModel {
         self.lsi
@@ -959,7 +1127,7 @@ impl Ext65 {
     /// Chooses the expander's input model (a host setting), logged; the inputs follow at once.
     pub fn set_lsi_model(&mut self, m: LsiModel) {
         self.lsi = m;
-        self.lsi_in = m.inputs(self.lso_exp, &self.converter);
+        self.lsi_in = self.expander_inputs();
         self.log.push(HostNote::Lsi(m));
     }
 
@@ -991,7 +1159,7 @@ impl Ext65 {
         let before = self.expander_states / EXPANDER_REFRESH_STATES;
         self.expander_states += states as u64;
         if self.expander_states / EXPANDER_REFRESH_STATES != before {
-            self.lsi_in = self.lsi.inputs(self.lso_exp, &self.converter);
+            self.lsi_in = self.expander_inputs();
         }
         let counts_before = self.timer_states / MASTER_TIMER_STATES;
         let expired = self.watchdog_tick(states as u64);
@@ -1332,7 +1500,7 @@ impl Bus {
             // Only bit 4 (memory expansion enable) is writable (FACT: HWREF 6-5.13.1.1).
             0x0A => self.x65m().expand = v & 0x10 != 0,
             0x11 => self.x65m().bank_select = v,
-            0x15 | 0x17 | 0x19 | 0x1D => self.x65m().lso_exp[lsi_index(a)] = v,
+            0x15 | 0x17 | 0x19 | 0x1D => self.x65m().write_lso(lsi_index(a), v),
             a if WORD_SFRS.contains(&a) => {
                 self.mem[a as usize] = v;
                 self.mem[a as usize + 1] = if v & 0x80 != 0 { 0xFF } else { 0 };

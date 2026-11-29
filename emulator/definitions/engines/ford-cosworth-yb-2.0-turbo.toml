@@ -66,6 +66,14 @@ wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default (as the
 heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0 (as the other engine files); not fitted to this engine" }
 knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies; per-engine 1.0 until a knock point is measured" }
 
+[thermal]
+# What the coolant sensor has to warm, one lump as the plant's coolant model is: the coolant on the
+# engine's side of a shut thermostat, the oil and the engine's metal (S-HV11).
+coolant_volume      = { v = 3.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no system fill looked up; half of an assumed 7 L" }
+oil_volume          = { v = 4.5, unit = "L", label = "INFERENCE", src = "PLACEHOLDER: no fill looked up" }
+metal_mass          = { v = 144.7, unit = "kg", label = "INFERENCE", src = "S-ENGWT 'Cosworth YBF 319 (199)', calc 319 lb x 0.4536; the whole engine warms with the coolant, as S-HV11 lumps it" }
+metal_specific_heat = { v = 556, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 80 % cast iron and steel at 470 J/kg/K and 20 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with an aluminium head" }
+
 [plant]
 # The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
 # g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
@@ -116,6 +124,8 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
+S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
 S-WIKI-ESC   = "https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"
 S-WIKI-YB    = "https://en.wikipedia.org/wiki/Cosworth_YB_engine"
 S-WIKI-PINTO = "https://en.wikipedia.org/wiki/Ford_Pinto_engine"

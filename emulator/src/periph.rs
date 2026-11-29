@@ -280,6 +280,12 @@ pub struct Periph {
     /// Harness input per channel, 10-bit.  Channels 13-15 are not converted: they read analog
     /// ground (SM A/D channel table), so entries 13-15 are ignored.
     pub ad_inputs: [u16; 16],
+    /// Channels 13-15 that convert their input, bit n = channel n. None on an 8061, whose
+    /// converter reads analog ground there (FACT). An 8065 strategy can read them as inputs
+    /// (RUTH's intake-runner and purge monitors on 13 and 15: research `r9-inputs.md` sections 1
+    /// and 2), so on an 8065 a channel converts once the plant or the host drives it
+    /// ([`crate::ledger::AnalogIn::put`], the session's `set_ad`) and reads 0 until then.
+    pub ad_wide: u16,
     /// A channel held at fixed counts whatever `ad_inputs` says (channel, counts): a switch on an
     /// analog line, such as a self-test input grounded on an A/D channel the plant also drives.
     pub ad_hold: Option<(u8, u16)>,
@@ -389,6 +395,7 @@ impl Periph {
             io_status: IOS_AD_READY,
             io_status_writes: 0,
             ad_inputs: [0x200; 16],
+            ad_wide: 0,
             ad_hold: None,
             ad_channel: 0,
             ad_busy: 0,
@@ -797,10 +804,11 @@ impl Periph {
     }
 
     /// The A/D input of channel `ch` now: the one read point of every conversion on either chip
-    /// (D3): channels 13-15 read 0, a held channel its held counts, else the harness input.
+    /// (D3): channels 13-15 read 0 unless they are connected ([`Periph::ad_wide`]), a held
+    /// channel its held counts, else the harness input.
     pub fn ad_sample(&self, ch: u8) -> u16 {
         match self.ad_hold {
-            _ if ch >= 13 => 0,
+            _ if ch >= 13 && self.ad_wide >> (ch & 15) & 1 == 0 => 0,
             Some((h, v)) if h == ch => v & 0x3FF,
             _ => self.ad_inputs[ch as usize & 15] & 0x3FF,
         }

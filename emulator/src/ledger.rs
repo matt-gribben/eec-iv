@@ -234,7 +234,13 @@ impl AnalogIn {
     /// 8065; a converter channel on an 8061 is ignored).
     pub fn put(self, cpu: &mut Cpu, counts: u16) {
         match self {
-            AnalogIn::Ad(n) => cpu.bus.periph.ad_inputs[n] = counts,
+            AnalogIn::Ad(n) => {
+                cpu.bus.periph.ad_inputs[n] = counts;
+                // An 8065's channels 13-15 convert once something drives them.
+                if n >= 13 && cpu.bus.x65.is_some() {
+                    cpu.bus.periph.ad_wide |= 1 << n;
+                }
+            }
             AnalogIn::Ext(n) => {
                 if let Some(x) = cpu.bus.x65.as_deref_mut() {
                     x.converter[n] = counts;
@@ -1127,6 +1133,65 @@ pub struct PlantInputs {
     /// The same, held only while the engine cranks or runs, 0 otherwise (`held_running`: a pump
     /// monitor whose output pin is not traced).
     pub held_running: Vec<(Pin, u16)>,
+    /// Inputs that follow one of the module's own outputs (`follows`, `follows_supply`): a
+    /// monitor line the module reads to check a driver, or a feedback that rises with a duty.
+    pub follows: Vec<Follow>,
+    /// Switch inputs the driver works (`switches`): the input is on while the control is.
+    pub switches: Vec<(Pin, DriverControl)>,
+}
+
+/// An input that follows one of the module's outputs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Follow {
+    /// The analogue input the plant drives.
+    pub input: Pin,
+    /// The output it follows, read as a share 0 to 1: a level, a duty, or a register byte over 255.
+    pub output: Pin,
+    pub law: FollowLaw,
+}
+
+/// How a [`Follow`] input reads against its output's share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FollowLaw {
+    /// `follows`: `off` counts with the output at 0, `on` counts with it full, linear between (a
+    /// pulsed output reads its mean).
+    Counts { off: u16, on: u16 },
+    /// `follows_supply`: the low side of a load fed from the battery, through a divider: `ratio`
+    /// times the battery voltage with the output off, 0 V with it on, linear between.
+    Supply { ratio: f64 },
+}
+
+impl Follow {
+    /// The input's 10-bit counts with the output at `share` (0 to 1) and the battery at `vbat`.
+    pub fn counts(&self, share: f64, vbat: f64) -> u16 {
+        let s = share.clamp(0.0, 1.0);
+        let c = match self.law {
+            FollowLaw::Counts { off, on } => f64::from(off) + (f64::from(on) - f64::from(off)) * s,
+            FollowLaw::Supply { ratio } => ratio * vbat.max(0.0) * (1.0 - s) / 5.0 * 1023.0,
+        };
+        c.round().clamp(0.0, 1023.0) as u16
+    }
+}
+
+/// A control of the driver's that works a switch input (`[plant.inputs] switches`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriverControl {
+    /// The brake pedal: on while it is pressed at all.
+    Brake,
+    /// The air-conditioning request.
+    Ac,
+}
+
+impl DriverControl {
+    pub const NAMES: [&'static str; 2] = ["brake", "ac"];
+
+    pub fn parse(s: &str) -> Option<DriverControl> {
+        match s {
+            "brake" => Some(DriverControl::Brake),
+            "ac" => Some(DriverControl::Ac),
+            _ => None,
+        }
+    }
 }
 
 /// The most entries `[plant.inputs] held` or `held_running` may hold.
@@ -2709,6 +2774,9 @@ pub struct MachineProfile {
     pub device_select: Vec<crate::bus65::DeviceSelect>,
     /// Frequency inputs the device times (`[machine] captures`).
     pub captures: Vec<crate::bus65::CaptureSpec>,
+    /// The devices behind the 8065's I/O expander besides the converter (`[machine] expander`):
+    /// register files, the switch inputs' command, an engine-off timer. Empty without the key.
+    pub expander: crate::bus65::ExpanderSpec,
     /// What RAM holds at the first power-up, where it is not zero (`[machine] power_on_ram`): a
     /// battery-backed RAM's content at battery connect is undefined, and a strategy that
     /// initialises its keep-alive tables only when their checksum fails needs content that does
@@ -2756,6 +2824,7 @@ impl MachineProfile {
             }
             x.device_select = self.device_select.clone();
             x.captures = self.captures.iter().map(|&c| crate::bus65::Capture::new(c)).collect();
+            x.expander = crate::bus65::ExpanderDevices::new(self.expander.clone());
             x.scp = self.scp.map(|p| Box::new(crate::scp::Controller::new(p)));
         }
         self.fill_power_on_ram(cpu);
@@ -4293,7 +4362,7 @@ impl<'t> Walker<'t> {
                 self.add(format!("machine.{}", e.key), e.line, *why);
             }
         }
-        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "power_on_ram", "scp"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
+        let known: Vec<&str> = ["states_per_second", "word_direct_a0", "lsi_model", "mmio", "pats_state", "device_select", "captures", "expander", "power_on_ram", "scp"].into_iter().chain(MISPLACED_MACHINE_KEYS.iter().map(|(k, _)| *k)).collect();
         self.keys("machine", t, &known, false);
         let states_per_second = t.get("states_per_second").and_then(|_| self.field_int("machine", t, line, "states_per_second", 1_000_000, 10_000_000)).map(|v| v as u64);
         let word_direct_a0 = match t.get("word_direct_a0").and_then(|_| self.field("machine", t, line, "word_direct_a0", true)) {
@@ -4455,6 +4524,24 @@ impl<'t> Walker<'t> {
             }
             None => Vec::new(),
         };
+        // The expander's devices: an array of entry strings, parsed and checked as one set.
+        let expander = match t.get("expander").and_then(|_| self.field("machine", t, line, "expander", true)) {
+            Some(FieldB { v: Some(Value::Array(a)), .. }) if !a.is_empty() && a.len() <= 3 && a.iter().all(|v| v.as_str().is_some()) => {
+                let entries: Vec<&str> = a.iter().filter_map(|v| v.as_str()).collect();
+                match crate::bus65::ExpanderSpec::parse(&entries) {
+                    Ok(e) => e,
+                    Err(e) => {
+                        self.add("machine.expander", at("expander"), e);
+                        crate::bus65::ExpanderSpec::default()
+                    }
+                }
+            }
+            Some(_) => {
+                self.add("machine.expander", at("expander"), "expander is an array of 1 to 3 entry strings");
+                crate::bus65::ExpanderSpec::default()
+            }
+            None => crate::bus65::ExpanderSpec::default(),
+        };
         let power_on_ram = match t.get("power_on_ram").and_then(|_| self.field("machine", t, line, "power_on_ram", true)) {
             Some(FieldB { v: Some(Value::Array(a)), .. }) => {
                 let mut out: Vec<(std::ops::RangeInclusive<u16>, u8)> = Vec::new();
@@ -4508,7 +4595,7 @@ impl<'t> Walker<'t> {
             }
             None => None,
         };
-        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures, power_on_ram, scp }
+        MachineProfile { states_per_second, word_direct_a0, lsi_model, mmio, pats_state, device_select, captures, expander, power_on_ram, scp }
     }
 
     /// An array of strings under `t.key`, or `None` when absent.
@@ -5355,8 +5442,9 @@ impl<'t> Walker<'t> {
                 let pin = match pin_s.as_deref().map(Pin::parse) {
                     // An input may also be a bit of an 8065 device or companion window (V4g: FTE1's
                     // fuel pump monitor at 0x0F30), which the bus answers from its input ports.
-                    Some(Ok(Pin::PortIn { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) && !crate::bus65::WINDOW_SPACE.contains(&addr) => {
-                        self.add(format!("{path}.pin"), e.line, "port_in pins are in the external I/O range 0x0900-0x09FF, or an 8065 window 0x0400-0x1FFF");
+                    // Or a bit of the switch inputs an 8065's expander returns in LSI B (0x0017).
+                    Some(Ok(Pin::PortIn { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) && !crate::bus65::WINDOW_SPACE.contains(&addr) && addr != crate::bus65::LSI_B => {
+                        self.add(format!("{path}.pin"), e.line, "port_in pins are in the external I/O range 0x0900-0x09FF, an 8065 window 0x0400-0x1FFF, or the expander's switch inputs 0x0017");
                         None
                     }
                     Some(Ok(Pin::PortOut { addr, .. })) if !crate::bus::EXT_IO.contains(&addr) => {
@@ -5821,7 +5909,34 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches"], false);
+        // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
+        // and `switches` ([input, control]): names first, numbers after, checked when resolved.
+        let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<(Vec<String>, Vec<f64>, usize)>> {
+            let f = w.field("plant.inputs", pit, piline, key, false)?;
+            let at = line_of(pit, key).unwrap_or(piline);
+            let rows: Option<Vec<(Vec<String>, Vec<f64>, usize)>> = match &f.v {
+                Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_HELD_INPUTS => a
+                    .iter()
+                    .map(|r| match r {
+                        Value::Array(x) if x.len() == names + numbers => {
+                            let n: Option<Vec<String>> = x[..names].iter().map(|v| v.as_str().map(str::to_string)).collect();
+                            let v: Option<Vec<f64>> = x[names..].iter().map(Value::as_f64).collect();
+                            Some((n?, v?, at))
+                        }
+                        _ => None,
+                    })
+                    .collect(),
+                _ => None,
+            };
+            if rows.is_none() {
+                w.add(format!("plant.inputs.{key}"), at, format!("v is an array of at most {MAX_HELD_INPUTS} {shape} rows"));
+            }
+            rows
+        };
+        let i_follows = rows(self, "follows", 2, 2, "[input signal, output signal, counts off, counts on]");
+        let i_follows_supply = rows(self, "follows_supply", 2, 1, "[input signal, output signal, ratio]");
+        let i_switches = rows(self, "switches", 2, 0, "[input signal, control]");
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
         let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
@@ -6509,6 +6624,51 @@ impl<'t> Walker<'t> {
             };
             let held = resolve_held(self, "held", &i_held);
             let held_running = resolve_held(self, "held_running", &i_held_running);
+            // Followed inputs: an A/D or converter channel the plant drives, not modelled or held
+            // already, against an output signal of the module's.
+            let mut follows: Vec<Follow> = Vec::new();
+            for (key, list) in [("follows", &i_follows), ("follows_supply", &i_follows_supply)] {
+                for (names, nums, at) in list.iter().flatten() {
+                    let (n, o) = (&names[0], &names[1]);
+                    let input = sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Ad(_) | Pin::Ext(_)) && pl_dad.as_ref().is_some_and(|d| d.contains(n)));
+                    let taken = MODELLED.contains(&n.as_str()) || fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
+                    let output = sig(o).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
+                    let law = match (key, nums.as_slice()) {
+                        ("follows", [off, on]) if [off, on].iter().all(|v| v.fract() == 0.0 && (0.0..=1023.0).contains(*v)) => Some(FollowLaw::Counts { off: *off as u16, on: *on as u16 }),
+                        ("follows_supply", [ratio]) if *ratio > 0.0 && *ratio <= 1.0 => Some(FollowLaw::Supply { ratio: *ratio }),
+                        _ => None,
+                    };
+                    match (input, output, law) {
+                        (Some(input), Some(output), Some(law)) if !taken => {
+                            seen_held.push(n.clone());
+                            follows.push(Follow { input, output, law });
+                        }
+                        _ => self.add(
+                            format!("plant.inputs.{key}"),
+                            *at,
+                            format!("{n}: an ad or ext signal named in plant.driven_ad that the plant does not drive already, following {o}, an output signal, with {}", if key == "follows" { "whole counts 0-1023 off and on" } else { "a ratio above 0 and at most 1" }),
+                        ),
+                    }
+                }
+            }
+            // Switches: a port_in bit, or a bit of the expander's switch inputs (port_in at LSI B,
+            // 0x0017, on a machine whose `expander` names the inputs command), by a control.
+            let mut switches: Vec<(Pin, DriverControl)> = Vec::new();
+            for (names, _, at) in i_switches.iter().flatten() {
+                let (n, c) = (&names[0], &names[1]);
+                let pin = sig(n).map(|s| s.pin).filter(|p| match *p {
+                    Pin::PortIn { addr, .. } => !crate::bus65::DUCE_HLOS_WINDOW.contains(&addr),
+                    _ => false,
+                });
+                let taken = fpm_sig.as_deref() == Some(n.as_str()) || seen_held.contains(n);
+                match (pin, DriverControl::parse(c)) {
+                    (Some(pin), Some(control)) if !taken => {
+                        seen_held.push(n.clone());
+                        switches.push((pin, control));
+                    }
+                    _ => self.add("plant.inputs.switches", *at, format!("{n}: a port_in signal the plant does not drive already (at 0x0017 with a [machine] expander inputs entry), worked by one of {}", DriverControl::NAMES.join(", "))),
+                }
+            }
             need(self, c, g_output.is_some(), "plant.ignition.output".into());
             // The simulator reads both with peek8 (engine.rs read_calibration).
             let byte_scalar = |id: &Option<String>| id.as_deref().and_then(|i| scalars.iter().find(|s| s.id == i && s.addr.is_some() && s.width == Some(Width::Byte))).cloned();
@@ -6622,6 +6782,8 @@ impl<'t> Walker<'t> {
                         maf_zero_flow_counts: i_maf0.map_or(117, |v| v as u16),
                         held: held.clone(),
                         held_running: held_running.clone(),
+                        follows: follows.clone(),
+                        switches: switches.clone(),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart, msd_max_rpm: g_msd_max_rpm, stage_in_ecu: g_stage_in_ecu },
                     maf: maf?,
@@ -6731,6 +6893,11 @@ impl<'t> Walker<'t> {
                         self.add(format!("signal.{}.pin", sg.name), l, format!("{}: device_select gives 0x{addr:04X} {} channels", sg.pin, d.codes.len()));
                     }
                 }
+            }
+            // A bit of the expander's switch inputs needs the machine's inputs command.
+            if matches!(sg.pin, Pin::PortIn { addr, .. } if addr == crate::bus65::LSI_B) && machine.expander.inputs.is_none() {
+                let l = self.section("signals").map_or(1, |(_, l)| l);
+                self.add(format!("signal.{}.pin", sg.name), l, format!("{} is a bit of the expander's switch inputs: [machine] expander names no inputs command", sg.pin));
             }
             if let Pin::Cap { addr } = sg.pin {
                 if !machine.captures.iter().any(|c| c.base == addr) {
@@ -6874,7 +7041,7 @@ impl<'t> Walker<'t> {
         // The 8065's own keys and capability on a strategy its catalogue entry calls EEC-IV.
         if description.catalogue.as_ref().is_some_and(|c| c.family == "EEC-IV") {
             let mline = self.section("machine").map_or(1, |(_, l)| l);
-            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty()), ("captures", !machine.captures.is_empty()), ("scp", machine.scp.is_some())] {
+            for (k, set) in [("lsi_model", machine.lsi_model.is_some()), ("mmio", machine.mmio.is_some()), ("device_select", !machine.device_select.is_empty()), ("captures", !machine.captures.is_empty()), ("expander", !machine.expander.is_empty()), ("scp", machine.scp.is_some())] {
                 if set {
                     self.add(format!("machine.{k}"), mline, format!("{k} is an 8065's, and the catalogue gives this strategy as EEC-IV"));
                 }
