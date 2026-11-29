@@ -371,15 +371,12 @@ impl Session {
     }
 
     /// The program database of the loaded image (`crate::program`), built on first use from the
-    /// image as loaded: calibration edits do not change it. 8061 images only.
+    /// image as loaded (its bank layout included): calibration edits do not change it.
     pub(super) fn program(&self) -> Result<&Program, String> {
         let img = self.img();
         img.program
             .get_or_init(|| {
-                if self.st().cpu.kind() != crate::cpu::CpuKind::I8061 {
-                    return Err("the program database covers 8061 images; an 8065 image's banked walk is not in it yet".into());
-                }
-                let cpu = crate::machine_with_rom(&img.bytes)?;
+                let cpu = crate::machine_with_layout(&img.bytes, img.layout.as_ref())?;
                 Ok(Arc::new(Program::build(&cpu.bus, &img.code)))
             })
             .as_ref()

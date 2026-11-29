@@ -36,19 +36,55 @@
 //! (`tests/program_a9l.rs`). Accesses through a register that is not a base (a moving pointer)
 //! are not resolved; they are counted.
 //!
-//! 8061 only. Every output is in address order, so the same image gives the same database.
+//! **8061 and 8065.** On an 8065 image the code is in up to four banks, and the database takes it
+//! from the banked walk ([`crate::identity65`]). A code location is then (bank, address)
+//! ([`Loc`]): branches, jumps and calls with a ROMBANK prefix go to that bank, and the rest stay
+//! in their own. The roots are the reset address 8:2000 and the 40 interrupt vectors of every
+//! bank. A memory operand below 0x2000 (registers, SFRs, RAM, device windows) is not banked.
+//! Above it, the access goes to the prefix bank if the instruction has one, and else to the data
+//! bank. The data bank is the low nibble of SFR 0x11 after a sandbox run of the reset path, the
+//! same run that gives the base registers, so it is INFERENCE in the same way (key-census.md
+//! §3.3). The 8065's jump tables (routine pointers in record lists) are not followed by its walk,
+//! so it has no table entries.
+//!
+//! Every output is in address order, so the same image gives the same database.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::addr::Addr;
 use crate::bus::Bus;
 use crate::cpu::{Cpu, Event};
 use crate::decode::{decode, AOp, AluOp, Instr, Kind, LdKind, ShiftCount, Size, UnOp};
 use crate::identity::CodeMap;
 use crate::tables;
 
-/// Interrupt vector cells (0x2010-0x201F, eight words).
+/// Interrupt vector cells: 0x2010-0x201F (eight words) on an 8061, 0x2010-0x205F (forty words,
+/// in every bank) on an 8065.
 const VECTOR_BASE: u16 = 0x2010;
 const VECTORS: usize = 8;
+const VECTORS_8065: usize = 40;
+/// Where an 8065's code and banked data begin; below it nothing is banked.
+const BANKED_FROM: u16 = 0x2000;
+
+/// A code or data location: the address in the low 16 bits and, on an 8065 image, the bank in
+/// bits 16-19 (bank 0 for the unbanked space below 0x2000). On an 8061 image it is the address.
+/// [`Program::addr`] gives it as an [`Addr`].
+pub type Loc = u32;
+
+/// The location of `addr` in `bank` (`None`: the plain space).
+pub fn loc_of(bank: Option<u8>, addr: u16) -> Loc {
+    ((bank.unwrap_or(0) as u32) << 16) | addr as u32
+}
+
+/// The 16-bit address of a location.
+pub fn addr_of(l: Loc) -> u16 {
+    l as u16
+}
+
+/// The bank bits of a location (0 on an 8061).
+pub fn bank_of(l: Loc) -> u8 {
+    (l >> 16) as u8
+}
 /// The reset address.
 pub const RESET: u16 = 0x2000;
 /// Instructions the base-register sandbox runs from reset, and the earlier point it compares.
@@ -80,34 +116,25 @@ impl Origin {
     }
 }
 
-/// Roots that reach a function: bit 0 the reset path, bit 1 + n interrupt vector n.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Context(pub u16);
+/// Roots that reach a function: indices into [`Program::roots`] (the reset path first, then
+/// each interrupt vector whose entry is reached code).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Context(pub BTreeSet<u16>);
 
 impl Context {
-    pub const RESET: Context = Context(1);
-    pub fn vector(n: u8) -> Context {
-        Context(2 << n)
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
+    pub fn contains(&self, root: u16) -> bool {
+        self.0.contains(&root)
     }
-    pub fn has_reset(self) -> bool {
-        self.0 & 1 != 0
-    }
-    /// The vectors (0-7) in it.
-    pub fn vectors(self) -> impl Iterator<Item = u8> {
-        (0..VECTORS as u8).filter(move |&n| self.0 & (2 << n) != 0)
-    }
-    /// `["reset", "vector 0x2012"]`.
-    pub fn names(self) -> Vec<String> {
-        let mut v = Vec::new();
-        if self.has_reset() {
-            v.push(Origin::Reset.name());
-        }
-        v.extend(self.vectors().map(|n| Origin::Vector(n).name()));
-        v
-    }
+}
+
+/// A root of the program: the reset address or an interrupt vector's entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Root {
+    pub entry: Loc,
+    pub origin: Origin,
 }
 
 /// The lookup routine a function is part of.
@@ -133,12 +160,12 @@ impl LookupRole {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Block {
-    pub start: u16,
-    /// The address after its last instruction.
-    pub end: u32,
+    pub start: Loc,
+    /// The location after its last instruction.
+    pub end: Loc,
     pub instructions: usize,
     /// Starts of the blocks control can go to next (calls not followed).
-    pub succs: Vec<u16>,
+    pub succs: Vec<Loc>,
     /// Functions whose extent includes it (indices into [`Program::functions`]).
     pub functions: Vec<u32>,
 }
@@ -151,7 +178,7 @@ impl Block {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Function {
-    pub entry: u16,
+    pub entry: Loc,
     pub origins: Vec<Origin>,
     /// Its blocks (indices into [`Program::blocks`]), by address.
     pub blocks: Vec<u32>,
@@ -164,16 +191,16 @@ pub struct Function {
     /// Call sites that call its entry.
     pub callers: Vec<u32>,
     /// Entries it pushes as return addresses, and entries of the jump tables it jumps through.
-    pub pushes: Vec<u16>,
-    pub dispatches: Vec<u16>,
+    pub pushes: Vec<Loc>,
+    pub dispatches: Vec<Loc>,
     pub context: Context,
     pub lookup: Option<LookupRole>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallSite {
-    pub site: u16,
-    pub target: u16,
+    pub site: Loc,
+    pub target: Loc,
     /// The instruction's length (3 for `call`, 2 for `scall`).
     pub len: u8,
     /// Inline argument bytes after the call.
@@ -187,9 +214,9 @@ pub struct CallSite {
 }
 
 impl CallSite {
-    /// The address a normal return comes back to (after any inline arguments).
-    pub fn return_to(&self) -> u16 {
-        self.site.wrapping_add(self.len as u16 + self.args as u16)
+    /// The location a normal return comes back to (after any inline arguments).
+    pub fn return_to(&self) -> Loc {
+        self.site + self.len as Loc + self.args as Loc
     }
 }
 
@@ -221,8 +248,8 @@ impl XrefKind {
 /// One reference from an instruction to an address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Xref {
-    pub to: u16,
-    pub from: u16,
+    pub to: Loc,
+    pub from: Loc,
     pub kind: XrefKind,
     /// Bytes accessed (reads and writes), else 0.
     pub size: u8,
@@ -261,8 +288,8 @@ pub struct RamVar {
     pub writes: usize,
     pub signed_reads: usize,
     /// Functions that read it and that write it (entries).
-    pub readers: Vec<u16>,
-    pub writers: Vec<u16>,
+    pub readers: Vec<Loc>,
+    pub writers: Vec<Loc>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -274,7 +301,7 @@ pub enum CalKind {
 /// A calibration (ROM data) address the code reads through a resolved address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CalRead {
-    pub addr: u16,
+    pub addr: Loc,
     pub kind: CalKind,
     /// Access widths seen (as [`RamVar::widths`]).
     pub widths: u8,
@@ -282,7 +309,7 @@ pub struct CalRead {
     /// For a flag: the bits tested (bit n set when some `jb`/`jnb` tests bit n).
     pub bits: u8,
     /// Reading instructions.
-    pub sites: Vec<u16>,
+    pub sites: Vec<Loc>,
 }
 
 /// Counts for the `program` summary.
@@ -309,9 +336,9 @@ pub struct Stats {
 /// What one instruction reads and writes ([`Program::operands`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Operands {
-    /// (address, bytes) of the registers and the memory operands the base registers resolve.
-    pub reads: Vec<(u16, u8)>,
-    pub writes: Vec<(u16, u8)>,
+    /// (location, bytes) of the registers and the memory operands the base registers resolve.
+    pub reads: Vec<(Loc, u8)>,
+    pub writes: Vec<(Loc, u8)>,
     /// It touches memory the base registers do not resolve (an index register whose value
     /// changes at run time).
     pub unresolved: bool,
@@ -320,8 +347,15 @@ pub struct Operands {
 /// The program database of one image.
 #[derive(Clone, Debug)]
 pub struct Program {
-    /// Every reached instruction, by address.
+    /// An 8065 image: locations carry a bank ([`Loc`]).
+    pub banked: bool,
+    /// Every reached instruction, by location, and the location of each.
     pub instrs: Vec<Instr>,
+    pub locs: Vec<Loc>,
+    /// The reset address and the interrupt vectors' entries ([`Context`] indexes them).
+    pub roots: Vec<Root>,
+    /// An 8065's data bank after start-up (INFERENCE: the sandbox run of the reset path).
+    pub data_bank: Option<u8>,
     pub blocks: Vec<Block>,
     pub functions: Vec<Function>,
     pub calls: Vec<CallSite>,
@@ -341,7 +375,7 @@ pub struct Program {
 
 /// Where an operand lives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Loc {
+enum Place {
     /// A register-file address (0x00-0xFF).
     Reg(u8),
     /// Memory through the A operand's addressing mode.
@@ -350,7 +384,7 @@ enum Loc {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Access {
-    loc: Loc,
+    loc: Place,
     size: u8,
     write: bool,
     signed: bool,
@@ -368,20 +402,20 @@ fn double(s: Size) -> u8 {
 /// The index register of an indexed or indirect operand is read (a word), and `[Rx++]` writes it.
 fn accesses(ins: &Instr) -> Vec<Access> {
     let mut v = Vec::new();
-    let r = |reg: u8, size: u8| Access { loc: Loc::Reg(reg), size, write: false, signed: false };
-    let w = |reg: u8, size: u8| Access { loc: Loc::Reg(reg), size, write: true, signed: false };
+    let r = |reg: u8, size: u8| Access { loc: Place::Reg(reg), size, write: false, signed: false };
+    let w = |reg: u8, size: u8| Access { loc: Place::Reg(reg), size, write: true, signed: false };
     // The A operand read (or written, for st/pop) with `size` bytes.
     let a_op = |v: &mut Vec<Access>, a: AOp, size: u8, write: bool, signed: bool| match a {
         AOp::Imm(_) => {}
-        AOp::Direct(reg) => v.push(Access { loc: Loc::Reg(reg), size, write, signed }),
+        AOp::Direct(reg) => v.push(Access { loc: Place::Reg(reg), size, write, signed }),
         AOp::Indirect(x) | AOp::ShortIdx(x, _) | AOp::LongIdx(x, _) => {
             v.push(r(x, 2));
-            v.push(Access { loc: Loc::Mem(a), size, write, signed });
+            v.push(Access { loc: Place::Mem(a), size, write, signed });
         }
         AOp::IndirectInc(x) => {
             v.push(r(x, 2));
             v.push(w(x, 2));
-            v.push(Access { loc: Loc::Mem(a), size, write, signed });
+            v.push(Access { loc: Place::Mem(a), size, write, signed });
         }
     };
     let signed = ins.signed;
@@ -492,95 +526,234 @@ fn width_bit(size: u8) -> u8 {
 
 /// Where control goes after an instruction, within its function (calls not followed).
 struct Flow {
-    succs: Vec<u16>,
+    succs: Vec<Loc>,
     /// The instruction ends its block (a branch, jump, return, skip or a call that does not come
     /// straight back).
     ends: bool,
 }
 
-impl Program {
-    /// Builds the database of the 8061 image on `bus` from its code map.
-    pub fn build(bus: &Bus, map: &CodeMap) -> Program {
+/// A jump-table site the 8061 walk scanned, in locations.
+struct Dispatch {
+    site: Loc,
+    entries: Vec<Loc>,
+}
+
+/// What the database is built from: the walk of either processor, in locations.
+struct Walked {
+    banked: bool,
+    /// The size of the location space (0x10000, or 16 banks of it).
+    space: usize,
+    /// Reached instructions by location.
+    instrs: Vec<Instr>,
+    locs: Vec<Loc>,
+    start: Vec<bool>,
+    args: BTreeMap<Loc, u8>,
+    abandons: BTreeSet<Loc>,
+    /// Pushed and jump-table entries the walk accepted.
+    pushed: Vec<Loc>,
+    tables: Vec<Loc>,
+    dispatches: Vec<Dispatch>,
+    roots: Vec<Root>,
+}
+
+impl Walked {
+    fn from_8061(bus: &Bus, map: &CodeMap) -> Walked {
         let peek = |a: u16| bus.peek8(a);
         let instrs: Vec<Instr> = map.starts().map(|a| decode(a, peek)).collect();
-        let is_start = |a: u32| a <= 0xFFFF && map.is_start(a as u16);
-        let args: BTreeMap<u16, u8> = map.arg_sites.iter().copied().collect();
-        let abandons: BTreeSet<u16> = map.abandoning.iter().copied().collect();
+        let locs: Vec<Loc> = instrs.iter().map(|i| i.addr as Loc).collect();
+        let mut start = vec![false; 0x10000];
+        for &l in &locs {
+            start[l as usize] = true;
+        }
+        let mut roots = Vec::new();
+        if start[RESET as usize] {
+            roots.push(Root { entry: RESET as Loc, origin: Origin::Reset });
+        }
+        for n in 0..VECTORS as u8 {
+            let v = bus.peek16(VECTOR_BASE + 2 * n as u16);
+            if start[v as usize] {
+                roots.push(Root { entry: v as Loc, origin: Origin::Vector(n) });
+            }
+        }
+        Walked {
+            banked: false,
+            space: 0x10000,
+            instrs,
+            locs,
+            start,
+            args: map.arg_sites.iter().map(|&(a, n)| (a as Loc, n)).collect(),
+            abandons: map.abandoning.iter().map(|&a| a as Loc).collect(),
+            pushed: map.pushed_entries.iter().map(|&a| a as Loc).collect(),
+            tables: map.table_entries.iter().chain(map.table_cells.iter().map(|(_, e)| e)).map(|&a| a as Loc).collect(),
+            dispatches: map.table_sites.iter().map(|t| Dispatch { site: t.site as Loc, entries: t.entries.iter().map(|&e| e as Loc).collect() }).collect(),
+            roots,
+        }
+    }
+
+    fn from_8065(bus: &Bus, w: &crate::identity65::Walk65) -> Walked {
+        let mut instrs = Vec::with_capacity(w.starts.len());
+        let mut locs = Vec::with_capacity(w.starts.len());
+        let mut start = vec![false; 0x10_0000];
+        for &(b, a) in w.starts.keys() {
+            let l = loc_of(Some(b), a);
+            instrs.push(crate::identity65::instr(bus, b, a));
+            locs.push(l);
+            start[l as usize] = true;
+        }
+        let boot = crate::image::BOOT_BANK;
+        let mut roots = Vec::new();
+        let reset = loc_of(Some(boot), RESET);
+        if start[reset as usize] {
+            roots.push(Root { entry: reset, origin: Origin::Reset });
+        }
+        for &b in &w.banks {
+            for n in 0..VECTORS_8065 as u8 {
+                let cell = VECTOR_BASE + 2 * n as u16;
+                let v = u16::from_le_bytes([bus.rom65(b, cell), bus.rom65(b, cell + 1)]);
+                let l = loc_of(Some(b), v);
+                if start[l as usize] {
+                    roots.push(Root { entry: l, origin: Origin::Vector(n) });
+                }
+            }
+        }
+        Walked {
+            banked: true,
+            space: 0x10_0000,
+            instrs,
+            locs,
+            start,
+            args: w.arg_sites.iter().map(|&(at, n)| (loc_of(at.bank, at.addr), n)).collect(),
+            abandons: w.abandoning.iter().map(|&(b, a)| loc_of(Some(b), a)).collect(),
+            pushed: w.pushed_entries.iter().map(|&(b, a)| loc_of(Some(b), a)).collect(),
+            tables: w.table_sites.iter().flat_map(|t| t.entries.iter()).map(|&(b, a)| loc_of(Some(b), a)).collect(),
+            dispatches: w.table_sites.iter().map(|t| Dispatch { site: loc_of(Some(t.site.0), t.site.1), entries: t.entries.iter().map(|&(b, a)| loc_of(Some(b), a)).collect() }).collect(),
+            roots,
+        }
+    }
+
+    fn is_start(&self, l: Loc) -> bool {
+        self.start.get(l as usize).copied().unwrap_or(false)
+    }
+
+    /// Where a branch, jump or call in `ins` at `at` goes: the ROMBANK prefix's bank on an 8065,
+    /// else its own.
+    fn target(&self, ins: &Instr, at: Loc, target: u16) -> Loc {
+        if self.banked {
+            loc_of(Some(ins.rombank.unwrap_or(bank_of(at))), target)
+        } else {
+            target as Loc
+        }
+    }
+
+    /// The address `addr` in the bank of `at` (an address pushed as a constant: a return to code
+    /// in the same bank).
+    fn local(&self, at: Loc, addr: u16) -> Loc {
+        loc_of(self.banked.then_some(bank_of(at)), addr)
+    }
+
+    /// The location of the data address `addr` an operand of `ins` at `at` reaches: unbanked
+    /// below 0x2000 (and always on an 8061), else in the prefix bank or the data bank.
+    fn data(&self, ins: &Instr, addr: u16, data_bank: Option<u8>) -> Loc {
+        if self.banked && addr >= BANKED_FROM {
+            loc_of(Some(ins.rombank.or(data_bank).unwrap_or(crate::image::BOOT_BANK)), addr)
+        } else {
+            addr as Loc
+        }
+    }
+}
+
+impl Program {
+    /// Builds the database of the image on `bus` from its code map: the 8061 walk, or an 8065
+    /// image's banked walk ([`CodeMap::banked`]).
+    pub fn build(bus: &Bus, map: &CodeMap) -> Program {
+        let init = init_state(bus);
+        let data_bank = init.as_ref().and_then(|i| i.data_bank);
+        // An 8065's code: the banked walk widened by jump tables (`identity65::walk_wide`), which
+        // reaches the code a task table dispatches; the key keeps the narrower walk.
+        let wide = map.banked.as_ref().map(|_| crate::identity65::walk_wide(bus, data_bank.unwrap_or(crate::image::BOOT_BANK)));
+        let w = match &wide {
+            Some(w65) => Walked::from_8065(bus, w65),
+            None => Walked::from_8061(bus, map),
+        };
+        let is_program = |l: Loc| match &wide {
+            Some(w65) => w65.is_program(bank_of(l), addr_of(l)),
+            None => map.is_program(addr_of(l)),
+        };
+        let instrs = &w.instrs;
+        let locs = &w.locs;
 
         // Flow of each instruction.
-        let flow = |ins: &Instr| -> Flow {
-            let next = ins.addr as u32 + ins.len as u32;
-            let keep = |v: Vec<u32>| v.into_iter().filter(|&a| is_start(a)).map(|a| a as u16).collect::<Vec<u16>>();
+        let flow = |ins: &Instr, at: Loc| -> Flow {
+            let next = at + ins.len as Loc;
+            let keep = |v: Vec<Loc>| v.into_iter().filter(|&a| w.is_start(a)).collect::<Vec<Loc>>();
             match ins.kind {
-                Kind::Sjmp { target } | Kind::Jump { target } => Flow { succs: keep(vec![target as u32]), ends: true },
-                Kind::Jcc { target, .. } | Kind::JBit { target, .. } | Kind::Djnz { target, .. } => Flow { succs: keep(vec![target as u32, next]), ends: true },
-                Kind::Skip => Flow { succs: keep(vec![ins.addr as u32 + 2]), ends: true },
-                Kind::Ret | Kind::Reti | Kind::Illegal(_) => Flow { succs: vec![], ends: true },
+                Kind::Sjmp { target } | Kind::Jump { target } => Flow { succs: keep(vec![w.target(ins, at, target)]), ends: true },
+                Kind::Jcc { target, .. } | Kind::JBit { target, .. } | Kind::Djnz { target, .. } => Flow { succs: keep(vec![w.target(ins, at, target), next]), ends: true },
+                Kind::Skip => Flow { succs: keep(vec![at + 2]), ends: true },
+                Kind::Ret | Kind::Reti | Kind::Retei | Kind::Illegal(_) => Flow { succs: vec![], ends: true },
                 Kind::Call { .. } | Kind::Scall { .. } => {
-                    if abandons.contains(&ins.addr) {
+                    if w.abandons.contains(&at) {
                         Flow { succs: vec![], ends: true }
                     } else {
-                        let n = args.get(&ins.addr).copied().unwrap_or(0);
-                        Flow { succs: keep(vec![next + n as u32]), ends: n > 0 }
+                        let n = w.args.get(&at).copied().unwrap_or(0);
+                        Flow { succs: keep(vec![next + n as Loc]), ends: n > 0 }
                     }
                 }
                 _ => Flow { succs: keep(vec![next]), ends: false },
             }
         };
-        let flows: Vec<Flow> = instrs.iter().map(flow).collect();
-        let idx = |a: u16| instrs.binary_search_by_key(&a, |i| i.addr).ok();
+        let flows: Vec<Flow> = instrs.iter().zip(locs).map(|(i, &l)| flow(i, l)).collect();
+        let idx = |a: Loc| locs.binary_search(&a).ok();
 
         // Entries and their origins.
-        let mut entries: BTreeMap<u16, BTreeSet<Origin>> = BTreeMap::new();
-        if is_start(RESET as u32) {
-            entries.entry(RESET).or_default().insert(Origin::Reset);
-        }
-        for n in 0..VECTORS as u8 {
-            let v = bus.peek16(VECTOR_BASE + 2 * n as u16);
-            if is_start(v as u32) {
-                entries.entry(v).or_default().insert(Origin::Vector(n));
-            }
+        let mut entries: BTreeMap<Loc, BTreeSet<Origin>> = BTreeMap::new();
+        for r in &w.roots {
+            entries.entry(r.entry).or_default().insert(r.origin);
         }
         let mut calls = Vec::new();
-        for ins in &instrs {
+        for (ins, &at) in instrs.iter().zip(locs) {
             match ins.kind {
                 Kind::Call { target } | Kind::Scall { target } => {
-                    let reached = is_start(target as u32);
+                    let t = w.target(ins, at, target);
+                    let reached = w.is_start(t);
                     if reached {
-                        entries.entry(target).or_default().insert(Origin::Call);
+                        entries.entry(t).or_default().insert(Origin::Call);
                     }
                     calls.push(CallSite {
-                        site: ins.addr,
-                        target,
+                        site: at,
+                        target: t,
                         len: ins.len,
-                        args: args.get(&ins.addr).copied().unwrap_or(0),
-                        abandons: abandons.contains(&ins.addr),
+                        args: w.args.get(&at).copied().unwrap_or(0),
+                        abandons: w.abandons.contains(&at),
                         reached,
                         lookup: None,
                     });
                 }
-                Kind::Push { a: AOp::Imm(t) } if is_start(t as u32) => {
-                    entries.entry(t).or_default().insert(Origin::Pushed);
+                Kind::Push { a: AOp::Imm(t) } => {
+                    let t = w.local(at, t);
+                    if w.is_start(t) {
+                        entries.entry(t).or_default().insert(Origin::Pushed);
+                    }
                 }
                 _ => {}
             }
         }
-        for &e in &map.pushed_entries {
+        for &e in &w.pushed {
             entries.entry(e).or_default().insert(Origin::Pushed);
         }
-        for &e in map.table_entries.iter().chain(map.table_cells.iter().map(|(_, e)| e)) {
+        for &e in &w.tables {
             entries.entry(e).or_default().insert(Origin::Table);
         }
 
         // Leaders: entries, every successor of an instruction that ends a block, and every
         // instruction not reached by falling through from exactly one instruction before it (a
         // signed multiply and its unsigned form one byte in both fall into the next one).
-        let mut leader = vec![false; 0x10000];
+        let mut leader = vec![false; w.space];
         for &e in entries.keys() {
             leader[e as usize] = true;
         }
-        let mut continues = vec![0u8; 0x10000];
-        for (ins, f) in instrs.iter().zip(&flows) {
+        let mut continues = vec![0u8; w.space];
+        for ((ins, f), &at) in instrs.iter().zip(&flows).zip(locs) {
             if f.ends {
                 for &s in &f.succs {
                     leader[s as usize] = true;
@@ -589,21 +762,22 @@ impl Program {
                 continues[s as usize] = continues[s as usize].saturating_add(1);
             }
             if let Kind::Jcc { target, .. } | Kind::JBit { target, .. } | Kind::Djnz { target, .. } | Kind::Sjmp { target } | Kind::Jump { target } = ins.kind {
-                if is_start(target as u32) {
-                    leader[target as usize] = true;
+                let t = w.target(ins, at, target);
+                if w.is_start(t) {
+                    leader[t as usize] = true;
                 }
             }
         }
-        for ins in &instrs {
-            if continues[ins.addr as usize] != 1 {
-                leader[ins.addr as usize] = true;
+        for &at in locs {
+            if continues[at as usize] != 1 {
+                leader[at as usize] = true;
             }
         }
 
         // Blocks: from each leader along the fall-through chain.
         let mut blocks: Vec<Block> = Vec::new();
-        for (i, ins) in instrs.iter().enumerate() {
-            if !leader[ins.addr as usize] {
+        for (i, &at) in locs.iter().enumerate() {
+            if !leader[at as usize] {
                 continue;
             }
             let (mut j, mut n) = (i, 1);
@@ -617,8 +791,7 @@ impl Program {
                     _ => break,
                 }
             }
-            let last = &instrs[j];
-            blocks.push(Block { start: ins.addr, end: last.addr as u32 + last.len as u32, instructions: n, succs: flows[j].succs.clone(), functions: Vec::new() });
+            blocks.push(Block { start: at, end: locs[j] + instrs[j].len as Loc, instructions: n, succs: flows[j].succs.clone(), functions: Vec::new() });
         }
 
         // Functions: the blocks reachable from each entry.
@@ -653,12 +826,12 @@ impl Program {
         }
 
         // Per function: sizes, shared blocks, calls made, pushes and dispatches.
-        let site_fn_blocks: BTreeMap<u16, usize> = map.table_sites.iter().filter_map(|t| block_holding(&blocks, t.site).map(|b| (t.site, b))).collect();
+        let site_fn_blocks: BTreeMap<Loc, usize> = w.dispatches.iter().filter_map(|t| block_holding(&blocks, t.site).map(|b| (t.site, b))).collect();
         for f in functions.iter_mut() {
             for &b in &f.blocks {
                 let blk = &blocks[b as usize];
                 f.instructions += blk.instructions;
-                f.bytes += (blk.end - blk.start as u32) as usize;
+                f.bytes += (blk.end - blk.start) as usize;
                 f.shared_blocks += blk.shared() as usize;
             }
         }
@@ -674,20 +847,20 @@ impl Program {
                 functions[fi].callers.push(ci as u32);
             }
         }
-        for ins in &instrs {
+        for (ins, &at) in instrs.iter().zip(locs) {
             if let Kind::Push { a: AOp::Imm(t) } = ins.kind {
-                if let (Some(b), true) = (block_holding(&blocks, ins.addr), function_index(&functions, t).is_some()) {
+                let t = w.local(at, t);
+                if let (Some(b), true) = (block_holding(&blocks, at), function_index(&functions, t).is_some()) {
                     for &fi in &blocks[b].functions.clone() {
                         functions[fi as usize].pushes.push(t);
                     }
                 }
             }
         }
-        for t in &map.table_sites {
+        for t in &w.dispatches {
             let Some(&b) = site_fn_blocks.get(&t.site) else { continue };
-            let targets = &t.entries;
             for &fi in &blocks[b].functions.clone() {
-                functions[fi as usize].dispatches.extend(targets.iter().copied());
+                functions[fi as usize].dispatches.extend(t.entries.iter().copied());
             }
         }
         for f in functions.iter_mut() {
@@ -720,33 +893,24 @@ impl Program {
             to.remove(&(fi as u32));
             edges[fi] = to.into_iter().collect();
         }
-        let mut seeds: Vec<(usize, Context)> = Vec::new();
-        for (fi, f) in functions.iter().enumerate() {
-            for o in &f.origins {
-                match *o {
-                    Origin::Reset => seeds.push((fi, Context::RESET)),
-                    Origin::Vector(n) => seeds.push((fi, Context::vector(n))),
-                    _ => {}
-                }
-            }
-        }
-        for (root, c) in seeds {
+        for (ri, r) in w.roots.iter().enumerate() {
+            let Some(root) = function_index(&functions, r.entry) else { continue };
             let mut stack = vec![root];
             while let Some(fi) = stack.pop() {
-                if functions[fi].context.0 & c.0 != 0 {
+                if !functions[fi].context.0.insert(ri as u16) {
                     continue;
                 }
-                functions[fi].context.0 |= c.0;
                 stack.extend(edges[fi].iter().map(|&g| g as usize));
             }
         }
 
         // Lookup routines: functions whose extent holds a lookup hook.
         let hooks = tables::find_hooks(bus);
+        let hook_loc = |bank: u8, pc: u16| loc_of(w.banked.then_some(bank), pc);
         let roles = [
-            (hooks.table.map(|h| h.pc), LookupRole::Table),
-            (hooks.byte_fn.map(|h| h.entry), LookupRole::ByteFunction),
-            (hooks.word_fn.map(|h| h.entry), LookupRole::WordFunction),
+            (hooks.table.map(|h| hook_loc(h.bank, h.pc)), LookupRole::Table),
+            (hooks.byte_fn.map(|h| hook_loc(h.bank, h.entry)), LookupRole::ByteFunction),
+            (hooks.word_fn.map(|h| hook_loc(h.bank, h.entry)), LookupRole::WordFunction),
         ];
         for (pc, role) in roles {
             let Some(b) = pc.and_then(|a| block_holding(&blocks, a)) else { continue };
@@ -758,16 +922,15 @@ impl Program {
             c.lookup = function_index(&functions, c.target).and_then(|fi| functions[fi].lookup);
         }
 
-        // Base registers.
+        // Base registers, and an 8065's data bank.
         let mut uses: BTreeMap<u8, usize> = BTreeMap::new();
         let all_accesses: Vec<Vec<Access>> = instrs.iter().map(accesses).collect();
         for acc in &all_accesses {
-            let regs: BTreeSet<u8> = acc.iter().filter_map(|x| if let Loc::Mem(a) = x.loc { index_reg(a) } else { None }).collect();
+            let regs: BTreeSet<u8> = acc.iter().filter_map(|x| if let Place::Mem(a) = x.loc { index_reg(a) } else { None }).collect();
             for r in regs {
                 *uses.entry(r).or_default() += 1;
             }
         }
-        let init = init_registers(bus);
         // Direct writers of each register byte, except `ldw r,#k`, which is listed by value.
         let mut writes_byte = vec![0usize; 0x100];
         let mut ldw_imm: BTreeMap<u8, Vec<u16>> = BTreeMap::new();
@@ -778,9 +941,9 @@ impl Program {
             }
             for x in acc.iter().filter(|x| x.write) {
                 let lo = match x.loc {
-                    Loc::Reg(r) => r as u16,
+                    Place::Reg(r) => r as u16,
                     // An absolute operand on the register file ([R0+f8]).
-                    Loc::Mem(a) => match resolve(a, &BTreeMap::new()) {
+                    Place::Mem(a) => match resolve(a, &BTreeMap::new()) {
                         Some((addr, _)) if addr < 0x100 => addr,
                         _ => continue,
                     },
@@ -797,8 +960,8 @@ impl Program {
         for (&reg, &n) in &uses {
             let direct = writes_byte[reg as usize] + writes_byte.get(reg as usize + 1).copied().unwrap_or(0);
             let imms = ldw_imm.get(&reg).map_or(&[][..], |v| v.as_slice());
-            let value = init.and_then(|(a, b)| {
-                let (va, vb) = (a[reg as usize], b[reg as usize]);
+            let value = init.as_ref().and_then(|i| {
+                let (va, vb) = (i.early[reg as usize], i.late[reg as usize]);
                 (va == vb && vb != 0).then_some(vb)
             });
             match value {
@@ -811,16 +974,20 @@ impl Program {
         // Cross-references.
         let mut xrefs = Vec::new();
         let mut unresolved = 0;
-        for (ins, acc) in instrs.iter().zip(&all_accesses) {
-            let from = ins.addr;
-            let x = |to: u16, kind: XrefKind| Xref { to, from, kind, size: 0, signed: false, via_base: None };
+        for ((ins, acc), &from) in instrs.iter().zip(&all_accesses).zip(locs) {
+            let x = |to: Loc, kind: XrefKind| Xref { to, from, kind, size: 0, signed: false, via_base: None };
             match ins.kind {
-                Kind::Call { target } | Kind::Scall { target } => xrefs.push(x(target, XrefKind::Call)),
-                Kind::Sjmp { target } | Kind::Jump { target } | Kind::Jcc { target, .. } | Kind::JBit { target, .. } | Kind::Djnz { target, .. } => xrefs.push(x(target, XrefKind::Jump)),
-                Kind::Push { a: AOp::Imm(t) } if is_start(t as u32) => xrefs.push(x(t, XrefKind::Push)),
+                Kind::Call { target } | Kind::Scall { target } => xrefs.push(x(w.target(ins, from, target), XrefKind::Call)),
+                Kind::Sjmp { target } | Kind::Jump { target } | Kind::Jcc { target, .. } | Kind::JBit { target, .. } | Kind::Djnz { target, .. } => xrefs.push(x(w.target(ins, from, target), XrefKind::Jump)),
+                Kind::Push { a: AOp::Imm(t) } => {
+                    let t = w.local(from, t);
+                    if w.is_start(t) {
+                        xrefs.push(x(t, XrefKind::Push));
+                    }
+                }
                 Kind::Alu3 { op: AluOp::Add, size: Size::Word, a: AOp::Imm(k), b, .. } => {
                     if let Some(&v) = base_map.get(&b) {
-                        xrefs.push(Xref { via_base: Some(b), ..x(v.wrapping_add(k), XrefKind::Addr) });
+                        xrefs.push(Xref { via_base: Some(b), ..x(w.data(ins, v.wrapping_add(k), data_bank), XrefKind::Addr) });
                     }
                 }
                 _ => {}
@@ -829,10 +996,10 @@ impl Program {
                 let kind = if a.write { XrefKind::Write } else { XrefKind::Read };
                 let (to, via) = match a.loc {
                     // R0 is the zero register: reading it is a constant 0, writing it does nothing.
-                    Loc::Reg(r) if r < 2 => continue,
-                    Loc::Reg(r) => (r as u16, None),
-                    Loc::Mem(m) => match resolve(m, &base_map) {
-                        Some(t) => t,
+                    Place::Reg(r) if r < 2 => continue,
+                    Place::Reg(r) => (r as Loc, None),
+                    Place::Mem(m) => match resolve(m, &base_map) {
+                        Some((t, via)) => (w.data(ins, t, data_bank), via),
                         None => {
                             unresolved += 1;
                             continue;
@@ -851,13 +1018,15 @@ impl Program {
         });
 
         // The functions an instruction belongs to.
-        let fns_of = |a: u16| -> Vec<u16> { block_holding(&blocks, a).map(|b| blocks[b].functions.iter().map(|&fi| functions[fi as usize].entry).collect()).unwrap_or_default() };
+        let fns_of = |a: Loc| -> Vec<Loc> { block_holding(&blocks, a).map(|b| blocks[b].functions.iter().map(|&fi| functions[fi as usize].entry).collect()).unwrap_or_default() };
 
-        // RAM inventory (everything below the ROM).
-        let rom_start = bus.rom_start;
+        // RAM inventory (everything below the ROM, unbanked).
+        let rom_start = if w.banked { BANKED_FROM } else { bus.rom_start };
+        let is_ram = |l: Loc| bank_of(l) == 0 && addr_of(l) < rom_start;
         let mut ram: BTreeMap<u16, RamVar> = BTreeMap::new();
-        for x in xrefs.iter().filter(|x| x.to < rom_start && matches!(x.kind, XrefKind::Read | XrefKind::Write)) {
-            let v = ram.entry(x.to).or_insert_with(|| RamVar { addr: x.to, widths: 0, reads: 0, writes: 0, signed_reads: 0, readers: Vec::new(), writers: Vec::new() });
+        for x in xrefs.iter().filter(|x| is_ram(x.to) && matches!(x.kind, XrefKind::Read | XrefKind::Write)) {
+            let a = addr_of(x.to);
+            let v = ram.entry(a).or_insert_with(|| RamVar { addr: a, widths: 0, reads: 0, writes: 0, signed_reads: 0, readers: Vec::new(), writers: Vec::new() });
             v.widths |= width_bit(x.size);
             let fns = fns_of(x.from);
             if x.kind == XrefKind::Write {
@@ -883,17 +1052,17 @@ impl Program {
         // Calibration reads: ROM data (not program) read through a resolved address. A byte
         // loaded into a register whose bits are then tested (in the same block, before another
         // write to it) is a flag.
-        let mut cal: BTreeMap<u16, CalRead> = BTreeMap::new();
-        for x in xrefs.iter().filter(|x| x.kind == XrefKind::Read && x.to >= rom_start && !map.is_program(x.to)) {
+        let mut cal: BTreeMap<Loc, CalRead> = BTreeMap::new();
+        for x in xrefs.iter().filter(|x| x.kind == XrefKind::Read && !is_ram(x.to) && !is_program(x.to)) {
             let c = cal.entry(x.to).or_insert_with(|| CalRead { addr: x.to, kind: CalKind::Scalar, widths: 0, signed: false, bits: 0, sites: Vec::new() });
             c.widths |= width_bit(x.size);
             c.signed |= x.signed;
             c.sites.push(x.from);
         }
         for blk in &blocks {
-            let (Some(i0), Some(i1)) = (idx(blk.start), instrs.partition_point(|i| (i.addr as u32) < blk.end).checked_sub(1)) else { continue };
+            let (Some(i0), Some(i1)) = (idx(blk.start), locs.partition_point(|&l| l < blk.end).checked_sub(1)) else { continue };
             // register -> calibration byte it holds now
-            let mut holds: BTreeMap<u8, u16> = BTreeMap::new();
+            let mut holds: BTreeMap<u8, Loc> = BTreeMap::new();
             for i in i0..=i1 {
                 let ins = &instrs[i];
                 if let Kind::JBit { bit, reg, .. } = ins.kind {
@@ -903,11 +1072,11 @@ impl Program {
                     }
                 }
                 let loaded = match ins.kind {
-                    Kind::Ld { kind: LdKind::Ldb | LdKind::Ldzbw, a, b } => resolve(a, &base_map).map(|(t, _)| (b, t)),
+                    Kind::Ld { kind: LdKind::Ldb | LdKind::Ldzbw, a, b } => resolve(a, &base_map).map(|(t, _)| (b, w.data(ins, t, data_bank))),
                     _ => None,
                 };
                 for a in all_accesses[i].iter().filter(|a| a.write) {
-                    if let Loc::Reg(r) = a.loc {
+                    if let Place::Reg(r) = a.loc {
                         holds.retain(|&h, _| h < r || h >= r.saturating_add(a.size));
                     }
                 }
@@ -942,69 +1111,103 @@ impl Program {
             no_context: functions.iter().filter(|f| f.context.is_empty()).count(),
             orphan_blocks: blocks.iter().filter(|b| b.functions.is_empty()).count(),
         };
-        Program { instrs, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
+        let Walked { banked, instrs, locs, roots, .. } = w;
+        Program { banked, instrs, locs, roots, data_bank, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
-    /// What `ins` reads and writes ([`Operands`]).
-    pub fn operands(&self, ins: &Instr) -> Operands {
+    /// What the instruction `ins` at `at` reads and writes ([`Operands`]).
+    pub fn operands(&self, ins: &Instr, at: Loc) -> Operands {
         let bases: BTreeMap<u8, u16> = self.bases.iter().map(|b| (b.reg, b.value)).collect();
         let (mut reads, mut writes, mut unresolved) = (Vec::new(), Vec::new(), false);
         for a in accesses(ins) {
-            let at = match a.loc {
-                Loc::Reg(r) => Some(r as u16),
-                Loc::Mem(op) => resolve(op, &bases).map(|(addr, _)| addr),
+            let to = match a.loc {
+                Place::Reg(r) => Some(r as Loc),
+                Place::Mem(op) => resolve(op, &bases).map(|(addr, _)| self.data_loc(ins, at, addr)),
             };
-            match at {
-                Some(addr) => if a.write { writes.push((addr, a.size)) } else { reads.push((addr, a.size)) },
+            match to {
+                Some(l) => if a.write { writes.push((l, a.size)) } else { reads.push((l, a.size)) },
                 None => unresolved = true,
             }
         }
         Operands { reads, writes, unresolved }
     }
 
-    /// The instruction starting at `addr`.
-    pub fn instr(&self, addr: u16) -> Option<&Instr> {
-        self.instrs.binary_search_by_key(&addr, |i| i.addr).ok().map(|i| &self.instrs[i])
+    /// The location a data address of `ins` (at `at`) reaches, as the build resolves it.
+    fn data_loc(&self, ins: &Instr, _at: Loc, addr: u16) -> Loc {
+        if self.banked && addr >= BANKED_FROM {
+            loc_of(Some(ins.rombank.or(self.data_bank).unwrap_or(crate::image::BOOT_BANK)), addr)
+        } else {
+            addr as Loc
+        }
     }
 
-    /// The block holding `addr` (an instruction start or any byte of one).
-    pub fn block_at(&self, addr: u16) -> Option<&Block> {
-        let b = self.blocks.partition_point(|b| b.start <= addr).checked_sub(1)?;
-        let blk = &self.blocks[b];
-        ((addr as u32) < blk.end).then_some(blk)
+    /// `l` as an address (`1:0x2132` on an 8065 above 0x2000; plain otherwise).
+    pub fn addr(&self, l: Loc) -> Addr {
+        if self.banked && addr_of(l) >= BANKED_FROM {
+            Addr::banked(bank_of(l), addr_of(l))
+        } else {
+            Addr::plain(addr_of(l))
+        }
+    }
+
+    /// The location of `a`. On an 8065 an unbanked address at or above 0x2000 is in the boot bank
+    /// (as the ledger writes it); on an 8061 only bank 8, the plain space, is accepted.
+    pub fn loc(&self, a: Addr) -> Result<Loc, String> {
+        match (self.banked, a.bank) {
+            (false, None) | (false, Some(crate::image::BOOT_BANK)) => Ok(a.addr as Loc),
+            (false, Some(b)) => Err(format!("{a}: an 8061 image has no bank {b}")),
+            (true, _) if a.addr < BANKED_FROM => Ok(a.addr as Loc),
+            (true, None) => Ok(loc_of(Some(crate::image::BOOT_BANK), a.addr)),
+            (true, Some(b)) => Ok(loc_of(Some(b), a.addr)),
+        }
+    }
+
+    /// The index of the instruction starting at `at`.
+    fn instr_index(&self, at: Loc) -> Option<usize> {
+        self.locs.binary_search(&at).ok()
+    }
+
+    /// The instruction starting at `at`.
+    pub fn instr(&self, at: Loc) -> Option<&Instr> {
+        self.instr_index(at).map(|i| &self.instrs[i])
+    }
+
+    /// The block holding `at` (an instruction start or any byte of one).
+    pub fn block_at(&self, at: Loc) -> Option<&Block> {
+        block_holding(&self.blocks, at).map(|b| &self.blocks[b])
     }
 
     /// The function whose entry is `entry`.
-    pub fn function(&self, entry: u16) -> Option<&Function> {
-        self.functions.binary_search_by_key(&entry, |f| f.entry).ok().map(|i| &self.functions[i])
+    pub fn function(&self, entry: Loc) -> Option<&Function> {
+        function_index(&self.functions, entry).map(|i| &self.functions[i])
     }
 
-    /// The functions whose extent holds `addr`, by entry.
-    pub fn functions_at(&self, addr: u16) -> Vec<&Function> {
-        self.block_at(addr).map(|b| b.functions.iter().map(|&fi| &self.functions[fi as usize]).collect()).unwrap_or_default()
+    /// The functions whose extent holds `at`, by entry.
+    pub fn functions_at(&self, at: Loc) -> Vec<&Function> {
+        self.block_at(at).map(|b| b.functions.iter().map(|&fi| &self.functions[fi as usize]).collect()).unwrap_or_default()
     }
 
     /// The call site at `site`.
-    pub fn call_at(&self, site: u16) -> Option<&CallSite> {
+    pub fn call_at(&self, site: Loc) -> Option<&CallSite> {
         self.calls.binary_search_by_key(&site, |c| c.site).ok().map(|i| &self.calls[i])
     }
 
     /// The call site a lookup's recorded return address belongs to: the call whose return (after
     /// its inline arguments, or right after the instruction) is `ret`.
-    pub fn call_returning_to(&self, ret: u16) -> Option<&CallSite> {
-        self.calls.iter().find(|c| c.return_to() == ret || c.site.wrapping_add(c.len as u16) == ret)
+    pub fn call_returning_to(&self, ret: Loc) -> Option<&CallSite> {
+        self.calls.iter().find(|c| c.return_to() == ret || c.site + c.len as Loc == ret)
     }
 
-    /// References to any address in `addr..addr + len`.
-    pub fn xrefs_to(&self, addr: u16, len: u16) -> &[Xref] {
-        let end = addr as u32 + len.max(1) as u32;
-        let lo = self.xrefs.partition_point(|x| x.to < addr);
-        let hi = self.xrefs.partition_point(|x| (x.to as u32) < end);
+    /// References to any location in `at..at + len` (one bank).
+    pub fn xrefs_to(&self, at: Loc, len: u16) -> &[Xref] {
+        let end = at + len.max(1) as Loc;
+        let lo = self.xrefs.partition_point(|x| x.to < at);
+        let hi = self.xrefs.partition_point(|x| x.to < end);
         &self.xrefs[lo..hi.max(lo)]
     }
 
     /// References made by the instruction at `from`.
-    pub fn xrefs_from(&self, from: u16) -> Vec<&Xref> {
+    pub fn xrefs_from(&self, from: Loc) -> Vec<&Xref> {
         let lo = self.by_from.partition_point(|&i| self.xrefs[i as usize].from < from);
         self.by_from[lo..].iter().map(|&i| &self.xrefs[i as usize]).take_while(|x| x.from == from).collect()
     }
@@ -1012,6 +1215,25 @@ impl Program {
     /// The base register `reg`, if it is one.
     pub fn base(&self, reg: u8) -> Option<&BaseReg> {
         self.bases.iter().find(|b| b.reg == reg)
+    }
+
+    /// How `o` reads for the function at `entry`: an 8065's vector names its bank.
+    pub fn origin_name(&self, entry: Loc, o: Origin) -> String {
+        match o {
+            Origin::Vector(n) => format!("vector {}", self.addr(loc_of(self.banked.then_some(bank_of(entry)), VECTOR_BASE + 2 * n as u16))),
+            _ => o.name(),
+        }
+    }
+
+    /// The roots in `c`: `["reset", "vector 0x2012"]`.
+    pub fn context_names(&self, c: &Context) -> Vec<String> {
+        c.0.iter().filter_map(|&r| self.roots.get(r as usize)).map(|r| self.origin_name(r.entry, r.origin)).collect()
+    }
+
+    /// The size of the execution-count space ([`Program::coverage_value`]): one count per
+    /// location.
+    pub fn space(&self) -> usize {
+        if self.banked { 0x10_0000 } else { 0x10000 }
     }
 }
 
@@ -1027,10 +1249,6 @@ fn obj(pairs: Vec<(&str, Value)>) -> Value {
     Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
-fn hexes(v: impl IntoIterator<Item = u16>) -> Value {
-    Value::List(v.into_iter().map(hex).collect())
-}
-
 /// A register as the listing writes it (`Rf8`).
 fn reg_name(r: u8) -> Value {
     Value::Str(format!("R{r:02x}"))
@@ -1040,16 +1258,30 @@ fn widths(w: u8) -> Value {
     Value::List([(1, "byte"), (2, "word"), (4, "long")].into_iter().filter(|&(b, _)| w & b != 0).map(|(_, n)| n.into()).collect())
 }
 
-fn hits(executed: &[u32], a: u16) -> u32 {
+fn hits(executed: &[u32], a: Loc) -> u32 {
     executed.get(a as usize).copied().unwrap_or(0)
 }
 
 impl Program {
+    /// A location as a response writes it (`0x2132`, or `1:0x2132` on an 8065).
+    fn at(&self, l: Loc) -> Value {
+        Value::Str(self.addr(l).to_string())
+    }
+
+    fn ats(&self, v: impl IntoIterator<Item = Loc>) -> Value {
+        Value::List(v.into_iter().map(|l| self.at(l)).collect())
+    }
+
+    /// RAM, a register or an SFR (unbanked, below the ROM).
+    fn is_ram(&self, l: Loc) -> bool {
+        bank_of(l) == 0 && addr_of(l) < self.rom_start
+    }
+
     fn function_summary(&self, f: &Function, executed: &[u32]) -> Vec<(&'static str, Value)> {
         vec![
-            ("entry", hex(f.entry)),
-            ("origins", Value::List(f.origins.iter().map(|o| o.name().into()).collect())),
-            ("context", f.context.names().into()),
+            ("entry", self.at(f.entry)),
+            ("origins", Value::List(f.origins.iter().map(|&o| self.origin_name(f.entry, o).into()).collect())),
+            ("context", self.context_names(&f.context).into()),
             ("lookup", f.lookup.map(LookupRole::name).into()),
             ("instructions", f.instructions.into()),
             ("bytes", f.bytes.into()),
@@ -1065,13 +1297,11 @@ impl Program {
     pub fn summary_value(&self) -> Value {
         let s = &self.stats;
         let role = |r: LookupRole| self.calls.iter().filter(|c| c.lookup == Some(r)).count();
-        let lookup_routines: Vec<Value> = self.functions.iter().filter_map(|f| f.lookup.map(|r| obj(vec![("entry", hex(f.entry)), ("role", r.name().into())]))).collect();
-        let roots: Vec<Value> = self
-            .functions
-            .iter()
-            .flat_map(|f| f.origins.iter().filter(|o| matches!(o, Origin::Reset | Origin::Vector(_))).map(move |o| obj(vec![("entry", hex(f.entry)), ("origin", o.name().into())])))
-            .collect();
+        let lookup_routines: Vec<Value> = self.functions.iter().filter_map(|f| f.lookup.map(|r| obj(vec![("entry", self.at(f.entry)), ("role", r.name().into())]))).collect();
+        let roots: Vec<Value> = self.roots.iter().map(|r| obj(vec![("entry", self.at(r.entry)), ("origin", self.origin_name(r.entry, r.origin).into())])).collect();
         obj(vec![
+            ("processor", (if self.banked { "8065" } else { "8061" }).into()),
+            ("data_bank", self.data_bank.map(Value::from).into()),
             ("instructions", s.instructions.into()),
             ("blocks", s.blocks.into()),
             ("shared_blocks", s.shared_blocks.into()),
@@ -1105,13 +1335,14 @@ impl Program {
     }
 
     /// The `function` response for the function whose entry is `entry`.
-    pub fn function_value(&self, entry: u16, executed: &[u32]) -> Result<Value, String> {
+    pub fn function_value(&self, entry: Loc, executed: &[u32]) -> Result<Value, String> {
         let Some(f) = self.function(entry) else {
-            let inside: Vec<String> = self.functions_at(entry).iter().map(|f| format!("0x{:04X}", f.entry)).collect();
+            let inside: Vec<String> = self.functions_at(entry).iter().map(|f| self.addr(f.entry).to_string()).collect();
+            let e = self.addr(entry);
             return Err(if inside.is_empty() {
-                format!("0x{entry:04X} is not in any function the walk reached")
+                format!("{e} is not in any function the walk reached")
             } else {
-                format!("0x{entry:04X} is not a function entry; it is inside {}", inside.join(", "))
+                format!("{e} is not a function entry; it is inside {}", inside.join(", "))
             });
         };
         let mut v = self.function_summary(f, executed);
@@ -1121,10 +1352,10 @@ impl Program {
             .map(|&b| {
                 let b = &self.blocks[b as usize];
                 obj(vec![
-                    ("start", hex(b.start)),
-                    ("end", hex((b.end - 1) as u16)),
+                    ("start", self.at(b.start)),
+                    ("end", self.at(b.end - 1)),
                     ("instructions", b.instructions.into()),
-                    ("succs", hexes(b.succs.iter().copied())),
+                    ("succs", self.ats(b.succs.iter().copied())),
                     ("shared", b.shared().into()),
                     ("executed", hits(executed, b.start).into()),
                 ])
@@ -1136,8 +1367,8 @@ impl Program {
             .map(|&c| {
                 let c = &self.calls[c as usize];
                 obj(vec![
-                    ("site", hex(c.site)),
-                    ("target", hex(c.target)),
+                    ("site", self.at(c.site)),
+                    ("target", self.at(c.target)),
                     ("args", c.args.into()),
                     ("abandons", c.abandons.into()),
                     ("reached", c.reached.into()),
@@ -1151,19 +1382,19 @@ impl Program {
             .iter()
             .map(|&c| {
                 let c = &self.calls[c as usize];
-                obj(vec![("site", hex(c.site)), ("functions", hexes(self.functions_at(c.site).iter().map(|g| g.entry)))])
+                obj(vec![("site", self.at(c.site)), ("functions", self.ats(self.functions_at(c.site).iter().map(|g| g.entry)))])
             })
             .collect();
         // The memory its own instructions read and write (resolved addresses only).
         let (mut ram_r, mut ram_w, mut cal_r) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         for &b in &f.blocks {
             let b = &self.blocks[b as usize];
-            let lo = self.instrs.partition_point(|i| i.addr < b.start);
-            for i in self.instrs[lo..].iter().take_while(|i| (i.addr as u32) < b.end) {
-                for x in self.xrefs_from(i.addr) {
+            let lo = self.locs.partition_point(|&l| l < b.start);
+            for &l in self.locs[lo..].iter().take_while(|&&l| l < b.end) {
+                for x in self.xrefs_from(l) {
                     let set = match x.kind {
-                        XrefKind::Read if x.to < self.rom_start => &mut ram_r,
-                        XrefKind::Write if x.to < self.rom_start => &mut ram_w,
+                        XrefKind::Read if self.is_ram(x.to) => &mut ram_r,
+                        XrefKind::Write if self.is_ram(x.to) => &mut ram_w,
                         XrefKind::Read => &mut cal_r,
                         _ => continue,
                     };
@@ -1175,38 +1406,38 @@ impl Program {
             ("block_list", Value::List(blocks)),
             ("call_list", Value::List(calls)),
             ("caller_list", Value::List(callers)),
-            ("pushes", hexes(f.pushes.iter().copied())),
-            ("dispatches", hexes(f.dispatches.iter().copied())),
-            ("ram_reads", hexes(ram_r)),
-            ("ram_writes", hexes(ram_w)),
-            ("cal_reads", hexes(cal_r)),
+            ("pushes", self.ats(f.pushes.iter().copied())),
+            ("dispatches", self.ats(f.dispatches.iter().copied())),
+            ("ram_reads", self.ats(ram_r)),
+            ("ram_writes", self.ats(ram_w)),
+            ("cal_reads", self.ats(cal_r)),
         ]);
         Ok(obj(v))
     }
 
     fn xref_value(&self, x: &Xref, to_side: bool) -> Value {
-        let mut v = vec![if to_side { ("from", hex(x.from)) } else { ("to", hex(x.to)) }, ("kind", x.kind.name().into())];
+        let mut v = vec![if to_side { ("from", self.at(x.from)) } else { ("to", self.at(x.to)) }, ("kind", x.kind.name().into())];
         if matches!(x.kind, XrefKind::Read | XrefKind::Write) {
             v.push(("size", x.size.into()));
             v.push(("signed", x.signed.into()));
         }
         v.push(("via_base", x.via_base.map(reg_name).into()));
         if to_side {
-            v.push(("functions", hexes(self.functions_at(x.from).iter().map(|f| f.entry))));
+            v.push(("functions", self.ats(self.functions_at(x.from).iter().map(|f| f.entry))));
         }
         obj(v)
     }
 
     /// The `xrefs` response: references to `addr..addr + len`, and those the instruction at
     /// `addr` makes.
-    pub fn xrefs_value(&self, addr: u16, len: u16) -> Value {
+    pub fn xrefs_value(&self, addr: Loc, len: u16) -> Value {
         let to: Vec<Value> = self.xrefs_to(addr, len).iter().map(|x| self.xref_value(x, true)).collect();
         let from: Vec<Value> = self.xrefs_from(addr).into_iter().map(|x| self.xref_value(x, false)).collect();
         obj(vec![
-            ("addr", hex(addr)),
+            ("addr", self.at(addr)),
             ("len", len.max(1).into()),
             ("instruction", self.instr(addr).map(|i| i.to_string()).into()),
-            ("functions", hexes(self.functions_at(addr).iter().map(|f| f.entry))),
+            ("functions", self.ats(self.functions_at(addr).iter().map(|f| f.entry))),
             ("count", to.len().into()),
             ("to", Value::List(to)),
             ("from", Value::List(from)),
@@ -1225,8 +1456,8 @@ impl Program {
                     ("reads", v.reads.into()),
                     ("writes", v.writes.into()),
                     ("signed_reads", v.signed_reads.into()),
-                    ("readers", hexes(v.readers.iter().copied())),
-                    ("writers", hexes(v.writers.iter().copied())),
+                    ("readers", self.ats(v.readers.iter().copied())),
+                    ("writers", self.ats(v.writers.iter().copied())),
                 ])
             })
             .collect();
@@ -1240,12 +1471,12 @@ impl Program {
             .iter()
             .map(|c| {
                 obj(vec![
-                    ("addr", hex(c.addr)),
+                    ("addr", self.at(c.addr)),
                     ("kind", (if c.kind == CalKind::Flag { "flag" } else { "scalar" }).into()),
                     ("widths", widths(c.widths)),
                     ("signed", c.signed.into()),
                     ("bits", if c.kind == CalKind::Flag { Value::List((0..8u8).filter(|b| c.bits >> b & 1 == 1).map(Value::from).collect()) } else { Value::Null }),
-                    ("sites", hexes(c.sites.iter().copied())),
+                    ("sites", self.ats(c.sites.iter().copied())),
                 ])
             })
             .collect();
@@ -1255,74 +1486,103 @@ impl Program {
     /// The `coverage` response: how much of the program the runs since the load executed.
     pub fn coverage_value(&self, executed: &[u32], details: bool) -> Value {
         let part = |reached: usize, total: usize| obj(vec![("reached", reached.into()), ("total", total.into())]);
-        let ran = |a: u16| hits(executed, a) > 0;
+        let ran = |a: Loc| hits(executed, a) > 0;
         let lookups: Vec<&CallSite> = self.calls.iter().filter(|c| c.lookup.is_some()).collect();
         // Executed addresses the walk did not reach as instruction starts: code the static walk
         // misses (or data run as code).
-        let outside: Vec<u16> = (0..executed.len()).filter(|&a| executed[a] > 0 && a >= self.rom_start as usize && self.instr(a as u16).is_none()).map(|a| a as u16).collect();
+        let outside: Vec<Loc> = (0..executed.len().min(self.space())).map(|a| a as Loc).filter(|&a| executed[a as usize] > 0 && addr_of(a) >= self.rom_start && self.instr(a).is_none()).collect();
         let mut v = vec![
-            ("instructions", part(self.instrs.iter().filter(|i| ran(i.addr)).count(), self.instrs.len())),
+            ("instructions", part(self.locs.iter().filter(|&&l| ran(l)).count(), self.instrs.len())),
             ("blocks", part(self.blocks.iter().filter(|b| ran(b.start)).count(), self.blocks.len())),
             ("functions", part(self.functions.iter().filter(|f| ran(f.entry)).count(), self.functions.len())),
             ("lookup_call_sites", part(lookups.iter().filter(|c| ran(c.site)).count(), lookups.len())),
             ("executed_outside_walk", outside.len().into()),
         ];
         if details {
-            v.push(("unreached_functions", hexes(self.functions.iter().filter(|f| !ran(f.entry)).map(|f| f.entry))));
-            v.push(("unreached_lookup_calls", hexes(lookups.iter().filter(|c| !ran(c.site)).map(|c| c.site))));
-            v.push(("outside_walk", hexes(outside)));
+            v.push(("unreached_functions", self.ats(self.functions.iter().filter(|f| !ran(f.entry)).map(|f| f.entry))));
+            v.push(("unreached_lookup_calls", self.ats(lookups.iter().filter(|c| !ran(c.site)).map(|c| c.site))));
+            v.push(("outside_walk", self.ats(outside)));
         }
         obj(v)
     }
 }
 
 /// The block starting at `a`.
-fn block_index(blocks: &[Block], a: u16) -> Option<usize> {
+fn block_index(blocks: &[Block], a: Loc) -> Option<usize> {
     blocks.binary_search_by_key(&a, |b| b.start).ok()
 }
 
 /// The block holding byte `a`.
-fn block_holding(blocks: &[Block], a: u16) -> Option<usize> {
+fn block_holding(blocks: &[Block], a: Loc) -> Option<usize> {
     let b = blocks.partition_point(|b| b.start <= a).checked_sub(1)?;
-    ((a as u32) < blocks[b].end).then_some(b)
+    (a < blocks[b].end).then_some(b)
 }
 
 /// The function whose entry is `e`.
-fn function_index(functions: &[Function], e: u16) -> Option<usize> {
+fn function_index(functions: &[Function], e: Loc) -> Option<usize> {
     functions.binary_search_by_key(&e, |f| f.entry).ok()
 }
 
-/// The register file (0x00-0xFF) after `INIT_CHECK` and after `INIT_STEPS` instructions from
-/// reset, in a sandbox like the identity walk's: RAM cleared, a fresh peripheral set, the
-/// watchdog off and interrupts held off. `None` if the run stops at an illegal opcode first.
-fn init_registers(bus: &Bus) -> Option<([u16; 0x100], [u16; 0x100])> {
-    let mut b = bus.clone();
-    b.periph = crate::periph::Periph::new();
-    for x in b.mem[..bus.rom_start as usize].iter_mut() {
-        *x = 0;
-    }
-    b.input_ports.clear();
-    b.periph.watchdog_enabled = false;
-    b.periph.irq_blocked = true;
-    let mut cpu = Cpu::new(b);
-    cpu.reset();
+/// The machine after start-up, as the base registers and an 8065's data bank are read from it.
+struct InitState {
+    /// The register file (0x00-0xFF) as words after [`INIT_CHECK`] and after [`INIT_STEPS`]
+    /// instructions from reset.
+    early: [u16; 0x100],
+    late: [u16; 0x100],
+    /// An 8065's data bank (SFR 0x11's low nibble with expansion on), when it is the same at both
+    /// points; `None` on an 8061.
+    data_bank: Option<u8>,
+}
+
+/// Runs the reset path in a sandbox like the identity walk's: on an 8061, RAM cleared, a fresh
+/// peripheral set, the watchdog off and interrupts held off; on an 8065, the identity walk's
+/// sandbox (the watchdog off, interrupts disabled). `None` if the run stops at an illegal opcode
+/// first.
+fn init_state(bus: &Bus) -> Option<InitState> {
+    let mut cpu = if bus.x65.is_some() {
+        let mut c = Cpu::new(bus.clone());
+        c.bus.periph.watchdog_enabled = false;
+        c.reset();
+        c
+    } else {
+        let mut b = bus.clone();
+        b.periph = crate::periph::Periph::new();
+        for x in b.mem[..bus.rom_start as usize].iter_mut() {
+            *x = 0;
+        }
+        b.input_ports.clear();
+        b.periph.watchdog_enabled = false;
+        b.periph.irq_blocked = true;
+        let mut c = Cpu::new(b);
+        c.reset();
+        c
+    };
+    let banked = cpu.bus.x65.is_some();
+    // The register file as the code addresses it directly (an 8065's register bank 0).
     let regs = |c: &Cpu| {
         let mut r = [0u16; 0x100];
         for (a, v) in r.iter_mut().enumerate().step_by(2) {
-            *v = c.bus.peek16(a as u16);
+            *v = if banked { u16::from_le_bytes([c.bus.mem[a], c.bus.mem[a + 1]]) } else { c.bus.peek16(a as u16) };
         }
         r
     };
+    let data = |c: &Cpu| c.bus.x65.as_deref().map(|x| x.bank_for(crate::bus65::Space::Data));
     let mut first = None;
     for n in 0..INIT_STEPS {
         if n == INIT_CHECK {
-            first = Some(regs(&cpu));
+            first = Some((regs(&cpu), data(&cpu)));
+        }
+        if banked {
+            // Interrupts stay disabled, as in the identity walk's sandbox.
+            cpu.f.i = false;
         }
         if let Event::Illegal { .. } = cpu.step() {
             return None;
         }
     }
-    Some((first?, regs(&cpu)))
+    let (early, early_bank) = first?;
+    let late_bank = data(&cpu);
+    Some(InitState { early, late: regs(&cpu), data_bank: if early_bank == late_bank { late_bank } else { None } })
 }
 
 #[cfg(test)]
@@ -1382,7 +1642,7 @@ mod tests {
         }
         let map = identity::code_map(&bus);
         let p = Program::build(&bus, &map);
-        let entries: Vec<u16> = p.functions.iter().map(|f| f.entry).collect();
+        let entries: Vec<Loc> = p.functions.iter().map(|f| f.entry).collect();
         assert_eq!(entries, vec![0x2000, 0x200B, 0x2020]);
         let main = p.function(0x2000).unwrap();
         assert_eq!(main.origins, vec![Origin::Reset]);
@@ -1391,8 +1651,11 @@ mod tests {
         assert!(p.block_at(0x200B).unwrap().shared());
         let sub = p.function(0x2020).unwrap();
         assert_eq!(sub.callers.len(), 1);
-        assert!(sub.context.has_reset() && sub.context.vectors().count() == 0);
-        assert_eq!(p.function(0x200B).unwrap().context.vectors().count(), 8);
+        let vectors = |c: &Context| c.0.iter().filter(|&&r| matches!(p.roots[r as usize].origin, Origin::Vector(_))).count();
+        assert_eq!(p.roots[0].origin, Origin::Reset);
+        assert!(sub.context.contains(0) && vectors(&sub.context) == 0);
+        assert_eq!(vectors(&p.function(0x200B).unwrap().context), 8);
+        assert_eq!(p.context_names(&sub.context), vec!["reset".to_string()]);
         assert_eq!(p.bases, vec![BaseReg { reg: 0x30, value: 0x2100, uses: 1, writers: 1 }]);
         // The flag at 0x2105, bit 3, and the RAM store.
         assert_eq!(p.cal.len(), 1);
@@ -1411,8 +1674,8 @@ mod tests {
         let bus = image();
         let i = decode(0x2020, |x| bus.peek8(x));
         let acc = accesses(&i);
-        assert_eq!(acc[0], Access { loc: Loc::Reg(0x30), size: 2, write: false, signed: false });
-        assert_eq!(acc[1], Access { loc: Loc::Mem(AOp::ShortIdx(0x30, 5)), size: 1, write: false, signed: false });
-        assert_eq!(acc[2], Access { loc: Loc::Reg(0x34), size: 1, write: true, signed: false });
+        assert_eq!(acc[0], Access { loc: Place::Reg(0x30), size: 2, write: false, signed: false });
+        assert_eq!(acc[1], Access { loc: Place::Mem(AOp::ShortIdx(0x30, 5)), size: 1, write: false, signed: false });
+        assert_eq!(acc[2], Access { loc: Place::Reg(0x34), size: 1, write: true, signed: false });
     }
 }

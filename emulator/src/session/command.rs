@@ -209,14 +209,15 @@ pub enum Command {
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
     /// The program database's summary (`crate::program`, analysis-workbench.md AN0): counts,
-    /// base registers, lookup routines and roots. 8061 images only.
+    /// base registers, lookup routines and roots, on an 8061 or an 8065 image.
     Program,
     /// Every function the program database found.
     Functions,
-    /// One function by its entry: blocks, calls, callers, and the memory it reads and writes.
-    Function { addr: u16 },
+    /// One function by its entry (banked on an 8065, `8:0x2000`): blocks, calls, callers, and the
+    /// memory it reads and writes.
+    Function { addr: Addr },
     /// The references to `addr..addr + len`, and those the instruction at `addr` makes.
-    Xrefs { addr: u16, len: u16 },
+    Xrefs { addr: Addr, len: u16 },
     /// Every RAM, register and SFR address the code accesses.
     RamVars,
     /// The calibration (ROM data) addresses the code reads through a resolved address: scalars
@@ -572,9 +573,9 @@ impl Command {
                 put("addr", hex(*addr));
                 put("count", (*count).into());
             }
-            Command::Function { addr } => put("addr", hex(*addr)),
+            Command::Function { addr } => put("addr", addr.to_string().into()),
             Command::Xrefs { addr, len } => {
-                put("addr", hex(*addr));
+                put("addr", addr.to_string().into());
                 put("len", (*len).into());
             }
             Command::Coverage { details } => put("details", (*details).into()),

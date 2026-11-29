@@ -14,8 +14,32 @@ On `main`:
   `cal_reads` and `coverage`, and the proofs in `tests/program_a9l.rs` and
   `tests/program_corpus.rs` (see "AN0 as built" under Phases). Execution counts come from a
   counting hook in front of the session's one stepping loop (`Counting`, `src/session/mod.rs`).
-  They are not part of a snapshot. 8061 images only: an 8065 image is refused, since its banked
-  walk (`identity65`) is not in the database yet.
+  They are not part of a snapshot.
+- **8065 images added 2026-11-29.** A location carries its bank on an 8065 (`program::Loc`,
+  printed `8:0x2000`), and every command takes and gives banked addresses.
+  - **Code.** It comes from `identity65::walk_wide`, the banked walk widened by jump tables:
+    `push [..]` followed by a `ret`, with the table read in the push's prefix bank or the data
+    bank, and the entries taken as code in the site's bank. Without it RUTH's database held 2,906
+    instructions; its background tasks run from the table at 1:84B2 (8:24F8). With it, it holds
+    35,711 instructions and 1,004 functions.
+  - **The wide walk's sandbox.** It starts with memory expansion on and the data bank set. The
+    key's walk (`identity65::walk`) runs its call sandbox from a fresh machine with expansion off,
+    where every access goes to bank 8, so a `rombank 0; call` is measured in the wrong routine
+    (RUTH 8:EFDE; 0:8525 takes five argument bytes). The key's walk is left as it is, because
+    changing it moves every 8065 strategy key. Open, for the owner: fix the key walk's sandbox
+    and re-key the 8065 ledgers.
+  - **Roots and memory.** The roots are the reset address 8:2000 and the 40 vectors of every
+    bank. A memory operand below 0x2000 is unbanked; above it, the access goes to the prefix bank,
+    or else to the data bank after a sandbox run of the reset path (INFERENCE, as the base
+    registers are).
+  - **Coverage** counts executions by (fetch bank, address).
+  - **Proofs.** `tests/program_corpus.rs` checks the 76 EEC-V images as well as the 115 EEC-IV
+    ones. `tests/program_ruth.rs` pins RUTH against the B5 trace: data bank 1, the bases of
+    census-method.md, the task table's entries, 1:47CE from 0:8CD0, 1:2362 at 8:EE7B, and 0x15C0
+    at 8:EA01 and 8:ECDF.
+  - **Where the walks differ.** On 8 EEC-V images the wide walk drops 1-9 straight-line
+    instructions the key's walk reached by mismeasuring a call's end. No root and no call target
+    is lost.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.

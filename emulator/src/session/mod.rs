@@ -187,7 +187,7 @@ struct Image {
     codes: Arc<crate::codes::CodeBook>,
     codes_errors: Vec<crate::codes::CodeFileError>,
     /// The program database of the image as loaded (`crate::program`, analysis-workbench.md
-    /// AN0), built on first use; calibration edits do not change it. 8061 images only.
+    /// AN0), built on first use; calibration edits do not change it. 8061 and 8065 images.
     program: std::sync::OnceLock<Result<Arc<Program>, String>>,
 }
 
@@ -378,9 +378,10 @@ pub struct Session {
     /// The engine and vehicle files the engine plant runs on in place of the ledger's links
     /// (`plant_files`, RUTH on BOB B3); a load drops them.
     plant_files: crate::engine::PlantFiles,
-    /// Executions per address since the load (the instruction at PC before each step), for
-    /// `coverage` and the program database's counts; empty for an 8065 image (its addresses are
-    /// banked). Not part of a snapshot: a restore does not take back what ran.
+    /// Executions per code location since the load (the instruction at PC before each step), for
+    /// `coverage` and the program database's counts: by address on an 8061, by (fetch bank,
+    /// address) on an 8065 ([`crate::program::Loc`]). Not part of a snapshot: a restore does not
+    /// take back what ran.
     executed: Vec<u32>,
 }
 
@@ -398,7 +399,8 @@ impl<H: StepHook> StepHook for Counting<'_, H> {
     }
     #[inline]
     fn exec(&mut self, cpu: &Cpu) {
-        if let Some(c) = self.executed.get_mut(cpu.pc as usize) {
+        let at = if cpu.bus.x65.is_some() { (cpu.fetch_bank() as usize) << 16 | cpu.pc as usize } else { cpu.pc as usize };
+        if let Some(c) = self.executed.get_mut(at) {
             *c = c.saturating_add(1);
         }
         self.inner.exec(cpu);
@@ -675,8 +677,8 @@ impl Session {
             Command::Disassemble { addr, count } => self.disassemble(addr, count),
             Command::Program => self.program().map(|p| p.summary_value()),
             Command::Functions => self.program().map(|p| p.functions_value(&self.executed)),
-            Command::Function { addr } => self.program().and_then(|p| p.function_value(addr, &self.executed)),
-            Command::Xrefs { addr, len } => self.program().map(|p| p.xrefs_value(addr, len)),
+            Command::Function { addr } => self.program().and_then(|p| p.function_value(p.loc(addr)?, &self.executed)),
+            Command::Xrefs { addr, len } => self.program().and_then(|p| Ok(p.xrefs_value(p.loc(addr)?, len))),
             Command::RamVars => self.program().map(|p| p.ram_value()),
             Command::CalReads => self.program().map(|p| p.cal_value()),
             Command::Coverage { details } => self.program().map(|p| p.coverage_value(&self.executed, details)),
@@ -948,9 +950,9 @@ impl Session {
         let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
-        let counted = st.cpu.kind() == crate::cpu::CpuKind::I8061;
+        let banked = st.cpu.kind() != crate::cpu::CpuKind::I8061;
         self.loaded = Some(Loaded { image, state: st });
-        self.executed = if counted { vec![0; 0x10000] } else { Vec::new() };
+        self.executed = vec![0; if banked { 0x10_0000 } else { 0x10000 }];
         self.pats_route = None;
         self.scan = scan::Scan::default();
         self.plant_files = crate::engine::PlantFiles::default();

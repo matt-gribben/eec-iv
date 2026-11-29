@@ -78,7 +78,9 @@ Everything below is on `main`, except where marked.
   strategy compare were built on `claude/youthful-pascal-u5s7u8` (22-23 Nov). That branch shares
   no history with `main` (restarted 27 Nov), so it is ported phase by phase in the plan's order:
   AN0 → DBG1 → HX1 (with CMP1) → LW1 → LW2 → HX2 → HX3 → AN1 → CMP2, CMP3. **AN0 ported
-  2026-11-29**; the rest open.
+  2026-11-29**, with 8065 images (banked locations, jump tables in the wide banked walk); the rest
+  open. Open from it: the key walk's call sandbox runs with memory expansion off (a `rombank n;
+  call` is measured in bank 8); fixing it re-keys every 8065 ledger, so it waits for the owner.
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
   `code-quality-findings.md`. AGENTS.md was added from GitHub 2026-11-25 and is the owner's
   architecture rule.

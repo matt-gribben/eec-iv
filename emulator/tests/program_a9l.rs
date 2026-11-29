@@ -11,7 +11,7 @@
 mod common;
 
 use eec_emu::identity;
-use eec_emu::program::{CalKind, LookupRole, Origin, Program, XrefKind};
+use eec_emu::program::{CalKind, Loc, LookupRole, Origin, Program, XrefKind};
 use eec_emu::session::{Command, PlantKind, RoutineSource, RunLength, Session, Value};
 use eec_emu::Bus;
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,7 +79,7 @@ fn every_sad_call_target_is_a_function_entry() {
     for (site, mn, op) in instructions(&text) {
         if mn == "call" || mn == "scall" {
             let t = u16::from_str_radix(op.trim_end_matches(','), 16).unwrap();
-            if p.instr(site).is_some() {
+            if p.instr(site as Loc).is_some() {
                 targets.insert(t);
             } else {
                 unreached.insert(site);
@@ -90,9 +90,9 @@ fn every_sad_call_target_is_a_function_entry() {
     assert!(targets.len() > 130, "listing parse looks wrong: {} call targets", targets.len());
     // A9L calls a console at 0xD006, in fill: the walk does not follow a call into fill
     // (identity.rs), so it is the one target that is not an entry.
-    let outside: Vec<u16> = targets.iter().copied().filter(|&t| p.instr(t).is_none()).collect();
+    let outside: Vec<u16> = targets.iter().copied().filter(|&t| p.instr(t as Loc).is_none()).collect();
     assert_eq!(outside, vec![0xD006]);
-    let missing: Vec<String> = targets.iter().filter(|&&t| t != 0xD006 && !p.function(t).is_some_and(|f| f.origins.contains(&Origin::Call))).map(|t| format!("{t:04x}")).collect();
+    let missing: Vec<String> = targets.iter().filter(|&&t| t != 0xD006 && !p.function(t as Loc).is_some_and(|f| f.origins.contains(&Origin::Call))).map(|t| format!("{t:04x}")).collect();
     eprintln!("{} SAD call targets, {} functions in the database", targets.len(), p.functions.len());
     assert!(missing.is_empty(), "SAD call targets that are not call entries: {missing:?}");
 }
@@ -103,11 +103,11 @@ fn every_sad_routine_label_starts_a_block() {
     let text = listing();
     let labels = labels(&text);
     assert!(labels.len() > 100, "label parse looks wrong: {}", labels.len());
-    let (reached, unreached): (Vec<_>, Vec<_>) = labels.iter().partition(|(_, a)| p.instr(*a).is_some());
+    let (reached, unreached): (Vec<_>, Vec<_>) = labels.iter().partition(|(_, a)| p.instr(*a as Loc).is_some());
     // SAD labels Sub35 (0x683b) in the middle of straight-line code: the `cmpb` before it falls
     // into it, and nothing in the listing jumps, calls or points to 0x683b.
-    let not_start: Vec<String> = reached.iter().filter(|(_, a)| *a != 0x683B && p.block_at(*a).is_none_or(|b| b.start != *a)).map(|(n, a)| format!("{n}@{a:04x}")).collect();
-    let entries = reached.iter().filter(|(_, a)| p.function(*a).is_some()).count();
+    let not_start: Vec<String> = reached.iter().filter(|(_, a)| *a != 0x683B && p.block_at(*a as Loc).is_none_or(|b| b.start != *a as Loc)).map(|(n, a)| format!("{n}@{a:04x}")).collect();
+    let entries = reached.iter().filter(|(_, a)| p.function(*a as Loc).is_some()).count();
     let away: Vec<String> = unreached.iter().map(|(n, a)| format!("{n}@{a:04x}")).collect();
     eprintln!("{} SAD labels before instructions; {} at code the walk reached: {} function entries, {} other block starts; not reached: {away:?}", labels.len(), reached.len(), entries, reached.len() - entries - not_start.len());
     // The walk reaches 98.3 % of SAD's A9L code (identity.rs); a few labelled routines are
@@ -122,15 +122,15 @@ fn the_interrupt_vectors_are_entries_with_their_context() {
     let Some((bus, p)) = a9l() else { return };
     for n in 0..8u8 {
         let v = bus.peek16(0x2010 + 2 * n as u16);
-        let f = p.function(v).unwrap_or_else(|| panic!("vector {n} ({v:04x}) is not an entry"));
+        let f = p.function(v as Loc).unwrap_or_else(|| panic!("vector {n} ({v:04x}) is not an entry"));
         assert!(f.origins.contains(&Origin::Vector(n)));
-        assert!(f.context.vectors().any(|m| m == n));
+        assert!(f.context.0.iter().any(|&r| p.roots[r as usize].origin == Origin::Vector(n)));
     }
     // Every function is reached from the reset path or a vector.
     let none: Vec<String> = p.functions.iter().filter(|f| f.context.is_empty()).map(|f| format!("{:04x}", f.entry)).collect();
     assert!(none.is_empty(), "functions with no context: {none:?}");
     // Do_Csum (0x7844) runs on the reset path; Pip_inth's code runs in an interrupt.
-    assert!(p.function(0x7844).unwrap().context.has_reset());
+    assert!(p.function(0x7844).unwrap().context.0.iter().any(|&r| p.roots[r as usize].origin == Origin::Reset));
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn base_registers_resolve_the_known_tables() {
     // addresses formed from a base register (lookup_details shows "Rf4 (0x8FD6 now) + 0x18A =
     // 0x9160" for the injector timing table).
     for t in [0x9160u16, 0x9574, 0x95C4] {
-        let refs = p.xrefs_to(t, 1);
+        let refs = p.xrefs_to(t as Loc, 1);
         assert!(refs.iter().any(|x| x.kind == XrefKind::Addr && x.via_base.is_some()), "{t:04x} has no base+offset reference: {refs:?}");
     }
     assert_eq!(p.base(0xF4).map(|b| b.value), Some(0x8FD6));
@@ -186,7 +186,7 @@ fn every_recorded_lookup_comes_from_a_listed_lookup_call() {
             for c in calls {
                 let ret = u16::from_str_radix(c.get("ret").and_then(Value::as_str).unwrap().trim_start_matches("0x"), 16).unwrap();
                 checked += 1;
-                match p.call_returning_to(ret) {
+                match p.call_returning_to(ret as Loc) {
                     Some(cs) if cs.lookup.is_some() => {}
                     other => bad.push(format!("{kind} {addr:04x} ret {ret:04x}: {other:?}")),
                 }
