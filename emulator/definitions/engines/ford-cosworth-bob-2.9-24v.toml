@@ -1,0 +1,151 @@
+# Engine definition (schema engine/1). Format: docs/plans/engine-physics.md §6.
+
+schema = "engine/1"
+id     = "ford-cosworth-bob-2.9-24v"
+name   = "Ford/Cosworth BOB 2.9 24V V6, Scorpio Cosworth, 01/1995-1998, EEC-V, sequential injection"
+note   = "The BOA file with the BOB's documented differences (research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 5): variable-resonance intake, two simplex cam chains, EGR, heads shortened at the rear, sequential injection under EEC-V (S-FS24V). Head, cam and rpm data are the BOB workshop manual's, so FACT here. Its [plant] runs the engine as a RUTH swap fitted it (the BOB's own injectors, wheel and cam sensor; RUTH on BOB, ruth-on-bob.md B2-B3)."
+
+[geometry]
+cylinders        = { v = 6, label = "FACT", src = "S-WSM-BOB" }
+bank_angle       = { v = 60, unit = "deg", label = "INFERENCE", src = "Cologne block, not re-fetched" }
+bore             = { v = 93.0, unit = "mm", label = "FACT", src = "S-WSM-BOB 93.0; S-FS-ENG24" }
+stroke           = { v = 72.0, unit = "mm", label = "FACT", src = "S-WSM-BOB 72.0; S-FS-ENG24" }
+displacement     = { v = 2935, unit = "cm3", label = "FACT", src = "calc: pi/4 * 9.3^2 * 7.2 * 6 = 2934.6; auto-data 2933, BOB manual 2935" }
+rod_length       = { v = 130.55, unit = "mm", label = "FACT", src = "S-FS-ENG24 'Connecting rod. distance between bores mm130.515 - 130.585' (the middle)" }
+compression      = { v = 9.7, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 9.7 (compression pressure 14 bar)" }
+firing_order     = { v = [1, 4, 2, 5, 3, 6], label = "FACT", src = "S-WSM-BOB" }
+bank_of_cylinder = { v = [1, 1, 1, 2, 2, 2], label = "INFERENCE", src = "Cologne numbering, 1-3 right bank" }
+valves_per_cyl   = { v = 4, label = "FACT", src = "S-FS24V quad cams, pent roof, central plug; S-WSM-BOB valve sizes" }
+intake_valve_d   = { v = 34, unit = "mm", label = "FACT", src = "S-WSM-BOB" }
+exhaust_valve_d  = { v = 30, unit = "mm", label = "FACT", src = "S-WSM-BOB" }
+
+[cam]
+ivo_btdc = { v = 8, unit = "deg", label = "FACT", src = "S-WSM-BOB 'opens 8 BTDC'" }
+ivc_abdc = { v = 62, unit = "deg", label = "FACT", src = "S-WSM-BOB 'closes 62 ABDC'" }
+evo_bbdc = { v = 56, unit = "deg", label = "FACT", src = "S-WSM-BOB 'opens 56 BBDC'" }
+evc_atdc = { v = 14, unit = "deg", label = "FACT", src = "S-WSM-BOB 'closes 14 ATDC', overlap 22" }
+lift_in  = { v = 9.5, unit = "mm", label = "FACT", src = "S-WSM-BOB" }
+lift_ex  = { v = 9.5, unit = "mm", label = "FACT", src = "S-WSM-BOB" }
+drive    = { v = "two simplex chains, two hydraulic tensioners", label = "FACT", src = "S-FS24V 'two simplex chains'; S-FS-ENG24 '2 timing chains'" }
+
+[induction]
+aspiration      = { v = "NA", label = "FACT", src = "S-FS24V" }
+variable_intake = { v = true, label = "FACT", src = "S-FS-VIS, S-FS24V: secondary ducts closed below 3200 rpm, opened above through an EEC-V vacuum solenoid; whether the switch also reads the throttle is UNKNOWN. Not modelled by the plant: the intake breathes as one manifold" }
+manifold_volume = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: the BOB's new inlet (the silver octopus, S-FS24V) has no published volume; about one displacement, as the BOA file" }
+runner_length   = { unit = "mm", label = "UNKNOWN" }
+# The intake the plant breathes through (emulator/docs/plans/na-breathing.md, step N1): filter,
+# throttle, idle valve, manifold, pumping and exhaust back-pressure. All of these keys or none.
+throttle_bore          = { v = 60, unit = "mm", label = "INFERENCE", src = "PLACEHOLDER: no bore was found, also not on 2026-11-28 with the web open (S-FS24V, S-FS-ENG24 and S-WSM-BOB carry none; parts listings give part numbers, no size). Correction of this line: S-FS24V (fetched) says of the 1995 BOB's new inlet 'carrying over only the throttle body from the previous design', which is the BOA's own body carried to the BOB, not the 12-valve 2.9's body carried to the BOA. Lead, not used: an owner fitting a Triumph Daytona 675's bodies found 'the butterflys are as big as those in the cossie throttle body' and has 'read from several sources that the limiting factor on a NA BOA is the throttle body' (S-FTO-24V, fetched); that bike's bodies are 44 mm (a 2006 road test, search summary). Two 44 mm plates have the area of one 62 mm plate, one has half this placeholder's: how many plates the body holds is UNKNOWN, so the lead decides nothing. Sized so the open plate's area per kg/s of air at the peak-power speed is the mean of the two engines with a published bore (the 5.0's 60 mm and the 4.6's 65 mm: 1.83e-2 m2 per kg/s), na-breathing.md. A measured body settles it" }
+throttle_cd            = { v = 0.8, label = "INFERENCE", src = "a fully open butterfly (boost plan D8, as the charged engines' files); not measured for this body, and no source reached gives one for it (S-N1B)" }
+idle_valve_area        = { v = 7.53e-05, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER, not traced: 2.38 lb/min fully open, the mean of the four engines whose strategies give it (2.35 to 2.40 lb/min on engines of 2.5 to 5.0 litres: the valve does not grow with the engine), as an orifice area choked from 29.875 inHg and 20 degC. No strategy on this engine is in the corpus to give its own figure (emulator/docs/plans/na-breathing.md)" }
+closed_leak_area       = { v = 9.09e-06, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER, not traced: 0.29 lb/min past the closed plate, 0.098 lb/min per litre, the mean of the four engines whose strategies give it (0.067 to 0.126), as an orifice area choked from 29.875 inHg and 20 degC. No strategy on this engine is in the corpus to give its own figure (emulator/docs/plans/na-breathing.md)" }
+filter_coefficient     = { v = 4.13e+07, label = "INFERENCE", src = "sized, not measured, as the BOA file: 3 kPa across the filter and its ducts (dp = c T m^2 / p) at the air of the peak-power speed, 0.1590 kg/s (0.9 x 2.935 L x 6000 rpm / 120 x 1.204 kg/m3)" }
+filter_box_volume      = { v = 3.0, unit = "L", label = "INFERENCE", src = "PLACEHOLDER, no source: the duct between the filter and the throttle, where the air meter sits (the charged engines' value). It only shapes what the meter reads on a throttle step" }
+volumetric_efficiency  = { v = 0.88, label = "INFERENCE", src = "INFERENCE from the ratings, as the BOA file (S-N1B has the method): 154.5 kW (207.2 hp) at 6000 rpm at 0.475 lb/hp h (S-SUMMIT-BSFC: 0.45-0.50) and 12.5:1 (the best-power mixture, INFERENCE) is 0.1550 kg/s of air against 0.1767 kg/s swept at 6000 rpm and 1.204 kg/m3: 0.877" }
+exhaust_backpressure   = { v = 10, unit = "kPa", label = "INFERENCE", src = "not measured: the middle of the 5-15 kPa a stock exhaust gives at wide open (emulator/docs/plans/engine-physics.md 4.2, INFERENCE), at exhaust_reference_flow; quadratic in flow" }
+exhaust_reference_flow = { v = 0.1590, unit = "kg/s", label = "INFERENCE", src = "the air of the peak-power speed, as filter_coefficient" }
+
+[ratings]
+standard        = { v = "DIN, flywheel (PS)", label = "INFERENCE" }
+peak_power      = { v = 154.5, unit = "kW", rpm = 6000, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 210 PS DIN (154.5 kW) at 6000 rpm (151.4 kW EEC). CONFLICT: S-ADAC-BOB 152 kW, S-FS24V 206 bhp at 6000 rpm" }
+peak_torque     = { v = 286.6, unit = "N*m", rpm = 4250, label = "FACT", src = "S-WSM-BOB, S-FS-ENG24 286.6 N m DIN at 4250 rpm (281 EEC); S-FS24V 207 ft lb at 4250. CONFLICT on the speed: S-ADAC-BOB 4500" }
+bmep_at_peak_tq = { v = 12.27, unit = "bar", label = "FACT", src = "calc: 4*pi*286.6 / 2.935e-3 / 1e5" }
+max_rpm         = { v = 6250, unit = "rpm", label = "INFERENCE", src = "S-WSM-BOB, S-FS-ENG24 'Max. engine speed' 6150 / 6250 rpm; which is the cut and which the limit is UNKNOWN; a strategy's limits are its own" }
+idle_rpm        = { v = 730, unit = "rpm", label = "FACT", src = "S-WSM-BOB 730 rpm in N, 650 in D (the automatic car); the target is the strategy's" }
+
+[ratings.curve]
+label = "UNKNOWN"
+
+[fuel]
+octane_required = { v = 95, unit = "RON", label = "FACT", src = "S-FS-ENG24 'Super 95 RON unleaded'" }
+
+[friction]
+model   = { v = "chen-flynn", label = "INFERENCE" }
+a       = { v = 0.50, unit = "bar", label = "INFERENCE", src = "prototype value, not fitted to an idle balance" }
+b       = { v = 0.006, label = "INFERENCE", src = "S-XENG example value" }
+c       = { v = 0.05, unit = "bar*s/m", label = "INFERENCE", src = "S-XENG example value" }
+d       = { v = 0.001, unit = "bar*s2/m2", label = "INFERENCE", src = "prototype value" }
+inertia = { unit = "kg*m2", label = "UNKNOWN" }
+
+[model]
+burn_ref       = { v = 50, unit = "deg", label = "INFERENCE", src = "prototype value, 4-valve pent roof" }
+wiebe_a        = { v = 5.0, label = "INFERENCE", src = "textbook default" }
+wiebe_m        = { v = 2.0, label = "INFERENCE", src = "textbook default" }
+heat_mult      = { v = 0.6, label = "INFERENCE", src = "prototype value from the 5.0" }
+knock_tau_mult = { v = 1.0, label = "INFERENCE", src = "global 1.85 applies" }
+
+[plant]
+crank_gap_btdc       = { v = 60, unit = "deg", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 4: the 24v Scorpio uses an EDIS-6 module (S-WIKI-EDIS, S-FS-EECV), which needs the EDIS-6 wheel (gap 60 degrees BTDC, S-MEGA-EDIS); RUTH ran BOB engines on this wheel unmodified 'pretty well' (S-FP10169, S-ET20334), as a 30 degree error could not. INFERENCE, strong; no wheel drawing found" }
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm), as a RUTH swap fitted it: the BOB's own injectors, wheel and cam sensor
+# (research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 7).
+displacement        = { v = 2.935, unit = "L", label = "FACT", src = "geometry.displacement 2935 cm3 (S-WSM-BOB)" }
+injector_low_flow   = { v = 2.345, unit = "g/s", label = "INFERENCE", src = "the BOB injector, Bosch 0 280 155 609, 201 cc/min at 3 bar (S-INJ-BOB, a search summary of a seller's page: weak), at 0.70 g/cc (gasoline, INFERENCE): 2.345 g/s. One slope: no low-flow figure was found, so both slopes are this (PLACEHOLDER for the two-slope shape)" }
+injector_flow       = { v = 2.345, unit = "g/s", label = "INFERENCE", src = "as injector_low_flow (S-INJ-BOB, weak)" }
+injector_breakpoint = { v = 0.0031903, unit = "g", label = "INFERENCE", src = "PLACEHOLDER: the Duratec file's breakpoint; with equal slopes it has no effect" }
+thermostat_open     = { v = 92, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: no BOB thermostat figure was found; the Duratec file's (S-WM97-COOL for the Mondeo)" }
+thermostat_full     = { v = 106, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: as thermostat_open" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults, as the other engine files; not this throttle body's own figure" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "as tp_closed" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the fuel's stoichiometric ratio, as the Duratec file (pump gasoline, 95 RON unleaded); the fuel, not the engine" }
+max_rpm             = { v = 7600, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER, a model ceiling, not an engine figure (as the Duratec file): above the BOB's 6250 rpm and RUTH's 7000 rpm cut, so a strategy's own limits govern" }
+cid_rise            = { v = 380, unit = "deg", label = "INFERENCE", src = "PLACEHOLDER from the Duratec file: the BOB's cam sensor phase against cylinder 1 is not traced; RUTH ran BOB engines on their own cam sensor 'pretty well' (S-FP10169), which a cycle-late injection would not, so the phase falls where RUTH takes cylinder 1 (INFERENCE, moderate)" }
+# The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
+# figures in emulator/docs/plans/evidence/cold-start/film-sources.md).
+# The same figures in every engine file: none is known per engine.
+starter_stall_torque = { v = 230, unit = "N*m", label = "INFERENCE", src = "S-F93-START minimum stall torque 14.7 N*m (11.0 lb-ft) at 5 V at the starter, times a ring-to-pinion ratio of 15.7 (157-tooth ring, 10-tooth pinion; S-HALD gives 15:1 to 20:1); a minimum at a reduced-voltage bench test, not this engine's starter (emulator/docs/plans/evidence/cold-start/film-sources.md section 4)" }
+starter_free_rpm     = { v = 232, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER: no free speed was found (emulator/docs/plans/evidence/cold-start/film-sources.md section 5). Chosen so the starter line meets the plant's cranking loss on this engine (FMEP and pumping of about 1.36 bar, as FTE1 cranked at 90 degC, over 2.9 L as the plant runs while cranking, 31 N*m) at about 200 rpm, the plant's former fixed cranking speed, inside S-F93-START's normal cranking speed of 140-220 rpm; not run (the plant does not run this engine)" }
+fuel_film_ref_rpm    = { v = 1000, unit = "rpm", label = "INFERENCE", src = "The speed fuel_film_tau was measured at: S-COL96 measured tau at 1000 rpm only (FACT). The plant holds the film time constant in engine cycles, tau(T) x 1000 / rpm: S-LOC04 p. 98 on Simons' measured per-cycle film retention A_P (Audi 2.8 V6, warm, 1000-3000 rpm): 'at high load this dependency [on engine speed] fades' (FACT), and its Fig. 4.21 reads A_P 0.77-0.85 at about 0.3 g per cylinder from 1000 to 3000 rpm, about 4-6 cycles at each speed (INFERENCE, graph reading), so tau in seconds falls about as 1/rpm. Applied at and above 1000 rpm, above 3000 rpm unsourced; below 1000 rpm (cranking, idle) tau(T) is held in seconds: nothing sourced stretches the film there, and FTE1's own film model keeps its time constant in seconds from 700 to 4000 rpm (word 0x0272, 1:76FC; research fte1-plant-regressions-v4r.md section 1.4). Stretched below 1000 rpm it slowed FTE1's 90 degC catch and stalled VET1 at -30 degC (emulator/docs/plans/cold-start-fixes.md F1). With tau in seconds at every speed the film at 5500 rpm full load held about 1.3 g per port and emptied into the closing-throttle charges, lambda 0.09-0.37, after a tip-out" }
+
+[plant.fuel_vapour_share]
+origin = "model"
+label  = "INFERENCE"
+src    = "v(T), the share of the fuel arriving at the port that joins the next charge as vapour. 30-80 degC: 1 - X from S-COL96 Fig. 4.12(b), single-spray injector, 1000 rpm, 0.79 bar (X read from the graph, FACT; v = 1 - X with the film's outflow burning warm, INFERENCE), 0.25 at 30 degC where the single-spray reads 0.24 (0.23-0.31 across the four injectors); held at 0.47 above 80 degC. 16 degC: 0.25, Shayler, Isaacs and Ma 1992 as quoted in S-DAR97 p. 25 (25-30 % of the injected fuel in vapour in the first cranking cycles; secondary). -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm; u from this file): 0.065 at -25, 0.08 at -20 (four tests), 0.07 and 0.11 at -15 degC, 0.09 taken. -30 degC: INFERENCE, weak, that trend carried 5 degC past the coldest test (0.055); not measured. -10 to 0 degC: interpolated from 0.09 at -15 degC to the 16 degC point. This is the share of a running pulse: Ma's first-cycle ratios are about half of it (0.027 at -25, 0.033-0.048 at -20, 0.031-0.065 at -15 degC, flagged by the author as poorly measured) and Lang 2004 (MIT S.M. thesis, abstract) gives under 10 % for the first cycle cold, so the plant overstates a cold crank shot's vapour by about two until v falls with the injected mass (Ma Eq. 2.18). One engine of unknown size and fuel (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
+x_unit = "degC"
+y_unit = "1"
+x = [-30, -20, -15, -10, -7, 0, 16, 30, 40, 50, 60, 70, 80]
+y = [0.055, 0.08, 0.09, 0.115, 0.13, 0.165, 0.25, 0.25, 0.27, 0.33, 0.41, 0.43, 0.47]
+
+[plant.fuel_film_tau]
+origin = "model"
+label  = "INFERENCE"
+src    = "tau(T), the port film's time constant in seconds. 30-80 degC: S-COL96 Fig. 4.12(a), single-spray injector, 1000 rpm, 0.79 bar (FACT, graph reading); measured at one speed, so its dependence on speed or air flow is not known and the plant keeps seconds. -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm, so seconds = cycles x 0.12): 6.7 s at -25, 5.2 s at -20 (four tests), 7.6 and 6.4 s at -15 degC, no trend, pooled to 6.0 s at -20 and -15 degC. The data fix tau / (1 - u), about 8 to 12 s, so these values hold only with this file's u of 0.36 there. -30 degC: INFERENCE, weak, held at 6.0 s; not measured. -10 to 0 degC: log-linear interpolation from 6.0 s at -15 degC to the 30 degC point. One engine of unknown size and fuel. Shayler, Teo and Scarisbrick, SAE 950067 (abstract only) measured tau and x after starts down to -30 degC and against speed; it is the open source for this range (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
+x_unit = "degC"
+y_unit = "s"
+x = [-30, -20, -15, -10, -7, 0, 30, 40, 50, 60, 70, 80]
+y = [6.0, 6.0, 6.0, 4.8, 4.3, 3.2, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
+
+[plant.fuel_film_unburned]
+origin = "model"
+label  = "INFERENCE"
+src    = "u(T), the share of the film's outflow that reaches the cylinder unburned. Taken so the steady loss (1 - v) u equals the fuel unaccounted for during a -15 degC start on the production EEC-IV strategy, S-DAR97 Fig. 4.3(b) read against its coolant trace (FACT: about 33 % at -15, 19 % at 1, 9.5 % at 16, 5 % at 31, 3.5 % at 49, 2 % at 69, 1 % at 86, 0 by 90 degC), divided by (1 - v) of this file's v curve. That share also holds fuel stored in films and in the oil, so it is an upper bound and u an upper bound (INFERENCE); held at 0.36 below -15 degC (emulator/docs/plans/evidence/cold-start/film-sources.md section 3)"
+x_unit = "degC"
+y_unit = "1"
+x = [-15, 1, 16, 31, 49, 69, 86, 90]
+y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
+
+[sources]
+S-FS-VIS       = "https://fordscorpio.co.uk/vis.htm (VIS - how it works, 08/03/2005; fetched 2026-11-28)"
+S-ADAC-BOB     = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/scorpio/ii/255427/ (ADAC Autokatalog, Ford Scorpio 2.9 V6 24V Automatik 01/95-08/96; fetched 2026-11-28)"
+S-INJ-BOB      = "myboschfuelinjectors.com, Ford Scorpio Cosworth reconditioned fuel injectors 0280155609 2.9 24v V6 BOB (host not reachable from the research session; a search summary only)"
+S-WM97-COOL    = "https://workshop-manuals.com/ford/mondeo_1997_08.1996-09.2000/mechanical_repairs/3_powertrain/303_engine/303-03_engine_cooling/specifications/ (Mondeo 1997 workshop manual, 303-03 Engine Cooling, specifications)"
+S-MEGA-EDIS    = "http://www.megamanual.com/ms2/EDIS.htm (megamanual.com, EDIS Ignition Control with MegaSquirt-II: EDIS-6 missing tooth 60 degrees before TDC; fetched 2026-11-28)"
+S-WIKI-EDIS    = "https://en.wikipedia.org/wiki/Ford_EDIS (the Scorpio 2.9 V6 24V Cosworth uses the EDIS-6 module; fetched 2026-11-28)"
+S-FS-EECV      = "https://fordscorpio.co.uk/eecv.htm (EEC V explainer, 10/01/2006: the 24 valve EI module behind the headlamp; fetched 2026-11-28)"
+S-FP10169      = "https://www.fordpower.org.uk/index.php?topic=10169.0 (Raising Funds for a 24V Manual ECU Fund, 2013-2017: two V6 Cosworths running on the 1997 manual Mondeo RUTH module; fetched 2026-11-28)"
+S-ET20334      = "eectuning.org t=20334, New Member says Hi, 2012-12-03 to 12-06 (RUTH on a 24V Cosworth: runs and starts pretty well, very slightly rich; fetched 2026-11-28)"
+S-WIKI-COLOGNE = "https://en.wikipedia.org/wiki/Cologne_V6"
+S-WSM-BOB      = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/321_engine/321-05_29_v6_24v_cosworth_engine/specificationsgeneral_specifications/"
+S-XENG         = "https://x-engineer.org/mechanical-efficiency-friction-mean-effective-pressure-fmep/"
+S-COL96      = "M. J. F. Colechin, Heat transfer and fuel transport in the intake port of a spark ignition engine, PhD thesis, University of Nottingham, 1996, ch. 4 and Fig. 4.12: https://eprints.nottingham.ac.uk/35983"
+S-DAR97      = "N. J. Darnton, Fuel consumption and pollutant emissions of spark ignition engines during cold-started drive cycles, PhD thesis, University of Nottingham, 1997, ch. 3-4, Figs 4.3-4.4: https://repository.nottingham.ac.uk/server/api/core/bitstreams/d3679b27-dffb-4a58-813a-f13123580fed/content"
+S-F93-START  = "Ford 1993 Mustang Workshop Manual, section 03-06 Starting System, specifications: https://www.fordservicecontent.dealerconnection.com/pubs/content/~WSPB/~MUS~LEN/19/SPB36013.HTM"
+S-HALD       = "Halderman, Automotive Technology, ch. 52 lecture slides, Fig. 52-22 (ring gear to pinion usually 15:1 to 20:1; fetch summary): https://www.slideshare.net/slideshow/halderman-ch052-lecture/9501694"
+S-LOC04      = "M. Locatelli, Modeling and compensation of the fuel path dynamics of a spark ignited engine, doctoral thesis, ETH Zurich, 2004, sections 4.4 and 6, Fig. 4.21: https://www.research-collection.ethz.ch/handle/20.500.11850/85531"
+S-HEY        = "J. B. Heywood, Internal Combustion Engine Fundamentals, McGraw-Hill, 1988, section 2.10: typical maximum volumetric efficiency of naturally aspirated engines 80 to 90 percent (recalled, not re-read)"
+S-E02        = "L. Eriksson et al., Modeling of a turbocharged SI engine, Annual Reviews in Control 26 (2002), section 3.1: the air filter's pressure drop can be as high as 5 % of ambient (emulator/docs/plans/evidence/boost/model.md 5.2)"
+S-FS24V        = "https://fordscorpio.co.uk/24valve.htm (fetched 2026-11-28; the same page as S-FSC24, which N1 had only as a search summary)"
+S-FS-ENG24     = "fordscorpio.co.uk, Engine Data 2.9 24V (the BOB's workshop figures; fetched 2026-11-28): https://fordscorpio.co.uk/engdata24v.htm"
+S-FTO-24V      = "Ford Transit Forum, cosworth 24v with triumph throttle bodies, 2010-10-24 (fetched 2026-11-28): https://fordtransit.org/forum/viewtopic.php?p=641231"
+S-SUMMIT-BSFC = "Summit Racing help centre, What is BSFC? (fetched 2026-11-28): general values for calculations, gasoline, normally aspirated engines 0.45-0.5 (lb of fuel per hp per hour): https://help.summitracing.com/app/answers/detail/a_id/5134"
+S-N1B        = "emulator/docs/plans/na-breathing-sources.md (step N1b, 2026-11-28): what was fetched, what refused, and the arithmetic"
