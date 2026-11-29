@@ -380,8 +380,9 @@ Runs for a number of emulated seconds or a number of instructions. Give exactly 
 | `watchdog_resets` | resets caused by the watchdog during this run (a healthy strategy has 0) |
 | `illegal` | illegal opcodes executed (a healthy strategy has 0) |
 | `first_illegal` | `{"addr","opcode"}` of the first one, or `null` |
-| `time_s`, `pc` | emulated time and program counter afterwards |
+| `time_s`, `pc` | emulated time and program counter afterwards (on an 8065, in the fetch bank: `8:0x2239`) |
 | `stopped` | `"unpowered"` when a run bounded by instructions lost power (see `key`) |
+| `stop`, `logged` | why the debugger stopped the run, and the debug log lines it wrote (see "Debugging") |
 
 A run of seconds that follows the last one with nothing else run between counts from where that
 run was asked to end, not from the instruction it ended on, so runs sliced finer end where one run
@@ -987,6 +988,66 @@ On an 8065 image, locations carry their bank (`8:0x2000`; `addr` takes `<bank>:0
 ```
 
 `cargo run --release --example program_stats` prints the summary of every public EEC-IV image (`--detail` adds the base registers, pointers and any function with no context; `--range lo hi` prints the blocks in a range).
+
+### Debugging: break, unbreak, watch, unwatch, break_on, breakpoints, step, step_over, step_out, run_to, stack, eval, last_writer, debug_log, track_writes
+
+The debugger (`src/debug.rs`, `docs/plans/analysis-workbench.md` phase DBG1), the same one the UI runs on. Any 8061 or 8065 image, with or without a ledger (`ram.<id>` and `scalar.<id>` need one). Breakpoints and the like are tool settings, not machine state: a snapshot does not carry them, but the command log does, so a replay sets them again.
+
+- **`run` stops** at a breakpoint (before the instruction), a watchpoint (after the instruction that made the access) or an interrupt entry chosen with `break_on`, and also at an illegal opcode or a watchdog reset if `break_on` says so (both on by default). Its response then has a `stop` (below) and the machine rests where it stopped. With none of these set, `run` runs as it always has. A run that starts where the machine came to rest after a stop or a step runs that instruction instead of stopping on it again; `load`, `reset`, `key_cycle` and `restore` forget where that was. Routines and DCL exchanges ignore breakpoints.
+- **Locations.** On an 8065 a code address names its bank (`8:0xE98F`; an unbanked one means the boot bank, as in the ledger), and a breakpoint matches the fetch bank as well as the address. A data address below 0x2000 is unbanked; at 0x2000 or above it names the bank the access goes to (the instruction's ROMBANK prefix bank, else the data bank), and a range does not cross 0x2000.
+- **Expressions** (`condition`, `log` parts, `eval`): numbers (`1500`, `0x29A`, `12.5`); registers `R30` (word) and `R30.b` (byte); `pc`, `bank` (the fetch bank), `sp`, `psw`, `psw.z` `psw.n` `psw.v` `psw.vt` `psw.c` `psw.st` `psw.i`; memory `byte[a]`, `sbyte[a]`, `word[a]`, `sword[a]` (on an 8065, at 0x2000 or above in the data bank); the strategy's ledger `ram.<id>` (in its units) and `ram.<id>.raw`, `scalar.<id>` and `scalar.<id>.raw`; `t` (emulated seconds) and `states`; operators `|| && == != < <= > >= | ^ & << >> + - * / %`, unary `- ! ~`, parentheses. A condition holds when its value is not 0. A name the ledger lacks is refused when the point is set. An expression is at most 1024 characters and 64 levels deep.
+- **Step over** a `call` or `scall` stops after the first `ret`/`reti` that leaves the stack pointer at or above where it was (so inline arguments, a `rombank n; call` into another bank and routines that drop their own return address are handled); any other instruction is a single step. **Step out** stops after the first `ret`/`reti` that leaves it above where it was.
+- **The last writer** of each byte below 0x2000 is kept while a watchpoint is set, or after `track_writes` with `on: true`, by a tap on the bus that costs run speed (see the plan's "DBG1 as built"); it is not installed otherwise, and breakpoints and the steps need none. The record lasts until `track_writes` with `on: false`. The PC an interrupt entry pushes is written by the vector's cell (`interrupt entry (vector 0x2012)`).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `break` | `addr` (required), `condition`, `log` (text with `{expression}` parts: a log point, which writes a line and goes on), `temporary` (removed when it stops a run), `ignore` (passes to let by) | the breakpoint: `addr`, `condition`, `log`, `temporary`, `ignore`, `hits` |
+| `unbreak` | `addr` (default: all) | `removed` |
+| `watch` | `addr` (required), `len` (default 1), `on` (`write` default, `change`, `read`, `access`), `condition` | the watchpoint: `addr`, `len`, `on`, `condition`, `hits` |
+| `unwatch` | `addr` (default: all) | `removed` |
+| `break_on` | `illegal`, `watchdog`, `interrupts` (interrupt numbers, 0-7 on an 8061 and 0-39 on an 8065, interrupt n's cell being 0x2010 + 2n; `[]` for none) | as `breakpoints` |
+| `breakpoints` | none | `breakpoints`, `watchpoints`, `break_on` |
+| `step` | `count` (default 1, at most 100000) | as `run`, plus `next` (the instruction now at PC) |
+| `step_over`, `step_out` | `max_seconds` (default 10) | as `run` |
+| `run_to` | `addr` (required), `max_seconds` (default 10) | as `run` |
+| `stack` | none | `pc`, `sp`, `functions` holding PC, `frames` innermost first: `slot`, `ret`, `call`, `target`, `caller` (a return address the code pushed as a constant has no `call`). From the program database: words on the stack that are return addresses of its calls or addresses it pushes |
+| `eval` | `expr` (required) | `expr`, `value` |
+| `last_writer` | `addr` (required, below 0x2000), `len` (1-256) | `writes`: `addr`, `pc` (null if nothing wrote it since the record started), `time_s`, `instruction`, `functions` |
+| `debug_log` | `last` | `count`, `dropped`, `lines`: `addr`, `time_s`, `text` |
+| `track_writes` | `on` (required) | `on`; `false` drops the record |
+
+A `stop` is `{"kind", "text", ...}`: `breakpoint` (`addr`), `watchpoint` (`addr`, `write`, `old`, `new`, `by`: the instruction), `illegal` (`addr`, `opcode`), `watchdog` (`addr`), `interrupt` (`source`, `vector`, `from`), `returned`, `reached` (`addr`), `condition_error` (`addr`, `error`), `unpowered`. A run that wrote debug log lines has `logged`.
+
+```json
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","mode":"crank","temperature":85}
+{"cmd":"run","seconds":3}
+{"cmd":"watch","addr":"0x029A","len":2,"on":"write"}
+{"cmd":"run","seconds":1}
+{"ok":true,"cmd":"run","instructions":3215,...,"pc":"0x2ACC","stop":{"kind":"watchpoint","text":"Write of 029A at 2AC8","addr":"0x029A","write":true,"old":87,"new":88,"by":"0x2AC8"}}
+{"cmd":"last_writer","addr":"0x029A"}
+{"ok":true,"cmd":"last_writer","addr":"0x029A","len":1,"writes":[{"addr":"0x029A","pc":"0x2AC8","time_s":3.0046388,"instruction":"stw   R54,[R74+1c]","functions":["0x2A4C"]}]}
+{"cmd":"stack"}
+{"ok":true,"cmd":"stack","pc":"0x2ACC","sp":"0x0068","functions":["0x2A4C"],"frames":[{"slot":"0x0068","ret":"0x29C8","call":"0x29C6","target":"0x2A4C","caller":["0x27CA"]},...]}
+{"cmd":"step_out"}
+{"ok":true,"cmd":"step_out","instructions":122,...,"pc":"0x29C8","stop":{"kind":"returned","text":"Returned"}}
+{"cmd":"unwatch"}
+{"cmd":"break","addr":"0x2AC8","log":"saftot {ram.saftot} deg, R54={R54}"}
+{"cmd":"run","seconds":0.2}
+{"ok":true,"cmd":"run",...,"logged":10}
+{"cmd":"debug_log","last":1}
+{"ok":true,"cmd":"debug_log","count":10,"dropped":0,"lines":[{"addr":"0x2AC8","time_s":3.1959978,"text":"saftot 23 deg, R54=92"}]}
+```
+
+On RUTH (8065), a breakpoint in task 54 and a watchpoint on the runner state:
+
+```json
+{"cmd":"break","addr":"8:0xE98F"}
+{"cmd":"run","seconds":1}
+{"ok":true,"cmd":"run",...,"pc":"8:0xE98F","stop":{"kind":"breakpoint","text":"Breakpoint at 8:E98F","addr":"8:0xE98F"}}
+{"cmd":"watch","addr":"0x15C0","on":"write"}
+{"ok":true,"cmd":"run",...,"pc":"8:0xECE3","stop":{"kind":"watchpoint","text":"Write of 15C0 at 8:ECDF","addr":"0x15C0","write":true,"old":0,"new":0,"by":"8:0xECDF"}}
+```
 
 ### readings
 

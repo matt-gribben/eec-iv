@@ -33,7 +33,7 @@
 //!
 //! **Step over and step out** do not rely on return addresses, which inline arguments and routines
 //! that drop their own return address make unreliable (A9L `Get_par` pops, advances and re-pushes
-//! its return address; RUTH's 0:8525 returns past five argument bytes). Step over a call stops
+//! its return address; RUTH's 0:8525 returns past three argument bytes, called from bank 8 by a 5-byte `rombank 0; call`). Step over a call stops
 //! after the first `ret`, `reti` or `retei` that leaves the stack pointer at or above where it was
 //! before the call; step out stops after the first one that leaves it above where it was when the
 //! step began.

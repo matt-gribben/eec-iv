@@ -25,7 +25,7 @@ On `main`:
   - **The wide walk's sandbox.** It starts with memory expansion on and the data bank set. The
     key's walk (`identity65::walk`) runs its call sandbox from a fresh machine with expansion off,
     where every access goes to bank 8, so a `rombank 0; call` is measured in the wrong routine
-    (RUTH 8:EFDE; 0:8525 takes five argument bytes). The key's walk is left as it is, because
+    (RUTH 8:EFDE, `rombank 0; call 8525`: five bytes of instruction, then three argument bytes). The key's walk is left as it is, because
     changing it moves every 8065 strategy key. Open, for the owner: fix the key walk's sandbox
     and re-key the 8065 ledgers.
   - **Roots and memory.** The roots are the reset address 8:2000 and the 40 vectors of every
@@ -40,6 +40,44 @@ On `main`:
   - **Where the walks differ.** On 8 EEC-V images the wide walk drops 1-9 straight-line
     instructions the key's walk reached by mismeasuring a call's end. No root and no call target
     is lost.
+- **DBG1 ported 2026-11-29.** Covers `src/debug.rs` (breakpoints, watchpoints and the bus tap,
+  the stop events, step, step over and out, run to, the call stack, expressions), the session
+  and `eec-bench` commands `break`, `unbreak`, `watch`, `unwatch`, `break_on`, `breakpoints`,
+  `step`, `step_over`, `step_out`, `run_to`, `stack`, `eval`, `last_writer`, `debug_log` and
+  `track_writes` (`src/session/debugging.rs`), the UI's machine on the core debugger, and the
+  proofs in `tests/debug_a9l.rs` and `tests/debug_ruth.rs` (see "DBG1 as built" under Phases).
+  The debugger is a hook (`DebugHook`) inside the coverage count on the session's one stepping
+  loop; `StepHook::event` now gets the CPU, so it reads watch hits and SP after each instruction.
+  - **8065.** Code locations are (fetch bank, address); a breakpoint matches both, and on an
+    8065 every stop, the call stack and a run's `pc` print banked (`8:0xE98F`), as the program
+    database does. The tap sees the 8065 data space through `read65`/`write65` (registers
+    included), banked at 0x2000 and above (prefix bank or data bank), and `Cpu::step` passes the
+    fetch bank; an interrupt entry's push is attributed to the vector cell in either CPU.
+    `break_on` takes interrupt numbers 0-39 on an 8065.
+  - **The tap only when needed.** It goes on while a watchpoint is set or after `track_writes`
+    (on either CPU), not for breakpoints, the steps or interrupt stops, which need none; once on
+    it stays until `track_writes` turns it off, so the last-writer record survives removing a
+    watchpoint. The branch installed it whenever anything was armed and allowed `track_writes`
+    on an 8061 only.
+  - **Speed** (A9L, 5M instructions after a 3 s crank, best of 68 runs per mode over 7
+    alternating rounds, a timing example kept outside the tree; the machine was shared with
+    other builds, load 5-6, and one mode's best moved up to 25 % between rounds): 0.394 s on
+    `main` (586bcad) and 0.397 s with DBG1 and nothing armed (+0.6 %, within the 3 % bar);
+    0.415 s with `track_writes` (+4.5 %); 0.427 s with a breakpoint whose condition never holds
+    (+7.6 %: its check runs before every instruction); 0.516 s with a watchpoint that never
+    fires (+30 %: the range check on every access and the old value read on every write).
+  - **Read heat (HX2) later.** `Tap::on_read` already sees every data read with its bank and
+    the instruction; a read-heat count is a new field filled there, under the same rule
+    (installed only while asked for).
+  - **RUTH's `rombank 0; call 8525`.** The five bytes at 8:EFDE are the instruction (`10 00`
+    ROMBANK prefix, `ef 42 95` call); its inline arguments are three (`44 09 01`), and the
+    `sjmp` at 8:EFE6 is the block's next instruction, as the wide walk finds. Neither 8525 site
+    (8:EFC9, 8:EFDE) runs at a warm idle (their counters `[Rec+da]`, `[Rec+db]` stay under the
+    thresholds at 1:2372, 1:2373), so the run-time proof steps over 8:EC32 `rombank 0; call
+    43cb` with its 7 argument bytes instead, and the database's count is checked at the 8525
+    sites.
+  - **Not in DBG1 on main:** the UI's watchpoint, step-over and step-out controls (the core has
+    them), read heat (HX2), reverse execution (DBG3).
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.
@@ -415,6 +453,9 @@ What the proofs found, against the phase table:
   `slice`, `callgraph` and `find_*` (AN1).
 
 ### DBG1 as built (2026-11-22)
+
+On the branch; the port on `main` and where it differs are under "On main" at the top.
+
 
 - **Core and front ends.** `src/debug.rs` holds the debugger; the session drives it in its run
   loop (`run` stops at what is set, and the step commands), and the UI's `Machine` runs on it:
