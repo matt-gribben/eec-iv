@@ -96,7 +96,9 @@ machine (OBD-II over J1850, decoded with `definitions/obd/j1979-pids.toml` where
 - **eec-bench:** `scan_links`, `scan_connect`, `scan_live`, `scan_codes`, `scan_clear`,
   `scan_freeze`, `scan_self_test`, `scan_state`, `scan_stop`, `scan_disconnect` (bench/README.md).
 - **Routines:** `scan connect`, `scan read codes|pending|freeze`, `scan clear`, `scan live`, `scan
-  self-test koeo|koer`, `expect scan codes`, `expect scan value`; built-in `scan-codes`.
+  self-test koeo|koer`, `expect scan codes`, `expect scan value`; built-in `scan-codes`. Each scan
+  step waits for its job; `scan start JOB` leaves it running while the next steps act (the wheel
+  turned and the brake pressed during an engine-running self-test), and `scan wait` waits for it.
 
 Each request is a job the session runs with the machine, so a tool reads while the engine runs,
 in slices of any size, and gets what one blocking call gets (`tests/scan_session.rs`).

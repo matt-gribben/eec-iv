@@ -562,3 +562,11 @@ log on each link; the unpowered state.
   system being the Mac's, so they are not written blind here). Known: the UI test
   `read_only_folder_keeps_the_ledger_in_memory` fails when the suite runs as root (root writes a
   read-only folder); it passes as a normal user.
+
+- 2026-11-29: `scan start JOB` and `scan wait` (the owner's request, after RUTH on BOB B5). A scan
+  step waits for its job, so a routine could not operate the steering-pressure and brake switches
+  during an engine-running self-test, as a technician does; RUTH reported P1650 and P1703 for it.
+  `scan start` leaves the job running while the next steps act; its result is logged on its own line
+  when it ends, a routine does not finish before it, and `scan wait` waits for it. On RUTH,
+  turning the wheel and pressing the brake during `scan start self-test koer` gives no code
+  (`tests/ruth.rs`, `ruths_engine_running_self_test_wants_the_wheel_and_the_brake`).

@@ -406,6 +406,12 @@ pub enum Action {
     ScanTool(crate::session::ScanRequest),
     /// `scan connect`: the strategy's first link that offers codes.
     ScanConnect,
+    /// `scan start JOB`: the same job as `scan JOB`, started and left running while the next
+    /// steps act (a technician pressing the brake during an engine-running self-test). Its result
+    /// is logged on its own line when it ends, and `scan wait` waits for it.
+    ScanStart(crate::session::ScanRequest),
+    /// `scan wait`: wait until the job `scan start` began has ended.
+    ScanWait,
     /// `expect scan codes CODE ...|none`: the last scan job's codes are these (any order).
     ExpectScanCodes(Vec<String>),
     /// `expect scan value PID LO..HI`: the last live list's (or freeze frame's) PID, its first
@@ -704,10 +710,13 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 };
                 Action::Tester { source, listen }
             }
-            "scan" if matches!(words.get(1), Some(&("connect" | "disconnect" | "read" | "clear" | "live" | "self-test"))) => {
+            "scan" if words.get(1) == Some(&"wait") && words.len() == 2 => Action::ScanWait,
+            "scan" if matches!(words.get(1), Some(&("connect" | "disconnect" | "read" | "clear" | "live" | "self-test" | "start"))) => {
                 use crate::session::{CodeClass, LinkKind, ScanRequest as R, SelfTestKind};
-                let usage = "scan: 'scan connect dcl|scp|self-test', 'scan disconnect', 'scan read codes|pending|freeze', 'scan clear', 'scan live [PID ...]' or 'scan self-test koeo|koer'";
-                let req = match &words[1..] {
+                let usage = "scan: 'scan connect dcl|scp|self-test', 'scan disconnect', 'scan read codes|pending|freeze', 'scan clear', 'scan live [PID ...]' or 'scan self-test koeo|koer', each also as 'scan start JOB' (left running; 'scan wait' waits for it)";
+                let start = words.get(1) == Some(&"start");
+                let job = &words[if start { 2 } else { 1 }..];
+                let req = match job {
                     ["connect"] => None,
                     ["connect", "dcl"] => Some(R::Connect(LinkKind::Dcl)),
                     ["connect", "scp"] => Some(R::Connect(LinkKind::Scp)),
@@ -722,7 +731,11 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                     ["live", rest @ ..] if rest.len() <= 64 => Some(R::Live { pids: if rest.is_empty() { Vec::new() } else { hex_bytes(line, rest, usage)? }, repeat: false }),
                     _ => return Err(err(usage.into())),
                 };
-                req.map_or(Action::ScanConnect, Action::ScanTool)
+                match (start, req) {
+                    (true, Some(r)) => Action::ScanStart(r),
+                    (true, None) => return Err(err("scan start: name the link, e.g. 'scan start connect scp'".into())),
+                    (false, r) => r.map_or(Action::ScanConnect, Action::ScanTool),
+                }
             }
             "expect" if words.get(1) == Some(&"scan") && words.get(2) == Some(&"codes") => {
                 let usage = "expect scan codes: the codes (as the strategy writes them: 112, P0340), or 'none'";
@@ -918,6 +931,8 @@ enum Pending {
     Ramp { what: Ramp, from: f64, to: f64, t0: f64, t1: f64 },
     /// A scan-tool job, until it ends or the deadline.
     Scan { deadline: f64 },
+    /// `scan wait`: until the job `scan start` began has ended.
+    ScanStarted,
 }
 
 /// Longest a routine waits for a scan-tool job, seconds.
@@ -959,6 +974,8 @@ pub struct RoutineRun {
     tester: (u8, Vec<u8>),
     /// What the last scan-tool job gave (`expect scan codes`, `expect scan value`).
     scan_last: Option<crate::session::ScanResult>,
+    /// A job `scan start` left running: its line and the time the tool gives up on it.
+    scan_started: Option<(usize, f64)>,
 }
 
 impl RoutineRun {
@@ -982,6 +999,7 @@ impl RoutineRun {
             hlos_was: None,
             tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
             scan_last: None,
+            scan_started: None,
         }
     }
 
@@ -1062,6 +1080,28 @@ impl RoutineRun {
             self.end(host, RunStatus::Aborted(REQUIRES_ENGINE.into()));
             return;
         }
+        // A job `scan start` left running: its result on its own line when it ends.
+        if let Some((line, deadline)) = self.scan_started {
+            use crate::session::ScanState;
+            match host.scan_state() {
+                Some(ScanState::Busy { .. }) if now + slack < deadline => {}
+                Some(ScanState::Busy { .. }) => {
+                    let _ = host.scan_start(crate::session::ScanRequest::Stop);
+                    self.push(t, line, LogKind::Fail, "Timeout: the scan tool's job did not end".into());
+                    self.scan_started = None;
+                }
+                Some(ScanState::Done(r)) => {
+                    self.push(t, line, LogKind::Info, scan_summary(&r));
+                    self.scan_last = Some(r);
+                    self.scan_started = None;
+                }
+                Some(ScanState::Failed(e)) => {
+                    self.push(t, line, LogKind::Fail, format!("scan: {e}"));
+                    self.scan_started = None;
+                }
+                Some(ScanState::Idle) | None => self.scan_started = None,
+            }
+        }
         // The step in progress.
         match self.pending.clone() {
             Pending::None => {}
@@ -1074,6 +1114,11 @@ impl RoutineRun {
                 let k = if t1 > r0 { ((now - r0) / (t1 - r0)).clamp(0.0, 1.0) } else { 1.0 };
                 set_control(host, what, from + (to - from) * k);
                 if k < 1.0 {
+                    return;
+                }
+            }
+            Pending::ScanStarted => {
+                if self.scan_started.is_some() {
                     return;
                 }
             }
@@ -1131,6 +1176,10 @@ impl RoutineRun {
             if !self.is_running() {
                 return;
             }
+        }
+        // The last step is done; a job `scan start` began still gives its result first.
+        if self.scan_started.is_some() {
+            return;
         }
         self.end(host, RunStatus::Finished);
         let summary = if self.failed == 0 {
@@ -1548,6 +1597,27 @@ impl RoutineRun {
                 }
                 Err(e) => self.push(t, line, LogKind::Fail, format!("scan: {e}")),
             },
+            Action::ScanStart(req) => {
+                if self.scan_started.is_some() {
+                    self.push(t, line, LogKind::Fail, "scan start: a started job is still running ('scan wait' first)".into());
+                } else {
+                    match host.scan_start(req.clone()) {
+                        Ok(()) => {
+                            note(self, format!("scan start {}", scan_step_name(req)));
+                            self.scan_last = None;
+                            self.scan_started = Some((line, now + SCAN_STEP_TIMEOUT_S));
+                        }
+                        Err(e) => self.push(t, line, LogKind::Fail, format!("scan: {e}")),
+                    }
+                }
+            }
+            Action::ScanWait => {
+                note(self, "scan wait".into());
+                if self.scan_started.is_some() {
+                    self.pending = Pending::ScanStarted;
+                    return true;
+                }
+            }
             Action::ExpectScanCodes(want) => {
                 use crate::session::ScanResult as R;
                 let got: Option<Vec<String>> = match &self.scan_last {
@@ -1672,7 +1742,7 @@ pub fn codes_pass(b: &StoBlock) -> bool {
 fn needs_engine(a: &Action) -> bool {
     match a {
         Action::Stop | Action::Sti(_) | Action::KeyCycle | Action::Key(_) | Action::Wait(_) | Action::ExpectCodes(_) | Action::ExpectPass | Action::ExpectPhases(_) | Action::Log(_) => false,
-        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } => false,
+        Action::Tester { .. } | Action::Scan { .. } | Action::ExpectScan(_) | Action::ScanTool(_) | Action::ScanConnect | Action::ScanStart(_) | Action::ScanWait | Action::ExpectScanCodes(_) | Action::ExpectScanValue { .. } => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
         _ => true,
     }

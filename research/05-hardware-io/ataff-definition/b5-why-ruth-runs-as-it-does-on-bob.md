@@ -94,11 +94,14 @@ runner output, and the input does not follow.
 **KOER** (warm idle 30 s, then `scan self-test koer`): **P1650 and P1703 on all three engines.**
 By Ford's published meaning these are the steering-pressure and brake switches not operated
 during the test (`r3-obd-runs.md` run 8; INFERENCE from general knowledge, the state of 0x1568
-each comes from is not traced). They are not engine-specific. A routine cannot operate the switches
-during the test: the routine runner waits for the scan job to end before its next step
-(`Pending::Scan`, `src/routine.rs`), so the brake and steering steps of a real technician's KOER
-cannot be given. Open: let a routine act while a scan job runs, then confirm the two codes clear
-when the pedal and the wheel are operated.
+each comes from is not traced). They are not engine-specific.
+
+Confirmed (FACT, runs, 2026-11-29). With the routine steps `scan start JOB` and `scan wait`
+(added for this), a routine starts the test, turns the wheel (`steer on`, 2 s), presses the brake
+(`brake 50`, 2 s), then waits. The test then reports no code on all three engines: Duratec, BOB
+and BOB + switch (`tests/ruth.rs`, `ruths_engine_running_self_test_wants_the_wheel_and_the_brake`).
+So P1650 and P1703 are the operator's part of the test. Which state of 0x1568 checks each is
+still not traced.
 
 ## 2. The stall back to idle after a high-speed run (B4 section 3.3)
 

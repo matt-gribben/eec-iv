@@ -585,6 +585,30 @@ fn routines_ruth_cold_start_key() {
     routine_on_ruth("cold-start-key", 3, &[]);
 }
 
+/// RUTH's engine-running self-test from the scan tool (mode 0x31, `scan self-test koer`) wants the
+/// steering-pressure and brake switches operated while it runs: with neither it reports P1650 and
+/// P1703 (research/05-hardware-io/ataff-definition/r3-obd-runs.md run 8); a routine that starts the
+/// test with `scan start`, turns the wheel and presses the pedal, then waits, gets no code (the B5
+/// note, section 1.1).
+#[test]
+fn ruths_engine_running_self_test_wants_the_wheel_and_the_brake() {
+    let run = |text: &str| {
+        let mut s = ruth()?;
+        s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+        Some(s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: Some(600.0) }).unwrap())
+    };
+    let warm = "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 30\nscan connect scp\n";
+    let Some(idle) = run(&format!("{warm}scan self-test koer\nexpect scan codes P1650 P1703\nscan disconnect\n")) else { return };
+    assert_eq!((idle.get("passed").and_then(Value::as_i64), idle.get("failed").and_then(Value::as_i64)), (Some(1), Some(0)), "{idle:?}");
+    let operated = run(&format!("{warm}scan start self-test koer\nwait 3\nsteer on\nwait 2\nsteer off\nbrake 50\nwait 2\nbrake 0\nscan wait\nexpect scan codes none\nscan disconnect\nexpect not stalled\n")).unwrap();
+    assert_eq!((operated.get("passed").and_then(Value::as_i64), operated.get("failed").and_then(Value::as_i64)), (Some(2), Some(0)), "{operated:?}");
+    // The started job's result is logged on its own line (7), after the steps that ran meanwhile.
+    let log = operated.get("log").and_then(Value::as_list).unwrap();
+    let at = |want: &str| log.iter().position(|l| l.get("text").and_then(Value::as_str).is_some_and(|t| t.starts_with(want))).unwrap_or_else(|| panic!("{want}: {log:?}"));
+    assert!(at("brake 0") < at("self-test codes: none"));
+    assert_eq!(log[at("self-test codes: none")].get("line").and_then(Value::as_i64), Some(7));
+}
+
 /// L7 `wait until codes-sent` times out and L8 `expect codes pass` fails: RUTH has no STO or STI
 /// pin; its self-test runs on the diagnostic bus (mode 0x31, tests/ruth_obd.rs), which the
 /// routine language's `sti` and `codes` do not reach; a routine runs it with `scan self-test koeo`

@@ -29,9 +29,9 @@ fn counts(r: &Value) -> (Option<&str>, Option<i64>, Option<i64>) {
 
 #[test]
 fn scan_steps_parse_and_refuse_bad_forms() {
-    let good = "scan connect\nscan connect dcl\nscan connect scp\nscan connect self-test\nscan read codes\nscan read pending\nscan read freeze\nscan clear\nscan live\nscan live 0C 05\nscan self-test koeo\nscan self-test koer\nscan disconnect\nexpect scan codes none\nexpect scan codes P0340 112\nexpect scan value 0C 600..950\nscan functional 6A 01 00\nexpect scan 41 00\n";
+    let good = "scan connect\nscan connect dcl\nscan connect scp\nscan connect self-test\nscan read codes\nscan read pending\nscan read freeze\nscan clear\nscan live\nscan live 0C 05\nscan self-test koeo\nscan self-test koer\nscan start self-test koer\nscan wait\nscan start read codes\nscan disconnect\nexpect scan codes none\nexpect scan codes P0340 112\nexpect scan value 0C 600..950\nscan functional 6A 01 00\nexpect scan 41 00\n";
     routine::parse(good).unwrap_or_else(|e| panic!("{e}"));
-    for bad in ["scan connect can", "scan read sideways", "scan live ZZ", "scan self-test koez", "expect scan codes", "expect scan value 0C", "expect scan value 0C 950..600", "expect scan codes P0340!"] {
+    for bad in ["scan connect can", "scan read sideways", "scan live ZZ", "scan self-test koez", "expect scan codes", "expect scan value 0C", "expect scan value 0C 950..600", "expect scan codes P0340!", "scan start", "scan start connect", "scan wait now"] {
         let e = routine::parse(bad).err().unwrap_or_else(|| panic!("{bad}: parsed")).to_string();
         assert!(e.contains("scan"), "{bad}: {e}");
     }
