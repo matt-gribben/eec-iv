@@ -478,6 +478,8 @@ pub const TERMS: &[(&str, &str)] = &[
     // ---------------------------------------------------------------- vehicle tab
     // emulator/ui/src/panels/engine.rs
     ("veh.Vehicle", "Vehicle\nWhat drives the ECU's inputs."),
+    ("veh.Engine file", "Engine\nThe engine the ECU runs."),
+    ("veh.Car file", "Car\nThe car the engine drives."),
     // emulator/ui/src/panels/engine.rs; emulator/ui/src/hsi_inputs.rs
     ("plant.Manual", "Manual\nYou set the inputs: A/D sliders, HSI switches and the PIP generator."),
     // 05-hardware-io/hsi-sti-sto.md §4.5 (KOEO windows); 09-calibrations/GUFB/ledger.toml [bench]
@@ -1600,6 +1602,8 @@ mod tests {
         ("Trace", "Record", "trace.Record"),
         ("Trace", "n instructions", "trace.count"),
         ("Vehicle", "Vehicle", "veh.Vehicle"),
+        ("Vehicle", "Engine", "veh.Engine file"),
+        ("Vehicle", "Car", "veh.Car file"),
         ("Vehicle", "Start", "veh.Start"),
         ("Vehicle", "Stall", "veh.Stall"),
         ("Vehicle", "Transponder", "key.Transponder"),

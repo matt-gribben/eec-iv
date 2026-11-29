@@ -1167,10 +1167,25 @@ impl Session {
 
     /// The `set_pats_route` command: the route in place of the ledger's, one its profile has the
     /// data for; `None` is the ledger's again.
+    /// The engine and vehicle files chosen for the engine plant (`None` fields: the ledger's links).
+    pub fn plant_files(&self) -> &crate::engine::PlantFiles {
+        &self.plant_files
+    }
+
+    /// The engine files this strategy can run on (a `[plant]`, its cylinder count) and the vehicle
+    /// files, by id; `None` without an image whose ledger declares the engine plant.
+    // Gate: CONSUMERS[engine] "session plant_files".
+    pub fn plant_file_offer(&self) -> Option<(Vec<String>, Vec<String>)> {
+        let l = self.image()?.ledger.clone().filter(|l| l.profile.has(Capability::Engine))?;
+        let (engines, vehicles) = crate::engine::plant_file_ids(&l);
+        let fits = |id: &String| crate::engine::plant_def_on(&l, &crate::engine::PlantFiles { engine: Some(id.clone()), vehicle: None }).is_ok();
+        Some((engines.into_iter().filter(fits).collect(), vehicles))
+    }
+
     /// `plant_files`: the engine and vehicle files the engine plant runs this strategy on (`None`:
     /// the ledger's link), checked by building the plant on them first, so a refusal changes
     /// nothing. A running engine plant is rebuilt on them at once (the engine stops, as a swap
-    /// does). The reply names the files in use and those on offer.
+    /// does). The reply names the files in use and those on offer ([`Session::plant_file_offer`]).
     // Gate: CONSUMERS[engine] "session plant_files".
     fn set_plant_files(&mut self, engine: Option<String>, vehicle: Option<String>) -> Response {
         let l = self.need(Capability::Engine, "plant_files", "")?;
@@ -1181,7 +1196,7 @@ impl Session {
             self.set_plant(PlantKind::None)?;
             self.set_plant(PlantKind::Engine)?;
         }
-        let (engines, vehicles) = crate::engine::plant_file_ids(&l);
+        let (engines, vehicles) = self.plant_file_offer().unwrap_or_default();
         let list = |v: Vec<String>| Value::List(v.into_iter().map(Value::from).collect());
         Ok(map([
             ("engine", built.cfg.engine_id.clone().into()),
