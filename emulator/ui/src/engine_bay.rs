@@ -184,19 +184,15 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
         put("Cam sensor", None, e.map_or_else(none, |e| if e.ctl.faults.cam_open { "Unplugged".into() } else if rpm > 0.0 { "Turning".into() } else { "Stopped".into() }), rpm > 0.0 && e.is_some_and(|e| !e.ctl.faults.cam_open));
     }
     // The switched intake runners, where the engine has them and the module drives them.
-    if let (Some(e), true) = (e, prof.inputs.runner.is_some()) {
-        if e.runner().is_some() {
-            let x = e.state.runner_position;
-            put("Intake runners", None, if x <= 0.0 { "At rest".into() } else if x >= 1.0 { "Moved".into() } else { "Moving".into() }, x >= 1.0);
-        }
+    if let Some(e) = e.filter(|e| prof.inputs.runner.is_some() && e.runner().is_some()) {
+        let x = e.state.runner_position;
+        put("Intake runners", None, if x <= 0.0 { "At rest".into() } else if x >= 1.0 { "Moved".into() } else { "Moving".into() }, x >= 1.0);
     }
     // The A/C compressor and its high-pressure switch, where the module switches the clutch and
     // the car has the system.
-    if let (Some(e), true) = (e, prof.inputs.ac_clutch.is_some()) {
-        if e.cfg.vehicle.as_ref().is_some_and(|v| v.ac.is_some()) {
-            put("A/C compressor", None, if e.state.ac_clutch { "Clutch engaged".into() } else { "Clutch released".into() }, e.state.ac_clutch);
-            put("A/C pressure switch", None, format!("{}, {}", units::pressure_kpa().show(e.state.ac_head_pa / 1e3, 0), if e.state.ac_high_pressure { "closed" } else { "open" }), e.state.ac_high_pressure);
-        }
+    if let Some(e) = e.filter(|e| prof.inputs.ac_clutch.is_some() && e.cfg.vehicle.as_ref().is_some_and(|v| v.ac.is_some())) {
+        put("A/C compressor", None, if e.state.ac_clutch { "Clutch engaged".into() } else { "Clutch released".into() }, e.state.ac_clutch);
+        put("A/C pressure switch", None, format!("{}, {}", units::pressure_kpa().show(e.state.ac_head_pa / 1e3, 0), if e.state.ac_high_pressure { "closed" } else { "open" }), e.state.ac_high_pressure);
     }
     if let Some(e) = e {
         let st = e.ignition.status(sps as f64);

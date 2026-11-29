@@ -1228,6 +1228,9 @@ impl DriverControl {
     }
 }
 
+/// One row of a `[plant.inputs]` list as read: its names, its numbers and its line.
+type InputRow = (Vec<String>, Vec<f64>, usize);
+
 /// The most entries `[plant.inputs] held` or `held_running` may hold.
 pub const MAX_HELD_INPUTS: usize = 32;
 
@@ -5949,10 +5952,10 @@ impl<'t> Walker<'t> {
         self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "fans"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
-        let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<(Vec<String>, Vec<f64>, usize)>> {
+        let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<InputRow>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
             let at = line_of(pit, key).unwrap_or(piline);
-            let rows: Option<Vec<(Vec<String>, Vec<f64>, usize)>> = match &f.v {
+            let rows: Option<Vec<InputRow>> = match &f.v {
                 Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_HELD_INPUTS => a
                     .iter()
                     .map(|r| match r {
@@ -6728,7 +6731,7 @@ impl<'t> Walker<'t> {
                     _ => self.add("plant.inputs.runner", *at, format!("one row: {}, an ad or ext signal named in plant.driven_ad that the plant does not drive already, {}, an output signal, and the open line's whole counts 0-1023", names[0], names[1])),
                 }
             }
-            let out_levels = |w: &mut Walker, key: &str, list: &Option<Vec<(Vec<String>, Vec<f64>, usize)>>| -> Vec<(Pin, bool)> {
+            let out_levels = |w: &mut Walker, key: &str, list: &Option<Vec<InputRow>>| -> Vec<(Pin, bool)> {
                 let mut out = Vec::new();
                 for (names, nums, at) in list.iter().flatten() {
                     match (out_pin(&names[0]), level(nums[0])) {
