@@ -1301,6 +1301,13 @@ pub struct PlantDef {
     /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
     /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
     pub thermal: Option<ThermalDef>,
+    /// `ratings.peak_power`'s rpm: the speed the engine makes its rated power at. `None` where
+    /// the file gives no rating speed.
+    pub rated_rpm: Option<f64>,
+    /// `plant.crank_gap_btdc`: where the engine's 36-1 crank wheel has its missing tooth, degrees
+    /// BTDC of cylinder 1. `None`: the file gives none, and the wheel is taken to be the one the
+    /// module's ignition stage expects.
+    pub crank_gap_btdc: Option<f64>,
 }
 
 /// An engine's rubbing friction as the plant's speed balance takes it: the engine file's
@@ -1862,6 +1869,11 @@ impl PlantDef {
             metal_kg: n.positive(ThermalDef::KEYS[2], "kg"),
             metal_j_per_kg_k: n.positive(ThermalDef::KEYS[3], "J/kg/K"),
         });
+        let rated_rpm = doc.field("ratings.peak_power").and_then(|f| f.rpm).filter(|r| *r > 0.0);
+        let crank_gap_btdc = doc.field("plant.crank_gap_btdc").is_some().then(|| n.verbatim("plant.crank_gap_btdc", Some("deg")));
+        if crank_gap_btdc.is_some_and(|d| !(0.0..360.0).contains(&d)) {
+            n.pr.add("plant.crank_gap_btdc", "must be 0 to 360 degrees");
+        }
         if cid_rise_deg.is_some_and(|d| !(0.0..720.0).contains(&d)) {
             n.pr.add("plant.cid_rise", "must be 0 to 720 degrees");
         }
@@ -1872,6 +1884,8 @@ impl PlantDef {
             inertia_kgm2,
             friction,
             thermal,
+            rated_rpm,
+            crank_gap_btdc,
             id: doc.id.clone(),
             firing_order,
             bank_of,

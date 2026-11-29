@@ -11616,6 +11616,16 @@ reference = 1
 label     = "FACT"
 src       = "research/02-processors/8065/v2-groundwork/ATAFF-v5r.md section 2.1: read at 8:238E (boot), 0:47D4 (task) and 0:3AEB (fuel gate); 01 = PATS on"
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x118C"
+width  = "word"
+signed = false
+scale  = 0.0625
+unit   = "rpm"
+label  = "FACT"
+src    = "0:8418-0:84C5: the desired idle in rpm x 2 (0x10A2 >> 4 + the adders 0x10A5 << 4, limited; r2-fuel-air.md section 4) is shifted left 3 and stored with stw R44,[Re0+c] at 0:84C5 (Re0 = 0x1180): rpm x 16; the dashpot reads RPM x 4 - [0x118C] / 4 as the speed above it (8:67D6, trace-1.md); run 3 of r2-fuel-air.md: base 725 rpm, 0x10A5 = 2, engine 748 rpm"
+
 [ram.pats_immobilised]
 name  = "PATS immobilised"
 addr  = "0x0060"
@@ -13425,6 +13435,7 @@ brake_sw = { pin = "port_in:0x0017.3", display = "BOO", label = "INFERENCE", src
 ac_sw    = { pin = "port_in:0x0017.4", display = "ACCS", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r9-inputs.md section 6: bit 4 of the same byte; 8:CB4C takes it as the A/C demand into Rad bit 3 (P1464). That set means requested is INFERENCE" }
 
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm         = "ram.rpmx4"
 cranking    = "ram.cranking"
 underspeed  = "ram.underspeed"

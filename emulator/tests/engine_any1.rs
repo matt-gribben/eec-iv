@@ -408,11 +408,12 @@ fn routines_any1_edis_los() {
     routine_on_any1("edis-los.routine", 10, &[]);
 }
 
-/// L11 `expect rpm 700..1600` 5 s after a −7 °C start reads 2059 rpm. The ROM's desired idle
+/// L11 `expect idle-error -200..400` 5 s after a −7 °C start reads +424 rpm (RUTH R13: against the
+/// ROM's own desired idle; before, `expect rpm 700..1600` read 2059 rpm). The ROM's desired idle
 /// then is 1584 rpm (Dsdrpm 99, falling from 1632 as the 5 s after-start adder ends; ECT +552 at
-/// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11), inside the band: the engine runs
-/// about 470 rpm above the ROM's target at the idle-air duty the ROM commands, so the miss is the
-/// plant's (its idle air and friction when cold), not the ROM's. L16 and L17 pass: λ 1.0 3 s
+/// −7 °C, [`any1_desired_idle_is_the_roms`], ANY1.md §11.11): the engine runs over 400 rpm above
+/// the ROM's target at the idle-air duty the ROM commands, so the miss is the plant's (its idle air
+/// and friction when cold, RUTH R11), not the ROM's. L16 and L17 pass: λ 1.0 3 s
 /// after the loop closes, and the warm idle.
 ///
 /// L15 waits 3 s after the loop closes (cold-start-fixes.md F6). Read at the instant it closed
@@ -436,14 +437,15 @@ fn routines_any1_dyno_sweep() {
     routine_on_any1("dyno-sweep.routine", 3, &[13]);
 }
 
-/// L22 `expect rpm 600..950` 5 s after the restart reads 1241 rpm. The ROM's desired idle then is
-/// 1104 rpm (Dsdrpm 69; 70 before change 4): Nubase 752 plus the after-start adders, still falling through Desnlo's
-/// filter ([`any1_desired_idle_is_the_roms`], ANY1.md §11.11), so the ROM's own target is above
-/// the band, and the engine runs about 120 rpm above it. The stall is the lug in fifth (L13). It falls to 752 rpm by 55 s
-/// ([`any1_starts_and_idles_on_its_own_engine`]).
+/// Every check passes (RUTH R13). L22 `expect idle-error -150..200` 5 s after the restart reads
+/// the engine against the ROM's own desired idle, then about 1100 rpm (Nubase 752 plus the
+/// after-start adders, still falling through Desnlo's filter: [`any1_desired_idle_is_the_roms`],
+/// ANY1.md §11.11); the engine sits about 50 rpm above it. The old fixed band (600-950 rpm) failed
+/// there at 1241 rpm on the ROM's own raised target. The stall is the lug in top gear (L13). The
+/// idle falls to 752 rpm by 55 s ([`any1_starts_and_idles_on_its_own_engine`]).
 #[test]
 fn routines_any1_stall() {
-    routine_on_any1("stall.routine", 2, &[22]);
+    routine_on_any1("stall.routine", 3, &[]);
 }
 
 /// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
@@ -454,7 +456,7 @@ fn routines_any1_koeo() {
 }
 
 /// Every check passes: the codes are a pass (L17) and the engine runs (L18). The idle is raised
-/// for the test (L9 waits for 1350 rpm), and the routine gives the dynamic-response goose (L13-L15,
+/// for the test (L9 waits for the KOER phase), and the routine gives the dynamic-response goose (L13-L15,
 /// 60 % throttle for 1 s about 66 s after STI is grounded, after ANY1's prompt at about 63.75 s,
 /// [`any1_koer_runs_and_reports`]). Before the EDIS E4 branch review the routine had no goose
 /// and L12 failed on 538 (insufficient RPM change).
@@ -478,52 +480,67 @@ fn routines_any1_highway() {
     routine_on_any1("highway.routine", 4, &[]);
 }
 
-/// The pull stops at ANY1's own limiter: it stops bank 2's pulses on a PIP pair under 1602 ticks,
+/// Every check passes (RUTH R13): the pull runs to the engine file's rated power speed, 4200 rpm
+/// on the 4.0 OHV (`wait until rated-pct >= 100`), below ANY1's limiter, where the old fixed
+/// `rpm >= 5500` ran into the limiter and timed out ([`any1_wot_pull_to_its_limiter`]). L17 `ve >
+/// 0.4` passes; L18 `spark 10..40` passes on the module's own command, fired as commanded
+/// (asserted); L19 reads the mixture the module asks, which each bank delivers.
+#[test]
+fn routines_any1_wot_pull() {
+    let Some((host, run)) = routine_upto_on_any1("wot-pull.routine", "throttle 0") else { return };
+    let verdict = |line: usize| run.log.iter().find(|l| l.line == line && matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| l.kind);
+    assert_eq!(run.status, RunStatus::Finished);
+    assert_eq!((verdict(17), verdict(18), verdict(19)), (Some(LogKind::Pass), Some(LogKind::Pass), Some(LogKind::Pass)), "L17, L18 and L19 pass");
+    assert!(run.log.iter().all(|l| l.kind != LogKind::Fail), "L16 reaches the rated speed: {:?}", run.log);
+    let (fired, rom) = (host.engine.out.spark_adv.expect("a spark fired"), readings(&host).spark_adv);
+    assert!((fired - rom).abs() <= 0.5, "L18's spark is the module's own: fired {fired}, commanded {rom}");
+}
+
+/// ANY1's own limiter, reached by the pull with the old fixed target (`wait until rpm >= 5500`,
+/// kept here as test data): it stops bank 2's pulses on a PIP pair under 1602 ticks,
 /// 5202 rpm, and holds that until both are over 1720 ticks, 4845 rpm (R2f.0, R2f.2: no HSO 7
-/// pulse), and cuts all fuel above 5400 rpm (R2f.3; ANY1.md §11.3, FACT). L16 `wait until rpm >=
-/// 5500` times out.
+/// pulse), and cuts all fuel above 5400 rpm (R2f.3; ANY1.md §11.3, FACT). The wait times out.
 ///
 /// Named (N1, na-breathing.md): the outcome moved with the engine's wide-open breathing (95.6 kPa
 /// at 5200 rpm where the legacy divider gave 72).
-/// - L17 (`expect airflow > 400` until RUTH R7, now `expect ve > 0.4`) passes at 495 kg/h, VE 0.65 (it
-///   read about 380 and failed).
 /// - On bank 1 alone the engine still out-pulls the road in second and creeps up from 5190 to
 ///   5300 rpm over the 6 s to the timeout, with bank 2 cut throughout (R2f = 0x15); before, it
 ///   hunted just under 5202 rpm.
-/// - L18 `expect spark 10..40` fails at 8.8°: the module's own command, fired as commanded
+/// - `expect spark 10..40` fails at 8.8°: the module's own command, fired as commanded
 ///   (asserted). Through the pull it commands 5.6° at 1650 rpm rising to 19.2° at 4450, then 8.0
 ///   to 8.9° from 5000 rpm up, at a Load word 0x0312 that sits at its ceiling (0x271F to 0x281A)
 ///   from 2850 rpm. The legacy plant's lower load read a row with 10° or more there.
 /// - The mixture: through the pull the module asks 0.76 to 0.78 (Lambse 0.867 to 0.875 with its
 ///   hot-air slope trim, Lambse × 4096 / (4096 + [0x0310]), ANY1.md §11.1), and each fuelled bank
 ///   gets it. Two seconds after the limiter takes hold it raises Lambse towards 1 (0.883 to 1.008
-///   over 3.5 s, bank 2 still cut), so at L19's instant it asks 0.878 and bank 1 reads 0.879.
-///   OPEN: why Lambse rises on the limiter is not traced (the legacy plant never held the
+///   over 3.5 s, bank 2 still cut), so at the lambda check's instant it asks 0.878 and bank 1 reads
+///   0.879. OPEN: why Lambse rises on the limiter is not traced (the legacy plant never held the
 ///   limiter this long, and asked 0.703 to 0.709 at its lower load).
 ///
-/// L19 `expect lambda` reads the banks' mean at the timeout, bank 2 carrying no fuel: its verdict
+/// The lambda check reads the banks' mean at the timeout, bank 2 carrying no fuel: its verdict
 /// is the limiter's, not the mixture's, so it is printed and not judged.
 #[test]
-fn routines_any1_wot_pull() {
-    let Some((mut host, run)) = routine_upto_on_any1("wot-pull.routine", "throttle 0") else { return };
+fn any1_wot_pull_to_its_limiter() {
+    let Some(mut host) = host() else { return };
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1.replacen("wait until rated-pct >= 100", "wait until rpm >= 5500", 1);
+    let run = host.run(routine::parse(&text[..text.find("\nthrottle 0").unwrap() + 1]).unwrap(), 900.0);
     let verdict = |line: usize| run.log.iter().find(|l| l.line == line && matches!(l.kind, LogKind::Pass | LogKind::Fail)).map(|l| l.kind);
     assert_eq!(run.status, RunStatus::Finished);
-    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Pass), Some(LogKind::Fail)), "L16 fails, L17 passes, L18 fails");
+    assert_eq!((verdict(16), verdict(17), verdict(18)), (Some(LogKind::Fail), Some(LogKind::Pass), Some(LogKind::Fail)), "the wait times out, VE passes, the spark fails");
     let (fired, rom) = (host.engine.out.spark_adv.expect("a spark fired"), readings(&host).spark_adv);
-    assert!((fired - rom).abs() <= 0.5 && (7.0..10.0).contains(&rom), "L18's spark is the module's own: fired {fired}, commanded {rom}");
+    assert!((fired - rom).abs() <= 0.5 && (7.0..10.0).contains(&rom), "the spark is the module's own: fired {fired}, commanded {rom}");
     let m = &host.cpu.bus;
     let trim = 4096.0 / (4096.0 + m.peek16(0x0310) as f64);
     let ask = [m.peek16(0x0360), m.peek16(0x0362)].map(|w| w as f64 / 32768.0 * trim);
     let lam = [host.engine.state.lambda.bank_or_last(0), host.engine.state.lambda.bank_or_last(1)];
     let bank2_cut = m.peek8(0x2F) & 4 != 0;
-    eprintln!("at L19: {:.0} rpm, asked {ask:.3?}, λ {lam:.3?}, bank 2 cut {bank2_cut}, L19 {:?}", host.engine.state.rpm, verdict(19));
+    eprintln!("at the timeout: {:.0} rpm, asked {ask:.3?}, λ {lam:.3?}, bank 2 cut {bank2_cut}, lambda {:?}", host.engine.state.rpm, verdict(19));
     assert!((0.75..0.95).contains(&ask[0]), "the ROM's mixture on the limiter: {ask:?}");
     assert!((lam[0] / ask[0] - 1.0).abs() < 0.015, "bank 1 delivers the λ it asks: {lam:?} against {ask:?}");
     if !bank2_cut {
         assert!((lam[1] / ask[1] - 1.0).abs() < 0.015, "bank 2 delivers the λ it asks: {lam:?} against {ask:?}");
     }
     // Back to neutral and idle: the rest of the routine passes.
-    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1;
     let rest = host.run(routine::parse(&text[text.find("\nthrottle 0").unwrap() + 1..]).unwrap(), 200.0);
     assert_eq!((rest.status, rest.failed), (RunStatus::Finished, 0), "{:?}", rest.log);
 }

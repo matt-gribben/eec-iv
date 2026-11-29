@@ -854,7 +854,7 @@ am1   = { pin = "bidi:3", display = "AM1", label = "INFERENCE", src = "engine-si
 ### 4.13 `[readings]`: dashboard roles (mapping lines)
 
 Each line is `role = "ram.<id>"`. The roles are fixed by the consumers. Every role is required
-but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
+but `fuel_in_sync`, `lugtmr` (RUTH R4), `map`, `boost_duty` and `idle_rpm` (RUTH R13).
 
 | Role | Kind | The entry must have | `A9lReadings` field | GUFB |
 |---|---|---|---|---|
@@ -876,8 +876,14 @@ but `fuel_in_sync`, `lugtmr` (RUTH R4), `map` and `boost_duty`.
 | `lugtmr` (optional, RUTH R4) | raw | width `byte` | `lugtmr` (`Option<u8>`, `None` without the role) | `ram.lugtmr` |
 | `map` (optional, F3) | number | unit `"inHg"` | `map_inhg` (`None` without the role) | absent; ANTI `ram.map` (0x02F8) |
 | `boost_duty` (optional, F3) | number | unit `"%"` | `boost_duty` (`None` without the role) | absent; ANTI `ram.boost_duty` (0x02E0) |
+| `idle_rpm` (optional, RUTH R13) | number | unit `"rpm"` | `Profile::idle_rpm`, read with or without the dashboard capability | `ram.desired_idle` (Dsdrpm 0x0166, 16 rpm a count) |
 
 - A `raw` role reads the stored integer and ignores `scale`.
+- **Desired idle (RUTH R13).** `idle_rpm` is the strategy's own idle target, traced in its ROM
+  (A9L 0x0166, ANY1 0x0176, VET1 and T4J1 0x015C, ANTI 0x015A, each a byte of 16 rpm; RUTH word
+  0x118C in rpm x 16; FTE1 byte 0x1456). It is read whether or not the ledger declares the
+  dashboard capability (FTE1 maps it alone), and the built-in routines check the idle against it
+  (`idle-error`, `hold idle`, `rpm idle`) instead of one engine's numbers.
 - **Boost roles (F3, boost plan B4).** `map` and `boost_duty` are the module's own manifold
   pressure and boost solenoid duty, for a strategy that closes a boost loop. Both are optional;
   where they are absent the session's `readings` writes `null` and the Dashboard draws the MAP dial

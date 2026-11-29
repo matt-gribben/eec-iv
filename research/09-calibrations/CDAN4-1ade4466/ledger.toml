@@ -371,6 +371,16 @@ y_decimals = 1
 label      = "FACT"
 src        = "research/05-hardware-io/boards/eec-v/fte1-cold-start-v4r.md section 1.2 (8:57A6-8:57CF): Ra8 bit 2, which closed loop needs (8:500D), is set when 0x1682 reaches this (with word 0x14E2 above 0x3E80): 100 s at 0 F and below, 35 s from 16 to 180 F, 25 s from 200 F; the second route, 8:30B1 on the counter R7C, closes the loop in the runs (fte1-plant-regressions-v4r.md section 1.2)"
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x1456"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/boards/eec-v/fte1-idle-air-v4r.md section 2: desired rpm byte 0x1456, 16 rpm a count (error word 0x1444 = 0x1456 x 64 - rpm x 4 at 1:AC41-1:AC4C), built at 1:A778-1:AA33; run: 800 rpm in P or N warm, 912 for 30 s after a warm start"
+
 [ram.after_start_time]
 name   = "Time since the crank exit"
 addr   = "0x1682"
@@ -504,6 +514,10 @@ output         = { v = "saw", label = "FACT", src = "research/05-hardware-io/boa
 pips_per_cycle = "scalar.pipsc"
 idm_inverted   = { v = true, label = "INFERENCE", src = "the HSI7 handler takes both levels (1:6A75), so the polarity is a host choice, as RUTH's and ANTI's" }
 saw_counter    = { v = "restart", label = "INFERENCE", src = "not decided by the ROM for FTE1: above the multi-spark band (rpm word 0x1838, 1:72B1) one SAW falls per read and either count works; RUTH's choice, its ignition stage being on the board as FTE1's must be (the 8065 drives one pulse for four coils: rom-evidence-v4r.md section 2, D18)" }
+
+# The desired idle alone: no dashboard profile yet (RUTH R13).
+[readings]
+idle_rpm = "ram.desired_idle"
 
 [profile]
 capabilities = ["bench", "engine", "hlos", "obd"]

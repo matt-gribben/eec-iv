@@ -83,6 +83,7 @@ metal_mass          = { v = 172.4, unit = "kg", label = "INFERENCE", src = "PLAC
 metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "mass-weighted specific heat, calc 75 % cast iron and steel at 470 J/kg/K and 25 % aluminium at 900 J/kg/K (handbook values, recalled and not re-read); the split is an estimate for an iron block with aluminium heads" }
 
 [plant]
+crank_gap_btdc       = { v = 60, unit = "deg", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 4: the 24v Scorpio uses an EDIS-6 module (S-WIKI-EDIS, S-FS-EECV), which needs the EDIS-6 wheel (gap 60 degrees BTDC, S-MEGA-EDIS); RUTH ran BOB engines on this wheel unmodified 'pretty well' (S-FP10169, S-ET20334), as a 30 degree error could not. INFERENCE, strong; no wheel drawing found" }
 # This engine's file gives only its starter and fuel film in [plant]: without the plant's other
 # [plant] values the engine plant does not run it.
 # The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
@@ -122,6 +123,11 @@ y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 [sources]
 S-HV11       = "A. Haury and J. Volkering, Modelisation of the engine coolant warming-up behavior, master's thesis 2011:13, Chalmers University of Technology (fetched 2026-11-28): section 3.8 and figure 3.15, a production five-cylinder engine lumped as block, coolant and oil, 'Total heat capacity: 125kJ/K', block metal 77 %, coolant 13 %, oil 10 %, 'the main part of the heat capacity is due to cast iron parts, 62%': https://publications.lib.chalmers.se/records/fulltext/152895.pdf"
 S-ENGWT      = "D. Williams' engine weights table (pounds), as quoted at https://forums.hybridz.org/topic/32264-complete-engine-weights-table/page/3 (fetched 2026-11-28); a community compilation, each row with its own reference number"
+S-MEGA-EDIS    = "http://www.megamanual.com/ms2/EDIS.htm (megamanual.com, EDIS Ignition Control with MegaSquirt-II: EDIS-6 missing tooth 60 degrees before TDC; fetched 2026-11-28)"
+S-WIKI-EDIS    = "https://en.wikipedia.org/wiki/Ford_EDIS (the Scorpio 2.9 V6 24V Cosworth uses the EDIS-6 module; fetched 2026-11-28)"
+S-FS-EECV      = "https://fordscorpio.co.uk/eecv.htm (EEC V explainer, 10/01/2006: the 24 valve EI module behind the headlamp; fetched 2026-11-28)"
+S-FP10169      = "https://www.fordpower.org.uk/index.php?topic=10169.0 (Raising Funds for a 24V Manual ECU Fund, 2013-2017: two V6 Cosworths running on the 1997 manual Mondeo RUTH module; fetched 2026-11-28)"
+S-ET20334      = "eectuning.org t=20334, New Member says Hi, 2012-12-03 to 12-06 (RUTH on a 24V Cosworth: runs and starts pretty well, very slightly rich; fetched 2026-11-28)"
 S-AUTODATA-BOA = "https://auto-data.net/en/ford-scorpio-i-gae-gge-2.9i-24v-195hp-8168"
 S-WIKI-COLOGNE = "https://en.wikipedia.org/wiki/Cologne_V6"
 S-WSM-BOB      = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/321_engine/321-05_29_v6_24v_cosworth_engine/specificationsgeneral_specifications/"

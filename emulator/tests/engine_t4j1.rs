@@ -446,7 +446,7 @@ fn t4j1_desired_idle_is_the_roms() {
     // The stall routine, before L22, pulling away at 5 % throttle (boost B2: at its own 20 % the
     // supercharged car reaches 21 mph and no longer stalls in fifth; boost B6, the blower drawing
     // the soaked air as it arrives: at 10 % it no longer stalls either).
-    let mut h = at("stall.routine@5", "expect rpm 600..950");
+    let mut h = at("stall.routine@5", "expect idle-error");
     let (held, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("stall restart: Rc7 {} Dsd {held} ({} rpm), engine {rpm:.0} rpm", rc7(&h), held as u32 * 16);
     // Rc7 counts the seconds since the start: 4 or 5 here, as the restart's crank lands.
@@ -465,7 +465,7 @@ fn t4j1_desired_idle_is_the_roms() {
     assert!((rpm / 704.0 - 1.0).abs() < 0.06, "the engine at {rpm:.0} rpm, the ROM's 704");
     assert_eq!(held - warm, 38 / 2, "the adder is fn 0xE8F0 at a hot start, 38 / 2");
     // The cold-start routine, before L11.
-    let h = at("cold-start.routine", "expect rpm 700..1600");
+    let h = at("cold-start.routine", "expect idle-error -200");
     let (cold, rpm) = (dsd(&h), h.engine.state.rpm);
     eprintln!("cold start: Rc7 {} Dsd {cold} ({} rpm), engine {rpm:.0} rpm, idle air {:.2}", rc7(&h), cold as u32 * 16, h.engine.out.isc_duty);
     assert_eq!((rc7(&h), cold), (5, 85), "Rc7 and the desired idle 5 s after a -7 °C start");
@@ -806,12 +806,11 @@ fn routines_t4j1_dyno_sweep() {
     routine_on_t4j1("dyno-sweep.routine", 4, &[]);
 }
 
-/// The stall (L13, L14) passes; L22 `expect rpm 600..950` 5 s after the restart reads 1255 rpm.
-/// The ROM's own desired idle then is 1008 rpm (0x015C = 63): the warm base 704 rpm plus the
-/// after-start adder fn 0xE8F0 = 38 at a hot start (304 rpm), held while Rc7 < [0xE766] = 25 s
-/// ([`t4j1_desired_idle_is_the_roms`]), so the ROM's target is above the band itself; the engine,
-/// still coming down from the restart, reaches about 1020 rpm 2 s later and 704 rpm once the
-/// adder is gone.
+/// Every check passes (RUTH R13). L22 `expect idle-error -150..200` 5 s after the restart reads
+/// the engine about 80 rpm over the ROM's own desired idle, then 1008 rpm (0x015C = 63): the warm
+/// base 704 rpm plus the after-start adder fn 0xE8F0 = 38 at a hot start (304 rpm), held while
+/// Rc7 < [0xE766] = 25 s ([`t4j1_desired_idle_is_the_roms`]). The old fixed band (600-950 rpm) sat
+/// under that target and failed; the engine reaches 704 rpm once the adder is gone.
 #[test]
 fn routines_t4j1_stall() {
     // Boost B2: [22] before the supercharger. At 20 % throttle in first the supercharged car now
@@ -821,7 +820,8 @@ fn routines_t4j1_stall() {
     // for walking pace (`wait until mph >= 8`) where it waited 4 s at 20 % throttle (21 mph on
     // this car): dropped into fifth at 8 mph it stalls (L13, L14 pass), and L22 reads 1088 rpm
     // on the ROM's desired idle of 1008, as the comment above says. Was 2 passed, [13, 14].
-    routine_on_t4j1("stall.routine", 2, &[22]);
+    // RUTH R13: [22] on the old fixed band, which the ROM's own target was above.
+    routine_on_t4j1("stall.routine", 3, &[]);
 }
 
 /// Every check passes: KOEO under the engine plant sends 111, as

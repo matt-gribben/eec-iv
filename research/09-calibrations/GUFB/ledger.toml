@@ -3886,6 +3886,16 @@ src       = "A9L_lst.txt 5838-583F (jnb B0 of [Rf8+10]: set clears Lugtmr when L
 
 # ----------------------------------------------------------------------------------------- RAM
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x0166"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "A9L_lst.txt 593F-594A and 5B2D (Update_Idle): Dsdrpm (0x166) = (R40 + Nubase) / 2 = desired rpm / 16 (a9l-tables-and-idle.md section 5.1); probes a9l-definition/trace-3.md runs 8DC4, 92C0: Dsdrpm 46 -> 56 moved the idle 725 -> 902 rpm (736 -> 896 predicted)"
+
 [ram.rpmx4]
 name   = "Rpmx4"
 addr   = "0x00AE"
@@ -4544,6 +4554,7 @@ capabilities = ["definition", "cal", "labels", "key_cycle", "self_test", "dashbo
 kam          = { v = ["0x0700..0x07FF"], label = "FACT", src = "A9L listing header; harness.rs:91 at ecfc395" }
 
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm          = "ram.rpmx4"
 cranking     = "ram.cranking"
 underspeed   = "ram.underspeed"

@@ -1,0 +1,33 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# The car of a RUTH-on-BOB swap (emulator/docs/plans/ruth-on-bob.md B2): a 1995-98 Scorpio 2.9 24V
+# Cosworth saloon converted from its automatic to an MT-75 manual, as Matt's car was
+# (research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md sections 2.3 and 6).
+
+schema = "vehicle/1"
+id     = "ford-scorpio-24v-mt75-1995"
+name   = "1995-98 Ford Scorpio 2.9 24V Cosworth saloon, converted to an MT-75 five-speed manual"
+note   = "The 24V Scorpio was sold automatic only (S-WSM95-MT75); the swaps fitted a hybrid 2WD MT-75 (S-FSF-PINS). Which half of the hybrid carries the gear set is UNKNOWN, so the ratios are the TD / late 2.3 set Matt preferred (FACT for those ratios); the 2.9 V6 set (3.61 / 2.08 / 1.36 / 1.00 / 0.83, a forum quote of Haynes) is the alternative."
+
+[driveline]
+gearbox     = { v = "Ford MT-75 five-speed manual, 2WD (TD / late 2.3 gear set)", label = "INFERENCE", src = "S-FSF-PINS: 'A 2WD MT75 gearbox preferably a TD or late 2.3' behind a V6 bellhousing; which half of the hybrid carries the gear set is UNKNOWN" }
+gears       = { v = [3.61, 2.08, 1.36, 1.00, 0.76], label = "INFERENCE", src = "S-WSM95-MT75: the Scorpio '95 2.5 TCI diesel and 2.3 DOHC 16V MY '98 set 3.61 / 2.08 / 1.36 / 1.00 / 0.76 (FACT for that set; INFERENCE that the swapped car has it)" }
+reverse     = { v = 3.26, label = "INFERENCE", src = "S-WSM95-MT75 3.26 (FACT for every listed MT-75 set)" }
+final_drive = { v = 3.64, label = "INFERENCE", src = "S-WSM95-AXLE '2,9 V6 Cosworth Automatic transmission 3,64 7 1/2''' (FACT for the automatic car); INFERENCE that the conversion keeps the axle (no report says otherwise)" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "placeholder: the value the other vehicle files use; no Scorpio source" }
+
+[wheels]
+tyre   = { v = "205/65R15", label = "INFERENCE", src = "S-ADAC-BOB 205/65R15 (the 2.9 V6 24V saloon 01/95-08/96 and Ghia). CONFLICT: the workshop manual lists 195/65 R15, 205/60 R15 and 205/55 ZR16 for the saloon (S-WSM95-TYRE)" }
+radius = { v = 0.314, unit = "m", label = "INFERENCE", src = "calc: 205/65R15 unloaded (15 * 25.4 + 2 * 205 * 0.65) / 2 = 323.8 mm, less about 3 % for load (as the Mondeo file) = 314 mm; 205/60R15 would give 304 mm" }
+vss_pulses_per_mile = { v = 8000, label = "INFERENCE", src = "PLACEHOLDER: the MT-75 speed sensor's count is not known (its drive pinion is matched to the axle, fordscorpio forum); RUTH divides its road speed by 8000 (the Mondeo file), so with another count RUTH's road speed reads wrong (ruth-on-bob.md B4 states it)" }
+
+[body]
+mass = { v = 1564, unit = "kg", label = "INFERENCE", src = "S-ADAC-BOB 'Leergewicht (EU)' 1564 kg for the automatic saloon (FACT for that car; INFERENCE that the EU figure includes a 75 kg driver); the MT-75 against the A4LDE changes it by an UNKNOWN amount. CONFLICT: 1618 kg (auto-data, saloon)" }
+cda  = { v = 0.657, unit = "m2", label = "INFERENCE", src = "PLACEHOLDER: no Scorpio Cd or frontal area was found; the Mondeo file's figure" }
+crr  = { v = 0.012, label = "INFERENCE", src = "placeholder: the value the other vehicle files use; no Scorpio source" }
+
+[sources]
+S-WSM95-MT75 = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/3_powertrain/316_manual_transmission_and_clutch/316-01_mt_75_manual_transmission_and_clutch/specificationsgeneral_specifications/ (Scorpio 1995 workshop manual, 316-01 MT-75 general specifications; fetched 2026-11-28)"
+S-WSM95-AXLE = "http://www.fordscorpio.co.uk/manual/rearaxle/RAxleSpecs.pdf (Ford, Scorpio '95 manual page 00-01-1 (09/97), Rear Axle Usage; fetched 2026-11-28)"
+S-WSM95-TYRE = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/mechanical_repairs/2_chassis/211_wheels_tyres/211-01_wheels_tyres/specificationsgeneral_specifications/ (Scorpio 1995 workshop manual, 211-01 wheels and tyres; fetched 2026-11-28)"
+S-ADAC-BOB   = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/scorpio/ii/255427/ (ADAC Autokatalog, Ford Scorpio 2.9 V6 24V Automatik 01/95-08/96; fetched 2026-11-28)"
+S-FSF-PINS   = "fordscorpio.co.uk forum, ECU pins out, Advice board num=1375651906, 2013-08-04 to 10-15 (Matt's manual-conversion write-up, reply 8; fetched 2026-11-28)"

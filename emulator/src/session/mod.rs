@@ -1812,6 +1812,11 @@ impl RoutineHost for Session {
         // An unpowered module has no readings (its RAM is lost), not zeros.
         Some(state).filter(|s| s.power.module_on()).map(|s| DashboardReadings::read_with(d, image.phase_profile.as_ref().ok(), &s.cpu))
     }
+    fn idle_rpm(&self) -> Option<f64> {
+        let Loaded { image, state } = self.loaded.as_ref()?;
+        let e = image.profile()?.idle_rpm.as_ref()?;
+        state.power.module_on().then(|| crate::ledger::read_ram(e, &state.cpu))
+    }
     // Gate: CONSUMERS[self_test] "RoutineHost::set_sti": a no-op without a self-test profile.
     fn set_sti(&mut self, grounded: bool) {
         let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return };

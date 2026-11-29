@@ -50,3 +50,34 @@ data and user configuration.
 ## Status
 
 - 2026-11-28: written. Not started. Order with the RUTH full build's R7 and R8: owner to decide.
+- 2026-11-29: started at the owner's request ("Do the rest of item 4"), alongside R9, R11 and R12.
+- **B0 done** (`research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md`). The fordpower
+  thread is topic 10169, public, read in full: Dave2302, Dave H and Matt ran two V6 Cosworths on
+  1997 manual Mondeo RUTH modules (Matt's a stock BOB Scorpio with a hybrid 2WD MT-75; Dave2302's a
+  modified 3.0 FBE in a 4x4 Puma with a manual-select automatic, not a Type 9 or MT-75). The
+  symptoms to reproduce: unmodified RUTH starts and runs on the BOB's wheel, coil pack and loom
+  "pretty well" (Y1), very slightly rich (Y2), lean on two of three modules in the modified engine
+  with the same image (Y3, cause UNKNOWN), no VIS without an IMRC-style position feedback (Y4), a
+  base map that needs tweaking (Y5), a coolant reading out of range with the Scorpio sensor (Y6,
+  weak), no traction control (Y7), and no wheel or timing problem (Y8). Two cited threads (9246,
+  10121) are login-only and were not read.
+- **B1 done** (that note section 4). RUTH's stage expects the gap where the BOB's EDIS-6 wheel has
+  it, 60 degrees BTDC: INFERENCE, strong (the swaps ran unmodified "pretty well", which a 30 degree
+  error could not; a MegaSquirt 2.5 Duratec V6 figure near 58 degrees); the 90 degrees of the 1997
+  Mondeo manual and of fordscorpio's EEC-V page sit in text shared with the four-cylinder engines.
+  It stays a CONFLICT in name until a V6-specific Ford page or a scope trace is found. The wheel is
+  now engine data: `plant.crank_gap_btdc` (Duratec and BOA files 60, INFERENCE with their
+  evidence); a wheel off the stage's gap (`EdisVariant::gap_btdc`) shifts PIP, the SAW reads and
+  the firings by the difference (`EdisParams::gap_error`, unit test
+  `a_wheel_off_the_stages_gap_shifts_its_timing`). RUTH on its own Duratec is unchanged (60 = 60).
+- **B2 done.** `definitions/engines/ford-cosworth-bob-2.9-24v.toml`: the BOA file with the BOB's
+  documented differences (210 PS DIN at 6000 rpm, 286.6 N m at 4250, rod 130.55 mm, two simplex
+  chains, variable intake, the head and cam data FACT from the BOB manual; breathing re-sized
+  from its own rating) and a full `[plant]` as a RUTH swap fitted it: the BOB's injector (about
+  201 cc/min, a search summary: weak), its 60 degree wheel, and the cam phase RUTH ran on
+  (PLACEHOLDER from the Duratec file, with the swaps' evidence); thermostat and TPS counts
+  PLACEHOLDER. `definitions/vehicles/ford-scorpio-24v-mt75-1995.toml`: the saloon converted to an
+  MT-75 (the TD / late 2.3 set 3.61 / 2.08 / 1.36 / 1.00 / 0.76, FACT for the set; the 3.64 axle;
+  205/65R15 and 1564 kg with their CONFLICTs; CdA and the speed sensor's count PLACEHOLDER).
+  `tests/defs_files.rs` names both (`the_bob_engine_and_the_scorpio_load`). The variable intake is
+  recorded, not modelled (the plant breathes through one manifold).

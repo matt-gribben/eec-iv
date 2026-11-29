@@ -954,7 +954,7 @@ enum RoleKind {
     Raw(Width),
 }
 
-const READING_ROLES: [(&str, RoleKind); 18] = [
+const READING_ROLES: [(&str, RoleKind); 19] = [
     ("rpm", RoleKind::Number("rpm")),
     ("cranking", RoleKind::Flag),
     ("underspeed", RoleKind::Flag),
@@ -973,11 +973,12 @@ const READING_ROLES: [(&str, RoleKind); 18] = [
     ("lugtmr", RoleKind::Raw(Width::Byte)),
     ("map", RoleKind::Number("inHg")),
     ("boost_duty", RoleKind::Number("%")),
+    ("idle_rpm", RoleKind::Number("rpm")),
 ];
 
 /// The dashboard roles a profile may leave out (§4.13; F3 adds the boost loop's two, RUTH R4
-/// the lug timer).
-const OPTIONAL_READINGS: [&str; 4] = ["fuel_in_sync", "map", "boost_duty", "lugtmr"];
+/// the lug timer, R13 the desired idle).
+const OPTIONAL_READINGS: [&str; 5] = ["fuel_in_sync", "map", "boost_duty", "lugtmr", "idle_rpm"];
 
 /// The KOEO bench models (§4.15).
 #[derive(Clone, Debug, PartialEq)]
@@ -1980,6 +1981,9 @@ pub struct Profile {
     /// The self-test started and read by requests on the bus (`[self_test.link]`, R10): a scan
     /// tool's KOEO and KOER on a strategy with no STI or STO pin.
     pub self_test_link: Option<SelfTestLink>,
+    /// The strategy's desired idle speed (`[readings] idle_rpm`, an rpm number), with or without
+    /// the dashboard capability (RUTH R13): what a routine's idle checks hold the engine to.
+    pub idle_rpm: Option<RamEntry>,
 }
 
 /// Where a strategy's code descriptions come from (`[codes]`, §4.23): its families in look-up
@@ -6280,6 +6284,17 @@ impl<'t> Walker<'t> {
         } else {
             None
         };
+        // The desired idle, read wherever [readings] maps it (no capability: a routine's idle
+        // checks need it on any engine-plant strategy, dashboard or not).
+        let idle_rpm = readings.as_ref().and_then(|m| m.iter().find(|(r, _)| *r == "idle_rpm")).and_then(|(_, t)| {
+            let e = ram.iter().find(|r| format!("ram.{}", r.id) == *t)?;
+            if e.is_flag() || e.unit.as_deref() != Some("rpm") {
+                let line = self.section("readings").and_then(|(t, _)| line_of(t, "idle_rpm")).unwrap_or(1);
+                self.add("readings.idle_rpm", line, "names a number with unit \"rpm\"");
+                return None;
+            }
+            Some(e.clone())
+        });
         // dashboard
         let dashboard = if has(Capability::Dashboard) {
             let mut got: Vec<(&'static str, RamEntry)> = Vec::new();
@@ -7070,7 +7085,7 @@ impl<'t> Walker<'t> {
                 }
             }
         }
-        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link };
+        let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link, idle_rpm };
         let codes = self.codes_section();
         Some(StrategyLedger {
             source: source.to_string(),

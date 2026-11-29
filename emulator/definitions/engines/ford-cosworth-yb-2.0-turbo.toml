@@ -40,7 +40,7 @@ variable_intake = { label = "UNKNOWN" }
 
 [ratings]
 standard        = { label = "UNKNOWN", src = "no source fetched" }
-peak_power      = { v = 220, unit = "PS", label = "INFERENCE", src = "220 PS (162 kW) at 5750 rpm for the 1995 small-turbo car (automobile-catalog.com/car/1995/947120/ford_escort_rs_cosworth.html; another gives 6250 rpm), as search excerpts; S-WIKI-ESC: 'reduced by 5 PS' against the original" }
+peak_power      = { v = 220, unit = "PS", rpm = 5750, label = "INFERENCE", src = "220 PS (162 kW) at 5750 rpm for the 1995 small-turbo car (automobile-catalog.com/car/1995/947120/ford_escort_rs_cosworth.html; another gives 6250 rpm), as search excerpts; S-WIKI-ESC: 'reduced by 5 PS' against the original" }
 peak_torque     = { v = 290, unit = "N*m", label = "INFERENCE", src = "290 N·m at 2500 rpm (automobile-catalog, as peak_power; carsales.com.au retro review: 'peak torque arriving at 2500rpm rather than 3500rpm'), as search excerpts" }
 max_rpm         = { unit = "rpm", label = "UNKNOWN", src = "no engine source; the rev limit is the strategy's (ANTI: at 6800 rpm the main injection is skipped and only the top-up path still fuels, about half the width, once the closed loop has gone rich; R60.0 at 7000 rpm; the PIP floor at 7500 rpm; profile-trace.md section 8)" }
 idle_rpm        = { unit = "rpm", label = "UNKNOWN", src = "the target is the strategy's (ANTI: about 872 rpm warm in neutral)" }

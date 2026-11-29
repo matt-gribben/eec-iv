@@ -6,8 +6,8 @@ engine-temp 88
 start
 wait 30
 sti ground
-wait until rpm >= 1350 timeout 30
-log idle raised for the test
+wait until phase self-test-koer timeout 30
+log the test running
 wait 64
 log dynamic response: a brief wide throttle
 throttle 60

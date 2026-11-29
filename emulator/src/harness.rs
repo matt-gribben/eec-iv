@@ -324,7 +324,9 @@ pub fn sto_blocks(cpu: &Cpu, bit: u8) -> Vec<StoBlock> {
 fn sto_blocks_ordered(cpu: &Cpu, bit: u8, order: [u8; 3]) -> Vec<StoBlock> {
     let p = &cpu.bus.periph;
     let end = p.lso_log_truncated_at.unwrap_or(p.states);
-    let mut blocks = sto::decode_ordered(&sto::pulses(&p.lso_log, bit, 0, end, p.states_per_second), order);
+    // A line still being sent decodes as it stands now (`sto::decode_at`).
+    let live = p.lso_log_truncated_at.is_none().then(|| p.states as f64 / p.states_per_second as f64);
+    let mut blocks = sto::decode_at(&sto::pulses(&p.lso_log, bit, 0, end, p.states_per_second), order, live);
     if p.lso_log_truncated_at.is_some() {
         blocks.pop();
     }
@@ -347,7 +349,8 @@ pub fn sto_blocks_on(cpu: &Cpu, t: &SelfTestProfile, from: u64) -> Vec<StoBlock>
         Pin::Hso(ch) => {
             let full = p.hso_log.len() >= p.hso_log_limit;
             let end = if full { p.hso_log.last().map_or(p.states, |e| e.state) } else { p.states };
-            let mut blocks = sto::decode_ordered(&sto::pulses_from_hso(&p.hso_log, ch, from, end, p.states_per_second), t.fast_digit_order);
+            let live = (!full).then(|| p.states as f64 / p.states_per_second as f64);
+            let mut blocks = sto::decode_at(&sto::pulses_from_hso(&p.hso_log, ch, from, end, p.states_per_second), t.fast_digit_order, live);
             if full {
                 blocks.pop();
             }

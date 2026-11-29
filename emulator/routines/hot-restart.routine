@@ -11,4 +11,4 @@ start
 wait 10
 expect running
 expect not stalled
-expect rpm 600..1100
+expect idle-error -150..350

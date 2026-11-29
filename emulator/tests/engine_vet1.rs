@@ -468,12 +468,11 @@ fn routines_vet1_edis_los() {
 /// cold_warmup). L16 and L17 (λ 3 s after the loop closes, and the warm idle) pass after it.
 #[test]
 fn routines_vet1_cold_start() {
-    // Named (N1, na-breathing.md): L11 `expect rpm 700..1600` 5 s after the -7 degC start now
-    // reads 1636 rpm. The ROM's desired idle there is 1536 rpm (0x015C = 96); the engine flares to
-    // 2343 rpm a second after the catch on the open-loop start air (valve at 88 %, 74 kg/h) and
-    // is still coming down to it: 1638 at 7 s, 1564 at 11 s. The legacy divider's valve passed
-    // less at the same duty and the flare was inside the band by 5 s.
-    routine_on_vet1("cold-start.routine", 4, &[11]);
+    // RUTH R13: L11 `expect idle-error -200..400` 5 s after the -7 degC start passes, about 130 rpm
+    // over the ROM's desired idle there (1536 rpm, 0x015C = 96), as the engine comes down from its
+    // flare to 2343 rpm a second after the catch on the open-loop start air (valve at 88 %,
+    // 74 kg/h). On the old fixed band (700-1600 rpm) it failed at 1636 rpm (N1, na-breathing.md).
+    routine_on_vet1("cold-start.routine", 5, &[]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID, and the rise sets
@@ -483,16 +482,16 @@ fn routines_vet1_dyno_sweep() {
     routine_on_vet1("dyno-sweep.routine", 4, &[]);
 }
 
-/// The stall (L13, L14) and the restart pass. L22 `expect rpm 600..950` 5 s after the restart
-/// reads about 1025 rpm, as ANY1's does for the same reason: the ROM's own desired idle then is
-/// 992 rpm (byte 0x015C = 62, 16 rpm a count: its after-start adders, still there 11 s after a
-/// hot start), above the band, and the engine runs 10 to 40 rpm over it. Named (N1,
+/// Every check passes (RUTH R13). L22 `expect idle-error -150..200` 5 s after the restart reads
+/// the engine 10 to 40 rpm over the ROM's own desired idle, then 992 rpm (byte 0x015C = 62, 16 rpm
+/// a count: its after-start adders, still there 11 s after a hot start). On the old fixed band
+/// (600-950 rpm), which that target was above, it failed at about 1025 rpm. Named (N1,
 /// na-breathing.md): on the legacy divider the check passed at 760 rpm, 230 under the module's
 /// own target: its valve passed less air than the module's transfer takes it to. With the valve
 /// and the closed plate sized from the ROM's own flows the engine follows the target.
 #[test]
 fn routines_vet1_stall() {
-    routine_on_vet1("stall.routine", 2, &[22]);
+    routine_on_vet1("stall.routine", 3, &[]);
 }
 
 /// L8 `expect codes pass`: 226, separator, 111 under the engine plant, as
@@ -533,10 +532,18 @@ fn routines_vet1_highway() {
     routine_on_vet1("highway.routine", 4, &[]);
 }
 
-/// The pull in second gear stops at the module's limiter: in drive (Ndsflg Re3.7) the half-fuel
+/// Every check passes (RUTH R13): the pull runs to the engine file's rated power speed, 4200 rpm
+/// on the 4.0 OHV, below the module's limiter ([`vet1_wot_pull_to_its_limiter`]).
+#[test]
+fn routines_vet1_wot_pull() {
+    routine_on_vet1("wot-pull.routine", 4, &[]);
+}
+
+/// The module's limiter, reached by the pull with the old fixed target (`wait until rpm >= 5500`,
+/// kept here as test data): in drive (Ndsflg Re3.7) the half-fuel
 /// limit is 0x0390 = 1587 ticks (5250 rpm) and the cut 0x0392 = 1543 (5400 rpm), from index 3 of
-/// 0xD776. Half fuel stops bank 1's pulses (every other injection in the firing order). L16 `wait
-/// until rpm >= 5500` times out.
+/// 0xD776. Half fuel stops bank 1's pulses (every other injection in the firing order). The wait
+/// times out.
 ///
 /// Named (N1, na-breathing.md): with the engine breathing 95 kPa at wide open (72 on the legacy
 /// divider) half the engine still out-pulls the road in second, so the engine climbs through the
@@ -546,8 +553,12 @@ fn routines_vet1_highway() {
 /// 20.6°, and L19 `expect lambda` reads 2.5, the charges of the cut (0.4 before, the mean of a
 /// cut bank and one at 0.73).
 #[test]
-fn routines_vet1_wot_pull() {
-    routine_on_vet1("wot-pull.routine", 3, &[16, 19]);
+fn vet1_wot_pull_to_its_limiter() {
+    let Some(mut host) = host() else { return };
+    let text = routine::BUILTIN.iter().find(|(f, _)| *f == "wot-pull.routine").unwrap().1.replacen("wait until rated-pct >= 100", "wait until rpm >= 5500", 1);
+    let run = run_text(&mut host, &text, 900.0);
+    let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
+    assert_eq!((run.status, run.passed, fails.as_slice()), (RunStatus::Finished, 3, &[16, 19][..]));
 }
 
 /// L15 `wait until phase after-start` times out and L16 `expect phases crank after-start` fails:

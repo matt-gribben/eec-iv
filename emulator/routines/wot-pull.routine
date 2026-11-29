@@ -1,5 +1,5 @@
 name Wide-open-throttle pull
-about Full throttle in second from 20 mph to 5500 rpm; starts warm
+about Full throttle in second from 20 mph to the rated power speed; starts warm
 ambient 20
 warmup 1
 engine-temp 88
@@ -13,7 +13,7 @@ throttle 10
 wait until mph >= 20 timeout 20
 log full throttle
 throttle 100 over 0.2
-wait until rpm >= 5500 timeout 20
+wait until rated-pct >= 100 timeout 20
 expect ve > 0.4  # breathing at full load on any engine: the air over the swept volume at ambient density (400 kg/h on a 4.94 L at 5500 rpm and 20 degC, this check's first form, is 0.41); at this point the plant's NA engines read 0.64-0.73, the charged ones 1.4-1.5
 expect spark 10..40
 expect lambda 0.65..0.98  # the strategy's own full-load mixture: A9L asks 0.70 to 0.74 warm, ANY1 0.70 to 0.71

@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 22] = [
+const FILES: [&str; 24] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -44,7 +44,22 @@ const FILES: [&str; 22] = [
     "transmissions/a4ld.toml",
     "transmissions/aod.toml",
     "transmissions/e4od.toml",
+    "engines/ford-cosworth-bob-2.9-24v.toml",
+    "vehicles/ford-scorpio-24v-mt75-1995.toml",
 ];
+
+/// RUTH on BOB B2: the BOB engine file gives the engine plant all it runs on (its [plant] as a
+/// RUTH swap fitted it), its rated speed and its wheel; the Scorpio file gives the swapped car.
+#[test]
+fn the_bob_engine_and_the_scorpio_load() {
+    use eec_emu::defs::{PlantDef, VehicleDef};
+    let s = set();
+    let k = PlantDef::from_doc(s.get(Schema::Engine, "ford-cosworth-bob-2.9-24v").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((k.displacement_l, k.firing_order.clone(), k.rated_rpm, k.crank_gap_btdc), (2.935, vec![1, 4, 2, 5, 3, 6], Some(6000.0), Some(60.0)));
+    assert_eq!(s.get(Schema::Engine, "ford-cosworth-bob-2.9-24v").unwrap().field("geometry.rod_length").unwrap().label, Label::Fact);
+    let v = VehicleDef::from_doc(s.get(Schema::Vehicle, "ford-scorpio-24v-mt75-1995").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!((v.gears.clone(), v.final_drive, v.mass_kg), (vec![3.61, 2.08, 1.36, 1.00, 0.76], 3.64, 1564.0));
+}
 
 #[test]
 fn every_definition_file_parses() {

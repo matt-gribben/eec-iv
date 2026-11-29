@@ -3218,6 +3218,16 @@ src       = "vet1-definition/profile-trace.md section 9: cmpb R0,[Rfa+0x52] at 0
 
 # --------------------------------------------------------------------------------- profile RAM
 
+[ram.desired_idle]
+name   = "Desired idle speed"
+addr   = "0x015C"
+width  = "byte"
+signed = false
+scale  = 16
+unit   = "rpm"
+label  = "FACT"
+src    = "research/05-hardware-io/vet1-definition/trace-3.md: R40 (8 rpm a count) halved, clamped and stored to 0x015C at 0xA36C-0xA383, then x 64 compared with RPM x 4 at 0xA387: the byte is rpm / 16; profile-trace.md section 9 (desired idle 800 rpm warm in neutral, run)"
+
 [ram.rpmx4]
 name   = "Rpmx4"
 addr   = "0x00A4"
@@ -3743,6 +3753,7 @@ boo      = { pin = "port_in:0x0930.4", label = "INFERENCE", src = "vet1-definiti
 
 # closed_loop is the inverse of the open-loop flag R69.5 (F11, the "!" form).
 [readings]
+idle_rpm     = "ram.desired_idle"
 rpm          = "ram.rpmx4"
 cranking     = "ram.cranking"
 underspeed   = "ram.underspeed"

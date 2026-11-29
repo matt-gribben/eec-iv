@@ -528,16 +528,17 @@ fn routines_ruth_cold_start_key() {
     routine_on_ruth("cold-start-key", 3, &[]);
 }
 
-/// L8 `expect codes pass` fails: RUTH has no STO or STI pin; its self-test runs on the diagnostic
-/// bus (mode 0x31, tests/ruth_obd.rs), which the routine language's `sti` and `codes` do not
-/// reach (RUTH R10).
+/// L7 `wait until codes-sent` times out and L8 `expect codes pass` fails: RUTH has no STO or STI
+/// pin; its self-test runs on the diagnostic bus (mode 0x31, tests/ruth_obd.rs), which the
+/// routine language's `sti` and `codes` do not reach; a routine runs it with `scan self-test koeo`
+/// (RUTH R10, scan-tool SC7). L7 was a fixed `wait 57` until RUTH R13.
 #[test]
 fn routines_ruth_koeo() {
-    routine_on_ruth("koeo", 0, &[8]);
+    routine_on_ruth("koeo", 0, &[7, 8]);
 }
 
-/// L9 (`wait until rpm >= 1350`, the idle raised by an STO strategy's test) and L17 (`expect codes
-/// pass`) fail for the same reason as koeo: no STI to ground, so no test (RUTH R10).
+/// L9 (`wait until phase self-test-koer`; `wait until rpm >= 1350` until RUTH R13) and L17
+/// (`expect codes pass`) fail for the same reason as koeo: no STI to ground, so no test (RUTH R10).
 #[test]
 fn routines_ruth_koer() {
     routine_on_ruth("koer", 1, &[9, 17]);
