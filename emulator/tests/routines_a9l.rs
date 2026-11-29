@@ -46,14 +46,12 @@ fn city_drive() {
     run_builtin("city-drive.routine");
 }
 #[test]
-/// Named (RUTH R11, r11-plant-physics.md section 7): L23 fails, lambda 0.945 against the
-/// routine's 0.95. The check comes 58 s after the start, before A9L closes its loop (Atmr1 60 s,
-/// hot band), so it reads A9L's open-loop mixture at that cruise, Lambse 0.94. Before, the same
-/// check read 0.950 at 57.2 s, on the bound itself; with the 5.0's own friction the car reaches
-/// 62 mph 1.1 s later and cruises a little heavier. The routine's `wait 30` is not a wait for the
-/// closed loop; the routine is not changed here.
+/// Every check passes. The lambda check waits for the closed loop and for the module to ask for
+/// stoichiometric (`wait until closed-loop`, `wait until lambse >= 0.99`, since RUTH R11's merge):
+/// after the 30 s cruise A9L closes its loop at 60 s (Atmr1, hot band), and read before that, as
+/// the fixed wait did, the check read its open-loop mixture at that cruise, Lambse 0.94.
 fn highway() {
-    run_builtin_failing("highway.routine", &[23]);
+    run_builtin("highway.routine");
 }
 #[test]
 fn wot_pull() {

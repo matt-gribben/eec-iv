@@ -784,13 +784,14 @@ fn routines_anti_edis_los() {
 /// ANTI now starts at every temperature run, −30 °C to 90 °C (the step's start sweep).
 #[test]
 ///
-/// Named (RUTH R11, r11-plant-physics.md section 3): L16 fails, lambda 0.94. The coolant now
+/// Named (RUTH R11, r11-plant-physics.md section 3): L16 fails, lambda 0.90. The coolant now
 /// reaches 80 degC at about 115 s (the engine's own heat balance and thermal lump; 259 s before),
 /// ahead of ANTI's loop, which closes at about 210 s after the start whatever the coolant
-/// (as [`routines_anti_cold_start_key`] found). So L14 now waits for the loop and L16 reads 3 s
-/// after it closes: the mixture is 0.90 at that instant, 0.94 at 3 s and 0.99 at 6 s (runs).
-/// Before, the loop had been closed for 50 s when L14 was reached. The routine's 3 s is short for
-/// ANTI's loop; the routine is not changed here.
+/// (as [`routines_anti_cold_start_key`] found). So L14 now waits for the loop, and L15 (since
+/// RUTH R11's merge `wait until lambse >= 0.99`, the module asking for stoichiometric, in place of
+/// a fixed `wait 3`) passes at once: ANTI asks for 1.0 as its loop closes, while the engine still
+/// runs at 0.90 from the cold enrichment and comes in to 0.94 at 3 s and 0.99 at 6 s (runs). The
+/// miss is how long ANTI's loop takes to pull the delivered mixture in, which the check shows.
 fn routines_anti_cold_start() {
     routine_on_anti("cold-start.routine", 4, &[16]);
 }
