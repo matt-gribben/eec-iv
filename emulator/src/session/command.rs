@@ -259,6 +259,21 @@ pub enum Command {
     /// Keep the last writer of every byte below 0x2000 from the next run on (`on`), or stop
     /// keeping it (the record is dropped). It is kept anyway while a watchpoint is set.
     TrackWrites { on: bool },
+    /// Count data reads per location from the next run on (`on`: read heat, HX2), or stop (the
+    /// counts are dropped). Instruction fetches are not counted.
+    TrackReads { on: bool },
+    /// The region map (HX1): the regions overlapping `lo..=hi` (one bank on an 8065).
+    Regions { lo: Addr, hi: Addr },
+    /// The data inspector: the byte at `addr` in every reading, its region, the instruction
+    /// starting there, the bookmarks holding it, its last writer and its read count.
+    Inspect { addr: Addr },
+    /// Adds (or replaces) a bookmark in the strategy's notes; `this_calibration` ties it to the
+    /// loaded image's calibration.
+    Bookmark { id: Option<String>, name: String, addr: Addr, len: u16, comment: String, color: Option<String>, this_calibration: bool },
+    Unbookmark { id: String },
+    Bookmarks,
+    /// The strategy's notes file as text; with `text`, replaces the notes with it.
+    Notes { text: Option<String> },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -384,6 +399,7 @@ impl Command {
             | Command::Lookups
             | Command::Definition
             | Command::Program
+            | Command::Bookmarks
             | Command::Functions
             | Command::RamVars
             | Command::CalReads
@@ -676,7 +692,35 @@ impl Command {
                     put("last", (*n).into());
                 }
             }
-            Command::TrackWrites { on } => put("on", (*on).into()),
+            Command::TrackWrites { on } | Command::TrackReads { on } => put("on", (*on).into()),
+            Command::Regions { lo, hi } => {
+                put("lo", lo.to_string().into());
+                put("hi", hi.to_string().into());
+            }
+            Command::Inspect { addr } => put("addr", addr.to_string().into()),
+            Command::Bookmark { id, name, addr, len, comment, color, this_calibration } => {
+                if let Some(i) = id {
+                    put("id", i.clone().into());
+                }
+                put("name", name.clone().into());
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+                if !comment.is_empty() {
+                    put("comment", comment.clone().into());
+                }
+                if let Some(c) = color {
+                    put("color", c.clone().into());
+                }
+                if *this_calibration {
+                    put("this_calibration", true.into());
+                }
+            }
+            Command::Unbookmark { id } => put("id", id.clone().into()),
+            Command::Notes { text } => {
+                if let Some(t) = text {
+                    put("text", t.clone().into());
+                }
+            }
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -696,6 +740,9 @@ impl Command {
     pub fn changes_state(&self) -> bool {
         match self {
             Command::Engine(s) => *s != EngineSettings::default(),
+            Command::Notes { text } => text.is_some(),
+            Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
+            Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
             | Command::Inputs
             | Command::Outputs { .. }
@@ -769,6 +816,7 @@ impl Command {
             | Command::StepOut { .. }
             | Command::RunTo { .. }
             | Command::TrackWrites { .. }
+            | Command::TrackReads { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -866,6 +914,13 @@ impl Command {
             Command::LastWriter { .. } => "last_writer",
             Command::DebugLog { .. } => "debug_log",
             Command::TrackWrites { .. } => "track_writes",
+            Command::TrackReads { .. } => "track_reads",
+            Command::Regions { .. } => "regions",
+            Command::Inspect { .. } => "inspect",
+            Command::Bookmark { .. } => "bookmark",
+            Command::Unbookmark { .. } => "unbookmark",
+            Command::Bookmarks => "bookmarks",
+            Command::Notes { .. } => "notes",
             Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",

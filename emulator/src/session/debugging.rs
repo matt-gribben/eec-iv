@@ -39,14 +39,13 @@ impl Session {
     pub fn advance_debug<H: StepHook>(&mut self, limit: RunLimit, hook: H, by_instructions: bool) -> (RunTotals, Option<Stop>) {
         let banked = self.banked();
         let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return (RunTotals::default(), None) };
-        if self.debug.wants_tap() || st.cpu.bus.tap.is_some() {
-            self.debug.install(&mut st.cpu);
-        }
+        tap_in(&mut self.debug, &mut st.cpu, &mut self.read_heat);
         let sto_line = image.sto_line();
         let mut dh = DebugHook::new(&mut self.debug, image.ledger.as_deref(), hook, banked, by_instructions);
         let mut counting = Counting { inner: &mut dh, executed: &mut self.executed };
         let t = st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, &mut counting);
         let stop = dh.stop.take();
+        tap_out(&mut self.debug, &mut st.cpu, &mut self.read_heat);
         (t, stop)
     }
 
@@ -388,12 +387,61 @@ impl Session {
     pub(super) fn track_writes(&mut self, on: bool) -> Response {
         self.debug.track_writes = on;
         if !on {
-            self.st_mut().cpu.bus.tap = None;
+            let cpu = &mut self.st_mut().cpu;
+            cpu.bus.tap = None;
+            cpu.bus.sync_tap();
             // The watch ranges go to the next run's tap.
             self.debug.tap_dropped();
         }
         Ok(map([("on", on.into())]))
     }
+
+    pub(super) fn track_reads(&mut self, on: bool) -> Response {
+        self.read_heat = match (on, self.read_heat.take()) {
+            (true, Some(h)) => Some(h),
+            (true, None) => Some(heat_counts(self.banked())),
+            (false, _) => None,
+        };
+        Ok(map([("on", on.into())]))
+    }
+
+    /// The read-heat counts (`None` while `track_reads` is off), by tap location.
+    pub fn read_heat(&self) -> Option<&[u32]> {
+        self.read_heat.as_deref()
+    }
+}
+
+/// Zeroed read-heat counts for an image: one per location of the tap's space on an 8065 (16 banks
+/// of 64 KB), one per address on an 8061.
+pub(super) fn heat_counts(banked: bool) -> Box<[u32]> {
+    vec![0u32; if banked { crate::debug::TAP_SPACE } else { 0x10000 }].into_boxed_slice()
+}
+
+/// Before a run: the debugger's tap when it wants one (or the machine has one), and the read-heat
+/// counts lent to the tap. The bus's tap flags follow.
+pub(super) fn tap_in(debug: &mut Debugger, cpu: &mut Cpu, heat: &mut Option<Box<[u32]>>) {
+    if debug.wants_tap() || cpu.bus.tap.is_some() {
+        debug.install(cpu);
+    }
+    if let Some(h) = heat.take() {
+        cpu.bus.tap.get_or_insert_with(|| Box::new(debug::Tap::bare())).heat = Some(h);
+    }
+    cpu.bus.sync_tap();
+}
+
+/// After a run: the read-heat counts come back from the tap, and a tap left with nothing to do
+/// comes off the machine (so the next run pays nothing for it).
+pub(super) fn tap_out(debug: &mut Debugger, cpu: &mut Cpu, heat: &mut Option<Box<[u32]>>) {
+    if let Some(t) = cpu.bus.tap.as_deref_mut() {
+        if let Some(h) = t.heat.take() {
+            *heat = Some(h);
+        }
+        if !t.wants_reads() && !t.wants_writes() {
+            cpu.bus.tap = None;
+            debug.tap_dropped();
+        }
+    }
+    cpu.bus.sync_tap();
 }
 
 /// A stop as the protocol gives it.

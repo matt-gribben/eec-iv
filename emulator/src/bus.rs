@@ -45,6 +45,11 @@ pub struct Bus {
     /// The debugger's hook on data accesses (`crate::debug`): the last writer of each byte below
     /// 0x2000 and the accesses to watched ranges. `None` costs one branch per access.
     pub tap: Option<Box<crate::debug::Tap>>,
+    /// The tap wants data reads, and writes ([`Bus::sync_tap`]): what the hot paths test, so a
+    /// tap that keeps only last writers never sees a read, and one that counts only reads never
+    /// sees a write.
+    pub tap_reads: bool,
+    pub tap_writes: bool,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -70,6 +75,8 @@ impl Bus {
             image: None,
             x65: None,
             tap: None,
+            tap_reads: false,
+            tap_writes: false,
         }
     }
 
@@ -204,10 +211,16 @@ impl Bus {
         Ok(())
     }
 
+    /// Brings [`Bus::tap_reads`] and [`Bus::tap_writes`] up to date with the tap. Call after
+    /// installing, removing or changing it.
+    pub fn sync_tap(&mut self) {
+        (self.tap_reads, self.tap_writes) = self.tap.as_deref().map_or((false, false), |t| (t.wants_reads(), t.wants_writes()));
+    }
+
     #[inline]
     pub fn read8(&mut self, addr: u16) -> u8 {
         let v = self.read8_untapped(addr);
-        if self.tap.is_some() {
+        if self.tap_reads {
             self.tap_read(None, addr, v);
         }
         v
@@ -215,8 +228,7 @@ impl Bus {
 
     /// Tells the debugger's tap which instruction is executing, and in which fetch bank
     /// (`Cpu::step`; an interrupt entry gives the vector's cell).
-    #[cold]
-    #[inline(never)]
+    #[inline(always)]
     pub fn set_tap_pc(&mut self, bank: u8, pc: u16) {
         if let Some(t) = self.tap.as_deref_mut() {
             t.pc = pc;
@@ -240,7 +252,9 @@ impl Bus {
     #[inline(never)]
     pub(crate) fn tap_write(&mut self, bank: Option<u8>, addr: u16, v: u8) {
         let Some(t) = self.tap.as_deref() else { return };
-        let old = if t.watching() {
+        // The byte a write replaces is read only for a watched location (a change watch needs it,
+        // and a hit records it).
+        let old = if t.write_watched(bank, addr) {
             match bank {
                 Some(b) => self.peek65(b, addr),
                 None if self.x65.is_some() => self.peek65(crate::image::BOOT_BANK, addr),
@@ -356,7 +370,7 @@ impl Bus {
 
     #[inline]
     pub fn write8(&mut self, addr: u16, v: u8) {
-        if self.tap.is_some() {
+        if self.tap_writes {
             self.tap_write(None, addr, v);
         }
         match addr {

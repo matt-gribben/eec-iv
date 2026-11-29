@@ -124,18 +124,66 @@ pub struct Writer {
     pub states: u64,
 }
 
-/// The debugger's hook on the bus (see the module docs).
+/// The size of the tap's location space: [`crate::program::Loc`] (16 banks of 64 KB on an 8065;
+/// an 8061 uses the first 64 KB).
+pub const TAP_SPACE: usize = 0x10_0000;
+
+/// A data access's location key: the address below 0x2000 and on an 8061 (`bank` is `None`),
+/// else (bank, address) as a program-database location ([`crate::program::Loc`]).
+#[inline(always)]
+pub fn tap_key(bank: Option<u8>, addr: u16) -> usize {
+    match bank {
+        Some(b) => ((b as usize & 15) << 16) | addr as usize,
+        None => addr as usize,
+    }
+}
+
+/// One bit per location of [`TAP_SPACE`]: a watch filter the tap tests in O(1) before it looks
+/// at any range.
+#[derive(Clone)]
+struct Bitmap(Box<[u64]>);
+
+impl Bitmap {
+    fn new() -> Bitmap {
+        Bitmap(vec![0u64; TAP_SPACE / 64].into_boxed_slice())
+    }
+
+    #[inline(always)]
+    fn get(&self, k: usize) -> bool {
+        self.0[k >> 6] >> (k & 63) & 1 != 0
+    }
+
+    fn set_range(&mut self, lo: usize, hi: usize) {
+        for k in lo..=hi {
+            self.0[k >> 6] |= 1 << (k & 63);
+        }
+    }
+}
+
+/// The debugger's hook on the bus (see the module docs). Each part works only when it is on, so a
+/// tap that only counts reads does a single increment per read:
+/// - **last writers** (`track_writes`, or any watchpoint): one store per write below 0x2000;
+/// - **watch ranges**: a bit per location for reads and one for writes; the exact range test,
+///   the read of the byte a write replaces and the hit record happen only on a bit that is set;
+/// - **read heat** (`track_reads`, HX2): one count per data read, per location.
 #[derive(Clone)]
 pub struct Tap {
     /// The instruction now executing, and its fetch bank (set by `Cpu::step`).
     pub pc: u16,
     pub bank: u8,
     /// Per address below [`TAP_RANGE`]: the last writer, `states == NEVER` before any write.
+    /// Empty while last writers are not kept.
     writers: Box<[Writer]>,
     ranges: Vec<WatchRange>,
-    reads: bool,
+    /// Watched locations, for reads and for writes (a write or a change); `None` with no range.
+    watch_reads: Option<Bitmap>,
+    watch_writes: Option<Bitmap>,
     /// Accesses to watched ranges since the debugger last collected them.
     pub hits: Vec<Access>,
+    /// Data reads per location of [`TAP_SPACE`] ([`tap_key`]) while read heat is on (HX2). The
+    /// session lends its counts to the tap for a run and takes them back after, so they are not
+    /// machine state (a restore does not take back what was read).
+    pub heat: Option<Box<[u32]>>,
 }
 
 const NEVER: u64 = u64::MAX;
@@ -147,14 +195,50 @@ impl Default for Tap {
 }
 
 impl Tap {
+    /// A tap that keeps the last writers (the debugger's).
     pub fn new() -> Tap {
-        let none = Writer { by: CodeAt::new(PLAIN_BANK, 0), states: NEVER };
-        Tap { pc: 0, bank: PLAIN_BANK, writers: vec![none; TAP_RANGE].into_boxed_slice(), ranges: Vec::new(), reads: false, hits: Vec::new() }
+        let mut t = Tap::bare();
+        t.keep_writers(true);
+        t
+    }
+
+    /// A tap that does nothing until a part is turned on (read heat alone uses this).
+    pub fn bare() -> Tap {
+        Tap { pc: 0, bank: PLAIN_BANK, writers: Box::new([]), ranges: Vec::new(), watch_reads: None, watch_writes: None, hits: Vec::new(), heat: None }
+    }
+
+    /// Keeps (or stops keeping) the last writer of every byte below [`TAP_RANGE`]. Turning it on
+    /// when it is on keeps what was recorded.
+    pub fn keep_writers(&mut self, on: bool) {
+        match (on, self.writers.is_empty()) {
+            (true, true) => self.writers = vec![Writer { by: CodeAt::new(PLAIN_BANK, 0), states: NEVER }; TAP_RANGE].into_boxed_slice(),
+            (false, false) => self.writers = Box::new([]),
+            _ => {}
+        }
+    }
+
+    pub fn keeps_writers(&self) -> bool {
+        !self.writers.is_empty()
     }
 
     /// Sets the watched ranges (replacing any).
     pub fn set_ranges(&mut self, ranges: Vec<WatchRange>) {
-        self.reads = ranges.iter().any(|r| r.read);
+        let mut reads = Bitmap::new();
+        let mut writes = Bitmap::new();
+        let (mut any_read, mut any_write) = (false, false);
+        for r in &ranges {
+            let (lo, hi) = (tap_key(r.bank, r.lo), tap_key(r.bank, r.hi));
+            if r.read {
+                reads.set_range(lo, hi);
+                any_read = true;
+            }
+            if r.write || r.change {
+                writes.set_range(lo, hi);
+                any_write = true;
+            }
+        }
+        self.watch_reads = any_read.then_some(reads);
+        self.watch_writes = any_write.then_some(writes);
         self.ranges = ranges;
         self.hits.clear();
     }
@@ -163,32 +247,55 @@ impl Tap {
         &self.ranges
     }
 
-    /// Whether any range is watched (writes then need the byte they replace).
+    /// Whether data reads need the tap (read heat, or a read watch).
+    pub fn wants_reads(&self) -> bool {
+        self.heat.is_some() || self.watch_reads.is_some()
+    }
+
+    /// Whether writes need the tap (last writers, or a write watch).
+    pub fn wants_writes(&self) -> bool {
+        self.keeps_writers() || self.watch_writes.is_some()
+    }
+
+    /// Whether any range is watched.
     #[inline]
     pub fn watching(&self) -> bool {
         !self.ranges.is_empty()
     }
 
-    #[inline]
+    /// Whether a write to (bank, `addr`) is watched (so the byte it replaces is needed).
+    #[inline(always)]
+    pub fn write_watched(&self, bank: Option<u8>, addr: u16) -> bool {
+        self.watch_writes.as_ref().is_some_and(|m| m.get(tap_key(bank, addr)))
+    }
+
+    #[inline(always)]
     pub fn on_write(&mut self, bank: Option<u8>, addr: u16, old: u8, new: u8, states: u64) {
         if bank.is_none() {
             if let Some(w) = self.writers.get_mut(addr as usize) {
                 *w = Writer { by: CodeAt::new(self.bank, self.pc), states };
             }
         }
-        if !self.ranges.is_empty() {
+        if self.write_watched(bank, addr) {
             self.check(bank, addr, true, old, new);
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn on_read(&mut self, bank: Option<u8>, addr: u16, value: u8) {
-        if self.reads {
+        let k = tap_key(bank, addr);
+        if let Some(h) = self.heat.as_deref_mut() {
+            if let Some(c) = h.get_mut(k) {
+                *c = c.saturating_add(1);
+            }
+        }
+        if self.watch_reads.as_ref().is_some_and(|m| m.get(k)) {
             self.check(bank, addr, false, value, value);
         }
     }
 
     #[cold]
+    #[inline(never)]
     fn check(&mut self, bank: Option<u8>, addr: u16, write: bool, old: u8, new: u8) {
         let hit = self.ranges.iter().any(|r| r.bank == bank && addr >= r.lo && addr <= r.hi && if write { r.write || (r.change && old != new) } else { r.read });
         if hit && self.hits.len() < MAX_HITS {
@@ -196,8 +303,8 @@ impl Tap {
         }
     }
 
-    /// The last write to `addr`. `None` if nothing wrote it since the tap was installed, or the
-    /// address is at or above [`TAP_RANGE`].
+    /// The last write to `addr`. `None` if nothing wrote it since the tap began keeping writers,
+    /// or the address is at or above [`TAP_RANGE`].
     pub fn last_writer(&self, addr: u16) -> Option<Writer> {
         self.writers.get(addr as usize).filter(|w| w.states != NEVER).copied()
     }
@@ -1135,12 +1242,18 @@ impl Debugger {
     /// changed (or the tap is new). Call before every run that [`Debugger::wants_tap`].
     pub fn install(&mut self, cpu: &mut Cpu) {
         let fresh = cpu.bus.tap.is_none();
-        let tap = cpu.bus.tap.get_or_insert_with(|| Box::new(Tap::new()));
+        let tap = cpu.bus.tap.get_or_insert_with(|| Box::new(Tap::bare()));
+        // A tap read heat put on keeps no writers until the debugger wants them; once kept, the
+        // record stays until `track_writes` goes off.
+        if self.wants_tap() {
+            tap.keep_writers(true);
+        }
         if fresh || self.dirty {
             let ranges = if self.break_on.watchpoints { self.watchpoints.iter().map(|w| w.on.range(w.bank, w.lo, w.hi)).collect() } else { Vec::new() };
             tap.set_ranges(ranges);
             self.dirty = false;
         }
+        cpu.bus.sync_tap();
     }
 
     /// Whether anything besides the CPU events (illegal opcode, watchdog) can stop a run: the
@@ -1195,8 +1308,19 @@ impl Debugger {
         self.skip_at = None;
     }
 
-    /// Before the instruction at `at` executes. `first`: the run's first instruction.
+    /// Before the instruction at `at` executes. `first`: the run's first instruction. The common
+    /// case (not the first instruction, no goal, no breakpoint bit at `at`) is one bit test.
+    #[inline(always)]
     pub fn before(&mut self, cpu: &Cpu, at: CodeAt, first: bool, banked: bool, ledger: Option<&StrategyLedger>) -> Option<Stop> {
+        if !first && self.goal == Goal::None && !(self.break_on.breakpoints && self.breakpoints.contains_at(at.bank, at.addr)) {
+            return None;
+        }
+        self.before_slow(cpu, at, first, banked, ledger)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn before_slow(&mut self, cpu: &Cpu, at: CodeAt, first: bool, banked: bool, ledger: Option<&StrategyLedger>) -> Option<Stop> {
         if first {
             if let Some(s) = self.skip_at.take() {
                 if s == at {
@@ -1252,8 +1376,19 @@ impl Debugger {
     }
 
     /// After the instruction at `at` executed and returned `event`. `returned`: it was a return
-    /// ([`is_return`], read before it executed).
+    /// ([`is_return`], read before it executed). The common case (no watch hit, no CPU event, no
+    /// return under a step goal) returns at once.
+    #[inline(always)]
     pub fn after(&mut self, cpu: &mut Cpu, at: CodeAt, returned: bool, event: &Event, banked: bool, ledger: Option<&StrategyLedger>) -> Option<Stop> {
+        if matches!(event, Event::None) && !returned && cpu.bus.tap.as_deref().is_none_or(|t| t.hits.is_empty()) {
+            return None;
+        }
+        self.after_slow(cpu, at, returned, event, banked, ledger)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn after_slow(&mut self, cpu: &mut Cpu, at: CodeAt, returned: bool, event: &Event, banked: bool, ledger: Option<&StrategyLedger>) -> Option<Stop> {
         // Watch hits first: they belong to the instruction just executed.
         let hits = match cpu.bus.tap.as_deref_mut() {
             Some(t) if !t.hits.is_empty() => std::mem::take(&mut t.hits),
@@ -1399,6 +1534,7 @@ impl<H: StepHook> StepHook for DebugHook<'_, H> {
         self.inner.exec(cpu);
     }
 
+    #[inline]
     fn event(&mut self, cpu: &mut Cpu, event: &Event, pc: u16) -> bool {
         if self.inner.event(cpu, event, pc) {
             return true;

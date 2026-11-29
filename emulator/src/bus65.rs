@@ -1539,7 +1539,7 @@ impl Bus {
     #[inline]
     pub fn read65(&mut self, addr: u16, space: Space) -> u8 {
         let v = self.read65_untapped(addr, space);
-        if self.tap.is_some() && space != Space::Fetch {
+        if self.tap_reads && space != Space::Fetch {
             let bank = (addr >= 0x2000).then(|| self.x65().bank_for(space));
             self.tap_read(bank, addr, v);
         }
@@ -1653,7 +1653,7 @@ impl Bus {
     /// holds ([`BANK1_RAM`]); a device window counts its writes and drops them (DUCE and HLOS
     /// keep theirs until V2g).
     pub fn write65(&mut self, addr: u16, v: u8, space: Space) {
-        if self.tap.is_some() {
+        if self.tap_writes {
             let bank = (addr >= 0x2000).then(|| self.x65().bank_for(space));
             self.tap_write(bank, addr, v);
         }

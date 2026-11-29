@@ -239,6 +239,13 @@ fn every_command_round_trips_through_json() {
             C::LastWriter { .. } => "last_writer",
             C::DebugLog { .. } => "debug_log",
             C::TrackWrites { .. } => "track_writes",
+            C::TrackReads { .. } => "track_reads",
+            C::Regions { .. } => "regions",
+            C::Inspect { .. } => "inspect",
+            C::Bookmark { .. } => "bookmark",
+            C::Unbookmark { .. } => "unbookmark",
+            C::Bookmarks => "bookmarks",
+            C::Notes { .. } => "notes",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -375,6 +382,15 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"last_writer","addr":"0x029A","len":2}),
         json!({"cmd":"debug_log","last":5}),
         json!({"cmd":"track_writes","on":true}),
+        json!({"cmd":"track_reads","on":true}),
+        json!({"cmd":"regions","lo":"0x9574","hi":"0x95FF"}),
+        json!({"cmd":"inspect","addr":"0x9574"}),
+        json!({"cmd":"bookmark","name":"Spark tables","addr":"0x9574","len":160,"comment":"base spark"}),
+        json!({"cmd":"bookmark","id":"cal_a","name":"Calibration A","addr":"0x9574","color":"#3366cc","this_calibration":true}),
+        json!({"cmd":"notes","text":"[bookmark.x]\nname = \"X\"\naddr = \"0x9574\"\n"}),
+        json!({"cmd":"unbookmark","id":"spark_tables"}),
+        json!({"cmd":"bookmarks"}),
+        json!({"cmd":"notes"}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -411,7 +427,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 87, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 94, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

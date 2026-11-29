@@ -72,6 +72,8 @@ use std::path::{Path, PathBuf};
 
 mod inspect;
 mod debugging;
+mod hex;
+pub use hex::region_value;
 mod value;
 pub use value::*;
 mod command;
@@ -388,6 +390,13 @@ pub struct Session {
     /// not machine state, so not part of a snapshot. The machine's tap (last writers) is in its
     /// bus. Every front end runs on this one ([`Session::advance_debug`]).
     debug: crate::debug::Debugger,
+    /// Data reads per location since `track_reads` went on (`None`: off), indexed as the tap's
+    /// locations ([`crate::debug::tap_key`]). Lent to the machine's tap for each run and taken
+    /// back after it, so it is not machine state: a restore does not take back what was read.
+    read_heat: Option<Box<[u32]>>,
+    /// The strategy's notes (bookmarks), fresh at every load; a front end reads and writes their
+    /// file ([`Session::notes_path`]).
+    notes: crate::notes::Notes,
 }
 
 /// A front end's hook with the session's execution count in front of it: every instruction the
@@ -706,6 +715,13 @@ impl Session {
             Command::LastWriter { addr, len } => self.last_writer(addr, len),
             Command::DebugLog { last } => Ok(self.debug_log(last)),
             Command::TrackWrites { on } => self.track_writes(on),
+            Command::TrackReads { on } => self.track_reads(on),
+            Command::Regions { lo, hi } => self.regions_cmd(lo, hi),
+            Command::Inspect { addr } => self.inspect(addr),
+            Command::Bookmark { id, name, addr, len, comment, color, this_calibration } => self.bookmark(id, name, addr, len, comment, color, this_calibration),
+            Command::Unbookmark { id } => self.unbookmark(&id),
+            Command::Bookmarks => self.bookmarks(),
+            Command::Notes { text } => self.notes_cmd(text),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
@@ -977,6 +993,10 @@ impl Session {
         let banked = st.cpu.kind() != crate::cpu::CpuKind::I8061;
         self.loaded = Some(Loaded { image, state: st });
         self.executed = vec![0; if banked { 0x10_0000 } else { 0x10000 }];
+        if self.read_heat.is_some() {
+            self.read_heat = Some(debugging::heat_counts(banked));
+        }
+        self.reset_notes();
         self.pats_route = None;
         self.scan = scan::Scan::default();
         self.plant_files = crate::engine::PlantFiles::default();
@@ -1434,9 +1454,12 @@ impl Session {
     /// ([`Runtime::advance_with`]). Nothing without an image.
     pub fn advance_with<H: StepHook>(&mut self, limit: RunLimit, hook: &mut H) -> RunTotals {
         let Some(Loaded { image, state: st }) = self.loaded.as_mut() else { return RunTotals::default() };
+        debugging::tap_in(&mut self.debug, &mut st.cpu, &mut self.read_heat);
         let sto_line = image.sto_line();
         let mut counting = Counting { inner: hook, executed: &mut self.executed };
-        st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, &mut counting)
+        let t = st.advance_with(sto_line, image.phase_profile.as_ref().ok(), limit, &mut counting);
+        debugging::tap_out(&mut self.debug, &mut st.cpu, &mut self.read_heat);
+        t
     }
 
     /// The machine state a routine's grid counts ([`RoutineClock`]): the peripherals' clock.

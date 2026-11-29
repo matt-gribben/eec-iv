@@ -98,6 +98,9 @@ pub struct TableSite65 {
     pub base: (u8, u16),
     /// The entries accepted, in the site's own code bank (the `ret` returns into it).
     pub entries: Vec<(u8, u16)>,
+    /// The cells (in `base`'s bank) that held an accepted entry, ascending; a cell later covered
+    /// by reached code is dropped.
+    pub cells: Vec<u16>,
 }
 
 impl Walk65 {
@@ -450,6 +453,7 @@ impl<'a> Walker<'a> {
                 continue;
             }
             let mut entries = Vec::new();
+            let mut cells = Vec::new();
             let mut misses = 0;
             for i in 0..MAX_TABLE as u32 {
                 let cell = base as u32 + 2 * i;
@@ -480,6 +484,7 @@ impl<'a> Walker<'a> {
                 };
                 if ok {
                     entries.push(k);
+                    cells.push(cell as u16);
                     misses = 0;
                 } else {
                     misses += 1;
@@ -490,7 +495,7 @@ impl<'a> Walker<'a> {
             }
             entries.sort_unstable();
             entries.dedup();
-            self.table_sites.push(TableSite65 { site: (b, a), base: (tb, base), entries });
+            self.table_sites.push(TableSite65 { site: (b, a), base: (tb, base), entries, cells });
         }
         added
     }
@@ -613,7 +618,16 @@ fn finish(w: Walker, kept: usize, refused: usize) -> Walk65 {
     let mut pushed_entries: Vec<(u8, u16)> = w.pushed_kept.iter().copied().filter(|k| w.starts.contains_key(k)).collect();
     pushed_entries.sort_unstable();
     pushed_entries.dedup();
-    let mut table_sites: Vec<TableSite65> = w.table_sites.into_iter().filter(|t| w.starts.contains_key(&t.site)).collect();
+    let mut table_sites: Vec<TableSite65> = w
+        .table_sites
+        .into_iter()
+        .filter(|t| w.starts.contains_key(&t.site))
+        .map(|mut t| {
+            let tb = t.base.0;
+            t.cells.retain(|&c| !w.owner.contains_key(&(tb, c)) && !w.owner.contains_key(&(tb, c.wrapping_add(1))));
+            t
+        })
+        .collect();
     table_sites.sort_by_key(|t| t.site);
     Walk65 { banks: w.banks, starts: w.starts, program, arg_sites, illegal_stops: w.illegal, pushed_kept: kept, pushed_refused: refused, abandoning, pushed_entries, table_sites }
 }

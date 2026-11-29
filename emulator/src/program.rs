@@ -356,6 +356,9 @@ pub struct Program {
     pub roots: Vec<Root>,
     /// An 8065's data bank after start-up (INFERENCE: the sandbox run of the reset path).
     pub data_bank: Option<u8>,
+    /// Jump-table cells that hold the location of reached code (two bytes each, by first byte),
+    /// ascending: the 8061 walk's table cells, or the cells of the 8065 wide walk's tables.
+    pub jump_cells: Vec<Loc>,
     pub blocks: Vec<Block>,
     pub functions: Vec<Function>,
     pub calls: Vec<CallSite>,
@@ -554,6 +557,7 @@ struct Walked {
     tables: Vec<Loc>,
     dispatches: Vec<Dispatch>,
     roots: Vec<Root>,
+    jump_cells: Vec<Loc>,
 }
 
 impl Walked {
@@ -587,6 +591,7 @@ impl Walked {
             tables: map.table_entries.iter().chain(map.table_cells.iter().map(|(_, e)| e)).map(|&a| a as Loc).collect(),
             dispatches: map.table_sites.iter().map(|t| Dispatch { site: t.site as Loc, entries: t.entries.iter().map(|&e| e as Loc).collect() }).collect(),
             roots,
+            jump_cells: map.table_cells.iter().map(|&(c, _)| c as Loc).collect(),
         }
     }
 
@@ -628,6 +633,12 @@ impl Walked {
             tables: w.table_sites.iter().flat_map(|t| t.entries.iter()).map(|&(b, a)| loc_of(Some(b), a)).collect(),
             dispatches: w.table_sites.iter().map(|t| Dispatch { site: loc_of(Some(t.site.0), t.site.1), entries: t.entries.iter().map(|&(b, a)| loc_of(Some(b), a)).collect() }).collect(),
             roots,
+            jump_cells: {
+                let mut c: Vec<Loc> = w.table_sites.iter().flat_map(|t| t.cells.iter().map(move |&a| loc_of(Some(t.base.0), a))).collect();
+                c.sort_unstable();
+                c.dedup();
+                c
+            },
         }
     }
 
@@ -1111,8 +1122,8 @@ impl Program {
             no_context: functions.iter().filter(|f| f.context.is_empty()).count(),
             orphan_blocks: blocks.iter().filter(|b| b.functions.is_empty()).count(),
         };
-        let Walked { banked, instrs, locs, roots, .. } = w;
-        Program { banked, instrs, locs, roots, data_bank, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
+        let Walked { banked, instrs, locs, roots, jump_cells, .. } = w;
+        Program { banked, instrs, locs, roots, data_bank, jump_cells, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
     /// What the instruction `ins` at `at` reads and writes ([`Operands`]).
