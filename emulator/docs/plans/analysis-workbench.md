@@ -19,9 +19,10 @@ On `main`:
   printed `8:0x2000`), and every command takes and gives banked addresses.
   - **Code.** It comes from `identity65::walk_wide`, the banked walk widened by jump tables:
     `push [..]` followed by a `ret`, with the table read in the push's prefix bank or the data
-    bank, and the entries taken as code in the site's bank. Without it RUTH's database held 2,906
-    instructions; its background tasks run from the table at 1:84B2 (8:24F8). With it, it holds
-    35,711 instructions and 1,004 functions.
+    bank, and the entries taken as code in the site's bank. Without the tables RUTH's walk
+    reaches 7,610 instructions (2,906 before the key walk's sandbox fix); its background tasks
+    run from the table at 1:84B2 (8:24F8). With them, the database holds 35,711 instructions and
+    1,004 functions.
   - **The sandbox.** Both walks start their call sandbox as the module runs after start-up:
     memory expansion on, and the data bank the start-up selects
     (`identity65::data_bank_after_start`). The key's walk ran it from a fresh machine until
@@ -38,9 +39,9 @@ On `main`:
     ones. `tests/program_ruth.rs` pins RUTH against the B5 trace: data bank 1, the bases of
     census-method.md, the task table's entries, 1:47CE from 0:8CD0, 1:2362 at 8:EE7B, and 0x15C0
     at 8:EA01 and 8:ECDF.
-  - **Where the walks differ.** On 8 EEC-V images the wide walk drops 1-9 straight-line
-    instructions the key's walk reached by mismeasuring a call's end. No root and no call target
-    is lost.
+  - **Where the walks differ.** Only in the jump tables and what they reach. The database holds
+    every instruction of the key's walk on all 76 EEC-V images and P3M (`tests/program_corpus.rs`).
+    Before the key's sandbox was fixed, 1-9 straight-line instructions on 8 images fell away.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.
