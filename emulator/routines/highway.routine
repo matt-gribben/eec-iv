@@ -21,7 +21,7 @@ wait 30
 expect mph 50..80
 expect not stalled
 wait until closed-loop timeout 60
-wait until lambse >= 0.99 timeout 30  # the loop's own mixture: the module asks for stoichiometric once its switch to closed loop is done
+wait until lambse >= 0.99 timeout 30  # the loop's own mixture: the ECU asks for stoichiometric once its switch to closed loop is done
 expect lambda 0.95..1.05
 throttle 0
 brake 30

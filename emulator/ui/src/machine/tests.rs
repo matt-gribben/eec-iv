@@ -1577,7 +1577,7 @@ fn the_koer_routine_runs_on_any1_in_the_ui() {
     let run = run_routine(&mut m, "koer.routine");
     let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
     assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
-    assert!(run.log.iter().any(|l| l.line == 17 && l.text == "codes pass"), "{:#?}", run.log);
+    assert!(run.log.iter().any(|l| l.line == 22 && l.text == "codes pass"), "{:#?}", run.log);
     assert!(!m.inputs().sti_grounded, "the routine opened STI again");
 }
 

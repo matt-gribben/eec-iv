@@ -12,7 +12,7 @@ expect idle-error -200..400
 wait until ect >= 80 timeout 300  # a guard, not a measure: at 10x, 50 minutes of idling for any engine (a 5.0 warms in about 125 s here, a 2.5 V6 in about 205)
 log thermostat open
 wait until closed-loop timeout 180
-wait until lambse >= 0.99 timeout 30  # the loop's own mixture: the module asks for stoichiometric once its switch to closed loop is done
+wait until lambse >= 0.99 timeout 30  # the loop's own mixture: the ECU asks for stoichiometric once its switch to closed loop is done
 expect lambda 0.95..1.05
 expect idle-error -150..200
 warmup 1
