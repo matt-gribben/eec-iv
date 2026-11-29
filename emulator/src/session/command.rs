@@ -156,6 +156,9 @@ pub enum Command {
     /// The module's recent outputs: the last `last` LSO changes and HSO commands.
     Outputs { last: Option<usize> },
     Plant(PlantKind),
+    /// The engine and vehicle files the engine plant runs the strategy on (their ids; `None`: the
+    /// ledger's link). RUTH on BOB B3.
+    PlantFiles { engine: Option<String>, vehicle: Option<String> },
     /// Change engine controls (and report the engine's state). Needs the engine plant.
     Engine(EngineSettings),
     /// Read bytes; `addr` may name an 8065 bank (`1:0x2132`).
@@ -431,6 +434,14 @@ impl Command {
                 }
             }
             Command::Plant(kind) => put("plant", kind.name().into()),
+            Command::PlantFiles { engine, vehicle } => {
+                if let Some(e) = engine {
+                    put("engine", e.clone().into());
+                }
+                if let Some(v) = vehicle {
+                    put("vehicle", v.clone().into());
+                }
+            }
             Command::Engine(s) => {
                 if let Some(mode) = s.mode {
                     put("mode", mode_name(mode).into());
@@ -588,6 +599,7 @@ impl Command {
             | Command::SetPipRpm { .. }
             | Command::SetHsiWave { .. }
             | Command::Plant(_)
+            | Command::PlantFiles { .. }
             | Command::WriteRam { .. }
             | Command::PokeCal { .. }
             | Command::Remap { .. }
@@ -650,6 +662,7 @@ impl Command {
             Command::Inputs => "inputs",
             Command::Outputs { .. } => "outputs",
             Command::Plant(_) => "plant",
+            Command::PlantFiles { .. } => "plant_files",
             Command::Engine(_) => "engine",
             Command::Read { .. } => "read",
             Command::ReadWord { .. } => "read_word",

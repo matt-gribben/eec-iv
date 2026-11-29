@@ -371,6 +371,9 @@ pub struct Session {
     /// The scan tool: the link it is plugged into and its job ([`Session::scan_start`]); a load
     /// unplugs it.
     scan: scan::Scan,
+    /// The engine and vehicle files the engine plant runs on in place of the ledger's links
+    /// (`plant_files`, RUTH on BOB B3); a load drops them.
+    plant_files: crate::engine::PlantFiles,
 }
 
 const NO_IMAGE: &str = "no image loaded (send a load command first)";
@@ -604,6 +607,7 @@ impl Session {
             Command::Inputs => Ok(self.inputs()),
             Command::Outputs { last } => self.outputs(last),
             Command::Plant(kind) => self.set_plant(kind),
+            Command::PlantFiles { engine, vehicle } => self.set_plant_files(engine, vehicle),
             Command::Engine(s) => self.engine_cmd(s),
             Command::Read { addr, len } => self.read(addr, len).map_err(String::from),
             Command::Remap { order } => self.patches_lifted(|s| s.remap(order)).map_err(String::from),
@@ -898,6 +902,7 @@ impl Session {
         self.loaded = Some(Loaded { image, state: st });
         self.pats_route = None;
         self.scan = scan::Scan::default();
+        self.plant_files = crate::engine::PlantFiles::default();
         self.lay_pats_route();
         self.snapshots.clear();
         self.restarts += 1;
@@ -1162,6 +1167,31 @@ impl Session {
 
     /// The `set_pats_route` command: the route in place of the ledger's, one its profile has the
     /// data for; `None` is the ledger's again.
+    /// `plant_files`: the engine and vehicle files the engine plant runs this strategy on (`None`:
+    /// the ledger's link), checked by building the plant on them first, so a refusal changes
+    /// nothing. A running engine plant is rebuilt on them at once (the engine stops, as a swap
+    /// does). The reply names the files in use and those on offer.
+    // Gate: CONSUMERS[engine] "session plant_files".
+    fn set_plant_files(&mut self, engine: Option<String>, vehicle: Option<String>) -> Response {
+        let l = self.need(Capability::Engine, "plant_files", "")?;
+        let files = crate::engine::PlantFiles { engine, vehicle };
+        let built = EngineSim::on_files(&l, &files).map_err(|e| format!("plant_files: {e}"))?;
+        self.plant_files = files;
+        if self.st().plant.kind() == PlantKind::Engine {
+            self.set_plant(PlantKind::None)?;
+            self.set_plant(PlantKind::Engine)?;
+        }
+        let (engines, vehicles) = crate::engine::plant_file_ids(&l);
+        let list = |v: Vec<String>| Value::List(v.into_iter().map(Value::from).collect());
+        Ok(map([
+            ("engine", built.cfg.engine_id.clone().into()),
+            ("vehicle", built.cfg.vehicle.as_ref().map(|v| v.id.clone()).into()),
+            ("chosen", (self.plant_files != crate::engine::PlantFiles::default()).into()),
+            ("engines", list(engines)),
+            ("vehicles", list(vehicles)),
+        ]))
+    }
+
     pub(super) fn set_pats_route(&mut self, route: Option<crate::ledger::PatsRoute>) -> Response {
         use crate::ledger::PatsRoute;
         let p = self.pats_profile().ok_or("No immobiliser profile for this strategy")?;
@@ -1518,9 +1548,7 @@ impl Session {
         // before the old plant leaves, so a refusal changes nothing.
         let engine = match (kind, &ledger) {
             (PlantKind::Engine, Some(l)) if self.st().plant.kind() != kind => {
-                crate::engine::plant_def_for(l).map_err(|e| format!("plant engine: {e}"))?;
-                crate::engine::vehicle_def_for(l).map_err(|e| format!("plant engine: the vehicle: {e}"))?;
-                EngineSim::for_ledger(l)
+                Some(EngineSim::on_files(l, &self.plant_files).map_err(|e| format!("plant engine: {e}"))?)
             }
             _ => None,
         };

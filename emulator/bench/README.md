@@ -254,6 +254,17 @@ A patched A9L (A9L2) is reported as related and gets none of the GUFB ledger's p
 {"cmd":"plant","plant":"engine"}
 {"ok":false,"cmd":"plant","error":"plant engine needs an engine profile, and this image's strategy is not GUFB (A9L) (nearest verified: GUFB (v3-2c550ab8f545f046), 49 instructions changed (12 only in a constant), 134 added, 12 missing; similarity 0.978); use set_ad, set_hsi, set_pip_rpm and set_hsi_wave instead"}
 ```
+
+`plant_files` runs the engine plant on an engine and a vehicle file you name (their ids under
+`definitions/engines/` and `definitions/vehicles/`) in place of the ledger's links; a field left out
+is the link. A running engine plant is rebuilt on them (the engine stops, as in a swap). An engine
+with another cylinder count than the strategy's own is refused, and a load drops the choice:
+
+```
+{"cmd":"plant_files","engine":"ford-cosworth-bob-2.9-24v","vehicle":"ford-scorpio-24v-mt75-1995"}
+{"ok":true,"cmd":"plant_files","engine":"ford-cosworth-bob-2.9-24v","vehicle":"ford-scorpio-24v-mt75-1995","chosen":true,"engines":[...],"vehicles":[...]}
+{"cmd":"plant_files"}
+```
 | `plant` | `none`, `bench` or `engine` |
 | `time_s`, `states`, `instructions`, `pc` | emulated time, machine states, instructions run since the machine was built, program counter |
 | `edits` | number of calibration edits |

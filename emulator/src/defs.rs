@@ -1184,6 +1184,9 @@ pub enum EngineFileError {
     Vehicle(DefFileError),
     /// The transmission file the vehicle names (`driveline.transmission`) is not usable.
     Transmission(DefFileError),
+    /// The engine chosen for a strategy has another cylinder count than the engine its ledger
+    /// links: its injectors and ignition would not match the engine (RUTH on BOB B3).
+    Cylinders { engine: String, cylinders: usize, strategy: usize },
 }
 
 impl std::fmt::Display for EngineFileError {
@@ -1195,6 +1198,7 @@ impl std::fmt::Display for EngineFileError {
             EngineFileError::Refused(r) => write!(f, "{r}"),
             EngineFileError::Vehicle(e) => write!(f, "the vehicle: {e}"),
             EngineFileError::Transmission(e) => write!(f, "the vehicle's transmission: {e}"),
+            EngineFileError::Cylinders { engine, cylinders, strategy } => write!(f, "engine {engine} has {cylinders} cylinders; the strategy runs {strategy}"),
         }
     }
 }
@@ -2075,7 +2079,7 @@ impl VehicleDef {
 
 /// Whether `s` can name a definition file: 1 to 64 letters, digits, `-`, `_` and `.`, not
 /// starting with `.`.
-fn is_file_id(s: &str) -> bool {
+pub(crate) fn is_file_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 

@@ -314,6 +314,8 @@ pub struct EngineConfig {
     /// The engine's rated power speed (`ratings.peak_power`'s rpm), rpm; `None` where its file
     /// gives none.
     pub rated_rpm: Option<f64>,
+    /// The engine file the plant runs (its id).
+    pub engine_id: String,
     /// Where the engine's crank wheel has its gap (`plant.crank_gap_btdc`), degrees BTDC; `None`:
     /// where the module's ignition stage expects it.
     pub crank_gap_btdc: Option<f64>,
@@ -422,6 +424,72 @@ pub fn transmission_def_for(l: &StrategyLedger, vehicle: Option<&crate::defs::Ve
     crate::defs::TransmissionDef::find(&near, id).map(|t| Some(std::sync::Arc::new(t)))
 }
 
+/// What the engine plant runs a strategy on (RUTH on BOB B3): the engine and vehicle files named
+/// here (their ids under `definitions/engines/` and `definitions/vehicles/`), or, where one is
+/// `None`, the file the strategy's ledger links. So any strategy runs on any engine and car the
+/// user names, with no name of either in the code.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PlantFiles {
+    pub engine: Option<String>,
+    pub vehicle: Option<String>,
+}
+
+fn near_ledger(l: &StrategyLedger) -> (std::path::PathBuf, std::path::PathBuf) {
+    (std::path::PathBuf::from(&l.source), std::env::current_dir().unwrap_or_default())
+}
+
+/// The engine `files` names for `l` ([`plant_def_for`] where it names none). An engine whose
+/// cylinder count is not the one of the engine the ledger links is refused: the strategy's
+/// injectors and ignition are laid out for its own.
+pub fn plant_def_on(l: &StrategyLedger, files: &PlantFiles) -> Result<std::sync::Arc<PlantDef>, EngineFileError> {
+    let Some(id) = files.engine.as_deref() else { return plant_def_for(l) };
+    let (a, b) = near_ledger(l);
+    if !crate::defs::is_file_id(id) {
+        return Err(EngineFileError::Missing { file: format!("{id}.toml"), near: a });
+    }
+    let d = PlantDef::find(&[a.as_path(), b.as_path()], id)?;
+    let own = plant_def_for(l)?;
+    if own.firing_order.len() != d.firing_order.len() {
+        return Err(EngineFileError::Cylinders { engine: id.to_string(), cylinders: d.firing_order.len(), strategy: own.firing_order.len() });
+    }
+    Ok(std::sync::Arc::new(d))
+}
+
+/// The vehicle `files` names for `l` ([`vehicle_def_for`] where it names none).
+pub fn vehicle_def_on(l: &StrategyLedger, files: &PlantFiles) -> Result<Option<std::sync::Arc<crate::defs::VehicleDef>>, crate::defs::DefFileError> {
+    let Some(id) = files.vehicle.as_deref() else { return vehicle_def_for(l) };
+    let (a, b) = near_ledger(l);
+    if !crate::defs::is_file_id(id) {
+        return Err(crate::defs::DefFileError::Missing { file: format!("vehicles/{id}.toml"), near: a });
+    }
+    crate::defs::VehicleDef::find(&[a.as_path(), b.as_path()], id).map(|v| Some(std::sync::Arc::new(v)))
+}
+
+/// The engine files with a `[plant]` section and the vehicle files the plant can run, by id, from
+/// the definitions folders above `l`'s file and the working folder (the first folder of each kind
+/// found): what a front end offers for [`PlantFiles`].
+pub fn plant_file_ids(l: &StrategyLedger) -> (Vec<String>, Vec<String>) {
+    let (a, b) = near_ledger(l);
+    let near = [a.as_path(), b.as_path()];
+    let dir = |kind: &str| near.iter().flat_map(|n| n.ancestors()).flat_map(|p| [p.join("emulator/definitions").join(kind), p.join("definitions").join(kind)]).find(|p| p.is_dir());
+    let ids = |kind: &str| -> Vec<String> {
+        let Some(d) = dir(kind) else { return Vec::new() };
+        let mut v: Vec<String> = std::fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+            .filter_map(|p| p.file_stem().and_then(|s| s.to_str()).map(str::to_string))
+            .collect();
+        v.sort();
+        v
+    };
+    let engines = ids("engines").into_iter().filter(|id| PlantDef::find(&near, id).is_ok()).collect();
+    let vehicles = ids("vehicles").into_iter().filter(|id| crate::defs::VehicleDef::find(&near, id).is_ok()).collect();
+    (engines, vehicles)
+}
+
 /// The engine a ledger's `[application.*] engine` link names, as the plant runs it: its engine
 /// file's `[geometry]` and `[plant]` ([`PlantDef`]), loaded when the plant is built. The file is
 /// found up the folders from the ledger's own file, then from the working folder. A ledger with
@@ -484,6 +552,7 @@ impl EngineConfig {
             ignition_from_calibration: true,
             max_rpm: k.max_rpm,
             rated_rpm: k.rated_rpm,
+            engine_id: k.id.clone(),
             crank_gap_btdc: k.crank_gap_btdc,
             starter: k.starter,
             cid_rise_deg: k.cid_rise_deg.unwrap_or(CID_RISE_ATDC),
@@ -1653,13 +1722,18 @@ impl EngineSim {
     /// `[plant]` section; `None` otherwise (no link, no plant).
     // Gate: CONSUMERS[engine] "EngineSim::for_ledger".
     pub fn for_ledger(l: &std::sync::Arc<StrategyLedger>) -> Option<EngineSim> {
-        let r = LedgerRef::new(l.clone())?;
-        let k = plant_def_for(l).ok()?;
-        // A vehicle link that does not resolve leaves the strategy without its engine, as a broken
-        // engine link does.
-        let vehicle = vehicle_def_for(l).ok()?;
-        let transmission = transmission_def_for(l, vehicle.as_deref()).ok()?;
-        Some({
+        EngineSim::on_files(l, &PlantFiles::default()).ok()
+    }
+
+    /// The engine for `l` on the engine and vehicle `files` names ([`PlantFiles`]; its ledger's
+    /// links where they name none): why not, where it cannot be built. A vehicle that does not
+    /// resolve leaves the strategy without its engine, as a broken engine file does.
+    pub fn on_files(l: &std::sync::Arc<StrategyLedger>, files: &PlantFiles) -> Result<EngineSim, EngineFileError> {
+        let r = LedgerRef::new(l.clone()).ok_or(EngineFileError::NoLink)?;
+        let k = plant_def_on(l, files)?;
+        let vehicle = vehicle_def_on(l, files).map_err(EngineFileError::Vehicle)?;
+        let transmission = transmission_def_for(l, vehicle.as_deref()).map_err(EngineFileError::Transmission)?;
+        Ok({
             // A pump monitor on an A/D channel the plant drives (VET1's and T4J1's ad4, their
             // EGO2) is the plant's to write, at its own steps (`drive_inputs`): the bench's
             // writes in between would make the line flicker.
