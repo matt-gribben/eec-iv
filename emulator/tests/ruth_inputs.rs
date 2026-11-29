@@ -179,3 +179,72 @@ fn ruth_hot_restart_factor_acts_after_a_heat_soak() {
     let st = s.execute(Command::Engine(Default::default())).unwrap();
     assert_eq!(st.get("stalled").and_then(Value::as_bool), Some(false), "{st:?}");
 }
+
+/// The A/C at a warm idle, as a routine a user runs: the request on, the module switches its
+/// low fan at once and engages the compressor clutch after its 3 s on-delay (1:3816); the
+/// compressor's load (the car file's `[ac]`, 15 N m, a PLACEHOLDER) is met by more idle air, and
+/// the idle stays at the module's own target; the refrigerant's high side rises and, with the
+/// fan running, stays under its switch's closing pressure. Request off: the clutch releases.
+#[test]
+fn ruth_ac_routine_raises_the_idle_air_against_the_compressor() {
+    let Some(mut s) = ruth() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 90\nexpect not ac-clutch\nexpect idle-error -60..60\n", 150.0);
+    let st = |s: &mut Session| s.execute(Command::Engine(Default::default())).unwrap();
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).unwrap();
+    let before = st(&mut s);
+    assert!(num(&before, "ac_head_kpa") > 500.0 && num(&before, "ac_head_kpa") < 650.0, "at rest the high side is at saturation at 20 degC: {before:?}");
+    let r = s
+        .execute(Command::Routine {
+            source: RoutineSource::Text("ac on\nwait until ac-clutch timeout 10\nexpect fan\nwait 20\nexpect ac-clutch\nexpect not stalled\nexpect idle-error -60..60\nexpect not ac-high-pressure\n".into()),
+            max_seconds: Some(60.0),
+        })
+        .unwrap();
+    assert_eq!((r.get("status").and_then(Value::as_str), r.get("failed").and_then(Value::as_i64)), (Some("finished"), Some(0)), "{r:?}");
+    // The routine put the request back when it ended; ask again through the session and read.
+    s.execute(Command::Engine(EngineSettings { ac: Some(true), ..Default::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(15.0))).unwrap();
+    let with = st(&mut s);
+    assert_eq!(with.get("ac_clutch").and_then(Value::as_bool), Some(true), "{with:?}");
+    assert!(num(&with, "airflow_kgh") > num(&before, "airflow_kgh") * 1.3, "idle air {:.1} kg/h, {:.1} with the compressor", num(&before, "airflow_kgh"), num(&with, "airflow_kgh"));
+    assert!(num(&with, "ac_head_kpa") > num(&before, "ac_head_kpa") + 200.0, "the high side rises: {:.0} kPa", num(&with, "ac_head_kpa"));
+    assert_eq!(byte(&s, 0x9E) & 0x04, 0, "R9E bit 2 clear: the clutch commanded");
+    s.execute(Command::Engine(EngineSettings { ac: Some(false), ..Default::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+    let after = st(&mut s);
+    assert_eq!((after.get("ac_clutch").and_then(Value::as_bool), byte(&s, 0x9E) & 0x04), (Some(false), 0x04), "released: {after:?}");
+    no_fault(&mut s, "after the A/C");
+}
+
+/// Steering against a load at idle: the pressure switch closes (R57 bit 4, 8:445F), the pump
+/// loads the engine (the car file's `[steering]`, a PLACEHOLDER) and the idle holds; released,
+/// the flag clears.
+#[test]
+fn ruth_steering_closes_its_pressure_switch_and_loads_the_engine() {
+    let Some(mut s) = ruth() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 90\n", 150.0);
+    assert_eq!(byte(&s, 0x57) & 0x10, 0, "wheels straight");
+    let air = |s: &mut Session| s.execute(Command::Engine(Default::default())).unwrap().get("airflow_kgh").and_then(Value::as_f64).unwrap();
+    let before = air(&mut s);
+    routine(&mut s, "steer on\nwait 10\nexpect not stalled\nexpect idle-error -80..80\n", 30.0);
+    // The routine released the wheel when it ended; steer again through the session and read.
+    s.execute(Command::Engine(EngineSettings { steer: Some(true), ..Default::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(8.0))).unwrap();
+    assert_eq!(byte(&s, 0x57) & 0x10, 0x10, "the steering load flag");
+    let with = air(&mut s);
+    assert!(with > before * 1.1, "idle air {before:.1} kg/h, {with:.1} steering");
+    s.execute(Command::Engine(EngineSettings { steer: Some(false), ..Default::default() })).unwrap();
+    s.execute(Command::Run(RunLength::Seconds(3.0))).unwrap();
+    assert_eq!(byte(&s, 0x57) & 0x10, 0, "released");
+    no_fault(&mut s, "after steering");
+}
+
+/// The runners are the engine's: on the Duratec file they move over its travel time after the
+/// module's output and report their position, which the routine signal `runner` reads.
+#[test]
+fn ruth_runners_move_over_their_travel_time() {
+    let Some(mut s) = ruth() else { return };
+    routine(&mut s, "ambient 20\nwarmup 1\nengine-temp 88\nhold 1500\nrollers 60\nstart\nwait 3\nthrottle 20\nwait 10\nexpect runner 0..0\n", 60.0);
+    routine(&mut s, "hold 4500\nthrottle 100\nwait until runner > 0 timeout 10\nwait 0.2\nexpect runner 0.1..0.9\nwait 1\nexpect runner 1..1\n", 60.0);
+    assert_eq!((byte(&s, 0x9C) & 0x08, runner_pin_high(&s)), (0x08, Some(false)));
+    no_fault(&mut s, "after the runners moved");
+}

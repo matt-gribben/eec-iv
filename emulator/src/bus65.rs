@@ -1769,3 +1769,81 @@ fn lsi_index(a: u8) -> usize {
         _ => 3,
     }
 }
+
+#[cfg(test)]
+mod expander_tests {
+    use super::*;
+
+    fn spec() -> ExpanderSpec {
+        ExpanderSpec::parse(&["registers 0x6F 0x6D", "inputs 0xE4", "soak_timer 0xE5 rate 43 unit_s 60"]).unwrap()
+    }
+
+    #[test]
+    fn expander_entries_parse_and_refuse() {
+        let s = spec();
+        assert_eq!((s.registers.clone(), s.inputs), (vec![0x6F, 0x6D], Some(0xE4)));
+        assert_eq!(s.soak_timer, Some(SoakTimerSpec { command: 0xE5, rate: 43, unit_s: 60 }));
+        assert!(ExpanderSpec::default().is_empty() && !s.is_empty());
+        for bad in [
+            vec!["registers"],
+            vec!["registers 0xED"],
+            vec!["registers 0x41"],
+            vec!["registers 0x6D 0x6D"],
+            vec!["registers 0x6D", "registers 0x6F"],
+            vec!["inputs 0x44"],
+            vec!["inputs 0xE4", "soak_timer 0xE4 rate 43 unit_s 60"],
+            vec!["inputs 0xED", "registers 0x6D"],
+            vec!["soak_timer 0xE5 rate 128 unit_s 60"],
+            vec!["soak_timer 0xE5 rate 43 unit_s 0"],
+            vec!["timer 0xE5"],
+        ] {
+            assert!(ExpanderSpec::parse(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// A register file keeps the word written with a strobe and returns it on a read; a read's
+    /// own bit-7 drop, with no word written, stores nothing; a reset empties it.
+    #[test]
+    fn a_register_file_keeps_what_the_strobe_wrote() {
+        let mut d = ExpanderDevices::new(spec());
+        let mut lso = [0u8; 4];
+        let mut write = |d: &mut ExpanderDevices, i: usize, v: u8| {
+            d.write(i, v, lso);
+            lso[i] = v;
+            lso
+        };
+        // Write 0x031D to (0x6D, 3): command with bit 7, sub-address, C, B, then the strobe.
+        for (i, v) in [(0, 0xED), (3, 3), (2, 0x03), (1, 0x1D), (0, 0x6D)] {
+            write(&mut d, i, v);
+        }
+        let read = |d: &ExpanderDevices, lso: [u8; 4]| d.inputs(lso, [0x6D, 0, 0, lso[3] & 0x7F]);
+        assert_eq!(read(&d, [0x6D, 0x1D, 0x03, 3]), [0x6D, 0x1D, 0x03, 3]);
+        // A read of another sub-address gives 0; the stale C and B are not stored by an
+        // acknowledge that drops bit 7.
+        for (i, v) in [(0, 0xED), (3, 0), (0, 0x6D)] {
+            write(&mut d, i, v);
+        }
+        assert_eq!(read(&d, [0xED, 0x1D, 0x03, 0]), [0x6D, 0, 0, 0]);
+        // A code the machine does not name is left to the loopback's bytes.
+        assert_eq!(d.inputs([0x6A, 9, 9, 3], [0xEA, 7, 8, 3]), [0xEA, 7, 8, 3]);
+        d.reset();
+        assert_eq!(read(&d, [0xED, 0, 0, 3]), [0x6D, 0, 0, 3]);
+    }
+
+    /// The switch inputs ride LSI B for their command only; the engine-off timer answers its
+    /// command with the count and the rate in the layout its strategy assembles.
+    #[test]
+    fn inputs_and_the_soak_timer_answer_their_commands() {
+        let mut d = ExpanderDevices::new(spec());
+        d.inputs = 0x18;
+        assert_eq!(d.inputs([0xE4, 0, 0, 0], [0x64, 0, 0, 0]), [0x64, 0x18, 0, 0]);
+        assert_eq!(d.inputs([0xE6, 0, 0, 0], [0x66, 0, 0, 0]), [0x66, 0, 0, 0]);
+        // Before the first key cycle the timer reads 0.
+        assert_eq!((d.soak_count(), d.inputs([0xE5, 0, 0, 0], [0x65, 0, 0, 0])), (0, [0x65, 43, 0, 0]));
+        // 601 minutes: 0x259 = bit 0 set, bits 1-8 = 0x2C, bits 9-10 = 1.
+        d.off_seconds = Some(601.0 * 60.0 + 59.0);
+        assert_eq!((d.soak_count(), d.inputs([0xE5, 0, 0, 0x7F], [0x65, 0, 0, 0x7F])), (601, [0x65, 0x80 | 43, 0x2C, 1]));
+        d.off_seconds = Some(1e9);
+        assert_eq!(d.soak_count(), SOAK_TIMER_MAX);
+    }
+}

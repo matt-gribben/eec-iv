@@ -31,7 +31,8 @@
 //! until the engine runs, as `start` waits),
 //! `ignition auto|tfi|edis-4|edis-6|edis-8`, `spark-out open|connected` (the module's SPOUT or
 //! SAW wire), `coil A-D open|ok`, `fault wastegate-shut on|off`, `fault map-open on|off`, `fault cam-open on|off`, `fault hlos-writes on|off` (all
-//! seven put back when the routine ends), `wait S`,
+//! seven put back when the routine ends), `ac on|off` (the driver's air-conditioning request) and
+//! `steer on|off` (the driver steers against a load), both put back when the routine ends, `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -158,6 +159,13 @@ pub enum Signal {
     Starter,
     Atmr1,
     Ve,
+    /// The A/C compressor's clutch engaged and turning, the refrigerant's high-pressure switch
+    /// closed, a cooling fan the module switches running (flags), and the intake runners'
+    /// position, 0 at rest to 1 moved.
+    AcClutch,
+    AcHighPressure,
+    Fan,
+    Runner,
     /// The strategy's desired idle speed (rpm, `[readings] idle_rpm`); the engine's speed less it;
     /// the module's speed less the engine's; the engine's speed as a percentage of its rated
     /// power speed (the engine file's `ratings.peak_power` rpm). RUTH R13: a routine's speeds
@@ -172,7 +180,7 @@ pub enum Signal {
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 43] = [
+    const NAMES: [(&'static str, Signal); 47] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -211,6 +219,10 @@ impl Signal {
         ("starter", Signal::Starter),
         ("atmr1", Signal::Atmr1),
         ("ve", Signal::Ve),
+        ("ac-clutch", Signal::AcClutch),
+        ("ac-high-pressure", Signal::AcHighPressure),
+        ("fan", Signal::Fan),
+        ("runner", Signal::Runner),
         ("idle-target", Signal::IdleTarget),
         ("idle-error", Signal::IdleError),
         ("ecu-rpm-error", Signal::EcuRpmError),
@@ -234,7 +246,7 @@ impl Signal {
     fn is_flag(self) -> bool {
         matches!(
             self,
-            Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced | Signal::Powered | Signal::FuelPump | Signal::Starter | Signal::CodesSent
+            Signal::Running | Signal::Stalled | Signal::Cranking | Signal::Synced | Signal::ClosedLoop | Signal::IgnLos | Signal::Msd | Signal::EdisSynced | Signal::Powered | Signal::FuelPump | Signal::Starter | Signal::CodesSent | Signal::AcClutch | Signal::AcHighPressure | Signal::Fan
         )
     }
 }
@@ -366,6 +378,9 @@ pub enum Action {
     MapOpen(bool),
     /// `fault cam-open on|off`: the cam (CID) sensor open, its signal stopped (EEC-V V4c).
     CamOpen(bool),
+    /// `ac on|off`, `steer on|off`: the driver's A/C request and steering.
+    Ac(bool),
+    Steer(bool),
     /// `fault hlos-writes on|off`: the DUCE drops the strategy's HLOS count writes, so it enters
     /// HLOS (EEC-V V4e, D15).
     HlosWrites(bool),
@@ -634,6 +649,16 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Some("open" | "disconnected" | "off") => Action::SparkOut(true),
                 Some("connected" | "on") => Action::SparkOut(false),
                 _ => return Err(err("spark-out: use 'spark-out open' or 'spark-out connected'".into())),
+            },
+            "ac" | "steer" => match words.get(1).copied() {
+                Some(w @ ("on" | "off")) if words.len() == 2 => {
+                    if words[0] == "ac" {
+                        Action::Ac(w == "on")
+                    } else {
+                        Action::Steer(w == "on")
+                    }
+                }
+                _ => return Err(err(format!("{0}: use '{0} on' or '{0} off'", words[0]))),
             },
             "fault" => match (words.get(1).copied(), words.get(2).copied()) {
                 (Some("wastegate-shut"), Some("on")) => Action::WastegateShut(true),
@@ -925,6 +950,8 @@ pub struct RoutineRun {
     /// The ignition fault switches and ignition choice the routine found, if it changed them
     /// (put back when it ends, so a stopped routine does not leave a wire pulled).
     faults_was: Option<Faults>,
+    /// The driver's A/C request and steering as the routine found them, once it changes either.
+    aux_was: Option<(bool, bool)>,
     ignition_was: Option<IgnitionChoice>,
     /// The HLOS write fault before the routine set it (put back when it ends).
     hlos_was: Option<bool>,
@@ -950,6 +977,7 @@ impl RoutineRun {
             starter_held: false,
             warmup_was: None,
             faults_was: None,
+            aux_was: None,
             ignition_was: None,
             hlos_was: None,
             tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
@@ -1003,6 +1031,9 @@ impl RoutineRun {
         }
         if let (Some(rate), Some(e)) = (self.warmup_was.take(), host.engine()) {
             e.ctl.warmup_rate = rate;
+        }
+        if let (Some((ac, steer)), Some(e)) = (self.aux_was.take(), host.engine()) {
+            (e.ctl.ac, e.ctl.steer) = (ac, steer);
         }
         if let (Some(f), Some(e)) = (self.faults_was.take(), host.engine()) {
             e.ctl.faults = f;
@@ -1295,6 +1326,29 @@ impl RoutineRun {
                     e.ctl.faults.wastegate_shut = shut;
                 }
                 note(self, if shut { "wastegate held shut".into() } else { "wastegate free".into() });
+            }
+            &Action::Ac(on) => {
+                if let Some(e) = host.engine() {
+                    // No switch input for the request: the step would do nothing.
+                    if !e.has_ac_switch() {
+                        self.push(t, line, LogKind::Fail, "ac: this strategy has no A/C request input".into());
+                        return false;
+                    }
+                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer));
+                    e.ctl.ac = on;
+                }
+                note(self, if on { "A/C asked for".into() } else { "A/C off".into() });
+            }
+            &Action::Steer(on) => {
+                if let Some(e) = host.engine() {
+                    if !e.has_steering() {
+                        self.push(t, line, LogKind::Fail, "steer: this strategy and car have no power-steering input or load".into());
+                        return false;
+                    }
+                    self.aux_was.get_or_insert((e.ctl.ac, e.ctl.steer));
+                    e.ctl.steer = on;
+                }
+                note(self, if on { "steering against a load".into() } else { "steering released".into() });
             }
             &Action::CamOpen(open) => {
                 if let Some(e) = host.engine() {
@@ -1738,6 +1792,10 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::Isc => e.out.isc_duty * 100.0,
         Signal::Torque => s.torque_nm,
         Signal::Vbat => s.vbat,
+        Signal::AcClutch => flag(s.ac_clutch),
+        Signal::AcHighPressure => flag(s.ac_high_pressure),
+        Signal::Fan => flag(s.fan_on),
+        Signal::Runner => s.runner_position,
         Signal::Running => flag(e.mode() == EngineMode::Run),
         Signal::Stalled => flag(s.stalled),
         Signal::Cranking => flag(e.mode() == EngineMode::Crank),
@@ -2412,6 +2470,26 @@ mod tests {
         for (file, text) in BUILTIN {
             let r = parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
             assert!(r.name != "Untitled" && !r.about.is_empty() && !r.steps.is_empty(), "{file}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod aux_step_tests {
+    use super::*;
+
+    /// `ac on|off` and `steer on|off` parse to their actions; anything else names the two forms;
+    /// the flags and the runner signal are named.
+    #[test]
+    fn ac_and_steer_steps_parse() {
+        let r = parse("ac on\nac off\nsteer on\nsteer off\nexpect ac-clutch\nexpect not ac-high-pressure\nexpect fan\nexpect runner 0..1\n").unwrap();
+        assert!(matches!(r.steps[0].action, Action::Ac(true)) && matches!(r.steps[1].action, Action::Ac(false)));
+        assert!(matches!(r.steps[2].action, Action::Steer(true)) && matches!(r.steps[3].action, Action::Steer(false)));
+        assert!(Signal::AcClutch.is_flag() && Signal::AcHighPressure.is_flag() && Signal::Fan.is_flag() && !Signal::Runner.is_flag());
+        assert_eq!((Signal::AcClutch.name(), Signal::Runner.name()), ("ac-clutch", "runner"));
+        for bad in ["ac", "ac maybe", "steer left", "steer on now"] {
+            let e = parse(bad).unwrap_err();
+            assert!(e.to_string().contains("on' or '"), "{bad}: {e}");
         }
     }
 }

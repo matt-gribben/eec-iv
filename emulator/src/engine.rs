@@ -387,6 +387,8 @@ pub struct EngineConfig {
     /// any of them UNKNOWN, and the plant then runs on `fmep_bar`. Pumping adds (1 − MAP/baro)
     /// bar either way.
     pub friction: Option<crate::defs::PlantFriction>,
+    /// The engine's switched intake runners (`[induction] runner_*`); `None`: fixed runners.
+    pub runner: Option<crate::defs::RunnerDef>,
     /// PLACEHOLDER (an engine with no Chen-Flynn data only): friction mean effective pressure
     /// a + b × kRPM, bar. The pair is the first two terms of the total motored friction of
     /// spark-ignition engines, 0.97 + 0.15 N/1000 + 0.05 (N/1000)² bar (Heywood, Internal
@@ -521,6 +523,7 @@ impl EngineConfig {
             fuel_film: k.fuel_film.clone(),
             torque_per_gram: 88.0,
             friction: k.friction,
+            runner: k.runner.clone(),
             fmep_bar: (0.97, 0.15),
             inertia: k.inertia_kgm2.unwrap_or(INERTIA_STAND_IN_KGM2),
             stall_rpm: 400.0,
@@ -648,6 +651,9 @@ pub struct EngineControls {
     /// this works the switch input a profile names for it (`[plant.inputs] switches`) and
     /// nothing else.
     pub ac: bool,
+    /// The driver steers against a load (parking, a turn held): the power-steering pump loads
+    /// the engine and its pressure switch closes, where the car and the profile have them.
+    pub steer: bool,
     /// Multiplies the thermal model's time (warm-up, cool-down) to save waiting.
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
@@ -677,6 +683,7 @@ impl Default for EngineControls {
             hold_speed: false,
             brake: 0.0,
             ac: false,
+            steer: false,
             warmup_rate: 1.0,
             signature_pip: true,
             auto_start: true,
@@ -739,6 +746,16 @@ pub struct EngineState {
     pub stalled: bool,
     /// The key has been held in Start for more than 1 s after the engine ran.
     pub starter_overrun: bool,
+    /// The intake runners' position, 0 at rest to 1 moved (an engine with switched runners).
+    pub runner_position: f64,
+    /// The A/C compressor's clutch is engaged and the engine turns it.
+    pub ac_clutch: bool,
+    /// A cooling fan the module switches is on.
+    pub fan_on: bool,
+    /// The refrigerant's high-side pressure, Pa absolute (0 on a car with no A/C), and its
+    /// high-pressure switch.
+    pub ac_head_pa: f64,
+    pub ac_high_pressure: bool,
     /// The intake's pressures (and a charged engine's boost state); `Natural` only on the
     /// PLACEHOLDER divider.
     pub induction: InductionState,
@@ -1682,6 +1699,11 @@ impl EngineSim {
                 clutch: 0.0,
                 stalled: false,
                 starter_overrun: false,
+                runner_position: 0.0,
+                ac_clutch: false,
+                fan_on: false,
+                ac_head_pa: 0.0,
+                ac_high_pressure: false,
                 induction: InductionState::Natural,
             },
             ignition: Ignition::new(IgnitionKind::Tfi, cfg.tfi),
@@ -1900,6 +1922,17 @@ impl EngineSim {
     /// `cid`): only then does the `cam_open` fault open anything.
     pub fn has_cam(&self) -> bool {
         self.profile().cid_hsi.is_some()
+    }
+
+    /// Whether the driver's steering reaches the module or the engine: the profile names a
+    /// steering state input, or the car's file gives the pump's load.
+    pub fn has_steering(&self) -> bool {
+        self.profile().inputs.states.iter().any(|s| s.1 == crate::ledger::PlantState::Steering) || self.cfg.vehicle.as_ref().is_some_and(|v| v.steering_pump_torque_nm.is_some())
+    }
+
+    /// The engine's switched runners, where its file names them.
+    pub fn runner(&self) -> Option<&crate::defs::RunnerDef> {
+        self.cfg.runner.as_ref()
     }
 
     /// Whether the profile names a switch input for the driver's A/C request (`[plant.inputs]
@@ -2138,6 +2171,7 @@ impl EngineSim {
         self.run_mode(dt);
         self.step_state = now;
         self.schedule_crank(cpu, now, now + STEP_STATES);
+        self.auxiliaries(cpu, dt);
         self.physics(dt);
         self.drive_inputs(cpu);
     }
@@ -2501,6 +2535,44 @@ impl EngineSim {
         self.lso_since = now;
     }
 
+    /// The engine's and the car's auxiliaries the module switches: the intake's runners, moving
+    /// over their travel time after the module's runner output; the A/C compressor's clutch and
+    /// the refrigerant's high side, which a pressure switch reads; the driver's steering.
+    fn auxiliaries(&mut self, cpu: &Cpu, dt: f64) {
+        let on = |pin: Pin| match pin.reading(&cpu.bus) {
+            crate::ledger::PinReading::Level(l) => l,
+            crate::ledger::PinReading::Duty(d) => d >= 0.5,
+            crate::ledger::PinReading::Counts(c) => c >= 128,
+            crate::ledger::PinReading::Hz(_) => false,
+        };
+        let inp = &self.cfg.ledger.engine().inputs;
+        let powered = self.ctl.supply.key.ignition();
+        let s = &mut self.state;
+        // Runners: toward the output's state at 1 / travel a second; at rest with the key off.
+        if let (Some((_, output, _)), Some(r)) = (inp.runner, &self.cfg.runner) {
+            let want = if powered && on(output) { 1.0 } else { 0.0 };
+            let step = dt / r.travel_s;
+            s.runner_position = if want > s.runner_position { (s.runner_position + step).min(1.0) } else { (s.runner_position - step).max(0.0) };
+        }
+        // The compressor turns with the engine while the module engages its clutch.
+        let running = s.mode == EngineMode::Run && s.rpm > 0.0;
+        s.ac_clutch = powered && running && inp.ac_clutch.is_some_and(|(pin, level)| on(pin) == level);
+        s.fan_on = powered && inp.fans.iter().any(|&(pin, level)| on(pin) == level);
+        if let Some(ac) = self.cfg.vehicle.as_ref().and_then(|v| v.ac) {
+            let air = s.fan_on || s.mph / 2.23694 >= ac.air_speed_ms;
+            let settled = ac.settled_pa(self.ctl.ambient_c, s.ac_clutch, air);
+            if s.ac_head_pa <= 0.0 {
+                s.ac_head_pa = ac.settled_pa(self.ctl.ambient_c, false, false);
+            }
+            s.ac_head_pa += (settled - s.ac_head_pa) * (dt / ac.response_s).min(1.0);
+            if s.ac_head_pa >= ac.switch_close_pa {
+                s.ac_high_pressure = true;
+            } else if s.ac_head_pa <= ac.switch_open_pa {
+                s.ac_high_pressure = false;
+            }
+        }
+    }
+
     fn physics(&mut self, dt: f64) {
         let sps = self.sps;
         // The idle-air valve's opening: its flow at the duty, as a share of full open (the
@@ -2679,6 +2751,16 @@ impl EngineSim {
         // through map_ratio's line, kept for the charged path as for the natural one).
         if let Some(b) = &self.out.boost {
             loss += b.drive_torque_nm;
+        }
+        // The belt's loads the car's file gives: the A/C compressor while its clutch is engaged,
+        // the power-steering pump while the driver steers.
+        if let Some(v) = cfg.vehicle.as_deref().filter(|_| s.rpm > 0.0) {
+            if s.ac_clutch {
+                loss += v.ac.map_or(0.0, |ac| ac.compressor_torque_nm);
+            }
+            if ctl.steer {
+                loss += v.steering_pump_torque_nm.unwrap_or(0.0);
+            }
         }
         s.torque_nm = combustion - loss;
         self.combustion_nm = combustion;
@@ -3081,6 +3163,28 @@ impl EngineSim {
                 // A converter channel's word is the 10-bit reading in its top bits.
                 let counts = u32::from(f.counts(share, s.vbat)) * (u32::from(input.max_counts()) + 1) / 1024;
                 input.put(cpu, counts as u16);
+            }
+        }
+        // Two-level inputs by a state of the car (`[plant.inputs] states`).
+        for &(pin, state, off, on) in &inp.states {
+            let is = match state {
+                crate::ledger::PlantState::AcHighPressure => s.ac_high_pressure,
+                crate::ledger::PlantState::Steering => self.ctl.steer,
+            };
+            if let Some(input) = AnalogIn::of(pin) {
+                let counts = u32::from(if is { on } else { off }) * (u32::from(input.max_counts()) + 1) / 1024;
+                input.put(cpu, counts as u16);
+            }
+        }
+        // The runners' position feedback: the engine's switch where it has one (its level past
+        // half travel), the open line's level where it has none.
+        if let Some((pin, _, open)) = inp.runner {
+            let counts = match self.cfg.runner.as_ref().and_then(|r| r.feedback_v) {
+                Some((rest, moved)) => ((if s.runner_position > 0.5 { moved } else { rest }) / 5.0 * 1023.0).round().clamp(0.0, 1023.0) as u16,
+                None => open,
+            };
+            if let Some(input) = AnalogIn::of(pin) {
+                input.put(cpu, (u32::from(counts) * (u32::from(input.max_counts()) + 1) / 1024) as u16);
             }
         }
         // Switches the driver works (`[plant.inputs] switches`).
@@ -4140,5 +4244,52 @@ mod tests {
             assert!((y - units).abs() / units < 0.03, "{units} reads back as {y}");
         }
         assert_eq!(maf_counts(0.0), 117);
+    }
+}
+
+#[cfg(test)]
+mod heat_tests {
+    use super::*;
+
+    /// A 2.5 l engine idling on 0.2 g/s of fuel at stoichiometry, 2 kW of indicated work, none
+    /// leaving at the flywheel.
+    fn idle() -> HeatFlows {
+        HeatFlows { burned_gps: 0.2, air_gps: 0.2 * 14.5, displacement_l: 2.5, retard_deg: 0.0, intake_c: 30.0, wall_c: 90.0, indicated_w: 2000.0, brake_w: 0.0 }
+    }
+
+    /// R11 (r11-plant-physics.md section 3): the heat into the lump is the fuel's heat less the
+    /// exhaust's enthalpy and the flywheel's work. At idle about a fifth leaves in the exhaust
+    /// (the measured warm-up model's split) and the rest stays; each watt taken at the flywheel
+    /// is a watt less; a retarded spark sends more out of the exhaust, never more than the cycle
+    /// rejects; on the overrun the braking work warms the lump and the air through it cools it.
+    #[test]
+    fn coolant_heat_is_the_first_law_over_the_engine() {
+        let fuel_w = 0.2e-3 * FUEL_LHV_J_PER_KG * COMBUSTION_EFFICIENCY;
+        let q = coolant_heat_w(&idle());
+        let exhaust_share = (fuel_w - q) / fuel_w;
+        assert!((0.15..0.25).contains(&exhaust_share), "exhaust share at idle {exhaust_share:.3}");
+        assert!((coolant_heat_w(&HeatFlows { brake_w: 1000.0, ..idle() }) - (q - 1000.0)).abs() < 1e-9);
+        let retarded = coolant_heat_w(&HeatFlows { retard_deg: 20.0, ..idle() });
+        let flow = (0.2 + 0.2 * 14.5) * 1e-3;
+        assert!((q - retarded - flow * crate::induction::gas::CP_EXH * 20.0 * EXHAUST_RETARD_K_PER_DEG).abs() < 1e-6, "{q} {retarded}");
+        // The exhaust cannot carry more than the fuel's heat less the indicated work.
+        assert!((coolant_heat_w(&HeatFlows { retard_deg: 5000.0, ..idle() }) - 2000.0).abs() < 1e-6);
+        // At rated flow the exhaust takes about two fifths (0.19 kg/s on 2.5 l).
+        let rated = HeatFlows { burned_gps: 12.2, air_gps: 12.2 * 14.5, indicated_w: 190e3, brake_w: 125e3, ..idle() };
+        let fuel_w = 12.2e-3 * FUEL_LHV_J_PER_KG * COMBUSTION_EFFICIENCY;
+        let share = (fuel_w - coolant_heat_w(&rated) - 125e3) / fuel_w;
+        assert!((0.33..0.45).contains(&share), "exhaust share at rated power {share:.3}");
+        // Overrun: no fuel, 3 kW of braking, the air warmed from 30 to 90 degC on its way through.
+        let overrun = coolant_heat_w(&HeatFlows { burned_gps: 0.0, indicated_w: 0.0, brake_w: -3000.0, ..idle() });
+        assert!((overrun - (3000.0 - 0.2 * 14.5e-3 * crate::induction::gas::CP * 60.0)).abs() < 1e-6, "{overrun}");
+    }
+
+    /// The loss to the air round the engine is the measured map: 12 W/K standing, 55 at 50 km/h,
+    /// 90 at 100 km/h and held past it.
+    #[test]
+    fn block_loss_follows_the_measured_map() {
+        for (kph, want) in [(0.0, 12.0), (25.0, 33.5), (50.0, 55.0), (75.0, 72.5), (100.0, 90.0), (160.0, 90.0), (-5.0, 12.0)] {
+            assert!((block_loss_w_per_k(kph) - want).abs() < 1e-9, "{kph} km/h: {}", block_loss_w_per_k(kph));
+        }
     }
 }

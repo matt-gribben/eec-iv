@@ -237,6 +237,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if let Some(a) = s.ac {
         e.ctl.ac = a;
     }
+    if let Some(a) = s.steer {
+        e.ctl.steer = a;
+    }
     if let Some(m) = s.mph {
         e.ctl.mph = m;
     }
@@ -317,6 +320,12 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("throttle", (e.ctl.throttle * 100.0).into()),
         ("brake", (e.ctl.brake * 100.0).into()),
         ("ac", e.ctl.ac.into()),
+        ("steer", e.ctl.steer.into()),
+        ("ac_clutch", s.ac_clutch.into()),
+        ("ac_high_pressure", s.ac_high_pressure.into()),
+        ("ac_head_kpa", (s.ac_head_pa / 1e3).into()),
+        ("fan_on", s.fan_on.into()),
+        ("runner_position", s.runner_position.into()),
         ("gear", e.ctl.gear.into()),
         ("ambient", e.ctl.ambient_c.into()),
         ("warmup_rate", e.ctl.warmup_rate.into()),

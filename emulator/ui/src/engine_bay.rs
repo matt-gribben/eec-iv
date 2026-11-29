@@ -21,7 +21,7 @@ use gpui_kit::*;
 /// strategy's engine profile has them; the exhaust oxygen sensors one per bank; the EDIS module
 /// for an EDIS stage beside the ECU (`[plant.ignition] stage`), the distributor for TFI.
 #[cfg(test)]
-pub const PARTS: [&str; 18] = [
+pub const PARTS: [&str; 21] = [
     "Radiator",
     "Thermostat",
     "Coolant sensor",
@@ -33,6 +33,9 @@ pub const PARTS: [&str; 18] = [
     "MAP sensor",
     "Crank sensor",
     "Cam sensor",
+    "Intake runners",
+    "A/C compressor",
+    "A/C pressure switch",
     "EDIS",
     "Distributor",
     "EGR valve",
@@ -180,6 +183,21 @@ pub fn model(m: &Machine, readings: Option<&DashboardReadings>) -> Option<Bay> {
     if prof.cid_hsi.is_some() {
         put("Cam sensor", None, e.map_or_else(none, |e| if e.ctl.faults.cam_open { "Unplugged".into() } else if rpm > 0.0 { "Turning".into() } else { "Stopped".into() }), rpm > 0.0 && e.is_some_and(|e| !e.ctl.faults.cam_open));
     }
+    // The switched intake runners, where the engine has them and the module drives them.
+    if let (Some(e), true) = (e, prof.inputs.runner.is_some()) {
+        if e.runner().is_some() {
+            let x = e.state.runner_position;
+            put("Intake runners", None, if x <= 0.0 { "At rest".into() } else if x >= 1.0 { "Moved".into() } else { "Moving".into() }, x >= 1.0);
+        }
+    }
+    // The A/C compressor and its high-pressure switch, where the module switches the clutch and
+    // the car has the system.
+    if let (Some(e), true) = (e, prof.inputs.ac_clutch.is_some()) {
+        if e.cfg.vehicle.as_ref().is_some_and(|v| v.ac.is_some()) {
+            put("A/C compressor", None, if e.state.ac_clutch { "Clutch engaged".into() } else { "Clutch released".into() }, e.state.ac_clutch);
+            put("A/C pressure switch", None, format!("{}, {}", units::pressure_kpa().show(e.state.ac_head_pa / 1e3, 0), if e.state.ac_high_pressure { "closed" } else { "open" }), e.state.ac_high_pressure);
+        }
+    }
     if let Some(e) = e {
         let st = e.ignition.status(sps as f64);
         match st.kind {
@@ -258,6 +276,9 @@ pub fn part_at(label: &str, bank: Option<u8>, banks: u8) -> At {
         "MAP sensor" => At { x: 0.59, y: 0.79 },
         "Crank sensor" => At { x: 0.5, y: 0.225 },
         "Cam sensor" => At { x: 0.6, y: 0.255 },
+        "Intake runners" => At { x: 0.5, y: 0.68 },
+        "A/C compressor" => At { x: 0.3, y: 0.255 },
+        "A/C pressure switch" => At { x: 0.36, y: 0.075 },
         "EDIS" => At { x: 0.315, y: 0.14 },
         "Distributor" => At { x: 0.5, y: 0.14 },
         "EGR valve" => At { x: 0.66, y: 0.71 },

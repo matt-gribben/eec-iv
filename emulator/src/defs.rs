@@ -113,6 +113,7 @@ pub fn unit_si(unit: &str) -> Option<(&'static str, f64, f64)> {
         "kohm" => ("ohm", 1e3, 0.0),
         "Hz" => ("Hz", 1.0, 0.0),
         "mph" => ("m/s", 0.447_04, 0.0),
+        "km/h" => ("m/s", 1.0 / 3.6, 0.0),
         "J/kg" => ("J/kg", 1.0, 0.0),
         "MJ/kg" => ("J/kg", 1e6, 0.0),
         "J/kg/K" => ("J/kg/K", 1.0, 0.0),
@@ -1301,6 +1302,9 @@ pub struct PlantDef {
     /// the file gives no `[thermal]` key: the plant then warms its stand-in heat capacity
     /// ([`crate::engine::HEAT_CAPACITY_STAND_IN_J_PER_K`]), a PLACEHOLDER.
     pub thermal: Option<ThermalDef>,
+    /// `induction.runner_*`: the intake's switched runners ([`RunnerDef`]); `None` where the
+    /// file names no runner kind (an engine with fixed runners).
+    pub runner: Option<RunnerDef>,
     /// `ratings.peak_power`'s rpm: the speed the engine makes its rated power at. `None` where
     /// the file gives no rating speed.
     pub rated_rpm: Option<f64>,
@@ -1341,6 +1345,23 @@ impl PlantFriction {
         let sf = w * self.stroke_m / 2.0;
         cf.a + cf.b * p_max_pa + cf.c * sf + cf.d * sf * sf
     }
+}
+
+/// An engine's switched intake runners (`[induction] runner_kind`, `runner_travel`, and the
+/// position switch's two levels where the actuator has one). The plant moves the runners from
+/// the module's runner output over the travel time and, where there is a switch, puts its level
+/// on the module's feedback input; with no switch the input is an open line. The runners' effect
+/// on breathing is not modelled (no sourced volumetric efficiency for either state).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunnerDef {
+    /// `induction.runner_kind`: what the hardware is called (IMRC, VIS, ...); a name only.
+    pub kind: String,
+    /// `induction.runner_travel`: seconds for the actuator's full travel.
+    pub travel_s: f64,
+    /// `induction.runner_feedback_rest` and `runner_feedback_moved`: the position switch's line,
+    /// volts at the module's input, with the runners at rest (the output off) and moved (the
+    /// output on, travel complete). `None`: the actuator reports no position.
+    pub feedback_v: Option<(f64, f64)>,
 }
 
 /// What an engine's coolant sensor has to warm (`[thermal]`): the coolant on the engine's side
@@ -1862,6 +1883,20 @@ impl PlantDef {
                 None
             }
         };
+        // Switched runners: the kind and the travel together; the switch's two levels both or
+        // neither.
+        let runner = if doc.field("induction.runner_kind").is_some() {
+            let kind = n.string("induction.runner_kind");
+            let travel_s = n.positive("induction.runner_travel", "s");
+            let levels = ["induction.runner_feedback_rest", "induction.runner_feedback_moved"];
+            let feedback_v = match levels.iter().filter(|p| given(p)).count() {
+                0 => None,
+                _ => Some((n.num(levels[0], "V"), n.num(levels[1], "V"))),
+            };
+            Some(RunnerDef { kind, travel_s, feedback_v })
+        } else {
+            None
+        };
         // The thermal lump: all four keys or none.
         let thermal = ThermalDef::KEYS.iter().any(given).then(|| ThermalDef {
             coolant_m3: n.positive(ThermalDef::KEYS[0], "m3"),
@@ -1884,6 +1919,7 @@ impl PlantDef {
             inertia_kgm2,
             friction,
             thermal,
+            runner,
             rated_rpm,
             crank_gap_btdc,
             id: doc.id.clone(),
@@ -2064,7 +2100,55 @@ pub struct VehicleDef {
     pub driven_axle_share: Option<f64>,
     /// The fuel vapour purge (`[evap]`); `None` where the file gives none.
     pub evap: Option<EvapDef>,
+    /// The air conditioning (`[ac]`); `None` where the file gives none (a car with no A/C).
+    pub ac: Option<AcDef>,
+    /// `steering.pump_torque`: what the power-steering pump takes from the crank while the
+    /// driver steers against a load, N·m; `None` where the file gives none.
+    pub steering_pump_torque_nm: Option<f64>,
     pub doc: Doc,
+}
+
+/// A vehicle's air conditioning (`[ac]`), as the engine plant needs it: the compressor's load on
+/// the crank and the refrigerant's high-side pressure, which a pressure switch reads. The
+/// condenser is taken at the refrigerant's saturation: with the compressor running it settles
+/// `condensing_rise_still_k` above ambient in still air and `condensing_rise_air_k` with air
+/// through it (a fan, or the car moving), behind `response_s`; stopped, it settles at ambient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AcDef {
+    /// `ac.compressor_torque`: the compressor's load on the crank with its clutch engaged, N·m.
+    pub compressor_torque_nm: f64,
+    /// `ac.condensing_rise_still`, `ac.condensing_rise_air`, K above ambient.
+    pub condensing_rise_still_k: f64,
+    pub condensing_rise_air_k: f64,
+    /// `ac.air_speed`: the road speed from which the car's own motion cools the condenser, m/s.
+    pub air_speed_ms: f64,
+    /// `ac.response`: the high side's time constant, s.
+    pub response_s: f64,
+    /// `ac.switch_close`, `ac.switch_open`: the high-pressure switch closes at or above the
+    /// first and opens at or below the second, Pa absolute.
+    pub switch_close_pa: f64,
+    pub switch_open_pa: f64,
+}
+
+impl AcDef {
+    /// R-134a's saturation pressure at `t_c` degrees Celsius, Pa absolute: an Antoine fit, ln p
+    /// (kPa) = 14.41 - 2094 / (T - 33.06) with T in kelvin (INFERENCE: fitted here to the
+    /// handbook's saturation table as recalled, 572 kPa at 20 degC, 1017 at 40 and 1682 at 60,
+    /// which it gives within 1 %; not re-read).
+    pub fn saturation_pa(t_c: f64) -> f64 {
+        (14.41 - 2094.0 / (t_c + 273.15 - 33.06)).exp() * 1e3
+    }
+
+    /// The high side's pressure once settled, Pa: saturation at ambient with the compressor
+    /// stopped, at ambient plus the condensing rise with it running.
+    pub fn settled_pa(&self, ambient_c: f64, compressing: bool, air: bool) -> f64 {
+        let rise = match (compressing, air) {
+            (false, _) => 0.0,
+            (true, false) => self.condensing_rise_still_k,
+            (true, true) => self.condensing_rise_air_k,
+        };
+        AcDef::saturation_pa(ambient_c + rise)
+    }
 }
 
 /// A vehicle's canister purge (`[evap]`): what the valve passes and what its flow sensor reads.
@@ -2081,7 +2165,22 @@ pub struct EvapDef {
 impl VehicleDef {
     pub const REQUIRED: [&'static str; 7] =
         ["driveline.gears", "driveline.final_drive", "driveline.efficiency", "wheels.radius", "body.mass", "body.cda", "body.crr"];
-    pub const OPTIONAL: [&'static str; 6] = ["wheels.vss_pulses_per_mile", "driveline.transmission", "wheels.slide_friction", "body.driven_axle_share", "evap.max_flow", "evap.response"];
+    pub const OPTIONAL: [&'static str; 14] = [
+        "wheels.vss_pulses_per_mile",
+        "driveline.transmission",
+        "wheels.slide_friction",
+        "body.driven_axle_share",
+        "evap.max_flow",
+        "evap.response",
+        "ac.compressor_torque",
+        "ac.condensing_rise_still",
+        "ac.condensing_rise_air",
+        "ac.air_speed",
+        "ac.response",
+        "ac.switch_close",
+        "ac.switch_open",
+        "steering.pump_torque",
+    ];
 
     /// Miles per hour per VSS hertz, where the file gives the sensor's pulses per mile.
     pub fn vss_mph_per_hz(&self) -> Option<f64> {
@@ -2152,6 +2251,25 @@ impl VehicleDef {
             } else {
                 None
             },
+            // The air conditioning: every key or none.
+            ac: if doc.fields.iter().any(|f| f.path.starts_with("ac.")) {
+                let ac = AcDef {
+                    compressor_torque_nm: n.positive("ac.compressor_torque", "N*m"),
+                    condensing_rise_still_k: n.positive("ac.condensing_rise_still", "K"),
+                    condensing_rise_air_k: n.positive("ac.condensing_rise_air", "K"),
+                    air_speed_ms: n.positive("ac.air_speed", "m/s"),
+                    response_s: n.positive("ac.response", "s"),
+                    switch_close_pa: n.positive("ac.switch_close", "Pa"),
+                    switch_open_pa: n.positive("ac.switch_open", "Pa"),
+                };
+                if ac.switch_open_pa >= ac.switch_close_pa {
+                    n.pr.add("ac.switch_open", "must be below ac.switch_close");
+                }
+                Some(ac)
+            } else {
+                None
+            },
+            steering_pump_torque_nm: n.opt_positive("steering.pump_torque", "N*m"),
             slide_friction: n.opt_positive("wheels.slide_friction", "1"),
             driven_axle_share: {
                 let s = n.opt_positive("body.driven_axle_share", "1");
@@ -2885,7 +3003,7 @@ impl<'a> Ledger<'a> {
 const ENGINE_SECTIONS: [&str; 8] = ["geometry", "cam", "induction", "ratings", "fuel", "friction", "model", "thermal"];
 const HARDWARE_SECTIONS: [&str; 15] =
     ["throttle", "maf", "injectors", "fuel_regulator", "thermistor", "ego", "ignition", "knock", "idle_air", "tps", "bp", "exhaust", "air_pump", "egr", "module"];
-const VEHICLE_SECTIONS: [&str; 4] = ["driveline", "wheels", "body", "evap"];
+const VEHICLE_SECTIONS: [&str; 6] = ["driveline", "wheels", "body", "evap", "ac", "steering"];
 
 /// A resolved build: everything a plant needs, checked.
 #[derive(Clone, Debug, PartialEq)]

@@ -406,6 +406,10 @@ pub fn engine_switches(e: &EngineSim) -> Vec<(String, String, bool)> {
     if e.has_ac_switch() {
         v.push(("ac".into(), "A/C".into(), e.ctl.ac));
     }
+    // The driver steering against a load, where the profile or the car has a use for it.
+    if e.has_steering() {
+        v.push(("steer".into(), "Steering".into(), e.ctl.steer));
+    }
     v
 }
 

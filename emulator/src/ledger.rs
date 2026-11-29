@@ -1139,6 +1139,39 @@ pub struct PlantInputs {
     pub follows: Vec<Follow>,
     /// Switch inputs the driver works (`switches`): the input is on while the control is.
     pub switches: Vec<(Pin, DriverControl)>,
+    /// Analogue inputs that read one of two levels by a state of the car (`states`): input,
+    /// state, counts with the state off, counts with it on.
+    pub states: Vec<(Pin, PlantState, u16, u16)>,
+    /// The module's runner output and the input its position feedback comes back on (`runner`),
+    /// with the counts the input rests at with nothing connected. What the runners are, how fast
+    /// they move and whether they report their position is the engine's (`[induction] runner_*`).
+    pub runner: Option<(Pin, Pin, u16)>,
+    /// The module's A/C clutch output and the level at which the clutch is engaged (`ac_clutch`).
+    pub ac_clutch: Option<(Pin, bool)>,
+    /// The module's cooling-fan outputs and each one's on level (`fans`): a fan running puts air
+    /// through the A/C condenser.
+    pub fans: Vec<(Pin, bool)>,
+}
+
+/// A state of the car a two-level analogue input reads (`[plant.inputs] states`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlantState {
+    /// The A/C's high-pressure switch is closed (the vehicle file's `[ac]`).
+    AcHighPressure,
+    /// The driver steers against a load (the power-steering pressure switch).
+    Steering,
+}
+
+impl PlantState {
+    pub const NAMES: [&'static str; 2] = ["ac_high_pressure", "steering"];
+
+    pub fn parse(s: &str) -> Option<PlantState> {
+        match s {
+            "ac_high_pressure" => Some(PlantState::AcHighPressure),
+            "steering" => Some(PlantState::Steering),
+            _ => None,
+        }
+    }
 }
 
 /// An input that follows one of the module's outputs.
@@ -5913,7 +5946,7 @@ impl<'t> Walker<'t> {
             Some(Value::Table(t)) if !t.is_inline() => (t, line_of(plt, "inputs").unwrap_or(plline)),
             _ => (&EMPTY_TABLE, plline),
         };
-        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches"], false);
+        self.keys("plant.inputs", pit, &["tar_counts", "vcal_counts", "vpwr_volts_per_count", "sccs_counts", "nds_neutral_counts", "nds_in_gear_counts", "maf_vcal_ratio", "ego_inverted", "maf_zero_flow_counts", "ego_zero_counts", "ego_counts_per_volt", "ego_word_step", "held", "held_running", "ego_post_tau_s", "follows", "follows_supply", "switches", "states", "runner", "ac_clutch", "fans"], false);
         // Rows of `follows` ([input, output, off, on]), `follows_supply` ([input, output, ratio])
         // and `switches` ([input, control]): names first, numbers after, checked when resolved.
         let rows = |w: &mut Walker, key: &str, names: usize, numbers: usize, shape: &str| -> Option<Vec<(Vec<String>, Vec<f64>, usize)>> {
@@ -5941,6 +5974,10 @@ impl<'t> Walker<'t> {
         let i_follows = rows(self, "follows", 2, 2, "[input signal, output signal, counts off, counts on]");
         let i_follows_supply = rows(self, "follows_supply", 2, 1, "[input signal, output signal, ratio]");
         let i_switches = rows(self, "switches", 2, 0, "[input signal, control]");
+        let i_states = rows(self, "states", 2, 2, "[input signal, state, counts off, counts on]");
+        let i_runner = rows(self, "runner", 2, 1, "[feedback input signal, output signal, open-line counts]");
+        let i_ac_clutch = rows(self, "ac_clutch", 1, 1, "[output signal, engaged level 0 or 1]");
+        let i_fans = rows(self, "fans", 1, 1, "[output signal, on level 0 or 1]");
         // Held inputs (V4g): `v` an array of [signal, value] pairs, resolved with the engine.
         let held_pairs = |w: &mut Walker, key: &str| -> Option<Vec<(String, i64, usize)>> {
             let f = w.field("plant.inputs", pit, piline, key, false)?;
@@ -6666,6 +6703,47 @@ impl<'t> Walker<'t> {
                     }
                 }
             }
+            // An analogue input the plant may drive: on an ad or ext pin, in driven_ad, not taken.
+            let free_input = |n: &String, seen: &[String]| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Ad(_) | Pin::Ext(_)) && pl_dad.as_ref().is_some_and(|d| d.contains(n)) && !MODELLED.contains(&n.as_str()) && fpm_sig.as_deref() != Some(n.as_str()) && !seen.contains(n));
+            let out_pin = |n: &String| sig(n).map(|s| s.pin).filter(|p| matches!(p, Pin::Lso(_) | Pin::Bidi(_) | Pin::Hso(_) | Pin::Dco(_) | Pin::PortOut { .. } | Pin::Dev { .. } | Pin::DevBit { .. } | Pin::Reg { .. }));
+            let counts = |v: f64| (v.fract() == 0.0 && (0.0..=1023.0).contains(&v)).then_some(v as u16);
+            let level = |v: f64| if v == 0.0 { Some(false) } else if v == 1.0 { Some(true) } else { None };
+            let mut states: Vec<(Pin, PlantState, u16, u16)> = Vec::new();
+            for (names, nums, at) in i_states.iter().flatten() {
+                match (free_input(&names[0], &seen_held), PlantState::parse(&names[1]), counts(nums[0]), counts(nums[1])) {
+                    (Some(pin), Some(state), Some(off), Some(on)) => {
+                        seen_held.push(names[0].clone());
+                        states.push((pin, state, off, on));
+                    }
+                    _ => self.add("plant.inputs.states", *at, format!("{}: an ad or ext signal named in plant.driven_ad that the plant does not drive already, a state ({}), and whole counts 0-1023 off and on", names[0], PlantState::NAMES.join(", "))),
+                }
+            }
+            let mut runner = None;
+            for (names, nums, at) in i_runner.iter().flatten() {
+                match (free_input(&names[0], &seen_held), out_pin(&names[1]), counts(nums[0])) {
+                    (Some(input), Some(output), Some(open)) if runner.is_none() => {
+                        seen_held.push(names[0].clone());
+                        runner = Some((input, output, open));
+                    }
+                    _ => self.add("plant.inputs.runner", *at, format!("one row: {}, an ad or ext signal named in plant.driven_ad that the plant does not drive already, {}, an output signal, and the open line's whole counts 0-1023", names[0], names[1])),
+                }
+            }
+            let out_levels = |w: &mut Walker, key: &str, list: &Option<Vec<(Vec<String>, Vec<f64>, usize)>>| -> Vec<(Pin, bool)> {
+                let mut out = Vec::new();
+                for (names, nums, at) in list.iter().flatten() {
+                    match (out_pin(&names[0]), level(nums[0])) {
+                        (Some(pin), Some(on)) => out.push((pin, on)),
+                        _ => w.add(format!("plant.inputs.{key}"), *at, format!("{}: an output signal and its level 0 or 1", names[0])),
+                    }
+                }
+                out
+            };
+            let clutch = out_levels(self, "ac_clutch", &i_ac_clutch);
+            if clutch.len() > 1 {
+                self.add("plant.inputs.ac_clutch", piline, "one clutch output");
+            }
+            let ac_clutch = clutch.first().copied();
+            let fans = out_levels(self, "fans", &i_fans);
             // Switches: a port_in bit, or a bit of the expander's switch inputs (port_in at LSI B,
             // 0x0017, on a machine whose `expander` names the inputs command), by a control.
             let mut switches: Vec<(Pin, DriverControl)> = Vec::new();
@@ -6799,6 +6877,10 @@ impl<'t> Walker<'t> {
                         held_running: held_running.clone(),
                         follows: follows.clone(),
                         switches: switches.clone(),
+                        states: states.clone(),
+                        runner,
+                        ac_clutch,
+                        fans: fans.clone(),
                     },
                     ignition: IgnitionProfile { output: g_output.clone()?, selector, edis_from: g_edis_from, pips_per_cycle: ppc?, idm_inverted: g_idm_inverted, saw_restart: g_saw_restart, msd_max_rpm: g_msd_max_rpm, stage_in_ecu: g_stage_in_ecu },
                     maf: maf?,

@@ -805,3 +805,40 @@ fn the_plant_reads_its_inertia_from_the_engine_file() {
     }
     assert_eq!(eec_emu::engine::INERTIA_STAND_IN_KGM2, 0.25);
 }
+
+/// RUTH full build R11 (r11-plant-physics.md sections 2 and 3). The plant's rubbing friction is
+/// the engine file's Chen-Flynn set where the file gives all four coefficients (the 5.0, the
+/// Duratec), and none where `a` is UNKNOWN or the set is absent (the 4.0, the 3.8 SC, the YB, the
+/// 4.6): the plant then runs on its labelled stand-in line. Every engine file gives the thermal
+/// lump, coolant, oil and metal, and the lump's heat capacity is their sum. The 5.0's coefficients
+/// give the friction this repository's closed-cycle run reports at its rating (1.88 bar at 3000
+/// rpm with a 55 bar peak: evidence/engine-physics/run_calibrated.txt).
+#[test]
+fn the_plant_reads_friction_and_the_thermal_lump_from_the_engine_file() {
+    let plant = |id: &str| PlantDef::from_doc(&Doc::parse(&read(&format!("engines/{id}.toml")), id).unwrap()).unwrap();
+    let f50 = plant("ford-302-ho-1989").friction.expect("the 5.0's Chen-Flynn set");
+    assert_eq!((f50.chen_flynn.a, f50.chen_flynn.b, f50.stroke_m, f50.compression), (0.81e5, 0.006, 0.0762, 9.0));
+    let w = 3000.0 * std::f64::consts::PI / 30.0;
+    assert!((f50.fmep_pa(w, 55e5) / 1e5 - 1.88).abs() < 0.02, "{}", f50.fmep_pa(w, 55e5));
+    // The estimated peak at wide-open throttle and best torque is inside the cycle runs' 52-59 bar.
+    assert!((52e5..59e5).contains(&f50.peak_pressure_pa(100e3, 1.0)), "{}", f50.peak_pressure_pa(100e3, 1.0));
+    // Motored (no burn), the manifold pressure compressed.
+    assert!((f50.peak_pressure_pa(30e3, 0.0) - 30e3 * 9f64.powf(1.3)).abs() < 1.0);
+    let duratec = plant("ford-duratec-2.5-24v-v6");
+    assert_eq!(duratec.friction.map(|f| f.chen_flynn.a), Some(0.45e5));
+    for id in ["ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo", "ford-modular-4.6-sohc-2v"] {
+        assert_eq!(plant(id).friction, None, "{id} leaves its friction UNKNOWN");
+    }
+    // The Duratec's lump from the manual's fills and mass: 4.75 l of coolant, 5.5 l of oil, 165 kg.
+    let t = duratec.thermal.expect("the Duratec's [thermal]");
+    assert!((t.coolant_m3 - 4.75e-3).abs() < 1e-9 && (t.oil_m3 - 5.5e-3).abs() < 1e-9 && t.metal_kg == 165.0 && t.metal_j_per_kg_k == 574.0, "{t:?}");
+    assert!((t.heat_capacity_j_per_k() - 121_117.0).abs() < 1.0, "{}", t.heat_capacity_j_per_k());
+    for id in ["ford-302-ho-1989", "ford-cologne-4.0-ohv-1993", "ford-essex-3.8-sc-1994", "ford-cosworth-yb-2.0-turbo", "ford-modular-4.6-sohc-2v"] {
+        let c = plant(id).thermal.unwrap_or_else(|| panic!("{id} has no [thermal]")).heat_capacity_j_per_k();
+        assert!((100_000.0..170_000.0).contains(&c), "{id}: {c:.0} J/K");
+    }
+    // One key of the four alone is refused, naming the missing ones.
+    let partial = read("engines/ford-302-ho-1989.toml").replace("oil_volume ", "# oil_volume ");
+    let refused = PlantDef::from_doc(&Doc::parse(&partial, "ford-302-ho-1989").unwrap()).unwrap_err();
+    assert!(refused.problems.iter().any(|p| p.field == "thermal.oil_volume"), "{refused:?}");
+}

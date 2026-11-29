@@ -52,6 +52,9 @@ pub struct EngineSettings {
     /// The driver's air-conditioning request (the dashboard switch): it works the switch input
     /// the strategy's profile names for it, where it names one.
     pub ac: Option<bool>,
+    /// The driver steers against a load: the power-steering pump loads the engine and its
+    /// pressure switch closes, where the car and the profile have them.
+    pub steer: Option<bool>,
     /// An automatic on rollers: road speed held at `mph`, the engine free.
     pub hold_speed: Option<bool>,
     /// Roller speed with `hold` on, MPH.
@@ -461,6 +464,9 @@ impl Command {
                 }
                 if let Some(a) = s.ac {
                     put("ac", a.into());
+                }
+                if let Some(a) = s.steer {
+                    put("steer", a.into());
                 }
                 for (k, v) in nums {
                     if let Some(x) = v {
