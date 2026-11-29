@@ -91,7 +91,7 @@ Inputs below 0x60 are scratch registers set by the caller. They are listed as fo
 
 ## 5. Batches (INFERENCE: from the calling task, not from table contents)
 
-Background tasks: 8:24E0 runs the 102-entry task table at 1:84B2 (`push [R34+84B2]`). Every lookup site was assigned
+Background tasks: 8:24E0 runs the 102-entry task table at 1:84B2 (`ad2w R34,84b2` at 8:24F1, then `push [R34]` at 8:24F8). Every lookup site was assigned
 to the first task whose static call tree reaches its routine. All but one row (1:3896, input 0x374) were reached.
 
 | Batch | Rows / sites | Tasks | Reason |
