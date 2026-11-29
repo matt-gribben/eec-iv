@@ -68,9 +68,7 @@ On `main`:
     0.415 s with `track_writes` (+4.5 %); 0.427 s with a breakpoint whose condition never holds
     (+7.6 %: its check runs before every instruction); 0.516 s with a watchpoint that never
     fires (+30 %: the range check on every access and the old value read on every write).
-  - **Read heat (HX2) later.** `Tap::on_read` already sees every data read with its bank and
-    the instruction; a read-heat count is a new field filled there, under the same rule
-    (installed only while asked for).
+  - **Read heat (HX2)** is now in the tap: see "HX1 and HX2 ported" below.
   - **RUTH's `rombank 0; call 8525`.** The five bytes at 8:EFDE are the instruction (`10 00`
     ROMBANK prefix, `ef 42 95` call); its inline arguments are three (`44 09 01`), and the
     `sjmp` at 8:EFE6 is the block's next instruction, as the wide walk finds. Neither of those
@@ -83,8 +81,76 @@ On `main`:
     bytes, and record 0x0918 (P0340) goes pending (`tests/debug_ruth_8525.rs`, the note's §3).
     `tests/debug_ruth.rs` also steps over 8:EC32 `rombank 0; call 43cb` with its 7 argument
     bytes.
-  - **Not in DBG1 on main:** the UI's watchpoint, step-over and step-out controls (the core has
-    them), read heat (HX2), reverse execution (DBG3).
+  - **Not in DBG1 on main:** reverse execution (DBG3). The UI's watchpoint, step-over and
+    step-out controls and read heat came with HX1 and HX2.
+- **HX1 and HX2 ported 2026-11-29.** Covers `src/regions.rs` (the region map), `src/notes.rs`
+  (bookmarks), `src/datainfo.rs` (entropy, classes and heat per window, histogram, read-heat
+  runs, find, sums), the session and `eec-bench` commands `regions`, `inspect`, `bookmark`,
+  `unbookmark`, `bookmarks`, `notes`, `track_reads`, `read_heat`, `data_info`, `find` and
+  `checksum` (`src/session/hex.rs`, `src/session/data.rs`), the UI's Hex window and debugger
+  controls, and the proofs in `tests/hex_compare_a9l.rs`, `tests/hex_data_a9l.rs` and
+  `tests/hex_ruth.rs`. CMP1, the two-image compare the branch built with HX1, is not part of this
+  port.
+  - **8065.** Everything is in program-database locations: a region, a bookmark, a heat count, a
+    find match and a checksum range name their bank (`1:0x2362`). The map has one segment per
+    bank of the image (0x2000-0xFFFF) and one for the unbanked space below 0x2000 (SFRs,
+    registers, RAM); a range stays in one. The program kinds come from the database: code,
+    inline arguments, vectors (0x2010-0x205F in every bank on an 8065), the header, and jump
+    cells, which on an 8065 are the wide walk's table cells (`TableSite65::cells`; RUTH's task
+    table 1:84B2-857D). Fill on an 8065 is runs of 00 or FF only; the 8061's repeating-block
+    rule needs the checksum end, which an 8065 does not give.
+  - **Checksum by the image's rule.** An 8061's `2000, end` table is found at load (the
+    identity's `checksum_table` and `checksum_end`), so an edit that breaks the sum does not move
+    it; an 8065's is `image::code_checksum`, its code's own sum loops, one range per bank. The
+    map also takes the checksum end from the load, not the edited ROM. A9L: 0 → 0x000F with
+    0x9580 from 0x70 to 0x7F (fix 0xFFF1) → 0 after the undo. RUTH: the sum now equals the
+    verdict at load (0, holds), and a bank-1 edit moves it by the word's change.
+  - **Read heat** is counted by the tap (`Tap::heat`, one `u32` per location of the tap's 1 MB
+    space on an 8065, 64 K on an 8061), lent to the tap for each run and kept by the session
+    between runs, outside machine state: a snapshot does not carry it, a load zeroes it, and
+    `track_reads` off drops it. Census heat (the branch's `census heat: true`) is not ported:
+    `census` is LW1's, not yet on `main`. The proofs use a routine instead: after A9L's city
+    drive 2,790 ROM bytes were read (8.8 M reads), 1,484 in ledger entries and 965 in 133 runs
+    no entry defines, every one of them on a data line of SAD's listing (517 `struct`, 346
+    `word`, 91 `byte`, 10 `??`, 1 bare: 0x9AA9, the high byte of a word SAD typed as a byte),
+    and 341 program bytes (213 inline arguments, 122 jump cells, 6 vectors). On RUTH at a warm
+    idle bank 1 had 5,038 bytes read, 2,487 in ledger entries and 2,329 in 423 runs no entry
+    defines (1:2362 among them), and the task table's cells are read.
+  - **The UI.** The Hex window (View > Hex, Cmd-Shift-H) shows one segment, chosen at the top on
+    an 8065, and drives the session: its region map, `image_checksum`, `find_matches`,
+    `read_heat`, the notes and the debugger, and changes only through the session's commands
+    (`Machine::debug_command`). The Inspector tab has the debugger's watchpoints: the four kinds,
+    one on the selection, the list. Step over (Shift-F10, O) and Step out (Shift-F11, U) are in
+    the toolbar and the Run menu, through `Session::step_over_goal` and `step_out_goal`, the same
+    decision the `step_over` command makes, bounded at 2 s of machine time; Run > Break on >
+    Watchpoints. The run chip names the stop (`Stopped  Read of 2020 at 84F9`). Bookmarks are
+    saved to `notes.toml` beside the ledger file, else the app's notes folder.
+  - **A faster tap** (the owner asked for it). The bus keeps a flag per direction
+    (`Bus::sync_tap`), so a read costs one branch while only writes are wanted and the reverse;
+    a watched range is tested against a per-location bitmap (one bit per location of the tap's
+    space) before the exact check, which is out of line (`#[cold]`); a write reads the old byte
+    only when the location is watched; the debugger hook returns early when no goal is set and
+    no breakpoint is at the PC (`Debugger::before`) and when no event or hit came
+    (`Debugger::after`). A fix with it: a plain `run` with only `track_writes` on never installed
+    the tap, so the last-writer record stayed empty outside the debugger's own runs (DBG1's
+    "+4.5 %" was measured without the tap). Speed, `examples/tap_cost.rs` (an engine plant at a
+    warm idle, 5M instructions per run, the modes interleaved), DBG1 (472e182, its ledgers) and
+    now, best of 75 runs per mode over three alternating rounds; the machine was shared (load
+    1.6-4) and one mode's best moved up to 10 % between rounds:
+
+    | Mode | A9L DBG1 | A9L now | RUTH DBG1 | RUTH now |
+    |---|---|---|---|---|
+    | Nothing armed | 0.383 s | 0.381 s | 0.497 s | 0.500 s |
+    | `track_writes` | (no tap) | 0.434 s (+14 %) | (no tap) | 0.505 s (+1 %) |
+    | Read heat | | 0.409 s (+7.5 %) | | 0.526 s (+5 %) |
+    | A write watchpoint that never fires | 0.526 s (+37 %) | 0.432 s (+14 %) | 0.651 s (+31 %) | 0.547 s (+9 %) |
+    | A breakpoint whose condition never holds | 0.412 s (+8 %) | 0.422 s (+11 %) | 0.536 s (+8 %) | 0.517 s (+3 %) |
+    | Read heat and the watchpoint | | 0.451 s (+18 %) | | 0.553 s (+11 %) |
+
+    A run with nothing armed is unchanged. A watchpoint costs about a third of what it did. A
+    conditional breakpoint is unchanged within the noise: its condition is evaluated each time
+    the PC reaches it, as before. What a watchpoint still costs is the tap's per-instruction PC
+    and per-write writer store, which the last-writer record needs.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.

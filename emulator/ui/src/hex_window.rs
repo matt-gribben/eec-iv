@@ -204,13 +204,11 @@ impl HexWindow {
             cx.notify();
             r.map(|_| a.machine.session().notes().to_toml())
         })?;
-        if saves {
-            if let Some(p) = &self.notes_path {
-                if let Some(d) = p.parent() {
-                    let _ = std::fs::create_dir_all(d);
-                }
-                std::fs::write(p, text).map_err(|e| format!("Can't save the notes: {e}"))?;
+        if saves && let Some(p) = &self.notes_path {
+            if let Some(d) = p.parent() {
+                let _ = std::fs::create_dir_all(d);
             }
+            std::fs::write(p, text).map_err(|e| format!("Can't save the notes: {e}"))?;
         }
         Ok(())
     }

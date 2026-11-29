@@ -54,7 +54,7 @@ impl Session {
         let m = self.region_map()?;
         let (Some(l), Some(h)) = (m.loc(lo), m.loc(hi)) else { return Err(format!("{lo} or {hi} is outside the image")) };
         check(l <= h, || "lo must not be above hi".into())?;
-        check(m.segment(l) == m.segment(h), || format!("{lo} and {hi} are in different banks").into())?;
+        check(m.segment(l) == m.segment(h), || format!("{lo} and {hi} are in different banks"))?;
         let list: Vec<Value> = m.overlapping(l, h).iter().take(MAX_REGIONS).map(|r| region_value(&m, r)).collect();
         Ok(map([("count", list.len().into()), ("regions", Value::List(list))]))
     }
