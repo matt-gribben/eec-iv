@@ -33,7 +33,7 @@ use crate::bus::Bus;
 use crate::cpu::{Cpu, Event};
 use crate::cpu65::SP65;
 use crate::bus65::Space;
-use crate::decode::{decode_8065, AOp, Instr, Kind};
+use crate::decode::{decode_8065, AOp, AluOp, Instr, Kind, LdKind, Size};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Most instructions a pushed candidate may add before it is refused (a whole bank holds about
@@ -47,6 +47,10 @@ const SANDBOX_STEPS: usize = 20_000;
 const MAX_ARGS: u16 = 16;
 /// Stack top for the sandbox: external RAM, below every device window.
 const SANDBOX_SP: u16 = 0x0B00;
+/// The wide walk ([`walk_wide`]): most cells a jump table scan reads (RUTH's task table holds 102
+/// entries), and failed entries in a row before the scan stops (as the 8061 walk's).
+const MAX_TABLE: usize = 256;
+const MAX_TABLE_MISSES: usize = 8;
 
 /// How a callee came back in the sandbox.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +79,25 @@ pub struct Walk65 {
     /// Pushed candidates kept and refused.
     pub pushed_kept: usize,
     pub pushed_refused: usize,
+    /// Reached call sites whose callee drops its return address (the caller does not continue
+    /// after the call), and the pushed code addresses kept, by (bank, address). Not hashed: the
+    /// program database (`crate::program`) reads them.
+    pub abandoning: Vec<(u8, u16)>,
+    pub pushed_entries: Vec<(u8, u16)>,
+    /// The jump tables the wide walk scanned ([`walk_wide`]); empty from [`walk`].
+    pub table_sites: Vec<TableSite65>,
+}
+
+/// A computed jump (`push [..]` followed by `ret`) and the table it reads (see [`walk_wide`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableSite65 {
+    /// The `push [..]` instruction, (bank, address).
+    pub site: (u8, u16),
+    /// The table's first cell, in the bank the push reads (its ROMBANK prefix, else the data
+    /// bank).
+    pub base: (u8, u16),
+    /// The entries accepted, in the site's own code bank (the `ret` returns into it).
+    pub entries: Vec<(u8, u16)>,
 }
 
 impl Walk65 {
@@ -113,6 +136,12 @@ struct Walker<'a> {
     sites: BTreeMap<(u8, u16), u8>,
     illegal: usize,
     pushed: BTreeSet<(u8, u16)>,
+    /// Call sites whose callee abandoned (by site), and pushed candidates kept.
+    abandon_sites: BTreeSet<(u8, u16)>,
+    pushed_kept: Vec<(u8, u16)>,
+    /// The wide walk's computed-jump sites already scanned, and what each scan found.
+    tables_done: BTreeSet<(u8, u16)>,
+    table_sites: Vec<TableSite65>,
 }
 
 /// Successors of `ins` in `bank`, and whether it falls through (with how far past its end).
@@ -129,13 +158,20 @@ fn targets(ins: &Instr, bank: u8) -> (Vec<(u8, u16)>, bool) {
 }
 
 impl<'a> Walker<'a> {
-    fn new(bus: &'a Bus) -> Walker<'a> {
+    /// A walker whose call sandbox starts from a fresh machine (`expanded: None`: memory
+    /// expansion off, as at power-on, so every access goes to bank 8), or with expansion on and
+    /// the data bank set, as the module is after start-up (`Some(data bank)`; [`walk_wide`]).
+    fn new(bus: &'a Bus, expanded: Option<u8>) -> Walker<'a> {
         let mut banks: Vec<u8> = (0..16u8).filter(|&b| bus.has_image_bank(b)).collect();
         banks.sort_unstable();
         let mut template = Cpu::new(bus.clone());
         template.bus.periph.watchdog_enabled = false;
         template.f.i = false;
-        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new() }
+        if let (Some(db), Some(x)) = (expanded, template.bus.x65.as_deref_mut()) {
+            x.expand = true;
+            x.bank_select = (x.bank_select & 0xF0) | (db & 0x0F);
+        }
+        Walker { bus, template, banks, owner: HashMap::new(), starts: BTreeMap::new(), args: HashMap::new(), sites: BTreeMap::new(), illegal: 0, pushed: BTreeSet::new(), abandon_sites: BTreeSet::new(), pushed_kept: Vec::new(), tables_done: BTreeSet::new(), table_sites: Vec::new() }
     }
 
     fn in_code_range(&self, bank: u8, a: u16) -> bool {
@@ -244,7 +280,10 @@ impl<'a> Walker<'a> {
                         }
                         after = after.wrapping_add(n as u16);
                     }
-                    CallEnd::Abandons => falls = false,
+                    CallEnd::Abandons => {
+                        falls = false;
+                        self.abandon_sites.insert((b, a));
+                    }
                     CallEnd::Unknown => {}
                 }
             }
@@ -278,7 +317,11 @@ impl<'a> Walker<'a> {
         seeds.dedup();
         seeds.reverse();
         self.walk(seeds, false);
-        // Pushed code addresses, tried until none is left.
+        self.pushed_loop()
+    }
+
+    /// Pushed code addresses, tried until none is left: (kept, refused).
+    fn pushed_loop(&mut self) -> (usize, usize) {
         let (mut kept, mut refused) = (0, 0);
         let mut tried = BTreeSet::new();
         loop {
@@ -295,6 +338,7 @@ impl<'a> Walker<'a> {
                 match self.walk(vec![k], true) {
                     Some(n) if n.len() >= MIN_PUSHED => {
                         self.walk(vec![k], false);
+                        self.pushed_kept.push(k);
                         kept += 1;
                     }
                     _ => {
@@ -306,12 +350,188 @@ impl<'a> Walker<'a> {
         }
         (kept, refused)
     }
+
+    /// Whether (bank, addr) is reached code (an instruction start or inside one).
+    fn is_code(&self, bank: u8, a: u16) -> bool {
+        self.starts.contains_key(&(bank, a)) || self.owner.contains_key(&(bank, a))
+    }
+
+    /// A `ret` within 12 instructions from `a` in `bank`, along either side of each conditional
+    /// branch, before any unconditional jump, call or stack use other than pushing a constant (as
+    /// the 8061 walk's `ret_follows`, which follows the fall-through only). RUTH's task
+    /// dispatcher (8:24F8) reaches its `ret` (8:2514) by a bit jump while its fall-through calls a
+    /// routine first.
+    fn ret_follows(&self, bank: u8, a: u16) -> bool {
+        let mut work = vec![(a, 0u8)];
+        let mut seen = BTreeSet::new();
+        while let Some((a, n)) = work.pop() {
+            if n >= 12 || !seen.insert(a) {
+                continue;
+            }
+            let ins = decode_at(self.bus, bank, a);
+            let next = a.wrapping_add(ins.len as u16);
+            match ins.kind {
+                Kind::Ret => return true,
+                Kind::Unary { .. } | Kind::Shift { .. } | Kind::Alu2 { .. } | Kind::Alu3 { .. } | Kind::Ld { .. } | Kind::St { .. } | Kind::Nop | Kind::Di | Kind::Ei | Kind::Clc | Kind::Stc | Kind::Push { a: AOp::Imm(_) } => work.push((next, n + 1)),
+                Kind::Jcc { target, .. } | Kind::JBit { target, .. } if ins.rombank.is_none() => {
+                    work.push((next, n + 1));
+                    work.push((target, n + 1));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The constant a word register was given just before `site` in `bank` (`ldw R,#k`, or a
+    /// table base added with `ad2w R,#k` / `ad3w R,Rx,#k`), looking back through straight-line
+    /// reached code (as the 8061 walk's `register_constant`).
+    fn register_constant(&self, bank: u8, site: u16, reg: u8) -> Option<u16> {
+        let mut a = site;
+        for _ in 0..8 {
+            let prev = (1..=9u16).map(|n| a.wrapping_sub(n)).find(|&p| self.starts.get(&(bank, p)).is_some_and(|&n| p.wrapping_add(n as u16) == a))?;
+            let ins = decode_at(self.bus, bank, prev);
+            let hits = |r: u8, bytes: u8| (r as u16) < reg as u16 + 2 && r as u16 + bytes as u16 > reg as u16;
+            let wide = |s: Size| if s == Size::Byte { 1 } else { 2 };
+            let written = match ins.kind {
+                Kind::Ld { kind: LdKind::Ldw, a: AOp::Imm(k), b } if b == reg => return Some(k),
+                Kind::Alu2 { op: AluOp::Add, size: Size::Word, a: AOp::Imm(k), b } if b == reg => return Some(k),
+                Kind::Alu3 { op: AluOp::Add, size: Size::Word, a: AOp::Imm(k), d, .. } if d == reg => return Some(k),
+                Kind::Unary { size, reg: r, .. } => hits(r, 2 * wide(size)),
+                Kind::Shift { size, reg: r, .. } => hits(r, if size == Size::Dword { 4 } else { wide(size) }),
+                Kind::Ld { kind, b, .. } => hits(b, if kind == LdKind::Ldb { 1 } else { 2 }),
+                Kind::Alu2 { op: AluOp::Cmp, .. } => false,
+                Kind::Alu2 { op, size, b, .. } => hits(b, if matches!(op, AluOp::Mul | AluOp::Div) { 4 } else { wide(size) }),
+                Kind::Alu3 { op, size, d, .. } => hits(d, if op == AluOp::Mul { 4 } else { wide(size) }),
+                Kind::Pop { a: AOp::Direct(r) } => hits(r, 2),
+                Kind::St { .. } | Kind::Push { .. } | Kind::Pop { .. } | Kind::Nop | Kind::Di | Kind::Ei | Kind::Clc | Kind::Stc => false,
+                _ => return None,
+            };
+            if written {
+                return None;
+            }
+            a = prev;
+        }
+        None
+    }
+
+    /// Scans every computed-jump site not yet scanned whose table base is known; returns whether
+    /// any entry added code. A table is read in the bank the `push [..]` reads (its prefix, else
+    /// `data_bank`); each entry is code in the site's own bank, walked on trial and kept when it
+    /// meets no undefined opcode and does not start inside or overlap reached code.
+    fn scan_tables(&mut self, data_bank: u8) -> bool {
+        let sites: Vec<(u8, u16)> = self
+            .starts
+            .keys()
+            .copied()
+            .filter(|k| !self.tables_done.contains(k) && matches!(decode_at(self.bus, k.0, k.1).kind, Kind::Push { a: AOp::Indirect(_) | AOp::IndirectInc(_) | AOp::ShortIdx(..) | AOp::LongIdx(..) }))
+            .collect();
+        let mut added = false;
+        for (b, a) in sites {
+            self.tables_done.insert((b, a));
+            let ins = decode_at(self.bus, b, a);
+            let Kind::Push { a: op } = ins.kind else { continue };
+            let (reg, disp) = match op {
+                AOp::Indirect(r) | AOp::IndirectInc(r) => (r, 0u16),
+                AOp::ShortIdx(r, d) => (r, d as i16 as u16),
+                AOp::LongIdx(r, d) => (r, d),
+                _ => continue,
+            };
+            if !self.ret_follows(b, a.wrapping_add(ins.len as u16)) {
+                continue;
+            }
+            let base = match op {
+                AOp::LongIdx(0, d) => Some(d),
+                _ => self.register_constant(b, a, reg).map(|k| k.wrapping_add(disp)),
+            };
+            let Some(base) = base.filter(|&x| x >= 0x2000) else { continue };
+            let tb = ins.rombank.unwrap_or(data_bank);
+            if !self.banks.contains(&tb) {
+                continue;
+            }
+            let mut entries = Vec::new();
+            let mut misses = 0;
+            for i in 0..MAX_TABLE as u32 {
+                let cell = base as u32 + 2 * i;
+                if cell + 1 > 0xFFFF || self.is_code(tb, cell as u16) || self.is_code(tb, cell as u16 + 1) {
+                    break;
+                }
+                let v = u16::from_le_bytes([rom(self.bus, tb, cell as u16), rom(self.bus, tb, cell as u16 + 1)]);
+                let k = (b, v);
+                let ok = if self.starts.contains_key(&k) {
+                    true
+                } else if v >= 0x2060 && self.in_code_range(b, v) {
+                    let sites_before = self.sites.clone();
+                    let abandon_before = self.abandon_sites.clone();
+                    match self.walk(vec![k], true) {
+                        Some(n) if !n.is_empty() => {
+                            self.walk(vec![k], false);
+                            added = true;
+                            true
+                        }
+                        _ => {
+                            self.sites = sites_before;
+                            self.abandon_sites = abandon_before;
+                            false
+                        }
+                    }
+                } else {
+                    false
+                };
+                if ok {
+                    entries.push(k);
+                    misses = 0;
+                } else {
+                    misses += 1;
+                    if misses == MAX_TABLE_MISSES {
+                        break;
+                    }
+                }
+            }
+            entries.sort_unstable();
+            entries.dedup();
+            self.table_sites.push(TableSite65 { site: (b, a), base: (tb, base), entries });
+        }
+        added
+    }
+}
+
+/// The walk of [`walk`] widened for the program database (`crate::program`), not for the key:
+/// it also scans jump tables (`push [..]` with a `ret` after it, the base from the operand or
+/// from the `ldw`, `ad2w` or `ad3w` before it, as the 8061 walk does), reading each table in
+/// the bank the push reads (its ROMBANK prefix, else `data_bank`, the data bank after start-up)
+/// and taking its entries as code in the site's bank. RUTH runs its background tasks this way,
+/// from the table at 1:84B2 (8:24E0), so without it most of its code is out of reach. Its call
+/// sandbox also starts with memory expansion on and the data bank set (as the module runs after
+/// start-up): from a fresh machine every access goes to bank 8, so a `rombank 0; call` would be
+/// measured in the wrong routine (RUTH 8:EFDE, whose callee 0:8525 takes five argument bytes).
+/// New code
+/// can bring new pushed addresses and tables, so the two alternate until neither adds code. An
+/// accepted entry is INFERENCE (a word in a table that walks as code), as the 8061 walk's are.
+pub fn walk_wide(bus: &Bus, data_bank: u8) -> Walk65 {
+    let mut w = Walker::new(bus, Some(data_bank));
+    let (mut kept, mut refused) = w.run();
+    loop {
+        let before = w.starts.len();
+        w.scan_tables(data_bank);
+        let (k, r) = w.pushed_loop();
+        kept += k;
+        refused += r;
+        if w.starts.len() == before {
+            break;
+        }
+    }
+    finish(w, kept, refused)
 }
 
 /// Walks the 8065 image on `bus`.
 pub fn walk(bus: &Bus) -> Walk65 {
-    let mut w = Walker::new(bus);
+    let mut w = Walker::new(bus, None);
     let (kept, refused) = w.run();
+    finish(w, kept, refused)
+}
+
+fn finish(w: Walker, kept: usize, refused: usize) -> Walk65 {
     let mut program: BTreeMap<u8, Vec<bool>> = w.banks.iter().map(|&b| (b, vec![false; 0x10000])).collect();
     for (&(b, a), &n) in &w.starts {
         let p = program.get_mut(&b).expect("a walked bank");
@@ -340,7 +560,13 @@ pub fn walk(bus: &Bus) -> Walk65 {
             p[at.addr.wrapping_add(len + i) as usize] = true;
         }
     }
-    Walk65 { banks: w.banks, starts: w.starts, program, arg_sites, illegal_stops: w.illegal, pushed_kept: kept, pushed_refused: refused }
+    let abandoning: Vec<(u8, u16)> = w.abandon_sites.iter().copied().filter(|k| w.starts.contains_key(k)).collect();
+    let mut pushed_entries: Vec<(u8, u16)> = w.pushed_kept.iter().copied().filter(|k| w.starts.contains_key(k)).collect();
+    pushed_entries.sort_unstable();
+    pushed_entries.dedup();
+    let mut table_sites: Vec<TableSite65> = w.table_sites.into_iter().filter(|t| w.starts.contains_key(&t.site)).collect();
+    table_sites.sort_by_key(|t| t.site);
+    Walk65 { banks: w.banks, starts: w.starts, program, arg_sites, illegal_stops: w.illegal, pushed_kept: kept, pushed_refused: refused, abandoning, pushed_entries, table_sites }
 }
 
 /// Bytes of an instruction or argument run at (bank, addr).

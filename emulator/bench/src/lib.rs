@@ -375,6 +375,29 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "Disassembles instructions (SAD listing syntax).",
         fields: &[f("addr", ADDR, Required, "start"), f("count", "integer 1-1000", Optional, "instructions; default 20")],
     },
+    CommandSpec {
+        name: "program",
+        about: "The program database's summary: counts, base registers, lookup routines and roots (8061 and 8065 images).",
+        fields: &[],
+    },
+    CommandSpec { name: "functions", about: "Every function the program database found, by entry.", fields: &[] },
+    CommandSpec {
+        name: "function",
+        about: "One function by its entry: blocks, calls, callers, pushes, dispatches, and the memory it reads and writes.",
+        fields: &[f("addr", BANK_ADDR, Required, "the function's entry")],
+    },
+    CommandSpec {
+        name: "xrefs",
+        about: "References to an address range, and those the instruction at addr makes.",
+        fields: &[f("addr", BANK_ADDR, Required, "first address"), f("len", "integer 1-65535", Optional, "bytes; default 1")],
+    },
+    CommandSpec { name: "ram_vars", about: "Every RAM, register and SFR address the code accesses, with widths, readers and writers.", fields: &[] },
+    CommandSpec { name: "cal_reads", about: "Calibration addresses the code reads through a resolved address: scalars and flags.", fields: &[] },
+    CommandSpec {
+        name: "coverage",
+        about: "How much of the program the runs since the load executed.",
+        fields: &[f("details", "true or false", Optional, "include the unreached functions and lookup calls; default false")],
+    },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -1052,6 +1075,13 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             y_signed: a.opt("y_signed", boolean)?.unwrap_or(false),
         },
         "disassemble" => Command::Disassemble { addr: a.req("addr", addr)?, count: a.opt("count", u16v)?.unwrap_or(20) },
+        "program" => Command::Program,
+        "functions" => Command::Functions,
+        "function" => Command::Function { addr: a.req("addr", bank_addr)? },
+        "xrefs" => Command::Xrefs { addr: a.req("addr", bank_addr)?, len: a.opt("len", u16v)?.unwrap_or(1).max(1) },
+        "ram_vars" => Command::RamVars,
+        "cal_reads" => Command::CalReads,
+        "coverage" => Command::Coverage { details: a.opt("details", boolean)?.unwrap_or(false) },
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {

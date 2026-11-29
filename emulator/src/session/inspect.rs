@@ -370,6 +370,20 @@ impl Session {
         map([("addr", hex(addr)), ("word", word.into()), ("x_signed", x_signed.into()), ("y_signed", y_signed.into()), ("points", Value::List(list))])
     }
 
+    /// The program database of the loaded image (`crate::program`), built on first use from the
+    /// image as loaded (its bank layout included): calibration edits do not change it.
+    pub(super) fn program(&self) -> Result<&Program, String> {
+        let img = self.img();
+        img.program
+            .get_or_init(|| {
+                let cpu = crate::machine_with_layout(&img.bytes, img.layout.as_ref())?;
+                Ok(Arc::new(Program::build(&cpu.bus, &img.code)))
+            })
+            .as_ref()
+            .map(|p| p.as_ref())
+            .map_err(Clone::clone)
+    }
+
     pub(super) fn disassemble(&self, addr: u16, count: u16) -> Response {
         check((1..=MAX_DISASSEMBLE).contains(&count), || format!("count must be 1-{MAX_DISASSEMBLE}"))?;
         let cpu = &self.st().cpu;

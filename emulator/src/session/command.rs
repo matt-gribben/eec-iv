@@ -217,6 +217,23 @@ pub enum Command {
     TableCells { addr: u16, rows: u16, cols: u16, signed: bool },
     FunctionPoints { addr: u16, word: bool, x_signed: bool, y_signed: bool },
     Disassemble { addr: u16, count: u16 },
+    /// The program database's summary (`crate::program`, analysis-workbench.md AN0): counts,
+    /// base registers, lookup routines and roots, on an 8061 or an 8065 image.
+    Program,
+    /// Every function the program database found.
+    Functions,
+    /// One function by its entry (banked on an 8065, `8:0x2000`): blocks, calls, callers, and the
+    /// memory it reads and writes.
+    Function { addr: Addr },
+    /// The references to `addr..addr + len`, and those the instruction at `addr` makes.
+    Xrefs { addr: Addr, len: u16 },
+    /// Every RAM, register and SFR address the code accesses.
+    RamVars,
+    /// The calibration (ROM data) addresses the code reads through a resolved address: scalars
+    /// and flags.
+    CalReads,
+    /// How much of the program the runs since the load executed; lists with `details`.
+    Coverage { details: bool },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -341,6 +358,10 @@ impl Command {
             | Command::Snapshots
             | Command::Lookups
             | Command::Definition
+            | Command::Program
+            | Command::Functions
+            | Command::RamVars
+            | Command::CalReads
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -586,6 +607,12 @@ impl Command {
                 put("addr", hex(*addr));
                 put("count", (*count).into());
             }
+            Command::Function { addr } => put("addr", addr.to_string().into()),
+            Command::Xrefs { addr, len } => {
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+            }
+            Command::Coverage { details } => put("details", (*details).into()),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -620,6 +647,13 @@ impl Command {
             | Command::TableCells { .. }
             | Command::FunctionPoints { .. }
             | Command::Disassemble { .. }
+            | Command::Program
+            | Command::Functions
+            | Command::Function { .. }
+            | Command::Xrefs { .. }
+            | Command::RamVars
+            | Command::CalReads
+            | Command::Coverage { .. }
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -738,6 +772,13 @@ impl Command {
             Command::TableCells { .. } => "table_cells",
             Command::FunctionPoints { .. } => "function_points",
             Command::Disassemble { .. } => "disassemble",
+            Command::Program => "program",
+            Command::Functions => "functions",
+            Command::Function { .. } => "function",
+            Command::Xrefs { .. } => "xrefs",
+            Command::RamVars => "ram_vars",
+            Command::CalReads => "cal_reads",
+            Command::Coverage { .. } => "coverage",
             Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",
