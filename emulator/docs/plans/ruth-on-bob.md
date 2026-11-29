@@ -92,3 +92,26 @@ data and user configuration.
   the MT-75 Scorpio starts and idles on its own target; the refusals change nothing. Linux shots
   read in Modern and Retro (the menus, RUTH running on the BOB). Every other strategy is unchanged
   (the full suite).
+- **B4 done** (`research/05-hardware-io/ataff-definition/b4-stock-ruth-on-bob.md`). The changes:
+  - the BOB file gains its `[thermal]` (the BOA's, PLACEHOLDER) and its VIS with no position
+    switch;
+  - `ford-cosworth-bob-2.9-24v-vis-switch` is the same engine with the swap's switch;
+  - the Scorpio gains the Mondeo's A/C and steering data (PLACEHOLDER);
+  - the BOB injector is put on the same basis as RUTH's own: 2.393 g/s, PLACEHOLDER within
+    2.29-2.62 g/s for the 191.8-210 cc/min figures at the BOB's 2.75-3.0 bar.
+
+  Stock RUTH runs on the BOB (Y1) through every built-in routine RUTH runs on its own engine, with
+  one exception: it stalls back to idle after highway and wot-pull (below). Findings:
+  - Without the VIS switch it stores P1519 at WOT above about 3275 rpm and runs 7-10 degrees less
+    WOT spark (9-15 % less torque) than with it, which matches the swaps' "keep the ECU happy"
+    (Y4). With the switch, its WOT spark is the spark it runs on its own engine.
+  - Its load reads about 1.13 times the Duratec's at the same breathing (RUTH's 2544 cm3 standard
+    charge), so it sits in higher load cells (Y5).
+  - It runs about 4.5 % lean at the file's injector figure and about 4.5 % rich at 210 cc/min, so
+    the "slightly rich" report (Y2) hangs on the injector figure and the rail pressure.
+  - The cells survive a key cycle.
+  - Not in any report: both BOB files stall back to idle after a run to 6000 rpm in neutral. The
+    first fuel after RUTH's 1050 rpm cut exit comes too late for the BOB plant's heavier
+    closed-throttle drag. Cause UNKNOWN; a smaller inertia makes it worse.
+
+  B5 leads are in the note's section 5.
