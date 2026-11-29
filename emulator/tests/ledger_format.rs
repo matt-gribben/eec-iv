@@ -136,6 +136,11 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"ratiometric\", label = \"FACT\", src = \"x\" }, short_vref = { v = 1024, label = \"FACT\", src = \"x\" },"), "signal.evp.short_vref.v", "0-1023", "evp      = { pin"),
         (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric or absolute", "evp      = { pin"),
         (edit(t, "inj8     = { pin = \"hso:8\",", "inj8     = { pin = \"hso:8\", class = { v = \"absolute\", label = \"FACT\", src = \"x\" },"), "signal.inj8.class", "for analogue inputs", "inj8     = { pin"),
+        // RAM bit names: inside the value's width, known keys, every field given.
+        (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 8, name = \"ECT\""), "ram.fmem.bits", "outside the value's 8 bits", "bits         = ["),
+        (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 7, colour = \"red\", name = \"ECT\""), "ram.fmem.bits", "unknown key \"colour\"", "bits         = ["),
+        (edit(t, "{ bit = 5, name = \"ACT\"", "{ bit = 7, name = \"ACT\""), "ram.fmem.bits", "bit 7 is named twice", "bits         = ["),
+        (edit(t, "{ bit = 5, name = \"ACT\", about = \"Afmflag: an ACT failure is latched (monitor bits 0-1).\", label = \"FACT\"", "{ bit = 5, name = \"ACT\", about = \"Afmflag: an ACT failure is latched (monitor bits 0-1).\", label = \"SURE\""), "ram.fmem.bits", "FACT, INFERENCE or UNKNOWN", "bits         = ["),
         // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
         (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
         (edit(t, "bp_half_period_states = { v = 15700, label = \"FACT\"", "bp_half_period_states = { label = \"FACT\""), "bench.bp_half_period_states", "a FACT or INFERENCE field needs a v", "bp_half_period_states = { label"),
@@ -184,6 +189,17 @@ fn refusals_name_the_line_and_field() {
 }
 
 /// `xdf_title` is accepted on scalars and flags, as on tables and functions.
+/// A RAM value's bit names load in bit order, each with its label (the FMEM badge's notes).
+#[test]
+fn ram_bit_names_load_in_bit_order() {
+    let l = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let fmem = l.ram("fmem").expect("ram.fmem");
+    let names: Vec<(u8, &str)> = fmem.bits.iter().map(|b| (b.bit, b.name.as_str())).collect();
+    assert_eq!(names, [(1, "BP"), (3, "MAF"), (4, "TP"), (5, "ACT"), (6, "EVP / PFE"), (7, "ECT")]);
+    assert_eq!(fmem.bit_name(1).map(|b| b.label), Some(eec_emu::defs::Label::Inference));
+    assert!(fmem.bit_name(0).is_none() && fmem.bit_name(2).is_none(), "untraced bits are not named");
+}
+
 #[test]
 fn xdf_title_on_scalars_and_flags() {
     let t = edit(text(), "[scalar.ol_time]\n", "[scalar.ol_time]\nxdf_title = \"Ol_time\"\n");

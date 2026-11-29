@@ -4275,6 +4275,14 @@ unit         = ""
 label        = "INFERENCE"
 src          = "ignition-switch.md:98,353 (header 351-359); faults.md:29 at 9a59d46 (measured ECT open sets 0x80)"
 conflict     = "ignition-switch.md section 1.2 names b6 Efm (ECT) and b7 Cfm; faults.md section 1.2 names b6 Efm (EGR) and b7 Cfm (ECT), with a measurement (ECT open gives 0x80). No bit names in 4a."
+bits         = [
+  { bit = 7, name = "ECT", about = "Cfmflag: an ECT failure is latched (monitor bits 2-3); the ECU uses ACT's value for ECT.", label = "FACT", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg 7677-7692 argument bytes (767e 0c,00,80); run: ECT open while running gives 0x80 and ECT = ACT" },
+  { bit = 6, name = "EVP / PFE", about = "Efmflag: an EGR valve-position or pressure-feedback failure (monitor bits 4-5); the ECU forces EVP to EVP_Def (386a, 3881-3885).", label = "FACT", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg argument bytes (7683 30,00,40)" },
+  { bit = 5, name = "ACT", about = "Afmflag: an ACT failure is latched (monitor bits 0-1).", label = "FACT", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg argument bytes (7679 03,00,20)" },
+  { bit = 4, name = "TP", about = "Tfmflag: a TP failure is latched (monitor bits 6-7); TP reads TPS_Min.", label = "FACT", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg argument bytes (7688 c0,00,10); run: TP grounded at start gives 0x10 and TP = TPS_Min" },
+  { bit = 3, name = "MAF", about = "Mfmflag: a MAF failure is latched (monitor bits 8-9).", label = "FACT", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg argument bytes (7692 00,03,08); runs: MAF 1000 and 40 at start give 0x08" },
+  { bit = 1, name = "BP", about = "Bfmflag: monitor bit 10, read as the barometric pressure sensor (its code 22 by the KAM rule).", label = "INFERENCE", src = "emulator/docs/plans/faults.md section 1.2: upd_flflg argument bytes (768d 00,04,02) FACT; the BP name from the code-22 mapping, INFERENCE" },
+]
 
 [ram.warm_up]
 name  = "Warm_up"

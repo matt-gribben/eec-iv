@@ -12640,6 +12640,14 @@ scale  = 1
 unit   = ""
 label  = "FACT"
 src    = "r2-fuel-air.md section 3 (writers 8:36B0, 8:3888, 8:3267, 8:47D5, 0:7A40, 8:3329)"
+bits         = [
+  { bit = 7, name = "ACT", about = "The ACT circuit fault is latched: the ECU uses a substitute intake temperature (the start-up ECT capped at 100 °F, later the last good value, then 100 °F).", label = "FACT", src = "research/05-hardware-io/ataff-definition/r13-sensor-faults.md: R7C fault latched (set 8:36B0, cleared 8:36AB) and Substitution (runs 3, 4, 6, 7)" },
+  { bit = 6, name = "Baro not learned", about = "The barometric pressure is not learned since keep-alive memory was lost: the ECU uses 27.0 inHg (1:3785) and holds EGR off until about 100 s of warm, steady part-throttle cruise (1000-3050 rpm) relearns it. A status, not a sensor fault; no code.", label = "FACT", src = "research/05-hardware-io/ataff-definition/r2-fuel-air.md section 3 (set 8:3326-8:333B, cleared 8:33B0-8:33D8); r8-ui.md section 3 (FMEM 40)" },
+  { bit = 5, name = "ECT", about = "The ECT circuit fault is latched: the ECU uses ACT's value with the engine stopped, then ramps 2 °F per 6 s to 180 °F, and runs both cooling fans.", label = "FACT", src = "research/05-hardware-io/ataff-definition/r13-sensor-faults.md: R7C fault latched (set 8:3888, cleared 8:3872) and Substitution (runs 3, E2)" },
+  { bit = 4, name = "EGR feedback", about = "Set by the EGR pressure-feedback block (0:7A06-0:7A40); the EGR flow term 0x1332 is held at 0 while it is set. The block itself is not traced.", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/r2-fuel-air.md section 3 (writer 0:7A40); r2-spark.md (0x1332 is 0 while R7C bit 4 is set, 9:69FE-9:6A49)" },
+  { bit = 3, name = "MAF", about = "A MAF circuit fault is latched (either MAF record): the ECU uses its throttle-angle air charge instead of the meter.", label = "FACT", src = "research/05-hardware-io/ataff-definition/r13-sensor-faults.md: R7C fault latched (8:3256-8:3267) and Substitution (run 7)" },
+  { bit = 2, name = "TP", about = "A TP circuit fault is latched (any TP record): the ECU uses its learned closed value plus a function of air flow for TP.", label = "FACT", src = "research/05-hardware-io/ataff-definition/r13-sensor-faults.md: R7C fault latched (8:47BD-8:47D5) and Substitution (runs 4, 6)" },
+]
 
 [ram.hego1_volts]
 name   = "HEGO bank 1"

@@ -658,6 +658,29 @@ pub struct RamEntry {
     pub scale: Option<f64>,
     pub unit: Option<String>,
     pub meta: Meta,
+    /// `bits`: what the strategy means by each bit of a byte or word value it packs flags
+    /// into (a failure-mode byte), each traced and labelled; bits not listed are not traced.
+    pub bits: Vec<RamBit>,
+}
+
+/// One named bit of a RAM value (`bits = [{ bit, name, about, label, src }]` on a `[ram.*]`
+/// entry).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RamBit {
+    pub bit: u8,
+    /// A short name ("ECT", "Baro not learned").
+    pub name: String,
+    /// What the strategy does while it is set, in a sentence.
+    pub about: String,
+    pub label: Label,
+    pub src: String,
+}
+
+impl RamEntry {
+    /// The named bit `bit`, if the ledger traces it.
+    pub fn bit_name(&self, bit: u8) -> Option<&RamBit> {
+        self.bits.iter().find(|b| b.bit == bit)
+    }
 }
 
 fn read_word(cpu: &Cpu, addr: u16, width: Width, signed: bool) -> f64 {
@@ -4354,6 +4377,58 @@ impl<'t> Walker<'t> {
         Some(Wiring { class, class_label, class_src, open, short_ground, short_vref, expect })
     }
 
+    /// `bits` of a `[ram.*]` entry: each `{ bit, name, about, label, src }` on a byte or word
+    /// value, a bit inside its width and named once.
+    fn ram_bits(&mut self, path: &str, t: &Table, line: usize, loc: &RamLoc) -> Vec<RamBit> {
+        let Some(v) = t.get("bits") else { return Vec::new() };
+        let at = format!("{path}.bits");
+        let l = line_of(t, "bits").unwrap_or(line);
+        let size = match loc {
+            RamLoc::Value { width: Width::Byte, .. } => 8,
+            RamLoc::Value { width: Width::Word, .. } => 16,
+            _ => {
+                self.add(at, l, "bits name the bits of a byte or word value");
+                return Vec::new();
+            }
+        };
+        let Value::Array(items) = v else {
+            self.add(at, l, "bits is an array of { bit, name, about, label, src }");
+            return Vec::new();
+        };
+        let mut out: Vec<RamBit> = Vec::new();
+        for item in items {
+            let Value::Table(b) = item else {
+                self.add(at.clone(), l, "each bit is { bit, name, about, label, src }");
+                continue;
+            };
+            if let Some(e) = b.entries.iter().find(|e| !["bit", "name", "about", "label", "src"].contains(&e.key.as_str())) {
+                self.add(at.clone(), l, format!("unknown key {:?} in a bit (bit, name, about, label, src)", e.key));
+                continue;
+            }
+            let text = |k: &str| match b.get(k) {
+                Some(Value::Str(s)) if !s.trim().is_empty() => Some(s.clone()),
+                _ => None,
+            };
+            let (Some(Value::Int(n)), Some(name), Some(about), Some(label), Some(src)) = (b.get("bit"), text("name"), text("about"), text("label"), text("src")) else {
+                self.add(at.clone(), l, "a bit needs bit (an integer) and non-empty name, about, label and src");
+                continue;
+            };
+            if !(0..size).contains(n) {
+                self.add(at.clone(), l, format!("bit {n} is outside the value's {size} bits"));
+                continue;
+            }
+            if out.iter().any(|x| i64::from(x.bit) == *n) {
+                self.add(at.clone(), l, format!("bit {n} is named twice"));
+                continue;
+            }
+            let Some(label) = self.label_value(&at, l, &label) else { continue };
+            self.check_src(&at, l, &src);
+            out.push(RamBit { bit: *n as u8, name, about, label, src });
+        }
+        out.sort_by_key(|b| b.bit);
+        out
+    }
+
     fn label_value(&mut self, path: &str, line: usize, s: &str) -> Option<Label> {
         let l = Label::parse(s);
         if l.is_none() {
@@ -5546,7 +5621,7 @@ impl<'t> Walker<'t> {
         let mut sums: Vec<PendingSum> = Vec::new();
         for (id, t, line) in ram_tables {
             let path = format!("ram.{id}");
-            self.keys(&path, t, &["name", "addr", "bit", "width", "signed", "count", "flag", "scale", "unit", "sum"], true);
+            self.keys(&path, t, &["name", "addr", "bit", "width", "signed", "count", "flag", "scale", "unit", "sum", "bits"], true);
             let name = self.str_(&path, t, line, "name", true).unwrap_or_default();
             let is_sum = t.get("sum").is_some();
             let is_bit = t.get("bit").is_some();
@@ -5597,7 +5672,8 @@ impl<'t> Walker<'t> {
             let scale = self.scale(&path, t, line, "scale", needs_scale);
             let unit = self.str_(&path, t, line, "unit", needs_scale);
             let meta = self.meta(&path, t, line);
-            ram.push(RamEntry { id, name, loc, count, scale, unit, meta });
+            let bits = self.ram_bits(&path, t, line, &loc);
+            ram.push(RamEntry { id, name, loc, count, scale, unit, meta, bits });
         }
         for (i, terms, l) in sums {
             let path = format!("ram.{}", ram[i].id);

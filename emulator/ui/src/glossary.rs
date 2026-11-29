@@ -765,7 +765,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("lamp.PATS", "PATS\nThe immobiliser: lit while the strategy's immobilised flag is set (no fuel or spark)."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4f (research/05-hardware-io/boards/eec-v/stored-codes-v4r.md)
     ("codes.Stored", "Stored codes\nThe codes the ECU keeps in its memory now, read from RAM through its code table."),
-    ("badge.FMEM", "Failure mode effects management\nA sensor has failed and the ECU uses a substitute; its flags in hex."),
+    ("badge.FMEM", "Failure mode effects management\nThe ECU's failure-mode flags in hex. Each set bit's meaning is listed below."),
     // emulator/docs/plans/ignition-switch.md §1.2 (Key-off: Kam_error after the KAM checks)
     ("badge.KAM", "KAM error\nThe keep-alive memory failed its check at power-up."),
     // emulator/docs/plans/ignition-switch.md §1.2 (OBD warm-up cycle, Warm_up)

@@ -820,6 +820,12 @@ impl Machine {
         self.session.fault_target_map()
     }
 
+    /// The ledger's names for the bits of the phase profile's `fmem` byte (none without a
+    /// profile, or where none is traced).
+    pub fn fmem_bits(&self) -> Vec<eec_emu::ledger::RamBit> {
+        self.session.phase_profile().map_or_else(Vec::new, |p| p.fmem_bits.clone())
+    }
+
     /// What the module reads on analogue input `a` now, a wire fault's level included (none
     /// without a ROM).
     pub fn input_counts(&self, a: eec_emu::ledger::AnalogIn) -> Option<u16> {

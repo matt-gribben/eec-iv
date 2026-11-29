@@ -4836,6 +4836,10 @@ scale  = 1
 unit   = ""
 label  = "FACT"
 src    = "anti-definition/profile-trace.md section 7: Rdc.5 holds ACT (0x8403 jb B5,Rdc skips the ad9 update to Ra8) and Rdc.7 holds ECT (0x8438 jb B7,Rdc skips the ad8 update to Ra7), the bits ANY1's Fmem_flags Re0 has at 0x6465 and 0x649A; 0 at hot idle (run fmem_idle). ANTI's Re0 is not it: its bits are Hwflgl (.0/.1, 0xA96E), Powon/Powoff (.3/.2, 0x4EE7/0x4EEC), KOEO steps (.4/.5), the HSO 4 output off (.6, 0xBED1) and low Vbat (.7, 0x85DE)"
+bits         = [
+  { bit = 7, name = "ECT", about = "The ECT failure flag: while set the ECU skips the A/D update of ECT (0x8438 jb B7,Rdc) and holds a substitute.", label = "FACT", src = "anti-definition/profile-trace.md section 7 (0x8438); 0 at hot idle (run fmem_idle)" },
+  { bit = 5, name = "ACT", about = "The ACT failure flag: while set the ECU skips the A/D update of ACT (0x8403 jb B5,Rdc) and holds a substitute.", label = "FACT", src = "anti-definition/profile-trace.md section 7 (0x8403)" },
+]
 
 [ram.warm_up]
 name  = "Warm_up"
