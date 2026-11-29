@@ -1516,3 +1516,9 @@ fn routines_anti_wire_fault_koeo() {
 fn routines_anti_wire_fault_scan() {
     routine_on_anti("wire-fault-scan.routine", 0, &[8, 10, 11, 12, 13]);
 }
+
+/// 0-60 mph: the stopwatch stops at 60 mph and logs its time (`timer start until`).
+#[test]
+fn routines_anti_zero_to_sixty() {
+    routine_on_anti("zero-to-sixty.routine", 2, &[]);
+}

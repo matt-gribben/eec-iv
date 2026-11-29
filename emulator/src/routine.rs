@@ -35,7 +35,9 @@
 //! wire fault, as the session's `fault_add` takes it: `fault ect open`, `fault ext:1 counts 0`;
 //! cleared when the routine ends unless `keep`), `clear fault NAME` (its label, else its target)
 //! and `clear faults`, `ac on|off` (the driver's air-conditioning request) and
-//! `steer on|off` (the driver steers against a load), both put back when the routine ends, `wait S`,
+//! `steer on|off` (the driver steers against a load), both put back when the routine ends,
+//! `launch RPM|N%|off` (a manual car's launch: the driver slips the clutch to hold the engine at
+//! that speed, or N% of the engine file's rated speed, on a take-off; put back when it ends), `wait S`,
 //! `wait until SIGNAL OP VALUE [timeout S]`, `expect SIGNAL OP VALUE` (or `A..B`),
 //! `expect SIGNAL` / `expect not SIGNAL` for flags, `expect codes C C ...`, `expect codes pass`
 //! (the latest fast block, its separator aside, is only the pass code: all 11, or all 111 on a
@@ -59,7 +61,9 @@
 //! the signal's `expect`, is among the last scan job's codes, else the latest fast block's) and
 //! `expect scan value PID LO..HI`
 //! (the last live list's or freeze frame's PID, its first value),
-//! `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
+//! `timer start [until SIGNAL OP VALUE]` (a stopwatch from this step: with `until` it stops, and
+//! logs its time, the first time the condition holds, whatever step runs then; the signal
+//! `timer` reads it), `repeat N` ... `end`, `name TEXT`, `about TEXT`. `#` starts a comment.
 //!
 //! Values are checked as the text is read: engine controls against the ranges of the session's
 //! `engine` command (`engine::Control`), times must not be negative, and NaN and infinities are
@@ -75,7 +79,8 @@
 //! `codes-sent` (the self-test output has sent a whole fast block of codes), `torque` (N·m), `vbat`,
 //! `spark-fired` (the advance the coils fired at), `spark-cmd` (the module's commanded advance,
 //! the dashboard profile's `spark_adv`), `saw` (EDIS: SAW high time in the latest read window, µs);
-//! `atmr1` (the strategy's after-start timer, s); flags `running`, `stalled`, `cranking`, `synced`,
+//! `atmr1` (the strategy's after-start timer, s); `timer` (the routine's stopwatch, s: its time
+//! when it stopped, else so far); flags `running`, `stalled`, `cranking`, `synced`,
 //! `closed-loop`, `ign-los` (the ignition is on its limp-home timing), `msd` (EDIS multi-spark),
 //! `edis-synced` (an EDIS has crank sync), `powered` (the module has VPWR), `fuel-pump` (the
 //! strategy runs the pump), `starter` (the key is at START); and `phase`, the start phase
@@ -112,6 +117,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("scan-codes.routine", include_str!("../routines/scan-codes.routine")),
     ("wire-fault-koeo.routine", include_str!("../routines/wire-fault-koeo.routine")),
     ("wire-fault-scan.routine", include_str!("../routines/wire-fault-scan.routine")),
+    ("zero-to-sixty.routine", include_str!("../routines/zero-to-sixty.routine")),
 ];
 
 /// The longest `start` waits for the engine to run.
@@ -186,10 +192,12 @@ pub enum Signal {
     /// The self-test output has sent a whole fast block of codes: a slow block has begun after
     /// it (a tester reads the fast codes then; R13, in place of a fixed wait).
     CodesSent,
+    /// The routine's stopwatch (`timer start`), seconds: read by the runner, not the host.
+    Timer,
 }
 
 impl Signal {
-    const NAMES: [(&'static str, Signal); 47] = [
+    const NAMES: [(&'static str, Signal); 48] = [
         ("rpm", Signal::Rpm),
         ("ecu-rpm", Signal::EcuRpm),
         ("mph", Signal::Mph),
@@ -237,6 +245,7 @@ impl Signal {
         ("ecu-rpm-error", Signal::EcuRpmError),
         ("rated-pct", Signal::RatedPct),
         ("codes-sent", Signal::CodesSent),
+        ("timer", Signal::Timer),
     ];
 
     fn parse(s: &str) -> Option<Signal> {
@@ -249,7 +258,7 @@ impl Signal {
 
     /// Read from the module's RAM, so available without the engine simulator.
     fn module_only(self) -> bool {
-        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd | Signal::Phase | Signal::FuelPump | Signal::Atmr1 | Signal::IdleTarget | Signal::CodesSent)
+        matches!(self, Signal::EcuRpm | Signal::EcuEctF | Signal::Lambse | Signal::Synced | Signal::ClosedLoop | Signal::SparkCmd | Signal::Phase | Signal::FuelPump | Signal::Atmr1 | Signal::IdleTarget | Signal::CodesSent | Signal::Timer)
     }
 
     fn is_flag(self) -> bool {
@@ -390,6 +399,9 @@ pub enum Action {
     /// `ac on|off`, `steer on|off`: the driver's A/C request and steering.
     Ac(bool),
     Steer(bool),
+    /// `launch RPM|N%|off`: the driver's launch speed (rpm, or a percentage of the engine
+    /// file's rated power speed), or the gentle take-off.
+    Launch(LaunchAt),
     /// `fault hlos-writes on|off`: the DUCE drops the strategy's HLOS count writes, so it enters
     /// HLOS (EEC-V V4e, D15).
     HlosWrites(bool),
@@ -397,6 +409,9 @@ pub enum Action {
     Coil { coil: u8, open: bool },
     Wait(f64),
     WaitUntil { signal: Signal, cmp: Cmp, timeout: f64 },
+    /// `timer start [until SIGNAL OP VALUE]`: the stopwatch from this step, stopping the first
+    /// time the condition holds.
+    TimerStart { until: Option<(Signal, Cmp)> },
     Expect { signal: Signal, cmp: Cmp },
     ExpectCodes(Vec<u16>),
     /// The latest fast block, without its separator, holds only the pass code: all 11 or all 111.
@@ -675,6 +690,18 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Some("connected" | "on") => Action::SparkOut(false),
                 _ => return Err(err("spark-out: use 'spark-out open' or 'spark-out connected'".into())),
             },
+            "launch" => match words.get(1..).unwrap_or(&[]) {
+                ["off"] => Action::Launch(LaunchAt::Off),
+                [w] if w.ends_with('%') => match w.trim_end_matches('%').parse::<f64>() {
+                    Ok(p) if (10.0..=100.0).contains(&p) => Action::Launch(LaunchAt::RatedPct(p)),
+                    _ => return Err(err(format!("launch: a percentage of the rated speed is 10% to 100%, not '{w}'"))),
+                },
+                [w] => match w.parse::<f64>() {
+                    Ok(r) if (1000.0..=20000.0).contains(&r) => Action::Launch(LaunchAt::Rpm(r)),
+                    _ => return Err(err(format!("launch: an engine speed of 1000 to 20000 rpm, a percentage (65%) or 'off', not '{w}'"))),
+                },
+                _ => return Err(err("launch: use 'launch RPM', 'launch N%' (of the rated speed) or 'launch off'".into())),
+            },
             "ac" | "steer" => match words.get(1).copied() {
                 Some(w @ ("on" | "off")) if words.len() == 2 => {
                     if words[0] == "ac" {
@@ -856,6 +883,21 @@ pub fn parse(text: &str) -> Result<Routine, ParseError> {
                 Action::Expect { signal, cmp }
             }
             "log" => Action::Log(rest()),
+            "timer" => match words.get(1..).unwrap_or(&[]) {
+                ["start"] => Action::TimerStart { until: None },
+                ["start", "until", sig, tail @ ..] => {
+                    let signal = parse_signal(line, Some(sig))?;
+                    if signal == Signal::Timer {
+                        return Err(err("timer: 'until' takes another signal".into()));
+                    }
+                    let (cmp, used) = parse_cmp(line, signal, tail, false)?;
+                    if used != tail.len() {
+                        return Err(err(format!("unexpected '{}'", tail[used..].join(" "))));
+                    }
+                    Action::TimerStart { until: Some((signal, cmp)) }
+                }
+                _ => return Err(err("timer: use 'timer start' or 'timer start until SIGNAL OP VALUE'".into())),
+            },
             w => return Err(err(format!("unknown step '{w}'"))),
         };
         let current = &mut blocks.last_mut().unwrap().1;
@@ -1025,9 +1067,13 @@ pub struct RoutineRun {
     faults_was: Option<Faults>,
     /// The driver's A/C request and steering as the routine found them, once it changes either.
     aux_was: Option<(bool, bool)>,
+    /// The driver's launch speed as the routine found it, once it changes it.
+    launch_was: Option<Option<f64>>,
     ignition_was: Option<IgnitionChoice>,
     /// The HLOS write fault before the routine set it (put back when it ends).
     hlos_was: Option<bool>,
+    /// The stopwatch (`timer start`).
+    timer: Option<Stopwatch>,
     /// The tester's node address and the functions it acknowledges (`tester`).
     tester: (u8, Vec<u8>),
     /// What the last scan-tool job gave (`expect scan codes`, `expect scan value`).
@@ -1036,6 +1082,25 @@ pub struct RoutineRun {
     scan_started: Option<(usize, f64)>,
     /// The faults this routine added without `keep` (cleared when it ends).
     faults_added: Vec<crate::faults::FaultId>,
+}
+
+/// The routine's stopwatch: started at `t0` (host seconds) on line `line`, stopped at `stopped`
+/// once `until` holds.
+/// The launch speed a `launch` step names.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LaunchAt {
+    Off,
+    Rpm(f64),
+    /// A percentage of the engine file's rated power speed.
+    RatedPct(f64),
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Stopwatch {
+    t0: f64,
+    line: usize,
+    until: Option<(Signal, Cmp)>,
+    stopped: Option<f64>,
 }
 
 impl RoutineRun {
@@ -1055,17 +1120,27 @@ impl RoutineRun {
             warmup_was: None,
             faults_was: None,
             aux_was: None,
+            launch_was: None,
             ignition_was: None,
             hlos_was: None,
             tester: (crate::scp::TESTER_ADDRESS, Vec::new()),
             scan_last: None,
             scan_started: None,
             faults_added: Vec::new(),
+            timer: None,
         }
     }
 
     pub fn is_running(&self) -> bool {
         self.status == RunStatus::Running
+    }
+
+    /// `signal` now: the stopwatch from the run, every other signal from the host.
+    fn signal_value(&self, host: &mut dyn RoutineHost, signal: Signal, now: f64) -> Option<f64> {
+        match signal {
+            Signal::Timer => self.timer.map(|w| w.stopped.unwrap_or(now) - w.t0),
+            _ => value(host, signal),
+        }
     }
 
     /// Fraction of steps started, 0-1.
@@ -1111,6 +1186,9 @@ impl RoutineRun {
         if let (Some(rate), Some(e)) = (self.warmup_was.take(), host.engine()) {
             e.ctl.warmup_rate = rate;
         }
+        if let (Some(l), Some(e)) = (self.launch_was.take(), host.engine()) {
+            e.ctl.launch_rpm = l;
+        }
         if let (Some((ac, steer)), Some(e)) = (self.aux_was.take(), host.engine()) {
             (e.ctl.ac, e.ctl.steer) = (ac, steer);
         }
@@ -1143,6 +1221,15 @@ impl RoutineRun {
             self.push(t, 0, LogKind::Fail, REQUIRES_ENGINE.into());
             self.end(host, RunStatus::Aborted(REQUIRES_ENGINE.into()));
             return;
+        }
+        // The stopwatch stops, and logs its time, the first time its condition holds.
+        if let Some(w) = self.timer.filter(|w| w.stopped.is_none()) {
+            if let Some((sig, cmp)) = w.until {
+                if self.signal_value(host, sig, now).is_some_and(|v| cmp.test(v)) {
+                    self.timer = Some(Stopwatch { stopped: Some(now), ..w });
+                    self.push(t, w.line, LogKind::Info, format!("timer: {:.2} s to {} {cmp}", now - w.t0, sig.name()));
+                }
+            }
         }
         // A job `scan start` left running: its result on its own line when it ends.
         if let Some((line, deadline)) = self.scan_started {
@@ -1208,7 +1295,7 @@ impl RoutineRun {
                 }
             }
             Pending::Condition { signal, cmp, deadline, abort_on_timeout } => {
-                if let Some(v) = value(host, signal) {
+                if let Some(v) = self.signal_value(host, signal, now) {
                     if cmp.test(v) {
                         self.pending = Pending::None;
                     }
@@ -1217,7 +1304,7 @@ impl RoutineRun {
                     if now + slack < deadline {
                         return;
                     }
-                    let shown = value(host, signal).map_or(NO_VALUE.into(), |v| if signal == Signal::Phase { shown(signal, v) } else { format!("{v:.1}") });
+                    let shown = self.signal_value(host, signal, now).map_or(NO_VALUE.into(), |v| if signal == Signal::Phase { shown(signal, v) } else { format!("{v:.1}") });
                     let msg = format!("Timeout: {} {cmp} ({shown})", signal.name());
                     self.push(t, self.current_line, LogKind::Fail, msg.clone());
                     if abort_on_timeout {
@@ -1452,6 +1539,28 @@ impl RoutineRun {
                 }
                 note(self, if on { "A/C asked for".into() } else { "A/C off".into() });
             }
+            &Action::Launch(at) => {
+                let rpm = match at {
+                    LaunchAt::Off => None,
+                    LaunchAt::Rpm(r) => Some(r),
+                    LaunchAt::RatedPct(p) => match level_rpm(host, RpmLevel::Rated) {
+                        Some(rated) => Some(rated * p / 100.0),
+                        None => {
+                            self.push(t, line, LogKind::Fail, format!("launch {p}%: {}", level_missing(RpmLevel::Rated)));
+                            return false;
+                        }
+                    },
+                };
+                if let Some(e) = host.engine() {
+                    if rpm.is_some() && e.gearbox.is_some() {
+                        self.push(t, line, LogKind::Fail, "launch: the car has an automatic; a launch slips a manual's clutch".into());
+                        return false;
+                    }
+                    self.launch_was.get_or_insert(e.ctl.launch_rpm);
+                    e.ctl.launch_rpm = rpm;
+                }
+                note(self, rpm.map_or("launch off".to_string(), |r| format!("launch at {r:.0} rpm")));
+            }
             &Action::Steer(on) => {
                 if let Some(e) = host.engine() {
                     if !e.has_steering() {
@@ -1629,7 +1738,7 @@ impl RoutineRun {
                 self.pending = Pending::Condition { signal, cmp, deadline: now + timeout, abort_on_timeout: false };
                 return true;
             }
-            &Action::Expect { signal, cmp } => match value(host, signal) {
+            &Action::Expect { signal, cmp } => match self.signal_value(host, signal, now) {
                 Some(v) if cmp.test(v) => self.push(t, line, LogKind::Pass, format!("{} {cmp}: {}", signal.name(), shown(signal, v))),
                 Some(v) => self.push(t, line, LogKind::Fail, format!("{} {cmp}: {}", signal.name(), shown(signal, v))),
                 None => self.push(t, line, LogKind::Fail, format!("{} {cmp}: not available", signal.name())),
@@ -1784,6 +1893,13 @@ impl RoutineRun {
                 }
             }
             Action::Log(s) => self.push(t, line, LogKind::Info, s.clone()),
+            &Action::TimerStart { until } => {
+                note(self, match until {
+                    Some((sig, cmp)) => format!("timer start until {} {cmp}", sig.name()),
+                    None => "timer start".to_string(),
+                });
+                self.timer = Some(Stopwatch { t0: now, line, until, stopped: None });
+            }
         }
         false
     }
@@ -1875,6 +1991,7 @@ fn needs_engine(a: &Action) -> bool {
         // A wire fault is the harness's, not the engine's: it acts with any plant.
         Action::Fault { .. } | Action::ClearFaults(_) | Action::ExpectFaultCodes => false,
         Action::WaitUntil { signal, .. } | Action::Expect { signal, .. } => !signal.module_only(),
+        Action::TimerStart { until } => until.is_some_and(|(s, _)| !s.module_only()),
         _ => true,
     }
 }
@@ -1884,6 +2001,8 @@ fn shown(signal: Signal, v: f64) -> String {
         phase_of(v).map_or(NO_VALUE.into(), |p| p.name().into())
     } else if signal.is_flag() {
         if v != 0.0 { "set".into() } else { "clear".into() }
+    } else if signal == Signal::Timer {
+        format!("{v:.2} s")
     } else {
         format!("{v:.1}")
     }
@@ -1935,6 +2054,8 @@ pub fn value(host: &mut dyn RoutineHost, signal: Signal) -> Option<f64> {
         Signal::FuelPump => return host.phase().filter(|r| r.source == PhaseSource::Strategy).map(|r| flag(r.pump_on)),
         Signal::Starter => return host.phase().map(|r| flag(r.key.starter())),
         Signal::Atmr1 => return host.phase().and_then(|r| r.atmr1),
+        // The routine's stopwatch: the runner reads it ([`RoutineRun`]), not the host.
+        Signal::Timer => return None,
         Signal::CodesSent => {
             let blocks = host.codes();
             let fast = blocks.iter().position(|b| b.class == PulseClass::Fast && !b.codes.is_empty());
@@ -2303,6 +2424,21 @@ mod tests {
         assert!(actions.contains(&Action::Expect { signal: Signal::Stalled, cmp: Cmp::Is(false) }));
         assert!(actions.contains(&Action::ExpectCodes(vec![11, 10, 11])));
         assert!(actions.contains(&Action::Log("hello there".into())));
+    }
+
+    /// `timer start [until ...]`: the stopwatch step and its refusals.
+    #[test]
+    fn timer_start_parses_with_and_without_a_condition() {
+        let r = parse("timer start\ntimer start until mph >= 60\nexpect timer < 30\n").unwrap();
+        let a: Vec<&Action> = r.steps.iter().map(|s| &s.action).collect();
+        assert_eq!(a[0], &Action::TimerStart { until: None });
+        assert_eq!(a[1], &Action::TimerStart { until: Some((Signal::Mph, Cmp::Ge(60.0))) });
+        assert_eq!(a[2], &Action::Expect { signal: Signal::Timer, cmp: Cmp::Lt(30.0) });
+        assert!(r.needs_engine(), "until mph needs the engine");
+        assert!(!parse("timer start\n").unwrap().needs_engine(), "a bare stopwatch does not");
+        for bad in ["timer", "timer stop", "timer start until timer > 1", "timer start until mph >= 60 soon"] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -1,0 +1,24 @@
+name 0-60 mph
+about A launch at 65 % of rated speed to 60 mph at full throttle, timed, shifting near rated speed
+ambient 20
+warmup 1
+engine-temp 88
+start
+wait 5
+launch 65%  # the driver holds the engine at 65 % of its rated speed, slipping the clutch, until the car catches up
+gear 1
+timer start until mph >= 60  # stops, and logs its time, the moment the car passes 60 mph, in whatever gear
+throttle 100 over 0.2
+wait until rated-pct >= 95 timeout 15
+gear 2
+wait until rated-pct >= 95 timeout 15
+gear 3
+wait until mph >= 60 timeout 20
+expect timer < 30  # the time to 60 mph; a car that takes longer fails
+throttle 0
+gear N
+brake 60
+wait until mph < 1 timeout 30
+brake 0
+wait 5
+expect not stalled

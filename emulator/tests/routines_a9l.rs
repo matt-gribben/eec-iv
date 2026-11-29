@@ -183,6 +183,12 @@ fn edis_los_on_edis() {
     assert!(st.synced && !st.los && st.missing >= 5 && st.los_fires > 0, "{st:?}");
 }
 
+/// 0-60 mph on the Mustang: the stopwatch stops at 60 mph and every check passes.
+#[test]
+fn zero_to_sixty() {
+    run_builtin("zero-to-sixty.routine");
+}
+
 /// Every built-in routine has a test above.
 #[test]
 fn every_builtin_is_tested() {
