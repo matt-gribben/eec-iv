@@ -537,11 +537,11 @@ fn routines_ruth_koeo() {
     routine_on_ruth("koeo", 0, &[7, 8]);
 }
 
-/// L9 (`wait until phase self-test-koer`; `wait until rpm >= 1350` until RUTH R13) and L17
-/// (`expect codes pass`) fail for the same reason as koeo: no STI to ground, so no test (RUTH R10).
+/// L9 (`wait until phase self-test-koer`; `wait until rpm >= 1350` until RUTH R13) and L22
+/// (`expect codes pass`; L17 before the routine pressed the brake) fail for the same reason as koeo: no STI to ground, so no test (RUTH R10).
 #[test]
 fn routines_ruth_koer() {
-    routine_on_ruth("koer", 1, &[9, 17]);
+    routine_on_ruth("koer", 1, &[9, 22]);
 }
 
 /// The scan tool on RUTH's bus (scan-tool SC7): it connects, reads the stored codes (logged with

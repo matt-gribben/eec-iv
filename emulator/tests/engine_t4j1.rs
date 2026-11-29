@@ -831,7 +831,7 @@ fn routines_t4j1_koeo() {
     routine_on_t4j1("koeo.routine", 1, &[]);
 }
 
-/// The engine runs to the end (L18). L17 `expect codes pass` reads 172, 411 and 538. 172 (bank 1
+/// The engine runs to the end (L23). L22 `expect codes pass` reads 172, 411 and 538. 172 (bank 1
 /// EGO not switching): STI is read on ad11, EGO1's channel, and the plant holds the line at the
 /// STI level while STI is grounded, so EGO1 cannot switch (as VET1). 411 and 538 are the
 /// routine's timing, written for ANY1's prompt ([`t4j1_koer_goose_at_its_own_prompt`]): the goose
@@ -840,7 +840,7 @@ fn routines_t4j1_koeo() {
 /// T4J1 prompts for its goose only at about 75.4 s, so no rise follows in its window: 538.
 #[test]
 fn routines_t4j1_koer() {
-    routine_on_t4j1("koer.routine", 1, &[17]);
+    routine_on_t4j1("koer.routine", 1, &[22]);
 }
 
 /// Every check passes: three take-offs, 25 mph, back to idle.

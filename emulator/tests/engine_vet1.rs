@@ -501,8 +501,15 @@ fn routines_vet1_koeo() {
     routine_on_vet1("koeo.routine", 0, &[8]);
 }
 
-/// The engine runs to the end (L18). L17 `expect codes pass` reads 172, 129, 536, each for a
-/// reason the ROM decides (profile-trace.md section 9, runs koer_*):
+/// The engine runs to the end (L23). L22 `expect codes pass` reads 172, 411, 538. Since the routine
+/// presses and releases the brake 10 s into KOER (as the test asks) and the plant works VET1's
+/// brake switch from the pedal ([`vet1_reads_its_brake_switch`]), 536 is gone. 411 (idle speed
+/// control) and 538 (insufficient rpm change in the dynamic response) came with RUTH R11's
+/// friction and heat balance in place of 129 (run with the old routine on the merged build: 172,
+/// 411, 538, 536); they are not traced yet. T4J1 posts the same pair for the goose timing,
+/// written for ANY1's prompt ([`t4j1_koer_goose_at_its_own_prompt`]), which is the lead. Before
+/// R11 the codes were 172, 129, 536, each for a reason the ROM decides (profile-trace.md section
+/// 9, runs koer_*):
 /// - 129 (MAF change too small in the dynamic response): the routine gooses 70.3 s after STI,
 ///   for ANY1's prompt; VET1 arms the test (Rd7 bits 4 and 6) and sends its one-pulse prompt at
 ///   70.75 s, taking its baselines (RPM to 0x03A0, MAF 0x011A to 0x03A2, 0x4BD9) while the goose
@@ -517,7 +524,20 @@ fn routines_vet1_koeo() {
 ///   line is hardware (UNKNOWN).
 #[test]
 fn routines_vet1_koer() {
-    routine_on_vet1("koer.routine", 1, &[17]);
+    routine_on_vet1("koer.routine", 1, &[22]);
+}
+
+/// The brake pedal works VET1's brake on/off switch (port 0x0930 bit 4, `[plant.inputs]
+/// switches`): pressed, the strategy's own flag Re6.1 follows (0x807B-0x8087 with [0xC9FF] = 1,
+/// profile-trace.md section 9); released, it clears.
+#[test]
+fn vet1_reads_its_brake_switch() {
+    let Some(mut host) = host() else { return };
+    let r = run_text(&mut host, "ambient 20\nwarmup 1\nengine-temp 88\nstart\nwait 5\nbrake 50\nwait 1\n", 30.0);
+    assert_eq!(r.status, RunStatus::Finished);
+    assert_eq!(host.cpu.bus.peek8(0xE6) & 0x02, 0x02, "the pedal down: Re6.1 set");
+    run_text(&mut host, "brake 0\nwait 1\n", 5.0);
+    assert_eq!(host.cpu.bus.peek8(0xE6) & 0x02, 0, "released: Re6.1 clear");
 }
 
 /// Every check passes: three take-offs, 25 mph, back to idle.

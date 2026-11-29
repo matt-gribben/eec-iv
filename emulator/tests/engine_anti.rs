@@ -827,12 +827,12 @@ fn routines_anti_koeo() {
     routine_on_anti("koeo.routine", 1, &[]);
 }
 
-/// The engine runs to the end (L18). L17 `expect codes pass` reads 172 and 538, as on T4J1: STI
+/// The engine runs to the end (L23). L22 `expect codes pass` reads 172 and 538, as on T4J1: STI
 /// is read on ad11, EGO1's channel, and the plant holds the line at the STI level while STI is
 /// grounded, so EGO1 cannot switch (172), and the routine's goose is timed for ANY1's prompt (538).
 #[test]
 fn routines_anti_koer() {
-    routine_on_anti("koer.routine", 1, &[17]);
+    routine_on_anti("koer.routine", 1, &[22]);
 }
 
 /// Every check passes: three take-offs, 25 mph, back to idle.

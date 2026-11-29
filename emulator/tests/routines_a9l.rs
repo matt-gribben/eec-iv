@@ -232,7 +232,8 @@ fn routines_run_back_to_back() {
             // either (peak 5543 rpm then, 5885 now). Pinned: at most the one reset.
             assert!(resets <= 1, "koer after stall: {resets} resets in the goose");
             assert_eq!(run.status, RunStatus::Finished, "{fails:?}");
-            // Named (RUTH R11, r11-plant-physics.md section 7): L9 and L17 fail now. A9L enters
+            // Named (RUTH R11, r11-plant-physics.md section 7): L9 and L22 (L17 before the routine pressed
+            // the brake) fail now. A9L enters
             // the engine-running test once its coolant reads about 170 degF (runs on both builds:
             // with STI grounded from the start and warm-up at 60x it raises the idle between
             // 166 and 172 degF). With the engine's own heat balance the coolant gets there at
@@ -240,7 +241,7 @@ fn routines_run_back_to_back() {
             // the old plant reached 166 degF at that instant), so a test has begun and been stopped
             // when this routine asks for one, and A9L starts no second test in the same key-on (the
             // same sequence with STI left open in the first part runs it: 1613 rpm, codes sent).
-            let stopped_before = run.failed == 2 && fails[0].starts_with("line 9:") && fails[1].starts_with("line 17:");
+            let stopped_before = run.failed == 2 && fails[0].starts_with("line 9:") && fails[1].starts_with("line 22:");
             assert!(run.failed == 0 || (run.failed == 1 && fails[0].contains("got 10")) || stopped_before, "{fails:?}");
         } else {
             assert_eq!((run.status, run.failed, resets), (RunStatus::Finished, 0, 0), "{file} after the routines before it: {fails:?}");

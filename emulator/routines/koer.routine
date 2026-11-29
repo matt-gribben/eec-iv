@@ -8,7 +8,12 @@ wait 30
 sti ground
 wait until phase self-test-koer timeout 30
 log the test running
-wait 64
+wait 10
+log brake on/off: the pedal pressed and released, as the test asks
+brake 50
+wait 2
+brake 0
+wait 52
 log dynamic response: a brief wide throttle
 throttle 60
 wait 1
