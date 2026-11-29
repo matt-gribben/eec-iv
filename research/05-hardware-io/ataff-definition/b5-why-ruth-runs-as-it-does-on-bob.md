@@ -154,8 +154,9 @@ EXPERIMENT_RESULT
   efficiency 0.88 INFERENCE from the rating, throttle bore and manifold PLACEHOLDER. The plant's
   1.12-1.13 against the Duratec only agrees with the files' own arithmetic,
   (2935 x 0.88) / (2543 x 0.90) = 1.13; it does not measure the real engine. Robust: any engine that
-  fills more than RUTH's 2544 cm3 at RUTH's breathing reads past RUTH's top rows; a 2.9 does at
-  any VE above about 0.78 against the Duratec's 0.90 (INFERENCE). How far past is the VE inference.
+  fills more than RUTH's 2544 cm3 at RUTH's breathing reads past RUTH's top rows; the plant
+  BOB passes the spark tables' top row (0.8) at WOT at any VE above about 0.82, against the
+  Duratec's 0.90 and its WOT load of 0.76-0.77 (calc 0.8 x 2543 x 0.90 / (0.76 x 2935) = 0.82). How far past is the VE inference.
   A datalog of RUTH's load on a real swap would settle it.
 - **At WOT**, RUTH reads the plant BOB at load 0.85-0.86 against its own engine's 0.75-0.77, so it
   reads it on the top row, clamped. Between the 0.75 and 0.8 rows the borderline spark differs by 0.5-1.0 degree (13.0
