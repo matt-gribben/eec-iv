@@ -192,6 +192,10 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     if s.hold_speed == Some(true) {
         check(e.gearbox.is_some(), || "hold_speed: the car has no automatic (hold the rpm instead)".to_string())?;
     }
+    if let Some(r) = s.launch_rpm {
+        check(r == 0.0 || (r.is_finite() && (1000.0..=e.cfg.max_rpm).contains(&r)), || format!("launch_rpm must be 0 (off) or 1000 to {:.0} (the engine's ceiling), not {r}", e.cfg.max_rpm))?;
+        check(r == 0.0 || e.gearbox.is_none(), || "launch_rpm: the car has an automatic; a launch slips a manual's clutch".to_string())?;
+    }
     if let Some(c) = s.coil_open {
         check(c <= 0x0F, || format!("coil_open must be 0-15 (bit n = coil n, A = bit 0), not {c}"))?;
         // Against the ignition this command leaves the engine with, on the calibration now.
@@ -239,6 +243,9 @@ pub fn apply_engine_settings(e: &mut EngineSim, cpu: &Cpu, s: &EngineSettings) -
     }
     if let Some(a) = s.steer {
         e.ctl.steer = a;
+    }
+    if let Some(r) = s.launch_rpm {
+        e.ctl.launch_rpm = (r > 0.0).then_some(r);
     }
     if let Some(m) = s.mph {
         e.ctl.mph = m;
@@ -321,6 +328,7 @@ pub(super) fn engine_status(e: &EngineSim, commanded: Option<f64>) -> Value {
         ("brake", (e.ctl.brake * 100.0).into()),
         ("ac", e.ctl.ac.into()),
         ("steer", e.ctl.steer.into()),
+        ("launch_rpm", e.ctl.launch_rpm.map_or(Value::Null, Value::from)),
         ("ac_clutch", s.ac_clutch.into()),
         ("ac_high_pressure", s.ac_high_pressure.into()),
         ("ac_head_kpa", (s.ac_head_pa / 1e3).into()),

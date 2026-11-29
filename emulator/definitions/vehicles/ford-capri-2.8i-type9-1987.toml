@@ -1,0 +1,42 @@
+# Vehicle definition (schema vehicle/1): clutch onwards. Format: docs/plans/engine-physics.md §3, §6.
+# A 1987 Ford Capri 2.8 Injection Special (Mk III, the Cologne 2.8 V6) with the Type 9 five-speed
+# manual. The car was sold with Bosch K-Jetronic injection and breakerless ignition, not an EEC
+# module (S-CAPRI84), so this file describes the car's driveline for any engine and strategy put
+# in it: a converted car, or a plant run on its gearing.
+
+schema = "vehicle/1"
+id     = "ford-capri-2.8i-type9-1987"
+name   = "1987 Ford Capri 2.8 Injection Special, Type 9 five-speed manual"
+note   = "No Ford workshop manual or ETIS page for the Capri was found online, so the gear set and the axle ratio rest on secondary sources (INFERENCE); the tyre is the 1984 brochure's. Reverse is not given: no source states the 2.8 box's reverse ratio (UNKNOWN). There is no vss_pulses_per_mile: the car's speedometer is driven by a cable from the gearbox (INFERENCE for the era; no source states it), so a module that wants a road-speed sensor needs one added. The Capri 280 (1987, 1,038 built) differs in its wheels: 195/50 VR15 on 7 in RS alloys (S-MS87), about the same rolling radius."
+
+[driveline]
+gearbox     = { v = "Ford Type 9 five-speed manual, the 2.8 V6 ratio set", label = "INFERENCE", src = "S-CAPRI84 'Gearbox, five-speed with limited slip differential' (FACT, the 1984 2.8 Injection Special); the Type 9 is Ford's rear-drive five-speed, fitted to the Capri 2.8 from 1983 (S-WP-T9)" }
+gears       = { v = [3.36, 1.81, 1.26, 1.00, 0.825], label = "INFERENCE", src = "S-OSF-T9: the set listed as 'Type 9 (2.8 inc 4x4)' 3.36 / 1.81 / 1.26 / 1.00 / 0.825 (a forum post; S-LOCOST gives the same set with 5th as 0.82 or 0.83). Cross-check (calc): 0.825 x 3.09 on this file's 0.280 m wheel gives 25.8 mph per 1000 rpm in 5th, against about 25.7 quoted by S-RCI. The four-cylinder N-type set 3.65 / 1.97 / 1.37 / 1.00 (S-HAYNES-N) is a different box" }
+final_drive = { v = 3.09, label = "INFERENCE", src = "S-CARBAZE (2.8i Special, 1984) and S-ULTIMATE (2.8 Injection), both secondary; limited-slip (S-CAPRI84). Consistent with the 5th-gear cross-check in gears" }
+efficiency  = { v = 0.92, label = "INFERENCE", src = "PLACEHOLDER: the value the other vehicle files use; no Capri source" }
+
+[wheels]
+tyre   = { v = "205/60 VR13 on 7-spoke 13 x 7 alloys", label = "INFERENCE", src = "S-CAPRI84 'Tyre size, 205/60 VR*13', 'Wheels, 7-spoke alloy 13x7' (FACT for the 1984 2.8 Injection Special; INFERENCE that the 1987 car has them); S-ADAC-CAPRI 205/60R13V" }
+radius = { v = 0.280, unit = "m", label = "INFERENCE", src = "calc: 205/60R13 unloaded (13 x 25.4 + 2 x 205 x 0.60) / 2 = 288.1 mm, less about 3 % for load (as the Mondeo and Scorpio files) = 280 mm. The 280's 195/50R15 gives the same 288 mm unloaded" }
+
+[body]
+mass = { v = 1230, unit = "kg", label = "INFERENCE", src = "S-CARBAZE 1230 kg (2.8i Special, 1984, secondary); CAR magazine and S-RCI give 1230 kg for the 280. CONFLICT: S-ADAC-CAPRI 'Leergewicht (EU)' 1170 kg for the German 2.8 Injection Super 08/83-06/85, and fastestlaps 1210 kg. Whether a driver is included is UNKNOWN" }
+cda  = { v = 0.71, unit = "m2", label = "INFERENCE", src = "Cd 0.374 for the Capri Mk III (S-WP-CD, no primary citation; carbaze 0.375) x frontal area 1.90 m2, a PLACEHOLDER: no frontal area was found, so 0.85 x width 1.699 m x height 1.317 m (S-ADAC-CAPRI; carbaze and CAR give 1.346 m), 0.85 being a usual car fill factor (recalled, not sourced)" }
+crr  = { v = 0.012, label = "INFERENCE", src = "PLACEHOLDER: the value the other vehicle files use; no Capri source" }
+
+[steering]
+pump_torque = { v = 6, unit = "N*m", label = "INFERENCE", src = "PLACEHOLDER for the figure: power steering is standard (S-MS81 'power assisted steering' on the 2.8i, FACT for 1981; S-ADAC-CAPRI Servolenkung standard 08/83-06/85; INFERENCE for 1987), but no pump load was found; the Mondeo file's figure" }
+
+[sources]
+S-CAPRI84    = "Ford Capri UK brochure, 1984 (archive.org item 100_20260807_202608; fetched 2026-11-29): 2.8 Injection Special specifications"
+S-MS81       = "https://www.motorsportmagazine.com/archive/page/august-1981/47 (Motor Sport, August 1981, 'Ford's new 2.8 litre, fuel injected, Capri'; fetched 2026-11-29)"
+S-MS87       = "Motor Sport, March 1987, p. 22, 'End of the Line' (the Capri 280: 'Pirelli P7 rubber, of 195/50 VR dimensions' on 'seven-spoke 7in rim RS alloy wheels'; fetched 2026-11-29)"
+S-ADAC-CAPRI = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/capri/iii/260193/ (ADAC Autokatalog, Ford Capri 2.8 Injection Super 08/83-06/85; fetched 2026-11-29)"
+S-OSF-T9     = "https://www.oldskoolford.co.uk/topic/80471-type-9-gearbox-question/ (oldskoolford forum, 2015-02-09, the Type 9 ratio sets; fetched 2026-11-29)"
+S-LOCOST     = "locostbuilders.co.uk forum, Type 9 ratio threads (search summaries; the pages refused a fetch, 2026-11-29)"
+S-HAYNES-N   = "https://web.archive.org/web/20240422122617/http://lotusowners.com/Miscpics/Type%209-Ngearbox.pdf (Haynes Sierra chapter 6, Type 9 N-type ratios; fetched 2026-11-29)"
+S-RCI        = "retrocaricons, Ford Capri 2.8i / 280 page (search summary; the site was down, 2026-11-29)"
+S-CARBAZE    = "carbaze.com, Ford Capri 2.8i Special 1984 specifications (secondary; fetched 2026-11-29)"
+S-ULTIMATE   = "ultimatespecs.com, Ford Capri 2.8 Injection specifications (secondary; fetched 2026-11-29)"
+S-WP-T9      = "https://en.wikipedia.org/wiki/Ford_Type_9_transmission"
+S-WP-CD      = "https://en.wikipedia.org/wiki/Automobile_drag_coefficient (the Capri Mk III 1978 entry, 0.374)"

@@ -3582,6 +3582,10 @@ scale  = 1
 unit   = ""
 label  = "INFERENCE"
 src    = "vet1-definition/profile-trace.md section 8: ANY1's Re0 aligns to Rde at nine sites (any1.map)"
+bits         = [
+  { bit = 7, name = "ECT", about = "The ECT failure flag, by alignment to ANY1's Fmem flags (bit 7 there).", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 8 (aligned to ANY1's Re0); ANY1.md section 9.5 (its bits 5 and 7)" },
+  { bit = 5, name = "ACT", about = "The ACT failure flag, by alignment to ANY1's Fmem flags (bit 5 there).", label = "INFERENCE", src = "vet1-definition/profile-trace.md section 8 (aligned to ANY1's Re0); ANY1.md section 9.5 (its bits 5 and 7)" },
+]
 
 [ram.warm_up]
 name  = "Warm_up"

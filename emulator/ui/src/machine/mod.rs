@@ -786,6 +786,43 @@ impl Machine {
         Ok(())
     }
 
+    /// Adds or clears wire faults: the session's `fault_add` or `fault_clear`, checked there (the
+    /// one validator), then logged with its time. A refused command changes and logs nothing.
+    pub fn fault_command(&mut self, cmd: SessionCommand, origin: Origin) -> Result<(), String> {
+        if !matches!(cmd, SessionCommand::FaultAdd { .. } | SessionCommand::FaultClear { .. }) {
+            return Err("not a fault command".into());
+        }
+        if self.loaded.is_none() {
+            return Err("no ROM loaded".into());
+        }
+        self.session.execute(cmd.clone()).map_err(|e| e.to_string())?;
+        let t_s = self.run_states as f64 / self.states_per_second() as f64;
+        self.push_log(LoggedCommand { t_s, origin, cmd: cmd.to_value() });
+        Ok(())
+    }
+
+    /// What can be faulted on the loaded machine (none without a ROM).
+    pub fn fault_target_map(&self) -> Option<eec_emu::faults::TargetMap> {
+        self.session.fault_target_map()
+    }
+
+    /// The ledger's names for the bits of the phase profile's `fmem` byte (none without a
+    /// profile, or where none is traced).
+    pub fn fmem_bits(&self) -> Vec<eec_emu::ledger::RamBit> {
+        self.session.phase_profile().map_or_else(Vec::new, |p| p.fmem_bits.clone())
+    }
+
+    /// What the module reads on analogue input `a` now, a wire fault's level included (none
+    /// without a ROM).
+    pub fn input_counts(&self, a: eec_emu::ledger::AnalogIn) -> Option<u16> {
+        self.session.cpu().map(|cpu| a.seen(cpu))
+    }
+
+    /// The faults on the harness, and session states now (their windows' clock).
+    pub fn faults(&self) -> (Vec<eec_emu::faults::Fault>, u64) {
+        self.session.runtime().map_or((Vec::new(), 0), |rt| (rt.faults.faults().to_vec(), rt.session_states()))
+    }
+
     /// Turns the key: the one logged apply point for the key, wherever the UI or the controller
     /// sends it. Applied through [`power::apply_key`] (Off and Acc need the key-cycle profile),
     /// then logged in the non-blocking form the session's `key` command takes, with its time.

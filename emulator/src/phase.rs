@@ -486,6 +486,8 @@ pub struct PhaseProfile {
     /// throttle region), each test with its name.
     pub predicates: Vec<(&'static str, Option<Guard>, ChainTest)>,
     pub fmem: RamVal,
+    /// The ledger's names for the `fmem` byte's bits (empty where none is traced).
+    pub fmem_bits: Vec<crate::ledger::RamBit>,
     pub warm_up: Flag,
     pub kam_error: Flag,
 }
@@ -641,6 +643,7 @@ impl PhaseProfile {
             iscflg: value("iscflg")?,
             predicates,
             fmem: value("fmem")?,
+            fmem_bits: map.get("fmem").and_then(|t| t.strip_prefix("ram.")).and_then(|id| l.ram(id)).map_or_else(Vec::new, |e| e.bits.clone()),
             warm_up: flag("warm_up")?,
             kam_error: flag("kam_error")?,
         })
@@ -1256,6 +1259,7 @@ mod tests {
                 ]
             },
             fmem: ram(0x0315, Byte, false, 1.0),
+            fmem_bits: Vec::new(),
             warm_up: flag(0x0316, 1),
             kam_error: flag(0x0316, 7),
         }

@@ -1,0 +1,37 @@
+# r13 run 3: ECT on the bench + PIP generator (750 rpm). Fault = the ECT pin's counts set by set_ad
+# (a decade box / short on the sensor wire, labelled experiment). Cycle 1 then a key cycle.
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+run 10
+label t=12 healthy, R89.1 on; ECT 46 counts (predicted no code)
+q {"cmd":"set_ad","channel":8,"counts":46}
+watch 8 1 1757 0074 007C 00C5 14CCw 0904w
+label ECT 45 counts (predicted P0117 after 0x1757 > 40 eighths)
+q {"cmd":"set_ad","channel":8,"counts":45}
+watch 7 0.25 1757 0074 007C 00C5 14CCw 0904w 17B3
+label hold 45 for 60 s: Rc5 ramp toward 90 (1:7849)
+watch 60 5 0074 007C 00C5 17B3 0904w
+recs
+label back to 633 counts (68 F)
+q {"cmd":"set_ad","channel":8,"counts":633}
+watch 2 0.25 1758 0074 007C 00C5 0904w
+recs
+label ECT 929 (predicted no code)
+q {"cmd":"set_ad","channel":8,"counts":929}
+watch 8 1 1757 0074 007C 00C5 14CCw 0906w
+label ECT 930 (predicted P0118)
+q {"cmd":"set_ad","channel":8,"counts":930}
+watch 7 0.5 1757 0074 007C 00C5 14CCw 0906w
+recs
+label key cycle: key off 3 s, key on, PIP again, ECT still 930
+q {"cmd":"set_pip_rpm","rpm":0}
+q {"cmd":"key","position":"off"}
+run 3
+q {"cmd":"key","position":"on"}
+run 2
+recs
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+watch 14 1 0089 1757 0074 007C 00C5 0904w 0906w
+recs

@@ -183,6 +183,12 @@ fn edis_los_on_edis() {
     assert!(st.synced && !st.los && st.missing >= 5 && st.los_fires > 0, "{st:?}");
 }
 
+/// 0-60 mph on the Mustang: the stopwatch stops at 60 mph and every check passes.
+#[test]
+fn zero_to_sixty() {
+    run_builtin("zero-to-sixty.routine");
+}
+
 /// Every built-in routine has a test above.
 #[test]
 fn every_builtin_is_tested() {
@@ -295,4 +301,18 @@ fn expect_phases_reaches_back_past_a_power_cycle() {
         let v = s.execute(Command::Routine { source: RoutineSource::Text(text.into()), max_seconds: None }).unwrap();
         assert_eq!((v.get("status"), v.get("failed")), (Some(&Value::from("finished")), Some(&Value::from(0))), "session: {text}: {v:?}");
     }
+}
+
+/// The wire-fault built-ins (faults F2) on `BenchHost`, which has no session and so no faults:
+/// L3 `fault ect open` is refused and L9 `expect fault-codes` finds no active fault. Through the
+/// session the routine passes with 51 (tests/faults.rs `a9l_builtin_wire_fault_koeo`).
+#[test]
+fn wire_fault_koeo() {
+    run_builtin_failing("wire-fault-koeo.routine", &[3, 9]);
+}
+
+/// The scan built-in on `BenchHost`: L8 is refused, and L10-L13 fail with no scan tool here.
+#[test]
+fn wire_fault_scan() {
+    run_builtin_failing("wire-fault-scan.routine", &[8, 10, 11, 12, 13]);
 }

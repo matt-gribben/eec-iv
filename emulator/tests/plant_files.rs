@@ -62,3 +62,20 @@ fn a_mismatched_or_unnamed_file_is_refused_and_a_load_drops_the_choice() {
     s.execute(Command::Plant(PlantKind::Engine)).unwrap();
     assert_eq!(s.engine().map(|e| e.cfg.engine_id.as_str()), Some("ford-duratec-2.5-24v-v6"), "a load drops the choice");
 }
+
+/// RUTH on its Duratec in the 1987 Capri's Type 9 driveline: the 0-60 mph built-in finishes with
+/// both checks passing, and its stopwatch stops at 60 mph.
+#[test]
+fn ruth_runs_zero_to_sixty_in_the_capri() {
+    let Some(mut s) = ruth() else { return };
+    let r = s.execute(files(None, Some("ford-capri-2.8i-type9-1987"))).unwrap();
+    assert_eq!(s_of(&r, "vehicle"), Some("ford-capri-2.8i-type9-1987"), "{r:?}");
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    assert_eq!(s.engine().and_then(|e| e.cfg.vehicle.as_ref()).map(|v| v.id.as_str()), Some("ford-capri-2.8i-type9-1987"));
+    let run = s.execute(Command::Routine { source: RoutineSource::Builtin("zero-to-sixty".into()), max_seconds: Some(200.0) }).unwrap();
+    let log = run.get("log").and_then(Value::as_list).unwrap();
+    let timer = log.iter().filter_map(|l| l.get("text").and_then(Value::as_str)).find(|t| t.starts_with("timer:")).map(str::to_string);
+    eprintln!("Capri: {timer:?}");
+    assert!(timer.is_some(), "the stopwatch stopped at 60 mph: {run:?}");
+    assert_eq!((s_of(&run, "status"), run.get("passed").and_then(Value::as_i64), run.get("failed").and_then(Value::as_i64)), (Some("finished"), Some(2), Some(0)), "{run:?}");
+}

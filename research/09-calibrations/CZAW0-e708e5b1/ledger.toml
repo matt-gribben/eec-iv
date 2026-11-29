@@ -3611,6 +3611,10 @@ scale  = 1
 unit   = ""
 label  = "INFERENCE"
 src    = "t4j1-definition/profile-trace.md section 8: VET1's Rde (ram.fmem there) aligns to R9e at eighteen sites"
+bits         = [
+  { bit = 7, name = "ECT", about = "The ECT failure flag, by alignment to VET1's Fmem flags (bit 7 there).", label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 8 (aligned to VET1's Rde); VET1's ledger ram.fmem bits" },
+  { bit = 5, name = "ACT", about = "The ACT failure flag, by alignment to VET1's Fmem flags (bit 5 there).", label = "INFERENCE", src = "t4j1-definition/profile-trace.md section 8 (aligned to VET1's Rde); VET1's ledger ram.fmem bits" },
+]
 
 [ram.warm_up]
 name   = "Warm-up"

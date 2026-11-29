@@ -87,6 +87,7 @@ pub use helpers::*;
 mod scp_link;
 pub use scp_link::*;
 mod scan;
+mod faults;
 pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
@@ -308,6 +309,8 @@ pub enum SessionError {
     Scp(crate::scp::RequestError),
     /// `scp_request`'s `wait_s` is out of range.
     ScpWait,
+    /// A fault is refused.
+    Fault(crate::faults::FaultError),
 }
 
 impl std::fmt::Display for SessionError {
@@ -327,6 +330,7 @@ impl std::fmt::Display for SessionError {
             SessionError::NoScp => f.write_str("No SCP bus controller on this machine (the strategy's ledger has no [machine.scp])"),
             SessionError::Scp(e) => write!(f, "scp_request: {e}"),
             SessionError::ScpWait => write!(f, "scp_request: wait_s must be more than 0 and at most {SCP_MAX_WAIT_S}"),
+            SessionError::Fault(e) => write!(f, "fault_add: {e}"),
         }
     }
 }
@@ -731,6 +735,10 @@ impl Session {
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
+            Command::FaultAdd { spec } => self.fault_add(&spec).map_err(String::from),
+            Command::FaultClear { which } => Ok(self.fault_clear(&which)),
+            Command::Faults => Ok(self.faults_value()),
+            Command::FaultTargets => Ok(self.fault_targets()),
             Command::Routine { source, max_seconds } => self.routine(source, max_seconds),
             Command::Log => Ok(self.log_value()),
             Command::DclAttach => self.dcl_attach(),
@@ -993,7 +1001,7 @@ impl Session {
         // The key On, powered. With a Keep-Alive Memory range the key can power the module off;
         // without one it never powers off (nothing says which RAM would survive).
         let power = ModulePower::new(self.kam_of(&image).ok());
-        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None };
+        let mut st = State { cpu, plant: Plant::None, cursor, inputs, sto: StoTrack::default(), outputs, edits: Vec::new(), link: None, power, phase: PhaseTracker::default(), power_ons: 0, host_patches: Vec::new(), pats_hold: Vec::new(), scp_reader: None, faults: Default::default(), clock_base: 0 };
         after_power(&mut st);
         // The image and its machine replace the old ones together.
         let banked = st.cpu.kind() != crate::cpu::CpuKind::I8061;
@@ -1052,7 +1060,11 @@ impl Session {
         }
         // The new machine has none of the old one's host patches (the route lays them again).
         st.host_patches.clear();
+        // Its states start again; the session's clock does not, and the wiring's faults are
+        // the new machine's too.
+        st.clock_base += st.cpu.bus.periph.states;
         st.cpu = cpu;
+        crate::runtime::install_faults(st);
         // The key stays where it is (a RESET-pin reset does not turn it): with it Off or Acc the
         // new machine stays unpowered. The machine's states restart, so a START hold and the run
         // anchor go, and the power and phase histories start again (build plan D21).
@@ -1930,6 +1942,28 @@ impl Session {
 
 /// Routines drive the session through the same paths as the commands.
 impl RoutineHost for Session {
+    fn add_fault(&mut self, spec: &crate::faults::FaultSpec) -> Result<(crate::faults::FaultId, String), String> {
+        if self.loaded.is_none() {
+            return Err(NO_IMAGE.into());
+        }
+        let f = self.add_fault_spec(spec).map_err(|e| match e {
+            SessionError::Fault(e) => e.to_string(),
+            e => e.to_string(),
+        })?;
+        Ok((f.id, format!("{} {}: {} reads {}", f.target, f.kind.name(), crate::faults::input_name(f.input), f.counts)))
+    }
+    fn clear_faults(&mut self, which: &crate::faults::Clear) -> Vec<crate::faults::FaultId> {
+        if self.loaded.is_none() {
+            return Vec::new();
+        }
+        self.clear_fault_ids(which)
+    }
+    fn fault_codes(&self) -> Vec<(String, Option<String>)> {
+        if self.loaded.is_none() {
+            return Vec::new();
+        }
+        self.active_fault_codes()
+    }
     fn scan_start(&mut self, request: ScanRequest) -> Result<(), String> {
         Session::scan_start(self, request).map_err(|e| e.to_string())
     }

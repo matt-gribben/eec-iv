@@ -183,6 +183,10 @@ fn every_command_round_trips_through_json() {
             C::SetPatsRoute { .. } => "set_pats_route",
             C::StopHlosWrites { .. } => "stop_hlos_writes",
             C::StoredCodes => "stored_codes",
+            C::FaultAdd { .. } => "fault_add",
+            C::FaultClear { .. } => "fault_clear",
+            C::Faults => "faults",
+            C::FaultTargets => "fault_targets",
             C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Functional(_), .. }, .. } => "scp_request functional",
             C::ScpRequest { request: eec_emu::scp::Request { target: eec_emu::scp::Target::Physical(_), .. }, .. } => "scp_request physical",
             C::ScpFrames { .. } => "scp_frames",
@@ -329,7 +333,7 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"engine"}),
         json!({"cmd":"engine","mode":"crank","hold":true,"rpm":1500.25,"throttle":12.5,"brake":3,"gear":2,"mph":30.1,"ambient":-7,"temperature":88,"warmup_rate":10}),
         json!({"cmd":"engine","mode":"run"}),
-        json!({"cmd":"engine","ac":true,"steer":true}),
+        json!({"cmd":"engine","ac":true,"steer":true,"launch_rpm":3500.0}),
         json!({"cmd":"engine","lever":"OD","hold_speed":true}),
         json!({"cmd":"engine","mode":"off","hold":false}),
         json!({"cmd":"engine","ignition":"edis-6","spark_out_open":true,"coil_open":5}),
@@ -428,6 +432,15 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"dcl_koeo","max_blocks":40,"numberless":"silent"}),
         json!({"cmd":"dcl_koeo","numberless":"hold"}),
         json!({"cmd":"dcl_koeo"}),
+        json!({"cmd":"fault_add","spec":"ect open for 2"}),
+        json!({"cmd":"fault_add","target":"ad:8","kind":"counts","counts":1023,"at":1.5,"for":2,"label":"x"}),
+        json!({"cmd":"fault_clear","id":1}),
+        json!({"cmd":"fault_clear","label":"x"}),
+        json!({"cmd":"fault_clear","target":"ect"}),
+        json!({"cmd":"fault_clear","name":"ect"}),
+        json!({"cmd":"fault_clear","all":true}),
+        json!({"cmd":"faults"}),
+        json!({"cmd":"fault_targets"}),
         json!({"cmd":"dcl_frames","last":2}),
         json!({"cmd":"dcl_frames"}),
     ];
@@ -441,7 +454,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 98, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 102, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {
@@ -747,7 +760,7 @@ fn ledger_requests_through_json_and_replay() {
     std::fs::create_dir_all(&gufb).unwrap();
     let source = PathBuf::from(&library().ledgers.iter().find(|l| l.strategy == "GUFB").unwrap().source);
     std::fs::copy(source.with_file_name("code.sig"), gufb.join("code.sig")).unwrap();
-    let text = std::fs::read_to_string(&source).unwrap().replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen("\"labels\", \"key_cycle\", ", "\"labels\", ", 1);
+    let text = std::fs::read_to_string(&source).unwrap().replacen("short_name = \"A9L\"", "short_name = \"A9X\"", 1).replacen("\"faults\", \"key_cycle\", ", "\"faults\", ", 1);
     std::fs::write(gufb.join("ledger.toml"), text).unwrap();
     let mut s = Session::new();
     let r = handle_line(&mut s, r#"{"cmd":"ledgers","dir":"."}"#, &dir.0).unwrap();

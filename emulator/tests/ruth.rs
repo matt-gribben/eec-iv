@@ -512,6 +512,12 @@ fn routine_on_ruth(name: &str, passed: i64, failed: &[i64]) {
     assert_eq!((r.get("status").and_then(Value::as_str), r.get("passed").and_then(Value::as_i64), fails.as_slice()), (Some("finished"), Some(passed), failed), "{name}");
 }
 
+/// 0-60 mph in the Mondeo: the stopwatch stops at 60 mph and logs its time.
+#[test]
+fn routines_ruth_zero_to_sixty() {
+    routine_on_ruth("zero-to-sixty", 2, &[]);
+}
+
 /// Every check passes: the drive away, the stops, the coasts (the decel cut, r7-decel-stall.md).
 #[test]
 fn routines_ruth_city_drive() {

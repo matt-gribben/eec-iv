@@ -1,0 +1,8 @@
+# r13b: as r13b_learn.txt with the MAF healthy (the comparison).
+q {"cmd":"plant","plant":"engine"}
+label B: MAF healthy
+q {"cmd":"key","position":"on"}
+b 0058 0074
+w 017C 1506 1508 08E6
+q {"cmd":"key","position":"start","release":"running","max_s":10}
+watch 20 2 0058 0074 0068 150A 017Cw 0388w 017Aw

@@ -161,6 +161,22 @@ pub struct StripModel {
     /// No phase profile: the phase is the plant's or the power's.
     pub estimated: bool,
     pub pats: PatsLamp,
+    /// The FMEM badge's note: each set bit and what the strategy means by it ([`fmem_note`]).
+    pub fmem_note: Option<String>,
+}
+
+/// The FMEM badge's note for the byte `value`: each set bit, highest first, with the ledger's
+/// name, meaning and label for it, or that the ledger does not trace it.
+pub fn fmem_note(value: u8, bits: &[eec_emu::ledger::RamBit]) -> String {
+    (0..8u8)
+        .rev()
+        .filter(|b| value >> b & 1 == 1)
+        .map(|b| match bits.iter().find(|x| x.bit == b) {
+            Some(x) => format!("{:02X} {}: {} ({})", 1u8 << b, x.name, x.about, x.label.as_str()),
+            None => format!("{:02X}: the ledger does not trace this bit (UNKNOWN)", 1u8 << b),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Seconds as a passed chip shows them: `0.89 s`, `12.3 s`, `123 s`.
@@ -271,7 +287,7 @@ pub fn model(r: &PhaseReadout, history: &[(f64, StartPhase)], now_s: f64, starte
     if starter_overrun {
         badges.push((3, None));
     }
-    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy, pats: PatsLamp::Disabled(crate::gates::tooltip(eec_emu::ledger::Capability::Pats)) }
+    StripModel { phase: r.phase, chips, region: r.region.filter(|_| powered), detail, badges, estimated: r.source != PhaseSource::Strategy, pats: PatsLamp::Disabled(crate::gates::tooltip(eec_emu::ledger::Capability::Pats)), fmem_note: None }
 }
 
 /// The PATS lamp for the machine now: lit while the module is powered and the strategy's
@@ -296,7 +312,9 @@ pub fn of(m: &Machine) -> Option<StripModel> {
     let r = m.phase()?;
     let now = m.cpu()?.states as f64 / m.states_per_second() as f64;
     let overrun = m.engine().is_some_and(|e| e.state.starter_overrun);
-    Some(StripModel { pats: pats_lamp(m), ..model(&r, &m.phase_since_power_on(), now, overrun) })
+    let base = model(&r, &m.phase_since_power_on(), now, overrun);
+    let fmem_note = base.badges.iter().any(|(i, _)| *i == 0).then(|| fmem_note(r.fmem, &m.fmem_bits()));
+    Some(StripModel { pats: pats_lamp(m), fmem_note, ..base })
 }
 
 // ----------------------------------------------------------------------------------- widths
@@ -474,7 +492,10 @@ pub fn badges(m: &StripModel, prefix: &'static str) -> Div {
             .whitespace_nowrap()
             .child(l)
             .when_some(value.clone(), |d, v| d.child(div().font_family(t.mono).child(v)))
-            .tooltip(theme::gloss(key))
+            .map(|d| match (*i, &m.fmem_note) {
+                (0, Some(note)) => d.tooltip(theme::tip(glossary::with(key, note))),
+                _ => d.tooltip(theme::gloss(key)),
+            })
     }))
 }
 
@@ -503,6 +524,17 @@ pub fn status_segment(m: &StripModel) -> Stateful<Div> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_fmem_note_names_each_set_bit_or_says_it_is_not_traced() {
+        use eec_emu::defs::Label;
+        use eec_emu::ledger::RamBit;
+        let bit = |b: u8, name: &str, label| RamBit { bit: b, name: name.into(), about: format!("{name} about"), label, src: "x".into() };
+        let bits = [bit(6, "Baro not learned", Label::Fact), bit(3, "MAF", Label::Inference)];
+        assert_eq!(super::fmem_note(0x40, &bits), "40 Baro not learned: Baro not learned about (FACT)");
+        assert_eq!(super::fmem_note(0x49, &bits), "40 Baro not learned: Baro not learned about (FACT)\n08 MAF: MAF about (INFERENCE)\n01: the ledger does not trace this bit (UNKNOWN)");
+        assert_eq!(super::fmem_note(0, &bits), "");
+    }
+
     use super::{BADGES, MAIN, PHASES, Role, StripModel, chip_w, chips_row_w, label, model, secs};
     use eec_emu::phase::{ClosedLoopGate, OpenLoopReason, PhaseReadout, PhaseSource, Region, StartPhase, TempBand};
     use eec_emu::power::KeyPosition;
