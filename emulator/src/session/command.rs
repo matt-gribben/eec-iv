@@ -225,6 +225,40 @@ pub enum Command {
     CalReads,
     /// How much of the program the runs since the load executed; lists with `details`.
     Coverage { details: bool },
+    /// Sets (or replaces) a breakpoint (`crate::debug`): stops `run` and the steps before the
+    /// instruction at `addr` (banked on an 8065, `8:0xE98F`); with `log`, writes a line to the
+    /// debug log instead of stopping.
+    Break { addr: Addr, condition: Option<String>, log: Option<String>, temporary: bool, ignore: u64 },
+    /// Removes the breakpoint at `addr`, or every breakpoint.
+    Unbreak { addr: Option<Addr> },
+    /// Sets (or replaces) a watchpoint on `addr..addr + len`: stops after an instruction that
+    /// accesses it the way `on` says.
+    Watch { addr: Addr, len: u16, on: crate::debug::WatchOn, condition: Option<String> },
+    /// Removes the watchpoints starting at `addr`, or every watchpoint.
+    Unwatch { addr: Option<Addr> },
+    /// Which events stop a run besides breakpoints and watchpoints (unset fields keep theirs).
+    BreakOn { illegal: Option<bool>, watchdog: Option<bool>, interrupts: Option<Vec<u8>> },
+    /// The breakpoints, watchpoints and stop events.
+    Breakpoints,
+    /// Runs `count` instructions (the first even on a breakpoint), stopping early as `run` does.
+    Step { count: u32 },
+    /// Runs until the instruction at PC is done: a call returns, or any other instruction ran.
+    StepOver { max_seconds: Option<f64> },
+    /// Runs until the routine now running returns to its caller.
+    StepOut { max_seconds: Option<f64> },
+    /// Runs until PC reaches `addr` (or another stop).
+    RunTo { addr: Addr, max_seconds: Option<f64> },
+    /// The call stack: return addresses on the stack, with their calls and functions.
+    Stack,
+    /// The value of an expression now (`crate::debug::Expr`).
+    Eval { expr: String },
+    /// The last instruction that wrote each byte of `addr..addr + len` (below 0x2000).
+    LastWriter { addr: u16, len: u16 },
+    /// The lines log points wrote (the last `last`, default all kept).
+    DebugLog { last: Option<usize> },
+    /// Keep the last writer of every byte below 0x2000 from the next run on (`on`), or stop
+    /// keeping it (the record is dropped). It is kept anyway while a watchpoint is set.
+    TrackWrites { on: bool },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -353,6 +387,8 @@ impl Command {
             | Command::Functions
             | Command::RamVars
             | Command::CalReads
+            | Command::Breakpoints
+            | Command::Stack
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -579,6 +615,68 @@ impl Command {
                 put("len", (*len).into());
             }
             Command::Coverage { details } => put("details", (*details).into()),
+            Command::Break { addr, condition, log, temporary, ignore } => {
+                put("addr", addr.to_string().into());
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+                if let Some(l) = log {
+                    put("log", l.clone().into());
+                }
+                if *temporary {
+                    put("temporary", true.into());
+                }
+                if *ignore > 0 {
+                    put("ignore", (*ignore).into());
+                }
+            }
+            Command::Unbreak { addr } | Command::Unwatch { addr } => {
+                if let Some(a) = addr {
+                    put("addr", a.to_string().into());
+                }
+            }
+            Command::Watch { addr, len, on, condition } => {
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+                put("on", on.name().into());
+                if let Some(c) = condition {
+                    put("condition", c.clone().into());
+                }
+            }
+            Command::BreakOn { illegal, watchdog, interrupts } => {
+                if let Some(b) = illegal {
+                    put("illegal", (*b).into());
+                }
+                if let Some(b) = watchdog {
+                    put("watchdog", (*b).into());
+                }
+                if let Some(v) = interrupts {
+                    put("interrupts", Value::List(v.iter().map(|&n| n.into()).collect()));
+                }
+            }
+            Command::Step { count } => put("count", (*count).into()),
+            Command::StepOver { max_seconds } | Command::StepOut { max_seconds } => {
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::RunTo { addr, max_seconds } => {
+                put("addr", addr.to_string().into());
+                if let Some(s) = max_seconds {
+                    put("max_seconds", Value::Num(*s));
+                }
+            }
+            Command::Eval { expr } => put("expr", expr.clone().into()),
+            Command::LastWriter { addr, len } => {
+                put("addr", hex(*addr));
+                put("len", (*len).into());
+            }
+            Command::DebugLog { last } => {
+                if let Some(n) = last {
+                    put("last", (*n).into());
+                }
+            }
+            Command::TrackWrites { on } => put("on", (*on).into()),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -620,6 +718,11 @@ impl Command {
             | Command::RamVars
             | Command::CalReads
             | Command::Coverage { .. }
+            | Command::Breakpoints
+            | Command::Stack
+            | Command::Eval { .. }
+            | Command::LastWriter { .. }
+            | Command::DebugLog { .. }
             | Command::Readings
             | Command::Codes
             | Command::StoredCodes
@@ -655,6 +758,17 @@ impl Command {
             | Command::Restore { .. }
             | Command::DropSnapshot { .. }
             | Command::Routine { .. }
+            // Breakpoints and the like change what later runs do, so a replay needs them.
+            | Command::Break { .. }
+            | Command::Unbreak { .. }
+            | Command::Watch { .. }
+            | Command::Unwatch { .. }
+            | Command::BreakOn { .. }
+            | Command::Step { .. }
+            | Command::StepOver { .. }
+            | Command::StepOut { .. }
+            | Command::RunTo { .. }
+            | Command::TrackWrites { .. }
             // Every DCL command but `dcl_frames` runs the machine (or changes the link).
             | Command::DclAttach
             | Command::DclDetach
@@ -737,6 +851,21 @@ impl Command {
             Command::RamVars => "ram_vars",
             Command::CalReads => "cal_reads",
             Command::Coverage { .. } => "coverage",
+            Command::Break { .. } => "break",
+            Command::Unbreak { .. } => "unbreak",
+            Command::Watch { .. } => "watch",
+            Command::Unwatch { .. } => "unwatch",
+            Command::BreakOn { .. } => "break_on",
+            Command::Breakpoints => "breakpoints",
+            Command::Step { .. } => "step",
+            Command::StepOver { .. } => "step_over",
+            Command::StepOut { .. } => "step_out",
+            Command::RunTo { .. } => "run_to",
+            Command::Stack => "stack",
+            Command::Eval { .. } => "eval",
+            Command::LastWriter { .. } => "last_writer",
+            Command::DebugLog { .. } => "debug_log",
+            Command::TrackWrites { .. } => "track_writes",
             Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",

@@ -191,7 +191,7 @@ impl EecApp {
     pub(crate) fn toggle_breakpoint(&mut self) {
         let Some(pc) = self.machine.cpu().map(|c| c.pc) else { return };
         let (bank, addr) = self.disasm_sel.unwrap_or((self.machine.fetch_bank(), pc));
-        self.machine.breakpoints.toggle_at(bank, addr);
+        self.machine.breakpoints_mut().toggle_at(bank, addr);
     }
 
     /// Shows `addr` in program bank `bank` in the disassembly (Follow PC goes off).

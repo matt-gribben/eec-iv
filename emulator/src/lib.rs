@@ -28,6 +28,7 @@ pub mod cpu65;
 pub mod codes;
 pub mod cycle;
 pub mod dcl;
+pub mod debug;
 pub mod decode;
 pub mod defs;
 pub mod details;

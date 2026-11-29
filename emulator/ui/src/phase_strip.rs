@@ -680,7 +680,7 @@ mod tests {
         let Some(mut m) = crate::machine::tests::any1_edis6_machine() else { return };
         let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
         m.engine_command(hot, Origin::Ui).unwrap();
-        m.break_on.watchdog = false;
+        m.break_on_mut().watchdog = false;
         let run = |m: &mut crate::machine::Machine, s: f64| {
             for _ in 0..(s / 0.05).round() as usize {
                 m.run((0.05 * DEFAULT_STATES_PER_SECOND as f64) as u64, u64::MAX, || false);
@@ -729,7 +729,7 @@ mod tests {
         let Ok(rom) = Rom::from_path(corpus.join("NGIC9/roms/12AF_NGIC9A5.256k.bin")) else { return };
         let mut m = crate::test_library::machine();
         m.load(rom).unwrap();
-        m.break_on.watchdog = false;
+        m.break_on_mut().watchdog = false;
         let crank = |m: &mut crate::machine::Machine| {
             m.set_inputs(|i| {
                 i.pip_rpm = 800.0;

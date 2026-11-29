@@ -140,7 +140,7 @@ impl EecApp {
     /// Resets in between are counted into the next toast (the status line shows the running total).
     pub(super) fn toast_new_resets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let resets = self.machine.cpu().map_or(0, |c| c.stats.watchdog_resets);
-        if self.machine.break_on.watchdog {
+        if self.machine.break_on().watchdog {
             self.seen_wd_resets = resets; // the run chip already says so
         } else if resets > self.seen_wd_resets && self.last_wd_toast.is_none_or(|t| self.now().duration_since(t) >= WD_TOAST_EVERY) {
             let n = resets - self.seen_wd_resets;

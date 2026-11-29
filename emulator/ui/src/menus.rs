@@ -121,7 +121,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS

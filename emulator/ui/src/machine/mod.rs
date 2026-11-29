@@ -32,7 +32,7 @@ use eec_emu::runtime::{self, RunLimit, StepHook, MAX_OUTPUT_HISTORY};
 use eec_emu::session::{self, Command as SessionCommand, EngineSettings, PlantKind, Session, DEFAULT_START_MAX_S, MAX_LOG};
 use eec_emu::sto::StoBlock;
 use eec_emu::tables::{Definition, DefinitionMatch, TableCursor};
-use eec_emu::{Cpu, Event, Instr};
+use eec_emu::{Cpu, Instr};
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -68,8 +68,6 @@ pub struct Machine {
     session: Session,
     /// The ROM, from the first load that succeeds ([`Machine::rom`]).
     loaded: Option<Loaded>,
-    pub breakpoints: Breakpoints,
-    pub break_on: BreakOn,
     pub trace_on: bool,
     pub trace: VecDeque<TraceEntry>,
     /// Harness A/D inputs (0..1023). They outlive the CPU and are re-applied after Reset / Open.
@@ -109,13 +107,6 @@ pub struct Machine {
     pub definition_withheld: bool,
     /// Register file 00-FF when the last run or step started; the CPU panel highlights changes.
     pub baseline: [u8; 256],
-    /// PC the machine came to rest at after a breakpoint stop or a step. A run started there
-    /// executes that instruction instead of reporting its breakpoint again. `None` after load and
-    /// reset: a fresh CPU never stopped at its reset vector, so a breakpoint there must fire.
-    resume_pc: Option<(u8, u16)>,
-    /// Armed by [`Machine::begin_run`] / [`Machine::step`]: the first instruction of the next
-    /// [`Machine::run`] skips the breakpoint check when PC equals this address.
-    skip_bp_at: Option<(u8, u16)>,
     /// The ledgers images are matched against: none until the app's library folders are loaded
     /// ([`Machine::set_library`]).
     registry: Arc<Registry>,
@@ -147,8 +138,6 @@ impl Default for Machine {
         Machine {
             session: Session::with_registry(Registry::empty()),
             loaded: None,
-            breakpoints: Breakpoints::default(),
-            break_on: BreakOn::default(),
             trace_on: false,
             trace: VecDeque::with_capacity(TRACE_LEN),
             ad_values: [0x200; 16],
@@ -167,8 +156,6 @@ impl Default for Machine {
             definition: None,
             definition_withheld: false,
             baseline: [0; 256],
-            resume_pc: None,
-            skip_bp_at: None,
             registry: Registry::empty(),
             library_roots: Vec::new(),
             index: None,
@@ -491,8 +478,7 @@ impl Machine {
     fn restart_records(&mut self) {
         self.power_ons_seen = self.session.runtime().map_or(0, |r| r.power_ons);
         self.trace.clear();
-        self.resume_pc = None;
-        self.skip_bp_at = None;
+        self.session.debugger_mut().machine_changed();
         self.lso_seen = 0;
         self.lso_read = 0;
         self.lso_high_at = [0; 8];
@@ -1186,11 +1172,30 @@ impl Machine {
         self.baseline = self.regs();
     }
 
+    /// The breakpoints: the session's debugger's, which every front end runs with.
+    pub fn breakpoints(&self) -> &Breakpoints {
+        &self.session.debugger().breakpoints
+    }
+
+    pub fn breakpoints_mut(&mut self) -> &mut Breakpoints {
+        &mut self.session.debugger_mut().breakpoints
+    }
+
+    /// Which events stop a run (the session's debugger's).
+    pub fn break_on(&self) -> BreakOn {
+        self.session.debugger().break_on
+    }
+
+    pub fn break_on_mut(&mut self) -> &mut BreakOn {
+        &mut self.session.debugger_mut().break_on
+    }
+
     /// Call when the user starts a run. If the machine is resting where it last stopped on a
     /// breakpoint (or where a step left it), that instruction runs without stopping again; a
-    /// breakpoint anywhere else, including at the reset vector of a fresh CPU, still fires.
+    /// breakpoint anywhere else, including at the reset vector of a fresh CPU, still fires (the
+    /// core debugger's resume rule).
     pub fn begin_run(&mut self) {
-        self.skip_bp_at = self.resume_pc;
+        self.session.debugger_mut().begin_run();
         self.mark_baseline();
     }
 
@@ -1201,12 +1206,10 @@ impl Machine {
             return RunOutcome { stop: Some(StopReason::Unpowered), ..RunOutcome::default() };
         }
         self.mark_baseline();
-        self.skip_bp_at = self.cpu().map(|c| (c.fetch_bank(), c.pc));
-        let out = self.run(u64::MAX, 1, || false);
-        if out.stop.is_none() {
-            self.resume_pc = self.cpu().map(|c| (c.fetch_bank(), c.pc));
+        if let Some(at) = self.cpu().map(eec_emu::debug::code_at) {
+            self.session.debugger_mut().begin_step(at);
         }
-        out
+        self.run_inner(u64::MAX, 1, || false, true)
     }
 
     /// Runs until `max_states` machine states or `max_instructions` have executed, a stop
@@ -1220,6 +1223,12 @@ impl Machine {
     /// unpowered, and a run bounded by states (the run loop's frames) lets unpowered time pass.
     /// A power-on edge inside the run restarts the trace and the resume point at once.
     pub fn run(&mut self, max_states: u64, max_instructions: u64, out_of_time: impl FnMut() -> bool) -> RunOutcome {
+        self.run_inner(max_states, max_instructions, out_of_time, false)
+    }
+
+    /// [`Machine::run`]; `stepped`: a step, after which the machine rests where a later run resumes
+    /// without reporting a breakpoint there.
+    fn run_inner(&mut self, max_states: u64, max_instructions: u64, out_of_time: impl FnMut() -> bool, stepped: bool) -> RunOutcome {
         let Some(start_states) = self.cpu().map(|c| c.states) else { return RunOutcome::default() };
         let by_instructions = max_instructions != u64::MAX;
         let limit = RunLimit {
@@ -1229,29 +1238,16 @@ impl Machine {
             task_done: false,
         };
         let banked = self.banked();
-        let mut hook = Debugger {
-            breakpoints: &self.breakpoints,
-            break_on: self.break_on,
-            trace: self.trace_on.then_some(&mut self.trace),
-            skip_bp_at: self.skip_bp_at.take(),
-            banked,
-            bank: BOOT_BANK,
-            by_instructions,
-            stop: None,
-            out_of_time,
-        };
-        let t = self.session.advance_with(limit, &mut hook);
-        let mut stop = hook.stop;
+        let hook = TraceHook { trace: self.trace_on.then_some(&mut self.trace), banked, out_of_time };
+        let (t, core_stop) = self.session.advance_debug(limit, hook, by_instructions);
+        let rest = self.cpu().map_or(eec_emu::debug::CodeAt::new(BOOT_BANK, 0), eec_emu::debug::code_at);
+        let stepped = stepped && core_stop.is_none() && !t.stopped_unpowered;
+        self.session.debugger_mut().end(t.instructions, core_stop.as_ref(), rest, stepped);
+        let mut stop = core_stop.map(stop_reason);
         if t.stopped_unpowered && stop.is_none() {
             stop = Some(StopReason::Unpowered);
         }
         self.sync();
-        if t.instructions > 0 {
-            self.resume_pc = None;
-        }
-        if let Some(StopReason::Breakpoint(pc)) = stop {
-            self.resume_pc = self.cpu().map(|c| (c.fetch_bank(), pc.addr));
-        }
         self.run_states += t.states;
         self.read_lamps();
         RunOutcome { instructions: t.instructions, states: t.states, stop }

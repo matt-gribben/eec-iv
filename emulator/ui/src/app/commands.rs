@@ -182,7 +182,7 @@ impl EecApp {
             can_key_on: self.key_gate(KeyPosition::On).is_ok(),
             can_crank: self.key_gate(KeyPosition::Start).is_ok(),
             speed: self.speed,
-            break_on: self.machine.break_on,
+            break_on: self.machine.break_on(),
             trace: self.machine.trace_on,
             theme: theme::kind(),
             library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),

@@ -113,7 +113,7 @@ fn lamps_count_from_the_last_draw_not_the_last_frame() {
 #[test]
 fn breakpoint_stops_before_executing() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2001);
+    m.breakpoints_mut().toggle(0x2001);
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
     assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2001))));
@@ -124,7 +124,7 @@ fn breakpoint_stops_before_executing() {
 #[test]
 fn resuming_from_a_breakpoint_executes_it_once() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2002);
+    m.breakpoints_mut().toggle(0x2002);
     m.begin_run();
     assert_eq!(m.run(u64::MAX, 100, || false).stop, Some(StopReason::Breakpoint(Loc::at(0x2002))));
     // Run again: leaves the breakpoint, loops, and stops on it the next time round.
@@ -140,7 +140,7 @@ fn resuming_from_a_breakpoint_executes_it_once() {
 #[test]
 fn breakpoint_at_the_reset_vector_fires_after_load_and_reset() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2000);
+    m.breakpoints_mut().toggle(0x2000);
     m.begin_run();
     let out = m.run(u64::MAX, 100, || false);
     assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::at(0x2000))));
@@ -165,7 +165,7 @@ fn breakpoint_at_the_reset_vector_fires_after_load_and_reset() {
 #[test]
 fn run_after_a_step_resumes_where_the_step_left_off() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2001);
+    m.breakpoints_mut().toggle(0x2001);
     assert_eq!(m.step().stop, None);
     assert_eq!(m.cpu().unwrap().pc, 0x2001);
     m.begin_run();
@@ -177,7 +177,7 @@ fn run_after_a_step_resumes_where_the_step_left_off() {
 #[test]
 fn breakpoint_after_an_illegal_stop_is_not_skipped() {
     let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
-    m.breakpoints.toggle(0x2002);
+    m.breakpoints_mut().toggle(0x2002);
     m.begin_run();
     assert_eq!(m.run(u64::MAX, 10, || false).stop, Some(StopReason::Illegal { addr: Loc::at(0x2001), op: 0xC1 }));
     m.begin_run();
@@ -189,9 +189,9 @@ fn breakpoint_after_an_illegal_stop_is_not_skipped() {
 #[test]
 fn breakpoints_can_be_switched_off() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2002);
-    m.break_on.breakpoints = false;
-    m.break_on.watchdog = false;
+    m.breakpoints_mut().toggle(0x2002);
+    m.break_on_mut().breakpoints = false;
+    m.break_on_mut().watchdog = false;
     let out = m.run(u64::MAX, 100, || false);
     assert_eq!(out.stop, None);
     assert_eq!(out.instructions, 100);
@@ -200,7 +200,7 @@ fn breakpoints_can_be_switched_off() {
 #[test]
 fn step_runs_exactly_one_instruction_even_on_a_breakpoint() {
     let mut m = machine(spin_rom());
-    m.breakpoints.toggle(0x2000);
+    m.breakpoints_mut().toggle(0x2000);
     let out = m.step();
     assert_eq!(out.instructions, 1);
     assert_eq!(out.stop, None);
@@ -229,7 +229,7 @@ fn illegal_opcode_stops_when_enabled() {
     assert_eq!(out.instructions, 2);
 
     let mut m = machine(rom(&[0xFF, 0xC1, 0xFF]));
-    m.break_on.illegal = false;
+    m.break_on_mut().illegal = false;
     let out = m.run(u64::MAX, 10, || false);
     assert_eq!(out.stop, None);
     assert_eq!(out.instructions, 10);
@@ -248,7 +248,7 @@ fn watchdog_reset_stops_when_enabled() {
     assert_eq!(m.cpu().unwrap().pc, 0x2000);
 
     let mut m = machine(spin_rom());
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     let out = m.run(u64::MAX, 20_000, || false);
     assert_eq!(out.stop, None);
     assert!(m.cpu().unwrap().stats.watchdog_resets >= 1);
@@ -257,7 +257,7 @@ fn watchdog_reset_stops_when_enabled() {
 #[test]
 fn state_budget_and_time_check_end_a_slice() {
     let mut m = machine(spin_rom());
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     let out = m.run(1000, u64::MAX, || false);
     assert!(out.states >= 1000 && out.states < 1000 + 64, "states {}", out.states);
 
@@ -272,7 +272,7 @@ fn state_budget_and_time_check_end_a_slice() {
 #[test]
 fn trace_records_only_when_on_and_is_bounded() {
     let mut m = machine(spin_rom());
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.run(u64::MAX, 50, || false);
     assert!(m.trace.is_empty());
     m.trace_on = true;
@@ -288,7 +288,7 @@ fn reset_reapplies_harness_inputs_and_bumps_generation() {
     m.set_ad(6, 777);
     m.set_ad(99, 1); // out of range: ignored
     let g = m.generation();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.run(u64::MAX, 100, || false);
     m.reset().unwrap();
     let cpu = m.cpu().unwrap();
@@ -758,7 +758,7 @@ fn the_pip_generator_runs_in_manual_only() {
 #[test]
 fn inputs_survive_reset_and_pip_follows_rpm() {
     let mut m = machine(spin_rom());
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     // No self-test profile here, so no STI pin: HSI3 is held low by hand instead.
     m.set_inputs(|i| {
         i.pins[3] = false;
@@ -816,8 +816,8 @@ fn no_ledger_disables_every_gated_control() {
     for (name, rom, verdict_ok) in images {
         let mut m = Machine::default();
         m.load(rom).unwrap_or_else(|e| panic!("{name}: {e}"));
-        m.break_on.watchdog = false;
-        m.break_on.illegal = false;
+        m.break_on_mut().watchdog = false;
+        m.break_on_mut().illegal = false;
         assert!(m.ledger.is_none(), "{name}");
         assert_eq!(m.verdict_ok, verdict_ok, "{name}");
         for c in Control::ALL {
@@ -1024,7 +1024,8 @@ fn unpowered_time_passes_and_steps_return_at_once() {
     assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
     let out = m.run(u64::MAX, 100, || false);
     assert_eq!(out, RunOutcome { instructions: 0, states: 0, stop: Some(StopReason::Unpowered) });
-    m.breakpoints.toggle(m.cpu().unwrap().pc);
+    let pc = m.cpu().unwrap().pc;
+    m.breakpoints_mut().toggle(pc);
     m.begin_run();
     let out = m.run(1000, u64::MAX, || false);
     assert_eq!((out.instructions, out.stop), (0, None));
@@ -1283,8 +1284,8 @@ fn every_repo_strategy_loads() {
         assert!(matches!(m.found.located, Located::Beside { .. } | Located::BesideGroup { .. }), "{name}: {:?}", m.found.state);
         assert_eq!(m.found.state, LedgerState::Beside, "{name}");
         assert_eq!(m.strategy.as_ref().map(|s| s.as_ref().key()), Some(key.clone()), "{name}");
-        m.break_on.watchdog = false;
-        m.break_on.illegal = false;
+        m.break_on_mut().watchdog = false;
+        m.break_on_mut().illegal = false;
         let done = m.run(u64::MAX, 20_000, || false).instructions;
         if !cfg!(debug_assertions) && m.cpu().is_some_and(|c| c.kind() == eec_emu::CpuKind::I8065) {
             m.run(u64::MAX, 2_000_000 - done, || false);
@@ -1362,7 +1363,7 @@ fn bench_and_ui_give_the_same_routine_log() {
         let mut m = crate::test_library::machine();
         m.set_inputs(|i| i.plant = Plant::Engine);
         m.load(Rom::from_bytes(Some(rom.clone()), bytes)).unwrap();
-        m.break_on.watchdog = false;
+        m.break_on_mut().watchdog = false;
         let text = BUILTIN.iter().find(|(f, _)| *f == format!("{file}.routine")).unwrap().1;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
         let mut clock = RoutineClock::new(m.states_per_second());
@@ -1402,7 +1403,7 @@ fn any1_opens_with_its_definition_labels_and_key_cycle() {
     assert_eq!((m.gate(Control::KeyCycle), m.gate(Control::KeySwitch)), (Ok(()), Ok(())));
     assert_eq!((m.gate(Control::Codes), m.gate(Control::StiSwitch), m.gate(Control::VehicleBench), m.gate(Control::Dashboard)), (Ok(()), Ok(()), Ok(()), Ok(())));
     assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.run(u64::MAX, 2 * DEFAULT_STATES_PER_SECOND, || false);
     let ram = |m: &Machine, r: std::ops::RangeInclusive<u16>| r.map(|a| m.cpu().unwrap().bus.peek8(a)).collect::<Vec<u8>>();
     let kam = ram(&m, 0x0700..=0x07FF);
@@ -1443,7 +1444,7 @@ fn an_edis6_profile_loads_in_the_ui() {
     assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
     assert_eq!(m.plant(), Plant::Engine);
     assert_eq!(m.pips_per_rev(), 3.0);
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.run(DEFAULT_STATES_PER_SECOND / 5, u64::MAX, || false);
     let e = m.engine().expect("the engine");
     let got: Vec<String> = crate::controls::engine_switches(e).into_iter().map(|(_, label, _)| label).collect();
@@ -1464,7 +1465,7 @@ fn an_edis6_profile_runs_in_the_vehicle_tab() {
     let Some(mut m) = any1_edis6_machine() else { return };
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 10.0, 100_000);
     let e = m.engine().expect("the engine");
@@ -1505,7 +1506,7 @@ fn any1_runs_on_its_engine_in_the_ui() {
     assert_eq!(m.gate(Control::VehicleEngine), Ok(()));
     m.set_inputs(|i| i.plant = Plant::Engine);
     assert_eq!(m.plant(), Plant::Engine);
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 10.0, 100_000);
     let e = m.engine().expect("the engine");
@@ -1536,7 +1537,7 @@ fn any1_starts_from_the_key_in_the_ui() {
     let Some(mut m) = any1_edis6_machine() else { return };
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::For(2.0)), Origin::Ui).unwrap();
     run_sliced(&mut m, 2.5, 100_000);
     assert_eq!(m.power().key(), KeyPosition::On, "the key came back from Start");
@@ -1573,7 +1574,7 @@ fn any1_starts_from_the_key_in_the_ui() {
 fn the_koer_routine_runs_on_any1_in_the_ui() {
     use eec_emu::routine::{LogKind, RunStatus};
     let Some(mut m) = any1_edis6_machine() else { return };
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     let run = run_routine(&mut m, "koer.routine");
     let fails: Vec<usize> = run.log.iter().filter(|l| l.kind == LogKind::Fail && l.line > 0).map(|l| l.line).collect();
     assert_eq!((run.status.clone(), run.passed, fails), (RunStatus::Finished, 2, vec![]));
@@ -1591,7 +1592,7 @@ fn any1_dashboard_shows_target_afr() {
     let Some(mut m) = any1_edis6_machine() else { return };
     let stoich = m.ledger.as_ref().and_then(|l| l.scalar("stoich")).and_then(|s| s.value);
     assert_eq!(stoich, Some(14.64));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 4.0, 100_000);
     let r = m.readings().expect("the dashboard");
@@ -1613,7 +1614,7 @@ fn the_koer_routine_runs_on_a_running_any1_in_the_ui() {
     use eec_emu::engine::EngineMode;
     use eec_emu::routine::{self, BUILTIN, LogKind, RoutineRun, RunStatus};
     let Some(mut m) = any1_edis6_machine() else { return };
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 6.0, 100_000);
     assert_eq!(m.engine().map(|e| e.mode()), Some(EngineMode::Run), "running before Run KOER");
@@ -1685,7 +1686,7 @@ fn a_routine_runs_the_same_in_any_slice() {
     let text = "start\nwait 2\nsti ground\nwait until rpm >= 1350 timeout 30\nwait 0.37\nthrottle 20\nwait 0.31\nthrottle 0\nwait 1\nsti open\nwait 0.5\n";
     let end = |slice: u64| {
         let mut m = any1_edis6_machine()?;
-        m.break_on.watchdog = false;
+        m.break_on_mut().watchdog = false;
         let mut run = RoutineRun::new(routine::parse(text).unwrap());
         let mut clock = RoutineClock::default();
         m.poll_routine(&mut run, &mut clock);
@@ -1780,7 +1781,7 @@ fn any1_manual_pip_drives_its_tables_and_hso_channels() {
     // Manual before the load, so the bench's KOEO presets (S4) never apply.
     m.set_inputs(|i| i.plant = Plant::None);
     m.load(rom).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.set_inputs(|i| {
         i.plant = Plant::None;
         i.pip_rpm = 1500.0;
@@ -1835,7 +1836,7 @@ fn any1_readings_in_the_ui() {
     let mut m = crate::test_library::machine();
     m.set_inputs(|i| i.plant = Plant::None);
     m.load(rom).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     any1_closed_loop_scene(&mut m);
     assert_eq!(m.pips_per_rev(), 3.0);
     run_sliced(&mut m, 20.0, 100_000);
@@ -1864,7 +1865,7 @@ fn any1_bench_drives_idm_and_holds_ac_low() {
     m.load(rom).unwrap();
     assert_eq!((m.gate(Control::VehicleBench), m.plant()), (Ok(()), Plant::Bench));
     assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "the bench's KOEO presets");
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.set_inputs(|i| {
         i.pins[4] = true;
         i.pins[7] = true;
@@ -1917,7 +1918,7 @@ fn vet1_opens_with_every_capability() {
     assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "HSO6", "HSO7", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "TCC", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.set_inputs(|i| i.sti_grounded = true);
     run_sliced(&mut m, 0.5, 100_000);
     let p = &m.cpu().unwrap().bus.periph;
@@ -1946,7 +1947,7 @@ fn vet1_runs_on_its_engine_in_the_ui() {
     assert_eq!(m.plant(), Plant::Engine);
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let mut t = 0.0;
     while !m.readings().is_some_and(|r| r.closed_loop) {
@@ -2027,7 +2028,7 @@ fn any1_opened_over_a9l_on_the_bench_gets_its_own_bench() {
     assert_eq!(m.plant(), Plant::Bench);
     assert_eq!(m.owned_hsi(), 0x90, "ANY1's rest-low A/C and IDM heartbeat");
     assert_eq!((m.ad_values[6], m.ad_values[7], m.ad_values[10]), (16, 176, 256), "ANY1's KOEO presets");
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     run_sliced(&mut m, 1.0, 100_000);
     let p = &m.cpu().unwrap().bus.periph;
     assert_eq!(p.hsi_pins() >> 4 & 1, 0, "A/C held low");
@@ -2096,7 +2097,7 @@ fn t4j1_opens_with_every_capability() {
     assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "INJ5", "INJ6", "EDF", "FAN2", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "HEDF", "DCO4", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.set_inputs(|i| i.sti_grounded = true);
     run_sliced(&mut m, 0.5, 100_000);
     let p = &m.cpu().unwrap().bus.periph;
@@ -2124,7 +2125,7 @@ fn t4j1_runs_on_its_engine_in_the_ui() {
     assert_eq!(m.plant(), Plant::Engine);
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let mut t = 0.0;
     while !m.readings().is_some_and(|r| r.closed_loop) {
@@ -2204,7 +2205,7 @@ fn anti_opens_with_every_capability() {
     assert_eq!(l.hso.iter().take(9).collect::<Vec<_>>(), ["INJ1", "INJ2", "INJ3", "INJ4", "HSO4", "HSO5", "WGCV", "HSO7", "SAW"]);
     assert_eq!(l.dco, ["ISC", "EVR", "CANP", "DCO3", "DCO4", "DCO5", "DCO6", "DCO7"]);
     assert_eq!((m.sti_pin(), m.sti_ad(), m.sti_level_pin()), (None, Some((11, 480)), None));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.set_inputs(|i| i.sti_grounded = true);
     run_sliced(&mut m, 0.5, 100_000);
     let p = &m.cpu().unwrap().bus.periph;
@@ -2232,7 +2233,7 @@ fn anti_runs_on_its_engine_in_the_ui() {
     assert_eq!(m.plant(), Plant::Engine);
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let mut t = 0.0;
     while !m.readings().is_some_and(|r| r.closed_loop) {
@@ -2491,7 +2492,7 @@ fn bbs4() -> Option<Machine> {
     }
     let mut m = crate::test_library::machine();
     m.load(Rom::from_path(path).expect("BBS4 is in the corpus")).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     assert!(m.banked());
     Some(m)
 }
@@ -2529,12 +2530,12 @@ fn listing_bank_follows_rombank() {
 #[test]
 fn breakpoint_in_bank_1_stops_only_in_bank_1() {
     let Some(mut m) = bbs4() else { return };
-    m.breakpoints.toggle_at(8, 0xB393);
+    m.breakpoints_mut().toggle_at(8, 0xB393);
     m.begin_run();
     let out = m.run(u64::MAX, 2_000_000, || false);
     assert_eq!(out.stop, None, "8:B393 is not on the boot path");
     let Some(mut m) = bbs4() else { return };
-    m.breakpoints.toggle_at(1, 0xB393);
+    m.breakpoints_mut().toggle_at(1, 0xB393);
     m.begin_run();
     let out = m.run(u64::MAX, 2_000_000, || false);
     assert_eq!(out.stop, Some(StopReason::Breakpoint(Loc::in_bank(1, 0xB393))));
@@ -2554,7 +2555,7 @@ fn trace_shows_mb() {
     }
     let mut m = crate::test_library::machine();
     m.load(Rom::from_path(path).expect("CBR2 is in the corpus")).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.trace_on = true;
     m.begin_run();
     // Step until the boot first runs outside bank 8 (its ROMBANK calls), then 100 more.
@@ -2658,7 +2659,7 @@ fn ruth_runs_on_its_engine_in_the_ui() {
     assert_eq!(m.plant(), Plant::Engine);
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let slice = m.states_per_second() / 50;
     for i in 0..(35 * 50) {
@@ -2701,7 +2702,7 @@ fn the_machine_runs_a_strategy_on_a_chosen_engine() {
     assert_eq!((e.cfg.engine_id.as_str(), e.cfg.vehicle.as_ref().map(|v| v.id.as_str())), ("ford-cosworth-bob-2.9-24v", Some("ford-scorpio-24v-mt75-1995")));
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let slice = m.states_per_second() / 50;
     for _ in 0..(15 * 50) {
@@ -2727,7 +2728,7 @@ fn the_engine_bay_shows_a_running_engine() {
     m.load(Rom::from_path(path).unwrap()).unwrap();
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     let slice = m.states_per_second() / 50;
     for _ in 0..(8 * 50) {
@@ -2756,7 +2757,7 @@ fn the_engine_bay_shows_a_running_engine() {
 #[test]
 fn the_engine_bay_draws_an_edis_module() {
     let Some(mut m) = any1_edis6_machine() else { return };
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: eec_emu::session::DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 4.0, 100_000);
     let bay = crate::engine_bay::model(&m, m.readings().as_ref()).expect("an engine profile");
@@ -2815,7 +2816,7 @@ fn ruths_check_engine_lamp_follows_its_device_bit() {
     assert!(m.gate(Control::Codes).is_err() && m.gate(Control::Obd).is_ok());
     assert_eq!(m.mil_lamp(), MilLamp::Pin(Pin::DevBit { addr: 0x0C82, ch: 0, bit: 3 }));
     assert_eq!(m.mil_about().as_deref(), Some("MIL (dev:0x0C82.0.3)"));
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     let slice = m.states_per_second() / 50;
     for _ in 0..(2 * 50) {
         m.run(slice, u64::MAX, || false);
@@ -2845,7 +2846,7 @@ fn t4j1_engine_panel_shows_the_supercharger() {
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
     m.engine_command(EngineSettings { rpm: Some(3000.0), hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 2.0, 100_000);
     m.engine_command(EngineSettings { throttle: Some(100.0), ..EngineSettings::default() }, Origin::Ui).unwrap();
@@ -2913,7 +2914,7 @@ fn a_turbo_engine_panel_shows_the_turbo() {
     let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
     m.engine_command(hot, Origin::Ui).unwrap();
     m.engine_command(EngineSettings { rpm: Some(4000.0), hold: Some(true), ..EngineSettings::default() }, Origin::Ui).unwrap();
-    m.break_on.watchdog = false;
+    m.break_on_mut().watchdog = false;
     m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
     run_sliced(&mut m, 2.0, 100_000);
     m.engine_command(EngineSettings { throttle: Some(100.0), ..EngineSettings::default() }, Origin::Ui).unwrap();
@@ -2978,7 +2979,7 @@ fn the_scan_tool_reads_through_the_machine() {
         }
         let mut m = crate::test_library::machine();
         m.load(Rom::from_path(path).unwrap()).unwrap();
-        m.break_on.watchdog = false;
+        m.break_on_mut().watchdog = false;
         let slice = m.states_per_second() / 100;
         for _ in 0..200 {
             m.run(slice, u64::MAX, || false);

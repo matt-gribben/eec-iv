@@ -71,6 +71,7 @@ use crate::tables::{self, Definition, DefinitionMatch, TableCursor, Width};
 use std::path::{Path, PathBuf};
 
 mod inspect;
+mod debugging;
 mod value;
 pub use value::*;
 mod command;
@@ -383,6 +384,10 @@ pub struct Session {
     /// address) on an 8065 ([`crate::program::Loc`]). Not part of a snapshot: a restore does not
     /// take back what ran.
     executed: Vec<u32>,
+    /// Breakpoints, watchpoints, the stop events and the debug log (`crate::debug`): tool state,
+    /// not machine state, so not part of a snapshot. The machine's tap (last writers) is in its
+    /// bus. Every front end runs on this one ([`Session::advance_debug`]).
+    debug: crate::debug::Debugger,
 }
 
 /// A front end's hook with the session's execution count in front of it: every instruction the
@@ -406,8 +411,8 @@ impl<H: StepHook> StepHook for Counting<'_, H> {
         self.inner.exec(cpu);
     }
     #[inline]
-    fn event(&mut self, event: &crate::cpu::Event, pc: u16) -> bool {
-        self.inner.event(event, pc)
+    fn event(&mut self, cpu: &mut Cpu, event: &crate::cpu::Event, pc: u16) -> bool {
+        self.inner.event(cpu, event, pc)
     }
     #[inline]
     fn powered_up(&mut self, cpu: &Cpu) {
@@ -587,7 +592,11 @@ impl Session {
     pub fn execute(&mut self, cmd: Command) -> Response {
         let logged = cmd.changes_state().then(|| cmd.to_value());
         let is_load = matches!(cmd, Command::Load { .. });
+        let rebuilds = matches!(cmd, Command::Load { .. } | Command::Reset | Command::KeyCycle | Command::Restore { .. });
         let r = self.dispatch(cmd);
+        if rebuilds && r.is_ok() {
+            self.debug.machine_changed();
+        }
         if let (Ok(_), Some(v)) = (&r, logged) {
             if is_load {
                 self.log.clear();
@@ -682,6 +691,21 @@ impl Session {
             Command::RamVars => self.program().map(|p| p.ram_value()),
             Command::CalReads => self.program().map(|p| p.cal_value()),
             Command::Coverage { details } => self.program().map(|p| p.coverage_value(&self.executed, details)),
+            Command::Break { addr, condition, log, temporary, ignore } => self.set_break(addr, condition, log, temporary, ignore),
+            Command::Unbreak { addr } => self.unbreak(addr),
+            Command::Watch { addr, len, on, condition } => self.set_watch(addr, len, on, condition),
+            Command::Unwatch { addr } => self.unwatch(addr),
+            Command::BreakOn { illegal, watchdog, interrupts } => self.break_on(illegal, watchdog, interrupts),
+            Command::Breakpoints => Ok(self.breakpoints_value()),
+            Command::Step { count } => self.step(count),
+            Command::StepOver { max_seconds } => self.step_over(max_seconds),
+            Command::StepOut { max_seconds } => self.step_out(max_seconds),
+            Command::RunTo { addr, max_seconds } => self.run_to(addr, max_seconds),
+            Command::Stack => self.stack(),
+            Command::Eval { expr } => self.eval(&expr),
+            Command::LastWriter { addr, len } => self.last_writer(addr, len),
+            Command::DebugLog { last } => Ok(self.debug_log(last)),
+            Command::TrackWrites { on } => self.track_writes(on),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
@@ -1434,17 +1458,28 @@ impl Session {
     }
 
     fn run(&mut self, len: RunLength) -> Response {
-        let t = match len {
-            RunLength::Seconds(s) => {
-                check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?;
-                self.advance_seconds(s)
-            }
+        match len {
+            RunLength::Seconds(s) => check(s.is_finite() && s > 0.0 && s <= MAX_RUN_SECONDS, || format!("seconds must be more than 0 and at most {MAX_RUN_SECONDS}"))?,
             RunLength::Instructions(n) => {
                 check(n > 0 && n <= MAX_RUN_INSTRUCTIONS, || format!("instructions must be 1 to {MAX_RUN_INSTRUCTIONS}"))?;
                 // Unpowered time runs no instructions (build plan D20).
                 check(self.st().power.module_on(), || "the ECU is unpowered; run by seconds".into())?;
-                self.advance(RunLimit { max: Some(n), ..RunLimit::default() })
             }
+        }
+        // With a breakpoint, watchpoint, interrupt stop or goal set, a run checks them (and the CPU
+        // events break_on lists); without, it runs as it always has. A run that ran forgets where
+        // the last stop rested either way.
+        let log_before = self.log_mark();
+        let (t, stop) = if self.debug.armed() {
+            self.run_armed(len)
+        } else {
+            let t = match len {
+                RunLength::Seconds(s) => self.advance_seconds(s),
+                RunLength::Instructions(n) => self.advance(RunLimit { max: Some(n), ..RunLimit::default() }),
+            };
+            let rest = crate::debug::code_at(&self.st().cpu);
+            self.debug.end(t.instructions, None, rest, false);
+            (t, None)
         };
         let st = self.st();
         let mut out = vec![
@@ -1454,11 +1489,13 @@ impl Session {
             ("illegal", t.illegal.into()),
             ("first_illegal", t.first_illegal.map_or(Value::Null, |(a, op)| map([("addr", hex(a)), ("opcode", op.into())]))),
             ("time_s", self.now_s().into()),
-            ("pc", hex(st.cpu.pc)),
+            // Where the run rests, in the fetch bank on an 8065 (as the debugger's stops are).
+            ("pc", crate::debug::code_at(&st.cpu).addr(self.banked()).to_string().into()),
         ];
         if t.stopped_unpowered {
             out.push(("stopped", "unpowered".into()));
         }
+        self.stop_fields(stop.as_ref(), log_before, &mut out);
         Ok(map_vec(out))
     }
 

@@ -51,11 +51,11 @@ impl EecApp {
                 Button::new("clear-bps")
                     .xsmall()
                     .ghost()
-                    .child(h_flex().gap_1().child("Clear breakpoints").child(div().font_family(theme::mono()).child(self.machine.breakpoints.len().to_string())))
+                    .child(h_flex().gap_1().child("Clear breakpoints").child(div().font_family(theme::mono()).child(self.machine.breakpoints().len().to_string())))
                     .tab_stop(false)
-                    .disabled(self.machine.breakpoints.is_empty())
+                    .disabled(self.machine.breakpoints().is_empty())
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.machine.breakpoints.clear();
+                        this.machine.breakpoints_mut().clear();
                         this.refocus(window, cx);
                         cx.notify();
                     })),
@@ -94,15 +94,15 @@ impl EecApp {
         let menu_button = Button::new("break-on")
             .xsmall()
             .tab_stop(false)
-            .child(h_flex().gap_1().child("Break on").child(div().font_family(theme::mono()).child(break_on_count(self.machine.break_on).to_string())))
+            .child(h_flex().gap_1().child("Break on").child(div().font_family(theme::mono()).child(break_on_count(self.machine.break_on()).to_string())))
             .dropdown_menu(move |menu, _, cx| {
-                let Some(on) = app.upgrade().map(|a| a.read(cx).machine.break_on) else { return menu };
+                let Some(on) = app.upgrade().map(|a| a.read(cx).machine.break_on()) else { return menu };
                 let item = |label: &'static str, checked: bool, set: fn(&mut BreakOn, bool)| {
                     let app = app.clone();
                     // The label at the control size (the kit's menu text is a step larger).
                     PopupMenuItem::element(move |_, _| div().id(label).text_size(px(theme::tok().t_ui)).child(label).tooltip(theme::tip(crate::glossary::text(&format!("break.{label}"))))).checked(checked).on_click(move |_, window, cx| {
                         let _ = app.update(cx, |this, cx| {
-                            set(&mut this.machine.break_on, !checked);
+                            set(this.machine.break_on_mut(), !checked);
                             this.refocus(window, cx);
                             cx.notify();
                         });
@@ -137,7 +137,7 @@ impl EecApp {
             }
             let here = pc_here && addr == pc;
             let selected = self.disasm_sel == Some((bank, addr)) && !here;
-            let bp = self.machine.breakpoints.contains_at(bank, addr);
+            let bp = self.machine.breakpoints().contains_at(bank, addr);
             let shown = self.machine.loc(bank, addr).to_string();
             let (fill, fg) = pc_row_fill(self.running(), here, selected);
             // The gutter stays outside the row's fill, so a breakpoint dot always sits on the
@@ -157,7 +157,7 @@ impl EecApp {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                        this.machine.breakpoints.toggle_at(bank, addr);
+                        this.machine.breakpoints_mut().toggle_at(bank, addr);
                         // Stopping propagation also skips the root's focus-on-click.
                         this.refocus(window, cx);
                         cx.stop_propagation();
@@ -262,8 +262,8 @@ mod tests {
 
     #[test]
     fn break_on_counts_the_checked_events() {
-        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: true, watchdog: true }), 3);
-        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: false, watchdog: true }), 2);
-        assert_eq!(break_on_count(BreakOn { breakpoints: false, illegal: false, watchdog: false }), 0);
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: true, watchdog: true, ..BreakOn::default() }), 3);
+        assert_eq!(break_on_count(BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }), 2);
+        assert_eq!(break_on_count(BreakOn { breakpoints: false, illegal: false, watchdog: false, ..BreakOn::default() }), 0);
     }
 }

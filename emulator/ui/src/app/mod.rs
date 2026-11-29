@@ -171,9 +171,9 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<SpeedX1>(app, |a, _| a.set_speed(Speed::X1)))
         .on_action(on::<SpeedX10>(app, |a, _| a.set_speed(Speed::X10)))
         .on_action(on::<SpeedMax>(app, |a, _| a.set_speed(Speed::Max)))
-        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on.breakpoints ^= true))
-        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on.illegal ^= true))
-        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on.watchdog ^= true))
+        .on_action(on::<BreakOnBreakpoints>(app, |a, _| a.machine.break_on_mut().breakpoints ^= true))
+        .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on_mut().illegal ^= true))
+        .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on_mut().watchdog ^= true))
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
@@ -326,7 +326,7 @@ pub fn run_chip(has_rom: bool, run: RunState) -> (String, Option<theme::Role>) {
         RunState::Stopped(r) => {
             let role = match r {
                 StopReason::Breakpoint(_) | StopReason::Illegal { .. } => theme::Role::Error,
-                StopReason::WatchdogReset { .. } | StopReason::Unpowered => theme::Role::Warn,
+                StopReason::WatchdogReset { .. } | StopReason::Unpowered | StopReason::Debugger(_) => theme::Role::Warn,
             };
             (format!("Stopped  {r}"), Some(role))
         }

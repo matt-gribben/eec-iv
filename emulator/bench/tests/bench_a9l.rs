@@ -224,6 +224,21 @@ fn every_command_round_trips_through_json() {
             C::RamVars => "ram_vars",
             C::CalReads => "cal_reads",
             C::Coverage { .. } => "coverage",
+            C::Break { .. } => "break",
+            C::Unbreak { .. } => "unbreak",
+            C::Watch { .. } => "watch",
+            C::Unwatch { .. } => "unwatch",
+            C::BreakOn { .. } => "break_on",
+            C::Breakpoints => "breakpoints",
+            C::Step { .. } => "step",
+            C::StepOver { .. } => "step_over",
+            C::StepOut { .. } => "step_out",
+            C::RunTo { .. } => "run_to",
+            C::Stack => "stack",
+            C::Eval { .. } => "eval",
+            C::LastWriter { .. } => "last_writer",
+            C::DebugLog { .. } => "debug_log",
+            C::TrackWrites { .. } => "track_writes",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -345,6 +360,21 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"ram_vars"}),
         json!({"cmd":"cal_reads"}),
         json!({"cmd":"coverage","details":true}),
+        json!({"cmd":"break","addr":"0x2AC8","condition":"R30 > 1","log":"saftot {word[0x29A]}","temporary":true,"ignore":2}),
+        json!({"cmd":"unbreak","addr":"0x2AC8"}),
+        json!({"cmd":"watch","addr":"0x029A","len":2,"on":"change","condition":"pc > 0"}),
+        json!({"cmd":"unwatch","addr":"0x029A"}),
+        json!({"cmd":"break_on","illegal":false,"watchdog":true,"interrupts":[0,2]}),
+        json!({"cmd":"breakpoints"}),
+        json!({"cmd":"step","count":3}),
+        json!({"cmd":"step_over","max_seconds":1}),
+        json!({"cmd":"step_out","max_seconds":2}),
+        json!({"cmd":"run_to","addr":"0x2000","max_seconds":0.5}),
+        json!({"cmd":"stack"}),
+        json!({"cmd":"eval","expr":"R30 + 1"}),
+        json!({"cmd":"last_writer","addr":"0x029A","len":2}),
+        json!({"cmd":"debug_log","last":5}),
+        json!({"cmd":"track_writes","on":true}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -381,7 +411,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 72, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 87, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

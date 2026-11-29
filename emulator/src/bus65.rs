@@ -1536,7 +1536,18 @@ impl Bus {
     }
 
     /// Byte read at a 16-bit address on an 8065 machine.
+    #[inline]
     pub fn read65(&mut self, addr: u16, space: Space) -> u8 {
+        let v = self.read65_untapped(addr, space);
+        if self.tap.is_some() && space != Space::Fetch {
+            let bank = (addr >= 0x2000).then(|| self.x65().bank_for(space));
+            self.tap_read(bank, addr, v);
+        }
+        v
+    }
+
+    #[inline(always)]
+    fn read65_untapped(&mut self, addr: u16, space: Space) -> u8 {
         match addr {
             0x0000..=0x0023 => self.sfr65_read8(addr as u8),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => 0,
@@ -1642,6 +1653,10 @@ impl Bus {
     /// holds ([`BANK1_RAM`]); a device window counts its writes and drops them (DUCE and HLOS
     /// keep theirs until V2g).
     pub fn write65(&mut self, addr: u16, v: u8, space: Space) {
+        if self.tap.is_some() {
+            let bank = (addr >= 0x2000).then(|| self.x65().bank_for(space));
+            self.tap_write(bank, addr, v);
+        }
         match addr {
             0x0000..=0x0023 => self.sfr65_write8(addr as u8, v),
             0x0100 | 0x0101 | 0x0200 | 0x0201 | 0x0300 | 0x0301 => {}
