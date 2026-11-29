@@ -132,3 +132,6 @@ data and user configuration.
     standard charge 1:3004 has seven readers to trace before a B6 edit.
   - **Sources.** No Ford figure for the BOB's fuel pressure, injector flow or ECT sensor was found
     in the Scorpio 1995 manual's V6 24V pages; Y2 and Y6 stay open.
+- 2026-11-29, at the owner's request: both BOB files take the Duratec's port film as a PLACEHOLDER
+  (the B5 note, section 2.5). Every built-in routine then passes on both BOB files as on RUTH's own
+  engine; the stock BOB still stores P1519 without the VIS switch.

@@ -110,20 +110,20 @@ fuel_film_ref_rpm    = { v = 1000, unit = "rpm", label = "INFERENCE", src = "The
 [plant.fuel_vapour_share]
 origin = "model"
 label  = "INFERENCE"
-src    = "v(T), the share of the fuel arriving at the port that joins the next charge as vapour. 30-80 degC: 1 - X from S-COL96 Fig. 4.12(b), single-spray injector, 1000 rpm, 0.79 bar (X read from the graph, FACT; v = 1 - X with the film's outflow burning warm, INFERENCE), 0.25 at 30 degC where the single-spray reads 0.24 (0.23-0.31 across the four injectors); held at 0.47 above 80 degC. 16 degC: 0.25, Shayler, Isaacs and Ma 1992 as quoted in S-DAR97 p. 25 (25-30 % of the injected fuel in vapour in the first cranking cycles; secondary). -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm; u from this file): 0.065 at -25, 0.08 at -20 (four tests), 0.07 and 0.11 at -15 degC, 0.09 taken. -30 degC: INFERENCE, weak, that trend carried 5 degC past the coldest test (0.055); not measured. -10 to 0 degC: interpolated from 0.09 at -15 degC to the 16 degC point. This is the share of a running pulse: Ma's first-cycle ratios are about half of it (0.027 at -25, 0.033-0.048 at -20, 0.031-0.065 at -15 degC, flagged by the author as poorly measured) and Lang 2004 (MIT S.M. thesis, abstract) gives under 10 % for the first cycle cold, so the plant overstates a cold crank shot's vapour by about two until v falls with the injected mass (Ma Eq. 2.18). One engine of unknown size and fuel (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
+src    = "PLACEHOLDER: the BOB's own port film is UNKNOWN (no measurement or transient-fuel figure found). v(T), the share of the fuel arriving at the port that joins the next charge as vapour, is the Duratec file's: 1 - X from RUTH's own transient-fuel model, which the Duratec file is fitted to (research/05-hardware-io/ataff-definition/r7-decel-stall.md section 4), so RUTH's transient fuel and this film agree. INFERENCE (weak) for using it on the BOB: like the Duratec it is a four-valve port-injected 24v V6, with its rail mounted directly on top of the inlet ports (S-FS-RAIL), and stock RUTH runs these engines 'pretty well' with no stall reported (Y1). The general single-spray study this file had before (S-COL96 Fig. 4.12(b), 1000 rpm, 0.79 bar: 0.47 at 80 degC) made every overrun on RUTH end in a stall: the charges after the decel cut ran at about lambda 2.1 and misfired, and with this curve the engine catches (research/05-hardware-io/ataff-definition/b5-why-ruth-runs-as-it-does-on-bob.md section 2, runs and the experiment in 2.3). Tracked: a BOB transient-fuel figure or a measurement would replace it. 30 degC and below: the general curve, as the Duratec file"
 x_unit = "degC"
 y_unit = "1"
-x = [-30, -20, -15, -10, -7, 0, 16, 30, 40, 50, 60, 70, 80]
-y = [0.055, 0.08, 0.09, 0.115, 0.13, 0.165, 0.25, 0.25, 0.27, 0.33, 0.41, 0.43, 0.47]
+x = [-30, -20, -15, -10, -7, 0, 16, 30, 35, 50, 65, 75, 88, 100]
+y = [0.055, 0.08, 0.09, 0.115, 0.13, 0.165, 0.25, 0.25, 0.414, 0.567, 0.662, 0.733, 0.827, 0.834]
 
 [plant.fuel_film_tau]
 origin = "model"
 label  = "INFERENCE"
-src    = "tau(T), the port film's time constant in seconds. 30-80 degC: S-COL96 Fig. 4.12(a), single-spray injector, 1000 rpm, 0.79 bar (FACT, graph reading); measured at one speed, so its dependence on speed or air flow is not known and the plant keeps seconds. -25 to -15 degC: INFERENCE, the plant's own film law fitted per cycle to the injected and burned fuel of cold starts of a production inline-4 PFI engine, Qi Ma 2005 (Ohio State PhD) Figs 2.11, 2.12, 2.14 and 2.16 (traces read from the graphs, FACT; cycles 3 on, above 1000 rpm, so seconds = cycles x 0.12): 6.7 s at -25, 5.2 s at -20 (four tests), 7.6 and 6.4 s at -15 degC, no trend, pooled to 6.0 s at -20 and -15 degC. The data fix tau / (1 - u), about 8 to 12 s, so these values hold only with this file's u of 0.36 there. -30 degC: INFERENCE, weak, held at 6.0 s; not measured. -10 to 0 degC: log-linear interpolation from 6.0 s at -15 degC to the 30 degC point. One engine of unknown size and fuel. Shayler, Teo and Scarisbrick, SAE 950067 (abstract only) measured tau and x after starts down to -30 degC and against speed; it is the open source for this range (emulator/docs/plans/evidence/cold-start/film-sources.md section 6)"
+src    = "PLACEHOLDER, as fuel_vapour_share: the Duratec file's tau(T), the time constant of RUTH's own puddle 0x1204 after a throttle step at 1000 rpm (r7-decel-stall.md section 4): 0.48 s at 35, 0.68 at 50, 0.72 at 65, 0.74 at 75, 0.80 at 88, 0.62 at 100 degC; 30 degC and below the general curve (S-COL96 Fig. 4.12(a) and the cold-start fit, as the Duratec file). The BOB's own time constant is UNKNOWN (research/05-hardware-io/ataff-definition/b5-why-ruth-runs-as-it-does-on-bob.md section 2)"
 x_unit = "degC"
 y_unit = "s"
-x = [-30, -20, -15, -10, -7, 0, 30, 40, 50, 60, 70, 80]
-y = [6.0, 6.0, 6.0, 4.8, 4.3, 3.2, 0.87, 0.68, 0.62, 0.64, 0.52, 0.57]
+x = [-30, -20, -15, -10, -7, 0, 30, 35, 50, 65, 75, 88, 100]
+y = [6.0, 6.0, 6.0, 4.8, 4.3, 3.2, 0.87, 0.48, 0.68, 0.72, 0.74, 0.80, 0.62]
 
 [plant.fuel_film_unburned]
 origin = "model"
@@ -135,6 +135,7 @@ x = [-15, 1, 16, 31, 49, 69, 86, 90]
 y = [0.36, 0.22, 0.13, 0.067, 0.052, 0.035, 0.019, 0.0]
 
 [sources]
+S-FS-RAIL      = "https://www.fordscorpio.co.uk/fuelrail.htm (Scorpio Fuel Rail, EricR 2004: 'The Cosworth fuel rail is mounted directly on top of the inlet ports'; fetched 2026-11-29)"
 S-WSM95-IDX    = "https://workshop-manuals.com/ford/scorpio_1995_10.1994-06.1998/ (Scorpio 1995 workshop manual index: Regulator - Variable Inlet System Vacuum; fetched 2026-11-28)"
 S-FS-VIS       = "https://fordscorpio.co.uk/vis.htm (VIS - how it works, 08/03/2005; fetched 2026-11-28)"
 S-ADAC-BOB     = "https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/ford/scorpio/ii/255427/ (ADAC Autokatalog, Ford Scorpio 2.9 V6 24V Automatik 01/95-08/96; fetched 2026-11-28)"

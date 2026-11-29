@@ -153,9 +153,23 @@ both runs.
   - The spray pattern of the 0 280 155 609 is not known.
 - The reports argue against the stall on the real car (Y1). That points to a real BOB film closer
   to the Duratec's than to the study's (INFERENCE, weak: the reports are few and describe no
-  overrun). A measurement or a transient-fuel figure for the BOB would settle it. Until then the
-  plant keeps the sourced study, the stall stays a labelled consequence of that data, and nothing
-  is tuned.
+  overrun).
+
+### 2.5 The change made (2026-11-29, at the owner's request)
+
+Both BOB files now carry the Duratec file's `[plant.fuel_vapour_share]` and
+`[plant.fuel_film_tau]`, labelled PLACEHOLDER with the reasons above. This is a choice between two
+stand-ins, made on the reports' evidence:
+- the generic study, which makes every overrun stall;
+- the film RUTH's own transient fuel matches, with which it catches.
+
+It is not a measurement of the BOB. Tracked: a BOB transient-fuel figure or a measured film
+replaces it.
+
+After the change (FACT, runs), every built-in routine passes on both BOB files as on RUTH's own
+engine, highway and wot-pull included. The exceptions are the same as on the Duratec:
+- koeo and koer fail the same way (no flash codes on RUTH);
+- the stock BOB stores P1519 (section 1).
 
 ## 3. The load cells the BOB reaches (B4 section 3.4)
 
@@ -238,7 +252,7 @@ curve.
 | B4 symptom | Cause | Label | What changes it |
 |---|---|---|---|
 | WOT spark 7-10 degrees low, P1519, without the VIS switch | the runner monitor's stuck-closed flag zeroes the runner spark adders, chiefly 1:47CE in the borderline sum | FACT | the switch (hardware), or the runner monitor's calibration |
-| stall back to idle after a high-speed run | the BOB file's port film (vapour share 0.47, a generic study) against RUTH's Duratec transient fuel, with no refill after a cut | FACT for the mechanism (experiment 2.3); UNKNOWN for the real BOB's film | the BOB's real film (a source); RUTH's transient-fuel tables (1:2840, 1:2890, 1:28E0) if the real film is like the study's |
+| stall back to idle after a high-speed run | the BOB file's port film (vapour share 0.47, a generic study) against RUTH's Duratec transient fuel, with no refill after a cut | FACT for the mechanism (experiment 2.3); UNKNOWN for the real BOB's film | the files now carry the Duratec's film as a PLACEHOLDER (2.5); the BOB's real film (a source) replaces it; RUTH's transient-fuel tables (1:2840, 1:2890, 1:28E0) if the real film is like the study's |
 | load 1.13x, top rows at WOT, lower part-load borderline spark | the standard air charge 1:3004 = 2544 cm3 | FACT | 1:3004 and its seven readers, or the load-indexed tables |
 | lean or rich, Y2 | the injector figure and the BOB's rail pressure | UNKNOWN (range) | a flow sheet or test; the BOB regulator figure |
 | coolant reading, Y6 | the sensor curves | see section 5 | a BOB sensor table |
