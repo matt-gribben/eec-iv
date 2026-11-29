@@ -2,7 +2,7 @@
 //! EEC-IV image in the public catalogue when none is given, with the time each build took.
 //!
 //! ```text
-//! cargo run --release --example program_stats -- ../research/09-calibrations/roms/public/eec-iv/openeec-A9L/A9L.bin
+//! cargo run --release --example program_stats -- ../research/09-calibrations/GUFB/roms/A9L.bin
 //! cargo run --release --example program_stats            # the whole public EEC-IV catalogue
 //! cargo run --release --example program_stats -- --detail <image>   # bases, pointers, no-context functions
 //! ```
@@ -15,13 +15,13 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 fn catalogue() -> Vec<PathBuf> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations/roms/public");
-    let text = std::fs::read_to_string(root.join("catalog.tsv")).expect("catalog.tsv");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations");
+    let text = std::fs::read_to_string(root.join("roms/public/catalog.tsv")).expect("catalog.tsv");
     text.lines()
         .skip(1)
-        .filter_map(|l| l.split('\t').nth(1))
-        .filter(|p| p.starts_with("eec-iv/"))
-        .map(|p| root.join(p))
+        .map(|l| l.split('\t').collect::<Vec<_>>())
+        .filter(|f| f.len() >= 2 && f[0] == "eec-iv")
+        .map(|f| root.join(f[1]))
         .collect()
 }
 
@@ -55,7 +55,7 @@ fn main() {
         let prog = Program::build(&bus, &map);
         let ms = t.elapsed().as_millis();
         let s = prog.stats;
-        let name = p.strip_prefix(Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations/roms/public")).unwrap_or(&p).display().to_string();
+        let name = p.strip_prefix(Path::new(env!("CARGO_MANIFEST_DIR")).join("../research/09-calibrations")).unwrap_or(&p).display().to_string();
         println!(
             "{name}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{ms}",
             s.instructions, s.blocks, s.shared_blocks, s.functions, s.call_sites, s.lookup_call_sites, s.xrefs, s.unresolved, prog.bases.len(), s.ram_vars, s.scalars, s.flags, s.no_context, s.orphan_blocks

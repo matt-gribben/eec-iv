@@ -380,7 +380,7 @@ What the proofs found, against the phase table:
   directly other than `ldw` of the same value. The 11 A9L bases hold their values through a run.
   The LA, LA3, LB2, PE and SD8A strategies address calibration absolutely (`[R0+addr]`) and have
   one RAM base or none.
-- **Whole on the corpus.** On the 112 public 8061 images every reached instruction is in exactly
+- **Whole on the corpus.** On the 112 public 8061 images (114 in the catalogue on `main`, all whole and consistent when AN0 was ported, 2026-11-29) every reached instruction is in exactly
   one block, every block in a function and every function reached from a root. Two changes to the
   identity walk's output were needed (hashes unchanged; the identity tests pass): the jump-table
   sites with the entries their scans accepted (a table cell later covered by code drops out of

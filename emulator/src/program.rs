@@ -306,6 +306,17 @@ pub struct Stats {
     pub orphan_blocks: usize,
 }
 
+/// What one instruction reads and writes ([`Program::operands`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Operands {
+    /// (address, bytes) of the registers and the memory operands the base registers resolve.
+    pub reads: Vec<(u16, u8)>,
+    pub writes: Vec<(u16, u8)>,
+    /// It touches memory the base registers do not resolve (an index register whose value
+    /// changes at run time).
+    pub unresolved: bool,
+}
+
 /// The program database of one image.
 #[derive(Clone, Debug)]
 pub struct Program {
@@ -934,10 +945,8 @@ impl Program {
         Program { instrs, blocks, functions, calls, xrefs, by_from, bases, pointers, ram, cal, rom_start, stats }
     }
 
-    /// What `ins` reads and writes: (address, bytes) for registers and for memory operands the
-    /// base registers resolve, and whether it touches memory they do not resolve (an index
-    /// register whose value changes at run time).
-    pub fn operands(&self, ins: &Instr) -> (Vec<(u16, u8)>, Vec<(u16, u8)>, bool) {
+    /// What `ins` reads and writes ([`Operands`]).
+    pub fn operands(&self, ins: &Instr) -> Operands {
         let bases: BTreeMap<u8, u16> = self.bases.iter().map(|b| (b.reg, b.value)).collect();
         let (mut reads, mut writes, mut unresolved) = (Vec::new(), Vec::new(), false);
         for a in accesses(ins) {
@@ -950,7 +959,7 @@ impl Program {
                 None => unresolved = true,
             }
         }
-        (reads, writes, unresolved)
+        Operands { reads, writes, unresolved }
     }
 
     /// The instruction starting at `addr`.

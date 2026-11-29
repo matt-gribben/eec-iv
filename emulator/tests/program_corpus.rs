@@ -26,15 +26,15 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> 
     })
 }
 
-/// Every EEC-IV image in the catalogue (paths relative to `public`).
+/// Every EEC-IV image in the catalogue (paths relative to `research/09-calibrations/`).
 fn catalog() -> Vec<String> {
-    let text = std::fs::read_to_string(common::corpus().join("public/catalog.tsv")).expect("public/catalog.tsv is in the repository");
+    let text = std::fs::read_to_string(common::corpus().join("roms/public/catalog.tsv")).expect("roms/public/catalog.tsv is in the repository");
     text.lines().skip(1).map(|l| l.split('\t').collect::<Vec<_>>()).filter(|f| f.len() >= 2 && f[0] == "eec-iv").map(|f| f[1].to_string()).collect()
 }
 
 /// The problems found in one image's database (empty when it is consistent).
 fn check(rel: &str) -> Option<Vec<String>> {
-    let rom = common::required(&format!("public/{rel}"))?;
+    let rom = common::required(rel)?;
     let mut bus = Bus::new();
     bus.load_rom(&rom).ok()?;
     if bus.kind() != CpuKind::I8061 {
@@ -118,11 +118,11 @@ fn every_catalog_image_has_a_whole_and_consistent_program_database() {
     if !common::corpus().is_dir() {
         return;
     }
-    assert_eq!(images.len(), 113, "the catalog lists 113 EEC-IV images");
+    assert_eq!(images.len(), 115, "the catalog lists 115 EEC-IV images");
     let results = par_map(&images, |rel| check(rel));
     let checked = results.iter().filter(|r| r.is_some()).count();
     // P3M is 8065 code; every other image is an 8061 program.
-    assert_eq!(checked, 112, "8061 images checked");
+    assert_eq!(checked, 114, "8061 images checked");
     let bad: Vec<String> = results.into_iter().flatten().flatten().collect();
     assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
 }

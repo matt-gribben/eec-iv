@@ -62,7 +62,7 @@ fn labels(text: &str) -> Vec<(String, u16)> {
 }
 
 fn a9l() -> Option<(Bus, Program)> {
-    let rom = common::required("public/eec-iv/openeec-A9L/A9L.bin")?;
+    let rom = common::a9l_image()?;
     let mut bus = Bus::new();
     bus.load_rom(&rom).unwrap();
     let map = identity::code_map(&bus);
@@ -160,8 +160,8 @@ fn base_registers_resolve_the_known_tables() {
 
 /// The session's run: A9L on its bench for `seconds`.
 fn run_a9l(seconds: f64) -> Option<Session> {
-    let rom = common::required("public/eec-iv/openeec-A9L/A9L.bin")?;
-    let mut s = Session::new();
+    let rom = common::a9l_image()?;
+    let mut s = common::session();
     s.execute(Command::Load { path: "A9L.bin".into(), image: rom, layout: None }).unwrap();
     s.execute(Command::Run(RunLength::Seconds(seconds))).unwrap();
     Some(s)
