@@ -1152,6 +1152,25 @@ impl Program {
         }
     }
 
+    /// The data address `addr` as an operand with no ROMBANK prefix reaches it: unbanked below
+    /// 0x2000 (and always on an 8061), else in the data bank after start-up.
+    pub fn data_at(&self, addr: u16) -> Loc {
+        if self.banked && addr >= BANKED_FROM {
+            loc_of(Some(self.data_bank.unwrap_or(crate::image::BOOT_BANK)), addr)
+        } else {
+            addr as Loc
+        }
+    }
+
+    /// The image's byte at `l` (a bank's ROM on an 8065, the plain space on an 8061).
+    pub fn rom_byte(&self, bus: &Bus, l: Loc) -> u8 {
+        if self.banked && addr_of(l) >= BANKED_FROM {
+            bus.rom65(bank_of(l), addr_of(l))
+        } else {
+            bus.peek8(addr_of(l))
+        }
+    }
+
     /// `l` as an address (`1:0x2132` on an 8065 above 0x2000; plain otherwise).
     pub fn addr(&self, l: Loc) -> Addr {
         if self.banked && addr_of(l) >= BANKED_FROM {

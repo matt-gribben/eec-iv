@@ -537,6 +537,42 @@ pub const COMMANDS: &[CommandSpec] = &[
         about: "The image's own checksum over its ROM as it is now (edits included); with lo and hi, also their word and byte sums.",
         fields: &[f("lo", BANK_ADDR, Optional, "with hi: a range to sum"), f("hi", BANK_ADDR, Optional, "")],
     },
+    CommandSpec {
+        name: "census",
+        about: "The lookup census: runs the conditions, each in a session of its own on this image and its edits, and lists every lookup read with the conditions that read it, and every lookup call none reached, as census.tsv rows. Addresses are banked on an 8065.",
+        fields: &[
+            f("wiring", "object: vpwr, maf, tp, ect, act, ego (A/D channels), bp, vss (HSI pins), pips_per_rev", Optional, "bench inputs the strategy's ledger does not wire"),
+            f("conditions", "list of condition names", Optional, "default: every condition of the plant"),
+            f("plant", "\"bench\", \"engine\" or \"both\"", Optional, "bench: the seven raw-input conditions, 8061 only (default); engine: crank, idle, idle in gear, part load, purge, WOT, decel, cold start, city drive, KOEO and KOER on the engine simulator (needs an engine profile)"),
+            f("heat", "bool", Optional, "count data reads in every condition and add them to the session's read heat (default false)"),
+        ],
+    },
+    CommandSpec {
+        name: "probe",
+        about: "An A/B experiment from the machine as it is: runs seconds as it is and again after the change commands, and gives each watch expression in both runs. The machine is left as it was.",
+        fields: &[
+            f("change", "list of requests (poke_cal, set_ad, set_hsi, set_pip_rpm, set_hsi_wave, write_ram, engine)", Required, "applied to the second run only"),
+            f("watch", "list of expressions", Required, "e.g. \"ram.saftot\""),
+            f("seconds", "number, more than 0, at most 3600", Optional, "default 2"),
+        ],
+    },
+    CommandSpec {
+        name: "sweep",
+        about: "Steps an A/D channel's counts, each step from the machine as it is, and fits each watch expression to a straight line. The machine is left as it was.",
+        fields: &[
+            f("channel", "integer 0-15", Required, ""),
+            f("from", "integer 0-1023", Required, ""),
+            f("to", "integer 0-1023", Required, ""),
+            f("steps", "integer 2-64", Optional, "default 8"),
+            f("watch", "list of expressions", Required, ""),
+            f("seconds", "number, more than 0, at most 60", Optional, "per step; default 1"),
+        ],
+    },
+    CommandSpec {
+        name: "axis",
+        about: "A table's axes from the normaliser curves that feed its row and column: the input values at each whole row and column. The table must have been read since the load.",
+        fields: &[f("addr", BANK_ADDR, Required, "table address")],
+    },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -868,6 +904,37 @@ fn num(v: &Json) -> Result<f64, String> {
         Json::Number(n) => n.as_f64().ok_or_else(|| "must be a number".to_string()),
         other => Err(format!("must be a number, not {other}")),
     }
+}
+
+/// A list of strings (at most 256).
+fn string_list(v: &Json) -> Result<Vec<String>, String> {
+    match v {
+        Json::Array(items) if items.len() <= 256 => items.iter().map(string).collect(),
+        Json::Array(_) => Err("at most 256 items".into()),
+        other => Err(format!("must be a list of strings, not {other}")),
+    }
+}
+
+/// The census wiring: `{"vpwr": 2, "maf": 6, ..., "pips_per_rev": 3}`.
+fn wiring(v: &Json) -> Result<eec_emu::census::Wiring, String> {
+    let Json::Object(o) = v else { return Err(format!("must be an object, not {v}")) };
+    let mut w = eec_emu::census::Wiring::default();
+    for (k, x) in o {
+        let n: u8 = ranged(x, 0, 15).map_err(|e| format!("wiring.{k}: {e}"))?;
+        match k.as_str() {
+            "vpwr" => w.vpwr = Some(n),
+            "maf" => w.maf = Some(n),
+            "tp" => w.tp = Some(n),
+            "ect" => w.ect = Some(n),
+            "act" => w.act = Some(n),
+            "ego" => w.ego = Some(n),
+            "pips_per_rev" => w.pips_per_rev = Some(n),
+            "bp" => w.bp = Some(n),
+            "vss" => w.vss = Some(n),
+            other => return Err(format!("wiring has no field '{other}' (vpwr, maf, tp, ect, act, ego, pips_per_rev, bp, vss)")),
+        }
+    }
+    Ok(w)
 }
 
 fn boolean(v: &Json) -> Result<bool, String> {
@@ -1298,6 +1365,35 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             Command::Find { what, lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)?, limit: a.opt("limit", usizev)? }
         }
         "checksum" => Command::Checksum { lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)? },
+        "census" => Command::Census {
+            wiring: a.opt("wiring", wiring)?.unwrap_or_default(),
+            conditions: a.opt("conditions", string_list)?.unwrap_or_default(),
+            plant: a
+                .opt("plant", |v| {
+                    let s = string(v)?;
+                    eec_emu::census::CensusPlant::parse(&s).ok_or_else(|| format!("must be \"bench\", \"engine\" or \"both\", not \"{s}\""))
+                })?
+                .unwrap_or_default(),
+            heat: a.opt("heat", boolean)?.unwrap_or(false),
+        },
+        "probe" => Command::Probe {
+            change: a.req("change", |v| match v {
+                Json::Array(items) if items.len() <= 64 => items.iter().map(|x| parse_command(x, base)).collect(),
+                Json::Array(_) => Err("at most 64 change requests".into()),
+                other => Err(format!("must be a list of requests, not {other}")),
+            })?,
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(2.0),
+        },
+        "sweep" => Command::Sweep {
+            channel: a.req("channel", |v| ranged(v, 0, 15))?,
+            from: a.req("from", |v| ranged(v, 0, 1023))?,
+            to: a.req("to", |v| ranged(v, 0, 1023))?,
+            steps: a.opt("steps", |v| ranged(v, 2, 64))?.unwrap_or(8),
+            watch: a.req("watch", string_list)?,
+            seconds: a.opt("seconds", num)?.unwrap_or(1.0),
+        },
+        "axis" => Command::Axis { addr: a.req("addr", bank_addr)? },
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {

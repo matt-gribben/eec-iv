@@ -254,6 +254,10 @@ fn every_command_round_trips_through_json() {
             C::DataInfo { .. } => "data_info",
             C::Find { .. } => "find",
             C::Checksum { .. } => "checksum",
+            C::Census { .. } => "census",
+            C::Probe { .. } => "probe",
+            C::Sweep { .. } => "sweep",
+            C::Axis { .. } => "axis",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -409,6 +413,10 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"find","code":"call *36ea"}),
         json!({"cmd":"checksum"}),
         json!({"cmd":"checksum","lo":"0x2000","hi":"0x9FFF"}),
+        json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":4,"bp":2,"vss":5},"conditions":["idle"],"plant":"both","heat":true}),
+        json!({"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":[112]}],"watch":["ram.saftot"],"seconds":1}),
+        json!({"cmd":"sweep","channel":2,"from":100,"to":900,"steps":4,"watch":["ram.saftot"],"seconds":0.5}),
+        json!({"cmd":"axis","addr":"0x9574"}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -454,7 +462,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 102, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 106, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

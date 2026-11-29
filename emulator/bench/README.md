@@ -1096,6 +1096,37 @@ On RUTH (8065), the background task table (jump cells its dispatch reads as data
 {"ok":true,"cmd":"find",...,"found":[{"addr":"8:0x24F1","len":4,"text":"ad2w  R34,84b2","kind":"code","entry":null}]}
 ```
 
+### Defining a strategy: census, probe, sweep, axis
+
+The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench.md` phase LW1): what the hand-made censuses of A9L, T4J1 and VET1 did with Python scripts (`research/05-hardware-io/*-definition/probes/`).
+
+- **`census`** runs seven conditions on the bench with raw inputs, as `gen.py` did: `koeo` (5 s), `crank` (200 RPM), `idle` (800 RPM), `part` (2500 RPM, TP 380, MAF 230), `wot` (2500 then 4500 RPM, TP 920), `decel` (part load, then TP 180, MAF 60) and `cold` (ECT 820, ACT 780). With `plant: "engine"` (needs an engine profile), eleven conditions run on the engine simulator instead: `engine-crank`, `engine-idle`, `engine-idle-gear` (650 RPM held in first), `engine-part` (2500 RPM held, 25 % throttle), `engine-purge` (the same for 240 s: canister purge starts minutes after a start), `engine-wot`, `engine-decel`, `engine-cold` (a -7 °C start), `engine-drive` (the `city-drive` routine), `self-test` (`koeo`) and `engine-koer` (`koer`). `plant: "both"` runs all eighteen. Each runs in a session of its own on the loaded image and its edits (so a `poke_cal` that opens a calibration gate applies), and the session is left as it was; with `heat: true` each condition counts its data reads (`track_reads`) and the counts are added to the session's read heat (`read_heat`), so the Hex window's heat strip shows what the conditions read. A lookup belongs to a condition when its read count rises during the condition (not its setup). Every lookup call site the program database lists that no run returned through is a gated row; its table or curve address comes from a rule (`base+constant`: an `ad3w Rx,Rfn,#k` before the call; `inline base word`: the word after the call, Rf0 + 2 × bits 15-13, plus bits 12-0) that is used for a stub only when it gave the recorded address for every read lookup through that stub (or, for a stub no run used, every stub of the same kind and argument count). A gated call no verified rule decodes is a row with its call site and no address.
+- **8065 images:** lookups, stubs and call sites are banked (`1:0x249A`, `8:0x26AA`, `0:0x667E`). The bench conditions drive raw A/D inputs, which an 8065 reads through its external converter, so on an 8065 the census asks for `plant: "engine"`. A lookup entry that pushes before the routine's hook (RUTH's `pushp` entries) leaves the caller's return address under the top of the stack; the census takes it from there when it is a lookup call's return address.
+- **Wiring:** which A/D channel is VPWR, MAF, TP, ECT, ACT and EGO, and which HSI pin is BP and VSS, comes from the ledger's `[signals]`; give `wiring` for an image with no ledger, or a ledger with no `[signals]` (T4J1's channels: `{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}`).
+- **`probe`** runs `seconds` from the machine as it is, then again from the same state after the `change` requests, and gives each `watch` expression in both runs and the difference; **`sweep`** steps an A/D channel and fits each watch expression to a line. Both leave the machine as they found it (state, edits, coverage).
+- **`axis`** finds the curves that feed a table's row and column positions (the argument's source; or, when the position is read from RAM, the curves whose results the code stores there, chosen by which gives the position now) and inverts them at each whole row and column, in the curve's ledger units when it has an entry. `ambiguous` is true when another candidate gives the same position now (a probe of the curve would settle it).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `census` | `wiring`, `conditions` (default all of the plant's), `plant` (`bench`, `engine` or `both`; default `bench`), `heat` (default false) | `strategy`, `plant`, `heat_bytes` (with `heat`: bytes the conditions read), `conditions`, `read`, `gated`, `gated_unknown_address`, `rules` (`rule`, `stub`, `matches`, `mismatches`, `used`), `rows` (`addr`, `kind`, `dims`, `entry`, `read`, `conditions`, `returns`, `stubs`, `region` such as `Rf4+0x1E6`, `count`, `stores`, `call_sites`, `reason`), and `tsv`: the rows in the hand-made census.tsv columns plus `call_sites` (`hint` and `batch` left empty for the author) |
+| `probe` | `change` (requests: `poke_cal`, `set_ad`, `set_hsi`, `set_pip_rpm`, `set_hsi_wave`, `write_ram`, `engine`), `watch` (expressions), `seconds` (default 2) | `watch`: `expr`, `base`, `changed`, `delta` |
+| `sweep` | `channel`, `from`, `to` (counts), `steps` (default 8), `watch`, `seconds` per step (default 1) | `counts`, `fits`: `expr`, `values`, `slope`, `intercept`, `max_residual` |
+| `axis` | `addr` (a table read since the load; `bank:addr` on an 8065) | `rows`, `cols`, `axes`: `axis` (`row`, `column`), `normaliser`, `entry`, `candidates`, `ambiguous`, `y_per_index`, `position`, `normaliser_now`, `breakpoints_raw`, `breakpoints` (in the curve's units) |
+
+```json
+{"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":3,"bp":2,"vss":5}}
+{"ok":true,"cmd":"census","strategy":"v3-e708e5b1cf7b8d36",...,"read":142,"gated":76,"gated_unknown_address":12,"rules":[{"rule":"base+constant","stub":"0x75FD","matches":14,"mismatches":0,"used":true},...],"rows":[...],"tsv":"address\tkind\tdims\tentry\tread\t..."}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":"..."},{"cmd":"poke_cal","addr":"0x95C4","bytes":"..."}],"watch":["ram.saftot","sword[0x29A]"],"seconds":1}
+{"ok":true,"cmd":"probe","seconds":1.0,"watch":[{"expr":"ram.saftot","base":37.5,"changed":38.5,"delta":1.0},{"expr":"sword[0x29A]","base":150.0,"changed":154.0,"delta":4.0}]}
+{"cmd":"axis","addr":"0x9574"}
+{"ok":true,"cmd":"axis","addr":"0x9574","rows":8,"cols":10,"axes":[{"axis":"row","normaliser":"0x8CB2","candidates":["0x8CB2","0x8CFA"],"ambiguous":true,...,"breakpoints":[0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.75]},{"axis":"column","normaliser":"0x8CDE","entry":"function.rpm_scale",...,"breakpoints":[500.0,700.0,900.0,1100.0,1300.0,1500.0,2000.0,2500.0,3000.0,4000.0]}]}
+
+{"cmd":"census","plant":"engine","conditions":["engine-idle","engine-part"],"heat":true}
+{"ok":true,"cmd":"census","strategy":"v4-66746242c7de2640","plant":"engine","heat_bytes":9849,"conditions":["engine-idle","engine-part"],"read":266,"gated":67,"gated_unknown_address":157,"rules":[{"rule":"inline base word","stub":"8:0x26AA","matches":18,"mismatches":0,"used":true},...],...}
+```
+
+The last two lines are RUTH (8065): every lookup read is in data bank 1 and is named by its ledger.
+
 ### readings
 
 Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.

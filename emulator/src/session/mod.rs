@@ -88,6 +88,7 @@ mod scp_link;
 pub use scp_link::*;
 mod scan;
 mod faults;
+mod workbench;
 pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
@@ -729,6 +730,16 @@ impl Session {
             Command::Bookmarks => self.bookmarks(),
             Command::Notes { text } => self.notes_cmd(text),
             Command::ReadHeat { lo, hi, undefined, limit } => self.read_heat_cmd(lo, hi, undefined, limit),
+            Command::Census { wiring, conditions, plant, heat } => {
+                let (v, h) = self.census(wiring, &conditions, plant, heat)?;
+                if let Some(h) = h {
+                    self.add_heat(&h);
+                }
+                Ok(v)
+            }
+            Command::Probe { change, watch, seconds } => self.probe(change, &watch, seconds),
+            Command::Sweep { channel, from, to, steps, watch, seconds } => self.sweep(channel, from, to, steps, &watch, seconds),
+            Command::Axis { addr } => self.axis(addr),
             Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
             Command::Find { what, lo, hi, limit } => self.find(&what, lo, hi, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),

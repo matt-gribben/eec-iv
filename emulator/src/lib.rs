@@ -39,6 +39,7 @@ pub mod health;
 pub mod harness;
 pub mod identity;
 pub mod identity65;
+pub mod census;
 pub mod datainfo;
 pub mod notes;
 pub mod program;

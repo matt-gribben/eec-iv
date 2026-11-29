@@ -181,11 +181,15 @@ pub struct TableCursor {
     /// can stop a search and return into its loop; the stack pointer is the same when it
     /// returns, so the search keeps its start instead of taking the advanced pointer as a new
     /// one. An interrupt handler's own search runs at a lower stack pointer and has its own entry.
-    /// The third field is the return address on the stack when the search started.
-    active: Vec<(u16, u16, u16)>,
+    /// The third field is the top of the stack when the search started ([`stack_top`]).
+    active: Vec<(u16, u16, [u16; 3])>,
     /// Where each lookup was called from: (table or function address, return address on the
     /// stack at the lookup), at most [`MAX_CALLERS`] per address, in the order first seen.
     callers: Vec<(u16, u16)>,
+    /// The two stack words under the top at each lookup, kept as [`callers`](Self::callers) is: a
+    /// lookup entry that pushes before it reaches the hook (an 8065's `pushp` entries) leaves the
+    /// return address there ([`TableCursor::deeper_callers`]).
+    deeper: Vec<(u16, u16)>,
     last_pc: u16,
 }
 
@@ -251,17 +255,19 @@ impl TableCursor {
         }
         // The search routines are entered by a call (through a short entry that sets the sign
         // flags), so the top of the stack is the caller's return address.
-        self.active.push((sp, ptr, cpu.bus.peek16(sp)));
+        self.active.push((sp, ptr, stack_top(cpu)));
     }
 
     #[cold]
-    fn add_caller(&mut self, addr: u16, ret: u16) {
-        if self.callers.contains(&(addr, ret)) {
-            return;
-        }
-        if self.callers.iter().filter(|c| c.0 == addr).count() < MAX_CALLERS {
-            self.callers.push((addr, ret));
-        }
+    fn add_caller(&mut self, addr: u16, words: [u16; 3]) {
+        let keep = |v: &mut Vec<(u16, u16)>, ret: u16| {
+            if !v.contains(&(addr, ret)) && v.iter().filter(|c| c.0 == addr).count() < MAX_CALLERS {
+                v.push((addr, ret));
+            }
+        };
+        keep(&mut self.callers, words[0]);
+        keep(&mut self.deeper, words[1]);
+        keep(&mut self.deeper, words[2]);
     }
 
     #[cold]
@@ -279,7 +285,7 @@ impl TableCursor {
         let max_row = (row as u8).saturating_add((row.fract() > 0.0) as u8);
         // The table routine is entered by a call (through a short entry such as UTabLu16), so
         // the top of the stack is the caller's return address.
-        let ret = b.peek16(cpu.sp());
+        let ret = stack_top(cpu);
         let bank = data_bank(cpu);
         match self.hits.iter_mut().find(|(a, _)| *a == table) {
             Some((_, hit)) => *hit = Hit { bank, row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
@@ -343,14 +349,32 @@ impl TableCursor {
         v
     }
 
+    /// The two stack words under the return address at the lookups of `addr`, ascending: where a
+    /// lookup entry pushed before the hook (`pushp` on an 8065), its caller's return address is
+    /// one of them. Not every word is a return address; match them to call instructions.
+    pub fn deeper_callers(&self, addr: u16) -> Vec<u16> {
+        let mut v: Vec<u16> = self.deeper.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
     /// Forgets the lookups (after a reset); the hooks stay.
     pub fn clear(&mut self) {
         self.hits.clear();
         self.fn_hits.clear();
         self.active.clear();
         self.callers.clear();
+        self.deeper.clear();
         self.last_pc = 0;
     }
+}
+
+/// The top three words of the stack (the return address first, where the lookup was called).
+fn stack_top(cpu: &Cpu) -> [u16; 3] {
+    let sp = cpu.sp();
+    let b = &cpu.bus;
+    [b.peek16(sp), b.peek16(sp.wrapping_add(2)), b.peek16(sp.wrapping_add(4))]
 }
 
 /// The call instruction that returns to `ret`: a 3-byte `call` at `ret - 3` or a 2-byte `scall`

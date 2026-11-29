@@ -302,6 +302,24 @@ pub enum Command {
     /// Read heat (HX2): the runs of bytes read as data since `track_reads` went on, in `lo..=hi`
     /// (one bank on an 8065) or everywhere; `undefined`: only the runs no ledger entry defines.
     ReadHeat { lo: Option<Addr>, hi: Option<Addr>, undefined: bool, limit: Option<usize> },
+    /// The lookup census (`crate::census`, analysis-workbench LW1): runs the standard conditions
+    /// (or those named), each in a session of its own on this image and its edits, and lists
+    /// every lookup read with the conditions that read it, and the lookup calls none reached.
+    /// `wiring` fills in the bench inputs the strategy's ledger does not wire; with `heat`, the
+    /// conditions' read heat is added to the session's.
+    Census { wiring: crate::census::Wiring, conditions: Vec<String>, plant: crate::census::CensusPlant, heat: bool },
+    /// An A/B experiment from the machine as it is (analysis-workbench §4.2): runs `seconds`
+    /// as it is, and again after the `change` commands (`poke_cal`, `set_ad`, `write_ram`, ...),
+    /// and gives each `watch` expression in both runs. The machine is left as it was.
+    Probe { change: Vec<Command>, watch: Vec<String>, seconds: f64 },
+    /// Steps an A/D channel's counts from `from` to `to` in `steps` steps, each from the machine
+    /// as it is, runs `seconds`, and gives each `watch` expression with a straight-line fit. The
+    /// machine is left as it was.
+    Sweep { channel: u8, from: u16, to: u16, steps: u16, watch: Vec<String>, seconds: f64 },
+    /// A table's axes from the normalisers that feed its row and column (§4.2): the curve each
+    /// position comes from, and the input values where the position is a whole row or column.
+    /// The table must have been read since the load.
+    Axis { addr: Addr },
     /// Entropy, byte classes and read heat of `lo..=hi` per `window` bytes, and its histogram.
     DataInfo { lo: Addr, hi: Addr, window: Option<u32> },
     /// Every match in `lo..=hi`, or in the whole image.
@@ -791,6 +809,37 @@ impl Command {
                     put("text", t.clone().into());
                 }
             }
+            Command::Census { wiring, conditions, plant, heat } => {
+                if *plant != crate::census::CensusPlant::Bench {
+                    put("plant", plant.name().into());
+                }
+                if *heat {
+                    put("heat", true.into());
+                }
+                let w = wiring;
+                let fields = [("vpwr", w.vpwr), ("maf", w.maf), ("tp", w.tp), ("ect", w.ect), ("act", w.act), ("ego", w.ego), ("pips_per_rev", w.pips_per_rev), ("bp", w.bp), ("vss", w.vss)];
+                let set: Vec<(String, Value)> = fields.iter().filter_map(|(k, v)| v.map(|v| (k.to_string(), Value::from(v)))).collect();
+                if !set.is_empty() {
+                    put("wiring", Value::Map(set));
+                }
+                if !conditions.is_empty() {
+                    put("conditions", Value::List(conditions.iter().map(|c| c.clone().into()).collect()));
+                }
+            }
+            Command::Probe { change, watch, seconds } => {
+                put("change", Value::List(change.iter().map(Command::to_value).collect()));
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Sweep { channel, from, to, steps, watch, seconds } => {
+                put("channel", (*channel).into());
+                put("from", (*from).into());
+                put("to", (*to).into());
+                put("steps", (*steps).into());
+                put("watch", Value::List(watch.iter().map(|w| w.clone().into()).collect()));
+                put("seconds", Value::Num(*seconds));
+            }
+            Command::Axis { addr } => put("addr", addr.to_string().into()),
             Command::ReadHeat { lo, hi, undefined, limit } => {
                 put_range(&mut put, lo, hi);
                 if *undefined {
@@ -852,6 +901,8 @@ impl Command {
             Command::Engine(s) => *s != EngineSettings::default(),
             Command::Notes { text } => text.is_some(),
             Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
+            // They leave the machine as it was (a census runs sessions of its own).
+            Command::Census { .. } | Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. } => false,
             Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
             Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
@@ -1041,6 +1092,10 @@ impl Command {
             Command::Bookmarks => "bookmarks",
             Command::Notes { .. } => "notes",
             Command::ReadHeat { .. } => "read_heat",
+            Command::Census { .. } => "census",
+            Command::Probe { .. } => "probe",
+            Command::Sweep { .. } => "sweep",
+            Command::Axis { .. } => "axis",
             Command::DataInfo { .. } => "data_info",
             Command::Find { .. } => "find",
             Command::Checksum { .. } => "checksum",
