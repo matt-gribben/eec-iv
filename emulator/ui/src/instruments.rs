@@ -57,6 +57,11 @@ pub struct Instruments {
     lamp: LampAnchor,
     /// Show λ tables as air/fuel ratio.
     afr: bool,
+    /// Show the table as a 3-D surface, not the grid; the surface's view, and where a drag that
+    /// turns it last was.
+    table_3d: bool,
+    view_3d: crate::surface::View,
+    drag_3d: Option<Point<Pixels>>,
     /// The scan tool (scan-tool plan §3.3): the link chosen, the segment, the Raw field and its
     /// target choice, and what the last jobs gave (kept while other jobs run).
     scan_kind: Option<eec_emu::session::LinkKind>,
@@ -204,6 +209,9 @@ impl Instruments {
             lamp_since: 0,
             lamp: LampAnchor::at(opened_at),
             afr: false,
+            table_3d: false,
+            view_3d: crate::surface::View::default(),
+            drag_3d: None,
             scan_kind: None,
             scan_seg: 0,
             scan_raw: cx.new(|cx| gpui_kit::component::input::InputState::new(window, cx).placeholder("6A 01 0C")),
@@ -1552,7 +1560,7 @@ impl Instruments {
         let mut head = h_flex()
             .gap_3()
             .items_center()
-            .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title))
+            .child(div().text_size(px(theme::tok().t_title)).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
             .when(defined, |d| d.child(span("ins.addr", shown_at)))
             .child(span("ins.size", if defined { format!("{nrows} × {ncols}") } else { format!("{nrows}+ × {ncols}") }))
             .when(!unit.is_empty(), |d| d.child(div().id("ins.unit").font_family(theme::mono()).text_color(muted).child(unit.clone()).tooltip(theme::tip(unit_about))));
@@ -1572,6 +1580,19 @@ impl Instruments {
                 }),
             ));
         }
+        // Grid or 3-D surface.
+        head = head.child(theme::segmented(
+            "table-view",
+            vec![theme::Segment::new("Grid").about(glossary::text("ins.Grid").to_string()), theme::Segment::new("3D").about(glossary::text("ins.3D").to_string())],
+            Some(self.table_3d as usize),
+            true,
+            40.0,
+            cx.listener(|this, ix: &usize, _, cx| {
+                this.table_3d = *ix == 1;
+                this.drag_3d = None;
+                cx.notify();
+            }),
+        ));
         out = out.child(head.child(div().flex_1()).child(copy_button(LookupKind::Table, addr, cx)));
         // What the definition says the table is for: one line under the title.
         if !used_when.is_empty() {
@@ -1606,6 +1627,11 @@ impl Instruments {
         // The ledger's blend relation over this table.
         if let Some(b) = &s.blend {
             out = out.child(div().id("table-blend").text_color(muted).child(b.clone()).tooltip(theme::gloss("ins.blend")));
+        }
+        if self.table_3d {
+            let live = hit.map(|h| (h.row, h.col, shown(tables::interpolate(&s.cells, ncols, h.row, h.col))));
+            let names = SurfaceNames { rows: row_name, cols: col_name, value: value_title(&title, &unit) };
+            return out.child(self.render_surface(&cells, ncols, &row_labels, &col_labels, names, live, dec, cx));
         }
         // Grid.
         let cw = 58.0;
@@ -1652,6 +1678,174 @@ impl Instruments {
         }
         out.child(grid)
     }
+
+    /// The table as a 3-D surface (`crate::surface`): one quad per cell gap in its value's heat
+    /// colour, the floor outline and the value edge, the breakpoints and values as labels, and
+    /// the live lookup as a point on the surface with a line to the floor. Drag to turn it.
+    #[allow(clippy::too_many_arguments)]
+    fn render_surface(&self, cells: &[f64], ncols: usize, row_labels: &[String], col_labels: &[String], names: SurfaceNames, live: Option<(f64, f64, f64)>, dec: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let tk = theme::tok();
+        let muted = theme::muted();
+        let (w, h) = (680.0f32, 420.0f32);
+        let Some(surf) = crate::surface::Surface::new(cells, ncols, self.view_3d, w, h) else {
+            return div().id("table-3d").text_color(muted).child("No surface for this table");
+        };
+        let (lo, hi) = surf.range();
+        let (vlo, vhi, step) = nice_ticks(lo, hi, 5);
+        let values: Vec<f64> = tick_values(vlo, vhi, step);
+        let col_ticks = surf.col_ticks(34.0);
+        let row_ticks = surf.row_ticks(18.0);
+        let value_ticks = surf.value_ticks_clear(&values, &[row_ticks.clone(), col_ticks.clone()].concat(), 20.0);
+        let quads = surf.quads();
+        let lines = surf.lines();
+        let floor = surf.floor();
+        let edge = surf.value_edge();
+        let cursor = live.map(|(r, c, v)| surf.cursor(r, c, v));
+        let heat: Vec<Hsla> = quads.iter().map(|q| tk.heat(q.t)).collect();
+        let (edge_c, frame_c, live_c, series) = (theme::border().opacity(0.9), Hsla::from(tk.c.border_strong), Hsla::from(tk.c.live), Hsla::from(tk.c.accent));
+        let chart = canvas(
+            |_, _, _| {},
+            move |b, _, window, _| {
+                let at = |p: (f32, f32)| point(b.origin.x + px(p.0), b.origin.y + px(p.1));
+                let stroke = |window: &mut Window, pts: &[(f32, f32)], wdt: f32, c: Hsla| {
+                    let mut p = PathBuilder::stroke(px(wdt));
+                    for (i, &q) in pts.iter().enumerate() {
+                        if i == 0 { p.move_to(at(q)) } else { p.line_to(at(q)) }
+                    }
+                    if let Ok(path) = p.build() {
+                        window.paint_path(path, c);
+                    }
+                };
+                let mut outline = floor.to_vec();
+                outline.push(floor[0]);
+                stroke(window, &outline, 1.0, frame_c);
+                stroke(window, &edge, 1.0, frame_c);
+                for (q, c) in quads.iter().zip(&heat) {
+                    let mut p = PathBuilder::fill();
+                    p.move_to(at(q.pts[0]));
+                    for &v in &q.pts[1..] {
+                        p.line_to(at(v));
+                    }
+                    p.close();
+                    if let Ok(path) = p.build() {
+                        window.paint_path(path, *c);
+                    }
+                    let mut e = q.pts.to_vec();
+                    e.push(q.pts[0]);
+                    stroke(window, &e, 1.0, edge_c);
+                }
+                for l in &lines {
+                    stroke(window, l, 2.0, series);
+                }
+                if let Some((p, foot)) = cursor {
+                    stroke(window, &[foot, p], 1.0, live_c);
+                    stroke(window, &[(p.0 - 4.0, p.1), (p.0 + 4.0, p.1)], 8.0, live_c);
+                }
+            },
+        )
+        .w(px(w))
+        .h(px(h));
+        // Labels over the canvas: columns under their floor edge, rows beside theirs (on the
+        // side away from the middle), values left of the value edge.
+        let label_h = tk.t_micro * 1.3;
+        let tick = |text: String| div().absolute().font_family(tk.mono).text_size(px(tk.t_micro)).text_color(muted).whitespace_nowrap().child(text);
+        let mid_x = w / 2.0;
+        let col_divs = col_ticks.iter().map(|t| tick(col_labels.get(t.of as usize).cloned().unwrap_or_default()).left(px(t.at.0 - 30.0)).top(px(t.at.1 + 4.0)).w(px(60.)).flex().justify_center());
+        let row_divs = row_ticks.iter().map(|t| {
+            let d = tick(row_labels.get(t.of as usize).cloned().unwrap_or_default()).top(px(t.at.1 - label_h / 2.0)).w(px(56.)).flex();
+            if t.at.0 < mid_x { d.left(px(t.at.0 - 62.0)).justify_end() } else { d.left(px(t.at.0 + 6.0)) }
+        });
+        // The axis names, on the plot beside their axes, in the text colour (the tick labels are
+        // muted), kept inside the plot.
+        let titles = surf.axis_titles(84.0, 50.0, 18.0);
+        let title_w = 200.0f32;
+        let title = |id: &'static str, text: String, at: (f32, f32), about: &'static str| {
+            div()
+                .id(id)
+                .absolute()
+                .left(px((at.0 - title_w / 2.0).clamp(2.0, w - title_w - 2.0)))
+                .top(px((at.1 - label_h).clamp(2.0, h - 2.0 * label_h - 2.0)))
+                .w(px(title_w))
+                .flex()
+                .justify_center()
+                .text_size(px(tk.t_note))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(tk.c.text)
+                .whitespace_nowrap()
+                .child(text)
+                .tooltip(theme::gloss(about))
+        };
+        let title_divs = [
+            title("table-3d-rows", names.rows.clone(), titles.rows, "ins.row axis"),
+            title("table-3d-cols", names.cols.clone(), titles.cols, "ins.col axis"),
+            title("table-3d-value", names.value.clone(), titles.value, "ins.3D height"),
+        ];
+        let value_divs = value_ticks.iter().map(|t| tick(fixed(t.of, dec.min(2))).left(px(t.at.0 - 58.0)).top(px(t.at.1 - label_h / 2.0)).w(px(52.)).flex().justify_end());
+        let plot = div()
+            .id("table-3d")
+            .relative()
+            .w(px(w))
+            .h(px(h))
+            .flex_none()
+            .border_1()
+            .border_color(theme::border())
+            .bg(if tk.bevel.is_some() { tk.c.list } else { tk.c.surface })
+            .cursor_grab()
+            .child(chart)
+            .children(col_divs)
+            .children(row_divs)
+            .children(value_divs)
+            .children(title_divs)
+            .children(theme::bevel(theme::Frame::Sunken))
+            .tooltip(theme::gloss("ins.3D view"))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                this.drag_3d = Some(e.position);
+                cx.notify();
+            }))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                match (this.drag_3d, e.pressed_button) {
+                    (Some(from), Some(MouseButton::Left)) => {
+                        let d = e.position - from;
+                        this.view_3d = this.view_3d.dragged(f64::from(f32::from(d.x)), f64::from(f32::from(d.y)));
+                        this.drag_3d = Some(e.position);
+                        cx.notify();
+                    }
+                    (Some(_), _) => this.drag_3d = None,
+                    _ => {}
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                this.drag_3d = None;
+                cx.notify();
+            }));
+        let spacing = div().id("table-3d-axes").text_size(px(tk.t_note)).text_color(muted).child("Breakpoints evenly spaced").tooltip(theme::gloss("ins.3D axes"));
+        let reset = theme::button(
+            Button::new("table-3d-reset").xsmall().label("Reset view").tab_stop(false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.view_3d = crate::surface::View::default();
+                window.focus(&this.focus, cx);
+                cx.notify();
+            })),
+            false,
+        );
+        v_flex().id("table-3d-box").gap_2().child(plot).child(h_flex().gap_3().items_center().child(spacing).child(div().flex_1()).child(reset))
+    }
+}
+
+/// The height axis's name: the table's name with the unit shown, a trailing unit in the name
+/// ("Open-loop fuel (λ)") replaced by it ("Open-loop fuel (AFR)").
+fn value_title(name: &str, unit: &str) -> String {
+    let base = match name.rfind(" (") {
+        Some(i) if name.ends_with(')') && !unit.is_empty() => &name[..i],
+        _ => name,
+    };
+    name_and_unit(base, unit)
+}
+
+/// The axis names a 3-D surface writes on itself.
+struct SurfaceNames {
+    rows: String,
+    cols: String,
+    value: String,
 }
 
 fn axis_title(a: &tables::Axis) -> String {
@@ -2008,7 +2202,15 @@ impl Instruments {
 #[cfg(test)]
 mod tests {
     // Not `use super::*`: that glob brings in gpui's `test` attribute, which shadows the built-in one.
-    use super::{EcuMode, ecu_mode, fmt_num, lamp_disabled, spark_readout, DASH_CENTRE_W, DASH_LAMPS, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, with_unit};
+    use super::{EcuMode, ecu_mode, fmt_num, lamp_disabled, spark_readout, DASH_CENTRE_W, DASH_LAMPS, DASH_GAP_BIG, DASH_GAP_SMALL, DASH_KEY_H, DASH_LAMPS_H, DASH_PAD, DASH_ROW_GAP, DashValues, ECT_SCALE, INS_TABS_H, axis_reading, dash_gauges, dial_sizes, display_unit, grouped, name_and_unit, nice_ticks, tick_values, value_title, with_unit};
+
+    /// The 3-D height axis's name: the shown unit replaces a unit already in the name.
+    #[test]
+    fn value_title_replaces_the_names_unit() {
+        assert_eq!(value_title("Open-loop fuel (λ)", "AFR"), "Open-loop fuel (AFR)");
+        assert_eq!(value_title("Base spark", "°BTDC"), "Base spark (°BTDC)");
+        assert_eq!(value_title("Table 9BF0", ""), "Table 9BF0");
+    }
     use crate::theme::THEMES;
 
     /// The Instruments window's minimum and default sizes, and some between and beyond.
@@ -2329,6 +2531,13 @@ impl Instruments {
             Pick::Named(n) => Some(Sel::Defined(d.and_then(|d| d.functions.iter().position(|f| f.name == n)).unwrap_or_else(|| panic!("no curve {n:?}")))),
             Pick::FirstUndefined => m.cursor().functions().into_iter().find(|(a, _)| d.is_none_or(|d| d.function_at(*a).is_none())).map(|(a, _)| Sel::Found(a)),
         };
+        cx.notify();
+    }
+
+    /// Harness: the table as the 3-D surface (the Grid / 3D segments), at the default view.
+    pub(crate) fn show_3d(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.table_3d = on;
+        self.view_3d = crate::surface::View::default();
         cx.notify();
     }
 

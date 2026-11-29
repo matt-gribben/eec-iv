@@ -917,6 +917,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ins.λ", "Lambda\nAir-fuel ratio over stoichiometric."),
     // 09-calibrations/GUFB/ledger.toml (table.ol_lambda)
     ("ins.AFR", "Air-fuel ratio\nLambda times stoichiometric."),
+    ("ins.Grid", "Grid\nThe table as rows and columns of numbers, each cell coloured by its value."),
+    ("ins.3D", "3D\nThe table as a surface: the two axes on the floor, the value as height."),
+    ("ins.3D view", "3D surface\nDrag to turn it. The marked point is the ECU's lookup now."),
+    ("ins.3D axes", "Axes\nBreakpoints are evenly spaced, as in the grid, whatever their values."),
+    ("ins.3D height", "Height\nThe table's value, with its unit: the surface rises where the value does."),
     // emulator/ui/src/instruments.rs
     ("ins.Read with defined size", "Read with the size the definition gives"),
     // emulator/ui/src/instruments.rs
@@ -1662,6 +1667,11 @@ mod tests {
         ("Tables", "unit", "ins.unit"),
         ("Tables", "λ", "ins.λ"),
         ("Tables", "AFR", "ins.AFR"),
+        ("Tables", "Grid", "ins.Grid"),
+        ("Tables", "3D", "ins.3D"),
+        ("Tables", "3D surface", "ins.3D view"),
+        ("Tables", "Breakpoints evenly spaced", "ins.3D axes"),
+        ("Tables", "height axis", "ins.3D height"),
         ("Tables", "used when", "ins.used when"),
         ("Tables", "Live / Idle", "ins.Live"),
         ("Tables", "RPM 1230, Load 0.275 -> 23.5", "ins.lookup"),
