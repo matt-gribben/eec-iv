@@ -90,7 +90,12 @@ fn stock_a9l_dyno_edge_trace_from_t0() {
 /// Named (N1, na-breathing.md): the engine breathes through its engine file's intake, so the
 /// crank's air and the instant it catches move, and two fewer edges come in the run; was [(1348,
 /// 9722376859334651941), (1346, 2678288852555881833), (1347, 16576902852139014403)].
-const GOLDEN: [(usize, u64); 3] = [(1346, 15698897163575348900), (1344, 16476367110367208786), (1345, 826464379826983937)];
+/// Named (RUTH R11, r11-plant-physics.md section 2): the 5.0's rubbing friction is its engine
+/// file's Chen-Flynn set (0.81 bar and its speed and pressure terms) in place of the plant's one
+/// line, so the crank's run-up and the instant it catches move, and one or two more edges come in
+/// the run; was [(1346, 15698897163575348900), (1344, 16476367110367208786), (1345,
+/// 826464379826983937)].
+const GOLDEN: [(usize, u64); 3] = [(1347, 11628334094909001728), (1346, 6994223942577879497), (1346, 9100417584085278959)];
 
 /// Recorded at 9958288 (main's engine code) for the run cranked at t = 0. Named (cold-start plant,
 /// change 4), as `GOLDEN`: was [(1355, 12305058875735206084), (1354, 4213892435430950756), (1355,
@@ -98,4 +103,6 @@ const GOLDEN: [(usize, u64); 3] = [(1346, 15698897163575348900), (1344, 16476367
 /// [(1351, 17596511081906699187), (1350, 14648594969154725072), (1351, 1592359654743049620)]).
 /// Named (N1), as `GOLDEN`: was [(1354, 1206452217230405090), (1352, 6963075298582619967), (1353,
 /// 15669970289105380084)].
-const GOLDEN_T0: [(usize, u64); 3] = [(1355, 7523217087216498813), (1354, 13576341045750286726), (1355, 122445498534258862)];
+/// Named (RUTH R11), as `GOLDEN`: was [(1355, 7523217087216498813), (1354, 13576341045750286726),
+/// (1355, 122445498534258862)].
+const GOLDEN_T0: [(usize, u64); 3] = [(1356, 12710686816018073665), (1354, 8476360195413785674), (1355, 17459825533316000718)];

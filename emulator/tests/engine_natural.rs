@@ -82,7 +82,14 @@ fn natural_breathing_is_pinned() {
         // `[plant] isc_flow`: idle manifold 27 to 29 kPa (22 to 25 before), near ambient on the
         // 50 % dyno step at 2500 rpm. Were A9L 0x495a7b69693eda4a, ANY1
         // 0xe2fa9af2212371c2, VET1 0x8e2c343aced9ecbd.
-        ("GUFB/roms/A9L.bin", 0x84cfcbdc72b07eb4, None),
+        // Named (RUTH R11, r11-plant-physics.md sections 2 and 3): every run moves. The coolant
+        // warms by the first law over the engine into the engine file's own thermal lump (was 244
+        // W per kg/h of air into 70 kJ/K for every engine), and the 5.0's rubbing friction is its
+        // file's Chen-Flynn set (the 4.0 keeps the plant's line: its file has no `a`). Warm idle
+        // air and fuel as before (A9L 19.3 kg/h, ANY1 18.8, VET1 18.9, lambda 1.00); the coolant
+        // settles 3 to 4 degC higher. Were A9L 0x84cfcbdc72b07eb4, ANY1 0xc078fac657e1fd89, VET1
+        // 0x0b0e101fde87f3f1.
+        ("GUFB/roms/A9L.bin", 0x8ba0bc79b33a0d64, None),
         // Named (boost B3 follow-up, injector openings): ANY1's bank fire reads its pulses from
         // the pin's own edges since key-on, so the first slow crank cycle counts the key-on prime
         // pulse; 0.03-0.8 % more fuel in the first second, and the closed loop then follows its
@@ -91,8 +98,8 @@ fn natural_breathing_is_pinned() {
         // Named (EEC-V V4c): the EDIS recovery count is 3 (its source the fordscorpio page), so
         // each EDIS start leaves LOS two cylinder events later; ANY1 (was 0x9379b65f936ce4ad) and
         // VET1 (was 0x1dc6f97b5e7bdc10) are EDIS-6. A9L (TFI) keeps its bits.
-        ("58665f2f/roms/ANY1.bin", 0xc078fac657e1fd89, None),
-        ("50a1cbf8/roms/VET1.BIN", 0x0b0e101fde87f3f1, None),
+        ("58665f2f/roms/ANY1.bin", 0xbc95e7d75a07909e, None),
+        ("50a1cbf8/roms/VET1.BIN", 0xa8954ac0439f79d7, None),
     ];
     let mut got = Vec::new();
     for (rel, linux, macos) in runs {

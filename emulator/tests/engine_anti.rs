@@ -783,8 +783,16 @@ fn routines_anti_edis_los() {
 /// failing, the engine flooding with no wall film (only the cold-fuel loss). From the starter
 /// ANTI now starts at every temperature run, −30 °C to 90 °C (the step's start sweep).
 #[test]
+///
+/// Named (RUTH R11, r11-plant-physics.md section 3): L16 fails, lambda 0.94. The coolant now
+/// reaches 80 degC at about 115 s (the engine's own heat balance and thermal lump; 259 s before),
+/// ahead of ANTI's loop, which closes at about 210 s after the start whatever the coolant
+/// (as [`routines_anti_cold_start_key`] found). So L14 now waits for the loop and L16 reads 3 s
+/// after it closes: the mixture is 0.90 at that instant, 0.94 at 3 s and 0.99 at 6 s (runs).
+/// Before, the loop had been closed for 50 s when L14 was reached. The routine's 3 s is short for
+/// ANTI's loop; the routine is not changed here.
 fn routines_anti_cold_start() {
-    routine_on_anti("cold-start.routine", 5, &[]);
+    routine_on_anti("cold-start.routine", 4, &[16]);
 }
 
 /// Every check passes, L13 `expect synced` included: the plant drives CID (R2E.6 at 0x6548).

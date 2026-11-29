@@ -211,7 +211,10 @@ fn any1_desired_idle_is_the_roms() {
     // cold-start plant). The word is falling through Desnlo's filter at the read (1168, 1152,
     // 1136, 1088 rpm at 1 s steps), 5 s after the `start` step, so it moves with the instant the
     // engine catches; the stall itself now comes at 8 mph (the routine waits for walking pace).
-    for (file, upto, want) in [("cold-start.routine", "expect running", 99), ("stall.routine", "expect running", 71)] {
+    // Named (RUTH R11, r11-plant-physics.md section 3): 98 at cold-start L11 (99 before). The
+    // coolant warms by the engine's own heat balance, faster in the first seconds of a cold fast
+    // idle, so 5 s after the -7 degC start the ROM's coolant adder is one count lower.
+    for (file, upto, want) in [("cold-start.routine", "expect running", 98), ("stall.routine", "expect running", 71)] {
         let mut h = BenchHost::new(machine_with_rom(&rom).unwrap(), engine());
         let text = routine::BUILTIN.iter().find(|(f, _)| *f == file).unwrap().1;
         let r = run_text(&mut h, &text[..text.rfind(upto).unwrap()], 200.0);

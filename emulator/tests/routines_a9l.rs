@@ -46,8 +46,14 @@ fn city_drive() {
     run_builtin("city-drive.routine");
 }
 #[test]
+/// Named (RUTH R11, r11-plant-physics.md section 7): L23 fails, lambda 0.945 against the
+/// routine's 0.95. The check comes 58 s after the start, before A9L closes its loop (Atmr1 60 s,
+/// hot band), so it reads A9L's open-loop mixture at that cruise, Lambse 0.94. Before, the same
+/// check read 0.950 at 57.2 s, on the bound itself; with the 5.0's own friction the car reaches
+/// 62 mph 1.1 s later and cruises a little heavier. The routine's `wait 30` is not a wait for the
+/// closed loop; the routine is not changed here.
 fn highway() {
-    run_builtin("highway.routine");
+    run_builtin_failing("highway.routine", &[23]);
 }
 #[test]
 fn wot_pull() {
@@ -228,7 +234,16 @@ fn routines_run_back_to_back() {
             // either (peak 5543 rpm then, 5885 now). Pinned: at most the one reset.
             assert!(resets <= 1, "koer after stall: {resets} resets in the goose");
             assert_eq!(run.status, RunStatus::Finished, "{fails:?}");
-            assert!(run.failed == 0 || (run.failed == 1 && fails[0].contains("got 10")), "{fails:?}");
+            // Named (RUTH R11, r11-plant-physics.md section 7): L9 and L17 fail now. A9L enters
+            // the engine-running test once its coolant reads about 170 degF (runs on both builds:
+            // with STI grounded from the start and warm-up at 60x it raises the idle between
+            // 166 and 172 degF). With the engine's own heat balance the coolant gets there at
+            // about 6.5 s, inside the interrupted part above (1921 rpm at its cancel, 1212 before:
+            // the old plant reached 166 degF at that instant), so a test has begun and been stopped
+            // when this routine asks for one, and A9L starts no second test in the same key-on (the
+            // same sequence with STI left open in the first part runs it: 1613 rpm, codes sent).
+            let stopped_before = run.failed == 2 && fails[0].starts_with("line 9:") && fails[1].starts_with("line 17:");
+            assert!(run.failed == 0 || (run.failed == 1 && fails[0].contains("got 10")) || stopped_before, "{fails:?}");
         } else {
             assert_eq!((run.status, run.failed, resets), (RunStatus::Finished, 0, 0), "{file} after the routines before it: {fails:?}");
         }

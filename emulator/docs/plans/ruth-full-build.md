@@ -107,6 +107,70 @@ ATAFF/ledger.toml` (466 functions, 115 tables, 83 axes, 10 scalars from the cens
   7000 on an 8000 rpm dial). Read and left: FMEM 40 is R7C bit 6, the barometric default after a
   KAM loss (8:265B, 8:3326). Next: V5a, done the same day (build plan V5a: V5.3 and V5.4 in
   `tests/eec_v_plant.rs`).
+- **R9 done (2026-11-29; `research/05-hardware-io/ataff-definition/r9-inputs.md`,
+  `tests/ruth_inputs.rs`).** Each input traced, then modelled through a generic mechanism:
+  - The **device behind the expander** is a register file (a word per command code and
+    sub-address, written with a strobe and read back, 9:5A28): `[machine] expander` `registers`.
+    The old expander returned 0 for every setting read back, the P1309 of the runs. That it is
+    the misfire chip is INFERENCE; the words the chip itself fills read 0, PLACEHOLDER (the
+    misfire monitor is off in this calibration).
+  - The **purge valve** is on DUCE channel 2 (`signal.purge`, new); its monitor is the low side
+    of a load fed from the battery (`follows_supply`, ratio 0.25 PLACEHOLDER inside the ROM's
+    bounds). The **EGR feedback** rests at the module's own default (205 counts, 1:484A) and
+    rises with the regulator duty (`follows`, the rise PLACEHOLDER; RUTH's EGR duty stayed 0 in
+    every run, so the rise was not exercised: what enables its EGR is an open trace).
+  - The **intake runners** are engine hardware: `[induction] runner_kind`, `runner_travel` and
+    the position switch's levels in the Duratec file (travel and levels PLACEHOLDER inside
+    RUTH's windows, FACT); the ledger keeps the module's output and feedback input (`runner`).
+    On an engine with no switch the input rests at the open line's level and the module sets its
+    fault. The earlier note's output polarity was inverted and is corrected. The runners' effect
+    on breathing is not modelled (no sourced data): open.
+  - **A/D channels 13 to 15** convert on an 8065 once something drives them (an 8061 grounds them).
+  - The **engine-off timer** answers command 0xE5 with the unpowered time in the layout the boot
+    assembles (`soak_timer`; rate 43 and a minute a count PLACEHOLDER): ten minutes off read 9 in
+    0x12F0 and 0x08EA. The **hot-restart factor** stays 0 after the plant's own soak (84 degC
+    coolant, 40 degC intake: the table's temperature term is 0 there) and is 290 with a
+    heat-soaked restart's temperatures set as the test's named condition. Open: the under-bonnet
+    heat soak as physics, so the acceptance's "non-zero after a short soak" holds from the
+    plant's own soak.
+  - **Brake and A/C demand** are the expander's switch inputs (`inputs 0xE4`, `port_in:0x0017`
+    bits 3 and 4); the brake follows the existing pedal control. The **A/C**: the clutch output
+    (R9E bit 2, clear = engaged), the compressor's load, the refrigerant's high side and its
+    high-pressure switch on A/D 5 (which forces the fans) from the vehicle file's `[ac]`; the
+    **steering** switch on A/D 6 and the pump's load from `[steering]`. Every A/C and steering
+    number is a PLACEHOLDER in the Mondeo file. Driver controls `ac` and `steer` in the session,
+    the bench, routines (`ac on|off`, `steer on|off`, flags `ac-clutch`, `ac-high-pressure`,
+    `fan`, signal `runner`) and the UI's Vehicle switches, with engine-bay indicators.
+  - Runs: a warm idle, a dyno pull through the runner switch and a drive with purge set none of
+    P1518, P0443, P1309 (all three were pending before); with the A/C on the idle air goes from
+    9.7 to 17 kg/h at the same speed.
+  - Not modelled: fuel level (ext:15, ext:17; the formula and P0460's conditions read, no
+    sender circuit traced).
+- **R11 done (2026-11-29; `research/05-hardware-io/ataff-definition/r11-plant-physics.md`).**
+  (a) The running loss takes the engine file's Chen-Flynn set where it has one (5.0, Duratec,
+  BOA); the 4.0, 3.8 SC, YB and 4.6 have no `a` and keep the old line, a labelled PLACEHOLDER
+  (it is Heywood's total-friction correlation). Warm idle: A9L unchanged (19.3 kg/h), RUTH 15.6
+  kg/h (17.1 before) with two degrees more retard, lambda 1.00 everywhere. (b) The coolant
+  warms by the first law over the engine (fuel less exhaust less flywheel work) into each engine
+  file's `[thermal]` lump (Duratec 121 kJ/K from the manual's fills and mass), with the block's
+  loss to the air from a measured map; checked against the measured warm-up of a production
+  five-cylinder (Haury and Volkering, Chalmers 2011): the heat split agrees (59 % to the lump
+  against 60 % measured at their point), the curve is of the measured order, slower in the first
+  minutes (one lump) and faster at the end (no heater). 20 to 88 degC at idle: RUTH 22 minutes
+  (28 before), A9L 10, ANTI 15 (32 before). (c) Inertia: no figure found for any engine; the
+  labels stay. (d) The misfire limit lambda 1.6 stays INFERENCE, bounded by sources. Case C
+  re-run: the dip is 644 rpm (420 before), explained as the neutral fall (31 N m on 0.16 kg m2,
+  1850 rpm/s) over the module's exit delay and the film's refill. Seven tests re-pinned, each
+  with its reason (section 7). Open: `a` for four engines, the Duratec's `a`, fills and two
+  masses marked PLACEHOLDER, a second thermal node and a heater, inertia.
+- **R12 done (2026-11-29; `research/05-hardware-io/ataff-definition/r12-cam-phase.md`).** No
+  public scope trace or drawing of the Duratec's cam sensor against cylinder 1 was found; the
+  1997 manual says the sensor reads a reference cam and is needed only for starting, with no
+  angle. `cid_rise` 380 stays INFERENCE (strong); nothing found conflicts with it. The plant
+  reports each cylinder's injector-close angle (`inj_close_deg`), and the note has the table at
+  a warm idle and a 2000 rpm cruise for every strategy: all sequential ones end on a closed
+  valve (158 to 388 degrees before intake BDC); RUTH 388 at idle and 264 at the cruise, as R7
+  reasoned; T4J1 moves 100 degrees between the two.
 - **R7 done (2026-11-28).** `tests/ruth.rs` (the plan's `engine_ruth.rs` and `ledger_ruth.rs` in
   one file) and `tests/ruth_obd.rs`: starts, idles and closes the loop on both banks; the readings
   against RAM; the phases (power-up, prime, key-on, crank, after-start, closed loop:

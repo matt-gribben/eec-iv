@@ -23,17 +23,36 @@ FACT (code):
   command bit clear feeds the filter 0x113A, state bit 5 clear (pin high) with the command bit set
   feeds 0x113E; past their limits (1:2362-1:2365) the faults follow, P1518 at 8:EE88 (record
   0x0946).
-- The output R9C bit 3 is the command bit inverted, because 1:2358 = 00 (8:F013-8:F02C; run: 00).
+- The output R9C bit 3 is the command bit, with 1:2358 = 00 (8:F018-8:F029; run: 00): the
+  compare wants the pin low (state bit 5 set) with the command bit set.
 
-So the pin reads **high while R9C bit 3 is set and low while it is clear** (FACT for the two
-windows and the polarity). Run before: R9C = 0x08 at idle with the pin at 0, the mismatch.
+So the pin reads **low while R9C bit 3 is set and high while it is clear** (FACT for the two
+windows; the polarity as corrected below).
 
-What the pin is (a position switch on the runner actuator, or the driver's own load line) is
-hardware, UNKNOWN. The model is an input that follows the output: `[plant.inputs] follows`
-`["imrc_mon", "imrc", 163, 675]`, 163 counts (0.80 V) with the output clear and 675 counts
-(3.30 V) with it set, each the middle of its window. The two levels are PLACEHOLDER (any level
-inside the windows passes); the runner's travel time is not modelled (the pin follows at once;
-the module's filters allow a delay, which a real actuator has).
+**Model: the runners are the engine's, the output and the input are the module's.** Whether
+an engine has switched runners, how fast they move and whether they report their position is
+hardware of the engine, so it is in the engine file: `[induction] runner_kind`, `runner_travel`
+and, where the actuator has a position switch, `runner_feedback_rest` and
+`runner_feedback_moved` (the line's volts at the module with the runners at rest and moved). The
+ledger keeps what is the module's: `[plant.inputs] runner = [["imrc_mon", "imrc", 1000]]`, the
+feedback input, the runner output, and the counts the input rests at with nothing connected.
+The plant moves the runners toward the output's state over the travel time and puts the
+switch's level on the input (rest below half travel, moved above); on an engine whose file gives
+no switch the input stays at the open line's level, so a strategy that checks the position sets
+its fault there, as it would on that engine.
+
+- Duratec file: kind IMRC; travel 0.5 s, PLACEHOLDER (no figure found; inside the time RUTH's
+  filters allow); feedback 3.3 V at rest and 0.8 V moved, PLACEHOLDER levels in the middle of
+  RUTH's two windows (FACT). What the line physically is (a switch on the actuator, or the
+  driver's load line) is UNKNOWN.
+- Open line: 1000 counts, PLACEHOLDER (INFERENCE: a switch to ground needs a pull-up in the
+  module; the network is hardware). With it a module that expects the line low while it drives
+  the runners finds it high: RUTH's P1518 on an engine with no switch.
+- The runners' effect on breathing is not modelled: no volumetric efficiency against speed for
+  each runner state was found for this engine. Open.
+- Correction to `r2-io-monitors.md` section 3.1: with 1:2358 = 00 the output bit equals the
+  command bit (8:F018-8:F029), so the line is **low while R9C bit 3 is set** and high while it
+  is clear. The first model here had it the other way and stored P1519 at idle (run).
 
 ## 2. The purge valve and its monitor (ad:15, P0443)
 
@@ -142,10 +161,11 @@ demand (8:CB4C into Rad bit 3) (`r2-io-monitors.md` section 2).
 
 Model: `[machine] expander = [..., "inputs 0xE4"]` (the command whose answer carries the switch
 inputs in LSI B) and two signals on `port_in:0x0017` (LSI B), bits 3 and 4, worked by the
-driver's controls through `[plant.inputs] switches` (`brake`: on while the pedal is pressed;
-`ac`: the dashboard request, a new control of the engine plant). FACT for the path and the bits.
-INFERENCE for the polarity (set = pressed, set = requested): the code tests the bits as "on".
-The plant has no compressor, so the A/C request moves the module's A/C logic and idle only.
+driver's controls through `[plant.inputs] switches`: `brake`, on while the existing brake pedal
+control is pressed at all (the routine's `brake P`, the Vehicle tab's Brake: no separate
+control, as a real pedal closes its switch), and `ac`, the dashboard request. FACT for the path
+and the bits. INFERENCE for the polarity (set = pressed, set = requested): the code tests the
+bits as "on".
 
 ## 7. Fuel level (ext:15, ext:17): not modelled
 
@@ -157,7 +177,65 @@ sender both words read 0. Open trace: the sender's and the reference's circuits 
 can be a real condition of a run), and whether a 0 reading sets P0460 on a long drive (it did not
 in the runs of section 8).
 
-## 8. Runs
+## 8. The heat soak the plant does not make
+
+The hot-restart factor needs more than the timer: table 1:325E's first row is 0, and its row
+comes from fn 1:31DE of ACT + ECT (2 degF a count each, weight 1:31C4 = 128), which reaches row
+1 at a sum of 207 counts, an intake at 92 degC with the coolant at 106 for example. The plant's
+key-off model is one thermal lump that only cools and an intake that settles 35 % of the way to
+the coolant (unsourced), so ten minutes after an 88 degC idle it has the coolant at 84 degC and
+the intake at 40, and the factor is 0 (run). With the restart's temperatures set to a heat-soaked
+engine's (the session's hot-restart controls, named as the test's condition) and the timer at 15
+minutes, 0x1220 = 290 and 0x06B8 = 0x1000 + 290, gone 90 s later (run). Open: the under-bonnet
+soak (after-boil at the sensor, the intake's soak share) as physics with sources.
+
+## 9. The A/C system
+
+FACT (code; `r2-io-monitors.md` sections 3.3 and 3.4 have the tasks):
+
+- Demand: LSI B bit 4 into Rad bit 3 (section 6).
+- Clutch: R6A bit 6 is the clutch command, 3 s after A/C is allowed (1:3816 = 3072 counts of
+  1/1024 s). The output is R9E bit 2 with polarity 1:3822 = 01: **set while the clutch is not
+  commanded, clear while it is** (8:CCE0-8:CCF9). Cut-outs (task 16, 8:CB7B): coolant above 248
+  degF, speed below 400 rpm or above 1:3810, the throttle above 1:3814 for longer than 1:3818,
+  and the first 2 s after the crank.
+- Pressure switch on A/D 5: at or below word 0x8000 R64 bit 4 is set (0:AC54-0:AC68, 1:373A =
+  01), which forces both fans (8:CDFC, 8:CE20). So the switch closes on high pressure and the
+  module answers with air through the condenser. R64 bit 4 is also read at 8:62AE and 0:80D9,
+  not followed here.
+- Run: with the request on RUTH switches its low fan at once (R9B = 0x04) and the clutch 3 s
+  later, and raises the idle air.
+
+Model (generic; every number a PLACEHOLDER in the Mondeo file's `[ac]`, none was found for
+this car):
+
+- The compressor loads the crank with `compressor_torque` (15 N m) while the module's clutch
+  output is at its engaged level and the engine runs (`[plant.inputs] ac_clutch = [["ac_cut",
+  0]]`).
+- The refrigerant's high side is taken at saturation (R-134a, an Antoine fit to the handbook
+  table as recalled): at ambient with the compressor stopped; `condensing_rise_still` (55 K)
+  above ambient with it running and no air through the condenser; `condensing_rise_air` (25 K)
+  with a fan the module switches running (`[plant.inputs] fans`) or the car above `air_speed`
+  (40 km/h); behind `response` (20 s).
+- The high-pressure switch closes at `switch_close` (1900 kPa) and opens at `switch_open` (1500
+  kPa); the module reads it as a two-level input, `[plant.inputs] states = [["acp",
+  "ac_high_pressure", 1023, 0], ...]`, in place of the level held before.
+- Runs (20 degC shop): at rest 578 kPa; with the A/C on at idle the low fan runs, the pressure
+  settles near 1170 kPa and the switch stays open; idle air 9.7 to 17 kg/h at the same 750 rpm.
+  With the fan running the switch does not close at 20 degC, as on a healthy car; it closes
+  with no air (a failed fan), which no test here sets up.
+
+## 10. Power steering
+
+FACT (code): with 1:36F1 = 00 and 1:36F0 = 01 the switch path 8:445F reads A/D 6; above 1:6488 =
+0x0200 (with 1:6486 = 01) it sets R57 bit 4, a steering load, which the idle logic reads.
+
+Model: the driver's `steer` control (on while the wheel is turned against a load); the switch
+as a two-level input, `["psp", "steering", 0, 1023]`; the pump's load on the crank from the
+vehicle file's `[steering] pump_torque` (6 N m, PLACEHOLDER: no figure found). Run: R57 bit 4
+sets and clears with the control, and the idle air rises with it.
+
+## 11. Runs
 
 See the status section of `emulator/docs/plans/ruth-full-build.md` (R9) and
 `emulator/tests/ruth.rs` for the checks; the numbers are recorded there with the tests that pin

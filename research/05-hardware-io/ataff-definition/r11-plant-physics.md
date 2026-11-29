@@ -237,7 +237,25 @@ replace it (engine-physics EP4).
 
 ## 7. Tests re-pinned
 
-(Filled with the commit that re-pins them: each test, what moved, and why.)
+| Test | Was | Now | Why |
+|---|---|---|---|
+| `tfi_golden` both traces | 1346 / 1344 / 1345 edges and their hashes | 1347 / 1346 / 1346 (and 1356 / 1354 / 1355 from t = 0) | the 5.0's own friction moves the crank's run-up and the instant it catches |
+| `engine_natural::natural_breathing_is_pinned` | A9L 0x84cf..., ANY1 0xc078..., VET1 0x0b0e... | 0x8ba0..., 0xbc95..., 0xa895... | the heat balance and thermal lump move every run's coolant; the 5.0's friction moves A9L's speed |
+| `ledger_gufb` goldens (`a9l-config.txt`, `a9l-readings.txt`) | heat capacity 70000, no friction field; ECT 196 degF, MAF 481, pulse 15.79 ms | 139051 J/K and the Chen-Flynn set; 194 degF, 483, 15.63 ms | the new config fields; the coolant and the loss at the read point |
+| `engine_any1::any1_desired_idle_is_the_roms` | Dsdrpm 99 at cold-start L11 | 98 | the coolant is warmer 5 s after a -7 degC start, so the ROM's coolant adder is a count lower |
+| `engine_anti::routines_anti_cold_start` | 5 passed | 4 passed, L16 fails (lambda 0.94) | the coolant reaches 80 degC at 115 s, ahead of ANTI's loop (210 s); 3 s after the loop closes the mixture is still coming in from 0.90 (0.99 at 6 s) |
+| `routines_a9l::highway` | every check passes | L23 fails (lambda 0.945) | the check falls 58 s after the start, before A9L's loop closes at 60 s; it reads the open-loop 0.94. Before it read 0.950, the bound itself |
+| `routines_a9l::routines_run_back_to_back` (koer after the stopped test) | koer passes | L9 and L17 fail | A9L enters the engine-running test at about 170 degF; the coolant now gets there inside the stopped first part, and A9L starts no second test in the same key-on |
+
+Two of these are built-in routines whose check is a fixed wait, not a wait for the state it
+reads (`cold-start.routine` L15 `wait 3`, `highway.routine` L20 `wait 30`); the routines are the
+other step's and were not changed. `eec_v_plant::ruth_fires_the_spark_it_commands` failed once in
+the first run after the change (its idle read compares the commanded word with the last firing at
+one instant, while RUTH's idle spark was moving: commanded 27.5, fired 27.81) and passed in the
+three runs since; its read is a sampling race at that instant and is left as it was.
+
+RUTH's own tests (`ruth.rs`, `ruth_obd.rs`, `ruth_pats.rs`) did not move, the decel-cut recovery
+among them.
 
 ## 8. Open
 
@@ -249,3 +267,5 @@ replace it (engine-physics EP4).
 4. Coolant and oil fills marked PLACEHOLDER in six engine files; the 4.0's and the BOA's masses.
 5. Inertia for every engine (section 5).
 6. The radiator's law (150 + 0.15 rpm + 15 km/h W/K, 3 % past a shut thermostat) is unsourced.
+7. The BOB engine file (added by the BOB step) has no `[thermal]` yet and runs the 70 kJ/K
+   stand-in.
