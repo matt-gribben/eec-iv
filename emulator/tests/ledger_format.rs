@@ -2229,6 +2229,26 @@ fn signal_connector_pins() {
     refused(&with("{ pin = 300, label = \"INFERENCE\", src = \"x\" }", "{ pin = 48, label = \"INFERENCE\", src = \"x\" }"), "signal.sto.connector", "pin = 1-256");
 }
 
+/// §4.24: `[connector]` harness pins, keyed by pin number, each with its function, label and
+/// source, in pin order. A pin a signal's connector holds, a key that is not a pin, a pin with
+/// no source (UNKNOWN too), an unknown key, and a function on two lines are refused.
+#[test]
+fn harness_pins() {
+    let with = |body: &str| format!("{}\n[connector]\n{body}\n", edit(text(), "sto      = { pin = \"lso:5\"", "sto      = { connector = { pin = 17, label = \"INFERENCE\", src = \"x\" }, pin = \"lso:5\""));
+    let ok = with("90 = { function = \"VREF\", label = \"INFERENCE\", src = \"x\" }\n21 = { function = \"CKP +\", label = \"UNKNOWN\", src = \"x\", note = \"y\" }");
+    let l = parse(&ok).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(l.harness.iter().map(|h| (h.pin, h.function.as_str())).collect::<Vec<_>>(), [(21, "CKP +"), (90, "VREF")]);
+    assert!(parse(text()).unwrap().harness.is_empty(), "the section is optional");
+    refused(&with("17 = { function = \"x\", label = \"INFERENCE\", src = \"x\" }"), "connector.17", "pin 17 is signal.sto's connector pin");
+    refused(&with("0 = { function = \"x\", label = \"INFERENCE\", src = \"x\" }"), "connector.0", "a key is a pin number 1-256");
+    refused(&with("pin = { function = \"x\", label = \"INFERENCE\", src = \"x\" }"), "connector.pin", "a key is a pin number 1-256");
+    refused(&with("21 = { function = \"x\", label = \"UNKNOWN\" }"), "connector.21.src", "needs a label and a src");
+    refused(&with("21 = { function = \"x\", label = \"INFERENCE\" }"), "connector.21.src", "INFERENCE needs a src");
+    refused(&with("21 = { function = \"x\", kind = \"y\", label = \"INFERENCE\", src = \"x\" }"), "connector.21.kind", "unknown key");
+    refused(&with("21 = { function = \"a\\nb\", label = \"INFERENCE\", src = \"x\" }"), "connector.21.function", "one line");
+    refused(&with("21 = { label = \"INFERENCE\", src = \"x\" }"), "connector.21.function", "");
+}
+
 /// V4g: held inputs. A signal on an ad pin named in driven_ad loads; a modelled role, a signal held
 /// twice, one not driven, and ego_post_tau_s without downstream sensors are refused.
 #[test]

@@ -732,7 +732,8 @@ source: `connector = { pin = 75, label = "INFERENCE", src = "..." }`, a pin 1-25
 signals. The pin is a board fact, usually INFERENCE from a vehicle chart, where the signal's own
 label is the ROM resource's. The Pinout tab places the signal there on the connector face of
 `definitions/connectors/` its machine takes (by processor and bank count); a signal with none is
-listed under the face. FTE1 gives its injectors and its CMP (connector-104.md section 2).
+listed under the face. FTE1 gives its injectors and its CMP (connector-104.md section 2). Harness pins with no
+traced signal are `[connector]` (§4.24).
 
 `display` is the UI pin label.
 - `Labels` takes, for each pin, the `display` of the first signal on that pin.
@@ -1578,6 +1579,31 @@ capability: the section is an overlay any ledger may carry.
 The code as the strategy writes it (`112`, `P0340`). Families and the per-strategy entries:
 `research/06-diagnostics/code-descriptions.md`; `tests/code_descriptions.rs` holds every code
 each ledger's table holds to a description or a named gap.
+
+### 4.24 `[connector]`: harness pins with no traced signal (2026-11-29)
+
+A pin of the module's connector that the vehicle's harness uses, where no `[signals]` entry is
+traced to it: a sensor return, the reference supply, a bus line, a coil an ignition stage inside
+the module drives, or a pin whose resource is not traced yet. It is not a capability: any ledger
+may carry it, and the Pinout tab shows each one on the face (a dashed cell, its function and its
+label in the tooltip) beside the signals' own `connector` pins (§4.11).
+
+```toml
+[connector]
+21 = { function = "CKP + (8-PC19), into the ignition stage", label = "INFERENCE", src = "..." }
+15 = { function = "SCP bus - (5-PC28) to DLC 10", label = "FACT", src = "..." }
+```
+
+| Key | Meaning |
+|---|---|
+| the key | the pin number, 1-256 |
+| `function` | what the pin carries, in the chart's words: one line of 1 to 80 characters |
+| `label`, `src` | required; an UNKNOWN pin (a circuit a chart shows with no function) needs its `src` too |
+| `note`, `conflict` | optional |
+
+A pin a signal's `connector` holds is refused: a traced signal names the pin itself. On the face a
+signal wins over a harness pin, and a harness pin over the face's fixed supply or ground. RUTH
+(ATAFF) is the first user: `research/05-hardware-io/ataff-definition/connector-c421.md`.
 
 ## 5. Identity and matching
 

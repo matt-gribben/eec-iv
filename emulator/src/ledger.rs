@@ -748,6 +748,23 @@ pub struct ConnectorPin {
     pub src: String,
 }
 
+/// The most `[connector]` pins a ledger may give.
+pub const MAX_HARNESS_PINS: usize = crate::connector::MAX_PINS as usize;
+/// The longest `[connector]` function text.
+pub const MAX_HARNESS_FUNCTION: usize = 80;
+
+/// A connector pin the vehicle's harness uses with no traced signal of the module behind it
+/// (`[connector] <pin> = { function, label, src }`, §4.24): a sensor return, a reference
+/// supply, a bus line, a coil an ignition stage inside the module drives, or a pin whose
+/// resource is not traced yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HarnessPin {
+    pub pin: u16,
+    /// What the pin carries, in the chart's words.
+    pub function: String,
+    pub meta: Meta,
+}
+
 // ---------------------------------------------------------------------------------- profiles
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2578,6 +2595,7 @@ impl StrategyLedger {
             ram: Vec::new(),
             relations: Vec::new(),
             signals: Vec::new(),
+            harness: Vec::new(),
             profile: Profile::default(),
             machine: MachineProfile::default(),
             codes: CodeRefs::default(),
@@ -2676,6 +2694,8 @@ pub struct StrategyLedger {
     pub ram: Vec<RamEntry>,
     pub relations: Vec<Relation>,
     pub signals: Vec<Signal>,
+    /// Harness pins with no traced signal (`[connector]`, §4.24), in pin order.
+    pub harness: Vec<HarnessPin>,
     pub profile: Profile,
     /// The machine the strategy runs on (`[machine]`, EEC-V build plan D6): its crystal and the
     /// 8065's odd word-direct rule. Each `None` is the default.
@@ -3688,9 +3708,9 @@ impl Registry {
 const META_KEYS: [&str; 6] = ["label", "src", "field_labels", "evidence", "conflict", "note"];
 const FIELD_KEYS: [&str; 6] = ["v", "unit", "label", "src", "note", "conflict"];
 const EVIDENCE_KINDS: [&str; 9] = ["listing", "research", "rom", "lookup", "probe", "static", "dynamic", "xdf", "test"];
-const TOP_SECTIONS: [&str; 25] = [
+const TOP_SECTIONS: [&str; 26] = [
     "schema", "identity", "members", "sources", "application", "features", "catalogue", "axis", "table", "function", "scalar", "flag", "ram", "relation", "signals", "profile", "readings", "self_test", "bench",
-    "plant", "phase", "dcl", "machine", "scan", "codes",
+    "plant", "phase", "dcl", "machine", "scan", "codes", "connector",
 ];
 /// The keys of `[scan]` (§4.20).
 const SCAN_KEYS: [&str; 5] = ["bus", "protocol", "pid_file", "modes", "physical"];
@@ -6905,6 +6925,7 @@ impl<'t> Walker<'t> {
         }
         let profile = Profile { capabilities, key_cycle, self_test, dashboard, bench, engine, phase, labels, dcl, pats, obd, mil, scan, code_table, self_test_link: st_link };
         let codes = self.codes_section();
+        let harness = self.connector_section(&signals);
         Some(StrategyLedger {
             source: source.to_string(),
             origin: match at {
@@ -6931,6 +6952,7 @@ impl<'t> Walker<'t> {
             ram,
             relations,
             signals,
+            harness,
             profile,
             machine,
             codes,
@@ -7050,6 +7072,53 @@ impl<'t> Walker<'t> {
             }
         }
         refs
+    }
+
+    /// `[connector]` (§4.24): harness pins with no traced signal, keyed by pin number, each
+    /// `{ function, label, src }` (and `note`, `conflict`). A pin no signal's `connector` holds.
+    fn connector_section(&mut self, signals: &[Signal]) -> Vec<HarnessPin> {
+        let Some((t, line)) = self.section("connector") else { return Vec::new() };
+        if t.entries.len() > MAX_HARNESS_PINS {
+            self.add("connector", line, format!("at most {MAX_HARNESS_PINS} pins"));
+            return Vec::new();
+        }
+        let mut out: Vec<HarnessPin> = Vec::new();
+        for e in &t.entries {
+            let path = format!("connector.{}", e.key);
+            let pin = e.key.parse::<u16>().ok().filter(|n| (1..=crate::connector::MAX_PINS).contains(n));
+            let Some(pin) = pin else {
+                self.add(path, e.line, format!("a key is a pin number 1-{}", crate::connector::MAX_PINS));
+                continue;
+            };
+            let Value::Table(x) = &e.value else {
+                self.add(path, e.line, "a pin is { function, label, src }");
+                continue;
+            };
+            self.keys(&path, x, &["function", "label", "src", "note", "conflict"], false);
+            let function = self.str_(&path, x, e.line, "function", true);
+            let function = match function {
+                Some(f) if !f.trim().is_empty() && f.chars().count() <= MAX_HARNESS_FUNCTION && !f.contains('\n') => Some(f),
+                Some(_) => {
+                    self.add(format!("{path}.function"), e.line, format!("function is one line of 1 to {MAX_HARNESS_FUNCTION} characters"));
+                    None
+                }
+                None => None,
+            };
+            let meta = self.meta(&path, x, e.line);
+            // FACT and INFERENCE without a src are refused by `meta`; UNKNOWN needs one here.
+            if meta.src.is_none() && (x.get("label").is_none() || meta.label == Label::Unknown) {
+                self.add(format!("{path}.src"), e.line, "a harness pin needs a label and a src (the chart it is read from)");
+            }
+            if let Some(s) = signals.iter().find(|s| s.connector.as_ref().is_some_and(|c| c.pin == pin)) {
+                self.add(path.clone(), e.line, format!("pin {pin} is signal.{}'s connector pin", s.name));
+                continue;
+            }
+            if let Some(function) = function {
+                out.push(HarnessPin { pin, function, meta });
+            }
+        }
+        out.sort_by_key(|h| h.pin);
+        out
     }
 
     /// `[scan]` (§4.20): the bus, the framing, the PID file and the modes, each with its run.

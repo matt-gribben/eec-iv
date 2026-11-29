@@ -549,3 +549,29 @@ fn routines_ruth_koer() {
 fn routines_ruth_scan_codes() {
     routine_on_ruth("scan-codes", 0, &[]);
 }
+
+/// RUTH's connector (research/05-hardware-io/ataff-definition/connector-c421.md): the 104-pin
+/// face takes RUTH's signals on the pins of Ford's C421 chart for the Mondeo's US twin, the
+/// injectors on the European set 70, 96, 20, 95, 93, 94 (not the US 75, 101, ...), the SCP bus on
+/// the pins the Mondeo manual names, and the harness pins with no traced signal; every pin of
+/// the face is a signal, a harness pin or a fixed supply, except those with no circuit in the
+/// chart. The ignition stage's own lines (PIP, SAW, IDM) are on no pin.
+#[test]
+fn ruth_connector_follows_the_c421_chart() {
+    if !common::corpus().is_dir() {
+        return;
+    }
+    let l = common::library().ledgers.iter().find(|l| l.strategy == "ATAFF").expect("RUTH's ledger").clone();
+    let pin_of = |n: &str| l.signals.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("{n}")).connector.as_ref().map(|c| c.pin);
+    let injectors: Vec<Option<u16>> = (1..=6).map(|i| pin_of(&format!("inj{i}"))).collect();
+    assert_eq!(injectors, [70, 96, 20, 95, 93, 94].map(Some));
+    assert_eq!((pin_of("cid"), pin_of("maf"), pin_of("fp"), pin_of("isc")), (Some(85), Some(88), Some(54), Some(83)));
+    assert!(["pip", "saw", "idm", "vpwr"].iter().all(|n| pin_of(n).is_none()), "the stage's lines and the supply sense are on no pin");
+    let scp: Vec<_> = l.harness.iter().filter(|h| [15, 16].contains(&h.pin)).map(|h| h.meta.label).collect();
+    assert_eq!(scp, [eec_emu::defs::Label::Fact; 2], "SCP is named by the Mondeo manual");
+    let face = eec_emu::connector::faces_near(&[std::path::Path::new(env!("CARGO_MANIFEST_DIR"))]).faces.into_iter().find(|f| f.id == "eec-v-104").expect("the 104-pin face");
+    let used = |p: u16| l.signals.iter().any(|s| s.connector.as_ref().is_some_and(|c| c.pin == p)) || l.harness.iter().any(|h| h.pin == p) || face.fixed_at(p).is_some();
+    let empty: Vec<u16> = (1..=104).filter(|&p| !used(p)).collect();
+    let chart_empty = [3, 4, 5, 6, 7, 9, 10, 11, 14, 17, 18, 23, 28, 30, 32, 33, 34, 43, 46, 49, 50, 53, 59, 63, 66, 68, 72, 82, 98, 104];
+    assert_eq!(empty, chart_empty, "the pins with no circuit in the C421 connector view");
+}

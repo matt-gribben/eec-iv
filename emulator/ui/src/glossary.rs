@@ -519,6 +519,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("conn.vpwr", "Switched power\nThe ECU's supply with the key on."),
     ("conn.vref", "Reference voltage\nThe regulated 5 V the ECU feeds its sensors."),
     ("conn.ground", "Ground\nA power, signal or case ground."),
+    ("conn.harness", "Harness pin\nThe wiring uses this pin, but no ECU signal is traced to it: a return, a supply, a bus or a coil."),
     ("conn.unmapped", "Unmapped pin\nNo signal of this strategy is known on this pin."),
     ("ecu.HLOS", "Limp-home (HLOS)\nThe DUCE's countdown ran out: it drives idle air and the injectors itself."),
     // 00-index/GLOSSARY.md (PIP); 05-hardware-io/engine-sim-a9l.md §1
