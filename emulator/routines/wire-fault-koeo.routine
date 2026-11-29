@@ -1,0 +1,10 @@
+name Sensor wire fault, engine-off test
+about The coolant sensor's connector pulled, then the engine-off self-test reports its code
+fault ect open
+stop
+wait 2
+key cycle
+sti ground
+wait until codes-sent timeout 120
+expect fault-codes
+sti open

@@ -1,0 +1,10 @@
+# r13 run 2: bench plant + PIP generator at 750 rpm (3 PIPs a rev), healthy inputs; does the component monitor bit R89.1 come on?
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+label PIP on at t=2
+watch 10 1 0089 005F 17DE 0077 0060 007C 0074 0176w 0376w 0068 0058 1239
+recs
+run 30
+recs

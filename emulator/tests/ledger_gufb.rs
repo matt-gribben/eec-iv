@@ -148,7 +148,7 @@ fn repo_library_loads() {
     assert_eq!(g.source, common::corpus().join("GUFB/ledger.toml").display().to_string());
     assert_eq!(g.origin, eec_emu::ledger::Origin::Library);
     let names: Vec<&str> = g.profile.capabilities.iter().map(|c| c.name()).collect();
-    assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
+    assert_eq!(names, ["definition", "cal", "labels", "faults", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
     // Every capability but dcl (GUFB has no DCL code: dcl-by-strategy.md §1) and the EEC-V ones.
     for c in Capability::ALL {
         assert_eq!(g.profile.has(c), !matches!(c, Capability::Dcl | Capability::Pats | Capability::Obd | Capability::Hlos | Capability::Scan), "{c}");
@@ -845,7 +845,7 @@ fn file_value_is_the_tree() {
     let s = l.summary_value();
     assert_eq!(s.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!(s.get("file"), Some(&v));
-    assert_eq!(s.get("capabilities").and_then(Value::as_list).map(|l| l.len()), Some(9));
+    assert_eq!(s.get("capabilities").and_then(Value::as_list).map(|l| l.len()), Some(10));
 }
 
 // ------------------------------------------------------------------- reference data vs the ROM
@@ -1000,7 +1000,7 @@ fn plant_inputs_equal_what_the_engine_drove() {
 
 use eec_emu::session::PlantKind;
 
-const CAPS_LINE: &str = "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]";
+const CAPS_LINE: &str = "capabilities = [\"definition\", \"cal\", \"labels\", \"faults\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]";
 
 /// A registry holding only the GUFB ledger with the capabilities `keep` declares.
 fn registry_with(keep: &[Capability]) -> std::sync::Arc<Registry> {
@@ -1263,7 +1263,7 @@ fn ledger_command_returns_the_file() {
     assert_eq!(v.get("member"), Some(&Value::Str("openeec-a9l".into())));
     assert_eq!(v.get("related"), Some(&Value::Null));
     assert_eq!(v.get("match"), s.execute(Command::Info).unwrap().get("definition_match"));
-    assert_eq!(v.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(9));
+    assert_eq!(v.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(10));
     assert_eq!(v.get("conflicts").and_then(Value::as_list).map(|c| c.len()), Some(l.conflicts.len()));
     assert_eq!(v.get("file"), Some(&l.file_value()));
     // Every top-level section, in file order, and the relations with them.
@@ -1378,7 +1378,7 @@ fn file_value_keeps_array_order() {
     let caps = v.get("profile").and_then(|p| p.get("capabilities")).and_then(Value::as_list).unwrap();
     let names: Vec<&str> = caps.iter().map(|c| if let Value::Str(s) = c { s.as_str() } else { panic!("{c:?}") }).collect();
     assert_eq!(names, l.profile.capabilities.iter().map(|c| c.name()).collect::<Vec<_>>());
-    assert_eq!(names, ["definition", "cal", "labels", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
+    assert_eq!(names, ["definition", "cal", "labels", "faults", "key_cycle", "self_test", "dashboard", "bench", "engine", "phase"]);
     let tables = v.get("relation").and_then(|r| r.get("lom_blend")).and_then(|r| r.get("tables")).and_then(Value::as_list).unwrap();
     assert_eq!(tables, [Value::Str("spark_base".into()), Value::Str("spark_lom_sea".into()), Value::Str("spark_lom_alt".into())]);
     assert_eq!(l.relations[0].tables, ["spark_base", "spark_lom_sea", "spark_lom_alt"]);
@@ -1413,7 +1413,7 @@ fn strategy_commands_answer_without_an_image() {
     let g = &list[0];
     assert_eq!(g.get("key"), Some(&Value::Str("v3-2c550ab8f545f046".into())));
     assert_eq!((g.get("form"), g.get("strategy"), g.get("short_name")), (Some(&Value::Str("ledger".into())), Some(&Value::Str("GUFB".into())), Some(&Value::Str("A9L".into()))));
-    assert_eq!(g.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(9));
+    assert_eq!(g.get("capabilities").and_then(Value::as_list).map(|c| c.len()), Some(10));
     assert_eq!(g.get("members"), Some(&Value::Int(10)));
     assert_eq!(g.get("family"), Some(&Value::Str("EEC-IV".into())));
     assert_eq!(g.get("summary"), Some(&Value::Str("Mustang 5.0 Fox, MAF, manual".into())));

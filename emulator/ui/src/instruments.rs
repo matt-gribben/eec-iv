@@ -85,6 +85,8 @@ pub struct Instruments {
 /// What a frame needs from the machine, copied out so rendering does not hold the app borrowed.
 struct Snap {
     has_rom: bool,
+    /// The signals with an active wire fault (the Faults tab), for the dials' badges.
+    faulted: Vec<String>,
     /// The image has more than one bank: table and curve addresses carry theirs (`1:2132`).
     banked: bool,
     /// The run state for the chip and the transport buttons.
@@ -356,6 +358,10 @@ impl Instruments {
             loads: m.loads(),
         };
         Some(Snap {
+            faulted: {
+                let (faults, now) = m.faults();
+                faults.into_iter().filter(|f| f.state(now) == eec_emu::faults::FaultState::Active).map(|f| f.target).collect()
+            },
             has_rom: cpu.is_some(),
             banked: m.banked(),
             run: app.run,
@@ -646,6 +652,16 @@ pub(crate) fn lamp_disabled(label: &str, no_lamp: bool, missing: impl Fn(&str) -
 }
 
 /// A dial with its definition in the tooltip; `i` keeps the dials apart.
+/// The signals behind each small dial, by the ledger's names: a wire fault on one puts the
+/// FAULT badge on the dial (ECT, battery, AFR, spark, load, ISC, MAP).
+pub(crate) const DIAL_SIGNALS: [&[&str]; SMALL_DIALS] = [&["ect"], &["vpwr"], &["ego1", "ego2", "maf"], &[], &["maf", "tp"], &[], &["map"]];
+
+/// The badge on a dial whose signal has a wire fault the user put on it (a switch's effect, not
+/// the ECU's verdict: the ECU's own flag is the phase strip's FMEM).
+fn fault_badge(i: usize) -> Stateful<Div> {
+    div().id(("dial-fault", i)).absolute().top_0().right_0().child(theme::indicator_pill("FAULT", true, theme::Role::Warn)).tooltip(theme::gloss("dash.FAULT"))
+}
+
 fn dial(g: Gauge, i: usize, t: &Tokens) -> Stateful<Div> {
     let about = glossary::text(&format!("dial.{}", g.label));
     g.render(t).id(("dial", i)).tooltip(theme::tip(about))
@@ -974,7 +990,10 @@ impl Instruments {
             .child(h_flex().gap(px(DASH_GAP_BIG)).items_center().child(dial(tach, 6, t)).child(centre).child(dial(speedo, 7, t)))
             .child(h_flex().gap(px(DASH_GAP_SMALL)).children(gauges.into_iter().enumerate().map(|(i, g)| match map_off.filter(|_| i == MAP_DIAL) {
                 Some(why) => dial_off(g, i, why, t),
-                None => theme::probe(dial(g, i, t), if i == MAP_DIAL { "@dash-map" } else { "dash-dial" }),
+                None => {
+                    let faulted = DIAL_SIGNALS[i].iter().any(|n| s.faulted.iter().any(|f| f == n));
+                    theme::probe(dial(g, i, t), if i == MAP_DIAL { "@dash-map" } else { "dash-dial" }).relative().when(faulted, |d| d.child(fault_badge(i)))
+                }
             })))
     }
 }

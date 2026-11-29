@@ -289,6 +289,10 @@ pub struct Periph {
     /// A channel held at fixed counts whatever `ad_inputs` says (channel, counts): a switch on an
     /// analog line, such as a self-test input grounded on an A/D channel the plant also drives.
     pub ad_hold: Option<(u8, u16)>,
+    /// Wire faults on the A/D inputs ([`crate::faults`]): forced counts by channel and window,
+    /// applied last at every conversion, so they hold whatever drives the input. Wiring is
+    /// outside the chip: a reset leaves them.
+    pub ad_faults: crate::faults::Forces,
     ad_channel: u8,
     ad_busy: u32,
     ad_result: u16,
@@ -397,6 +401,7 @@ impl Periph {
             ad_inputs: [0x200; 16],
             ad_wide: 0,
             ad_hold: None,
+            ad_faults: crate::faults::Forces::default(),
             ad_channel: 0,
             ad_busy: 0,
             ad_result: 0,
@@ -804,9 +809,13 @@ impl Periph {
     }
 
     /// The A/D input of channel `ch` now: the one read point of every conversion on either chip
-    /// (D3): channels 13-15 read 0 unless they are connected ([`Periph::ad_wide`]), a held
-    /// channel its held counts, else the harness input.
+    /// (D3): a wire fault's counts while it is active ([`Periph::ad_faults`]), else channels
+    /// 13-15 read 0 unless they are connected ([`Periph::ad_wide`]), a held channel its held
+    /// counts, else the harness input.
     pub fn ad_sample(&self, ch: u8) -> u16 {
+        if let Some(v) = self.ad_faults.get(ch, self.states) {
+            return v & 0x3FF;
+        }
         match self.ad_hold {
             _ if ch >= 13 && self.ad_wide >> (ch & 15) & 1 == 0 => 0,
             Some((h, v)) if h == ch => v & 0x3FF,

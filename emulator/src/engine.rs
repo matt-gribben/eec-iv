@@ -690,6 +690,13 @@ impl Control {
     }
 }
 
+/// The driver's launch ([`EngineControls::launch_rpm`]): the clutch pedal follows the engine's
+/// speed, out (slipping) at `1 - LAUNCH_BAND` of the launch speed and fully in at `1 +
+/// LAUNCH_BAND` of it, moved at most `LAUNCH_FOOT_RATE` of its travel a second. A driver model
+/// (INFERENCE): the usual launch technique, the band and the foot's pace not measured.
+const LAUNCH_BAND: f64 = 0.2;
+const LAUNCH_FOOT_RATE: f64 = 4.0;
+
 /// What the user sets.
 #[derive(Clone, Debug)]
 pub struct EngineControls {
@@ -723,6 +730,10 @@ pub struct EngineControls {
     /// The driver steers against a load (parking, a turn held): the power-steering pump loads
     /// the engine and its pressure switch closes, where the car and the profile have them.
     pub steer: bool,
+    /// A launch (a manual car): taking off, the driver slips the clutch to hold the engine at
+    /// this speed (rpm) until the car has caught up with it, then lets the clutch in. `None`:
+    /// the gentle take-off, the clutch let in over a second while the engine keeps above ~900 rpm.
+    pub launch_rpm: Option<f64>,
     /// Multiplies the thermal model's time (warm-up, cool-down) to save waiting.
     pub warmup_rate: f64,
     /// Make cylinder 1's PIP narrow (35 %). Without it the module never synchronises fuel.
@@ -753,6 +764,7 @@ impl Default for EngineControls {
             brake: 0.0,
             ac: false,
             steer: false,
+            launch_rpm: None,
             warmup_rate: 1.0,
             signature_pip: true,
             auto_start: true,
@@ -3033,8 +3045,20 @@ impl EngineSim {
             if ratio == 0.0 || !free || s.mode == EngineMode::Crank {
                 s.clutch = 0.0;
             } else {
-                let slip = w_e - self.speed_ms / wheel_radius * ratio;
-                let rate = if s.rpm < 900.0 && slip > 20.0 { -2.0 } else { 1.0 };
+                let w_road = self.speed_ms / wheel_radius * ratio;
+                let slip = w_e - w_road;
+                let rate = match ctl.launch_rpm {
+                    // A launch: while the road side of the clutch is below the launch speed and
+                    // the clutch slips, the driver's pedal follows the engine's speed across a
+                    // band round the launch speed, at a foot's pace, so the engine settles near
+                    // it and the car takes the clutch's torque ([`LAUNCH_BAND`]).
+                    Some(target) if target > 0.0 && w_road * 30.0 / std::f64::consts::PI < target && slip > 0.0 => {
+                        let want = ((s.rpm - target * (1.0 - LAUNCH_BAND)) / (2.0 * LAUNCH_BAND * target)).clamp(0.0, 1.0);
+                        ((want - s.clutch) / dt.max(1e-9)).clamp(-LAUNCH_FOOT_RATE, LAUNCH_FOOT_RATE)
+                    }
+                    _ if s.rpm < 900.0 && slip > 20.0 => -2.0,
+                    _ => 1.0,
+                };
                 s.clutch = (s.clutch + rate * dt).clamp(0.0, 1.0);
             }
             let w_wheel_e = self.speed_ms / wheel_radius * ratio;

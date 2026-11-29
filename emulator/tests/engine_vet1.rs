@@ -638,3 +638,24 @@ fn vet1_resyncs_after_an_ignition_change() {
     assert_eq!(host.engine.mode(), EngineMode::Run);
     eprintln!("synced again {t} s after the restart");
 }
+
+/// The built-in wire-fault routines (faults F2) on `BenchHost`, which has no session and so no
+/// faults: L3 `fault ect open` is refused and L9 `expect fault-codes` finds no active fault. The
+/// session runs them (tests/faults.rs: A9L 51, RUTH P0118 pending).
+#[test]
+fn routines_vet1_wire_fault_koeo() {
+    routine_on_vet1("wire-fault-koeo.routine", 0, &[3, 9]);
+}
+
+/// The scan built-in on `BenchHost`: L8 `fault ect open` is refused, and L10-L13 fail with no scan
+/// tool on this host.
+#[test]
+fn routines_vet1_wire_fault_scan() {
+    routine_on_vet1("wire-fault-scan.routine", 0, &[8, 10, 11, 12, 13]);
+}
+
+/// 0-60 mph: the stopwatch stops at 60 mph and logs its time (`timer start until`).
+#[test]
+fn routines_vet1_zero_to_sixty() {
+    routine_on_vet1("zero-to-sixty.routine", 2, &[]);
+}

@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 25] = [
+const FILES: [&str; 26] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -47,6 +47,7 @@ const FILES: [&str; 25] = [
     "engines/ford-cosworth-bob-2.9-24v.toml",
     "engines/ford-cosworth-bob-2.9-24v-vis-switch.toml",
     "vehicles/ford-scorpio-24v-mt75-1995.toml",
+    "vehicles/ford-capri-2.8i-type9-1987.toml",
 ];
 
 /// RUTH on BOB B2: the BOB engine file gives the engine plant all it runs on (its [plant] as a
@@ -243,6 +244,20 @@ fn the_duratec_engine_and_mondeo_resolve() {
     let v = VehicleDef::from_doc(s.get(Schema::Vehicle, "mondeo-2.5-v6-mtx75-1997").unwrap()).unwrap_or_else(|r| panic!("{r}"));
     assert_eq!(v.gears.len(), 5);
     assert!((v.final_drive - 3.82).abs() < 1e-12);
+}
+
+/// The 1987 Capri 2.8i's Type 9 five-speed: its 2.8 ratio set, the 3.09 axle and the 205/60R13
+/// wheel, which give the period's 25.7-25.8 mph per 1000 rpm in 5th.
+#[test]
+fn the_capri_type9_loads_with_its_gearing() {
+    use eec_emu::defs::VehicleDef;
+    let s = set();
+    let v = VehicleDef::from_doc(s.get(Schema::Vehicle, "ford-capri-2.8i-type9-1987").unwrap()).unwrap_or_else(|r| panic!("{r}"));
+    assert_eq!(v.gears, vec![3.36, 1.81, 1.26, 1.00, 0.825]);
+    assert!((v.final_drive - 3.09).abs() < 1e-12);
+    assert_eq!(v.vss_pulses_per_mile, None, "a cable speedometer: no road-speed sensor");
+    let mph_per_1000 = 1000.0 / (v.gears[4] * v.final_drive) * 2.0 * std::f64::consts::PI * v.wheel_radius_m * 60.0 / 1609.344;
+    assert!((25.5..26.0).contains(&mph_per_1000), "{mph_per_1000:.2} mph per 1000 rpm in 5th");
 }
 
 #[test]

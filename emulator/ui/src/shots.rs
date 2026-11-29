@@ -694,6 +694,40 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     t4j1_boost(kind, out);
     natural_boost(kind, rom, out);
     anti_boost(kind, out);
+    faults_tab(kind, rom, out);
+}
+
+/// The Faults tab (faults plan F2) on the main ROM, the engine idling hot.
+/// - 152: the ECT connector pulled and TP shorted to ground for 30 s, added through the tab's
+///   command path; the Faults tab lists both, active.
+/// - 153: the Dashboard from 152: the FAULT badge on the ECT and Load dials.
+fn faults_tab(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use eec_emu::faults::parse_spec;
+    use eec_emu::session::Command as C;
+    let mut s = Session::launch(kind, rom);
+    s.tab(BottomTab::Vehicle);
+    s.click_segment("vehicle-select", 2, PLANT_SEG_W);
+    let at = s.centre("@engine-hot");
+    s.click(at);
+    s.app(|a, _, _| {
+        a.start_engine();
+        a.speed = Speed::X10;
+        a.rebase_clock();
+    });
+    run_until(&mut s, 30.0, "152: idling", |a| a.machine.engine().is_some_and(|e| e.state.rpm > 600.0));
+    run_paused(&mut s, 1.0);
+    s.app(|a, _, _| {
+        for spec in ["ect open", "tps counts 600 for 30"] {
+            a.machine.fault_command(C::FaultAdd { spec: parse_spec(spec).unwrap() }, crate::machine::Origin::Ui).unwrap();
+        }
+    });
+    run_paused(&mut s, 0.5);
+    s.tab(BottomTab::Faults);
+    s.shot_main(out, "152-faults-tab");
+    let (win, ins) = s.instruments();
+    s.show(win, &ins, 0, Pick::Default, Pick::Default, false);
+    s.snap(out, "153-faults-dash-badge", win);
+    drop(s);
 }
 
 /// T4J1 (`EEC_SHOTS_T4J1_ROM`) with its Roots supercharger (boost plan B2).

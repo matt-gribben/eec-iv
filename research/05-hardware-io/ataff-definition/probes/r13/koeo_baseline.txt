@@ -1,0 +1,8 @@
+# r13 run 1: bench plant (koeo_ad_counts: TP 176, ECT 633, ACT 633, VPWR word 29040), key on, engine off
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+label key on, healthy inputs
+watch 12 1 0089 0077 0076 0060 007C 0074 1757 1755 03AB 1239 14CCw 00C5 00C6
+recs
+run 30
+recs

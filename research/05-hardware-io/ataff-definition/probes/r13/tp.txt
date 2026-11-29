@@ -1,0 +1,40 @@
+# r13 run 5: TP on the bench + PIP generator (750 rpm). Rest 176 counts (bench koeo_ad_counts).
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 2
+q {"cmd":"set_pip_rpm","rpm":750,"pips_per_rev":3}
+run 10
+w 0388 0178 017C 017A 0170 08E6 1508
+label TP 35 (predicted: P1120 path, not P0122)
+q {"cmd":"set_ad","channel":3,"counts":35}
+watch 3 0.1 0388w 1502 1503 1504 0074 007C 090Ew 0910w 0178w
+watch 3 1 1502 1503 1504 0074 007C 090Ew 0910w 0178w
+recs
+label back to 176
+q {"cmd":"set_ad","channel":3,"counts":176}
+watch 3 0.25 1502 1503 1504 0074 007C 090Ew 0178w
+label TP 34 (predicted P0122)
+q {"cmd":"set_ad","channel":3,"counts":34}
+watch 3 0.1 0388w 1502 1503 1504 0074 007C 0910w 0178w
+recs
+q {"cmd":"set_ad","channel":3,"counts":176}
+run 5
+label TP 99 (predicted P1120 path)
+q {"cmd":"set_ad","channel":3,"counts":99}
+watch 3 0.5 1502 1503 1504 0074 007C 090Ew
+q {"cmd":"set_ad","channel":3,"counts":176}
+run 5
+label TP 100 (predicted none)
+q {"cmd":"set_ad","channel":3,"counts":100}
+watch 3 0.5 1502 1503 1504 0074 007C 090Ew
+q {"cmd":"set_ad","channel":3,"counts":176}
+run 5
+label TP 980 (predicted none)
+q {"cmd":"set_ad","channel":3,"counts":980}
+watch 3 0.5 1502 1503 1504 0074 007C 0912w 0178w
+q {"cmd":"set_ad","channel":3,"counts":176}
+run 5
+label TP 981 (predicted P0123)
+q {"cmd":"set_ad","channel":3,"counts":981}
+watch 3 0.1 0388w 1502 1503 1504 0074 007C 0912w 0178w
+recs

@@ -1,0 +1,7 @@
+# r13 KOEO run: bench plant, key on, engine off; pins: 
+q {"cmd":"plant","plant":"bench"}
+q {"cmd":"key","position":"on"}
+run 5
+json {"cmd":"scan_connect","link":"scp"}
+json {"cmd":"scan_self_test","test":"koeo"}
+recs

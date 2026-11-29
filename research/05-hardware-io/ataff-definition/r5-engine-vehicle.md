@@ -168,6 +168,75 @@ has no such effect and runs 2.5 % rich in open loop with ACT above 49 degC. Know
 No figure for the standard body was found (several searches). `throttle_bore` 58 mm stays a
 PLACEHOLDER, now bounded above by a FACT. VE and volumes: no source found; unchanged.
 
+**Throttle sensor (applied 2026-11-29).** The Mondeo 1997 workshop manual gives no TP voltages:
+303-14 describes "a rotary potentiometer ... supplied with a reference voltage by the PCM", and its
+specifications page has only the bolt torque. Ford's PC/ED Pinpoint Test DH for the US twin (1998
+Contour 2.5 V6, VIN L; copies in `../boards/eec-v/c421-contour-1998/tp-*.png`) gives them (FACT for
+the Contour):
+
+- Signal against throttle angle (figure AA0491-A): idle band 0.650-1.250 V (0-15 degrees), with the
+  nominal point at its middle (about 0.95 V); nominal 1.49 V at 28 degrees rising 0.44 V every 8
+  degrees to 3.69 V at 69; wide-open band 3.69-3.91 V at 83 degrees (3.910 printed), the nominal
+  line about 3.81 V there (read off the plot by pixel measurement against the 3.25 and 3.69 ticks,
+  INFERENCE). The angle axis is not to scale between 69 and 83 degrees.
+- P1124 KOEO/KOER window 0.66-1.20 V (DH1); P1120 below the closed range 0.17-0.49 V (DH3); P0122
+  below 0.17 V (DH11, matching RUTH's 34 counts); the open-circuit jumper check reads above 4.60 V
+  (DH11), where RUTH's own P0123 limit is 981 counts (4.79 V); VREF 4.0-6.0 V (DH12).
+
+That the Mondeo sensor gives the same is INFERENCE: the dealer catalogue lists one sensor,
+F5RZ-9B989-B / -BA (Motorcraft DY968 / CX1528), for the 1997-99 Contour and Mystique 2.5 and the
+1999-2001 Cougar 2.5, and an aftermarket seller lists F5RF-9B989-BB for the Australian Mondeo V6;
+no Ford number for the Mondeo Mk2 2.5 sensor, and no maker or data sheet, was found.
+
+What RUTH does with the signal (FACT, runs 2026-11-29, warm, neutral, throttle stepped 50-100 %):
+it works from the rise above its closed reference (0x017A), not the absolute signal. A rise of
+32000 (500 counts) forces wide-open fuelling (0x03AB bit 7: function 1:36C0, flat 32000, at
+9:7E81-9:7EA0), and 35200 (550 counts, 1:494C + 1:4830) sets the wide-open mode Rca = 1. The
+absolute byte 0x154C (counts / 4) is only what OBD PID 0x11 reports, so a real sensor never shows
+100 % there. Fuel and spark come from the metered air; the TP signal picks closed, part or wide
+open, the transient terms and the throttle-air substitute.
+
+**The Contour's wide-open figure does not fit RUTH.** When cranking (R5F bit 7), RUTH cuts the
+fuel (clear flood) when the rise above its learned closed value reaches 1:3E48 = 38400 (600
+counts): 9:6C1A compares the two and 9:6CA2-9:6CB2 zeros the fuel words (FACT, code). The learned
+closed value R7D (0x017C) does not survive a key cycle in the emulator: at key-on it reads 0, the
+default path loads 1:2072 = 0x3E80 (250 counts) within about 20 ms, and with the pedal up it learns
+down to the plant's 194 in about 5 s (run 2026-11-29: 0x3E80, 0x35D4 at 2 s, 0x30A8 at 6 s). So a
+clear-flood crank needs a wide-open signal of at least 794 counts (3.88 V) once the value is
+learned, 815 (3.98 V) after the 2 s the built-in `flood-clear` waits, and 850 (4.15 V) when the
+pedal is floored at key-on. The Contour's nominal 780 (3.81 V) meets none of them: the wide-open
+flag R54 bit 0 sets (0x8980) but the fuel stays on and the engine starts, which failed
+`flood-clear` on RUTH. Its band top, 3.91 V (800 counts), meets only the learned case. Ford would
+not calibrate a clear-flood that the sensor cannot reach, so the Mondeo's throttle or sensor very
+likely reads higher than the Contour's at full throttle (INFERENCE from the calibration). The ROM
+bounds it from below as above and from above at RUTH's P0123 limit of 981 (4.79 V). Open: why the
+value re-defaults at each key-on, since 0x08E6 holds 0x5780 (above 1:2078) through the key-off and
+R13b.2 has the default only on a keep-alive loss; it is either RUTH's power-up or how the
+emulator powers the module down, and it moves the bound between 794 and 850.
+
+**Ford's 1999 graph settles the wide-open figure (applied 2026-11-29).** The 1998 graph above is
+schematic: its angle axis is not to scale between 69 and 83 degrees, and it labels wide open as a
+range, 76-94 degrees, so 3.81 V is not a reading. The 1999 Mercury Cougar 2.5 VIN L and Contour
+2.5 (VIN L and G) manuals print instead Ford's TP sensor graph in two rotations (figures
+AA3324-B and AA3325-B; copies `tp-1999-*.png`): idle 0.95-0.96 V (19 %), about 1 V per 20
+degrees, level at **4.65 V (93 %)** from wide-open throttle, +-3 %; their pinpoint steps DH20 and
+DH21 give 93 % (4.65 V) as the TP PID's maximum (FACT for Ford's sensor; read from the images).
+The Cougar 1999-2002 2.5 takes the same sensor as the Contour (F5RZ-9B989-B / -BA, Motorcraft
+DY968), and an aftermarket listing gives the Australian Mondeo ST24's sensor (F5RF-9B989-BB, the
+same family) as anticlockwise, the AA3325-B curve (INFERENCE for the Mondeo). 4.65 V meets
+every bound RUTH sets (794-850 counts for clear flood, below 981 for P0123), which the 1998
+reading did not.
+
+Applied: `tp_closed` 176 to 194 counts (0.95 V) and `tp_wot` 900 to 951 counts (4.65 V), both
+INFERENCE (Ford's sensor graph, not a Mondeo measurement). On RUTH: OBD PID 0x11 reads 18.8 %
+closed and 93 % at full throttle; the rise at full throttle is 757 counts, so wide-open fuelling
+comes from about 66 % of the pedal, the wide-open mode from about 73 % and clear flood (from the
+learned closed value) from about 79 %. 951 is 30 counts below P0123; Ford's +-3 % band reaches
+about 4.8 V, so a sensor at the top of its tolerance would set RUTH's P0123 at full throttle
+(INFERENCE, not run). Still open: the Mondeo throttle body's own stop angle and a logged
+wide-open reading from a European Mondeo 2.5 or Cougar 2.5; the European parts listings conflict
+(988F-9B989 numbers, unchecked).
+
 **Other sourced figures (fetched, not applied yet):** thermostat opens 92 degC, fully open
 106 degC (303-03 specifications); MTX-75 set A 3.417 / 2.136 / 1.448 / 1.028 / 0.767, 2.5
 Duratec-VE final drive 3.82 (308-03 specifications; the vehicle file already has them); SVT
@@ -226,5 +295,10 @@ which makes the vehicle file's gear set A a stronger INFERENCE than before.
   manifold, 303-03 specifications, 308-03 specifications.
 - Ford SVT Contour supplements, 1998 p. 12 and 2000 p. 8 (fetched; URLs in the engine file's
   `[sources]`, S-SVT98 and S-SVT00).
+- Ford 1998 Contour V6-153 2.5L DOHC VIN L SFI, Pinpoint Test DH - Throttle Position (TP) Sensor
+  and Normal Scan Data Values, via Operation CHARM (fetched 2026-11-29; URL in the engine file's
+  `[sources]`, S-C98-DH); Mercury 1999 Cougar V6-153 2.5L DOHC VIN L SFI, Pinpoint Test DH,
+  Tables and Graphs and steps DH1-DH24 (S-C99-DH). Parts: fordpartsgiant.com F5RZ-9B989-B and -BA; RockAuto SMP TH198
+  interchange (pk=41436); sensorgal.com (F5RF-9B989-BB, Mondeo HE V6).
 - Search summaries only (the hosts refuse a fetch): autodoc.co.uk and fiveomotorsport.com on
   Bosch 0 280 155 771; fordservicecontent.dealerconnection.com 1999 PCED fuel pressure.

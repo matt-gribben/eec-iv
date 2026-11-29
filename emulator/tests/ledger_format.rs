@@ -129,7 +129,18 @@ fn refusals_name_the_line_and_field() {
         (edit(t, "schema = \"ledger/1\"", "schema = \"ledger/2\""), "schema", "schema is \"ledger/1\"", "ledger/2"),
         (edit(t, "key        = \"v3-", "key        = \"v2-"), "identity.key", "key is scheme 2; this build computes schemes 3 (8061) and 4 (8065); regenerate", "key        = \"v2-"),
         (format!("{t}\n[machine]\nbank_map = {{ v = [8, 9], label = \"FACT\", src = \"x\" }}\n"), "machine.bank_map", "belongs to its file", "bank_map"),
-        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"faults\"]"), "capability.faults", "is reserved (faults)", "capabilities = "),
+        (edit(t, "\"engine\", \"phase\"]", "\"engine\", \"phase\", \"checksum\"]"), "capability.checksum", "is reserved (workbench phase 5)", "capabilities = "),
+        // Signal wiring (faults plan §2.3): analogue inputs only, a level needs the class, counts
+        // within the pin's range, a known class.
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", open = { v = 5, label = \"UNKNOWN\", src = \"x\" },"), "signal.evp.class", "need the signal's class", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"ratiometric\", label = \"FACT\", src = \"x\" }, short_vref = { v = 1024, label = \"FACT\", src = \"x\" },"), "signal.evp.short_vref.v", "0-1023", "evp      = { pin"),
+        (edit(t, "evp      = { pin = \"ad:12\", display = \"EVP\",", "evp      = { pin = \"ad:12\", display = \"EVP\", class = { v = \"piezo\", label = \"FACT\", src = \"x\" },"), "signal.evp.class", "thermistor, ratiometric or absolute", "evp      = { pin"),
+        (edit(t, "inj8     = { pin = \"hso:8\",", "inj8     = { pin = \"hso:8\", class = { v = \"absolute\", label = \"FACT\", src = \"x\" },"), "signal.inj8.class", "for analogue inputs", "inj8     = { pin"),
+        // RAM bit names: inside the value's width, known keys, every field given.
+        (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 8, name = \"ECT\""), "ram.fmem.bits", "outside the value's 8 bits", "bits         = ["),
+        (edit(t, "{ bit = 7, name = \"ECT\"", "{ bit = 7, colour = \"red\", name = \"ECT\""), "ram.fmem.bits", "unknown key \"colour\"", "bits         = ["),
+        (edit(t, "{ bit = 5, name = \"ACT\"", "{ bit = 7, name = \"ACT\""), "ram.fmem.bits", "bit 7 is named twice", "bits         = ["),
+        (edit(t, "{ bit = 5, name = \"ACT\", about = \"Afmflag: an ACT failure is latched (monitor bits 0-1).\", label = \"FACT\"", "{ bit = 5, name = \"ACT\", about = \"Afmflag: an ACT failure is latched (monitor bits 0-1).\", label = \"SURE\""), "ram.fmem.bits", "FACT, INFERENCE or UNKNOWN", "bits         = ["),
         // Form B fields: a label, a v for FACT and INFERENCE, a src for FACT and INFERENCE.
         (edit(t, "occ_step_counts       = { v = 48, label = \"INFERENCE\", src", "occ_step_counts       = { v = 48, src"), "bench.occ_step_counts.label", "missing", "occ_step_counts       = { v = 48, src"),
         (edit(t, "bp_half_period_states = { v = 15700, label = \"FACT\"", "bp_half_period_states = { label = \"FACT\""), "bench.bp_half_period_states", "a FACT or INFERENCE field needs a v", "bp_half_period_states = { label"),
@@ -178,6 +189,17 @@ fn refusals_name_the_line_and_field() {
 }
 
 /// `xdf_title` is accepted on scalars and flags, as on tables and functions.
+/// A RAM value's bit names load in bit order, each with its label (the FMEM badge's notes).
+#[test]
+fn ram_bit_names_load_in_bit_order() {
+    let l = parse(text()).unwrap_or_else(|r| panic!("{r}"));
+    let fmem = l.ram("fmem").expect("ram.fmem");
+    let names: Vec<(u8, &str)> = fmem.bits.iter().map(|b| (b.bit, b.name.as_str())).collect();
+    assert_eq!(names, [(1, "BP"), (3, "MAF"), (4, "TP"), (5, "ACT"), (6, "EVP / PFE"), (7, "ECT")]);
+    assert_eq!(fmem.bit_name(1).map(|b| b.label), Some(eec_emu::defs::Label::Inference));
+    assert!(fmem.bit_name(0).is_none() && fmem.bit_name(2).is_none(), "untraced bits are not named");
+}
+
 #[test]
 fn xdf_title_on_scalars_and_flags() {
     let t = edit(text(), "[scalar.ol_time]\n", "[scalar.ol_time]\nxdf_title = \"Ol_time\"\n");
@@ -517,7 +539,7 @@ fn profile_options_follow_the_capability_list() {
     let p = &full.profile;
     assert!(p.key_cycle.is_some() && p.self_test.is_some() && p.dashboard.is_some() && p.bench.is_some() && p.engine.is_some() && p.phase.is_some() && p.labels.is_some());
     assert!(full.definition.is_some());
-    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
+    let none = parse(&edit(t, "capabilities = [\"definition\", \"cal\", \"labels\", \"faults\", \"key_cycle\", \"self_test\", \"dashboard\", \"bench\", \"engine\", \"phase\"]", "capabilities = []")).unwrap();
     let p = &none.profile;
     assert!(p.capabilities.is_empty());
     assert!(p.key_cycle.is_none() && p.self_test.is_none() && p.dashboard.is_none() && p.bench.is_none() && p.engine.is_none() && p.phase.is_none() && p.labels.is_none());

@@ -1575,6 +1575,10 @@ scale  = 1
 unit   = ""
 label  = "INFERENCE"
 src    = "research/05-hardware-io/edis-native/ANY1.md section 9.5: A9L's Fmem_flags (aligned 0x9C52); bits 5 and 7 are the ACT and ECT failure flags at 0x6465 and 0x649A"
+bits         = [
+  { bit = 7, name = "ECT", about = "The ECT failure flag: aligned to A9L's Cfmflag at 0x649A.", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.5" },
+  { bit = 5, name = "ACT", about = "The ACT failure flag: aligned to A9L's Afmflag at 0x6465.", label = "INFERENCE", src = "research/05-hardware-io/edis-native/ANY1.md section 9.5" },
+]
 
 [ram.warm_up]
 name  = "Warm_up"

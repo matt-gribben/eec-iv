@@ -116,7 +116,7 @@ fn catalogue_ledgers_load() {
         let want: &[&str] = match l.strategy.as_str() {
             // Its stored codes, dashboard and phase profile since R4 (r4-profile.md); its scan
             // requests since scan-tool SC3.
-            "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan"],
+            "ATAFF" => &["definition", "dashboard", "bench", "engine", "phase", "pats", "key_cycle", "obd", "scan", "faults"],
             // FTE1's limp-home since V4e.
             "CDAN4-1ade4466" => &["bench", "engine", "hlos", "obd"],
             // and their stored codes since V4f.
@@ -236,9 +236,9 @@ fn catalogue_ledgers_load() {
             None => String::new(),
         };
         assert_eq!(reg.list_with(c), want, "{c}");
-        // Definition, Pats (V4d), Hlos (V4e), Obd (V4f) and Scan (scan-tool SC3) are declared by
-        // EEC-V ledgers ANY1 does not cover.
-        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos | Capability::Obd | Capability::Scan) {
+        // Definition, Pats (V4d), Hlos (V4e), Obd (V4f), Scan (scan-tool SC3) and Faults (faults
+        // F1, RUTH) are declared by EEC-V ledgers ANY1 does not cover.
+        if !any1.profile.has(c) && !matches!(c, Capability::Definition | Capability::Pats | Capability::Hlos | Capability::Obd | Capability::Scan | Capability::Faults) {
             assert_eq!(reg.list_with(c), common::gufb_only().list_with(c), "{c}");
         }
     }
