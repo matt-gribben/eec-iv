@@ -1127,6 +1127,45 @@ The definition loop as commands (`src/census.rs`, `docs/plans/analysis-workbench
 
 The last two lines are RUTH (8065): every lookup read is in data bank 1 and is named by its ledger.
 
+### Writing the ledger: draft, define, evidence, reverify
+
+The ledger draft (`src/draft.rs`, `src/ledger_edit.rs`, `docs/plans/analysis-workbench.md` phase LW2): what was done by hand-editing `ledger.toml`, as commands. A draft is a ledger file and its edits; it writes only that file (the image's ledger, the strategy ledger an extends ledger names, or the file `path` names) and evidence logs in `evidence/` beside it. It needs no image (except `define_lookup` and measured evidence), stays open across loads, and is logged so a replay rebuilds it (except `draft_write`, and `attach_evidence` with `measured`, whose probe is not logged; the evidence keeps its own log).
+
+- **Checked as it is made.** After every edit the whole draft is loaded as a ledger (the same loader the registry uses). An edit that adds a problem other than a missing key is refused and the draft stays as it was: an unknown key, a value of the wrong type, a reference to no entry, an entry something else needs (an axis a table uses, RAM a profile reads, the curve a capability needs). Missing keys are allowed while an entry is being written, and listed in `problems`; `draft_write` is refused until there are none.
+- **Label rules.** Raising a label to FACT (the entry's, or a field's in `field_labels`) needs evidence on the entry of kind `rom`, `listing`, `static`, `lookup`, `probe`, `dynamic` or `test`; `research` and `xdf` evidence supports INFERENCE only. Labels the file already has are not re-judged.
+- **In place.** The file is rewritten line by line: a key that did not change keeps its bytes, comments and alignment; a changed key keeps its `key   = ` prefix; a new key goes where its kind's key order puts it, aligned with its neighbours; a new entry goes after the last entry of its kind. Every GUFB, T4J1, VET1 and RUTH entry changed or dropped and then defined again from its values gives the file byte for byte (`tests/ledger_draft.rs`).
+- **`define_lookup`** starts an entry from the run's lookup record (as `lookup_details` gives it): the address (banked on an 8065, `1:0x2182`; a bank the run did not read it in is refused), the call sites the run returned to (`0:0x9A4E`), and for a curve the width, input sign, output sign when the search showed it, and the ROM pairs, labelled FACT in `field_labels` by `lookup` evidence; the entry's own label is UNKNOWN. A table gets two axis entries to fill (`<id>_rows`, `<id>_cols`). The id defaults to `t_<addr>` or `f_<addr>` (ledger-format §2.1). Refused when the ledger or the draft already defines the address.
+- **Measured evidence.** `attach_evidence` with `measured: true` takes the last `probe`, `sweep` or `axis` since the load, which must have run on the ledger's reference member: its command log (the session's state-changing commands since the load, without `load` and the draft's own, then the measuring request) is written with the ledger to `evidence/<kind>-<id>-<n>.jsonl` beside it, and the evidence gets `log`, `result` and `expect` (the result as `reverify` writes it, for example `probe: ram.saftot 37.25 -> 38.25 (1)`: base, changed and the difference). With `field`, FACT-kind evidence labels that field FACT (for the reference member, which the run used).
+- **`reverify`** re-checks a ledger against its reference member: the image's size and hash; every curve's `reference` pairs as the lookup reads them (in its bank on an 8065) (and that the lookup stops at the last); every scalar's and flag's `reference`; every table inside the image; and every evidence `log` replayed in a fresh session on the image (each log once, in parallel), the last response compared with `expect` where the evidence has one. A hand-written log with no `expect` passes when it replays without an error; a relative `log` is found beside the ledger, or for an older ledger in the nearest folder above that has it. On an open draft, logs not yet written are replayed from the draft. The image is the reference member's file beside the ledger, read as it is (not the session's machine, which may carry a PATS route's patches). GUFB: 247 checks with its 28 probe logs, about 70 s; T4J1 134, VET1 99, RUTH 646 (they have no logs).
+
+| Request | Fields | Returns |
+|---|---|---|
+| `draft_open` | `path` (a `ledger.toml`; default the ledger verified for the loaded image) | the status: `source`, `file`, `changes` (`entry`, `change`: new, changed, dropped), `valid`, `missing`, `problems` (`field`, `reason`), `logs` |
+| `draft` | `entry` (optional `kind.id`) | the status, and with `entry` its keys as the draft has them |
+| `define` | `entry` (`kind.id`: axis, table, function, scalar, flag, ram, relation, members), `fields` (object; null removes a key), `replace` (default false) | the status |
+| `define_lookup` | `addr` (`bank:addr` on an 8065), `kind`, `id` | `entry` and the status |
+| `set_label` | `entry`, `field` (optional), `label` (FACT, INFERENCE, UNKNOWN; for a field FACT or INFERENCE, absent to remove) | the status |
+| `attach_evidence` | `entry`, `kind`, `src`, `label`, `result`, `field`, `measured` | the status |
+| `drop_entry` | `entry` | the status |
+| `draft_diff` | | `changes`, `diff` (unified hunks against the file, the file's line numbers) |
+| `draft_write` | `path` (default the opened file) | `written` (the ledger and logs), and the status of the draft, which starts afresh from what was written |
+| `draft_discard` | | `discarded`, `changes` |
+| `reverify` | `path` (default the draft, else the image's ledger), `logs` (default true), `entries` (default all) | `ledger`, `member`, `checks`, `logs_replayed`, `passed`, `failed` and `all` (`entry`, `check`: size, sha256, reference, inside, log, expect; `ok`, `detail`) |
+
+```json
+{"cmd":"draft_open"}
+{"ok":true,"cmd":"draft_open","source":".../GUFB/ledger.toml","file":".../GUFB/ledger.toml","changes":[],"valid":true,"missing":0,"problems":[],"logs":[]}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":"..."},{"cmd":"poke_cal","addr":"0x95C4","bytes":"..."}],"watch":["ram.saftot"],"seconds":1}
+{"ok":true,"cmd":"probe","seconds":1.0,"watch":[{"expr":"ram.saftot","base":37.25,"changed":38.25,"delta":1.0}]}
+{"cmd":"attach_evidence","entry":"table.spark_base","kind":"probe","field":"scale","measured":true}
+{"ok":true,"cmd":"attach_evidence",...,"changes":[{"entry":"table.spark_base","change":"changed"}],"valid":true,"missing":0,"problems":[],"logs":["evidence/table-spark_base-1.jsonl"]}
+{"cmd":"draft_diff"}
+{"ok":true,"cmd":"draft_diff","changes":[...],"diff":"--- .../GUFB/ledger.toml\n+++ .../GUFB/ledger.toml (draft)\n@@ -364,3 +364,7 @@\n label     = \"FACT\"\n+field_labels = { scale = \"FACT\" }\n src       = \"a9l-tables-and-idle.md:54 ...\"\n+evidence  = [\n+  { kind = \"probe\", src = \"probe on openeec-a9l (A9L.bin)\", label = \"FACT\", log = \"evidence/table-spark_base-1.jsonl\", result = \"probe: ram.saftot 37.25 -> 38.25 (1)\", expect = \"probe: ram.saftot 37.25 -> 38.25 (1)\" },\n+]\n \n"}
+{"cmd":"reverify","entries":["table.spark_base"]}
+{"ok":true,"cmd":"reverify","ledger":".../GUFB/ledger.toml","member":"openeec-a9l","checks":2,"logs_replayed":1,"passed":true,"failed":[],"all":[{"entry":"table.spark_base","check":"inside","ok":true,"detail":"0x9574..0x95C3"},{"entry":"table.spark_base","check":"expect","ok":true,"detail":"evidence/table-spark_base-1.jsonl: probe: ram.saftot 37.25 -> 38.25 (1)"}]}
+```
+
+The probe ran after a warm start held at 2500 RPM and 20 % throttle (the `engine` and `run` requests before it are in the log the evidence keeps).
 ### readings
 
 Also accepted as `a9l_readings` (its earlier name); the response echoes the name sent.

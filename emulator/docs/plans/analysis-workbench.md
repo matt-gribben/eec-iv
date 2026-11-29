@@ -108,8 +108,7 @@ On `main`:
   - **Read heat** is counted by the tap (`Tap::heat`, one `u32` per location of the tap's 1 MB
     space on an 8065, 64 K on an 8061), lent to the tap for each run and kept by the session
     between runs, outside machine state: a snapshot does not carry it, a load zeroes it, and
-    `track_reads` off drops it. Census heat (the branch's `census heat: true`) is not ported:
-    `census` is LW1's, not yet on `main`. The proofs use a routine instead: after A9L's city
+    `track_reads` off drops it. Census heat came with LW1 (below). The proofs use a routine: after A9L's city
     drive 2,790 ROM bytes were read (8.8 M reads), 1,484 in ledger entries and 965 in 133 runs
     no entry defines, every one of them on a data line of SAD's listing (517 `struct`, 346
     `word`, 91 `byte`, 10 `??`, 1 bare: 0x9AA9, the high byte of a word SAD typed as a byte),
@@ -151,6 +150,75 @@ On `main`:
     conditional breakpoint is unchanged within the noise: its condition is evaluated each time
     the PC reaches it, as before. What a watchpoint still costs is the tap's per-instruction PC
     and per-write writer store, which the last-writer record needs.
+
+- **LW1 and LW2 ported 2026-11-29.** Covers `src/census.rs` and the session's `census`,
+  `probe`, `sweep` and `axis` (`src/session/workbench.rs`); `src/ledger_edit.rs` (the in-place
+  writer), `src/draft.rs` (the draft, its label rules, `reverify`'s image checks) and the
+  session's draft commands `draft_open`, `draft`, `define`, `define_lookup`, `set_label`,
+  `attach_evidence`, `drop_entry`, `draft_diff`, `draft_write`, `draft_discard` and `reverify`
+  (`src/session/authoring.rs`); their eec-bench requests (`reverify` with `ledgers` and
+  `ledger_write`); the UI's Authoring window (View > Authoring); and the proofs in
+  `tests/census_t4j1.rs`, `tests/census_ruth.rs`, `tests/probes_a9l.rs`,
+  `tests/ledger_draft.rs` and `bench/tests/ledger_lw2.rs`. HX3's live text editor and preview
+  (`draft_text`, `draft_preview`) are not part of this port.
+  - **8065.** Lookups, stubs and call sites are program-database locations: a census row reads
+    `1:0x2182`, a stub `8:0x26AA`, a call site `0:0x9A4E`. The cursor records a return address
+    without its bank, so it is matched to a lookup call in any bank (`census::call_for_return`).
+    The bench conditions drive raw A/D inputs, which an 8065 reads through its external
+    converter, so on an 8065 `census` asks for `plant: "engine"`. A draft writes addresses as the
+    ledger spells them (`1:0x2182`); `define_lookup` takes `bank:addr` and refuses a bank the run
+    did not read it in; `reverify` reads a reference in its bank. `axis` checks the bank, but on
+    RUTH it finds no normaliser yet (below).
+  - **RUTH's lookup entries push the PSW before the hook** (`pushp`, 8:26AA, 8:2802), so the
+    caller's return address is under the top of the stack. FACT (listing 8:26AA-8:26BB, 8:2802;
+    run: the census's raw returns were PSW words such as 0xE010, inside code at 8:E010). The
+    table cursor now also keeps the two stack words under the top (`deeper_callers`), and the
+    census takes one when it is a lookup call's return address. With that RUTH's census verifies
+    the inline base-word rule on bank-8 stubs and decodes 67 gated lookups (it found none
+    before).
+  - **Census heat** (the branch's `heat: true`): each condition counts its data reads, and the
+    sum is added to the session's read heat, so the Hex window's heat shows what the conditions
+    read. RUTH at idle and part load: 9,849 bytes read.
+  - **Files.** A draft reads and writes only the ledger file it was opened on (the image's
+    ledger, the strategy ledger an extends ledger names, or a file the user names) and evidence
+    logs in `evidence/` beside it. There are no built-in ledgers or repository paths: a
+    measured evidence log is named relative to the ledger's folder, and a relative `log` an
+    older ledger names relative to a folder above it (GUFB's `research/05-hardware-io/...`) is
+    found in the nearest folder above that has it. Evidence gains `expect` (ledger-format §4.4).
+    Two of GUFB's evidence logs (p23, p24) loaded A9L.bin from where `roms/MOVED.tsv` moved it;
+    their load lines now name `GUFB/roms/A9L.bin` (same SHA-256).
+  - **`reverify`** reads the reference member's own bytes (a session's machine carries RUTH's
+    PATS route patches, which made `scalar.pats_enable` differ) and replays logs in sessions
+    matched to the ledger being checked. Passes: T4J1 134 checks (97 references), VET1 99 (56),
+    RUTH 646 (529), GUFB 247 with its 28 logs replayed.
+  - **The Authoring window** drives the session's draft (`Machine::authoring_command`), the same
+    commands eec-bench sends; the window keeps no draft of its own. A census runs on another
+    thread in a copy of the image and its edits (`Session::census_copy`); on an 8065 only the
+    engine conditions; with Heat its reads go to the session's read heat. Show in Hex selects a
+    lookup's address in the Hex window.
+  - **Proofs.** T4J1's census reproduces the hand census (142 read, all 78 hand-scanned gated
+    lookups). A9L on bench and engine names 116 of GUFB's 123 tables and curves (the branch:
+    117); with the research's two calibration edits, 4 more. On A9L a spark cell is 1/4 °, an
+    open-loop λ cell 1/128, and `spark_base`'s axes are the ledger's. RUTH: 266 lookups read at
+    idle and part load, all in bank 1 and all named by its ledger. Every entry of the GUFB,
+    T4J1, VET1 and RUTH ledgers dropped and defined again gives the file byte for byte (GUFB 292
+    entries, T4J1 260, VET1 264, RUTH 855). On RUTH `function.f_2182` dropped from a temp copy
+    and defined from the run comes back as `1:0x2182` with the ledger's reference pairs and call
+    site 0:0x9A4E, is written and reads back in bank 1.
+  - **Open.**
+    - The purge curve (`function.purge_duty_am`) is no longer read in `engine-purge`. GUFB
+      purges only below 230 °F (FACT, `function.purge_timer`'s note, A9L_lst.txt). On the
+      engine simulator held at 2500 rpm and 25 % with no road speed, ECT passes 230 °F before
+      the 165 s delay ends and is 254 °F at 276 s, and Cprgtmr (0x14A) stays 0. Whether the
+      held engine's cooling with no road air is right is a plant trace. The census test lists
+      the curve as open.
+    - `axis` and `lookup_details` on RUTH: details reads the call sites from the top of the
+      stack (PSW words on RUTH) and decodes them in the current bank, so `axis` finds no
+      normaliser there and `define_lookup` takes its call sites from the census's matching
+      instead.
+    - RUTH's stubs 8:26BA and 8:271D are not used by the census's rules: one or two
+      mismatches each. INFERENCE: a return address matched in the wrong bank, since several
+      banks share an address. A bank for the return would settle it.
 
 The "as built" sections below for the other phases describe the branch. They are not on `main`
 until ported.

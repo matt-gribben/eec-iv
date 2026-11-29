@@ -82,7 +82,9 @@ Everything below is on `main`, except where marked.
   ported 2026-11-29** (the debugger in the core, banked on an 8065, the UI on it); **HX1 and
   HX2 ported 2026-11-29** (region map, inspector, notes, read heat, data information, find and
   the image's checksum, banked; the Hex window; the UI's watchpoints, step over and step out; a
-  faster tap); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
+  faster tap); **LW1 and LW2 ported 2026-11-29** (the lookup census with heat, probes, sweeps
+  and axes; the ledger draft written in place, `reverify`, the Authoring window; banked on an
+  8065, proved on A9L, T4J1 and RUTH); CMP1 (the two-image compare) not yet, the rest open. The key walk's call sandbox now also runs with memory expansion on and the start-up's
   data bank (it had measured a `rombank n; call` in bank 8). The 8065 keys moved to scheme 4 and
   every 8065 ledger was re-keyed, 2026-11-29 (`strategy-identity.md` §7.1).
 - **Explicit state machines X1-X8** (`explicit-state.md`), **AGENTS.md** and
