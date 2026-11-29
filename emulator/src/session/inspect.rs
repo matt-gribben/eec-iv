@@ -372,7 +372,7 @@ impl Session {
 
     /// The program database of the loaded image (`crate::program`), built on first use from the
     /// image as loaded (its bank layout included): calibration edits do not change it.
-    pub(super) fn program(&self) -> Result<&Program, String> {
+    pub fn program(&self) -> Result<&Program, String> {
         let img = self.img();
         img.program
             .get_or_init(|| {

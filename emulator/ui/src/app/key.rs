@@ -89,6 +89,37 @@ impl EecApp {
         }
     }
 
+    /// Opens the Hex window (the image as hex by region, with the inspector, watchpoints, the
+    /// ledger tree, bookmarks, data and find), or brings it to the front.
+    pub(crate) fn open_hex(&mut self, cx: &mut Context<Self>) {
+        if !self.machine.has_rom() {
+            return;
+        }
+        if let Some(h) = self.hex
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1180.), px(760.)), cx))),
+                window_min_size: Some(size(px(860.), px(520.))),
+                titlebar: Some(TitlebarOptions { title: Some("Hex".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::hex_window::HexWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.hex = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Hex: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
     /// Opens the Instruments window (dashboard, tables, curves), or brings it to the front.
     pub(crate) fn open_instruments(&mut self, cx: &mut Context<Self>) {
         // Cmd-I does nothing while Instruments is disabled.

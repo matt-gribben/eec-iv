@@ -1,7 +1,7 @@
 //! Toolbar (ROM, run control, speed, Instruments, the ROM chip) and the status bar at the bottom
 //! edge.
 
-use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce};
+use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce, StepOut, StepOver};
 use crate::glossary;
 use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, MilLamp, Plant};
@@ -128,6 +128,32 @@ impl EecApp {
                         refocus(this, window, cx);
                     })), false),
                 theme::tip_action(glossary::text("tb.Step"), Box::new(StepOnce)),
+            ))
+            .child(theme::tipped(
+                "step-over-tip",
+                theme::button(Button::new("step-over")
+                    .xsmall()
+                    .label("Over")
+                    .tab_stop(false)
+                    .disabled(!self.machine.enabled(Command::Step))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.step_goal(false);
+                        refocus(this, window, cx);
+                    })), false),
+                theme::tip_action(glossary::text("tb.Step over"), Box::new(StepOver)),
+            ))
+            .child(theme::tipped(
+                "step-out-tip",
+                theme::button(Button::new("step-out")
+                    .xsmall()
+                    .label("Out")
+                    .tab_stop(false)
+                    .disabled(!self.machine.enabled(Command::Step))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.step_goal(true);
+                        refocus(this, window, cx);
+                    })), false),
+                theme::tip_action(glossary::text("tb.Step out"), Box::new(StepOut)),
             ))
             .child(theme::tipped(
                 "reset-tip",

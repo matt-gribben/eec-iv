@@ -62,6 +62,9 @@ struct Loaded {
 /// machine, its plant, inputs, outputs, STO record, key and power, phase history and routine
 /// clock), plus what only a window has: breakpoints, the stop conditions, the trace, the lamps,
 /// the user's controls and the command log with each command's origin.
+/// The machine time a step over or step out may take before it gives up (stopped nowhere).
+pub const GOAL_SECONDS: f64 = 2.0;
+
 pub struct Machine {
     /// The session the machine runs in: the same stepping loop, routine host, plant and STO
     /// record as eec-bench ([`Session::advance_with`], [`Session::poll_routine`]).
@@ -498,8 +501,8 @@ impl Machine {
         self.session.restarts()
     }
 
-    /// The session the window drives.
-    #[cfg(test)]
+    /// The session the window drives, read-only (the Hex window reads its region map, notes,
+    /// debugger and read heat; changes go through [`Machine::debug_command`]).
     pub fn session(&self) -> &Session {
         &self.session
     }
@@ -1247,6 +1250,46 @@ impl Machine {
             self.session.debugger_mut().begin_step(at);
         }
         self.run_inner(u64::MAX, 1, || false, true)
+    }
+
+    /// Step over: a call at the PC runs until it returns (the session's [`Session::step_over_goal`]),
+    /// any other instruction is one step. At most [`GOAL_SECONDS`] of machine time.
+    pub fn step_over(&mut self) -> RunOutcome {
+        match self.session.step_over_goal() {
+            Some(goal) => self.run_goal(goal),
+            None => self.step(),
+        }
+    }
+
+    /// Step out: runs until the routine at the PC returns to its caller. At most
+    /// [`GOAL_SECONDS`] of machine time.
+    pub fn step_out(&mut self) -> RunOutcome {
+        match self.session.step_out_goal() {
+            Some(goal) => self.run_goal(goal),
+            None => RunOutcome::default(),
+        }
+    }
+
+    /// Runs from the PC (the instruction there runs even on a breakpoint) toward `goal`.
+    fn run_goal(&mut self, goal: eec_emu::debug::Goal) -> RunOutcome {
+        if self.has_rom() && !self.power().module_on() {
+            return RunOutcome { stop: Some(StopReason::Unpowered), ..RunOutcome::default() };
+        }
+        self.mark_baseline();
+        let Some((at, per_s)) = self.cpu().map(|c| (eec_emu::debug::code_at(c), c.states_per_second())) else { return RunOutcome::default() };
+        self.session.debugger_mut().begin_step(at);
+        self.session.debugger_mut().set_goal(goal);
+        self.run_inner((GOAL_SECONDS * per_s as f64) as u64, u64::MAX, || false, true)
+    }
+
+    /// Runs a debugger or notes command through the session (watchpoints, read heat, bookmarks,
+    /// notes): the commands that leave the machine's state as it is.
+    pub fn debug_command(&mut self, cmd: SessionCommand) -> Result<eec_emu::session::Value, String> {
+        debug_assert!(matches!(
+            cmd,
+            SessionCommand::Watch { .. } | SessionCommand::Unwatch { .. } | SessionCommand::TrackReads { .. } | SessionCommand::Bookmark { .. } | SessionCommand::Unbookmark { .. } | SessionCommand::Notes { .. }
+        ));
+        self.session.execute(cmd)
     }
 
     /// Runs until `max_states` machine states or `max_instructions` have executed, a stop

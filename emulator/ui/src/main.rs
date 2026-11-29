@@ -27,6 +27,8 @@ mod engine_bay;
 mod scan_tool;
 mod gauge;
 mod glossary;
+mod hex_window;
+mod hexmodel;
 mod instruments;
 mod hsi_inputs;
 mod key_switch;

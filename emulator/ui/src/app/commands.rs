@@ -203,6 +203,21 @@ impl EecApp {
         self.show_pc(true);
     }
 
+    /// Step over (`out` false: a call at the PC runs until it returns) or step out (`out`: the
+    /// routine at the PC runs until it returns to its caller).
+    pub(crate) fn step_goal(&mut self, out: bool) {
+        if !self.machine.enabled(Command::Step) {
+            return;
+        }
+        self.run = RunState::Paused;
+        self.lamps_from_now();
+        let out = if out { self.machine.step_out() } else { self.machine.step_over() };
+        if let Some(r) = out.stop {
+            self.stopped(r);
+        }
+        self.show_pc(true);
+    }
+
     pub(crate) fn reset(&mut self) {
         // Cmd-R does nothing while Reset is disabled.
         if !self.machine.enabled(Command::Reset) {
