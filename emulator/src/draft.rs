@@ -34,6 +34,9 @@ pub const FACT_EVIDENCE: [&str; 7] = ["rom", "listing", "static", "lookup", "pro
 /// The entry kinds the draft writes (Form A sections with an id).
 pub const ENTRY_KINDS: [&str; 8] = ["axis", "table", "function", "scalar", "flag", "ram", "relation", "members"];
 
+/// An entry's fields as `define` takes them: each key with its value, `None` removing it.
+pub type EntryFields = Vec<(String, Option<T>)>;
+
 /// The folder evidence logs go in, beside the ledger file.
 pub const EVIDENCE_DIR: &str = "evidence";
 
@@ -515,7 +518,7 @@ impl Draft {
 /// address and the layout the record gives (labelled FACT by its `lookup` evidence), everything
 /// else left for the author; a table's two axes are entries with no values yet. `calls` are the
 /// call sites the run returned to, as the program database spells them (`8:0xC71C` on an 8065).
-pub fn lookup_entries(d: &Details, id: &str, calls: &[String]) -> Vec<(String, Vec<(String, Option<T>)>)> {
+pub fn lookup_entries(d: &Details, id: &str, calls: &[String]) -> Vec<(String, EntryFields)> {
     let s = |x: &str| Some(T::Str(x.to_string()));
     let at = Addr { bank: d.bank, addr: d.addr };
     let calls = if calls.is_empty() { "none recorded".to_string() } else { calls.join(" ") };

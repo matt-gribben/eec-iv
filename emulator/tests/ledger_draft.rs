@@ -13,6 +13,7 @@
 //! The drafts read the repository's ledgers; every write goes to a temp copy.
 mod common;
 
+use eec_emu::addr::Addr;
 use eec_emu::draft::{entry_path, Draft};
 use eec_emu::session::{Command, Session, Value};
 use eec_emu::toml::Value as T;
@@ -192,56 +193,58 @@ fn reverify_reads_an_8065_reference_in_its_bank() {
 #[test]
 fn a_ruth_lookup_is_defined_with_its_banks() {
     let Some(rom) = common::required("ATAFF/roms/RUTH.bin") else { return };
-    // The ledger in a temp folder: the draft writes there, never into the repository.
+    // RUTH's strategy folder copied to a temp folder: every write goes there.
     let tmp = TempDir::new("ruth");
-    let file = tmp.0.join("ledger.toml");
+    let dir = tmp.0.join("ATAFF");
+    std::fs::create_dir_all(dir.join("roms")).unwrap();
+    let file = dir.join("ledger.toml");
     std::fs::copy(ledger("ATAFF"), &file).unwrap();
-    std::fs::copy(common::corpus().join("ATAFF/code.sig"), tmp.0.join("code.sig")).unwrap();
-    // RUTH on its engine at idle and part load: the library's ledger plays the vehicle.
-    let mut s = common::session();
-    s.execute(Command::Load { path: "RUTH.bin".into(), image: rom, layout: None }).unwrap();
-    s.execute(Command::Census { wiring: Default::default(), conditions: vec!["engine-idle".into()], plant: eec_emu::census::CensusPlant::Engine, heat: false }).unwrap();
+    std::fs::copy(common::corpus().join("ATAFF/code.sig"), dir.join("code.sig")).unwrap();
+    std::fs::write(dir.join("roms/RUTH.bin"), &rom).unwrap();
+    // The copy without its entry for the adaptive fuel column curve (1:0x2182), written by the
+    // draft; the curve's own entry is kept to compare.
+    let mut d = Draft::open_file(&file).unwrap();
+    let own = d.entry("function.f_2182").unwrap();
+    d.drop_entry("function.f_2182").unwrap();
+    d.write(None).unwrap();
+    // RUTH on its engine at part load, matched against the copy.
+    let reg = eec_emu::ledger::Registry::load_dir(&tmp.0).unwrap_or_else(|e| panic!("{}", e.iter().map(|r| r.to_string()).collect::<String>()));
+    let mut s = Session::with_registry(reg);
+    s.execute(Command::Load { path: dir.join("roms/RUTH.bin").display().to_string(), image: rom, layout: None }).unwrap();
     s.execute(Command::Plant(eec_emu::session::PlantKind::Engine)).unwrap();
     s.execute(Command::Engine(eec_emu::session::EngineSettings { mode: Some(eec_emu::engine::EngineMode::Crank), temperature: Some(85.0), ..Default::default() })).unwrap();
     s.execute(Command::Run(eec_emu::session::RunLength::Seconds(6.0))).unwrap();
-    // The verified ledger defines it, so it is refused from the run.
-    s.execute(Command::DraftOpen { path: Some(file.display().to_string()) }).unwrap();
-    let at: eec_emu::addr::Addr = eec_emu::addr::Addr::parse("1:0x20C6").unwrap();
-    let e = s.execute(Command::DefineLookup { addr: at, kind: None, id: None }).unwrap_err();
-    assert!(e.contains("1:0x20C6 is already defined in the ledger as function.thermistor"), "{e}");
-    // A wrong bank is refused.
-    let e = s.execute(Command::DefineLookup { addr: eec_emu::addr::Addr::parse("8:0x20C6").unwrap(), kind: None, id: None }).unwrap_err();
+    s.execute(Command::Engine(eec_emu::session::EngineSettings { hold: Some(true), rpm: Some(2500.0), throttle: Some(25.0), ..Default::default() })).unwrap();
+    s.execute(Command::Run(eec_emu::session::RunLength::Seconds(3.0))).unwrap();
+    s.execute(Command::DraftOpen { path: None }).unwrap();
+    // A wrong bank is refused, and a curve the ledger defines.
+    let e = s.execute(Command::DefineLookup { addr: Addr::parse("8:0x2182").unwrap(), kind: None, id: None }).unwrap_err();
     assert!(e.contains("in bank 1, not bank 8"), "{e}");
-    s.execute(Command::DraftDiscard).unwrap();
-    // The run's lookup record as the draft writes it: its entries for a curve the image reads.
-    let det = s.lookup_details(0x20C6, None).unwrap();
-    let calls = vec!["8:0xC71C".to_string()];
-    let es = eec_emu::draft::lookup_entries(&det, "f_20c6", &calls);
-    let (name, keys) = &es[0];
-    assert_eq!(name, "function.f_20c6");
-    let get = |k: &str| keys.iter().find(|(n, _)| n == k).and_then(|(_, v)| v.clone());
-    assert_eq!(get("addr").and_then(|v| v.as_str().map(str::to_string)).as_deref(), Some("1:0x20C6"));
-    assert!(get("src").and_then(|v| v.as_str().map(str::to_string)).unwrap().contains("called from 8:0xC71C"));
-    // Defined in a draft of the temp copy without the ledger's own entry, and written: the file
-    // loads, with the curve in bank 1 and the image's pairs as its reference.
-    let mut d = Draft::open_file(&file).unwrap();
-    d.drop_entry("function.thermistor").map(|_| ()).or_else(|_| d.define("function.thermistor", vec![("addr".into(), Some(T::Str("1:0x20C6".into())))], false)).unwrap();
-    let mut d = Draft::open_file(&file).unwrap();
-    d.define("function.f_20c6_copy", keys.clone(), true).unwrap();
-    let missing = d.problems();
-    assert!(missing.iter().all(|(_, r)| r.starts_with("missing")), "{missing:?}");
-    let s_ = |x: &str| Some(T::Str(x.into()));
-    d.define("function.f_20c6_copy", vec![("name".into(), s_("Copy of the thermistor curve")), ("group".into(), s_("sensor")), ("x_scale".into(), Some(T::Int(1))), ("y_scale".into(), Some(T::Int(1))), ("x_unit".into(), s_("")), ("y_unit".into(), s_(""))], false).unwrap_or_else(|e| panic!("{e}"));
-    let left = d.problems();
-    if left.is_empty() {
-        let written = d.write(None).unwrap();
-        assert_eq!(written, vec![file.display().to_string()]);
-        let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains("[function.f_20c6_copy]\naddr"), "{text}");
-        let l = eec_emu::ledger::StrategyLedger::parse(&text, &file.display().to_string(), &std::fs::read(tmp.0.join("code.sig")).unwrap()).unwrap();
-        let f = l.functions.iter().find(|f| f.id == "f_20c6_copy").unwrap();
-        assert_eq!((f.def.bank, f.def.addr), (Some(1), 0x20C6));
-    } else {
-        panic!("the curve does not load: {left:?}");
-    }
+    let e = s.execute(Command::DefineLookup { addr: Addr::parse("1:0x20C6").unwrap(), kind: None, id: None }).unwrap_err();
+    assert!(e.contains("1:0x20C6 is already defined in the ledger as function.thermistor"), "{e}");
+    // Defined from the run: the banked address, the image's pairs, the banked call site.
+    let st = s.execute(Command::DefineLookup { addr: Addr::parse("1:0x2182").unwrap(), kind: None, id: None }).unwrap();
+    assert_eq!(st.get("entry").and_then(Value::as_str), Some("function.f_2182"));
+    let new = s.draft().unwrap().entry("function.f_2182").unwrap();
+    let get = |keys: &[(String, T)], k: &str| keys.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+    assert_eq!(get(&new, "addr"), Some(T::Str("1:0x2182".into())));
+    assert_eq!(get(&new, "reference"), get(&own, "reference"), "the run's pairs are the ledger's");
+    let src = get(&new, "src").and_then(|v| v.as_str().map(str::to_string)).unwrap();
+    eprintln!("{src}");
+    assert!(src.contains("called from 0:0x9A4E"), "{src}");
+    // The author's keys from the original entry fill in the rest; the draft then loads and is
+    // written, and the curve reads back in bank 1.
+    let rest: Vec<(String, Option<T>)> = own.iter().filter(|(k, _)| get(&new, k).is_none()).map(|(k, v)| (k.clone(), Some(v.clone()))).collect();
+    s.execute(Command::Define { entry: "function.f_2182".into(), fields: rest.iter().map(|(k, v)| (k.clone(), eec_emu::draft::value_of(v.as_ref().unwrap()))).collect(), replace: false }).unwrap();
+    let st = s.execute(Command::Draft { entry: None }).unwrap();
+    assert_eq!(st.get("valid"), Some(&Value::Bool(true)), "{st:?}");
+    s.execute(Command::DraftWrite { path: None }).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let l = eec_emu::ledger::StrategyLedger::parse(&text, &file.display().to_string(), &std::fs::read(dir.join("code.sig")).unwrap()).unwrap();
+    let f = l.functions.iter().find(|f| f.id == "f_2182").unwrap();
+    assert_eq!((f.def.bank, f.def.addr), (Some(1), 0x2182));
+    // reverify of the written copy: its references hold in their banks.
+    let no_logs = |_: &mut Session, _: &str, _: &Path| -> Result<(String, Value), String> { unreachable!("logs off") };
+    let r = s.reverify(Some(&file.display().to_string()), false, &["function.f_2182".to_string()], &no_logs).unwrap();
+    assert_eq!(r.get("passed"), Some(&Value::Bool(true)), "{r:?}");
 }

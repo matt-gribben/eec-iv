@@ -11,6 +11,13 @@ use super::*;
 use crate::draft::{self, Draft};
 use crate::program::Loc;
 
+/// How `reverify` replays an evidence log: runs its request lines in a fresh session (`&Path`
+/// is the log's folder) and gives the last response's command and value, or the first error.
+pub type Replay = dyn Fn(&mut Session, &str, &Path) -> Result<(String, Value), String> + Sync;
+
+/// A replayed log's outcome, per job.
+type Replayed = Option<Result<(String, Value), String>>;
+
 /// No draft is open.
 pub(super) const NO_DRAFT: &str = "no draft is open (draft_open first)";
 
@@ -207,7 +214,7 @@ impl Session {
     /// at `path`, else the open draft (whose logs not yet written are replayed from it), else
     /// the loaded image's. The reference member's image is read from beside the ledger file (its
     /// `image` path). `only` limits the checks to those entries (`kind.id`); empty checks all.
-    pub fn reverify(&self, path: Option<&str>, logs: bool, only: &[String], replay: &(dyn Fn(&mut Session, &str, &Path) -> Result<(String, Value), String> + Sync)) -> Response {
+    pub fn reverify(&self, path: Option<&str>, logs: bool, only: &[String], replay: &Replay) -> Response {
         let owned: StrategyLedger;
         let (l, file): (&StrategyLedger, std::path::PathBuf) = match (path, &self.draft) {
             (Some(p), _) => {
@@ -233,9 +240,12 @@ impl Session {
             s.execute(Command::Load { path: rom.display().to_string(), image: bytes.clone(), layout: m.layout.clone() })?;
             Ok(s)
         };
-        let base = fresh()?;
+        // The image's own bytes, as the file has them (a session's machine may carry the PATS
+        // route's patches).
+        let mut bus = crate::bus::Bus::new();
+        bus.load_rom_with_layout(&bytes, m.layout.as_ref()).map_err(|e| format!("reverify: {}: {e}", rom.display()))?;
         let wanted = |e: &str| only.is_empty() || only.iter().any(|o| o == e);
-        let mut checks = draft::image_checks(l, &bytes, &base.st().cpu.bus, base.img().first);
+        let mut checks = draft::image_checks(l, &bytes, &bus, bus.rom_start);
         checks.retain(|c| wanted(&c.entry) || (c.entry.starts_with("members.") && only.is_empty()));
         // Each log once (several entries can cite one), replayed in parallel in fresh sessions.
         let resolve = |p: &str| draft::resolve_log(&file, p);
@@ -272,7 +282,7 @@ impl Session {
         }
         let logs_run = jobs.len();
         let next = std::sync::atomic::AtomicUsize::new(0);
-        let results: std::sync::Mutex<Vec<Option<Result<(String, Value), String>>>> = std::sync::Mutex::new(vec![None; jobs.len()]);
+        let results: std::sync::Mutex<Vec<Replayed>> = std::sync::Mutex::new(vec![None; jobs.len()]);
         let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(jobs.len().max(1));
         std::thread::scope(|sc| {
             for _ in 0..workers {

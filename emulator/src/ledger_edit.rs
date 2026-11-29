@@ -14,6 +14,9 @@
 //!   key changed and changed back does too.
 use crate::toml::{key_text, same_value, statements, value_text, Statement, Value};
 
+/// A section the draft adds: its path and keys.
+type NewSection<'a> = (&'a Vec<String>, &'a Vec<(String, Value)>);
+
 /// The order of sections in a ledger (ledger-format §4, §14), by the first part of the header:
 /// the ledger reader's own list.
 pub const SECTION_ORDER: [&str; 26] = crate::ledger::TOP_SECTIONS;
@@ -264,7 +267,7 @@ impl Edited {
         let d = &self.doc;
         let mut out: Vec<String> = Vec::new();
         let mut blocks = Vec::new();
-        let new: Vec<(&Vec<String>, &Vec<(String, Value)>)> = self
+        let new: Vec<NewSection> = self
             .edits
             .iter()
             .filter(|(p, _)| d.find(p).is_none())
