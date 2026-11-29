@@ -187,7 +187,7 @@ fn for_unit_in(unit: &str, u: UnitSystem) -> Conv {
 
 #[cfg(test)]
 mod tests {
-    use super::{UnitSystem, for_unit_in, mass_gps_in, pressure_inhg_in, speed_mph_in, temp_c_in, temp_f_in, torque_nm_in};
+    use super::{UnitSystem, for_unit_in, line_pressure_kpa_in, mass_gps_in, pressure_inhg_in, speed_mph_in, temp_c_in, temp_f_in, torque_nm_in};
 
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6 * b.abs().max(1.0)
