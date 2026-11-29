@@ -8,8 +8,8 @@ name = "104-pin EEC-V"
 pins = 104
 # EEC-V: a multi-bank 8065.
 applies = [{ cpu = "8065", banks = [2, 3, 4] }]
-layout = { label = "INFERENCE", src = "connector-104.md: the numbers are embossed on the wire side; four rows of 26 (row ends 26, 52, 78, 104, where the coil drivers sit) is not shown by any source" }
-rows = ["1-26", "27-52", "53-78", "79-104"]
+layout = { label = "FACT", src = "research/05-hardware-io/boards/eec-v/c421-contour-1998/c421-connector-view.jpg (Ford EVTM, 1998 Contour 2.5 V6, C421): pin 1 top left, 26 top right, 79 bottom left, 104 bottom right, four rows of 26 split 13 and 13 by the centre bolt; whether the drawing is the mating face or the wire side is not said (UNKNOWN; connector-104.md: the numbers are embossed on the wire side)" }
+rows = ["1-13|14-26", "27-39|40-52", "53-65|66-78", "79-91|92-104"]
 
 # Only the pins every US chart and the BOB chart agree on (connector-104.md section 3, item 5);
 # 76 is a ground on the US charts but the CMP input on BOB, so it is not fixed.

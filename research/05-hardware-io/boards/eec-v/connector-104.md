@@ -86,6 +86,14 @@ Pin functions are FACT from the cited chart. "—" means the chart marks the pin
 
 ## 4. Not covered
 
+**Update 2026-11-29: the Mondeo 2.5 V6.** Ford's own C421 diagrams for the 1998 Contour 2.5 V6
+(the Mondeo's US twin) are in [`c421-contour-1998/`](./c421-contour-1998/README.md). Each C421
+pin the Mondeo 1997 workshop manual names agrees with them (15, 16, 41, 69). Its injectors are on
+70, 96, 20, 95, 93, 94, the set the Scorpio BOB PATS chart gives ([FSL]), not the US injector
+pins. Its coils are on 26, 52, 78, its CKP on 21/22 and its CMP on 85/76. RUTH's map is in
+[`../../ataff-definition/connector-c421.md`](../../ataff-definition/connector-c421.md). The same
+connector view shows the face itself: four rows of 26, each split 13 and 13 by the centre bolt.
+
 - **A European Zetec 104-pin chart.**
   - The locostbuilders pin thread could not be fetched.
   - [PF-I] gives the transponder wiring only.

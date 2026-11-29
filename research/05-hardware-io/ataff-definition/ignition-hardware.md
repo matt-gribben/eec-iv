@@ -43,7 +43,10 @@ Is the receiver a separate EDIS-6 module or a stage inside the module?
 - **CONFLICT, to check:** WM97-EEC puts the gap at 90° BTDC. The paragraph is shared by every
   variant in 303-14 (Zetec-E, Duratec-VE, diesel), so it may be the four-cylinder figure; the
   plant's EDIS-6 uses 60° (`gap_btdc`). The PCM decodes the wheel, so RUTH's code never sees it.
-- **Not found:** a Mondeo 2.5 PCM pinout, a wiring diagram with the coil and crank pins, and board
+- **Found 2026-11-29:** the coil and crank pins, from Ford's 1998 Contour 2.5 V6 ignition diagram
+  (coils 26, 52, 78; CKP 21/22; [connector-c421.md](./connector-c421.md)). It shows the coil pack
+  driven by the PCM directly, which agrees with an ignition stage inside the module.
+- **Not found:** a Mondeo 2.5 PCM pinout of its own, and board
   photos. A 3.0 Duratec EEC-V teardown (steemit, "thegearheadjohn") reports six TO-220 high-current
   ignition driver chips on the board of a coil-on-plug PCM, which shows Ford placed coil drivers
   inside EEC-V PCMs; it is a different PCM.

@@ -259,10 +259,67 @@ fn ruth_dashboard_reads_its_own_ram() {
     near("supply", n("vbat"), st.num("vbat"), 0.2);
     near("MAF kg/h", n("maf") * 0.142574, st.num("airflow_kgh"), 1.0);
     near("spark", n("spark_adv"), st.num("spark_adv"), 1.0);
-    assert!(f("synced") && f("closed_loop") && !f("cranking") && !f("underspeed"), "{d:?}");
+    assert!(f("synced") && f("fuel_in_sync") && f("closed_loop") && !f("cranking") && !f("underspeed"), "{d:?}");
     assert!((0.9..1.1).contains(&n("lambse1")) && n("pw_ms") > 1.0 && (0.05..0.4).contains(&n("load")), "{d:?}");
     assert!((20.0..32.0).contains(&n("bp_inhg")), "{d:?}");
-    assert_eq!((d.get("lugtmr"), d.get("fuel_in_sync")), (Some(&Value::Null), Some(&Value::Null)), "roles RUTH does not map");
+    assert_eq!(d.get("lugtmr"), Some(&Value::Null), "a role RUTH does not map");
+}
+
+/// RUTH full build R4f (research r4-profile.md R4f): the dashboard's `fuel_in_sync` is R72 bit 6,
+/// set by RUTH's injector scheduler on its sequential branch once the cylinder count is in sync
+/// (0:3A21) and cleared on its simultaneous branch and at each loss of sync. A start from the key
+/// on a warm engine, read as a datalogger reads it every 10 ms: clear on every read while the
+/// module's crank flag is set (all six injectors fire together then), set once the crank flag has
+/// cleared and confirmed on a second read, held through a warm idle, and clear after the engine
+/// is stopped.
+#[test]
+fn ruth_fuels_in_sync_once_it_leaves_crank() {
+    let Some(mut s) = ruth() else { return };
+    s.execute(Command::Plant(PlantKind::Engine)).unwrap();
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("ambient 20\nwarmup 1\nengine-temp 88\nwait 1\n".into()), max_seconds: Some(10.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    s.execute(Command::Key { position: eec_emu::power::KeyPosition::Start, hold_s: None, hold: false, release: true, until: false, max_s: Some(10.0) }).unwrap();
+    let flag = |d: &Value, k: &str| d.get(k).and_then(Value::as_bool).unwrap_or_else(|| panic!("{k}: {d:?}"));
+    let (mut crank_reads, mut in_sync_reads, mut t) = (0, 0, 0.0);
+    while in_sync_reads < 2 {
+        s.execute(Command::Run(RunLength::Seconds(0.01))).unwrap();
+        t += 0.01;
+        let d = s.execute(Command::Readings).unwrap();
+        if flag(&d, "cranking") {
+            assert!(!flag(&d, "fuel_in_sync"), "in sync while cranking at {t:.2} s: {d:?}");
+            crank_reads += 1;
+            in_sync_reads = 0;
+        } else if flag(&d, "fuel_in_sync") {
+            in_sync_reads += 1;
+        } else {
+            in_sync_reads = 0;
+        }
+        assert!(t < 5.0, "fuel not in sync 5 s after the key: {d:?}");
+    }
+    assert!(crank_reads >= 10, "the crank was seen ({crank_reads} reads)");
+    for _ in 0..10 {
+        s.execute(Command::Run(RunLength::Seconds(1.0))).unwrap();
+        let d = s.execute(Command::Readings).unwrap();
+        let st = Status::of(&mut s);
+        assert!(!st.stalled() && (600.0..1000.0).contains(&st.num("rpm")), "{:?}", st.0);
+        assert!(flag(&d, "synced") && flag(&d, "fuel_in_sync") && !flag(&d, "cranking"), "warm idle: {d:?}");
+    }
+    let r = s.execute(Command::Routine { source: RoutineSource::Text("stop\n".into()), max_seconds: Some(10.0) }).unwrap();
+    assert_eq!(r.get("status").and_then(Value::as_str), Some("finished"), "{r:?}");
+    // The scheduler runs on PIP events, so with the engine stopped the bit holds until the module
+    // calls the stall (no PIP for 0.8 s, 8:4BE8): it then clears R72 bits 7 and 6 and its speed
+    // word (8:4BF2-8:4BF8). Wait for its speed to read 0, then read the flags.
+    let mut waited = 0;
+    let d = loop {
+        s.execute(Command::Run(RunLength::Seconds(0.1))).unwrap();
+        waited += 1;
+        let d = s.execute(Command::Readings).unwrap();
+        if d.get("rpm").and_then(Value::as_f64) == Some(0.0) {
+            break d;
+        }
+        assert!(waited < 30, "the module did not call the stall in 3 s: {d:?}");
+    };
+    assert!(!flag(&d, "synced") && !flag(&d, "fuel_in_sync"), "after the stall: {d:?}");
 }
 
 /// RUTH full build R4 (r4-profile.md R4e; the chain and the states of r3-closed-loop.md
@@ -549,4 +606,30 @@ fn routines_ruth_koer() {
 #[test]
 fn routines_ruth_scan_codes() {
     routine_on_ruth("scan-codes", 0, &[]);
+}
+
+/// RUTH's connector (research/05-hardware-io/ataff-definition/connector-c421.md): the 104-pin
+/// face takes RUTH's signals on the pins of Ford's C421 chart for the Mondeo's US twin, the
+/// injectors on the European set 70, 96, 20, 95, 93, 94 (not the US 75, 101, ...), the SCP bus on
+/// the pins the Mondeo manual names, and the harness pins with no traced signal; every pin of
+/// the face is a signal, a harness pin or a fixed supply, except those with no circuit in the
+/// chart. The ignition stage's own lines (PIP, SAW, IDM) are on no pin.
+#[test]
+fn ruth_connector_follows_the_c421_chart() {
+    if !common::corpus().is_dir() {
+        return;
+    }
+    let l = common::library().ledgers.iter().find(|l| l.strategy == "ATAFF").expect("RUTH's ledger").clone();
+    let pin_of = |n: &str| l.signals.iter().find(|s| s.name == n).unwrap_or_else(|| panic!("{n}")).connector.as_ref().map(|c| c.pin);
+    let injectors: Vec<Option<u16>> = (1..=6).map(|i| pin_of(&format!("inj{i}"))).collect();
+    assert_eq!(injectors, [70, 96, 20, 95, 93, 94].map(Some));
+    assert_eq!((pin_of("cid"), pin_of("maf"), pin_of("fp"), pin_of("isc")), (Some(85), Some(88), Some(54), Some(83)));
+    assert!(["pip", "saw", "idm", "vpwr"].iter().all(|n| pin_of(n).is_none()), "the stage's lines and the supply sense are on no pin");
+    let scp: Vec<_> = l.harness.iter().filter(|h| [15, 16].contains(&h.pin)).map(|h| h.meta.label).collect();
+    assert_eq!(scp, [eec_emu::defs::Label::Fact; 2], "SCP is named by the Mondeo manual");
+    let face = eec_emu::connector::faces_near(&[std::path::Path::new(env!("CARGO_MANIFEST_DIR"))]).faces.into_iter().find(|f| f.id == "eec-v-104").expect("the 104-pin face");
+    let used = |p: u16| l.signals.iter().any(|s| s.connector.as_ref().is_some_and(|c| c.pin == p)) || l.harness.iter().any(|h| h.pin == p) || face.fixed_at(p).is_some();
+    let empty: Vec<u16> = (1..=104).filter(|&p| !used(p)).collect();
+    let chart_empty = [3, 4, 5, 6, 7, 9, 10, 11, 14, 17, 18, 23, 28, 30, 32, 33, 34, 43, 46, 49, 50, 53, 59, 63, 66, 68, 72, 82, 98, 104];
+    assert_eq!(empty, chart_empty, "the pins with no circuit in the C421 connector view");
 }

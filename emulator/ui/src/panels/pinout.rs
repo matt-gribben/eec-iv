@@ -1,9 +1,11 @@
 //! The Pinout tab (EEC-V build plan V4h, D16): the module's connector as you would probe it. The
 //! face (rows of pins, the supplies and grounds every chart agrees on) is the definitions file's
 //! (`definitions/connectors/`, chosen by the processor and the bank count); which pin carries which
-//! of the strategy's signals is its ledger's (`[signals] <id>.connector`); each pin's state is the
-//! machine's now. Signals the ledger places on no pin are listed under the face, so a strategy with
-//! no connector data still shows every pin it uses. Read-only: inputs are driven from Inputs.
+//! of the strategy's signals is its ledger's (`[signals] <id>.connector`), and what the harness
+//! carries on a pin with no traced signal is its ledger's too (`[connector]`: a return, a bus, a
+//! coil the module's own ignition stage drives); each pin's state is the machine's now. Signals
+//! the ledger places on no pin are listed under the face, so a strategy with no connector data
+//! still shows every pin it uses. Read-only: inputs are driven from Inputs.
 
 use crate::app::EecApp;
 use crate::glossary;
@@ -11,7 +13,7 @@ use crate::machine::Machine;
 use crate::theme;
 use eec_emu::connector::{Face, FaceSet, face_for, faces_near};
 use eec_emu::cpu::CpuKind;
-use eec_emu::ledger::{Pin, Signal};
+use eec_emu::ledger::{HarnessPin, Pin, Signal};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::*;
@@ -49,6 +51,9 @@ pub enum Cell {
     /// One of the strategy's signals: its name and resource (`hso:0`), whether it is active, its
     /// state as text, and the connector pin's own label and source.
     Signal { pin: u16, name: String, resource: String, on: bool, state: String, pin_label: String, pin_src: String },
+    /// A pin the harness uses with no traced signal of the module behind it (`[connector]`):
+    /// what it carries, and the label and source of that.
+    Harness { pin: u16, function: String, label: String, src: String },
     /// No signal known on the pin.
     Unmapped { pin: u16 },
 }
@@ -67,8 +72,9 @@ fn name_of(s: &Signal) -> String {
     s.display.clone().unwrap_or_else(|| s.name.clone())
 }
 
-/// The face filled in from `signals`, each signal's state from `state`.
-pub fn model(face: &Face, signals: &[Signal], state: &dyn Fn(Pin) -> (bool, String)) -> PinoutModel {
+/// The face filled in from `signals` and the harness pins `harness`, each signal's state from
+/// `state`. A signal's pin wins over a harness pin, and either over the face's fixed pin.
+pub fn model(face: &Face, signals: &[Signal], harness: &[HarnessPin], state: &dyn Fn(Pin) -> (bool, String)) -> PinoutModel {
     let on_face = |s: &&Signal| s.connector.as_ref().is_some_and(|c| (1..=face.pins).contains(&c.pin));
     let on_pin = |pin: u16| signals.iter().find(|s| s.connector.as_ref().is_some_and(|c| c.pin == pin));
     let rows = face
@@ -78,14 +84,15 @@ pub fn model(face: &Face, signals: &[Signal], state: &dyn Fn(Pin) -> (bool, Stri
             row.iter()
                 .map(|c| match *c {
                     None => Cell::Gap,
-                    Some(pin) => match (on_pin(pin), face.fixed_at(pin)) {
-                        (Some(s), _) => {
+                    Some(pin) => match (on_pin(pin), harness.iter().find(|h| h.pin == pin), face.fixed_at(pin)) {
+                        (None, Some(h), _) => Cell::Harness { pin, function: h.function.clone(), label: h.meta.label.as_str().to_string(), src: h.meta.src.clone().unwrap_or_default() },
+                        (Some(s), _, _) => {
                             let (on, st) = state(s.pin);
                             let c = s.connector.as_ref().expect("on a pin");
                             Cell::Signal { pin, name: name_of(s), resource: s.pin.to_string(), on, state: st, pin_label: c.label.as_str().to_string(), pin_src: c.src.clone() }
                         }
-                        (None, Some(f)) => Cell::Fixed { pin, kind: f.kind.clone() },
-                        (None, None) => Cell::Unmapped { pin },
+                        (None, None, Some(f)) => Cell::Fixed { pin, kind: f.kind.clone() },
+                        (None, None, None) => Cell::Unmapped { pin },
                     },
                 })
                 .collect()
@@ -127,7 +134,8 @@ impl EecApp {
         };
         let m = &self.machine;
         let signals: &[Signal] = m.ledger.as_deref().map_or(&[], |l| &l.signals);
-        let model = model(&face, signals, &|pin| pin_state(m, pin));
+        let harness: &[HarnessPin] = m.ledger.as_deref().map_or(&[], |l| &l.harness);
+        let model = model(&face, signals, harness, &|pin| pin_state(m, pin));
         let cell = |c: &Cell, i: usize, j: usize| -> AnyElement {
             let base = div().id(("pin", i * 1000 + j)).w(px(CELL_W)).h(px(CELL_H)).flex_none().flex().items_center().justify_center().rounded(px(t.r_sm)).border_1().font_family(t.mono).text_size(px(t.t_note));
             match c {
@@ -137,6 +145,10 @@ impl EecApp {
                     let about = format!("{name} ({resource}), pin {pin}: {state}\nPin {pin_label}: {pin_src}");
                     let d = base.border_color(t.c.accent).child(pin.to_string()).tooltip(theme::tip(about));
                     if *on { d.bg(t.c.fill(theme::Role::Ok)).text_color(t.c.on_status) } else { d.text_color(t.c.text) }.into_any_element()
+                }
+                Cell::Harness { pin, function, label, src } => {
+                    let about = format!("{function}, pin {pin}\nNo ECU signal traced to this pin\nPin {label}: {src}");
+                    base.border_color(t.c.border_strong).border_dashed().text_color(t.c.muted).child(pin.to_string()).tooltip(theme::tip(glossary::with("conn.harness", &about))).into_any_element()
                 }
                 Cell::Unmapped { pin } => base.border_color(t.c.border).text_color(t.c.faint).child(pin.to_string()).tooltip(theme::tip(glossary::with("conn.unmapped", &format!("Pin {pin}")))).into_any_element(),
             }
@@ -195,7 +207,7 @@ mod tests {
         let l = crate::test_library::library().ledgers.iter().find(|l| l.strategy == "CDAN4-1ade4466").expect("FTE1's ledger").clone();
         let off = |_: Pin| (false, String::new());
         let pin_of = |c: &Cell| match c {
-            Cell::Signal { pin, .. } | Cell::Fixed { pin, .. } | Cell::Unmapped { pin } => Some(*pin),
+            Cell::Signal { pin, .. } | Cell::Fixed { pin, .. } | Cell::Harness { pin, .. } | Cell::Unmapped { pin } => Some(*pin),
             Cell::Gap => None,
         };
         let at = |m: &PinoutModel, pin: u16| m.rows.iter().flatten().find(|c| pin_of(c) == Some(pin)).cloned();
@@ -204,7 +216,7 @@ mod tests {
             other => panic!("pin {pin}: {other:?}"),
         };
         let mut signals = l.signals.clone();
-        let m = model(&face, &signals, &off);
+        let m = model(&face, &signals, &l.harness, &off);
         assert_eq!((name(&m, 75), name(&m, 101)), ("INJ1".to_string(), "INJ2".to_string()));
         assert_eq!(at(&m, 55), Some(Cell::Fixed { pin: 55, kind: "kapwr".into() }));
         assert_eq!(at(&m, 2), Some(Cell::Unmapped { pin: 2 }));
@@ -213,11 +225,37 @@ mod tests {
         let (da, db) = (signals[a].display.clone(), signals[b].display.clone());
         signals[a].display = db;
         signals[b].display = da;
-        let swapped = model(&face, &signals, &off);
+        let swapped = model(&face, &signals, &l.harness, &off);
         assert_eq!((name(&swapped, 75), name(&swapped, 101)), ("INJ2".to_string(), "INJ1".to_string()));
         signals[a].connector = None;
-        let moved = model(&face, &signals, &off);
+        let moved = model(&face, &signals, &l.harness, &off);
         assert_eq!(at(&moved, 75), Some(Cell::Unmapped { pin: 75 }));
         assert!(moved.unplaced.iter().any(|(n, ..)| n == "INJ2"));
+    }
+
+    /// RUTH's connector-c421.md: a `[connector]` pin shows what the harness carries there, with
+    /// its label; a signal placed on the same pin takes it over; RUTH's 104-pin face is filled
+    /// but for the pins with no circuit in the chart.
+    #[test]
+    fn harness_pins_fill_the_face() {
+        let face = faces().faces.iter().find(|f| f.id == "eec-v-104").expect("the 104-pin face").clone();
+        let l = crate::test_library::library().ledgers.iter().find(|l| l.strategy == "ATAFF").expect("RUTH's ledger").clone();
+        let off = |_: Pin| (false, String::new());
+        let m = model(&face, &l.signals, &l.harness, &off);
+        let cells: Vec<&Cell> = m.rows.iter().flatten().collect();
+        let find = |pin: u16| cells.iter().find(|c| matches!(c, Cell::Signal { pin: p, .. } | Cell::Harness { pin: p, .. } | Cell::Fixed { pin: p, .. } | Cell::Unmapped { pin: p } if *p == pin)).copied().cloned();
+        match find(15) {
+            Some(Cell::Harness { function, label, .. }) => assert!(function.starts_with("SCP") && label == "FACT", "{function} {label}"),
+            other => panic!("pin 15: {other:?}"),
+        }
+        assert!(matches!(find(70), Some(Cell::Signal { ref name, .. }) if name == "INJ1"));
+        assert_eq!(find(3), Some(Cell::Unmapped { pin: 3 }));
+        assert_eq!(cells.iter().filter(|c| matches!(c, Cell::Unmapped { .. })).count(), 30);
+        assert_eq!(cells.iter().filter(|c| matches!(c, Cell::Gap)).count(), 4, "each row split 13 and 13");
+        let mut signals = l.signals.clone();
+        let i = signals.iter().position(|s| s.name == "tp").unwrap();
+        signals[i].connector.as_mut().unwrap().pin = 90;
+        let over = model(&face, &signals, &l.harness, &off);
+        assert!(over.rows.iter().flatten().any(|c| matches!(c, Cell::Signal { pin: 90, name, .. } if name == "TP")), "a signal wins over a harness pin");
     }
 }

@@ -246,6 +246,14 @@ impl EecApp {
             false,
         );
         let stop = theme::tipped("engine-stall-tip", stop, theme::gloss("veh.Stall"));
+        // The engine sound: the app's, not the engine's, so a routine leaves it to the user.
+        let sound = div().id("engine-sound-cell").flex_none().tooltip(theme::gloss("veh.Sound")).child(
+            Switch::new("engine-sound").xsmall().tab_stop(false).label("Sound").checked(self.sound_on()).on_click(cx.listener(|this: &mut EecApp, on: &bool, window, cx| {
+                this.set_sound(*on);
+                this.refocus(window, cx);
+                cx.notify();
+            })),
+        );
         // The ignition key, at the left; Start is held while the pointer is down on it.
         let key = theme::probe(
             key_switch::rotary(
@@ -340,6 +348,7 @@ impl EecApp {
             .child(start)
             .child(stop)
             .child(div().id("engine-mode").w(px(theme::mono_w(MODE_CHARS, t.t_ui))).flex_none().font_family(t.mono).whitespace_nowrap().child(mode_text).tooltip(theme::gloss("veh.mode")))
+            .child(theme::probe(sound, "engine-sound"))
             .child(div().flex_1())
             .child(lamps)
     }

@@ -490,6 +490,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("veh.Start", "Start\nTurns the key to Start until the engine runs."),
     // emulator/ui/src/panels/engine.rs
     ("veh.Stall", "Stall\nStops the engine; the key stays where it is."),
+    ("veh.Sound", "Engine sound\nEach firing the ECU's spark makes, heard through a generic exhaust; plays at 1x only."),
     // emulator/docs/plans/evidence/eec-v/build-plan.md V4d (the key input; eec-v.md §3.7)
     ("key.Transponder", "Transponder\nThe key's answer to the immobiliser. Valid lays the strategy's PATS route; else it decides."),
     ("transponder.Valid", "Valid key\nA key paired with this ECU: the strategy's PATS route is laid, so it runs."),
@@ -521,6 +522,7 @@ pub const TERMS: &[(&str, &str)] = &[
     ("conn.vpwr", "Switched power\nThe ECU's supply with the key on."),
     ("conn.vref", "Reference voltage\nThe regulated 5 V the ECU feeds its sensors."),
     ("conn.ground", "Ground\nA power, signal or case ground."),
+    ("conn.harness", "Harness pin\nThe wiring uses this pin, but no ECU signal is traced to it: a return, a supply, a bus or a coil."),
     ("conn.unmapped", "Unmapped pin\nNo signal of this strategy is known on this pin."),
     ("ecu.HLOS", "Limp-home (HLOS)\nThe DUCE's countdown ran out: it drives idle air and the injectors itself."),
     // 00-index/GLOSSARY.md (PIP); 05-hardware-io/engine-sim-a9l.md §1
@@ -923,6 +925,11 @@ pub const TERMS: &[(&str, &str)] = &[
     ("ins.λ", "Lambda\nAir-fuel ratio over stoichiometric."),
     // 09-calibrations/GUFB/ledger.toml (table.ol_lambda)
     ("ins.AFR", "Air-fuel ratio\nLambda times stoichiometric."),
+    ("ins.Grid", "Grid\nThe table as rows and columns of numbers, each cell coloured by its value."),
+    ("ins.3D", "3D\nThe table as a surface: the two axes on the floor, the value as height."),
+    ("ins.3D view", "3D surface\nDrag to turn it. The marked point is the ECU's lookup now."),
+    ("ins.3D axes", "Axes\nBreakpoints are evenly spaced, as in the grid, whatever their values."),
+    ("ins.3D height", "Height\nThe table's value, with its unit: the surface rises where the value does."),
     // emulator/ui/src/instruments.rs
     ("ins.Read with defined size", "Read with the size the definition gives"),
     // emulator/ui/src/instruments.rs
@@ -1611,6 +1618,7 @@ mod tests {
         ("Vehicle", "Car", "veh.Car file"),
         ("Vehicle", "Start", "veh.Start"),
         ("Vehicle", "Stall", "veh.Stall"),
+        ("Vehicle", "Sound", "veh.Sound"),
         ("Vehicle", "Transponder", "key.Transponder"),
         ("Vehicle", "HLOS", "ecu.HLOS"),
         ("Vehicle", "HLOS writes stopped", "switch.HLOS writes stopped"),
@@ -1670,6 +1678,11 @@ mod tests {
         ("Tables", "unit", "ins.unit"),
         ("Tables", "λ", "ins.λ"),
         ("Tables", "AFR", "ins.AFR"),
+        ("Tables", "Grid", "ins.Grid"),
+        ("Tables", "3D", "ins.3D"),
+        ("Tables", "3D surface", "ins.3D view"),
+        ("Tables", "Breakpoints evenly spaced", "ins.3D axes"),
+        ("Tables", "height axis", "ins.3D height"),
         ("Tables", "used when", "ins.used when"),
         ("Tables", "Live / Idle", "ins.Live"),
         ("Tables", "RPM 1230, Load 0.275 -> 23.5", "ins.lookup"),

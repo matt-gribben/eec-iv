@@ -567,6 +567,10 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.shot(out, "20-tables-live-lambda", win);
     s.show(win, &ins, 1, Pick::Named("Open-loop fuel (λ)"), Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "21-tables-live-afr", win);
+    // The same table as a 3-D surface, then back to the grid for the shots after.
+    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(true, cx))).expect("Instruments");
+    s.shot(out, "151-tables-3d", win);
+    s.cx.update_window(win, |_, _, cx| ins.update(cx, |v, cx| v.show_3d(false, cx))).expect("Instruments");
     s.show(win, &ins, 1, Pick::FirstUndefined, Pick::Named("Closed-throttle spark vs RPM"), true);
     s.shot(out, "22-tables-found", win);
     copy_details_checks(&mut s, out, win, &ins);

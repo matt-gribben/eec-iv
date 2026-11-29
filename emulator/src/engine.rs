@@ -1501,6 +1501,58 @@ fn block_loss_w_per_k(kph: f64) -> f64 {
     if v <= 50.0 { 12.0 + (55.0 - 12.0) * v / 50.0 } else { 55.0 + (90.0 - 55.0) * (v - 50.0) / 50.0 }
 }
 
+/// Whether a charge can burn in `mode`: combustion needs the ignition and injector supply the key
+/// gives, cranking or running (a crank held by `auto_start` off does not fire).
+fn fires(mode: EngineMode, ctl: &EngineControls) -> bool {
+    match mode {
+        EngineMode::Run => ctl.supply.key.ignition(),
+        EngineMode::Crank => ctl.supply.key.ignition() && ctl.auto_start,
+        EngineMode::Off => false,
+    }
+}
+
+/// The starter turns with the crank: while cranking (whatever started the crank) and while the
+/// key holds Start.
+fn starter_engaged(mode: EngineMode, ctl: &EngineControls) -> bool {
+    mode == EngineMode::Crank || ctl.supply.key.starter()
+}
+
+/// The spark advance of best torque, degrees BTDC, at `map_ratio`: about 25° at full load, 40°
+/// at high vacuum. D11: above 1 bar a charged engine's MBT falls 3° per bar (INFERENCE stopgap
+/// until EP4); a naturally aspirated engine keeps the legacy line.
+fn mbt_deg(charged: bool, map_ratio: f64) -> f64 {
+    if charged { 25.0 + 15.0 * (1.0 - map_ratio).max(0.0) - 3.0 * (map_ratio - 1.0).max(0.0) } else { 25.0 + 15.0 * (1.0 - map_ratio) }
+}
+
+/// The share of the best torque a firing at `adv` degrees BTDC gives when best torque is at
+/// `mbt`: falling as the square either side, never below 0.1.
+fn spark_efficiency(adv: f64, mbt: f64) -> f64 {
+    (1.0 - ((adv - mbt) / 40.0).powi(2)).clamp(0.1, 1.0)
+}
+
+/// One cylinder's firing as the exhaust hears it, for the engine sound ([`crate::sound`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Firing {
+    /// The machine state of the spark.
+    pub state: u64,
+    /// The cylinder, from 1, and its bank, from 0.
+    pub cylinder: u8,
+    pub bank: u8,
+    /// The spark's advance, degrees BTDC.
+    pub advance_deg: f64,
+    /// The charge's air over the air the cylinder's swept volume holds at the barometric
+    /// pressure and the intake air's temperature (about 1 at wide-open throttle unboosted).
+    pub fill: f64,
+    /// The share of the best torque the charge gives: its mixture's and its spark's efficiency,
+    /// as the torque model counts them; 0 when nothing burns (no fuel, a mixture past the
+    /// limits, the ignition supply off).
+    pub burn: f64,
+}
+
+/// Firings kept for the engine sound: well over one 50 ms audio buffer at 8000 RPM on 8
+/// cylinders (about 27).
+const FIRING_LOG: usize = 256;
+
 /// The DUCE's HLOS injector output (EEC-V V4e, D15): in HLOS a retriggerable pulse of the
 /// width register's length from each PIP rising edge (io-timing.md §2.10, HWREF PDF 402, 422),
 /// kept as an HSO pin is (a record and an edge ring), so the injector reading takes it as it
@@ -1600,6 +1652,8 @@ pub struct EngineSim {
     coil_spark: Vec<Option<u64>>,
     /// The latest firings (machine state, advance), oldest first.
     recent_sparks: std::collections::VecDeque<(u64, f64)>,
+    /// The latest firings as the exhaust hears them, oldest first, at most [`FIRING_LOG`].
+    firings: std::collections::VecDeque<Firing>,
     /// The state of the last `update`, to notice a rebuilt CPU (states going backwards).
     last_state: u64,
     next_step: u64,
@@ -1783,6 +1837,7 @@ impl EngineSim {
             cyl_spark: vec![None; cylinders],
             coil_spark: Vec::new(),
             recent_sparks: std::collections::VecDeque::with_capacity(RECENT_SPARKS + 1),
+            firings: std::collections::VecDeque::with_capacity(FIRING_LOG),
             ctl: EngineControls::default(),
             out: EngineOutputs { inj_pw_ms: vec![0.0; injectors], ..EngineOutputs::default() },
             // The ignition model owns IDM, so the bench's heartbeat is off; its rest-low lines
@@ -1885,6 +1940,31 @@ impl EngineSim {
     /// that show the firing (the UI's engine bay).
     pub fn cylinder_sparks(&self) -> &[Option<(u64, f64)>] {
         &self.cyl_spark
+    }
+
+    /// The latest firings, oldest first (at most [`FIRING_LOG`]): what the engine sound plays.
+    /// A reader keeps the state of the last one it took and takes those after it.
+    pub fn firings(&self) -> impl DoubleEndedIterator<Item = &Firing> {
+        self.firings.iter()
+    }
+
+    /// The starter's torque now as a share of its stall torque: how hard it is working (0 when
+    /// it is not engaged, past its free speed, or the engine file gives none).
+    pub fn starter_load(&self) -> f64 {
+        match self.cfg.starter {
+            Some(st) if starter_engaged(self.state.mode, &self.ctl) && st.stall_torque_nm > 0.0 => st.torque(self.state.rpm) / st.stall_torque_nm,
+            _ => 0.0,
+        }
+    }
+
+    /// The starter turns with the crank (cranking, or the key held in Start).
+    pub fn starter_engaged(&self) -> bool {
+        self.cfg.starter.is_some() && starter_engaged(self.state.mode, &self.ctl)
+    }
+
+    /// Whether the engine breathes through a compressor (a blower or a turbo).
+    fn is_charged(&self) -> bool {
+        matches!(self.charged, Some(ChargedParts::Roots { .. } | ChargedParts::Turbo { .. }))
     }
 
     /// Each coil's latest firing, the machine state (index = coil, A = 0; shorter than the coil
@@ -2187,6 +2267,7 @@ impl EngineSim {
         self.cyl_spark = vec![None; self.cfg.geometry.cylinders() as usize];
         self.coil_spark.clear();
         self.recent_sparks.clear();
+        self.firings.clear();
     }
 
     /// The ignition selector and PIPs per cycle (when the calibration is read; on A9L Hphidres
@@ -2336,7 +2417,27 @@ impl EngineSim {
             };
             p.schedule_hsi_edge(at, pin, level);
         }
+        // What each firing burns, for the sound: the charge waiting in its cylinder (port p feeds
+        // cylinder p + 1, as [`charge_deg`] takes them), scored as the torque model scores it.
+        let mbt = mbt_deg(self.is_charged(), self.state.map_ratio);
+        let lit = fires(self.state.mode, &self.ctl);
+        let rho = self.cfg.baro_kpa * 1000.0 / (crate::cycle::R_GAS * (self.state.act_c + 273.15));
+        let swept_g = rho * self.cfg.geometry.displacement_l / self.cfg.geometry.cylinders().max(1) as f64;
         for s in &self.ign_out.sparks {
+            let port = self.ports.get(s.cyl as usize - 1);
+            let (fill, burn) = port.map_or((0.0, 0.0), |p| {
+                let fill = if swept_g > 0.0 { p.charge_air / swept_g } else { 0.0 };
+                let burn = if lit && p.charge_vapour > 0.0 && p.charge_air > 0.0 {
+                    mixture_efficiency(p.charge_air / (p.charge_vapour * self.cfg.stoich)) * spark_efficiency(s.adv_deg, mbt)
+                } else {
+                    0.0
+                };
+                (fill, burn)
+            });
+            if self.firings.len() == FIRING_LOG {
+                self.firings.pop_front();
+            }
+            self.firings.push_back(Firing { state: s.state, cylinder: s.cyl, bank: self.cfg.geometry.bank(s.cyl) as u8, advance_deg: s.adv_deg, fill, burn });
             self.out.sparks += 1;
             self.out.spark_adv = Some(s.adv_deg);
             self.out.spark_landed = landed_advance(&self.crank, &self.cfg.geometry, s.state, s.cyl);
@@ -2653,6 +2754,7 @@ impl EngineSim {
         // The idle-air valve's opening: its flow at the duty, as a share of full open (the
         // profile's `[plant] isc_flow`; in proportion to the duty without it).
         let valve = self.profile().isc_flow_share(self.out.isc_duty);
+        let charged = self.is_charged();
         let cfg = &self.cfg;
         let ctl = &self.ctl;
         let s = &mut self.state;
@@ -2683,11 +2785,7 @@ impl EngineSim {
                 let fuel_air = if air_gps > 1e-6 { (s.fuel_gps / air_gps).clamp(0.0, 2.0 / cfg.stoich) } else { 1.0 / cfg.stoich };
                 // Only a firing engine burns its fuel (the key off, or a crank that does not fire:
                 // none).
-                let firing = match s.mode {
-                    EngineMode::Run => ctl.supply.key.ignition(),
-                    EngineMode::Crank => ctl.supply.key.ignition() && ctl.auto_start,
-                    EngineMode::Off => false,
-                };
+                let firing = fires(s.mode, ctl);
                 let burn = if firing { (fuel_air * cfg.stoich).min(1.0) } else { 0.0 };
                 let drive = crate::induction::TurboDrive { duty, fuel_air, burn, wastegate_shut: ctl.faults.wastegate_shut };
                 let air = (soaked_air_c(ctl.ambient_c, s.ect_c, s.cyl_air_kgh, running), ctl.ambient_c);
@@ -2778,8 +2876,7 @@ impl EngineSim {
         // the mean-value figure for that advance.
         // D11: above 1 bar the charged engines' MBT falls 3° per bar (INFERENCE stopgap until
         // EP4); a naturally aspirated engine keeps the legacy line.
-        let charged = matches!(self.charged, Some(ChargedParts::Roots { .. } | ChargedParts::Turbo { .. }));
-        let mbt = if charged { 25.0 + 15.0 * (1.0 - s.map_ratio).max(0.0) - 3.0 * (s.map_ratio - 1.0).max(0.0) } else { 25.0 + 15.0 * (1.0 - s.map_ratio) };
+        let mbt = mbt_deg(charged, s.map_ratio);
         let n_cyl = self.cyl_spark.len().max(1);
         let cycle_states = if running { 120.0 / s.rpm * sps } else { 0.0 };
         let fresh = (1.5 * cycle_states).max(0.1 * sps) as u64;
@@ -2794,7 +2891,7 @@ impl EngineSim {
                 let mut late = 0.0;
                 let mut count = 0usize;
                 for &(_, a) in self.recent_sparks.iter().rev().take(m) {
-                    sum += (1.0 - ((a - mbt) / 40.0).powi(2)).clamp(0.1, 1.0);
+                    sum += spark_efficiency(a, mbt);
                     late += (mbt - a).max(0.0);
                     count += 1;
                 }
@@ -2805,13 +2902,7 @@ impl EngineSim {
         };
         // The burning (vapour) mixture, from the first firing, charge by charge.
         let f_lambda = self.charge_burn;
-        // Combustion needs the ignition and injector supply the key gives, cranking or running (a
-        // crank held by `auto_start` off does not fire).
-        let firing = match s.mode {
-            EngineMode::Run => ctl.supply.key.ignition(),
-            EngineMode::Crank => ctl.supply.key.ignition() && ctl.auto_start,
-            EngineMode::Off => false,
-        };
+        let firing = fires(s.mode, ctl);
         let combustion = if firing { cfg.torque_per_gram * air_g_cycle * f_spark * f_lambda } else { 0.0 };
         // The running loss: the engine's rubbing friction, from its file's Chen-Flynn
         // coefficients where it gives them ([`crate::defs::PlantFriction`]) and the stand-in line
@@ -2841,7 +2932,7 @@ impl EngineSim {
         self.combustion_nm = combustion;
         // The starter: engaged while cranking (whatever started the crank) and while the key holds
         // Start; it gives nothing past its free speed (its drive overruns).
-        let engaged = s.mode == EngineMode::Crank || ctl.supply.key.starter();
+        let engaged = starter_engaged(s.mode, ctl);
         let starter = match cfg.starter {
             Some(st) if engaged => st.torque(s.rpm),
             _ => 0.0,
