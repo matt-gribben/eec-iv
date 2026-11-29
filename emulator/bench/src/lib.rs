@@ -17,7 +17,7 @@ use eec_emu::bus65::LsiModel;
 use eec_emu::debug::WatchOn;
 use eec_emu::engine::{EngineMode, IgnitionChoice};
 use eec_emu::power::KeyPosition;
-use eec_emu::session::{image_hash, Addr, BankLayout, Command, DclMessage, EngineSettings, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
+use eec_emu::session::{image_hash, Addr, BankLayout, Command, DclMessage, EngineSettings, FindWhat, PlantKind, Response, RoutineSource, RunLength, Session, Value, CURRENT};
 use serde_json::{Map, Number, Value as Json};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -470,6 +470,46 @@ pub const COMMANDS: &[CommandSpec] = &[
     CommandSpec { name: "unbookmark", about: "Removes a bookmark.", fields: &[f("id", "string", Required, "")] },
     CommandSpec { name: "bookmarks", about: "The strategy's bookmarks.", fields: &[] },
     CommandSpec { name: "notes", about: "The strategy's notes file as text; with text, replaces the notes.", fields: &[f("text", "string", Optional, "a notes.toml text")] },
+    CommandSpec {
+        name: "read_heat",
+        about: "Read heat: the runs of bytes the strategy read as data since track_reads went on, each with its region and entry.",
+        fields: &[
+            f("lo", BANK_ADDR, Optional, "with hi: one range in one bank; default everywhere"),
+            f("hi", BANK_ADDR, Optional, ""),
+            f("undefined", "true or false", Optional, "only runs no ledger entry defines; default false"),
+            f("limit", "integer", Optional, "runs to list; default 500, at most 20000"),
+        ],
+    },
+    CommandSpec {
+        name: "data_info",
+        about: "Entropy, byte classes and read heat of a range per window, and its byte histogram.",
+        fields: &[
+            f("lo", BANK_ADDR, Required, "first address"),
+            f("hi", BANK_ADDR, Required, "last address (same bank)"),
+            f("window", "integer", Optional, "bytes per window; default from the length"),
+        ],
+    },
+    CommandSpec {
+        name: "find",
+        about: "Finds bytes (?? for any byte), a number in units, text, or instructions in a range or the whole image.",
+        fields: &[
+            f("bytes", "hex digit pairs", Optional, "e.g. \"12 ?? 3f\""),
+            f("value", "number", Optional, "in units; raw = value / scale"),
+            f("scale", "number", Optional, "units per count; default 1"),
+            f("width", "1 or 2", Optional, "bytes; default 1"),
+            f("signed", "true or false", Optional, "default false"),
+            f("text", "string", Optional, "ASCII"),
+            f("code", "string", Optional, "instruction text, * for any run"),
+            f("lo", BANK_ADDR, Optional, "with hi: one range in one bank; default the image"),
+            f("hi", BANK_ADDR, Optional, ""),
+            f("limit", "integer", Optional, "matches to list; default 500, at most 20000"),
+        ],
+    },
+    CommandSpec {
+        name: "checksum",
+        about: "The image's own checksum over its ROM as it is now (edits included); with lo and hi, also their word and byte sums.",
+        fields: &[f("lo", BANK_ADDR, Optional, "with hi: a range to sum"), f("hi", BANK_ADDR, Optional, "")],
+    },
     CommandSpec { name: "readings", about: "The strategy's own view of the engine, from its RAM (needs a dashboard profile). Also accepted as `a9l_readings`.", fields: &[] },
     CommandSpec { name: "codes", about: "Trouble codes decoded from the STO line (needs a self-test profile).", fields: &[] },
     CommandSpec {
@@ -1162,6 +1202,29 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "unbookmark" => Command::Unbookmark { id: a.req("id", string)? },
         "bookmarks" => Command::Bookmarks,
         "notes" => Command::Notes { text: a.opt("text", string)? },
+        "read_heat" => Command::ReadHeat {
+            lo: a.opt("lo", bank_addr)?,
+            hi: a.opt("hi", bank_addr)?,
+            undefined: a.opt("undefined", boolean)?.unwrap_or(false),
+            limit: a.opt("limit", usizev)?,
+        },
+        "data_info" => Command::DataInfo { lo: a.req("lo", bank_addr)?, hi: a.req("hi", bank_addr)?, window: a.opt("window", usizev)?.map(|w| w as u32) },
+        "find" => {
+            let what = match (a.opt("bytes", string)?, a.opt("value", num)?, a.opt("text", string)?, a.opt("code", string)?) {
+                (Some(b), None, None, None) => FindWhat::Bytes(b),
+                (None, Some(value), None, None) => FindWhat::Value {
+                    value,
+                    scale: a.opt("scale", num)?.unwrap_or(1.0),
+                    width: a.opt("width", byte)?.unwrap_or(1),
+                    signed: a.opt("signed", boolean)?.unwrap_or(false),
+                },
+                (None, None, Some(t), None) => FindWhat::Text(t),
+                (None, None, None, Some(c)) => FindWhat::Code(c),
+                _ => return Err("find takes exactly one of bytes, value, text or code".into()),
+            };
+            Command::Find { what, lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)?, limit: a.opt("limit", usizev)? }
+        }
+        "checksum" => Command::Checksum { lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)? },
         "readings" => Command::Readings,
         "codes" => Command::Codes,
         "routine" => {

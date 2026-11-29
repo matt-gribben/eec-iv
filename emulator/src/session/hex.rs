@@ -19,6 +19,16 @@ impl Session {
         Ok(RegionMap::build(&st.cpu.bus, prog, img.ledger.as_deref(), Some(&st.cursor), img.identity.checksum_end))
     }
 
+    /// The loaded image's strategy key (`v3-...`), empty with no image.
+    pub fn strategy_key_text(&self) -> String {
+        self.loaded.as_ref().map(|l| l.image.identity.key().to_string()).unwrap_or_default()
+    }
+
+    /// The loaded image's calibration id, empty with no image.
+    pub fn calibration_text(&self) -> String {
+        self.loaded.as_ref().map(|l| l.image.identity.calibration.to_string()).unwrap_or_default()
+    }
+
     /// The strategy's notes (bookmarks).
     pub fn notes(&self) -> &Notes {
         &self.notes

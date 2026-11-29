@@ -246,6 +246,10 @@ fn every_command_round_trips_through_json() {
             C::Unbookmark { .. } => "unbookmark",
             C::Bookmarks => "bookmarks",
             C::Notes { .. } => "notes",
+            C::ReadHeat { .. } => "read_heat",
+            C::DataInfo { .. } => "data_info",
+            C::Find { .. } => "find",
+            C::Checksum { .. } => "checksum",
             C::Readings => "readings",
             C::Codes => "codes",
             C::Routine { source: eec_emu::session::RoutineSource::Text(_), .. } => "routine text",
@@ -391,6 +395,16 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"unbookmark","id":"spark_tables"}),
         json!({"cmd":"bookmarks"}),
         json!({"cmd":"notes"}),
+        json!({"cmd":"read_heat"}),
+        json!({"cmd":"read_heat","lo":"1:0x2000","hi":"1:0xFFFF","undefined":true,"limit":50}),
+        json!({"cmd":"data_info","lo":"0x8000","hi":"0x9FFF","window":256}),
+        json!({"cmd":"data_info","lo":"0x8000","hi":"0x9FFF"}),
+        json!({"cmd":"find","bytes":"12 ?? 3F"}),
+        json!({"cmd":"find","value":28.0,"scale":0.25,"width":2,"signed":true,"lo":"0x9000","hi":"0x9FFF","limit":10}),
+        json!({"cmd":"find","text":"FORD"}),
+        json!({"cmd":"find","code":"call *36ea"}),
+        json!({"cmd":"checksum"}),
+        json!({"cmd":"checksum","lo":"0x2000","hi":"0x9FFF"}),
         json!({"cmd":"readings"}),
         json!({"cmd":"a9l_readings"}),
         json!({"cmd":"codes"}),
@@ -427,7 +441,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 94, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 98, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

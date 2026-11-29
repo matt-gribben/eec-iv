@@ -96,6 +96,19 @@ pub enum RoutineSource {
     Builtin(String),
 }
 
+/// What `find` looks for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FindWhat {
+    /// Bytes as hex digit pairs, `??` (or `?`, `*`) for any byte: `"12 ?? 3f"`.
+    Bytes(String),
+    /// A number in units (`value` = raw x `scale`), stored little-endian in `width` bytes.
+    Value { value: f64, scale: f64, width: u8, signed: bool },
+    /// ASCII text.
+    Text(String),
+    /// Instructions whose text matches (case-insensitive, `*` for any run of characters).
+    Code(String),
+}
+
 /// A command. See `emulator/bench/README.md` for each one with an example.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -274,6 +287,15 @@ pub enum Command {
     Bookmarks,
     /// The strategy's notes file as text; with `text`, replaces the notes with it.
     Notes { text: Option<String> },
+    /// Read heat (HX2): the runs of bytes read as data since `track_reads` went on, in `lo..=hi`
+    /// (one bank on an 8065) or everywhere; `undefined`: only the runs no ledger entry defines.
+    ReadHeat { lo: Option<Addr>, hi: Option<Addr>, undefined: bool, limit: Option<usize> },
+    /// Entropy, byte classes and read heat of `lo..=hi` per `window` bytes, and its histogram.
+    DataInfo { lo: Addr, hi: Addr, window: Option<u32> },
+    /// Every match in `lo..=hi`, or in the whole image.
+    Find { what: FindWhat, lo: Option<Addr>, hi: Option<Addr>, limit: Option<usize> },
+    /// The image's own checksum over its ROM as it is now; with `lo` and `hi`, also their sums.
+    Checksum { lo: Option<Addr>, hi: Option<Addr> },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -377,6 +399,14 @@ impl Command {
     pub fn to_value(&self) -> Value {
         let mut m: Vec<(String, Value)> = vec![("cmd".into(), self.name().into())];
         let mut put = |k: &str, v: Value| m.push((k.to_string(), v));
+        fn put_range(put: &mut impl FnMut(&str, Value), lo: &Option<Addr>, hi: &Option<Addr>) {
+            if let Some(a) = lo {
+                put("lo", a.to_string().into());
+            }
+            if let Some(a) = hi {
+                put("hi", a.to_string().into());
+            }
+        }
         match self {
             Command::Load { path, image, layout } => {
                 put("path", path.clone().into());
@@ -721,6 +751,46 @@ impl Command {
                     put("text", t.clone().into());
                 }
             }
+            Command::ReadHeat { lo, hi, undefined, limit } => {
+                put_range(&mut put, lo, hi);
+                if *undefined {
+                    put("undefined", true.into());
+                }
+                if let Some(n) = limit {
+                    put("limit", (*n).into());
+                }
+            }
+            Command::DataInfo { lo, hi, window } => {
+                put("lo", lo.to_string().into());
+                put("hi", hi.to_string().into());
+                if let Some(w) = window {
+                    put("window", (*w).into());
+                }
+            }
+            Command::Find { what, lo, hi, limit } => {
+                match what {
+                    FindWhat::Bytes(b) => put("bytes", b.clone().into()),
+                    FindWhat::Value { value, scale, width, signed } => {
+                        put("value", (*value).into());
+                        if *scale != 1.0 {
+                            put("scale", (*scale).into());
+                        }
+                        if *width != 1 {
+                            put("width", (*width).into());
+                        }
+                        if *signed {
+                            put("signed", true.into());
+                        }
+                    }
+                    FindWhat::Text(t) => put("text", t.clone().into()),
+                    FindWhat::Code(c) => put("code", c.clone().into()),
+                }
+                put_range(&mut put, lo, hi);
+                if let Some(n) = limit {
+                    put("limit", (*n).into());
+                }
+            }
+            Command::Checksum { lo, hi } => put_range(&mut put, lo, hi),
             Command::Routine { source, max_seconds } => {
                 match source {
                     RoutineSource::Text(t) => put("text", t.clone().into()),
@@ -741,6 +811,7 @@ impl Command {
         match self {
             Command::Engine(s) => *s != EngineSettings::default(),
             Command::Notes { text } => text.is_some(),
+            Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
             Command::Regions { .. } | Command::Inspect { .. } | Command::Bookmarks => false,
             Command::Bookmark { .. } | Command::Unbookmark { .. } => true,
             Command::Info
@@ -921,6 +992,10 @@ impl Command {
             Command::Unbookmark { .. } => "unbookmark",
             Command::Bookmarks => "bookmarks",
             Command::Notes { .. } => "notes",
+            Command::ReadHeat { .. } => "read_heat",
+            Command::DataInfo { .. } => "data_info",
+            Command::Find { .. } => "find",
+            Command::Checksum { .. } => "checksum",
             Command::Readings => "readings",
             Command::Codes => "codes",
             Command::Routine { .. } => "routine",

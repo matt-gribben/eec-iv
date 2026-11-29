@@ -266,20 +266,32 @@ impl Session {
         Ok(v)
     }
 
-    pub(super) fn step_over(&mut self, max_seconds: Option<f64>) -> Response {
-        let cpu = &self.st().cpu;
+    /// The goal of a step over from the PC: the return of the call there (SP back where it is
+    /// now), or `None` when the instruction at PC is not a call and a step over is one step. Every
+    /// front end asks this, so they agree on what a step over runs.
+    pub fn step_over_goal(&self) -> Option<Goal> {
+        let cpu = self.cpu()?;
         match cpu.decode_at(cpu.pc).kind {
-            crate::decode::Kind::Call { .. } | crate::decode::Kind::Scall { .. } => {
-                let sp = cpu.sp();
-                self.run_debug(Goal::Over { sp }, max_seconds, true)
-            }
-            _ => self.step(1),
+            crate::decode::Kind::Call { .. } | crate::decode::Kind::Scall { .. } => Some(Goal::Over { sp: cpu.sp() }),
+            _ => None,
+        }
+    }
+
+    /// The goal of a step out from the PC: the return that leaves SP above where it is now.
+    pub fn step_out_goal(&self) -> Option<Goal> {
+        self.cpu().map(|c| Goal::Out { sp: c.sp() })
+    }
+
+    pub(super) fn step_over(&mut self, max_seconds: Option<f64>) -> Response {
+        match self.step_over_goal() {
+            Some(goal) => self.run_debug(goal, max_seconds, true),
+            None => self.step(1),
         }
     }
 
     pub(super) fn step_out(&mut self, max_seconds: Option<f64>) -> Response {
-        let sp = self.st().cpu.sp();
-        self.run_debug(Goal::Out { sp }, max_seconds, true)
+        let goal = self.step_out_goal().ok_or(SessionError::NoImage)?;
+        self.run_debug(goal, max_seconds, true)
     }
 
     pub(super) fn run_to(&mut self, addr: Addr, max_seconds: Option<f64>) -> Response {

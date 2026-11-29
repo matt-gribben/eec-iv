@@ -72,6 +72,8 @@ use std::path::{Path, PathBuf};
 
 mod inspect;
 mod debugging;
+mod data;
+pub use data::{ChecksumRule, ImageChecksum};
 mod hex;
 pub use hex::region_value;
 mod value;
@@ -722,6 +724,10 @@ impl Session {
             Command::Unbookmark { id } => self.unbookmark(&id),
             Command::Bookmarks => self.bookmarks(),
             Command::Notes { text } => self.notes_cmd(text),
+            Command::ReadHeat { lo, hi, undefined, limit } => self.read_heat_cmd(lo, hi, undefined, limit),
+            Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
+            Command::Find { what, lo, hi, limit } => self.find(&what, lo, hi, limit),
+            Command::Checksum { lo, hi } => self.checksum(lo, hi),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
