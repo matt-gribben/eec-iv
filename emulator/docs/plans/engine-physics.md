@@ -564,6 +564,39 @@ With them (and `manifold_volume`, `geometry.compression`) the plant breathes thr
 | `[plant.fuel_vapour_share]` | curve, degC to 1 | all three film curves or none | v(T) of §4.4 |
 | `[plant.fuel_film_tau]` | curve, degC to s | all three or none | τ(T) of §4.4 |
 | `[plant.fuel_film_unburned]` | curve, degC to 1 | all three or none | u(T) of §4.4 |
+| `crank_gap_btdc` | deg | no | Where the engine's 36-1 crank wheel has its missing tooth, before cylinder 1's TDC. Without it, where the module's ignition stage expects it (the factory pairing); a wheel off the stage's gap moves PIP, the SAW reads and the firings by the difference (RUTH on BOB B1) |
+
+**Rated speed** (RUTH R13): `ratings.peak_power`'s `rpm` is the engine's rated power speed, which the
+routines read (`rated-pct`, `rpm rated`, `hold rated`).
+
+**The engine file's intake runners** (RUTH R9, `[induction]`; all four or none; the ledger's
+`[plant.inputs] runner` names the module's output and feedback input):
+
+| Key | Unit | What |
+|---|---|---|
+| `runner_kind` | (text) | What switches the runners (IMRC, VIS, ...) |
+| `runner_travel` | s | The actuator's travel from rest to moved |
+| `runner_feedback_rest`, `runner_feedback_moved` | V | The position switch's levels at rest and moved; absent where the actuator has no switch, and the feedback input then rests where an open line rests |
+
+The runners' effect on breathing is not modelled (no sourced VE against rpm for either position).
+
+**The engine file's `[thermal]`** (RUTH R11, `research/05-hardware-io/ataff-definition/r11-plant-physics.md`
+section 3): what the coolant warms, one lump: `coolant_volume` (L, the engine's side of a shut
+thermostat), `oil_volume` (L), `metal_mass` (kg), `metal_specific_heat` (J/kg/K). Without it the
+plant runs a 70 kJ/K stand-in. The heat in is the first law over the engine (fuel heat less exhaust
+enthalpy less flywheel work); the loss to the air follows a measured map against road speed.
+
+**The vehicle file's `[ac]` and `[steering]`** (RUTH R9; the ledger's `[plant.inputs]` names the
+module's clutch, fan and switch pins):
+
+| Key | Unit | What |
+|---|---|---|
+| `ac.compressor_torque` | N*m | The compressor's load on the crank while its clutch is engaged |
+| `ac.condensing_rise_still`, `ac.condensing_rise_air` | K | The refrigerant's condensing temperature above ambient with the compressor running, still air and with a fan or road air |
+| `ac.air_speed` | km/h | The road speed from which the car's motion cools the condenser |
+| `ac.response` | s | The high side's time constant |
+| `ac.switch_close`, `ac.switch_open` | kPa (absolute) | The high-pressure switch's close and open points |
+| `steering.pump_torque` | N*m | The power-steering pump's load while the driver steers |
 
 - **The starter** is a straight line from `starter_stall_torque` at rest to nothing at `starter_free_rpm`, engaged while the plant cranks (whatever started the crank) and while the key holds Start. The crank speed is where it meets the losses: there is no fixed cranking speed. The engine catches (Crank to Run) when combustion takes it past `starter_free_rpm`. **Without the two keys the engine has no starter:** the key's Start is refused ("a model that cannot crank", `can_crank`), a host's crank does nothing, and the engine runs only on the dyno.
 - **The film curves** are curve tables (`origin = "model"`, INFERENCE, with PLACEHOLDER ranges named in `src`). Without them there is no film (v = 1, no loss).
