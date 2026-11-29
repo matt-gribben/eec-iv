@@ -74,7 +74,7 @@ the module seen to follow it.
 
 ## 2. The stall back to idle after a high-speed run (B4 section 3.3)
 
-**Cause, INFERENCE (strong; arithmetic and runs; experiment in 2.3).** It is the BOB file's port
+**Cause, FACT for the plant (arithmetic, runs and the experiment in 2.3); whether the real BOB does it is UNKNOWN.** It is the BOB file's port
 fuel film against RUTH's transient-fuel calibration, which was made for the Duratec's ports.
 
 ### 2.1 The runs (FACT, `stall2.py`, 50 ms reads)
@@ -121,7 +121,26 @@ film's refill time faster.
 
 ### 2.3 Experiment: the Duratec's film on the BOB
 
-EXPERIMENT_RESULT
+**Experiment, not a fix** (FACT, runs). The switch file's `[plant.fuel_vapour_share]` and
+`[plant.fuel_film_tau]` were replaced by the Duratec file's for one run and then restored
+(`git status` clean after). Nothing else changed.
+
+The same pull and overrun with the Duratec's film:
+
+| Time after the cut's exit | rpm | Lambda |
+|---|---|---|
+| exit (R77 / 4 = 932) | 851 | 4.00 / 2.06 |
+| 0.05 s | 816 | 2.06 / 1.40 |
+| 0.10 s | 805 | 1.39 |
+| 0.15 s | 803 | 1.37; the torque turns positive |
+| 0.75 s | 871, rising | 1.13 |
+| 1.15 s | 924, rising | 1.03 |
+
+The engine catches as the Duratec does. Hot idle on the same file is unchanged: 730-736 rpm,
+lambda 0.97-1.01, no stored code.
+
+So the film alone decides the stall. The inertia, the drag and RUTH's cut exit are the same in
+both runs.
 
 ### 2.4 What is known and what is not
 
@@ -219,7 +238,7 @@ curve.
 | B4 symptom | Cause | Label | What changes it |
 |---|---|---|---|
 | WOT spark 7-10 degrees low, P1519, without the VIS switch | the runner monitor's stuck-closed flag zeroes the runner spark adders, chiefly 1:47CE in the borderline sum | FACT | the switch (hardware), or the runner monitor's calibration |
-| stall back to idle after a high-speed run | the BOB file's port film (vapour share 0.47, a generic study) against RUTH's Duratec transient fuel, with no refill after a cut | INFERENCE, strong; EXPERIMENT_LABEL | the BOB's real film (a source); RUTH's transient-fuel tables (1:2840, 1:2890, 1:28E0) if the real film is like the study's |
+| stall back to idle after a high-speed run | the BOB file's port film (vapour share 0.47, a generic study) against RUTH's Duratec transient fuel, with no refill after a cut | FACT for the mechanism (experiment 2.3); UNKNOWN for the real BOB's film | the BOB's real film (a source); RUTH's transient-fuel tables (1:2840, 1:2890, 1:28E0) if the real film is like the study's |
 | load 1.13x, top rows at WOT, lower part-load borderline spark | the standard air charge 1:3004 = 2544 cm3 | FACT | 1:3004 and its seven readers, or the load-indexed tables |
 | lean or rich, Y2 | the injector figure and the BOB's rail pressure | UNKNOWN (range) | a flow sheet or test; the BOB regulator figure |
 | coolant reading, Y6 | the sensor curves | see section 5 | a BOB sensor table |

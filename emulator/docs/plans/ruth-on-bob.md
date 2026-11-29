@@ -115,3 +115,20 @@ data and user configuration.
     closed-throttle drag. Cause UNKNOWN; a smaller inertia makes it worse.
 
   B5 leads are in the note's section 5.
+- **B5 done** (`research/05-hardware-io/ataff-definition/b5-why-ruth-runs-as-it-does-on-bob.md`).
+  - **WOT spark without the VIS switch** (FACT, code and runs). The runner monitor's stuck-closed
+    filter has a limit of 1:2362 = 0. Its flag, 0x1141 bit 7, sets the monitor state 0x15C4 and
+    then the runner state 0x15C0 to 1. Task 54 then clears the runner weights 0x1653 and 0x1654,
+    and task 60's runner spark adders go to 0. The borderline adder 0x1658 (table 1:47CE) is the
+    whole WOT difference from 4000 rpm: 9.75 / 9.0 / 9.0 degrees.
+  - **The stall back to idle** (FACT for the plant). The BOB file's port film (vapour share 0.47,
+    a generic single-spray study) meets RUTH's transient fuel, which matches the Duratec's 0.83 and
+    adds no refill after a cut. The charges after the exit run at about 1 / 0.47, lambda 2.1, and
+    misfire. With the Duratec's film the BOB catches (experiment, restored). The real BOB's film
+    is UNKNOWN.
+  - **Load.** RUTH's reading of the plant BOB passes the top rows of its spark tables (0.8) and of
+    its lambda table (about 0.85) at WOT. The reading rests on the BOB file's VE inference (above
+    about 0.82). At part load the borderline spark falls steeply between rows 0.5 and 0.6. The
+    standard charge 1:3004 has seven readers to trace before a B6 edit.
+  - **Sources.** No Ford figure for the BOB's fuel pressure, injector flow or ECT sensor was found
+    in the Scorpio 1995 manual's V6 24V pages; Y2 and Y6 stay open.
