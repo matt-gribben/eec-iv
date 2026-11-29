@@ -238,6 +238,11 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     CommandSpec { name: "plant", about: "What the module is plugged into.", fields: &[f("plant", "\"none\", \"bench\" or \"engine\"", Required, "bench needs a bench profile, engine an engine profile")] },
     CommandSpec {
+        name: "plant_files",
+        about: "The engine and vehicle files the engine plant runs the strategy on, by id (definitions/engines/, definitions/vehicles/); a field left out is the ledger's link. A running engine plant is rebuilt on them. Replies with the files in use and those on offer.",
+        fields: &[f("engine", "string", Optional, "an engine file id, e.g. ford-cosworth-bob-2.9-24v; same cylinder count as the strategy's own"), f("vehicle", "string", Optional, "a vehicle file id")],
+    },
+    CommandSpec {
         name: "engine",
         about: "Changes the simulated engine's controls and reports its state (engine plant only).",
         fields: &[
@@ -913,6 +918,10 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
         "inputs" => Command::Inputs,
         "outputs" => Command::Outputs { last: a.opt("last", usizev)? },
         "plant" => Command::Plant(a.req("plant", plant)?),
+        "plant_files" => {
+            let id = |v: &Json| v.as_str().filter(|s| !s.is_empty() && s.len() <= 64).map(str::to_string).ok_or_else(|| "a file id (1 to 64 characters)".to_string());
+            Command::PlantFiles { engine: a.opt("engine", id)?, vehicle: a.opt("vehicle", id)? }
+        }
         "engine" => Command::Engine(EngineSettings {
             mode: a.opt("mode", mode)?,
             rpm: a.opt("rpm", num)?,

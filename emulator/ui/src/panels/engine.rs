@@ -18,6 +18,7 @@ use eec_emu::session::EngineSettings;
 use eec_emu::Cpu;
 use eec_emu::power::KeyPosition;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::slider::Slider;
 use gpui_kit::component::switch::Switch;
@@ -80,7 +81,63 @@ impl EecApp {
             .child(left)
             .child(theme::probe(render_readouts(engine, ecu.as_ref()), "vehicle-readouts"))
             .overflow_y_scrollbar();
-        v_flex().flex_1().min_h_0().w_full().child(header).children(self.render_phase_row()).child(body).into_any_element()
+        let files = engine.and_then(|e| self.render_plant_files(e, cx));
+        v_flex().flex_1().min_h_0().w_full().child(header).children(files).children(self.render_phase_row()).child(body).into_any_element()
+    }
+
+    /// The engine and the car the engine plant runs this strategy on (RUTH on BOB B3): a menu of
+    /// the engine files it can run (its cylinder count) and one of the vehicle files, each naming
+    /// the file in use. Held while a routine drives the engine.
+    fn render_plant_files(&self, e: &EngineSim, cx: &mut Context<Self>) -> Option<Div> {
+        let (engines, vehicles) = self.machine.plant_offer()?.clone();
+        let t = theme::tok();
+        let scripted = self.routine_drives_engine();
+        let now_engine = e.cfg.engine_id.clone();
+        let now_vehicle = e.cfg.vehicle.as_ref().map(|v| v.id.clone());
+        let menu = |id: &'static str, label: &'static str, key: &'static str, current: String, items: Vec<String>, engine: bool, cx: &mut Context<Self>| {
+            let app = cx.entity().downgrade();
+            let button = Button::new(id)
+                .xsmall()
+                .tab_stop(false)
+                .disabled(scripted)
+                .child(div().font_family(t.mono).child(current.clone()))
+                .dropdown_menu(move |mut menu, _, _| {
+                    for item in &items {
+                        let (app, item, checked) = (app.clone(), item.clone(), *item == current);
+                        menu = menu.item(PopupMenuItem::element({
+                            let item = item.clone();
+                            move |_, _| div().text_size(px(theme::tok().t_ui)).font_family(theme::mono()).child(item.clone())
+                        }).checked(checked).on_click(move |_, window, cx| {
+                            let _ = app.update(cx, |this, cx| {
+                                let (e, v) = if engine { (Some(item.clone()), this.machine.plant_files_chosen().1) } else { (this.machine.plant_files_chosen().0, Some(item.clone())) };
+                                if let Err(why) = this.machine.set_plant_files(e, v) {
+                                    eprintln!("plant files: {why}");
+                                }
+                                this.refocus(window, cx);
+                                cx.notify();
+                            });
+                        }));
+                    }
+                    menu
+                });
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(div().id(label).w(px(theme::SLIDER_LABEL_W)).flex_none().text_color(t.c.muted).child(label).tooltip(theme::gloss(key)))
+                .child(div().id(SharedString::from(format!("{id}-tip"))).flex_none().child(button).tooltip(theme::gloss(key)))
+        };
+        let row = h_flex()
+            .id("plant-files")
+            .h(px(HEADER_H))
+            .flex_none()
+            .w_full()
+            .gap_4()
+            .px_2()
+            .border_b_1()
+            .border_color(t.c.border)
+            .child(menu("plant-engine", "Engine", "veh.Engine file", now_engine, engines, true, cx))
+            .children(now_vehicle.map(|v| menu("plant-car", "Car", "veh.Car file", v, vehicles, false, cx)));
+        Some(theme::probe(div().w_full().child(row), "plant-files"))
     }
 
     /// The start-phase strip, full width under the header: the chips and the region, the detail

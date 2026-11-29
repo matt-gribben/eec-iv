@@ -2680,6 +2680,38 @@ fn ruth_runs_on_its_engine_in_the_ui() {
     }
 }
 
+/// RUTH on BOB B3 through the window's machine: the menu offers the six-cylinder engines and the
+/// cars, the choice rebuilds the running plant on the BOB in the Scorpio, and RUTH starts on it.
+#[test]
+fn the_machine_runs_a_strategy_on_a_chosen_engine() {
+    use eec_emu::engine::EngineMode;
+    let path = corpus().join("ATAFF/roms/RUTH.bin");
+    if !path.is_file() {
+        return;
+    }
+    let mut m = crate::test_library::machine();
+    m.set_inputs(|i| i.plant = Plant::Engine);
+    m.load(Rom::from_path(path).unwrap()).unwrap();
+    let (engines, vehicles) = m.plant_offer().expect("an engine profile").clone();
+    assert!(engines.contains(&"ford-cosworth-bob-2.9-24v".to_string()) && !engines.contains(&"ford-302-ho-1989".to_string()), "six-cylinder engines only: {engines:?}");
+    assert!(vehicles.contains(&"ford-scorpio-24v-mt75-1995".to_string()), "{vehicles:?}");
+    m.set_plant_files(Some("ford-cosworth-bob-2.9-24v".into()), Some("ford-scorpio-24v-mt75-1995".into())).unwrap();
+    assert_eq!(m.plant(), Plant::Engine);
+    let e = m.engine().expect("the engine");
+    assert_eq!((e.cfg.engine_id.as_str(), e.cfg.vehicle.as_ref().map(|v| v.id.as_str())), ("ford-cosworth-bob-2.9-24v", Some("ford-scorpio-24v-mt75-1995")));
+    let hot = crate::panels::engine::hot_settings(m.engine().unwrap());
+    m.engine_command(hot, Origin::Ui).unwrap();
+    m.break_on.watchdog = false;
+    m.key_command(key(KeyPosition::Start, Release::Running { max_s: DEFAULT_START_MAX_S }), Origin::Ui).unwrap();
+    let slice = m.states_per_second() / 50;
+    for _ in 0..(15 * 50) {
+        assert_eq!(m.run(slice, u64::MAX, || false).stop, None);
+    }
+    let e = m.engine().expect("the engine");
+    assert!(e.mode() == EngineMode::Run && !e.state.stalled && e.state.rpm > 600.0, "{:?} at {:.0} rpm", e.mode(), e.state.rpm);
+    assert_eq!(m.plant_files_chosen().0.as_deref(), Some("ford-cosworth-bob-2.9-24v"));
+}
+
 /// The Engine bay from a running engine (RUTH on its Duratec): six cylinders in two banks,
 /// each with its place in the engine file's firing order (1-4-2-5-3-6), lit after its spark while
 /// the engine runs, knock unmodelled; one exhaust oxygen sensor a bank, the cam sensor (the

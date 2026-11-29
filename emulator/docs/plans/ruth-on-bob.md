@@ -81,3 +81,14 @@ data and user configuration.
   205/65R15 and 1564 kg with their CONFLICTs; CdA and the speed sensor's count PLACEHOLDER).
   `tests/defs_files.rs` names both (`the_bob_engine_and_the_scorpio_load`). The variable intake is
   recorded, not modelled (the plant breathes through one manifold).
+- **B3 done.** Any strategy's engine plant runs on an engine and a vehicle file the user names
+  (`engine::PlantFiles`, `EngineSim::on_files`), the ledger's links where none is named, through the
+  one session layer: the session's and eec-bench's `plant_files` (a running engine plant rebuilt on
+  the choice, a load drops it; an engine with another cylinder count than the strategy's own is
+  refused, and so is a name that is not a file id), and in the window the Vehicle tab's Engine and
+  Car menus under the header while the vehicle is Engine (the engine files the strategy can run, the
+  vehicle files the plant can drive; held while a routine drives the engine). `tests/plant_files.rs`
+  and `machine::tests::the_machine_runs_a_strategy_on_a_chosen_engine`: RUTH on the BOB engine in
+  the MT-75 Scorpio starts and idles on its own target; the refusals change nothing. Linux shots
+  read in Modern and Retro (the menus, RUTH running on the BOB). Every other strategy is unchanged
+  (the full suite).

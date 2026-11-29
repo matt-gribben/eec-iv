@@ -97,6 +97,9 @@ pub struct Machine {
     sto_cache: Option<StoCache>,
     /// Images loaded ([`Machine::loads`]).
     loads: u64,
+    /// The engine and vehicle files this strategy's engine plant can run on, read at each load
+    /// ([`Machine::plant_offer`]).
+    plant_offer: Option<(Vec<String>, Vec<String>)>,
     /// Named tables for the loaded image: the verified ledger's definition, unless the ledger
     /// withholds it from this image.
     pub definition: Option<Definition>,
@@ -160,6 +163,7 @@ impl Default for Machine {
             lso_high_at: [0; 8],
             sto_cache: None,
             loads: 0,
+            plant_offer: None,
             definition: None,
             definition_withheld: false,
             baseline: [0; 256],
@@ -338,6 +342,7 @@ impl Machine {
         }
         self.loaded = Some(Loaded { rom });
         self.loads += 1;
+        self.plant_offer = self.session.plant_file_offer();
         // A new image starts a new log, as a session's `load` does.
         self.log.clear();
         self.log_truncated = false;
@@ -743,6 +748,28 @@ impl Machine {
     }
 
     /// The engine simulator, while it is the plant.
+    /// The engine files this strategy can run on and the vehicle files, by id (RUTH on BOB B3);
+    /// `None` without an engine profile.
+    pub fn plant_offer(&self) -> Option<&(Vec<String>, Vec<String>)> {
+        self.plant_offer.as_ref()
+    }
+
+    /// Runs the engine plant on the engine and vehicle files named (`None`: the ledger's link)
+    /// through the session's `plant_files`; a running engine is rebuilt on them and the user's
+    /// controls go back in.
+    pub fn set_plant_files(&mut self, engine: Option<String>, vehicle: Option<String>) -> Result<(), String> {
+        self.session.execute(SessionCommand::PlantFiles { engine, vehicle }).map_err(|e| e.to_string())?;
+        self.apply_inputs();
+        self.after_swap();
+        Ok(())
+    }
+
+    /// The engine and vehicle files chosen in place of the ledger's links (`None`: the link).
+    pub fn plant_files_chosen(&self) -> (Option<String>, Option<String>) {
+        let f = self.session.plant_files();
+        (f.engine.clone(), f.vehicle.clone())
+    }
+
     pub fn engine(&self) -> Option<&EngineSim> {
         self.session.engine()
     }
