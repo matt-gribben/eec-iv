@@ -41,7 +41,8 @@ after-start phase once running.
 - **Codes tab**: Stored reads RUTH's records (none after a clean start); the fast and slow STO rows
   read `--`, RUTH having no STO (its test is on the bus, R10).
 - **Gauges refused for the strategy**: MAP and the boost solenoid (a MAF engine, no boost), drawn
-  disabled with their reasons; SEQUENTIAL (no fuel-sync flag traced, R4b).
+  disabled with their reasons; SEQUENTIAL (no fuel-sync flag traced, R4b; since
+  `r4-profile.md` R4f it reads R72 bit 6 and lights at a warm idle).
 
 ## 4. V5a shots (build plan V5a)
 

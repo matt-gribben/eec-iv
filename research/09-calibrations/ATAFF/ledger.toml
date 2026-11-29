@@ -12400,6 +12400,14 @@ label = "FACT"
 field_labels = { name = "INFERENCE" }
 src   = "research/05-hardware-io/ataff-definition/r4-profile.md R4b: set at 0:4083 where the cylinder counters Rcb and Rcc are zeroed at the reference (0:407F-0:4086, routine 0:4052 called from 0:2187), cleared when the camshaft signal re-phases the counter (0:2834, 0:2875) and with the time since the last PIP (8:4BF2); runs of 2026-11-28: set about 0.4 s into cranking, held while running, clear after a stall. The P0340 monitor counts PIPs into 0x1634 or 0x1635 by this bit (0:2ABA). That it means 'synced' is INFERENCE (strong)"
 
+[ram.fuel_in_sync]
+name  = "Sequential fuel in sync"
+addr  = "0x0072"
+bit   = 6
+label = "FACT"
+field_labels = { name = "INFERENCE" }
+src   = "research/05-hardware-io/ataff-definition/r4-profile.md R4f: set only at 0:3A21, on the sequential branch of the injector scheduler (0:3920 -> 0:3991) and only with R72 bit 7 (0:3A06); cleared on the simultaneous branch taken while cranking (0:3920, 0:3939) and at each loss of sync (0:2834, 0:2875, 0:4032, 8:4BF2). Runs R4f-1 to R4f-4 of 2026-11-29: clear while cranking (all six injectors fired together), set at the first sequential event after the crank flag clears (one injector a PIP in the order 1:2BB0), held at idle, clear after a stall; with the cam sensor open the injection goes sequential (R5d bit 2) but this bit stays clear. That it is the 'fuel in sync' flag (A9L's R2E.7) is INFERENCE (strong)"
+
 [ram.cranking]
 name  = "Crank"
 addr  = "0x005F"
@@ -13477,9 +13485,11 @@ pw_ms       = "ram.pw1"
 lambse1     = "ram.lambse1"
 closed_loop = "!ram.open_loop"
 load        = "ram.load"
-# lugtmr: RUTH has no traced counterpart of GUFB's lug timer (optional since R4). fuel_in_sync:
-# no sequential-fuel flag traced. pw_ms is bank 1's pulse word, which leaves out the injector
-# offset ram.injector_offset (r3-fuel-scaling.md section 3): the fuel-metering part of the pulse.
+fuel_in_sync = "ram.fuel_in_sync"
+# lugtmr: RUTH has no traced counterpart of GUFB's lug timer (optional since R4). fuel_in_sync
+# is R72 bit 6, the injector scheduler's in-sync sequential state (r4-profile.md R4f). pw_ms is
+# bank 1's pulse word, which leaves out the injector offset ram.injector_offset
+# (r3-fuel-scaling.md section 3): the fuel-metering part of the pulse.
 
 [phase]
 # research/05-hardware-io/ataff-definition/r3-closed-loop.md sections 7-9.3 (R3), loaded since R4
