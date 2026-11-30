@@ -1,0 +1,7 @@
+# EXPERIMENT (a tuner's edit, the subject of the probe): 1GAA hot on the dyno at 2500 rpm and 20 % throttle, 30 s after the crank; every cell of table 0xD0D0 raised by 4 counts (signed): the spark word, Lugtmr and the barometer factor 0x02FB in both runs
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 2500, "throttle": 20}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 30}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xD0D0", "bytes": "3c 46 50 54 5a 58 56 50 4a 4a 32 34 3a 36 40 44 44 42 46 4a 2a 2e 36 36 3a 3e 40 3e 38 42 1e 26 2a 2c 34 38 38 3a 3a 3c 0d 1c 20 28 2e 32 36 34 34 39 0d 0d 13 1b 23 2a 2c 1c 1c 2c 0d 0d 13 1b 23 2a 2c 1c 1c 2c 0d 0d 13 1b 23 2a 2c 1c 1c 2c"}], "watch": ["ram.saftot", "ram.lugtmr", "byte[0x02FB]", "ram.load"], "seconds": 1}

@@ -112,8 +112,21 @@ metal_specific_heat = { v = 578, unit = "J/kg/K", label = "INFERENCE", src = "ma
 
 [plant]
 crank_gap_btdc       = { v = 60, unit = "deg", label = "INFERENCE", src = "research/05-hardware-io/ataff-definition/b0-bob-swap-evidence.md section 4: the 24v Scorpio uses an EDIS-6 module (S-WIKI-EDIS, S-FS-EECV), which needs the EDIS-6 wheel (gap 60 degrees BTDC, S-MEGA-EDIS); RUTH ran BOB engines on this wheel unmodified 'pretty well' (S-FP10169, S-ET20334), as a 30 degree error could not. INFERENCE, strong; no wheel drawing found" }
-# This engine's file gives only its starter and fuel film in [plant]: without the plant's other
-# [plant] values the engine plant does not run it.
+# The numbers the engine plant runs this engine on, written as the plant uses them (litres, g/s,
+# g, degC, A/D counts, rpm) and read with no unit conversion. AGENTS.md rule 2: not in the code.
+# The injector figures are what the BOA's own module, 1GAA (GTAS4), holds about its injectors
+# (research/05-hardware-io/boa-definition/GTAS4.md section 4); no injector data sheet was found.
+displacement        = { v = 2.935, unit = "L", label = "FACT", src = "geometry.displacement 2935 cm3" }
+injector_low_flow   = { v = 3.030, unit = "g/s", label = "INFERENCE", src = "no source gives the BOA injector's flow; 1GAA's own low slope [0xC54E] = 14009 in A9L's unit 2^-21 lb/s (24.05 lb/h: 14009 x 2^-21 x 453.592 = 3.030 g/s), the slope it divides the fuel below its breakpoint by (research/05-hardware-io/boa-definition/GTAS4.md section 4). INFERENCE that the calibration matches the injector" }
+injector_flow       = { v = 2.495, unit = "g/s", label = "INFERENCE", src = "as injector_low_flow: 1GAA's high slope [0xC54C] = 11534 (19.80 lb/h: 11534 x 2^-21 x 453.592 = 2.495 g/s), the slope of the fuel above its breakpoint" }
+injector_breakpoint = { v = 0.003788, unit = "g", label = "INFERENCE", src = "as injector_low_flow: 1GAA's breakpoint function 0xCB58 gives 13422 at 14 V and above, where ANY1's (the same code, aligned 0x7A2C-0x7A68) gives 17282 for a 4.877 mg breakpoint (emulator/definitions/engines/ford-cologne-4.0-ohv-1993.toml, ANY1.md 11.1): calc 4.877 x 13422 / 17282 = 3.788 mg (GTAS4.md section 4)" }
+thermostat_open     = { v = 89, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: no BOA thermostat figure was found; the plant's stand-in carried over from its compiled defaults (engine.rs EngineConfig before the boost build), as the 4.0 OHV and YB files" }
+thermostat_full     = { v = 100, unit = "degC", label = "INFERENCE", src = "PLACEHOLDER: as thermostat_open" }
+tp_closed           = { v = 176, label = "INFERENCE", src = "the plant's stand-in carried over from its compiled defaults, as the other engine files; not this throttle body's own figure. 1GAA's KOEO window for the closed throttle (code 121) passes it (GTAS4.md section 7)" }
+tp_wot              = { v = 900, label = "INFERENCE", src = "as tp_closed" }
+stoich              = { v = 14.64, label = "INFERENCE", src = "the fuel's stoichiometric ratio (95 RON unleaded, [fuel] octane_required); 1GAA's own base-fuel constant 0x117C = 2^16 / 14.64 (GTAS4.md section 11): the fuel, not the engine" }
+max_rpm             = { v = 7000, unit = "rpm", label = "INFERENCE", src = "PLACEHOLDER, a model ceiling, not an engine figure (as the BOB and Duratec files): above 1GAA's own fuel cut at about 6300 rpm (scalar.rev_cut_period 1322 ticks at 3 PIPs a revolution) and its PIP floor at about 6800 rpm, so the strategy's limits govern ([ratings] max_rpm is UNKNOWN)" }
+cid_rise            = { v = 20, unit = "deg", label = "INFERENCE", src = "the plant's convention, as the 4.0 OHV and YB files (degrees after cylinder 1's compression TDC where the cam signal rises). 1GAA's CID input is calibrated off ([0xD6F7] = 0, GTAS4.md section 3), so the BOA's own cam sensor phase is not traced and nothing reads this on it" }
 # The starter and the port fuel film (research fte1-cold-start-v4r.md sections 5.3 and 5.4; sourced
 # figures in emulator/docs/plans/evidence/cold-start/film-sources.md).
 # A starter of the class, not this engine's own: none is known per engine (starter-sources.md).

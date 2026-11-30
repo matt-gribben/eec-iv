@@ -1,0 +1,13 @@
+# Who stores continuous code 326 (CM bit 60, byte 0x072B bit 4) on the engine plant: a hot start (88 degC, the dyno at 700 rpm while cranking, then free), a watchpoint on 0x072B changing; the stack, the time and the PFE input word where it stops
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","ambient":20,"temperature":88,"hold":true,"rpm":700}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","mode":"crank"}
+{"cmd":"run","seconds":3}
+{"cmd":"engine","hold":false}
+{"cmd":"watch","addr":"0x072B","on":"change"}
+{"cmd":"run","seconds":120}
+{"cmd":"stack"}
+{"cmd":"read_word","addr":"0x0114"}
+{"cmd":"read","addr":"0x072B","len":1}
+{"cmd":"readings"}

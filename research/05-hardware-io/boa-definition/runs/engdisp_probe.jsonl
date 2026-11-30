@@ -1,0 +1,7 @@
+# EXPERIMENT (a tuner's edit): 1GAA hot on the dyno at 1500 rpm and 10 % throttle, 6 s after the crank; the Load divisor 0xC4D2 halved: Load, Perload 0x0348 and Maf in both runs
+{"cmd": "plant", "plant": "engine"}
+{"cmd": "engine", "ambient": 20, "temperature": 88, "hold": true, "rpm": 1500, "throttle": 10}
+{"cmd": "run", "seconds": 0.5}
+{"cmd": "engine", "mode": "crank"}
+{"cmd": "run", "seconds": 6}
+{"cmd": "probe", "change": [{"cmd": "poke_cal", "addr": "0xC4D2", "bytes": "d2 0a"}], "watch": ["word[0x0344]", "word[0x0348]", "word[0x0338]"], "seconds": 0.3}

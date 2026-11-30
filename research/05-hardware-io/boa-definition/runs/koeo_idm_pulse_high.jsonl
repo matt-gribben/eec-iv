@@ -1,0 +1,7 @@
+# EXPERIMENT: KOEO on the bench as koeo_bench with the IDM pulse train inverted (the line resting low, high for 64 us every 262 ms; [bench] koeo_idm_half_period_states 320, koeo_idm_low_states 1310400 in a scratch copy of the ledger)
+{"cmd":"plant","plant":"bench"}
+{"cmd":"run","seconds":5}
+{"cmd":"key_cycle"}
+{"cmd":"set_hsi","pins":247}
+{"cmd":"run","seconds":30}
+{"cmd":"codes"}

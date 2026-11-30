@@ -1,0 +1,5 @@
+# The built-in KOEO routine on the engine plant (engine stopped: the plant's sensors, the EDIS module's key-on IDM, no operator on the port 0x0930 bit 3 switch)
+{"cmd":"plant","plant":"engine"}
+{"cmd":"run","seconds":3}
+{"cmd":"routine","builtin":"koeo","max_seconds":200}
+{"cmd":"codes"}

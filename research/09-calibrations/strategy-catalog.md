@@ -127,7 +127,7 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | 53 | [`v3-775a72c4`](#v3-775a72c473e8b2c1) | 93DA | 1 | '94 ED Falcon 4.0, manual | FACT | 6 (F) | TFI | none | load and run |
 | 54 | [`v3-da984b60`](#v3-da984b6021ad34ff) | UNKNOWN (8BAB) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAB | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | load and run (no tables) |
 | 55 | [`v3-fa2e505b`](#v3-fa2e505b2173d10e) | UNKNOWN (8BAC) | 1 | 1988-90 Sierra/Scorpio 2.0 DOHC (EFI-SD130), 8BAC | INFERENCE | 4 (I) | UNKNOWN | UNKNOWN | loads; health check fails |
-| 56 | [`v3-dc30578a`](#v3-dc30578a665ed111) | GTAS4 | 1 | 1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), 1GAA | FACT | 6 (F) | EDIS-6 | UNKNOWN | load and run |
+| 56 | [`v3-dc30578a`](#v3-dc30578a665ed111) | GTAS4 | 1 | 1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), 1GAA | FACT | 6: PIPsC [0xD701] = 6 (F) | EDIS-6 | no | load and run |
 | 57 | [`v3-7af4e252`](#v3-7af4e252a55a96f0) | UNKNOWN: no source names it | 1 | 1991-93 Scorpio/Granada Cosworth 2.9 24V (BOA), BABY | FACT | 6 (F) | EDIS-6 | UNKNOWN | load and run |
 | 58 | [`v4-4dc617228db8e0c0`](#v4-4dc617228db8e0c0) | CDAN4 | 23 | '96-97 Mustang 3.8/4.6, T-Bird/Cougar | FACT | 6 or 8 (F) | EDIS + 36-1 (vendor) | no | load and run |
 | 59 | [`v4-32de3b59a2d09fcb`](#v4-32de3b59a2d09fcb) | CDAN6 | 1 | '96-97 Panther 4.6 (Crown Vic or Town Car) | CONFLICT | 8 (I) | UNKNOWN | no | load and run |
@@ -295,22 +295,23 @@ Labels in brackets: F = FACT, I = INFERENCE, U = UNKNOWN, C = CONFLICT. Ign. = i
 | Market | Europe | INFERENCE | XA |
 | Engine code | BOA | FACT | CALR, G1 |
 | Displacement (L) | 2.9 | FACT | XA, CALR |
-| Cylinders | 6 (a 2.9 V6) | FACT | XA, CALR |
+| Cylinders | 6 (a 2.9 V6): PIPsC [0xD701] = 6 | FACT | XA, CALR, BOA |
 | Valves | 24 | FACT | XA, CALR |
 | Aspiration | naturally aspirated | INFERENCE | GK |
-| Fuel metering | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
-| Transmission | UNKNOWN: the BOA came with a manual and an automatic gearbox; not traced in the image yet | UNKNOWN | XA |
+| Fuel metering | MAF (ad6, curve 0xC02A); barometer inferred from load at WOT ([0xC2FA] = 0); two HEGOs (ad11, ad4); EGR with pressure feedback (EGR type [0xD494] = 1: PFE on ad12, the vacuum regulator on LSO 2) | FACT | BOA |
+| Transmission | four-speed automatic (A4LD class): the image drives a converter clutch (HSO 1) and a 3-4 shift solenoid (LSO 4) | INFERENCE | BOA |
 | Part no. / module | 91GB-12A650-AA, module EMA-100 | FACT | XA, CALR |
 | Processor | 8061 | FACT | GOLD, REG |
 | Banks | 1 (56 KB image) | FACT | CAT |
 | Checksum | 2000-dffe @37e0 sums to zero | FACT | CAT, GOLD |
-| Ignition | EDIS-6 | FACT | CALR, G1 |
-| DCL / CART | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
-| DUCE | UNKNOWN: not traced yet (added 2026-11-30) | UNKNOWN | XA |
+| Ignition | EDIS-6: type byte [0xD6F4] = 4; SAW on HSO 5 | FACT | CALR, G1, BOA |
+| DCL / CART | the code of ANY1's 19200 group (start-up CCR store at 0x2158, Go CART store at 0x4D1C, aligned with ANY1's 0x2158 and 0x4D86) | INFERENCE | DCL, BOA |
+| DUCE | none | INFERENCE | DCL, BOA |
 | PATS | none on the 1GAA and BABY cars of one field report | FACT | G1 |
-| Emulator support | load and run: identity ok, checksum holds; definitions and profile being traced | FACT | GOLD, REG |
+| Emulator support | verified ledger, ported from ANY1 (58665f2f) by matching code: definition (its lookups confirmed on 1GAA), cal, labels, key cycle with KAM 0x0700-0x07FF, self-test codes decoded from STO on HSO 9 (fast-block digits sent second, third, first), the KOEO bench (A/C held low, the PFE input inside its window, the EDIS 64 us key-on IDM pulse, OCC on the pump, purge, EGR, converter clutch and 3-4 shift outputs; KOEO passes 111 once the driver switch on port 0x0930 bit 3 is worked at the test's prompt, and sends 576 when it is not) and the dashboard; on its own engine, the BOA, it starts, idles at about 720 rpm and closes the loop with lambda within 1 % of 1; the start phase from its own flags and closed-loop chain | FACT | BOA |
 
 - Added 2026-11-30 from an owner-supplied image [OWN30]; the first public-corpus BOA image.
+- Ported from ANY1 (58665f2f): 93 % of the walked code aligns in order (research/05-hardware-io/boa-definition/GTAS4.md).
 
 #### v3-7af4e252a55a96f0
 
@@ -2916,6 +2917,8 @@ Ids used in the TSV `sources` column and in the inline tags. Repo paths are rela
 | G1 | 1GAA notes | [research/09-calibrations/1GAA/technical-notes.md](1GAA/technical-notes.md) | 1GAA technical notes and sources.md beside it (S5 sailorbob GTAS4; S8 Retro Rides EDIS-6; S9 the fordscorpio thread); one field report (Retro Rides): neither the 1GAA nor the BABY car in it had PATS. |
 | G1B | 1GAB notes | [research/09-calibrations/1GAB/technical-notes.md](1GAB/technical-notes.md) | CONFLICT: some repair lists give the OE suffix AA for 1GAB. |
 | CMP | BOA comparison | [research/09-calibrations/comparison.md](comparison.md) | 1GAA vs 1GAB vs BABY side by side; BABY hardware-interchangeable with 1GAA per a field report. |
+| BOA | The BOA trace | [research/05-hardware-io/boa-definition/GTAS4.md](../05-hardware-io/boa-definition/GTAS4.md) | 1GAA (GTAS4) ported from ANY1 by matching code (93 % of the walked code aligned in order): every ledger entry's 1GAA address and the ANY1 code it aligns with, the calibration switches that differ (an automatic gearbox, PFE EGR, a driver switch the self-test asks for), the KOEO bench and the runs on the BOA engine (runs/ beside it). |
+| ANY1 | ANY1's trace, whose code 1GAA's aligns with | [research/05-hardware-io/edis-native/ANY1.md](../05-hardware-io/edis-native/ANY1.md) | ANY1 (58665f2f) traced for its full EDIS-6 profile (sections 8-11), the code the BOA images' strategies are revisions of. |
 | EDS | EDIS euro notes | [research/10-sources/edis/msns-findedis-euro.txt](../10-sources/edis/msns-findedis-euro.txt) | 'EDIS6 module up to 1995ish Mondeo V6 automatic'; 'The V6 Mondeo has a 6 post coil'. |
 | ATD | ATAFF definition | [research/05-hardware-io/ataff-definition/](../05-hardware-io/ataff-definition) | Static trace of the RUTH image (2026-11-24, nothing run): the engine scout (rom-scout.md: cylinder count bytes 1:3716, 1:4834, 1:482A; firing order 1:2BB0; injectors HSO0-5; the EDIS-style HSO8 pulse; fault-code sites; the gearbox byte 1:36F4), the lookup census of 488 rows and the draft definitions with their traces. |
 

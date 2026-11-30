@@ -1,0 +1,42 @@
+# Raw bench as ego_pairing (no plant): the PIP stepped 0 (key on), 90, 110, 380, 420, 590, 620, 500, 440 rpm, 1.5 s each; Re2 (bit 7 cranking, bit 2 underspeed) and Ra6 after each step
+{"cmd": "set_hsi", "pins": 239}
+{"cmd": "set_ad", "channel": 8, "counts": 140}
+{"cmd": "set_ad", "channel": 9, "counts": 140}
+{"cmd": "set_ad", "channel": 6, "counts": 256}
+{"cmd": "set_ad", "channel": 7, "counts": 176}
+{"cmd": "set_pip_rpm", "rpm": 0}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 90, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 110, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 380, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 420, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 590, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 620, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 500, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}
+{"cmd": "set_pip_rpm", "rpm": 440, "pips_per_rev": 3}
+{"cmd": "run", "seconds": 1.5}
+{"cmd": "read", "addr": "0x00E2", "len": 1}
+{"cmd": "read_word", "addr": "0x00A6"}

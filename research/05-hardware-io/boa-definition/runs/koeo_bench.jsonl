@@ -1,0 +1,7 @@
+# KOEO on the bench plant with 1GAA's [bench] (MAF 16, TP 176, NDS 256, PFE 655 counts, A/C low, the 64 us IDM key-on pulse every 262 ms, OCC on fp, canp, evr, tcc and ss34): 5 s, a key cycle (KAM kept), STI grounded, 30 s. Nobody works the port 0x0930 bit 3 switch: 576 only
+{"cmd":"plant","plant":"bench"}
+{"cmd":"run","seconds":5}
+{"cmd":"key_cycle"}
+{"cmd":"set_hsi","pins":247}
+{"cmd":"run","seconds":30}
+{"cmd":"codes"}

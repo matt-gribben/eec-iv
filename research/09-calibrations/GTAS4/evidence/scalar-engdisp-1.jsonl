@@ -1,0 +1,6 @@
+{"cmd":"plant","plant":"engine"}
+{"cmd":"engine","hold":true,"rpm":1500.0,"throttle":10.0,"ambient":20.0,"temperature":88.0}
+{"cmd":"run","seconds":0.5}
+{"cmd":"engine","mode":"crank"}
+{"cmd":"run","seconds":6.0}
+{"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0xC4D2","bytes":[210,10]}],"watch":["word[0x0344]","word[0x0348]","word[0x0338]"],"seconds":0.3}
