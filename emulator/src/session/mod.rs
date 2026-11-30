@@ -839,6 +839,13 @@ impl Session {
         self.loaded.as_ref().map(|l| &l.state)
     }
 
+    /// Executions per code location since the load ([`crate::program::Loc`]: by address on an
+    /// 8061, by (fetch bank, address) on an 8065); empty before a load. Front ends draw coverage
+    /// from it (the disassembly's strip, the Program window).
+    pub fn executed(&self) -> &[u32] {
+        &self.executed
+    }
+
     /// The machine, for front ends and tests that need more than the commands give.
     pub fn cpu(&self) -> Option<&Cpu> {
         self.state().map(|s| &s.cpu)

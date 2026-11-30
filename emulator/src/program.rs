@@ -1217,6 +1217,22 @@ impl Program {
         self.block_at(at).map(|b| b.functions.iter().map(|&fi| &self.functions[fi as usize]).collect()).unwrap_or_default()
     }
 
+    /// The call graph's edges at `f` (AN1): the functions that call it, each as (caller's entry,
+    /// call site), a site in several functions' extent once for each; and the reached routines it
+    /// calls, as (target, call site). Both by site; across banks on an 8065 (a `rombank n; call`
+    /// is a call site in its own bank with its target in bank `n`).
+    pub fn neighbours(&self, f: &Function) -> (Vec<(Loc, Loc)>, Vec<(Loc, Loc)>) {
+        let mut callers: Vec<(Loc, Loc)> = Vec::new();
+        for c in f.callers.iter().map(|&i| &self.calls[i as usize]) {
+            callers.extend(self.functions_at(c.site).iter().map(|g| (g.entry, c.site)));
+        }
+        callers.sort_by_key(|&(e, s)| (s, e));
+        callers.dedup();
+        let mut callees: Vec<(Loc, Loc)> = f.calls.iter().map(|&i| &self.calls[i as usize]).filter(|c| c.reached).map(|c| (c.target, c.site)).collect();
+        callees.sort_by_key(|&(t, s)| (s, t));
+        (callers, callees)
+    }
+
     /// The call site at `site`.
     pub fn call_at(&self, site: Loc) -> Option<&CallSite> {
         self.calls.binary_search_by_key(&site, |c| c.site).ok().map(|i| &self.calls[i])

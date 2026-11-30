@@ -184,6 +184,7 @@ impl EecApp {
             speed: self.speed,
             break_on: self.machine.break_on(),
             trace: self.machine.trace_on,
+            coverage: self.coverage_on,
             theme: theme::kind(),
             library: self.settings.library.iter().map(|p| p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())).collect(),
             units: crate::units::system(),

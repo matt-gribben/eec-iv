@@ -151,6 +151,37 @@ impl EecApp {
         });
     }
 
+    /// Opens the Program window (functions, the call graph, references, blocks, slices and the
+    /// RAM value search), or brings it to the front.
+    pub(crate) fn open_program(&mut self, cx: &mut Context<Self>) {
+        if !self.machine.has_rom() {
+            return;
+        }
+        if let Some(h) = self.program
+            && h.update(cx, |_, window, _| window.activate_window()).is_ok()
+        {
+            return;
+        }
+        let app = cx.entity().downgrade();
+        cx.defer(move |cx: &mut App| {
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1160.), px(780.)), cx))),
+                window_min_size: Some(size(px(900.), px(520.))),
+                titlebar: Some(TitlebarOptions { title: Some("Program".into()), ..Default::default() }),
+                ..Default::default()
+            };
+            let weak = app.clone();
+            let opened = gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| crate::program_window::ProgramWindow::new(weak, window, cx)));
+            let _ = app.update(cx, |this, cx| {
+                match opened {
+                    Ok((h, _)) => this.program = Some(h),
+                    Err(e) => this.set_banner(BannerKind::Error, format!("Can't open Program: {e}")),
+                }
+                cx.notify();
+            });
+        });
+    }
+
     /// Shows `lo..=hi` in the Hex window, opening it first when it is closed.
     pub(crate) fn show_in_hex(&mut self, lo: eec_emu::program::Loc, hi: eec_emu::program::Loc, cx: &mut Context<Self>) {
         self.hex_reveal = Some((lo, hi));

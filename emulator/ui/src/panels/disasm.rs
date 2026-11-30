@@ -5,6 +5,7 @@
 use crate::app::EecApp;
 use crate::machine::BreakOn;
 use crate::theme;
+use eec_emu::program::loc_of;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -14,6 +15,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::fmt::Write as _;
 use std::ops::Range;
+
+/// References an address's tooltip lists (the count is always given).
+const REFS_SHOWN: usize = 16;
 
 impl EecApp {
     pub(crate) fn render_disasm(&mut self, cx: &mut Context<Self>) -> Div {
@@ -127,6 +131,16 @@ impl EecApp {
         let pc = shown_pc(self.running(), self.pc_mark, cpu.pc);
         let bank = self.listing.bank;
         let pc_here = bank == self.machine.fetch_bank();
+        let prog = self.machine.program();
+        let banked = prog.is_some_and(|p| p.banked);
+        // The coverage strip: executions since the load on a log scale against the busiest row
+        // in view (View > Coverage).
+        let executed = self.machine.executed();
+        let busiest = if self.coverage_on {
+            range.clone().filter_map(|i| self.listing.rows.get(i)).map(|&a| executed.get(loc_of(banked.then_some(bank), a) as usize).copied().unwrap_or(0)).max().unwrap_or(0)
+        } else {
+            0
+        };
         let mut out = Vec::with_capacity(range.len());
         for i in range {
             let Some(&addr) = self.listing.rows.get(i) else { break };
@@ -185,7 +199,27 @@ impl EecApp {
                     }),
                 )
                 .child(div().id("pc-mark").w(px(14.)).child(if here { "\u{25B6}" } else { "" }).when(here, |d| d.tooltip(theme::gloss("cpu.PC"))))
-                .child(div().id(("dis-addr", i)).w(px(if shown.len() > 4 { 56. } else { 44. })).when(shown.len() > 4, |d| d.tooltip(theme::gloss("disasm.Bank"))).child(shown))
+                .child({
+                    // The references to this address (calls, jumps, reads), marked with an arrow
+                    // and listed in the tooltip; with a bank, its definition first.
+                    let refs = prog.map_or(&[][..], |p| p.xrefs_to(loc_of(p.banked.then_some(bank), addr), 1));
+                    let w = theme::mono_w(shown.len() + 2, theme::tok().t_ui);
+                    let mut tip = if shown.len() > 4 { crate::glossary::text("disasm.Bank").to_string() } else { String::new() };
+                    if !refs.is_empty() {
+                        let p = prog.expect("refs come from the program database");
+                        let mut list = format!("{} reference{} to {shown}", refs.len(), if refs.len() == 1 { "" } else { "s" });
+                        for x in refs.iter().take(REFS_SHOWN) {
+                            let at = p.addr(x.from);
+                            let _ = write!(list, "\n{} from {}", x.kind.name(), at.bank.map_or_else(|| format!("{:04X}", at.addr), |b| format!("{b}:{:04X}", at.addr)));
+                        }
+                        if refs.len() > REFS_SHOWN {
+                            let _ = write!(list, "\n{} more", refs.len() - REFS_SHOWN);
+                        }
+                        tip = crate::glossary::join(&tip, &list);
+                    }
+                    let cell = div().id(("dis-addr", i)).w(px(w)).flex_none().child(format!("{shown}{}", if refs.is_empty() { "" } else { " \u{2190}" }));
+                    if tip.is_empty() { cell } else { cell.tooltip(theme::tip(tip)) }
+                })
                 .child(div().w(px(150.)).when(fg.is_none(), |d| d.text_color(muted)).child(bytes))
                 .child(ins.to_string());
             out.push(
@@ -197,6 +231,11 @@ impl EecApp {
                     .text_size(px(theme::tok().t_ui))
                     .whitespace_nowrap()
                     .child(if here { theme::probe(gutter, "pc-gutter") } else { gutter })
+                    .when(self.coverage_on, |d| {
+                        let n = executed.get(loc_of(banked.then_some(bank), addr) as usize).copied().unwrap_or(0);
+                        let bar = div().w(px(4.)).h_full().flex_none();
+                        d.child(if n > 0 { bar.bg(theme::tok().heat(((n as f64).ln_1p() / (busiest.max(1) as f64).ln_1p()).clamp(0.0, 1.0))) } else { bar })
+                    })
                     .child(if here { theme::probe(line, "pc-fill") } else { line }),
             );
         }

@@ -30,7 +30,7 @@ mod key;
 mod routine_runs;
 mod run_loop;
 
-actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, ToggleBreakpoint, Quit]);
+actions!(eec_ui, [RunPause, StepOnce, StepOver, StepOut, ResetMachine, KeyCycle, OpenRom, OpenInstruments, OpenHex, OpenAuthoring, OpenProgram, ToggleBreakpoint, Quit]);
 // The ignition key: its positions, a step either way, the starter held while C is down, and a
 // crank until the engine runs (the Run menu's, which cannot be held).
 actions!(eec_ui, [KeyOff, KeyAcc, KeyOn, KeyNext, KeyPrev, StarterPress, CrankHold]);
@@ -40,7 +40,7 @@ actions!(eec_ui, [ListPrev, ListNext, ListFirst, ListLast]);
 actions!(eec_ui, [
     CloseWindow, Minimize, Zoom, SpeedX1, SpeedX10, SpeedMax, BreakOnBreakpoints, BreakOnWatchpoints, BreakOnIllegal, BreakOnWatchdog, ToggleTrace,
     ShowMemory, ShowHsoLog, ShowTrace, ShowVehicle, ShowRoutines, ShowState, ShowInputs, ShowCodes, GoToAddress, ThemeModern,
-    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur,
+    ThemeRetro, UnitsImperial, UnitsMetric, UnitsUk, Blur, ToggleCoverage,
 ]);
 
 // File > Add Library Folder… and File > Library Folders.
@@ -185,6 +185,7 @@ pub fn forward_app_actions(el: Stateful<Div>, app: &WeakEntity<EecApp>) -> State
         .on_action(on::<BreakOnIllegal>(app, |a, _| a.machine.break_on_mut().illegal ^= true))
         .on_action(on::<BreakOnWatchdog>(app, |a, _| a.machine.break_on_mut().watchdog ^= true))
         .on_action(on::<ToggleTrace>(app, |a, _| a.machine.trace_on ^= true))
+        .on_action(on::<ToggleCoverage>(app, |a, _| a.coverage_on ^= true))
         .on_action(on::<ThemeModern>(app, |a, cx| a.set_theme(theme::ThemeKind::Modern, cx)))
         .on_action(on::<ThemeRetro>(app, |a, cx| a.set_theme(theme::ThemeKind::Retro, cx)))
         .on_action(on::<UnitsImperial>(app, |a, cx| a.set_units(crate::units::UnitSystem::Imperial, cx)))
@@ -439,6 +440,9 @@ pub struct EecApp {
     pub(crate) listing: Listing,
     pub(crate) disasm_scroll: UniformListScrollHandle,
     pub(crate) follow_pc: bool,
+    /// View > Coverage: the disassembly's strip of how often each instruction ran since the load
+    /// (the session counts them whether or not it is shown).
+    pub(crate) coverage_on: bool,
     /// When the disassembly last re-centred on the PC while running, and the PC then: the row
     /// marked as the PC while running (it moves with the list, at most every FOLLOW_EVERY).
     last_follow: Option<Instant>,
@@ -494,6 +498,8 @@ pub struct EecApp {
     pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
     /// The Authoring window, while open.
     pub(crate) authoring: Option<AnyWindowHandle>,
+    /// The Program window, while open.
+    pub(crate) program: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -662,6 +668,7 @@ impl EecApp {
             listing: Listing::default(),
             disasm_scroll: UniformListScrollHandle::new(),
             follow_pc: true,
+            coverage_on: false,
             last_follow: None,
             pc_mark: None,
             disasm_sel: None,
@@ -693,6 +700,7 @@ impl EecApp {
             hex: None,
             hex_reveal: None,
             authoring: None,
+            program: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             identity_open: false,
@@ -711,7 +719,7 @@ impl EecApp {
         if args.run && app.machine.has_rom() {
             app.start_run();
         }
-        // Windows to open at start (`EEC_UI_OPEN=instruments`): for the Linux screenshot harness
+        // Windows to open at start (`EEC_UI_OPEN=instruments,program`): for the Linux screenshot harness
         // (`ui/shoot-linux.sh`) and scripted checks, where GPUI draws no menu bar to click.
         if let Ok(list) = std::env::var("EEC_UI_OPEN") {
             for w in list.split(',').map(str::trim) {
@@ -723,6 +731,12 @@ impl EecApp {
                 }
                 if w == "authoring" {
                     app.open_authoring(cx);
+                }
+                if w == "program" {
+                    app.open_program(cx);
+                }
+                if w == "coverage" {
+                    app.coverage_on = true;
                 }
             }
         }
@@ -945,6 +959,7 @@ impl Render for EecApp {
             .on_action(cx.listener(|this, _: &OpenInstruments, _, cx| this.open_instruments(cx)))
             .on_action(cx.listener(|this, _: &OpenHex, _, cx| this.open_hex(cx)))
             .on_action(cx.listener(|this, _: &OpenAuthoring, _, cx| this.open_authoring(cx)))
+            .on_action(cx.listener(|this, _: &OpenProgram, _, cx| this.open_program(cx)))
             .on_action(cx.listener(|this, _: &ToggleBreakpoint, _, cx| {
                 this.toggle_breakpoint();
                 cx.notify();

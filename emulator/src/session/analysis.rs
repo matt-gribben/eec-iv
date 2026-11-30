@@ -155,11 +155,8 @@ impl Session {
                 let mut next = Vec::new();
                 for e in frontier {
                     let Some(g) = prog.function(e) else { continue };
-                    let links: Vec<(Loc, Loc)> = if dir > 0 {
-                        g.calls.iter().map(|&ci| &prog.calls[ci as usize]).filter(|c| c.reached).map(|c| (e, c.target)).collect()
-                    } else {
-                        g.callers.iter().map(|&ci| prog.calls[ci as usize].site).flat_map(|s| prog.functions_at(s).into_iter().map(|h| (h.entry, e)).collect::<Vec<_>>()).collect()
-                    };
+                    let (callers, callees) = prog.neighbours(g);
+                    let links: Vec<(Loc, Loc)> = if dir > 0 { callees.into_iter().map(|(t, _)| (e, t)).collect() } else { callers.into_iter().map(|(c, _)| (c, e)).collect() };
                     for (from, to) in links {
                         let other = if dir > 0 { to } else { from };
                         if level.len() >= MAX_NODES && !level.contains_key(&other) {

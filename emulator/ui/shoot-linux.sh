@@ -9,7 +9,8 @@
 #
 # Needs: xvfb, mesa-vulkan-drivers, xdotool, imagemagick (apt), and a release build of eec-ui
 # (EEC_UI_BIN, default target/release/eec-ui). EEC_UI_OPEN (default instruments) chooses the
-# windows to open (instruments, hex, authoring, comma-separated); empty opens none. THEME
+# windows to open (instruments, hex, authoring, program, comma-separated; coverage turns on the
+# disassembly's coverage strip); empty opens none. THEME
 # (modern or retro) sets the theme for the run. LIBRARY (default the repository's research/09-calibrations)
 # is the folder of ledgers, given for this run only.
 #
@@ -51,7 +52,7 @@ sleep 8
 win() { xdotool search --name "^$1\$" | head -1 | grep . || xdotool search --name "^$1" | head -1; }
 # With no window manager every window opens at the same place: spread them so each is clickable.
 x=0
-for name in Instruments Hex Authoring; do
+for name in Instruments Hex Authoring Program; do
     id=$(win "$name" || true)
     if [ -n "$id" ]; then x=$((x + 1)); xdotool windowmove "$id" $((x * 60)) $((x * 40)); fi
 done

@@ -1296,6 +1296,28 @@ impl Machine {
         self.session.execute(cmd)
     }
 
+    /// Runs a program-analysis command through the session (the Program window): a backward
+    /// slice, a step of the RAM value search, or the call graph around a function. They leave the
+    /// machine's state as it is.
+    pub fn analysis_command(&mut self, cmd: SessionCommand) -> Result<eec_emu::session::Value, String> {
+        use SessionCommand as C;
+        if !matches!(cmd, C::Slice { .. } | C::FindValue { .. } | C::CallGraph { .. }) {
+            return Err("not an analysis command".into());
+        }
+        self.session.execute(cmd)
+    }
+
+    /// The program database of the loaded image (built on first use), or `None` with no ROM.
+    pub fn program(&self) -> Option<&eec_emu::program::Program> {
+        self.has_rom().then(|| self.session.program().ok()).flatten()
+    }
+
+    /// Executions per code location since the load ([`eec_emu::program::Loc`]), for the
+    /// disassembly's coverage strip and the Program window.
+    pub fn executed(&self) -> &[u32] {
+        self.session.executed()
+    }
+
     /// A copy of the loaded image and its edits in a session of its own, for a census on another
     /// thread ([`Session::census_copy`]).
     pub fn census_copy(&self) -> Result<Session, String> {

@@ -40,6 +40,7 @@ mod machine;
 mod menus;
 mod panels;
 mod phase_strip;
+mod program_window;
 mod routines;
 mod run_loop;
 mod settings;

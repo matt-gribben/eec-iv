@@ -23,6 +23,8 @@ pub struct MenuState {
     pub speed: Speed,
     pub break_on: BreakOn,
     pub trace: bool,
+    /// View > Coverage: the disassembly shows how often each instruction ran.
+    pub coverage: bool,
     pub theme: ThemeKind,
     pub units: UnitSystem,
     /// The library folders' names, in order (File > Library Folders: one item each, which
@@ -89,6 +91,8 @@ pub fn menus(s: &MenuState) -> Vec<Menu> {
             item("Instruments", OpenInstruments).disabled(!s.has_rom),
             item("Hex", OpenHex).disabled(!s.has_rom),
             item("Authoring", OpenAuthoring).disabled(!s.has_rom),
+            item("Program", OpenProgram).disabled(!s.has_rom),
+            item("Coverage", ToggleCoverage).checked(s.coverage).disabled(!s.has_rom),
             MenuItem::separator(),
             MenuItem::submenu(Menu::new("Theme").items([
                 item("Modern", ThemeModern).checked(s.theme == ThemeKind::Modern),
@@ -126,7 +130,7 @@ mod tests {
     }
 
     fn state() -> MenuState {
-        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
+        MenuState { has_rom: true, can_key_cycle: true, can_key_off: true, can_key_on: true, can_crank: true, speed: Speed::X10, break_on: BreakOn { breakpoints: true, illegal: false, watchdog: true, ..BreakOn::default() }, trace: true, coverage: false, theme: ThemeKind::Retro, units: UnitSystem::Uk, library: vec!["ledgers".into(), "mine".into()] }
     }
 
     /// L10: the menus as the spec lists them, each item with the binding the spec gives it. macOS
@@ -172,6 +176,8 @@ mod tests {
             ("View > Instruments", Some("cmd-i")),
             ("View > Hex", Some("cmd-shift-h")),
             ("View > Authoring", None),
+            ("View > Program", None),
+            ("View > Coverage", None),
             ("View > Theme > Modern", None),
             ("View > Theme > Retro", None),
             ("View > Units > Imperial", None),
@@ -256,7 +262,7 @@ mod tests {
         assert_eq!(find(&on, "View > Units > UK"), (true, false));
         assert_eq!(find(&on, "View > Units > Imperial"), (false, false));
         let off = marks(&MenuState { library: Vec::new(), has_rom: false, can_key_cycle: false, can_key_off: false, can_key_on: false, can_crank: false, speed: Speed::Max, trace: false, theme: ThemeKind::Modern, units: UnitSystem::Metric, ..state() });
-        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring"] {
+        for p in ["Run > Run/Pause", "Run > Step", "Run > Step over", "Run > Step out", "Run > Reset", "Run > Key cycle", "Run > Key off", "Run > Key acc", "Run > Key on", "Run > Crank (hold)", "View > Go to address", "View > Toggle breakpoint", "View > Instruments", "View > Hex", "View > Authoring", "View > Program", "View > Coverage"] {
             assert!(find(&off, p).1, "{p} is disabled with no ROM");
         }
         assert_eq!(find(&off, "File > Open ROM…"), (false, false));
