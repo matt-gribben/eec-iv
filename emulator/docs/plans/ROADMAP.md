@@ -152,6 +152,10 @@ Everything below is on `main`, except where marked.
    - the virtual dyno: power runs, torque and power graphs, A/B compare (`dyno.md`, re-baselined
      2026-11-28; D1 with D3, then D4; owner decisions 5 and 11-15 in its §10 before D1);
    - the ghost-cam patch lab (`ghost-cam-patch-lab.md`);
+   - **The calibration editor** (`constants-editor.md`, written 2026-11-30 with Fable's design,
+     owner decisions D1-D10 taken): edit any value (constants, flags, tables, curves, raw bytes)
+     on the running module, and File > Save / Save As… for the edited image. CE0 (the core edit
+     layer) first; CE0-CE2 answer "where do I change a strategy's constants".
    - **N9XL1's HSO0 pile-up** (`n9xl1-hso-pileup.md`, written 2026-11-30): since the CAM write
      reservation, N9XL1's bare boot fills its 15 free slots with "injector 1 off" commands and
      resets on the watchdog. Trace why, against the passing N9XJ6D7.
