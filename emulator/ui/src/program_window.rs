@@ -233,8 +233,8 @@ impl ProgramWindow {
         let lookup = |t: Loc| p.function(t).and_then(|g| g.lookup).map(|l| format!("lookup {}", l.name())).unwrap_or_default();
         let callees: Vec<(Loc, Loc, String)> = callees.into_iter().map(|(t, s)| (t, s, lookup(t))).collect();
         let all_refs = p.xrefs_to(f.entry, 1);
-        let refs = all_refs.iter().take(REFS_MAX).map(|x| (x.from, x.kind.name())).collect();
-        let blocks = f
+        let refs: Vec<_> = all_refs.iter().take(REFS_MAX).map(|x| (x.from, x.kind.name())).collect();
+        let blocks: Vec<_> = f
             .blocks
             .iter()
             .map(|&bi| &p.blocks[bi as usize])
