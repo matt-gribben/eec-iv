@@ -1,7 +1,7 @@
 //! Toolbar (ROM, run control, speed, Instruments, the ROM chip) and the status bar at the bottom
 //! edge.
 
-use crate::app::{BannerKind, EecApp, KeyCycle, OpenInstruments, OpenRom, ResetMachine, RunPause, StepOnce, StepOut, StepOver};
+use crate::app::{BannerKind, EecApp, KeyCycle, OpenRom, ResetMachine, RunPause, StepOnce, StepOut, StepOver};
 use crate::glossary;
 use crate::key_switch::{self, Let, Press};
 use crate::machine::{Command, MilLamp, Plant};
@@ -227,19 +227,6 @@ impl EecApp {
                 let slot = h_flex().flex_1().min_w_0().overflow_hidden().children(self.render_banner(cx));
                 if self.banner.is_some() { theme::probe(slot.min_w(px(BANNER_MIN)), "@banner-slot") } else { slot }
             })
-            .child(theme::tipped(
-                "instruments-tip",
-                theme::button(Button::new("instruments")
-                    .xsmall()
-                    .label("Instruments")
-                    .tab_stop(false)
-                    .disabled(!self.machine.enabled(Command::Instruments))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.open_instruments(cx);
-                        refocus(this, window, cx);
-                    })), false),
-                theme::tip_action(glossary::text("tb.Instruments"), Box::new(OpenInstruments)),
-            ))
             .when_some(rom, |d, (name, size, strategy)| {
                 let chip = theme::probe(
                     h_flex()

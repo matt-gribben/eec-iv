@@ -152,7 +152,17 @@ impl Session {
         self.app(|a, window, cx| a.run_for(Duration::from_secs_f64(secs), window, cx));
     }
 
+    /// Brings the Emulator tab forward (workspace-tabs.md W1): the main-panel helpers below act on
+    /// its panels, wherever the last step left the tab strip.
+    fn emulator(&mut self) {
+        if self.app(|a, _, _| a.view) != crate::app::ViewTab::Emulator {
+            self.app(|a, _, cx| a.select_view(crate::app::ViewTab::Emulator, cx));
+            self.cx.run_until_parked();
+        }
+    }
+
     fn tab(&mut self, tab: BottomTab) {
+        self.emulator();
         self.app(|a, _, cx| {
             a.select_tab(tab);
             cx.notify();
@@ -182,6 +192,7 @@ impl Session {
     /// Scroll-wheel `lines` (negative scrolls the content up, as the wheel moving down) over the
     /// middle of the probed panel `panel`, `dy` points below its centre.
     fn scroll(&mut self, panel: &'static str, dy: f32, lines: f32) {
+        self.emulator();
         let b = self.draw(self.main);
         let [x, y, w, h] = *b.get(panel).unwrap_or_else(|| panic!("no panel {panel}"));
         let at = point(px(x as f32 + w as f32 / 2.), px(y as f32 + h as f32 / 2. + dy));
@@ -196,6 +207,7 @@ impl Session {
 
     /// The centre of the probed box `name` in the main window.
     fn centre(&mut self, name: &'static str) -> (f32, f32) {
+        self.emulator();
         let main = self.main;
         self.centre_in(main, name)
     }
@@ -296,6 +308,7 @@ impl Session {
 
     /// The centre of segment `i` (each `seg_w` wide) of the segmented control probed as `probe`.
     fn segment_centre(&mut self, probe: &'static str, i: usize, seg_w: f32) -> (f32, f32) {
+        self.emulator();
         let b = self.draw(self.main);
         let [x, y, _, h] = *b.get(probe).unwrap_or_else(|| panic!("no probe {probe}"));
         (x as f32 + seg_w * i as f32 + seg_w / 2., y as f32 + h as f32 / 2.)
@@ -367,16 +380,21 @@ impl Session {
     }
 
     fn shot_main(&mut self, out: &mut Out, name: &str) {
+        self.emulator();
         let main = self.main;
         self.shot(out, name, main);
     }
 
-    /// The Instruments window, opened as the toolbar button opens it.
+    /// The Instruments tab, shown as its tab (or Cmd-I) shows it.
+    /// The Instruments tab, shown in the main window (workspace-tabs.md W1): the main window's
+    /// handle and the tab's view, built on the draw after the tab is selected.
     fn instruments(&mut self) -> (AnyWindowHandle, Entity<Instruments>) {
         self.app(|a, _, cx| a.open_instruments(cx));
-        let win = self.app(|a, _, _| a.instruments_window()).expect("Instruments opened");
-        let view = self.cx.update_window(win, |_, w, cx| gpui_kit::base::Root::read(w, cx).view().clone().downcast::<Instruments>()).expect("window").expect("Instruments view");
-        (win, view)
+        self.cx.run_until_parked();
+        let _ = self.draw(self.main);
+        self.cx.run_until_parked();
+        let view = self.app(|a, _, _| a.instruments_view()).expect("the Instruments tab's view");
+        (self.main, view)
     }
 
     fn show(&mut self, win: AnyWindowHandle, view: &Entity<Instruments>, tab: usize, table: Pick, func: Pick, afr: bool) {
@@ -633,7 +651,7 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::OpenInstruments), cx)).expect("main window");
     s.cx.update_window(s.main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ResetMachine), cx)).expect("main window");
     s.cx.run_until_parked();
-    assert!(s.app(|a, _, _| a.instruments_window().is_none() && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
+    assert!(s.app(|a, _, _| a.view == crate::app::ViewTab::Emulator && !a.has_rom() && a.banner.is_some()), "a shortcut acted with no ROM");
     // Tooltips that show the real key binding.
     let at = s.centre("@tb-open");
     s.hover(at); // Open ROM
@@ -695,6 +713,42 @@ fn shoot_all(kind: ThemeKind, rom: &Path, other: Option<&Path>, out: &mut Out) {
     natural_boost(kind, rom, out);
     anti_boost(kind, out);
     faults_tab(kind, rom, out);
+    view_tabs(kind, rom, out);
+}
+
+/// Workspace tabs W1 (workspace-tabs.md): Hex and Authoring are tabs of the main window (180,
+/// 181), their shortcuts select them and open no window, a bottom-panel item of the View menu
+/// brings the Emulator back, and with no ROM the tabs cannot be selected.
+fn view_tabs(kind: ThemeKind, rom: &Path, out: &mut Out) {
+    use crate::app::ViewTab;
+    let mut s = Session::launch(kind, rom);
+    run_paused(&mut s, 2.0);
+    let windows = s.cx.update(|cx| cx.windows().len());
+    let main = s.main;
+    for (action, tab, name) in [(Box::new(crate::app::OpenHex) as Box<dyn Action>, ViewTab::Hex, "180-tab-hex"), (Box::new(crate::app::OpenAuthoring), ViewTab::Authoring, "181-tab-authoring")] {
+        s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+        s.cx.run_until_parked();
+        s.draw(main);
+        s.cx.run_until_parked();
+        s.run(1.0);
+        assert_eq!(s.app(|a, _, _| a.view), tab, "{name}: the shortcut selects the tab");
+        let b = s.draw(main);
+        assert!(b.contains_key("view-tabs") && b.contains_key("view-body") && !b.contains_key("cpu"), "{name}: the strip and the tab's view, not the Emulator's panels");
+        s.shot(out, name, main);
+    }
+    assert!(s.app(|a, _, _| a.views.hex.is_some() && a.views.authoring.is_some()), "each view built once, kept");
+    assert_eq!(s.cx.update(|cx| cx.windows().len()), windows, "no window opened");
+    s.cx.update_window(main, |_, w, cx| w.dispatch_action(Box::new(crate::app::ShowMemory), cx)).expect("main window");
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| (a.view, a.tab)), (ViewTab::Emulator, BottomTab::Memory), "View > Memory brings the Emulator back");
+    drop(s);
+    let mut s = Session::launch(kind, Path::new("/nonexistent/rom.bin"));
+    let main = s.main;
+    for action in [Box::new(crate::app::OpenHex) as Box<dyn Action>, Box::new(crate::app::OpenAuthoring), Box::new(crate::app::OpenInstruments)] {
+        s.cx.update_window(main, |_, w, cx| w.dispatch_action(action, cx)).expect("main window");
+    }
+    s.cx.run_until_parked();
+    assert_eq!(s.app(|a, _, _| a.view), ViewTab::Emulator, "with no ROM no tab but the Emulator is selected");
 }
 
 /// The Faults tab (faults plan F2) on the main ROM, the engine idling hot.
@@ -1063,8 +1117,9 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     let ([_, ly, lw, lh], [_, by, bw, _]) = (b["dash-lamps"], b["ins-body"]);
     assert_eq!(lh, crate::instruments::DASH_LAMPS_H as i32, "one lamp row");
     assert!(ly < by + 20 && lw > bw / 2, "the lamps across the top: {:?}", b["dash-lamps"]);
-    // L9: the transport and the app's keys work in Instruments.
-    assert!(b.contains_key("ins-run-chip"), "the run chip in the tab bar");
+    // L9: the transport and the app's keys work in Instruments. As a tab of the main window its
+    // own transport is not drawn: the toolbar above carries it (workspace-tabs.md W1).
+    assert!(!b.contains_key("ins-run-chip") && b.contains_key("@tb-open"), "the toolbar's transport, not the tab's own");
     assert!(s.app(|a, _, _| a.running()), "running at the start");
     s.key(win, "space");
     assert!(s.app(|a, _, _| !a.running()), "Space in Instruments pauses");
@@ -1077,7 +1132,7 @@ fn instruments_checks(s: &mut Session, win: AnyWindowHandle, ins: &Entity<Instru
     assert!(s.app(|a, _, _| a.running()), "Space in Instruments runs");
     let windows = s.cx.update(|cx| cx.windows().len());
     s.key(win, "cmd-i");
-    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.instruments_window())), (windows, Some(win)), "Cmd-I in Instruments opens no second window");
+    assert_eq!((s.cx.update(|cx| cx.windows().len()), s.app(|a, _, _| a.view)), (windows, crate::app::ViewTab::Instruments), "Cmd-I in Instruments opens no second window");
     // L13: a click on the Tables list gives it the keys; the arrows, Home and End move the
     // selection.
     s.show(win, ins, 1, Pick::Default, Pick::Default, false);

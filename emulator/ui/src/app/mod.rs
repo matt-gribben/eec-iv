@@ -374,6 +374,48 @@ pub enum BottomTab {
     Faults = 6,
 }
 
+/// The main window's top-level tabs (workspace-tabs.md W1), in strip order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ViewTab {
+    /// CPU, disassembly, the right column and the bottom panel.
+    #[default]
+    Emulator,
+    Instruments,
+    Hex,
+    Authoring,
+}
+
+impl ViewTab {
+    pub const ALL: [ViewTab; 4] = [ViewTab::Emulator, ViewTab::Instruments, ViewTab::Hex, ViewTab::Authoring];
+
+    /// The tab's glossary key (its tooltip).
+    pub fn key(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "view.Emulator",
+            ViewTab::Instruments => "view.Instruments",
+            ViewTab::Hex => "view.Hex",
+            ViewTab::Authoring => "view.Authoring",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ViewTab::Emulator => "Emulator",
+            ViewTab::Instruments => "Instruments",
+            ViewTab::Hex => "Hex",
+            ViewTab::Authoring => "Authoring",
+        }
+    }
+}
+
+/// The views of the tabs, built in the main window the first time their tab is shown.
+#[derive(Default)]
+pub(crate) struct Views {
+    pub(crate) instruments: Option<Entity<crate::instruments::Instruments>>,
+    pub(crate) hex: Option<Entity<crate::hex_window::HexWindow>>,
+    pub(crate) authoring: Option<Entity<crate::authoring_window::AuthoringWindow>>,
+}
+
 /// The right column's segments.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum RightPane {
@@ -485,15 +527,11 @@ pub struct EecApp {
     pub(crate) routine_list_scroll: ScrollHandle,
     /// A key moved the routine selection: scroll it into view on the next draw.
     pub(crate) routine_reveal: bool,
-    /// The Instruments window, while open.
-    instruments: Option<AnyWindowHandle>,
-    /// The Hex window, while open.
-    pub(crate) hex: Option<AnyWindowHandle>,
-    /// What the Hex window selects and scrolls to when it next draws (another window's "Show in
-    /// Hex").
+    /// The top-level tab shown, and the views of the tabs shown so far.
+    pub(crate) view: ViewTab,
+    pub(crate) views: Views,
+    /// What the Hex tab selects and scrolls to when it next draws (another tab's "Show in Hex").
     pub(crate) hex_reveal: Option<(eec_emu::program::Loc, eec_emu::program::Loc)>,
-    /// The Authoring window, while open.
-    pub(crate) authoring: Option<AnyWindowHandle>,
     /// Watchdog resets already reported, to toast new ones while "break on watchdog" is off.
     seen_wd_resets: u64,
     /// When the last watchdog toast went up (toasts are rate-limited to [`WD_TOAST_EVERY`]).
@@ -689,10 +727,9 @@ impl EecApp {
             routine_list_focus: cx.focus_handle(),
             routine_list_scroll: ScrollHandle::new(),
             routine_reveal: false,
-            instruments: None,
-            hex: None,
+            view: ViewTab::Emulator,
+            views: Views::default(),
             hex_reveal: None,
-            authoring: None,
             seen_wd_resets: 0,
             last_wd_toast: None,
             identity_open: false,
@@ -713,16 +750,11 @@ impl EecApp {
         }
         // Windows to open at start (`EEC_UI_OPEN=instruments`): for the Linux screenshot harness
         // (`ui/shoot-linux.sh`) and scripted checks, where GPUI draws no menu bar to click.
+        // Tabs to show at start (`EEC_UI_OPEN=instruments`; the last named wins).
         if let Ok(list) = std::env::var("EEC_UI_OPEN") {
             for w in list.split(',').map(str::trim) {
-                if w == "instruments" {
-                    app.open_instruments(cx);
-                }
-                if w == "hex" {
-                    app.open_hex(cx);
-                }
-                if w == "authoring" {
-                    app.open_authoring(cx);
+                if let Some(&t) = ViewTab::ALL.iter().find(|t| t.name().eq_ignore_ascii_case(w)) {
+                    app.select_view(t, cx);
                 }
             }
         }
@@ -794,9 +826,10 @@ impl EecApp {
         }
     }
 
-    /// The Instruments window, while open.
-    pub(crate) fn instruments_window(&self) -> Option<AnyWindowHandle> {
-        self.instruments
+    /// The Instruments tab's view, once it has been shown.
+    #[cfg(all(test, feature = "shots"))]
+    pub(crate) fn instruments_view(&self) -> Option<Entity<crate::instruments::Instruments>> {
+        self.views.instruments.clone()
     }
 }
 
@@ -925,18 +958,27 @@ impl Render for EecApp {
                     .child(theme::probe(self.render_bottom(window, cx), "bottom")),
             );
 
+        // The body: the Emulator's panels, or the view of the tab shown (built on first show).
+        let body = match self.view_element(window, cx) {
+            Some(view) => view,
+            None => split.into_any_element(),
+        };
+
         // The menu bar, set again when one of its marks or enabled states changes.
         let menu_state = self.menu_state();
         if self.menu_state.as_ref() != Some(&menu_state) {
             cx.set_menus(crate::menus::menus(&menu_state));
             self.menu_state = Some(menu_state);
         }
+        // A bottom-panel or right-column item of the View menu shows the Emulator tab with it.
         let tab = |t: BottomTab| move |this: &mut EecApp, window: &mut Window, cx: &mut Context<EecApp>| {
+            this.view = ViewTab::Emulator;
             this.select_tab(t);
             this.refocus(window, cx);
             cx.notify();
         };
         let pane = |p: RightPane| move |this: &mut EecApp, _: &mut Window, cx: &mut Context<EecApp>| {
+            this.view = ViewTab::Emulator;
             this.right = p;
             cx.notify();
         };
@@ -968,8 +1010,9 @@ impl Render for EecApp {
             .bg(bg)
             .text_color(fg)
             .text_size(px(theme::tok().t_ui))
+            .child(self.render_view_tabs(cx))
             .child(self.render_toolbar(cx))
-            .child(div().flex_1().min_h_0().child(split))
+            .child(theme::probe(div().flex_1().min_h_0().child(body), "view-body"))
             .child(self.render_status(f32::from(window.viewport_size().width), cx))
     }
 }

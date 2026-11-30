@@ -97,3 +97,27 @@ check must pass unchanged in substance.
   (focus handles, text inputs): `ViewState` must carry everything a user would miss.
 - **The shots** of Instruments, Hex and Authoring are all retaken in W1 (new window sizes and
   positions); the evidence folders' numbered shots keep their numbers.
+
+## Status
+
+**W1 built (2026-11-30, branch `workspace-tabs`).**
+- **The strip:** `ui/src/panels/view_tabs.rs` with `app::ViewTab` and `app::Views`.
+  - Emulator, Instruments, Hex and Authoring are tabs above the toolbar.
+  - A tab's view is built in the main window the first time it shows, outside the app's update (a view's constructor reads the app), and is kept.
+  - The tabs are disabled with no ROM.
+  - Cmd-I, View > Hex and View > Authoring select tabs; a bottom-panel or right-column item of the View menu brings the Emulator back.
+- **Instruments, docked:** it draws no transport of its own, and its dials and engine bay size to its measured body, not the window.
+- **The toolbar's Instruments button** is gone: the tab replaces it, and the narrowest toolbar fits on one row again.
+- **The bottom panel's default height** grows by the engine and car file row (`PLANT_FILES_H`), so the engine controls are above the fold again.
+- **Proof:**
+  - UI tests pass.
+  - In the shots harness, Instruments' checks run on the tab, and a new `view_tabs` section adds shots 180 (Hex) and 181 (Authoring) and checks the shortcuts and the no-ROM gate in both themes.
+  - The harness helpers that act on the Emulator's panels bring its tab forward.
+
+**The shots harness does not finish on `main` either.** These failures predate W1; they were found while running W1's shots and are left for their own fix:
+1. **The Vehicle tab's readout table is longer than the bottom panel.** It reaches 1025 at the default height against the panel's 798, against the check that every readout row is above the fold. Its rows grew after the check was written.
+2. **"Stall and restart" no longer has the engine in gear after 5 s.** That is plant timing.
+3. **Shots 60 and 73-75 expect every identity-card capability but DCL to be ✓.** The card has since gained PATS, OBD, HLOS and Scan rows, which A9L, VET1, T4J1 and ANTI do not declare.
+4. **The two themes lay out the Vehicle tab's header differently.** The engine-sound, transponder and vehicle selectors sit at text-width-dependent positions, so 41 shots "differ between the themes".
+
+The committed evidence PNGs are not retaken until the harness finishes.

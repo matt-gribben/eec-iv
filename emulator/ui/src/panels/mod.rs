@@ -9,3 +9,4 @@ pub mod routines;
 pub mod periph;
 pub mod pinout;
 pub mod toolbar;
+pub mod view_tabs;

@@ -22,7 +22,7 @@ pub struct Settings {
 
 /// The bottom panel's height before the user drags the split: 300 px, and the Vehicle tab's
 /// start-phase strip under its header, so the engine's controls stay above the fold.
-pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H;
+pub const BOTTOM_DEFAULT: f32 = 300.0 + crate::panels::engine::PHASE_ROW_H + crate::panels::engine::PLANT_FILES_H;
 
 impl Default for Settings {
     fn default() -> Settings {

@@ -77,6 +77,12 @@ pub struct Instruments {
     scan_confirm: bool,
     /// The image count the scan results below were read on.
     scan_loads: u64,
+    /// Shown as a tab of the main window, whose toolbar carries the transport: this view draws
+    /// none of its own (in a window of its own it does).
+    pub(crate) docked: bool,
+    /// The size of the body under this view's tab bar, as last laid out: the dials and the
+    /// engine bay fit it, wherever the view is drawn (`None` until the first layout).
+    body: std::rc::Rc<std::cell::Cell<Option<Size<Pixels>>>>,
     _refresh: Task<()>,
     /// Lets the starter go when this window loses focus.
     _activation: Subscription,
@@ -198,6 +204,8 @@ impl Instruments {
             }
         });
         Instruments {
+            docked: false,
+            body: Default::default(),
             app,
             focus,
             tab: 0,
@@ -415,10 +423,9 @@ impl Instruments {
 }
 
 /// The Engine bay tab: the bay as high as the window allows, centred.
-fn render_bay(s: &Snap, window: &Window) -> Stateful<Div> {
+fn render_bay(s: &Snap, body: Size<Pixels>) -> Stateful<Div> {
     let t = theme::tok();
-    let vp = window.viewport_size();
-    let h = (f32::from(vp.height) - INS_TABS_H - 24.0).max(200.0).min((f32::from(vp.width) - 24.0) / crate::engine_bay::ASPECT);
+    let h = (f32::from(body.height) - 24.0).max(200.0).min((f32::from(body.width) - 24.0) / crate::engine_bay::ASPECT);
     let body = match &s.bay {
         Some(bay) => crate::engine_bay::render(bay, h, t),
         None => div(),
@@ -517,8 +524,9 @@ impl Render for Instruments {
             .child(Tab::new().label("Engine bay").disabled(bay_off).tooltip(theme::tip(glossary::with("ins.Engine bay", bay_tip.unwrap_or("")))))
             .child(Tab::new().label("Scan tool").disabled(scan_off).tooltip(theme::tip(glossary::with("ins.Scan tool", scan_tip.unwrap_or("")))))
             .child(Tab::new().label("Flash codes").disabled(flash_off).tooltip(theme::tip(glossary::with("ins.Flash codes", flash_tip.unwrap_or("")))));
-        // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step.
-        let transport = snap.as_ref().map(|s| {
+        // The transport at the right end of the tab bar: the run chip, Run or Pause, and Step. As a
+        // tab of the main window the toolbar above carries it.
+        let transport = snap.as_ref().filter(|_| !self.docked).map(|s| {
             h_flex()
                 .flex_none()
                 .gap_2()
@@ -566,7 +574,7 @@ impl Render for Instruments {
                 0 => self.render_dash(&s, window, cx).into_any_element(),
                 1 => self.render_tables(&s, cx).into_any_element(),
                 2 => self.render_curves(&s, cx).into_any_element(),
-                3 => render_bay(&s, window).into_any_element(),
+                3 => render_bay(&s, self.body_size(window)).into_any_element(),
                 4 => self.render_scan(&s, cx).into_any_element(),
                 _ => self.render_flash(&s, cx).into_any_element(),
             },
@@ -591,7 +599,36 @@ impl Render for Instruments {
                 h_flex().px_2().gap_2().bg(c.surface).border_b_1().border_color(border).child(div().flex_1().child(tabs)).children(transport),
                 "ins-tabs",
             ))
-            .child(theme::probe(div().flex_1().min_h_0().child(body), "ins-body"))
+            .child(theme::probe(div().relative().flex_1().min_h_0().child(body).child(measure(self.body.clone())), "ins-body"))
+    }
+}
+
+/// An empty layer over the body that records the body's size when it is laid out, and asks for
+/// another draw when it changed (the dials then fit the new size).
+fn measure(cell: std::rc::Rc<std::cell::Cell<Option<Size<Pixels>>>>) -> AnyElement {
+    canvas(
+        move |b, window, _| {
+            if cell.get() != Some(b.size) {
+                cell.set(Some(b.size));
+                window.refresh();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
+impl Instruments {
+    /// The body's size: as last laid out, else the window's less this view's tab bar.
+    fn body_size(&self, window: &Window) -> Size<Pixels> {
+        self.body.get().unwrap_or_else(|| {
+            let vp = window.viewport_size();
+            size(vp.width, vp.height - px(INS_TABS_H))
+        })
     }
 }
 
@@ -913,8 +950,8 @@ impl Instruments {
         };
         let dash_on = s.dash_gate.is_ok();
         let (map_off, duty_off) = boost_off(dash_on, r);
-        let vp = window.viewport_size();
-        let (big, small) = dial_sizes(f32::from(vp.width), f32::from(vp.height) - INS_TABS_H);
+        let body = self.body_size(window);
+        let (big, small) = dial_sizes(f32::from(body.width), f32::from(body.height));
         let (tach, speedo, gauges) = dash_gauges(&values, big, small);
         let gear = e.map_or(NO_VALUE.to_string(), |e| if e.gear == 0 { "N".into() } else { e.gear.to_string() });
         // One lamp row across the top, each lamp's definition in its tooltip.

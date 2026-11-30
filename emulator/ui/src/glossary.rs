@@ -272,7 +272,10 @@ pub const TERMS: &[(&str, &str)] = &[
     // emulator/ui/src/run_loop.rs (Speed)
     ("speed.Max", "As fast as the host runs"),
     // emulator/ui/src/instruments.rs
-    ("tb.Instruments", "Instruments\nThe dashboard, tables and curves, in a window of their own."),
+    ("view.Emulator", "Emulator\nThe ECU: CPU, disassembly, outputs and inputs, and the bottom panel."),
+    ("view.Instruments", "Instruments\nThe dashboard, tables and curves, engine bay, scan tool and flash codes."),
+    ("view.Hex", "Hex\nThe image as hex, each byte coloured by what it is."),
+    ("view.Authoring", "Authoring\nThe census board and the draft of the strategy's definition file."),
     // 00-index/GLOSSARY.md (Strategy, Catch code)
     ("tb.rom", "Loaded ROM\nFile name, image size and strategy. Click for the strategy's details."),
     // ------------------------------------------------------------------- identity card
@@ -1567,7 +1570,10 @@ mod tests {
         ("toolbar", "1x", "speed.1x"),
         ("toolbar", "10x", "speed.10x"),
         ("toolbar", "Max", "speed.Max"),
-        ("toolbar", "Instruments", "tb.Instruments"),
+        ("view tabs", "Emulator", "view.Emulator"),
+        ("view tabs", "Instruments", "view.Instruments"),
+        ("view tabs", "Hex", "view.Hex"),
+        ("view tabs", "Authoring", "view.Authoring"),
         ("toolbar", "ROM name, size, strategy", "tb.rom"),
         ("identity card", "Strategy", "id.Strategy"),
         ("identity card", "Vehicle", "id.Vehicle"),
