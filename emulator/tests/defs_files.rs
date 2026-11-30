@@ -21,7 +21,7 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
-const FILES: [&str; 26] = [
+const FILES: [&str; 28] = [
     "engines/ford-302-ho-1989.toml",
     "engines/ford-cosworth-boa-2.9-24v.toml",
     "engines/ford-cologne-4.0-ohv-1993.toml",
@@ -48,6 +48,8 @@ const FILES: [&str; 26] = [
     "engines/ford-cosworth-bob-2.9-24v-vis-switch.toml",
     "vehicles/ford-scorpio-24v-mt75-1995.toml",
     "vehicles/ford-capri-2.8i-type9-1987.toml",
+    "transmissions/a4lde.toml",
+    "vehicles/ford-scorpio-24v-auto-1995.toml",
 ];
 
 /// RUTH on BOB B2: the BOB engine file gives the engine plant all it runs on (its [plant] as a
