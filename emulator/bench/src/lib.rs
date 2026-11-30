@@ -538,6 +538,28 @@ pub const COMMANDS: &[CommandSpec] = &[
         fields: &[f("lo", BANK_ADDR, Optional, "with hi: a range to sum"), f("hi", BANK_ADDR, Optional, "")],
     },
     CommandSpec {
+        name: "slice",
+        about: "The backward slice of a register or RAM variable from the code alone: the instructions that compute it, the RAM they pass through, and the calibration they read (tables and curves through lookup calls, other ROM reads), each with its depth. Calibration addresses are banked on an 8065.",
+        fields: &[f("addr", BANK_ADDR, Required, "the variable (a register or RAM)"), f("len", "integer 1-4", Optional, "bytes; default 2")],
+    },
+    CommandSpec {
+        name: "find_value",
+        about: "A RAM value search over time: start takes every register and RAM location of a width as candidates; each later op keeps those whose value now passes it against their value at the last op. Change the machine (inputs, a run) between ops.",
+        fields: &[
+            f("op", "string", Required, "start, changed, unchanged, increased, decreased, equals, ratio, between"),
+            f("width", "\"byte\" or \"word\"", Optional, "with start; default word (even addresses)"),
+            f("signed", "true or false", Optional, "with start; default false"),
+            f("value", "number", Optional, "equals: the raw value; ratio: now / last"),
+            f("tolerance", "number", Optional, "ratio: relative; default 0.02"),
+            f("range", "[low, high]", Optional, "between: raw, inclusive"),
+        ],
+    },
+    CommandSpec {
+        name: "callgraph",
+        about: "The call graph around a function: its callers and callees, depth levels each way, with the call edges between them (across banks on an 8065).",
+        fields: &[f("addr", BANK_ADDR, Required, "the function's entry"), f("depth", "integer 1-8", Optional, "levels each way; default 2")],
+    },
+    CommandSpec {
         name: "census",
         about: "The lookup census: runs the conditions, each in a session of its own on this image and its edits, and lists every lookup read with the conditions that read it, and every lookup call none reached, as census.tsv rows. Addresses are banked on an 8065.",
         fields: &[
@@ -1456,6 +1478,40 @@ pub fn parse_command(request: &Json, base: &Path) -> Result<Command, String> {
             Command::Find { what, lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)?, limit: a.opt("limit", usizev)? }
         }
         "checksum" => Command::Checksum { lo: a.opt("lo", bank_addr)?, hi: a.opt("hi", bank_addr)? },
+        "slice" => Command::Slice { addr: a.req("addr", bank_addr)?, len: a.opt("len", byte)?.unwrap_or(2) },
+        "callgraph" => Command::CallGraph { addr: a.req("addr", bank_addr)?, depth: a.opt("depth", byte)?.unwrap_or(2) },
+        "find_value" => {
+            use eec_emu::session::ValueOp;
+            let op = a.req("op", string)?;
+            let width = match a.opt("width", string)?.as_deref() {
+                None | Some("word") => 2,
+                Some("byte") => 1,
+                Some(w) => return Err(format!("must be \"byte\" or \"word\", not \"{w}\"")),
+            };
+            let signed = a.opt("signed", boolean)?.unwrap_or(false);
+            let value = a.opt("value", num)?;
+            let tolerance = a.opt("tolerance", num)?.unwrap_or(0.02);
+            let range = a.opt("range", |v| match v {
+                Json::Array(x) if x.len() == 2 => Ok((num(&x[0])?, num(&x[1])?)),
+                other => Err(format!("must be [low, high], not {other}")),
+            })?;
+            let need = |v: Option<f64>| v.ok_or_else(|| format!("find_value: {op} needs a value"));
+            let op = match op.as_str() {
+                "start" => ValueOp::Start,
+                "changed" => ValueOp::Changed,
+                "unchanged" => ValueOp::Unchanged,
+                "increased" => ValueOp::Increased,
+                "decreased" => ValueOp::Decreased,
+                "equals" => ValueOp::Equals(need(value)?),
+                "ratio" => ValueOp::Ratio { ratio: need(value)?, tolerance },
+                "between" => {
+                    let (lo, hi) = range.ok_or("find_value: between needs a range")?;
+                    ValueOp::Between(lo, hi)
+                }
+                o => return Err(format!("find_value: unknown op \"{o}\" (start, changed, unchanged, increased, decreased, equals, ratio, between)")),
+            };
+            Command::FindValue { op, width, signed }
+        }
         "census" => Command::Census {
             wiring: a.opt("wiring", wiring)?.unwrap_or_default(),
             conditions: a.opt("conditions", string_list)?.unwrap_or_default(),

@@ -254,6 +254,9 @@ fn every_command_round_trips_through_json() {
             C::DataInfo { .. } => "data_info",
             C::Find { .. } => "find",
             C::Checksum { .. } => "checksum",
+            C::Slice { .. } => "slice",
+            C::FindValue { .. } => "find_value",
+            C::CallGraph { .. } => "callgraph",
             C::Census { .. } => "census",
             C::Probe { .. } => "probe",
             C::Sweep { .. } => "sweep",
@@ -423,6 +426,13 @@ fn every_command_round_trips_through_json() {
         json!({"cmd":"find","code":"call *36ea"}),
         json!({"cmd":"checksum"}),
         json!({"cmd":"checksum","lo":"0x2000","hi":"0x9FFF"}),
+        json!({"cmd":"slice","addr":"0x029A","len":2}),
+        json!({"cmd":"find_value","op":"start","width":"word","signed":false}),
+        json!({"cmd":"find_value","op":"ratio","value":2.0,"tolerance":0.03}),
+        json!({"cmd":"find_value","op":"between","range":[100.0,200.0]}),
+        json!({"cmd":"find_value","op":"equals","value":4000.0}),
+        json!({"cmd":"find_value","op":"changed"}),
+        json!({"cmd":"callgraph","addr":"0x2D5E","depth":2}),
         json!({"cmd":"census","wiring":{"vpwr":2,"maf":6,"tp":7,"ect":8,"act":9,"ego":11,"pips_per_rev":4,"bp":2,"vss":5},"conditions":["idle"],"plant":"both","heat":true}),
         json!({"cmd":"probe","change":[{"cmd":"poke_cal","addr":"0x9574","bytes":[112]}],"watch":["ram.saftot"],"seconds":1}),
         json!({"cmd":"sweep","channel":2,"from":100,"to":900,"steps":4,"watch":["ram.saftot"],"seconds":0.5}),
@@ -482,7 +492,7 @@ fn every_command_round_trips_through_json() {
         // Canonical: writing it again gives the same JSON.
         assert_eq!(command_json(&c2), back);
     }
-    assert_eq!(seen.len(), 116, "a sample for every command variant: {seen:?}");
+    assert_eq!(seen.len(), 119, "a sample for every command variant: {seen:?}");
     // Every command in the table has a sample, and the samples use every field it lists.
     for spec in COMMANDS.iter().filter(|c| c.name != "help") {
         for f in spec.fields {

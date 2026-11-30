@@ -90,6 +90,7 @@ mod scan;
 mod faults;
 mod workbench;
 mod authoring;
+mod analysis;
 pub use scan::*;
 
 // ------------------------------------------------------------------------------ limits
@@ -394,6 +395,8 @@ pub struct Session {
     /// address) on an 8065 ([`crate::program::Loc`]). Not part of a snapshot: a restore does not
     /// take back what ran.
     executed: Vec<u32>,
+    /// The `find_value` search's candidates (AN1); a load drops them.
+    value_scan: Option<analysis::ValueScan>,
     /// Breakpoints, watchpoints, the stop events and the debug log (`crate::debug`): tool state,
     /// not machine state, so not part of a snapshot. The machine's tap (last writers) is in its
     /// bus. Every front end runs on this one ([`Session::advance_debug`]).
@@ -771,6 +774,9 @@ impl Session {
             Command::DataInfo { lo, hi, window } => self.data_info(lo, hi, window),
             Command::Find { what, lo, hi, limit } => self.find(&what, lo, hi, limit),
             Command::Checksum { lo, hi } => self.checksum(lo, hi),
+            Command::Slice { addr, len } => self.slice_cmd(addr, len),
+            Command::FindValue { op, width, signed } => self.find_value(op, width, signed),
+            Command::CallGraph { addr, depth } => self.callgraph(addr, depth),
             Command::Readings => self.readings_value(),
             Command::Codes => self.codes_cmd(),
             Command::StoredCodes => self.stored_codes_cmd().map_err(String::from),
@@ -1052,6 +1058,7 @@ impl Session {
         self.reset_notes();
         self.pats_route = None;
         self.scan = scan::Scan::default();
+        self.value_scan = None;
         self.plant_files = crate::engine::PlantFiles::default();
         self.lay_pats_route();
         self.snapshots.clear();

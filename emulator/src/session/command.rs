@@ -112,6 +112,53 @@ pub enum FindWhat {
     Code(String),
 }
 
+/// A `find_value` step (analysis-workbench AN1): which candidates stay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ValueOp {
+    /// Every register and RAM location of the width becomes a candidate.
+    Start,
+    Changed,
+    Unchanged,
+    Increased,
+    Decreased,
+    /// The value now is this (raw).
+    Equals(f64),
+    /// The value now is this many times its value at the last step (within `tolerance`,
+    /// relative).
+    Ratio { ratio: f64, tolerance: f64 },
+    /// The value now is in this raw range (inclusive).
+    Between(f64, f64),
+}
+
+impl ValueOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            ValueOp::Start => "start",
+            ValueOp::Changed => "changed",
+            ValueOp::Unchanged => "unchanged",
+            ValueOp::Increased => "increased",
+            ValueOp::Decreased => "decreased",
+            ValueOp::Equals(_) => "equals",
+            ValueOp::Ratio { .. } => "ratio",
+            ValueOp::Between(..) => "between",
+        }
+    }
+
+    /// Whether a candidate whose value was `last` and is `now` stays.
+    pub fn keeps(self, last: i64, now: i64) -> bool {
+        match self {
+            ValueOp::Start => true,
+            ValueOp::Changed => now != last,
+            ValueOp::Unchanged => now == last,
+            ValueOp::Increased => now > last,
+            ValueOp::Decreased => now < last,
+            ValueOp::Equals(v) => now as f64 == v,
+            ValueOp::Ratio { ratio, tolerance } => last != 0 && ((now as f64 / last as f64) / ratio - 1.0).abs() <= tolerance,
+            ValueOp::Between(a, b) => (now as f64) >= a && (now as f64) <= b,
+        }
+    }
+}
+
 /// A command. See `emulator/bench/README.md` for each one with an example.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -353,6 +400,16 @@ pub enum Command {
     Find { what: FindWhat, lo: Option<Addr>, hi: Option<Addr>, limit: Option<usize> },
     /// The image's own checksum over its ROM as it is now; with `lo` and `hi`, also their sums.
     Checksum { lo: Option<Addr>, hi: Option<Addr> },
+    /// The backward slice of the `len` bytes at `addr` (a register or RAM variable): the
+    /// instructions that compute it and the calibration they read, from the code alone (AN1).
+    Slice { addr: Addr, len: u8 },
+    /// A RAM value search over time (AN1): `start` takes every register and RAM location of a
+    /// width as candidates; each later op keeps those whose value now passes it against their
+    /// value at the last step.
+    FindValue { op: ValueOp, width: u8, signed: bool },
+    /// The call graph around the function whose entry is `addr`: its callers and callees, `depth`
+    /// levels each way (AN1).
+    CallGraph { addr: Addr, depth: u8 },
     Readings,
     /// Trouble codes decoded from the STO line since the last load, reset or key cycle.
     Codes,
@@ -932,6 +989,30 @@ impl Command {
                     put("window", (*w).into());
                 }
             }
+            Command::Slice { addr, len } => {
+                put("addr", addr.to_string().into());
+                put("len", (*len).into());
+            }
+            Command::FindValue { op, width, signed } => {
+                put("op", op.name().into());
+                match op {
+                    ValueOp::Equals(v) => put("value", (*v).into()),
+                    ValueOp::Ratio { ratio, tolerance } => {
+                        put("value", (*ratio).into());
+                        put("tolerance", (*tolerance).into());
+                    }
+                    ValueOp::Between(a, b) => put("range", Value::List(vec![(*a).into(), (*b).into()])),
+                    ValueOp::Start => {
+                        put("width", if *width == 1 { "byte" } else { "word" }.into());
+                        put("signed", (*signed).into());
+                    }
+                    _ => {}
+                }
+            }
+            Command::CallGraph { addr, depth } => {
+                put("addr", addr.to_string().into());
+                put("depth", (*depth).into());
+            }
             Command::Find { what, lo, hi, limit } => {
                 match what {
                     FindWhat::Bytes(b) => put("bytes", b.clone().into()),
@@ -977,6 +1058,9 @@ impl Command {
             Command::Engine(s) => *s != EngineSettings::default(),
             Command::Notes { text } => text.is_some(),
             Command::ReadHeat { .. } | Command::DataInfo { .. } | Command::Find { .. } | Command::Checksum { .. } => false,
+            // A slice and a call graph read the program database; a value search keeps its
+            // candidates beside the machine and changes nothing in it.
+            Command::Slice { .. } | Command::FindValue { .. } | Command::CallGraph { .. } => false,
             // They leave the machine as it was (a census runs sessions of its own).
             Command::Census { .. } | Command::Probe { .. } | Command::Sweep { .. } | Command::Axis { .. } => false,
             // The draft's reads, and writing it, are not logged; a measured attach is not either:
@@ -1196,6 +1280,9 @@ impl Command {
             Command::DraftDiscard => "draft_discard",
             Command::DataInfo { .. } => "data_info",
             Command::Find { .. } => "find",
+            Command::Slice { .. } => "slice",
+            Command::FindValue { .. } => "find_value",
+            Command::CallGraph { .. } => "callgraph",
             Command::Checksum { .. } => "checksum",
             Command::Readings => "readings",
             Command::Codes => "codes",

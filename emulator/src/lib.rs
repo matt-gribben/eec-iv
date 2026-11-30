@@ -44,6 +44,7 @@ pub mod census;
 pub mod datainfo;
 pub mod notes;
 pub mod program;
+pub mod slice;
 pub mod regions;
 pub mod ignition;
 pub mod image;
