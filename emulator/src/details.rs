@@ -6,7 +6,9 @@
 //! - the strategy key and calibration id, the image, and the ledger entry if there is one;
 //! - the address, the layout the lookup record shows (columns and rows read for a table; width
 //!   and signs for a curve) and the raw cells or points;
-//! - every call site the run recorded ([`TableCursor::callers`]) with the disassembly around it,
+//! - every call site the run recorded ([`crate::census::lookup_returns`]: the return addresses
+//!   on the stack, under the PSW image where a lookup entry pushed one first, banked on an 8065)
+//!   with the disassembly around it, decoded in the call's bank,
 //!   and for each lookup argument (table address, column count, row and column positions; curve
 //!   address and input) the nearest instruction before the call that writes it and where its
 //!   value comes from: a RAM variable with its value now, a constant, or the output of an earlier
@@ -26,10 +28,12 @@
 //! Deterministic: the same machine state gives the same bundle, byte for byte (no hash maps, no
 //! wall-clock time).
 
+use crate::addr::Addr;
 use crate::cpu::Cpu;
 use crate::decode::{AOp, AluOp, Instr, Kind, LdKind, Size, UnOp};
 use crate::identity::{CodeMap, Identity};
 use crate::ledger::{FunctionEntry, RamEntry, RamLoc, StrategyLedger, TableEntry};
+use crate::program::{addr_of, loc_of, Program};
 use crate::session::{hex, Value};
 use crate::tables::{self, Definition, TableCursor, Width};
 use crate::toml::{Entry as TomlEntry, Value as TomlValue};
@@ -75,6 +79,28 @@ pub struct Scope<'a> {
     pub definition_withheld: bool,
     /// The image's file name.
     pub image: &'a str,
+    /// The program database, when there is one: it matches return addresses to their calls
+    /// (inline arguments and banks included) and finds instruction starts in any bank.
+    pub prog: Option<&'a Program>,
+    /// The bank code is decoded in (an 8065: a call site's); `None`: the bank fetched from now.
+    pub bank: Option<u8>,
+}
+
+/// The instruction at `a`, in the scope's bank.
+fn dec(s: &Scope, a: u16) -> Instr {
+    match s.bank {
+        Some(b) if s.cpu.bus.x65.is_some() => s.cpu.decode_in_bank(b, a),
+        _ => s.cpu.decode_at(a),
+    }
+}
+
+/// Whether `a` starts a reached instruction, in the scope's bank (the program database's
+/// instructions where the scope names a bank, else the identity walk's).
+fn is_start(s: &Scope, a: u16) -> bool {
+    match (s.bank, s.prog) {
+        (Some(b), Some(p)) if p.banked => p.instr(loc_of(Some(b), a)).is_some(),
+        _ => s.code.is_start(a),
+    }
 }
 
 /// Instructions shown before a call, and scanned for the lookup's arguments.
@@ -186,6 +212,8 @@ pub struct CallSite {
     pub target: Option<u16>,
     /// The return address the run recorded.
     pub ret: u16,
+    /// The bank the call and the return are in (an 8065, where the stack says).
+    pub bank: Option<u8>,
     pub before: Vec<Line>,
     pub after: Vec<Line>,
     pub args: Vec<Arg>,
@@ -332,9 +360,15 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
             if word { hooks.word_fn } else { hooks.byte_fn }.map(|h| h.entry)
         }
     };
-    // Call sites, each with its code and the arguments' sources.
-    for ret in s.cursor.callers(addr) {
-        let site = hook.and_then(|h| tables::call_site(cpu, ret, h));
+    // Call sites, each with its code (in its bank) and the arguments' sources.
+    for r in crate::census::lookup_returns(s.prog, s.cursor, addr) {
+        let sb = Scope { bank: r.bank, ..*s };
+        let s = &sb;
+        let ret = r.addr;
+        let site = match s.prog.and_then(|p| crate::census::call_for_return(p, r)) {
+            Some(c) => Some((addr_of(c.site), addr_of(c.target))),
+            None => hook.and_then(|h| tables::call_site_in(cpu, r.bank, ret, h)),
+        };
         let (call, target) = (site.map(|c| c.0), site.map(|c| c.1));
         let before = call.map_or_else(Vec::new, |pc| back_lines(s, pc, BEFORE));
         let after = forward_lines(s, ret, AFTER);
@@ -345,9 +379,9 @@ pub fn details(s: &Scope, addr: u16, kind: Option<LookupKind>) -> Result<Details
                 d.entry_code.push((t, range_lines(s, t, h)));
             }
         }
-        d.calls.push(CallSite { call, target, ret, before, after, args, stores });
+        d.calls.push(CallSite { call, target, ret, bank: r.bank, before, after, args, stores });
     }
-    d.calls.sort_by_key(|c| (c.call.unwrap_or(c.ret), c.ret));
+    d.calls.sort_by_key(|c| (c.bank, c.call.unwrap_or(c.ret), c.ret));
     d.entry_code.sort_by_key(|e| e.0);
     d.template = template(s, &d);
     Ok(d)
@@ -429,25 +463,29 @@ pub fn static_table_calls(s: &Scope) -> Vec<StaticTableCall> {
 
 // ------------------------------------------------------------------------------ code
 
-fn line(cpu: &Cpu, ins: &Instr) -> Line {
+fn line(s: &Scope, ins: &Instr) -> Line {
     let len = (ins.len as u16).max(1);
-    let bytes: Vec<String> = (0..len).map(|i| format!("{:02x}", cpu.bus.peek8(ins.addr.wrapping_add(i)))).collect();
+    let byte = |a: u16| match s.bank {
+        Some(b) if s.cpu.bus.x65.is_some() => s.cpu.bus.peek_at(Addr { bank: Some(b), addr: a }),
+        _ => s.cpu.bus.peek8(a),
+    };
+    let bytes: Vec<String> = (0..len).map(|i| format!("{:02x}", byte(ins.addr.wrapping_add(i)))).collect();
     Line { addr: ins.addr, bytes: bytes.join(" "), text: ins.to_string() }
 }
 
 /// The reached instruction that ends right before `pc`, if any.
 fn prev_instr(s: &Scope, pc: u16) -> Option<Instr> {
-    (1..=7u16).filter_map(|back| pc.checked_sub(back)).filter(|&a| s.code.is_start(a)).map(|a| s.cpu.decode_at(a)).find(|i| i.addr.wrapping_add(i.len as u16) == pc)
+    (1..=7u16).filter_map(|back| pc.checked_sub(back)).filter(|&a| is_start(s, a)).map(|a| dec(s, a)).find(|i| i.addr.wrapping_add(i.len as u16) == pc)
 }
 
 /// Up to `n` reached instructions before `pc`, then `pc` itself, in address order.
 fn back_lines(s: &Scope, pc: u16, n: usize) -> Vec<Line> {
-    let mut v = vec![line(s.cpu, &s.cpu.decode_at(pc))];
+    let mut v = vec![line(s, &dec(s, pc))];
     let mut at = pc;
     while v.len() <= n {
         let Some(i) = prev_instr(s, at) else { break };
         at = i.addr;
-        v.push(line(s.cpu, &i));
+        v.push(line(s, &i));
     }
     v.reverse();
     v
@@ -458,8 +496,8 @@ fn forward_lines(s: &Scope, pc: u16, n: usize) -> Vec<Line> {
     let mut v = Vec::new();
     let mut a = pc;
     for _ in 0..n {
-        let i = s.cpu.decode_at(a);
-        v.push(line(s.cpu, &i));
+        let i = dec(s, a);
+        v.push(line(s, &i));
         if matches!(i.kind, Kind::Ret | Kind::Reti | Kind::Jump { .. } | Kind::Sjmp { .. } | Kind::Illegal(_)) {
             break;
         }
@@ -477,8 +515,8 @@ fn range_lines(s: &Scope, from: u16, to: u16) -> Vec<Line> {
     let mut v = Vec::new();
     let mut a = from;
     while a < to && v.len() < 16 {
-        let i = s.cpu.decode_at(a);
-        v.push(line(s.cpu, &i));
+        let i = dec(s, a);
+        v.push(line(s, &i));
         if matches!(i.kind, Kind::Ret | Kind::Reti | Kind::Jump { .. } | Kind::Sjmp { .. } | Kind::Illegal(_)) {
             break;
         }
@@ -535,7 +573,7 @@ fn routine_writes(s: &Scope, target: u16, depth: u8) -> Vec<(u8, u8)> {
     let mut out = Vec::new();
     let (mut a, mut reach) = (target, target);
     for _ in 0..200 {
-        let i = s.cpu.decode_at(a);
+        let i = dec(s, a);
         out.extend(writes(&i));
         out.extend(inc_ptr(&i).map(|r| (r, 2)));
         let next = a.wrapping_add((i.len as u16).max(1));
@@ -655,11 +693,21 @@ fn memory(s: &Scope, addr: u16, word: bool) -> Source {
     Source::Memory { addr, word, value, name: name_of(s, addr) }
 }
 
-/// The lookup a call at `at` made, from the run's call record (`ret` = after the call).
+/// The lookup a call at `at` made, from the run's call record: a lookup whose recorded return
+/// address is this call's (after the call, or after its inline arguments), in the scope's bank
+/// where both are known. A return under the top of the stack (a `pushp` entry,
+/// [`TableCursor::deeper_returns`]) counts only for a call the program database knows as a
+/// lookup call ([`crate::census::lookup_returns`]'s rule).
 fn lookup_by_call(s: &Scope, call: &Instr) -> Option<(LookupKind, u16)> {
-    let ret = call.addr.wrapping_add(call.len as u16);
-    let t = s.cursor.tables().into_iter().find(|(a, _)| s.cursor.callers(*a).contains(&ret)).map(|(a, _)| (LookupKind::Table, a));
-    t.or_else(|| s.cursor.functions().into_iter().find(|(a, _)| s.cursor.callers(*a).contains(&ret)).map(|(a, _)| (LookupKind::Function, a)))
+    let pc = loc_of(s.bank.filter(|_| s.prog.is_some_and(|p| p.banked)), call.addr);
+    let known = s.prog.and_then(|p| p.call_at(pc));
+    let after = call.addr.wrapping_add(call.len as u16);
+    let rets = [Some(after), known.map(|c| addr_of(c.return_to()))];
+    let lookup_call = known.is_some_and(|c| c.lookup.is_some());
+    let ours = |r: &Addr| rets.contains(&Some(r.addr)) && (r.bank.is_none() || s.bank.is_none() || r.bank == s.bank);
+    let made = |a: u16| s.cursor.returns(a).iter().any(ours) || (lookup_call && s.cursor.deeper_returns(a).iter().any(ours));
+    let t = s.cursor.tables().into_iter().find(|(a, _)| made(*a)).map(|(a, _)| (LookupKind::Table, a));
+    t.or_else(|| s.cursor.functions().into_iter().find(|(a, _)| made(*a)).map(|(a, _)| (LookupKind::Function, a)))
 }
 
 fn call_source(s: &Scope, call: &Instr) -> Source {
@@ -732,7 +780,7 @@ fn arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
                     } else {
                         copied.filter(|&r| r > 1).and_then(|r| origin(s, w.addr, (r, if matches!(source, Source::Memory { word: true, .. }) { 2 } else { 1 })))
                     };
-                    Arg { what, reg, writer: Some(line(s.cpu, &w)), source, via }
+                    Arg { what, reg, writer: Some(line(s, &w)), source, via }
                 }
                 (None, Some(c)) => Arg { what, reg, writer: None, source: call_source(s, &c), via: None },
                 (None, None) => Arg { what, reg, writer: None, source: Source::NotFound, via: None },
@@ -743,7 +791,7 @@ fn arguments(s: &Scope, kind: LookupKind, word: bool, pc: u16) -> Vec<Arg> {
 
 /// A store to memory in `l`: where it goes and who else reads that address.
 fn store(s: &Scope, l: &Line) -> Option<Store> {
-    let i = s.cpu.decode_at(l.addr);
+    let i = dec(s, l.addr);
     let Kind::St { a, size, .. } = i.kind else { return None };
     let addr = operand_addr(s.cpu, a)?;
     let word = size != Size::Byte;
@@ -852,9 +900,15 @@ fn addr_str(a: u16) -> String {
     format!("\"0x{a:04X}\"")
 }
 
-/// Call sites as the evidence lists them: `4d58` (or the return address, `ret 4d5b`).
+/// `8:` before an address in a bank, nothing on an 8061.
+fn bank_prefix(bank: Option<u8>) -> String {
+    bank.map_or_else(String::new, |b| format!("{b}:"))
+}
+
+/// Call sites as the evidence lists them: `4d58` (or the return address, `ret 4d5b`), `8:2f01`
+/// in a bank.
 fn call_list(d: &Details) -> String {
-    let v: Vec<String> = d.calls.iter().map(|c| c.call.map_or_else(|| format!("ret {:04x}", c.ret), |p| format!("{p:04x}"))).collect();
+    let v: Vec<String> = d.calls.iter().map(|c| bank_prefix(c.bank) + &c.call.map_or_else(|| format!("ret {:04x}", c.ret), |p| format!("{p:04x}"))).collect();
     if v.is_empty() { "none recorded".into() } else { v.join(" ") }
 }
 
@@ -1107,10 +1161,10 @@ impl Details {
         for c in &self.calls {
             match (c.call, c.target) {
                 (Some(p), Some(tg)) => {
-                    let _ = writeln!(t, "### Call at {p:04x} (call {tg:x}, returns to {:04x})\n", c.ret);
+                    let _ = writeln!(t, "### Call at {}{p:04x} (call {tg:x}, returns to {:04x})\n", bank_prefix(c.bank), c.ret);
                 }
                 _ => {
-                    let _ = writeln!(t, "### Return to {:04x} (no call instruction before it)\n", c.ret);
+                    let _ = writeln!(t, "### Return to {}{:04x} (no call instruction before it)\n", bank_prefix(c.bank), c.ret);
                 }
             }
             if !c.before.is_empty() {
@@ -1170,6 +1224,7 @@ impl Details {
                     ("call", c.call.map(hex).into()),
                     ("target", c.target.map(hex).into()),
                     ("ret", hex(c.ret)),
+                    ("bank", c.bank.into()),
                     ("before", lines(&c.before)),
                     ("after", lines(&c.after)),
                     (

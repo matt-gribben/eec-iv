@@ -118,7 +118,7 @@ impl Session {
         for r in self.lookup_returns(addr) {
             let s = match prog.and_then(|p| crate::census::call_for_return(p, r).map(|c| p.addr(c.site as Loc))) {
                 Some(a) => a.to_string(),
-                None => format!("ret 0x{r:04X}"),
+                None => format!("ret {r}"),
             };
             if !out.contains(&s) {
                 out.push(s);

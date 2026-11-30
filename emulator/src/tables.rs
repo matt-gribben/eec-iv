@@ -184,12 +184,15 @@ pub struct TableCursor {
     /// The third field is the top of the stack when the search started ([`stack_top`]).
     active: Vec<(u16, u16, [u16; 3])>,
     /// Where each lookup was called from: (table or function address, return address on the
-    /// stack at the lookup), at most [`MAX_CALLERS`] per address, in the order first seen.
-    callers: Vec<(u16, u16)>,
+    /// stack at the lookup), at most [`MAX_CALLERS`] per address, in the order first seen. On an
+    /// 8065 the return carries the program bank the lookup ran in (a `ret` keeps the bank, so a
+    /// caller that returns there is in it).
+    callers: Vec<(u16, Addr)>,
     /// The two stack words under the top at each lookup, kept as [`callers`](Self::callers) is: a
     /// lookup entry that pushes before it reaches the hook (an 8065's `pushp` entries) leaves the
-    /// return address there ([`TableCursor::deeper_callers`]).
-    deeper: Vec<(u16, u16)>,
+    /// return address there ([`TableCursor::deeper_returns`]), with the caller's bank in the PSW
+    /// image above it.
+    deeper: Vec<(u16, Addr)>,
     last_pc: u16,
 }
 
@@ -259,15 +262,20 @@ impl TableCursor {
     }
 
     #[cold]
-    fn add_caller(&mut self, addr: u16, words: [u16; 3]) {
-        let keep = |v: &mut Vec<(u16, u16)>, ret: u16| {
+    fn add_caller(&mut self, cpu: &Cpu, addr: u16, words: [u16; 3]) {
+        let keep = |v: &mut Vec<(u16, Addr)>, ret: Addr| {
             if !v.contains(&(addr, ret)) && v.iter().filter(|c| c.0 == addr).count() < MAX_CALLERS {
                 v.push((addr, ret));
             }
         };
-        keep(&mut self.callers, words[0]);
-        keep(&mut self.deeper, words[1]);
-        keep(&mut self.deeper, words[2]);
+        let bank = cpu.bus.x65.is_some().then(|| cpu.fetch_bank());
+        keep(&mut self.callers, Addr { bank, addr: words[0] });
+        // A word under a PSW image an entry pushed returns into the bank the image's MB field
+        // names: the caller's (a `rombank n; call` changes MB only after the next instruction,
+        // the entry's `pushp`). Under any other word the bank is not known.
+        let under = |w: u16| bank.and(psw_bank(w));
+        keep(&mut self.deeper, Addr { bank: under(words[0]), addr: words[1] });
+        keep(&mut self.deeper, Addr { bank: under(words[1]), addr: words[2] });
     }
 
     #[cold]
@@ -291,7 +299,7 @@ impl TableCursor {
             Some((_, hit)) => *hit = Hit { bank, row, col, ncols, max_row: hit.max_row.max(max_row), state, count: hit.count + 1 },
             None => self.hits.push((table, Hit { bank, row, col, ncols, max_row, state, count: 1 })),
         }
-        self.add_caller(table, ret);
+        self.add_caller(cpu, table, ret);
     }
 
     #[cold]
@@ -316,7 +324,7 @@ impl TableCursor {
             Some((_, old)) => *old = hit(old.count + 1),
             None => self.fn_hits.push((start, hit(1))),
         }
-        self.add_caller(start, ret);
+        self.add_caller(cpu, start, ret);
     }
 
     pub fn get(&self, table: u16) -> Option<Hit> {
@@ -344,16 +352,27 @@ impl TableCursor {
     /// The return addresses the lookups of `addr` (a table or a function) came back to, ascending.
     /// [`call_site`] turns one into the call instruction before it.
     pub fn callers(&self, addr: u16) -> Vec<u16> {
-        let mut v: Vec<u16> = self.callers.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
+        let mut v: Vec<u16> = self.callers.iter().filter(|c| c.0 == addr).map(|c| c.1.addr).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// The return addresses at the top of the stack at the lookups of `addr`, ascending, each in
+    /// the program bank the lookup ran in on an 8065.
+    pub fn returns(&self, addr: u16) -> Vec<Addr> {
+        let mut v: Vec<Addr> = self.callers.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
         v.sort_unstable();
         v
     }
 
     /// The two stack words under the return address at the lookups of `addr`, ascending: where a
     /// lookup entry pushed before the hook (`pushp` on an 8065), its caller's return address is
-    /// one of them. Not every word is a return address; match them to call instructions.
-    pub fn deeper_callers(&self, addr: u16) -> Vec<u16> {
-        let mut v: Vec<u16> = self.deeper.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
+    /// one of them, with the caller's bank from the PSW image above it (`None` where the word
+    /// above is no PSW image, and on an 8061). Not every word is a return address; match them to
+    /// call instructions.
+    pub fn deeper_returns(&self, addr: u16) -> Vec<Addr> {
+        let mut v: Vec<Addr> = self.deeper.iter().filter(|c| c.0 == addr).map(|c| c.1).collect();
         v.sort_unstable();
         v.dedup();
         v
@@ -370,6 +389,12 @@ impl TableCursor {
     }
 }
 
+/// The program bank an 8065 PSW image names (MB, bits 13-10), or `None` when `w` is no PSW
+/// image (bit 14 reads 1 in every image, FACT: HWREF Fig 6-5).
+fn psw_bank(w: u16) -> Option<u8> {
+    (w & 0x4000 != 0).then_some(((w >> 10) & 0xF) as u8)
+}
+
 /// The top three words of the stack (the return address first, where the lookup was called).
 fn stack_top(cpu: &Cpu) -> [u16; 3] {
     let sp = cpu.sp();
@@ -382,9 +407,17 @@ fn stack_top(cpu: &Cpu) -> [u16; 3] {
 /// nearer below `hook` (the lookup routine's hooked instruction) wins. `None` when neither is a
 /// call (the return address was pushed some other way).
 pub fn call_site(cpu: &Cpu, ret: u16, hook: u16) -> Option<(u16, u16)> {
+    call_site_in(cpu, None, ret, hook)
+}
+
+/// [`call_site`] with the code decoded in `bank` (an 8065; `None`: the bank fetched from now).
+pub fn call_site_in(cpu: &Cpu, bank: Option<u8>, ret: u16, hook: u16) -> Option<(u16, u16)> {
     let found = |back: u16| {
         let at = ret.wrapping_sub(back);
-        let ins = cpu.decode_at(at);
+        let ins = match bank {
+            Some(b) if cpu.bus.x65.is_some() => cpu.decode_in_bank(b, at),
+            _ => cpu.decode_at(at),
+        };
         match ins.kind {
             Kind::Call { target } | Kind::Scall { target } if ins.len as u16 == back => Some((at, target)),
             _ => None,

@@ -611,7 +611,7 @@ impl Machine {
     /// when it withholds its definition from this ROM.
     pub fn lookup_details(&self, kind: LookupKind, addr: u16) -> Result<String, String> {
         let (Some(Loaded { rom }), Some(rt), Some(code), Some(identity)) = (self.loaded.as_ref(), self.session.runtime(), self.session.code_map(), self.session.identity()) else { return Err("No ROM".into()) };
-        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.ledger.as_deref(), definition_withheld: self.definition_withheld, image: &rom.name };
+        let scope = details::Scope { cpu: &rt.cpu, cursor: &rt.cursor, code, identity, ledger: self.ledger.as_deref(), definition_withheld: self.definition_withheld, image: &rom.name, prog: None, bank: None };
         details::details(&scope, addr, Some(kind)).map(|d| d.text())
     }
 

@@ -47,7 +47,7 @@ fn a_table_and_its_row_curve() {
     let id = identity::identify_with(&cpu.bus, &map);
     let ledger = common::library().by_key(id.key());
     assert!(ledger.is_some(), "the GUFB ledger is verified for A9L");
-    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: ledger.map(|l| &**l), definition_withheld: false, image: "A9L.bin" };
+    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: ledger.map(|l| &**l), definition_withheld: false, image: "A9L.bin", prog: None, bank: None };
 
     // The injector-timing table: called at 4d58 through UTabLu16; its address is Rf4 + 18a, its
     // column count the constant 10, and its row the output of the injector Load scaler searched
@@ -132,7 +132,7 @@ fn a_strategy_with_no_ledger() {
     let ledger = common::library().by_key(id.key());
     let def = ledger.and_then(|l| l.definition.as_ref());
     assert!(def.is_none(), "no definition for GUF1");
-    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: ledger.map(|l| &**l), definition_withheld: false, image: "A9P.BIN" };
+    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: ledger.map(|l| &**l), definition_withheld: false, image: "A9P.BIN", prog: None, bank: None };
     let undefined = details::undefined(&cursor, def);
     eprintln!("{} undefined lookups", undefined.len());
     assert!(undefined.len() > 10, "{undefined:?}");
@@ -176,7 +176,7 @@ fn a_defined_lookup_template_is_the_ledgers_entry() {
     let map = identity::code_map(&cpu.bus);
     let id = identity::identify_with(&cpu.bus, &map);
     let ledger = common::library().by_key(id.key()).expect("the GUFB ledger is verified for A9L");
-    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: Some(ledger), definition_withheld: false, image: "A9L.bin" };
+    let s = Scope { cpu: &cpu, cursor: &cursor, code: &map, identity: &id, ledger: Some(ledger), definition_withheld: false, image: "A9L.bin", prog: None, bank: None };
     let entries = ledger.tables.iter().map(|t| (LookupKind::Table, t.def.addr, t.id.as_str())).chain(ledger.functions.iter().map(|f| (LookupKind::Function, f.def.addr, f.id.as_str())));
     let mut n = 0;
     for (kind, addr, eid) in entries {

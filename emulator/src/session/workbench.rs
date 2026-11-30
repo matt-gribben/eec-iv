@@ -47,22 +47,10 @@ impl Session {
         loc_of(if banked && addr >= 0x2000 { bank } else { None }, addr)
     }
 
-    /// The return addresses of the lookups of `addr`: the top of the stack at each lookup, or,
-    /// where a lookup entry pushed before the hook (an 8065's `pushp` entries), the words under
-    /// it that are a lookup call's return address (the top words that are no call's are dropped
-    /// then: they are what the entry pushed).
-    pub(super) fn lookup_returns(&self, addr: u16) -> Vec<u16> {
-        let c = &self.st().cursor;
-        let top = c.callers(addr);
-        let Ok(prog) = self.program() else { return top };
-        let deeper: Vec<u16> = c.deeper_callers(addr).into_iter().filter(|&r| census::call_for_return(prog, r).is_some_and(|k| k.lookup.is_some())).collect();
-        if deeper.is_empty() {
-            return top;
-        }
-        let mut v: Vec<u16> = top.into_iter().filter(|&r| census::call_for_return(prog, r).is_some()).chain(deeper).collect();
-        v.sort_unstable();
-        v.dedup();
-        v
+    /// The return addresses of the lookups of `addr` ([`census::lookup_returns`]), banked on an
+    /// 8065 where the stack says.
+    pub(super) fn lookup_returns(&self, addr: u16) -> Vec<crate::addr::Addr> {
+        census::lookup_returns(self.program().ok(), &self.st().cursor, addr)
     }
 
     /// The lookups the cursor has recorded, with their counts and return addresses.
@@ -219,7 +207,7 @@ impl Session {
                     ("entry", r.entry.clone().into()),
                     ("read", r.read.into()),
                     ("conditions", Value::List(r.conditions.iter().map(|&c| c.into()).collect())),
-                    ("returns", hexl(&r.returns)),
+                    ("returns", Value::List(r.returns.iter().map(|a| a.to_string().into()).collect())),
                     ("stubs", hexl(&r.stubs)),
                     ("region", r.region.clone().into()),
                     ("count", r.count.into()),
@@ -395,15 +383,25 @@ impl Session {
     /// recorded for that call (INFERENCE from the code, FACT for the run's call).
     fn normaliser_of(&self, mem: u16) -> Vec<u16> {
         let Ok(prog) = self.program() else { return Vec::new() };
-        let cursor = &self.st().cursor;
+        let writers: Vec<&crate::program::Xref> = prog.xrefs_to(mem as Loc, 1).iter().filter(|x| x.kind == crate::program::XrefKind::Write).collect();
+        if writers.is_empty() {
+            return Vec::new();
+        }
+        // Each curve's return addresses, banked where the stack says (an 8065's `pushp` entries
+        // leave them under a PSW image).
+        let returns: Vec<(u16, Vec<Addr>)> = self.st().cursor.functions().into_iter().map(|(f, _)| (f, self.lookup_returns(f))).collect();
         let mut out = Vec::new();
-        for x in prog.xrefs_to(mem as Loc, 1).iter().filter(|x| x.kind == crate::program::XrefKind::Write) {
+        for x in writers {
             let Some(b) = prog.block_at(x.from) else { continue };
-            let lo = prog.blocks.iter().find(|p| p.end == b.start).map_or(b.start, |p| p.start);
+            // The block before: the one that ends where it starts, or that goes on to it from below
+            // past a call's inline arguments (an 8065's `call 271d` with four argument bytes).
+            let lo = prog.blocks.iter().filter(|p| p.end == b.start || (p.start < b.start && p.succs.contains(&b.start))).map(|p| p.start).max().unwrap_or(b.start);
             let call = prog.calls.iter().rfind(|c| c.lookup.is_some() && c.site >= lo && c.site < x.from);
             if let Some(c) = call {
                 let rets = [addr_of(c.return_to()), addr_of(c.site + c.len as Loc)];
-                for (f, _) in cursor.functions().into_iter().filter(|(f, _)| cursor.callers(*f).iter().any(|r| rets.contains(r))) {
+                let bank = prog.addr(c.site).bank;
+                let ours = |r: &Addr| rets.contains(&r.addr) && (r.bank.is_none() || bank.is_none() || r.bank == bank);
+                for &(f, _) in returns.iter().filter(|(_, rs)| rs.iter().any(ours)) {
                     if !out.contains(&f) {
                         out.push(f);
                     }

@@ -13,9 +13,12 @@
 //!
 //! **8065 images.** Lookups, call sites and returns are program-database locations
 //! ([`crate::program::Loc`], banked on an 8065): a table the cursor recorded in data bank 1 is
-//! `1:0x47CE`, and a call site is in the bank its code is in. The cursor records a return
-//! address without its bank (a `rombank n; call` returns into the caller's bank), so a return
-//! is matched to the lookup call whose return address it is in any bank ([`call_for_return`]).
+//! `1:0x47CE`, and a call site is in the bank its code is in. The cursor records each return
+//! address with the bank it returns into where the stack says ([`TableCursor::returns`],
+//! [`TableCursor::deeper_returns`]: the program bank the lookup ran in, or, under a PSW image a
+//! `pushp` entry left, that image's MB field), and a return is matched to the lookup call whose
+//! return address it is in that bank, or in any bank where the bank is not known
+//! ([`call_for_return`], [`lookup_returns`]).
 //! The bench conditions drive raw A/D inputs, which an 8065's external converter does not take
 //! from the bench; on an 8065 the census runs the engine conditions.
 //!
@@ -28,9 +31,11 @@
 
 use std::collections::BTreeMap;
 
+use crate::addr::Addr;
 use crate::bus::Bus;
 use crate::details::LookupKind;
 use crate::program::{addr_of, CallSite, Loc, LookupRole, Program, XrefKind};
+use crate::tables::TableCursor;
 
 /// Where the inputs the conditions set are wired (A/D channels, HSI pins).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -196,8 +201,9 @@ pub struct Seen {
     pub x_signed: bool,
     pub y_signed: Option<bool>,
     pub count: u64,
-    /// Return addresses on the stack at the lookup (no bank: see [`call_for_return`]).
-    pub returns: Vec<u16>,
+    /// Return addresses on the stack at the lookup ([`lookup_returns`]), each with the bank it
+    /// returns into where the stack says.
+    pub returns: Vec<Addr>,
 }
 
 /// What the census knows of one lookup's calls, from `lookup_details`.
@@ -217,7 +223,7 @@ pub struct Row {
     pub entry: Option<String>,
     pub read: bool,
     pub conditions: Vec<&'static str>,
-    pub returns: Vec<u16>,
+    pub returns: Vec<Addr>,
     pub stubs: Vec<u16>,
     pub region: Option<String>,
     pub count: u64,
@@ -297,12 +303,31 @@ pub fn region(prog: &Program, addr: Loc) -> Option<String> {
     prog.bases.iter().filter(|b| b.reg >= 0xF0 && b.value <= a).max_by_key(|b| b.value).map(|b| format!("R{:02x}+0x{:X}", b.reg, a - b.value))
 }
 
-/// The lookup call whose return address is `ret` (the address the cursor found on the stack):
-/// after its inline arguments, or right after the call. On an 8065 the return address carries no
-/// bank, so every bank's calls are looked at, lookup calls first.
-pub fn call_for_return(prog: &Program, ret: u16) -> Option<&CallSite> {
-    let back = |c: &&CallSite| addr_of(c.return_to()) == ret || addr_of(c.site + c.len as Loc) == ret;
+/// The lookup call whose return address is `ret` (an address the cursor found on the stack):
+/// after its inline arguments, or right after the call, lookup calls first. On an 8065 only the
+/// calls in `ret`'s bank are looked at; where its bank is not known, every bank's.
+pub fn call_for_return(prog: &Program, ret: Addr) -> Option<&CallSite> {
+    let in_bank = |c: &CallSite| !prog.banked || ret.bank.is_none_or(|b| prog.addr(c.site).bank == Some(b));
+    let back = |c: &&CallSite| in_bank(c) && (addr_of(c.return_to()) == ret.addr || addr_of(c.site + c.len as Loc) == ret.addr);
     prog.calls.iter().filter(|c| c.lookup.is_some()).find(back).or_else(|| prog.calls.iter().find(back))
+}
+
+/// The return addresses of the lookups of `addr` the cursor recorded: the top of the stack at
+/// each lookup, or, where a lookup entry pushed before the hook (an 8065's `pushp` entries), the
+/// words under it that are a lookup call's return address (the top words that are no call's are
+/// dropped then: they are what the entry pushed). Without a program database, the top of the
+/// stack.
+pub fn lookup_returns(prog: Option<&Program>, cursor: &TableCursor, addr: u16) -> Vec<Addr> {
+    let top = cursor.returns(addr);
+    let Some(prog) = prog else { return top };
+    let deeper: Vec<Addr> = cursor.deeper_returns(addr).into_iter().filter(|&r| call_for_return(prog, r).is_some_and(|k| k.lookup.is_some())).collect();
+    if deeper.is_empty() {
+        return top;
+    }
+    let mut v: Vec<Addr> = top.into_iter().filter(|&r| call_for_return(prog, r).is_some()).chain(deeper).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
 }
 
 /// The census rows from the lookups each condition read (`per_condition`: condition name and
@@ -448,6 +473,10 @@ fn hexes(v: &[u16]) -> String {
     v.iter().map(|a| format!("0x{a:04X}")).collect::<Vec<_>>().join(",")
 }
 
+fn addrs(v: &[Addr]) -> String {
+    v.iter().map(Addr::to_string).collect::<Vec<_>>().join(",")
+}
+
 /// The census as TSV, in the hand-made censuses' columns (`hint` and `batch` left for the
 /// author).
 pub fn tsv(prog: &Program, rows: &[Row]) -> String {
@@ -463,7 +492,7 @@ pub fn tsv(prog: &Program, rows: &[Row]) -> String {
             r.entry.clone().unwrap_or_default(),
             if r.read { "y" } else { "n" },
             r.conditions.join(","),
-            hexes(&r.returns),
+            addrs(&r.returns),
             hexes(&r.stubs),
             r.region.clone().unwrap_or_default(),
             r.count,
